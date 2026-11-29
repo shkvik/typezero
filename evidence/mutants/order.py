@@ -88,6 +88,24 @@ kNoOptionalMoves = Mutant(
     "    const alone = place.tz;\n",
 )
 
+kNoFieldMoves = Mutant(
+    "no-field-moves",
+    "fields",
+    "a value given away from a field stays in the field",
+    kOwnership + "ownership-check.partial.values.tz",
+    "    const isField = expr.kind == ExprKind.Member || this.isTupleItem(expr);\n",
+    "    const isField = this.isTupleItem(expr);\n",
+)
+
+kNoWholeOverPart = Mutant(
+    "no-whole-over-part",
+    "fields",
+    "a value may be given away or replaced while something looks at a part of it",
+    kOwnership + "ownership-check.partial.places.tz",
+    "    if (shorter.depth == 0 || shorter.path == longer.path) {\n",
+    "    if (shorter.path == longer.path) {\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -97,4 +115,6 @@ kMutants: tuple[Mutant, ...] = (
     kNoFallThrough,
     kNoHolderCheck,
     kNoOptionalMoves,
+    kNoFieldMoves,
+    kNoWholeOverPart,
 )

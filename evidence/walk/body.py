@@ -7,10 +7,14 @@ class Body:
     """The lines of the function, and for each turn the line (from 0) of the statement the
     compiler reports the state at: the statement itself, or the first line of the block or
     `if` that a `}` ends. A turn that only opens something has no such line (-1). What is
-    open is kept with the text that ends it."""
+    open is kept with the text that ends it.
+
+    A statement that uses what only the compiler has is given a second text, for node:
+    plain statements that do the same."""
 
     def __init__(self) -> None:
         self.lines = ["  let total = 0;"]
+        self.plain: dict[int, str] = {}
         self.at: list[int] = []
         self.opened: list[tuple[int, str]] = []
         self.declared = 0
@@ -25,10 +29,16 @@ class Body:
         """How many blocks, branches and loops are open."""
         return len(self.opened)
 
-    def statement(self, text: str) -> None:
+    def statement(self, text: str, plain: str | None = None) -> None:
+        if plain is not None:
+            self.plain[len(self.lines)] = "  " + plain
         self.at.append(len(self.lines))
         self.lines.append("  " + text)
         self.lines.append(kNoise)
+
+    def for_node(self) -> list[str]:
+        """The lines of the function as node is given them."""
+        return [self.plain.get(number, row) for number, row in enumerate(self.lines)]
 
     def line(self, text: str) -> None:
         """A line that is not a statement: the compiler reports no state at it."""

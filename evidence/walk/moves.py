@@ -53,6 +53,8 @@ class Moves:
         body.end()
         return body
 
-    def function(self, name: str, turns: Sequence[Turn]) -> str:
-        """The text of the function the turns make."""
-        return function_of(name, self.body(turns).lines)
+    def function(self, name: str, turns: Sequence[Turn], plain: bool = False) -> str:
+        """The text of the function the turns make: as the compiler is given it, or, when
+        `plain`, as node is."""
+        body = self.body(turns)
+        return function_of(name, body.for_node() if plain else body.lines)

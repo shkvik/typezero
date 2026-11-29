@@ -17,13 +17,16 @@ kBreakKinds = kLoopKinds | frozenset({"case", "default"})
 
 kList = "list"
 kDoc = "doc"
+kHolder = "holder"
 
 kOwn = "o"
 kGone = "g"
+kPart = "p"
 kTemp = "t"
 kRead = "r"
 kWrite = "w"
 kItem = "i"
+kField = "f"
 
 
 def text_of(tags: Holds) -> str:
@@ -35,7 +38,7 @@ def forms_of(holds: Holds) -> set[str]:
     away by now), "b" a borrow."""
     forms: set[str] = set()
     for held in holds:
-        forms.add("o" if held in (kOwn, kGone) else "b")
+        forms.add("o" if held in (kOwn, kGone, kPart) else "b")
     return forms
 
 
@@ -112,8 +115,8 @@ class Position:
         self.turns = turns
         # of each variable: how it is declared, "const" or "let"
         self.kinds = kinds
-        # of each variable: what it is, an array of documents (kList) or one document
-        # that may be absent (kDoc)
+        # of each variable: what it is, an array of documents (kList), one document
+        # that may be absent (kDoc), or an object that owns an array in a field (kHolder)
         self.sorts = sorts
         # of each variable: the depth of its block, or -1 when its block has ended
         self.scopes = scopes
@@ -126,7 +129,7 @@ class Position:
         self.held = held
         # of each variable: what the walk itself thinks it holds now. One entry for each
         # thing it may hold, by the way the program came here: "o" a value of its own,
-        # "g" nothing, its value is given away, "t" a borrow of a value that has no
+        # "g" nothing, its value is given away, "p" a value whose field is given away, "t" a borrow of a value that has no
         # variable, "r1" a borrow of the value of variable 1 for reading, "w1" the same
         # for writing, "i1" a borrow of an item of that value. The compiler is not asked, so a compiler that prints a wrong state
         # cannot hide it
@@ -206,7 +209,7 @@ class Position:
         one of its own, and at what the variable looks at when it borrows."""
         found: set[str] = set()
         for held in self.now[source]:
-            if held in (kOwn, kGone):
+            if held in (kOwn, kGone, kPart):
                 found.add(f"{way}{source}")
             elif held == kTemp:
                 found.add(kTemp)
@@ -234,6 +237,16 @@ class Position:
         has nothing. A borrow is copied, so it stays."""
         left = {kGone if held == kOwn else held for held in self.now[index]}
         self.now[index] = frozenset(left)
+
+    def part(self, index: int) -> None:
+        """A field of the value of the variable is given away."""
+        left = {kPart if held == kOwn else held for held in self.now[index]}
+        self.now[index] = frozenset(left)
+
+    def fill(self, index: int) -> None:
+        """The field that was given away has a value again."""
+        whole = {kOwn if held == kPart else held for held in self.now[index]}
+        self.now[index] = frozenset(whole)
 
     def maybe_give(self, index: int) -> None:
         """The value of the variable is given away on one way and stays on another."""

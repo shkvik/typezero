@@ -3,7 +3,8 @@
 The programs are built into one file with --check-counts (a double free is a panic). Each
 one runs in a process of its own, with the report of leaks on. node runs the same text
 (the syntax is shared, the types are stripped), so it is a judge that knows nothing about
-the ownership check.
+the ownership check. Where a statement uses what only the compiler has (`take`,
+`replace`), node is given plain statements that do the same.
 
 A program that asks conditions from outside is run for every set of answers, in one
 process: the answers are the bits of a number that the program is given before each run.
@@ -75,8 +76,12 @@ class Judge:
         program = imports + head + functions + kMain + picks + "}\n\nmain();\n"
         with open(self.path(self.source), "w", encoding="utf-8", newline="") as file:
             file.write(program)
+        plain = "".join(
+            self.moves.function(f"p{index}", position.turns, True)
+            for index, position in enumerate(positions)
+        )
         with open(self.path(self.stripped), "w", encoding="utf-8", newline="") as file:
-            file.write(head + functions + every)
+            file.write(head + plain + every)
 
     def calls(self, index: int, position: Position, indent: str) -> str:
         """The text that runs one program and prints its result, once for every set of
