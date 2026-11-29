@@ -5,7 +5,7 @@ from typing import NamedTuple, Self
 from walk.state import State, kDead, root_of
 from walk.turn import Turn
 
-Context = tuple[tuple[str, int, str, str, str], ...]
+Context = tuple[tuple[str, str, int, str, str, str], ...]
 SavedKey = tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
 Holds = frozenset[str]
 FrameKey = tuple[str, SavedKey | None, int, int, tuple[SavedKey, ...]]
@@ -15,11 +15,15 @@ kLoopKinds = frozenset({"while", "do", "for", "each"})
 kLabelKinds = frozenset({"label"})
 kBreakKinds = kLoopKinds | frozenset({"case", "default"})
 
+kList = "list"
+kDoc = "doc"
+
 kOwn = "o"
 kGone = "g"
 kTemp = "t"
 kRead = "r"
 kWrite = "w"
+kItem = "i"
 
 
 def text_of(tags: Holds) -> str:
@@ -93,6 +97,7 @@ class Position:
         self,
         turns: list[Turn],
         kinds: list[str],
+        sorts: list[str],
         scopes: list[int],
         frames: list[Frame],
         dirty: list[set[str]],
@@ -107,6 +112,9 @@ class Position:
         self.turns = turns
         # of each variable: how it is declared, "const" or "let"
         self.kinds = kinds
+        # of each variable: what it is, an array of documents (kList) or one document
+        # that may be absent (kDoc)
+        self.sorts = sorts
         # of each variable: the depth of its block, or -1 when its block has ended
         self.scopes = scopes
         # what is open, from the outside in
@@ -120,7 +128,7 @@ class Position:
         # thing it may hold, by the way the program came here: "o" a value of its own,
         # "g" nothing, its value is given away, "t" a borrow of a value that has no
         # variable, "r1" a borrow of the value of variable 1 for reading, "w1" the same
-        # for writing. The compiler is not asked, so a compiler that prints a wrong state
+        # for writing, "i1" a borrow of an item of that value. The compiler is not asked, so a compiler that prints a wrong state
         # cannot hide it
         self.now = now
         # as the compiler printed it
@@ -137,7 +145,7 @@ class Position:
     @classmethod
     def start(cls) -> Self:
         """The empty function."""
-        return cls([], [], [], [], [], [], [], {}, 0, 0, 0, 0)
+        return cls([], [], [], [], [], [], [], [], {}, 0, 0, 0, 0)
 
     def after(self, turn: Turn) -> Self:
         """A copy with one more turn. The move of the turn then applies itself to it, and
@@ -145,6 +153,7 @@ class Position:
         return type(self)(
             self.turns + [turn],
             list(self.kinds),
+            list(self.sorts),
             list(self.scopes),
             list(self.frames),
             [set(tags) for tags in self.dirty],
@@ -166,9 +175,14 @@ class Position:
         """How many variables the program has declared."""
         return len(self.kinds)
 
-    def alive(self) -> list[int]:
+    def living(self) -> list[int]:
         """The variables whose block has not ended."""
         return [index for index, scope in enumerate(self.scopes) if scope >= 0]
+
+    def alive(self, sort: str = kList) -> list[int]:
+        """The variables of one sort whose block has not ended: the arrays, when no sort
+        is named."""
+        return [index for index in self.living() if self.sorts[index] == sort]
 
     def is_dead(self) -> bool:
         """Whether the compiler says that the program cannot come here: it has returned."""
@@ -187,9 +201,9 @@ class Position:
         return self.now[index]
 
     def looks(self, source: int, way: str) -> Holds:
-        """What a borrow of a variable holds, for reading (kRead) or for writing
-        (kWrite): a look at the value of the variable when it has one of its own, and at
-        what the variable looks at when it borrows."""
+        """What a borrow of a variable holds, for reading (kRead), for writing (kWrite)
+        or of one of its items (kItem): a look at the value of the variable when it has
+        one of its own, and at what the variable looks at when it borrows."""
         found: set[str] = set()
         for held in self.now[source]:
             if held in (kOwn, kGone):
@@ -200,10 +214,11 @@ class Position:
                 found.add(way + held[1:])
         return frozenset(found)
 
-    def declare(self, kind: str, holds: Holds) -> None:
+    def declare(self, kind: str, holds: Holds, sort: str = kList) -> None:
         """A new variable in the current block, declared with "const" or "let", that
-        begins with what is given."""
+        begins with what is given. It is an array, when no sort is named."""
         self.kinds.append(kind)
+        self.sorts.append(sort)
         self.scopes.append(self.depth)
         self.dirty.append(set())
         self.held.append(forms_of(holds))
@@ -357,7 +372,7 @@ class Position:
             self.now[index] |= holds
 
     def key(self) -> Key:
-        alive = self.alive()
+        alive = self.living()
         needed = set(f"v{index}" for index in alive)
         for index in alive:
             for loan in self.loans(index):
@@ -370,6 +385,7 @@ class Position:
         context = tuple(
             (
                 self.kinds[index],
+                self.sorts[index],
                 self.scopes[index],
                 "".join(sorted(self.dirty[index])),
                 "".join(sorted(self.held[index])),

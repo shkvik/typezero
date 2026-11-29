@@ -609,10 +609,11 @@ partial class Lowering {
       return undefined;
     }
 
+    const alone = this.optionalInner(place.tz) ?? place.tz;
     const probe: IrValue = {
       type: place.type,
       value: this.ir.zero(place.type),
-      tz: place.tz,
+      tz: alone,
     };
     if (place.flag == undefined || !this.isSingleOwner(probe)) {
       return undefined;

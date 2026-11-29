@@ -70,6 +70,24 @@ kNoFallThrough = Mutant(
     "      const start = this.copyState(before);\n",
 )
 
+kNoHolderCheck = Mutant(
+    "no-holder-check",
+    "elements",
+    "an item of an array that was given away may be written to",
+    kOwnership + "ownership-check.partial.places.tz",
+    "      const isAbove = moved.place.depth < place.depth;\n",
+    "      const isAbove = moved.place.depth > place.depth;\n",
+)
+
+kNoOptionalMoves = Mutant(
+    "no-optional-moves",
+    "elements",
+    "an item that may be absent stays in its variable when it is given away from one that borrows elsewhere",
+    "lower/lowering/partial/lowering.partial.statements.tz",
+    "    const alone = this.optionalInner(place.tz) ?? place.tz;\n",
+    "    const alone = place.tz;\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -77,4 +95,6 @@ kMutants: tuple[Mutant, ...] = (
     kNoBranchHoldings,
     kNoSecondPass,
     kNoFallThrough,
+    kNoHolderCheck,
+    kNoOptionalMoves,
 )

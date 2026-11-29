@@ -235,10 +235,20 @@ partial class OwnershipCheck {
 
     if (this.isArrayLength(target) && target.kind == ExprKind.Member) {
       const object = tree.exprOf(target.objectId);
+      const base = this.changedBase(object, loc);
+      const whole = base.place;
+      if (base.kind == OperandKind.Place && whole != undefined) {
+        this.checkUsable(whole, loc);
+      }
 
-      return this.changedBase(object, loc);
+      return base;
     }
+
     const operand = this.evaluateBase(target);
+    const place = operand.place;
+    if (operand.kind == OperandKind.Place && place != undefined) {
+      this.checkHolderUsable(place, loc);
+    }
 
     this.reportReadonlyArray(target, loc);
     this.changeOperand(operand, target);

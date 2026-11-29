@@ -71,7 +71,8 @@ class Judge:
             self.calls(index, position, "") for index, position in enumerate(positions)
         )
         head = self.moves.head
-        program = kImport + head + functions + kMain + picks + "}\n\nmain();\n"
+        imports = kImport + self.moves.imports
+        program = imports + head + functions + kMain + picks + "}\n\nmain();\n"
         with open(self.path(self.source), "w", encoding="utf-8", newline="") as file:
             file.write(program)
         with open(self.path(self.stripped), "w", encoding="utf-8", newline="") as file:

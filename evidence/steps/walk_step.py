@@ -13,7 +13,8 @@ from walk.walker import Walker
 
 class WalkStep(Step):
     """The last group is the new one; the groups before it were walked by the steps
-    before, and are walked here together with it."""
+    before, and are walked here together with it. alphabet/order.py says which they
+    are."""
 
     def __init__(self, groups: Sequence[Group], bounds: Bounds) -> None:
         self.groups = list(groups)

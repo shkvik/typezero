@@ -19,7 +19,7 @@ import argparse
 import os
 import sys
 
-from alphabet.order import kGroups
+from alphabet.order import kGroups, walked_with
 from pipeline.run import Run
 from pipeline.runner import run_steps
 from pipeline.step import Step
@@ -34,18 +34,19 @@ from steps.walk_step import WalkStep
 from walk.bounds import Bounds
 
 kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-kRulesReached = 8
+kRulesReached = 13
 kMutantBounds = Bounds(variables=2, depth=1)
 
 
 def steps_of(bounds: Bounds) -> list[Step]:
-    """The steps in the order they run. Each group of moves is walked together with all
-    the groups before it. Each mutant is walked with the groups it names."""
-    walks = [WalkStep(kGroups[: count + 1], bounds) for count in range(len(kGroups))]
+    """The steps in the order they run. Each group of moves is walked together with the
+    groups alphabet/order.py names for it, and so is each mutant, with those of its
+    group."""
+    walks = [WalkStep(walked_with(group.name), bounds) for group in kGroups]
     return [
         ToolsStep(),
         walks[0],
-        MutantsStep(kGroups, kMutantBounds),
+        MutantsStep(kMutantBounds),
         *walks[1:],
         RulesStep(at_least=kRulesReached),
         KindsStep(),

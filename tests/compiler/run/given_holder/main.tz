@@ -1,0 +1,88 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function size(item: Read<Document> | undefined): int {
+  if (item == undefined) {
+    return 0;
+  }
+
+  return item.name.length;
+}
+
+function keep(item: Own<Document | undefined>): int {
+  if (item == undefined) {
+    return 0;
+  }
+
+  return item.name.length;
+}
+
+function renewedThenWritten(): int {
+  let held = made(3);
+  const given = consume(held);
+
+  held = made(2);
+  held[0] = new Document("x");
+
+  return given + count(held);
+}
+
+function pulledThenBorrowed(): int {
+  const held = made(3);
+  let item = held.pop();
+  const given = keep(item);
+
+  item = held[1];
+
+  return given + size(item) + count(held);
+}
+
+function pulledTwice(): int {
+  const held = made(4);
+  let item = held.pop();
+  let total = keep(item);
+
+  item = held.pop();
+  total += keep(item);
+  item = held[0];
+
+  return total + size(item) + count(held);
+}
+
+const totals: int[] = [];
+
+totals.push(renewedThenWritten());
+totals.push(pulledThenBorrowed());
+totals.push(pulledTwice());
+console.log(totals.join(" "));

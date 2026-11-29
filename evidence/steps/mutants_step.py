@@ -6,15 +6,14 @@ after the first level that has a hole.
 """
 
 import os
-from collections.abc import Sequence
 
+from alphabet.order import walked_with
 from mutants.builder import BuildFailed, built
 from mutants.order import kMutants
 from pipeline.outcome import Outcome, Status
 from pipeline.run import Run
 from pipeline.step import Step
 from walk.bounds import Bounds
-from walk.group import Group
 from walk.report import written
 from walk.walker import Walker
 
@@ -25,14 +24,8 @@ class MutantsStep(Step):
         "the walk is not blind: it finds holes in compilers with a rule switched off"
     )
 
-    def __init__(self, groups: Sequence[Group], bounds: Bounds) -> None:
-        self.groups = list(groups)
+    def __init__(self, bounds: Bounds) -> None:
         self.bounds = bounds
-
-    def groups_for(self, name: str) -> list[Group]:
-        """The group with the name and the groups before it."""
-        names = [group.name for group in self.groups]
-        return self.groups[: names.index(name) + 1]
 
     def run(self, run: Run) -> Outcome:
         out = run.folder(self.name)
@@ -43,7 +36,7 @@ class MutantsStep(Step):
             except BuildFailed as trouble:
                 return Outcome(Status.FAILED, f"{mutant.name}: {trouble}")
             folder = os.path.join(out, mutant.name, "walk")
-            groups = self.groups_for(mutant.group)
+            groups = walked_with(mutant.group)
             walker = Walker(groups, self.bounds, compiler, folder, run.say)
             result = walker.walk(enough=lambda found: len(found.holes) > 0)
             written(result, walker.moves, folder)

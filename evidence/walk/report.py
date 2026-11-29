@@ -37,7 +37,8 @@ def written(result: Result, moves: Moves, folder: str) -> str:
     for number, (position, why) in enumerate(result.holes):
         name = f"hole{number}.tz"
         lines = moves.body(position.turns).lines
-        probe = moves.head + moves.function("probe", position.turns)
+        head = moves.imports + moves.head
+        probe = head + moves.function("probe", position.turns)
         with open(
             os.path.join(folder, name), "w", encoding="utf-8", newline=""
         ) as file:

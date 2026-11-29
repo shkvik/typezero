@@ -38,9 +38,10 @@ class Checker:
 
     def verdicts(self, positions: Sequence[Position]) -> list[Verdict]:
         """Writes every program as a function of one file and checks the file."""
-        text = [self.moves.head]
+        head = self.moves.imports + self.moves.head
+        text = [head]
         spans: list[tuple[int, int, int]] = []
-        line = self.moves.head.count("\n")
+        line = head.count("\n")
         for index, position in enumerate(positions):
             body = self.moves.body(position.turns)
             start = line + 1

@@ -1,4 +1,10 @@
-"""The groups of moves in the order the pipeline walks them."""
+"""The groups of moves in the order the pipeline walks them, and what each is walked with.
+
+A walk with every group at once grows too fast: with the five groups up to `switch` it
+takes an hour, and each further group would multiply that. So the groups after `switch`
+are walked with the first two only (kBase): code that goes one way. What such a group does
+inside a branch, a loop or a `switch` is not walked.
+"""
 
 from alphabet.groups.straight import kStraight
 from alphabet.groups.owners import kOwners
@@ -26,3 +32,15 @@ kGroups: tuple[Group, ...] = (
     kGlobals,
     kValues,
 )
+
+kBase = 2
+kTogether = 5
+
+
+def walked_with(name: str) -> tuple[Group, ...]:
+    """The groups the group with the name is walked with, itself the last one."""
+    names = [group.name for group in kGroups]
+    place = names.index(name)
+    if place < kTogether:
+        return kGroups[: place + 1]
+    return kGroups[:kBase] + (kGroups[place],)

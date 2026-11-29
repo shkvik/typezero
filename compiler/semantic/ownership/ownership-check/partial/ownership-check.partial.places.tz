@@ -286,16 +286,40 @@ partial class OwnershipCheck {
       return true;
     }
 
+    this.reportMoved(moved, loc);
+
+    return false;
+  }
+
+  private checkHolderUsable(place: Place, loc: int): void {
+    const moved = this.movedAbove(place);
+    if (moved != undefined) {
+      this.reportMoved(moved, loc);
+    }
+  }
+
+  private readonly movedAbove(place: Read<Place>): Moved | undefined {
+    for (const moved of this.state.moved) {
+      const isAbove = moved.place.depth < place.depth;
+      if (isAbove && this.isPrefix(moved.place, place)) {
+        return moved;
+      }
+    }
+
+    return undefined;
+  }
+
+  private reportMoved(moved: Moved, loc: int): void {
     const word = this.placeText(moved.place);
     const other = this.lineOf(moved.loc);
 
     if (moved.loc >= loc) {
       this.errors.write(this.home, loc, Code.OwnMovedInLoop, { word });
-    } else {
-      this.errors.write(this.home, loc, Code.OwnMovedUsed, { word, other });
+
+      return;
     }
 
-    return false;
+    this.errors.write(this.home, loc, Code.OwnMovedUsed, { word, other });
   }
 
   private readonly movedOver(place: Read<Place>): Moved | undefined {
