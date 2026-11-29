@@ -34,7 +34,13 @@ partial class Lowering {
 
     frame.made.entryStore(this.ir.zero(type), pointer);
     this.placeReleased(frame, place);
-    this.keepPlace(frame, place);
+
+    if (frame.scopes.length == 0) {
+      this.managedGlobals.push(place);
+    } else {
+      this.keepPlace(frame, place);
+    }
+
     frame.made.store(value.value, pointer);
 
     if (flag != undefined && ownedFlag != undefined) {

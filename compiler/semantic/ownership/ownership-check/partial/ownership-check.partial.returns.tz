@@ -5,6 +5,7 @@ import {
   AssignExpr,
   Expr,
   ExprKind,
+  NameExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   CallbackMode,
@@ -37,7 +38,7 @@ partial class OwnershipCheck {
     if (target.kind == ExprKind.Name) {
       this.assignName(target.name, expr);
 
-      return this.copyOperand(expr.loc);
+      return this.assignedName(target, expr.loc);
     }
     if (target.kind == ExprKind.Member || target.kind == ExprKind.Index) {
       const valueItem = tree.exprOf(expr.valueId);
@@ -54,16 +55,56 @@ partial class OwnershipCheck {
 
       this.checkStaticReplaced(target, expr.loc);
       this.liveFrom = this.lastLocIn(exprValue);
-      this.changePlaceOf(target, expr.loc);
+
+      const base = this.changedBase(target, expr.loc);
+
       this.liveFrom = -1;
       this.take(value, tree.exprOf(expr.valueId));
 
-      return this.copyOperand(expr.loc);
+      return this.assignedLook(target, base, expr.loc);
     }
 
     this.evaluate(tree.exprOf(expr.valueId));
 
     return this.copyOperand(expr.loc);
+  }
+
+  private assignedName(target: NameExpr, loc: int): Operand {
+    const key = this.keyOfName(target);
+    if (key == undefined) {
+      return this.copyOperand(loc);
+    }
+
+    const declared = this.declaredOf(key);
+    const type = this.values.variableOf(this.module, declared);
+    if (type == undefined || this.values.isCopy(type)) {
+      return this.copyOperand(loc);
+    }
+
+    const holding = this.holdingOf(key);
+    const isPlain = holding == undefined || holding == Holding.Copy;
+    if (isPlain || !this.isKnownVariable(target, key)) {
+      return this.copyOperand(loc);
+    }
+
+    const whole = this.wholePlace(key);
+    const loans = this.loansOfPlace(whole);
+
+    return this.borrowedOperand(loans, loc);
+  }
+
+  private assignedLook(target: Expr, base: Read<Operand>, loc: int): Operand {
+    const type = this.values.answers.typeOf(target);
+    if (type == undefined || this.values.isCopy(type)) {
+      return this.copyOperand(loc);
+    }
+    if (!this.isTracked(base)) {
+      return this.copyOperand(loc);
+    }
+
+    const loans = this.loansOf(base);
+
+    return this.borrowedOperand(loans, loc);
   }
 
   private readonly lastLocIn(expr: Expr): int {

@@ -215,17 +215,23 @@ partial class OwnershipCheck {
   }
 
   private changePlaceOf(target: Expr, loc: int): void {
+    this.changedBase(target, loc);
+  }
+
+  private changedBase(target: Expr, loc: int): Operand {
     const tree = this.values.types.program.tree;
 
     if (this.isArrayLength(target) && target.kind == ExprKind.Member) {
       const object = tree.exprOf(target.objectId);
 
-      return this.changePlaceOf(object, loc);
+      return this.changedBase(object, loc);
     }
     const operand = this.evaluateBase(target);
 
     this.reportReadonlyArray(target, loc);
     this.changeOperand(operand, target);
+
+    return operand;
   }
 
   private readonly isArrayLength(target: Expr): boolean {

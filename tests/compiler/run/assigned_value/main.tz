@@ -1,0 +1,97 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+class Shelf {
+  public items: Document[];
+
+  public constructor() {
+    this.items = made(1);
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function firstOf(items: Lent<Document[]>): Read<Document> | undefined {
+  return items[0];
+}
+
+function read(): int {
+  let held = made(1);
+  const size = count((held = made(4)));
+
+  return size + held.length;
+}
+
+function looked(): int {
+  let held = made(1);
+  const seen = (held = made(4));
+
+  return count(seen) + held.length;
+}
+
+function chained(): int {
+  let first = made(1);
+  let second = made(2);
+
+  first = second = made(5);
+
+  return count(first) + second.length;
+}
+
+function fieldLooked(): int {
+  const shelf = new Shelf();
+  const seen = (shelf.items = made(4));
+
+  return count(seen) + shelf.items.length;
+}
+
+function condition(): int {
+  let held = made(1);
+  let total = 0;
+
+  while ((held = made(total + 1)).length < 4) {
+    total += held.length;
+  }
+
+  return total + (held = made(2)).length;
+}
+
+const totals: int[] = [];
+
+totals.push(read());
+totals.push(looked());
+totals.push(chained());
+totals.push(fieldLooked());
+totals.push(condition());
+totals.push(firstOf(made(3))?.name.length ?? 0);
+
+for (let index = 0; index < 3; index += 1) {
+  totals.push(firstOf(made(index + 1))?.visits ?? 5);
+}
+
+console.log(totals.join(" "), count(made(2)), firstOf(made(1))?.visits ?? 5);
