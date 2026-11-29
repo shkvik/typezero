@@ -1,0 +1,46 @@
+"""The moves of one walk: the groups it is told to walk with, taken together."""
+
+from collections.abc import Sequence
+
+from walk.body import Body
+from walk.bounds import Bounds
+from walk.group import Group
+from walk.position import Position
+from walk.program import function_of, kBase, kNoiseFunction
+from walk.turn import Turn
+
+
+class Moves:
+    def __init__(self, groups: Sequence[Group]) -> None:
+        self.order = [move for group in groups for move in group.moves]
+        self.named = {move.name: move for move in self.order}
+        heads = "".join(group.head for group in groups)
+        self.head = kBase + heads + kNoiseFunction
+
+    def turns_from(self, position: Position, bounds: Bounds) -> list[Turn]:
+        """Every turn that can be made from a position."""
+        found: list[Turn] = []
+        for move in self.order:
+            found.extend(move.turns(position, bounds))
+        return found
+
+    def after(self, position: Position, turn: Turn) -> Position:
+        """The position after a turn, with the state of the position before it."""
+        child = position.after(turn)
+        self.named[turn.move].apply(turn, child)
+        return child
+
+    def is_checked(self, turn: Turn) -> bool:
+        """Whether the compiler is asked after the turn."""
+        return self.named[turn.move].checked
+
+    def body(self, turns: Sequence[Turn]) -> Body:
+        body = Body()
+        for turn in turns:
+            self.named[turn.move].write(turn, body)
+        body.end()
+        return body
+
+    def function(self, name: str, turns: Sequence[Turn]) -> str:
+        """The text of the function the turns make."""
+        return function_of(name, self.body(turns).lines)

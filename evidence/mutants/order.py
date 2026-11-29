@@ -1,0 +1,31 @@
+"""The mutants the walk has to catch."""
+
+from mutants.mutant import Mutant
+
+kOwnership = "semantic/ownership/ownership-check/partial/"
+
+kNoBlockEnds = Mutant(
+    "no-block-ends",
+    "a borrow may be read after the block of its target has ended (TZ4059 is off)",
+    kOwnership + "ownership-check.partial.variables.tz",
+    "    if (frame == undefined || this.isLeftByReturn(stmt)) {\n"
+    "      return;\n"
+    "    }\n"
+    "\n"
+    "    const start = stmt.loc;",
+    "    if (frame == undefined || this.isLeftByReturn(stmt) || stmt.loc >= 0) {\n"
+    "      return;\n"
+    "    }\n"
+    "\n"
+    "    const start = stmt.loc;",
+)
+
+kNoKeptTemporaries = Mutant(
+    "no-kept-temporaries",
+    "a temporary value that something borrows from is freed right after the call",
+    kOwnership + "ownership-check.partial.call-results.tz",
+    "    const kept = this.keptLoans(expr, receiver, uses);\n",
+    "    const kept: Loan[] = [];\n",
+)
+
+kMutants: tuple[Mutant, ...] = (kNoBlockEnds, kNoKeptTemporaries)

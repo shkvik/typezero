@@ -1,0 +1,80 @@
+"""Asks the compiler about many programs at once."""
+
+import os
+import re
+import subprocess
+from collections.abc import Sequence
+from typing import NamedTuple
+
+from walk.moves import Moves
+from walk.position import Position
+from walk.program import function_of
+from walk.state import State, parsed_state
+
+kState = re.compile("^.*?:([0-9]+):[0-9]+: hint state ?(.*)$")
+kError = re.compile("^.*?:([0-9]+):[0-9]+: error ?(TZ[0-9]+)?:? ?(.*)$")
+kFlags = ["--ownership", "--quiet", "--states"]
+
+
+class Verdict(NamedTuple):
+    """What the compiler said about a program: the state after its last statement, or,
+    when it refused the program, no state and the first error."""
+
+    state: State | None
+    code: str = ""
+    text: str = ""
+
+
+class Checker:
+    def __init__(self, moves: Moves, compiler: str, folder: str) -> None:
+        self.moves = moves
+        self.compiler = compiler
+        self.folder = folder
+
+    def verdicts(self, positions: Sequence[Position]) -> list[Verdict]:
+        """Writes every program as a function of one file and checks the file."""
+        text = [self.moves.head]
+        spans: list[tuple[int, int, int]] = []
+        line = self.moves.head.count("\n")
+        for index, position in enumerate(positions):
+            body = self.moves.body(position.turns)
+            start = line + 1
+            text.append(function_of(f"p{index}", body.lines))
+            spans.append((start, start + len(body.lines), start + 1 + body.at[-1]))
+            line += len(body.lines) + 3
+        text.append("console.log(0);\n")
+        path = os.path.join(self.folder, "check.tz")
+        with open(path, "w", encoding="utf-8", newline="") as file:
+            file.write("".join(text))
+        states, errors = self.answers()
+        verdicts: list[Verdict] = []
+        for start, end, last in spans:
+            found = [
+                errors[number] for number in range(start, end + 1) if number in errors
+            ]
+            if found:
+                verdicts.append(Verdict(None, found[0][0], found[0][1]))
+            elif last not in states:
+                verdicts.append(Verdict(None, "no-state"))
+            else:
+                verdicts.append(Verdict(parsed_state(states[last])))
+        return verdicts
+
+    def answers(self) -> tuple[dict[int, str], dict[int, tuple[str, str]]]:
+        """Runs the compiler on the file. Returns the states and the first errors, each by
+        the number of its line."""
+        command = [self.compiler, "types", "check.tz", *kFlags]
+        done = subprocess.run(command, cwd=self.folder, capture_output=True)
+        output = (done.stdout + done.stderr).decode("utf8", "replace")
+        states: dict[int, str] = {}
+        errors: dict[int, tuple[str, str]] = {}
+        for row in output.replace("\r\n", "\n").split("\n"):
+            match = kState.match(row)
+            if match:
+                states[int(match.group(1))] = match.group(2)
+                continue
+            match = kError.match(row)
+            if match:
+                error = (match.group(2) or "error", match.group(3))
+                errors.setdefault(int(match.group(1)), error)
+        return states, errors

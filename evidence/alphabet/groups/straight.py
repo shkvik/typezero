@@ -1,0 +1,185 @@
+"""Code without branches over whole arrays: the moves the walk began with."""
+
+from walk.body import Body
+from walk.bounds import Bounds
+from walk.group import Group
+from walk.move import Move
+from walk.position import Position
+from walk.turn import Turn
+
+kHead = """function same(items: Lent<Doc[]>): Read<Doc[]> {
+  return items;
+}
+
+function count(items: Read<Doc[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+"""
+
+
+class New(Move):
+    """A new array with an owner."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.count() < bounds.variables else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"const {body.variable()} = made();")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.declare("own")
+
+
+class Temp(Move):
+    """A borrow of a value that has no variable."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.count() < bounds.variables else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"let {body.variable()} = same(made());")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.declare("ref")
+
+
+class Ref(Move):
+    """A borrow of a variable."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        if position.count() >= bounds.variables:
+            return []
+        return [Turn(self.name, source) for source in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"let {body.variable()} = same(v{turn.first});")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.declare("ref")
+
+
+class Set(Move):
+    """A variable that borrows takes a borrow of another variable."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        alive = position.alive()
+        return [
+            Turn(self.name, target, source)
+            for target in alive
+            if position.kinds[target] == "ref"
+            for source in alive
+            if source != target
+        ]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"v{turn.first} = same(v{turn.second});")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.forget(turn.first)
+
+
+class Read(Move):
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += count(v{turn.first});")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        pass
+
+
+class Give(Move):
+    """The value is given away to a function that takes it for its own."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += consume(v{turn.first});")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.mark(turn.first, "m")
+
+
+class Push(Move):
+    """The array is written to."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f'v{turn.first}.push(new Doc("p"));')
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.mark(turn.first, "w")
+
+
+class Open(Move):
+    ready = True
+    checked = False
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.depth < bounds.depth else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.open()
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.enter()
+
+
+class Close(Move):
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.depth > 0 else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.close()
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.leave()
+
+
+kStraight = Group(
+    "straight",
+    "code without branches over whole arrays",
+    (
+        New("new", "const v0 = made();"),
+        Temp("temp", "let v0 = same(made());"),
+        Ref("ref", "let v1 = same(v0);"),
+        Set("set", "v1 = same(v0);"),
+        Read("read", "total += count(v0);"),
+        Give("give", "total += consume(v0);", ("TZ4004", "TZ4009")),
+        Push("push", 'v0.push(new Doc("p"));', ("TZ4006", "TZ4021")),
+        Open("open", "{"),
+        Close("close", "}", ("TZ4059",)),
+    ),
+    kHead,
+)
