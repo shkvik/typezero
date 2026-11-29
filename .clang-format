@@ -1,9 +1,0 @@
-BasedOnStyle: LLVM
-ColumnLimit: 100
-InsertBraces: true
-FixNamespaceComments: false
-IncludeBlocks: Merge
-PackConstructorInitializers: Never
-AllowShortFunctionsOnASingleLine: Empty
-IndentCaseLabels: true
-MaxEmptyLinesToKeep: 2

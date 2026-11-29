@@ -1,5 +1,0 @@
-{
-  "name": "@tz/greet",
-  "version": "1.0.0",
-  "exports": "./mod.tz"
-}

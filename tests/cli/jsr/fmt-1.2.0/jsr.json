@@ -1,5 +1,0 @@
-{
-  "name": "@std/fmt",
-  "version": "1.2.0",
-  "exports": { ".": "./mod.tz", "./colors": "./colors.tz" }
-}

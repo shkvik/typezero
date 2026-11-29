@@ -1,5 +1,0 @@
-file(GLOB_RECURSE TZ_LIBRARY CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.tz)
-foreach(file ${TZ_LIBRARY})
-  get_filename_component(name ${file} NAME)
-  configure_file(${file} ${TZ_OUTPUT_DIR}/lib/${name} COPYONLY)
-endforeach()
