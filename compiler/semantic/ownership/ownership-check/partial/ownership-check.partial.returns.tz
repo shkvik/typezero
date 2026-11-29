@@ -164,6 +164,11 @@ partial class OwnershipCheck {
       this.checkWriteOn(whole, expr.loc, [key], true);
     }
 
+    const looking = this.functionLooking(key, expr.loc);
+    if (looking != undefined) {
+      this.reportInUse(whole, looking, expr.loc);
+    }
+
     this.revive(key);
     const exprValue = tree.exprOf(expr.valueId);
 

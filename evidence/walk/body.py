@@ -1,5 +1,7 @@
 """The body of a function, written turn by turn."""
 
+from collections.abc import Sequence
+
 from walk.program import kNoise
 
 
@@ -12,8 +14,8 @@ class Body:
     A statement that uses what only the compiler has is given a second text, for node:
     plain statements that do the same."""
 
-    def __init__(self) -> None:
-        self.lines = ["  let total = 0;"]
+    def __init__(self, locals: Sequence[str] = ()) -> None:
+        self.lines = ["  let total = 0;"] + ["  " + row for row in locals]
         self.plain: dict[int, str] = {}
         self.at: list[int] = []
         self.opened: list[tuple[int, str]] = []

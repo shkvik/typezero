@@ -10,15 +10,34 @@ import {
   CallbackMode,
   FunctionFrame,
   Holding,
+  Loan,
+  Operand,
+  OperandKind,
   Place,
 } from "../types/ownership-check.types.tz";
 import { kThisKey } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
-  private closure(fn: FunctionDecl, mode: CallbackMode, loc: int): void {
+  private closureOperand(
+    fn: FunctionDecl,
+    mode: CallbackMode,
+    loc: int,
+  ): Operand {
+    const loans = this.closure(fn, mode, loc);
+    if (mode != CallbackMode.Local) {
+      return this.freshOperand(loc);
+    }
+
+    const captured = this.capturedBy(fn);
+
+    return { kind: OperandKind.Fresh, loans, loc, captured };
+  }
+
+  private closure(fn: FunctionDecl, mode: CallbackMode, loc: int): Loan[] {
+    const loans: Loan[] = [];
     const frame = this.frame();
     if (frame == undefined) {
-      return;
+      return loans;
     }
 
     const owner = frame.owner;
@@ -36,10 +55,80 @@ partial class OwnershipCheck {
         this.captureKept(key, loc, used);
       } else if (!isKept) {
         this.captureDuring(key, exprs, loc);
+        this.captureLooked(key, exprs, loans);
       }
     }
 
     this.checkFunction(fn, owner, mode, true);
+
+    return loans;
+  }
+
+  private readonly capturedBy(fn: FunctionDecl): int[] {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return [];
+    }
+
+    const exprs = this.closureExprs(fn);
+
+    return this.capturedKeys(frame, exprs);
+  }
+
+  private captureLooked(key: int, exprs: Read<Expr[]>, loans: Loan[]): void {
+    const name = this.firstNameOf(key, exprs);
+    if (name == undefined) {
+      return;
+    }
+
+    this.evaluateName(name, true);
+
+    const holding = this.holdingOf(key);
+    if (holding != Holding.Borrow) {
+      return;
+    }
+
+    const isChanged = this.isChangedIn(key, exprs);
+    const kind = this.loanKindOf(isChanged);
+    const whole = this.wholePlace(key);
+    const looked = this.loansOfPlaceAs(whole, kind, false);
+
+    for (const loan of looked) {
+      loans.push(loan);
+    }
+
+    const own = this.wholePlace(key);
+
+    loans.push(this.loanOn(own, kind, false));
+  }
+
+  private readonly firstNameOf(
+    key: int,
+    exprs: Read<Expr[]>,
+  ): NameExpr | undefined {
+    for (const expr of exprs) {
+      if (expr.kind == ExprKind.Name && this.keyOfName(expr) == key) {
+        return expr;
+      }
+    }
+
+    return undefined;
+  }
+
+  private reportKeptInPlace(
+    captured: Read<int[] | undefined>,
+    loc: int,
+  ): boolean {
+    const first = captured?.[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    const word = this.rootName(first);
+
+    this.errors.write(this.home, loc, Code.OwnKeptBorrow, { word });
+
+    return true;
   }
 
   private readonly closureExprs(fn: FunctionDecl): Expr[] {

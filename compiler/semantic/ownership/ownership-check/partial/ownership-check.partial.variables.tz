@@ -108,6 +108,59 @@ partial class OwnershipCheck {
     variable.isEmpty = false;
   }
 
+  private noteCaptured(key: int, captured: Read<int[] | undefined>): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined || captured == undefined) {
+      return;
+    }
+
+    const known = this.capturedOf(key);
+
+    for (const one of captured) {
+      if (!known.includes(one)) {
+        known.push(one);
+      }
+    }
+
+    if (known.length > 0) {
+      variable.captured = known;
+    }
+  }
+
+  private readonly capturedOf(key: int): int[] {
+    const used: int[] = [];
+
+    for (const one of this.variableOf(key)?.captured ?? []) {
+      used.push(one);
+    }
+
+    return used;
+  }
+
+  private checkCaptured(key: int, loc: int): void {
+    const used = this.capturedOf(key);
+
+    for (const one of used) {
+      const whole = this.wholePlace(one);
+
+      this.checkUsable(whole, loc);
+      this.checkLooked(one, loc);
+      this.checkCapturedGone(key, one, loc);
+    }
+  }
+
+  private checkCapturedGone(key: int, captured: int, loc: int): void {
+    const target = this.variableOf(captured);
+    if (target == undefined || target.isGone != true) {
+      return;
+    }
+
+    const word = this.variableOf(key)?.name ?? "";
+    const other = target.name;
+
+    this.errors.write(this.home, loc, Code.OwnGone, { word, other });
+  }
+
   private addLoans(key: int, loans: Own<Loan[]>): void {
     const variable = this.currentVariable(key);
     if (variable != undefined) {
@@ -166,6 +219,19 @@ partial class OwnershipCheck {
 
       for (const loan of variable.loans) {
         const root = frame.variables.get(loan.place.root);
+        if (root == undefined || root.declared < start) {
+          continue;
+        }
+        if (end < 0) {
+          end = this.lastLocOf(stmt);
+        }
+        if (root.declared <= end) {
+          gone.push(root.key);
+        }
+      }
+
+      for (const one of variable.captured ?? []) {
+        const root = frame.variables.get(one);
         if (root == undefined || root.declared < start) {
           continue;
         }

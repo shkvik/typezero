@@ -9,7 +9,7 @@ Context = tuple[tuple[str, str, int, str, str, str], ...]
 SavedKey = tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
 Holds = frozenset[str]
 FrameKey = tuple[str, SavedKey | None, int, int, tuple[SavedKey, ...]]
-Key = tuple[str, Context, tuple[FrameKey, ...], tuple[int, int, int], bool]
+Key = tuple[str, Context, tuple[FrameKey, ...], tuple[int, int, int], str, bool]
 
 kLoopKinds = frozenset({"while", "do", "for", "each"})
 kLabelKinds = frozenset({"label"})
@@ -18,6 +18,7 @@ kBreakKinds = kLoopKinds | frozenset({"case", "default"})
 kList = "list"
 kDoc = "doc"
 kHolder = "holder"
+kFn = "fn"
 
 kOwn = "o"
 kGone = "g"
@@ -27,6 +28,11 @@ kRead = "r"
 kWrite = "w"
 kItem = "i"
 kField = "f"
+kCaptured = "c"
+kCapturedWrite = "d"
+kCapturedGive = "e"
+kCaptures = (kCaptured, kCapturedWrite, kCapturedGive)
+kKeeper = "keeper"
 
 
 def text_of(tags: Holds) -> str:
@@ -111,12 +117,14 @@ class Position:
         rounds: int,
         spent: int,
         picks: int,
+        kept: Holds,
     ) -> None:
         self.turns = turns
         # of each variable: how it is declared, "const" or "let"
         self.kinds = kinds
         # of each variable: what it is, an array of documents (kList), one document
-        # that may be absent (kDoc), or an object that owns an array in a field (kHolder)
+        # that may be absent (kDoc), an object that owns an array in a field (kHolder),
+        # or a function that uses variables of the program (kFn)
         self.sorts = sorts
         # of each variable: the depth of its block, or -1 when its block has ended
         self.scopes = scopes
@@ -131,7 +139,8 @@ class Position:
         # thing it may hold, by the way the program came here: "o" a value of its own,
         # "g" nothing, its value is given away, "p" a value whose field is given away, "t" a borrow of a value that has no
         # variable, "r1" a borrow of the value of variable 1 for reading, "w1" the same
-        # for writing, "i1" a borrow of an item of that value. The compiler is not asked, so a compiler that prints a wrong state
+        # for writing, "i1" a borrow of an item of that value, "c1" a function that
+        # reads variable 1 itself, whatever it holds. The compiler is not asked, so a compiler that prints a wrong state
         # cannot hide it
         self.now = now
         # as the compiler printed it
@@ -144,11 +153,15 @@ class Position:
         self.spent = spent
         # how many cases the largest `switch` of the program has
         self.picks = picks
+        # what the keeper of the program holds, by the walk's own account: the function
+        # put there last. It is not taken back when the program goes back to an earlier
+        # point, so it is right in code that goes one way only
+        self.kept = kept
 
     @classmethod
     def start(cls) -> Self:
         """The empty function."""
-        return cls([], [], [], [], [], [], [], [], {}, 0, 0, 0, 0)
+        return cls([], [], [], [], [], [], [], [], {}, 0, 0, 0, 0, frozenset())
 
     def after(self, turn: Turn) -> Self:
         """A copy with one more turn. The move of the turn then applies itself to it, and
@@ -167,6 +180,7 @@ class Position:
             self.rounds,
             self.spent,
             self.picks,
+            self.kept,
         )
 
     @property
@@ -258,9 +272,13 @@ class Position:
         self.dirty[index] = set()
 
     def mark(self, target: int, tag: str) -> None:
-        """Something happened to a variable: every variable that looks at it notes it."""
+        """Something happened to a variable: every variable that looks at it notes it,
+        and so does every function that uses it."""
+        used = {way + str(target) for way in kCaptures}
         for index in range(len(self.kinds)):
             if any(root_of(loan) == f"v{target}" for loan in self.loans(index)):
+                self.dirty[index].add(tag)
+            elif used & self.now[index]:
                 self.dirty[index].add(tag)
 
     def mark_through(self, target: int, tag: str) -> None:
@@ -387,6 +405,8 @@ class Position:
     def key(self) -> Key:
         alive = self.living()
         needed = set(f"v{index}" for index in alive)
+        if kKeeper in self.state:
+            needed.add(kKeeper)
         for index in alive:
             for loan in self.loans(index):
                 needed.add(root_of(loan))
@@ -408,4 +428,5 @@ class Position:
         )
         frames = tuple(frame.key() for frame in self.frames)
         budget = (self.asked, self.rounds, self.spent)
-        return (" ".join(shown), context, frames, budget, self.is_dead())
+        kept = text_of(self.kept)
+        return (" ".join(shown), context, frames, budget, kept, self.is_dead())

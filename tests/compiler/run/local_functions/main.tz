@@ -1,0 +1,147 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function later(job: Own<() => int>): int {
+  return job();
+}
+
+function now(job: Read<() => int>): int {
+  return job();
+}
+
+function givenAfterLastCall(): int {
+  const held = made(2);
+  const job = (): int => count(held);
+  const size = job() + job();
+
+  return size + consume(held);
+}
+
+function writtenThroughFunction(): int {
+  const held = made(1);
+  const grow = (): int => {
+    held.push(new Document("more"));
+
+    return held.length;
+  };
+  const size = grow() + grow();
+
+  return size + count(held);
+}
+
+function borrowLooked(): int {
+  const held = made(3);
+  const seen = same(held);
+  const job = (): int => count(seen);
+
+  return job() + now(job) + count(held);
+}
+
+function sharedCounter(): int {
+  let total = 0;
+  const first = (): int => {
+    total += 1;
+
+    return total;
+  };
+  const second = (): int => {
+    total += 2;
+
+    return total;
+  };
+
+  return first() + second() + first();
+}
+
+function movedBetweenNames(): int {
+  const held = made(2);
+  const job = (): int => count(held);
+  const other = job;
+
+  return other() + count(held);
+}
+
+function takenInline(): int {
+  const held = made(4);
+
+  return later(() => count(held));
+}
+
+function renewedAfterLastCall(): int {
+  let held = made(1);
+  const job = (): int => count(held);
+  const size = job();
+
+  held = made(5);
+
+  return size + count(held);
+}
+
+function replacedBetweenCalls(): int {
+  let held = made(1);
+  const job = (): int => count(held);
+  const size = job();
+
+  held = made(3);
+  held.push(new Document("more"));
+
+  return size + job();
+}
+
+function givenThenReplaced(): int {
+  let held = made(2);
+  const job = (): int => count(held);
+  const size = consume(held);
+
+  held = made(4);
+
+  return size + job();
+}
+
+const totals: int[] = [];
+
+totals.push(givenAfterLastCall());
+totals.push(writtenThroughFunction());
+totals.push(borrowLooked());
+totals.push(sharedCounter());
+totals.push(movedBetweenNames());
+totals.push(takenInline());
+totals.push(renewedAfterLastCall());
+totals.push(replacedBetweenCalls());
+totals.push(givenThenReplaced());
+console.log(totals.join(" "));

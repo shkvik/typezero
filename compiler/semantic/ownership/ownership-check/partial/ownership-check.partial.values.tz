@@ -40,6 +40,7 @@ partial class OwnershipCheck {
         }
         return;
       default:
+        this.reportKeptInPlace(operand.captured, expr.loc);
         return;
     }
   }
@@ -66,6 +67,12 @@ partial class OwnershipCheck {
     if (holding == Holding.Own && isOwnField) {
       this.errors.write(this.home, expr.loc, Code.OwnTakeBorrowed, { word });
 
+      return;
+    }
+
+    const isWhole = place.depth == 0;
+    const captured = this.capturedOf(place.root);
+    if (isWhole && this.reportKeptInPlace(captured, expr.loc)) {
       return;
     }
 
@@ -329,7 +336,8 @@ partial class OwnershipCheck {
         }
         return;
       default:
-        this.setHeld(key, Holding.Own, []);
+        this.setHeld(key, Holding.Own, operand.loans.slice());
+        this.noteCaptured(key, operand.captured);
         return;
     }
   }
@@ -383,9 +391,12 @@ partial class OwnershipCheck {
     const isOwned = root.holding == Holding.Own || isOwnedCopy;
     const isMove = isOwned && isWhole;
     if (isMove) {
+      const carried: Loan[] = root.loans.slice();
+      const captured = this.capturedOf(place.root);
       const isMoved = this.moveOwned(place, init.loc);
 
-      this.setHeld(key, Holding.Own, []);
+      this.setHeld(key, Holding.Own, carried);
+      this.noteCaptured(key, captured);
 
       if (isMoved && init.kind == ExprKind.Name) {
         this.moveUses.add(init.id);

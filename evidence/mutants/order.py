@@ -106,6 +106,42 @@ kNoWholeOverPart = Mutant(
     "    if (shorter.path == longer.path) {\n",
 )
 
+kNoUseInFunctions = Mutant(
+    "no-use-in-functions",
+    "closures",
+    "a function may be made around a variable whose value is given away",
+    kOwnership + "ownership-check.partial.closures.tz",
+    "    this.evaluateName(name, true);\n\n    const holding = this.holdingOf(key);\n",
+    "    const holding = this.holdingOf(key);\n",
+)
+
+kNoCapturedCheck = Mutant(
+    "no-captured-check",
+    "closures",
+    "a function may be called after a variable it uses was given away",
+    kOwnership + "ownership-check.partial.expressions.tz",
+    "      this.checkCaptured(key, expr.loc);\n",
+    "",
+)
+
+kNoKeptInPlace = Mutant(
+    "no-kept-in-place",
+    "closures",
+    "a function that uses variables where they stand may be given away to be kept",
+    kOwnership + "ownership-check.partial.closures.tz",
+    "    if (first == undefined) {\n      return false;\n    }\n",
+    "    if (first == undefined || loc >= 0) {\n      return false;\n    }\n",
+)
+
+kNoCallUse = Mutant(
+    "no-call-use",
+    "closures",
+    "a function that was given away may be called",
+    kOwnership + "ownership-check.partial.calls.tz",
+    "      this.evaluateName(callee, true);\n",
+    "",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -117,4 +153,8 @@ kMutants: tuple[Mutant, ...] = (
     kNoOptionalMoves,
     kNoFieldMoves,
     kNoWholeOverPart,
+    kNoUseInFunctions,
+    kNoCapturedCheck,
+    kNoKeptInPlace,
+    kNoCallUse,
 )

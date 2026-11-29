@@ -73,6 +73,7 @@ export type Variable = {
   readonly isPattern?: boolean;
   isGone?: boolean;
   isEmpty?: boolean;
+  captured?: readonly int[];
 };
 
 export type Moved = {
@@ -104,6 +105,7 @@ export type Operand = {
   readonly loc: int;
   readonly isInferred?: boolean;
   readonly nameId?: int;
+  readonly captured?: readonly int[];
 };
 
 export type CalleeParam = {

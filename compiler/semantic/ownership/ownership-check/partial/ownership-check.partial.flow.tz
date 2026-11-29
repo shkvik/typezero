@@ -180,4 +180,27 @@ partial class OwnershipCheck {
       (loan) => loan.place.root == key && loan.place.depth == 0,
     );
   }
+
+  private readonly functionLooking(key: int, loc: int): int | undefined {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return undefined;
+    }
+
+    for (const variable of frame.variables.values()) {
+      const isOther = variable.captured != undefined && variable.key != key;
+      if (!isOther || !this.isLive(variable, loc)) {
+        continue;
+      }
+
+      const isLooking = variable.loans.some(
+        (loan) => loan.place.root == key && loan.place.depth == 0,
+      );
+      if (isLooking) {
+        return variable.key;
+      }
+    }
+
+    return undefined;
+  }
 }

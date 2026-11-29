@@ -52,6 +52,7 @@ partial class OwnershipCheck {
 
     if (callee.kind == ExprKind.Name) {
       info = this.nameCallee(callee, expr);
+      this.evaluateName(callee, true);
       this.checkTake(callee, expr);
       this.checkMemPlaces(callee, expr);
       this.checkRequires(info, callee.loc, callee.name);

@@ -92,8 +92,7 @@ partial class OwnershipCheck {
       case ExprKind.Function:
         const fn = tree.functionOf(expr.fnId);
 
-        this.closure(fn, callback, expr.loc);
-        return this.freshOperand(expr.loc);
+        return this.closureOperand(fn, callback, expr.loc);
       case ExprKind.Await:
         const value = tree.exprOf(expr.valueId);
 
@@ -158,6 +157,9 @@ partial class OwnershipCheck {
     }
 
     this.checkLooked(key, expr.loc);
+    if (isChecked) {
+      this.checkCaptured(key, expr.loc);
+    }
     if (holding == Holding.Copy && !this.isWidened(expr)) {
       return this.copyOperand(expr.loc);
     }

@@ -33,10 +33,15 @@ def built(mutant: Mutant, root: str, builder: str, out: str) -> str:
     path = os.path.join(sources, mutant.file)
     with open(path, encoding="utf-8", newline="") as file:
         text = file.read()
-    if mutant.old not in text:
+    old = mutant.old
+    new = mutant.new
+    if "\r\n" in text:
+        old = old.replace("\n", "\r\n")
+        new = new.replace("\n", "\r\n")
+    if old not in text:
         raise BuildFailed(f"the place to change is not found in {mutant.file}")
     with open(path, "w", encoding="utf-8", newline="") as file:
-        file.write(text.replace(mutant.old, mutant.new, 1))
+        file.write(text.replace(old, new, 1))
     target = os.path.join(home, "tz.exe")
     command = [builder, "build", "-o", target, "main.tz"]
     done = subprocess.run(command, cwd=sources, capture_output=True)

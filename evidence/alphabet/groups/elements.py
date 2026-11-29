@@ -14,6 +14,7 @@ from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
 from walk.position import Position, kDoc, kItem, kOwn
+from walk.refused import Refused
 from walk.turn import Turn
 
 kImports = 'import { replace, take } from "tz:mem";\n\n'
@@ -229,22 +230,6 @@ class Listed(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "m")
         position.give(turn.first)
-
-
-class Refused(Move):
-    """A statement the compiler has to refuse whatever stands around it. It is tried
-    once, in the empty function; the example of the move is its whole text."""
-
-    ready = True
-
-    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
-        return [] if position.turns else [Turn(self.name)]
-
-    def write(self, turn: Turn, body: Body) -> None:
-        body.statement(self.example)
-
-    def apply(self, turn: Turn, position: Position) -> None:
-        pass
 
 
 kElements = Group(

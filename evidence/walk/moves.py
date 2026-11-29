@@ -17,6 +17,7 @@ class Moves:
         heads = "".join(group.head for group in groups)
         self.head = kBase + heads + kNoiseFunction
         self.imports = "".join(group.imports for group in groups)
+        self.locals = [row for group in groups for row in group.locals]
 
     def turns_from(self, position: Position, bounds: Bounds) -> list[Turn]:
         """Every turn that can be made from a position. After a `return` or a jump only
@@ -47,7 +48,7 @@ class Moves:
         return self.named[turn.move].checked
 
     def body(self, turns: Sequence[Turn]) -> Body:
-        body = Body()
+        body = Body(self.locals)
         for turn in turns:
             self.named[turn.move].write(turn, body)
         body.end()
