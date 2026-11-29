@@ -1,7 +1,14 @@
 # typezero
 
 Язык с синтаксисом TypeScript, который компилируется в нативный исполняемый файл, как Go.
-Компилятор `tz` написан на C++ и генерирует код через LLVM; линковщик LLD встроен в него.
+Компилятор написан на самом tz ([self/](self), команда `tzparse`) и генерирует код через LLVM-C;
+линкует `lld-link`. Своего C в программах, которые он собирает, нет: рантайм — модули на tz в
+[library/](library).
+
+Компилятор на C++ (`tz.exe`, папки `compiler/` и `runtime/`, сборка CMake) удалён 29 ноября 2026
+года; последний коммит с ним — `104e64c0`. Разделы ниже про язык и библиотеку описывают его: self
+догоняет его по частям (что уже есть — `tmp/selfhost/findings.md`), а команды `tz run`, `tz init`,
+`tz add` и пакеты, `tz build --debug` и `--explain-parallel` в self пока нет.
 
 ```ts
 function fib(n: int): int {
@@ -4151,167 +4158,43 @@ tz impact Vec.add               что затронет правка: кто и�
 
 ## Сборка
 
-Нужно (Windows x64):
+Компилятор собирает сам себя: прежний `tzparse.exe` собирает `self/main.tz` в новый. Нужно
+(Windows x64):
 
-- Visual Studio 2022 или Build Tools с компонентом C++ (MSVC, CMake, Ninja).
-- LLVM 23.1.4 — архив `clang+llvm-23.1.4-x86_64-pc-windows-msvc.tar.zst` с
-  [GitHub releases](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.4)
-  (не `.msi`: в инсталляторе нет библиотек для разработки). Архив сжат с длинным окном,
-  встроенный `tar` его не открывает: `zstd -d --long=31 -c архив | tar -xf - --strip-components=1`.
-- [vcpkg](https://github.com/microsoft/vcpkg): из него приходят zlib, zstd и libxml2, которые
-  нужны LLVM, но не входят в архив.
-- Интернет при первой настройке: OpenSSL для `node:crypto` собирается из исходников
-  ([build.ps1](third_party/openssl/build.ps1)), и Perl, NASM и jom для этого скачиваются сами, по
-  закреплённым хешам. Всё хранится в `%LOCALAPPDATA%\typezero\deps` (переменная CMake
-  `TZ_DEPS_CACHE`), так что следующие деревья сборки только копируют готовое.
+- LLVM 23.1.4 в `D:\Programs\LLVM`: оттуда `LLVM-C.dll` (кладётся рядом с `tzparse.exe`) и
+  `lld-link.exe`; `LLVM-C.lib` для линковки лежит в `third_party/llvm/win32-x64`.
+- Visual Studio 2022 или Build Tools с компонентом C++: системные библиотеки Windows и среда
+  `vcvars64.bat` для линковки.
+- Готовый `tzparse.exe`, с которого начать (сейчас — `build/self/tzparse.exe`).
 
-Пути задаются переменными окружения `LLVM_ROOT` и `VCPKG_ROOT` или в локальном
-`CMakeUserPresets.json` (он в `.gitignore`):
-
-```json
-{
-  "version": 6,
-  "configurePresets": [
-    {
-      "name": "dev",
-      "inherits": "windows",
-      "environment": { "VCPKG_ROOT": "D:/Programs/vcpkg", "LLVM_ROOT": "D:/Programs/LLVM" }
-    }
-  ],
-  "buildPresets": [{ "name": "dev", "configurePreset": "dev" }],
-  "testPresets": [{ "name": "dev", "inherits": "windows", "configurePreset": "dev" }]
-}
-```
-
-В «x64 Native Tools Command Prompt for VS 2022»:
+Рядом с `tzparse.exe` должны лежать `LLVM-C.dll`, `lld-link.exe` и каталог `lib` — файлы `library/`
+одним уровнем. В «x64 Native Tools Command Prompt for VS 2022» из папки `self`:
 
 ```
-cmake --preset dev
-cmake --build --preset dev
-ctest --preset dev
+..\build\self\tzparse.exe build -O -o новый\tzparse.exe main.tz
 ```
 
-Результат — `build/dev/bin/tz.exe`, рядом с ним каталог `lib` со встроенными модулями, написанными
-на tz (`library/`), `types` — объявления и настройки для редактора (см. «Редактор»),
-`tzcrypto.lib`, `libcrypto.lib` и `libcrypto_direct.lib` для программ с `node:crypto`,
-`licenses` для `tz licenses` и рантайм в двух видах: `tzrt.lib` линкуется в каждую
-программу, а `tzrt.bc` — тот же код в виде LLVM bitcode; и так же `tzrt_mt.lib` и `tzrt_mt.bc` —
-рантайм потоков для программ, чей async-код идёт параллельно (`TZ_PARALLEL` в
-[tzrt.h](runtime/core/tzrt/tzrt.h)). Рантайм собирает clang из того же LLVM
-(CMake не умеет собирать C через clang, когда C++ собирает MSVC, поэтому это отдельные команды в
-[runtime/CMakeLists.txt](runtime/CMakeLists.txt)). Готовый LLVM собран в Release со статическим
-CRT, без RTTI и исключений, поэтому `tz` собирается так же; Debug-сборка не поддерживается.
+Когда lower учится новой функции библиотеки, а сам self ею уже пользуется, сборка идёт в два
+шага: сначала без кода, который её зовёт, потом новым компилятором — с ним.
 
 ## Как устроен компилятор
 
-```
-.tz → LoadPass → DeclarePass → InferPass → CheckPass → InstancesPass → InterproceduralPass
-    → OverflowPass → ParallelPass → MemoryPass → LowerPass → LLVM IR
-    → OptimizePass (+ рантайм) → EmitPass → .obj → LinkPass (LLD) → .exe
-```
-
-Весь путь — две функции: `checkProgram`
-([check_program.cpp](compiler/pipeline/check_program/check_program.cpp): от загрузки до проверки
-переполнений) и `BuildCommand::buildProgram`
-([build_command.cpp](compiler/cli/build/build_command/build_command.cpp): от планов до exe). `checkProgram` зовёт движок типов `compiler/semantic/` только через его фасад
-`SemanticExternalFacade`, а проверки всей программы — через `InterproceduralExternalFacade`. Ошибки
-отдаются значением, `Result` со списком `Diagnostic`, а не печатаются.
-
-Быстрые пути рантайма, которые программы вызывают в циклах (выделение и освобождение памяти,
-сравнение строк, `charCodeAt`, `startsWith`, `shift` и т.п., в C помечены `TZ_HOT`), перед
-оптимизацией копируются из `tzrt.bc` в модуль программы, и LLVM встраивает их прямо в её код:
-вызов исчезает, а проверки, которые не меняются в цикле, выносятся из него. Всё остальное
-вызывается из `tzrt.lib`. Флаг `-O0` (его нет в `--help`, он для тестов и отладки компилятора)
-выключает и оптимизации, и это встраивание.
-
-Код лежит в трёх деревьях, по виду кода:
-
-- `compiler/` — весь C++, из него собирается `tz.exe`;
-- `runtime/` — весь C, из него `tzrt.lib`, `tzrt.bc` и `tzcrypto.lib`, которые входят в программы:
-  `core/` — рантайм языка, `library/` — C-часть тем библиотеки;
-- `library/` — код на tz, который лежит рядом с `tz.exe` в `lib` и компилируется вместе с
-  программой.
-
-Темы библиотеки называются одинаково во всех трёх деревьях: у `node:crypto` проверка лежит в
-`compiler/semantic/library/crypto/`, построение IR — в `compiler/lower/library/crypto/`, C — в
-`runtime/library/crypto/`, код на tz — в `library/crypto/`.
-Каждый класс лежит в своей папке с его именем (`compiler/load/lexer/lexer.cpp`), модуль на C — так
-же (`runtime/core/string/string.c` и его `string.h`). У движка типов общие данные
-лежат в `SemanticState`, а все его классы-части один раз создаёт сборка `SemanticParts`, и каждая
-часть берёт у неё соседей в своём конструкторе; у построения IR общее хранилище — `Lowering`. Проверку тем
-части движка зовут прямо, по имени, типу или модулю; построение IR тем — через `LibraryLowerer` и
-`LowererRegistry`. Подробнее — [docs/structure.md](docs/structure.md).
-
-| Каталог | Что внутри |
-|---|---|
-| `compiler/pipeline` | `checkProgram` (`check_program/`), опции сборки (`build_options/`), где лежат рантайм и библиотеки (`runtime_files/`) |
-| `compiler/cli` | команды `tz`, папка на слово команды: `build/` (`BuildCommand`: `tz build`, `buildProgram` и `--explain-parallel`), `run/`, `init/`, `add/`, `remove/`, `update/`, `port/`, `licenses/`, `lsp/`, `mcp/`, `version/`, `knowledge/` (`map` / `context` / `query` / `impact`); разбор командной строки и общие помощники — `command_line/`. Вход `tz` — `compiler/main.cpp` |
-| `compiler/knowledge` | записи модулей и ответы по ним ([docs/lsp.md](docs/lsp.md), шаг 2): данные — символы, ссылки, типы в точках, импорты (`knowledge/`), `KnowledgePass` — записи из проверенной программы (`knowledge_pass/`, обход AST — `knowledge_walk/`, сигнатуры — `symbol_text/`), разбор цели `имя` / `Класс.член` / `файл.tz:строка:столбец` (`knowledge_target/`), разделы docs и тесты по тексту (`project_text/`), ответы `map`, `context`, `query`, `impact` текстом и JSON (`knowledge_answers/`) |
-| `compiler/mcp` | `tz mcp`: сервер MCP для ИИ-агентов (`mcp_server/`): инструменты зовут дочерний `tz` (`map`, `context`, `query`, `impact`; `check_edit` — `tz lsp --check` с текстом правки) |
-| `compiler/lsp` | `tz lsp`, языковой сервер ([docs/lsp.md](docs/lsp.md)): кадры JSON-RPC через stdin / stdout (`lsp_channel/`), открытые файлы и их правки в столбцах UTF-16 (`text_document/`), `file://`-адреса (`file_uri/`), сервер: какие программы проверять, пауза в наборе, публикация ошибок (`lsp_server/`); проверка идёт в дочернем `tz lsp --check` (`check_process/`, `lsp_check/`), ошибки как данные — файл, строка, столбцы UTF-16, заметки (`check_report/`, `source_places/`) |
-| `compiler/program` | что идёт по конвейеру: `Program` (`program/`), файл программы (`module/`, `source_file/`), опись после проверки (`program_inventory/`), разобранные встроенные тексты (`builtin_declarations/`), по папке на узел AST (`ast/`; `ast.h` подключает их все; копии — `ast_cloner/`), символы (`symbols/`, интерфейс `completer/`), типы (`types/`: класс `Type` и модули функций над типами), справочники тем без проверки (`library/`), диагностика и `Errors` |
-| `compiler/result` | `Result`, `ok` и `err`, как в neverthrow |
-| `compiler/load` | `LoadPass`: файлы программы по импортам и их порядок (`loader/`, `module_resolver/`), текст открытых в редакторе файлов вместо текста на диске (`source_overlay/`), встроенные модули на tz и глобальные `tz:web`, `tz:url`, `tz:fetch` (`library_modules/`); токены (`token/`), лексер (`lexer/`): литерал регулярки лексер читает, когда парсер встречает `/` там, где начинается выражение; текст литералов (`literal_text/`); парсер рекурсивным спуском (`parser/`) и его части: токены по одному (`token_cursor/`), операторы, `let`, деструктуризация (раскрывается в обычные объявления через скрытые переменные), выражения, вызовы, первичные выражения, шаблоны, функции, классы, `type` / `interface` / `enum`, `import` / `export`, типы (`*_parser/`); `throw` и `try` разборщик только называет ошибкой и пропускает |
-| `compiler/semantic` | движок типов, снаружи — только фасад `SemanticExternalFacade` (`semantic_external.h`): объявления (`declare/`: встроенные типы `prelude/`, модули, импорты, `type` / `interface` / `enum`, классы), вывод типа возврата по требованию (`infer/`: `return_inferrer/`, `return_completer/`, циклы вызовов, поздние классы), проверка тел (`bodies/`: выражения, операторы, объекты, функции, классы, итераторы, `.d.tz`), поток и доказательства (`flow/`), generics (`generics/`), алгебра типов (`types/`), имена (`names/`), темы библиотеки (`library/<тема>/`, крючки — `feature/`, список — `library/feature_registry/`), закрытое хранилище групп данных (`semantic_state/`) |
-| `compiler/interprocedural` | после движка, по всей программе: порядок загрузки (`load_order/`), неиспользуемые функции (`unused/`), запись через более широкий тип (`wide_writes/`, `flows/` и `flow_*`), `AsyncLocalStorage` и `Pool` (`context_checker/`, `pool_checker/`, `held_value_checker/`), пределы целых и переполнение (`overflow/`: `value_range/`, `program_scan/`, `slots/`, `executor/`, `evaluator/`, `call_ranges/`, `loop_ranges/`, `narrowing/`, `overflow_warnings/`; доказанное помечает `Expr::rangeProven`) |
-| `compiler/parallel` | `ParallelPass`: куски async-кода, что каждый читает и пишет, и что из этого пойдёт параллельно (`pieces/`, `code_walk/`, `expr_walk/`, `call_walk/`, `alias_analysis/`, `escape_scan/`, `library_effects/`, `builtin_effects/`, `conflicts/`, `parallel_analysis/`); `--explain-parallel` (`explainer/`, `explain_names/`, `explain_titles/`) |
-| `compiler/memory` | `MemoryPass` → `MemoryPlan`: какие типы могут образовать циклы, и их объекты становятся членами групп (`cycle_scanner/`, `cycle_finder/`, `held_members/`, `memory_analysis/`), владение без счёта (слой 2, `owner_scanner/`), объекты, которые никуда не записываются (слой 1, `store_scanner/`) |
-| `compiler/lower` | `LowerPass` и `Lowering` (`lowering/`): LLVM IR через `IRBuilder`; порядок — объявления, глобальные, функции (`module_builder/`), функции рантайма (`runtime_functions/`), раскладки и описания типов (`layouts/`); по папке на часть языка, как в `check/`: выражения, операторы, значения, объекты и словари, функции, окружения и хвостовые вызовы, классы, таблицы методов и декораторы, объединения и `unknown`, места в программе для `Err` и памяти (`places/`), выходы из циклов и функций (`stmt/`), генераторы как корутины LLVM и на месте, ленивые цепочки (`iterators/`), async-функции, `Promise` и реакции (`async/`), счётчики ссылок, группы, общие объекты и проверки отладочного режима (`memory/`) |
-| `compiler/optimize` | `OptimizePass`: машина под цель (`target/`), копирование быстрых путей из `tzrt.bc` (`runtime_linker/`), оптимизации |
-| `compiler/emit` | `EmitPass`: объектный файл; `--emit-llvm` (`ir_writer/`) |
-| `compiler/link` | `LinkPass`: встроенный LLD (`linker/`); какой OpenSSL нужен программе, список чужого кода в exe и `tz licenses` (`licenses/`, `licenses_pass/`) |
-| `compiler/packages` | проекты и пакеты, по классу на папку: `package.json` (`manifest/`), `package-lock.json` (`lock/`), выбор версий и граф пакетов (`resolver/`, `package_graph/`), semver (`version/`, `range/`), кэш, JSR и git (`jsr_client/`, `git_client/`, `package_cache/`), HTTP через WinHTTP (`http_client/`), JSON с позициями для ошибок и правок (`json_parser/`), импорты файла без парсера (`scanner/`), `tz port` (`port/`) |
-| `runtime/core` | рантайм языка, у каждого модуля свой заголовок: общее — `TZ_HOT`, дескрипторы типов, раскладки (`tzrt`); вывод в stdout и stderr, форматирование чисел, граница стека, сбой рантайма (`output`); аллокатор, куча на каждый поток (`alloc`); потоки программы, пул, очередь node и куски, которые идут заранее (`parallel`); общие объекты и атомарные счётчики (`publish`); исключение в полёте, места стека ошибки, текст `e.stack` (`error`); строки (`string`); массивы (`array`); разбор чисел и `toFixed` (`number`); окружения замыканий (`closure`); `Object.keys` / `values` / `entries` (`object`); регистр букв по таблицам Unicode, которые [gen_unicode_tables.mjs](runtime/core/unicode/gen_unicode_tables.mjs) берёт из самого Node.js (`unicode`); `Promise`, очередь микрозадач, таймеры и цикл событий, как в node (`async`); пул потоков и ожидание ввода-вывода — IOCP в Windows (`io`); хеш-таблица словарей (`map`); коробки `unknown` (`unknown`); группы объектов в циклах, `WeakRef` и отладочный режим памяти (`group`) |
-| `runtime/library` | C-часть тем, по папке на модуль. `console`: `console.log` для массивов, объектов, `Result`, итераторов, `Json` и объединений как в Node (`inspect`). `math`: `Math`. `decimal`: точные десятичные числа. `json`: значения `Json` (`json`, `json_values`), `JSON.parse` как в V8 (`json_parse`), `JSON.stringify` любого значения (`json_stringify`). `regex`: разбор и компиляция в программу (`regex_compile`, общий с `tz`) с таблицами Unicode от [gen_regex_tables.mjs](runtime/library/regex/regex_compile/gen_regex_tables.mjs), интерпретатор, методы и то, что зовёт машинный код регулярок (`regex`). `date`: поля, установка полей и строки (`date`), разбор строк, как в V8 (`date_parse`, общий с `tz`), местный пояс (`date_zone`) и языки (`date_format`). `intl`: ICU системы, которую `icu` загружает при первом обращении; языки, опции и части `formatToParts` (`intl`), числа и `PluralRules` (`intl_number`), `Collator`, `normalize` и `Segmenter` (`intl_text`), `RelativeTimeFormat`, `ListFormat` и `DisplayNames` (`intl_names`). `process`: аргументы, переменные окружения, код выхода и часы. `path`: `node:path` в обоих стилях. `fs`: общее функций файлов (`fs`), ошибки ОС: коды как в libuv и тексты (`fs_errors`), синхронные функции файлов и папок (`fs_sync`, `fs_dirs`), `node:fs/promises` (`fs_async`, `fs_async_dirs`), stdin и `readLine` (`stdin`), `node:readline` (`readline`), чтение и запись кусками для потоков файлов (`fs_stream`). `os`: `node:os`. `stream`: что просит `node:stream`: проверка куска, байты в stdout и stderr. `child_process`: подготовка вызова как в node, запуск как в libuv (кавычки аргументов, поиск в `PATH`, окружение, каналы с overlapped I/O, таймаут), в Linux — `posix_spawn` (`child`). `bytes`: `ArrayBuffer`, типизированные массивы и их методы (`bytes`); `Buffer`, кодировки node, `TextEncoder` / `TextDecoder` (`buffer`) с таблицами однобайтовых кодировок, которые [gen_encodings.mjs](runtime/library/bytes/encodings/gen_encodings.mjs) берёт у node (`encodings`), и многобайтовые кодировки (`cjk`). `reflect`: записи метаданных (`meta`); `Reflect.get`, `apply`, `construct`, `new` класса, известного при выполнении, и проверки `unknown` (`reflect`). `net`: сокеты TCP на порту завершения цикла (AcceptEx, ConnectEx, WSARecv, WSASend) и поиск имён (`net`), срок `timeout` у `fetch`, который обрывает ожидания соединения (`deadline`). `http`: HTTP/1.1: разбор голов и тел, ответы и запросы одной записью (`http`); распаковка тел `fetch` — inflate из zlib и декодер brotli из `third_party` (`decompress`). `tz_modules`: что просят встроенные модули на tz через `declare function` (`library`). `sync`: замок `ConcurrentMap` и `Pool` из `tz:sync` и паника при вложенном использовании (`sync`). `async_hooks`: текущее хранилище потока для `AsyncLocalStorage` (`async_hooks`). Отдельно, в `tzcrypto.lib`: `crypto` — `node:crypto` поверх OpenSSL: общее без OpenSSL — объекты, HMAC, PBKDF2, HKDF, случайные числа, секретные ключи (`crypto`), хеши (`crypto_md`), AES (`crypto_aes`) и ChaCha20-Poly1305 (`crypto_chacha`), scrypt (`crypto_scrypt`) и Argon2 (`crypto_argon2`) прямого слоя, по объекту на алгоритм, и полный слой: имена из переменных и списки (`crypto_evp`), ключи, подписи и обмен ключами (`crypto_keys`), сертификаты (`crypto_x509`); Web Crypto (`crypto_subtle*`); `tls` — TLS соединений `net` для https: OpenSSL в памяти между сокетом и HTTP, проверка сервера как в node и корневые сертификаты Mozilla, которые [gen_tls_roots.mjs](runtime/library/tls/tls/gen_tls_roots.mjs) берёт у node |
-| `library` | встроенные модули, написанные на tz, которые лежат рядом с `tz.exe` в `lib`. `events`: `node:events` (`events.tz`) и глобальные `EventTarget`, `Event`, `CustomEvent`, `DOMException` (`web.tz`). `http`: `tz:http` (`http.tz`), `tz:http2` (`http2.tz`), глобальные `URL` и `URLSearchParams` (`url.tz`), `fetch`, `Headers`, `Request`, `Response`, `ReadableStream`, `FormData` (`fetch.tz`). `stream`: `node:stream` (`stream.tz` — класс `Stream` со всей работой потока в закрытых методах, и его части `stream_duplex.tz` — `Readable`, `Writable`, `Duplex`, `Transform`, и `stream_pipeline.tz`, которые загрузчик читает как один модуль), `node:stream/promises` (`stream_promises.tz`), `node:stream/consumers` (`stream_consumers.tz`), `node:string_decoder` (`string_decoder.tz`), потоки файлов `createReadStream` / `createWriteStream` и `process.stdin` / `stdout` / `stderr` (`fs_stream.tz`). `crypto`: Web Crypto (`webcrypto.tz`). `core`: встроенные функции компилятора (`intrinsics.tz`, модуль `tz:intrinsics`: `panic`, `defer`, `asListener<F>`, `asClass<C>`, `chunkOf<T>` и другие), которые модули библиотеки импортируют по имени, а программа не видит, и `tz:sync` (`sync.tz`: `ConcurrentMap`, `Pool`). `async_hooks`: `node:async_hooks` (`async_hooks.tz`: `AsyncLocalStorage`). Глобальные получает сам файл, который их называет. Их код проверяется и компилируется вместе с программой; `declare function` в библиотеке — функция рантайма на C, имя которой выводится из имени: `netClose` — `tz_net_close` |
-| `editors/types` | встроенные имена tz для TypeScript (`tz.d.ts`) и настройки tsc для программ tz (`tsconfig.json`) — для будущего плагина tsserver; лежат рядом с `tz.exe` в `types` |
-| `editors/vscode` | расширение VS Code: ошибки по мере набора, подсветка и форматирование файлов `.tz` ([README](editors/vscode/README.md)) |
-| `editors/mcp` | запуск `tz mcp` для `.mcp.json` этого репозитория из копии `tz` (`tz-mcp.cjs`) |
-| `third_party` | рецепт сборки OpenSSL ([openssl](third_party/openssl)) и тексты лицензий, которые печатает `tz licenses` ([licenses](third_party/licenses)); inflate из zlib и декодер brotli как есть, для `fetch` (лицензии — рядом с ними); `@types/node` и undici-types для редактора ([types](third_party/types/README.md)); Prettier — форматтер расширения VS Code ([prettier](third_party/prettier/README.md)); `vscode-languageclient` — клиент `tz lsp` в нём ([vscode-languageclient](third_party/vscode-languageclient/README.md)) |
-| `tests` | `run/*.tz` с ожидаемым выводом в `*.out`; `errors/*.tz` с `// expect-error:`; программы из нескольких файлов — каталоги с `main.tz`; `cli/*.cmake` — команды tz; `packages` — пакеты, адаптированные для tz |
-| `bench` | одни и те же программы на typezero и Go и скрипт сравнения; сервер «Hello, World!» на tz, Go и node и нагрузка на него (`http.ps1`) |
-| `docs` | принятые решения, которые ещё не реализованы или реализованы не до конца: объекты и классы ([objects.md](docs/objects.md)), generics ([generics.md](docs/generics.md)), ошибки и `Result` без исключений ([errors.md](docs/errors.md)), числа ([numbers.md](docs/numbers.md)), модули и JSON ([modules.md](docs/modules.md)), ввод-вывод ([io.md](docs/io.md)), async ([async.md](docs/async.md)), итераторы и генераторы ([iterators.md](docs/iterators.md)), декораторы ([decorators.md](docs/decorators.md)), мелочи языка ([small.md](docs/small.md)), точные десятичные `decimal` ([decimal.md](docs/decimal.md)), регулярные выражения ([regex.md](docs/regex.md)), даты ([date.md](docs/date.md)), пакеты ([packages.md](docs/packages.md)), байтовые массивы ([bytes.md](docs/bytes.md)), сеть ([net.md](docs/net.md)), криптография ([crypto.md](docs/crypto.md)), запуск процессов ([process.md](docs/process.md)), события ([events.md](docs/events.md)), потоки ([streams.md](docs/streams.md)), перегрузка методов ([overloads.md](docs/overloads.md)), проверки и сужение, JSON в свои типы ([narrowing.md](docs/narrowing.md)), языки `Intl` ([intl.md](docs/intl.md)) |
+- `self/load` — чтение файлов и пакетов, лексер, разбор в AST (`program/ast`);
+- `self/semantic` — имена, типы, проверка значений, владение (`semantic/ownership`);
+- `self/lower` — LLVM IR через LLVM-C, вызовы рантайма на tz по имени;
+- `self/knowledge` — записи модулей и ответы `map` / `context` / `query` / `impact`;
+- `self/lsp` и `self/cli/mcp` — языковой сервер и сервер MCP;
+- `self/cli` — команды `tzparse`;
+- `library/` — встроенные модули и рантайм на tz (вывод, остановка, память, файлы, процессы);
+  вызовы системы — через `tz:win32/*`.
 
 ## Тесты
 
-Каждый `tests/run/name.tz` компилируется дважды, как обычно и с `-O0`, запускается с проверкой
-утечек, и stdout сравнивается с `name.out`. Код выхода и stderr задаются комментариями
-`// expect-exit: N` и `// expect-stderr: текст`, а запуск — строками `// args: a "b c"`
-(аргументы), `// env: ИМЯ=значение` (переменная окружения, по одной на строку) и
-`// merge-stderr` (stderr идёт туда же, куда stdout, как при `2>&1`, и `name.out` проверяет
-порядок строк обоих); stdin — файл `name.in` рядом с тестом, байт в байт (для `readLine` и
-`readFileSync(0)`). Если рядом лежит `name.explain`, тест `explain/name` сверяет с ним то, что
-печатает `tz build --explain-parallel` (для программы из нескольких файлов — `main.explain`). Каждый
-`tests/errors/*.tz` обязан не скомпилироваться, а на строке под
-комментарием `// expect-error: текст` должна быть ошибка с этим текстом (так проверяется, что
-каждая ловушка в [tests/errors/bounds.tz](tests/errors/bounds.tz) поймана отдельно).
+- `self/test` — тесты самого компилятора: ошибки, восстановление после ошибок, деревья разбора,
+  программы, имена, области, типы, программы для запуска (`self/test/run/NAME/main.tz` с
+  `main.out`, stdin — `main.in`).
+- `tests/run` — программы с ожидаемым выводом (`NAME.out`, stdin — `NAME.in`), `tests/errors` —
+  программы, которые не должны собраться (`// expect-error: текст` над строкой с ошибкой).
 
-Программа из нескольких файлов — каталог: `tests/run/name/main.tz` с остальными файлами рядом и
-ожидаемым выводом в `main.out`, или `tests/errors/name/main.tz`, где `// expect-error:` может
-стоять в любом из файлов каталога.
-
-Тесты с первой строкой `// same-as-node` ведут себя ровно как JavaScript: если установлен Node.js
-23.6 или новее (он сам отбрасывает типы), они дополнительно запускаются в `node` с теми же
-аргументами и переменными и должны напечатать тот же `name.out`, с тем же кодом выхода и stderr.
-Так ожидаемый вывод сверяется с эталонной реализацией. После метки можно дать флаги для `node`:
-тест с `enum` запускается с `--experimental-transform-types`, потому что `enum`, в отличие от
-типов, нельзя просто отбросить. Перед тестом в node загружается заглушка
-[tests/node/preload.cjs](tests/node/preload.cjs): она даёт то, что в tz встроено, а в node нет, —
-`Result` с `ok` и `err`, функции, которые в tz дают `Result` (`JSON.parse`, `URL.parse`,
-`Date.parse`, `RegExp.parse`, `decodeURIComponent`), `node:fs`, `node:fs/promises` и
-`node:child_process` с `Result` ([tz-fs.mjs](tests/node/tz-fs.mjs),
-[tz-fs-promises.mjs](tests/node/tz-fs-promises.mjs),
-[tz-child-process.mjs](tests/node/tz-child-process.mjs)) и модули `"tz:io"` с `readLine` и
-`"tz:http"`; `timeout` у `fetch` она передаёт node как `AbortSignal.timeout()`. То, что в tz
-читается методом (`url.pathname()`, `res.body()`), у web-классов node — геттер, который коду теста отдаёт функцию, а коду node —
-значение; состояние потоков node и `isTrusted` так не заменить, и заглушка убирает `()` после
-них в тексте самого теста.
-Дочерние процессы node получают её через `NODE_OPTIONS`.
-
-Команды tz проверяют `tests/cli/NAME.cmake`: скрипт CMake с помощниками из
-[tests/cli.cmake](tests/cli.cmake) запускает `tz init`, `add`, `run`, `port`... в своём каталоге
-и сверяет код выхода, stdout, stderr и файлы. Сети тесты не трогают: кэш у каждого свой
-(`TZ_CACHE`), JSR — зеркало на диске (`jsr_publish` раскладывает пакет из `tests/cli/jsr` так, как
-отдаёт API JSR), git — голые репозитории, которые тест создаёт сам, а `cli/http` отдаёт зеркало по
-HTTP сервером на node ([tests/cli/serve.mjs](tests/cli/serve.mjs)). Без git или node такие тесты
-пропускаются.
+Их запускают скрипты прогона (`tmp/selfhost/tools/native`: `selftests.py`, `runs.py`,
+`verify.sh`; папка `tmp` в git не входит); CMake и `ctest` удалены вместе с компилятором на C++.

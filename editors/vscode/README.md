@@ -54,13 +54,14 @@ Prettier лежит в [third_party/prettier](../../third_party/prettier/README.
 
 ## Наведение, переход, дополнение, переименование
 
-Отвечает языковой сервер `tz lsp` ([docs/lsp.md](../../docs/lsp.md)); клиент — [server.js](server.js)
-с `vscode-languageclient` ([third_party/vscode-languageclient](../../third_party/vscode-languageclient/README.md)).
-Какой `tz`: настройка `tz.path`, иначе `tz` из `PATH`, иначе `build/dev/bin/tz.exe` открытой папки.
-Сервер запускается из копии `tz` во временном каталоге и перезапускается, когда `tz.exe` меняется;
-команда `TypeZero: Restart the Language Server` перезапускает его вручную, журнал — в Output, канал
-TypeZero. Сервер — C++-компилятор, который не знает правил владения: в коде с `Read<…>`, `Cell<…>`,
-`readonly`-методами его ответы могут быть неточны.
+Отвечает языковой сервер `tzparse lsp` — компилятора на tz ([docs/lsp.md](../../docs/lsp.md), шаг 8);
+клиент — [server.js](server.js) с `vscode-languageclient`
+([third_party/vscode-languageclient](../../third_party/vscode-languageclient/README.md)).
+Какой компилятор: настройка `tz.path`, иначе `build/self/tzparse.exe` открытой папки, иначе `tz` из
+`PATH`. Сервер запускается из копии в `build/self-run/lsp` (не во временном каталоге: там Windows
+Defender удаляет программы, собранные tz) и перезапускается, когда `tzparse.exe` меняется; команда
+`TypeZero: Restart the Language Server` перезапускает его вручную, журнал — в Output, канал
+TypeZero. Ошибок сервер не шлёт: их даёт проверка `tzparse types` (выше).
 
 Сервер отвечает по тому, что узнала последняя проверка: классы (`Server`, `Response`,
 `URL`), функции, методы, поля и переменные окрашиваются по смыслу; наведение показывает сигнатуру
