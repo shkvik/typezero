@@ -28,6 +28,11 @@ class MutantsStep(Step):
         self.groups = list(groups)
         self.bounds = bounds
 
+    def groups_for(self, name: str) -> list[Group]:
+        """The group with the name and the groups before it."""
+        names = [group.name for group in self.groups]
+        return self.groups[: names.index(name) + 1]
+
     def run(self, run: Run) -> Outcome:
         out = run.folder(self.name)
         caught: list[str] = []
@@ -37,7 +42,8 @@ class MutantsStep(Step):
             except BuildFailed as trouble:
                 return Outcome(Status.FAILED, f"{mutant.name}: {trouble}")
             folder = os.path.join(out, mutant.name, "walk")
-            walker = Walker(self.groups, self.bounds, compiler, folder, run.say)
+            groups = self.groups_for(mutant.group)
+            walker = Walker(groups, self.bounds, compiler, folder, run.say)
             result = walker.walk()
             written(result, walker.moves, folder)
             if not result.holes:

@@ -2,13 +2,15 @@
 
 The walk has to reach every one of them. The other rules of the check are about
 declarations; ordinary tests cover them.
+
+TZ4007 ("use a value while something changes it") is not here: the compiler has the code
+and the message, but nothing reports it (checked on 29.11.2026).
 """
 
 kRules: dict[str, str] = {
     "TZ4004": "use a value that was given away",
     "TZ4005": "give a value away inside a loop",
     "TZ4006": "change a value while something looks at it",
-    "TZ4007": "use a value while something changes it",
     "TZ4008": "give away a value that is only lent",
     "TZ4009": "keep a borrow",
     "TZ4010": "keep a parameter that is only lent",

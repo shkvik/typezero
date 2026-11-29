@@ -33,19 +33,18 @@ from steps.walk_step import WalkStep
 from walk.bounds import Bounds
 
 kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-kRulesReached = 5
+kRulesReached = 6
 kMutantBounds = Bounds(variables=2, depth=1)
 
 
 def steps_of(bounds: Bounds) -> list[Step]:
     """The steps in the order they run. Each group of moves is walked together with all
-    the groups before it. The mutants are walked with the groups that are ready."""
+    the groups before it. Each mutant is walked with the groups it names."""
     walks = [WalkStep(kGroups[: count + 1], bounds) for count in range(len(kGroups))]
-    ready = [group for group in kGroups if group.ready()]
     return [
         ToolsStep(),
         walks[0],
-        MutantsStep(ready, kMutantBounds),
+        MutantsStep(kGroups, kMutantBounds),
         *walks[1:],
         RulesStep(at_least=kRulesReached),
         KindsStep(),

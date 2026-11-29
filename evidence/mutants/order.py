@@ -6,6 +6,7 @@ kOwnership = "semantic/ownership/ownership-check/partial/"
 
 kNoBlockEnds = Mutant(
     "no-block-ends",
+    "straight",
     "a borrow may be read after the block of its target has ended (TZ4059 is off)",
     kOwnership + "ownership-check.partial.variables.tz",
     "    if (frame == undefined || this.isLeftByReturn(stmt)) {\n"
@@ -22,6 +23,7 @@ kNoBlockEnds = Mutant(
 
 kNoKeptTemporaries = Mutant(
     "no-kept-temporaries",
+    "straight",
     "a temporary value that something borrows from is freed right after the call",
     kOwnership + "ownership-check.partial.call-results.tz",
     "    const kept = this.keptLoans(expr, receiver, uses);\n",

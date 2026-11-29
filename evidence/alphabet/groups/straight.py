@@ -40,7 +40,7 @@ class New(Move):
         body.statement(f"const {body.variable()} = made();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("own")
+        position.declare("const", "o")
 
 
 class Temp(Move):
@@ -55,7 +55,7 @@ class Temp(Move):
         body.statement(f"let {body.variable()} = same(made());")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("ref")
+        position.declare("let", "b")
 
 
 class Ref(Move):
@@ -72,11 +72,11 @@ class Ref(Move):
         body.statement(f"let {body.variable()} = same(v{turn.first});")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("ref")
+        position.declare("let", "b")
 
 
 class Set(Move):
-    """A variable that borrows takes a borrow of another variable."""
+    """A variable takes a borrow of another variable in place of what it held."""
 
     ready = True
 
@@ -85,7 +85,7 @@ class Set(Move):
         return [
             Turn(self.name, target, source)
             for target in alive
-            if position.kinds[target] == "ref"
+            if position.kinds[target] == "let"
             for source in alive
             if source != target
         ]
@@ -94,7 +94,9 @@ class Set(Move):
         body.statement(f"v{turn.first} = same(v{turn.second});")
 
     def apply(self, turn: Turn, position: Position) -> None:
+        position.mark(turn.first, "r")
         position.forget(turn.first)
+        position.hold(turn.first, "b")
 
 
 class Read(Move):
@@ -126,7 +128,7 @@ class Give(Move):
 
 
 class Push(Move):
-    """The array is written to."""
+    """The array is written to, through its owner or through a borrow."""
 
     ready = True
 
@@ -138,6 +140,7 @@ class Push(Move):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "w")
+        position.mark_through(turn.first, "w")
 
 
 class Open(Move):
