@@ -1,0 +1,99 @@
+"""The evidence pipeline: the steps run in order, each one is checked before the next.
+
+python evidence/main.py [--list] [--only <step>]... [--keep-going]
+                        [--tz <tz.exe>] [--out <folder>] [--variables 2] [--depth 1]
+
+A row is printed for each step:
+  ok    the step passed
+  FAIL  the step found a hole, or could not do its work; the steps after it are skipped
+  todo  the step is only designed; the row says what is missing
+  skip  a step before it failed
+
+Ends with code 1 when a step failed. The rows are also written to <out>/pipeline.txt;
+<out> is build/evidence/pipeline by default, and every step keeps its files in a folder
+of its own there.
+"""
+
+import argparse
+import os
+import sys
+
+from alphabet import kGroups
+from pipeline import Run, Step, run_steps
+from steps import (
+    HeapStep,
+    KindsStep,
+    ModelStep,
+    MutantsStep,
+    RulesStep,
+    StateStep,
+    ToolsStep,
+    WalkStep,
+)
+
+kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+kRulesReached = 5
+
+
+def steps_of(variables: int, depth: int) -> list[Step]:
+    """The steps in the order they run. Each group of moves is walked together with all
+    the groups before it."""
+    walks = [
+        WalkStep(kGroups[: count + 1], variables, depth)
+        for count in range(len(kGroups))
+    ]
+    return [
+        ToolsStep(),
+        walks[0],
+        MutantsStep(),
+        *walks[1:],
+        RulesStep(at_least=kRulesReached),
+        KindsStep(),
+        StateStep(),
+        HeapStep(),
+        ModelStep(),
+    ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Runs the evidence pipeline.")
+    parser.add_argument("--list", action="store_true", help="show the steps and stop")
+    parser.add_argument("--only", action="append", help="run this step only")
+    parser.add_argument("--keep-going", action="store_true", help="go on after FAIL")
+    parser.add_argument(
+        "--tz",
+        default=os.path.join(kRoot, "build", "bin", "tz.exe"),
+        help="the compiler to check",
+    )
+    parser.add_argument(
+        "--out",
+        default=os.path.join(kRoot, "build", "evidence", "pipeline"),
+        help="folder for the files",
+    )
+    parser.add_argument("--variables", type=int, default=2, help="in one program")
+    parser.add_argument("--depth", type=int, default=1, help="of blocks in one program")
+    options = parser.parse_args()
+    only: list[str] = options.only or []
+    variables: int = options.variables
+    depth: int = options.depth
+    keep_going: bool = options.keep_going
+    listed: bool = options.list
+    compiler: str = os.path.abspath(options.tz)
+    out: str = os.path.abspath(options.out)
+
+    steps = steps_of(variables, depth)
+    unknown = sorted(set(only) - {step.name for step in steps})
+    if unknown:
+        parser.error("no such step: " + ", ".join(unknown))
+    if only:
+        steps = [step for step in steps if step.name in only]
+    if listed:
+        for number, step in enumerate(steps, 1):
+            print(f"{number:>2}  {step.name:<15} {step.about}")
+        return 0
+
+    os.makedirs(out, exist_ok=True)
+    return run_steps(steps, Run(kRoot, compiler, out), keep_going)
+
+
+sys.exit(main())

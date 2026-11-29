@@ -12,6 +12,7 @@ A hole is a program the compiler accepts that crashes, panics, leaks or prints a
 than node. The walk ends with code 1 when it finds one.
 
 python evidence/walk/walk.py [variables=2] [depth=1] [levels=40] [--tz <tz.exe>] [--out <folder>]
+                             [--moves new,ref,read,...]
 Needs node 24 or newer on PATH (it runs the same text with the types stripped).
 Writes <out>/report.txt and one file for each hole; <out> is build/evidence/walk by default.
 """
@@ -31,6 +32,7 @@ parser.add_argument("depth", nargs="?", type=int, default=1, help="how deep the 
 parser.add_argument("levels", nargs="?", type=int, default=40, help="stop after this many moves")
 parser.add_argument("--tz", default=os.path.join(kRoot, "build", "bin", "tz.exe"), help="the compiler to check")
 parser.add_argument("--out", default=os.path.join(kRoot, "build", "evidence", "walk"), help="folder for the files")
+parser.add_argument("--moves", default="", help="walk with these moves only, separated by commas")
 options = parser.parse_args()
 max_vars: int = options.variables
 max_depth: int = options.depth
@@ -39,6 +41,11 @@ exe: str = os.path.abspath(options.tz)
 kOut: str = os.path.abspath(options.out)
 os.makedirs(kOut, exist_ok=True)
 kBatch = 300
+kMoves = ("new", "temp", "ref", "set", "read", "give", "push", "open", "close")
+allowed: set[str] = set(options.moves.split(",")) if options.moves else set(kMoves)
+unknown = sorted(allowed - set(kMoves))
+if unknown:
+    parser.error("the walk cannot make these moves: " + ", ".join(unknown))
 
 kHead = """class Doc {
   public readonly name: string;
@@ -169,7 +176,7 @@ def moves_from(node: Node) -> list[Move]:
         found.append(Move("open"))
     if node.depth > 0:
         found.append(Move("close"))
-    return found
+    return [move for move in found if move.kind in allowed]
 
 
 def lines_of(moves: list[Move]) -> tuple[list[str], list[int]]:
