@@ -71,6 +71,7 @@ export type Variable = {
   isChanged: boolean;
   readonly isBorrowArray?: boolean;
   readonly isPattern?: boolean;
+  isGone?: boolean;
 };
 
 export type Moved = {

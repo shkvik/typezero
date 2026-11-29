@@ -4549,6 +4549,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnInPlaceHeritage]: {
     text: "'{word}' lies in place (@InPlace()), so it cannot have '{other}': a value in place carries no description of its class",
   },
+  [Code.OwnGone]: {
+    text: "'{word}' still looks at '{other}', but the block where '{other}' lives has ended, so it is freed; keep '{other}' in a variable outside that block",
+  },
   [Code.OwnCLayoutField]: {
     text: "field '{word}' of a record laid out as in C (Layout.C) has type '{other}'; such a record holds numbers of a fixed size, 'double', 'boolean', 'Raw<T>', 'Fixed<T, N>' and other Layout.C records",
   },

@@ -47,7 +47,8 @@ partial class OwnershipCheck {
       case StmtKind.Block:
         const body = tree.stmtsOf(stmt.bodyList);
 
-        return this.walkStatements(body);
+        this.walkStatements(body);
+        return this.endScope(stmt);
       case StmtKind.VarDecl:
         return this.walkDeclaration(stmt);
       case StmtKind.Function:
@@ -74,16 +75,19 @@ partial class OwnershipCheck {
           undefined,
         );
       case StmtKind.For:
-        return this.walkFor(
+        this.walkFor(
           tree.stmtAt(stmt.initId),
           tree.exprAt(stmt.condId),
           tree.exprAt(stmt.stepId),
           tree.stmtAt(stmt.bodyId),
         );
+        return this.endScope(stmt);
       case StmtKind.ForOf:
-        return this.walkForOf(stmt);
+        this.walkForOf(stmt);
+        return this.endScope(stmt);
       case StmtKind.Switch:
-        return this.walkSwitch(stmt);
+        this.walkSwitch(stmt);
+        return this.endScope(stmt);
       case StmtKind.Labeled:
         const bodyStmt = tree.stmtOf(stmt.bodyId);
 
@@ -157,6 +161,7 @@ partial class OwnershipCheck {
     const isBorrowArray = variable.isBorrowArray == true;
 
     this.revive(key);
+    this.arrive(key);
     if (init == undefined) {
       const holding = this.declaredHolding(key);
 
@@ -208,11 +213,7 @@ partial class OwnershipCheck {
       given.kind == TypeKind.Object &&
       target.id != given.id;
 
-    return (
-      isObjects &&
-      target != undefined &&
-      this.values.isCopy(target)
-    );
+    return isObjects && target != undefined && this.values.isCopy(target);
   }
 
   private fieldsLooked(key: int, init: Expr): void {
@@ -425,6 +426,7 @@ partial class OwnershipCheck {
       const end = this.lastLocOf(stmt);
 
       this.revive(key);
+      this.arrive(key);
       this.noteBinding(key);
       this.setLastUse(key, end);
       this.bindElement(key, operand, stmt);
@@ -437,6 +439,7 @@ partial class OwnershipCheck {
     const body = tree.stmtOf(stmt.bodyId);
 
     this.walkStatement(body);
+    this.endScope(body);
     this.state.isDead = false;
 
     const first = this.state;
@@ -450,6 +453,7 @@ partial class OwnershipCheck {
     const bodyStmt = tree.stmtOf(stmt.bodyId);
 
     this.walkStatement(bodyStmt);
+    this.endScope(bodyStmt);
     this.state = this.merged(before, this.state);
   }
 

@@ -1,5 +1,10 @@
 import { replace } from "tz:mem";
 import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
 import {
   FunctionFrame,
   Holding,
@@ -122,6 +127,91 @@ partial class OwnershipCheck {
     if (variable != undefined) {
       variable.isChanged = true;
     }
+  }
+
+  private arrive(key: int): void {
+    this.setGone(key, false);
+  }
+
+  private setGone(key: int, isGone: boolean): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined && variable.isGone != isGone) {
+      variable.isGone = isGone;
+    }
+  }
+
+  private endScope(stmt: Stmt): void {
+    const frame = this.frame();
+    if (frame == undefined || this.isLeftByReturn(stmt)) {
+      return;
+    }
+
+    const start = stmt.loc;
+    const gone: int[] = [];
+    let end: int = -1;
+
+    for (const variable of frame.variables.values()) {
+      if (variable.declared >= start) {
+        continue;
+      }
+
+      for (const loan of variable.loans) {
+        const root = frame.variables.get(loan.place.root);
+        if (root == undefined || root.declared < start) {
+          continue;
+        }
+        if (end < 0) {
+          end = this.lastLocOf(stmt);
+        }
+        if (root.declared <= end) {
+          gone.push(root.key);
+        }
+      }
+    }
+
+    for (const key of gone) {
+      this.setGone(key, true);
+    }
+  }
+
+  private readonly isLeftByReturn(stmt: Stmt): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (!this.state.isDead || stmt.kind != StmtKind.Block) {
+      return false;
+    }
+
+    const body = tree.stmtsOf(stmt.bodyList);
+    const last = body[body.length - 1];
+
+    return last != undefined && last.kind == StmtKind.Return;
+  }
+
+  private checkLooked(key: int, loc: int): void {
+    const other = this.goneTarget(key);
+    if (other == undefined) {
+      return;
+    }
+
+    const word = this.variableOf(key)?.name ?? "";
+
+    this.errors.write(this.home, loc, Code.OwnGone, { word, other });
+  }
+
+  private readonly goneTarget(key: int): string | undefined {
+    const variable = this.variableOf(key);
+    if (variable == undefined) {
+      return undefined;
+    }
+
+    for (const loan of variable.loans) {
+      const root = this.variableOf(loan.place.root);
+      if (root != undefined && root.isGone == true) {
+        return root.name;
+      }
+    }
+
+    return undefined;
   }
 
   private noteBinding(key: int): void {

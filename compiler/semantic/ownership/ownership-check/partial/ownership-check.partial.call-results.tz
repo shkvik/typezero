@@ -231,6 +231,7 @@ partial class OwnershipCheck {
       });
     }
 
+    this.arrive(key);
     this.keptValues.add(source.id);
 
     return this.loanOn(this.wholePlace(key), LoanKind.Shared, false);
