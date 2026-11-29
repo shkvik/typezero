@@ -55,6 +55,9 @@ export class OwnershipCheck {
   private readonly frames: FunctionFrame[];
   private readonly hintTexts: string[];
   private state: FlowState;
+  private readonly jumpLoops: boolean[];
+  private readonly breakStates: FlowState[][];
+  private readonly continueStates: FlowState[][];
   private module: int;
   private home: int;
   private liveFrom: int;
@@ -87,6 +90,9 @@ export class OwnershipCheck {
     this.frames = [];
     this.hintTexts = [];
     this.state = { moved: [], isDead: false };
+    this.jumpLoops = [];
+    this.breakStates = [];
+    this.continueStates = [];
     this.module = -1;
     this.home = -1;
     this.liveFrom = -1;

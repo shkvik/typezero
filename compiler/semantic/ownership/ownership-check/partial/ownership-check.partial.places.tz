@@ -5,6 +5,10 @@ import {
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
+  JumpStmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
   FlowState,
   Holding,
   Loan,
@@ -312,6 +316,79 @@ partial class OwnershipCheck {
     this.state.moved = this.state.moved.filter(
       (moved) => moved.place.root != root,
     );
+  }
+
+  private openJumps(isLoop: boolean): void {
+    this.jumpLoops.push(isLoop);
+    this.breakStates.push([]);
+    this.continueStates.push([]);
+  }
+
+  private jumped(stmt: JumpStmt): void {
+    const isBreak = stmt.kind == StmtKind.Break;
+
+    if (!this.state.isDead) {
+      for (let index = this.jumpLoops.length - 1; index >= 0; index--) {
+        const isLoop = this.jumpLoops[index] == true;
+        if (!isBreak && !isLoop) {
+          continue;
+        }
+
+        this.jumpNoted(index, isBreak);
+
+        if (stmt.label == "") {
+          break;
+        }
+      }
+    }
+
+    this.state.isDead = true;
+  }
+
+  private jumpNoted(index: int, isBreak: boolean): void {
+    const copy = this.copyState(this.state);
+
+    if (isBreak) {
+      const breaks = this.breakStates[index];
+      if (breaks != undefined) {
+        breaks.push(copy);
+      }
+
+      return;
+    }
+
+    const continues = this.continueStates[index];
+    if (continues != undefined) {
+      continues.push(copy);
+    }
+  }
+
+  private landContinues(): void {
+    const states = this.continueStates.pop();
+    if (states == undefined) {
+      return;
+    }
+
+    for (const entry of states) {
+      this.state = this.merged(this.state, entry);
+    }
+
+    this.continueStates.push([]);
+  }
+
+  private closeJumps(): void {
+    const states = this.breakStates.pop();
+
+    this.continueStates.pop();
+    this.jumpLoops.pop();
+
+    if (states == undefined) {
+      return;
+    }
+
+    for (const entry of states) {
+      this.state = this.merged(this.state, entry);
+    }
   }
 
   private readonly copyState(state: Read<FlowState>): FlowState {

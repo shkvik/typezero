@@ -91,15 +91,16 @@ partial class OwnershipCheck {
       case StmtKind.Labeled:
         const bodyStmt = tree.stmtOf(stmt.bodyId);
 
-        return this.walkStatement(bodyStmt);
+        this.openJumps(false);
+        this.walkStatement(bodyStmt);
+        return this.closeJumps();
       case StmtKind.Return:
         const value = tree.exprAt(stmt.valueId);
 
         return this.walkReturn(value, stmt.loc);
       case StmtKind.Break:
       case StmtKind.Continue:
-        this.state.isDead = true;
-        return;
+        return this.jumped(stmt);
       default:
         return;
     }
@@ -355,6 +356,7 @@ partial class OwnershipCheck {
   private walkLoop(cond: Expr, body: Stmt, step: Expr | undefined): void {
     const before = this.copyState(this.state);
 
+    this.openJumps(true);
     this.loopPass(cond, body, step);
 
     const first = this.state;
@@ -362,11 +364,13 @@ partial class OwnershipCheck {
     this.state = this.merged(before, first);
     this.loopPass(cond, body, step);
     this.state = this.merged(before, this.state);
+    this.closeJumps();
   }
 
   private loopPass(cond: Expr, body: Stmt, step: Expr | undefined): void {
     this.evaluate(cond);
     this.walkStatement(body);
+    this.landContinues();
     this.state.isDead = false;
 
     if (step != undefined) {
@@ -386,6 +390,7 @@ partial class OwnershipCheck {
 
     const before = this.copyState(this.state);
 
+    this.openJumps(true);
     this.forPass(cond, step, body);
 
     const first = this.state;
@@ -393,6 +398,7 @@ partial class OwnershipCheck {
     this.state = this.merged(before, first);
     this.forPass(cond, step, body);
     this.state = this.merged(before, this.state);
+    this.closeJumps();
   }
 
   private forPass(
@@ -407,6 +413,7 @@ partial class OwnershipCheck {
       this.walkStatement(body);
     }
 
+    this.landContinues();
     this.state.isDead = false;
 
     if (step != undefined) {
@@ -438,8 +445,10 @@ partial class OwnershipCheck {
 
     const body = tree.stmtOf(stmt.bodyId);
 
+    this.openJumps(true);
     this.walkStatement(body);
     this.endScope(body);
+    this.landContinues();
     this.state.isDead = false;
 
     const first = this.state;
@@ -454,7 +463,9 @@ partial class OwnershipCheck {
 
     this.walkStatement(bodyStmt);
     this.endScope(bodyStmt);
+    this.landContinues();
     this.state = this.merged(before, this.state);
+    this.closeJumps();
   }
 
   private checkUsingElement(key: int, stmt: ForOfStmt): void {
@@ -558,6 +569,8 @@ partial class OwnershipCheck {
     const before = this.copyState(this.state);
     let after: FlowState = { moved: [], isDead: true };
 
+    this.openJumps(false);
+
     for (const option of tree.casesOf(stmt.casesList)) {
       this.state = this.copyState(before);
 
@@ -573,5 +586,6 @@ partial class OwnershipCheck {
     }
 
     this.state = this.merged(after, before);
+    this.closeJumps();
   }
 }
