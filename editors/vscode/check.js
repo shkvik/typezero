@@ -1,5 +1,5 @@
 // The errors of .tz files from tz's own compiler, the one written in tz
-// (self/): `tzparse types <file> --ownership --quiet`. The C++ compiler of
+// (compiler/): `tzparse types <file> --ownership --quiet`. The C++ compiler of
 // `tz lsp` does not know the language since the rules of ownership
 // (docs/ownership.md), so its errors are not shown (server.js); the errors and
 // the hints of the ownership check come from here.

@@ -1,14 +1,14 @@
 # typezero
 
 Язык с синтаксисом TypeScript, который компилируется в нативный исполняемый файл, как Go.
-Компилятор написан на самом tz ([self/](self), команда `tzparse`) и генерирует код через LLVM-C;
+Компилятор написан на самом tz ([compiler/](compiler), команда `tzparse`) и генерирует код через LLVM-C;
 линкует `lld-link`. Своего C в программах, которые он собирает, нет: рантайм — модули на tz в
 [library/](library).
 
 Компилятор на C++ (`tz.exe`, папки `compiler/` и `runtime/`, сборка CMake) удалён 29 ноября 2026
-года; последний коммит с ним — `104e64c0`. Разделы ниже про язык и библиотеку описывают его: self
+года; последний коммит с ним — `104e64c0`. Разделы ниже про язык и библиотеку описывают его: компилятор на tz
 догоняет его по частям (что уже есть — `tmp/selfhost/findings.md`), а команды `tz run`, `tz init`,
-`tz add` и пакеты, `tz build --debug` и `--explain-parallel` в self пока нет.
+`tz add` и пакеты, `tz build --debug` и `--explain-parallel` в нём пока нет.
 
 ```ts
 function fib(n: int): int {
@@ -4158,7 +4158,7 @@ tz impact Vec.add               что затронет правка: кто и�
 
 ## Сборка
 
-Компилятор собирает сам себя: прежний `tzparse.exe` собирает `self/main.tz` в новый. Нужно
+Компилятор собирает сам себя: прежний `tzparse.exe` собирает `compiler/main.tz` в новый. Нужно
 (Windows x64):
 
 - LLVM 23.1.4 в `D:\Programs\LLVM`: оттуда `LLVM-C.dll` (кладётся рядом с `tzparse.exe`) и
@@ -4168,30 +4168,30 @@ tz impact Vec.add               что затронет правка: кто и�
 - Готовый `tzparse.exe`, с которого начать (сейчас — `build/self/tzparse.exe`).
 
 Рядом с `tzparse.exe` должны лежать `LLVM-C.dll`, `lld-link.exe` и каталог `lib` — файлы `library/`
-одним уровнем. В «x64 Native Tools Command Prompt for VS 2022» из папки `self`:
+одним уровнем. В «x64 Native Tools Command Prompt for VS 2022» из папки `compiler`:
 
 ```
 ..\build\self\tzparse.exe build -O -o новый\tzparse.exe main.tz
 ```
 
-Когда lower учится новой функции библиотеки, а сам self ею уже пользуется, сборка идёт в два
+Когда lower учится новой функции библиотеки, а сам компилятор ею уже пользуется, сборка идёт в два
 шага: сначала без кода, который её зовёт, потом новым компилятором — с ним.
 
 ## Как устроен компилятор
 
-- `self/load` — чтение файлов и пакетов, лексер, разбор в AST (`program/ast`);
-- `self/semantic` — имена, типы, проверка значений, владение (`semantic/ownership`);
-- `self/lower` — LLVM IR через LLVM-C, вызовы рантайма на tz по имени;
-- `self/knowledge` — записи модулей и ответы `map` / `context` / `query` / `impact`;
-- `self/lsp` и `self/cli/mcp` — языковой сервер и сервер MCP;
-- `self/cli` — команды `tzparse`;
+- `compiler/load` — чтение файлов и пакетов, лексер, разбор в AST (`program/ast`);
+- `compiler/semantic` — имена, типы, проверка значений, владение (`semantic/ownership`);
+- `compiler/lower` — LLVM IR через LLVM-C, вызовы рантайма на tz по имени;
+- `compiler/knowledge` — записи модулей и ответы `map` / `context` / `query` / `impact`;
+- `compiler/lsp` и `compiler/cli/mcp` — языковой сервер и сервер MCP;
+- `compiler/cli` — команды `tzparse`;
 - `library/` — встроенные модули и рантайм на tz (вывод, остановка, память, файлы, процессы);
   вызовы системы — через `tz:win32/*`.
 
 ## Тесты
 
-- `self/test` — тесты самого компилятора: ошибки, восстановление после ошибок, деревья разбора,
-  программы, имена, области, типы, программы для запуска (`self/test/run/NAME/main.tz` с
+- `tests/compiler` — тесты самого компилятора: ошибки, восстановление после ошибок, деревья разбора,
+  программы, имена, области, типы, программы для запуска (`tests/compiler/run/NAME/main.tz` с
   `main.out`, stdin — `main.in`).
 - `tests/run` — программы с ожидаемым выводом (`NAME.out`, stdin — `NAME.in`), `tests/errors` —
   программы, которые не должны собраться (`// expect-error: текст` над строкой с ошибкой).

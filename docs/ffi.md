@@ -283,7 +283,7 @@ type NativeProcessor = "x64" | "arm64"
   `declare function`. Пока нет: `sources` (clang в self нет — ошибка «tzparse does not build C
   sources yet»), `debug`, лицензии в exe, ошибка «нет функции» на строке `declare function`.
   Флага `--library` нет; карту линковки пишет `--map <файл>`. Сам self берёт LLVM-C так же:
-  `self/package.json`, `third_party/llvm/win32-x64/LLVM-C.lib`.
+  `compiler/package.json`, `third_party/llvm/win32-x64/LLVM-C.lib`.
 - **Потом, когда понадобится:** `standard` (`"c89"`, `"c23"`; без поля — `gnu17`, как у
   clang), `cpuFeatures` (`"avx2"`; для части файлов — элемент `sources` объектом), `.S`, C++,
   `warnings` (без поля предупреждения C не показываются, ошибки — всегда), `uses` (взять

@@ -1,5 +1,5 @@
 """Enumerates tz expressions together with the trees they must give and
-checks the self/ parser against them.
+checks the compiler/ parser against them.
 
     python exprgen.py <tzparse.exe> <work dir> [levels] [bare]
 

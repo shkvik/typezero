@@ -1,5 +1,5 @@
 """Enumerates tz declarations and module statements together with the trees
-they must give and checks the self/ parser against them.  Works on top of
+they must give and checks the compiler/ parser against them.  Works on top of
 exprgen.py (the runner), typegen.py and stmtgen.py (the parts).
 
     python declgen.py <tzparse.exe> <work dir> [levels]

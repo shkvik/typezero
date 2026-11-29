@@ -1,5 +1,5 @@
 """Enumerates tz statements together with the trees they must give and checks
-the self/ parser against them.  Works on top of exprgen.py: same runner, same
+the compiler/ parser against them.  Works on top of exprgen.py: same runner, same
 report, and the expressions inside the statements come from there.
 
     python stmtgen.py <tzparse.exe> <work dir> [levels|all]

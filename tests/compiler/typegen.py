@@ -1,5 +1,5 @@
 """Enumerates tz types together with the trees they must give and checks the
-self/ parser against them.  Works on top of exprgen.py: same runner, same
+compiler/ parser against them.  Works on top of exprgen.py: same runner, same
 report.
 
     python typegen.py <tzparse.exe> <work dir> [levels|all]

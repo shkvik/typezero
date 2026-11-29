@@ -1,5 +1,5 @@
 """Spoils one token of a correct program in every possible way and looks at
-what the self/ parser answers.
+what the compiler/ parser answers.
 
     python mutgen.py <tzparse.exe> <work dir> [more]
 
