@@ -18,12 +18,14 @@ import {
   kOverlayFlag,
   kOwnershipFlag,
   kQuietFlag,
+  kStatesFlag,
 } from "./const/types-command.const.tz";
 
 export class TypesCommand {
   private readonly entry?: string;
   private readonly isOwnershipChecked: boolean;
   private readonly isQuiet: boolean;
+  private readonly isTracing: boolean;
   private readonly overlays: Overlay[];
   private readonly report: ProgramReport;
 
@@ -31,6 +33,7 @@ export class TypesCommand {
     this.entry = args[3];
     this.isOwnershipChecked = args.includes(kOwnershipFlag);
     this.isQuiet = args.includes(kQuietFlag);
+    this.isTracing = args.includes(kStatesFlag);
     this.overlays = [];
     this.report = new ProgramReport();
 
@@ -97,6 +100,10 @@ export class TypesCommand {
 
   private checkOwnership(values: Own<ExpressionTypes>): void {
     const ownership = new OwnershipCheck(values);
+
+    if (this.isTracing) {
+      ownership.traceStates();
+    }
 
     ownership.run();
 

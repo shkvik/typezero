@@ -78,6 +78,7 @@ export class OwnershipCheck {
   private changedConstants: Set<string>;
   private readonly constantPlaces: Map<int, string>;
   private hasPromises: boolean;
+  private isTracing: boolean;
   private readonly keptPromises: Set<string>;
 
   public constructor(values: Own<ExpressionTypes>) {
@@ -113,6 +114,7 @@ export class OwnershipCheck {
     this.changedConstants = new Set<string>();
     this.constantPlaces = new Map<int, string>();
     this.hasPromises = false;
+    this.isTracing = false;
     this.keptPromises = new Set<string>();
   }
 
@@ -134,6 +136,10 @@ export class OwnershipCheck {
 
   public takeChangedConstants(): Set<string> {
     return replace(this.changedConstants, new Set<string>());
+  }
+
+  public traceStates(): void {
+    this.isTracing = true;
   }
 
   public run(): void {

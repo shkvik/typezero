@@ -214,6 +214,64 @@ partial class OwnershipCheck {
     return undefined;
   }
 
+  private readonly stateText(): string {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return "";
+    }
+
+    const keys: int[] = [];
+
+    for (const variable of frame.variables.values()) {
+      if (variable.declared >= 0) {
+        keys.push(variable.key);
+      }
+    }
+
+    keys.sort((first, second) => first - second);
+
+    const parts: string[] = [];
+
+    for (const key of keys) {
+      const variable = frame.variables.get(key);
+      if (variable != undefined) {
+        parts.push(this.variableText(variable, keys));
+      }
+    }
+    if (this.state.isDead) {
+      parts.push("dead");
+    }
+
+    return parts.join(" ");
+  }
+
+  private readonly variableText(
+    variable: Read<Variable>,
+    keys: Read<int[]>,
+  ): string {
+    let text = `${variable.name}:${variable.holding}`;
+
+    for (const moved of this.state.moved) {
+      if (moved.place.root == variable.key) {
+        text += "m";
+      }
+    }
+    if (variable.isGone == true) {
+      text += "g";
+    }
+
+    for (const loan of variable.loans) {
+      const root = keys.indexOf(loan.place.root);
+      text += `>${root}${loan.place.path}.${loan.kind}`;
+
+      if (loan.frozen) {
+        text += "f";
+      }
+    }
+
+    return text;
+  }
+
   private noteBinding(key: int): void {
     const frame = this.currentFrame();
     if (frame != undefined) {

@@ -4195,6 +4195,8 @@ tz impact Vec.add               что затронет правка: кто и�
   `main.out`, stdin — `main.in`).
 - `tests/run` — программы с ожидаемым выводом (`NAME.out`, stdin — `NAME.in`), `tests/errors` —
   программы, которые не должны собраться (`// expect-error: текст` над строкой с ошибкой).
+- [evidence/](evidence) — перебор состояний проверки владения: программы порождает машина, а
+  результат сверяется с node. Что это даёт и чего не даёт — в [evidence/README.md](evidence/README.md).
 
 Их запускают скрипты прогона (`tmp/selfhost/tools/native`: `selftests.py`, `runs.py`,
 `verify.sh`; папка `tmp` в git не входит); CMake и `ctest` удалены вместе с компилятором на C++.

@@ -41,6 +41,14 @@ partial class OwnershipCheck {
   }
 
   private walkStatement(stmt: Stmt): void {
+    this.walkOne(stmt);
+
+    if (this.isTracing) {
+      this.hint(stmt.loc, "state", this.stateText());
+    }
+  }
+
+  private walkOne(stmt: Stmt): void {
     const tree = this.values.types.program.tree;
 
     switch (stmt.kind) {
