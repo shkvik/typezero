@@ -17,9 +17,33 @@ import {
   kSharedDropText,
   kVoidType,
 } from "../const/lowering.const.tz";
-import { CountForm, Frame, IrValue } from "../types/lowering.types.tz";
+import { CountForm, Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
+  private keptValue(frame: Frame, value: IrValue): IrValue {
+    const ownedFlag = value.ownedFlag;
+    const isLooked = value.owned != true && ownedFlag == undefined;
+    if (isLooked || value.isStatic == true || !this.isManaged(value.tz)) {
+      return value;
+    }
+
+    const { type, tz } = value;
+    const pointer = frame.made.slot(type, "kept");
+    const flag = this.dropFlag(frame, ownedFlag != undefined);
+    const place: Place = { pointer, type, tz, owner: frame.id, flag };
+
+    frame.made.entryStore(this.ir.zero(type), pointer);
+    this.placeReleased(frame, place);
+    this.keepPlace(frame, place);
+    frame.made.store(value.value, pointer);
+
+    if (flag != undefined && ownedFlag != undefined) {
+      frame.made.store(ownedFlag, flag);
+    }
+
+    return { type, value: value.value, tz, owned: false };
+  }
+
   private isCheckedDrop(value: Read<IrValue>): boolean {
     return this.isCheckingCounts && this.isSingleOwner(value);
   }

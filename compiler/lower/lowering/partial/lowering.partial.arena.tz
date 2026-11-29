@@ -119,8 +119,11 @@ partial class Lowering {
     iterable: Expr,
     element: string,
     item: Type,
+    isOwnItem: boolean,
   ): boolean {
-    const isFresh = source.owned == true && this.isFreshArray(iterable);
+    const isWhole = source.owned == true && source.ownedFlag == undefined;
+    const isGiven = isOwnItem && !this.isLookingArray(source.tz);
+    const isFresh = isWhole && (isGiven || this.isFreshArray(iterable));
 
     return isFresh && element == kPointerType && this.isManaged(item);
   }

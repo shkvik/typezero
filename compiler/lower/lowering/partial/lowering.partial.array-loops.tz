@@ -1,4 +1,5 @@
 import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { BindingKind } from "../../../program/ast/types/ast.types.patterns.tz";
 import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
 import {
   DictKind,
@@ -66,10 +67,7 @@ partial class Lowering {
     this.openScope(frame);
 
     const target = this.loopTarget(frame, end, cond);
-    let source = this.loopSourceValue(
-      frame,
-      tree.exprOf(statement.iterableId),
-    );
+    let source = this.loopSourceValue(frame, tree.exprOf(statement.iterableId));
 
     if (isJsonKeys && source != undefined) {
       source = this.jsonLoopKeys(frame, source, statement.loc);
@@ -122,6 +120,7 @@ partial class Lowering {
       tree.exprOf(statement.iterableId),
       element,
       itemType,
+      this.isOwnBinding(frame, statement),
     );
     if (isTaken) {
       frame.made.store(this.ir.zero(element), address);
@@ -145,6 +144,16 @@ partial class Lowering {
     this.jumpTo(frame, cond);
     frame.made.open(end);
     this.closeScope(frame);
+  }
+
+  private readonly isOwnBinding(
+    frame: Read<Frame>,
+    statement: ForOfStmt,
+  ): boolean {
+    const binding = statement.binding;
+    const key = this.placeKey(frame.module, binding.loc);
+
+    return binding.form.kind == BindingKind.Plain && !this.borrows.has(key);
   }
 
   private loopItemType(frame: Frame, expr: Expr): Type | undefined {

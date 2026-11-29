@@ -37,6 +37,15 @@ import { Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private value(frame: Frame, expr: Expr): IrValue | undefined {
+    const made = this.plainValue(frame, expr);
+    if (made == undefined || !this.kept.has(expr.id)) {
+      return made;
+    }
+
+    return this.keptValue(frame, made);
+  }
+
+  private plainValue(frame: Frame, expr: Expr): IrValue | undefined {
     const tree = this.values.types.program.tree;
 
     const ready = this.readyValue(expr);

@@ -152,6 +152,7 @@ export class Lowering {
   private readonly moves: Set<int>;
   private readonly lentClosures: Set<int>;
   private readonly borrows: Set<string>;
+  private kept: Set<int>;
   private isAuditing: boolean;
   private isCheckingCounts: boolean;
   private readonly audited: string[];
@@ -216,6 +217,7 @@ export class Lowering {
     this.instanceSuffix = "";
     this.moves = moves;
     this.borrows = borrows;
+    this.kept = new Set<int>();
     this.lentClosures = closures;
     this.isAuditing = false;
     this.isCheckingCounts = false;
@@ -237,6 +239,10 @@ export class Lowering {
 
   public audit(): void {
     this.isAuditing = true;
+  }
+
+  public keepTemporaries(ids: Own<Set<int>>): void {
+    this.kept = ids;
   }
 
   public keepChangedConstants(keys: Own<Set<string>>): void {

@@ -61,6 +61,7 @@ export class OwnershipCheck {
   private moveUses: Set<int>;
   private borrowDecls: Set<string>;
   private lentClosures: Set<int>;
+  private keptValues: Set<int>;
   private readonly widened: Set<int>;
   private readonly literalWanted: Map<int, Type>;
   private readonly ownCode: Set<int>;
@@ -92,6 +93,7 @@ export class OwnershipCheck {
     this.moveUses = new Set<int>();
     this.borrowDecls = new Set<string>();
     this.lentClosures = new Set<int>();
+    this.keptValues = new Set<int>();
     this.widened = new Set<int>();
     this.literalWanted = new Map<int, Type>();
     this.ownCode = new Set<int>();
@@ -114,6 +116,10 @@ export class OwnershipCheck {
 
   public takeBorrows(): Set<string> {
     return replace(this.borrowDecls, new Set<string>());
+  }
+
+  public takeKeptValues(): Set<int> {
+    return replace(this.keptValues, new Set<int>());
   }
 
   public takeLentClosures(): Set<int> {

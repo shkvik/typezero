@@ -1,0 +1,396 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+class Box {
+  public readonly items: Document[];
+
+  public constructor() {
+    this.items = made();
+  }
+
+  public readonly first(): Read<Document> | undefined {
+    return this.items[0];
+  }
+
+  public readonly all(): Read<Document[]> {
+    return this.items;
+  }
+}
+
+function made(): Document[] {
+  const items: Document[] = [];
+
+  items.push(new Document("first"));
+  items.push(new Document("second one"));
+  items.push(new Document("3"));
+
+  return items;
+}
+
+function makeBox(): Box {
+  return new Box();
+}
+
+function makeMap(): Map<string, Document> {
+  const map = new Map<string, Document>();
+
+  map.set("k1", new Document("in map"));
+  map.set("k2", new Document("also in map"));
+
+  return map;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function tail(items: Lent<Document[]>): Read<Document>[] {
+  return items.slice(0);
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function noise(): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < 8; index += 1) {
+    items.push(new Document(`noise that is long ${index}`));
+  }
+
+  return items;
+}
+
+function plainLoop(): int {
+  let total = 0;
+
+  for (const item of made()) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function plainArgument(): int {
+  return count(made());
+}
+
+function lentLoop(): int {
+  let total = 0;
+
+  for (const item of same(made())) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function lentDeclared(): int {
+  const kept = same(made());
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function lentTwice(): int {
+  let total = 0;
+
+  for (const item of same(same(made()))) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function lentArgument(): int {
+  return count(same(made()));
+}
+
+function copyLoop(): int {
+  let total = 0;
+
+  for (const item of tail(made())) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function copyDeclared(): int {
+  const kept = tail(made());
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function sliceLoop(): int {
+  let total = 0;
+
+  for (const item of made().slice(0)) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function sliceDeclared(): int {
+  const kept = made().slice(1);
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function sliceArgument(): int {
+  return count(made().slice(1));
+}
+
+function sliceLength(): int {
+  return made().slice(0).length;
+}
+
+function fromLoop(): int {
+  let total = 0;
+
+  for (const item of Array.from(made())) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function fromDeclared(): int {
+  const kept = Array.from(made());
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function methodLoop(): int {
+  let total = 0;
+
+  for (const item of makeBox().all()) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function methodDeclared(): int {
+  const kept = makeBox().all();
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function methodFirst(): int {
+  const found = makeBox().first();
+  const junk = noise();
+
+  if (found == undefined) {
+    return 0;
+  }
+
+  return found.name.length + junk.length - 8;
+}
+
+function chainFirst(): int {
+  return makeBox().first()?.name.length ?? 0;
+}
+
+function filterLoop(): int {
+  let total = 0;
+
+  for (const item of made().filter((item) => item.name.length > 1)) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function filterDeclared(): int {
+  const kept = made().filter((item) => item.name.length > 1);
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function found(): int {
+  const found = made().find((item) => item.name.length > 5);
+  const junk = noise();
+
+  if (found == undefined) {
+    return 0;
+  }
+
+  return found.name.length + junk.length - 8;
+}
+
+function indexed(): int {
+  const found = made()[1];
+  const junk = noise();
+
+  if (found == undefined) {
+    return 0;
+  }
+
+  return found.name.length + junk.length - 8;
+}
+
+function indexChain(): int {
+  return made()[1]?.name.length ?? 0;
+}
+
+function mapGet(): int {
+  const found = makeMap().get("k1");
+  const junk = noise();
+
+  if (found == undefined) {
+    return 0;
+  }
+
+  return found.name.length + junk.length - 8;
+}
+
+function mapValues(): int {
+  let total = 0;
+
+  for (const item of makeMap().values()) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function mapFrom(): int {
+  let total = 0;
+
+  for (const item of Array.from(makeMap().values())) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function fieldLoop(): int {
+  let total = 0;
+
+  for (const item of makeBox().items) {
+    const junk = noise();
+
+    total += item.name.length + junk.length - 8;
+  }
+
+  return total;
+}
+
+function fieldDeclared(): int {
+  const kept = makeBox().items;
+  const junk = noise();
+  let total = junk.length - 8;
+
+  for (const item of kept) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function main(): void {
+  const totals: int[] = [];
+
+  totals.push(plainLoop() + plainLoop());
+  totals.push(plainArgument() + plainArgument());
+  totals.push(lentLoop() + lentLoop());
+  totals.push(lentDeclared() + lentDeclared());
+  totals.push(lentTwice() + lentTwice());
+  totals.push(lentArgument() + lentArgument());
+  totals.push(copyLoop() + copyLoop());
+  totals.push(copyDeclared() + copyDeclared());
+  totals.push(sliceLoop() + sliceLoop());
+  totals.push(sliceDeclared() + sliceDeclared());
+  totals.push(sliceArgument() + sliceArgument());
+  totals.push(sliceLength() + sliceLength());
+  totals.push(fromLoop() + fromLoop());
+  totals.push(fromDeclared() + fromDeclared());
+  totals.push(methodLoop() + methodLoop());
+  totals.push(methodDeclared() + methodDeclared());
+  totals.push(methodFirst() + methodFirst());
+  totals.push(chainFirst() + chainFirst());
+  totals.push(filterLoop() + filterLoop());
+  totals.push(filterDeclared() + filterDeclared());
+  totals.push(found() + found());
+  totals.push(indexed() + indexed());
+  totals.push(indexChain() + indexChain());
+  totals.push(mapGet() + mapGet());
+  totals.push(mapValues() + mapValues());
+  totals.push(mapFrom() + mapFrom());
+  totals.push(fieldLoop() + fieldLoop());
+  totals.push(fieldDeclared() + fieldDeclared());
+  console.log(totals.join(" "));
+}
+
+main();

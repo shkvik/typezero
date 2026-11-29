@@ -5,6 +5,7 @@ import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   ArgumentUse,
   Callee,
+  Holding,
   Loan,
   LoanKind,
   Operand,
@@ -154,7 +155,9 @@ partial class OwnershipCheck {
     }
 
     const kind = this.resultLoanKind(info.result);
-    const loans = this.resultLoans(info, receiver, uses);
+    const lasting = this.resultLoans(info, receiver, uses);
+    const kept = this.keptLoans(expr, receiver, uses);
+    const loans = lasting.concat(kept);
     if (loans.length == 0) {
       return this.emptyResult(info, receiver, uses, expr.loc);
     }
@@ -173,6 +176,64 @@ partial class OwnershipCheck {
     }
 
     return this.borrowedOperand(kinded, expr.loc);
+  }
+
+  private keptLoans(
+    call: Expr,
+    receiver: Read<Operand | undefined>,
+    uses: Read<ArgumentUse[]>,
+  ): Loan[] {
+    const tree = this.values.types.program.tree;
+
+    const loans: Loan[] = [];
+    let hasLent = false;
+
+    for (const use of uses) {
+      if (use.mode != ParamMode.Lent) {
+        continue;
+      }
+
+      hasLent = true;
+
+      if (use.operand.kind == OperandKind.Fresh) {
+        loans.push(this.keptLoan(use.expr));
+      }
+    }
+
+    const member = this.calleeMember(call);
+    if (hasLent || receiver == undefined || member == undefined) {
+      return loans;
+    }
+    if (receiver.kind == OperandKind.Fresh) {
+      const object = tree.exprOf(member.objectId);
+
+      loans.push(this.keptLoan(object));
+    }
+
+    return loans;
+  }
+
+  private keptLoan(source: Expr): Loan {
+    const key = source.loc;
+    const frame = this.currentFrame();
+    if (frame != undefined && !frame.variables.has(key)) {
+      frame.variables.set(key, {
+        key,
+        name: this.exprText(source),
+        holding: Holding.Own,
+        loans: [],
+        isReadOnly: true,
+        isConst: true,
+        isUsing: false,
+        declared: key,
+        lastUse: key,
+        isChanged: false,
+      });
+    }
+
+    this.keptValues.add(source.id);
+
+    return this.loanOn(this.wholePlace(key), LoanKind.Shared, false);
   }
 
   private isLentResult(call: Expr): boolean {

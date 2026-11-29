@@ -32,9 +32,7 @@ import {
 import { BuildOptions } from "./types/build-command.types.tz";
 import { NativeLibraries } from "../native-libraries/native-libraries.tz";
 import { NativeLinks } from "../native-libraries/types/native-libraries.types.tz";
-import {
-  ModuleProblems,
-} from "../../../pipeline/front-end/types/front-end.types.tz";
+import { ModuleProblems } from "../../../pipeline/front-end/types/front-end.types.tz";
 
 export class BuildCommand {
   private readonly args: string[];
@@ -85,9 +83,11 @@ export class BuildCommand {
     const borrows = ownership.takeBorrows();
     const closures = ownership.takeLentClosures();
     const changed = ownership.takeChangedConstants();
+    const kept = ownership.takeKeptValues();
     const lowering = new Lowering(ownership.values, moves, borrows, closures);
 
     lowering.keepChangedConstants(changed);
+    lowering.keepTemporaries(kept);
 
     if (options.isAuditing) {
       lowering.audit();
