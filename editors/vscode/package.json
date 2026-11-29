@@ -23,12 +23,12 @@
         "tz.path": {
           "type": "string",
           "default": "",
-          "description": "The compiler whose language server (lsp) answers hover, go to definition, references, completion and rename. Empty: build/self/tzparse.exe of an open folder, else tz on PATH."
+          "description": "The compiler whose language server (lsp) answers hover, go to definition, references, completion and rename. Empty: build/bin/tz.exe of an open folder, else tz on PATH."
         },
         "tz.selfPath": {
           "type": "string",
           "default": "",
-          "description": "tzparse.exe, tz's own compiler (self/), which shows the errors and the hints of the ownership check. Empty: build/self/tzparse.exe of an open folder."
+          "description": "tz.exe, the compiler written in tz (compiler/), which shows the errors and the hints of the ownership check. Empty: build/bin/tz.exe of an open folder."
         }
       }
     },

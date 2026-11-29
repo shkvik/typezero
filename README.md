@@ -1,7 +1,7 @@
 # typezero
 
 Язык с синтаксисом TypeScript, который компилируется в нативный исполняемый файл, как Go.
-Компилятор написан на самом tz ([compiler/](compiler), команда `tzparse`) и генерирует код через LLVM-C;
+Компилятор написан на самом tz ([compiler/](compiler), команда `tz`) и генерирует код через LLVM-C;
 линкует `lld-link`. Своего C в программах, которые он собирает, нет: рантайм — модули на tz в
 [library/](library).
 
@@ -4158,20 +4158,20 @@ tz impact Vec.add               что затронет правка: кто и�
 
 ## Сборка
 
-Компилятор собирает сам себя: прежний `tzparse.exe` собирает `compiler/main.tz` в новый. Нужно
+Компилятор собирает сам себя: прежний `tz.exe` собирает `compiler/main.tz` в новый. Нужно
 (Windows x64):
 
-- LLVM 23.1.4 в `D:\Programs\LLVM`: оттуда `LLVM-C.dll` (кладётся рядом с `tzparse.exe`) и
+- LLVM 23.1.4 в `D:\Programs\LLVM`: оттуда `LLVM-C.dll` (кладётся рядом с `tz.exe`) и
   `lld-link.exe`; `LLVM-C.lib` для линковки лежит в `third_party/llvm/win32-x64`.
 - Visual Studio 2022 или Build Tools с компонентом C++: системные библиотеки Windows и среда
   `vcvars64.bat` для линковки.
-- Готовый `tzparse.exe`, с которого начать (сейчас — `build/self/tzparse.exe`).
+- Готовый `tz.exe`, с которого начать (сейчас — `build/bin/tz.exe`).
 
-Рядом с `tzparse.exe` должны лежать `LLVM-C.dll`, `lld-link.exe` и каталог `lib` — файлы `library/`
+Рядом с `tz.exe` должны лежать `LLVM-C.dll`, `lld-link.exe` и каталог `lib` — файлы `library/`
 одним уровнем. В «x64 Native Tools Command Prompt for VS 2022» из папки `compiler`:
 
 ```
-..\build\self\tzparse.exe build -O -o новый\tzparse.exe main.tz
+..\build\bin\tz.exe build -O -o новый\tz.exe main.tz
 ```
 
 Когда lower учится новой функции библиотеки, а сам компилятор ею уже пользуется, сборка идёт в два
@@ -4184,7 +4184,7 @@ tz impact Vec.add               что затронет правка: кто и�
 - `compiler/lower` — LLVM IR через LLVM-C, вызовы рантайма на tz по имени;
 - `compiler/knowledge` — записи модулей и ответы `map` / `context` / `query` / `impact`;
 - `compiler/lsp` и `compiler/cli/mcp` — языковой сервер и сервер MCP;
-- `compiler/cli` — команды `tzparse`;
+- `compiler/cli` — команды `tz`;
 - `library/` — встроенные модули и рантайм на tz (вывод, остановка, память, файлы, процессы);
   вызовы системы — через `tz:win32/*`.
 

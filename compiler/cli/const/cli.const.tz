@@ -1,5 +1,5 @@
-export const kProgramName = "tzparse";
+export const kProgramName = "tz";
 export const kUsageExitCode = 2;
 export const kLibraryMark = " (library)";
 export const kUsage =
-  "usage: tzparse tokens|tree|check|each|time|hold|read <file.tz | @list> [repeat]\n       tzparse load|names|scopes|types <main.tz>\n       tzparse types <main.tz> [--ownership] [--quiet] [--overlay <file.tz> <text file>]...\n       tzparse build [-o <file>] [-O] [--emit-llvm] [--map <file.map>] <main.tz>\n       tzparse map [--entry <main.tz>] [--budget <tokens>] [--library]\n       tzparse context|impact <name | file.tz:line[:column]> [--entry <main.tz>] [--budget <tokens>]\n       tzparse query definition|references|callers|type <name | file.tz:line[:column]> [--entry <main.tz>]\n       tzparse query records --entry <main.tz> --json [--brief]\n       tzparse lsp | mcp";
+  "usage: tz tokens|tree|check|each|time|hold|read <file.tz | @list> [repeat]\n       tz load|names|scopes|types <main.tz>\n       tz types <main.tz> [--ownership] [--quiet] [--overlay <file.tz> <text file>]...\n       tz build [-o <file>] [-O] [--emit-llvm] [--map <file.map>] <main.tz>\n       tz map [--entry <main.tz>] [--budget <tokens>] [--library]\n       tz context|impact <name | file.tz:line[:column]> [--entry <main.tz>] [--budget <tokens>]\n       tz query definition|references|callers|type <name | file.tz:line[:column]> [--entry <main.tz>]\n       tz query records --entry <main.tz> --json [--brief]\n       tz lsp | mcp";

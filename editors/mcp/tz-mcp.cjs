@@ -2,14 +2,14 @@
 // .mcp.json of this repository: node editors/mcp/tz-mcp.cjs.
 //
 // The compiler is the one of the environment variable TZ_EXE, else
-// build/self/tzparse.exe of this repository (the compiler written in tz),
+// build/bin/tz.exe of this repository (the compiler written in tz),
 // else build/dev/bin/tz.exe (the compiler in C++), else tz on PATH. It runs
 // from a copy (with lib and ai.md), so that a build can replace it while the
 // agent runs; the agent's session picks up a new build when it starts the
-// server again. The copy of tzparse.exe lies in build/self-run of this
+// server again. The copy of the compiler written in tz lies in build/run of this
 // repository, not in the temporary directory: Windows Defender takes programs
 // that tz builds outside the folder excluded for it for a virus; LLVM-C.dll,
-// which tzparse.exe loads, is found through PATH in build/self.
+// which it loads, is found through PATH in build/bin.
 "use strict"
 const { spawn } = require("child_process")
 const fs = require("fs")
@@ -19,8 +19,8 @@ const path = require("path")
 const exe = process.platform == "win32" ? "tz.exe" : "tz"
 
 const repository = path.join(__dirname, "..", "..")
-const selfDir = path.join(repository, "build", "self")
-const selfExe = path.join(selfDir, "tzparse.exe")
+const selfDir = path.join(repository, "build", "bin")
+const selfExe = path.join(selfDir, "tz.exe")
 
 function findTz() {
   if (process.env.TZ_EXE) return process.env.TZ_EXE
@@ -37,7 +37,7 @@ function findTz() {
 function copyOf(tz) {
   const stamp = String(Math.floor(fs.statSync(tz).mtimeMs))
   const isSelf = path.resolve(tz) == path.resolve(selfExe)
-  const root = isSelf ? path.join(repository, "build", "self-run", "mcp") : path.join(os.tmpdir(), "tz-mcp")
+  const root = isSelf ? path.join(repository, "build", "run", "mcp") : path.join(os.tmpdir(), "tz-mcp")
   const dir = path.join(root, stamp)
   const copy = path.join(dir, path.basename(tz))
   if (!fs.existsSync(copy)) {

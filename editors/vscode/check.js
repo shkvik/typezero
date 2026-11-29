@@ -1,5 +1,5 @@
 // The errors of .tz files from tz's own compiler, the one written in tz
-// (compiler/): `tzparse types <file> --ownership --quiet`. The C++ compiler of
+// (compiler/): `tz types <file> --ownership --quiet`. The C++ compiler of
 // `tz lsp` does not know the language since the rules of ownership
 // (docs/ownership.md), so its errors are not shown (server.js); the errors and
 // the hints of the ownership check come from here.
@@ -14,7 +14,7 @@
 // have changed. A newer check of a file stops the older one; at most
 // kParallel checks run at once, the others wait.
 //
-// tzparse is the one of the setting tz.selfPath, else build/self/tzparse.exe
+// tz is the one of the setting tz.selfPath, else build/bin/tz.exe
 // of an open folder (the repository of tz). It runs in place: next to it lie
 // LLVM-C.dll and lib/, the library.
 "use strict"
@@ -48,7 +48,7 @@ function findSelf() {
   const configured = vscode.workspace.getConfiguration("tz").get("selfPath")
   if (configured) return configured
   for (const folder of vscode.workspace.workspaceFolders || []) {
-    const file = path.join(folder.uri.fsPath, "build", "self", "tzparse.exe")
+    const file = path.join(folder.uri.fsPath, "build", "bin", "tz.exe")
     if (fs.existsSync(file)) return file
   }
   return undefined
@@ -70,7 +70,7 @@ function isLibrary(file) {
   const key = keyOf(file)
   for (const folder of vscode.workspace.workspaceFolders || []) {
     const root = folder.uri.fsPath
-    if (!fs.existsSync(path.join(root, "self", "main.tz"))) continue
+    if (!fs.existsSync(path.join(root, "compiler", "main.tz"))) continue
     if (key.startsWith(keyOf(path.join(root, "library")) + path.sep)) return true
   }
   return false
@@ -211,9 +211,9 @@ function parse(document, stdout, stderr) {
       found.push(diagnostic)
       continue
     }
-    if (line.startsWith("tzparse: ")) {
+    if (line.startsWith("tz: ")) {
       const range = new vscode.Range(0, 0, 0, 0)
-      const message = line.slice("tzparse: ".length)
+      const message = line.slice("tz: ".length)
       found.push(new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Error))
     }
   }
@@ -288,7 +288,7 @@ function activate(context) {
     }),
   )
   if (!isActive()) {
-    output.appendLine("tzparse is not found: not in tz.selfPath, not in build/self of an open folder")
+    output.appendLine("tz is not found: not in tz.selfPath, not in build/bin of an open folder")
   }
   for (const document of vscode.workspace.textDocuments) schedule(document, 0)
 }

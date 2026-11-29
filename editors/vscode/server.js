@@ -1,18 +1,18 @@
 // The language server: `lsp` of the compiler (docs/lsp.md), which answers
 // hover, go to definition, references, completion and rename. The client is
 // vscode-languageclient, which install.ps1 copies here as client.js from
-// third_party/vscode-languageclient. Its errors are not shown while tzparse
+// third_party/vscode-languageclient. Its errors are not shown while tz
 // of check.js is found: check.js gives the errors.
 //
-// The compiler is the one of the setting tz.path, else build/self/tzparse.exe
+// The compiler is the one of the setting tz.path, else build/bin/tz.exe
 // of an open folder (the compiler written in tz), else tz on PATH, else
 // build/dev/bin/tz.exe of an open folder (the compiler in C++). The server
 // runs from a copy of it and its lib directory, so that a build can replace
 // it while the editor is open; when it changes, the server starts again from
-// a new copy. A copy of tzparse.exe lies in build/self-run next to
-// build/self, not in the temporary directory: Windows Defender takes programs
+// a new copy. A copy of the compiler written in tz lies in build/run next to
+// build/bin, not in the temporary directory: Windows Defender takes programs
 // that tz builds outside the folder excluded for it for a virus; LLVM-C.dll,
-// which tzparse.exe loads, is found through PATH in build/self.
+// which it loads, is found through PATH in build/bin.
 "use strict"
 const fs = require("fs")
 const os = require("os")
@@ -30,7 +30,7 @@ function findTz() {
   const configured = vscode.workspace.getConfiguration("tz").get("path")
   if (configured) return configured
   for (const folder of vscode.workspace.workspaceFolders || []) {
-    const file = path.join(folder.uri.fsPath, "build", "self", "tzparse.exe")
+    const file = path.join(folder.uri.fsPath, "build", "bin", "tz.exe")
     if (fs.existsSync(file)) return file
   }
   for (const dir of (process.env.PATH || "").split(path.delimiter)) {
@@ -47,13 +47,13 @@ function findTz() {
 // A copy of tz and its lib directory in the temporary directory, named by the
 // time tz.exe was written; older copies go away.
 function isSelf(tz) {
-  return path.basename(tz).toLowerCase() == "tzparse.exe"
+  return fs.existsSync(path.join(path.dirname(tz), "LLVM-C.dll"))
 }
 
 function copyOf(tz) {
   const stamp = String(Math.floor(fs.statSync(tz).mtimeMs))
   const home = path.dirname(tz)
-  const root = isSelf(tz) ? path.join(home, "..", "self-run", "lsp") : path.join(os.tmpdir(), "tz-lsp")
+  const root = isSelf(tz) ? path.join(home, "..", "run", "lsp") : path.join(os.tmpdir(), "tz-lsp")
   const dir = path.join(root, stamp)
   const copy = path.join(dir, path.basename(tz))
   if (!fs.existsSync(copy)) {
