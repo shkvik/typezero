@@ -6,12 +6,13 @@ from walk.program import kNoise
 class Body:
     """The lines of the function, and for each turn the line (from 0) of the statement the
     compiler reports the state at: the statement itself, or the first line of the block or
-    `if` that a `}` ends. A turn that only opens something has no such line (-1)."""
+    `if` that a `}` ends. A turn that only opens something has no such line (-1). What is
+    open is kept with the text that ends it."""
 
     def __init__(self) -> None:
         self.lines = ["  let total = 0;"]
         self.at: list[int] = []
-        self.opened: list[int] = []
+        self.opened: list[tuple[int, str]] = []
         self.declared = 0
 
     def variable(self) -> str:
@@ -19,6 +20,10 @@ class Body:
         name = f"v{self.declared}"
         self.declared += 1
         return name
+
+    def depth(self) -> int:
+        """How many blocks, branches and loops are open."""
+        return len(self.opened)
 
     def statement(self, text: str) -> None:
         self.at.append(len(self.lines))
@@ -30,8 +35,8 @@ class Body:
         self.at.append(len(self.lines))
         self.lines.append("  " + text)
 
-    def open(self, text: str = "{") -> None:
-        self.opened.append(len(self.lines))
+    def open(self, text: str = "{", ending: str = "}") -> None:
+        self.opened.append((len(self.lines), ending))
         self.at.append(-1)
         self.lines.append("  " + text)
 
@@ -41,12 +46,13 @@ class Body:
         self.lines.append("  " + text)
 
     def close(self) -> None:
-        self.at.append(self.opened.pop())
-        self.lines.append("  }")
+        line, ending = self.opened.pop()
+        self.at.append(line)
+        self.lines.append("  " + ending)
         self.lines.append(kNoise)
 
     def end(self) -> None:
         """Closes what is still open and returns the total."""
-        for _ in self.opened:
-            self.lines.append("  }")
+        for _, ending in reversed(self.opened):
+            self.lines.append("  " + ending)
         self.lines.append("  return total;")

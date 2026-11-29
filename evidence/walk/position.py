@@ -7,7 +7,11 @@ from walk.turn import Turn
 
 Context = tuple[tuple[str, int, str, str, str], ...]
 SavedKey = tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
-Key = tuple[str, Context, tuple[tuple[str, SavedKey | None], ...], int, bool]
+FrameKey = tuple[str, SavedKey | None, int, tuple[SavedKey, ...]]
+Key = tuple[str, Context, tuple[FrameKey, ...], tuple[int, int, int], bool]
+
+kLoopKinds = frozenset({"while", "do", "for", "each"})
+kLabelKinds = frozenset({"label"})
 
 
 class Saved(NamedTuple):
@@ -34,10 +38,22 @@ class Frame(NamedTuple):
     """Something that is open in the program. A "block" keeps nothing. A "then" (the first
     branch of an `if`) keeps the point before the `if`: the other branch starts there, and
     without one that is the other way to the end. An "else" keeps the end of the first
-    branch: it is the other way to the end."""
+    branch: it is the other way to the end.
+
+    A loop ("while", "for", "each") keeps the point before it: the way on which its body
+    does not run. A "do" keeps nothing: its body runs at least once. An "each" goes over
+    the variable `over`, or over a value that has no variable (-1). A "label" is a block
+    with a name. `jumped` are the points a jump leaves the frame from, or goes back to
+    the head of the loop from: each of them is one more way to the end of the frame."""
 
     kind: str
     saved: Saved | None
+    over: int = -1
+    jumped: tuple[Saved, ...] = ()
+
+    def key(self) -> FrameKey:
+        saved = self.saved.key() if self.saved is not None else None
+        return (self.kind, saved, self.over, tuple(way.key() for way in self.jumped))
 
 
 class Position:
@@ -55,6 +71,8 @@ class Position:
         now: list[str],
         state: State,
         asked: int,
+        rounds: int,
+        spent: int,
     ) -> None:
         self.turns = turns
         # of each variable: how it is declared, "const" or "let"
@@ -75,11 +93,15 @@ class Position:
         self.state = state
         # how many conditions the program asks from outside
         self.asked = asked
+        # how many loops of the program ask from outside how many times to run
+        self.rounds = rounds
+        # how much of the bound on conditions the program has taken
+        self.spent = spent
 
     @classmethod
     def start(cls) -> Self:
         """The empty function."""
-        return cls([], [], [], [], [], [], [], {}, 0)
+        return cls([], [], [], [], [], [], [], {}, 0, 0, 0)
 
     def after(self, turn: Turn) -> Self:
         """A copy with one more turn. The move of the turn then applies itself to it, and
@@ -94,6 +116,8 @@ class Position:
             list(self.now),
             dict(self.state),
             self.asked,
+            self.rounds,
+            self.spent,
         )
 
     @property
@@ -183,13 +207,36 @@ class Position:
             self.restore(frame.saved)
         self.frames.append(Frame("else", ended))
 
+    def enter_loop(self, kind: str, over: int = -1) -> None:
+        """A loop begins: a "while", a "do", a "for", or an "each" that goes over a
+        variable (`over`) or over a value that has no variable."""
+        saved = None if kind == "do" else self.saved()
+        self.frames.append(Frame(kind, saved, over))
+
+    def enter_label(self) -> None:
+        """A block with a name begins."""
+        self.frames.append(Frame("label", None))
+
+    def within(self, kinds: frozenset[str]) -> list[int]:
+        """The open frames of the kinds, from the outside in, each by its depth."""
+        return [depth for depth, frame in enumerate(self.frames) if frame.kind in kinds]
+
+    def jump(self, kinds: frozenset[str]) -> None:
+        """A jump to the end of the innermost frame of one of the kinds, or back to its
+        head: this point is one more way to the end of that frame."""
+        depth = self.within(kinds)[-1]
+        frame = self.frames[depth]
+        self.frames[depth] = frame._replace(jumped=frame.jumped + (self.saved(),))
+
     def leave(self) -> None:
-        """A block or an `if` ends: its variables are gone, and what was noted on the
-        other way to this point is noted here too."""
+        """A block, an `if` or a loop ends: its variables are gone, and what was noted on
+        the other ways to this point is noted here too."""
         self.end_scope()
         frame = self.frames.pop()
         if frame.saved is not None:
             self.join(frame.saved)
+        for way in frame.jumped:
+            self.join(way)
 
     def end_scope(self) -> None:
         """The variables of the innermost frame are gone."""
@@ -247,8 +294,6 @@ class Position:
             )
             for index in range(len(self.kinds))
         )
-        frames = tuple(
-            (frame.kind, frame.saved.key() if frame.saved is not None else None)
-            for frame in self.frames
-        )
-        return (" ".join(shown), context, frames, self.asked, self.is_dead())
+        frames = tuple(frame.key() for frame in self.frames)
+        budget = (self.asked, self.rounds, self.spent)
+        return (" ".join(shown), context, frames, budget, self.is_dead())

@@ -1,4 +1,8 @@
-"""Asks the compiler about many programs at once."""
+"""Asks the compiler about many programs at once.
+
+Several checkers work in one folder at a time: each has a slot, and its file is named
+after it.
+"""
 
 import os
 import re
@@ -26,10 +30,11 @@ class Verdict(NamedTuple):
 
 
 class Checker:
-    def __init__(self, moves: Moves, compiler: str, folder: str) -> None:
+    def __init__(self, moves: Moves, compiler: str, folder: str, slot: int) -> None:
         self.moves = moves
         self.compiler = compiler
         self.folder = folder
+        self.file = f"check{slot}.tz"
 
     def verdicts(self, positions: Sequence[Position]) -> list[Verdict]:
         """Writes every program as a function of one file and checks the file."""
@@ -43,7 +48,7 @@ class Checker:
             spans.append((start, start + len(body.lines), start + 1 + body.at[-1]))
             line += len(body.lines) + 3
         text.append("console.log(0);\n")
-        path = os.path.join(self.folder, "check.tz")
+        path = os.path.join(self.folder, self.file)
         with open(path, "w", encoding="utf-8", newline="") as file:
             file.write("".join(text))
         states, errors = self.answers()
@@ -65,7 +70,7 @@ class Checker:
         the number of its line. When several statements begin on one line (an `if` and
         its first branch), the state of the one that begins first is taken: the outer
         one."""
-        command = [self.compiler, "types", "check.tz", *kFlags]
+        command = [self.compiler, "types", self.file, *kFlags]
         done = subprocess.run(command, cwd=self.folder, capture_output=True)
         output = (done.stdout + done.stderr).decode("utf8", "replace")
         states: dict[int, str] = {}

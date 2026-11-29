@@ -8,11 +8,14 @@ walked again: it is the same position reached another way.
 
 A hole is a program the compiler accepts that crashes, panics, leaks or prints another
 number than node.
+
+The programs of a level are checked and run in parts, several parts at a time.
 """
 
 import os
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from walk.bounds import Bounds
@@ -23,6 +26,7 @@ from walk.moves import Moves
 from walk.position import Key, Position
 
 kBatch = 300
+kAtOnce = 8
 
 
 @dataclass
@@ -45,6 +49,11 @@ class Result:
     seconds: float = 0.0
 
 
+def parted(positions: Sequence[Position], size: int) -> list[Sequence[Position]]:
+    """The positions in parts of the size, the last one may be smaller."""
+    return [positions[begin : begin + size] for begin in range(0, len(positions), size)]
+
+
 class Walker:
     def __init__(
         self,
@@ -58,8 +67,9 @@ class Walker:
         self.folder = folder
         self.moves = Moves(groups)
         self.bounds = bounds
-        self.checker = Checker(self.moves, compiler, folder)
-        self.judge = Judge(self.moves, compiler, folder)
+        slots = range(kAtOnce)
+        self.checkers = [Checker(self.moves, compiler, folder, slot) for slot in slots]
+        self.judges = [Judge(self.moves, compiler, folder, slot) for slot in slots]
         self.say = say
         self.seen: set[Key] = set()
 
@@ -122,10 +132,12 @@ class Walker:
     def accepted(self, children: Sequence[Position], result: Result) -> list[Position]:
         """The children the compiler accepts, each with its new state."""
         passed: list[Position] = []
-        size = kBatch * 4
-        for begin in range(0, len(children), size):
-            part = children[begin : begin + size]
-            for child, verdict in zip(part, self.checker.verdicts(part)):
+        parts = parted(children, kBatch * 4)
+        answers = self.spread(
+            lambda slot, part: self.checkers[slot].verdicts(part), parts
+        )
+        for part, verdicts in zip(parts, answers):
+            for child, verdict in zip(part, verdicts):
                 if verdict.state is not None:
                     child.state = verdict.state
                     passed.append(child)
@@ -139,14 +151,31 @@ class Walker:
     def sound(self, passed: Sequence[Position], result: Result) -> list[Position]:
         """The accepted children that run as node says; the others are holes."""
         sound: list[Position] = []
-        for begin in range(0, len(passed), kBatch):
-            part = passed[begin : begin + kBatch]
-            for child, why in zip(part, self.judge.failures(part)):
+        parts = parted(passed, kBatch)
+        answers = self.spread(
+            lambda slot, part: self.judges[slot].failures(part), parts
+        )
+        for part, failures in zip(parts, answers):
+            for child, why in zip(part, failures):
                 if why is None:
                     sound.append(child)
                 else:
                     result.holes.append((child, why))
         return sound
+
+    def spread[Answer](
+        self,
+        work: Callable[[int, Sequence[Position]], Answer],
+        parts: Sequence[Sequence[Position]],
+    ) -> list[Answer]:
+        """Does the work on every part, a few parts at a time, each in a slot of its
+        own. The answers come in the order of the parts."""
+        answers: list[Answer] = []
+        with ThreadPoolExecutor(kAtOnce) as pool:
+            for begin in range(0, len(parts), kAtOnce):
+                group = parts[begin : begin + kAtOnce]
+                answers.extend(pool.map(work, range(len(group)), group))
+        return answers
 
     def new_among(self, positions: Sequence[Position]) -> list[Position]:
         """The positions that were not seen before; they are seen from now on."""

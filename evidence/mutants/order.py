@@ -49,9 +49,22 @@ kNoBranchHoldings = Mutant(
     "    if (first.isEmpty || !first.isEmpty) {\n",
 )
 
+kNoSecondPass = Mutant(
+    "no-second-pass",
+    "loops",
+    "the body of a loop is checked as if it ran once: what its end leaves is not met at its start",
+    kOwnership + "ownership-check.partial.statements.tz",
+    "    this.loopPass(cond, body, step);\n"
+    "    this.joinWith(before);\n"
+    "    this.loopPass(cond, body, step);\n"
+    "    this.joinWith(before);\n",
+    "    this.loopPass(cond, body, step);\n" "    this.joinWith(before);\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
     kNoFlaggedMoves,
     kNoBranchHoldings,
+    kNoSecondPass,
 )

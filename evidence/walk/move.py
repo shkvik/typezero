@@ -16,18 +16,25 @@ class Move:
     `checked` is False for a move after which the compiler is not asked: it only opens
     something, so the state stays as it was, or is known to the walk. `asks` is how many
     conditions a turn of the move asks from outside: the program is run for every answer.
-    `ends` is True for a move that may follow a `return`: it ends what is open.
+    `rounds` is 1 for a move that begins a loop which asks from outside how many times to
+    run: the program is run for no times, once, twice and three times. `ends` is True for
+    a move that may follow a `return` or a jump: it ends what is open.
     """
 
     ready = False
     checked = True
     asks = 0
+    rounds = 0
     ends = False
 
     def __init__(self, name: str, example: str, rules: tuple[str, ...] = ()) -> None:
         self.name = name
         self.example = example
         self.rules = rules
+
+    def cost(self) -> int:
+        """How much of the bound on conditions a turn of the move takes."""
+        return self.asks + self.rounds
 
     def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
         """Every way to make the move from the position."""

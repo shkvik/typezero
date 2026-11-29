@@ -34,7 +34,7 @@ from steps.walk_step import WalkStep
 from walk.bounds import Bounds
 
 kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-kRulesReached = 6
+kRulesReached = 8
 kMutantBounds = Bounds(variables=2, depth=1)
 
 
@@ -76,7 +76,7 @@ def main() -> int:
     parser.add_argument("--variables", type=int, default=2, help="in one program")
     parser.add_argument("--depth", type=int, default=1, help="of blocks in one program")
     parser.add_argument(
-        "--conditions", type=int, default=1, help="asked from outside in one program"
+        "--conditions", type=int, default=1, help="and loops in one program"
     )
     parser.add_argument(
         "--levels", type=int, default=40, help="the most statements in one program"

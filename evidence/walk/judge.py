@@ -7,26 +7,34 @@ the ownership check.
 
 A program that asks conditions from outside is run for every set of answers, in one
 process: the answers are the bits of a number that the program is given before each run.
+A loop that asks how many times to run takes two bits of another such number.
+
+Several judges work in one folder at a time: each has a slot, and its files are named
+after it.
 """
 
 import os
 import subprocess
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 from walk.moves import Moves
 from walk.position import Position
 
 kTimeout = 20
+kAtOnce = 8
 kImport = 'import { readLine } from "tz:io";\n\n'
 kMain = 'function main(): void {\n  const wanted = readLine() ?? "";\n\n'
 
 
 class Judge:
-    def __init__(self, moves: Moves, compiler: str, folder: str) -> None:
+    def __init__(self, moves: Moves, compiler: str, folder: str, slot: int) -> None:
         self.moves = moves
         self.compiler = compiler
         self.folder = folder
-        self.target = os.path.join(folder, "run.exe")
+        self.source = f"run{slot}.tz"
+        self.stripped = f"run{slot}.ts"
+        self.target = os.path.join(folder, f"run{slot}.exe")
 
     def failures(self, positions: Sequence[Position]) -> Sequence[str | None]:
         """For each program: why it is a hole, or None when it is not."""
@@ -35,15 +43,16 @@ class Judge:
         broken = self.build()
         if broken is not None:
             return [broken] * count
-        ways = [2**position.asked for position in positions]
-        expected, trouble = self.expected(ways)
+        runs = [2**position.asked * 4**position.rounds for position in positions]
+        expected, trouble = self.expected(runs)
         if trouble is not None:
             return [trouble] * count
-        return [self.run(index, expected[index]) for index in range(count)]
+        with ThreadPoolExecutor(kAtOnce) as pool:
+            return list(pool.map(self.run, range(count), expected))
 
     def write(self, positions: Sequence[Position]) -> None:
-        """Writes run.tz, which runs the function named on its input, and run.ts for node,
-        which runs them all."""
+        """Writes the file to build, which runs the function named on its input, and the
+        file for node, which runs them all."""
         functions = "".join(
             self.moves.function(f"p{index}", position.turns)
             for index, position in enumerate(positions)
@@ -57,27 +66,36 @@ class Judge:
         )
         head = self.moves.head
         program = kImport + head + functions + kMain + picks + "}\n\nmain();\n"
-        with open(self.path("run.tz"), "w", encoding="utf-8", newline="") as file:
+        with open(self.path(self.source), "w", encoding="utf-8", newline="") as file:
             file.write(program)
-        with open(self.path("run.ts"), "w", encoding="utf-8", newline="") as file:
+        with open(self.path(self.stripped), "w", encoding="utf-8", newline="") as file:
             file.write(head + functions + every)
 
     def calls(self, index: int, position: Position, indent: str) -> str:
         """The text that runs one program and prints its result, once for every set of
-        answers to the conditions it asks."""
-        call = f"{indent}console.log(p{index}());\n"
-        if position.asked == 0:
-            return call
-        ways = 2**position.asked
-        return (
-            f"{indent}for (let ways = 0; ways < {ways}; ways += 1) {{\n"
-            f"{indent}  Flags.start(ways);\n"
-            f"  {call}"
-            f"{indent}}}\n"
-        )
+        answers to the conditions it asks and to how many times its loops run."""
+        opened: list[str] = []
+        given: list[str] = []
+        if position.asked != 0:
+            ways = 2**position.asked
+            opened.append(f"for (let ways = 0; ways < {ways}; ways += 1) {{")
+            given.append("Flags.start(ways);")
+        if position.rounds != 0:
+            rounds = 4**position.rounds
+            opened.append(f"for (let rounds = 0; rounds < {rounds}; rounds += 1) {{")
+            given.append("Turns.start(rounds);")
+        rows: list[str] = []
+        for depth, row in enumerate(opened):
+            rows.append("  " * depth + row)
+        inner = "  " * len(opened)
+        rows.extend(inner + row for row in given)
+        rows.append(f"{inner}console.log(p{index}());")
+        for depth in range(len(opened) - 1, -1, -1):
+            rows.append("  " * depth + "}")
+        return "".join(f"{indent}{row}\n" for row in rows)
 
     def build(self) -> str | None:
-        """Builds run.tz. Returns the trouble, or None."""
+        """Builds the programs. Returns the trouble, or None."""
         if os.path.exists(self.target):
             os.remove(self.target)
         command = [
@@ -86,7 +104,7 @@ class Judge:
             "--check-counts",
             "-o",
             self.target,
-            "run.tz",
+            self.source,
         ]
         built = subprocess.run(command, cwd=self.folder, capture_output=True)
         if os.path.exists(self.target):
@@ -96,19 +114,19 @@ class Judge:
         first = next((row for row in rows if "error" in row), rows[0] if rows else "")
         return f"build: {first[:160]}"
 
-    def expected(self, ways: list[int]) -> tuple[list[list[str]], str | None]:
-        """What node prints for each program (a line for each of its ways), and the
+    def expected(self, runs: list[int]) -> tuple[list[list[str]], str | None]:
+        """What node prints for each program (a line for each of its runs), and the
         trouble with node, if any."""
         wanted = subprocess.run(
-            ["node", "run.ts"], cwd=self.folder, capture_output=True
+            ["node", self.stripped], cwd=self.folder, capture_output=True
         )
         printed = wanted.stdout.decode("utf8", "replace").split()
-        if len(printed) != sum(ways):
+        if len(printed) != sum(runs):
             note = wanted.stderr.decode("utf8", "replace").strip().splitlines()
             return [], f"node: {note[-1][:160] if note else 'no output'}"
         expected: list[list[str]] = []
         begin = 0
-        for count in ways:
+        for count in runs:
             expected.append(printed[begin : begin + count])
             begin += count
         return expected, None

@@ -18,14 +18,15 @@ class Moves:
         self.head = kBase + heads + kNoiseFunction
 
     def turns_from(self, position: Position, bounds: Bounds) -> list[Turn]:
-        """Every turn that can be made from a position. After a `return` only what is
-        open can be ended; a program asks no more conditions than the bounds allow."""
+        """Every turn that can be made from a position. After a `return` or a jump only
+        what is open can be ended; a program has no more conditions and loops than the
+        bounds allow."""
         found: list[Turn] = []
         dead = position.is_dead()
         for move in self.order:
             if dead and not move.ends:
                 continue
-            if position.asked + move.asks > bounds.conditions:
+            if position.spent + move.cost() > bounds.conditions:
                 continue
             found.extend(move.turns(position, bounds))
         return found
@@ -35,6 +36,8 @@ class Moves:
         child = position.after(turn)
         move = self.named[turn.move]
         child.asked += move.asks
+        child.rounds += move.rounds
+        child.spent += move.cost()
         move.apply(turn, child)
         return child
 
