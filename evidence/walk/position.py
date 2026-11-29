@@ -1,11 +1,43 @@
 """A position: a program and what is known after its last statement."""
 
-from typing import Self
+from typing import NamedTuple, Self
 
-from walk.state import State, root_of
+from walk.state import State, kDead, root_of
 from walk.turn import Turn
 
-Key = tuple[str, tuple[tuple[str, int, str, str], ...], int]
+Context = tuple[tuple[str, int, str, str, str], ...]
+SavedKey = tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
+Key = tuple[str, Context, tuple[tuple[str, SavedKey | None], ...], int, bool]
+
+
+class Saved(NamedTuple):
+    """What was known at some earlier point: the state of the compiler and, of each
+    variable, what the walk had noted (see Position)."""
+
+    state: State
+    dirty: tuple[frozenset[str], ...]
+    held: tuple[frozenset[str], ...]
+    now: tuple[str, ...]
+
+    def key(self) -> SavedKey:
+        shown: list[str] = []
+        for name in sorted(self.state):
+            flags, loans = self.state[name]
+            held = "".join(">" + loan for loan in sorted(loans))
+            shown.append(f"{name}:{flags}{held}")
+        dirty = tuple("".join(sorted(tags)) for tags in self.dirty)
+        forms = tuple("".join(sorted(tags)) for tags in self.held)
+        return (" ".join(shown), dirty, forms, self.now)
+
+
+class Frame(NamedTuple):
+    """Something that is open in the program. A "block" keeps nothing. A "then" (the first
+    branch of an `if`) keeps the point before the `if`: the other branch starts there, and
+    without one that is the other way to the end. An "else" keeps the end of the first
+    branch: it is the other way to the end."""
+
+    kind: str
+    saved: Saved | None
 
 
 class Position:
@@ -17,28 +49,37 @@ class Position:
         turns: list[Turn],
         kinds: list[str],
         scopes: list[int],
-        depth: int,
+        frames: list[Frame],
         dirty: list[set[str]],
         held: list[set[str]],
+        now: list[str],
         state: State,
+        asked: int,
     ) -> None:
         self.turns = turns
         # of each variable: how it is declared, "const" or "let"
         self.kinds = kinds
         # of each variable: the depth of its block, or -1 when its block has ended
         self.scopes = scopes
-        self.depth = depth
+        # what is open, from the outside in
+        self.frames = frames
         # of each variable: what happened to the target of its borrow
         self.dirty = dirty
         # of each variable: everything it has held, "o" a value of its own, "b" a borrow
         self.held = held
+        # of each variable: what the walk itself thinks it holds now, "o" a value of its
+        # own, "b" a borrow, "x" one or the other by the way the program came here; the
+        # compiler is not asked, so a compiler that prints a wrong state cannot hide it
+        self.now = now
         # as the compiler printed it
         self.state = state
+        # how many conditions the program asks from outside
+        self.asked = asked
 
     @classmethod
     def start(cls) -> Self:
         """The empty function."""
-        return cls([], [], [], 0, [], [], {})
+        return cls([], [], [], [], [], [], [], {}, 0)
 
     def after(self, turn: Turn) -> Self:
         """A copy with one more turn. The move of the turn then applies itself to it, and
@@ -47,11 +88,18 @@ class Position:
             self.turns + [turn],
             list(self.kinds),
             list(self.scopes),
-            self.depth,
+            list(self.frames),
             [set(tags) for tags in self.dirty],
             [set(forms) for forms in self.held],
+            list(self.now),
             dict(self.state),
+            self.asked,
         )
+
+    @property
+    def depth(self) -> int:
+        """How many blocks and branches are open."""
+        return len(self.frames)
 
     def count(self) -> int:
         """How many variables the program has declared."""
@@ -61,17 +109,22 @@ class Position:
         """The variables whose block has not ended."""
         return [index for index, scope in enumerate(self.scopes) if scope >= 0]
 
+    def is_dead(self) -> bool:
+        """Whether the compiler says that the program cannot come here: it has returned."""
+        return kDead in self.state
+
+    def top(self) -> str:
+        """The kind of the innermost open frame, or "" when nothing is open."""
+        return self.frames[-1].kind if self.frames else ""
+
     def loans(self, index: int) -> list[str]:
         """What a variable looks at, as the compiler printed it."""
         return self.state.get(f"v{index}", ("", []))[1]
 
-    def owns(self, index: int) -> bool:
-        """Whether the compiler says that the variable holds a value of its own now."""
-        return self.state.get(f"v{index}", ("", []))[0].startswith("1")
-
     def form(self, index: int) -> str:
-        """What the variable holds now: "o" a value of its own, "b" a borrow."""
-        return "o" if self.owns(index) else "b"
+        """What the variable holds now, as the walk itself has followed it: "o" a value
+        of its own, "b" a borrow, "x" one or the other."""
+        return self.now[index]
 
     def declare(self, kind: str, form: str) -> None:
         """A new variable in the current block, declared with "const" or "let", that
@@ -80,10 +133,13 @@ class Position:
         self.scopes.append(self.depth)
         self.dirty.append(set())
         self.held.append({form})
+        self.now.append(form)
 
     def hold(self, index: int, form: str) -> None:
-        """The variable was given a value of its own ("o") or a borrow ("b")."""
+        """The variable was given a value of its own ("o"), a borrow ("b"), or what a
+        variable that holds one or the other holds ("x")."""
         self.held[index].add(form)
+        self.now[index] = form
 
     def forget(self, index: int) -> None:
         """The variable took a new borrow: what happened to the old target is gone."""
@@ -111,12 +167,64 @@ class Position:
 
     def enter(self) -> None:
         """A block begins."""
-        self.depth += 1
+        self.frames.append(Frame("block", None))
+
+    def enter_then(self) -> None:
+        """The first branch of an `if` begins."""
+        self.frames.append(Frame("then", self.saved()))
+
+    def turn_else(self) -> None:
+        """The first branch of an `if` ends and the other one begins, from the point
+        before the `if`."""
+        self.end_scope()
+        frame = self.frames.pop()
+        ended = self.saved()
+        if frame.saved is not None:
+            self.restore(frame.saved)
+        self.frames.append(Frame("else", ended))
 
     def leave(self) -> None:
-        """A block ends: its variables are gone."""
-        self.scopes = [-1 if scope == self.depth else scope for scope in self.scopes]
-        self.depth -= 1
+        """A block or an `if` ends: its variables are gone, and what was noted on the
+        other way to this point is noted here too."""
+        self.end_scope()
+        frame = self.frames.pop()
+        if frame.saved is not None:
+            self.join(frame.saved)
+
+    def end_scope(self) -> None:
+        """The variables of the innermost frame are gone."""
+        depth = self.depth
+        self.scopes = [-1 if scope == depth else scope for scope in self.scopes]
+
+    def saved(self) -> Saved:
+        return Saved(
+            dict(self.state),
+            tuple(frozenset(tags) for tags in self.dirty),
+            tuple(frozenset(forms) for forms in self.held),
+            tuple(self.now),
+        )
+
+    def restore(self, saved: Saved) -> None:
+        """Goes back to an earlier point. The variables declared after it keep what is
+        noted about them: their block has ended."""
+        self.state = dict(saved.state)
+        for index, tags in enumerate(saved.dirty):
+            self.dirty[index] = set(tags)
+        for index, forms in enumerate(saved.held):
+            self.held[index] = set(forms)
+        for index, form in enumerate(saved.now):
+            self.now[index] = form
+
+    def join(self, saved: Saved) -> None:
+        """Two ways meet: what was noted on either of them holds from here on. The state
+        of the compiler after the meeting comes from the compiler."""
+        for index, tags in enumerate(saved.dirty):
+            self.dirty[index] |= tags
+        for index, forms in enumerate(saved.held):
+            self.held[index] |= forms
+        for index, form in enumerate(saved.now):
+            if self.now[index] != form:
+                self.now[index] = "x"
 
     def key(self) -> Key:
         alive = self.alive()
@@ -135,7 +243,12 @@ class Position:
                 self.scopes[index],
                 "".join(sorted(self.dirty[index])),
                 "".join(sorted(self.held[index])),
+                self.now[index] if self.scopes[index] >= 0 else "",
             )
             for index in range(len(self.kinds))
         )
-        return (" ".join(shown), context, self.depth)
+        frames = tuple(
+            (frame.kind, frame.saved.key() if frame.saved is not None else None)
+            for frame in self.frames
+        )
+        return (" ".join(shown), context, frames, self.asked, self.is_dead())

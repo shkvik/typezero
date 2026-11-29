@@ -1,7 +1,8 @@
 """A step that checks the walk itself.
 
 "0 holes" means nothing if the walk is blind. So the walk is run on compilers with one
-rule switched off: it has to find a hole in every one of them.
+rule switched off: it has to find a hole in every one of them. The walk of a mutant stops
+after the first level that has a hole.
 """
 
 import os
@@ -44,12 +45,13 @@ class MutantsStep(Step):
             folder = os.path.join(out, mutant.name, "walk")
             groups = self.groups_for(mutant.group)
             walker = Walker(groups, self.bounds, compiler, folder, run.say)
-            result = walker.walk()
+            result = walker.walk(enough=lambda found: len(found.holes) > 0)
             written(result, walker.moves, folder)
             if not result.holes:
                 return Outcome(
                     Status.FAILED, f"{mutant.name} is not caught: {mutant.what}"
                 )
-            caught.append(f"{mutant.name} ({len(result.holes)} holes)")
+            level = len(result.levels)
+            caught.append(f"{mutant.name} ({len(result.holes)} holes at level {level})")
         note = f"{len(caught)} caught of {len(kMutants)}: " + ", ".join(caught)
         return Outcome(Status.PASSED, note)

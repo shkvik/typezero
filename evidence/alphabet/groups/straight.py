@@ -158,7 +158,10 @@ class Open(Move):
 
 
 class Close(Move):
+    """Ends what is open: a block, or an `if` with one branch or with two."""
+
     ready = True
+    ends = True
 
     def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
         return [Turn(self.name)] if position.depth > 0 else []

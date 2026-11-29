@@ -36,10 +36,22 @@ partial class OwnershipCheck {
       case OperandKind.Place:
         if (place != undefined) {
           this.takePlace(place, expr);
+          this.noteNameMoved(expr, place, operand.nameId);
         }
         return;
       default:
         return;
+    }
+  }
+
+  private noteNameMoved(
+    expr: Expr,
+    place: Place,
+    nameId: int | undefined,
+  ): void {
+    const isWhole = place.depth == 0;
+    if (nameId != undefined && isWhole && this.moveUses.has(expr.id)) {
+      this.moveUses.add(nameId);
     }
   }
 
@@ -303,7 +315,7 @@ partial class OwnershipCheck {
         return this.bindBorrowed(key, operand, init.loc);
       case OperandKind.Place:
         if (place != undefined) {
-          this.bindPlace(key, place, init);
+          this.bindPlace(key, place, init, operand.nameId);
         }
         return;
       default:
@@ -335,7 +347,12 @@ partial class OwnershipCheck {
     return loans;
   }
 
-  private bindPlace(key: int, place: Place, init: Expr): void {
+  private bindPlace(
+    key: int,
+    place: Place,
+    init: Expr,
+    nameId: int | undefined,
+  ): void {
     const variable = this.variableOf(key);
     const root = this.variableOf(place.root);
     if (variable == undefined) {
@@ -362,6 +379,9 @@ partial class OwnershipCheck {
 
       if (isMoved && init.kind == ExprKind.Name) {
         this.moveUses.add(init.id);
+      }
+      if (isMoved && nameId != undefined) {
+        this.moveUses.add(nameId);
       }
 
       return;

@@ -1,0 +1,140 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+class Answers {
+  private static left: int = 0;
+
+  public static start(ways: int): void {
+    Answers.left = ways;
+  }
+
+  public static next(): boolean {
+    const isSet = Answers.left % 2 == 1;
+
+    Answers.left = Answers.left >> 1;
+
+    return isSet;
+  }
+}
+
+function answer(): boolean {
+  return Answers.next();
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function givenFirst(): int {
+  const held = made(2);
+
+  return consume(answer() ? held : made(5));
+}
+
+function givenSecond(): int {
+  const held = made(2);
+
+  return consume(answer() ? made(5) : held);
+}
+
+function declared(): int {
+  const held = made(2);
+  const chosen = answer() ? held : made(5);
+
+  return count(chosen);
+}
+
+function assigned(): int {
+  const held = made(2);
+  let chosen = made(1);
+
+  chosen = answer() ? held : made(5);
+
+  return count(chosen);
+}
+
+function picked(): Document[] {
+  const held = made(2);
+
+  return answer() ? held : made(5);
+}
+
+function afterOthers(): int {
+  const held = made(2);
+
+  return consume((count(held), held));
+}
+
+function defaulted(): int {
+  const held: Document[] | undefined = answer() ? made(2) : undefined;
+
+  return consume(held ?? made(5));
+}
+
+function besideOther(): int {
+  const held = made(2);
+  const other = made(3);
+  const size = consume(answer() ? held : made(5));
+
+  return size + count(other);
+}
+
+function twice(): int {
+  const first = made(2);
+  const second = made(3);
+  const size = consume(answer() ? first : made(4));
+
+  return size + consume(answer() ? made(6) : second);
+}
+
+const totals: int[] = [];
+
+for (let ways = 0; ways < 4; ways += 1) {
+  Answers.start(ways);
+  totals.push(givenFirst());
+  Answers.start(ways);
+  totals.push(givenSecond());
+  Answers.start(ways);
+  totals.push(declared());
+  Answers.start(ways);
+  totals.push(assigned());
+  Answers.start(ways);
+  totals.push(picked().length);
+  Answers.start(ways);
+  totals.push(afterOthers());
+  Answers.start(ways);
+  totals.push(defaulted());
+  Answers.start(ways);
+  totals.push(besideOther());
+  Answers.start(ways);
+  totals.push(twice());
+}
+
+console.log(totals.join(" "));

@@ -55,6 +55,7 @@ class Walker:
         say: Callable[[str], None],
     ) -> None:
         os.makedirs(folder, exist_ok=True)
+        self.folder = folder
         self.moves = Moves(groups)
         self.bounds = bounds
         self.checker = Checker(self.moves, compiler, folder)
@@ -62,7 +63,14 @@ class Walker:
         self.say = say
         self.seen: set[Key] = set()
 
-    def walk(self) -> Result:
+    def walk(
+        self,
+        noted: Callable[[Result], object] | None = None,
+        enough: Callable[[Result], bool] | None = None,
+    ) -> Result:
+        """Walks to the end, or as far as the bounds allow. `noted` is called after every
+        level with what is found so far, so that a walk that is stopped leaves it. The
+        walk also stops after a level when `enough` says so."""
         started = time.time()
         result = Result(self.bounds)
         root = Position.start()
@@ -84,11 +92,15 @@ class Walker:
                 f"holes {len(result.holes)}, {time.time() - started:.0f} s"
             )
             frontier = following
+            result.positions = len(self.seen)
+            result.left = len(frontier)
+            result.seconds = time.time() - started
+            if noted is not None:
+                noted(result)
             if not frontier:
                 break
-        result.positions = len(self.seen)
-        result.left = len(frontier)
-        result.seconds = time.time() - started
+            if enough is not None and enough(result):
+                break
         return result
 
     def children(

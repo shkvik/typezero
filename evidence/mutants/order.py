@@ -40,4 +40,18 @@ kNoFlaggedMoves = Mutant(
     "      const moved = this.movedLocal(frame, expr);\n",
 )
 
-kMutants: tuple[Mutant, ...] = (kNoBlockEnds, kNoKeptTemporaries, kNoFlaggedMoves)
+kNoBranchHoldings = Mutant(
+    "no-branch-holdings",
+    "branches",
+    "after an `if` a variable holds what the last branch left in it, whatever the other did",
+    kOwnership + "ownership-check.partial.flow.tz",
+    "    if (first.isEmpty && !second.isEmpty) {\n",
+    "    if (first.isEmpty || !first.isEmpty) {\n",
+)
+
+kMutants: tuple[Mutant, ...] = (
+    kNoBlockEnds,
+    kNoKeptTemporaries,
+    kNoFlaggedMoves,
+    kNoBranchHoldings,
+)

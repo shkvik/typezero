@@ -103,6 +103,7 @@ export type Operand = {
   readonly loans: readonly Loan[];
   readonly loc: int;
   readonly isInferred?: boolean;
+  readonly nameId?: int;
 };
 
 export type CalleeParam = {

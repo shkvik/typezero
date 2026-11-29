@@ -25,8 +25,7 @@ class WalkStep(Step):
         self.refuse_unready()
         folder = run.folder(self.name)
         walker = Walker(self.groups, self.bounds, run.compiler, folder, run.say)
-        result = walker.walk()
-        written(result, walker.moves, folder)
+        result = walker.walk(lambda found: written(found, walker.moves, folder))
         facts = {
             "positions": result.positions,
             "pairs": result.pairs,

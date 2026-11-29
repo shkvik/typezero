@@ -11,7 +11,7 @@ from walk.position import Position
 from walk.program import function_of
 from walk.state import State, parsed_state
 
-kState = re.compile("^.*?:([0-9]+):[0-9]+: hint state ?(.*)$")
+kState = re.compile("^.*?:([0-9]+):([0-9]+): hint state ?(.*)$")
 kError = re.compile("^.*?:([0-9]+):[0-9]+: error ?(TZ[0-9]+)?:? ?(.*)$")
 kFlags = ["--ownership", "--quiet", "--states"]
 
@@ -62,16 +62,23 @@ class Checker:
 
     def answers(self) -> tuple[dict[int, str], dict[int, tuple[str, str]]]:
         """Runs the compiler on the file. Returns the states and the first errors, each by
-        the number of its line."""
+        the number of its line. When several statements begin on one line (an `if` and
+        its first branch), the state of the one that begins first is taken: the outer
+        one."""
         command = [self.compiler, "types", "check.tz", *kFlags]
         done = subprocess.run(command, cwd=self.folder, capture_output=True)
         output = (done.stdout + done.stderr).decode("utf8", "replace")
         states: dict[int, str] = {}
+        columns: dict[int, int] = {}
         errors: dict[int, tuple[str, str]] = {}
         for row in output.replace("\r\n", "\n").split("\n"):
             match = kState.match(row)
             if match:
-                states[int(match.group(1))] = match.group(2)
+                line = int(match.group(1))
+                column = int(match.group(2))
+                if line not in columns or column <= columns[line]:
+                    columns[line] = column
+                    states[line] = match.group(3)
                 continue
             match = kError.match(row)
             if match:

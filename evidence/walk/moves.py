@@ -18,16 +18,24 @@ class Moves:
         self.head = kBase + heads + kNoiseFunction
 
     def turns_from(self, position: Position, bounds: Bounds) -> list[Turn]:
-        """Every turn that can be made from a position."""
+        """Every turn that can be made from a position. After a `return` only what is
+        open can be ended; a program asks no more conditions than the bounds allow."""
         found: list[Turn] = []
+        dead = position.is_dead()
         for move in self.order:
+            if dead and not move.ends:
+                continue
+            if position.asked + move.asks > bounds.conditions:
+                continue
             found.extend(move.turns(position, bounds))
         return found
 
     def after(self, position: Position, turn: Turn) -> Position:
         """The position after a turn, with the state of the position before it."""
         child = position.after(turn)
-        self.named[turn.move].apply(turn, child)
+        move = self.named[turn.move]
+        child.asked += move.asks
+        move.apply(turn, child)
         return child
 
     def is_checked(self, turn: Turn) -> bool:

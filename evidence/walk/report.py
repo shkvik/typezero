@@ -13,6 +13,7 @@ def summary(result: Result) -> list[str]:
     spent = result.seconds
     return [
         f"variables {bounds.variables}, block depth {bounds.depth}, "
+        f"conditions {bounds.conditions}, "
         f"levels walked {len(result.levels)} of {bounds.levels}",
         f"positions {result.positions}, pairs {result.pairs}, "
         f"accepted {result.accepted}, rejected {refused}, holes {len(result.holes)}",

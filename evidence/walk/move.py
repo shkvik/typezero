@@ -11,13 +11,18 @@ class Move:
     rules of the ownership check it is added for, and its methods are stubs.
 
     A move the walk can make is a subclass with `ready = True` that says where the move
-    can be made, what text it adds and what it changes in the position. `checked` is False
-    for a move after which the compiler is not asked: it only opens something, so the
-    state stays as it was.
+    can be made, what text it adds and what it changes in the position.
+
+    `checked` is False for a move after which the compiler is not asked: it only opens
+    something, so the state stays as it was, or is known to the walk. `asks` is how many
+    conditions a turn of the move asks from outside: the program is run for every answer.
+    `ends` is True for a move that may follow a `return`: it ends what is open.
     """
 
     ready = False
     checked = True
+    asks = 0
+    ends = False
 
     def __init__(self, name: str, example: str, rules: tuple[str, ...] = ()) -> None:
         self.name = name

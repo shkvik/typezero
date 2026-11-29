@@ -1,21 +1,171 @@
 """A value is given away on one way and kept on the other.
 
-Planned: the walk cannot make these moves yet, and the examples were not run through
-the compiler.
+The conditions come from outside (`flag()`), so the compiler cannot know them, and every
+program is run for every set of answers.
 """
 
+from walk.body import Body
+from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
+from walk.position import Position
+from walk.turn import Turn
+
+kHead = """class Flags {
+  private static ways: int = 0;
+
+  public static start(ways: int): void {
+    Flags.ways = ways;
+  }
+
+  public static next(): boolean {
+    const isSet = Flags.ways % 2 == 1;
+
+    Flags.ways = Flags.ways >> 1;
+
+    return isSet;
+  }
+}
+
+function flag(): boolean {
+  return Flags.next();
+}
+
+function maybe(items: Lent<Doc[]>): Read<Doc[]> | undefined {
+  if (flag()) {
+    return items;
+  }
+
+  return undefined;
+}
+
+"""
+
+
+class If(Move):
+    """The first branch of an `if` begins."""
+
+    ready = True
+    checked = False
+    asks = 1
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.depth < bounds.depth else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.open("if (flag()) {")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.enter_then()
+
+
+class Else(Move):
+    """The first branch ends and the other one begins."""
+
+    ready = True
+    checked = False
+    ends = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.top() == "then" else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.turn("} else {")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.turn_else()
+
+
+class Return(Move):
+    """The function ends inside a block or a branch."""
+
+    ready = True
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name)] if position.depth > 0 else []
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.last("return total;")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        pass
+
+
+class Choose(Move):
+    """A value that is read is a variable on one way and a new array on the other."""
+
+    ready = True
+    asks = 1
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += count(flag() ? v{turn.first} : made());")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        pass
+
+
+class ChooseGive(Move):
+    """A value that is given away is a variable on one way and a new array on the other."""
+
+    ready = True
+    asks = 1
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += consume(flag() ? v{turn.first} : made());")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.mark(turn.first, "m")
+
+
+class Default(Move):
+    """A value that is read is a borrow of a variable, or a new array when there is none."""
+
+    ready = True
+    asks = 1
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += count(maybe(v{turn.first}) ?? made());")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        pass
+
+
+class Chain(Move):
+    """A borrow that may be absent is read through `?.`."""
+
+    ready = True
+    asks = 1
+
+    def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
+        return [Turn(self.name, index) for index in position.alive()]
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += maybe(v{turn.first})?.length ?? 0;")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        pass
+
 
 kBranches = Group(
     "branches",
     "a value is given away on one way and kept on the other",
     (
-        Move("if", "if (flag()) {"),
-        Move("else", "} else {"),
-        Move("return", "return total;"),
-        Move("choose", "total += count(flag() ? v0 : made());"),
-        Move("default", "total += count(maybe(v0) ?? made());"),
-        Move("chain", "total += maybe(v0)?.length ?? 0;"),
+        If("if", "if (flag()) {"),
+        Else("else", "} else {"),
+        Return("return", "return total;"),
+        Choose("choose", "total += count(flag() ? v0 : made());"),
+        ChooseGive("choose-give", "total += consume(flag() ? v0 : made());"),
+        Default("default", "total += count(maybe(v0) ?? made());"),
+        Chain("chain", "total += maybe(v0)?.length ?? 0;"),
     ),
+    kHead,
 )
