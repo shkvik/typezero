@@ -1,0 +1,35 @@
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+
+function main(): void {
+  const text = "first line\nпривет, мир ✓ 𝄞\r\n";
+  const name = "file-write-probe.txt";
+  const done = writeFileSync(name, text);
+
+  console.log(`written ${done.isOk()}`);
+
+  const back = readFileSync(name, "utf8");
+
+  if (back.isOk()) {
+    console.log(`same ${back.value == text} ${back.value.length}`);
+  }
+
+  const again = writeFileSync(name, "short", "utf8");
+  const shorter = readFileSync(name, "utf8");
+
+  console.log(`again ${again.isOk()} ${shorter.unwrapOr("?")}`);
+  rmSync(name);
+
+  const missing = writeFileSync("no-such-dir/x.txt", "x");
+
+  if (missing.isErr()) {
+    console.log(`${missing.error.kind} ${missing.error.code}`);
+  }
+
+  const bad = writeFileSync(`a${String.fromCharCode(0)}b`, "x");
+
+  if (bad.isErr()) {
+    console.log(`${bad.error.kind} ${bad.error.code}`);
+  }
+}
+
+main();

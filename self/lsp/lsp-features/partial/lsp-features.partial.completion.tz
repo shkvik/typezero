@@ -1,0 +1,202 @@
+import { LspFeatures } from "../lsp-features.tz";
+import { KnownMember } from "../../../knowledge/knowledge-records/types/knowledge-records.types.tz";
+import { kKeywords, kNone } from "../const/lsp-features.const.tz";
+
+partial class LspFeatures {
+  private readonly completionKind(kind: string): int {
+    switch (kind) {
+      case "method":
+        return 2;
+      case "function":
+        return 3;
+      case "constructor":
+        return 4;
+      case "field":
+        return 5;
+      case "class":
+        return 7;
+      case "type":
+        return 8;
+      case "enum":
+        return 13;
+      case "const":
+        return 21;
+      default:
+        return 6;
+    }
+  }
+
+  private readonly item(label: string, kind: int, detail: string): string {
+    const name = this.json.quoted(label);
+    const shown = this.json.quoted(detail);
+
+    return `{"label":${name},"kind":${kind},"detail":${shown}}`;
+  }
+
+  private readonly completionList(items: Read<string[]>): string {
+    return `{"isIncomplete":false,"items":[${items.join(",")}]}`;
+  }
+
+  public readonly completion(line: int, character: int): string {
+    const text = this.text;
+    const at = this.offsetIn(text, line, character);
+    let start = at;
+
+    while (start > 0 && this.isWordChar(text.charAt(start - 1))) {
+      start -= 1;
+    }
+
+    if (start > 0 && text.charAt(start - 1) == ".") {
+      return this.memberCompletion(line, character, start - 1);
+    }
+
+    const known = this.index.known;
+    const items: string[] = [];
+    const labels = new Set<string>();
+    const around = this.index.at(this.module, line, kNone);
+    const owner = around[0] ?? kNone;
+
+    for (const local of known.locals) {
+      const isHere = local.owner == owner || local.owner == kNone;
+      if (local.module == this.module && isHere && !labels.has(local.name)) {
+        labels.add(local.name);
+        items.push(this.item(local.name, 6, local.type));
+      }
+    }
+
+    for (const symbol of this.index.symbolsOf(this.module)) {
+      const own = known.symbols[symbol];
+      const isTop = own != undefined && own.parent == kNone;
+      if (own != undefined && isTop && !labels.has(own.name)) {
+        const kind = this.completionKind(own.kind);
+
+        labels.add(own.name);
+        items.push(this.item(own.name, kind, own.signature));
+      }
+    }
+
+    for (const reference of known.references) {
+      const own = known.symbols[reference.symbol];
+      if (own == undefined || reference.module != this.module) {
+        continue;
+      }
+      if (own.parent == kNone && !labels.has(own.name)) {
+        const kind = this.completionKind(own.kind);
+
+        labels.add(own.name);
+        items.push(this.item(own.name, kind, own.signature));
+      }
+    }
+
+    for (const keyword of kKeywords) {
+      if (!labels.has(keyword)) {
+        labels.add(keyword);
+        items.push(this.item(keyword, 14, ""));
+      }
+    }
+
+    return this.completionList(items);
+  }
+
+  private readonly memberCompletion(
+    line: int,
+    character: int,
+    dot: int,
+  ): string {
+    const text = this.text;
+    let end = dot;
+
+    if (end > 0 && text.charAt(end - 1) == "?") {
+      end -= 1;
+    }
+
+    let from = end;
+
+    while (from > 0 && this.isWordChar(text.charAt(from - 1))) {
+      from -= 1;
+    }
+
+    const object = text.slice(from, end);
+    const members = this.membersOf(object, line, character);
+    const items: string[] = [];
+    const labels = new Set<string>();
+
+    for (const member of members) {
+      if (member.name != "" && !labels.has(member.name)) {
+        const kind = this.completionKind(member.kind);
+
+        labels.add(member.name);
+        items.push(this.item(member.name, kind, member.detail));
+      }
+    }
+
+    return this.completionList(items);
+  }
+
+  private readonly membersOf(
+    object: string,
+    line: int,
+    character: int,
+  ): KnownMember[] {
+    const known = this.index.known;
+    const found: KnownMember[] = [];
+
+    if (object == "this") {
+      const around = this.index.at(this.module, line, kNone);
+      let owner = around[0] ?? kNone;
+
+      while (owner != kNone && known.symbols[owner]?.kind != "class") {
+        owner = known.symbols[owner]?.parent ?? kNone;
+      }
+      if (owner == kNone) {
+        return found;
+      }
+
+      const name = known.symbols[owner]?.name ?? "";
+
+      return this.typeMembers(name);
+    }
+
+    let base = "";
+
+    for (const type of known.types) {
+      const isBefore =
+        type.place.line < line ||
+        (type.place.line == line && type.place.character < character);
+      if (type.module == this.module && type.name == object && isBefore) {
+        base = type.base;
+      }
+    }
+
+    if (base == "") {
+      for (const type of known.types) {
+        if (type.module == this.module && type.name == object) {
+          base = type.base;
+        }
+      }
+    }
+    if (base == "") {
+      return found;
+    }
+
+    return this.typeMembers(base);
+  }
+
+  private readonly typeMembers(type: string): KnownMember[] {
+    const found: KnownMember[] = [];
+    const lists = this.index.known.members;
+    let at = kNone;
+
+    for (let index = 0; index < lists.length && at == kNone; index++) {
+      if (lists[index]?.type == type) {
+        at = index;
+      }
+    }
+
+    for (const member of lists[at]?.members ?? []) {
+      found.push({ ...member });
+    }
+
+    return found;
+  }
+}

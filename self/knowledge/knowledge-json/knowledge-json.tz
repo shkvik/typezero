@@ -1,0 +1,315 @@
+import {
+  Knowledge,
+  KnownModule,
+  KnownPlace,
+  TypeMembers,
+} from "../knowledge-records/types/knowledge-records.types.tz";
+import { kVersion } from "./const/knowledge-json.const.tz";
+
+export class KnowledgeJson {
+  private parts: string[];
+
+  public constructor() {
+    this.parts = [];
+  }
+
+  public written(known: Read<Knowledge>, isBrief: boolean): string {
+    const count = known.modules.length;
+    const symbols = this.grouped(
+      count,
+      known.symbols.map((one) => one.module),
+    );
+    const references = this.grouped(
+      count,
+      known.references.map((one) => one.module),
+    );
+    const types = this.grouped(
+      count,
+      known.types.map((one) => one.module),
+    );
+    const locals = this.grouped(
+      count,
+      known.locals.map((one) => one.module),
+    );
+    const problems = this.grouped(
+      count,
+      known.problems.map((one) => one.module),
+    );
+
+    this.parts = [];
+    this.put(`{"entry":${this.quoted(known.entry)},"members":{`);
+    this.putMembers(known.members);
+    this.put(`},"modules":[`);
+
+    for (let index = 0; index < count; index++) {
+      const module = known.modules[index];
+      if (module == undefined) {
+        continue;
+      }
+      if (index > 0) {
+        this.put(",");
+      }
+
+      this.putHead(known, module);
+      this.put(`,"locals":[`);
+
+      if (!isBrief) {
+        this.putLocals(known, locals[index] ?? []);
+      }
+
+      this.put(`],"name":${this.quoted(module.name)}`);
+      this.put(`,"path":${this.quoted(module.path)},"problems":[`);
+      this.putProblems(known, problems[index] ?? []);
+      this.put(`],"references":[`);
+      this.putReferences(known, references[index] ?? []);
+      this.put(`],"symbols":[`);
+      this.putSymbols(known, symbols[index] ?? []);
+      this.put(`],"types":[`);
+
+      if (!isBrief) {
+        this.putTypes(known, types[index] ?? []);
+      }
+
+      this.put(`],"tz":"${kVersion}"}`);
+    }
+
+    this.put(`],"root":${this.quoted(known.root)}}`);
+
+    return this.parts.join("");
+  }
+
+  private readonly grouped(count: int, owners: Read<int[]>): int[][] {
+    const groups: int[][] = [];
+
+    for (let index = 0; index < count; index++) {
+      groups.push([]);
+    }
+
+    for (let index = 0; index < owners.length; index++) {
+      const owner = owners[index] ?? 0;
+
+      groups[owner]?.push(index);
+    }
+
+    return groups;
+  }
+
+  private put(text: string): void {
+    this.parts.push(text);
+  }
+
+  private readonly quoted(text: string): string {
+    const slashed = text.replaceAll("\\", "\\\\");
+    const quoted = slashed.replaceAll('"', '\\"');
+    const lines = quoted.replaceAll("\n", "\\n");
+    const returns = lines.replaceAll("\r", "\\r");
+    const tabs = returns.replaceAll("\t", "\\t");
+
+    return `"${tabs}"`;
+  }
+
+  private readonly range(place: Read<KnownPlace>): string {
+    const line = place.line + 1;
+    const column = place.character + 1;
+    const endLine = place.endLine + 1;
+    const endColumn = place.endCharacter + 1;
+    const head = `{"column":${column},"endColumn":${endColumn}`;
+
+    return `${head},"endLine":${endLine},"line":${line}}`;
+  }
+
+  private readonly keyOf(known: Read<Knowledge>, symbol: int): string {
+    const found = known.symbols[symbol];
+    if (found == undefined) {
+      return "null";
+    }
+
+    return this.quoted(found.key);
+  }
+
+  private putMembers(lists: Read<TypeMembers[]>): void {
+    const order: int[] = [];
+    const written: string[] = [];
+
+    for (let index = 0; index < lists.length; index++) {
+      const type = lists[index]?.type ?? "";
+      let at = order.length;
+
+      while (at > 0) {
+        const before = order[at - 1] ?? 0;
+        const other = lists[before]?.type ?? "";
+        if (this.order(other, type) <= 0) {
+          break;
+        }
+
+        at -= 1;
+      }
+
+      order.splice(at, 0, index);
+    }
+
+    for (const index of order) {
+      const list = lists[index];
+      if (list == undefined || written.includes(list.type)) {
+        continue;
+      }
+      if (written.length > 0) {
+        this.put(",");
+      }
+
+      written.push(list.type);
+
+      const items: string[] = [];
+
+      for (const member of list.members) {
+        const detail = this.quoted(member.detail);
+        const kind = this.quoted(member.kind);
+        const name = this.quoted(member.name);
+
+        items.push(`{"detail":${detail},"kind":${kind},"name":${name}}`);
+      }
+
+      this.put(`${this.quoted(list.type)}:[${items.join(",")}]`);
+    }
+  }
+
+  private readonly order(first: string, second: string): int {
+    if (first < second) {
+      return -1;
+    }
+    if (first > second) {
+      return 1;
+    }
+
+    return 0;
+  }
+
+  private putHead(known: Read<Knowledge>, module: Read<KnownModule>): void {
+    const depends: string[] = [];
+    const specifiers: string[] = [];
+
+    for (const one of module.imports) {
+      depends.push(this.quoted(known.modules[one]?.name ?? ""));
+    }
+
+    for (const one of module.specifiers) {
+      specifiers.push(this.quoted(one));
+    }
+
+    this.put(`{"dependsOn":[${depends.join(",")}]`);
+    this.put(`,"entry":${module.entry},"file":${this.quoted(module.file)}`);
+    this.put(`,"hash":${this.quoted(module.hash)}`);
+    this.put(`,"imports":[${specifiers.join(",")}]`);
+    this.put(`,"library":${module.library},"lines":${module.lines}`);
+  }
+
+  private putSymbols(known: Read<Knowledge>, indices: Read<int[]>): void {
+    for (let at = 0; at < indices.length; at++) {
+      const symbol = known.symbols[indices[at] ?? 0];
+      if (symbol == undefined) {
+        continue;
+      }
+      if (at > 0) {
+        this.put(",");
+      }
+
+      const container = this.quoted(symbol.container);
+      const key = this.quoted(symbol.key);
+      const kind = this.quoted(symbol.kind);
+      const name = this.quoted(symbol.name);
+      const parent = this.keyOf(known, symbol.parent);
+      const signature = this.quoted(symbol.signature);
+
+      this.put(`{"container":${container},"exported":${symbol.exported}`);
+      this.put(`,"extent":${this.range(symbol.extent)},"key":${key}`);
+      this.put(`,"kind":${kind},"name":${name},"parent":${parent}`);
+      this.put(`,"range":${this.range(symbol.place)}`);
+      this.put(`,"signature":${signature}}`);
+    }
+  }
+
+  private putReferences(known: Read<Knowledge>, indices: Read<int[]>): void {
+    for (let at = 0; at < indices.length; at++) {
+      const reference = known.references[indices[at] ?? 0];
+      if (reference == undefined) {
+        continue;
+      }
+      if (at > 0) {
+        this.put(",");
+      }
+
+      const from = this.keyOf(known, reference.from);
+      const range = this.range(reference.place);
+      const to = this.keyOf(known, reference.symbol);
+
+      this.put(`{"call":${reference.call},"from":${from}`);
+      this.put(`,"range":${range},"to":${to}}`);
+    }
+  }
+
+  private putTypes(known: Read<Knowledge>, indices: Read<int[]>): void {
+    for (let at = 0; at < indices.length; at++) {
+      const type = known.types[indices[at] ?? 0];
+      if (type == undefined) {
+        continue;
+      }
+      if (at > 0) {
+        this.put(",");
+      }
+
+      const base = this.quoted(type.base);
+      const kind = this.quoted(type.kind);
+      const name = this.quoted(type.name);
+      const range = this.range(type.place);
+      const text = this.quoted(type.type);
+
+      this.put(`{"base":${base},"kind":${kind},"name":${name}`);
+      this.put(`,"range":${range},"type":${text}}`);
+    }
+  }
+
+  private putLocals(known: Read<Knowledge>, indices: Read<int[]>): void {
+    for (let at = 0; at < indices.length; at++) {
+      const local = known.locals[indices[at] ?? 0];
+      if (local == undefined) {
+        continue;
+      }
+      if (at > 0) {
+        this.put(",");
+      }
+
+      const kind = this.quoted(local.kind);
+      const name = this.quoted(local.name);
+      const owner = this.keyOf(known, local.owner);
+      const range = this.range(local.place);
+      const type = this.quoted(local.type);
+      const uses: string[] = [];
+
+      for (const use of local.uses) {
+        uses.push(this.range(use));
+      }
+
+      this.put(`{"kind":${kind},"name":${name},"owner":${owner}`);
+      this.put(`,"range":${range},"type":${type}`);
+      this.put(`,"uses":[${uses.join(",")}]}`);
+    }
+  }
+
+  private putProblems(known: Read<Knowledge>, indices: Read<int[]>): void {
+    for (let at = 0; at < indices.length; at++) {
+      const problem = known.problems[indices[at] ?? 0];
+      if (problem == undefined) {
+        continue;
+      }
+      if (at > 0) {
+        this.put(",");
+      }
+
+      const message = this.quoted(problem.message);
+      const range = this.range(problem.place);
+
+      this.put(`{"message":${message},"range":${range}`);
+      this.put(`,"severity":${problem.severity}}`);
+    }
+  }
+}

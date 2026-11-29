@@ -459,3 +459,31 @@ export function bytesDropped(object: Raw<uint8>): void {
 export function plainBytesDropped(object: Raw<uint8>): void {
   objectFreed(object);
 }
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the cells live as long as the borrowed text of this call",
+})
+export function textUtf8Length(text: Read<string>): int {
+  const narrow = textCells<uint8>(text);
+  const wide = textCells<uint16>(text);
+  const units = new TextUnits(narrow, wide, text.length);
+
+  return lengthIn(units, 0);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the caller gives capacity cells after out",
+})
+export function textUtf8Written(
+  text: Read<string>,
+  out: Raw<uint8>,
+  capacity: int,
+): int {
+  const narrow = textCells<uint8>(text);
+  const wide = textCells<uint16>(text);
+  const units = new TextUnits(narrow, wide, text.length);
+
+  return bytesEncoded(out, capacity, units, 0);
+}

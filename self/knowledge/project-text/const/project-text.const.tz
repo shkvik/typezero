@@ -1,0 +1,11 @@
+export const kDepth = 8;
+export const kDocsFolder = "docs";
+export const kGitFolder = ".git";
+export const kTestsFolder = "tests";
+export const kDocsExtension = ".md";
+export const kTestsExtension = ".tz";
+export const kHeadingMark = "#";
+export const kQuote = "`";
+export const kSlash = "/";
+export const kWordBytes =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$";

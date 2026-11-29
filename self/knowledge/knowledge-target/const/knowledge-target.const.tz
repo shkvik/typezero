@@ -1,0 +1,3 @@
+export const kNone = -1;
+export const kPlaceMark = ".tz:";
+export const kDigits = "0123456789";

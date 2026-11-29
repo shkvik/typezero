@@ -1,0 +1,14 @@
+function main(): void {
+  const first = process.stdout.write("one ");
+  const second = process.stdout.write(`two ${first}`);
+
+  process.stdout.write("\n");
+  process.stderr.write("to errors\n");
+  console.log(`after ${second}`);
+  process.stdout.write("Content-Length: 5\r\n\r\nhello");
+  process.stdout.write("");
+  console.log("");
+  process.stdout.write("привет ✓\n");
+}
+
+main();

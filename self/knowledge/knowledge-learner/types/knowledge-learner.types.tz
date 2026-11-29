@@ -1,0 +1,7 @@
+import { Knowledge } from "../../knowledge-records/types/knowledge-records.types.tz";
+
+export type Learned = {
+  readonly known?: Knowledge;
+  readonly message: string;
+  readonly files: string[];
+};

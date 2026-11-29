@@ -10,6 +10,10 @@ import {
   kBooleanType,
   kCharType,
   kConsoleName,
+  kProcessName,
+  kStderrName,
+  kStdoutName,
+  kWriteName,
   kErrorBegin,
   kErrorEnd,
   kIntType,
@@ -62,6 +66,81 @@ partial class Lowering {
     }
 
     return undefined;
+  }
+
+  private readonly writeStream(
+    frame: Read<Frame>,
+    call: CallExpr,
+  ): boolean | undefined {
+    const tree = this.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member || callee.name != kWriteName) {
+      return undefined;
+    }
+
+    const stream = tree.exprOf(callee.objectId);
+    if (stream.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(stream.objectId);
+    if (object.kind != ExprKind.Name || object.name != kProcessName) {
+      return undefined;
+    }
+
+    const target = this.values.valueTargetOf(object, frame.module);
+    const opened = this.values.types.program.modules[target?.module ?? -1];
+    if (opened == undefined || !opened.source.isLibrary) {
+      return undefined;
+    }
+    if (stream.name == kStderrName) {
+      return true;
+    }
+    if (stream.name == kStdoutName) {
+      return false;
+    }
+
+    return undefined;
+  }
+
+  private streamWrite(
+    frame: Frame,
+    call: CallExpr,
+    isError: boolean,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const given = tree.argumentsOf(call.argsList);
+    const first = given[0];
+    if (first == undefined || given.length > 1 || first.spread) {
+      this.notLowered(frame.module, call.loc, "this call of write");
+
+      return undefined;
+    }
+
+    const expr = tree.exprOf(first.exprId);
+    const value = this.value(frame, expr);
+    if (value == undefined || !this.isString(value.tz)) {
+      this.notLowered(frame.module, call.loc, "this call of write");
+
+      return undefined;
+    }
+    if (isError) {
+      this.ownRuntimeCall(frame.made, kErrorBegin);
+    }
+
+    this.textPrinted(frame, value);
+    this.dropping(frame, value);
+
+    if (isError) {
+      this.ownRuntimeCall(frame.made, kErrorEnd);
+    }
+
+    const boolean = this.values.types.store.plain(TypeKind.Boolean);
+    const yes = this.ir.integer(kBooleanType, "1");
+
+    return { type: kBooleanType, value: yes, tz: boolean };
   }
 
   private printed(

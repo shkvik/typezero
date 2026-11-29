@@ -1,0 +1,291 @@
+import { KnowledgeAnswers } from "../knowledge-answers.tz";
+import { TextBudget } from "../../text-budget/text-budget.tz";
+import {
+  kContextSymbols,
+  kMentionLimit,
+  kMentions,
+  kNone,
+} from "../const/knowledge-answers.const.tz";
+
+partial class KnowledgeAnswers {
+  public context(symbols: Read<int[]>, tokens: int): string {
+    const budget = new TextBudget(tokens);
+
+    if (symbols.length > 1) {
+      budget.take(`${symbols.length} symbols match; each follows`);
+    }
+
+    for (const symbol of symbols.slice(0, kContextSymbols)) {
+      if (!this.contextOf(budget, symbol)) {
+        break;
+      }
+    }
+
+    return budget.text();
+  }
+
+  private contextOf(budget: Mut<TextBudget>, symbol: int): boolean {
+    const known = this.index.known;
+    const own = known.symbols[symbol];
+    if (own == undefined) {
+      return true;
+    }
+
+    const where = this.index.where(own.module, own.place);
+    let head = `\n## ${this.index.title(symbol)} - ${where}`;
+
+    if (own.exported) {
+      head += " (exported)";
+    }
+    if (!budget.take(head)) {
+      return false;
+    }
+    if (own.signature != "") {
+      budget.take(own.signature);
+    }
+
+    this.addProblems(budget, symbol);
+    this.addSource(budget, symbol);
+
+    const members = this.index.members(symbol);
+
+    this.addMembers(budget, members);
+    this.addUses(budget, symbol, members);
+    this.addUsers(budget, symbol);
+    this.addMentions(budget, symbol);
+
+    return true;
+  }
+
+  private addProblems(budget: Mut<TextBudget>, symbol: int): void {
+    const known = this.index.known;
+    const own = known.symbols[symbol];
+    if (own == undefined) {
+      return;
+    }
+
+    let isFirst = true;
+
+    for (const problem of known.problems) {
+      const line = problem.place.line;
+      const isInside =
+        problem.module == own.module &&
+        line >= own.extent.line &&
+        line <= own.extent.endLine;
+      if (!isInside) {
+        continue;
+      }
+      if (isFirst) {
+        budget.take("problems here:");
+        isFirst = false;
+      }
+
+      let word = " warning: ";
+      if (problem.severity == 1) {
+        word = " error: ";
+      }
+
+      const where = this.index.where(problem.module, problem.place);
+      const message = problem.message.split("\n")[0] ?? "";
+
+      budget.take(`  ${where}${word}${message}`);
+    }
+  }
+
+  private addSource(budget: Mut<TextBudget>, symbol: int): void {
+    const own = this.index.known.symbols[symbol];
+    if (own == undefined) {
+      return;
+    }
+
+    const kind = own.kind;
+    const source = this.index.sourceOf(symbol);
+    if (kind == "field" || kind == "const" || kind == "let" || source == "") {
+      return;
+    }
+
+    const rows = source.split("\n");
+    let indent = kNone;
+
+    for (const row of rows) {
+      if (row.trim() == "") {
+        continue;
+      }
+
+      const size = row.length - row.trimStart().length;
+      if (indent == kNone || size < indent) {
+        indent = size;
+      }
+    }
+
+    const room = budget.room() / 2;
+    const first = own.extent.line + 1;
+    let block = "";
+    let shown = 0;
+
+    for (const row of rows) {
+      const size = row.length - row.trimStart().length;
+      let cut = indent;
+
+      if (size < cut) {
+        cut = size;
+      }
+
+      const rest = row.slice(cut).trimEnd();
+      const number = `  ${first + shown} |`;
+      let text = number;
+
+      if (rest.trim() != "") {
+        text = `${number} ${rest}`;
+      }
+      if (block.length + text.length + 1 > room) {
+        break;
+      }
+
+      block += `${text}\n`;
+      shown += 1;
+    }
+
+    budget.take("source:");
+    budget.spend(block.length);
+    budget.add(block);
+
+    if (shown < rows.length) {
+      budget.take(`  ... ${rows.length - shown} lines more`);
+    }
+  }
+
+  private addMembers(budget: Mut<TextBudget>, members: Read<int[]>): void {
+    if (members.length == 0) {
+      return;
+    }
+
+    budget.take("members:");
+
+    for (const member of members) {
+      const part = this.index.known.symbols[member];
+      if (part == undefined) {
+        continue;
+      }
+
+      const uses = this.usesText(this.index.useCount(member));
+      const line = part.place.line + 1;
+
+      if (!budget.take(`  ${part.signature}  - ${uses}, line ${line}`)) {
+        break;
+      }
+    }
+  }
+
+  private addUses(
+    budget: Mut<TextBudget>,
+    symbol: int,
+    members: Read<int[]>,
+  ): void {
+    const used = this.index.usesOf(symbol);
+
+    for (const member of members) {
+      for (const inner of this.index.usesOf(member)) {
+        const isOwn = inner == symbol || members.includes(inner);
+        if (!isOwn && !used.includes(inner)) {
+          used.push(inner);
+        }
+      }
+    }
+
+    if (used.length == 0) {
+      return;
+    }
+
+    budget.take(`uses (${used.length}):`);
+
+    for (const inner of used) {
+      const part = this.index.known.symbols[inner];
+      if (part == undefined) {
+        continue;
+      }
+
+      const title = this.index.title(inner);
+      const where = this.index.where(part.module, part.place);
+      let text = `  ${title} - ${where}`;
+
+      if (part.signature != "" && part.signature != title) {
+        text += ` - ${part.signature}`;
+      }
+      if (!budget.take(text)) {
+        break;
+      }
+    }
+  }
+
+  private addUsers(budget: Mut<TextBudget>, symbol: int): void {
+    const references = this.index.referencesTo(symbol);
+    if (references.length == 0) {
+      return;
+    }
+
+    budget.take(`used by (${references.length}):`);
+
+    let listed = 0;
+
+    for (const reference of references) {
+      if (!budget.take(this.referenceLine(reference))) {
+        break;
+      }
+
+      listed += 1;
+    }
+
+    if (listed < references.length) {
+      budget.take(`  ... ${references.length - listed} more`);
+    }
+  }
+
+  public readonly referenceLine(reference: int): string {
+    const own = this.index.known.references[reference];
+    if (own == undefined) {
+      return "";
+    }
+
+    const where = this.index.where(own.module, own.place);
+    const from = this.fromText(own.from, own.module);
+    const line = this.index.lineOf(own.module, own.place.line);
+
+    return `  ${where} in ${from} - ${line}`;
+  }
+
+  private addMentions(budget: Mut<TextBudget>, symbol: int): void {
+    const own = this.index.known.symbols[symbol];
+    if (own == undefined) {
+      return;
+    }
+
+    const qualified = this.index.qualified(symbol);
+    const docs = this.text.docs(own.name, qualified, kMentions);
+
+    if (docs.length > 0) {
+      budget.take("docs:");
+
+      for (const mention of docs) {
+        const file = this.text.shown(mention.file);
+        const text = this.text.collapsed(mention.text, kMentionLimit);
+        const place = `${file}:${mention.line} (${mention.heading})`;
+
+        budget.take(`  ${place} - ${text}`);
+      }
+    }
+
+    const tests = this.text.tests(own.name, kMentions);
+    if (tests.length > 0) {
+      const names: string[] = [];
+
+      for (const file of tests) {
+        names.push(this.text.shown(file));
+      }
+
+      const head = `tests that mention '${own.name}' (by text)`;
+
+      budget.take(`${head}: ${this.joined(names)}`);
+    }
+  }
+}

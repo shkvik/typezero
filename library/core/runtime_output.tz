@@ -413,6 +413,10 @@ function isTargetConsole(): boolean {
   return Output.isOutConsole;
 }
 
+export function outputSent(): void {
+  outputFlushed(true);
+}
+
 export function errorsBegun(): void {
   outputFlushed(true);
   Output.isToErrors = true;

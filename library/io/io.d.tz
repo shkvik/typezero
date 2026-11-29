@@ -4,3 +4,10 @@
  * @example const name = readLine("Name: ") ?? "nobody"
  */
 export declare function readLine(question?: string): string | undefined;
+
+/**
+ * Reads count bytes of the input as UTF-8 text, after what readLine has
+ * read: fewer at the end of the input, `undefined` when nothing is left.
+ * @example const body = readText(length)
+ */
+export declare function readText(count: int): string | undefined;

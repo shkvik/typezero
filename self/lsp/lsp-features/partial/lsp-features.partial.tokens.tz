@@ -1,0 +1,289 @@
+import { LspFeatures } from "../lsp-features.tz";
+import { KnownPlace } from "../../../knowledge/knowledge-records/types/knowledge-records.types.tz";
+import { kLineWidth } from "../const/lsp-features.const.tz";
+
+partial class LspFeatures {
+  public readonly legend(): string {
+    const types =
+      '["class","type","enum","function","method","property","variable","parameter","enumMember"]';
+    const modifiers = '["declaration","readonly","defaultLibrary"]';
+
+    return `{"tokenTypes":${types},"tokenModifiers":${modifiers}}`;
+  }
+
+  private readonly tokenType(kind: string): int {
+    switch (kind) {
+      case "class":
+      case "constructor":
+        return 0;
+      case "type":
+        return 1;
+      case "enum":
+        return 2;
+      case "function":
+        return 3;
+      case "method":
+        return 4;
+      case "field":
+        return 5;
+      case "enumMember":
+        return 8;
+      default:
+        return 6;
+    }
+  }
+
+  private readonly modifiersOf(symbol: int, declaration: boolean): int {
+    const known = this.index.known;
+    const own = known.symbols[symbol];
+    if (own == undefined) {
+      return 0;
+    }
+
+    let modifiers = 0;
+
+    if (declaration) {
+      modifiers = 1;
+    }
+    if (own.kind == "const" || own.signature.includes("readonly ")) {
+      modifiers = modifiers | 2;
+    }
+    if (known.modules[own.module]?.library ?? false) {
+      modifiers = modifiers | 4;
+    }
+
+    return modifiers;
+  }
+
+  private readonly importSpans(): int[] {
+    const spans: int[] = [];
+    const text = this.text;
+    let start = 0;
+
+    while (start < text.length) {
+      let end = text.indexOf("\n", start);
+
+      if (end < 0) {
+        end = text.length;
+      } else {
+        end += 1;
+      }
+
+      const line = text.slice(start, end);
+      const code = line.trimStart();
+      const from = start + (line.length - code.length);
+      let isNames = this.startsWord(code, "import");
+
+      if (!isNames && this.startsWord(code, "export")) {
+        const after = code.slice(6).trimStart();
+
+        isNames =
+          after.startsWith("{") ||
+          after.startsWith("*") ||
+          after.startsWith("type {");
+      }
+      if (!isNames) {
+        start = end;
+
+        continue;
+      }
+
+      const quote = this.quoteAfter(from);
+      if (quote < 0 || text.charAt(quote) == ";") {
+        spans.push(from);
+
+        if (quote < 0) {
+          spans.push(text.length);
+        } else {
+          spans.push(quote);
+        }
+
+        start = end;
+
+        continue;
+      }
+
+      const close = text.indexOf(text.charAt(quote), quote + 1);
+      let stop = text.length;
+
+      if (close >= 0) {
+        stop = close + 1;
+      }
+
+      spans.push(from);
+      spans.push(stop);
+
+      const next = text.indexOf("\n", stop);
+      if (next < 0) {
+        start = text.length;
+      } else {
+        start = next + 1;
+      }
+    }
+
+    return spans;
+  }
+
+  private readonly startsWord(code: string, word: string): boolean {
+    if (!code.startsWith(word) || code.length <= word.length) {
+      return false;
+    }
+
+    return !this.isWordChar(code.charAt(word.length));
+  }
+
+  private readonly quoteAfter(from: int): int {
+    for (let at = from; at < this.text.length; at++) {
+      const char = this.text.charAt(at);
+      if (char == "'" || char == '"' || char == ";") {
+        return at;
+      }
+    }
+
+    return -1;
+  }
+
+  private readonly isTokenAt(
+    place: Read<KnownPlace>,
+    name: string,
+    spans: Read<int[]>,
+  ): boolean {
+    if (place.endLine != place.line || name == "" || name == "this") {
+      return false;
+    }
+
+    const at = this.offsetIn(this.text, place.line, place.character);
+
+    for (let index = 0; index + 1 < spans.length; index += 2) {
+      const first = spans[index] ?? 0;
+      const last = spans[index + 1] ?? 0;
+      if (at >= first && at < last) {
+        return false;
+      }
+    }
+
+    const after = this.text.charAt(at + name.length);
+
+    return this.text.startsWith(name, at) && !this.isWordChar(after);
+  }
+
+  private readonly added(
+    tokens: Mut<Map<int, int[]>>,
+    keys: Mut<int[]>,
+    spans: Read<int[]>,
+    place: Read<KnownPlace>,
+    name: string,
+    type: int,
+    flags: int,
+  ): void {
+    if (!this.isTokenAt(place, name, spans)) {
+      return;
+    }
+
+    const key = place.line * kLineWidth + place.character;
+    const found = tokens.get(key);
+    if (found == undefined) {
+      const length = place.endCharacter - place.character;
+
+      tokens.set(key, [place.line, place.character, length, type, flags]);
+      keys.push(key);
+    } else if (type < (found[3] ?? 0)) {
+      found.splice(3, 1, type);
+    }
+  }
+
+  public readonly semanticTokens(): string {
+    const known = this.index.known;
+    const spans = this.importSpans();
+    const keys: int[] = [];
+    const tokens = new Map<int, int[]>();
+    for (const symbol of this.index.symbolsOf(this.module)) {
+      const own = known.symbols[symbol];
+      if (own == undefined) {
+        continue;
+      }
+
+      let name = own.name;
+      if (own.kind == "constructor") {
+        name = "";
+      }
+
+      const type = this.tokenType(own.kind);
+      const flags = this.modifiersOf(symbol, true);
+
+      this.added(tokens, keys, spans, own.place, name, type, flags);
+    }
+
+    for (const reference of known.references) {
+      const own = known.symbols[reference.symbol];
+      if (reference.module != this.module || own == undefined) {
+        continue;
+      }
+
+      let name = own.name;
+      if (own.kind == "constructor") {
+        name = own.container;
+      }
+
+      const type = this.tokenType(own.kind);
+      const flags = this.modifiersOf(reference.symbol, false);
+
+      this.added(tokens, keys, spans, reference.place, name, type, flags);
+    }
+
+    for (const local of known.locals) {
+      if (local.module != this.module) {
+        continue;
+      }
+
+      let type = 6;
+      let readonly = 0;
+
+      if (local.kind == "parameter") {
+        type = 7;
+      }
+      if (local.kind == "const") {
+        readonly = 2;
+      }
+
+      this.added(
+        tokens,
+        keys,
+        spans,
+        local.place,
+        local.name,
+        type,
+        1 | readonly,
+      );
+
+      for (const use of local.uses) {
+        this.added(tokens, keys, spans, use, local.name, type, readonly);
+      }
+    }
+
+    keys.sort((first, second) => first - second);
+
+    const data: string[] = [];
+    let line = 0;
+    let character = 0;
+
+    for (const key of keys) {
+      const token = tokens.get(key) ?? [];
+      const tokenLine = token[0] ?? 0;
+      const tokenCharacter = token[1] ?? 0;
+      const deltaLine = tokenLine - line;
+      let deltaCharacter = tokenCharacter;
+
+      if (deltaLine == 0) {
+        deltaCharacter = tokenCharacter - character;
+      }
+
+      data.push(`${deltaLine},${deltaCharacter},${token[2] ?? 0}`);
+      data.push(`${token[3] ?? 0},${token[4] ?? 0}`);
+      line = tokenLine;
+      character = tokenCharacter;
+    }
+
+    return `{"data":[${data.join(",")}]}`;
+  }
+}

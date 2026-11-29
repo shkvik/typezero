@@ -1,0 +1,30 @@
+export const kNone = -1;
+export const kMapWord = "map";
+export const kQueryWord = "query";
+export const kRecordsWord = "records";
+export const kKnowledgeWords = ["map", "context", "query", "impact"];
+export const kKinds = [
+  "definition",
+  "references",
+  "callers",
+  "type",
+  "records",
+];
+export const kEntryFlag = "--entry";
+export const kBudgetFlag = "--budget";
+export const kJsonFlag = "--json";
+export const kBriefFlag = "--brief";
+export const kLibraryFlag = "--library";
+export const kMapBudget = 2000;
+export const kContextBudget = 1500;
+export const kQueryUsage =
+  "'tz query' takes what to find - definition, references, callers, type or records - and a name or file.tz:line:column, e.g. 'tz query callers parseAge'";
+export const kTargetUsage =
+  "takes one name or place: 'Name', 'Class.member', 'file.tz:line' or 'file.tz:line:column'";
+export const kEntryUsage =
+  "which program? name it with '--entry main.tz', or run in a directory with a package.json whose \"main\" names it";
+export const kNameAdvice =
+  "try 'Name', 'Class.member' or 'file.tz:line:column'";
+export const kBudgetUsage =
+  "'--budget' takes a number of tokens, e.g. '--budget 2000'";
+export const kDigits = "0123456789";

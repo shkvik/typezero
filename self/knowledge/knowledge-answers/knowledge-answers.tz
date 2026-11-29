@@ -1,0 +1,398 @@
+import "./partial/knowledge-answers.partial.context.tz";
+import "./partial/knowledge-answers.partial.query.tz";
+import "./partial/knowledge-answers.partial.ask.tz";
+import { KnowledgeIndex } from "../knowledge-index/knowledge-index.tz";
+import { ProjectText } from "../project-text/project-text.tz";
+import { TextBudget } from "../text-budget/text-budget.tz";
+import {
+  kChildPriority,
+  kClassPriority,
+  kEntryScore,
+  kExportedMemberPriority,
+  kExportedPriority,
+  kHeadShare,
+  kHeadTotal,
+  kImporterScore,
+  kNone,
+  kRestNames,
+  kShownNames,
+  kUsePriority,
+} from "./const/knowledge-answers.const.tz";
+
+export class KnowledgeAnswers {
+  public readonly index: KnowledgeIndex;
+  private readonly text: ProjectText;
+
+  public constructor(index: Own<KnowledgeIndex>) {
+    this.index = index;
+    this.text = new ProjectText(this.index.known.root);
+  }
+
+  public readonly joined(parts: Read<string[]>): string {
+    return parts.join(", ");
+  }
+
+  public readonly usesText(count: int): string {
+    if (count == 1) {
+      return "1 use";
+    }
+
+    return `${count} uses`;
+  }
+
+  public readonly fromText(from: int, module: int): string {
+    if (from == kNone) {
+      const name = this.index.known.modules[module]?.name ?? "";
+
+      return `top-level code of ${name}`;
+    }
+
+    return this.index.title(from);
+  }
+
+  public readonly ordered(scores: Read<int[]>): int[] {
+    const order: int[] = [];
+
+    for (let index = 0; index < scores.length; index++) {
+      order.push(index);
+    }
+
+    return this.mergeSorted(order, scores);
+  }
+
+  private readonly mergeSorted(items: Read<int[]>, scores: Read<int[]>): int[] {
+    if (items.length < 2) {
+      return items.slice();
+    }
+
+    const middle = items.length / 2;
+    const left = this.mergeSorted(items.slice(0, middle), scores);
+    const right = this.mergeSorted(items.slice(middle), scores);
+    const merged: int[] = [];
+    let first = 0;
+    let second = 0;
+
+    while (first < left.length && second < right.length) {
+      const one = left[first] ?? 0;
+      const other = right[second] ?? 0;
+      if ((scores[other] ?? 0) > (scores[one] ?? 0)) {
+        merged.push(other);
+        second += 1;
+      } else {
+        merged.push(one);
+        first += 1;
+      }
+    }
+
+    while (first < left.length) {
+      merged.push(left[first] ?? 0);
+      first += 1;
+    }
+
+    while (second < right.length) {
+      merged.push(right[second] ?? 0);
+      second += 1;
+    }
+
+    return merged;
+  }
+
+  public map(tokens: int, library: boolean): string {
+    const known = this.index.known;
+    const budget = new TextBudget(tokens);
+    const shown: int[] = [];
+    const builtins: string[] = [];
+    let lines = 0;
+
+    for (let index = 0; index < known.modules.length; index++) {
+      const module = known.modules[index];
+      if (module == undefined) {
+        continue;
+      }
+      if (module.library) {
+        builtins.push(module.name);
+      }
+      if (!module.library || library) {
+        shown.push(index);
+        lines += module.lines;
+      }
+    }
+
+    const entry = this.index.relative(known.entry);
+    let header = `program ${entry}: ${shown.length} modules, ${lines} lines`;
+
+    if (known.problems.length > 0) {
+      header += `, ${known.problems.length} problems`;
+    }
+
+    budget.take(header);
+
+    if (builtins.length > 0 && !library) {
+      budget.take(`built-in modules: ${this.joined(builtins)}`);
+    }
+
+    const order = this.moduleOrder(shown);
+    const listed: int[] = [];
+    const headRoom = (budget.room() * kHeadShare) / kHeadTotal;
+    let headCost = 0;
+
+    for (const module of order) {
+      const text = this.moduleHead(module);
+      if (listed.length > 0 && headCost + text.length + 1 > headRoom) {
+        break;
+      }
+
+      headCost += text.length + 1;
+      listed.push(module);
+    }
+
+    budget.spend(headCost);
+
+    const chosen = this.chosenSymbols(listed, budget);
+
+    for (const module of listed) {
+      budget.add(`${this.moduleHead(module)}\n`);
+      this.addModuleSymbols(budget, module, chosen);
+    }
+
+    if (listed.length < order.length) {
+      const rest: string[] = [];
+      const skipped = order.length - listed.length;
+
+      for (const module of order.slice(
+        listed.length,
+        listed.length + kRestNames,
+      )) {
+        rest.push(known.modules[module]?.name ?? "");
+      }
+
+      let names = this.joined(rest);
+      if (skipped > rest.length) {
+        names += ", ...";
+      }
+
+      const advice = "raise --budget, or ask for one with context";
+
+      budget.add(`\n... ${skipped} more modules (${names}); ${advice}\n`);
+    }
+
+    return budget.text();
+  }
+
+  private readonly moduleOrder(shown: Read<int[]>): int[] {
+    const known = this.index.known;
+    const scores: int[] = [];
+
+    for (let index = 0; index < known.modules.length; index++) {
+      scores.push(0);
+    }
+
+    for (const reference of known.references) {
+      const target = known.symbols[reference.symbol]?.module ?? kNone;
+      const score = scores[target] ?? 0;
+      if (target == reference.module) {
+        continue;
+      }
+      if (target >= 0 && target < scores.length) {
+        scores[target] = score + 1;
+      }
+    }
+
+    const shownScores: int[] = [];
+
+    for (const module of shown) {
+      const importers = this.index.importersOf(module).length;
+      let score = (scores[module] ?? 0) + importers * kImporterScore;
+
+      if (known.modules[module]?.entry ?? false) {
+        score = kEntryScore;
+      }
+
+      shownScores.push(score);
+    }
+
+    const order: int[] = [];
+
+    for (const at of this.ordered(shownScores)) {
+      order.push(shown[at] ?? 0);
+    }
+
+    return order;
+  }
+
+  private readonly moduleHead(module: int): string {
+    const known = this.index.known;
+    const opened = known.modules[module];
+    if (opened == undefined) {
+      return "";
+    }
+
+    let text = `\n${opened.name} - ${opened.lines} lines`;
+    const specifiers = opened.specifiers;
+
+    if (specifiers.length > 0) {
+      const some = specifiers.slice(0, kShownNames);
+
+      text += `; imports ${this.joined(some)}`;
+
+      if (specifiers.length > some.length) {
+        text += ` and ${specifiers.length - some.length} more`;
+      }
+    }
+
+    const importers = this.index.importersOf(module);
+    if (importers.length > 0) {
+      const some: string[] = [];
+
+      for (const importer of importers.slice(0, kShownNames)) {
+        some.push(known.modules[importer]?.name ?? "");
+      }
+
+      text += `; imported by ${this.joined(some)}`;
+
+      if (importers.length > some.length) {
+        text += ` and ${importers.length - some.length} more`;
+      }
+    }
+
+    let problems = 0;
+
+    for (const problem of known.problems) {
+      if (problem.module == module) {
+        problems += 1;
+      }
+    }
+
+    if (problems > 0) {
+      text += `; ${problems} problems`;
+    }
+
+    return text;
+  }
+
+  public readonly symbolLine(symbol: int): string {
+    const known = this.index.known;
+    const own = known.symbols[symbol];
+    if (own == undefined) {
+      return "";
+    }
+
+    let text = "    ";
+    if (own.parent == kNone) {
+      text = "  ";
+    }
+
+    const isExported = own.exported && own.parent == kNone;
+    if (isExported && !own.signature.startsWith("export ")) {
+      text += "export ";
+    }
+    if (own.signature == "") {
+      text += this.index.title(symbol);
+    } else {
+      text += own.signature;
+    }
+
+    let where = `, line ${own.place.line + 1}`;
+    const parentModule = known.symbols[own.parent]?.module ?? own.module;
+
+    if (own.parent != kNone && parentModule != own.module) {
+      where += ` of ${known.modules[own.module]?.name ?? ""}`;
+    }
+
+    const uses = this.usesText(this.index.useCount(symbol));
+
+    return `${text}  - ${uses}${where}`;
+  }
+
+  private readonly chosenSymbols(
+    listed: Read<int[]>,
+    budget: Mut<TextBudget>,
+  ): Set<int> {
+    const known = this.index.known;
+    const symbols: int[] = [];
+    const priorities: int[] = [];
+
+    for (const module of listed) {
+      for (const index of this.index.symbolsOf(module)) {
+        const own = known.symbols[index];
+        if (own == undefined) {
+          continue;
+        }
+
+        let priority = this.index.useCount(index) * kUsePriority;
+
+        if (own.parent == kNone) {
+          if (own.exported) {
+            priority += kExportedPriority;
+          }
+          if (own.kind == "class") {
+            priority += kClassPriority;
+          }
+        } else {
+          if (own.exported) {
+            priority += kExportedMemberPriority;
+          }
+
+          priority -= kChildPriority;
+        }
+
+        symbols.push(index);
+        priorities.push(priority);
+      }
+    }
+
+    const chosen = new Set<int>();
+
+    for (const at of this.ordered(priorities)) {
+      const symbol = symbols[at] ?? kNone;
+      const parent = known.symbols[symbol]?.parent ?? kNone;
+      if (parent != kNone && !chosen.has(parent)) {
+        continue;
+      }
+
+      const text = this.symbolLine(symbol);
+      if (budget.fits(text)) {
+        budget.spend(text.length + 1);
+        chosen.add(symbol);
+      }
+    }
+
+    return chosen;
+  }
+
+  private readonly addModuleSymbols(
+    budget: Mut<TextBudget>,
+    module: int,
+    chosen: Read<Set<int>>,
+  ): void {
+    const known = this.index.known;
+    let omitted = 0;
+
+    for (const index of this.index.symbolsOf(module)) {
+      if ((known.symbols[index]?.parent ?? kNone) != kNone) {
+        continue;
+      }
+
+      const members = this.index.members(index);
+      if (!chosen.has(index)) {
+        omitted += 1 + members.length;
+
+        continue;
+      }
+
+      budget.add(`${this.symbolLine(index)}\n`);
+
+      for (const member of members) {
+        if (chosen.has(member)) {
+          budget.add(`${this.symbolLine(member)}\n`);
+        } else {
+          omitted += 1;
+        }
+      }
+    }
+
+    if (omitted > 0) {
+      budget.add(`  ... ${omitted} more (raise --budget)\n`);
+    }
+  }
+}

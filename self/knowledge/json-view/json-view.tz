@@ -1,0 +1,246 @@
+import { JsonModule } from "../../load/json-module/json-module.tz";
+import {
+  JsonNode,
+  JsonNodeKind,
+} from "../../load/json-module/types/json-module.types.tz";
+import {
+  kDigits,
+  kEscapeMark,
+  kHexBase,
+  kHexDigits,
+  kMinus,
+  kUnicodeDigits,
+  kUnicodeEscape,
+} from "./const/json-view.const.tz";
+
+export class JsonView {
+  public readonly parsed(text: string): JsonNode | undefined {
+    const reader = new JsonModule(text);
+
+    return reader.rootNode();
+  }
+
+  public readonly empty(): JsonNode {
+    return { kind: JsonNodeKind.Object, raw: "", items: [], keys: [] };
+  }
+
+  public readonly copied(node: Read<JsonNode>): JsonNode {
+    const items: JsonNode[] = [];
+
+    for (const item of node.items) {
+      items.push(this.copied(item));
+    }
+
+    return { kind: node.kind, raw: node.raw, items, keys: node.keys.slice() };
+  }
+
+  public readonly fieldOf(node: Read<JsonNode>, key: string): JsonNode {
+    if (node.kind != JsonNodeKind.Object) {
+      return this.missing();
+    }
+
+    for (let index = 0; index < node.keys.length; index++) {
+      if (this.decoded(node.keys[index] ?? "") == key) {
+        const item = node.items[index];
+        if (item != undefined) {
+          return this.copied(item);
+        }
+      }
+    }
+
+    return this.missing();
+  }
+
+  private readonly missing(): JsonNode {
+    return { kind: JsonNodeKind.Null, raw: "", items: [], keys: [] };
+  }
+
+  public readonly has(node: Read<JsonNode>, key: string): boolean {
+    return this.fieldOf(node, key).raw != "";
+  }
+
+  public readonly textOf(node: Read<JsonNode>): string | undefined {
+    if (node.kind != JsonNodeKind.String) {
+      return undefined;
+    }
+
+    return this.decoded(node.raw);
+  }
+
+  public readonly textField(
+    node: Read<JsonNode>,
+    key: string,
+  ): string | undefined {
+    const field = this.fieldOf(node, key);
+
+    return this.textOf(field);
+  }
+
+  public readonly integerField(
+    node: Read<JsonNode>,
+    key: string,
+  ): int | undefined {
+    const field = this.fieldOf(node, key);
+    if (field.kind != JsonNodeKind.Number) {
+      return undefined;
+    }
+
+    const raw = field.raw;
+    let value = 0;
+    let start = 0;
+
+    if (raw.startsWith(kMinus)) {
+      start = 1;
+    }
+
+    for (let index = start; index < raw.length; index++) {
+      const digit = kDigits.indexOf(raw.charAt(index));
+      if (digit < 0) {
+        return undefined;
+      }
+
+      value = value * kDigits.length + digit;
+    }
+
+    if (start == 1) {
+      return -value;
+    }
+
+    return value;
+  }
+
+  public readonly booleanField(
+    node: Read<JsonNode>,
+    key: string,
+  ): boolean | undefined {
+    const field = this.fieldOf(node, key);
+    if (field.kind != JsonNodeKind.Bool) {
+      return undefined;
+    }
+
+    return field.raw == "true";
+  }
+
+  public readonly rawField(
+    node: Read<JsonNode>,
+    key: string,
+  ): string | undefined {
+    const field = this.fieldOf(node, key);
+    if (field.raw == "" && field.kind == JsonNodeKind.Null) {
+      return undefined;
+    }
+
+    return this.rawOf(field);
+  }
+
+  public readonly rawOf(node: Read<JsonNode>): string {
+    switch (node.kind) {
+      case JsonNodeKind.Array: {
+        const items: string[] = [];
+
+        for (const item of node.items) {
+          items.push(this.rawOf(item));
+        }
+
+        return `[${items.join(",")}]`;
+      }
+      case JsonNodeKind.Object: {
+        const fields: string[] = [];
+
+        for (let index = 0; index < node.keys.length; index++) {
+          const item = node.items[index];
+          if (item != undefined) {
+            fields.push(`${node.keys[index] ?? ""}:${this.rawOf(item)}`);
+          }
+        }
+
+        return `{${fields.join(",")}}`;
+      }
+      default: {
+        return node.raw;
+      }
+    }
+  }
+
+  public readonly quoted(text: string): string {
+    const slashed = text.replaceAll("\\", "\\\\");
+    const quoted = slashed.replaceAll('"', '\\"');
+    const lines = quoted.replaceAll("\n", "\\n");
+    const returns = lines.replaceAll("\r", "\\r");
+    const tabs = returns.replaceAll("\t", "\\t");
+    const backs = tabs.replaceAll("\b", "\\b");
+    const feeds = backs.replaceAll("\f", "\\f");
+
+    return `"${feeds}"`;
+  }
+
+  public readonly decoded(raw: string): string {
+    const inner = raw.slice(1, raw.length - 1);
+    if (!inner.includes(kEscapeMark)) {
+      return inner;
+    }
+
+    const parts: string[] = [];
+    let index = 0;
+
+    while (index < inner.length) {
+      const mark = inner.indexOf(kEscapeMark, index);
+      if (mark < 0) {
+        parts.push(inner.slice(index));
+
+        break;
+      }
+
+      parts.push(inner.slice(index, mark));
+
+      const letter = inner.slice(mark + 1, mark + 2);
+      if (letter == kUnicodeEscape) {
+        const end = mark + 2 + kUnicodeDigits;
+        const digits = inner.slice(mark + 2, end);
+
+        parts.push(String.fromCharCode(this.hexValue(digits)));
+        index = end;
+
+        continue;
+      }
+
+      parts.push(this.escapedChar(letter));
+      index = mark + 2;
+    }
+
+    return parts.join("");
+  }
+
+  private readonly hexValue(digits: string): int {
+    const lowered = digits.toLowerCase();
+    let value = 0;
+
+    for (let offset = 0; offset < lowered.length; offset++) {
+      const found = kHexDigits.indexOf(lowered.charAt(offset));
+      if (found < 0) {
+        return value;
+      }
+
+      value = value * kHexBase + found;
+    }
+
+    return value;
+  }
+
+  private readonly escapedChar(letter: string): string {
+    switch (letter) {
+      case "n":
+        return "\n";
+      case "t":
+        return "\t";
+      case "r":
+        return "\r";
+      case "b":
+        return "\b";
+      case "f":
+        return "\f";
+      default:
+        return letter;
+    }
+  }
+}

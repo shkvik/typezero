@@ -1,0 +1,16 @@
+export const kLspWord = "lsp";
+export const kNone = -1;
+export const kNotJson = -32700;
+export const kNoMethod = -32601;
+export const kRenameFailed = -32803;
+export const kServerVersion = "0.1.0";
+export const kTemporaryPrefix = "tz-lsp-";
+export const kAnswered = [
+  "textDocument/hover",
+  "textDocument/definition",
+  "textDocument/references",
+  "textDocument/completion",
+  "textDocument/prepareRename",
+  "textDocument/rename",
+  "textDocument/semanticTokens/full",
+];

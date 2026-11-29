@@ -1,0 +1,58 @@
+import { readLine, readText } from "tz:io";
+import { kLengthHeader } from "./const/lsp-channel.const.tz";
+
+export class LspChannel {
+  public readonly read(): string | undefined {
+    let length = -1;
+
+    while (true) {
+      const line = readLine();
+      if (line == undefined) {
+        return undefined;
+      }
+
+      const header = line.trim();
+      if (header == "") {
+        if (length >= 0) {
+          break;
+        }
+
+        continue;
+      }
+
+      const lowered = header.toLowerCase();
+      if (lowered.startsWith(kLengthHeader)) {
+        const value = header.slice(kLengthHeader.length).trim();
+
+        length = this.numberOf(value);
+      }
+    }
+
+    if (length == 0) {
+      return "";
+    }
+
+    return readText(length);
+  }
+
+  private readonly numberOf(text: string): int {
+    let value = 0;
+
+    for (let index = 0; index < text.length; index++) {
+      const digit = "0123456789".indexOf(text.charAt(index));
+      if (digit < 0) {
+        return -1;
+      }
+
+      value = value * 10 + digit;
+    }
+
+    return value;
+  }
+
+  public readonly send(body: string): void {
+    const size = Buffer.byteLength(body);
+
+    process.stdout.write(`Content-Length: ${size}\r\n\r\n${body}`);
+  }
+}

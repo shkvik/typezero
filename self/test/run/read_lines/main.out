@@ -1,0 +1,8 @@
+head [5] body [hello]
+1: [] 0
+2: [first] 5
+3: [second] 6
+4: [] 0
+5: [привет, мир ✓] 13
+6: [last without end] 16
+more? end 6 none none

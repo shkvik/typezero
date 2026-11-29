@@ -1,0 +1,6 @@
+export type TextMention = {
+  readonly file: string;
+  readonly line: int;
+  readonly heading: string;
+  readonly text: string;
+};

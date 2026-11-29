@@ -1,0 +1,4 @@
+export const kNone = -1;
+export const kSlash = "/";
+export const kLineLimit = 200;
+export const kLineWeight = 1000;

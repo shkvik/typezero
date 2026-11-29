@@ -1,0 +1,301 @@
+import { KnowledgePass } from "../knowledge-pass.tz";
+import { ExprKind } from "../../../program/ast/types/ast.types.expressions.tz";
+import { ExportForm } from "../../../program/ast/types/ast.types.modules.tz";
+import {
+  LinkKind,
+  Module,
+} from "../../../program/module/types/module.types.tz";
+import {
+  NameUse,
+  SymbolKind,
+} from "../../../program/scopes/types/scopes.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { KnowledgeSource } from "../../knowledge-source/knowledge-source.tz";
+import { MemberUse } from "../types/knowledge-pass.types.tz";
+import { kNone, kUnknownTail } from "../const/knowledge-pass.const.tz";
+
+partial class KnowledgePass {
+  private bindUses(source: Read<KnowledgeSource>, module: int): void {
+    const opened = source.moduleOf(module);
+    if (opened == undefined) {
+      return;
+    }
+
+    this.bindImports(source, module, opened);
+    this.bindExports(source, module, opened);
+
+    for (const use of source.values.types.usesOf(module)) {
+      this.bindUse(source, module, use);
+    }
+  }
+
+  private bindUse(
+    source: Read<KnowledgeSource>,
+    module: int,
+    use: Read<NameUse>,
+  ): void {
+    const key = `${module} ${use.loc}`;
+    const target = this.useTarget(module, use);
+    if (target == kNone) {
+      return this.bindLocal(source, module, use);
+    }
+
+    this.resolved.set(key, target);
+
+    const isNew = this.newUses.has(key);
+    const isCall = this.callees.has(key) && !isNew;
+
+    this.reference(source, target, module, use.loc, use.name, isCall);
+
+    if (isNew) {
+      const made = this.constructorOf(target);
+
+      this.reference(source, made, module, use.loc, use.name, true);
+    }
+  }
+
+  private readonly constructorOf(owner: int): int {
+    const own = this.children.get(owner);
+    if (own == undefined) {
+      return kNone;
+    }
+
+    for (const index of own) {
+      if (this.symbols[index]?.kind == "constructor") {
+        return index;
+      }
+    }
+
+    return kNone;
+  }
+
+  private readonly useTarget(module: int, use: Read<NameUse>): int {
+    const symbol = use.symbol;
+    if (symbol == undefined) {
+      return kNone;
+    }
+    if (symbol.kind != SymbolKind.Import) {
+      return this.byLoc.get(`${module} ${symbol.loc}`) ?? kNone;
+    }
+
+    const target = symbol.target;
+    if (target == undefined) {
+      return kNone;
+    }
+
+    return this.scopes.get(`${target.module} ${target.name}`) ?? kNone;
+  }
+
+  private bindImports(
+    source: Read<KnowledgeSource>,
+    module: int,
+    opened: Read<Module>,
+  ): void {
+    const tree = source.tree();
+
+    for (const decl of tree.importsOf(opened.file.importsList)) {
+      const target = this.linkTarget(opened, decl.from.path);
+      if (target == kNone) {
+        continue;
+      }
+
+      for (const name of tree.namesOf(decl.namesList)) {
+        const found = this.scopes.get(`${target} ${name.name}`) ?? kNone;
+
+        this.reference(source, found, module, name.loc, name.name, false);
+      }
+    }
+  }
+
+  private bindExports(
+    source: Read<KnowledgeSource>,
+    module: int,
+    opened: Read<Module>,
+  ): void {
+    const tree = source.tree();
+
+    for (const decl of tree.exportsOf(opened.file.exportsList)) {
+      if (decl.form != ExportForm.Local || decl.from != undefined) {
+        continue;
+      }
+
+      for (const name of tree.namesOf(decl.namesList)) {
+        const found = this.scopes.get(`${module} ${name.name}`) ?? kNone;
+
+        this.reference(source, found, module, name.loc, name.name, false);
+      }
+    }
+  }
+
+  private readonly linkTarget(opened: Read<Module>, path: string): int {
+    for (const link of opened.links) {
+      if (link.kind == LinkKind.Module && link.from.path == path) {
+        return link.target;
+      }
+    }
+
+    return kNone;
+  }
+
+  private bindLocal(
+    source: Read<KnowledgeSource>,
+    module: int,
+    use: Read<NameUse>,
+  ): void {
+    const symbol = use.symbol;
+    const marks = source.marksOf(module);
+    const index = this.moduleIndex.get(module);
+    if (this.isBrief || symbol == undefined || marks == undefined) {
+      return;
+    }
+
+    const isParameter = symbol.kind == SymbolKind.Parameter;
+    if (index == undefined) {
+      return;
+    }
+    if (!isParameter && symbol.kind != SymbolKind.Variable) {
+      return;
+    }
+
+    const key = `${module} ${symbol.loc}`;
+    let local = this.localIndex.get(key) ?? kNone;
+
+    if (local == kNone) {
+      local = this.localDrafts.length;
+
+      let kind = "parameter";
+      if (!isParameter) {
+        kind = this.localKind(source, module, symbol.loc);
+      }
+
+      const type = this.localType(source, module, symbol.loc, use.loc);
+      const owner = this.fromAt(module, symbol.loc);
+      const place = marks.nameSpan(symbol.loc, symbol.name);
+
+      this.localIndex.set(key, local);
+      this.localDrafts.push({
+        name: symbol.name,
+        type,
+        kind,
+        module: index,
+        owner,
+        place,
+      });
+      this.localUses.set(local, []);
+    }
+
+    if (use.loc != symbol.loc) {
+      const place = marks.nameSpan(use.loc, use.name);
+
+      this.localUses.get(local)?.push(place);
+    }
+  }
+
+  private readonly localKind(
+    source: Read<KnowledgeSource>,
+    module: int,
+    loc: int,
+  ): string {
+    const marks = source.marksOf(module);
+    if (marks == undefined) {
+      return "let";
+    }
+
+    const before = marks.textOf(marks.lineStartOf(loc), loc);
+    const constAt = before.lastIndexOf("const ");
+    const letAt = before.lastIndexOf("let ");
+    if (constAt > letAt) {
+      return "const";
+    }
+
+    return "let";
+  }
+
+  private readonly localType(
+    source: Read<KnowledgeSource>,
+    module: int,
+    loc: int,
+    useLoc: int,
+  ): string {
+    const type = source.values.variableOf(module, loc);
+    if (type != undefined) {
+      return source.typeText(type);
+    }
+
+    const declared = this.useTypes.get(`${module} ${loc}`);
+    if (declared != undefined) {
+      return declared;
+    }
+
+    return this.useTypes.get(`${module} ${useLoc}`) ?? "";
+  }
+
+  private bindMembers(source: Read<KnowledgeSource>): void {
+    const count = this.memberUses.length;
+
+    for (let index = 0; index < count; index++) {
+      const use = this.memberUses[index];
+      if (use == undefined) {
+        continue;
+      }
+
+      const target = this.memberTarget(source, use);
+      const module = use.module;
+      const loc = use.loc;
+      const name = use.name;
+      const call = use.call;
+
+      this.reference(source, target, module, loc, name, call);
+      this.fieldTyped(target, `${module} ${loc}`);
+    }
+  }
+
+  private readonly memberTarget(
+    source: Read<KnowledgeSource>,
+    use: Read<MemberUse>,
+  ): int {
+    const object = source.tree().exprOf(use.objectId);
+
+    if (object.kind == ExprKind.Name) {
+      const named = this.resolved.get(`${use.module} ${object.loc}`) ?? kNone;
+      const kind = this.symbols[named]?.kind ?? "";
+      if (kind == "enum" || kind == "class") {
+        return this.memberOf(named, use.name, true);
+      }
+    }
+
+    const type = source.values.answers.typeOf(object);
+    if (type == undefined) {
+      return kNone;
+    }
+    if (type.kind != TypeKind.Class) {
+      return this.instanceMember(source, type, use.name);
+    }
+
+    const instance = source.values.types.store.classInstanceOf(type);
+    if (instance.kind != TypeKind.Instance) {
+      return kNone;
+    }
+
+    const key = `${instance.module} ${instance.loc}`;
+    const owner = this.byLoc.get(key) ?? kNone;
+
+    return this.memberOf(owner, use.name, true);
+  }
+
+  private fieldTyped(symbol: int, key: string): void {
+    const known = this.symbols[symbol];
+    const text = this.useTypes.get(key);
+    if (known == undefined || text == undefined || known.kind != "field") {
+      return;
+    }
+    if (!known.signature.endsWith(kUnknownTail)) {
+      return;
+    }
+
+    const size = known.signature.length - 1;
+    const head = known.signature.slice(0, size);
+
+    this.sign(symbol, `${head}${text}`);
+  }
+}

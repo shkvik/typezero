@@ -1,0 +1,35 @@
+export const kMcpWord = "mcp";
+export const kNone = -1;
+export const kParseError = -32700;
+export const kNoMethod = -32601;
+export const kVersions = ["2024-11-05", "2025-03-26", "2025-06-18"];
+export const kLatestVersion = "2025-06-18";
+export const kServerVersion = "0.1.0";
+export const kMapBudget = 2000;
+export const kContextBudget = 1500;
+export const kQueryKinds = ["definition", "references", "callers", "type"];
+export const kKnowledgeTools = ["map", "context", "query", "impact"];
+export const kCardName = "ai.md";
+export const kTemporaryPrefix = "tz-mcp-";
+export const kEditName = "edit.tz";
+export const kInstructions =
+  "The tz compiler answers questions about a tz program: start with map, then context for a symbol; query for definitions, references, callers and types; impact before a change; check_edit to check an edit without writing it; language_card for how tz differs from TypeScript.";
+export const kEntryText =
+  'The program\'s main .tz file. By default: the "main" of the nearest package.json, or the file the target names.';
+export const kTargetText =
+  "What to look at: 'name', 'Class.member', 'file.tz:line' or 'file.tz:line:column'.";
+export const kBudgetText = "Roughly how many tokens the answer may take.";
+export const kMapText =
+  "Overview of a tz program: its modules, what each declares with full types (inferred ones too), what each imports and how often each symbol is used; within the budget the exported and most used come first. Start here to learn a codebase.";
+export const kContextText =
+  "Everything about one symbol or place: its signature and source, the compiler's errors in it, what it uses (with signatures), who uses it (with the line of each use), the members of a class, docs sections and tests that mention it.";
+export const kQueryText =
+  "Exact answers from the compiler: the definition, all references, the callers or the type of a symbol, or the type of the name at file.tz:line:column (locals too).";
+export const kImpactText =
+  "What a change to a symbol can affect: who uses it, who uses those, level by level, the modules and the exported symbols among them.";
+export const kCheckText =
+  "Check an edit without writing it: give the file and either its whole new text or an exact old -> new replacement (old must occur once). The compiler checks the program with that text in memory and returns its errors as file:line:column: message, or says that it checks. Nothing is written to the disk.";
+export const kCardText =
+  "How tz differs from TypeScript: what is missing, numbers, comparisons, errors as Result values, async, the library's style. Read it before writing tz code.";
+export const kWhichProgram =
+  "which program? give 'entry', its main .tz file, or work in a directory with a package.json whose \"main\" names it";

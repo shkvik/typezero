@@ -1,0 +1,165 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { McpServer } from "../mcp-server.tz";
+import { KnowledgeLearner } from "../../../../knowledge/knowledge-learner/knowledge-learner.tz";
+import { Knowledge } from "../../../../knowledge/knowledge-records/types/knowledge-records.types.tz";
+import { JsonNode } from "../../../../load/json-module/types/json-module.types.tz";
+import { ToolResult } from "../types/mcp-server.types.tz";
+import { kEditName, kTemporaryPrefix } from "../const/mcp-server.const.tz";
+
+partial class McpServer {
+  private checkEdit(given: Read<JsonNode>): ToolResult {
+    const named = this.json.textField(given, "file");
+    if (named == undefined) {
+      return { text: "check_edit needs 'file'", failed: true };
+    }
+
+    const file = resolve(named);
+    let text = this.json.textField(given, "text") ?? "";
+
+    if (this.json.textField(given, "text") == undefined) {
+      const read = readFileSync(file, "utf8");
+      if (read.isErr()) {
+        const reason = read.error.message;
+
+        return { text: `cannot read '${named}': ${reason}`, failed: true };
+      }
+
+      text = read.value;
+
+      const old = this.json.textField(given, "old");
+      const fresh = this.json.textField(given, "new");
+      if (old != undefined && fresh != undefined) {
+        const count = this.countOf(text, old);
+        if (count != 1) {
+          const where = `'old' occurs ${count} times in ${named}`;
+
+          return { text: `${where}; it must occur once`, failed: true };
+        }
+
+        const at = text.indexOf(old);
+
+        text = `${text.slice(0, at)}${fresh}${text.slice(at + old.length)}`;
+      }
+    }
+
+    const asked = this.json.textField(given, "entry");
+    let entry = this.entries.forFile(file);
+
+    if (asked != undefined) {
+      entry = resolve(asked);
+    }
+
+    const edit = this.editFile();
+    if (edit == "") {
+      return { text: "cannot make a temporary folder", failed: true };
+    }
+
+    const written = writeFileSync(edit, text);
+    if (written.isErr()) {
+      return { text: written.error.message, failed: true };
+    }
+
+    const overlays = [{ path: file, textFile: edit }];
+    const learner = new KnowledgeLearner();
+    let learned = learner.learn(entry, true, overlays);
+    const isInside = learned.files.some(
+      (one) => one.toLowerCase() == file.toLowerCase(),
+    );
+
+    if (!isInside && entry != file) {
+      entry = file;
+      learned = learner.learn(entry, true, overlays);
+    }
+
+    rmSync(edit);
+
+    const message = learned.message;
+    const known = learned.known;
+    if (known == undefined) {
+      return { text: message, failed: true };
+    }
+
+    return { text: this.problemsText(known, entry), failed: false };
+  }
+
+  private readonly countOf(text: string, part: string): int {
+    if (part == "") {
+      return 0;
+    }
+
+    let count = 0;
+    let at = text.indexOf(part);
+
+    while (at >= 0) {
+      count += 1;
+      at = text.indexOf(part, at + part.length);
+    }
+
+    return count;
+  }
+
+  private editFile(): string {
+    if (this.folder == "") {
+      const made = mkdtempSync(join(tmpdir(), kTemporaryPrefix));
+      if (made.isErr()) {
+        return "";
+      }
+
+      this.folder = made.value;
+    }
+
+    return join(this.folder, kEditName);
+  }
+
+  private cleaned(): void {
+    if (this.folder != "") {
+      rmSync(this.folder, { recursive: true, force: true });
+    }
+  }
+
+  private readonly shown(file: string): string {
+    const lowered = file.toLowerCase();
+    const here = this.here.toLowerCase();
+    let rest = file;
+    const mark = file.charAt(this.here.length);
+
+    if (lowered.startsWith(here) && (mark == "\\" || mark == "/")) {
+      rest = file.slice(this.here.length + 1);
+    }
+
+    return rest.replaceAll("\\", "/");
+  }
+
+  private readonly problemsText(known: Read<Knowledge>, entry: string): string {
+    let out = "";
+
+    for (const problem of known.problems) {
+      const path = known.modules[problem.module]?.path ?? "";
+      const line = problem.place.line + 1;
+      const column = problem.place.character + 1;
+      let word = ": warning: ";
+
+      if (problem.severity == 1) {
+        word = ": error: ";
+      }
+
+      out += `${this.shown(path)}:${line}:${column}${word}${problem.message}\n`;
+    }
+
+    const count = known.problems.length;
+    if (count == 0) {
+      const program = this.shown(entry);
+
+      return `no problems: the program ${program} checks with this edit (nothing was written)\n`;
+    }
+
+    let noun = " problems";
+    if (count == 1) {
+      noun = " problem";
+    }
+
+    return `${count}${noun} with this edit (nothing was written):\n${out}`;
+  }
+}

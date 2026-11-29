@@ -1,0 +1,283 @@
+import { KnowledgeAnswers } from "../knowledge-answers.tz";
+import { KnowledgeTarget } from "../../knowledge-target/knowledge-target.tz";
+import { TextBudget } from "../../text-budget/text-budget.tz";
+import { kImpactLevels, kNone } from "../const/knowledge-answers.const.tz";
+
+partial class KnowledgeAnswers {
+  public readonly local(local: int, kind: string): string {
+    const known = this.index.known;
+    const own = known.locals[local];
+    if (own == undefined) {
+      return "";
+    }
+
+    let owner = this.index.title(own.owner);
+    if (own.owner == kNone) {
+      owner = `top-level code of ${known.modules[own.module]?.name ?? ""}`;
+    }
+    if (kind == "type") {
+      return `${own.name}: ${own.type}\n`;
+    }
+
+    const where = this.index.where(own.module, own.place);
+    if (kind == "definition") {
+      return `${where}  ${own.name}: ${own.type} (local of ${owner})\n`;
+    }
+
+    let out = `local ${own.name}: ${own.type} - ${where} in ${owner}\n`;
+    let word = " uses";
+
+    if (own.uses.length == 1) {
+      word = " use";
+    }
+
+    out += `${own.uses.length}${word}:\n`;
+
+    for (const use of own.uses) {
+      out += `  ${this.index.where(own.module, use)}\n`;
+    }
+
+    return out;
+  }
+
+  public readonly callers(symbol: int): int[] {
+    const targets: int[] = [symbol];
+
+    for (const member of this.index.members(symbol)) {
+      if (this.index.known.symbols[member]?.kind == "constructor") {
+        targets.push(member);
+      }
+    }
+
+    const found: int[] = [];
+
+    for (const target of targets) {
+      for (const reference of this.index.referencesTo(target)) {
+        if (this.index.known.references[reference]?.call ?? false) {
+          found.push(reference);
+        }
+      }
+    }
+
+    return found;
+  }
+
+  public readonly query(
+    kind: string,
+    target: Read<KnowledgeTarget>,
+    symbols: Read<int[]>,
+  ): string {
+    const local = target.localAt(this.index);
+    if (local != kNone && symbols.length == 0) {
+      return this.local(local, kind);
+    }
+    if (kind == "type" && target.isPlace()) {
+      const type = target.typeAt(this.index);
+      if (type != undefined) {
+        return `${type.name}: ${type.type}\n`;
+      }
+    }
+    if (symbols.length == 0) {
+      return `nothing in the program is named '${target.text}'\n`;
+    }
+
+    let out = "";
+
+    for (const symbol of symbols) {
+      out += this.queryOf(kind, symbol);
+    }
+
+    return out;
+  }
+
+  private readonly queryOf(kind: string, symbol: int): string {
+    const own = this.index.known.symbols[symbol];
+    if (own == undefined) {
+      return "";
+    }
+
+    const title = this.index.title(symbol);
+
+    if (kind == "definition") {
+      const where = this.index.where(own.module, own.place);
+
+      return `${where}  ${own.signature}\n`;
+    }
+    if (kind == "type") {
+      if (own.signature == "") {
+        return `${title}\n`;
+      }
+
+      return `${own.signature}\n`;
+    }
+    if (kind == "references") {
+      const references = this.index.referencesTo(symbol);
+      let out = `${title} - ${references.length} references\n`;
+
+      for (const reference of references) {
+        out += `${this.referenceLine(reference)}\n`;
+      }
+
+      return out;
+    }
+
+    const calls = this.callers(symbol);
+    let places = " places";
+
+    if (calls.length == 1) {
+      places = " place";
+    }
+
+    let out = `${title} - called from ${calls.length}${places}\n`;
+
+    for (const reference of calls) {
+      const own = this.index.known.references[reference];
+      if (own == undefined) {
+        continue;
+      }
+
+      const from = this.fromText(own.from, own.module);
+      const where = this.index.where(own.module, own.place);
+
+      out += `  ${from} - ${where}\n`;
+    }
+
+    return out;
+  }
+
+  public impact(symbols: Read<int[]>, tokens: int): string {
+    const known = this.index.known;
+    const budget = new TextBudget(tokens);
+    const modules: int[] = [];
+    const seen = new Set<int>();
+    let frontier: int[] = [];
+
+    for (const symbol of symbols) {
+      if (!seen.has(symbol)) {
+        seen.add(symbol);
+        frontier.push(symbol);
+      }
+
+      for (const member of this.index.members(symbol)) {
+        if (!seen.has(member)) {
+          seen.add(member);
+          frontier.push(member);
+        }
+      }
+    }
+
+    for (const symbol of frontier) {
+      const module = known.symbols[symbol]?.module ?? kNone;
+      if (!modules.includes(module)) {
+        modules.push(module);
+      }
+    }
+
+    const levels: int[][] = [];
+
+    while (frontier.length > 0 && levels.length < kImpactLevels) {
+      const next: int[] = [];
+
+      for (const symbol of frontier) {
+        for (const reference of this.index.referencesTo(symbol)) {
+          const own = known.references[reference];
+          if (own == undefined) {
+            continue;
+          }
+          if (!modules.includes(own.module)) {
+            modules.push(own.module);
+          }
+          if (own.from != kNone && !seen.has(own.from)) {
+            seen.add(own.from);
+            next.push(own.from);
+          }
+        }
+      }
+
+      if (next.length > 0) {
+        levels.push(next.slice());
+      }
+
+      frontier = next;
+    }
+
+    this.addImpact(budget, symbols, levels, modules);
+
+    return budget.text();
+  }
+
+  private addImpact(
+    budget: Mut<TextBudget>,
+    symbols: Read<int[]>,
+    levels: Read<int[][]>,
+    modules: Read<int[]>,
+  ): void {
+    const known = this.index.known;
+    const targets: string[] = [];
+    let total = 0;
+
+    for (const symbol of symbols) {
+      const own = known.symbols[symbol];
+      if (own != undefined) {
+        const where = this.index.where(own.module, own.place);
+
+        targets.push(`${this.index.title(symbol)} (${where})`);
+      }
+    }
+
+    for (const level of levels) {
+      total += level.length;
+    }
+
+    const what = this.joined(targets);
+    const count = `${total} symbols in ${modules.length} modules`;
+
+    budget.take(`changing ${what} can affect ${count}`);
+
+    const exported: string[] = [];
+
+    for (let index = 0; index < levels.length; index++) {
+      const level = levels[index] ?? [];
+      let word = " - use those above (";
+
+      if (index == 0) {
+        word = " - use it directly (";
+      }
+
+      budget.take(`level ${index + 1}${word}${level.length}):`);
+
+      let listed = 0;
+
+      for (const symbol of level) {
+        const own = known.symbols[symbol];
+        if (own == undefined) {
+          continue;
+        }
+        if (own.exported) {
+          exported.push(this.index.title(symbol));
+        }
+
+        const where = this.index.where(own.module, own.place);
+        if (budget.take(`  ${this.index.title(symbol)} - ${where}`)) {
+          listed += 1;
+        }
+      }
+
+      if (listed < level.length) {
+        budget.add(`  ... ${level.length - listed} more\n`);
+      }
+    }
+
+    const names: string[] = [];
+
+    for (const module of modules) {
+      names.push(known.modules[module]?.name ?? "");
+    }
+
+    budget.take(`modules: ${this.joined(names)}`);
+
+    if (exported.length > 0) {
+      budget.take(`exported among them: ${this.joined(exported)}`);
+    }
+  }
+}

@@ -1,0 +1,12 @@
+export type KnowledgeRequest = {
+  readonly command: string;
+  readonly kind: string;
+  readonly target: string;
+  readonly budget: int;
+  readonly library: boolean;
+};
+
+export type Asked = {
+  readonly text: string;
+  readonly failed: boolean;
+};

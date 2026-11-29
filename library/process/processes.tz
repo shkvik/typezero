@@ -1,16 +1,25 @@
 import { environmentValue, textOfUnits } from "tz:files";
+import { outputSent, textPrinted } from "tz:runtime";
+import { fromUtf8 } from "tz:text";
 import {
   Raw,
   allocate,
   bitsRaw,
   cellsAt,
+  frameCells,
+  putUnit,
+  rawBits,
+  reallocate,
   release,
+  shiftCells,
   unitAt,
 } from "tz:unsafe";
 import {
   DebugBreak,
   GetModuleFileNameW,
+  GetStdHandle,
   IsDebuggerPresent,
+  ReadFile,
 } from "tz:win32/kernel32";
 import { __p___argc, __p___wargv, _configure_wide_argv } from "tz:win32/ucrt";
 
@@ -126,4 +135,177 @@ export function debuggerStopped(): void {
   if (IsDebuggerPresent() != 0) {
     DebugBreak();
   }
+}
+
+class Input {
+  public static handle: uint64 = 0;
+  public static cells: uint64 = 0;
+  public static capacity: int = 0;
+  public static start: int = 0;
+  public static end: int = 0;
+  public static isOpened: boolean = false;
+  public static isDone: boolean = false;
+}
+
+function inputHandle(): uint32 {
+  return 4294967286;
+}
+
+function inputChunk(): int {
+  return 65536;
+}
+
+function lineFeed(): int {
+  return 10;
+}
+
+function carriageReturn(): int {
+  return 13;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the buffer of the input lives until the program ends",
+})
+function inputOpened(): void {
+  if (Input.isOpened) {
+    return;
+  }
+
+  Input.isOpened = true;
+
+  const handle = GetStdHandle(inputHandle());
+  if (handle == undefined) {
+    Input.isDone = true;
+
+    return;
+  }
+
+  Input.handle = rawBits(handle);
+  Input.capacity = inputChunk();
+  Input.cells = rawBits(allocate<uint8>(Input.capacity));
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the input holds end bytes",
+})
+function lineEnd(): int {
+  const cells = bitsRaw(Input.cells);
+
+  for (let at = Input.start; at < Input.end; at++) {
+    if (unitAt(cells, at) == lineFeed()) {
+      return at;
+    }
+  }
+
+  return -1;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the line lies between start and stop of the input",
+})
+function lineTaken(stop: int, next: int): string {
+  const cells = bitsRaw(Input.cells);
+  let end = stop;
+
+  if (end > Input.start && unitAt(cells, end - 1) == carriageReturn()) {
+    end -= 1;
+  }
+
+  const from = cellsAt<uint8>(cells, Input.start);
+  const line = fromUtf8(from, end - Input.start);
+
+  Input.start = next;
+
+  return line;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the system writes at most the room after the end of the input",
+})
+function inputFilled(): void {
+  let cells = bitsRaw(Input.cells);
+  const rest = Input.end - Input.start;
+
+  if (Input.start > 0) {
+    shiftCells(cells, Input.start, 0, rest);
+    Input.start = 0;
+    Input.end = rest;
+  }
+  if (Input.end == Input.capacity) {
+    Input.capacity = Input.capacity * 2;
+    cells = reallocate(cells, Input.capacity);
+    Input.cells = rawBits(cells);
+  }
+
+  const got = frameCells<uint32>(1);
+  const room = (Input.capacity - Input.end).toUint32();
+  const into = cellsAt<uint8>(cells, Input.end);
+  const none = bitsRaw(0);
+  const handle = bitsRaw(Input.handle);
+
+  putUnit(got, 0, 0);
+
+  const isRead = ReadFile(handle, into, room, got, none) != 0;
+  const count = unitAt(got, 0);
+
+  if (!isRead || count == 0) {
+    Input.isDone = true;
+
+    return;
+  }
+
+  Input.end += count;
+}
+
+export function lineRead(): string | undefined {
+  outputSent();
+  inputOpened();
+
+  while (true) {
+    const stop = lineEnd();
+    if (stop >= 0) {
+      return lineTaken(stop, stop + 1);
+    }
+    if (Input.isDone) {
+      if (Input.start < Input.end) {
+        return lineTaken(Input.end, Input.end);
+      }
+
+      return undefined;
+    }
+
+    inputFilled();
+  }
+}
+
+export function lineAsked(question: Read<string>): string | undefined {
+  textPrinted(question);
+
+  return lineRead();
+}
+
+export function textTaken(count: int): string | undefined {
+  outputSent();
+  inputOpened();
+
+  while (Input.end - Input.start < count && !Input.isDone) {
+    inputFilled();
+  }
+
+  let size = Input.end - Input.start;
+
+  if (size > count) {
+    size = count;
+  }
+  if (size <= 0) {
+    return undefined;
+  }
+
+  const stop = Input.start + size;
+
+  return lineTaken(stop, stop);
 }

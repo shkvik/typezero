@@ -1,0 +1,454 @@
+import "./partial/lsp-features.partial.tokens.tz";
+import "./partial/lsp-features.partial.completion.tz";
+import { KnowledgeIndex } from "../../knowledge/knowledge-index/knowledge-index.tz";
+import { KnownPlace } from "../../knowledge/knowledge-records/types/knowledge-records.types.tz";
+import { JsonView } from "../../knowledge/json-view/json-view.tz";
+import { FileUri } from "../file-uri/file-uri.tz";
+import { kNameMarks, kNone } from "./const/lsp-features.const.tz";
+
+export class LspFeatures {
+  public readonly index: KnowledgeIndex;
+  public module: int;
+  public text: string;
+  private readonly json: JsonView;
+  private readonly uris: FileUri;
+  private readonly opened: Map<string, string>;
+  private readonly openUris: Map<string, string>;
+
+  public constructor(index: Own<KnowledgeIndex>) {
+    this.index = index;
+    this.module = kNone;
+    this.text = "";
+    this.json = new JsonView();
+    this.uris = new FileUri();
+    this.opened = new Map<string, string>();
+    this.openUris = new Map<string, string>();
+  }
+
+  public focus(module: int, text: string): void {
+    this.module = module;
+    this.text = text;
+  }
+
+  public open(path: string, uri: string, text: string): void {
+    const key = this.index.keyOf(path);
+
+    this.opened.set(key, text);
+    this.openUris.set(key, uri);
+  }
+
+  public readonly uriOf(module: int): string {
+    const path = this.index.known.modules[module]?.path ?? "";
+    const key = this.index.keyOf(path);
+    const open = this.openUris.get(key);
+    if (open != undefined) {
+      return open;
+    }
+
+    return this.uris.fromPath(path);
+  }
+
+  public readonly textOf(module: int): string {
+    const path = this.index.known.modules[module]?.path ?? "";
+    const open = this.opened.get(this.index.keyOf(path));
+    if (open != undefined) {
+      return open;
+    }
+
+    return this.index.fileText(module);
+  }
+
+  public readonly range(place: Read<KnownPlace>): string {
+    const start = `{"line":${place.line},"character":${place.character}}`;
+    const end = `{"line":${place.endLine},"character":${place.endCharacter}}`;
+
+    return `{"start":${start},"end":${end}}`;
+  }
+
+  public readonly location(module: int, place: Read<KnownPlace>): string {
+    const uri = this.json.quoted(this.uriOf(module));
+
+    return `{"uri":${uri},"range":${this.range(place)}}`;
+  }
+
+  public readonly isWordChar(char: string): boolean {
+    if (char == "") {
+      return false;
+    }
+
+    return kNameMarks.includes(char) || (char.charCodeAt(0) ?? 0) >= 128;
+  }
+
+  public readonly isName(name: string): boolean {
+    if (name == "" || "0123456789".includes(name.charAt(0))) {
+      return false;
+    }
+
+    for (let index = 0; index < name.length; index++) {
+      if (!this.isWordChar(name.charAt(index))) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly offsetIn(text: string, line: int, character: int): int {
+    let at = 0;
+
+    for (let index = 0; index < line; index++) {
+      const next = text.indexOf("\n", at);
+      if (next < 0) {
+        return text.length;
+      }
+
+      at = next + 1;
+    }
+
+    const end = text.indexOf("\n", at);
+    let limit = text.length;
+
+    if (end >= 0) {
+      limit = end;
+    }
+    if (at + character > limit) {
+      return limit;
+    }
+
+    return at + character;
+  }
+
+  public readonly symbolPlace(line: int, character: int): int {
+    const known = this.index.known;
+
+    for (let index = 0; index < known.symbols.length; index++) {
+      const symbol = known.symbols[index];
+      if (symbol == undefined || symbol.module != this.module) {
+        continue;
+      }
+      if (this.covers(symbol.place, line, character)) {
+        return index;
+      }
+    }
+
+    return kNone;
+  }
+
+  public readonly covers(
+    place: Read<KnownPlace>,
+    line: int,
+    character: int,
+  ): boolean {
+    if (line < place.line || line > place.endLine) {
+      return false;
+    }
+    if (line == place.line && character < place.character) {
+      return false;
+    }
+
+    return !(line == place.endLine && character > place.endCharacter);
+  }
+
+  private readonly code(text: string): string {
+    return `\`\`\`ts\n${text}\n\`\`\``;
+  }
+
+  private readonly placeAt(line: int, character: int): KnownPlace | undefined {
+    const known = this.index.known;
+    const own = this.symbolPlace(line, character);
+    if (own != kNone) {
+      return known.symbols[own]?.place;
+    }
+
+    const reference = this.index.referenceAt(this.module, line, character);
+    if (reference != kNone) {
+      return known.references[reference]?.place;
+    }
+
+    return undefined;
+  }
+
+  private readonly localPlace(
+    local: int,
+    line: int,
+    character: int,
+  ): KnownPlace | undefined {
+    const own = this.index.known.locals[local];
+    if (own == undefined) {
+      return undefined;
+    }
+    if (this.covers(own.place, line, character)) {
+      return own.place;
+    }
+
+    for (const use of own.uses) {
+      if (this.covers(use, line, character)) {
+        return use;
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly hover(line: int, character: int): string {
+    const known = this.index.known;
+    const symbol = this.index.symbolAt(this.module, line, character);
+    let value = "";
+    let at: KnownPlace | undefined = undefined;
+
+    if (symbol != kNone) {
+      const own = known.symbols[symbol];
+      if (own == undefined) {
+        return "null";
+      }
+
+      const title = this.index.title(symbol);
+      let shown = own.signature;
+
+      if (shown == "") {
+        shown = title;
+      }
+
+      const module = known.modules[own.module]?.name ?? "";
+
+      value = `${this.code(shown)}\n\n${title} - ${module}`;
+      at = this.placeAt(line, character);
+    } else {
+      const local = this.index.localAt(this.module, line, character);
+      const type = this.index.typeAt(this.module, line, character);
+
+      if (local != kNone) {
+        const own = known.locals[local];
+
+        value = this.code(`${own?.name ?? ""}: ${own?.type ?? ""}`);
+        at = this.localPlace(local, line, character);
+      } else if (type != undefined) {
+        let shown = `${type.name}: ${type.type}`;
+
+        if (type.kind == "class") {
+          shown = `class ${type.name}`;
+        }
+
+        value = this.code(shown);
+        at = type.place;
+      }
+    }
+
+    if (value == "" || at == undefined) {
+      return "null";
+    }
+
+    const contents = `{"kind":"markdown","value":${this.json.quoted(value)}}`;
+
+    return `{"contents":${contents},"range":${this.range(at)}}`;
+  }
+
+  public readonly definition(line: int, character: int): string {
+    const known = this.index.known;
+    const symbol = this.index.symbolAt(this.module, line, character);
+    const own = known.symbols[symbol];
+    if (symbol != kNone && own != undefined) {
+      return this.location(own.module, own.place);
+    }
+
+    const local = this.index.localAt(this.module, line, character);
+    const named = known.locals[local];
+    if (local != kNone && named != undefined) {
+      return this.location(named.module, named.place);
+    }
+
+    return "null";
+  }
+
+  public readonly references(
+    line: int,
+    character: int,
+    declaration: boolean,
+  ): string {
+    const found: string[] = [];
+    const known = this.index.known;
+    const symbol = this.index.symbolAt(this.module, line, character);
+
+    if (symbol != kNone) {
+      const own = known.symbols[symbol];
+      if (declaration && own != undefined) {
+        found.push(this.location(own.module, own.place));
+      }
+
+      for (const reference of this.index.referencesTo(symbol)) {
+        const used = known.references[reference];
+        if (used != undefined) {
+          found.push(this.location(used.module, used.place));
+        }
+      }
+
+      return `[${found.join(",")}]`;
+    }
+
+    const local = this.index.localAt(this.module, line, character);
+    const named = known.locals[local];
+    if (local != kNone && named != undefined) {
+      if (declaration) {
+        found.push(this.location(named.module, named.place));
+      }
+
+      for (const use of named.uses) {
+        found.push(this.location(named.module, use));
+      }
+    }
+
+    return `[${found.join(",")}]`;
+  }
+
+  public readonly prepareRename(line: int, character: int): string {
+    const known = this.index.known;
+    const symbol = this.index.symbolAt(this.module, line, character);
+    let name = "";
+    let at: KnownPlace | undefined = undefined;
+
+    if (symbol != kNone) {
+      const own = known.symbols[symbol];
+      const isLibrary = known.modules[own?.module ?? 0]?.library ?? false;
+
+      if (own == undefined || isLibrary) {
+        return "null";
+      }
+
+      name = own.name;
+      at = this.placeAt(line, character);
+    } else {
+      const local = this.index.localAt(this.module, line, character);
+
+      if (local != kNone) {
+        name = known.locals[local]?.name ?? "";
+        at = this.localPlace(local, line, character);
+      }
+    }
+
+    if (at == undefined || name == "constructor") {
+      return "null";
+    }
+
+    const placeholder = this.json.quoted(name);
+
+    return `{"range":${this.range(at)},"placeholder":${placeholder}}`;
+  }
+
+  public readonly renamed(
+    line: int,
+    character: int,
+    name: string,
+  ): string | undefined {
+    if (!this.isName(name)) {
+      return undefined;
+    }
+
+    const known = this.index.known;
+    const places: KnownPlace[] = [];
+    const modules: int[] = [];
+    const symbol = this.index.symbolAt(this.module, line, character);
+    let old = "";
+
+    if (symbol != kNone) {
+      const own = known.symbols[symbol];
+      const isLibrary = known.modules[own?.module ?? 0]?.library ?? false;
+
+      if (own == undefined || isLibrary || own.name == "constructor") {
+        return undefined;
+      }
+
+      old = own.name;
+      places.push(own.place);
+      modules.push(own.module);
+
+      for (const reference of this.index.referencesTo(symbol)) {
+        const used = known.references[reference];
+        if (used != undefined) {
+          places.push(used.place);
+          modules.push(used.module);
+        }
+      }
+    } else {
+      const local = this.index.localAt(this.module, line, character);
+      const named = known.locals[local];
+      if (local == kNone || named == undefined) {
+        return undefined;
+      }
+
+      old = named.name;
+      places.push(named.place);
+      modules.push(named.module);
+
+      for (const use of named.uses) {
+        places.push(use);
+        modules.push(named.module);
+      }
+    }
+
+    return this.renameEdits(places, modules, old, name);
+  }
+
+  private readonly renameEdits(
+    places: Read<KnownPlace[]>,
+    modules: Read<int[]>,
+    old: string,
+    name: string,
+  ): string | undefined {
+    const order: int[] = [];
+    const edits = new Map<int, string[]>();
+    const seen = new Set<string>();
+
+    for (let index = 0; index < places.length; index++) {
+      const place = places[index];
+      const module = modules[index] ?? kNone;
+      if (place == undefined) {
+        continue;
+      }
+
+      const key = `${module} ${place.line} ${place.character}`;
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+
+      const text = this.textOf(module);
+      const start = this.offsetIn(text, place.line, place.character);
+      const after = text.charAt(start + old.length);
+      if (!text.startsWith(old, start) || this.isWordChar(after)) {
+        continue;
+      }
+
+      const exact: KnownPlace = {
+        line: place.line,
+        character: place.character,
+        endLine: place.line,
+        endCharacter: place.character + old.length,
+      };
+      const range = this.range(exact);
+      const edit = `{"range":${range},"newText":${this.json.quoted(name)}}`;
+
+      if (!edits.has(module)) {
+        edits.set(module, []);
+        order.push(module);
+      }
+
+      edits.get(module)?.push(edit);
+    }
+
+    if (order.length == 0) {
+      return undefined;
+    }
+
+    const changes: string[] = [];
+
+    for (const module of order) {
+      const uri = this.json.quoted(this.uriOf(module));
+      const list = edits.get(module) ?? [];
+
+      changes.push(`${uri}:[${list.join(",")}]`);
+    }
+
+    return `{"changes":{${changes.join(",")}}}`;
+  }
+}

@@ -1,0 +1,35 @@
+import { SourceError } from "../../../diagnostic/types/message.types.tz";
+import { KnownPlace } from "../../knowledge-records/types/knowledge-records.types.tz";
+
+export type SymbolDraft = {
+  readonly kind: string;
+  readonly name: string;
+  readonly module: int;
+  readonly loc: int;
+  readonly start: int;
+  readonly end: int;
+  readonly parent: int;
+  readonly isStatic: boolean;
+};
+
+export type LocalDraft = {
+  readonly name: string;
+  readonly type: string;
+  readonly kind: string;
+  readonly module: int;
+  readonly owner: int;
+  readonly place: KnownPlace;
+};
+
+export type ModuleErrors = {
+  readonly module: int;
+  readonly errors: SourceError[];
+};
+
+export type MemberUse = {
+  readonly module: int;
+  readonly objectId: int;
+  readonly name: string;
+  readonly loc: int;
+  readonly call: boolean;
+};

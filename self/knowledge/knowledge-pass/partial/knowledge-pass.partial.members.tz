@@ -1,0 +1,63 @@
+import { KnowledgePass } from "../knowledge-pass.tz";
+import { KnownMember } from "../../knowledge-records/types/knowledge-records.types.tz";
+import { kNone } from "../const/knowledge-pass.const.tz";
+
+partial class KnowledgePass {
+  private addMembers(): void {
+    const count = this.symbols.length;
+
+    for (let index = 0; index < count; index++) {
+      const symbol = this.symbols[index];
+      if (symbol == undefined || symbol.kind != "class") {
+        continue;
+      }
+
+      const type = symbol.name;
+      const members = this.classMembers(index);
+      if (members.length > 0) {
+        this.members.push({ type, members });
+      }
+    }
+  }
+
+  private readonly classMembers(owner: int): KnownMember[] {
+    const members: KnownMember[] = [];
+    const names: string[] = [];
+    const visited: int[] = [];
+    let current = owner;
+
+    while (current != kNone && !visited.includes(current)) {
+      visited.push(current);
+
+      for (const index of this.children.get(current) ?? []) {
+        const symbol = this.symbols[index];
+        if (symbol == undefined || symbol.kind == "constructor") {
+          continue;
+        }
+        if (names.includes(symbol.name)) {
+          continue;
+        }
+
+        names.push(symbol.name);
+        members.push({
+          name: symbol.name,
+          kind: symbol.kind,
+          detail: symbol.signature,
+        });
+      }
+
+      current = this.baseOf(current);
+    }
+
+    return members;
+  }
+
+  private readonly baseOf(owner: int): int {
+    const key = this.baseLocs.get(owner);
+    if (key == undefined) {
+      return kNone;
+    }
+
+    return this.resolved.get(key) ?? kNone;
+  }
+}

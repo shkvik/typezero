@@ -1,0 +1,153 @@
+import "./partial/lsp-server.partial.documents.tz";
+import "./partial/lsp-server.partial.answers.tz";
+import { JsonView } from "../../knowledge/json-view/json-view.tz";
+import { ProgramEntry } from "../../knowledge/program-entry/program-entry.tz";
+import { JsonNode } from "../../load/json-module/types/json-module.types.tz";
+import { FileUri } from "../file-uri/file-uri.tz";
+import { LspChannel } from "../lsp-channel/lsp-channel.tz";
+import { LspFeatures } from "../lsp-features/lsp-features.tz";
+import { TextDocument } from "../text-document/text-document.tz";
+import {
+  kAnswered,
+  kNoMethod,
+  kNotJson,
+  kServerVersion,
+} from "./const/lsp-server.const.tz";
+
+export class LspServer {
+  private readonly channel: LspChannel;
+  private readonly json: JsonView;
+  private readonly uris: FileUri;
+  private readonly entries: ProgramEntry;
+  private readonly documents: Map<string, TextDocument>;
+  private readonly featuresOf: Map<string, LspFeatures>;
+  private readonly dirty: Set<string>;
+  private isShutdown: boolean;
+  private folder: string;
+
+  public constructor() {
+    this.channel = new LspChannel();
+    this.json = new JsonView();
+    this.uris = new FileUri();
+    this.entries = new ProgramEntry();
+    this.documents = new Map<string, TextDocument>();
+    this.featuresOf = new Map<string, LspFeatures>();
+    this.dirty = new Set<string>();
+    this.isShutdown = false;
+    this.folder = "";
+  }
+
+  public run(): void {
+    while (true) {
+      const body = this.channel.read();
+      if (body == undefined) {
+        break;
+      }
+
+      const message = this.json.parsed(body);
+      if (message == undefined) {
+        this.fail("null", kNotJson, "the message is not JSON");
+
+        continue;
+      }
+      if (!this.handled(message)) {
+        break;
+      }
+    }
+
+    this.cleaned();
+
+    if (!this.isShutdown) {
+      process.exitCode = 1;
+    }
+  }
+
+  private readonly reply(id: string, result: string): void {
+    this.channel.send(`{"jsonrpc":"2.0","id":${id},"result":${result}}`);
+  }
+
+  private readonly fail(id: string, code: int, message: string): void {
+    const text = this.json.quoted(message);
+    const error = `{"code":${code},"message":${text}}`;
+
+    this.channel.send(`{"jsonrpc":"2.0","id":${id},"error":${error}}`);
+  }
+
+  private readonly notify(method: string, params: string): void {
+    const name = this.json.quoted(method);
+
+    this.channel.send(`{"jsonrpc":"2.0","method":${name},"params":${params}}`);
+  }
+
+  private readonly log(message: string): void {
+    const text = this.json.quoted(message);
+
+    this.notify("window/logMessage", `{"type":4,"message":${text}}`);
+  }
+
+  private handled(message: Read<JsonNode>): boolean {
+    const method = this.json.textField(message, "method");
+    const id = this.json.rawField(message, "id");
+    const params = this.json.fieldOf(message, "params");
+    if (method == undefined) {
+      return true;
+    }
+    if (method == "initialize") {
+      this.reply(id ?? "null", this.capabilities());
+
+      return true;
+    }
+    if (method == "shutdown") {
+      this.isShutdown = true;
+      this.reply(id ?? "null", "null");
+
+      return true;
+    }
+    if (method == "exit") {
+      return false;
+    }
+    if (method == "textDocument/didOpen") {
+      this.opened(params);
+    } else if (method == "textDocument/didChange") {
+      this.changed(params);
+    } else if (method == "textDocument/didClose") {
+      this.closed(params);
+    } else if (method == "workspace/didChangeWatchedFiles") {
+      this.watched();
+    } else if (id != undefined && kAnswered.includes(method)) {
+      this.answer(method, id, params);
+    } else if (id != undefined) {
+      this.fail(id, kNoMethod, `tz does not answer '${method}'`);
+    }
+
+    return true;
+  }
+
+  private readonly capabilities(): string {
+    const sync = `{"openClose":true,"change":2}`;
+    const completion = `{"triggerCharacters":["."]}`;
+    const renames = `{"prepareProvider":true}`;
+    const legend = this.legend();
+    const tokens = `{"legend":${legend},"full":true}`;
+    const parts = [
+      `"textDocumentSync":${sync}`,
+      `"hoverProvider":true`,
+      `"definitionProvider":true`,
+      `"referencesProvider":true`,
+      `"completionProvider":${completion}`,
+      `"renameProvider":${renames}`,
+      `"semanticTokensProvider":${tokens}`,
+    ];
+    const info = `{"name":"tz","version":"${kServerVersion}"}`;
+
+    return `{"capabilities":{${parts.join(",")}},"serverInfo":${info}}`;
+  }
+
+  private readonly legend(): string {
+    const types =
+      '["class","type","enum","function","method","property","variable","parameter","enumMember"]';
+    const modifiers = '["declaration","readonly","defaultLibrary"]';
+
+    return `{"tokenTypes":${types},"tokenModifiers":${modifiers}}`;
+  }
+}

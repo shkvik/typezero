@@ -1,0 +1,37 @@
+import { readLine, readText } from "tz:io";
+
+function sizeOf(text: string): int {
+  let value = 0;
+
+  for (let index = 0; index < text.length; index++) {
+    value = value * 10 + "0123456789".indexOf(text.charAt(index));
+  }
+
+  return value;
+}
+
+function main(): void {
+  const head = readLine();
+  const size = sizeOf(head ?? "");
+  const body = readText(size);
+
+  console.log(`head [${head ?? "none"}] body [${body ?? "none"}]`);
+
+  let count = 0;
+
+  while (true) {
+    const line = readLine();
+    if (line == undefined) {
+      break;
+    }
+
+    count += 1;
+    console.log(`${count}: [${line}] ${line.length}`);
+  }
+
+  const asked = readLine("more? ");
+
+  console.log(`end ${count} ${asked ?? "none"} ${readText(4) ?? "none"}`);
+}
+
+main();

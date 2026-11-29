@@ -1,0 +1,276 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { TextMention } from "./types/project-text.types.tz";
+import {
+  kDepth,
+  kDocsFolder,
+  kDocsExtension,
+  kGitFolder,
+  kHeadingMark,
+  kQuote,
+  kSlash,
+  kTestsExtension,
+  kTestsFolder,
+  kWordBytes,
+} from "./const/project-text.const.tz";
+
+function rootFrom(start: string): string {
+  let dir = start;
+
+  for (let depth = 0; depth < kDepth && dir != ""; depth++) {
+    const docs = join(dir, kDocsFolder);
+    const git = join(dir, kGitFolder);
+    if (existsSync(docs) || existsSync(git)) {
+      return dir;
+    }
+
+    const parent = dirname(dir);
+    if (parent == dir) {
+      break;
+    }
+
+    dir = parent;
+  }
+
+  return "";
+}
+
+export class ProjectText {
+  private readonly root: string;
+  private isListed: boolean;
+  private docFiles: string[];
+  private testFiles: string[];
+  private readonly cache: Map<string, string[]>;
+
+  public constructor(start: string) {
+    this.root = rootFrom(start);
+    this.isListed = false;
+    this.docFiles = [];
+    this.testFiles = [];
+    this.cache = new Map<string, string[]>();
+  }
+
+  public readonly shown(file: string): string {
+    if (this.root == "" || !file.startsWith(this.root)) {
+      return file.replaceAll("\\", kSlash);
+    }
+
+    let rest = file.slice(this.root.length);
+
+    while (rest.startsWith("\\") || rest.startsWith(kSlash)) {
+      rest = rest.slice(1);
+    }
+
+    return rest.replaceAll("\\", kSlash);
+  }
+
+  public readonly collapsed(text: string, limit: int): string {
+    const words = text.split(" ").filter((one) => one != "");
+    const joined = words.join(" ");
+    if (joined.length <= limit) {
+      return joined;
+    }
+
+    return `${joined.slice(0, limit)}...`;
+  }
+
+  private list(): void {
+    if (this.isListed) {
+      return;
+    }
+
+    const docs: string[] = [];
+    const tests: string[] = [];
+
+    this.collect(join(this.root, kDocsFolder), kDocsExtension, docs);
+    this.collect(join(this.root, kTestsFolder), kTestsExtension, tests);
+    docs.sort();
+    tests.sort();
+    this.docFiles = docs;
+    this.testFiles = tests;
+    this.isListed = true;
+  }
+
+  private readonly collect(
+    dir: string,
+    extension: string,
+    out: Mut<string[]>,
+  ): void {
+    const read = readdirSync(dir);
+    if (read.isErr()) {
+      return;
+    }
+
+    for (const name of read.value) {
+      const path = join(dir, name);
+
+      if (name.endsWith(extension)) {
+        out.push(path);
+      } else if (!name.includes(".")) {
+        this.collect(path, extension, out);
+      }
+    }
+  }
+
+  private linesOf(file: string): string[] {
+    const known = this.cache.get(file);
+    if (known != undefined) {
+      return known.slice();
+    }
+
+    const lines: string[] = [];
+    const read = readFileSync(file, "utf8");
+
+    if (read.isOk()) {
+      for (const line of read.value.split("\n")) {
+        lines.push(line.trimEnd());
+      }
+    }
+
+    this.cache.set(file, lines.slice());
+
+    return lines;
+  }
+
+  public docs(name: string, qualified: string, limit: int): TextMention[] {
+    const found: TextMention[] = [];
+    if (this.root == "") {
+      return found;
+    }
+
+    this.list();
+
+    const words: string[] = [];
+    if (qualified != name) {
+      words.push(qualified);
+    }
+
+    words.push(name);
+
+    const files = this.docFiles.slice();
+
+    for (const word of words) {
+      for (const file of files) {
+        this.mentionsIn(file, word, limit, found);
+      }
+      if (found.length > 0) {
+        break;
+      }
+    }
+
+    return found;
+  }
+
+  private mentionsIn(
+    file: string,
+    word: string,
+    limit: int,
+    found: Mut<TextMention[]>,
+  ): void {
+    const text = this.linesOf(file);
+    let heading = "";
+
+    for (let index = 0; index < text.length; index++) {
+      if (found.length >= limit) {
+        return;
+      }
+
+      const line = text[index] ?? "";
+      if (line.startsWith(kHeadingMark)) {
+        heading = this.headingOf(line);
+
+        continue;
+      }
+      if (!this.inCode(line, word)) {
+        continue;
+      }
+
+      const isKnown = found.some(
+        (one) => one.file == file && one.heading == heading,
+      );
+      if (!isKnown) {
+        found.push({ file, line: index + 1, heading, text: line.trim() });
+      }
+    }
+  }
+
+  private readonly headingOf(line: string): string {
+    let at = 0;
+
+    while (at < line.length) {
+      const char = line.charAt(at);
+      if (char != kHeadingMark && char != " ") {
+        break;
+      }
+
+      at += 1;
+    }
+
+    return line.slice(at);
+  }
+
+  public tests(name: string, limit: int): string[] {
+    const found: string[] = [];
+    if (this.root == "") {
+      return found;
+    }
+
+    this.list();
+
+    for (const file of this.testFiles) {
+      if (found.length >= limit) {
+        break;
+      }
+
+      const read = readFileSync(file, "utf8");
+      if (read.isOk() && this.hasWord(read.value, name)) {
+        found.push(file);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly inCode(line: string, word: string): boolean {
+    let open = line.indexOf(kQuote);
+
+    while (open >= 0) {
+      const close = line.indexOf(kQuote, open + 1);
+      if (close < 0) {
+        return false;
+      }
+      if (this.hasWord(line.slice(open + 1, close), word)) {
+        return true;
+      }
+
+      open = line.indexOf(kQuote, close + 1);
+    }
+
+    return false;
+  }
+
+  private readonly hasWord(text: string, word: string): boolean {
+    if (word == "") {
+      return false;
+    }
+
+    let at = text.indexOf(word);
+
+    while (at >= 0) {
+      const end = at + word.length;
+      const isBefore = at == 0 || !this.isWordChar(text.charAt(at - 1));
+      const isAfter = end >= text.length || !this.isWordChar(text.charAt(end));
+      if (isBefore && isAfter) {
+        return true;
+      }
+
+      at = text.indexOf(word, at + 1);
+    }
+
+    return false;
+  }
+
+  private readonly isWordChar(char: string): boolean {
+    return char != "" && kWordBytes.includes(char);
+  }
+}

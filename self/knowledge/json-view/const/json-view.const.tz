@@ -1,0 +1,7 @@
+export const kEscapeMark = "\\";
+export const kUnicodeEscape = "u";
+export const kUnicodeDigits = 4;
+export const kHexDigits = "0123456789abcdef";
+export const kHexBase = 16;
+export const kDigits = "0123456789";
+export const kMinus = "-";

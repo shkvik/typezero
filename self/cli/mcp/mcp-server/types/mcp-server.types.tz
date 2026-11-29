@@ -1,0 +1,17 @@
+import { KnowledgeAnswers } from "../../../../knowledge/knowledge-answers/knowledge-answers.tz";
+
+export type FileStamp = {
+  readonly file: string;
+  readonly time: double;
+  readonly size: double;
+};
+
+export type CachedAnswers = {
+  readonly answers: KnowledgeAnswers;
+  readonly stamps: FileStamp[];
+};
+
+export type ToolResult = {
+  readonly text: string;
+  readonly failed: boolean;
+};

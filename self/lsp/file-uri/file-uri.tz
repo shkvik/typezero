@@ -1,0 +1,144 @@
+import {
+  kContinuationFirst,
+  kDriveColon,
+  kFileScheme,
+  kHexDigits,
+  kHexBase,
+  kPercent,
+  kPlainMarks,
+  kTwoByteLead,
+  kThreeByteLead,
+  kFourByteLead,
+  kLetters,
+  kHighFirst,
+  kLowFirst,
+  kPlaneSize,
+} from "./const/file-uri.const.tz";
+
+export class FileUri {
+  public readonly toPath(uri: string): string {
+    if (!uri.toLowerCase().startsWith(kFileScheme)) {
+      return "";
+    }
+
+    const rest = this.decoded(uri.slice(kFileScheme.length));
+    let path = rest;
+
+    if (!rest.startsWith("/")) {
+      path = `//${rest}`;
+    } else if (this.isDrive(rest.slice(1))) {
+      path = rest.slice(1);
+    }
+
+    return path.replaceAll("/", "\\");
+  }
+
+  public readonly fromPath(file: string): string {
+    let text = file.replaceAll("\\", "/");
+    let uri = kFileScheme;
+
+    if (this.isDrive(text)) {
+      uri += `/${text.charAt(0).toLowerCase()}${kDriveColon}`;
+      text = text.slice(2);
+    } else if (!text.startsWith("/")) {
+      uri += "/";
+    }
+
+    const bytes = Buffer.from(text);
+    const parts: string[] = [];
+
+    for (let index = 0; index < bytes.length; index++) {
+      const byte = (bytes[index] ?? 0).toInt();
+      const char = String.fromCharCode(byte);
+
+      if (byte < kContinuationFirst && kPlainMarks.includes(char)) {
+        parts.push(char);
+      } else {
+        const high = kHexDigits.charAt(byte / kHexBase).toUpperCase();
+        const low = kHexDigits.charAt(byte % kHexBase).toUpperCase();
+
+        parts.push(`${kPercent}${high}${low}`);
+      }
+    }
+
+    return `${uri}${parts.join("")}`;
+  }
+
+  private readonly isDrive(text: string): boolean {
+    if (text.length < 2 || text.charAt(1) != ":") {
+      return false;
+    }
+
+    return kLetters.includes(text.charAt(0).toLowerCase());
+  }
+
+  private readonly decoded(text: string): string {
+    const bytes: int[] = [];
+    const parts: string[] = [];
+    let index = 0;
+
+    while (index < text.length) {
+      const char = text.charAt(index);
+      const high = kHexDigits.indexOf(text.charAt(index + 1).toLowerCase());
+      const low = kHexDigits.indexOf(text.charAt(index + 2).toLowerCase());
+      if (char == kPercent && high >= 0 && low >= 0) {
+        bytes.push(high * kHexBase + low);
+        index += 3;
+
+        continue;
+      }
+
+      parts.push(this.utf8Text(bytes));
+      bytes.splice(0, bytes.length);
+      parts.push(char);
+      index += 1;
+    }
+
+    parts.push(this.utf8Text(bytes));
+
+    return parts.join("");
+  }
+
+  private readonly utf8Text(bytes: Read<int[]>): string {
+    const parts: string[] = [];
+    let index = 0;
+
+    while (index < bytes.length) {
+      const lead = bytes[index] ?? 0;
+      let point = lead;
+      let tails = 0;
+
+      if (lead >= kFourByteLead) {
+        point = lead & 7;
+        tails = 3;
+      } else if (lead >= kThreeByteLead) {
+        point = lead & 15;
+        tails = 2;
+      } else if (lead >= kTwoByteLead) {
+        point = lead & 31;
+        tails = 1;
+      }
+
+      for (let tail = 1; tail <= tails; tail++) {
+        point = (point << 6) | ((bytes[index + tail] ?? 0) & 63);
+      }
+
+      parts.push(this.pointText(point));
+      index += 1 + tails;
+    }
+
+    return parts.join("");
+  }
+
+  private readonly pointText(point: int): string {
+    if (point < kPlaneSize) {
+      return String.fromCharCode(point);
+    }
+
+    const rest = point - kPlaneSize;
+    const high = kHighFirst + (rest >> 10);
+    const low = kLowFirst + (rest & 1023);
+
+    return `${String.fromCharCode(high)}${String.fromCharCode(low)}`;
+  }
+}

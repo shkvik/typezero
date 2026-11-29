@@ -414,6 +414,11 @@ partial class Lowering {
       return this.printed(frame, call, isError);
     }
 
+    const isErrors = this.writeStream(frame, call);
+    if (isErrors != undefined) {
+      return this.streamWrite(frame, call, isErrors);
+    }
+
     const callee = tree.exprOf(call.calleeId);
     if (callee.kind == ExprKind.Member) {
       const fixed = this.staticMethodOf(frame, callee);

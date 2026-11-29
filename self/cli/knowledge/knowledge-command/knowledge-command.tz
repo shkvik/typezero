@@ -1,0 +1,256 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { KnowledgeAnswers } from "../../../knowledge/knowledge-answers/knowledge-answers.tz";
+import { KnowledgeIndex } from "../../../knowledge/knowledge-index/knowledge-index.tz";
+import { KnowledgeJson } from "../../../knowledge/knowledge-json/knowledge-json.tz";
+import { Knowledge } from "../../../knowledge/knowledge-records/types/knowledge-records.types.tz";
+import { KnowledgeTarget } from "../../../knowledge/knowledge-target/knowledge-target.tz";
+import { KnowledgeLearner } from "../../../knowledge/knowledge-learner/knowledge-learner.tz";
+import { ProgramEntry } from "../../../knowledge/program-entry/program-entry.tz";
+import { kProgramName, kUsageExitCode } from "../../const/cli.const.tz";
+import {
+  kBriefFlag,
+  kBudgetFlag,
+  kBudgetUsage,
+  kContextBudget,
+  kDigits,
+  kEntryUsage,
+  kEntryFlag,
+  kJsonFlag,
+  kKinds,
+  kLibraryFlag,
+  kMapBudget,
+  kMapWord,
+  kNone,
+  kQueryUsage,
+  kQueryWord,
+  kRecordsWord,
+  kTargetUsage,
+} from "./const/knowledge-command.const.tz";
+
+export class KnowledgeCommand {
+  private readonly name: string;
+  private entry: string;
+  private budget: int;
+  private isJson: boolean;
+  private isLibrary: boolean;
+  private isBrief: boolean;
+  private words: string[];
+  private problem: string;
+  private readonly entries: ProgramEntry;
+
+  public constructor(args: Read<string[]>) {
+    this.name = args[2] ?? "";
+    this.entry = "";
+    this.budget = kContextBudget;
+    this.isJson = false;
+    this.isLibrary = false;
+    this.isBrief = false;
+    this.words = [];
+    this.problem = "";
+    this.entries = new ProgramEntry();
+
+    if (this.name == kMapWord) {
+      this.budget = kMapBudget;
+    }
+
+    this.readArgs(args);
+  }
+
+  private readArgs(args: Read<string[]>): void {
+    for (let index = 3; index < args.length; index++) {
+      const arg = args[index] ?? "";
+
+      if (arg == kEntryFlag || arg == kBudgetFlag) {
+        const value = args[index + 1];
+        if (value == undefined) {
+          this.problem = `'${arg}' needs a value`;
+
+          return;
+        }
+
+        index += 1;
+
+        if (arg == kEntryFlag) {
+          this.entry = value;
+        } else {
+          this.budget = this.numberOf(value);
+        }
+      } else if (arg == kJsonFlag) {
+        this.isJson = true;
+      } else if (arg == kLibraryFlag && this.name == kMapWord) {
+        this.isLibrary = true;
+      } else if (arg == kBriefFlag && this.name == kQueryWord) {
+        this.isBrief = true;
+      } else if (arg.startsWith("-")) {
+        this.problem = `unknown option '${arg}' of 'tz ${this.name}'`;
+
+        return;
+      } else {
+        this.words.push(arg);
+      }
+    }
+
+    if (this.budget <= 0) {
+      this.problem = kBudgetUsage;
+    }
+  }
+
+  private readonly numberOf(text: string): int {
+    let value = 0;
+
+    for (let index = 0; index < text.length; index++) {
+      const digit = kDigits.indexOf(text.charAt(index));
+      if (digit < 0) {
+        return kNone;
+      }
+
+      value = value * kDigits.length + digit;
+    }
+
+    return value;
+  }
+
+  private fail(message: string): void {
+    console.error(`${kProgramName}: ${message}`);
+    process.exitCode = kUsageExitCode;
+  }
+
+  public run(): void {
+    if (this.problem != "") {
+      return this.fail(this.problem);
+    }
+
+    let kind = "";
+
+    if (this.name == kQueryWord) {
+      const first = this.words[0] ?? "";
+      if (!kKinds.includes(first)) {
+        return this.fail(kQueryUsage);
+      }
+
+      kind = first;
+      this.words = this.words.slice(1);
+    }
+
+    const needsTarget = this.name != kMapWord && kind != kRecordsWord;
+    if (needsTarget && this.words.length != 1) {
+      return this.fail(`'tz ${this.name}' ${kTargetUsage}`);
+    }
+    if (!needsTarget && this.words.length > 0) {
+      return this.fail(`unexpected argument '${this.words[0] ?? ""}'`);
+    }
+
+    const text = this.words[0] ?? "";
+    const target = new KnowledgeTarget(text);
+    let entry = this.entry;
+
+    if (entry == "" && needsTarget && target.isPlace()) {
+      if (!existsSync(target.file)) {
+        console.error(`${kProgramName}: there is no file '${target.file}'`);
+        process.exitCode = 1;
+
+        return;
+      }
+
+      entry = this.entries.forFile(target.file);
+    }
+    if (entry == "") {
+      entry = this.entries.forDirectory(resolve("."));
+    }
+    if (entry == "") {
+      return this.fail(kEntryUsage);
+    }
+
+    this.answer(resolve(entry), kind, target, needsTarget);
+  }
+
+  private answer(
+    entry: string,
+    kind: string,
+    target: Read<KnowledgeTarget>,
+    needsTarget: boolean,
+  ): void {
+    const isBrief = kind == kRecordsWord && this.isBrief;
+    let known = this.learn(entry, isBrief);
+    if (known == undefined) {
+      process.exitCode = 1;
+
+      return;
+    }
+    if (kind == kRecordsWord) {
+      const json = new KnowledgeJson();
+
+      console.log(json.written(known, isBrief));
+
+      return;
+    }
+
+    let index = new KnowledgeIndex(known);
+
+    if (needsTarget && target.isPlace()) {
+      const module = index.moduleAt(target.file);
+      const alone = resolve(target.file);
+      if (module == kNone) {
+        const other = this.learnAlone(alone, entry);
+        if (other == undefined) {
+          console.error(
+            `${kProgramName}: '${target.file}' is not a module of the program`,
+          );
+          process.exitCode = 1;
+
+          return;
+        }
+
+        index = new KnowledgeIndex(other);
+      }
+    }
+
+    const answers = new KnowledgeAnswers(index);
+    const asked = answers.ask({
+      command: this.name,
+      kind,
+      target: target.text,
+      budget: this.budget,
+      library: this.isLibrary,
+    });
+    const out = asked.text;
+
+    if (asked.failed) {
+      console.error(`${kProgramName}: ${out}`);
+      process.exitCode = 1;
+
+      return;
+    }
+    if (out == "") {
+      return;
+    }
+    if (out.endsWith("\n")) {
+      console.log(out.slice(0, out.length - 1));
+    } else {
+      console.log(out);
+    }
+  }
+
+  private learnAlone(alone: string, entry: string): Knowledge | undefined {
+    if (alone == entry) {
+      return undefined;
+    }
+
+    return this.learn(alone, false);
+  }
+
+  private readonly learn(
+    entry: string,
+    isBrief: boolean,
+  ): Knowledge | undefined {
+    const learner = new KnowledgeLearner();
+    const learned = learner.learn(entry, isBrief, []);
+
+    if (learned.message != "") {
+      console.error(`${kProgramName}: ${learned.message}`);
+    }
+
+    return learned.known;
+  }
+}

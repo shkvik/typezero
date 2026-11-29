@@ -1,0 +1,46 @@
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { ManifestReader } from "../../load/manifest-reader/manifest-reader.tz";
+
+export class ProgramEntry {
+  public readonly forDirectory(dir: string): string {
+    const reader = new ManifestReader();
+    const manifest = reader.findAbove(dir);
+    if (manifest == undefined) {
+      return "";
+    }
+
+    const read = reader.read(manifest);
+    if (read == undefined || read.main == "") {
+      return "";
+    }
+
+    const main = join(dirname(manifest), read.main);
+    if (!existsSync(main)) {
+      return "";
+    }
+
+    return resolve(main);
+  }
+
+  public readonly forFile(file: string): string {
+    const full = resolve(file);
+    const main = this.forDirectory(dirname(full));
+    if (main == "") {
+      return full;
+    }
+
+    return main;
+  }
+
+  public readonly rootOf(entry: string): string {
+    const reader = new ManifestReader();
+    const start = dirname(entry);
+    const manifest = reader.findAbove(start);
+    if (manifest == undefined) {
+      return start;
+    }
+
+    return dirname(manifest);
+  }
+}

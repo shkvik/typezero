@@ -1,0 +1,108 @@
+import { KnowledgeIndex } from "../knowledge-index/knowledge-index.tz";
+import { KnownType } from "../knowledge-records/types/knowledge-records.types.tz";
+import { kDigits, kNone, kPlaceMark } from "./const/knowledge-target.const.tz";
+
+export class KnowledgeTarget {
+  public readonly text: string;
+  public file: string;
+  public line: int;
+  public column: int;
+
+  public constructor(text: string) {
+    this.text = text;
+    this.file = "";
+    this.line = 0;
+    this.column = 0;
+
+    const at = text.toLowerCase().indexOf(kPlaceMark);
+    if (at < 0) {
+      return;
+    }
+
+    const rest = text.slice(at + kPlaceMark.length);
+    const parts = rest.split(":");
+    const line = this.numberOf(parts[0] ?? "");
+    const columnText = parts[1] ?? "";
+    let column = 0;
+
+    if (line <= 0) {
+      return;
+    }
+    if (columnText != "") {
+      column = this.numberOf(columnText);
+      if (column <= 0) {
+        return;
+      }
+    }
+
+    this.file = text.slice(0, at + kPlaceMark.length - 1);
+    this.line = line;
+    this.column = column;
+  }
+
+  private readonly numberOf(text: string): int {
+    if (text == "") {
+      return kNone;
+    }
+
+    let value = 0;
+
+    for (let index = 0; index < text.length; index++) {
+      const digit = kDigits.indexOf(text.charAt(index));
+      if (digit < 0) {
+        return kNone;
+      }
+
+      value = value * kDigits.length + digit;
+    }
+
+    return value;
+  }
+
+  public readonly isPlace(): boolean {
+    return this.line > 0;
+  }
+
+  public readonly hasColumn(): boolean {
+    return this.column > 0;
+  }
+
+  public readonly resolve(index: Read<KnowledgeIndex>): int[] {
+    if (!this.isPlace()) {
+      return index.named(this.text);
+    }
+
+    const module = index.moduleAt(this.file);
+    if (module == kNone) {
+      return [];
+    }
+
+    return index.at(module, this.line - 1, this.column - 1);
+  }
+
+  public readonly localAt(index: Read<KnowledgeIndex>): int {
+    if (!this.isPlace() || !this.hasColumn()) {
+      return kNone;
+    }
+
+    const module = index.moduleAt(this.file);
+    if (module == kNone) {
+      return kNone;
+    }
+
+    return index.localAt(module, this.line - 1, this.column - 1);
+  }
+
+  public readonly typeAt(index: Read<KnowledgeIndex>): KnownType | undefined {
+    if (!this.isPlace() || !this.hasColumn()) {
+      return undefined;
+    }
+
+    const module = index.moduleAt(this.file);
+    if (module == kNone) {
+      return undefined;
+    }
+
+    return index.typeAt(module, this.line - 1, this.column - 1);
+  }
+}

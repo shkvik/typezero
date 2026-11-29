@@ -1,0 +1,83 @@
+import { LspServer } from "../lsp-server.tz";
+import { JsonNode } from "../../../load/json-module/types/json-module.types.tz";
+import { kNone, kRenameFailed } from "../const/lsp-server.const.tz";
+
+partial class LspServer {
+  private answer(method: string, id: string, params: Read<JsonNode>): void {
+    const item = this.json.fieldOf(params, "textDocument");
+    const uri = this.json.textField(item, "uri") ?? "";
+    const entry = this.prepared(uri);
+    const document = this.documents.get(uri);
+    const features = this.featuresOf.get(entry);
+    if (entry == "" || document == undefined || features == undefined) {
+      return this.nothing(method, id);
+    }
+
+    const module = features.index.moduleAt(document.path);
+    if (module == kNone) {
+      return this.nothing(method, id);
+    }
+
+    features.focus(module, document.text);
+
+    for (const key of Array.from(this.documents.keys())) {
+      const other = this.documents.get(key);
+      if (other != undefined) {
+        features.open(other.path, other.uri, other.text);
+      }
+    }
+
+    const position = this.json.fieldOf(params, "position");
+    const line = this.json.integerField(position, "line") ?? 0;
+    const character = this.json.integerField(position, "character") ?? 0;
+
+    switch (method) {
+      case "textDocument/semanticTokens/full": {
+        return this.reply(id, features.semanticTokens());
+      }
+      case "textDocument/hover": {
+        return this.reply(id, features.hover(line, character));
+      }
+      case "textDocument/definition": {
+        return this.reply(id, features.definition(line, character));
+      }
+      case "textDocument/references": {
+        const context = this.json.fieldOf(params, "context");
+        const isDeclared =
+          this.json.booleanField(context, "includeDeclaration") ?? false;
+        const found = features.references(line, character, isDeclared);
+
+        return this.reply(id, found);
+      }
+      case "textDocument/completion": {
+        return this.reply(id, features.completion(line, character));
+      }
+      case "textDocument/prepareRename": {
+        return this.reply(id, features.prepareRename(line, character));
+      }
+      default: {
+        const name = this.json.textField(params, "newName") ?? "";
+        const edit = features.renamed(line, character, name);
+        if (edit == undefined) {
+          const text =
+            "this cannot be renamed: only what the program declares can";
+
+          return this.fail(id, kRenameFailed, text);
+        }
+
+        return this.reply(id, edit);
+      }
+    }
+  }
+
+  private readonly nothing(method: string, id: string): void {
+    if (method == "textDocument/semanticTokens/full") {
+      return this.reply(id, `{"data":[]}`);
+    }
+    if (method == "textDocument/completion") {
+      return this.reply(id, `{"isIncomplete":true,"items":[]}`);
+    }
+
+    this.reply(id, "null");
+  }
+}

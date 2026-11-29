@@ -1,0 +1,46 @@
+import { kCharsPerToken } from "./const/text-budget.const.tz";
+
+export class TextBudget {
+  private left: int;
+  private out: string;
+
+  public constructor(tokens: int) {
+    this.left = tokens * kCharsPerToken;
+    this.out = "";
+  }
+
+  public readonly fits(line: string): boolean {
+    return line.length + 1 <= this.left;
+  }
+
+  public take(line: string): boolean {
+    if (!this.fits(line)) {
+      return false;
+    }
+
+    this.left -= line.length + 1;
+    this.out += `${line}\n`;
+
+    return true;
+  }
+
+  public spend(chars: int): void {
+    if (chars < this.left) {
+      this.left -= chars;
+    } else {
+      this.left = 0;
+    }
+  }
+
+  public add(text: string): void {
+    this.out += text;
+  }
+
+  public readonly room(): int {
+    return this.left;
+  }
+
+  public readonly text(): string {
+    return this.out;
+  }
+}

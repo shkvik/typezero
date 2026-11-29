@@ -1,0 +1,91 @@
+export type KnownPlace = {
+  readonly line: int;
+  readonly character: int;
+  readonly endLine: int;
+  readonly endCharacter: int;
+};
+
+export type KnownSymbol = {
+  readonly kind: string;
+  readonly name: string;
+  readonly container: string;
+  readonly signature: string;
+  readonly key: string;
+  readonly module: int;
+  readonly parent: int;
+  readonly place: KnownPlace;
+  readonly extent: KnownPlace;
+  readonly start: int;
+  readonly end: int;
+  readonly exported: boolean;
+  readonly isStatic: boolean;
+};
+
+export type KnownReference = {
+  readonly symbol: int;
+  readonly from: int;
+  readonly module: int;
+  readonly place: KnownPlace;
+  readonly call: boolean;
+};
+
+export type KnownType = {
+  readonly name: string;
+  readonly type: string;
+  readonly base: string;
+  readonly kind: string;
+  readonly module: int;
+  readonly place: KnownPlace;
+};
+
+export type KnownLocal = {
+  readonly name: string;
+  readonly type: string;
+  readonly kind: string;
+  readonly module: int;
+  readonly owner: int;
+  readonly place: KnownPlace;
+  readonly uses: KnownPlace[];
+};
+
+export type KnownMember = {
+  readonly name: string;
+  readonly kind: string;
+  readonly detail: string;
+};
+
+export type KnownProblem = {
+  readonly severity: int;
+  readonly message: string;
+  readonly module: int;
+  readonly place: KnownPlace;
+};
+
+export type KnownModule = {
+  readonly path: string;
+  readonly file: string;
+  readonly name: string;
+  readonly hash: string;
+  readonly library: boolean;
+  readonly entry: boolean;
+  readonly lines: int;
+  readonly imports: int[];
+  readonly specifiers: string[];
+};
+
+export type TypeMembers = {
+  readonly type: string;
+  readonly members: KnownMember[];
+};
+
+export type Knowledge = {
+  readonly entry: string;
+  readonly root: string;
+  readonly modules: KnownModule[];
+  readonly symbols: KnownSymbol[];
+  readonly references: KnownReference[];
+  readonly types: KnownType[];
+  readonly locals: KnownLocal[];
+  readonly members: TypeMembers[];
+  readonly problems: KnownProblem[];
+};

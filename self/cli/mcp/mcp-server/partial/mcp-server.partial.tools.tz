@@ -1,0 +1,94 @@
+import { McpServer } from "../mcp-server.tz";
+import {
+  kBudgetText,
+  kCardText,
+  kCheckText,
+  kContextText,
+  kEntryText,
+  kImpactText,
+  kMapText,
+  kQueryText,
+  kTargetText,
+} from "../const/mcp-server.const.tz";
+
+partial class McpServer {
+  private readonly property(type: string, description: string): string {
+    const text = this.json.quoted(description);
+
+    return `{"type":"${type}","description":${text}}`;
+  }
+
+  private readonly schema(
+    properties: Read<string[]>,
+    required: Read<string[]>,
+  ): string {
+    const names = required.map((one) => `"${one}"`);
+    const inner = properties.join(",");
+
+    return `{"type":"object","properties":{${inner}},"required":[${names.join(",")}]}`;
+  }
+
+  private readonly tool(
+    name: string,
+    description: string,
+    input: string,
+  ): string {
+    const text = this.json.quoted(description);
+
+    return `{"name":"${name}","description":${text},"inputSchema":${input}}`;
+  }
+
+  private readonly toolsText(): string {
+    const entry = `"entry":${this.property("string", kEntryText)}`;
+    const target = `"target":${this.property("string", kTargetText)}`;
+    const budget = `"budget":${this.property("integer", kBudgetText)}`;
+    const libraryText = this.property(
+      "boolean",
+      "Show the built-in modules too.",
+    );
+    const library = `"library":${libraryText}`;
+    const kindText = this.json.quoted("What to find.");
+    const kinds = `["definition","references","callers","type"]`;
+    const kind = `"kind":{"type":"string","description":${kindText},"enum":${kinds}}`;
+    const file = `"file":${this.property("string", "The .tz file the edit changes.")}`;
+    const whole = `"text":${this.property("string", "The whole new text of the file.")}`;
+    const old = `"old":${this.property("string", "Text of the file to replace.")}`;
+    const fresh = `"new":${this.property("string", "What replaces 'old'.")}`;
+    const tools: string[] = [];
+
+    tools.push(
+      this.tool("map", kMapText, this.schema([entry, budget, library], [])),
+    );
+    tools.push(
+      this.tool(
+        "context",
+        kContextText,
+        this.schema([target, entry, budget], ["target"]),
+      ),
+    );
+    tools.push(
+      this.tool(
+        "query",
+        kQueryText,
+        this.schema([kind, target, entry], ["kind", "target"]),
+      ),
+    );
+    tools.push(
+      this.tool(
+        "impact",
+        kImpactText,
+        this.schema([target, entry, budget], ["target"]),
+      ),
+    );
+    tools.push(
+      this.tool(
+        "check_edit",
+        kCheckText,
+        this.schema([file, whole, old, fresh, entry], ["file"]),
+      ),
+    );
+    tools.push(this.tool("language_card", kCardText, this.schema([], [])));
+
+    return `[${tools.join(",")}]`;
+  }
+}

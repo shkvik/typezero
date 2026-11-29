@@ -1,0 +1,13 @@
+export const kNone = -1;
+export const kKeyMark = "#";
+export const kSlash = "/";
+export const kHashBasis = 7;
+export const kHashPrime = 31;
+export const kHashModulus = 1000000007;
+export const kHashWidth = 16;
+export const kSignatureLimit = 400;
+export const kMemberLimit = 200;
+export const kHiddenMark = "%";
+export const kUnknownText = "?";
+export const kUnknownLimit = 200;
+export const kUnknownTail = ": ?";

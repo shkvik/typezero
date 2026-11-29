@@ -1,0 +1,206 @@
+import { KnowledgePass } from "../knowledge-pass.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { ParamKind } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { KnowledgeSource } from "../../knowledge-source/knowledge-source.tz";
+
+partial class KnowledgePass {
+  private walkModule(source: Read<KnowledgeSource>, module: int): void {
+    const tree = source.tree();
+    const opened = source.moduleOf(module);
+    if (opened == undefined) {
+      return;
+    }
+
+    for (const item of tree.stmtsOf(opened.file.itemsList)) {
+      this.walkStmt(source, module, item);
+    }
+
+    for (const part of tree.classesOf(opened.partsList)) {
+      for (const id of tree.stmtIdsOf(part.methodsList)) {
+        this.walkFunction(source, module, id);
+      }
+    }
+  }
+
+  private walkStmtAt(
+    source: Read<KnowledgeSource>,
+    module: int,
+    id: int | undefined,
+  ): void {
+    const stmt = source.tree().stmtAt(id);
+    if (stmt != undefined) {
+      this.walkStmt(source, module, stmt);
+    }
+  }
+
+  private walkStmts(
+    source: Read<KnowledgeSource>,
+    module: int,
+    ids: Read<int[]>,
+  ): void {
+    for (const id of ids) {
+      this.walkStmtAt(source, module, id);
+    }
+  }
+
+  private walkStmt(
+    source: Read<KnowledgeSource>,
+    module: int,
+    stmt: Stmt,
+  ): void {
+    const tree = source.tree();
+
+    switch (stmt.kind) {
+      case StmtKind.Block: {
+        const ids = tree.stmtIdsOf(stmt.bodyList);
+
+        return this.walkStmts(source, module, ids);
+      }
+      case StmtKind.VarDecl: {
+        for (const declarator of tree.declaratorsOf(stmt.declsList)) {
+          const name = declarator.name;
+          const type = source.values.variableOf(module, declarator.loc);
+
+          this.walkExprAt(source, module, declarator.initId);
+          this.typedAt(source, module, name, declarator.loc, type);
+        }
+
+        return;
+      }
+      case StmtKind.Function: {
+        return this.walkFunction(source, module, stmt.id);
+      }
+      case StmtKind.Expr: {
+        return this.walkExprAt(source, module, stmt.exprId);
+      }
+      case StmtKind.If: {
+        this.walkExprAt(source, module, stmt.condId);
+        this.walkStmtAt(source, module, stmt.thenStmtId);
+
+        return this.walkStmtAt(source, module, stmt.elseStmtId);
+      }
+      case StmtKind.While:
+      case StmtKind.DoWhile: {
+        this.walkExprAt(source, module, stmt.condId);
+
+        return this.walkStmtAt(source, module, stmt.bodyId);
+      }
+      case StmtKind.For: {
+        this.walkStmtAt(source, module, stmt.initId);
+        this.walkExprAt(source, module, stmt.condId);
+        this.walkExprAt(source, module, stmt.stepId);
+
+        return this.walkStmtAt(source, module, stmt.bodyId);
+      }
+      case StmtKind.ForOf: {
+        this.walkExprAt(source, module, stmt.iterableId);
+
+        return this.walkStmtAt(source, module, stmt.bodyId);
+      }
+      case StmtKind.Switch: {
+        this.walkExprAt(source, module, stmt.discriminantId);
+
+        for (const each of tree.casesOf(stmt.casesList)) {
+          const ids = tree.stmtIdsOf(each.bodyList);
+
+          this.walkExprAt(source, module, each.testId);
+          this.walkStmts(source, module, ids);
+        }
+
+        return;
+      }
+      case StmtKind.Labeled: {
+        return this.walkStmtAt(source, module, stmt.bodyId);
+      }
+      case StmtKind.Return: {
+        return this.walkExprAt(source, module, stmt.valueId);
+      }
+      case StmtKind.Enum: {
+        for (const member of tree.enumMembersOf(stmt.membersList)) {
+          this.walkExprAt(source, module, member.initId);
+        }
+
+        return;
+      }
+      case StmtKind.Class: {
+        if (!stmt.isPartial) {
+          this.walkClass(source, module, stmt);
+        }
+
+        return;
+      }
+      default: {
+        return;
+      }
+    }
+  }
+
+  private walkFunction(
+    source: Read<KnowledgeSource>,
+    module: int,
+    id: int,
+  ): void {
+    const tree = source.tree();
+    const fn = tree.functionOf(id);
+    const types = source.paramTypes(module, fn);
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (const decorator of tree.decoratorsOf(fn.role?.decoratorsList)) {
+      this.walkExprAt(source, module, decorator.exprId);
+    }
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (param != undefined) {
+        this.typedAt(source, module, param.name, param.loc, types[index]);
+      }
+    }
+
+    for (const param of params) {
+      for (const decorator of tree.decoratorsOf(param.decoratorsList)) {
+        this.walkExprAt(source, module, decorator.exprId);
+      }
+      if (param.form.kind == ParamKind.Defaulted) {
+        this.walkExprAt(source, module, param.form.defaultValueId);
+      }
+    }
+
+    this.walkStmtAt(source, module, fn.bodyId);
+  }
+
+  private walkClass(
+    source: Read<KnowledgeSource>,
+    module: int,
+    decl: ClassDecl,
+  ): void {
+    const tree = source.tree();
+
+    for (const decorator of tree.decoratorsOf(decl.decoratorsList)) {
+      this.walkExprAt(source, module, decorator.exprId);
+    }
+
+    this.walkExprAt(source, module, decl.baseExprId);
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      for (const decorator of tree.decoratorsOf(field.decoratorsList)) {
+        this.walkExprAt(source, module, decorator.exprId);
+      }
+
+      this.walkExprAt(source, module, field.initId);
+    }
+
+    for (const id of tree.stmtIdsOf(decl.constructorsList)) {
+      this.walkFunction(source, module, id);
+    }
+
+    for (const id of tree.stmtIdsOf(decl.methodsList)) {
+      if (!this.partOf.has(id)) {
+        this.walkFunction(source, module, id);
+      }
+    }
+  }
+}

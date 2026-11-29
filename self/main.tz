@@ -2,6 +2,12 @@ import { BuildCommand } from "./cli/build/build-command/build-command.tz";
 import { kBuildWord } from "./cli/build/build-command/const/build-command.const.tz";
 import { LoadCommand } from "./cli/load/load-command/load-command.tz";
 import { kLoadWord } from "./cli/load/load-command/const/load-command.const.tz";
+import { KnowledgeCommand } from "./cli/knowledge/knowledge-command/knowledge-command.tz";
+import { kKnowledgeWords } from "./cli/knowledge/knowledge-command/const/knowledge-command.const.tz";
+import { McpServer } from "./cli/mcp/mcp-server/mcp-server.tz";
+import { kMcpWord } from "./cli/mcp/mcp-server/const/mcp-server.const.tz";
+import { LspServer } from "./lsp/lsp-server/lsp-server.tz";
+import { kLspWord } from "./lsp/lsp-server/const/lsp-server.const.tz";
 import { NamesCommand } from "./cli/names/names-command/names-command.tz";
 import { kNamesWord } from "./cli/names/names-command/const/names-command.const.tz";
 import { ScopesCommand } from "./cli/scopes/scopes-command/scopes-command.tz";
@@ -32,6 +38,20 @@ switch (process.argv[2]) {
 
     break;
   }
+  case kLspWord: {
+    const server = new LspServer();
+
+    server.run();
+
+    break;
+  }
+  case kMcpWord: {
+    const server = new McpServer();
+
+    server.run();
+
+    break;
+  }
   case kScopesWord: {
     const command = new ScopesCommand(process.argv);
 
@@ -47,6 +67,14 @@ switch (process.argv[2]) {
     break;
   }
   default: {
+    if (kKnowledgeWords.includes(process.argv[2] ?? "")) {
+      const command = new KnowledgeCommand(process.argv);
+
+      command.run();
+
+      break;
+    }
+
     const command = new SyntaxCommand(process.argv);
 
     command.run();

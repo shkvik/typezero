@@ -1,0 +1,198 @@
+function genericWrite(): uint32 {
+  return 1073741824;
+}
+
+function createAlways(): uint32 {
+  return 2;
+}
+
+function writeChunk(): int {
+  return 1048576;
+}
+
+const kWriteFileErrorCodes: string[] = [
+  "ENOENT",
+  "EISDIR",
+  "ENOTDIR",
+  "EACCES",
+  "EPERM",
+  "EROFS",
+  "EBUSY",
+  "ETXTBSY",
+  "EAGAIN",
+  "EMFILE",
+  "ENFILE",
+  "ENOSPC",
+  "EFBIG",
+  "ERR_INVALID_PATH",
+  "ENAMETOOLONG",
+  "ELOOP",
+  "EINVAL",
+  "EIO",
+  "ENOMEM",
+  "ETIMEDOUT",
+  "EBADF",
+  "EPIPE",
+  "EOF",
+  "UNKNOWN",
+];
+
+function writeFileErrorOf(failure: Read<FsFailure>): WriteFileError {
+  const isKnown = kWriteFileErrorCodes.includes(failure.code);
+  const message = failureMessage(failure, "write", isKnown);
+  const syscall = failure.syscall;
+  const path = failure.path;
+  const code = failure.code;
+
+  switch (code) {
+    case "ENOENT":
+      return {
+        kind: "WRITE_FILE_ERROR_NOT_FOUND",
+        code,
+        message,
+        syscall,
+        path,
+      };
+    case "EISDIR":
+    case "ENOTDIR":
+      return {
+        kind: "WRITE_FILE_ERROR_WRONG_TYPE",
+        code,
+        message,
+        syscall,
+        path,
+      };
+    case "EACCES":
+    case "EPERM":
+    case "EROFS":
+      return {
+        kind: "WRITE_FILE_ERROR_PERMISSION",
+        code,
+        message,
+        syscall,
+        path,
+      };
+    case "EBUSY":
+    case "ETXTBSY":
+    case "EAGAIN":
+    case "EMFILE":
+    case "ENFILE":
+      return { kind: "WRITE_FILE_ERROR_BUSY", code, message, syscall, path };
+    case "ENOSPC":
+    case "EFBIG":
+      return { kind: "WRITE_FILE_ERROR_FULL", code, message, syscall, path };
+    case "ERR_INVALID_PATH":
+    case "ENAMETOOLONG":
+    case "ELOOP":
+    case "EINVAL":
+      return { kind: "WRITE_FILE_ERROR_PATH", code, message, syscall, path };
+    case "EIO":
+    case "ENOMEM":
+    case "ETIMEDOUT":
+    case "EBADF":
+    case "EPIPE":
+    case "EOF":
+      return {
+        kind: "WRITE_FILE_ERROR_SYSTEM",
+        code,
+        message,
+        syscall,
+        path,
+      };
+    default:
+      return {
+        kind: "WRITE_FILE_ERROR_SYSTEM",
+        code: "UNKNOWN",
+        message,
+        syscall,
+        path,
+      };
+  }
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "each write takes at most the bytes left; the system writes got",
+})
+function bytesWritten(file: Raw<uint8>, bytes: Raw<uint8>, count: int): uint32 {
+  const got = frameCells<uint32>(1);
+  const none = bitsRaw(0);
+  let at = 0;
+
+  while (at < count) {
+    let chunk = count - at;
+
+    if (chunk > writeChunk()) {
+      chunk = writeChunk();
+    }
+
+    putUnit(got, 0, 0);
+
+    const from = cellsAt<uint8>(bytes, at);
+    const size = chunk.toUint32();
+    if (WriteFile(file, from, size, got, none) == 0) {
+      return GetLastError();
+    }
+
+    const done = unitAt(got, 0);
+    if (done == 0) {
+      return 0;
+    }
+
+    at += done;
+  }
+
+  return 0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the name ends with a zero; the handle is closed on every path",
+})
+export function writeText(
+  path: Read<string>,
+  text: Read<string>,
+): Result<void, WriteFileError> {
+  const native = toNamespacedPath(path);
+  const wide = wideOf(native);
+  if (wide == undefined) {
+    const failure = codeFailure("ERR_INVALID_PATH", "open", path);
+
+    return err(writeFileErrorOf(failure));
+  }
+
+  const none = bitsRaw(0);
+  const file = CreateFileW(
+    wide,
+    genericWrite(),
+    shareAll(),
+    none,
+    createAlways(),
+    normalAttribute(),
+    none,
+  );
+  if (rawBits(file) == badHandle()) {
+    const error = GetLastError();
+    const shown = shownOf(native);
+    const failure = windowsFailure(error, "open", shown, "");
+
+    return err(writeFileErrorOf(failure));
+  }
+
+  const size = textUtf8Length(text);
+  const bytes = allocate<uint8>(size + 1);
+  const count = textUtf8Written(text, bytes, size);
+  const error = bytesWritten(file, bytes, count);
+
+  release(bytes);
+  CloseHandle(file);
+
+  if (error != 0) {
+    const shown = shownOf(native);
+    const failure = windowsFailure(error, "write", shown, "");
+
+    return err(writeFileErrorOf(failure));
+  }
+
+  return ok();
+}

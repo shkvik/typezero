@@ -1,0 +1,407 @@
+import { KnowledgePass } from "../knowledge-pass.tz";
+import {
+  ClassDecl,
+  EnumDecl,
+  FieldKind,
+  MethodKind,
+  TypeAliasDecl,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { ExportForm } from "../../../program/ast/types/ast.types.modules.tz";
+import { NameOrigin } from "../../../program/ast/types/ast.types.patterns.tz";
+import {
+  Stmt,
+  StmtKind,
+  VarDeclStmt,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  LinkKind,
+  Module,
+} from "../../../program/module/types/module.types.tz";
+import { KnowledgeSource } from "../../knowledge-source/knowledge-source.tz";
+import {
+  kHiddenMark,
+  kMemberLimit,
+  kNone,
+  kSignatureLimit,
+} from "../const/knowledge-pass.const.tz";
+
+partial class KnowledgePass {
+  private indexParts(source: Read<KnowledgeSource>): void {
+    const tree = source.tree();
+    const count = this.programModules.length;
+
+    for (let index = 0; index < count; index++) {
+      const module = this.programModules[index] ?? 0;
+      const opened = source.moduleOf(module);
+      if (opened == undefined) {
+        continue;
+      }
+
+      for (const part of tree.classesOf(opened.partsList)) {
+        for (const id of tree.stmtIdsOf(part.methodsList)) {
+          this.partOf.set(id, module);
+        }
+      }
+    }
+  }
+
+  private declare(source: Read<KnowledgeSource>, module: int): void {
+    const tree = source.tree();
+    const opened = source.moduleOf(module);
+    if (opened == undefined) {
+      return;
+    }
+
+    const first = this.symbols.length;
+
+    for (const item of tree.stmtsOf(opened.file.itemsList)) {
+      this.declareItem(source, module, item);
+    }
+
+    const exported = this.exportedNames(source, opened);
+
+    for (let index = first; index < this.symbols.length; index++) {
+      const symbol = this.symbols[index];
+      if (symbol == undefined) {
+        continue;
+      }
+      if (symbol.parent != kNone) {
+        const parent = this.symbols[symbol.parent];
+
+        this.markExported(index, parent?.exported ?? false);
+
+        continue;
+      }
+
+      this.markExported(index, exported.includes(symbol.name));
+
+      const key = `${module} ${symbol.name}`;
+      if (!this.scopes.has(key)) {
+        this.scopes.set(key, index);
+      }
+    }
+  }
+
+  private readonly exportedNames(
+    source: Read<KnowledgeSource>,
+    opened: Read<Module>,
+  ): string[] {
+    const tree = source.tree();
+    const names: string[] = [];
+
+    for (const decl of tree.exportsOf(opened.file.exportsList)) {
+      if (decl.form != ExportForm.Local || decl.from != undefined) {
+        continue;
+      }
+
+      for (const name of tree.namesOf(decl.namesList)) {
+        names.push(name.name);
+      }
+    }
+
+    return names;
+  }
+
+  private declareItem(
+    source: Read<KnowledgeSource>,
+    module: int,
+    item: Stmt,
+  ): void {
+    switch (item.kind) {
+      case StmtKind.Function: {
+        if (item.name != "") {
+          this.declareFunction(source, module, item, kNone, "function");
+        }
+
+        return;
+      }
+      case StmtKind.Class: {
+        if (!item.isPartial && item.name != undefined) {
+          this.declareClass(source, module, item, kNone);
+        }
+
+        return;
+      }
+      case StmtKind.VarDecl: {
+        return this.declareVariables(source, module, item);
+      }
+      case StmtKind.TypeAlias: {
+        return this.declareAlias(source, module, item);
+      }
+      case StmtKind.Enum: {
+        return this.declareEnum(source, module, item);
+      }
+      default: {
+        return;
+      }
+    }
+  }
+
+  private declareFunction(
+    source: Read<KnowledgeSource>,
+    module: int,
+    fn: FunctionDecl,
+    parent: int,
+    kind: string,
+  ): void {
+    const span = fn.source;
+    let start = source.lineStartAt(module, fn.loc);
+    let end = source.lineEndAt(module, fn.loc);
+
+    if (span != undefined) {
+      start = span.start;
+      end = span.end;
+    }
+
+    let name = fn.name;
+    if (kind == "constructor") {
+      name = "constructor";
+    }
+
+    const isStatic = fn.role?.method == MethodKind.Static;
+    const symbol = this.addSymbol(source, {
+      kind,
+      name,
+      module,
+      loc: fn.loc,
+      start,
+      end,
+      parent,
+      isStatic,
+    });
+    if (symbol == kNone) {
+      return;
+    }
+
+    this.byFunction.set(fn.id, symbol);
+    this.sign(symbol, source.functionText(module, fn, kind));
+  }
+
+  private declareClass(
+    source: Read<KnowledgeSource>,
+    module: int,
+    decl: ClassDecl,
+    parent: int,
+  ): void {
+    const tree = source.tree();
+    const span = decl.source;
+    let start = source.lineStartAt(module, decl.loc);
+    let end = source.lineEndAt(module, decl.loc);
+
+    if (span != undefined) {
+      start = span.start;
+      end = span.end;
+    }
+
+    const own = this.addSymbol(source, {
+      kind: "class",
+      name: decl.name ?? "",
+      module,
+      loc: decl.loc,
+      start,
+      end,
+      parent,
+      isStatic: false,
+    });
+    if (own == kNone) {
+      return;
+    }
+
+    this.byClass.set(decl.id, own);
+    this.sign(own, source.headerText(decl));
+
+    const base = tree.typeRefAt(decl.baseId);
+    if (base != undefined) {
+      this.baseLocs.set(own, `${module} ${base.loc}`);
+    }
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const member = this.addSymbol(source, {
+        kind: "field",
+        name: field.name,
+        module,
+        loc: field.loc,
+        start: source.lineStartAt(module, field.loc),
+        end: source.lineEndAt(module, field.loc),
+        parent: own,
+        isStatic: field.form == FieldKind.Static,
+      });
+
+      if (member != kNone) {
+        this.sign(member, source.fieldText(module, field));
+      }
+    }
+
+    for (const method of tree.functionsOf(decl.constructorsList)) {
+      this.declareFunction(source, module, method, own, "constructor");
+    }
+
+    for (const method of tree.functionsOf(decl.methodsList)) {
+      if (!this.partOf.has(method.id)) {
+        this.declareFunction(source, module, method, own, "method");
+      }
+    }
+  }
+
+  private declareVariables(
+    source: Read<KnowledgeSource>,
+    module: int,
+    item: VarDeclStmt,
+  ): void {
+    const tree = source.tree();
+    let kind = "let";
+
+    if (item.isConst) {
+      kind = "const";
+    }
+
+    for (const declarator of tree.declaratorsOf(item.declsList)) {
+      const name = declarator.name;
+      const isHidden = name == "" || name.startsWith(kHiddenMark);
+      if (isHidden || declarator.origin != NameOrigin.Written) {
+        continue;
+      }
+
+      const start = source.lineStartAt(module, declarator.loc);
+      const symbol = this.addSymbol(source, {
+        kind,
+        name,
+        module,
+        loc: declarator.loc,
+        start,
+        end: source.statementEnd(module, start),
+        parent: kNone,
+        isStatic: false,
+      });
+
+      if (symbol != kNone) {
+        const text = source.variableText(module, declarator, item.isConst);
+
+        this.sign(symbol, text);
+      }
+    }
+  }
+
+  private declareAlias(
+    source: Read<KnowledgeSource>,
+    module: int,
+    item: TypeAliasDecl,
+  ): void {
+    const start = source.lineStartAt(module, item.loc);
+    const end = source.statementEnd(module, start);
+    const symbol = this.addSymbol(source, {
+      kind: "type",
+      name: item.name,
+      module,
+      loc: item.loc,
+      start,
+      end,
+      parent: kNone,
+      isStatic: false,
+    });
+
+    if (symbol != kNone) {
+      const text = source.collapsed(module, start, end, kSignatureLimit);
+
+      this.sign(symbol, text);
+    }
+  }
+
+  private declareEnum(
+    source: Read<KnowledgeSource>,
+    module: int,
+    item: EnumDecl,
+  ): void {
+    const tree = source.tree();
+    const start = source.lineStartAt(module, item.loc);
+    const end = source.statementEnd(module, start);
+    const symbol = this.addSymbol(source, {
+      kind: "enum",
+      name: item.name,
+      module,
+      loc: item.loc,
+      start,
+      end,
+      parent: kNone,
+      isStatic: false,
+    });
+    if (symbol == kNone) {
+      return;
+    }
+
+    this.sign(symbol, source.collapsed(module, start, end, kSignatureLimit));
+
+    for (const member of tree.enumMembersOf(item.membersList)) {
+      const memberStart = source.lineStartAt(module, member.loc);
+      const memberEnd = source.lineEndAt(module, member.loc);
+      const own = this.addSymbol(source, {
+        kind: "enumMember",
+        name: member.name,
+        module,
+        loc: member.loc,
+        start: memberStart,
+        end: memberEnd,
+        parent: symbol,
+        isStatic: true,
+      });
+
+      if (own != kNone) {
+        const limit = kMemberLimit;
+        const text = source.collapsed(module, memberStart, memberEnd, limit);
+
+        this.sign(own, text);
+      }
+    }
+  }
+
+  private declareParts(source: Read<KnowledgeSource>, module: int): void {
+    const tree = source.tree();
+    const opened = source.moduleOf(module);
+    if (opened == undefined) {
+      return;
+    }
+
+    for (const part of tree.classesOf(opened.partsList)) {
+      const name = part.name ?? "";
+      const home = this.homeClass(source, opened, name);
+      if (home == kNone) {
+        continue;
+      }
+
+      this.reference(source, home, module, part.loc, name, false);
+
+      for (const method of tree.functionsOf(part.methodsList)) {
+        this.declareFunction(source, module, method, home, "method");
+      }
+    }
+  }
+
+  private readonly homeClass(
+    source: Read<KnowledgeSource>,
+    opened: Read<Module>,
+    name: string,
+  ): int {
+    const tree = source.tree();
+
+    for (const decl of tree.importsOf(opened.file.importsList)) {
+      const names = tree.namesOf(decl.namesList);
+      if (!names.some((one) => one.name == name)) {
+        continue;
+      }
+
+      for (const link of opened.links) {
+        if (link.kind != LinkKind.Module || link.from.path != decl.from.path) {
+          continue;
+        }
+
+        const found = this.scopes.get(`${link.target} ${name}`);
+        if (found != undefined) {
+          return found;
+        }
+      }
+    }
+
+    return kNone;
+  }
+}

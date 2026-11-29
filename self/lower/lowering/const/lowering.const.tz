@@ -11,6 +11,9 @@ export const kPanicText = "panickedText";
 export const kPanicName = "panic";
 export const kIntrinsicsModule = "tz:intrinsics";
 export const kConsoleName = "console";
+export const kWriteName = "write";
+export const kStdoutName = "stdout";
+export const kStderrName = "stderr";
 export const kStdoutPrints = ["log", "info", "debug"];
 export const kStderrPrints = ["error", "warn"];
 export const kSpaceCode = 32;
@@ -188,13 +191,7 @@ export const kNumberName = "Number";
 export const kParseIntName = "parseInt";
 export const kTupleFlag = 1;
 export const kMapEntries = "tz_map_entries";
-export const kStaticHolders = [
-  "Math",
-  "String",
-  "Date",
-  "performance",
-  "JSON",
-];
+export const kStaticHolders = ["Math", "String", "Date", "performance", "JSON"];
 export const kMathAbsolute = "fabs";
 export const kMathFloor = "floor";
 export const kMathCeil = "ceil";
@@ -249,6 +246,9 @@ export const kFileKinds = new Map<string, int>([
 export const kBufferConcat = "tz_buffer_concat";
 export const kChildModule = "node:child_process";
 export const kOsModule = "node:os";
+export const kIoModule = "tz:io";
+export const kReadLineName = "readLine";
+export const kReadTextName = "readText";
 export const kMemModule = "tz:mem";
 export const kUnsafeModule = "tz:unsafe";
 export const kViewAtName = "viewAt";

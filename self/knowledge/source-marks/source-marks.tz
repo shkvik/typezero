@@ -1,0 +1,462 @@
+import { KnownPlace } from "../knowledge-records/types/knowledge-records.types.tz";
+import {
+  kBackQuote,
+  kBackslash,
+  kCarriageReturn,
+  kClosers,
+  kClosingBrace,
+  kContinuationFirst,
+  kContinuationLast,
+  kContinuing,
+  kDigitFirst,
+  kDigitLast,
+  kDollar,
+  kDoubleQuote,
+  kEllipsis,
+  kEquals,
+  kFourByteLead,
+  kGreater,
+  kLineFeed,
+  kLowerFirst,
+  kLowerLast,
+  kMemberEnds,
+  kOpeners,
+  kSemicolon,
+  kSingleQuote,
+  kSlash,
+  kSpace,
+  kTab,
+  kUnderscore,
+  kUpperFirst,
+  kUpperLast,
+} from "./const/source-marks.const.tz";
+
+export class SourceMarks {
+  private readonly source: Buffer;
+  private readonly starts: int[];
+
+  public constructor(source: Read<Buffer>) {
+    this.source = Buffer.from(source);
+    this.starts = [0];
+
+    for (let offset = 0; offset < this.source.length; offset++) {
+      if (this.byteAt(offset) == kLineFeed) {
+        this.starts.push(offset + 1);
+      }
+    }
+  }
+
+  public readonly length(): int {
+    return this.source.length;
+  }
+
+  public readonly lineCount(): int {
+    const count = this.starts.length;
+    if (this.byteAt(this.source.length - 1) == kLineFeed) {
+      return count - 1;
+    }
+
+    return count;
+  }
+
+  public readonly spanOf(start: int, end: int): KnownPlace {
+    const first = this.lineIndexAt(start);
+    const last = this.lineIndexAt(end);
+    const character = this.unitsBetween(this.startOf(first), start);
+    const endCharacter = this.unitsBetween(this.startOf(last), end);
+
+    return { line: first, character, endLine: last, endCharacter };
+  }
+
+  public readonly wordSpan(offset: int): KnownPlace {
+    const end = this.wordEnd(offset);
+    if (end == offset) {
+      return this.spanOf(offset, offset + 1);
+    }
+
+    return this.spanOf(offset, end);
+  }
+
+  public readonly nameStart(offset: int, name: string): int {
+    const size = Buffer.byteLength(name);
+    const limit = this.lineEndAt(offset);
+
+    for (let at = offset; at + size <= limit; at++) {
+      if (this.holdsAt(at, name, size)) {
+        return at;
+      }
+    }
+
+    return offset;
+  }
+
+  public readonly nameSpan(offset: int, name: string): KnownPlace {
+    const start = this.nameStart(offset, name);
+    const size = Buffer.byteLength(name);
+    if (size == 0) {
+      return this.wordSpan(start);
+    }
+
+    return this.spanOf(start, start + size);
+  }
+
+  public readonly lineStartAt(offset: int): int {
+    let at = this.startOf(this.lineIndexAt(offset));
+
+    while (at < offset && this.isSpace(this.byteAt(at))) {
+      at += 1;
+    }
+
+    return at;
+  }
+
+  public readonly lineEndAt(offset: int): int {
+    const index = this.lineIndexAt(offset);
+    const next = this.starts[index + 1];
+    if (next == undefined) {
+      return this.source.length;
+    }
+
+    const lineFeed = next - 1;
+    if (this.byteAt(lineFeed - 1) == kCarriageReturn) {
+      return lineFeed - 1;
+    }
+
+    return lineFeed;
+  }
+
+  public readonly offsetOfLine(line: int): int {
+    return this.startOf(line);
+  }
+
+  public readonly lineEndOfLine(line: int): int {
+    return this.lineEndAt(this.startOf(line));
+  }
+
+  public readonly lineStartOf(offset: int): int {
+    return this.startOf(this.lineIndexAt(offset));
+  }
+
+  public readonly textOf(start: int, end: int): string {
+    return this.source.toString("utf8", start, end);
+  }
+
+  public readonly lineText(offset: int): string {
+    const start = this.startOf(this.lineIndexAt(offset));
+
+    return this.textOf(start, this.lineEndAt(offset));
+  }
+
+  public readonly statementEnd(start: int): int {
+    const end = this.source.length;
+    let at = start;
+    let depth = 0;
+    let last = 0;
+
+    while (at < end) {
+      const byte = this.byteAt(at);
+      if (this.isQuote(byte)) {
+        at = this.quoteEnd(at, byte);
+        last = byte;
+
+        continue;
+      }
+      if (byte == kSlash && this.byteAt(at + 1) == kSlash) {
+        at = this.lineEndAt(at);
+
+        continue;
+      }
+      if (this.isOpener(byte)) {
+        depth += 1;
+      } else if (this.isCloser(byte)) {
+        depth -= 1;
+        if (depth < 0) {
+          return at;
+        }
+        if (depth == 0 && byte == kClosingBrace && this.endsLine(at + 1)) {
+          return at + 1;
+        }
+      } else if (byte == kSemicolon && depth == 0) {
+        return at + 1;
+      } else if (byte == kLineFeed && depth == 0) {
+        const next = this.nextVisible(at + 1);
+        const isMore = next < end && this.isContinuing(this.byteAt(next));
+        if (!isMore && !this.isContinuing(last)) {
+          return this.trimmedEnd(at);
+        }
+      }
+      if (!this.isBlank(byte)) {
+        last = byte;
+      }
+
+      at += 1;
+    }
+
+    return end;
+  }
+
+  public readonly collapsed(start: int, end: int, limit: int): string {
+    let out = "";
+    let size = 0;
+    let at = start;
+    let lastByte = 0;
+    let beforeLast = 0;
+    let broke = false;
+
+    while (at < end) {
+      const byte = this.byteAt(at);
+      if (this.isBlank(byte)) {
+        if (byte == kLineFeed && size > 0) {
+          broke = true;
+        }
+
+        at += 1;
+
+        continue;
+      }
+
+      const wordEnd = this.visibleEnd(at, end);
+      if (size > 0) {
+        const isMember = this.endsMember(lastByte, beforeLast);
+        if (broke && isMember && this.startsMember(byte)) {
+          out += ";";
+          size += 1;
+        }
+
+        out += " ";
+        size += 1;
+      }
+
+      const room = limit - size;
+      if (wordEnd - at > room) {
+        const cut = this.charStart(at + room);
+
+        return out + this.textOf(at, cut) + kEllipsis;
+      }
+
+      out += this.textOf(at, wordEnd);
+      size += wordEnd - at;
+      beforeLast = this.byteAt(wordEnd - 2);
+      lastByte = this.byteAt(wordEnd - 1);
+      if (wordEnd - at < 2) {
+        beforeLast = 0;
+      }
+
+      broke = false;
+      at = wordEnd;
+    }
+
+    return out;
+  }
+
+  private readonly visibleEnd(start: int, end: int): int {
+    let at = start;
+
+    while (at < end && !this.isBlank(this.byteAt(at))) {
+      at += 1;
+    }
+
+    return at;
+  }
+
+  private readonly charStart(offset: int): int {
+    let at = offset;
+
+    while (at > 0 && this.isContinuation(this.byteAt(at))) {
+      at -= 1;
+    }
+
+    return at;
+  }
+
+  private readonly endsMember(last: int, before: int): boolean {
+    if (last == kGreater) {
+      return before != kEquals;
+    }
+    if (this.isWordByte(last)) {
+      return true;
+    }
+
+    return kMemberEnds.includes(String.fromCharCode(last));
+  }
+
+  private readonly startsMember(byte: int): boolean {
+    if (this.isLetter(byte) || byte == kUnderscore || byte == kDollar) {
+      return true;
+    }
+
+    return byte == kDoubleQuote || byte == kSingleQuote;
+  }
+
+  private readonly trimmedEnd(at: int): int {
+    if (at > 0 && this.byteAt(at - 1) == kCarriageReturn) {
+      return at - 1;
+    }
+
+    return at;
+  }
+
+  private readonly endsLine(from: int): boolean {
+    let at = from;
+
+    while (at < this.source.length) {
+      const byte = this.byteAt(at);
+      if (byte == kLineFeed) {
+        return true;
+      }
+      if (byte != kSpace && byte != kTab && byte != kCarriageReturn) {
+        return false;
+      }
+
+      at += 1;
+    }
+
+    return true;
+  }
+
+  private readonly nextVisible(from: int): int {
+    let at = from;
+
+    while (at < this.source.length && this.isBlank(this.byteAt(at))) {
+      at += 1;
+    }
+
+    return at;
+  }
+
+  private readonly quoteEnd(start: int, quote: int): int {
+    let at = start + 1;
+
+    while (at < this.source.length && this.byteAt(at) != quote) {
+      if (this.byteAt(at) == kBackslash) {
+        at += 1;
+      }
+
+      at += 1;
+    }
+
+    return at + 1;
+  }
+
+  private readonly holdsAt(at: int, name: string, size: int): boolean {
+    if (this.textOf(at, at + size) != name) {
+      return false;
+    }
+    if (at > 0 && this.isWordByte(this.byteAt(at - 1))) {
+      return false;
+    }
+
+    return !this.isWordByte(this.byteAt(at + size));
+  }
+
+  private readonly wordEnd(offset: int): int {
+    let at = offset;
+
+    while (at < this.source.length && this.isWordByte(this.byteAt(at))) {
+      at += 1;
+    }
+
+    return at;
+  }
+
+  private readonly unitsBetween(start: int, end: int): int {
+    let count = 0;
+
+    for (let at = start; at < end; at++) {
+      const byte = this.byteAt(at);
+      if (this.isContinuation(byte)) {
+        continue;
+      }
+
+      count += 1;
+      if (byte >= kFourByteLead) {
+        count += 1;
+      }
+    }
+
+    return count;
+  }
+
+  private readonly lineIndexAt(offset: int): int {
+    let left = 0;
+    let right = this.starts.length;
+
+    while (left < right) {
+      const middle = (left + right) / 2;
+      const start = this.startOf(middle);
+
+      if (start <= offset) {
+        left = middle + 1;
+      } else {
+        right = middle;
+      }
+    }
+
+    return left - 1;
+  }
+
+  private readonly startOf(index: int): int {
+    return this.starts[index] ?? this.source.length;
+  }
+
+  private readonly isWordByte(byte: int): boolean {
+    if (this.isLetter(byte) || byte == kUnderscore || byte == kDollar) {
+      return true;
+    }
+    if (byte >= kDigitFirst && byte <= kDigitLast) {
+      return true;
+    }
+
+    return byte >= kContinuationFirst;
+  }
+
+  private readonly isLetter(byte: int): boolean {
+    if (byte >= kUpperFirst && byte <= kUpperLast) {
+      return true;
+    }
+
+    return byte >= kLowerFirst && byte <= kLowerLast;
+  }
+
+  private readonly isQuote(byte: int): boolean {
+    return byte == kDoubleQuote || byte == kSingleQuote || byte == kBackQuote;
+  }
+
+  private readonly isOpener(byte: int): boolean {
+    return kOpeners.includes(String.fromCharCode(byte));
+  }
+
+  private readonly isCloser(byte: int): boolean {
+    return kClosers.includes(String.fromCharCode(byte));
+  }
+
+  private readonly isContinuing(byte: int): boolean {
+    if (byte == 0) {
+      return false;
+    }
+
+    return kContinuing.includes(String.fromCharCode(byte));
+  }
+
+  private readonly isSpace(byte: int): boolean {
+    return byte == kSpace || byte == kTab;
+  }
+
+  private readonly isBlank(byte: int): boolean {
+    if (this.isSpace(byte)) {
+      return true;
+    }
+
+    return byte == kLineFeed || byte == kCarriageReturn;
+  }
+
+  private readonly isContinuation(byte: int): boolean {
+    return byte >= kContinuationFirst && byte <= kContinuationLast;
+  }
+
+  private readonly byteAt(offset: int): int {
+    const value = this.source[offset] ?? 0;
+
+    return value.toInt();
+  }
+}

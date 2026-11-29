@@ -1,0 +1,443 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  Knowledge,
+  KnownPlace,
+  KnownType,
+} from "../knowledge-records/types/knowledge-records.types.tz";
+import { SourceMarks } from "../source-marks/source-marks.tz";
+import {
+  kLineLimit,
+  kLineWeight,
+  kNone,
+  kSlash,
+} from "./const/knowledge-index.const.tz";
+
+export class KnowledgeIndex {
+  public readonly known: Knowledge;
+  private readonly to: int[][];
+  private readonly from: int[][];
+  private readonly children: int[][];
+  private readonly byModule: int[][];
+  private readonly importers: int[][];
+  private readonly keys: string[];
+  private readonly files: Map<int, SourceMarks>;
+
+  public constructor(known: Own<Knowledge>) {
+    this.known = known;
+    this.to = [];
+    this.from = [];
+    this.children = [];
+    this.byModule = [];
+    this.importers = [];
+    this.keys = [];
+    this.files = new Map<int, SourceMarks>();
+
+    const symbolCount = this.known.symbols.length;
+    const moduleCount = this.known.modules.length;
+
+    for (let index = 0; index < symbolCount; index++) {
+      this.to.push([]);
+      this.from.push([]);
+      this.children.push([]);
+    }
+
+    for (let index = 0; index < moduleCount; index++) {
+      this.byModule.push([]);
+      this.importers.push([]);
+    }
+
+    this.fill();
+  }
+
+  private fill(): void {
+    for (let index = 0; index < this.known.references.length; index++) {
+      const reference = this.known.references[index];
+      if (reference == undefined) {
+        continue;
+      }
+
+      this.to[reference.symbol]?.push(index);
+
+      if (reference.from != kNone) {
+        this.from[reference.from]?.push(index);
+      }
+    }
+
+    for (let index = 0; index < this.known.symbols.length; index++) {
+      const symbol = this.known.symbols[index];
+      if (symbol == undefined) {
+        continue;
+      }
+      if (symbol.parent != kNone) {
+        this.children[symbol.parent]?.push(index);
+      }
+
+      this.byModule[symbol.module]?.push(index);
+    }
+
+    for (let index = 0; index < this.known.modules.length; index++) {
+      const module = this.known.modules[index];
+      if (module == undefined) {
+        continue;
+      }
+
+      this.keys.push(this.keyOf(module.path));
+
+      for (const imported of module.imports) {
+        this.importers[imported]?.push(index);
+      }
+
+      const read = readFileSync(module.file);
+      if (read.isOk()) {
+        this.files.set(index, new SourceMarks(read.value));
+      }
+    }
+  }
+
+  public readonly keyOf(path: string): string {
+    const full = resolve(path);
+    const slashed = full.replaceAll(kSlash, "\\");
+
+    return slashed.toLowerCase();
+  }
+
+  public readonly qualified(symbol: int): string {
+    const known = this.known.symbols[symbol];
+    if (known == undefined) {
+      return "";
+    }
+    if (known.container == "") {
+      return known.name;
+    }
+
+    return `${known.container}.${known.name}`;
+  }
+
+  public readonly title(symbol: int): string {
+    const kind = this.known.symbols[symbol]?.kind ?? "";
+
+    return `${kind} ${this.qualified(symbol)}`;
+  }
+
+  public readonly relative(path: string): string {
+    const root = this.known.root;
+    const lowered = path.toLowerCase();
+    const isInside =
+      root != "" &&
+      path.length > root.length &&
+      lowered.startsWith(root.toLowerCase());
+    if (!isInside) {
+      return path.replaceAll("\\", kSlash);
+    }
+
+    const mark = path.charAt(root.length);
+    if (mark != "\\" && mark != kSlash) {
+      return path.replaceAll("\\", kSlash);
+    }
+
+    const rest = path.slice(root.length + 1);
+
+    return rest.replaceAll("\\", kSlash);
+  }
+
+  public readonly where(module: int, place: Read<KnownPlace>): string {
+    const path = this.known.modules[module]?.path ?? "";
+    const line = place.line + 1;
+    const column = place.character + 1;
+
+    return `${this.relative(path)}:${line}:${column}`;
+  }
+
+  public readonly sourceOf(symbol: int): string {
+    const known = this.known.symbols[symbol];
+    if (known == undefined) {
+      return "";
+    }
+
+    const marks = this.files.get(known.module);
+    if (marks == undefined) {
+      return "";
+    }
+
+    const start = marks.offsetOfLine(known.extent.line);
+    const end = marks.lineEndOfLine(known.extent.endLine);
+
+    return marks.textOf(start, end);
+  }
+
+  public readonly fileText(module: int): string {
+    const marks = this.files.get(module);
+    if (marks == undefined) {
+      return "";
+    }
+
+    return marks.textOf(0, marks.length());
+  }
+
+  public readonly lineOf(module: int, line: int): string {
+    const marks = this.files.get(module);
+    if (marks == undefined) {
+      return "";
+    }
+
+    const start = marks.offsetOfLine(line);
+    const end = marks.lineEndOfLine(line);
+
+    return marks.collapsed(start, end, kLineLimit);
+  }
+
+  public readonly referencesTo(symbol: int): int[] {
+    const found = this.to[symbol];
+    if (found == undefined) {
+      return [];
+    }
+
+    return found.slice();
+  }
+
+  public readonly referencesFrom(symbol: int): int[] {
+    const found = this.from[symbol];
+    if (found == undefined) {
+      return [];
+    }
+
+    return found.slice();
+  }
+
+  public readonly members(symbol: int): int[] {
+    const found = this.children[symbol];
+    if (found == undefined) {
+      return [];
+    }
+
+    return found.slice();
+  }
+
+  public readonly symbolsOf(module: int): int[] {
+    const found = this.byModule[module];
+    if (found == undefined) {
+      return [];
+    }
+
+    return found.slice();
+  }
+
+  public readonly importersOf(module: int): int[] {
+    const found = this.importers[module];
+    if (found == undefined) {
+      return [];
+    }
+
+    return found.slice();
+  }
+
+  public readonly useCount(symbol: int): int {
+    return this.to[symbol]?.length ?? 0;
+  }
+
+  public readonly usersOf(symbol: int): int[] {
+    const found: int[] = [];
+
+    for (const reference of this.to[symbol] ?? []) {
+      const from = this.known.references[reference]?.from ?? kNone;
+      if (from != symbol && !found.includes(from)) {
+        found.push(from);
+      }
+    }
+
+    return found;
+  }
+
+  public readonly usesOf(symbol: int): int[] {
+    const found: int[] = [];
+
+    for (const reference of this.from[symbol] ?? []) {
+      const used = this.known.references[reference]?.symbol ?? kNone;
+      if (used != symbol && !found.includes(used)) {
+        found.push(used);
+      }
+    }
+
+    return found;
+  }
+
+  public readonly named(name: string): int[] {
+    const own: int[] = [];
+    const others: int[] = [];
+    const isDotted = name.includes(".");
+
+    for (let index = 0; index < this.known.symbols.length; index++) {
+      const symbol = this.known.symbols[index];
+      if (symbol == undefined) {
+        continue;
+      }
+
+      let isMatch = symbol.name == name;
+      if (isDotted) {
+        isMatch = this.qualified(index) == name;
+      }
+      if (!isMatch) {
+        continue;
+      }
+      if (this.known.modules[symbol.module]?.library ?? false) {
+        others.push(index);
+      } else {
+        own.push(index);
+      }
+    }
+
+    return own.concat(others);
+  }
+
+  public readonly moduleAt(path: string): int {
+    const key = this.keyOf(path);
+
+    for (let index = 0; index < this.keys.length; index++) {
+      const library = this.known.modules[index]?.library ?? true;
+      if (!library && this.keys[index] == key) {
+        return index;
+      }
+    }
+
+    return kNone;
+  }
+
+  public readonly symbolAt(module: int, line: int, character: int): int {
+    for (let index = 0; index < this.known.symbols.length; index++) {
+      const symbol = this.known.symbols[index];
+      if (symbol == undefined || symbol.module != module) {
+        continue;
+      }
+      if (this.covers(symbol.place, line, character)) {
+        return index;
+      }
+    }
+
+    for (const reference of this.known.references) {
+      if (reference.module != module) {
+        continue;
+      }
+      if (this.covers(reference.place, line, character)) {
+        return reference.symbol;
+      }
+    }
+
+    return kNone;
+  }
+
+  public readonly referenceAt(module: int, line: int, character: int): int {
+    for (let index = 0; index < this.known.references.length; index++) {
+      const reference = this.known.references[index];
+      if (reference == undefined || reference.module != module) {
+        continue;
+      }
+      if (this.covers(reference.place, line, character)) {
+        return index;
+      }
+    }
+
+    return kNone;
+  }
+
+  public readonly localAt(module: int, line: int, character: int): int {
+    for (let index = 0; index < this.known.locals.length; index++) {
+      const local = this.known.locals[index];
+      if (local == undefined || local.module != module) {
+        continue;
+      }
+      if (this.covers(local.place, line, character)) {
+        return index;
+      }
+
+      for (const use of local.uses) {
+        if (this.covers(use, line, character)) {
+          return index;
+        }
+      }
+    }
+
+    return kNone;
+  }
+
+  public readonly typeAt(
+    module: int,
+    line: int,
+    character: int,
+  ): KnownType | undefined {
+    for (const type of this.known.types) {
+      if (type.module == module && this.covers(type.place, line, character)) {
+        return { ...type };
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly at(module: int, line: int, character: int): int[] {
+    if (character != kNone) {
+      const symbol = this.symbolAt(module, line, character);
+      if (symbol != kNone) {
+        return [symbol];
+      }
+      if (this.localAt(module, line, character) != kNone) {
+        return [];
+      }
+    }
+
+    let best = kNone;
+    let bestSize = 0;
+
+    for (let index = 0; index < this.known.symbols.length; index++) {
+      const symbol = this.known.symbols[index];
+      if (symbol == undefined || symbol.module != module) {
+        continue;
+      }
+
+      const extent = symbol.extent;
+      if (line < extent.line || line > extent.endLine) {
+        continue;
+      }
+
+      const size = this.size(extent);
+      if (best == kNone || size < bestSize) {
+        best = index;
+        bestSize = size;
+      }
+    }
+
+    if (best != kNone) {
+      return [best];
+    }
+
+    const used: int[] = [];
+
+    for (const reference of this.known.references) {
+      const isHere = reference.module == module && reference.place.line == line;
+      if (isHere && !used.includes(reference.symbol)) {
+        used.push(reference.symbol);
+      }
+    }
+
+    return used;
+  }
+
+  private readonly covers(
+    place: Read<KnownPlace>,
+    line: int,
+    character: int,
+  ): boolean {
+    if (line < place.line || line > place.endLine) {
+      return false;
+    }
+    if (line == place.line && character < place.character) {
+      return false;
+    }
+
+    return !(line == place.endLine && character > place.endCharacter);
+  }
+
+  private readonly size(place: Read<KnownPlace>): int {
+    return (place.endLine - place.line) * kLineWeight + place.endCharacter;
+  }
+}

@@ -1,0 +1,15 @@
+export const kFileScheme = "file://";
+export const kDriveColon = "%3A";
+export const kPercent = "%";
+export const kHexDigits = "0123456789abcdef";
+export const kHexBase = 16;
+export const kLetters = "abcdefghijklmnopqrstuvwxyz";
+export const kPlainMarks =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-._~";
+export const kContinuationFirst = 128;
+export const kTwoByteLead = 192;
+export const kThreeByteLead = 224;
+export const kFourByteLead = 240;
+export const kPlaneSize = 65536;
+export const kHighFirst = 55296;
+export const kLowFirst = 56320;

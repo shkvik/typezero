@@ -9,10 +9,15 @@ import {
   RealPathError,
   RemoveError,
   StatusError,
+  WriteFileError,
 } from "tz:fs/errors";
 import { rand_s } from "tz:win32/ucrt";
 import { textOfBytes } from "tz:text";
-import { bufferOfBytes } from "tz:buffers";
+import {
+  bufferOfBytes,
+  textUtf8Length,
+  textUtf8Written,
+} from "tz:buffers";
 import {
   CloseHandle,
   CopyFileW,
@@ -38,6 +43,7 @@ import {
   RemoveDirectoryW,
   SetFileAttributesW,
   SetLastError,
+  WriteFile,
 } from "tz:win32/kernel32";
 import {
   Raw,

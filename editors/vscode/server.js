@@ -1,15 +1,18 @@
-// The language server: `tz lsp` (docs/lsp.md), which answers hover, go to
-// definition, references, completion and rename. The client is
+// The language server: `lsp` of the compiler (docs/lsp.md), which answers
+// hover, go to definition, references, completion and rename. The client is
 // vscode-languageclient, which install.ps1 copies here as client.js from
 // third_party/vscode-languageclient. Its errors are not shown while tzparse
-// of check.js is found: the C++ compiler does not know the rules of ownership
-// and would mark them all as errors.
+// of check.js is found: check.js gives the errors.
 //
-// tz is the one of the setting tz.path, else the one on PATH, else
-// build/dev/bin/tz.exe of an open folder (the repository of tz). The server
-// runs from a copy of tz and its lib directory, so that the build of tz can
-// replace tz.exe while the editor is open; when tz.exe changes, the server
-// starts again from a new copy.
+// The compiler is the one of the setting tz.path, else build/self/tzparse.exe
+// of an open folder (the compiler written in tz), else tz on PATH, else
+// build/dev/bin/tz.exe of an open folder (the compiler in C++). The server
+// runs from a copy of it and its lib directory, so that a build can replace
+// it while the editor is open; when it changes, the server starts again from
+// a new copy. A copy of tzparse.exe lies in build/self-run next to
+// build/self, not in the temporary directory: Windows Defender takes programs
+// that tz builds outside the folder excluded for it for a virus; LLVM-C.dll,
+// which tzparse.exe loads, is found through PATH in build/self.
 "use strict"
 const fs = require("fs")
 const os = require("os")
@@ -26,6 +29,10 @@ let output
 function findTz() {
   const configured = vscode.workspace.getConfiguration("tz").get("path")
   if (configured) return configured
+  for (const folder of vscode.workspace.workspaceFolders || []) {
+    const file = path.join(folder.uri.fsPath, "build", "self", "tzparse.exe")
+    if (fs.existsSync(file)) return file
+  }
   for (const dir of (process.env.PATH || "").split(path.delimiter)) {
     const file = dir && path.join(dir, exe)
     if (file && fs.existsSync(file)) return file
@@ -39,11 +46,16 @@ function findTz() {
 
 // A copy of tz and its lib directory in the temporary directory, named by the
 // time tz.exe was written; older copies go away.
+function isSelf(tz) {
+  return path.basename(tz).toLowerCase() == "tzparse.exe"
+}
+
 function copyOf(tz) {
   const stamp = String(Math.floor(fs.statSync(tz).mtimeMs))
-  const root = path.join(os.tmpdir(), "tz-lsp")
+  const home = path.dirname(tz)
+  const root = isSelf(tz) ? path.join(home, "..", "self-run", "lsp") : path.join(os.tmpdir(), "tz-lsp")
   const dir = path.join(root, stamp)
-  const copy = path.join(dir, exe)
+  const copy = path.join(dir, path.basename(tz))
   if (!fs.existsSync(copy)) {
     fs.mkdirSync(dir, { recursive: true })
     const lib = path.join(path.dirname(tz), "lib")
@@ -79,7 +91,7 @@ async function start() {
   client = new LanguageClient(
     "tz",
     "TypeZero",
-    { command, args: ["lsp"] },
+    { command, args: ["lsp"], options: { env: { ...process.env, PATH: `${path.dirname(tz)}${path.delimiter}${process.env.PATH || ""}` } } },
     {
       documentSelector: [{ scheme: "file", language: "tz" }],
       synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{tz,json}") },

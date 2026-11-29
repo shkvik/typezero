@@ -30,8 +30,11 @@ import {
   kBooleanName,
   kArrayCopy,
   kNumberName,
+  kIoModule,
   kOsModule,
   kOsTexts,
+  kReadLineName,
+  kReadTextName,
   kProcessModule,
   kPanicName,
   kParseIntName,
@@ -41,9 +44,7 @@ import {
   kPointerType,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
-import {
-  SyntheticNode,
-} from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+import { SyntheticNode } from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
 
 partial class Lowering {
   private memCall(
@@ -414,6 +415,9 @@ partial class Lowering {
     if (opened != undefined && opened.name == kOsModule) {
       return this.osCall(frame, call, callee);
     }
+    if (opened != undefined && opened.name == kIoModule) {
+      return this.ioCall(frame, call, callee);
+    }
     if (opened == undefined || opened.name != kPathModule) {
       this.notLowered(frame.module, call.loc, "a call of this function");
 
@@ -440,6 +444,68 @@ partial class Lowering {
 
         return undefined;
     }
+  }
+
+  private ioCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const given = tree.argumentsOf(call.argsList);
+    if (callee.name == kReadTextName && given.length == 1) {
+      return this.inputText(frame, call);
+    }
+    if (callee.name != kReadLineName || given.length > 1) {
+      this.notLowered(frame.module, call.loc, "a call of this function");
+
+      return undefined;
+    }
+    if (given.length == 0) {
+      const name = "lineRead";
+      const target: RuntimeTarget = { module: kProcessModule, name };
+
+      return this.runtimeFunctionCall(frame, target, [], [], call.loc);
+    }
+
+    const texts = this.pathTexts(frame, call);
+    if (texts == undefined) {
+      return undefined;
+    }
+
+    const name = "lineAsked";
+    const target: RuntimeTarget = { module: kProcessModule, name };
+    const found = this.runtimeFunctionCall(frame, target, [], texts, call.loc);
+
+    for (const text of texts) {
+      this.dropping(frame, text);
+    }
+
+    return found;
+  }
+
+  private inputText(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (first == undefined || first.spread) {
+      this.notLowered(frame.module, call.loc, "a call of this function");
+
+      return undefined;
+    }
+
+    const expr = tree.exprOf(first.exprId);
+    const int = this.values.types.store.integer(64, false);
+    const given = this.value(frame, expr);
+    const count = this.convertedOrNone(frame, given, int, expr.loc);
+    if (count == undefined) {
+      return undefined;
+    }
+
+    const name = "textTaken";
+    const target: RuntimeTarget = { module: kProcessModule, name };
+
+    return this.runtimeFunctionCall(frame, target, [], [count], call.loc);
   }
 
   private osCall(
@@ -574,13 +640,7 @@ partial class Lowering {
     }
 
     const target: RuntimeTarget = { module: kPathsModule, name };
-    const found = this.runtimeFunctionCall(
-      frame,
-      target,
-      [],
-      [text],
-      call.loc,
-    );
+    const found = this.runtimeFunctionCall(frame, target, [], [text], call.loc);
 
     this.textsDropped(frame, texts);
 

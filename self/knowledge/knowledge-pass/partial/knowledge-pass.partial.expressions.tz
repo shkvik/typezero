@@ -1,0 +1,300 @@
+import { KnowledgePass } from "../knowledge-pass.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+  NewKind,
+  PropertyKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { KnowledgeSource } from "../../knowledge-source/knowledge-source.tz";
+import { kHiddenMark, kNone } from "../const/knowledge-pass.const.tz";
+
+partial class KnowledgePass {
+  private walkExprAt(
+    source: Read<KnowledgeSource>,
+    module: int,
+    id: int | undefined,
+  ): void {
+    const expr = source.tree().exprAt(id);
+    if (expr != undefined) {
+      this.walkExpr(source, module, expr);
+    }
+  }
+
+  private walkExprs(
+    source: Read<KnowledgeSource>,
+    module: int,
+    ids: Read<int[]>,
+  ): void {
+    for (const id of ids) {
+      this.walkExprAt(source, module, id);
+    }
+  }
+
+  private walkExpr(
+    source: Read<KnowledgeSource>,
+    module: int,
+    expr: Expr,
+  ): void {
+    const tree = source.tree();
+
+    switch (expr.kind) {
+      case ExprKind.Template:
+      case ExprKind.Sequence: {
+        const ids = tree.exprIdsOf(expr.exprsList);
+
+        return this.walkExprs(source, module, ids);
+      }
+      case ExprKind.ArrayLit: {
+        for (const element of tree.elementsOf(expr.elementsList)) {
+          if (!element.hole) {
+            this.walkExprAt(source, module, element.exprId);
+          }
+        }
+
+        return;
+      }
+      case ExprKind.ObjectLit: {
+        for (const property of tree.propertiesOf(expr.propsList)) {
+          if (property.form.kind == PropertyKind.Computed) {
+            this.walkExprAt(source, module, property.form.keyId);
+          }
+
+          this.walkExprAt(source, module, property.valueId);
+        }
+
+        return;
+      }
+      case ExprKind.Name: {
+        return this.typedName(source, module, expr, expr.name, expr.loc);
+      }
+      case ExprKind.Member: {
+        return this.walkMember(source, module, expr, false);
+      }
+      case ExprKind.Index: {
+        this.walkExprAt(source, module, expr.objectId);
+
+        return this.walkExprAt(source, module, expr.indexId);
+      }
+      case ExprKind.Unary: {
+        return this.walkExprAt(source, module, expr.operandId);
+      }
+      case ExprKind.Binary: {
+        this.walkExprAt(source, module, expr.lhsId);
+
+        return this.walkExprAt(source, module, expr.rhsId);
+      }
+      case ExprKind.Assign: {
+        this.walkExprAt(source, module, expr.targetId);
+
+        return this.walkExprAt(source, module, expr.valueId);
+      }
+      case ExprKind.Update: {
+        return this.walkExprAt(source, module, expr.targetId);
+      }
+      case ExprKind.Call: {
+        return this.walkCall(source, module, expr);
+      }
+      case ExprKind.New: {
+        return this.walkNew(source, module, expr);
+      }
+      case ExprKind.Conditional: {
+        this.walkExprAt(source, module, expr.condId);
+        this.walkExprAt(source, module, expr.thenExprId);
+
+        return this.walkExprAt(source, module, expr.elseExprId);
+      }
+      case ExprKind.Cast: {
+        return this.walkExprAt(source, module, expr.operandId);
+      }
+      case ExprKind.OptionalChain: {
+        return this.walkExprAt(source, module, expr.chainId);
+      }
+      case ExprKind.Function: {
+        return this.walkFunction(source, module, expr.fnId);
+      }
+      case ExprKind.Yield:
+      case ExprKind.Await: {
+        return this.walkExprAt(source, module, expr.valueId);
+      }
+      case ExprKind.Class: {
+        const decl = tree.classOf(expr.declId);
+
+        return this.walkClass(source, module, decl);
+      }
+      default: {
+        return;
+      }
+    }
+  }
+
+  private walkCall(
+    source: Read<KnowledgeSource>,
+    module: int,
+    expr: CallExpr,
+  ): void {
+    const tree = source.tree();
+    const callee = tree.exprOf(expr.calleeId);
+
+    if (callee.kind == ExprKind.Name) {
+      this.callees.add(`${module} ${callee.loc}`);
+      this.typedName(source, module, callee, callee.name, callee.loc);
+    } else if (callee.kind == ExprKind.Member) {
+      this.walkMember(source, module, callee, true);
+    } else {
+      this.walkExpr(source, module, callee);
+    }
+
+    for (const argument of tree.argumentsOf(expr.argsList)) {
+      if (!argument.hole) {
+        this.walkExprAt(source, module, argument.exprId);
+      }
+    }
+  }
+
+  private walkNew(
+    source: Read<KnowledgeSource>,
+    module: int,
+    expr: NewExpr,
+  ): void {
+    const tree = source.tree();
+    const form = expr.form;
+
+    if (form.kind == NewKind.Callee) {
+      this.walkExprAt(source, module, form.calleeId);
+    } else {
+      const at = source.nameStart(module, expr.loc, form.name);
+
+      this.callees.add(`${module} ${at}`);
+      this.newUses.set(`${module} ${at}`, form.name);
+    }
+
+    for (const argument of tree.argumentsOf(expr.argsList)) {
+      if (!argument.hole) {
+        this.walkExprAt(source, module, argument.exprId);
+      }
+    }
+  }
+
+  private walkMember(
+    source: Read<KnowledgeSource>,
+    module: int,
+    expr: MemberExpr,
+    call: boolean,
+  ): void {
+    const object = source.tree().exprOf(expr.objectId);
+
+    this.walkExpr(source, module, object);
+
+    const at = source.nameStart(module, expr.loc, expr.name);
+
+    this.typedName(source, module, expr, expr.name, at);
+    this.memberUses.push({
+      module,
+      objectId: expr.objectId,
+      name: expr.name,
+      loc: at,
+      call,
+    });
+  }
+
+  private typedName(
+    source: Read<KnowledgeSource>,
+    module: int,
+    expr: Expr,
+    name: string,
+    loc: int,
+  ): void {
+    const type = source.values.answers.typeOf(expr);
+
+    this.typedAt(source, module, name, loc, type);
+  }
+
+  private typedAt(
+    source: Read<KnowledgeSource>,
+    module: int,
+    name: string,
+    loc: int,
+    type: Type | undefined,
+  ): void {
+    if (name == "" || name.startsWith(kHiddenMark) || type == undefined) {
+      return;
+    }
+
+    const key = `${module} ${loc}`;
+    const marks = source.marksOf(module);
+    const index = this.moduleIndex.get(module);
+    if (marks == undefined || index == undefined) {
+      return;
+    }
+    if (type.kind == TypeKind.Error || this.seenTypes.has(key)) {
+      return;
+    }
+
+    const text = source.typeText(type);
+
+    this.seenTypes.add(key);
+    this.useTypes.set(key, text);
+
+    if (this.isBrief) {
+      return;
+    }
+
+    const base = source.baseText(type);
+    const place = marks.nameSpan(loc, name);
+
+    this.types.push({ name, type: text, base, kind: "", module: index, place });
+  }
+
+  private readonly memberOf(owner: int, name: string, isStatic: boolean): int {
+    const own = this.children.get(owner);
+    if (own == undefined) {
+      return kNone;
+    }
+
+    for (const index of own) {
+      const symbol = this.symbols[index];
+      if (symbol == undefined || symbol.name != name) {
+        continue;
+      }
+      if (symbol.kind == "constructor" || symbol.isStatic != isStatic) {
+        continue;
+      }
+
+      return index;
+    }
+
+    return kNone;
+  }
+
+  private readonly instanceMember(
+    source: Read<KnowledgeSource>,
+    type: Type,
+    name: string,
+  ): int {
+    for (const instance of source.instancesOf(type)) {
+      const chain = source.values.types.ancestorsOf(instance);
+
+      for (const one of chain) {
+        if (one.kind != TypeKind.Instance) {
+          continue;
+        }
+
+        const owner = this.byLoc.get(`${one.module} ${one.loc}`);
+        if (owner == undefined) {
+          continue;
+        }
+
+        const found = this.memberOf(owner, name, false);
+        if (found != kNone) {
+          return found;
+        }
+      }
+    }
+
+    return kNone;
+  }
+}

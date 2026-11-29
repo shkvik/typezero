@@ -1,0 +1,5 @@
+written true
+same true 29
+again true short
+WRITE_FILE_ERROR_NOT_FOUND ENOENT
+WRITE_FILE_ERROR_PATH ERR_INVALID_PATH

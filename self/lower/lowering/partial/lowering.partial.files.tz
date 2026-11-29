@@ -45,6 +45,8 @@ partial class Lowering {
         return this.fileRemoved(frame, call);
       case "copyFileSync":
         return this.fileCopied(frame, call);
+      case "writeFileSync":
+        return this.fileWritten(frame, call);
       default:
         this.notLowered(frame.module, call.loc, "a call of this function");
 
@@ -78,6 +80,51 @@ partial class Lowering {
       string,
       tree.exprOf(first.exprId).loc,
     );
+  }
+
+  private fileWritten(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const given = tree.argumentsOf(call.argsList);
+    const data = tree.exprAt(given[1]?.exprId);
+    if (data == undefined) {
+      this.notLowered(frame.module, call.loc, "this call of writeFileSync");
+
+      return undefined;
+    }
+
+    const dataType = this.typeOf(data);
+    const options = tree.exprAt(given[2]?.exprId);
+    const isText = dataType != undefined && dataType.kind == TypeKind.String;
+    const isPlain = options == undefined || this.isUtf8Option(options);
+    if (!isText || !isPlain || given.length > 3) {
+      this.notLowered(frame.module, call.loc, "this call of writeFileSync");
+
+      return undefined;
+    }
+
+    const path = this.pathArgument(frame, call);
+    const text = this.pathArgumentAt(frame, call, 1);
+    if (path == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kFilesModule, name: "writeText" };
+    const texts = [path, text];
+    const found = this.runtimeFunctionCall(frame, target, [], texts, call.loc);
+
+    this.dropping(frame, path);
+    this.dropping(frame, text);
+
+    return found;
+  }
+
+  private readonly isUtf8Option(expr: Expr): boolean {
+    if (expr.kind != ExprKind.StringLit) {
+      return false;
+    }
+
+    return expr.value == "utf8" || expr.value == "utf-8";
   }
 
   private fileExists(frame: Frame, call: CallExpr): IrValue | undefined {

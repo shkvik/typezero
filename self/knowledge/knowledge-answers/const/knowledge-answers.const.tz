@@ -1,0 +1,18 @@
+export const kNone = -1;
+export const kShownNames = 6;
+export const kRestNames = 8;
+export const kHeadShare = 2;
+export const kHeadTotal = 5;
+export const kImporterScore = 10;
+export const kEntryScore = 1000000000000000000;
+export const kUsePriority = 10;
+export const kExportedPriority = 1000000;
+export const kExportedMemberPriority = 500000;
+export const kClassPriority = 1;
+export const kChildPriority = 1;
+export const kContextSymbols = 5;
+export const kMentions = 5;
+export const kMentionLimit = 160;
+export const kImpactLevels = 10;
+export const kNameAdvice =
+  "try 'Name', 'Class.member' or 'file.tz:line:column'";
