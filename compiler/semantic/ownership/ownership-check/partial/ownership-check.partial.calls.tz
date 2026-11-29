@@ -27,6 +27,7 @@ import {
   OperandKind,
   ParamMode,
   Place,
+  ResultMode,
 } from "../types/ownership-check.types.tz";
 import {
   kMemModuleName,
@@ -63,7 +64,7 @@ partial class OwnershipCheck {
     const types = this.argumentTypes(expr);
     const uses = this.argumentsOf(args, info, true, types);
 
-    this.applyArguments(uses);
+    this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses);
     this.checkVariance(expr, uses);
     this.checkCopyShares(expr, uses);
@@ -226,18 +227,15 @@ partial class OwnershipCheck {
     this.checkVariance(expr, uses);
     this.checkCopyShares(expr, uses);
 
+    const kind = this.receiverKindOf(info, uses);
+
     if (keeper == undefined) {
-      this.applyArguments(uses);
+      this.applyArguments(uses, info);
     } else {
       this.keepBorrows(keeper, uses);
     }
-    this.applyReceiver(receiver, info.receiver, callee);
-    this.checkTwice(
-      receiver,
-      tree.exprOf(callee.objectId),
-      info.receiver,
-      uses,
-    );
+    this.applyReceiver(receiver, kind, callee);
+    this.checkTwice(receiver, tree.exprOf(callee.objectId), kind, uses);
     this.takeJoinedReceiver(receiver, callee);
 
     const isOpen = this.isOpenMethod(callee);
@@ -263,7 +261,7 @@ partial class OwnershipCheck {
     const types = this.argumentTypes(expr);
     const uses = this.argumentsOf(args, info, true, types);
 
-    this.applyArguments(uses);
+    this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses);
     this.checkMadeKeys(expr);
     this.noteCall(expr, expr, info, false);
@@ -455,16 +453,27 @@ partial class OwnershipCheck {
     }
   }
 
-  private applyArguments(uses: Read<ArgumentUse[]>): void {
+  private applyArguments(uses: Read<ArgumentUse[]>, info: Read<Callee>): void {
+    const isWriting = info.result == ResultMode.Mut;
+
     for (const use of uses) {
-      switch (use.mode) {
-        case ParamMode.Mut:
-          this.access(use.operand, LoanKind.Exclusive, use.expr);
-          break;
-        default:
-          break;
+      const isSource = isWriting && use.mode == ParamMode.Lent;
+      if (use.mode == ParamMode.Mut || isSource) {
+        this.access(use.operand, LoanKind.Exclusive, use.expr);
       }
     }
+  }
+
+  private readonly receiverKindOf(
+    info: Read<Callee>,
+    uses: Read<ArgumentUse[]>,
+  ): LoanKind {
+    const hasLent = uses.some((use) => use.mode == ParamMode.Lent);
+    if (info.result == ResultMode.Mut && !hasLent) {
+      return LoanKind.Exclusive;
+    }
+
+    return info.receiver;
   }
 
   private applyReceiver(

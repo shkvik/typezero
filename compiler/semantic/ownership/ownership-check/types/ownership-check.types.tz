@@ -72,6 +72,7 @@ export type Variable = {
   readonly isBorrowArray?: boolean;
   readonly isPattern?: boolean;
   isGone?: boolean;
+  isEmpty?: boolean;
 };
 
 export type Moved = {
@@ -84,9 +85,16 @@ export type MethodHome = {
   readonly loc: int;
 };
 
+export type Held = {
+  readonly holding: Holding;
+  readonly loans: readonly Loan[];
+  readonly isEmpty: boolean;
+};
+
 export type FlowState = {
   moved: Moved[];
   isDead: boolean;
+  held?: Map<int, Held>;
 };
 
 export type Operand = {

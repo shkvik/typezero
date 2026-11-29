@@ -534,7 +534,7 @@ partial class Lowering {
       return frame.made.returnedVoid();
     }
 
-    const moved = this.movedLocal(frame, given);
+    const moved = this.movedLocal(frame, given) ?? this.givenBack(frame, given);
     const value = moved ?? this.wantedValue(frame, given, result);
     if (value == undefined) {
       return;
@@ -558,6 +558,18 @@ partial class Lowering {
     frame: Read<Frame>,
     given: NameExpr,
   ): Place | undefined {
+    const place = this.managedLocalPlace(frame, given);
+    if (place == undefined || place.flag != undefined) {
+      return undefined;
+    }
+
+    return place;
+  }
+
+  private managedLocalPlace(
+    frame: Read<Frame>,
+    given: NameExpr,
+  ): Place | undefined {
     const target = this.values.valueTargetOf(given, frame.module);
     if (target == undefined) {
       return undefined;
@@ -572,11 +584,45 @@ partial class Lowering {
     ) {
       return undefined;
     }
-    if (place.flag != undefined || !this.isManaged(place.tz)) {
+    if (!this.isManaged(place.tz)) {
       return undefined;
     }
 
     return place;
+  }
+
+  private givenBack(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    if (frame.isLending == true) {
+      return undefined;
+    }
+
+    return this.movedFlagged(frame, given);
+  }
+
+  private movedFlagged(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    if (given.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const place = this.managedLocalPlace(frame, given);
+    if (place == undefined || place.view != undefined) {
+      return undefined;
+    }
+
+    const probe: IrValue = {
+      type: place.type,
+      value: this.ir.zero(place.type),
+      tz: place.tz,
+    };
+    if (place.flag == undefined || !this.isSingleOwner(probe)) {
+      return undefined;
+    }
+
+    const value = frame.made.load(place.type, place.pointer);
+
+    frame.made.store(this.ir.zero(place.type), place.pointer);
+
+    return { type: place.type, value, tz: place.tz, owned: true };
   }
 
   private lentReturned(frame: Read<Frame>, returned: IrValue): void {

@@ -3,6 +3,7 @@ import "./partial/ownership-check.partial.uses.tz";
 import "./partial/ownership-check.partial.statements.tz";
 import "./partial/ownership-check.partial.expressions.tz";
 import "./partial/ownership-check.partial.places.tz";
+import "./partial/ownership-check.partial.flow.tz";
 import "./partial/ownership-check.partial.values.tz";
 import "./partial/ownership-check.partial.frozen.tz";
 import "./partial/ownership-check.partial.returns.tz";

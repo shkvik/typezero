@@ -1,0 +1,123 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(): Document[] {
+  const items: Document[] = [];
+
+  items.push(new Document("first"));
+  items.push(new Document("second one"));
+  items.push(new Document("3"));
+
+  return items;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function borrowThenOwnGiven(): int {
+  let held = same(made());
+
+  held = made();
+
+  return consume(held);
+}
+
+function givenThenBorrow(): int {
+  const other = made();
+  let held = made();
+  let total = consume(held);
+
+  held = same(other);
+  total += count(held);
+
+  return total;
+}
+
+function movedThenBorrowsBack(): int {
+  let first = made();
+  let second = first;
+
+  first = same(second);
+
+  return count(first) + second.length;
+}
+
+function ownMovedBetween(): int {
+  let first = same(made());
+  let second = made();
+
+  first = second;
+  second = first;
+  second.push(new Document("pushed"));
+
+  return count(second);
+}
+
+function borrowThenOwnMoved(): int {
+  let first = same(made());
+
+  first = made();
+
+  const second = first;
+
+  return count(second);
+}
+
+function ownReturned(items: Read<Document[]>): Document[] {
+  let held = same(items);
+
+  if (held.length > 0) {
+    held = made();
+    held.push(new Document("returned"));
+
+    return held;
+  }
+
+  return made();
+}
+
+function givenTwice(): int {
+  let held = same(made());
+  let total = 0;
+
+  held = made();
+  total += consume(held);
+  held = made();
+  held.push(new Document("again"));
+  total += consume(held);
+
+  return total;
+}
+
+const totals: int[] = [];
+
+totals.push(borrowThenOwnGiven());
+totals.push(givenThenBorrow());
+totals.push(movedThenBorrowsBack());
+totals.push(ownMovedBetween());
+totals.push(borrowThenOwnMoved());
+totals.push(count(ownReturned(made())));
+totals.push(givenTwice());
+console.log(totals.join(" "));

@@ -119,6 +119,9 @@ partial class OwnershipCheck {
     if (holding == Holding.Own) {
       this.checkWrite(whole, expr.loc, true);
     }
+    if (this.isSometimesOwn(key)) {
+      this.checkWriteOn(whole, expr.loc, [key], true);
+    }
 
     this.revive(key);
     const exprValue = tree.exprOf(expr.valueId);

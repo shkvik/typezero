@@ -30,4 +30,14 @@ kNoKeptTemporaries = Mutant(
     "    const kept: Loan[] = [];\n",
 )
 
-kMutants: tuple[Mutant, ...] = (kNoBlockEnds, kNoKeptTemporaries)
+kNoFlaggedMoves = Mutant(
+    "no-flagged-moves",
+    "owners",
+    "a value given away from a variable that borrows elsewhere stays in the variable",
+    "lower/lowering/partial/lowering.partial.expressions.tz",
+    "      const moved =\n"
+    "        this.movedLocal(frame, expr) ?? this.movedFlagged(frame, expr);\n",
+    "      const moved = this.movedLocal(frame, expr);\n",
+)
+
+kMutants: tuple[Mutant, ...] = (kNoBlockEnds, kNoKeptTemporaries, kNoFlaggedMoves)

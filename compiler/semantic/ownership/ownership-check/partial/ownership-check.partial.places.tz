@@ -346,7 +346,7 @@ partial class OwnershipCheck {
   }
 
   private jumpNoted(index: int, isBreak: boolean): void {
-    const copy = this.copyState(this.state);
+    const copy = this.snapshot();
 
     if (isBreak) {
       const breaks = this.breakStates[index];
@@ -370,7 +370,7 @@ partial class OwnershipCheck {
     }
 
     for (const entry of states) {
-      this.state = this.merged(this.state, entry);
+      this.joinWith(entry);
     }
 
     this.continueStates.push([]);
@@ -387,14 +387,14 @@ partial class OwnershipCheck {
     }
 
     for (const entry of states) {
-      this.state = this.merged(this.state, entry);
+      this.joinWith(entry);
     }
   }
 
   private readonly copyState(state: Read<FlowState>): FlowState {
     const moved: Moved[] = state.moved.slice();
 
-    return { moved, isDead: state.isDead };
+    return { moved, isDead: state.isDead, held: this.heldCopy(state.held) };
   }
 
   private readonly merged(
@@ -417,7 +417,11 @@ partial class OwnershipCheck {
       }
     }
 
-    return { moved, isDead: false };
+    return {
+      moved,
+      isDead: false,
+      held: this.heldJoined(first.held, second.held),
+    };
   }
 
   private readonly isSamePlace(first: Moved, second: Moved): boolean {

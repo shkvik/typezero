@@ -1,0 +1,158 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function ownOnOneBranch(flag: boolean): int {
+  const other = made(2);
+  let held = same(other);
+
+  if (flag) {
+    held = made(5);
+  }
+
+  return count(held) + other.length;
+}
+
+function ownOnBothBranches(flag: boolean): int {
+  const other = made(2);
+  let held = same(other);
+
+  if (flag) {
+    held = made(3);
+  } else {
+    held = made(4);
+  }
+
+  return consume(held) + count(other);
+}
+
+function looksAtEither(flag: boolean): int {
+  const first = made(1);
+  const second = made(6);
+  const third = made(2);
+  let held = same(first);
+
+  if (flag) {
+    held = same(second);
+  }
+
+  const total = consume(third);
+
+  return total + count(held);
+}
+
+function firstUnvisited(items: Lent<Document[]>): Read<Document> | undefined {
+  let found: Document | undefined = undefined;
+
+  for (const item of items) {
+    if (found == undefined && item.visits == 0) {
+      found = item;
+    }
+  }
+
+  return found;
+}
+
+function emptyThenOwn(flag: boolean): int {
+  let held: Document[] | undefined = undefined;
+
+  if (flag) {
+    held = made(7);
+  }
+  if (held == undefined) {
+    return 0;
+  }
+
+  return consume(held);
+}
+
+function ownInLoop(turns: int): int {
+  const other = made(1);
+  let held = same(other);
+
+  for (let index = 0; index < turns; index += 1) {
+    held = made(index + 2);
+  }
+
+  return count(held);
+}
+
+function ownInSwitch(choice: int): int {
+  const other = made(1);
+  let held = same(other);
+
+  switch (choice) {
+    case 1:
+      held = made(2);
+      break;
+    case 2:
+      held = made(3);
+      break;
+    default:
+      break;
+  }
+
+  return count(held);
+}
+
+function unvisitedLength(): int {
+  const items = made(3);
+  const found = firstUnvisited(items);
+  if (found == undefined) {
+    return 0;
+  }
+
+  return found.name.length;
+}
+
+const totals: int[] = [];
+
+totals.push(ownOnOneBranch(true));
+totals.push(ownOnOneBranch(false));
+totals.push(ownOnBothBranches(true));
+totals.push(ownOnBothBranches(false));
+totals.push(looksAtEither(true));
+totals.push(looksAtEither(false));
+totals.push(unvisitedLength());
+totals.push(emptyThenOwn(true));
+totals.push(emptyThenOwn(false));
+totals.push(ownInLoop(0));
+totals.push(ownInLoop(2));
+totals.push(ownInSwitch(1));
+totals.push(ownInSwitch(2));
+totals.push(ownInSwitch(3));
+console.log(totals.join(" "));

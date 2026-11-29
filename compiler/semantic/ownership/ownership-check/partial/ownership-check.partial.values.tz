@@ -277,6 +277,7 @@ partial class OwnershipCheck {
       const holding = this.declaredHolding(declared);
 
       this.setHeld(key, holding, []);
+      this.setEmpty(key);
 
       return;
     }

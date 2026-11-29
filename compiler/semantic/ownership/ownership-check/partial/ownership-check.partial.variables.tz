@@ -79,6 +79,14 @@ partial class OwnershipCheck {
     const variable = this.currentVariable(key);
     if (variable != undefined) {
       variable.holding = holding;
+      variable.isEmpty = false;
+    }
+  }
+
+  private setEmpty(key: int): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.isEmpty = true;
     }
   }
 
@@ -97,6 +105,7 @@ partial class OwnershipCheck {
 
     variable.holding = holding;
     variable.loans = loans;
+    variable.isEmpty = false;
   }
 
   private addLoans(key: int, loans: Own<Loan[]>): void {

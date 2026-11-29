@@ -1,4 +1,3 @@
-import { replace } from "tz:mem";
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import {
@@ -311,11 +310,11 @@ partial class OwnershipCheck {
 
     const exprLhs = tree.exprOf(expr.lhsId);
     const lhs = this.evaluate(exprLhs);
-    const before = this.copyState(this.state);
+    const before = this.snapshot();
     const exprRhs = tree.exprOf(expr.rhsId);
     const rhs = this.evaluate(exprRhs);
 
-    this.state = this.merged(before, this.state);
+    this.joinWith(before);
 
     if (this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
@@ -375,15 +374,17 @@ partial class OwnershipCheck {
 
     this.evaluate(cond);
 
-    const before = this.copyState(this.state);
+    const before = this.snapshot();
     const thenExpr = tree.exprOf(expr.thenExprId);
     const first = this.evaluate(thenExpr);
-    const afterThen = replace(this.state, before);
+    const afterThen = this.snapshot();
+
+    this.enter(before);
 
     const elseExpr = tree.exprOf(expr.elseExprId);
     const second = this.evaluate(elseExpr);
 
-    this.state = this.merged(afterThen, this.state);
+    this.joinWith(afterThen);
 
     if (this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);

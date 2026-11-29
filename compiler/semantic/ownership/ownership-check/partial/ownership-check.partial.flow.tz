@@ -1,0 +1,183 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  FlowState,
+  Held,
+  Holding,
+  Loan,
+  LoanKind,
+  Moved,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private readonly snapshot(): FlowState {
+    const moved: Moved[] = this.state.moved.slice();
+
+    return { moved, isDead: this.state.isDead, held: this.heldNow() };
+  }
+
+  private enter(next: Own<FlowState>): void {
+    this.holdAll(next);
+    this.state = next;
+  }
+
+  private joinWith(other: Read<FlowState>): void {
+    const live = this.snapshot();
+    const joined = this.merged(live, other);
+
+    this.enter(joined);
+  }
+
+  private readonly heldNow(): Map<int, Held> {
+    const held = new Map<int, Held>();
+    const frame = this.frame();
+    if (frame == undefined) {
+      return held;
+    }
+
+    for (const variable of frame.variables.values()) {
+      const loans: Loan[] = variable.loans.slice();
+      const isEmpty = variable.isEmpty == true;
+
+      held.set(variable.key, { holding: variable.holding, loans, isEmpty });
+    }
+
+    return held;
+  }
+
+  private holdAll(state: Read<FlowState>): void {
+    const held = state.held;
+    if (held == undefined) {
+      return;
+    }
+
+    for (const [key, entry] of held) {
+      const loans: Loan[] = entry.loans.slice();
+
+      this.setHeld(key, entry.holding, loans);
+
+      if (entry.isEmpty) {
+        this.setEmpty(key);
+      }
+    }
+  }
+
+  private readonly heldCopy(
+    held: Read<Map<int, Held> | undefined>,
+  ): Map<int, Held> | undefined {
+    if (held == undefined) {
+      return undefined;
+    }
+
+    const copy = new Map<int, Held>();
+
+    for (const [key, entry] of held) {
+      copy.set(key, this.heldSame(entry));
+    }
+
+    return copy;
+  }
+
+  private readonly heldJoined(
+    first: Read<Map<int, Held> | undefined>,
+    second: Read<Map<int, Held> | undefined>,
+  ): Map<int, Held> | undefined {
+    const joined = this.heldCopy(first);
+    if (joined == undefined) {
+      return this.heldCopy(second);
+    }
+    if (second == undefined) {
+      return joined;
+    }
+
+    for (const [key, entry] of second) {
+      const known = joined.get(key);
+      if (known == undefined) {
+        joined.set(key, this.heldSame(entry));
+
+        continue;
+      }
+
+      const both = this.heldBoth(key, known, entry);
+
+      joined.set(key, both);
+    }
+
+    return joined;
+  }
+
+  private readonly heldSame(entry: Read<Held>): Held {
+    const loans: Loan[] = entry.loans.slice();
+
+    return { holding: entry.holding, loans, isEmpty: entry.isEmpty };
+  }
+
+  private readonly heldBoth(
+    key: int,
+    first: Read<Held>,
+    second: Read<Held>,
+  ): Held {
+    if (first.isEmpty && !second.isEmpty) {
+      return this.heldSame(second);
+    }
+    if (second.isEmpty) {
+      return this.heldSame(first);
+    }
+
+    const loans: Loan[] = first.loans.slice();
+
+    for (const loan of second.loans) {
+      this.loanAdded(loans, loan);
+    }
+
+    if (first.holding == second.holding) {
+      return { holding: first.holding, loans, isEmpty: false };
+    }
+
+    const isBorrow =
+      first.holding == Holding.Borrow || second.holding == Holding.Borrow;
+    if (isBorrow) {
+      const place = this.wholePlace(key);
+      const self = this.loanOn(place, LoanKind.Exclusive, false);
+
+      this.loanAdded(loans, self);
+
+      return { holding: Holding.Borrow, loans, isEmpty: false };
+    }
+
+    const isLent =
+      first.holding == Holding.Lent || second.holding == Holding.Lent;
+    if (isLent) {
+      return { holding: Holding.Lent, loans, isEmpty: false };
+    }
+
+    return { holding: first.holding, loans, isEmpty: false };
+  }
+
+  private readonly loanAdded(loans: Loan[], loan: Loan): void {
+    const isKnown = loans.some((known) => this.isSameLoan(known, loan));
+    if (!isKnown) {
+      loans.push(loan);
+    }
+  }
+
+  private readonly isSameLoan(first: Loan, second: Loan): boolean {
+    const isSamePlace =
+      first.place.root == second.place.root &&
+      first.place.path == second.place.path;
+
+    return (
+      isSamePlace && first.kind == second.kind && first.frozen == second.frozen
+    );
+  }
+
+  private readonly isSometimesOwn(key: int): boolean {
+    const variable = this.variableOf(key);
+    if (variable == undefined || variable.holding != Holding.Borrow) {
+      return false;
+    }
+
+    return variable.loans.some(
+      (loan) => loan.place.root == key && loan.place.depth == 0,
+    );
+  }
+}
