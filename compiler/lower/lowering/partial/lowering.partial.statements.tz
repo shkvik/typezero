@@ -273,7 +273,7 @@ partial class Lowering {
       return;
     }
 
-    this.initialized(frame, place, value);
+    this.flaggedInitialized(frame, place, value, given.ownedFlag);
     this.immortalGlobal(frame, place, key);
   }
 

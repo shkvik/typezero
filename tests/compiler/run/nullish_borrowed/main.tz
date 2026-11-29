@@ -1,0 +1,127 @@
+class Document {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Index {
+  private readonly list: int[][];
+  private readonly rows: Document[][];
+  private readonly spare: int[] | undefined;
+
+  public constructor() {
+    this.list = [];
+    this.rows = [];
+    this.spare = [1, 2, 3];
+
+    for (let index = 0; index < 20; index += 1) {
+      const row: int[] = [];
+      const made: Document[] = [];
+
+      for (let inner = 0; inner < index % 7; inner += 1) {
+        row.push(index * 10 + inner);
+        made.push(new Document(`d${index}.${inner}`));
+      }
+
+      this.list.push(row);
+      this.rows.push(made);
+    }
+  }
+
+  public readonly length(index: int): int {
+    return (this.list[index] ?? []).length;
+  }
+
+  public readonly sliced(index: int): int[] {
+    return (this.list[index] ?? []).slice();
+  }
+
+  public readonly has(index: int): boolean {
+    return (this.list[index] ?? []).includes(31);
+  }
+
+  public readonly joined(index: int): string {
+    return (this.list[index] ?? []).join(",");
+  }
+
+  public readonly mapped(index: int): int {
+    return (this.list[index] ?? []).map((item) => item + 1).length;
+  }
+
+  public readonly added(index: int): int {
+    return (this.list[index] ?? []).concat([1]).length;
+  }
+
+  public readonly first(index: int): int {
+    return (this.list[index] ?? [])[0] ?? 0;
+  }
+
+  public readonly spread(index: int): int {
+    const copy = [...(this.list[index] ?? [])];
+
+    return copy.length;
+  }
+
+  public readonly chained(index: int): int {
+    return (this.list[index] ?? this.spare)?.length ?? 0;
+  }
+
+  public readonly count(index: int): int {
+    return (this.rows[index] ?? []).length;
+  }
+
+  public readonly long(index: int): int {
+    return (this.rows[index] ?? []).filter((item) => item.name.length > 4)
+      .length;
+  }
+
+  public readonly found(index: int): int {
+    const found = (this.rows[index] ?? []).find((item) => item.name.length > 4);
+
+    if (found == undefined) {
+      return 0;
+    }
+
+    return found.name.length;
+  }
+}
+
+function main(): void {
+  const index = new Index();
+  const totals: int[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+  for (let round = 0; round < 3; round += 1) {
+    for (let at = 0; at < 25; at += 1) {
+      const copy = index.sliced(at);
+
+      copy.push(1);
+      totals[0] += index.length(at);
+      totals[1] += copy.length;
+      totals[3] += index.joined(at).length;
+      totals[4] += index.mapped(at);
+      totals[5] += index.added(at);
+      totals[6] += index.first(at);
+      totals[7] += index.spread(at);
+      totals[8] += index.chained(at);
+      totals[9] += index.count(at);
+      totals[10] += index.long(at);
+      totals[11] += index.found(at);
+
+      if (index.has(at)) {
+        totals[2] += 1;
+      }
+    }
+
+    const junk: string[] = [];
+
+    for (let at = 0; at < 300; at += 1) {
+      junk.push(`junk ${round} ${at} to reuse freed blocks`);
+    }
+  }
+
+  console.log(totals.join(" "));
+}
+
+main();

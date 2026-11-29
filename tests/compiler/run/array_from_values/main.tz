@@ -1,0 +1,70 @@
+class Document {
+  public readonly name: string;
+  public text: string;
+
+  public constructor(name: string, text: string) {
+    this.name = name;
+    this.text = text;
+  }
+}
+
+class Features {
+  public total: int = 0;
+
+  public open(name: string, text: string): void {
+    this.total += name.length + text.length;
+  }
+}
+
+class Store {
+  private readonly documents: Map<string, Document>;
+  private features: Features | undefined;
+
+  public constructor() {
+    this.documents = new Map<string, Document>();
+    this.features = new Features();
+  }
+
+  public add(name: string, text: string): void {
+    this.documents.set(name, new Document(name, text));
+  }
+
+  public answered(name: string): int {
+    const document = this.documents.get(name);
+    const features = this.features;
+
+    if (document == undefined || features == undefined) {
+      return 0;
+    }
+
+    for (const other of Array.from(this.documents.values())) {
+      features.open(other.name, other.text);
+    }
+
+    return features.total + document.text.length;
+  }
+}
+
+function main(): void {
+  const store = new Store();
+
+  for (let index = 0; index < 200; index += 1) {
+    store.add(`doc${index}`, `text of the document number ${index}`);
+  }
+
+  let total = 0;
+
+  for (let round = 0; round < 50; round += 1) {
+    total += store.answered("doc7");
+
+    const junk: string[] = [];
+
+    for (let index = 0; index < 300; index += 1) {
+      junk.push(`junk ${round} ${index} to reuse freed blocks`);
+    }
+  }
+
+  console.log(`total ${total}`);
+}
+
+main();

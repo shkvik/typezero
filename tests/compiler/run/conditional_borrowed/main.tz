@@ -1,0 +1,96 @@
+class Index {
+  private readonly list: int[][];
+  private readonly one: int[];
+  private readonly two: int[];
+
+  public constructor() {
+    this.list = [];
+    this.one = [1, 2, 3];
+    this.two = [4, 5];
+
+    for (let index = 0; index < 20; index += 1) {
+      const row: int[] = [];
+
+      for (let inner = 0; inner < index % 7; inner += 1) {
+        row.push(index * 10 + inner);
+      }
+
+      this.list.push(row);
+    }
+  }
+
+  public readonly either(index: int): int {
+    return (index % 2 == 0 ? this.one : this.two).length;
+  }
+
+  public readonly orFresh(index: int): int {
+    return (index % 2 == 0 ? this.one : [1, 2]).length;
+  }
+
+  public readonly declared(index: int): int {
+    const row = index % 2 == 0 ? this.one : [1, 2];
+
+    return row.length;
+  }
+
+  public readonly given(index: int): int {
+    return lengthOf(index % 2 == 0 ? this.one : [1, 2]);
+  }
+
+  public readonly looped(index: int): int {
+    let sum = 0;
+
+    for (const item of index % 2 == 0 ? this.one : [1, 2]) {
+      sum += item;
+    }
+
+    return sum;
+  }
+
+  public readonly nested(index: int): int {
+    return (index % 2 == 0 ? (this.list[index] ?? []) : this.two).length;
+  }
+
+  public readonly optional(index: int): int {
+    const isSmall = index < 10;
+    const row = isSmall ? this.list[index] : undefined;
+
+    return (row ?? []).length;
+  }
+
+  public readonly made(index: int): int[] {
+    return index % 2 == 0 ? this.one.slice() : [];
+  }
+}
+
+function lengthOf(items: Read<int[]>): int {
+  return items.length;
+}
+
+function main(): void {
+  const index = new Index();
+  const totals: int[] = [0, 0, 0, 0, 0, 0, 0, 0];
+
+  for (let round = 0; round < 3; round += 1) {
+    for (let at = 0; at < 25; at += 1) {
+      totals[0] += index.either(at);
+      totals[1] += index.orFresh(at);
+      totals[2] += index.declared(at);
+      totals[3] += index.given(at);
+      totals[4] += index.looped(at);
+      totals[5] += index.nested(at);
+      totals[6] += index.optional(at);
+      totals[7] += index.made(at).length;
+    }
+
+    const junk: string[] = [];
+
+    for (let at = 0; at < 300; at += 1) {
+      junk.push(`junk ${round} ${at} to reuse freed blocks`);
+    }
+  }
+
+  console.log(totals.join(" "));
+}
+
+main();

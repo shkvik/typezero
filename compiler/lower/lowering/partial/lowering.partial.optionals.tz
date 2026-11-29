@@ -9,7 +9,7 @@ import {
   IrIntPredicate,
   IrOpcode,
 } from "../../ir-function/types/ir-function.types.tz";
-import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kBooleanType,
@@ -218,8 +218,10 @@ partial class Lowering {
       return this.converted(frame, left, result, expr.loc);
     }
 
-    const isFlagged =
-      isFlagWanted && left.owned != true && this.isManaged(result);
+    const defined = this.optionalInner(result) ?? result;
+    const alone: IrValue = { type, value: left.value, tz: defined };
+    const isLooked = left.owned != true && this.isManaged(result);
+    const isFlagged = isLooked && (isFlagWanted || this.isSingleOwner(alone));
     if (isFlagged && !isJson) {
       return this.flaggedNullish(frame, expr, left, inner, result);
     }
@@ -354,8 +356,8 @@ partial class Lowering {
       [first.value, second.value],
       [firstBlock, secondBlock],
     );
-    const firstFlag = this.ownedBit(first);
-    const secondFlag = this.ownedBit(second);
+    const firstFlag = this.branchBit(first);
+    const secondFlag = this.branchBit(second);
     const ownedFlag = frame.made.phi(
       kBooleanType,
       [firstFlag, secondFlag],
@@ -365,8 +367,59 @@ partial class Lowering {
     return { type, value, tz: result, owned: false, ownedFlag };
   }
 
-  private ownedBit(value: Read<IrValue>): LLVMValue {
+  private branchLooked(
+    frame: Frame,
+    expr: Expr,
+    result: Type,
+  ): IrValue | undefined {
+    const type = this.irType(result) ?? kPointerType;
+    const defined = this.optionalInner(result) ?? result;
+    const alone: IrValue = { type, value: this.ir.zero(type), tz: defined };
+    if (!this.isSingleOwner(alone)) {
+      return this.branchValue(frame, expr, result);
+    }
+
+    const given = this.wantedValue(frame, expr, result);
+
+    return this.convertedOrNone(frame, given, result, expr.loc);
+  }
+
+  private branchesJoined(
+    frame: Read<Frame>,
+    joined: IrValue,
+    first: Read<IrValue>,
+    second: Read<IrValue>,
+    blocks: Read<LLVMBlock[]>,
+  ): IrValue {
+    const isOwned = this.isOwnedBranch(first) && this.isOwnedBranch(second);
+    if (isOwned) {
+      return joined;
+    }
+
+    const flags = [this.branchBit(first), this.branchBit(second)];
+    const ownedFlag = frame.made.phi(kBooleanType, flags, blocks);
+    const { type, value, tz } = joined;
+
+    return { type, value, tz, owned: false, ownedFlag };
+  }
+
+  private readonly isOwnedBranch(value: Read<IrValue>): boolean {
+    if (value.ownedFlag != undefined) {
+      return false;
+    }
     if (value.owned == true || value.isStatic == true) {
+      return true;
+    }
+
+    return this.ir.isConstant(value.value);
+  }
+
+  private branchBit(value: Read<IrValue>): LLVMValue {
+    const flag = value.ownedFlag;
+    if (flag != undefined) {
+      return flag;
+    }
+    if (this.isOwnedBranch(value)) {
       return this.ir.integer(kBooleanType, "1");
     }
 

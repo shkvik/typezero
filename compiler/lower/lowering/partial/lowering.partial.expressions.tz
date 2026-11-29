@@ -327,8 +327,7 @@ partial class Lowering {
     }
 
     const answered = this.typeOf(expr);
-    const isNarrow =
-      this.isInteger(operand.tz) || this.isJsonish(operand.tz);
+    const isNarrow = this.isInteger(operand.tz) || this.isJsonish(operand.tz);
     const isWidened =
       answered != undefined && this.isDouble(answered) && isNarrow;
     if (isWidened && answered != undefined) {
@@ -402,17 +401,14 @@ partial class Lowering {
     frame.made.open(then);
 
     const thenExpr = tree.exprOf(expr.thenExprId);
-    const first = this.branchValue(frame, thenExpr, result);
+    const first = this.branchLooked(frame, thenExpr, result);
     const firstBlock = frame.made.currentBlock();
 
     this.jumpTo(frame, end);
     frame.made.open(otherwise);
 
-    const second = this.branchValue(
-      frame,
-      tree.exprOf(expr.elseExprId),
-      result,
-    );
+    const elseExpr = tree.exprOf(expr.elseExprId);
+    const second = this.branchLooked(frame, elseExpr, result);
     const secondBlock = frame.made.currentBlock();
 
     this.jumpTo(frame, end);
@@ -422,13 +418,11 @@ partial class Lowering {
       return undefined;
     }
 
-    const value = frame.made.phi(
-      type,
-      [first.value, second.value],
-      [firstBlock, secondBlock],
-    );
+    const blocks = [firstBlock, secondBlock];
+    const value = frame.made.phi(type, [first.value, second.value], blocks);
+    const joined: IrValue = { type, value, tz: result, owned: true };
 
-    return { type, value, tz: result, owned: true };
+    return this.branchesJoined(frame, joined, first, second, blocks);
   }
 
   private branchValue(

@@ -38,9 +38,7 @@ import {
   kMapMethods,
   kMutName,
 } from "../const/ownership-check.const.tz";
-import {
-  StmtKind,
-} from "../../../../program/ast/types/ast.types.statements.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 
 partial class OwnershipCheck {
   private memberCallee(callee: MemberExpr, call: Expr): Callee {
@@ -62,12 +60,22 @@ partial class OwnershipCheck {
       case TypeKind.Instance:
         return this.instanceCallee(type, callee.name, call);
       case TypeKind.Object:
-        return (
-          this.interfaceCallee(type, callee.name) ?? this.libraryCallee(call)
-        );
+        return this.objectCallee(type, callee.name, call);
       default:
         return this.libraryCallee(call);
     }
+  }
+
+  private objectCallee(type: Type, name: string, call: Expr): Callee {
+    const found = this.interfaceCallee(type, name);
+    if (found == undefined) {
+      return this.libraryCallee(call);
+    }
+    if (found.result == ResultMode.Own && this.isLentResult(call)) {
+      return this.libraryCallee(call);
+    }
+
+    return found;
   }
 
   private instanceCallee(type: Type, name: string, call: Expr): Callee {
