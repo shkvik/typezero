@@ -1,0 +1,165 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function givenThenBreak(picked: int): int {
+  const held = made(2);
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      total += consume(held);
+      break;
+    case 1:
+      total += count(held);
+      break;
+  }
+
+  return total;
+}
+
+function givenThenRenewed(picked: int): int {
+  let held = made(2);
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      total += consume(held);
+    case 1:
+      held = made(3);
+      total += count(held);
+  }
+
+  return total + count(held);
+}
+
+function givenThenFallen(picked: int): int {
+  const held = made(2);
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      total += consume(held);
+    case 1:
+      total += 100;
+    default:
+      total += 1000;
+  }
+
+  return total;
+}
+
+function borrowedThenRead(picked: int): int {
+  const held = made(2);
+  let seen = same(made(4));
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      seen = same(held);
+    case 1:
+      total += count(seen);
+      break;
+    default:
+      total += 1;
+  }
+
+  return total + count(seen);
+}
+
+function ownOrBorrow(picked: int): int {
+  const held = made(2);
+  let other = made(5);
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      other = same(held);
+    case 1:
+      total += count(other);
+  }
+
+  return total + count(other);
+}
+
+function givenThenReturned(picked: int): int {
+  const held = made(2);
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      total += consume(held);
+    case 1:
+      return total;
+  }
+
+  return total + count(held);
+}
+
+function declaredInCase(picked: int): int {
+  let total = 0;
+
+  switch (picked) {
+    case 0:
+      const first = made(3);
+
+      total += count(first);
+    case 1:
+      const second = made(1);
+
+      total += count(second);
+      break;
+    default:
+      total += 7;
+  }
+
+  return total;
+}
+
+const totals: int[] = [];
+
+for (let picked = 0; picked < 3; picked += 1) {
+  totals.push(givenThenBreak(picked));
+  totals.push(givenThenRenewed(picked));
+  totals.push(givenThenFallen(picked));
+  totals.push(borrowedThenRead(picked));
+  totals.push(ownOrBorrow(picked));
+  totals.push(givenThenReturned(picked));
+  totals.push(declaredInCase(picked));
+}
+
+console.log(totals.join(" "));

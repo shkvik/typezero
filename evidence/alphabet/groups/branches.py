@@ -121,6 +121,7 @@ class ChooseGive(Move):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "m")
+        position.maybe_give(turn.first)
 
 
 class Default(Move):

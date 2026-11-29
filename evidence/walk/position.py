@@ -7,11 +7,32 @@ from walk.turn import Turn
 
 Context = tuple[tuple[str, int, str, str, str], ...]
 SavedKey = tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
-FrameKey = tuple[str, SavedKey | None, int, tuple[SavedKey, ...]]
+Holds = frozenset[str]
+FrameKey = tuple[str, SavedKey | None, int, int, tuple[SavedKey, ...]]
 Key = tuple[str, Context, tuple[FrameKey, ...], tuple[int, int, int], bool]
 
 kLoopKinds = frozenset({"while", "do", "for", "each"})
 kLabelKinds = frozenset({"label"})
+kBreakKinds = kLoopKinds | frozenset({"case", "default"})
+
+kOwn = "o"
+kGone = "g"
+kTemp = "t"
+kRead = "r"
+kWrite = "w"
+
+
+def text_of(tags: Holds) -> str:
+    return ",".join(sorted(tags))
+
+
+def forms_of(holds: Holds) -> set[str]:
+    """The forms of what a variable holds: "o" a value of its own (also one that is given
+    away by now), "b" a borrow."""
+    forms: set[str] = set()
+    for held in holds:
+        forms.add("o" if held in (kOwn, kGone) else "b")
+    return forms
 
 
 class Saved(NamedTuple):
@@ -21,7 +42,7 @@ class Saved(NamedTuple):
     state: State
     dirty: tuple[frozenset[str], ...]
     held: tuple[frozenset[str], ...]
-    now: tuple[str, ...]
+    now: tuple[Holds, ...]
 
     def key(self) -> SavedKey:
         shown: list[str] = []
@@ -31,7 +52,8 @@ class Saved(NamedTuple):
             shown.append(f"{name}:{flags}{held}")
         dirty = tuple("".join(sorted(tags)) for tags in self.dirty)
         forms = tuple("".join(sorted(tags)) for tags in self.held)
-        return (" ".join(shown), dirty, forms, self.now)
+        now = tuple(text_of(holds) for holds in self.now)
+        return (" ".join(shown), dirty, forms, now)
 
 
 class Frame(NamedTuple):
@@ -44,16 +66,23 @@ class Frame(NamedTuple):
     does not run. A "do" keeps nothing: its body runs at least once. An "each" goes over
     the variable `over`, or over a value that has no variable (-1). A "label" is a block
     with a name. `jumped` are the points a jump leaves the frame from, or goes back to
-    the head of the loop from: each of them is one more way to the end of the frame."""
+    the head of the loop from: each of them is one more way to the end of the frame.
+
+    A `switch` is one frame for all its cases, a "case" while more cases may follow and a
+    "default" in the last one. A "case" keeps the point before the `switch`: every case
+    starts there, and without a "default" that is one more way to the end. `cases` is
+    how many cases the `switch` has so far."""
 
     kind: str
     saved: Saved | None
     over: int = -1
     jumped: tuple[Saved, ...] = ()
+    cases: int = 0
 
     def key(self) -> FrameKey:
         saved = self.saved.key() if self.saved is not None else None
-        return (self.kind, saved, self.over, tuple(way.key() for way in self.jumped))
+        jumped = tuple(sorted({way.key() for way in self.jumped}))
+        return (self.kind, saved, self.over, self.cases, jumped)
 
 
 class Position:
@@ -68,11 +97,12 @@ class Position:
         frames: list[Frame],
         dirty: list[set[str]],
         held: list[set[str]],
-        now: list[str],
+        now: list[Holds],
         state: State,
         asked: int,
         rounds: int,
         spent: int,
+        picks: int,
     ) -> None:
         self.turns = turns
         # of each variable: how it is declared, "const" or "let"
@@ -83,11 +113,15 @@ class Position:
         self.frames = frames
         # of each variable: what happened to the target of its borrow
         self.dirty = dirty
-        # of each variable: everything it has held, "o" a value of its own, "b" a borrow
+        # of each variable: every form of what it has held, "o" a value of its own, "b"
+        # a borrow
         self.held = held
-        # of each variable: what the walk itself thinks it holds now, "o" a value of its
-        # own, "b" a borrow, "x" one or the other by the way the program came here; the
-        # compiler is not asked, so a compiler that prints a wrong state cannot hide it
+        # of each variable: what the walk itself thinks it holds now. One entry for each
+        # thing it may hold, by the way the program came here: "o" a value of its own,
+        # "g" nothing, its value is given away, "t" a borrow of a value that has no
+        # variable, "r1" a borrow of the value of variable 1 for reading, "w1" the same
+        # for writing. The compiler is not asked, so a compiler that prints a wrong state
+        # cannot hide it
         self.now = now
         # as the compiler printed it
         self.state = state
@@ -97,11 +131,13 @@ class Position:
         self.rounds = rounds
         # how much of the bound on conditions the program has taken
         self.spent = spent
+        # how many cases the largest `switch` of the program has
+        self.picks = picks
 
     @classmethod
     def start(cls) -> Self:
         """The empty function."""
-        return cls([], [], [], [], [], [], [], {}, 0, 0, 0)
+        return cls([], [], [], [], [], [], [], {}, 0, 0, 0, 0)
 
     def after(self, turn: Turn) -> Self:
         """A copy with one more turn. The move of the turn then applies itself to it, and
@@ -118,6 +154,7 @@ class Position:
             self.asked,
             self.rounds,
             self.spent,
+            self.picks,
         )
 
     @property
@@ -145,25 +182,48 @@ class Position:
         """What a variable looks at, as the compiler printed it."""
         return self.state.get(f"v{index}", ("", []))[1]
 
-    def form(self, index: int) -> str:
-        """What the variable holds now, as the walk itself has followed it: "o" a value
-        of its own, "b" a borrow, "x" one or the other."""
+    def holds(self, index: int) -> Holds:
+        """What the variable holds now, as the walk itself has followed it."""
         return self.now[index]
 
-    def declare(self, kind: str, form: str) -> None:
+    def looks(self, source: int, way: str) -> Holds:
+        """What a borrow of a variable holds, for reading (kRead) or for writing
+        (kWrite): a look at the value of the variable when it has one of its own, and at
+        what the variable looks at when it borrows."""
+        found: set[str] = set()
+        for held in self.now[source]:
+            if held in (kOwn, kGone):
+                found.add(f"{way}{source}")
+            elif held == kTemp:
+                found.add(kTemp)
+            else:
+                found.add(way + held[1:])
+        return frozenset(found)
+
+    def declare(self, kind: str, holds: Holds) -> None:
         """A new variable in the current block, declared with "const" or "let", that
-        begins with a value of its own ("o") or with a borrow ("b")."""
+        begins with what is given."""
         self.kinds.append(kind)
         self.scopes.append(self.depth)
         self.dirty.append(set())
-        self.held.append({form})
-        self.now.append(form)
+        self.held.append(forms_of(holds))
+        self.now.append(holds)
 
-    def hold(self, index: int, form: str) -> None:
-        """The variable was given a value of its own ("o"), a borrow ("b"), or what a
-        variable that holds one or the other holds ("x")."""
-        self.held[index].add(form)
-        self.now[index] = form
+    def hold(self, index: int, holds: Holds) -> None:
+        """The variable was given something in place of what it held."""
+        self.held[index] |= forms_of(holds)
+        self.now[index] = holds
+
+    def give(self, index: int) -> None:
+        """The value of the variable is given away: a variable that had one of its own
+        has nothing. A borrow is copied, so it stays."""
+        left = {kGone if held == kOwn else held for held in self.now[index]}
+        self.now[index] = frozenset(left)
+
+    def maybe_give(self, index: int) -> None:
+        """The value of the variable is given away on one way and stays on another."""
+        if kOwn in self.now[index]:
+            self.now[index] |= {kGone}
 
     def forget(self, index: int) -> None:
         """The variable took a new borrow: what happened to the old target is gone."""
@@ -217,6 +277,29 @@ class Position:
         """A block with a name begins."""
         self.frames.append(Frame("label", None))
 
+    def enter_switch(self) -> None:
+        """A `switch` begins, and its first case with it."""
+        self.frames.append(Frame("case", self.saved(), cases=1))
+        self.picks = max(self.picks, 1)
+
+    def turn_case(self, kind: str) -> None:
+        """The next case of a `switch` begins ("case"), or its last one ("default"). The
+        variables of the case before are gone. The program comes here from the point
+        before the `switch`, and also from the end of the case before, when that one
+        does not end with a jump."""
+        self.end_scope()
+        frame = self.frames[-1]
+        before = frame.saved
+        if before is not None:
+            if self.is_dead():
+                self.restore(before)
+            else:
+                self.join(before)
+        count = frame.cases + 1
+        kept = before if kind == "case" else None
+        self.frames[-1] = Frame(kind, kept, frame.over, frame.jumped, count)
+        self.picks = max(self.picks, count)
+
     def within(self, kinds: frozenset[str]) -> list[int]:
         """The open frames of the kinds, from the outside in, each by its depth."""
         return [depth for depth, frame in enumerate(self.frames) if frame.kind in kinds]
@@ -259,19 +342,19 @@ class Position:
             self.dirty[index] = set(tags)
         for index, forms in enumerate(saved.held):
             self.held[index] = set(forms)
-        for index, form in enumerate(saved.now):
-            self.now[index] = form
+        for index, holds in enumerate(saved.now):
+            self.now[index] = holds
 
     def join(self, saved: Saved) -> None:
-        """Two ways meet: what was noted on either of them holds from here on. The state
-        of the compiler after the meeting comes from the compiler."""
+        """Two ways meet: what was noted on either of them holds from here on, and a
+        variable holds what it held on one way or on the other. The state of the compiler
+        after the meeting comes from the compiler."""
         for index, tags in enumerate(saved.dirty):
             self.dirty[index] |= tags
         for index, forms in enumerate(saved.held):
             self.held[index] |= forms
-        for index, form in enumerate(saved.now):
-            if self.now[index] != form:
-                self.now[index] = "x"
+        for index, holds in enumerate(saved.now):
+            self.now[index] |= holds
 
     def key(self) -> Key:
         alive = self.alive()
@@ -290,7 +373,7 @@ class Position:
                 self.scopes[index],
                 "".join(sorted(self.dirty[index])),
                 "".join(sorted(self.held[index])),
-                self.now[index] if self.scopes[index] >= 0 else "",
+                text_of(self.now[index]) if self.scopes[index] >= 0 else "",
             )
             for index in range(len(self.kinds))
         )

@@ -11,7 +11,7 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
-from walk.position import Position
+from walk.position import Position, kOwn, kWrite
 from walk.turn import Turn
 
 kHead = """function edited(items: Lent<Doc[]>): Mut<Doc[]> {
@@ -39,7 +39,7 @@ class Var(Move):
         body.statement(f"let {body.variable()} = made();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("let", "o")
+        position.declare("let", frozenset({kOwn}))
 
 
 class Renew(Move):
@@ -60,7 +60,7 @@ class Renew(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "r")
         position.forget(turn.first)
-        position.hold(turn.first, "o")
+        position.hold(turn.first, frozenset({kOwn}))
 
 
 class MoveOver(Move):
@@ -78,9 +78,10 @@ class MoveOver(Move):
         body.statement(f"let {body.variable()} = v{turn.first};")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("let", position.form(turn.first))
+        position.declare("let", position.holds(turn.first))
         position.inherit(position.count() - 1, turn.first)
         position.mark(turn.first, "m")
+        position.give(turn.first)
 
 
 class Back(Move):
@@ -104,8 +105,9 @@ class Back(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "r")
         position.inherit(turn.first, turn.second)
-        position.hold(turn.first, position.form(turn.second))
+        position.hold(turn.first, position.holds(turn.second))
         position.mark(turn.second, "m")
+        position.give(turn.second)
 
 
 class Edit(Move):
@@ -124,7 +126,7 @@ class Edit(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "e")
         position.mark_through(turn.first, "e")
-        position.declare("let", "b")
+        position.declare("let", position.looks(turn.first, kWrite))
 
 
 class Twice(Move):

@@ -30,6 +30,10 @@ class Body:
         self.lines.append("  " + text)
         self.lines.append(kNoise)
 
+    def line(self, text: str) -> None:
+        """A line that is not a statement: the compiler reports no state at it."""
+        self.lines.append("  " + text)
+
     def last(self, text: str) -> None:
         """A statement after which nothing runs, so no noise follows it."""
         self.at.append(len(self.lines))

@@ -568,12 +568,12 @@ partial class OwnershipCheck {
     this.evaluate(discriminant);
 
     const before = this.snapshot();
-    let after: FlowState = { moved: [], isDead: true };
+    let fallen: FlowState = { moved: [], isDead: true };
 
     this.openJumps(false);
 
     for (const option of tree.casesOf(stmt.casesList)) {
-      const start = this.copyState(before);
+      const start = this.merged(fallen, before);
 
       this.enter(start);
 
@@ -586,12 +586,10 @@ partial class OwnershipCheck {
 
       this.walkStatements(body);
 
-      const end = this.snapshot();
-
-      after = this.merged(after, end);
+      fallen = this.snapshot();
     }
 
-    const joined = this.merged(after, before);
+    const joined = this.merged(fallen, before);
 
     this.enter(joined);
     this.closeJumps();

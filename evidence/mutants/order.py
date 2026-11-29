@@ -61,10 +61,20 @@ kNoSecondPass = Mutant(
     "    this.loopPass(cond, body, step);\n" "    this.joinWith(before);\n",
 )
 
+kNoFallThrough = Mutant(
+    "no-fall-through",
+    "switch",
+    "every case of a `switch` starts with what was before it, whatever the case before left",
+    kOwnership + "ownership-check.partial.statements.tz",
+    "      const start = this.merged(fallen, before);\n",
+    "      const start = this.copyState(before);\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
     kNoFlaggedMoves,
     kNoBranchHoldings,
     kNoSecondPass,
+    kNoFallThrough,
 )

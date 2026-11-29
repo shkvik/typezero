@@ -4,7 +4,7 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
-from walk.position import Position
+from walk.position import Position, kOwn, kRead, kTemp
 from walk.turn import Turn
 
 kHead = """function same(items: Lent<Doc[]>): Read<Doc[]> {
@@ -40,7 +40,7 @@ class New(Move):
         body.statement(f"const {body.variable()} = made();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("const", "o")
+        position.declare("const", frozenset({kOwn}))
 
 
 class Temp(Move):
@@ -55,7 +55,7 @@ class Temp(Move):
         body.statement(f"let {body.variable()} = same(made());")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("let", "b")
+        position.declare("let", frozenset({kTemp}))
 
 
 class Ref(Move):
@@ -72,7 +72,7 @@ class Ref(Move):
         body.statement(f"let {body.variable()} = same(v{turn.first});")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("let", "b")
+        position.declare("let", position.looks(turn.first, kRead))
 
 
 class Set(Move):
@@ -96,7 +96,7 @@ class Set(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "r")
         position.forget(turn.first)
-        position.hold(turn.first, "b")
+        position.hold(turn.first, position.looks(turn.second, kRead))
 
 
 class Read(Move):
@@ -125,6 +125,7 @@ class Give(Move):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "m")
+        position.give(turn.first)
 
 
 class Push(Move):

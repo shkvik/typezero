@@ -7,7 +7,8 @@ the ownership check.
 
 A program that asks conditions from outside is run for every set of answers, in one
 process: the answers are the bits of a number that the program is given before each run.
-A loop that asks how many times to run takes two bits of another such number.
+A loop that asks how many times to run takes two bits of another such number. A
+`switch` is given the number of each of its cases, and one number more.
 
 Several judges work in one folder at a time: each has a slot, and its files are named
 after it.
@@ -27,6 +28,11 @@ kImport = 'import { readLine } from "tz:io";\n\n'
 kMain = 'function main(): void {\n  const wanted = readLine() ?? "";\n\n'
 
 
+def runs_of(position: Position) -> int:
+    """How many times a program is run: once for every set of answers it can get."""
+    return 2**position.asked * 4**position.rounds * (position.picks + 1)
+
+
 class Judge:
     def __init__(self, moves: Moves, compiler: str, folder: str, slot: int) -> None:
         self.moves = moves
@@ -43,7 +49,7 @@ class Judge:
         broken = self.build()
         if broken is not None:
             return [broken] * count
-        runs = [2**position.asked * 4**position.rounds for position in positions]
+        runs = [runs_of(position) for position in positions]
         expected, trouble = self.expected(runs)
         if trouble is not None:
             return [trouble] * count
@@ -84,6 +90,10 @@ class Judge:
             rounds = 4**position.rounds
             opened.append(f"for (let rounds = 0; rounds < {rounds}; rounds += 1) {{")
             given.append("Turns.start(rounds);")
+        if position.picks != 0:
+            picks = position.picks + 1
+            opened.append(f"for (let picked = 0; picked < {picks}; picked += 1) {{")
+            given.append("Picks.start(picked);")
         rows: list[str] = []
         for depth, row in enumerate(opened):
             rows.append("  " * depth + row)

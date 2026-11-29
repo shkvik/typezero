@@ -2,7 +2,7 @@
 
 python evidence/main.py [--list] [--only <step>]... [--keep-going] [--verbose]
                         [--tz <tz.exe>] [--out <folder>] [--variables 2] [--depth 1]
-                        [--conditions 1] [--levels 40]
+                        [--conditions 1] [--cases 2] [--levels 40]
 
 A row is printed for each step:
   ok    the step passed
@@ -78,6 +78,7 @@ def main() -> int:
     parser.add_argument(
         "--conditions", type=int, default=1, help="and loops in one program"
     )
+    parser.add_argument("--cases", type=int, default=2, help="in one switch")
     parser.add_argument(
         "--levels", type=int, default=40, help="the most statements in one program"
     )
@@ -86,6 +87,7 @@ def main() -> int:
     variables: int = options.variables
     depth: int = options.depth
     conditions: int = options.conditions
+    cases: int = options.cases
     levels: int = options.levels
     keep_going: bool = options.keep_going
     verbose: bool = options.verbose
@@ -93,7 +95,7 @@ def main() -> int:
     compiler: str = os.path.abspath(options.tz)
     out: str = os.path.abspath(options.out)
 
-    steps = steps_of(Bounds(variables, depth, levels, conditions))
+    steps = steps_of(Bounds(variables, depth, levels, conditions, cases))
     unknown = sorted(set(only) - {step.name for step in steps})
     if unknown:
         parser.error("no such step: " + ", ".join(unknown))

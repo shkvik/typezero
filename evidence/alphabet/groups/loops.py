@@ -9,7 +9,7 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
-from walk.position import Position, kLabelKinds, kLoopKinds
+from walk.position import Position, kBreakKinds, kLabelKinds, kLoopKinds
 from walk.turn import Turn
 
 kEach = frozenset({"each"})
@@ -156,18 +156,18 @@ class Item(Move):
 
 
 class Break(Move):
-    """The innermost loop ends early."""
+    """The innermost loop or `switch` ends early."""
 
     ready = True
 
     def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
-        return [Turn(self.name)] if position.within(kLoopKinds) else []
+        return [Turn(self.name)] if position.within(kBreakKinds) else []
 
     def write(self, turn: Turn, body: Body) -> None:
         body.last("break;")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.jump(kLoopKinds)
+        position.jump(kBreakKinds)
 
 
 class Continue(Move):
