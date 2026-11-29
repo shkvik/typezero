@@ -21,6 +21,8 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
+from typing import NamedTuple
 
 kRoot = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 parser = argparse.ArgumentParser(description="Walks the states of the ownership check breadth-first.")
@@ -30,11 +32,11 @@ parser.add_argument("levels", nargs="?", type=int, default=40, help="stop after 
 parser.add_argument("--tz", default=os.path.join(kRoot, "build", "bin", "tz.exe"), help="the compiler to check")
 parser.add_argument("--out", default=os.path.join(kRoot, "build", "evidence", "walk"), help="folder for the files")
 options = parser.parse_args()
-max_vars = options.variables
-max_depth = options.depth
-max_levels = options.levels
-exe = os.path.abspath(options.tz)
-kOut = os.path.abspath(options.out)
+max_vars: int = options.variables
+max_depth: int = options.depth
+max_levels: int = options.levels
+exe: str = os.path.abspath(options.tz)
+kOut: str = os.path.abspath(options.out)
 os.makedirs(kOut, exist_ok=True)
 kBatch = 300
 
@@ -90,14 +92,39 @@ function noise(): Doc[] {
 kNoise = "  total += noise().length - 8;"
 
 
-def root_of(loan):
-    return re.match(r"^[a-z]+[0-9]*", loan).group(0)
+State = dict[str, tuple[str, list[str]]]
+Key = tuple[str, tuple[tuple[str, int, str], ...], int]
+
+
+class Move(NamedTuple):
+    """One statement of the alphabet; first and second number the variables it names."""
+
+    kind: str
+    first: int = -1
+    second: int = -1
+
+
+class Verdict(NamedTuple):
+    """What the compiler said about a program: the state after its last statement, or, when
+    it refused the program, no state and the first error."""
+
+    state: State | None
+    code: str = ""
+    text: str = ""
+
+
+def root_of(loan: str) -> str:
+    match = re.match(r"^[a-z]+[0-9]*", loan)
+    if match is None:
+        raise ValueError(f"a loan without a name: {loan}")
+    return match.group(0)
 
 
 class Node:
     """A program (a list of moves) with what is known about the position after it."""
 
-    def __init__(self, moves, kinds, scopes, depth, dirty, state):
+    def __init__(self, moves: list[Move], kinds: list[str], scopes: list[int], depth: int,
+                 dirty: list[set[str]], state: State):
         self.moves = moves
         self.kinds = kinds      # of each variable: "own" or "ref"
         self.scopes = scopes    # of each variable: the block depth it lives at, or -1 when its block ended
@@ -105,13 +132,13 @@ class Node:
         self.dirty = dirty      # of each variable: tags of what happened to the target of its borrow
         self.state = state      # {name: (flags, [loans])} as the compiler printed it
 
-    def key(self):
+    def key(self) -> Key:
         alive = [index for index, scope in enumerate(self.scopes) if scope >= 0]
         needed = set(f"v{index}" for index in alive)
         for index in alive:
             for loan in self.state.get(f"v{index}", ("", []))[1]:
                 needed.add(root_of(loan))
-        shown = []
+        shown: list[str] = []
         for name in sorted(needed):
             flags, loans = self.state.get(name, ("?", []))
             shown.append(f"{name}:{flags}{''.join('>' + loan for loan in sorted(loans))}")
@@ -120,40 +147,40 @@ class Node:
         return (" ".join(shown), context, self.depth)
 
 
-def moves_from(node):
+def moves_from(node: Node) -> list[Move]:
     count = len(node.kinds)
     alive = [index for index, scope in enumerate(node.scopes) if scope >= 0]
-    found = []
+    found: list[Move] = []
     if count < max_vars:
-        found.append(("new",))
-        found.append(("temp",))
+        found.append(Move("new"))
+        found.append(Move("temp"))
         for source in alive:
-            found.append(("ref", source))
+            found.append(Move("ref", source))
     for target in alive:
         if node.kinds[target] == "ref":
             for source in alive:
                 if source != target:
-                    found.append(("set", target, source))
+                    found.append(Move("set", target, source))
     for index in alive:
-        found.append(("read", index))
-        found.append(("give", index))
-        found.append(("push", index))
+        found.append(Move("read", index))
+        found.append(Move("give", index))
+        found.append(Move("push", index))
     if node.depth < max_depth:
-        found.append(("open",))
+        found.append(Move("open"))
     if node.depth > 0:
-        found.append(("close",))
+        found.append(Move("close"))
     return found
 
 
-def lines_of(moves):
+def lines_of(moves: list[Move]) -> tuple[list[str], list[int]]:
     """The body of the function and, for each move, the line (from 0) of the statement that the
     compiler reports the state at: the statement itself, or the `{` of the block a `}` ends."""
     lines = ["  let total = 0;"]
-    at = []
-    opened = []
+    at: list[int] = []
+    opened: list[int] = []
     count = 0
     for move in moves:
-        kind = move[0]
+        kind = move.kind
         if kind == "open":
             opened.append(len(lines))
             at.append(-1)
@@ -172,16 +199,16 @@ def lines_of(moves):
             lines.append(f"  let v{count} = same(made());")
             count += 1
         elif kind == "ref":
-            lines.append(f"  let v{count} = same(v{move[1]});")
+            lines.append(f"  let v{count} = same(v{move.first});")
             count += 1
         elif kind == "set":
-            lines.append(f"  v{move[1]} = same(v{move[2]});")
+            lines.append(f"  v{move.first} = same(v{move.second});")
         elif kind == "read":
-            lines.append(f"  total += count(v{move[1]});")
+            lines.append(f"  total += count(v{move.first});")
         elif kind == "give":
-            lines.append(f"  total += consume(v{move[1]});")
+            lines.append(f"  total += consume(v{move.first});")
         elif kind == "push":
-            lines.append(f"  v{move[1]}.push(new Doc(\"p\"));")
+            lines.append(f"  v{move.first}.push(new Doc(\"p\"));")
         lines.append(kNoise)
     for _ in opened:
         lines.append("  }")
@@ -189,23 +216,23 @@ def lines_of(moves):
     return lines, at
 
 
-def child_of(node, move):
+def child_of(node: Node, move: Move) -> Node:
     kinds = list(node.kinds)
     scopes = list(node.scopes)
     dirty = [set(tags) for tags in node.dirty]
     depth = node.depth
-    kind = move[0]
+    kind = move.kind
     if kind in ("new", "temp", "ref"):
         kinds.append("own" if kind == "new" else "ref")
         scopes.append(depth)
         dirty.append(set())
     elif kind == "set":
-        dirty[move[1]] = set()
+        dirty[move.first] = set()
     elif kind in ("give", "push"):
         tag = "m" if kind == "give" else "w"
         for index in range(len(kinds)):
             loans = node.state.get(f"v{index}", ("", []))[1]
-            if any(root_of(loan) == f"v{move[1]}" for loan in loans):
+            if any(root_of(loan) == f"v{move.first}" for loan in loans):
                 dirty[index].add(tag)
     elif kind == "open":
         depth += 1
@@ -219,9 +246,9 @@ kState = re.compile(r"^.*?:(\d+):\d+: hint state ?(.*)$")
 kError = re.compile(r"^.*?:(\d+):\d+: error ?(TZ\d+)?:? ?(.*)$")
 
 
-def parsed_state(text):
-    names = []
-    raw = {}
+def parsed_state(text: str) -> State:
+    names: list[str] = []
+    raw: State = {}
     for token in text.split():
         if ":" not in token:
             continue
@@ -229,11 +256,13 @@ def parsed_state(text):
         parts = rest.split(">")
         names.append(name)
         raw[name] = (parts[0], parts[1:])
-    state = {}
+    state: State = {}
     for name, (flags, loans) in raw.items():
-        named = []
+        named: list[str] = []
         for loan in loans:
             match = re.match(r"^(-?\d+)(.*)$", loan)
+            if match is None:
+                raise ValueError(f"a loan without a number: {loan}")
             root = int(match.group(1))
             target = names[root] if 0 <= root < len(names) else "x"
             named.append(target + match.group(2))
@@ -241,10 +270,10 @@ def parsed_state(text):
     return state
 
 
-def checked(children):
-    """Checks every child in one file. Returns for each: ("ok", state) or ("error", code, text)."""
+def checked(children: list[Node]) -> list[Verdict]:
+    """Checks every child in one file. Returns the verdict of the compiler for each."""
     text = [kHead]
-    spans = []
+    spans: list[tuple[int, int, int]] = []
     line = kHead.count("\n")
     for index, child in enumerate(children):
         body, at = lines_of(child.moves)
@@ -258,8 +287,8 @@ def checked(children):
     done = subprocess.run([exe, "types", "check.tz", "--ownership", "--quiet", "--states"], cwd=kOut,
                           capture_output=True)
     output = (done.stdout + done.stderr).decode("utf8", "replace").replace("\r\n", "\n").split("\n")
-    states = {}
-    errors = {}
+    states: dict[int, str] = {}
+    errors: dict[int, tuple[str, str]] = {}
     for row in output:
         match = kState.match(row)
         if match:
@@ -268,22 +297,22 @@ def checked(children):
         match = kError.match(row)
         if match:
             errors.setdefault(int(match.group(1)), (match.group(2) or "error", match.group(3)))
-    results = []
+    results: list[Verdict] = []
     for start, end, last in spans:
         found = [errors[number] for number in range(start, end + 1) if number in errors]
         if found:
-            results.append(("error", found[0][0], found[0][1]))
+            results.append(Verdict(None, found[0][0], found[0][1]))
         elif last not in states:
-            results.append(("error", "no-state", ""))
+            results.append(Verdict(None, "no-state"))
         else:
-            results.append(("ok", parsed_state(states[last])))
+            results.append(Verdict(parsed_state(states[last])))
     return results
 
 
-def ran(children):
+def ran(children: list[Node]) -> Sequence[str | None]:
     """Builds the accepted children and runs each in its own process. Returns for each the
     reason it failed, or None."""
-    functions = []
+    functions: list[str] = []
     for index, child in enumerate(children):
         body, _ = lines_of(child.moves)
         functions.append(f"function p{index}(): int {{\n" + "\n".join(body) + "\n}\n\n")
@@ -309,7 +338,7 @@ def ran(children):
         return [f"node: {note[-1][:160] if note else 'no output'}"] * len(children)
     env = dict(os.environ)
     env["TZ_CHECK_LEAKS"] = "1"
-    results = []
+    results: list[str | None] = []
     for index in range(len(children)):
         try:
             one = subprocess.run([target], cwd=kOut, input=f"p{index}\n".encode(), capture_output=True,
@@ -330,7 +359,7 @@ def ran(children):
     return results
 
 
-def shown(moves):
+def shown(moves: list[Move]) -> str:
     body, _ = lines_of(moves)
     return "\n".join(body)
 
@@ -341,37 +370,37 @@ expanded = {root.key()}
 frontier = [root]
 pairs = 0
 accepted = 0
-rejected = {}
-holes = []
-levels = []
+rejected: dict[str, int] = {}
+holes: list[tuple[Node, str]] = []
+levels: list[tuple[int, int, int, int, int]] = []
 programs_run = 0
 
 for level in range(1, max_levels + 1):
-    children = []
-    structural = []
+    children: list[Node] = []
+    structural: list[Node] = []
     for node in frontier:
         for move in moves_from(node):
             child = child_of(node, move)
-            if move[0] == "open":
+            if move.kind == "open":
                 structural.append(child)
             else:
                 children.append(child)
     pairs += len(children) + len(structural)
-    next_frontier = []
+    next_frontier: list[Node] = []
     for child in structural:
         key = child.key()
         if key not in expanded:
             expanded.add(key)
             next_frontier.append(child)
-    passed = []
+    passed: list[Node] = []
     for begin in range(0, len(children), kBatch * 4):
         part = children[begin:begin + kBatch * 4]
         for child, result in zip(part, checked(part)):
-            if result[0] == "ok":
-                child.state = result[1]
+            if result.state is not None:
+                child.state = result.state
                 passed.append(child)
             else:
-                rejected[result[1]] = rejected.get(result[1], 0) + 1
+                rejected[result.code] = rejected.get(result.code, 0) + 1
     accepted += len(passed)
     for begin in range(0, len(passed), kBatch):
         part = passed[begin:begin + kBatch]
@@ -407,7 +436,7 @@ for code, count in sorted(rejected.items(), key=lambda item: -item[1]):
     report.append(f"  {count} {code}")
 report.append("")
 report.append("holes")
-seen_reasons = {}
+seen_reasons: dict[str, int] = {}
 for number, (child, why) in enumerate(holes):
     seen_reasons[why.split(":")[0] + ":" + why.split(":")[1][:30]] = seen_reasons.get(
         why.split(":")[0] + ":" + why.split(":")[1][:30], 0) + 1

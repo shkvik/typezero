@@ -9,6 +9,7 @@ compiler means nothing.
 python evidence/walk/mutants.py [--tz <tz.exe that builds the mutants>] [--out <folder>]
 Ends with code 1 when a mutant is not caught or cannot be built.
 """
+
 import argparse
 import os
 import shutil
@@ -17,7 +18,7 @@ import sys
 
 kRoot = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 kOwnership = "semantic/ownership/ownership-check/partial/"
-kMutants = [
+kMutants: list[dict[str, str]] = [
     {
         "name": "no-block-ends",
         "what": "a borrow may be read after the block of its target has ended (TZ4059 is off)",
@@ -34,9 +35,19 @@ kMutants = [
     },
 ]
 
-parser = argparse.ArgumentParser(description="Checks that the walk catches compilers with a rule switched off.")
-parser.add_argument("--tz", default=os.path.join(kRoot, "build", "bin", "tz.exe"), help="the compiler that builds the mutants")
-parser.add_argument("--out", default=os.path.join(kRoot, "build", "evidence", "mutants"), help="folder for the files")
+parser = argparse.ArgumentParser(
+    description="Checks that the walk catches compilers with a rule switched off."
+)
+parser.add_argument(
+    "--tz",
+    default=os.path.join(kRoot, "build", "bin", "tz.exe"),
+    help="the compiler that builds the mutants",
+)
+parser.add_argument(
+    "--out",
+    default=os.path.join(kRoot, "build", "evidence", "mutants"),
+    help="folder for the files",
+)
 options = parser.parse_args()
 builder = os.path.abspath(options.tz)
 tools = os.path.dirname(builder)
@@ -44,24 +55,33 @@ out = os.path.abspath(options.out)
 walk = os.path.join(kRoot, "evidence", "walk", "walk.py")
 
 
-def built(mutant):
+def built(mutant: dict[str, str]) -> str | None:
     """Builds the mutant compiler. Returns the path of its tz.exe, or None."""
     home = os.path.join(out, mutant["name"])
     sources = os.path.join(home, "compiler")
     if os.path.isdir(home):
         shutil.rmtree(home)
     shutil.copytree(os.path.join(kRoot, "compiler"), sources)
-    shutil.copytree(os.path.join(kRoot, "third_party", "llvm"), os.path.join(home, "third_party", "llvm"))
+    shutil.copytree(
+        os.path.join(kRoot, "third_party", "llvm"),
+        os.path.join(home, "third_party", "llvm"),
+    )
     path = os.path.join(sources, mutant["file"])
     text = open(path, encoding="utf-8").read()
     if mutant["old"] not in text:
         print(f"{mutant['name']}: the place to change is not found in {mutant['file']}")
         return None
-    open(path, "w", encoding="utf-8", newline="").write(text.replace(mutant["old"], mutant["new"], 1))
+    open(path, "w", encoding="utf-8", newline="").write(
+        text.replace(mutant["old"], mutant["new"], 1)
+    )
     target = os.path.join(home, "tz.exe")
-    done = subprocess.run([builder, "build", "-o", target, "main.tz"], cwd=sources, capture_output=True)
+    done = subprocess.run(
+        [builder, "build", "-o", target, "main.tz"], cwd=sources, capture_output=True
+    )
     if not os.path.exists(target):
-        note = (done.stdout + done.stderr).decode("utf8", "replace").strip().splitlines()
+        note = (
+            (done.stdout + done.stderr).decode("utf8", "replace").strip().splitlines()
+        )
         print(f"{mutant['name']}: does not build: {note[0][:200] if note else ''}")
         return None
     for name in ("LLVM-C.dll", "lld-link.exe"):
@@ -77,9 +97,16 @@ for mutant in kMutants:
         failed += 1
         continue
     folder = os.path.join(out, mutant["name"], "walk")
-    done = subprocess.run([sys.executable, walk, "2", "1", "--tz", compiler, "--out", folder], capture_output=True)
+    done = subprocess.run(
+        [sys.executable, walk, "2", "1", "--tz", compiler, "--out", folder],
+        capture_output=True,
+    )
     report = os.path.join(folder, "report.txt")
-    rows = open(report, encoding="utf-8").read().split("\n") if os.path.exists(report) else []
+    rows = (
+        open(report, encoding="utf-8").read().split("\n")
+        if os.path.exists(report)
+        else []
+    )
     holes = next((row for row in rows if "holes " in row and "positions" in row), "")
     count = int(holes.split("holes ")[1]) if holes else 0
     if count > 0 and done.returncode == 1:
