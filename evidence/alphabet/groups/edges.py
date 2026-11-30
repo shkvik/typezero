@@ -228,7 +228,7 @@ class ThisPut(OnThis):
         body.statement("this.items = made();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark_root(kThis, "w")
+        position.mark_root(kThis, "p")
 
 
 class ThisKeep(Move):
@@ -246,7 +246,7 @@ class ThisKeep(Move):
         body.statement(f"this.items = v{turn.first};")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark_root(kThis, "w")
+        position.mark_root(kThis, "p")
         position.mark(turn.first, "m")
         position.give(turn.first)
 

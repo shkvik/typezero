@@ -303,6 +303,14 @@ class Position:
             if any(root_of(loan) == root for loan in self.loans(index)):
                 self.dirty[index].add(tag)
 
+    def mark_named(self, name: str, tag: str) -> None:
+        """Something happened to a value that lives longer than the program and has the
+        name: every variable that, by the walk's own account, looks at it notes it."""
+        ending = ":" + name
+        for index in range(len(self.kinds)):
+            if any(held.endswith(ending) for held in self.now[index]):
+                self.dirty[index].add(tag)
+
     def mark_through(self, target: int, tag: str) -> None:
         """Something happened to the value a variable looks at: every other variable that
         looks at the same value notes it."""

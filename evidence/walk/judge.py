@@ -87,7 +87,7 @@ class Judge:
         """The text that runs one program and prints its result, once for every set of
         answers to the conditions it asks and to how many times its loops run."""
         opened: list[str] = []
-        given: list[str] = []
+        given: list[str] = list(self.moves.before)
         if position.asked != 0:
             ways = 2**position.asked
             opened.append(f"for (let ways = 0; ways < {ways}; ways += 1) {{")

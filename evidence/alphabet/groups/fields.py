@@ -201,7 +201,7 @@ class FieldPut(OnHolder):
         body.statement(f"v{turn.first}.items = made();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
+        position.mark(turn.first, "p")
         position.fill(turn.first)
 
 
@@ -223,7 +223,7 @@ class Reset(OnHolder):
         body.statement(f"v{turn.first}.reset();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
+        position.mark(turn.first, "c")
         position.fill(turn.first)
 
 
@@ -265,7 +265,7 @@ class FieldMove(Move):
         body.statement(f"v{turn.first}.items = v{turn.second};")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
+        position.mark(turn.first, "p")
         position.fill(turn.first)
         position.mark(turn.second, "m")
         position.give(turn.second)
@@ -282,7 +282,7 @@ class TakenOut(Move):
         return [Turn(self.name, source) for source in position.alive(kHolder)]
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
+        position.mark(turn.first, "o")
         position.declare("let", frozenset({kOwn}))
 
 

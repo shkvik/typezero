@@ -1,0 +1,104 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+class Shelf {
+  public items: Document[];
+  public job: (() => int) | undefined;
+
+  public constructor() {
+    this.items = made(1);
+    this.job = undefined;
+  }
+}
+
+class Store {
+  public static shelf: Shelf = new Shelf();
+
+  public static keep(job: Own<() => int>): void {
+    Store.shelf.job = job;
+  }
+
+  public static run(): int {
+    const job = Store.shelf.job;
+    if (job == undefined) {
+      return 0;
+    }
+
+    return job();
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function picked(shelf: Lent<Shelf>): Mut<Shelf> {
+  return shelf;
+}
+
+function storedTwice(): int {
+  const first = made(2);
+  const second = made(3);
+
+  Store.shelf.items = first;
+  Store.shelf.items = second;
+
+  return count(Store.shelf.items);
+}
+
+function storedThenRenewed(): int {
+  let held = made(4);
+
+  Store.shelf.items = held;
+  held = made(1);
+
+  return count(Store.shelf.items) + count(held);
+}
+
+function storedThroughCall(): int {
+  const shelf = new Shelf();
+  const held = made(5);
+
+  picked(shelf).items = held;
+
+  return count(shelf.items);
+}
+
+function keptFunction(): int {
+  const held = made(2);
+
+  Store.keep(() => count(held));
+
+  return Store.run();
+}
+
+const totals: int[] = [];
+
+totals.push(storedTwice());
+totals.push(storedThenRenewed());
+totals.push(storedThroughCall());
+totals.push(keptFunction());
+console.log(totals.join(" "));

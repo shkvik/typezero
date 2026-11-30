@@ -20,6 +20,7 @@ class Moves:
         self.head = kBase + heads + kNoiseFunction
         self.imports = "".join(group.imports for group in groups)
         self.locals = [row for group in groups for row in group.locals]
+        self.before = [row for group in groups for row in group.before]
 
     def turns_from(self, position: Position, bounds: Bounds) -> list[Turn]:
         """Every turn that can be made from a position. After a `return` or a jump only

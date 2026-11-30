@@ -96,8 +96,8 @@ class Pull(Move):
         body.statement(f"let {body.variable()} = v{turn.first}.pop();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
-        position.mark_through(turn.first, "w")
+        position.mark(turn.first, "q")
+        position.mark_through(turn.first, "q")
         position.declare("let", frozenset({kOwn}), kDoc)
 
 
@@ -148,8 +148,8 @@ class ElementTouch(Move):
         body.statement(f"total += touch(v{turn.first});")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
-        position.mark_through(turn.first, "w")
+        position.mark(turn.first, "t")
+        position.mark_through(turn.first, "t")
 
 
 class ElementGive(Move):
@@ -180,8 +180,8 @@ class Put(Move):
         body.statement(f'v{turn.first}[0] = new Doc("x");')
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
-        position.mark_through(turn.first, "w")
+        position.mark(turn.first, "p")
+        position.mark_through(turn.first, "p")
 
 
 class Pop(Move):
@@ -196,8 +196,8 @@ class Pop(Move):
         body.statement(f"v{turn.first}.pop();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
-        position.mark_through(turn.first, "w")
+        position.mark(turn.first, "f")
+        position.mark_through(turn.first, "f")
 
 
 class Clear(Move):
@@ -212,8 +212,8 @@ class Clear(Move):
         body.statement(f"v{turn.first}.splice(0);")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.mark(turn.first, "w")
-        position.mark_through(turn.first, "w")
+        position.mark(turn.first, "x")
+        position.mark_through(turn.first, "x")
 
 
 class Listed(Move):

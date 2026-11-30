@@ -160,6 +160,27 @@ kNoLentKeep = Mutant(
     "        return this.ownedTaken(place, expr);\n",
 )
 
+kNoFarTargets = Mutant(
+    "no-far-targets",
+    "globals",
+    "a value put into a field that is not reached from a variable is not given away",
+    "semantic/code/expression-types/partial/assignments/"
+    "expression-types.partial.assignment-checks.tz",
+    "    if (key == undefined) {\n"
+    "      return this.peekType(target, module);\n"
+    "    }\n",
+    "    if (key == undefined) {\n      return undefined;\n    }\n",
+)
+
+kNoStaticCalls = Mutant(
+    "no-static-calls",
+    "globals",
+    "a call may change a value that lives longer than the program while something looks at it",
+    kOwnership + "ownership-check.partial.static-calls.tz",
+    "      if (!this.isChangedBy(check)) {\n",
+    "      if (!this.isChangedBy(check) || check.loc >= 0) {\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -177,4 +198,6 @@ kMutants: tuple[Mutant, ...] = (
     kNoCallUse,
     kNoReturnSource,
     kNoLentKeep,
+    kNoFarTargets,
+    kNoStaticCalls,
 )

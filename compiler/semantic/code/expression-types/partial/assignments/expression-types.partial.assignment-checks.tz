@@ -376,7 +376,7 @@ partial class ExpressionTypes {
   private fieldDeclared(target: MemberExpr, module: int): Type | undefined {
     const key = this.pathKey(target, module);
     if (key == undefined) {
-      return undefined;
+      return this.peekType(target, module);
     }
 
     const before = this.factsCopy();
