@@ -615,7 +615,8 @@ partial class Lowering {
       value: this.ir.zero(place.type),
       tz: alone,
     };
-    if (place.flag == undefined || !this.isSingleOwner(probe)) {
+    const isAlone = this.isSingleOwner(probe) || this.hasOwnHalf(alone);
+    if (place.flag == undefined || !isAlone) {
       return undefined;
     }
 

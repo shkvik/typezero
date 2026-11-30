@@ -181,6 +181,33 @@ kNoStaticCalls = Mutant(
     "      if (!this.isChangedBy(check) || check.loc >= 0) {\n",
 )
 
+kNoUnwrapTake = Mutant(
+    "no-unwrap-take",
+    "values",
+    "`unwrapOr` gives out what is inside a Result and leaves it in the variable too",
+    kOwnership + "ownership-check.partial.rules.tz",
+    "      return !this.values.isCopy(this.values.types.store.valueOf(type));\n",
+    "      return false;\n",
+)
+
+kNoResultMoves = Mutant(
+    "no-result-moves",
+    "values",
+    "a Result given away from a variable that borrows elsewhere stays in the variable",
+    "lower/lowering/partial/lowering.partial.statements.tz",
+    "    const isAlone = this.isSingleOwner(probe) || this.hasOwnHalf(alone);\n",
+    "    const isAlone = this.isSingleOwner(probe);\n",
+)
+
+kNoTakenHalf = Mutant(
+    "no-taken-half",
+    "values",
+    "`unwrapOr` counts what it takes out of a Result once more and never frees the Result",
+    "lower/lowering/partial/lowering.partial.result-moves.tz",
+    "    const isTaken = result.owned == true;\n",
+    "    const isTaken = false;\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -200,4 +227,7 @@ kMutants: tuple[Mutant, ...] = (
     kNoLentKeep,
     kNoFarTargets,
     kNoStaticCalls,
+    kNoUnwrapTake,
+    kNoResultMoves,
+    kNoTakenHalf,
 )

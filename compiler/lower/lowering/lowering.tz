@@ -38,6 +38,7 @@ import "./partial/lowering.partial.text-chars.tz";
 import "./partial/lowering.partial.decimals.tz";
 import "./partial/lowering.partial.number-methods.tz";
 import "./partial/lowering.partial.results.tz";
+import "./partial/lowering.partial.result-moves.tz";
 import "./partial/lowering.partial.library-calls.tz";
 import "./partial/lowering.partial.foreign.tz";
 import "./partial/lowering.partial.bytes.tz";

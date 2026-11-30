@@ -37,6 +37,7 @@ import {
 import {
   kCloneKey,
   kConcatName,
+  kUnwrapOrName,
   kSharingNames,
   kStructuredCloneName,
   kUnsafeRequiresName,
@@ -51,17 +52,22 @@ partial class OwnershipCheck {
 
     const object = tree.exprOf(callee.objectId);
     const type = this.values.answers.typeOf(object);
-    if (callee.name != kConcatName || type == undefined) {
-      return;
-    }
-    if (type.kind != TypeKind.Array) {
-      return;
-    }
-    if (this.values.isCopy(this.values.types.store.itemOf(type))) {
+    if (type == undefined || !this.isJoinedInto(type, callee.name)) {
       return;
     }
 
     this.take(receiver, object);
+  }
+
+  private isJoinedInto(type: Type, method: string): boolean {
+    if (type.kind == TypeKind.Array && method == kConcatName) {
+      return !this.values.isCopy(this.values.types.store.itemOf(type));
+    }
+    if (type.kind == TypeKind.Result && method == kUnwrapOrName) {
+      return !this.values.isCopy(this.values.types.store.valueOf(type));
+    }
+
+    return false;
   }
 
   private checkRequires(info: Read<Callee>, loc: int, word: string): void {

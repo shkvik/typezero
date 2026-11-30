@@ -13,7 +13,10 @@ class Group:
     uses them is either refused by the compiler or gives node a text of its own. `locals`
     are the lines every function walked with the group begins with, after its total.
     `before` are the statements that run before every run of a program: they put back
-    what lives longer than a program, because node runs all the programs in one go."""
+    what lives longer than a program, because node runs all the programs in one go.
+    `native` are declarations only the compiler is given, and `plain` are the same
+    declarations as node is given them: what the compiler has built in and node has not
+    (`Result`), or has in another form (`JSON.parse`)."""
 
     name: str
     about: str
@@ -22,6 +25,8 @@ class Group:
     imports: str = ""
     locals: tuple[str, ...] = ()
     before: tuple[str, ...] = ()
+    native: str = ""
+    plain: str = ""
 
     def ready(self) -> bool:
         """Whether the walk can make every move of the group."""

@@ -37,6 +37,7 @@ import {
   kChangingArrayMethods,
   kMapMethods,
   kMutName,
+  kUnwrapOrName,
 } from "../const/ownership-check.const.tz";
 import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 
@@ -61,9 +62,24 @@ partial class OwnershipCheck {
         return this.instanceCallee(type, callee.name, call);
       case TypeKind.Object:
         return this.objectCallee(type, callee.name, call);
+      case TypeKind.Result:
+        return this.resultCallee(callee.name, call);
       default:
         return this.libraryCallee(call);
     }
+  }
+
+  private resultCallee(name: string, call: Expr): Callee {
+    const found = this.libraryCallee(call);
+    if (name != kUnwrapOrName) {
+      return found;
+    }
+
+    const params: CalleeParam[] = [
+      { mode: ParamMode.Own, isRest: false, isCallback: false },
+    ];
+
+    return { params, receiver: found.receiver, result: found.result };
   }
 
   private objectCallee(type: Type, name: string, call: Expr): Callee {

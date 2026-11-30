@@ -23,6 +23,7 @@ kFn = "fn"
 
 kOwn = "o"
 kGone = "g"
+kNone = "n"
 kPart = "p"
 kTemp = "t"
 kRead = "r"
@@ -37,7 +38,7 @@ kKeeper = "keeper"
 kLentRead = "R"
 kLentWrite = "M"
 kLentNamed = "L"
-kWhole = (kOwn, kGone, kPart, kLentRead, kLentWrite, kLentNamed)
+kWhole = (kOwn, kGone, kNone, kPart, kLentRead, kLentWrite, kLentNamed)
 
 
 def text_of(tags: Holds) -> str:
@@ -46,10 +47,10 @@ def text_of(tags: Holds) -> str:
 
 def forms_of(holds: Holds) -> set[str]:
     """The forms of what a variable holds: "o" a value of its own (also one that is given
-    away by now), "b" a borrow."""
+    away by now, and one that holds nothing inside), "b" a borrow."""
     forms: set[str] = set()
     for held in holds:
-        forms.add("o" if held in (kOwn, kGone, kPart) else "b")
+        forms.add("o" if held in (kOwn, kGone, kNone, kPart) else "b")
     return forms
 
 
@@ -131,7 +132,8 @@ class Position:
         self.kinds = kinds
         # of each variable: what it is, an array of documents (kList), one document
         # that may be absent (kDoc), an object that owns an array in a field (kHolder),
-        # or a function that uses variables of the program (kFn)
+        # a function that uses variables of the program (kFn), or one of the kinds of
+        # values the group `values` names
         self.sorts = sorts
         # of each variable: the depth of its block, or -1 when its block has ended
         self.scopes = scopes
@@ -144,7 +146,9 @@ class Position:
         self.held = held
         # of each variable: what the walk itself thinks it holds now. One entry for each
         # thing it may hold, by the way the program came here: "o" a value of its own,
-        # "g" nothing, its value is given away, "p" a value whose field is given away, "t" a borrow of a value that has no
+        # "g" nothing, its value is given away, "n" a value of its own that holds
+        # nothing inside (`undefined`, an error), "p" a value whose field is given
+        # away, "t" a borrow of a value that has no
         # variable, "r1" a borrow of the value of variable 1 for reading, "w1" the same
         # for writing, "i1" a borrow of an item of that value, "c1" a function that
         # reads variable 1 itself, whatever it holds. The compiler is not asked, so a compiler that prints a wrong state
@@ -264,7 +268,8 @@ class Position:
     def give(self, index: int) -> None:
         """The value of the variable is given away: a variable that had one of its own
         has nothing. A borrow is copied, so it stays."""
-        left = {kGone if held == kOwn else held for held in self.now[index]}
+        own = (kOwn, kNone)
+        left = {kGone if held in own else held for held in self.now[index]}
         self.now[index] = frozenset(left)
 
     def part(self, index: int) -> None:

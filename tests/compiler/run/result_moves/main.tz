@@ -1,0 +1,140 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+interface Missing {
+  kind: "INVALID";
+  code: "ERR_MISSING";
+  message: string;
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function noise(): int {
+  const items: Document[] = [];
+
+  for (let index = 0; index < 8; index += 1) {
+    items.push(new Document(`noise that is long ${index}`));
+  }
+
+  return items.length - 8;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function found(size: int): Result<Document[], Missing> {
+  if (size > 0) {
+    return ok(made(size));
+  }
+
+  return err({ kind: "INVALID", code: "ERR_MISSING", message: "nothing" });
+}
+
+function same(
+  result: Lent<Result<Document[], Missing>>,
+): Read<Result<Document[], Missing>> {
+  return result;
+}
+
+function weighed(result: Read<Result<Document[], Missing>>): int {
+  if (result.isOk()) {
+    return count(result.value);
+  }
+
+  return result.error.message.length;
+}
+
+function opened(result: Own<Result<Document[], Missing>>): int {
+  const items = result.unwrapOr(made(1));
+
+  return items.length;
+}
+
+function unwrappedFresh(size: int): int {
+  const items = found(size).unwrapOr(made(1));
+  const total = noise();
+
+  return total + count(items);
+}
+
+function unwrappedHeld(size: int): int {
+  const held = found(size);
+  const items = held.unwrapOr(made(1));
+  const total = noise();
+
+  return total + count(items);
+}
+
+function fallbackGiven(size: int): int {
+  const spare = made(4);
+  const items = found(size).unwrapOr(spare);
+  const total = noise();
+
+  return total + items.length;
+}
+
+function movedAfterBorrow(): int {
+  let first = found(2);
+  let total = weighed(first);
+  const second = first;
+
+  total += noise();
+  first = same(second);
+  total += weighed(first);
+
+  return total + weighed(second);
+}
+
+function replacedBorrow(): int {
+  let first = same(found(2));
+  let second = found(0);
+  let total = weighed(first) + weighed(second);
+
+  first = second;
+  total += noise();
+  second = same(first);
+  total += noise();
+
+  return total + weighed(first) + weighed(second);
+}
+
+function givenAfterBorrow(): int {
+  let held = same(found(3));
+  let total = weighed(held);
+
+  held = found(2);
+  total += opened(held);
+  total += noise();
+  held = found(0);
+
+  return total + opened(held);
+}
+
+const fresh = unwrappedFresh(2) + unwrappedFresh(0);
+const held = unwrappedHeld(2) + unwrappedHeld(0);
+const given = fallbackGiven(2) + fallbackGiven(0);
+
+console.log(`${fresh} ${held} ${given}`);
+console.log(`${movedAfterBorrow()} ${replacedBorrow()} ${givenAfterBorrow()}`);

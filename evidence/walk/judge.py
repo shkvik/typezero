@@ -81,7 +81,7 @@ class Judge:
             for index, position in enumerate(positions)
         )
         with open(self.path(self.stripped), "w", encoding="utf-8", newline="") as file:
-            file.write(head + plain + every)
+            file.write(self.moves.plain + plain + every)
 
     def calls(self, index: int, position: Position, indent: str) -> str:
         """The text that runs one program and prints its result, once for every set of

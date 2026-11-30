@@ -16,8 +16,11 @@ class Moves:
         self.named = {move.name: move for move in self.order}
         if len(self.named) != len(self.order):
             raise ValueError("two moves of one walk have one name")
-        heads = "".join(group.head for group in groups)
+        heads = "".join(group.head + group.native for group in groups)
         self.head = kBase + heads + kNoiseFunction
+        plains = "".join(group.head + group.plain for group in groups)
+        # the same declarations as node is given them
+        self.plain = kBase + plains + kNoiseFunction
         self.imports = "".join(group.imports for group in groups)
         self.locals = [row for group in groups for row in group.locals]
         self.before = [row for group in groups for row in group.before]

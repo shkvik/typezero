@@ -476,67 +476,6 @@ partial class Lowering {
     }
   }
 
-  private unwrappedOr(
-    frame: Frame,
-    call: CallExpr,
-    result: IrValue,
-    ok: LLVMValue,
-  ): IrValue | undefined {
-    const tree = this.values.types.program.tree;
-
-    const type = this.typeOf(call);
-    const resultIr = this.typeOrUndefined(type);
-    const fallback = tree.argumentsOf(call.argsList)[0];
-    const from = result.tz;
-    const layout = this.resultLayout(from);
-    if (type == undefined || resultIr == undefined || fallback == undefined) {
-      return undefined;
-    }
-    if (layout == undefined || from.kind != TypeKind.Result) {
-      return undefined;
-    }
-
-    const kept = frame.made.block("unwrap.ok");
-    const other = frame.made.block("unwrap.other");
-    const end = frame.made.block("unwrap.end");
-
-    frame.made.conditionalBranch(ok, kept, other);
-    frame.made.open(kept);
-
-    const half = this.resultHalf(
-      frame,
-      result,
-      layout.value,
-      this.values.types.store.valueOf(from),
-    );
-    const first = this.branchOwned(frame, half, type, call.loc);
-    const firstEnd = frame.made.currentBlock();
-
-    frame.made.branch(end);
-    frame.made.open(other);
-
-    const expr = tree.exprOf(fallback.exprId);
-    const second = this.branchValue(frame, expr, type);
-    const secondEnd = frame.made.currentBlock();
-
-    frame.made.branch(end);
-    frame.made.open(end);
-
-    if (first == undefined || second == undefined) {
-      return undefined;
-    }
-
-    const value = frame.made.phi(
-      resultIr,
-      [first.value, second.value],
-      [firstEnd, secondEnd],
-    );
-
-    this.dropping(frame, result);
-
-    return { type: resultIr, value, tz: type, owned: true };
-  }
-
   private resultHalf(
     frame: Read<Frame>,
     result: IrValue,

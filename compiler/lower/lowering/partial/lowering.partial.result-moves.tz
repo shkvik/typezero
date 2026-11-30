@@ -1,0 +1,119 @@
+import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kEmptyType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private unwrappedOr(
+    frame: Frame,
+    call: CallExpr,
+    result: IrValue,
+    ok: LLVMValue,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const type = this.typeOf(call);
+    const resultIr = this.typeOrUndefined(type);
+    const fallback = tree.argumentsOf(call.argsList)[0];
+    const from = result.tz;
+    const layout = this.resultLayout(from);
+    if (type == undefined || resultIr == undefined || fallback == undefined) {
+      return undefined;
+    }
+    if (layout == undefined || from.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const isTaken = result.owned == true;
+    const kept = frame.made.block("unwrap.ok");
+    const other = frame.made.block("unwrap.other");
+    const end = frame.made.block("unwrap.end");
+
+    frame.made.conditionalBranch(ok, kept, other);
+    frame.made.open(kept);
+
+    const half = this.resultHalf(
+      frame,
+      result,
+      layout.value,
+      this.values.types.store.valueOf(from),
+    );
+    const first = this.halfUnwrapped(frame, half, type, call.loc, isTaken);
+    const firstEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(other);
+
+    const expr = tree.exprOf(fallback.exprId);
+    const second = this.branchValue(frame, expr, type);
+
+    if (isTaken) {
+      this.dropping(frame, result);
+    }
+
+    const secondEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const value = frame.made.phi(
+      resultIr,
+      [first.value, second.value],
+      [firstEnd, secondEnd],
+    );
+
+    return { type: resultIr, value, tz: type, owned: true };
+  }
+
+  private halfUnwrapped(
+    frame: Frame,
+    half: IrValue,
+    result: Type,
+    loc: int,
+    isTaken: boolean,
+  ): IrValue | undefined {
+    if (!isTaken) {
+      return this.branchOwned(frame, half, result, loc);
+    }
+
+    const taken: IrValue = {
+      type: half.type,
+      value: half.value,
+      tz: half.tz,
+      owned: true,
+    };
+    const converted = this.converted(frame, taken, result, loc);
+    if (converted == undefined) {
+      return undefined;
+    }
+
+    return this.owning(frame, converted);
+  }
+
+  private hasOwnHalf(type: Type): boolean {
+    if (type.kind != TypeKind.Result) {
+      return false;
+    }
+
+    const value = this.values.types.store.valueOf(type);
+    const error = this.values.types.store.errorOf(type);
+
+    return this.isOwnHalf(value) || this.isOwnHalf(error);
+  }
+
+  private isOwnHalf(type: Type): boolean {
+    const probe: IrValue = {
+      type: this.halfType(type) ?? kEmptyType,
+      value: this.ir.zero(this.halfType(type) ?? kEmptyType),
+      tz: type,
+    };
+
+    return this.isSingleOwner(probe);
+  }
+}

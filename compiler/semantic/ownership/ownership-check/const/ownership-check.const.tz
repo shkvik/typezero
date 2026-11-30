@@ -26,6 +26,7 @@ export const kSwapName = "swap";
 export const kLengthName = "length";
 export const kViewName = "view";
 export const kConcatName = "concat";
+export const kUnwrapOrName = "unwrapOr";
 export const kPushName = "push";
 export const kUnshiftName = "unshift";
 export const kSpliceName = "splice";
