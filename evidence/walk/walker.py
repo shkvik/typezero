@@ -84,6 +84,7 @@ class Walker:
         started = time.time()
         result = Result(self.bounds)
         root = Position.start()
+        root.begun = not any(move.starts for move in self.moves.order)
         self.seen = {root.key()}
         frontier = [root]
         for level in range(1, self.bounds.levels + 1):

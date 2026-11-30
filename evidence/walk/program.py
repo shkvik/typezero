@@ -43,7 +43,32 @@ kNoiseFunction = """function noise(): Doc[] {
 kNoise = "  total += noise().length - 8;"
 
 
-def function_of(name: str, lines: list[str]) -> str:
-    """The text of a function with the given body."""
+kHome = """  public items: Doc[];
+
+  public constructor() {
+    this.items = made();
+  }
+
+"""
+
+
+def home_of(name: str) -> str:
+    """The name of the class a program is a method of."""
+    return "Home" + name.capitalize()
+
+
+def function_of(
+    name: str,
+    lines: list[str],
+    params: str = "",
+    result: str = "int",
+    method: bool = False,
+) -> tuple[str, int, int]:
+    """The text of a function with the given body, or of a class with one method that
+    has it; and how many lines of the text stand before the body and after it."""
     body = "\n".join(lines)
-    return f"function {name}(): int {{\n{body}\n}}\n\n"
+    head = f"{name}({params}): {result} {{"
+    if not method:
+        return f"function {head}\n{body}\n}}\n\n", 1, 2
+    home = f"class {home_of(name)} {{\n{kHome}  public {head}\n{body}\n  }}\n}}\n\n"
+    return home, 2 + kHome.count("\n"), 3

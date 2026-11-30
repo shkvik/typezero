@@ -105,7 +105,8 @@ class Judge:
             rows.append("  " * depth + row)
         inner = "  " * len(opened)
         rows.extend(inner + row for row in given)
-        rows.append(f"{inner}console.log(p{index}());")
+        call = self.moves.call(f"p{index}", position.turns)
+        rows.append(f"{inner}console.log({call});")
         for depth in range(len(opened) - 1, -1, -1):
             rows.append("  " * depth + "}")
         return "".join(f"{indent}{row}\n" for row in rows)

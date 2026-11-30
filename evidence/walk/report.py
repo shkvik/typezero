@@ -42,7 +42,8 @@ def written(result: Result, moves: Moves, folder: str) -> str:
         with open(
             os.path.join(folder, name), "w", encoding="utf-8", newline=""
         ) as file:
-            file.write(probe + "console.log(probe());\n")
+            call = moves.call("probe", position.turns)
+            file.write(probe + f"console.log({call});\n")
         rows.append(f"  {name}: {why}")
         rows.append("    " + " | ".join(row.strip() for row in lines if row != kNoise))
     path = os.path.join(folder, "report.txt")

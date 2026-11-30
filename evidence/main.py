@@ -34,7 +34,7 @@ from steps.walk_step import WalkStep
 from walk.bounds import Bounds
 
 kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-kRulesReached = 16
+kRulesReached = 20
 kMutantBounds = Bounds(variables=2, depth=1)
 
 

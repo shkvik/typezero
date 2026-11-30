@@ -12,7 +12,6 @@ from typing import NamedTuple
 
 from walk.moves import Moves
 from walk.position import Position
-from walk.program import function_of
 from walk.state import State, parsed_state
 
 kState = re.compile("^.*?:([0-9]+):([0-9]+): hint state ?(.*)$")
@@ -44,10 +43,11 @@ class Checker:
         line = head.count("\n")
         for index, position in enumerate(positions):
             body = self.moves.body(position.turns)
-            start = line + 1
-            text.append(function_of(f"p{index}", body.lines))
+            written, before, after = self.moves.written(f"p{index}", body)
+            start = line + before
+            text.append(written)
             spans.append((start, start + len(body.lines), start + 1 + body.at[-1]))
-            line += len(body.lines) + 3
+            line += before + len(body.lines) + after
         text.append("console.log(0);\n")
         path = os.path.join(self.folder, self.file)
         with open(path, "w", encoding="utf-8", newline="") as file:

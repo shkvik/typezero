@@ -12,7 +12,10 @@ class Body:
     open is kept with the text that ends it.
 
     A statement that uses what only the compiler has is given a second text, for node:
-    plain statements that do the same."""
+    plain statements that do the same.
+
+    The function may have parameters, be a method of a class, and give back an array or
+    a borrow in place of its total: then it puts the total away before it returns."""
 
     def __init__(self, locals: Sequence[str] = ()) -> None:
         self.lines = ["  let total = 0;"] + ["  " + row for row in locals]
@@ -20,6 +23,32 @@ class Body:
         self.at: list[int] = []
         self.opened: list[tuple[int, str]] = []
         self.declared = 0
+        # the parameters, each as its mode and the text that declares it
+        self.params: list[tuple[str, str]] = []
+        # what the function gives back: "int", "own" (an array) or "lent" (a borrow of
+        # the parameter `source`)
+        self.result = "int"
+        self.source = -1
+        self.method = False
+        # whether a `return` at the top of the function has ended it
+        self.done = False
+
+    def param(self, mode: str) -> None:
+        """A new parameter: the state is reported at the first line of the body."""
+        name = self.variable()
+        self.params.append((mode, f"{name}: {mode}<Doc[]>"))
+        self.at.append(0)
+
+    def shape(self) -> None:
+        """A turn that changes what stands around the body, not the body."""
+        self.at.append(-1)
+
+    def back(self, text: str) -> None:
+        """A `return` of what the function gives back in place of its total."""
+        self.lines.append("  Totals.keep(total);")
+        self.last(text)
+        if not self.opened:
+            self.done = True
 
     def variable(self) -> str:
         """The name of a new variable."""
@@ -68,7 +97,17 @@ class Body:
         self.lines.append(kNoise)
 
     def end(self) -> None:
-        """Closes what is still open and returns the total."""
+        """Closes what is still open and returns: the total, a new array, or a borrow of
+        the parameter the function names."""
         for _, ending in reversed(self.opened):
             self.lines.append("  " + ending)
-        self.lines.append("  return total;")
+        if self.done:
+            return
+        if self.result == "int":
+            self.lines.append("  return total;")
+            return
+        self.lines.append("  Totals.keep(total);")
+        if self.result == "own":
+            self.lines.append("  return made();")
+        else:
+            self.lines.append(f"  return v{self.source};")

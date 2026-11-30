@@ -142,6 +142,24 @@ kNoCallUse = Mutant(
     "",
 )
 
+kNoReturnSource = Mutant(
+    "no-return-source",
+    "edges",
+    "a function may give back a borrow of anything, also of what dies with it",
+    kOwnership + "ownership-check.partial.returns.tz",
+    "    this.errors.writeFound(this.home, problem);\n",
+    "",
+)
+
+kNoLentKeep = Mutant(
+    "no-lent-keep",
+    "edges",
+    "a parameter that is only lent may be given away",
+    kOwnership + "ownership-check.partial.values.tz",
+    "        return this.reportLentTaken(place.root, place, expr.loc);\n",
+    "        return this.ownedTaken(place, expr);\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -157,4 +175,6 @@ kMutants: tuple[Mutant, ...] = (
     kNoCapturedCheck,
     kNoKeptInPlace,
     kNoCallUse,
+    kNoReturnSource,
+    kNoLentKeep,
 )

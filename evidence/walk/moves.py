@@ -6,7 +6,7 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.position import Position
-from walk.program import function_of, kBase, kNoiseFunction
+from walk.program import function_of, home_of, kBase, kNoiseFunction
 from walk.turn import Turn
 
 
@@ -14,6 +14,8 @@ class Moves:
     def __init__(self, groups: Sequence[Group]) -> None:
         self.order = [move for group in groups for move in group.moves]
         self.named = {move.name: move for move in self.order}
+        if len(self.named) != len(self.order):
+            raise ValueError("two moves of one walk have one name")
         heads = "".join(group.head for group in groups)
         self.head = kBase + heads + kNoiseFunction
         self.imports = "".join(group.imports for group in groups)
@@ -40,6 +42,8 @@ class Moves:
         child.asked += move.asks
         child.rounds += move.rounds
         child.spent += move.cost()
+        if not move.starts:
+            child.begun = True
         move.apply(turn, child)
         return child
 
@@ -54,8 +58,48 @@ class Moves:
         body.end()
         return body
 
+    def written(
+        self, name: str, body: Body, plain: bool = False
+    ) -> tuple[str, int, int]:
+        """The text of the function with the body: as the compiler is given it, or, when
+        `plain`, as node is. And how many lines of it stand before the body and after.
+        """
+        lines = body.for_node() if plain else body.lines
+        params = ", ".join(text for _, text in body.params)
+        kResults = {"int": "int", "own": "Doc[]", "lent": "Read<Doc[]>"}
+        return function_of(name, lines, params, kResults[body.result], body.method)
+
     def function(self, name: str, turns: Sequence[Turn], plain: bool = False) -> str:
-        """The text of the function the turns make: as the compiler is given it, or, when
-        `plain`, as node is."""
+        """The text of the function the turns make, and of the function that calls it
+        when it cannot be called with nothing."""
         body = self.body(turns)
-        return function_of(name, body.for_node() if plain else body.lines)
+        return self.written(name, body, plain)[0] + self.runner(name, body)
+
+    def is_plain(self, body: Body) -> bool:
+        """Whether the function takes nothing, belongs to no class and gives a number."""
+        return not body.params and not body.method and body.result == "int"
+
+    def runner(self, name: str, body: Body) -> str:
+        """The function that calls the function of a program: it makes an array for every
+        parameter and the object for a method, and turns the result into a number."""
+        if self.is_plain(body):
+            return ""
+        rows: list[str] = []
+        names: list[str] = []
+        for number, _ in enumerate(body.params):
+            names.append(f"given{number}")
+            rows.append(f"  const given{number} = made();")
+        called = f"{name}({', '.join(names)})"
+        if body.method:
+            rows.append(f"  const home = new {home_of(name)}();")
+            called = "home." + called
+        if body.result == "own":
+            called = f"consume({called}) + Totals.last()"
+        if body.result == "lent":
+            called = f"count({called}) + Totals.last()"
+        rows.append(f"  return {called};")
+        return f"function run_{name}(): int {{\n" + "\n".join(rows) + "\n}\n\n"
+
+    def call(self, name: str, turns: Sequence[Turn]) -> str:
+        """The expression that runs the program and gives its number."""
+        return f"{name}()" if self.is_plain(self.body(turns)) else f"run_{name}()"

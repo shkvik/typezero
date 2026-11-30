@@ -9,7 +9,8 @@ Context = tuple[tuple[str, str, int, str, str, str], ...]
 SavedKey = tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
 Holds = frozenset[str]
 FrameKey = tuple[str, SavedKey | None, int, int, tuple[SavedKey, ...]]
-Key = tuple[str, Context, tuple[FrameKey, ...], tuple[int, int, int], str, bool]
+Shape = tuple[str, bool]
+Key = tuple[str, Context, tuple[FrameKey, ...], tuple[int, int, int], str, Shape, bool]
 
 kLoopKinds = frozenset({"while", "do", "for", "each"})
 kLabelKinds = frozenset({"label"})
@@ -33,6 +34,10 @@ kCapturedWrite = "d"
 kCapturedGive = "e"
 kCaptures = (kCaptured, kCapturedWrite, kCapturedGive)
 kKeeper = "keeper"
+kLentRead = "R"
+kLentWrite = "M"
+kLentNamed = "L"
+kWhole = (kOwn, kGone, kPart, kLentRead, kLentWrite, kLentNamed)
 
 
 def text_of(tags: Holds) -> str:
@@ -118,9 +123,11 @@ class Position:
         spent: int,
         picks: int,
         kept: Holds,
+        shape: str,
+        begun: bool,
     ) -> None:
         self.turns = turns
-        # of each variable: how it is declared, "const" or "let"
+        # of each variable: how it is declared, "const", "let" or "param"
         self.kinds = kinds
         # of each variable: what it is, an array of documents (kList), one document
         # that may be absent (kDoc), an object that owns an array in a field (kHolder),
@@ -157,11 +164,17 @@ class Position:
         # put there last. It is not taken back when the program goes back to an earlier
         # point, so it is right in code that goes one way only
         self.kept = kept
+        # what stands around the body: "m" the function is a method of a class, "o" it
+        # gives back an array, "l" it gives back a borrow of a parameter
+        self.shape = shape
+        # whether the body has begun: after that the function cannot be shaped
+        self.begun = begun
 
     @classmethod
     def start(cls) -> Self:
         """The empty function."""
-        return cls([], [], [], [], [], [], [], [], {}, 0, 0, 0, 0, frozenset())
+        nothing: Holds = frozenset()
+        return cls([], [], [], [], [], [], [], [], {}, 0, 0, 0, 0, nothing, "", False)
 
     def after(self, turn: Turn) -> Self:
         """A copy with one more turn. The move of the turn then applies itself to it, and
@@ -181,6 +194,8 @@ class Position:
             self.spent,
             self.picks,
             self.kept,
+            self.shape,
+            self.begun,
         )
 
     @property
@@ -223,7 +238,7 @@ class Position:
         one of its own, and at what the variable looks at when it borrows."""
         found: set[str] = set()
         for held in self.now[source]:
-            if held in (kOwn, kGone, kPart):
+            if held in kWhole:
                 found.add(f"{way}{source}")
             elif held == kTemp:
                 found.add(kTemp)
@@ -279,6 +294,13 @@ class Position:
             if any(root_of(loan) == f"v{target}" for loan in self.loans(index)):
                 self.dirty[index].add(tag)
             elif used & self.now[index]:
+                self.dirty[index].add(tag)
+
+    def mark_root(self, root: str, tag: str) -> None:
+        """Something happened to what has the name, which is not a variable of the walk
+        (`this`): every variable that looks at it notes it."""
+        for index in range(len(self.kinds)):
+            if any(root_of(loan) == root for loan in self.loans(index)):
                 self.dirty[index].add(tag)
 
     def mark_through(self, target: int, tag: str) -> None:
@@ -429,4 +451,6 @@ class Position:
         frames = tuple(frame.key() for frame in self.frames)
         budget = (self.asked, self.rounds, self.spent)
         kept = text_of(self.kept)
-        return (" ".join(shown), context, frames, budget, kept, self.is_dead())
+        shape = (self.shape, self.begun)
+        dead = self.is_dead()
+        return (" ".join(shown), context, frames, budget, kept, shape, dead)

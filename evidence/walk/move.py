@@ -18,7 +18,8 @@ class Move:
     conditions a turn of the move asks from outside: the program is run for every answer.
     `rounds` is 1 for a move that begins a loop which asks from outside how many times to
     run: the program is run for no times, once, twice and three times. `ends` is True for
-    a move that may follow a `return` or a jump: it ends what is open.
+    a move that may follow a `return` or a jump: it ends what is open. `starts` is True
+    for a move that shapes the function around its body: such moves come first.
     """
 
     ready = False
@@ -26,6 +27,7 @@ class Move:
     asks = 0
     rounds = 0
     ends = False
+    starts = False
 
     def __init__(self, name: str, example: str, rules: tuple[str, ...] = ()) -> None:
         self.name = name
