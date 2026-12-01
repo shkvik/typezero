@@ -169,11 +169,30 @@ partial class OwnershipCheck {
       this.reportInUse(whole, looking, expr.loc);
     }
 
+    this.checkLooksBack(key, value, expr.loc);
     this.revive(key);
     const exprValue = tree.exprOf(expr.valueId);
 
     this.bind(key, value, exprValue);
     this.noteBorrowDecl(key, declared);
+  }
+
+  private checkLooksBack(key: int, value: Read<Operand>, loc: int): void {
+    if (value.kind != OperandKind.Borrowed) {
+      return;
+    }
+
+    const isOwner =
+      this.holdingOf(key) == Holding.Own || this.isSometimesOwn(key);
+    if (!isOwner) {
+      return;
+    }
+
+    const whole = this.wholePlace(key);
+    const isBack = value.loans.some((loan) => this.overlaps(loan.place, whole));
+    if (isBack) {
+      this.reportInUse(whole, key, loc);
+    }
   }
 
   private walkReturn(value: Expr | undefined, loc: int): void {

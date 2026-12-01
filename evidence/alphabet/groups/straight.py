@@ -76,7 +76,8 @@ class Ref(Move):
 
 
 class Set(Move):
-    """A variable takes a borrow of another variable in place of what it held."""
+    """A variable takes a borrow of a variable in place of what it held. The variable
+    may be the same one: then it must not have a value of its own."""
 
     ready = True
 
@@ -87,13 +88,15 @@ class Set(Move):
             for target in alive
             if position.kinds[target] == "let"
             for source in alive
-            if source != target
         ]
 
     def write(self, turn: Turn, body: Body) -> None:
         body.statement(f"v{turn.first} = same(v{turn.second});")
 
     def apply(self, turn: Turn, position: Position) -> None:
+        if turn.first == turn.second:
+            position.hold(turn.first, position.looks_on(turn.first, kRead))
+            return
         position.mark(turn.first, "r")
         position.forget(turn.first)
         position.hold(turn.first, position.looks(turn.second, kRead))
@@ -182,7 +185,7 @@ kStraight = Group(
         New("new", "const v0 = made();"),
         Temp("temp", "let v0 = same(made());"),
         Ref("ref", "let v1 = same(v0);"),
-        Set("set", "v1 = same(v0);"),
+        Set("set", "v1 = same(v0);", ("TZ4006",)),
         Read("read", "total += count(v0);"),
         Give("give", "total += consume(v0);", ("TZ4004", "TZ4009")),
         Push("push", 'v0.push(new Doc("p"));', ("TZ4006", "TZ4021")),

@@ -600,12 +600,8 @@ partial class Lowering {
   }
 
   private movedFlagged(frame: Read<Frame>, given: Expr): IrValue | undefined {
-    if (given.kind != ExprKind.Name) {
-      return undefined;
-    }
-
-    const place = this.managedLocalPlace(frame, given);
-    if (place == undefined || place.view != undefined) {
+    const place = this.flaggedPlace(frame, given);
+    if (place == undefined) {
       return undefined;
     }
 
@@ -616,10 +612,39 @@ partial class Lowering {
       tz: alone,
     };
     const isAlone = this.isSingleOwner(probe) || this.hasOwnHalf(alone);
-    if (place.flag == undefined || !isAlone) {
+    if (!isAlone) {
       return undefined;
     }
 
+    return this.takenOut(frame, place);
+  }
+
+  private movedChecked(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    const place = this.flaggedPlace(frame, given);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    return this.takenOut(frame, place);
+  }
+
+  private flaggedPlace(frame: Read<Frame>, given: Expr): Place | undefined {
+    if (given.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const place = this.managedLocalPlace(frame, given);
+    if (place == undefined || place.view != undefined) {
+      return undefined;
+    }
+    if (place.flag == undefined) {
+      return undefined;
+    }
+
+    return place;
+  }
+
+  private takenOut(frame: Read<Frame>, place: Read<Place>): IrValue {
     const value = frame.made.load(place.type, place.pointer);
 
     frame.made.store(this.ir.zero(place.type), place.pointer);

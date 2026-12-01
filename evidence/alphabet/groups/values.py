@@ -164,23 +164,22 @@ class Lent(Valued):
 
 
 class Reset(Valued):
-    """A variable takes a borrow of another one in place of what it held."""
+    """A variable takes a borrow of a variable in place of what it held. The variable
+    may be the same one: then it must not have a value of its own."""
 
     same = ""
 
     def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
         alive = position.alive(self.kind.sort)
-        return [
-            Turn(self.name, target, source)
-            for target in alive
-            for source in alive
-            if source != target
-        ]
+        return [Turn(self.name, target, source) for target in alive for source in alive]
 
     def write(self, turn: Turn, body: Body) -> None:
         body.statement(f"v{turn.first} = {self.same}(v{turn.second});")
 
     def apply(self, turn: Turn, position: Position) -> None:
+        if turn.first == turn.second:
+            position.hold(turn.first, position.looks_on(turn.first, kRead))
+            return
         position.mark(turn.first, "r")
         position.forget(turn.first)
         position.hold(turn.first, position.looks(turn.second, kRead))

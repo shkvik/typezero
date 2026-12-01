@@ -36,7 +36,7 @@ kNoFlaggedMoves = Mutant(
     "a value given away from a variable that borrows elsewhere stays in the variable",
     "lower/lowering/partial/lowering.partial.expressions.tz",
     "      const moved =\n"
-    "        this.movedLocal(frame, expr) ?? this.movedFlagged(frame, expr);\n",
+    "        this.movedLocal(frame, expr) ?? this.movedChecked(frame, expr);\n",
     "      const moved = this.movedLocal(frame, expr);\n",
 )
 
@@ -77,15 +77,6 @@ kNoHolderCheck = Mutant(
     kOwnership + "ownership-check.partial.places.tz",
     "      const isAbove = moved.place.depth < place.depth;\n",
     "      const isAbove = moved.place.depth > place.depth;\n",
-)
-
-kNoOptionalMoves = Mutant(
-    "no-optional-moves",
-    "elements",
-    "an item that may be absent stays in its variable when it is given away from one that borrows elsewhere",
-    "lower/lowering/partial/lowering.partial.statements.tz",
-    "    const alone = this.optionalInner(place.tz) ?? place.tz;\n",
-    "    const alone = place.tz;\n",
 )
 
 kNoFieldMoves = Mutant(
@@ -190,15 +181,6 @@ kNoUnwrapTake = Mutant(
     "      return false;\n",
 )
 
-kNoResultMoves = Mutant(
-    "no-result-moves",
-    "values",
-    "a Result given away from a variable that borrows elsewhere stays in the variable",
-    "lower/lowering/partial/lowering.partial.statements.tz",
-    "    const isAlone = this.isSingleOwner(probe) || this.hasOwnHalf(alone);\n",
-    "    const isAlone = this.isSingleOwner(probe);\n",
-)
-
 kNoTakenHalf = Mutant(
     "no-taken-half",
     "values",
@@ -247,6 +229,15 @@ kNoInsideLooks = Mutant(
     True,
 )
 
+kNoSelfLooks = Mutant(
+    "no-self-looks",
+    "straight",
+    "a variable that has a value may take a borrow of that value in its place",
+    kOwnership + "ownership-check.partial.returns.tz",
+    "    this.checkLooksBack(key, value, expr.loc);\n",
+    "",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -255,7 +246,6 @@ kMutants: tuple[Mutant, ...] = (
     kNoSecondPass,
     kNoFallThrough,
     kNoHolderCheck,
-    kNoOptionalMoves,
     kNoFieldMoves,
     kNoWholeOverPart,
     kNoUseInFunctions,
@@ -267,10 +257,10 @@ kMutants: tuple[Mutant, ...] = (
     kNoFarTargets,
     kNoStaticCalls,
     kNoUnwrapTake,
-    kNoResultMoves,
     kNoTakenHalf,
     kNoNextPass,
     kNoShortArrays,
     kNoWriterCalls,
     kNoInsideLooks,
+    kNoSelfLooks,
 )

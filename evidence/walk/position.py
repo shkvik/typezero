@@ -314,6 +314,14 @@ class Position:
                 found.add(way + held[1:])
         return frozenset(found)
 
+    def looks_on(self, index: int, way: str) -> Holds:
+        """What a variable holds after it took a borrow of itself in place of what it
+        held: it goes on looking at what it looked at. The compiler accepts that only
+        for a variable that has no value of its own on any way."""
+        own = f"{way}{index}"
+        kept = frozenset(held for held in self.looks(index, way) if held != own)
+        return kept or self.now[index]
+
     def declare(self, kind: str, holds: Holds, sort: str = kList) -> None:
         """A new variable in the current block, declared with "const" or "let", that
         begins with what is given. It is an array, when no sort is named."""
