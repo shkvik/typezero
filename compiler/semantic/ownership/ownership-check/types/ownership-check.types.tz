@@ -111,6 +111,7 @@ export type Operand = {
   readonly nameId?: int;
   readonly captured?: readonly int[];
   readonly changed?: readonly int[];
+  readonly isPartlyFresh?: boolean;
 };
 
 export type CalleeParam = {

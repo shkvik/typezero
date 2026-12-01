@@ -432,11 +432,18 @@ partial class Lowering {
     wanted: Type,
     isLent: boolean,
   ): IrValue | undefined {
-    if (isLent && expr.kind == ExprKind.Binary && expr.op == BinaryOp.Nullish) {
-      return this.nullishValue(frame, expr, true);
+    const isNullish =
+      expr.kind == ExprKind.Binary && expr.op == BinaryOp.Nullish;
+    if (!isLent || !isNullish || expr.kind != ExprKind.Binary) {
+      return this.wantedValue(frame, expr, wanted);
     }
 
-    return this.wantedValue(frame, expr, wanted);
+    const given = this.nullishValue(frame, expr, true);
+    if (given == undefined || !this.kept.has(expr.id)) {
+      return given;
+    }
+
+    return this.keptValue(frame, given);
   }
 
   private readonly withOwnedFlag(

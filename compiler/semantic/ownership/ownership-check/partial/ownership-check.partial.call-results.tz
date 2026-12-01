@@ -195,7 +195,7 @@ partial class OwnershipCheck {
 
       hasLent = true;
 
-      if (use.operand.kind == OperandKind.Fresh) {
+      if (this.isTemporary(use.operand)) {
         loans.push(this.keptLoan(use.expr));
       }
     }
@@ -204,7 +204,7 @@ partial class OwnershipCheck {
     if (hasLent || receiver == undefined || member == undefined) {
       return loans;
     }
-    if (receiver.kind == OperandKind.Fresh) {
+    if (this.isTemporary(receiver)) {
       const object = tree.exprOf(member.objectId);
 
       loans.push(this.keptLoan(object));

@@ -329,18 +329,36 @@ partial class OwnershipCheck {
 
     switch (operand.kind) {
       case OperandKind.Borrowed:
-        return this.bindBorrowed(key, operand, init.loc);
+        this.bindBorrowed(key, operand, init.loc);
+        return this.noteOwnWay(key, operand);
       case OperandKind.Place:
         if (place != undefined) {
           this.bindPlace(key, place, init, operand.nameId);
         }
-        return;
+        return this.noteOwnWay(key, operand);
       default:
         this.setHeld(key, Holding.Own, operand.loans.slice());
         this.noteCaptured(key, operand.captured);
         this.noteChanged(key, operand.changed);
         return;
     }
+  }
+
+  private noteOwnWay(key: int, operand: Read<Operand>): void {
+    const variable = this.variableOf(key);
+    if (variable == undefined || operand.isPartlyFresh != true) {
+      return;
+    }
+    if (variable.holding != Holding.Borrow) {
+      return;
+    }
+
+    const loans: Loan[] = variable.loans.slice();
+    const whole = this.wholePlace(key);
+    const self = this.loanOn(whole, LoanKind.Exclusive, false);
+
+    this.loanAdded(loans, self);
+    this.setLoans(key, loans);
   }
 
   private bindBorrowed(key: int, operand: Read<Operand>, loc: int): void {

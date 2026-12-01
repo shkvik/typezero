@@ -315,7 +315,7 @@ partial class OwnershipCheck {
       loc: value.loc,
       details: {},
     };
-    if (operand.kind == OperandKind.Fresh) {
+    if (this.isTemporary(operand)) {
       return fresh;
     }
 

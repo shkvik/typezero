@@ -61,12 +61,14 @@ partial class Lowering {
       return undefined;
     }
 
+    const ownedFlag = value.ownedFlag;
     const isLent =
-      place.flag != undefined &&
-      value.owned != true &&
-      value.ownedFlag == undefined;
+      place.flag != undefined && value.owned != true && ownedFlag == undefined;
+    const none = this.ir.zero(kBooleanType);
     if (isLent) {
-      this.lentStored(frame, place, value);
+      this.lentStored(frame, place, value, none);
+    } else if (ownedFlag != undefined && this.isAlonePlace(place)) {
+      this.lentStored(frame, place, value, ownedFlag);
     } else {
       this.stored(frame, place, value);
     }
@@ -74,7 +76,23 @@ partial class Lowering {
     return { type: value.type, value: value.value, tz: value.tz };
   }
 
-  private lentStored(frame: Read<Frame>, place: Place, value: IrValue): void {
+  private isAlonePlace(place: Read<Place>): boolean {
+    const alone = this.optionalInner(place.tz) ?? place.tz;
+    const probe: IrValue = {
+      type: place.type,
+      value: this.ir.zero(place.type),
+      tz: alone,
+    };
+
+    return this.isSingleOwner(probe) || this.hasOwnHalf(alone);
+  }
+
+  private lentStored(
+    frame: Read<Frame>,
+    place: Place,
+    value: IrValue,
+    isOwned: LLVMValue,
+  ): void {
     const flag = place.flag;
     if (flag == undefined || !this.isManaged(place.tz)) {
       return this.stored(frame, place, value);
@@ -90,7 +108,7 @@ partial class Lowering {
 
     this.flaggedDrop(frame, flag, old);
     frame.made.store(value.value, place.pointer);
-    frame.made.store(this.ir.zero(kBooleanType), flag);
+    frame.made.store(isOwned, flag);
   }
 
   private lengthAssigned(

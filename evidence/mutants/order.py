@@ -231,11 +231,38 @@ kNoInsideLooks = Mutant(
 
 kNoSelfLooks = Mutant(
     "no-self-looks",
-    "straight",
+    "owners",
     "a variable that has a value may take a borrow of that value in its place",
     kOwnership + "ownership-check.partial.returns.tz",
     "    this.checkLooksBack(key, value, expr.loc);\n",
     "",
+)
+
+kNoChosenMark = Mutant(
+    "no-chosen-mark",
+    "branches",
+    "a value that is new on one way and a borrow on the other counts as a borrow only",
+    kOwnership + "ownership-check.partial.flow.tz",
+    "    if (other != OperandKind.Fresh) {\n      return kept;\n    }\n",
+    "    if (other != OperandKind.Fresh || kept.loc >= 0) {\n      return kept;\n    }\n",
+)
+
+kNoChosenKept = Mutant(
+    "no-chosen-kept",
+    "branches",
+    "a new array on one way of a chosen argument is freed right after the call",
+    kOwnership + "ownership-check.partial.flow.tz",
+    "    return operand.kind == OperandKind.Fresh || operand.isPartlyFresh == true;\n",
+    "    return operand.kind == OperandKind.Fresh;\n",
+)
+
+kNoChosenFlag = Mutant(
+    "no-chosen-flag",
+    "branches",
+    "a variable that takes a value that is new on one way only owns it on both",
+    "lower/lowering/partial/lowering.partial.assignments.tz",
+    "      this.lentStored(frame, place, value, ownedFlag);\n",
+    "      this.stored(frame, place, value);\n",
 )
 
 kMutants: tuple[Mutant, ...] = (
@@ -263,4 +290,7 @@ kMutants: tuple[Mutant, ...] = (
     kNoWriterCalls,
     kNoInsideLooks,
     kNoSelfLooks,
+    kNoChosenMark,
+    kNoChosenKept,
+    kNoChosenFlag,
 )

@@ -1,0 +1,110 @@
+class Document {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function noise(): int {
+  const items: Document[] = [];
+
+  for (let index = 0; index < 8; index += 1) {
+    items.push(new Document(`noise that is long ${index}`));
+  }
+
+  return items.length - 8;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function some(): Document[] | undefined {
+  return made(2);
+}
+
+function sameMaybe(
+  items: Lent<Document[] | undefined>,
+): Read<Document[] | undefined> {
+  return items;
+}
+
+function chosenArgument(isNew: boolean): int {
+  const first = made(3);
+  const look = same(isNew ? made(1) : same(first));
+  const total = noise();
+
+  return total + look.length;
+}
+
+function chosenOrNew(isEmpty: boolean): int {
+  let maybe = sameMaybe(some());
+
+  if (isEmpty) {
+    maybe = undefined;
+  }
+
+  const look = same(maybe ?? made(1));
+  const total = noise();
+
+  return total + look.length;
+}
+
+function chosenOwner(isNew: boolean): int {
+  const first = made(3);
+  const look = same(isNew ? made(1) : first);
+  const total = noise();
+
+  return total + look.length;
+}
+
+function assignedChoice(isNew: boolean): int {
+  const first = made(3);
+  let look = same(first);
+  let total = 0;
+
+  for (let round = 0; round < 2; round += 1) {
+    look = isNew ? made(1) : same(first);
+    total = total * 10 + look.length + noise();
+  }
+
+  return total * 10 + look.length;
+}
+
+function chosenItem(isNew: boolean): int {
+  const first = made(3);
+  const item = (isNew ? made(1) : same(first))[0];
+  const total = noise();
+  if (item == undefined) {
+    return total;
+  }
+
+  return total + item.name.length;
+}
+
+function declaredChoice(isNew: boolean): int {
+  const first = made(3);
+  const look = isNew ? made(1) : same(first);
+  const second = same(look);
+  const total = noise();
+
+  return total + look.length + second.length;
+}
+
+console.log(`${chosenArgument(false)} ${chosenArgument(true)}`);
+console.log(`${chosenOrNew(false)} ${chosenOrNew(true)}`);
+console.log(`${chosenOwner(false)} ${chosenOwner(true)}`);
+console.log(`${assignedChoice(false)} ${assignedChoice(true)}`);
+console.log(`${chosenItem(false)} ${chosenItem(true)}`);
+console.log(`${declaredChoice(false)} ${declaredChoice(true)}`);

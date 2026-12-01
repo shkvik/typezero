@@ -80,9 +80,9 @@ partial class Lowering {
   ): IrValue | undefined {
     const tree = this.values.types.program.tree;
 
-    const isPlain = tree.elementsOf(expr.elementsList).every(
-      (element) => !element.spread && !element.hole,
-    );
+    const isPlain = tree
+      .elementsOf(expr.elementsList)
+      .every((element) => !element.spread && !element.hole);
     if (this.isJsonish(type)) {
       return this.jsonArrayLiteral(frame, expr);
     }
@@ -429,6 +429,11 @@ partial class Lowering {
     const loaded: IrValue = { type: element, value, tz: item };
     if (array.owned != true && array.isStatic == true) {
       return this.staticValue(loaded);
+    }
+
+    const isShared = !this.isSingleOwner(loaded);
+    if (array.ownedFlag != undefined && isShared) {
+      return this.owning(frame, loaded);
     }
     if (array.owned != true) {
       return loaded;

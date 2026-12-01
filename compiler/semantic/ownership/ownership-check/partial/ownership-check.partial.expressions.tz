@@ -200,7 +200,8 @@ partial class OwnershipCheck {
     }
 
     const objectExpr = tree.exprOf(expr.objectId);
-    const object = this.evaluateBase(objectExpr);
+    const base = this.evaluateBase(objectExpr);
+    const object = this.keptBase(base, objectExpr, expr);
     const inner = this.stepInto(object, expr.name, expr.loc, isChecked);
     if (isChecked && this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
@@ -226,7 +227,8 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const objectExpr = tree.exprOf(expr.objectId);
-    const object = this.evaluateBase(objectExpr);
+    const base = this.evaluateBase(objectExpr);
+    const object = this.keptBase(base, objectExpr, expr);
 
     const index = tree.exprOf(expr.indexId);
 
@@ -239,6 +241,19 @@ partial class OwnershipCheck {
     }
 
     return inner;
+  }
+
+  private keptBase(object: Own<Operand>, base: Expr, part: Expr): Operand {
+    if (object.isPartlyFresh != true || this.isCopyExpr(part)) {
+      return object;
+    }
+
+    const loans: Loan[] = this.loansOf(object);
+    const kept = this.keptLoan(base);
+
+    loans.push(kept);
+
+    return this.borrowedOperand(loans, object.loc);
   }
 
   private stepInto(
@@ -399,36 +414,6 @@ partial class OwnershipCheck {
     }
 
     return this.either(first, second, expr.loc);
-  }
-
-  private readonly either(
-    first: Own<Operand>,
-    second: Own<Operand>,
-    loc: int,
-  ): Operand {
-    const bothFresh =
-      this.isFreshLike(first.kind) && this.isFreshLike(second.kind);
-    if (bothFresh) {
-      return this.freshOperand(loc);
-    }
-    if (this.isFreshLike(first.kind)) {
-      return second;
-    }
-    if (this.isFreshLike(second.kind)) {
-      return first;
-    }
-
-    const loans: Loan[] = this.loansOf(first).concat(this.loansOf(second));
-
-    return this.borrowedOperand(loans, loc);
-  }
-
-  private readonly isFreshLike(kind: OperandKind): boolean {
-    return (
-      kind == OperandKind.Fresh ||
-      kind == OperandKind.Copy ||
-      kind == OperandKind.Nothing
-    );
   }
 
   private evaluateSequence(exprs: Read<Expr[]>, loc: int): Operand {

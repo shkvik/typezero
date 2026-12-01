@@ -605,14 +605,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const alone = this.optionalInner(place.tz) ?? place.tz;
-    const probe: IrValue = {
-      type: place.type,
-      value: this.ir.zero(place.type),
-      tz: alone,
-    };
-    const isAlone = this.isSingleOwner(probe) || this.hasOwnHalf(alone);
-    if (!isAlone) {
+    if (!this.isAlonePlace(place)) {
       return undefined;
     }
 

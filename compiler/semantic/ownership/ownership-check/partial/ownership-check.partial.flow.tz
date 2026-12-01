@@ -6,6 +6,8 @@ import {
   Loan,
   LoanKind,
   Moved,
+  Operand,
+  OperandKind,
 } from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
@@ -220,5 +222,62 @@ partial class OwnershipCheck {
     }
 
     return undefined;
+  }
+
+  private readonly either(
+    first: Own<Operand>,
+    second: Own<Operand>,
+    loc: int,
+  ): Operand {
+    const isFirstFresh = this.isFreshLike(first.kind);
+    const isSecondFresh = this.isFreshLike(second.kind);
+    if (isFirstFresh && isSecondFresh) {
+      return this.freshOperand(loc);
+    }
+    if (isFirstFresh) {
+      return this.besideFresh(second, first.kind);
+    }
+    if (isSecondFresh) {
+      return this.besideFresh(first, second.kind);
+    }
+
+    const loans: Loan[] = this.loansOf(first).concat(this.loansOf(second));
+    const isPartlyFresh =
+      first.isPartlyFresh == true || second.isPartlyFresh == true;
+
+    return { kind: OperandKind.Borrowed, loans, loc, isPartlyFresh };
+  }
+
+  private readonly besideFresh(
+    kept: Own<Operand>,
+    other: OperandKind,
+  ): Operand {
+    if (other != OperandKind.Fresh) {
+      return kept;
+    }
+
+    return {
+      kind: kept.kind,
+      place: kept.place,
+      loans: kept.loans,
+      loc: kept.loc,
+      isInferred: kept.isInferred,
+      nameId: kept.nameId,
+      captured: kept.captured,
+      changed: kept.changed,
+      isPartlyFresh: true,
+    };
+  }
+
+  private readonly isFreshLike(kind: OperandKind): boolean {
+    return (
+      kind == OperandKind.Fresh ||
+      kind == OperandKind.Copy ||
+      kind == OperandKind.Nothing
+    );
+  }
+
+  private readonly isTemporary(operand: Read<Operand>): boolean {
+    return operand.kind == OperandKind.Fresh || operand.isPartlyFresh == true;
   }
 }
