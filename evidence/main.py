@@ -58,6 +58,7 @@ def steps_of(bounds: Bounds, short: tuple[int, int, int]) -> list[Step]:
     mixes = [mix_step(mixed_with(group.name), mixed) for group in late()]
     return [
         ToolsStep(),
+        HeapStep(),
         walks[0],
         MutantsStep(kMutantBounds),
         *walks[1:],
@@ -67,7 +68,6 @@ def steps_of(bounds: Bounds, short: tuple[int, int, int]) -> list[Step]:
         RulesStep(at_least=kRulesReached),
         KindsStep(),
         StateStep(),
-        HeapStep(),
         ModelStep(),
     ]
 

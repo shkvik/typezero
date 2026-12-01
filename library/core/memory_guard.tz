@@ -1,0 +1,219 @@
+@InPlace({ layout: Layout.C })
+class GuardHead {
+  public size: uint64;
+  public pages: uint64;
+}
+
+@InPlace({ layout: Layout.C })
+class GuardTail {
+  public mode: uint64;
+  public segment: Raw<uint8>;
+  public nextPage: uint64;
+}
+
+function guardKind(): uint32 {
+  return 3;
+}
+
+function guardTailAt(): int {
+  return 400;
+}
+
+function guardPage(): int {
+  return 4096;
+}
+
+function guardPages(): int {
+  return 1024;
+}
+
+function guardHeader(): int {
+  return 16;
+}
+
+function guardOff(): uint64 {
+  return 1;
+}
+
+function guardOn(): uint64 {
+  return 2;
+}
+
+function decommitKind(): uint32 {
+  return 16384;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the name lies in a room of the frame and ends with a zero",
+})
+function isGuardAsked(): boolean {
+  const text = "TZ_CHECK_FREED";
+  const cells = textCells<uint8>(text);
+  if (cells == undefined) {
+    return false;
+  }
+
+  const name = frameCells<uint8>(16);
+  const room = frameCells<uint8>(2);
+
+  copyCells(cells, 0, name, 0, text.length);
+  putUnit(name, text.length, 0);
+
+  return GetEnvironmentVariableA(name, room, 2) != 0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the heap of the thread keeps the mode after its spare segments",
+})
+function isGuarding(): boolean {
+  const tail = viewAt<GuardTail>(heap(), guardTailAt());
+
+  if (tail.mode == 0) {
+    tail.mode = guardOff();
+
+    if (isGuardAsked()) {
+      tail.mode = guardOn();
+    }
+  }
+
+  return tail.mode == guardOn();
+}
+
+function guardRoom(size: int): int {
+  if (size < 16) {
+    return 16;
+  }
+
+  return ((size + 15) >> 4) << 4;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the system keeps the addresses; only the first page is given",
+})
+function guardSegment(bytes: int): Raw<uint8> {
+  const none = bitsRaw(0);
+  const total = (bytes + segmentSize()).toUint64();
+  const reserved = VirtualAlloc(none, total, reserveKind(), readWrite());
+  if (reserved == undefined) {
+    return none;
+  }
+
+  const rounded = rawBits(reserved) + segmentSize().toUint64() - 1;
+  const aligned = bitsRaw(rounded & segmentMask());
+  const first = guardPage().toUint64();
+  const made = VirtualAlloc(aligned, first, commitKind(), readWrite());
+  if (made == undefined) {
+    return none;
+  }
+
+  viewAt<SegmentHead>(aligned, 0).kind = guardKind();
+
+  return aligned;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the pages are kept for this block; it ends where they end",
+})
+function guardPlaced(
+  segment: Raw<uint8>,
+  first: int,
+  pages: int,
+  size: int,
+): Raw<uint8> {
+  const start = cellsAt<uint8>(segment, first * guardPage());
+  const bytes = pages * guardPage();
+  const kind = commitKind();
+  const made = VirtualAlloc(start, bytes.toUint64(), kind, readWrite());
+  if (made == undefined) {
+    outOfMemory(size);
+  }
+
+  const room = guardRoom(size);
+  const head = viewAt<GuardHead>(start, bytes - room - guardHeader());
+
+  head.size = size.toUint64();
+  head.pages = pages.toUint64();
+
+  return cellsAt<uint8>(start, bytes - room);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "every block gets pages of its own and a page no one has after",
+})
+function guardAllocated(size: int): Raw<uint8> {
+  const most = 1 << 46;
+  if (size < 0 || size > most) {
+    outOfMemory(size);
+  }
+
+  const tail = viewAt<GuardTail>(heap(), guardTailAt());
+  const needed = guardRoom(size) + guardHeader() + guardPage() - 1;
+  const pages = needed / guardPage();
+
+  if (pages + 2 > guardPages()) {
+    const own = guardSegment((pages + 2) * guardPage());
+    if (isNone(own)) {
+      outOfMemory(size);
+    }
+
+    return guardPlaced(own, 1, pages, size);
+  }
+
+  let first = tail.nextPage.toInt();
+
+  if (isNone(tail.segment) || first + pages + 1 > guardPages()) {
+    tail.segment = guardSegment(segmentSize());
+    first = 1;
+
+    if (isNone(tail.segment)) {
+      outOfMemory(size);
+    }
+  }
+
+  tail.nextPage = (first + pages + 1).toUint64();
+
+  return guardPlaced(tail.segment, first, pages, size);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the head of a block lies in its pages, right before the block",
+})
+function guardHeadOf(block: Raw<uint8>): Raw<uint8> {
+  return bitsRaw(rawBits(block) - guardHeader().toUint64());
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the pages go back to the system; their addresses are never used",
+})
+function guardFreed(block: Raw<uint8>): void {
+  const head = viewAt<GuardHead>(guardHeadOf(block), 0);
+  const bytes = head.pages * guardPage().toUint64();
+  const end = rawBits(block) + guardRoom(head.size.toInt()).toUint64();
+
+  VirtualFree(bitsRaw(end - bytes), bytes, decommitKind());
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the old block holds as many bytes as its head says",
+})
+function guardResized(block: Raw<uint8>, size: int): Raw<uint8> {
+  const old = viewAt<GuardHead>(guardHeadOf(block), 0).size.toInt();
+  if (size <= old) {
+    return block;
+  }
+
+  const grown = guardAllocated(size);
+
+  copyCells(block, 0, grown, 0, old);
+  guardFreed(block);
+
+  return grown;
+}

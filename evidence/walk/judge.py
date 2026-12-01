@@ -1,7 +1,8 @@
 """Runs the programs the compiler accepted and compares them with node.
 
 The programs are built into one file with --check-counts (a double free is a panic). Each
-one runs in a process of its own, with the report of leaks on. node runs the same text
+one runs in a process of its own, with the report of leaks on and on the strict heap
+(TZ_CHECK_FREED: a read of freed memory stops the program). node runs the same text
 (the syntax is shared, the types are stripped), so it is a judge that knows nothing about
 the ownership check. Where a statement uses what only the compiler has (`take`,
 `replace`), node is given plain statements that do the same.
@@ -180,6 +181,7 @@ class Judge:
         """Runs one program. Returns why it is a hole, or None."""
         env = dict(os.environ)
         env["TZ_CHECK_LEAKS"] = "1"
+        env["TZ_CHECK_FREED"] = "1"
         try:
             one = subprocess.run(
                 [self.target],

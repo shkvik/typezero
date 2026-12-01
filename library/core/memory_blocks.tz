@@ -141,6 +141,9 @@ function hugeAllocated(size: int): Raw<uint8> {
   reason: "the block comes from the free list or the unused end of a page",
 })
 function allocatedSlow(size: int): Raw<uint8> {
+  if (isGuarding()) {
+    return guardAllocated(size);
+  }
   if (size > mostSmall() || size < 0) {
     return hugeAllocated(size);
   }
@@ -248,6 +251,11 @@ function freedSlow(block: Raw<uint8>): void {
 
     return;
   }
+  if (head.kind == guardKind()) {
+    guardFreed(block);
+
+    return;
+  }
 
   const page = pageOf(segment, block);
   const made = viewAt<PageHead>(page, 0);
@@ -301,6 +309,9 @@ export function resized(block: Raw<uint8>, size: int): Raw<uint8> {
   const head = viewAt<SegmentHead>(segment, 0);
   let old = 0;
 
+  if (head.kind == guardKind()) {
+    return guardResized(block, size);
+  }
   if (head.kind == hugeKind()) {
     old = head.hugeUnits.toInt() * unitSize() - hugeHeader();
   } else {

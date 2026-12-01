@@ -31,6 +31,12 @@ export declare function GetEnvironmentVariableW(
   size: uint32,
 ): uint32;
 
+export declare function GetEnvironmentVariableA(
+  name: Raw<uint8>,
+  buffer: Raw<uint8>,
+  size: uint32,
+): uint32;
+
 export declare function GetLastError(): uint32;
 
 export declare function SetLastError(code: uint32): void;

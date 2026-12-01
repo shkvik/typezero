@@ -14,7 +14,11 @@ import {
   unitAt,
   viewAt,
 } from "tz:unsafe";
-import { VirtualAlloc, VirtualFree } from "tz:win32/kernel32";
+import {
+  GetEnvironmentVariableA,
+  VirtualAlloc,
+  VirtualFree,
+} from "tz:win32/kernel32";
 
 @InPlace({ layout: Layout.C })
 class PageHead {

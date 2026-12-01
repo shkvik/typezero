@@ -307,7 +307,7 @@ export const kLibraryModules: LibraryModule[] = [
   {
     name: "tz:memory",
     file: "memory.tz",
-    parts: ["memory_blocks.tz"],
+    parts: ["memory_blocks.tz", "memory_guard.tz"],
     specs: ["tz:memory"],
     access: LibraryAccess.Runtime,
   },
