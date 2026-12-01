@@ -8,9 +8,8 @@ value for its own instead.
 Every program of the group has a keeper: an object that takes a function and can call it
 later, after the variables the function was made around are gone.
 
-The rule about `this` in a kept function needs a method of a class, and a class cannot
-be declared inside a function: the move that aims at it is refused for that reason, so
-the rule is not reached.
+The rule about `this` in a kept function needs a method of a class: the group `edges`
+has the move for it.
 """
 
 from walk.body import Body
@@ -18,6 +17,7 @@ from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
 from walk.position import (
+    Holds,
     Position,
     kCaptured,
     kCapturedGive,
@@ -70,17 +70,18 @@ function both(target: Doc[], job: Read<() => int>): int {
 
 kLocals = ("const keeper = new Slot();",)
 
-kKeptThis = (
-    "{ class Local { public size: int; public constructor() { this.size = 1; } "
-    "public kept(): int { return later(() => this.size); } } "
-    "total += new Local().kept(); }"
-)
-
-
 kKeptBorrow = (
     "{ const kept = made(); const seen = same(kept); "
     "total += later(() => count(seen)); }"
 )
+
+
+def written(position: Position, holds: Holds) -> None:
+    """A function is called: when it is one that writes to the array of a variable,
+    the array gets one more item."""
+    for held in sorted(holds):
+        if held[0] == kCapturedWrite and held[1:].isdigit():
+            position.grow(position.whole(int(held[1:])))
 
 
 class Made(Move):
@@ -157,7 +158,7 @@ class Call(Move):
         body.statement(f"total += v{turn.first}();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        pass
+        written(position, position.holds(turn.first))
 
 
 class Now(Move):
@@ -191,6 +192,7 @@ class Both(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "w")
         position.mark_through(turn.first, "w")
+        position.grow(position.whole(turn.first))
 
 
 class Later(Move):
@@ -222,6 +224,7 @@ class LaterFn(Move):
         body.statement(f"total += later(v{turn.first});")
 
     def apply(self, turn: Turn, position: Position) -> None:
+        written(position, position.holds(turn.first))
         position.mark(turn.first, "m")
         position.give(turn.first)
 
@@ -273,7 +276,7 @@ class Run(Move):
         body.statement("total += keeper.run();")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        pass
+        written(position, position.kept)
 
 
 kClosures = Group(
@@ -296,7 +299,6 @@ kClosures = Group(
         PutFn("put-away-fn", "total += keeper.put(v1);"),
         Run("run", "total += keeper.run();"),
         Refused("kept-borrow", kKeptBorrow, ("TZ4018",)),
-        Refused("kept-this", kKeptThis, ("TZ4017",)),
     ),
     kHead,
     "",

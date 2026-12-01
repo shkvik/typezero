@@ -274,7 +274,7 @@ partial class OwnershipCheck {
     const found: Place[] = [];
 
     for (const loan of variable.loans) {
-      found.push(this.joined(loan.place, place));
+      found.push(this.placeThrough(loan, place));
     }
 
     return found;
@@ -460,5 +460,44 @@ partial class OwnershipCheck {
     frozen: boolean,
   ): Loan {
     return { place, kind, frozen };
+  }
+
+  private readonly loanInside(
+    place: Own<Place>,
+    kind: LoanKind,
+    frozen: boolean,
+  ): Loan {
+    return { place, kind, frozen, inside: true };
+  }
+
+  private readonly loanKinded(loan: Read<Loan>, kind: LoanKind): Loan {
+    if (loan.inside == true) {
+      return this.loanInside(loan.place, kind, loan.frozen);
+    }
+
+    return this.loanOn(loan.place, kind, loan.frozen);
+  }
+
+  private readonly placeThrough(loan: Read<Loan>, place: Place): Place {
+    if (loan.inside == true) {
+      return loan.place;
+    }
+
+    return this.joined(loan.place, place);
+  }
+
+  private readonly loanThrough(
+    loan: Read<Loan>,
+    place: Place,
+    kind: LoanKind,
+    frozen: boolean,
+  ): Loan {
+    if (loan.inside == true) {
+      return this.loanInside(loan.place, kind, frozen);
+    }
+
+    const inner = this.joined(loan.place, place);
+
+    return this.loanOn(inner, kind, frozen);
   }
 }

@@ -19,7 +19,10 @@ import {
   UnaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
-import { VarDeclarator } from "../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  BindingKind,
+  VarDeclarator,
+} from "../../../../program/ast/types/ast.types.patterns.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { kValueTerm } from "../../../code/expression-types/const/expression-types.const.tz";
 import {
@@ -347,6 +350,11 @@ partial class ExpressionTypes {
     this.arrayMadeLength(key, init, module);
     this.declaredLength(key, init, module);
     this.embeddedLength(key, init, module);
+
+    if (decl.form.kind == BindingKind.Array) {
+      this.aliasLength(key, init, module);
+      this.awaitedLength(key, init);
+    }
 
     const value = this.linearOf(init, module);
     if (value == undefined) {

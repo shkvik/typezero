@@ -7,7 +7,7 @@ after the first level that has a hole.
 
 import os
 
-from alphabet.order import walked_with
+from alphabet.order import mixed_with, walked_with
 from mutants.builder import BuildFailed, built
 from mutants.order import kMutants
 from pipeline.outcome import Outcome, Status
@@ -37,6 +37,8 @@ class MutantsStep(Step):
                 return Outcome(Status.FAILED, f"{mutant.name}: {trouble}")
             folder = os.path.join(out, mutant.name, "walk")
             groups = walked_with(mutant.group)
+            if mutant.mixed:
+                groups = mixed_with(mutant.group)
             walker = Walker(groups, self.bounds, compiler, folder, run.say)
             result = walker.walk(enough=lambda found: len(found.holes) > 0)
             written(result, walker.moves, folder)

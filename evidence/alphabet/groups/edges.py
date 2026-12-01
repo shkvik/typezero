@@ -35,6 +35,14 @@ kHead = """class Totals {
   }
 }
 
+function asked(job: Read<() => int>): int {
+  return job();
+}
+
+function handed(job: Own<() => int>): int {
+  return job();
+}
+
 """
 
 kThis = "this"
@@ -209,6 +217,7 @@ class ThisPush(OnThis):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark_root(kThis, "w")
+        position.grow([kThis])
 
 
 class ThisGive(OnThis):
@@ -229,6 +238,22 @@ class ThisPut(OnThis):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark_root(kThis, "p")
+        position.refill([kThis])
+
+
+class ThisAsked(OnThis):
+    """A function that reads the field is given to be called at once and not kept."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement("total += asked(() => count(this.items));")
+
+
+class ThisHanded(OnThis):
+    """A function that reads the field is given away to be kept: it would have to keep
+    the object, which the method only borrows."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement("total += handed(() => count(this.items));")
 
 
 class ThisKeep(Move):
@@ -247,6 +272,7 @@ class ThisKeep(Move):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark_root(kThis, "p")
+        position.carry(kThis, turn.first)
         position.mark(turn.first, "m")
         position.give(turn.first)
 
@@ -312,6 +338,10 @@ kEdges = Group(
         ThisRef("this-ref", "let v1 = same(this.items);"),
         ThisBack("this-back", "return this.items;"),
         ThisLend("this-lend", "return same(this.items);"),
+        ThisAsked("this-asked", "total += asked(() => count(this.items));"),
+        ThisHanded(
+            "this-handed", "total += handed(() => count(this.items));", ("TZ4017",)
+        ),
     ),
     kHead,
 )

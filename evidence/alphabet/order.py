@@ -2,8 +2,12 @@
 
 A walk with every group at once grows too fast: with the five groups up to `switch` it
 takes an hour, and each further group would multiply that. So the groups after `switch`
-are walked with the first two only (kBase): code that goes one way. What such a group does
-inside a branch, a loop or a `switch` is not walked.
+are walked to the end with the first two only (kBase): code that goes one way.
+
+What such a group does inside a branch, a loop or a `switch`, and next to the other
+groups, is walked in short programs only: a walk that stops at a given length. One such
+walk takes the group with the first five, another takes the groups after `switch` all
+together with the first two, and the last one takes every group at once.
 """
 
 from alphabet.groups.straight import kStraight
@@ -44,3 +48,20 @@ def walked_with(name: str) -> tuple[Group, ...]:
     if place < kTogether:
         return kGroups[: place + 1]
     return kGroups[:kBase] + (kGroups[place],)
+
+
+def mixed_with(name: str) -> tuple[Group, ...]:
+    """The groups a group after `switch` is walked with in short programs: the first
+    five, itself the last one."""
+    names = [group.name for group in kGroups]
+    return kGroups[:kTogether] + (kGroups[names.index(name)],)
+
+
+def late() -> tuple[Group, ...]:
+    """The groups after `switch`."""
+    return kGroups[kTogether:]
+
+
+def late_together() -> tuple[Group, ...]:
+    """The groups after `switch` all at once, with the first two."""
+    return kGroups[:kBase] + late()

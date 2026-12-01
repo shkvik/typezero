@@ -1,8 +1,8 @@
 """The value is not an array of documents.
 
-Ten kinds of values: one document, a text, a dictionary, a pair, a record, an array that
-may be absent, a result, a value read from JSON, a function that owns what it uses, and a
-value that is copied. Each kind is made, read, given away, lent and replaced the way an
+Eleven kinds of values: one document, a text, a dictionary, a set, a pair, a record, an
+array that may be absent, a result, a value read from JSON, a function that owns what it
+uses, and a value that is copied. Each kind is made, read, given away, lent and replaced the way an
 array is in the first two groups, and has a few moves of its own. A text and a copied
 value are never given away: a copy is.
 
@@ -25,6 +25,7 @@ from walk.position import (
     Position,
     kDoc,
     kField,
+    kFull,
     kItem,
     kList,
     kNone,
@@ -38,6 +39,7 @@ from walk.turn import Turn
 kOne = "one"
 kText = "text"
 kDict = "dict"
+kSet = "names"
 kPair = "pair"
 kRecord = "record"
 kMaybe = "maybe"
@@ -89,7 +91,8 @@ class Kind:
 kOnes = Kind(kOne, 'new Doc("one")', "seen({})")
 kTexts = Kind(kText, "`a text that is long ${total}`", "{}.length", copied=True)
 kDicts = Kind(kDict, "stocked()", "sized({})", frozenset({kDoc}))
-kPairs = Kind(kPair, "paired()", "both({})", frozenset({kOne}))
+kSets = Kind(kSet, "named()", "wide({})")
+kPairs = Kind(kPair, "paired()", "paid({})", frozenset({kOne}))
 kRecords = Kind(kRecord, '{ name: "one", items: made() }', "told({})")
 kMaybes = Kind(kMaybe, "some()", "tally({})")
 kResults = Kind(kResult, "tried(true)", "passed({})", checked=True)
@@ -285,12 +288,18 @@ class Changed(Seen):
     tag = "w"
     copied = False
     part = ""
+    grows = False
+    refills = False
 
     def apply(self, turn: Turn, position: Position) -> None:
         if self.copied:
             return
         position.mark(turn.first, self.tag)
         position.mark_through(turn.first, self.tag)
+        if self.grows:
+            position.grow(position.whole(turn.first))
+        if self.refills:
+            position.refill(position.whole(turn.first))
         if self.part == kLost:
             position.dirty[turn.first].add(kLost)
         if self.part == kFound:
@@ -338,9 +347,14 @@ class Unwrapped(Part):
 
     def apply(self, turn: Turn, position: Position) -> None:
         own = (kOwn, kNone)
-        looks = {held for held in position.holds(turn.first) if held not in own}
+        held = position.holds(turn.first)
+        looks = {one for one in held if one not in own}
+        sizes = position.sizes_of(position.whole(turn.first))
+        if held != frozenset({kOwn}):
+            sizes |= {kFull}
         position.declare("let", frozenset(looks | {kOwn}), self.made)
         position.inherit(position.count() - 1, turn.first)
+        position.size(f"v{position.count() - 1}", sizes)
         position.mark(turn.first, "m")
         position.give(turn.first)
 
@@ -392,6 +406,18 @@ def changed(name: str, sort: str, text: str, tag: str = "w", part: str = "") -> 
     move.text = text
     move.tag = tag
     move.part = part
+    return move
+
+
+def growing(move: Changed) -> Changed:
+    """The move, which also adds an item to the array."""
+    move.grows = True
+    return move
+
+
+def refilling(move: Changed) -> Changed:
+    """The move, which also puts a new array where the array was."""
+    move.refills = True
     return move
 
 
@@ -473,7 +499,14 @@ kValues = Group(
             kDoc,
             'let {} = {}.get("first");',
         ),
-        seen("dict-weigh", kDoc, "total += weigh({});"),
+        seen("dict-weigh", kDoc, "total += light({});"),
+    )
+    + owning(kSets, "used", "sameSet")
+    + (
+        changed("names-add", kSet, '{}.add("first");', "w", kFound),
+        changed("names-drop", kSet, '{}.delete("first");', "f", kLost),
+        changed("names-clear", kSet, "{}.clear();", "x", kLost),
+        seen("names-has", kSet, 'if ({0}.has("first")) {{ total += 1; }}'),
     )
     + owning(kPairs, "split", "samePair")
     + (
@@ -482,7 +515,7 @@ kValues = Group(
     )
     + owning(kRecords, "closed", "sameRecord")
     + (
-        changed("record-put", kRecord, "{}.items = made();", "p"),
+        refilling(changed("record-put", kRecord, "{}.items = made();", "p")),
         parted(
             Part("record-look", "let v1 = same(v0.items);"),
             kRecord,
@@ -496,7 +529,9 @@ kValues = Group(
         absent(Made("maybe-none", f"let v0: {kMaybeType} = undefined;")),
         holding(Renewed("maybe-clear", "v0 = undefined;"), kMaybes, "undefined"),
         seen("maybe-if", kMaybe, kIfSome + "{{ total += count({0}); }}"),
-        changed("maybe-push", kMaybe, kIfSome + '{{ {0}.push(new Doc("p")); }}'),
+        growing(
+            changed("maybe-push", kMaybe, kIfSome + '{{ {0}.push(new Doc("p")); }}')
+        ),
         parted(
             Converted("maybe-wrap", f"let v1: {kMaybeType} = v0;"),
             kList,
@@ -526,7 +561,7 @@ kValues = Group(
         seen("key-read", kKey, kIfSome + "{{ total += depth({0}); }}"),
     )
     + common(kCounters)
-    + (given("counter-give", kCounter, "total += later({});"),)
+    + (given("counter-give", kCounter, "total += spun({});"),)
     + common(kPoints)
     + (
         given("sequence", kList, "total += (count({0}), consume({0}));"),

@@ -13,7 +13,7 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
-from walk.position import Position, kDoc, kItem, kOwn
+from walk.position import Position, kDoc
 from walk.refused import Refused
 from walk.turn import Turn
 
@@ -62,7 +62,7 @@ class Element(Move):
         body.statement(f"let {body.variable()} = v{turn.first}[0];")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("let", position.looks(turn.first, kItem), kDoc)
+        position.declare("let", position.item_of(turn.first), kDoc)
 
 
 class First(Move):
@@ -79,7 +79,7 @@ class First(Move):
         body.statement(f"const [{body.variable()}] = v{turn.first};")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("const", position.looks(turn.first, kItem), kDoc)
+        position.declare("const", position.item_of(turn.first), kDoc)
 
 
 class Pull(Move):
@@ -98,7 +98,9 @@ class Pull(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "q")
         position.mark_through(turn.first, "q")
-        position.declare("let", frozenset({kOwn}), kDoc)
+        taken = position.pulled(turn.first)
+        position.shrink(position.whole(turn.first))
+        position.declare("let", taken, kDoc)
 
 
 class ElementSet(Move):
@@ -120,7 +122,7 @@ class ElementSet(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "r")
         position.forget(turn.first)
-        position.hold(turn.first, position.looks(turn.second, kItem))
+        position.hold(turn.first, position.item_of(turn.second, 1))
 
 
 class ElementRead(Move):
@@ -182,6 +184,7 @@ class Put(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "p")
         position.mark_through(turn.first, "p")
+        position.resize(position.whole(turn.first), lambda size: max(size, 1))
 
 
 class Pop(Move):
@@ -198,6 +201,7 @@ class Pop(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "f")
         position.mark_through(turn.first, "f")
+        position.shrink(position.whole(turn.first))
 
 
 class Clear(Move):
@@ -214,6 +218,7 @@ class Clear(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "x")
         position.mark_through(turn.first, "x")
+        position.empty(position.whole(turn.first))
 
 
 class Listed(Move):

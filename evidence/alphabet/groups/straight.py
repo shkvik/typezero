@@ -142,6 +142,7 @@ class Push(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "w")
         position.mark_through(turn.first, "w")
+        position.grow(position.whole(turn.first))
 
 
 class Open(Move):

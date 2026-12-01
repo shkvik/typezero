@@ -56,6 +56,7 @@ export type Loan = {
   readonly place: Place;
   readonly kind: LoanKind;
   readonly frozen: boolean;
+  readonly inside?: boolean;
 };
 
 export type Variable = {
@@ -74,6 +75,8 @@ export type Variable = {
   isGone?: boolean;
   isEmpty?: boolean;
   captured?: readonly int[];
+  changed?: readonly int[];
+  lost?: string;
 };
 
 export type Moved = {
@@ -90,6 +93,7 @@ export type Held = {
   readonly holding: Holding;
   readonly loans: readonly Loan[];
   readonly isEmpty: boolean;
+  readonly lost?: string;
 };
 
 export type FlowState = {
@@ -106,6 +110,7 @@ export type Operand = {
   readonly isInferred?: boolean;
   readonly nameId?: int;
   readonly captured?: readonly int[];
+  readonly changed?: readonly int[];
 };
 
 export type CalleeParam = {

@@ -29,8 +29,10 @@ partial class OwnershipCheck {
     }
 
     const captured = this.capturedBy(fn);
+    const exprs = this.closureExprs(fn);
+    const changed = captured.filter((key) => this.isChangedIn(key, exprs));
 
-    return { kind: OperandKind.Fresh, loans, loc, captured };
+    return { kind: OperandKind.Fresh, loans, loc, captured, changed };
   }
 
   private closure(fn: FunctionDecl, mode: CallbackMode, loc: int): Loan[] {

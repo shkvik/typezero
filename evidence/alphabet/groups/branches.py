@@ -77,7 +77,8 @@ class Else(Move):
 
 
 class Return(Move):
-    """The function ends inside a block or a branch."""
+    """The function ends inside a block or a branch, with what it gives back: its
+    total, a new array, or a borrow of the parameter it names."""
 
     ready = True
 
@@ -85,7 +86,12 @@ class Return(Move):
         return [Turn(self.name)] if position.depth > 0 else []
 
     def write(self, turn: Turn, body: Body) -> None:
-        body.last("return total;")
+        if body.result == "int":
+            body.last("return total;")
+        elif body.result == "own":
+            body.back("return made();")
+        else:
+            body.back(f"return v{body.source};")
 
     def apply(self, turn: Turn, position: Position) -> None:
         pass

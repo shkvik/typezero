@@ -3,6 +3,7 @@
 python evidence/main.py [--list] [--only <step>]... [--keep-going] [--verbose]
                         [--tz <tz.exe>] [--out <folder>] [--variables 2] [--depth 1]
                         [--conditions 1] [--cases 2] [--levels 40]
+                        [--short 6] [--shorter 5] [--shortest 4]
 
 A row is printed for each step:
   ok    the step passed
@@ -19,7 +20,13 @@ import argparse
 import os
 import sys
 
-from alphabet.order import kGroups, walked_with
+from alphabet.order import (
+    kGroups,
+    late,
+    late_together,
+    mixed_with,
+    walked_with,
+)
 from pipeline.run import Run
 from pipeline.runner import run_steps
 from pipeline.step import Step
@@ -30,24 +37,33 @@ from steps.mutants_step import MutantsStep
 from steps.rules_step import RulesStep
 from steps.state_step import StateStep
 from steps.tools_step import ToolsStep
-from steps.walk_step import WalkStep
+from steps.walk_step import WalkStep, all_step, late_step, mix_step
 from walk.bounds import Bounds
 
 kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-kRulesReached = 31
+kRulesReached = 32
 kMutantBounds = Bounds(variables=2, depth=1)
 
 
-def steps_of(bounds: Bounds) -> list[Step]:
+def steps_of(bounds: Bounds, short: tuple[int, int, int]) -> list[Step]:
     """The steps in the order they run. Each group of moves is walked together with the
     groups alphabet/order.py names for it, and so is each mutant, with those of its
-    group."""
+    group. Then come the walks of short programs, each up to its number of statements
+    in `short`: each group after `switch` with the first five, the groups after
+    `switch` all together, and every group at once."""
     walks = [WalkStep(walked_with(group.name), bounds) for group in kGroups]
+    mixed = bounds._replace(levels=min(bounds.levels, short[0]))
+    together = bounds._replace(levels=min(bounds.levels, short[1]))
+    whole = bounds._replace(levels=min(bounds.levels, short[2]))
+    mixes = [mix_step(mixed_with(group.name), mixed) for group in late()]
     return [
         ToolsStep(),
         walks[0],
         MutantsStep(kMutantBounds),
         *walks[1:],
+        *mixes,
+        late_step(late_together(), together),
+        all_step(kGroups, whole),
         RulesStep(at_least=kRulesReached),
         KindsStep(),
         StateStep(),
@@ -83,6 +99,15 @@ def main() -> int:
     parser.add_argument(
         "--levels", type=int, default=40, help="the most statements in one program"
     )
+    parser.add_argument(
+        "--short", type=int, default=6, help="statements in a mix-<group> program"
+    )
+    parser.add_argument(
+        "--shorter", type=int, default=5, help="statements in a mix-late program"
+    )
+    parser.add_argument(
+        "--shortest", type=int, default=4, help="statements in a mix-all program"
+    )
     options = parser.parse_args()
     only: list[str] = options.only or []
     variables: int = options.variables
@@ -90,13 +115,17 @@ def main() -> int:
     conditions: int = options.conditions
     cases: int = options.cases
     levels: int = options.levels
+    short: int = options.short
+    shorter: int = options.shorter
+    shortest: int = options.shortest
     keep_going: bool = options.keep_going
     verbose: bool = options.verbose
     listed: bool = options.list
     compiler: str = os.path.abspath(options.tz)
     out: str = os.path.abspath(options.out)
 
-    steps = steps_of(Bounds(variables, depth, levels, conditions, cases))
+    bounds = Bounds(variables, depth, levels, conditions, cases)
+    steps = steps_of(bounds, (short, shorter, shortest))
     unknown = sorted(set(only) - {step.name for step in steps})
     if unknown:
         parser.error("no such step: " + ", ".join(unknown))

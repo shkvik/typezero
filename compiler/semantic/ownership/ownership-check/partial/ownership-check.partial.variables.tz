@@ -80,6 +80,7 @@ partial class OwnershipCheck {
     if (variable != undefined) {
       variable.holding = holding;
       variable.isEmpty = false;
+      variable.lost = undefined;
     }
   }
 
@@ -106,6 +107,43 @@ partial class OwnershipCheck {
     variable.holding = holding;
     variable.loans = loans;
     variable.isEmpty = false;
+    variable.lost = undefined;
+  }
+
+  private setLost(key: int, lost: string | undefined): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.lost = lost;
+    }
+  }
+
+  private noteChanged(key: int, changed: Read<int[] | undefined>): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined || changed == undefined) {
+      return;
+    }
+
+    const known = this.changedOf(key);
+
+    for (const one of changed) {
+      if (!known.includes(one)) {
+        known.push(one);
+      }
+    }
+
+    if (known.length > 0) {
+      variable.changed = known;
+    }
+  }
+
+  private readonly changedOf(key: int): int[] {
+    const changed: int[] = [];
+
+    for (const one of this.variableOf(key)?.changed ?? []) {
+      changed.push(one);
+    }
+
+    return changed;
   }
 
   private noteCaptured(key: int, captured: Read<int[] | undefined>): void {
@@ -146,6 +184,12 @@ partial class OwnershipCheck {
       this.checkUsable(whole, loc);
       this.checkLooked(one, loc);
       this.checkCapturedGone(key, one, loc);
+    }
+
+    for (const one of this.changedOf(key)) {
+      const whole = this.wholePlace(one);
+
+      this.changePlace(whole, loc);
     }
   }
 
@@ -192,7 +236,52 @@ partial class OwnershipCheck {
   }
 
   private arrive(key: int): void {
+    const name = this.goneName(key);
+    if (name != undefined) {
+      this.loseLooks(key, name);
+    }
+
     this.setGone(key, false);
+  }
+
+  private loseLooks(root: int, name: string): void {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return;
+    }
+
+    const looking: int[] = [];
+
+    for (const variable of frame.variables.values()) {
+      const isLooking = variable.loans.some((loan) => loan.place.root == root);
+      const isUsing = variable.captured?.includes(root) == true;
+      if (variable.key != root && (isLooking || isUsing)) {
+        looking.push(variable.key);
+      }
+    }
+
+    for (const key of looking) {
+      this.loseLook(key, root, name);
+    }
+  }
+
+  private readonly goneName(key: int): string | undefined {
+    const variable = this.variableOf(key);
+    if (variable == undefined || variable.isGone != true) {
+      return undefined;
+    }
+
+    return variable.name;
+  }
+
+  private loseLook(key: int, root: int, name: string): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined) {
+      return;
+    }
+
+    variable.loans = variable.loans.filter((loan) => loan.place.root != root);
+    variable.lost = name;
   }
 
   private setGone(key: int, isGone: boolean): void {
@@ -277,6 +366,9 @@ partial class OwnershipCheck {
     const variable = this.variableOf(key);
     if (variable == undefined) {
       return undefined;
+    }
+    if (variable.lost != undefined) {
+      return variable.lost;
     }
 
     for (const loan of variable.loans) {

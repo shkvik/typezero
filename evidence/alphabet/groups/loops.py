@@ -144,6 +144,7 @@ class Item(Move):
     """The item of a `for...of` is read. The turn names the loop by its depth."""
 
     ready = True
+    names = False
 
     def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
         return [Turn(self.name, depth) for depth in position.within(kEach)]

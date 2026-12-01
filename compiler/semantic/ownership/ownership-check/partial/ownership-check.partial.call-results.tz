@@ -163,7 +163,7 @@ partial class OwnershipCheck {
     }
 
     const kinded = loans.map((loan) =>
-      this.loanOn(loan.place, kind, loan.frozen),
+      this.loanInside(loan.place, kind, loan.frozen),
     );
     const isInferred = info.result == ResultMode.Element;
     if (isInferred) {

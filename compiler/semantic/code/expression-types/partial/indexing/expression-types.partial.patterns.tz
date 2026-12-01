@@ -160,7 +160,7 @@ partial class ExpressionTypes {
 
     switch (base.kind) {
       case TypeKind.Array:
-        return this.types.store.itemOf(base);
+        return this.patternItem(expr, base, module);
       case TypeKind.Tuple:
         return this.tupleIndexed(expr, base, module);
       case TypeKind.Json:
@@ -168,5 +168,18 @@ partial class ExpressionTypes {
       default:
         return this.types.store.plain(TypeKind.Error);
     }
+  }
+
+  private patternItem(expr: IndexExpr, list: Type, module: int): Type {
+    const tree = this.types.program.tree;
+
+    const item = this.types.store.itemOf(list);
+    const object = tree.exprOf(expr.objectId);
+    const index = tree.exprOf(expr.indexId);
+    if (this.isProvenIndex(object, index, module)) {
+      return item;
+    }
+
+    return this.types.optional(item);
   }
 }

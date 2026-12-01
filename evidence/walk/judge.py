@@ -13,10 +13,16 @@ A loop that asks how many times to run takes two bits of another such number. A
 
 Several judges work in one folder at a time: each has a slot, and its files are named
 after it.
+
+One program can spoil a whole file: node may never end on it (a loop over an array that
+grows), or the compiler may not build it yet. Then the file is cut in two and each half
+is judged again, down to the one program that is the trouble. node is given little
+memory and little time, so that such a program fails fast.
 """
 
 import os
 import subprocess
+import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,7 +30,10 @@ from walk.moves import Moves
 from walk.position import Position
 
 kTimeout = 20
-kAtOnce = 8
+kNodeTimeout = 120
+kNode = ["node", "--max-old-space-size=256"]
+kAtOnce = 4
+kRemovals = 30
 kImport = 'import { readLine } from "tz:io";\n\n'
 kMain = 'function main(): void {\n  const wanted = readLine() ?? "";\n\n'
 
@@ -47,13 +56,16 @@ class Judge:
         """For each program: why it is a hole, or None when it is not."""
         count = len(positions)
         self.write(positions)
-        broken = self.build()
-        if broken is not None:
-            return [broken] * count
         runs = [runs_of(position) for position in positions]
         expected, trouble = self.expected(runs)
+        if trouble is None:
+            trouble = self.build()
+        if trouble is not None and count > 1:
+            half = count // 2
+            first = list(self.failures(positions[:half]))
+            return first + list(self.failures(positions[half:]))
         if trouble is not None:
-            return [trouble] * count
+            return [trouble]
         with ThreadPoolExecutor(kAtOnce) as pool:
             return list(pool.map(self.run, range(count), expected))
 
@@ -113,8 +125,8 @@ class Judge:
 
     def build(self) -> str | None:
         """Builds the programs. Returns the trouble, or None."""
-        if os.path.exists(self.target):
-            os.remove(self.target)
+        if not self.cleared():
+            raise RuntimeError(f"{self.target} is held by a program that still runs")
         command = [
             self.compiler,
             "build",
@@ -131,12 +143,28 @@ class Judge:
         first = next((row for row in rows if "error" in row), rows[0] if rows else "")
         return f"build: {first[:160]}"
 
+    def cleared(self) -> bool:
+        """Removes the program built before. A program that was stopped for running
+        too long may hold its file a little longer, so the removal is tried again."""
+        for _ in range(kRemovals):
+            try:
+                if os.path.exists(self.target):
+                    os.remove(self.target)
+                return True
+            except PermissionError:
+                time.sleep(1)
+        return False
+
     def expected(self, runs: list[int]) -> tuple[list[list[str]], str | None]:
         """What node prints for each program (a line for each of its runs), and the
         trouble with node, if any."""
-        wanted = subprocess.run(
-            ["node", self.stripped], cwd=self.folder, capture_output=True
-        )
+        command = [*kNode, self.stripped]
+        try:
+            wanted = subprocess.run(
+                command, cwd=self.folder, capture_output=True, timeout=kNodeTimeout
+            )
+        except subprocess.TimeoutExpired:
+            return [], "node: does not end"
         printed = wanted.stdout.decode("utf8", "replace").split()
         if len(printed) != sum(runs):
             note = wanted.stderr.decode("utf8", "replace").strip().splitlines()

@@ -21,7 +21,11 @@ class Moves:
         plains = "".join(group.head + group.plain for group in groups)
         # the same declarations as node is given them
         self.plain = kBase + plains + kNoiseFunction
-        self.imports = "".join(group.imports for group in groups)
+        imports: list[str] = []
+        for group in groups:
+            if group.imports not in imports:
+                imports.append(group.imports)
+        self.imports = "".join(imports)
         self.locals = [row for group in groups for row in group.locals]
         self.before = [row for group in groups for row in group.before]
 
@@ -49,6 +53,7 @@ class Moves:
         if not move.starts:
             child.begun = True
         move.apply(turn, child)
+        child.note_use(turn, position, move.names)
         return child
 
     def is_checked(self, turn: Turn) -> bool:

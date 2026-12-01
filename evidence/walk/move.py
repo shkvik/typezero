@@ -20,6 +20,7 @@ class Move:
     run: the program is run for no times, once, twice and three times. `ends` is True for
     a move that may follow a `return` or a jump: it ends what is open. `starts` is True
     for a move that shapes the function around its body: such moves come first.
+    `names` is False for a move whose turn carries numbers that are not variables.
     """
 
     ready = False
@@ -28,6 +29,7 @@ class Move:
     rounds = 0
     ends = False
     starts = False
+    names = True
 
     def __init__(self, name: str, example: str, rules: tuple[str, ...] = ()) -> None:
         self.name = name

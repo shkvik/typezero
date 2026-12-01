@@ -208,6 +208,45 @@ kNoTakenHalf = Mutant(
     "    const isTaken = false;\n",
 )
 
+kNoNextPass = Mutant(
+    "no-next-pass",
+    "loops",
+    "a borrow of what lives in the body of a loop may be read on the next pass",
+    kOwnership + "ownership-check.partial.variables.tz",
+    "    if (variable.lost != undefined) {\n      return variable.lost;\n    }\n",
+    "",
+)
+
+kNoShortArrays = Mutant(
+    "no-short-arrays",
+    "elements",
+    "the first item taken by the shape of an array is read even when the array is empty",
+    "semantic/code/expression-types/partial/indexing/"
+    "expression-types.partial.patterns.tz",
+    "    return this.types.optional(item);\n",
+    "    return item;\n",
+)
+
+kNoWriterCalls = Mutant(
+    "no-writer-calls",
+    "closures",
+    "a function that writes to a variable may be called while a loop goes over it",
+    kOwnership + "ownership-check.partial.variables.tz",
+    "      this.changePlace(whole, loc);\n",
+    "      this.checkUsable(whole, loc);\n",
+    True,
+)
+
+kNoInsideLooks = Mutant(
+    "no-inside-looks",
+    "fields",
+    "an array reached through a method of an object may be changed while a loop goes over it",
+    kOwnership + "ownership-check.partial.call-results.tz",
+    "      this.loanInside(loan.place, kind, loan.frozen),\n",
+    "      this.loanOn(loan.place, kind, loan.frozen),\n",
+    True,
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -230,4 +269,8 @@ kMutants: tuple[Mutant, ...] = (
     kNoUnwrapTake,
     kNoResultMoves,
     kNoTakenHalf,
+    kNoNextPass,
+    kNoShortArrays,
+    kNoWriterCalls,
+    kNoInsideLooks,
 )

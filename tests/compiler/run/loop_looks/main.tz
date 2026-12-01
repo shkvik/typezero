@@ -1,0 +1,119 @@
+class Document {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+class Shelf {
+  public items: Document[];
+
+  public constructor(size: int) {
+    this.items = made(size);
+  }
+
+  public all(): Read<Document[]> {
+    return this.items;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function noise(): int {
+  const items: Document[] = [];
+
+  for (let index = 0; index < 8; index += 1) {
+    items.push(new Document(`noise that is long ${index}`));
+  }
+
+  return items.length - 8;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function firstLength(items: Read<Document[]>): int {
+  const [head] = items;
+  if (head == undefined) {
+    return 0;
+  }
+
+  return head.name.length;
+}
+
+function emptied(): int {
+  const items = made(3);
+
+  items.splice(0);
+
+  const total = noise();
+
+  return total + firstLength(items);
+}
+
+function lookedInside(): int {
+  let seen = made(1);
+  let total = 0;
+
+  for (const round of made(3)) {
+    const fresh = made(2);
+
+    seen = same(fresh);
+    total += count(seen) + round.name.length + noise();
+  }
+
+  return total;
+}
+
+function writerCalled(): int {
+  const items = made(1);
+  const grow = (): int => {
+    items.push(new Document("more"));
+
+    return items.length;
+  };
+  let total = grow();
+
+  total += grow();
+
+  return total + count(items);
+}
+
+function shelfRead(): int {
+  const shelf = new Shelf(2);
+  const seen = shelf.all();
+  let total = 0;
+
+  for (const item of seen) {
+    total += item.name.length + shelf.items.length;
+  }
+
+  shelf.items = made(1);
+
+  return total + count(shelf.items);
+}
+
+console.log(`${emptied()} ${firstLength(made(2))} ${lookedInside()}`);
+console.log(`${writerCalled()} ${shelfRead()}`);

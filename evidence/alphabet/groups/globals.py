@@ -16,13 +16,16 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
-from walk.position import Position, kDoc
+from walk.position import Position, kAbsent, kDoc
 from walk.refused import Refused
 from walk.turn import Turn
 
 kConstant = "constant"
 kStatic = "static"
 kShelf = "shelf"
+
+kEmpties = ("x", "y")
+kFills = ("w", "c", "p", "z")
 
 kHead = """function weigh(item: Read<Doc> | undefined): int {
   if (item == undefined) {
@@ -126,7 +129,13 @@ class Item(Global):
         body.statement(f"let {body.variable()} = {self.place}[0];")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        position.declare("let", frozenset({"i:" + self.named}), kDoc)
+        sizes = position.sizes_of([self.named])
+        found: set[str] = set()
+        if any(size > 0 for size in sizes):
+            found.add("i:" + self.named)
+        if 0 in sizes:
+            found.add(kAbsent)
+        position.declare("let", frozenset(found), kDoc)
 
 
 class Read(Global):
@@ -137,12 +146,19 @@ class Read(Global):
 class Changed(Global):
     """A move that changes what the value holds: every variable that looks at it notes
     it, with the `tag` of the change. Changes that free something and changes that do
-    not have different tags: what follows them is not the same."""
+    not have different tags: what follows them is not the same. The tag also says
+    whether the value has items after the change. Only that is noted, not how many: a
+    value that got one item after it lost them all is noted as a full one, or the three
+    values would make the walk many times longer."""
 
     tag = "w"
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark_named(self.named, self.tag)
+        if self.tag in kEmpties:
+            position.empty([self.named])
+        if self.tag in kFills:
+            position.refill([self.named])
 
 
 class Push(Changed):
@@ -188,7 +204,8 @@ class Kept(Changed):
         body.statement(f"{self.place} = v{turn.first};")
 
     def apply(self, turn: Turn, position: Position) -> None:
-        super().apply(turn, position)
+        position.mark_named(self.named, self.tag)
+        position.carry(self.named, turn.first)
         position.mark(turn.first, "m")
         position.give(turn.first)
 

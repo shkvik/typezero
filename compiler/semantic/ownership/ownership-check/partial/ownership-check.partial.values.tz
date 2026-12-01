@@ -338,6 +338,7 @@ partial class OwnershipCheck {
       default:
         this.setHeld(key, Holding.Own, operand.loans.slice());
         this.noteCaptured(key, operand.captured);
+        this.noteChanged(key, operand.changed);
         return;
     }
   }
@@ -359,7 +360,7 @@ partial class OwnershipCheck {
 
     for (const loan of operand.loans) {
       this.changePlaceExcept(loan.place, loc, key);
-      loans.push(this.loanOn(loan.place, LoanKind.Exclusive, loan.frozen));
+      loans.push(this.loanKinded(loan, LoanKind.Exclusive));
     }
 
     return loans;
@@ -393,10 +394,12 @@ partial class OwnershipCheck {
     if (isMove) {
       const carried: Loan[] = root.loans.slice();
       const captured = this.capturedOf(place.root);
+      const changed = this.changedOf(place.root);
       const isMoved = this.moveOwned(place, init.loc);
 
       this.setHeld(key, Holding.Own, carried);
       this.noteCaptured(key, captured);
+      this.noteChanged(key, changed);
 
       if (isMoved && init.kind == ExprKind.Name) {
         this.moveUses.add(init.id);
@@ -436,10 +439,9 @@ partial class OwnershipCheck {
     const loans: Loan[] = [];
 
     for (const loan of root.loans) {
-      const inner = this.joined(loan.place, place);
       const isFrozen = loan.frozen || frozen;
 
-      loans.push(this.loanOn(inner, kind, isFrozen));
+      loans.push(this.loanThrough(loan, place, kind, isFrozen));
     }
 
     return loans;

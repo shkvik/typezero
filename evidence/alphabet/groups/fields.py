@@ -12,7 +12,7 @@ from walk.body import Body
 from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
-from walk.position import Position, kField, kHolder, kOwn, kTemp
+from walk.position import Position, kField, kFull, kHolder, kOwn, kTemp
 from walk.turn import Turn
 
 kLook = "l"
@@ -73,9 +73,11 @@ class Wrap(Move):
         body.statement(f"let {body.variable()} = new Holder(v{turn.first});")
 
     def apply(self, turn: Turn, position: Position) -> None:
+        sizes = position.sizes_of(position.whole(turn.first))
         position.mark(turn.first, "m")
         position.give(turn.first)
         position.declare("let", frozenset({kOwn}), kHolder)
+        position.size(f"v{position.count() - 1}", sizes)
 
 
 class Borrowed(Move):
@@ -192,6 +194,7 @@ class FieldPush(OnHolder):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "w")
+        position.grow(position.whole(turn.first))
 
 
 class FieldPut(OnHolder):
@@ -203,6 +206,7 @@ class FieldPut(OnHolder):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "p")
         position.fill(turn.first)
+        position.refill(position.whole(turn.first))
 
 
 class FieldGive(OnHolder):
@@ -225,6 +229,7 @@ class Reset(OnHolder):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "c")
         position.fill(turn.first)
+        position.refill(position.whole(turn.first))
 
 
 class Shut(OnHolder):
@@ -246,6 +251,7 @@ class HolderRenew(OnHolder):
 
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "r")
+        position.forget(turn.first)
         position.hold(turn.first, frozenset({kOwn}))
 
 
@@ -267,14 +273,18 @@ class FieldMove(Move):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "p")
         position.fill(turn.first)
+        for name in position.whole(turn.first):
+            position.carry(name, turn.second)
         position.mark(turn.second, "m")
         position.give(turn.second)
 
 
 class TakenOut(Move):
-    """A new variable takes the array out of the field, and the field gets another one."""
+    """A new variable takes the array out of the field, and the field gets another
+    one, which has `left` items."""
 
     ready = True
+    left = kFull
 
     def turns(self, position: Position, bounds: Bounds) -> list[Turn]:
         if position.count() >= bounds.variables:
@@ -282,8 +292,13 @@ class TakenOut(Move):
         return [Turn(self.name, source) for source in position.alive(kHolder)]
 
     def apply(self, turn: Turn, position: Position) -> None:
+        names = position.whole(turn.first)
+        sizes = position.sizes_of(names)
+        left = self.left
         position.mark(turn.first, "o")
+        position.resize(names, lambda size: left)
         position.declare("let", frozenset({kOwn}))
+        position.size(f"v{position.count() - 1}", sizes)
 
 
 class Swap(TakenOut):
@@ -300,6 +315,8 @@ class Swap(TakenOut):
 
 class Take(TakenOut):
     """The field gets an empty array."""
+
+    left = 0
 
     def write(self, turn: Turn, body: Body) -> None:
         name = body.variable()

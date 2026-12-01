@@ -58,12 +58,39 @@ function emptied(items: Own<Map<string, Doc>>): int {
   return items.size;
 }
 
-function weigh(item: Read<Doc> | undefined): int {
+function light(item: Read<Doc> | undefined): int {
   if (item == undefined) {
     return 0;
   }
 
   return item.name.length;
+}
+
+function named(): Set<string> {
+  const found = new Set<string>();
+
+  found.add("first");
+  found.add("second one");
+
+  return found;
+}
+
+function sameSet(items: Lent<Set<string>>): Read<Set<string>> {
+  return items;
+}
+
+function wide(items: Read<Set<string>>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.length;
+  }
+
+  return total + items.size;
+}
+
+function used(items: Own<Set<string>>): int {
+  return items.size;
 }
 
 function paired(): [Doc, Doc] {
@@ -74,7 +101,7 @@ function samePair(items: Lent<[Doc, Doc]>): Read<[Doc, Doc]> {
   return items;
 }
 
-function both(items: Read<[Doc, Doc]>): int {
+function paid(items: Read<[Doc, Doc]>): int {
   return items[0].name.length + items[1].name.length;
 }
 
@@ -182,7 +209,7 @@ function counter(): () => int {
   return (): int => count(items);
 }
 
-function later(job: Own<() => int>): int {
+function spun(job: Own<() => int>): int {
   return job();
 }
 
