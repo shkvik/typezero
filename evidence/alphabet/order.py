@@ -22,6 +22,9 @@ from alphabet.groups.edges import kEdges
 from alphabet.groups.globals import kGlobals
 from alphabet.groups.values import kValues
 from alphabet.groups.calls import kCalls
+from alphabet.groups.declared import kDeclared
+from alphabet.groups.callbacks import kCallbacks
+from alphabet.groups.methods import kMethods
 from walk.group import Group
 
 kGroups: tuple[Group, ...] = (
@@ -37,6 +40,9 @@ kGroups: tuple[Group, ...] = (
     kGlobals,
     kValues,
     kCalls,
+    kDeclared,
+    kCallbacks,
+    kMethods,
 )
 
 kBase = 2

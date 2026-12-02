@@ -54,6 +54,32 @@ function freshGive(job: Read<(list: Own<Doc[]>) => int>): int {
   return job(held);
 }
 
+function reader(): (items: Read<Doc[]>) => int {
+  return (items: Read<Doc[]>): int => count(items);
+}
+
+function taker(): (items: Own<Doc[]>) => int {
+  return (items: Own<Doc[]>): int => consume(items);
+}
+
+function eachOf(items: Mut<Doc[]>, action: Read<(item: Read<Doc>) => int>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += action(item);
+  }
+
+  return total;
+}
+
+function touchAll(items: Mut<Doc[]>, action: Read<(item: Mut<Doc>) => void>): int {
+  for (const item of items) {
+    action(item);
+  }
+
+  return items.length;
+}
+
 """
 
 kWrites = (
@@ -66,6 +92,16 @@ kPairs = (
     '{ target.push(new Doc("m")); return count(source); };'
 )
 
+kJobs = (
+    "const jobs: [(items: Read<Doc[]>) => int] = "
+    "[(items: Read<Doc[]>): int => count(items)];"
+)
+
+kPerhaps = (
+    "const perhaps: ((items: Read<Doc[]>) => int) | undefined = "
+    "(items: Read<Doc[]>): int => count(items);"
+)
+
 kLocals = (
     "const reads = (items: Read<Doc[]>): int => count(items);",
     kWrites,
@@ -75,6 +111,8 @@ kLocals = (
     "const lends = (items: Lent<Doc[]>): Read<Doc[]> => items;",
     "const makes = (): Doc[] => made();",
     "const rack = new Rack();",
+    kJobs,
+    kPerhaps,
 )
 
 kFreshRead = "total += freshRead((list) => count(list));"
@@ -167,6 +205,55 @@ class FnArrow(Passed):
         body.statement(f"total += relayed(v{turn.first}, (list) => count(list));")
 
 
+class FnTuple(Passed):
+    """The function is an item of a pair of the program: the call names no variable
+    that is a function."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += jobs[0](v{turn.first});")
+
+
+class FnResult(Passed):
+    """The function is what another call gave back."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += reader()(v{turn.first});")
+
+
+class FnChoice(Passed):
+    """The function is one of two, chosen where it is called."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += (total >= 0 ? reads : viewer)(v{turn.first});")
+
+
+class FnMaybe(Passed):
+    """The function may be absent: it is called only when it is there."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += perhaps?.(v{turn.first}) ?? 0;")
+
+
+class FnEach(Passed):
+    """A function written in place is given to another one, which calls it with every
+    item of the array it was lent."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += eachOf(v{turn.first}, (item) => item.name.length);")
+
+
+class FnEachTouch(Passed):
+    """The same, and the function writes to every item."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        used = f"v{turn.first}"
+        body.statement(f"total += touchAll({used}, (item) => {{ item.visits += 1; }});")
+
+    def apply(self, turn: Turn, position: Position) -> None:
+        position.mark(turn.first, "t")
+        position.mark_through(turn.first, "t")
+
+
 class FnPush(Passed):
     """The function writes to the array."""
 
@@ -188,6 +275,13 @@ class FnGive(Passed):
     def apply(self, turn: Turn, position: Position) -> None:
         position.mark(turn.first, "m")
         position.give(turn.first)
+
+
+class FnResultGive(FnGive):
+    """The function that takes the array is what another call gave back."""
+
+    def write(self, turn: Turn, body: Body) -> None:
+        body.statement(f"total += taker()(v{turn.first});")
 
 
 class FnTwice(Move):
@@ -291,6 +385,17 @@ kCalls = Group(
         FnModule("fn-module", "total += viewer(v0);"),
         FnNamed("fn-named", "total += relayed(v0, count);"),
         FnArrow("fn-arrow", "total += relayed(v0, (list) => count(list));"),
+        FnTuple("fn-tuple", "total += jobs[0](v0);"),
+        FnResult("fn-result", "total += reader()(v0);"),
+        FnChoice("fn-choice", "total += (total >= 0 ? reads : viewer)(v0);"),
+        FnMaybe("fn-maybe", "total += perhaps?.(v0) ?? 0;"),
+        FnEach("fn-each", "total += eachOf(v0, (item) => item.name.length);"),
+        FnEachTouch(
+            "fn-each-touch",
+            "total += touchAll(v0, (item) => { item.visits += 1; });",
+            ("TZ4021",),
+        ),
+        FnResultGive("fn-result-give", "total += taker()(v0);", ("TZ4004",)),
         FnPush("fn-push", "total += writes(v0);", ("TZ4006", "TZ4021")),
         FnGive("fn-give", "total += takes(v0);", ("TZ4004", "TZ4009")),
         FnTwice("fn-twice", "total += pairs(v0, v1);", ("TZ4011",)),
