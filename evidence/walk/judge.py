@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from walk.moves import Moves
 from walk.position import Position
 
-kTimeout = 20
+kTimeout = 60
 kNodeTimeout = 120
 kNode = ["node", "--max-old-space-size=256"]
 kAtOnce = 4

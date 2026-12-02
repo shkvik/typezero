@@ -26,7 +26,7 @@ from walk.moves import Moves
 from walk.position import Key, Position
 
 kBatch = 300
-kAtOnce = 8
+kAtOnce = 16
 
 
 @dataclass
