@@ -1,6 +1,9 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
-import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   ArgumentUse,
@@ -21,6 +24,7 @@ partial class OwnershipCheck {
     receiverExpr: Expr | undefined,
     kind: LoanKind,
     uses: Read<ArgumentUse[]>,
+    isDuring: boolean,
   ): void {
     const loans: Loan[] = [];
     const exclusive: boolean[] = [];
@@ -28,6 +32,8 @@ partial class OwnershipCheck {
 
     if (receiver != undefined && receiverExpr != undefined) {
       const isExclusive = kind == LoanKind.Exclusive;
+      const isLooked = isDuring && !isExclusive;
+      const isFrozen = isLooked && this.isFrozenExpr(receiverExpr);
 
       this.notePlaces(
         receiver,
@@ -36,6 +42,7 @@ partial class OwnershipCheck {
         loans,
         exclusive,
         exprs,
+        isFrozen,
       );
     }
 
@@ -50,10 +57,45 @@ partial class OwnershipCheck {
         loans,
         exclusive,
         exprs,
+        false,
       );
+      if (isDuring) {
+        this.noteChangedCaptures(use, loans, exclusive, exprs);
+      }
     }
 
     this.reportTwice(loans, exclusive, exprs);
+  }
+
+  private readonly noteChangedCaptures(
+    use: Read<ArgumentUse>,
+    loans: Loan[],
+    exclusive: boolean[],
+    exprs: Expr[],
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const changed = use.operand.changed;
+    const made = use.expr;
+    if (changed == undefined || made.kind != ExprKind.Function) {
+      return;
+    }
+
+    const fn = tree.functionOf(made.fnId);
+    const inside = this.closureExprs(fn);
+
+    for (const key of changed) {
+      const name = this.firstNameOf(key, inside);
+      if (name == undefined) {
+        continue;
+      }
+
+      const place = this.wholePlace(key);
+
+      loans.push(this.loanOn(place, LoanKind.Exclusive, false));
+      exclusive.push(true);
+      exprs.push(name);
+    }
   }
 
   private readonly notePlaces(
@@ -63,9 +105,17 @@ partial class OwnershipCheck {
     loans: Loan[],
     exclusive: boolean[],
     exprs: Expr[],
+    isFrozen: boolean,
   ): void {
     for (const loan of this.loansOf(operand)) {
-      loans.push(loan);
+      const frozen = loan.frozen || isFrozen;
+
+      loans.push({
+        place: loan.place,
+        kind: loan.kind,
+        frozen,
+        inside: loan.inside,
+      });
       exclusive.push(isExclusive);
       exprs.push(expr);
     }

@@ -1,0 +1,107 @@
+import {
+  AssignExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kBooleanType, kCharType, kVoidType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { SyntheticNode } from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+
+partial class Lowering {
+  private readonly isSwapTarget(place: Expr): boolean {
+    return place.kind == ExprKind.Name || place.kind == ExprKind.Member;
+  }
+
+  private readonly isSwapPair(left: Place, right: Place): boolean {
+    const isWhole =
+      left.view == undefined &&
+      right.view == undefined &&
+      left.record == undefined &&
+      right.record == undefined;
+    const isAlike = (left.flag == undefined) == (right.flag == undefined);
+
+    return isWhole && isAlike && left.type == right.type;
+  }
+
+  private swappedInPlace(
+    frame: Frame,
+    first: Expr,
+    second: Expr,
+  ): IrValue | undefined {
+    if (!this.isSwapTarget(first) || !this.isSwapTarget(second)) {
+      return undefined;
+    }
+
+    const left = this.targetPlace(frame, first);
+    const right = this.targetPlace(frame, second);
+    if (left == undefined || right == undefined) {
+      return undefined;
+    }
+    if (!this.isSwapPair(left, right)) {
+      return undefined;
+    }
+
+    const held = frame.made.load(left.type, left.pointer);
+    const other = frame.made.load(right.type, right.pointer);
+
+    frame.made.store(other, left.pointer);
+    frame.made.store(held, right.pointer);
+
+    const leftFlag = left.flag;
+    const rightFlag = right.flag;
+    if (leftFlag != undefined && rightFlag != undefined) {
+      const heldFlag = frame.made.load(kBooleanType, leftFlag);
+      const otherFlag = frame.made.load(kBooleanType, rightFlag);
+
+      frame.made.store(otherFlag, leftFlag);
+      frame.made.store(heldFlag, rightFlag);
+    }
+
+    const tz = this.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.ir.zero(kCharType), tz };
+  }
+
+  private memSwapped(
+    frame: Frame,
+    loc: int,
+    first: Expr,
+    second: Expr,
+  ): IrValue | undefined {
+    const inPlace = this.swappedInPlace(frame, first, second);
+    if (inPlace != undefined) {
+      return inPlace;
+    }
+
+    const current = this.value(frame, first);
+    if (current == undefined) {
+      return undefined;
+    }
+
+    const tree = this.values.types.program.tree;
+    const old = this.owning(frame, current);
+    const id = tree.syntheticId(SyntheticNode.SwapAssign, second.id);
+    const toFirst: AssignExpr = {
+      kind: ExprKind.Assign,
+      id,
+      loc,
+      targetId: first.id,
+      valueId: second.id,
+    };
+
+    this.assigned(frame, toFirst);
+
+    const place = this.targetPlace(frame, second);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.stored(frame, place, old);
+
+    const tz = this.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.ir.zero(kCharType), tz };
+  }
+}

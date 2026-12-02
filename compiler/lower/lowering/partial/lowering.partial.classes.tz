@@ -178,7 +178,9 @@ partial class Lowering {
       return undefined;
     }
 
-    return written.map((type) => this.bound(type));
+    const types = written.slice();
+
+    return types.map((type) => this.bound(type));
   }
 
   private virtualCall(

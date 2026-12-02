@@ -334,42 +334,6 @@ partial class Lowering {
     return undefined;
   }
 
-  private memSwapped(
-    frame: Frame,
-    loc: int,
-    first: Expr,
-    second: Expr,
-  ): IrValue | undefined {
-    const current = this.value(frame, first);
-    if (current == undefined) {
-      return undefined;
-    }
-
-    const tree = this.values.types.program.tree;
-    const old = this.owning(frame, current);
-    const id = tree.syntheticId(SyntheticNode.SwapAssign, second.id);
-    const toFirst: AssignExpr = {
-      kind: ExprKind.Assign,
-      id,
-      loc,
-      targetId: first.id,
-      valueId: second.id,
-    };
-
-    this.assigned(frame, toFirst);
-
-    const place = this.targetPlace(frame, second);
-    if (place == undefined) {
-      return undefined;
-    }
-
-    this.stored(frame, place, old);
-
-    const tz = this.values.types.store.plain(TypeKind.Void);
-
-    return { type: kVoidType, value: this.ir.zero(kCharType), tz };
-  }
-
   private libraryCall(
     frame: Frame,
     call: CallExpr,

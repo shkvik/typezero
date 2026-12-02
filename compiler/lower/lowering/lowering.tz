@@ -40,6 +40,7 @@ import "./partial/lowering.partial.number-methods.tz";
 import "./partial/lowering.partial.results.tz";
 import "./partial/lowering.partial.result-moves.tz";
 import "./partial/lowering.partial.library-calls.tz";
+import "./partial/lowering.partial.mem-swaps.tz";
 import "./partial/lowering.partial.foreign.tz";
 import "./partial/lowering.partial.bytes.tz";
 import "./partial/lowering.partial.failures.tz";

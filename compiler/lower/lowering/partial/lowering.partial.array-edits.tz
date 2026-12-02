@@ -9,7 +9,6 @@ import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
-  kArrayAppend,
   kArrayLengthField,
   kArraySplice,
   kArrayUnshift,
@@ -198,12 +197,10 @@ partial class Lowering {
     }
 
     const array = frame.made.load(kPointerType, place.pointer);
-    const params = [kPointerType, kPointerType];
-    const appendingName = this.countsHelper(kArrayAppend);
-    const appending = this.ir.declare(appendingName, kVoidType, params);
+    const element = this.values.types.store.itemOf(place.tz);
+    const isCopy = this.values.isCopy(element);
 
-    frame.made.call(appending, [array, part.value]);
-    this.dropping(frame, part);
+    this.concatAppend(frame, array, part, isCopy);
 
     return true;
   }

@@ -16,6 +16,7 @@ export const kMutName = "Mut";
 export const kElementStep = "[]";
 export const kStepJoin = ".";
 export const kThisName = "this";
+export const kSuperName = "super";
 export const kUnsafeRequiresName = "requires";
 export const kCloneKey = "[Symbol.clone]";
 export const kStructuredCloneName = "structuredClone";

@@ -65,8 +65,10 @@ partial class OwnershipCheck {
     const types = this.argumentTypes(expr);
     const uses = this.argumentsOf(args, info, true, types);
 
+    const isOwn = this.isOwnFunction(callee);
+
     this.applyArguments(uses, info);
-    this.checkTwice(undefined, undefined, LoanKind.Shared, uses);
+    this.checkTwice(undefined, undefined, LoanKind.Shared, uses, isOwn);
     this.checkVariance(expr, uses);
     this.checkCopyShares(expr, uses);
 
@@ -236,7 +238,12 @@ partial class OwnershipCheck {
       this.keepBorrows(keeper, uses);
     }
     this.applyReceiver(receiver, kind, callee);
-    this.checkTwice(receiver, tree.exprOf(callee.objectId), kind, uses);
+    const held = this.values.answers.typeOf(object);
+    const isHolder =
+      held != undefined &&
+      (held.kind == TypeKind.Array || held.kind == TypeKind.Dict);
+
+    this.checkTwice(receiver, object, kind, uses, isHolder);
     this.takeJoinedReceiver(receiver, callee);
 
     const isOpen = this.isOpenMethod(callee);
@@ -263,7 +270,7 @@ partial class OwnershipCheck {
     const uses = this.argumentsOf(args, info, true, types);
 
     this.applyArguments(uses, info);
-    this.checkTwice(undefined, undefined, LoanKind.Shared, uses);
+    this.checkTwice(undefined, undefined, LoanKind.Shared, uses, false);
     this.checkMadeKeys(expr);
     this.noteCall(expr, expr, info, false);
 

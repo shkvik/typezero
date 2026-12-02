@@ -22,7 +22,6 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kCountsModule,
-  kArrayAppend,
   kArrayCapacityField,
   kArrayClassName,
   kArrayDataField,
@@ -562,12 +561,10 @@ partial class Lowering {
         return false;
       }
 
-      const params = [kPointerType, kPointerType];
-      const appendingName = this.countsHelper(kArrayAppend);
-      const appending = this.ir.declare(appendingName, kVoidType, params);
+      const element = this.values.types.store.itemOf(object);
+      const isCopy = this.values.isCopy(element);
 
-      frame.made.call(appending, [array, other.value]);
-      this.dropping(frame, other);
+      this.concatAppend(frame, array, other, isCopy);
 
       return true;
     }

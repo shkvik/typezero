@@ -37,6 +37,7 @@ import {
   kChangingArrayMethods,
   kMapMethods,
   kMutName,
+  kSuperName,
   kUnwrapOrName,
 } from "../const/ownership-check.const.tz";
 import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
@@ -187,6 +188,10 @@ partial class OwnershipCheck {
   }
 
   private nameCallee(callee: NameExpr, call: Expr): Callee {
+    if (callee.name == kSuperName) {
+      return this.superCallee(call);
+    }
+
     const target = this.values.valueTargetOf(callee, this.module);
     if (target == undefined || target.kind != SymbolKind.Function) {
       return this.valueCallee();
@@ -198,12 +203,58 @@ partial class OwnershipCheck {
       return this.declCallee(decl, false);
     }
 
+    const nested = this.values.functionDeclAt(target.module, target.loc);
+    if (nested != undefined) {
+      return this.declCallee(nested, false);
+    }
+
     const declared = this.libraryFunction(target.module, target.loc);
     if (declared == undefined) {
       return this.libraryCallee(call);
     }
 
     return this.declCallee(declared, true);
+  }
+
+  private readonly isOwnFunction(callee: Expr): boolean {
+    if (callee.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.values.valueTargetOf(callee, this.module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return false;
+    }
+
+    const home = this.values.types.program.modules[target.module];
+
+    return home != undefined && !home.source.isLibrary;
+  }
+
+  private superCallee(call: Expr): Callee {
+    const tree = this.values.types.program.tree;
+
+    const frame = this.frame();
+    const module = frame?.module;
+    const owner = frame?.owner;
+    if (module == undefined || owner == undefined) {
+      return this.libraryCallee(call);
+    }
+
+    const self = this.values.declaredClassType(module, owner);
+    let current: Type | undefined = this.values.types.baseClassOf(self);
+
+    for (let depth = 0; depth < 20 && current != undefined; depth++) {
+      const decl = this.values.classDeclOf(current);
+      const made = tree.functionsOf(decl?.constructorsList)[0];
+      if (made != undefined) {
+        return this.declCallee(made, false);
+      }
+
+      current = this.values.types.baseClassOf(current);
+    }
+
+    return this.libraryCallee(call);
   }
 
   private readonly libraryFunction(

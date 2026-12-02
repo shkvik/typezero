@@ -24,13 +24,16 @@ partial class OwnershipCheck {
     loc: int,
   ): Operand {
     const loans = this.closure(fn, mode, loc);
-    if (mode != CallbackMode.Local) {
+    if (mode == CallbackMode.Kept || mode == CallbackMode.Once) {
       return this.freshOperand(loc);
     }
 
     const captured = this.capturedBy(fn);
     const exprs = this.closureExprs(fn);
     const changed = captured.filter((key) => this.isChangedIn(key, exprs));
+    if (mode != CallbackMode.Local) {
+      return { kind: OperandKind.Fresh, loans: [], loc, changed };
+    }
 
     return { kind: OperandKind.Fresh, loans, loc, captured, changed };
   }
