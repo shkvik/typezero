@@ -1,0 +1,179 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  Expr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+  Param,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionShape,
+  GiveKind,
+  ParameterKind,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  CalleeParam,
+  LoanKind,
+  ParamMode,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private typedCallee(callee: Expr): Callee | undefined {
+    const type = this.ownTypeOf(callee);
+
+    return this.shapedCallee(type);
+  }
+
+  private shapedCallee(type: Type | undefined): Callee | undefined {
+    const shape = this.calledShape(type);
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    const params: CalleeParam[] = shape.params.map((param) => ({
+      mode: this.modeOfPass(param.pass),
+      isRest: param.kind == ParameterKind.Rest,
+      isCallback: param.type.kind == TypeKind.Function,
+    }));
+    const result = this.modeOfGive(shape.give);
+
+    return { params, receiver: LoanKind.Shared, result, isTyped: true };
+  }
+
+  private fieldCallee(callee: MemberExpr, call: Expr): Callee {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const owner = this.values.answers.typeOf(object);
+    const type = this.fieldTypeNamed(owner, callee.name, 0);
+
+    return this.shapedCallee(type) ?? this.libraryCallee(call);
+  }
+
+  private fieldTypeNamed(
+    owner: Type | undefined,
+    name: string,
+    depth: int,
+  ): Type | undefined {
+    if (owner == undefined || depth > 20) {
+      return undefined;
+    }
+    if (owner.kind == TypeKind.Object) {
+      const field = this.values.types.store.fieldNamed(owner, name);
+      if (field == undefined || field.method == true) {
+        return undefined;
+      }
+
+      return field.type;
+    }
+    if (owner.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const fields = this.values.instanceFields(owner) ?? [];
+    const own = fields.find((field) => field.name == name);
+    if (own != undefined) {
+      return own.type;
+    }
+
+    for (const parent of this.values.types.store.parentsOf(owner)) {
+      const found = this.fieldTypeNamed(parent, name, depth + 1);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private calledShape(type: Type | undefined): FunctionShape | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const defined = this.values.types.definedType(type);
+    if (defined.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.values.types.store.functionShapeOf(defined);
+  }
+
+  private readonly modeOfPass(pass: PassKind): ParamMode {
+    switch (pass) {
+      case PassKind.Read:
+        return ParamMode.Read;
+      case PassKind.Own:
+        return ParamMode.Own;
+      case PassKind.Lent:
+        return ParamMode.Lent;
+      case PassKind.Once:
+        return ParamMode.Once;
+      default:
+        return ParamMode.Mut;
+    }
+  }
+
+  private readonly modeOfGive(give: GiveKind): ResultMode {
+    switch (give) {
+      case GiveKind.Read:
+        return ResultMode.Read;
+      case GiveKind.Mut:
+        return ResultMode.Mut;
+      default:
+        return ResultMode.Own;
+    }
+  }
+
+  private readonly isExpressionFunction(fn: FunctionDecl): boolean {
+    return fn.place == FunctionPlace.Expression;
+  }
+
+  private readonly isTypedBorrow(info: Read<Callee>): boolean {
+    const isBorrow =
+      info.result == ResultMode.Read || info.result == ResultMode.Mut;
+
+    return info.isTyped == true && isBorrow;
+  }
+
+  private writtenMode(
+    fn: FunctionDecl,
+    param: Param,
+    shape: Read<FunctionShape | undefined>,
+    index: int,
+  ): ParamMode {
+    const tree = this.values.types.program.tree;
+
+    const passed = shape?.params[index];
+    const isWritten = tree.typeRefAt(param.typeId) != undefined;
+    if (isWritten || passed == undefined || !this.isExpressionFunction(fn)) {
+      return this.paramMode(param);
+    }
+
+    return this.modeOfPass(passed.pass);
+  }
+
+  private writtenResult(
+    fn: FunctionDecl | undefined,
+    shape: Read<FunctionShape | undefined>,
+  ): ResultMode {
+    const tree = this.values.types.program.tree;
+
+    const isWritten = tree.typeRefAt(fn?.returnTypeId) != undefined;
+    if (isWritten || fn == undefined || shape == undefined) {
+      return this.resultModeOf(fn);
+    }
+    if (!this.isExpressionFunction(fn)) {
+      return this.resultModeOf(fn);
+    }
+
+    return this.modeOfGive(shape.give);
+  }
+}

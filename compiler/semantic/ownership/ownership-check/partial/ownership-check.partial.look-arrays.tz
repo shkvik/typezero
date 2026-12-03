@@ -1,0 +1,72 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+
+partial class OwnershipCheck {
+  private isLookArray(type: Type | undefined): boolean {
+    if (type == undefined || type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    const item = this.values.types.store.itemOf(type);
+    const isLent = this.values.types.store.isLentArray(type);
+
+    return isLent && !this.values.isCopy(item);
+  }
+
+  private isOwnArray(type: Type | undefined): boolean {
+    if (type == undefined || type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    const item = this.values.types.store.itemOf(type);
+    const isLent = this.values.types.store.isLentArray(type);
+
+    return !isLent && !this.values.isCopy(item);
+  }
+
+  private readonly isEmptyList(value: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    return (
+      value.kind == ExprKind.ArrayLit &&
+      tree.elementsOf(value.elementsList).length == 0
+    );
+  }
+
+  private checkLookArray(
+    wanted: Type | undefined,
+    value: Expr,
+    target: string,
+  ): void {
+    const given = this.values.answers.typeOf(value);
+    if (this.isEmptyList(value)) {
+      return;
+    }
+    if (this.isOwnArray(wanted) && this.isLookArray(given)) {
+      const word = this.exprText(value);
+
+      this.errors.write(this.home, value.loc, Code.OwnStoreBorrow, { word });
+    }
+    if (this.isLookArray(wanted) && this.isOwnArray(given)) {
+      this.errors.write(this.home, value.loc, Code.OwnStoreBorrow, {
+        word: target,
+      });
+    }
+  }
+
+  private checkLentLook(value: Expr): void {
+    const given = this.values.answers.typeOf(value);
+    if (!this.isLookArray(given)) {
+      return;
+    }
+
+    const word = this.exprText(value);
+
+    this.errors.write(this.home, value.loc, Code.OwnStoreBorrow, { word });
+  }
+}

@@ -50,7 +50,12 @@ partial class OwnershipCheck {
     this.module = module.id;
     this.home = module.id;
 
-    const frame = this.emptyFrame(undefined, undefined, CallbackMode.During);
+    const frame = this.emptyFrame(
+      undefined,
+      undefined,
+      CallbackMode.During,
+      ResultMode.Own,
+    );
 
     const items = tree.stmtsOf(module.file.itemsList);
 
@@ -133,8 +138,9 @@ partial class OwnershipCheck {
       return;
     }
 
-    const frame = this.emptyFrame(fn, owner, callback);
     const shape = this.shapeOf(fn);
+    const result = this.writtenResult(fn, shape);
+    const frame = this.emptyFrame(fn, owner, callback, result);
 
     this.addThis(frame, fn, owner);
 
@@ -146,8 +152,9 @@ partial class OwnershipCheck {
       const param = tree.paramsOf(fn.paramsList)[index];
       if (param != undefined) {
         const type = this.paramTypeOf(shape, index);
+        const mode = this.writtenMode(fn, param, shape, index);
 
-        this.addParam(frame, param, type);
+        this.addParam(frame, param, type, mode);
       }
     }
 
@@ -211,9 +218,8 @@ partial class OwnershipCheck {
     fn: FunctionDecl | undefined,
     owner: ClassDecl | undefined,
     callback: CallbackMode,
+    result: ResultMode,
   ): FunctionFrame {
-    const result = this.resultModeOf(fn);
-
     return {
       fn,
       module: this.module,
@@ -242,8 +248,7 @@ partial class OwnershipCheck {
       }
 
       const holding = this.capturedHolding(frame, variable);
-      const isGlobal =
-        holding == Holding.Global || holding == Holding.Static;
+      const isGlobal = holding == Holding.Global || holding == Holding.Static;
 
       if (isGlobal) {
         frame.globals.add(variable.key);
@@ -326,14 +331,21 @@ partial class OwnershipCheck {
     frame: FunctionFrame,
     param: Param,
     type: Type | undefined,
+    mode: ParamMode,
   ): void {
     const tree = this.values.types.program.tree;
 
-    const mode = this.paramMode(param);
     const holding = this.paramHolding(mode, type);
+    const isGiven = mode == ParamMode.Own || mode == ParamMode.Once;
+    const isKept = param.property != undefined && !isGiven;
 
     if (mode == ParamMode.Lent) {
       frame.lentParams.add(param.loc);
+    }
+    if (isKept && type != undefined && !this.values.isCopy(type)) {
+      this.errors.write(this.home, param.loc, Code.OwnNeedsOwnParam, {
+        word: param.name,
+      });
     }
     if (
       mode == ParamMode.Lent &&
@@ -515,7 +527,9 @@ partial class OwnershipCheck {
       return this.values.functionOf(this.module, fn.loc);
     }
 
-    return this.values.typedFunctionOf(this.module, fn.loc);
+    const made = this.values.closureTypeOf(fn);
+
+    return made ?? this.values.typedFunctionOf(this.module, fn.loc);
   }
 
   private readonly paramTypeOf(

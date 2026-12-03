@@ -1,0 +1,170 @@
+class Document {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+function made(size: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < size; index += 1) {
+    items.push(new Document(`document ${index}`));
+  }
+
+  return items;
+}
+
+function noise(): int {
+  const items: Document[] = [];
+
+  for (let index = 0; index < 8; index += 1) {
+    items.push(new Document(`noise that is long ${index}`));
+  }
+
+  return items.length - 8;
+}
+
+function count(items: Read<Document[]>): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item.name.length;
+  }
+
+  return total;
+}
+
+function consume(items: Own<Document[]>): int {
+  return items.length;
+}
+
+function grow(items: Document[]): int {
+  items.push(new Document("grown"));
+
+  return items.length;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function spare(items: Document[] = made(3)): int {
+  return items.length;
+}
+
+const kReads = (items: Read<Document[]>): int => count(items);
+
+function relayed(
+  items: Document[],
+  job: Read<(list: Read<Document[]>) => int>,
+): int {
+  return job(items) + items.length;
+}
+
+function reader(): (items: Read<Document[]>) => int {
+  return (items: Read<Document[]>): int => count(items);
+}
+
+function taker(): (items: Own<Document[]>) => int {
+  return (items: Own<Document[]>): int => consume(items);
+}
+
+function eachOf(
+  items: Read<Document[]>,
+  action: Read<(item: Read<Document>) => int>,
+): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += action(item);
+  }
+
+  return total;
+}
+
+function lent(): int {
+  const items = made(2);
+  const reads = (list: Read<Document[]>): int => count(list);
+  const grows = (list: Document[]): int => grow(list);
+  const named: (list: Read<Document[]>) => int = count;
+  let total = reads(items);
+
+  total += grows(items) * 100;
+  total += named(items);
+  total += kReads(items);
+  total += relayed(items, reads);
+  total += noise();
+
+  return total + count(items);
+}
+
+function given(): int {
+  const first = made(2);
+  const second = made(3);
+  const third = made(4);
+  const takes = (list: Own<Document[]>): int => consume(list);
+  const named: (list: Own<Document[]>) => int = consume;
+  let total = takes(first);
+
+  total += named(second) * 10;
+  total += taker()(third) * 100;
+
+  return total + noise();
+}
+
+function looked(): int {
+  const items = made(2);
+  const looks = (list: Lent<Document[]>): Read<Document[]> => same(list);
+  const seen = looks(items);
+  let total = noise();
+
+  total += count(seen);
+
+  return total + grow(items);
+}
+
+function chosen(isFirst: boolean): int {
+  const items = made(3);
+  const pairs: [(list: Read<Document[]>) => int, int] = [reader(), 7];
+  const first = (list: Read<Document[]>): int => count(list);
+  const second = (list: Read<Document[]>): int => list.length;
+  const perhaps: ((list: Read<Document[]>) => int) | undefined = reader();
+  let total = pairs[0](items) + pairs[1];
+
+  total += reader()(items);
+  total += (isFirst ? first : second)(items);
+  total += perhaps?.(items) ?? 1000;
+  total += noise();
+
+  return total + items.length;
+}
+
+function walked(): int {
+  const items = made(3);
+  let total = eachOf(items, (item) => item.name.length);
+
+  total += eachOf(items, (item: Read<Document>): int => count(items));
+  total += noise();
+
+  return total + items.length;
+}
+
+function defaults(): int {
+  const items = made(2);
+  let total = spare(items);
+
+  total += spare() * 10;
+  total += noise();
+
+  return total + items.length;
+}
+
+console.log(lent());
+console.log(given());
+console.log(looked());
+console.log(chosen(true));
+console.log(chosen(false));
+console.log(walked());
+console.log(defaults());

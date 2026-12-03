@@ -10,6 +10,7 @@ import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.
 import {
   FunctionShape,
   FunctionType,
+  GiveKind,
   InstanceType,
   Type,
   TypeKind,
@@ -178,11 +179,12 @@ partial class ExpressionTypes {
       return this.types.store.plain(TypeKind.Error);
     }
 
-    const shape: FunctionShape = {
-      params: made.params,
-      rest: made.rest,
-      result: instance,
-    };
+    const shape = this.types.store.shaped(
+      undefined,
+      made.params.slice(),
+      instance,
+      GiveKind.Own,
+    );
     const generic: GenericTarget = {
       name: `${kNewWord}${word}`,
       params,

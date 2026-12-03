@@ -99,11 +99,7 @@ partial class ExpressionTypes {
     const shape = this.types.sourceShape(from);
     const name = this.types.typedName(target) ?? "";
     if (shape.element == undefined) {
-      const notSourceError = this.types.notSourceError(
-        source.loc,
-        name,
-        from,
-      );
+      const notSourceError = this.types.notSourceError(source.loc, name, from);
 
       this.errors.writeFound(module, notSourceError);
 
@@ -223,14 +219,9 @@ partial class ExpressionTypes {
     }
 
     const index = this.types.store.integer(64, false);
-    const signature = this.types.store.functionOf({
-      params: [
-        { type: shape.element, optional: false },
-        { type: index, optional: false },
-      ],
-      rest: false,
-      result: element,
-    });
+    const first = this.types.store.unmarked(shape.element);
+    const second = this.types.store.unmarked(index);
+    const signature = this.types.store.plainFunction([first, second], element);
 
     const exprExpr = tree.exprOf(mapper.exprId);
 
@@ -443,9 +434,9 @@ partial class ExpressionTypes {
 
     switch (source.kind) {
       case ExprKind.ArrayLit: {
-        const isPlain = tree.elementsOf(source.elementsList).every(
-          (one) => !one.spread && !one.hole,
-        );
+        const isPlain = tree
+          .elementsOf(source.elementsList)
+          .every((one) => !one.spread && !one.hole);
         if (!isPlain) {
           return undefined;
         }

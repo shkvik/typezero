@@ -322,15 +322,11 @@ partial class ExpressionTypes {
     const params: FunctionParameter[] = [];
 
     if (value.kind != TypeKind.Void) {
-      params.push({ type: value, optional: false });
+      params.push(this.types.store.unmarked(value));
     }
 
     const nothing = this.types.store.plain(TypeKind.Void);
-    const resolver = this.types.store.functionOf({
-      params,
-      rest: false,
-      result: nothing,
-    });
+    const resolver = this.types.store.plainFunction(params, nothing);
     const promise = this.types.store.promiseOf(value);
 
     return this.types.store.objectOf([

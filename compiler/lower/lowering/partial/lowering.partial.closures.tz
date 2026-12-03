@@ -11,6 +11,7 @@ import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import {
   FunctionShape,
+  GiveKind,
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
@@ -31,6 +32,7 @@ import {
   ClosureCapture,
   Frame,
   IrValue,
+  PassRule,
   PendingClosure,
   Place,
 } from "../types/lowering.types.tz";
@@ -50,7 +52,12 @@ partial class Lowering {
       tree
         .paramsOf(fn.paramsList)
         .every((param) => this.isPlainParameter(param));
-    if (!isPlain || body == undefined || shape == undefined || shape.rest) {
+    if (
+      !isPlain ||
+      body == undefined ||
+      shape == undefined ||
+      this.values.types.store.takesRest(shape)
+    ) {
       this.notLowered(frame.module, expr.loc, "this kind of function");
 
       return undefined;
@@ -382,6 +389,7 @@ partial class Lowering {
       self,
       place: fn.name ?? "",
       isClosure: true,
+      isLending: shape.give != GiveKind.Own,
     };
 
     this.openScope(inner);
@@ -410,7 +418,11 @@ partial class Lowering {
     const shape = this.values.types.store.functionShapeOf(type);
     const result = this.irType(shape.result);
     const params = this.shapeTypes(shape);
-    if (result == undefined || params == undefined || shape.rest) {
+    if (
+      result == undefined ||
+      params == undefined ||
+      this.values.types.store.takesRest(shape)
+    ) {
       const kind = this.shapeProblem(shape);
 
       this.notLowered(
@@ -428,24 +440,28 @@ partial class Lowering {
     }
 
     const kept: IrValue[] = [];
-    const args = this.callArguments(
+    const args = this.passedArguments(
       frame,
       tree.argumentsOf(call.argsList),
       shape,
       call.loc,
       undefined,
       kept,
+      PassRule.Typed,
     );
     if (args == undefined) {
       return undefined;
     }
 
     const value = this.codeCalled(frame, closure.value, result, params, args);
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const isLending = shape.give != GiveKind.Own;
+    const made = this.givenResult(frame, answer, isLending, kept);
 
     this.droppedAll(frame, kept);
     this.dropping(frame, closure);
 
-    return { type: result, value, tz: shape.result, owned: true };
+    return made;
   }
 
   private codeCalled(
@@ -490,7 +506,12 @@ partial class Lowering {
       tree.typeParamsOf(decl.typeParamsList).length == 0 &&
       opened != undefined &&
       !opened.source.isLibrary;
-    if (!isOwn || decl == undefined || shape == undefined || shape.rest) {
+    if (
+      !isOwn ||
+      decl == undefined ||
+      shape == undefined ||
+      this.values.types.store.takesRest(shape)
+    ) {
       this.notLowered(frame.module, expr.loc, "this function as a value");
 
       return undefined;
@@ -545,41 +566,61 @@ partial class Lowering {
       scopes: [],
     };
     const args: LLVMValue[] = [];
-    const lent: IrValue[] = [];
+    const taken: IrValue[] = [];
 
     for (let index = 0; index < params.length; index++) {
       const type = params[index] ?? kPointerType;
       const passed = shape.params[index];
       const value = made.param(index + 1);
       const declared = tree.paramsOf(decl.paramsList)[index];
-
-      args.push(value);
-
       if (passed == undefined || declared == undefined) {
+        args.push(value);
+
         continue;
       }
 
       const tz = this.passedType(passed);
-      const isLent = this.isBorrowedParam(declared) && this.isManaged(tz);
-      if (isLent) {
-        lent.push({ type, value, tz, owned: true });
+      const isManaged = this.isManaged(tz);
+      const isGiven = this.isGivenPass(passed.pass);
+      const isWanted = !this.isBorrowedParam(declared);
+      if (isManaged && !isGiven && isWanted) {
+        const shared = this.owning(frame, { type, value, tz, owned: false });
+
+        args.push(shared.value);
+
+        continue;
+      }
+
+      args.push(value);
+
+      if (isManaged && isGiven && !isWanted) {
+        taken.push({ type, value, tz, owned: true });
       }
     }
 
     const callee = this.ir.declare(name, result, params);
     const value = made.call(callee, args);
-    const answer: IrValue = { type: result, value, tz: shape.result };
-    const returned = this.callResult(frame, answer, decl, lent);
-    const owned = this.owning(frame, returned);
+    const isOwned = !this.isLending(decl);
+    const answer: IrValue = {
+      type: result,
+      value,
+      tz: shape.result,
+      owned: isOwned,
+    };
+    let returned = answer;
 
-    for (const one of lent) {
+    if (shape.give == GiveKind.Own) {
+      returned = this.owning(frame, answer);
+    }
+
+    for (const one of taken) {
       this.dropping(frame, one);
     }
 
     if (result == kVoidType) {
       made.finishVoid();
     } else {
-      made.finishValue(owned.value);
+      made.finishValue(returned.value);
     }
 
     return made.callee.fn;

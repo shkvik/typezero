@@ -189,9 +189,9 @@ partial class ExpressionTypes {
 
     const shape = this.types.store.functionShapeOf(wanted);
     const params = shape.params.slice();
-    const rest = shape.rest;
     const result = this.types.store.plain(TypeKind.Error);
-    const open = this.types.store.functionOf({ params, rest, result });
+    const give = shape.give;
+    const open = this.types.store.functionFrom(undefined, params, result, give);
 
     this.typed(expr, open, module);
   }

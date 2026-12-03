@@ -186,11 +186,9 @@ partial class Lowering {
       );
     }
     if (op == BinaryOp.Add && this.isString(place.tz)) {
-      const current = this.loaded(frame, place);
-
       const exprValue = tree.exprOf(expr.valueId);
 
-      return this.concatenated(frame, [current], [exprValue]);
+      return this.appendedTo(frame, place, exprValue);
     }
 
     if (this.isDecimal(place.tz)) {

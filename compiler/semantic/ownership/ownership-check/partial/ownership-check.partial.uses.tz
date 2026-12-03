@@ -55,6 +55,7 @@ partial class OwnershipCheck {
       this.noteUse(frame, expr);
     }
 
+    this.noteInnerUses(frame, items, exprs);
     this.spreadChanges(frame, derived);
     this.extendInLoops(frame);
   }
@@ -69,7 +70,14 @@ partial class OwnershipCheck {
     switch (stmt.kind) {
       case StmtKind.VarDecl:
         for (const declarator of tree.declaratorsOf(stmt.declsList)) {
-          this.declareVariable(frame, declarator, stmt.isConst, stmt.isUsing);
+          this.declareVariable(
+            frame,
+            declarator,
+            stmt.isConst,
+            stmt.isUsing,
+            declarator.form.kind == BindingKind.Plain,
+            this.declaredAt(declarator, stmt.loc),
+          );
           this.noteDerived(
             declarator.loc,
             tree.exprAt(declarator.initId),
@@ -106,7 +114,14 @@ partial class OwnershipCheck {
         return this.declareOptional(frame, stmtBody, derived);
       case StmtKind.ForOf:
         this.noteLoop(frame, stmt.loc, stmt);
-        this.declareVariable(frame, stmt.binding, stmt.isConst, stmt.isUsing);
+        this.declareVariable(
+          frame,
+          stmt.binding,
+          stmt.isConst,
+          stmt.isUsing,
+          false,
+          stmt.binding.loc,
+        );
         this.noteDerived(
           stmt.binding.loc,
           tree.exprOf(stmt.iterableId),
@@ -261,6 +276,8 @@ partial class OwnershipCheck {
     declarator: VarDeclarator,
     isConst: boolean,
     isUsing: boolean,
+    isPlain: boolean,
+    declared: int,
   ): void {
     const tree = this.values.types.program.tree;
 
@@ -270,20 +287,47 @@ partial class OwnershipCheck {
 
     frame.variables.set(declarator.loc, {
       key: declarator.loc,
-      name: declarator.name,
+      name: this.shownName(declarator),
       holding: Holding.Own,
       loans: [],
       isReadOnly: false,
       isConst,
       isUsing,
-      declared: declarator.loc,
+      declared,
       lastUse: declarator.loc,
       isChanged: false,
       isBorrowArray,
       isPattern:
         declarator.form.kind != BindingKind.Plain &&
         declarator.origin == NameOrigin.Generated,
+      written: declarator.name,
+      isPlain,
     });
+  }
+
+  private readonly declaredAt(declarator: VarDeclarator, statement: int): int {
+    const isHidden =
+      declarator.form.kind == BindingKind.Plain &&
+      declarator.origin == NameOrigin.Generated;
+    if (isHidden && statement < declarator.loc) {
+      return statement;
+    }
+
+    return declarator.loc;
+  }
+
+  private readonly shownName(declarator: VarDeclarator): string {
+    const tree = this.values.types.program.tree;
+
+    const init = tree.exprAt(declarator.initId);
+    const isHidden =
+      declarator.form.kind == BindingKind.Plain &&
+      declarator.origin == NameOrigin.Generated;
+    if (!isHidden || init == undefined) {
+      return declarator.name;
+    }
+
+    return this.exprText(init);
   }
 
   private readonly isBorrowArrayRef(ref: TypeRef | undefined): boolean {
@@ -401,6 +445,45 @@ partial class OwnershipCheck {
     }
     if (expr.loc > variable.lastUse) {
       variable.lastUse = expr.loc;
+    }
+
+    const last = variable.lastName ?? -1;
+    const earlier = variable.earlierName ?? -1;
+    if (expr.loc > last) {
+      variable.earlierName = last;
+      variable.lastName = expr.loc;
+    } else if (expr.loc > earlier || expr.loc == last) {
+      variable.earlierName = expr.loc;
+    }
+  }
+
+  private readonly noteInnerUses(
+    frame: FunctionFrame,
+    items: Read<Stmt[]>,
+    deep: Read<Expr[]>,
+  ): void {
+    const shallow: Expr[] = [];
+    const values: Expr[] = [];
+    const seen = new Set<int>();
+
+    for (const item of items) {
+      this.values.types.statementExprs(item, shallow, values, false);
+    }
+
+    for (const expr of shallow) {
+      seen.add(expr.id);
+    }
+
+    for (const expr of deep) {
+      if (expr.kind != ExprKind.Name || seen.has(expr.id)) {
+        continue;
+      }
+
+      const key = this.keyOfName(expr);
+      const variable = frame.variables.get(key ?? -1);
+      if (variable != undefined) {
+        variable.isCaptured = true;
+      }
     }
   }
 

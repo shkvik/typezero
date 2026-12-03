@@ -9,6 +9,7 @@ import {
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   FunctionParameter,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -22,9 +23,7 @@ import {
   CallTarget,
 } from "../../types/expression-types.types.tz";
 import { AstList } from "../../../../../program/ast/types/ast.types.span.tz";
-import {
-  SyntheticNode,
-} from "../../../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+import { SyntheticNode } from "../../../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
 
 partial class ExpressionTypes {
   private argumentsCheck(
@@ -241,7 +240,10 @@ partial class ExpressionTypes {
     if (this.isEncodingParam(param.type)) {
       return this.encodingArgumentCheck(slot.expr, module);
     }
-    if (slot.expr.kind == ExprKind.Undefined && param.optional) {
+    if (
+      slot.expr.kind == ExprKind.Undefined &&
+      param.kind == ParameterKind.Optional
+    ) {
       return this.argumentCheck(slot, wanted, module);
     }
 

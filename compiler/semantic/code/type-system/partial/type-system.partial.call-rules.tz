@@ -14,6 +14,7 @@ import {
   FunctionType,
   ObjectField,
   ObjectType,
+  ParameterKind,
   Type,
   TypeKind,
   UnionType,
@@ -32,9 +33,7 @@ import {
   Param,
   ParamKind,
 } from "../../../../program/ast/types/ast.types.functions.tz";
-import {
-  StmtKind,
-} from "../../../../program/ast/types/ast.types.statements.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
   kManyArguments,
   kOneArgument,
@@ -44,9 +43,7 @@ import {
   kRepeatName,
   kToFixedName,
 } from "../../call-rules/const/call-rules.const.tz";
-import {
-  kEmptyList,
-} from "../../../../program/ast/ast-tree/const/ast-tree.const.tz";
+import { kEmptyList } from "../../../../program/ast/ast-tree/const/ast-tree.const.tz";
 
 partial class TypeSystem {
   public parameterWanted(param: FunctionParameter): Type {
@@ -54,7 +51,7 @@ partial class TypeSystem {
     if (type.kind == TypeKind.Void) {
       return this.store.plain(TypeKind.Undefined);
     }
-    if (!param.optional || type.kind == TypeKind.Error) {
+    if (param.kind != ParameterKind.Optional || type.kind == TypeKind.Error) {
       return type;
     }
 
@@ -87,7 +84,7 @@ partial class TypeSystem {
 
     for (let index = 0; index < fixed; index++) {
       const param = target.params[index];
-      if (param != undefined && !param.optional) {
+      if (param != undefined && param.kind != ParameterKind.Optional) {
         least += 1;
       }
     }
@@ -148,7 +145,7 @@ partial class TypeSystem {
       return params;
     }
 
-    const first: FunctionParameter = { type: self, optional: false };
+    const first: FunctionParameter = this.store.unmarked(self);
 
     return [first].concat(params);
   }

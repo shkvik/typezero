@@ -10,6 +10,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   FunctionType,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
@@ -17,9 +18,7 @@ import {
   ArrayCallback,
   CallbackPlan,
 } from "../../expression-types/types/expression-types.types.tz";
-import {
-  StmtKind,
-} from "../../../../program/ast/types/ast.types.statements.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
   kCallbackMethods,
   kUriValueNames,
@@ -151,7 +150,7 @@ partial class TypeSystem {
     let least = 0;
 
     for (const param of this.store.paramsOf(type)) {
-      if (param.optional) {
+      if (param.kind == ParameterKind.Optional) {
         break;
       }
 

@@ -26,6 +26,10 @@ partial class OwnershipCheck {
 
     this.checkWidenedPart(operand, expr);
 
+    if (operand.kind == OperandKind.Copy) {
+      this.noteTextCopy(expr);
+    }
+
     switch (operand.kind) {
       case OperandKind.Borrowed: {
         const word = this.exprText(expr);
@@ -318,6 +322,8 @@ partial class OwnershipCheck {
     }
     if (operand.kind == OperandKind.Copy || this.isCopyExpr(init)) {
       const holding = this.copiedHolding(key);
+
+      this.noteTextCopy(init);
 
       this.checkWidenedPart(operand, init);
 

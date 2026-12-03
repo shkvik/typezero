@@ -10,9 +10,7 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { CallKind } from "../../types/expression-types.types.tz";
-import {
-  SyntheticNode,
-} from "../../../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+import { SyntheticNode } from "../../../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
 import { AstList } from "../../../../../program/ast/types/ast.types.span.tz";
 
 partial class ExpressionTypes {
@@ -67,11 +65,12 @@ partial class ExpressionTypes {
       tagged: false,
     };
     const shape = this.types.store.functionShapeOf(type);
-    const plain = this.types.store.functionOf({
-      params: shape.params,
-      rest: shape.rest,
-      result: shape.result,
-    });
+    const plain = this.types.store.functionFrom(
+      undefined,
+      shape.params.slice(),
+      shape.result,
+      shape.give,
+    );
     if (plain.kind != TypeKind.Function) {
       return error;
     }

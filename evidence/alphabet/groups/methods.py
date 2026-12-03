@@ -7,6 +7,10 @@ items.
 
 `swap` exists in the compiler only, so node is given plain statements that do the same.
 
+`swap`, `take` and `replace` move a value out of the place where it lives. A variable that
+only looks at a value is not such a place: those statements the compiler has to refuse
+wherever they stand, and they are tried once, in the empty function.
+
 Every program of the group has a pile: an object that owns an array in a field.
 """
 
@@ -15,9 +19,10 @@ from walk.bounds import Bounds
 from walk.group import Group
 from walk.move import Move
 from walk.position import Position, kFull, kOwn
+from walk.refused import Refused
 from walk.turn import Turn
 
-kImports = 'import { swap } from "tz:mem";\n\n'
+kImports = 'import { replace, swap, take } from "tz:mem";\n\n'
 
 kHead = """class Pile {
   public items: Doc[];
@@ -30,6 +35,23 @@ kHead = """class Pile {
 """
 
 kLocals = ("const pile = new Pile();",)
+
+kTakeLook = (
+    "{ const kept = made(); let seen = edited(kept); "
+    "total += take(seen).length; total += kept.length; }"
+)
+kReplaceLook = (
+    "{ const kept = made(); let seen = edited(kept); "
+    "total += replace(seen, made()).length; total += kept.length; }"
+)
+kSwapLook = (
+    "{ const kept = made(); let seen = edited(kept); "
+    "swap(seen, pile.items); total += kept.length; }"
+)
+kTakeLent = (
+    "{ function drained(items: Doc[]): int { return take(items).length; } "
+    "const kept = made(); total += drained(kept); total += kept.length; }"
+)
 
 kPile = "pile"
 
@@ -228,15 +250,19 @@ kMethods = Group(
     "methods",
     "arrays change places, or a built-in method moves the items of one to another",
     (
-        Swap("swap-two", "swap(v0, v1);", ("TZ4006",)),
+        Swap("swap-two", "swap(v0, v1);", ("TZ4006", "TZ4009")),
         ShapeSwap("shape-swap", "[v0, v1] = [v1, v0];", ("TZ4006",)),
-        PileSwap("pile-swap", "swap(v0, pile.items);", ("TZ4006",)),
+        PileSwap("pile-swap", "swap(v0, pile.items);", ("TZ4006", "TZ4009")),
         PileRead("pile-read", "total += count(pile.items);"),
         Unshift("unshift", 'v0.unshift(new Doc("u"));', ("TZ4006", "TZ4021")),
         Reverse("reverse", "v0.reverse();", ("TZ4006", "TZ4021")),
         Concat("concat", "let v1 = v0.concat(made());", ("TZ4004",)),
         Spread("spread", "let v1 = [...v0, ...made()];", ("TZ4004",)),
         PushAll("push-all", "v0.push(...v1);", ("TZ4004",)),
+        Refused("take-look", kTakeLook, ("TZ4009",)),
+        Refused("replace-look", kReplaceLook, ("TZ4009",)),
+        Refused("swap-look", kSwapLook, ("TZ4009",)),
+        Refused("take-lent", kTakeLent, ("TZ4010",)),
     ),
     kHead,
     kImports,

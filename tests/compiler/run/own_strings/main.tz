@@ -1,0 +1,186 @@
+class Document {
+  public title: string;
+  public note: string | undefined;
+
+  public constructor(title: string) {
+    this.title = title;
+    this.note = undefined;
+  }
+
+  public label(): string {
+    return this.title;
+  }
+
+  public renamed(title: string): string {
+    const old = this.title;
+
+    this.title = title;
+
+    return old;
+  }
+}
+
+class Report {
+  public text: string;
+
+  public constructor() {
+    this.text = "";
+  }
+
+  public line(part: string): void {
+    this.text += part;
+    this.text += "; ";
+  }
+}
+
+function long(seed: int): string {
+  return `a text that is long enough to live in the heap, number ${seed}`;
+}
+
+function built(size: int): string {
+  let text = "";
+
+  for (let index = 0; index < size; index += 1) {
+    text += `piece ${index}, `;
+  }
+
+  return text;
+}
+
+function same(text: string): string {
+  return text;
+}
+
+function longer(first: string, second: string): string {
+  if (first.length >= second.length) {
+    return first;
+  }
+
+  return second;
+}
+
+function fields(): int {
+  const title = long(1);
+  const doc = new Document(title);
+  const names: string[] = [];
+
+  names.push(title);
+  names.push(doc.title);
+  names.push(doc.label());
+
+  const shown = doc.title;
+  const old = doc.renamed(long(22));
+
+  doc.note = shown;
+  names.push(old);
+  names.push(doc.note ?? "none");
+  doc.note = undefined;
+  names.push(doc.note ?? "none");
+
+  return names.join("|").length + doc.title.length + shown.length;
+}
+
+function joins(): int {
+  const report = new Report();
+  let text = built(40);
+
+  for (let index = 0; index < 30; index += 1) {
+    report.line(long(index));
+  }
+
+  text = text + text;
+  text += String(text.length);
+
+  const copy = same(text);
+  const picked = longer(copy, report.text);
+
+  return text.length + report.text.length + picked.length;
+}
+
+function parts(): int {
+  const text = built(30);
+  const middle = text.slice(20, 120);
+  const short = text.substring(3, 9);
+  const trimmed = `   ${middle}   `.trim();
+  const upper = middle.toUpperCase();
+  const pieces = text.split(", ");
+  const again = pieces.join("+");
+
+  let total = middle.length + trimmed.length + upper.length + again.length;
+
+  total += short.length * 1000;
+  total += pieces.length * 100000;
+
+  return total;
+}
+
+function holders(): int {
+  const names = new Map<string, string>();
+  const seen = new Set<string>();
+  const pairs: [string, int][] = [];
+  let total = 0;
+
+  for (let index = 0; index < 20; index += 1) {
+    const key = long(index);
+    const value = built(index);
+
+    names.set(key, value);
+    seen.add(key);
+    pairs.push([key, value.length]);
+  }
+
+  const copy = pairs.slice();
+
+  for (const [key, size] of copy) {
+    total += (names.get(key) ?? "").length + size;
+
+    if (seen.has(key)) {
+      total += 1;
+    }
+  }
+
+  for (const [key, size] of pairs) {
+    total += key.length + size;
+  }
+
+  names.delete(long(3));
+  seen.delete(long(4));
+
+  return total + names.size * 1000 + seen.size * 100000;
+}
+
+function results(): int {
+  const good: Result<string, string> = ok(long(7));
+  const bad: Result<string, string> = err(long(8));
+  const copy = good;
+  const texts = [good.unwrapOr("x"), bad.unwrapOr(long(9)), copy.unwrapOr("y")];
+  let maybe: string | undefined = undefined;
+  let total = 0;
+
+  for (const text of texts) {
+    maybe = text;
+    total += text.length;
+  }
+
+  return total + (maybe ?? "").length;
+}
+
+function closures(): int {
+  const title = long(5);
+  const lengths: int[] = [];
+  const shown = (): int => title.length;
+  const added = (extra: string): string => `${title} and ${extra}`;
+
+  lengths.push(shown());
+  lengths.push(added(long(6)).length);
+  lengths.push(added(title).length);
+
+  return (lengths[0] ?? 0) + (lengths[1] ?? 0) * 1000 + (lengths[2] ?? 0);
+}
+
+console.log(fields());
+console.log(joins());
+console.log(parts());
+console.log(holders());
+console.log(results());
+console.log(closures());

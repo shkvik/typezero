@@ -6,9 +6,7 @@ import {
   ExprKind,
   NameExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  FunctionDecl,
-} from "../../../../program/ast/types/ast.types.functions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
   FunctionType,
   InstanceType,
@@ -65,7 +63,8 @@ partial class TypeSystem {
     const other = this.store.paramsOf(theirs);
     if (
       mine.length != other.length ||
-      this.store.hasRest(own) != this.store.hasRest(theirs)
+      this.store.hasRest(own) != this.store.hasRest(theirs) ||
+      this.store.giveOfType(own) != this.store.giveOfType(theirs)
     ) {
       return false;
     }
@@ -76,7 +75,8 @@ partial class TypeSystem {
       return (
         that != undefined &&
         (param.type.id == that.type.id || param.type.kind == TypeKind.Error) &&
-        param.optional == that.optional
+        param.kind == that.kind &&
+        param.pass == that.pass
       );
     });
   }
@@ -113,7 +113,7 @@ partial class TypeSystem {
       const param = tree.paramsOf(fn.paramsList)[index];
       const typed = params[index];
       if (param != undefined && typed != undefined) {
-        const text = this.typeText(typed.type);
+        const text = this.markedText(typed);
 
         parts.push(`${param.name}: ${text}`);
       }

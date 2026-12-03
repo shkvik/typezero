@@ -1,0 +1,252 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kStringOwn,
+  kStringType,
+  kTextAppended,
+  kTextCopied,
+  kTextModule,
+} from "../const/lowering.const.tz";
+import {
+  CountForm,
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private holdsText(type: Type): boolean {
+    if (this.isString(type)) {
+      return true;
+    }
+
+    const inner = this.optionalInner(type);
+    if (inner != undefined) {
+      return this.holdsText(inner);
+    }
+    if (type.kind == TypeKind.Result) {
+      const value = this.values.types.store.valueOf(type);
+      const error = this.values.types.store.errorOf(type);
+
+      return this.halfHoldsText(value) || this.halfHoldsText(error);
+    }
+    if (!this.isInPlace(type)) {
+      return false;
+    }
+
+    const layout = this.layoutOf(type);
+    if (layout == undefined) {
+      return false;
+    }
+
+    return this.fieldsOf(layout).some((field) => this.holdsText(field.type));
+  }
+
+  private halfHoldsText(type: Type): boolean {
+    return !this.isEmptyHalf(type) && this.holdsText(type);
+  }
+
+  private sharedValue(frame: Read<Frame>, value: IrValue): LLVMValue {
+    if (!this.holdsText(value.tz)) {
+      this.countCall(frame, true, value);
+
+      return value.value;
+    }
+    if (value.type == kStringType) {
+      const helper = this.textOwnHelper();
+
+      return frame.made.call(helper, [value.value]);
+    }
+
+    const inner = this.optionalInner(value.tz);
+    if (inner != undefined) {
+      const inside = this.insideValue(frame, value, inner);
+      const copy = this.sharedValue(frame, inside);
+      if (inside.type == value.type) {
+        return copy;
+      }
+
+      return frame.made.insert(value.value, copy, 0);
+    }
+    if (value.tz.kind == TypeKind.Result) {
+      return this.resultShared(frame, value);
+    }
+    if (this.isRecordValue(value)) {
+      return this.recordShared(frame, value);
+    }
+
+    this.countCall(frame, true, value);
+
+    return value.value;
+  }
+
+  private recordShared(frame: Read<Frame>, value: IrValue): LLVMValue {
+    const layout = this.layoutOf(value.tz);
+    if (layout == undefined || layout.struct != value.type) {
+      this.countCall(frame, true, value);
+
+      return value.value;
+    }
+
+    let whole = value.value;
+
+    for (const field of this.fieldsOf(layout)) {
+      if (!this.isManaged(field.type)) {
+        continue;
+      }
+
+      const part = frame.made.extract(whole, field.index);
+      const held: IrValue = { type: field.ir, value: part, tz: field.type };
+      const copy = this.sharedValue(frame, held);
+
+      whole = frame.made.insert(whole, copy, field.index);
+    }
+
+    return whole;
+  }
+
+  private resultShared(frame: Read<Frame>, value: IrValue): LLVMValue {
+    const layout = this.resultLayout(value.tz);
+    if (layout == undefined || value.tz.kind != TypeKind.Result) {
+      this.countCall(frame, true, value);
+
+      return value.value;
+    }
+
+    const made = frame.made;
+    const ok = made.extract(value.value, layout.ok);
+    const isOk = made.block("shared.ok");
+    const isError = made.block("shared.error");
+    const done = made.block("shared.done");
+
+    made.conditionalBranch(ok, isOk, isError);
+    made.open(isOk);
+
+    const good = this.halfShared(
+      frame,
+      value,
+      layout.value,
+      this.values.types.store.valueOf(value.tz),
+    );
+    const goodEnd = made.currentBlock();
+
+    made.branch(done);
+    made.open(isError);
+
+    const bad = this.halfShared(
+      frame,
+      value,
+      layout.error,
+      this.values.types.store.errorOf(value.tz),
+    );
+    const badEnd = made.currentBlock();
+
+    made.branch(done);
+    made.open(done);
+
+    return made.phi(value.type, [good, bad], [goodEnd, badEnd]);
+  }
+
+  private halfShared(
+    frame: Read<Frame>,
+    whole: IrValue,
+    position: int,
+    type: Type,
+  ): LLVMValue {
+    if (this.isEmptyHalf(type) || !this.isManaged(type)) {
+      return whole.value;
+    }
+
+    const half = this.resultHalf(frame, whole, position, type);
+    const copy = this.sharedValue(frame, half);
+
+    return frame.made.insert(whole.value, copy, position);
+  }
+
+  private textOwnHelper(): IrCallee {
+    const known = this.ir.callee(kStringOwn);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = new IrFunction(this.ir, kStringOwn, kStringType, [
+      kStringType,
+    ]);
+    const frame: Frame = {
+      made,
+      id: this.frameId(),
+      module: 0,
+      loops: [],
+      scopes: [],
+      place: kStringOwn,
+    };
+    const argument = made.param(0);
+    const copied = made.block("copied");
+    const same = made.block("same");
+    const isHeap = this.isCountedTest(made, argument, CountForm.Text);
+
+    made.conditionalBranch(isHeap, copied, same);
+    made.open(copied);
+
+    const target: RuntimeTarget = { module: kTextModule, name: kTextCopied };
+    const text = this.values.types.store.plain(TypeKind.String);
+    const given: IrValue = { type: kStringType, value: argument, tz: text };
+    const copy = this.runtimeFunctionCall(frame, target, [], [given], 0);
+
+    made.returned(copy?.value ?? argument);
+    made.open(same);
+    made.finishValue(argument);
+
+    return made.callee;
+  }
+
+  private isAppendable(value: IrValue): boolean {
+    const isAlone =
+      value.owned == true &&
+      value.isStatic != true &&
+      value.ownedFlag == undefined;
+
+    return isAlone && value.type == kStringType && this.isString(value.tz);
+  }
+
+  private textAppended(
+    frame: Read<Frame>,
+    first: IrValue,
+    second: IrValue,
+  ): IrValue {
+    const target: RuntimeTarget = { module: kTextModule, name: kTextAppended };
+    const loc = this.statementLoc;
+    const found = this.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [first, second],
+      loc,
+    );
+
+    this.dropping(frame, second);
+
+    return found ?? this.stringValue("");
+  }
+
+  private takenText(frame: Read<Frame>, place: Place): IrValue {
+    const isOwner =
+      place.flag == undefined &&
+      place.view == undefined &&
+      place.type == kStringType &&
+      this.optionalInner(place.tz) == undefined;
+    if (!isOwner) {
+      return this.loaded(frame, place);
+    }
+
+    const value = frame.made.load(kStringType, place.pointer);
+
+    frame.made.store(this.ir.zero(kStringType), place.pointer);
+
+    return { type: kStringType, value, tz: place.tz, owned: true };
+  }
+}

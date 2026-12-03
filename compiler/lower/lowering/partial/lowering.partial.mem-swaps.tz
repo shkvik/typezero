@@ -20,9 +20,7 @@ partial class Lowering {
       right.view == undefined &&
       left.record == undefined &&
       right.record == undefined;
-    const isAlike = (left.flag == undefined) == (right.flag == undefined);
-
-    return isWhole && isAlike && left.type == right.type;
+    return isWhole && left.type == right.type;
   }
 
   private swappedInPlace(

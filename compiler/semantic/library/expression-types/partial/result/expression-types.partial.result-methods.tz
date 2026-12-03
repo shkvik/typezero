@@ -172,9 +172,10 @@ partial class ExpressionTypes {
     module: int,
   ): Type | undefined {
     const isFunction = arg.kind == ExprKind.Function;
-    const params = [{ type: this.types.halfParam(half), optional: false }];
+    const taken = this.types.halfParam(half);
+    const params = [this.types.store.unmarked(taken)];
     const result = this.types.callbackResult(isFunction, hint, isTee);
-    const wanted = this.types.store.functionOf({ params, rest: false, result });
+    const wanted = this.types.store.plainFunction(params, result);
     const typed = this.typed(arg, wanted, module);
     if (typed.kind == TypeKind.Function) {
       return this.types.store.returnTypeOf(typed);

@@ -58,6 +58,14 @@ export type Loan = {
   readonly frozen: boolean;
   readonly inside?: boolean;
 };
+// TODO: union
+export enum CopyReason {
+  Lent,
+  Captured,
+  UsedLater,
+  Looped,
+  UsedTwice,
+}
 
 export type Variable = {
   readonly key: int;
@@ -72,6 +80,11 @@ export type Variable = {
   isChanged: boolean;
   readonly isBorrowArray?: boolean;
   readonly isPattern?: boolean;
+  readonly written?: string;
+  readonly isPlain?: boolean;
+  lastName?: int;
+  earlierName?: int;
+  isCaptured?: boolean;
   isGone?: boolean;
   isEmpty?: boolean;
   captured?: readonly int[];
@@ -125,6 +138,7 @@ export type Callee = {
   readonly receiver: LoanKind;
   readonly result: ResultMode;
   readonly decl?: FunctionDecl;
+  readonly isTyped?: boolean;
 };
 
 export enum ResultMode {

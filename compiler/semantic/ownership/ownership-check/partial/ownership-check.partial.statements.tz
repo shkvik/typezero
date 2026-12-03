@@ -40,7 +40,11 @@ partial class OwnershipCheck {
   }
 
   private walkStatement(stmt: Stmt): void {
+    const outer = this.statementStart;
+
+    this.statementStart = stmt.loc;
     this.walkOne(stmt);
+    this.statementStart = outer;
 
     if (this.isTracing) {
       this.hint(stmt.loc, "state", this.stateText());

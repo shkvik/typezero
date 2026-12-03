@@ -1,8 +1,6 @@
 import { TypeStore } from "../type-store.tz";
 import {
   Change,
-  FunctionParameter,
-  FunctionShape,
   IteratorShape,
   ObjectField,
   OperationKind,
@@ -120,47 +118,6 @@ partial class TypeStore {
     return texts.slice();
   }
 
-  public readonly functionShapeOf(type: Type | undefined): FunctionShape {
-    const shape = this.functionTable.get(type?.id ?? -1);
-    if (shape == undefined) {
-      return this.emptyFunction();
-    }
-
-    const params = shape.params.slice();
-
-    return { params, rest: shape.rest, self: shape.self, result: shape.result };
-  }
-
-  public readonly paramsOf(type: Type | undefined): FunctionParameter[] {
-    const shape = this.functionTable.get(type?.id ?? -1);
-    if (shape == undefined) {
-      return [];
-    }
-
-    return shape.params.slice();
-  }
-
-  public readonly paramCount(type: Type | undefined): int {
-    return this.functionTable.get(type?.id ?? -1)?.params.length ?? 0;
-  }
-
-  public readonly returnTypeOf(type: Type | undefined): Type {
-    const shape = this.functionTable.get(type?.id ?? -1);
-    if (shape == undefined) {
-      return this.errorPlain;
-    }
-
-    return shape.result;
-  }
-
-  public readonly selfTypeOf(type: Type | undefined): Type | undefined {
-    return this.functionTable.get(type?.id ?? -1)?.self;
-  }
-
-  public readonly hasRest(type: Type | undefined): boolean {
-    return this.functionTable.get(type?.id ?? -1)?.rest == true;
-  }
-
   public readonly operandsOf(type: Type | undefined): Type[] {
     const shape = this.operationTable.get(type?.id ?? -1);
     if (shape == undefined) {
@@ -194,12 +151,6 @@ partial class TypeStore {
       optional: shape.optional,
       readonly: shape.readonly,
     };
-  }
-
-  private readonly emptyFunction(): FunctionShape {
-    const error = this.errorPlain;
-
-    return { params: [], rest: false, result: error };
   }
 
   private readonly emptyIterator(): IteratorShape {

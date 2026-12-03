@@ -285,14 +285,12 @@ partial class ExpressionTypes {
       return;
     }
 
+    const error = this.types.store.plain(TypeKind.Error);
     const params = tree
       .paramsOf(tree.functionOf(listener.fnId).paramsList)
-      .map(() => ({
-        type: this.types.store.plain(TypeKind.Error),
-        optional: false,
-      }));
+      .map(() => this.types.store.unmarked(error));
     const result = this.types.store.plain(TypeKind.Void);
-    const wanted = this.types.store.functionOf({ params, rest: false, result });
+    const wanted = this.types.store.plainFunction(params, result);
 
     this.typed(listener, wanted, module);
   }
@@ -594,15 +592,8 @@ partial class ExpressionTypes {
       );
       const params: FunctionParameter[] = tree
         .paramsOf(tree.functionOf(listener.fnId).paramsList)
-        .map(() => ({
-          type: event,
-          optional: false,
-        }));
-      const wanted = this.types.store.functionOf({
-        params,
-        rest: false,
-        result,
-      });
+        .map(() => this.types.store.unmarked(event));
+      const wanted = this.types.store.plainFunction(params, result);
 
       this.typed(listener, wanted, module);
 

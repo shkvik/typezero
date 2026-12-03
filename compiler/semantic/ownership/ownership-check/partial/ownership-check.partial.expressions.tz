@@ -161,6 +161,8 @@ partial class OwnershipCheck {
       this.checkCaptured(key, expr.loc);
     }
     if (holding == Holding.Copy && !this.isWidened(expr)) {
+      this.noteLastText(expr, key);
+
       return this.copyOperand(expr.loc);
     }
     if (isChecked && this.isCopyExpr(expr)) {

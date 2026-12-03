@@ -36,6 +36,9 @@ partial class OwnershipCheck {
 
     const target = tree.exprOf(expr.targetId);
     if (target.kind == ExprKind.Name) {
+      const given = tree.exprOf(expr.valueId);
+
+      this.checkLookArray(this.ownTypeOf(target), given, target.name);
       this.assignName(target.name, expr);
 
       return this.assignedName(target, expr.loc);
@@ -44,6 +47,7 @@ partial class OwnershipCheck {
       const valueItem = tree.exprOf(expr.valueId);
       const wanted = this.values.answers.typeOf(target);
 
+      this.checkLookArray(wanted, valueItem, this.exprText(target));
       this.widenFor(valueItem, wanted);
 
       const value = this.evaluateFor(

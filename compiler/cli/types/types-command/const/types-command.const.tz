@@ -2,4 +2,5 @@ export const kTypesWord = "types";
 export const kOwnershipFlag = "--ownership";
 export const kQuietFlag = "--quiet";
 export const kStatesFlag = "--states";
+export const kCopiesFlag = "--copies";
 export const kOverlayFlag = "--overlay";

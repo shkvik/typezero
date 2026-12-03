@@ -19,6 +19,7 @@ import {
 import {
   FunctionParameter,
   FunctionType,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
@@ -28,9 +29,7 @@ import {
   ParameterShape,
   ThisPlace,
 } from "../../expression-types/types/expression-types.types.tz";
-import {
-  kLengthName,
-} from "../../expression-shapes/const/expression-shapes.const.tz";
+import { kLengthName } from "../../expression-shapes/const/expression-shapes.const.tz";
 import {
   TypeRef,
   TypeRefKind,
@@ -125,10 +124,8 @@ partial class TypeSystem {
 
   public signatureOf(shape: Read<ParameterShape>, result: Type): Type {
     const params = shape.params.slice();
-    const rest = shape.rest;
-    const self = shape.self;
 
-    return this.store.functionOf({ params, rest, self, result });
+    return this.store.functionFrom(shape.self, params, result, shape.give);
   }
 
   public insideType(type: Type, kind: ParamKind): Type {
@@ -198,14 +195,19 @@ partial class TypeSystem {
 
     const mine = this.store.functionShapeOf(given);
     const theirs = this.store.functionShapeOf(target);
-    if (mine.rest || theirs.rest) {
+    if (this.store.takesRest(mine) || this.store.takesRest(theirs)) {
+      return false;
+    }
+    if (!this.isSameMarks(mine, theirs)) {
       return false;
     }
 
     const isFitting = theirs.params.every((param, index) =>
       this.isParamFitting(mine.params[index], param),
     );
-    const needed = mine.params.filter((param) => !param.optional).length;
+    const needed = mine.params.filter(
+      (param) => param.kind != ParameterKind.Optional,
+    ).length;
     const result = theirs.result;
     const isPart =
       result.kind == TypeKind.Union &&
@@ -525,11 +527,23 @@ partial class TypeSystem {
     }
   }
 
+  public readonly listedKind(isOptional: boolean): ParameterKind {
+    if (isOptional) {
+      return ParameterKind.Optional;
+    }
+
+    return ParameterKind.Required;
+  }
+
   private spreadListShape(goal: FunctionType): FunctionType {
     const shape = this.store.functionShapeOf(goal);
     const last = shape.params[shape.params.length - 1];
     const list = last?.type;
-    if (!shape.rest || list == undefined || list.kind != TypeKind.Tuple) {
+    if (
+      !this.store.takesRest(shape) ||
+      list == undefined ||
+      list.kind != TypeKind.Tuple
+    ) {
       return goal;
     }
     if (list.rest >= 0) {
@@ -541,17 +555,20 @@ partial class TypeSystem {
 
     for (let index = 0; index < this.store.itemsOf(list).length; index++) {
       const type = this.store.itemsOf(list)[index];
-      if (type != undefined) {
-        params.push({ type, optional: index >= list.required });
+      if (type != undefined && last != undefined) {
+        const kind = this.listedKind(index >= list.required);
+        const param = this.store.parameter(kind, type, last.pass);
+
+        params.push(param);
       }
     }
 
-    const made = this.store.functionOf({
+    const made = this.store.functionFrom(
+      this.store.selfOf(shape),
       params,
-      rest: false,
-      self: shape.self,
-      result: shape.result,
-    });
+      shape.result,
+      shape.give,
+    );
     if (made.kind != TypeKind.Function) {
       return goal;
     }

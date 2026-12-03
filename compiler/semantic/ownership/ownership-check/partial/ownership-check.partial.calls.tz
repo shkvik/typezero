@@ -19,9 +19,10 @@ import {
 import {
   ArgumentTypes,
   ArgumentUse,
+  CallbackMode,
   Callee,
   CalleeParam,
-  CallbackMode,
+  Holding,
   LoanKind,
   Operand,
   OperandKind,
@@ -49,16 +50,25 @@ partial class OwnershipCheck {
     }
 
     let info: Callee = this.libraryCallee(expr);
+    let source: Operand | undefined = undefined;
 
     if (callee.kind == ExprKind.Name) {
       info = this.nameCallee(callee, expr);
-      this.evaluateName(callee, true);
+      source = this.evaluateName(callee, true);
       this.checkTake(callee, expr);
       this.checkMemPlaces(callee, expr);
       this.checkRequires(info, callee.loc, callee.name);
       this.checkClone(callee, expr);
     } else {
-      this.evaluate(callee);
+      source = this.evaluate(callee);
+      const typed = this.typedCallee(callee);
+
+      if (typed != undefined) {
+        info = typed;
+      }
+    }
+    if (!this.isTypedBorrow(info)) {
+      source = undefined;
     }
 
     const args = tree.argumentsOf(expr.argsList);
@@ -76,7 +86,7 @@ partial class OwnershipCheck {
 
     this.noteCall(expr, callee, info, isOpen);
 
-    return this.resultOf(info, expr, undefined, uses);
+    return this.resultOf(info, expr, source, uses);
   }
 
   private readonly borrowKeeper(
@@ -108,6 +118,34 @@ partial class OwnershipCheck {
     }
   }
 
+  private checkMemOwner(place: Expr): void {
+    if (place.kind != ExprKind.Name) {
+      return;
+    }
+
+    const key = this.keyOfName(place);
+    const type = this.values.answers.typeOf(place);
+    if (key == undefined || type == undefined || !this.hasVariable(key)) {
+      return;
+    }
+    const holding = this.holdingOf(key);
+    const isLooking = holding == Holding.Borrow || holding == Holding.Lent;
+    if (!isLooking || this.values.isCopy(type)) {
+      return;
+    }
+
+    const frame = this.frame();
+    const word = place.name;
+    const isParam = frame != undefined && !frame.outer.has(key);
+    if (holding == Holding.Lent && isParam) {
+      this.errors.write(this.home, place.loc, Code.OwnNeedsOwnParam, { word });
+
+      return;
+    }
+
+    this.errors.write(this.home, place.loc, Code.OwnStoreBorrow, { word });
+  }
+
   private checkMemPlaces(callee: NameExpr, expr: CallExpr): void {
     const tree = this.values.types.program.tree;
 
@@ -122,6 +160,9 @@ partial class OwnershipCheck {
 
     for (const argument of tree.argumentsOf(expr.argsList).slice(0, count)) {
       const exprExpr = tree.exprOf(argument.exprId);
+
+      this.checkMemOwner(exprExpr);
+
       if (!this.isPlaceExpr(exprExpr)) {
         this.errors.write(
           this.home,
@@ -468,6 +509,9 @@ partial class OwnershipCheck {
       const isSource = isWriting && use.mode == ParamMode.Lent;
       if (use.mode == ParamMode.Mut || isSource) {
         this.access(use.operand, LoanKind.Exclusive, use.expr);
+      }
+      if (use.mode == ParamMode.Lent) {
+        this.checkLentLook(use.expr);
       }
     }
   }

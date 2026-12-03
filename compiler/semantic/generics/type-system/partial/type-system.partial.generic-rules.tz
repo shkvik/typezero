@@ -281,7 +281,11 @@ partial class TypeSystem {
   public readonly isListRest(shape: Read<FunctionShape>): boolean {
     const last = shape.params[shape.params.length - 1];
 
-    return shape.rest && last != undefined && last.type.kind != TypeKind.Array;
+    return (
+      this.store.takesRest(shape) &&
+      last != undefined &&
+      last.type.kind != TypeKind.Array
+    );
   }
 
   public readonly genericCallTarget(target: Read<GenericTarget>): CallTarget {
@@ -289,7 +293,7 @@ partial class TypeSystem {
 
     return {
       params: shape.params.slice(),
-      rest: shape.rest,
+      rest: this.store.takesRest(shape),
       loc: target.loc,
       isLenient: target.isLenient,
     };
@@ -326,7 +330,7 @@ partial class TypeSystem {
     const fixed = this.shapeFixed(shape);
     const error = this.store.plain(TypeKind.Error);
 
-    if (!shape.rest || index < fixed) {
+    if (!this.store.takesRest(shape) || index < fixed) {
       return shape.params[index]?.type ?? error;
     }
 
@@ -424,7 +428,7 @@ partial class TypeSystem {
   }
 
   private readonly shapeFixed(shape: Read<FunctionShape>): int {
-    if (shape.rest) {
+    if (this.store.takesRest(shape)) {
       return shape.params.length - 1;
     }
 

@@ -12,9 +12,7 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
-import {
-  kThisParameter,
-} from "../../../../types/type-resolver/const/type-resolver.const.tables.tz";
+import { kThisParameter } from "../../../../types/type-resolver/const/type-resolver.const.tables.tz";
 import {
   DoorState,
   ParameterSite,
@@ -364,7 +362,6 @@ partial class ExpressionTypes {
 
     const params: FunctionParameter[] = [];
     let self: Type | undefined = undefined;
-    let rest = false;
     let isAfterOptional = false;
 
     for (const param of tree.paramsOf(fn.paramsList)) {
@@ -391,15 +388,18 @@ partial class ExpressionTypes {
         );
       }
 
-      const optional =
-        kind == ParamKind.Optional || kind == ParamKind.Defaulted;
+      const written = tree.typeRefAt(param.typeId);
+      const pass = this.types.passOf(written, kind);
+      const shaped = this.types.parameterKindOf(kind);
+      const taken = this.types.store.parameter(shaped, type, pass);
 
       isAfterOptional = isAfterOptional || kind == ParamKind.Optional;
-      rest = rest || kind == ParamKind.Rest;
-      params.push({ type, optional });
+      params.push(taken);
     }
 
-    return { params, rest, self };
+    const give = this.types.giveOf(tree.typeRefAt(fn.returnTypeId));
+
+    return { params, self, give };
   }
 
   private parameterOf(

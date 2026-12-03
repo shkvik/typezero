@@ -71,6 +71,7 @@ import "./partial/resolver/type-system.partial.resolver-methods.tz";
 import "./partial/resolver/type-system.partial.resolver-modules.tz";
 import "./partial/resolver/type-system.partial.resolver-operations.tz";
 import "./partial/resolver/type-system.partial.resolver-rules.tz";
+import "./partial/resolver/type-system.partial.resolver-marks.tz";
 import "./partial/resolver/type-system.partial.resolver-signatures.tz";
 import "./partial/resolver/type-system.partial.resolver-substitution.tz";
 import "./partial/resolver/type-system.partial.resolver-templates.tz";
@@ -176,4 +177,3 @@ export class TypeSystem {
     this.indexMethods();
   }
 }
-

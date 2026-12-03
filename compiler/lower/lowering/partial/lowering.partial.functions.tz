@@ -9,6 +9,8 @@ import {
 import {
   FunctionParameter,
   FunctionShape,
+  ParameterKind,
+  PassKind,
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
@@ -51,7 +53,7 @@ partial class Lowering {
     const isPlain =
       !fn.isAsync &&
       !fn.isGenerator &&
-      !shape.rest &&
+      !this.values.types.store.takesRest(shape) &&
       tree
         .paramsOf(fn.paramsList)
         .every((param) => this.isPlainParameter(param));
@@ -179,7 +181,10 @@ partial class Lowering {
   }
 
   private passedType(param: FunctionParameter): Type {
-    if (!param.optional || this.optionalInner(param.type) != undefined) {
+    if (
+      param.kind != ParameterKind.Optional ||
+      this.optionalInner(param.type) != undefined
+    ) {
       return param.type;
     }
 
@@ -207,9 +212,7 @@ partial class Lowering {
       const tz = this.passedType(passed);
       const position = index + this.selfOffset(frame);
       const isBorrowed =
-        frame.isClosure != true &&
-        this.isBorrowedParam(param) &&
-        this.isManaged(tz);
+        this.isLentParameter(frame, param, passed) && this.isManaged(tz);
       const given: IrValue = {
         type,
         value: frame.made.param(position),
@@ -218,12 +221,14 @@ partial class Lowering {
       };
       const form = param.form;
       const isOptional = this.optionalInner(tz) != undefined;
+      const flag = this.dropFlag(frame, isBorrowed);
       if (form.kind == ParamKind.Defaulted && isOptional) {
         this.defaultedStored(
           frame,
           param,
           tree.exprOf(form.defaultValueId),
           given,
+          flag,
         );
 
         continue;
@@ -231,7 +236,6 @@ partial class Lowering {
 
       const pointer = frame.made.slot(type, param.name);
       const key = this.placeKey(frame.module, param.loc);
-      const flag = this.dropFlag(frame, isBorrowed);
       const plain: Place = { pointer, type, tz, owner: frame.id, flag };
       const isView = type == kPointerType && this.isMovedRecord(tz);
       let place = plain;
@@ -251,7 +255,7 @@ partial class Lowering {
 
     const kind = param.form.kind;
     const isPlain =
-      (kind == ParamKind.Required || kind == ParamKind.Optional) &&
+      kind != ParamKind.Rest &&
       param.pattern == undefined &&
       param.property == undefined;
     const ref = tree.typeRefAt(param.typeId);
@@ -261,6 +265,22 @@ partial class Lowering {
       kGivenModes.includes(ref.name);
 
     return isPlain && !isGiven;
+  }
+
+  private readonly isLentParameter(
+    frame: Read<Frame>,
+    param: Param,
+    passed: FunctionParameter,
+  ): boolean {
+    if (frame.isClosure == true) {
+      return !this.isGivenPass(passed.pass);
+    }
+
+    return this.isBorrowedParam(param);
+  }
+
+  private readonly isGivenPass(pass: PassKind): boolean {
+    return pass == PassKind.Own || pass == PassKind.Once;
   }
 
   private dropFlag(
@@ -289,6 +309,7 @@ partial class Lowering {
     param: Param,
     fallback: Expr,
     given: IrValue,
+    flag: LLVMValue | undefined,
   ): void {
     const inner = this.optionalInner(given.tz);
     const type = this.typeOrUndefined(inner);
@@ -298,7 +319,7 @@ partial class Lowering {
 
     const pointer = frame.made.slot(type, param.name);
     const key = this.placeKey(frame.module, param.loc);
-    const place: Place = { pointer, type, tz: inner, owner: frame.id };
+    const place: Place = { pointer, type, tz: inner, owner: frame.id, flag };
     const has = this.hasValue(frame, given);
     const passed = frame.made.block("default.passed");
     const missing = frame.made.block("default.missing");

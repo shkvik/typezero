@@ -17,6 +17,7 @@ export const kElementStep = "[]";
 export const kStepJoin = ".";
 export const kThisName = "this";
 export const kSuperName = "super";
+export const kTextCopyHint = "string-copy";
 export const kUnsafeRequiresName = "requires";
 export const kCloneKey = "[Symbol.clone]";
 export const kStructuredCloneName = "structuredClone";

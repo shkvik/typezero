@@ -1,9 +1,7 @@
 import { TypeSystem } from "../../../types/type-system/type-system.tz";
 import { Checked } from "../../../../diagnostic/types/message.types.tz";
 import { Code } from "../../../../diagnostic/code.tz";
-import {
-  CallArgument,
-} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { CallArgument } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   FunctionDecl,
   Param,
@@ -11,12 +9,11 @@ import {
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
   FunctionType,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
-import {
-  RankedVariant,
-} from "../../expression-types/types/expression-types.types.tz";
+import { RankedVariant } from "../../expression-types/types/expression-types.types.tz";
 
 partial class TypeSystem {
   public readonly sharedCount(one: FunctionType, other: FunctionType): int {
@@ -39,7 +36,7 @@ partial class TypeSystem {
     let least = 0;
 
     for (const param of this.store.paramsOf(type)) {
-      if (!param.optional) {
+      if (param.kind != ParameterKind.Optional) {
         least += 1;
       }
     }
@@ -65,8 +62,8 @@ partial class TypeSystem {
         continue;
       }
 
-      const mark = this.optionalMark(shown.optional);
-      const written = this.typeText(shown.type);
+      const mark = this.optionalMark(shown.kind == ParameterKind.Optional);
+      const written = this.markedText(shown);
 
       parts.push(`${name}${mark}: ${written}`);
     }
@@ -113,7 +110,7 @@ partial class TypeSystem {
     if (isRest && param.type.kind == TypeKind.Array) {
       return this.store.itemOf(param.type);
     }
-    if (param.optional && !isRest) {
+    if (param.kind == ParameterKind.Optional && !isRest) {
       return this.optional(param.type);
     }
 
@@ -290,7 +287,9 @@ partial class TypeSystem {
   private readonly isLeavingOut(variant: Read<RankedVariant>): boolean {
     const shape = this.store.functionShapeOf(variant.type);
 
-    return shape.rest || variant.ranks.length < shape.params.length;
+    return (
+      this.store.takesRest(shape) || variant.ranks.length < shape.params.length
+    );
   }
 
   private readonly overloadNames(

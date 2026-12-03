@@ -256,6 +256,7 @@ export class ExpressionTypes {
   private writtenTargets: Set<int>;
   private selfCalls: Map<int, MemberExpr[]>;
   private closureTypes: Map<int, Type>;
+  private closureFunctions: Map<int, Type>;
   private argumentExprs: Set<int>;
   private tupleCalls: Set<int>;
   private initializing: InitializingVariable[];
@@ -354,6 +355,7 @@ export class ExpressionTypes {
     this.writtenTargets = new Set<int>();
     this.selfCalls = new Map<int, MemberExpr[]>();
     this.closureTypes = new Map<int, Type>();
+    this.closureFunctions = new Map<int, Type>();
     this.argumentExprs = new Set<int>();
     this.tupleCalls = new Set<int>();
     this.initializing = [];

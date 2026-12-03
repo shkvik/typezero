@@ -36,6 +36,7 @@ from steps.model_step import ModelStep
 from steps.mutants_step import MutantsStep
 from steps.rules_step import RulesStep
 from steps.state_step import StateStep
+from steps.texts_step import TextsStep
 from steps.tools_step import ToolsStep
 from steps.walk_step import WalkStep, all_step, late_step, mix_step
 from walk.bounds import Bounds
@@ -45,12 +46,13 @@ kRulesReached = 32
 kMutantBounds = Bounds(variables=2, depth=1)
 
 
-def steps_of(bounds: Bounds, short: tuple[int, int, int]) -> list[Step]:
+def steps_of(bounds: Bounds, short: tuple[int, int, int], texts: int) -> list[Step]:
     """The steps in the order they run. Each group of moves is walked together with the
     groups alphabet/order.py names for it, and so is each mutant, with those of its
     group. Then come the walks of short programs, each up to its number of statements
     in `short`: each group after `switch` with the first five, the groups after
-    `switch` all together, and every group at once."""
+    `switch` all together, and every group at once. Strings are not followed by the
+    ownership check, so their programs are run one by one, up to `texts` statements."""
     walks = [WalkStep(walked_with(group.name), bounds) for group in kGroups]
     mixed = bounds._replace(levels=min(bounds.levels, short[0]))
     together = bounds._replace(levels=min(bounds.levels, short[1]))
@@ -65,6 +67,7 @@ def steps_of(bounds: Bounds, short: tuple[int, int, int]) -> list[Step]:
         *mixes,
         late_step(late_together(), together),
         all_step(kGroups, whole),
+        TextsStep(texts),
         RulesStep(at_least=kRulesReached),
         KindsStep(),
         StateStep(),
@@ -108,6 +111,9 @@ def main() -> int:
     parser.add_argument(
         "--shortest", type=int, default=4, help="statements in a mix-all program"
     )
+    parser.add_argument(
+        "--texts", type=int, default=3, help="statements in a program of strings"
+    )
     options = parser.parse_args()
     only: list[str] = options.only or []
     variables: int = options.variables
@@ -118,6 +124,7 @@ def main() -> int:
     short: int = options.short
     shorter: int = options.shorter
     shortest: int = options.shortest
+    texts: int = options.texts
     keep_going: bool = options.keep_going
     verbose: bool = options.verbose
     listed: bool = options.list
@@ -125,7 +132,7 @@ def main() -> int:
     out: str = os.path.abspath(options.out)
 
     bounds = Bounds(variables, depth, levels, conditions, cases)
-    steps = steps_of(bounds, (short, shorter, shortest))
+    steps = steps_of(bounds, (short, shorter, shortest), texts)
     unknown = sorted(set(only) - {step.name for step in steps})
     if unknown:
         parser.error("no such step: " + ", ".join(unknown))

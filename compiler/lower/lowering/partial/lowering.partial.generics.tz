@@ -13,6 +13,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   Frame,
@@ -46,14 +47,16 @@ partial class Lowering {
 
     for (const param of shape.params) {
       const type = this.values.types.substitute(param.type, binding);
+      const bound = this.values.types.store.retyped(param, type);
 
-      params.push({ type, optional: param.optional });
+      params.push(bound);
     }
 
     const result = this.values.types.substitute(shape.result, binding);
-    const self = this.selfWith(shape.self, binding);
+    const written = this.values.types.store.selfOf(shape);
+    const self = this.selfWith(written, binding);
 
-    return { params, rest: shape.rest, self, result };
+    return this.values.types.store.shaped(self, params, result, shape.give);
   }
 
   private selfWith(
@@ -192,17 +195,28 @@ partial class Lowering {
 
     this.instanceWanted({ module: homeId, fn, name: instance, params, args });
 
+    const values: LLVMValue[] = [];
+
     for (let index = 0; index < given.length; index++) {
       const one = given[index];
       const param = tree.paramsOf(fn.paramsList)[index];
-      const isLent = param != undefined && this.isBorrowedParam(param);
-      const isMoved = one != undefined && one.owned == true;
-      if (one != undefined && !isLent && !isMoved && this.isManaged(one.tz)) {
-        this.countCall(frame, true, one);
+      if (one == undefined) {
+        continue;
       }
+
+      const isLent = param != undefined && this.isBorrowedParam(param);
+      const isMoved = one.owned == true;
+      if (!isLent && !isMoved && this.isManaged(one.tz)) {
+        const shared = this.sharedValue(frame, one);
+
+        values.push(shared);
+
+        continue;
+      }
+
+      values.push(one.value);
     }
 
-    const values = given.map((one) => one.value);
     const made = this.ir.declare(instance, result, types);
     const value = frame.made.call(made, values);
     const answer: IrValue = { type: result, value, tz: shape.result };

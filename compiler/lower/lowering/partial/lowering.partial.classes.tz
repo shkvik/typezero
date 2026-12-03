@@ -3,9 +3,7 @@ import {
   CallExpr,
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import {
-  FunctionDecl,
-} from "../../../program/ast/types/ast.types.functions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import {
   FunctionShape,
   Type,
@@ -14,10 +12,7 @@ import {
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import {
-  kPointerType,
-  kRuntimeModules,
-} from "../const/lowering.const.tz";
+import { kPointerType, kRuntimeModules } from "../const/lowering.const.tz";
 import {
   Frame,
   IrValue,
@@ -282,7 +277,7 @@ partial class Lowering {
     const isPlain =
       !fn.isAsync &&
       !fn.isGenerator &&
-      !shape.rest &&
+      !this.values.types.store.takesRest(shape) &&
       tree
         .paramsOf(fn.paramsList)
         .every((param) => this.isPlainParameter(param));

@@ -1,7 +1,3 @@
-function shareLimit(): int {
-  return 13;
-}
-
 function fromEnd(position: int, count: int): int {
   if (position < 0) {
     return clamped(count + position, count);
@@ -58,11 +54,7 @@ function piece(text: Read<string>, from: int, to: int): string {
   if (count == text.length) {
     return text;
   }
-  if (count < shareLimit()) {
-    return copied(text, from, count);
-  }
-
-  return shared(text, from, count);
+  return copied(text, from, count);
 }
 
 @Unsafe({
@@ -99,37 +91,6 @@ function copied(text: Read<string>, from: int, count: int): string {
   }
 
   return "";
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "a held buffer gets one more owner; the tree is flat after textCells",
-})
-function shared(text: Read<string>, from: int, count: int): string {
-  let object = textObject(text);
-  let meta = textMeta(text);
-
-  if (isTextTree(meta)) {
-    textCells<uint8>(text);
-
-    const tree = viewAt<TreeHead>(object, 0);
-
-    object = tree.flatObject;
-    meta = tree.flatMeta;
-  }
-  if (isTextHeld(meta)) {
-    const head = viewAt<TextHead>(object, 0);
-
-    head.count += 1;
-  }
-
-  const shift = textOffsetShift();
-  const offset = (meta >> shift) & textLengthBits();
-  const kept = meta & (textWideBit() | textAsciiBit() | textHeapBit());
-  const start = (offset + from.toUint64()) << shift;
-  const made = count.toUint64() | start | kept;
-
-  return textOf(object, made);
 }
 
 const kWideSpaces: int[] = [160, 5760, 8232, 8233, 8239, 8287, 12288, 65279];

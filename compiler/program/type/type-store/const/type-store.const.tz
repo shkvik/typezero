@@ -15,3 +15,8 @@ export const kPlainKinds: readonly PlainKind[] = [
 ];
 export const kIntegerBits: readonly int[] = [8, 16, 32, 64];
 export const kLentModes = ["Read", "Lent"];
+export const kReadMode = "Read";
+export const kOwnMode = "Own";
+export const kLentMode = "Lent";
+export const kOnceMode = "Once";
+export const kMutMode = "Mut";

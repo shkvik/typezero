@@ -353,9 +353,9 @@ partial class TypeSystem {
 
   public replacerType(params: Read<Type[]>): Type {
     const result = this.store.plain(TypeKind.String);
-    const shaped = params.map((type) => ({ type, optional: false }));
+    const shaped = params.map((type) => this.store.unmarked(type));
 
-    return this.store.functionOf({ params: shaped, rest: false, result });
+    return this.store.plainFunction(shaped, result);
   }
 
   public splitType(shape: Read<RegexShape | undefined>): Type {

@@ -139,6 +139,128 @@ function shortClosed(cells: Raw<uint8>, count: int, isWide: boolean): string {
   return heapClosed(heap, count, true, false);
 }
 
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the place holds a text value: its object and its meta",
+})
+export function textCopiedAt(place: Raw<uint8>): void {
+  const value = viewAt<TextValue>(place, 0);
+  let object = value.object;
+  let meta = value.meta;
+  if (!isTextHeld(meta)) {
+    return;
+  }
+  if (isTextTree(meta)) {
+    treeFlattened(object, meta);
+
+    const tree = viewAt<TreeHead>(object, 0);
+
+    object = tree.flatObject;
+    meta = tree.flatMeta;
+  }
+
+  const isWide = (meta & textWideBit()) != 0;
+  const count = (meta & textLengthBits()).toInt();
+  const offset = ((meta >> textOffsetShift()) & textLengthBits()).toInt();
+  const cells = roomMade(count, isWide);
+
+  if (isWide) {
+    const from = cellsAt<uint16>(object, 24);
+
+    copyCells(from, offset, cellsAt<uint16>(cells, 0), 0, count);
+  } else {
+    copyCells(cellsAt<uint8>(object, 24), offset, cells, 0, count);
+  }
+
+  const made = bitsRaw(rawBits(cells) - 24);
+  const head = viewAt<TextHead>(made, 0);
+  const kept = meta & (textWideBit() | textAsciiBit() | textHeapBit());
+
+  head.used = count.toUint32();
+  value.object = made;
+  value.meta = count.toUint64() | kept;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a text that is not in the heap is its two words",
+})
+export function textCopied(text: Read<string>): string {
+  const meta = textMeta(text);
+  if (!isTextHeld(meta)) {
+    return textOf(textObject(text), meta);
+  }
+
+  return copied(text, 0, text.length);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the caller gives the left text up: its buffer is taken or freed here",
+})
+export function textAppended(left: Read<string>, right: Read<string>): string {
+  const leftMeta = textMeta(left);
+  const rightMeta = textMeta(right);
+  const length = (leftMeta & textLengthBits()).toInt();
+  const added = (rightMeta & textLengthBits()).toInt();
+  const isFlat = isTextHeld(leftMeta) && !isTextTree(leftMeta);
+  const isRightFlat = !isTextTree(rightMeta);
+  if (added == 0) {
+    return textOf(textObject(left), leftMeta);
+  }
+  if (!isFlat || !isRightFlat || length == 0) {
+    const joined = concatPair(left, right);
+
+    pieceReleased(textObject(left), leftMeta);
+
+    return joined;
+  }
+
+  const total = length + added;
+  if (total > maxCount()) {
+    panic(`string length ${total} exceeds the maximum of ${maxCount()}`);
+  }
+
+  const isLeftWide = (leftMeta & textWideBit()) != 0;
+  const isRightWide = (rightMeta & textWideBit()) != 0;
+  const isWide = isLeftWide || isRightWide;
+  const isPlain = (leftMeta & rightMeta & textAsciiBit()) != 0;
+  const object = textObject(left);
+  const head = viewAt<TextHead>(object, 0);
+  const offset = ((leftMeta >> textOffsetShift()) & textLengthBits()).toInt();
+  const isLast = offset == 0 && length == head.used.toInt();
+  const hasRoom = total <= head.capacity.toInt();
+  if (isLast && hasRoom && isLeftWide == isWide) {
+    if (isWide) {
+      placedText(right, cellsAt<uint16>(object, 24), length);
+    } else {
+      placedText(right, cellsAt<uint8>(object, 24), length);
+    }
+
+    head.used = total.toUint32();
+
+    return heapClosed(cellsAt<uint8>(object, 24), total, isWide, isPlain);
+  }
+
+  const capacity = Math.max(total, length * 2);
+  const cells = roomMade(capacity, isWide);
+
+  if (isWide) {
+    const wide = cellsAt<uint16>(cells, 0);
+    const middle = placedText(left, wide, 0);
+
+    placedText(right, wide, middle);
+  } else {
+    const middle = placedText(left, cells, 0);
+
+    placedText(right, cells, middle);
+  }
+
+  pieceReleased(object, leftMeta);
+
+  return heapClosed(cells, total, isWide, isPlain);
+}
+
 export function closedMade(
   cells: Raw<uint8>,
   count: int,

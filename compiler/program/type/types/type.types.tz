@@ -131,17 +131,68 @@ export type ObjectType = {
   readonly kind: TypeKind.Object;
 };
 
-export type FunctionParameter = {
+export enum ParameterKind {
+  Required,
+  Optional,
+  Rest,
+}
+
+export enum PassKind {
+  Mut,
+  Read,
+  Own,
+  Lent,
+  Once,
+}
+
+export enum GiveKind {
+  Own,
+  Read,
+  Mut,
+}
+
+export type RequiredParameter = {
+  readonly kind: ParameterKind.Required;
   readonly type: Type;
-  readonly optional: boolean;
+  readonly pass: PassKind;
 };
 
-export type FunctionShape = {
-  readonly params: readonly FunctionParameter[];
-  readonly rest: boolean;
-  readonly self?: Type;
-  readonly result: Type;
+export type OptionalParameter = {
+  readonly kind: ParameterKind.Optional;
+  readonly type: Type;
+  readonly pass: PassKind;
 };
+
+export type RestParameter = {
+  readonly kind: ParameterKind.Rest;
+  readonly type: Type;
+  readonly pass: PassKind;
+};
+
+export type FunctionParameter =
+  RequiredParameter | OptionalParameter | RestParameter;
+
+export enum ShapeKind {
+  Free,
+  Bound,
+}
+
+export type FreeShape = {
+  readonly kind: ShapeKind.Free;
+  readonly params: readonly FunctionParameter[];
+  readonly result: Type;
+  readonly give: GiveKind;
+};
+
+export type BoundShape = {
+  readonly kind: ShapeKind.Bound;
+  readonly self: Type;
+  readonly params: readonly FunctionParameter[];
+  readonly result: Type;
+  readonly give: GiveKind;
+};
+
+export type FunctionShape = FreeShape | BoundShape;
 
 export type FunctionType = {
   readonly id: int;

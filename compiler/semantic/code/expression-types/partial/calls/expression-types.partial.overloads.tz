@@ -13,7 +13,6 @@ import {
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
 import {
-  FunctionShape,
   FunctionType,
   Type,
   TypeKind,
@@ -569,12 +568,10 @@ partial class ExpressionTypes {
       }
 
       const result = this.types.store.plain(TypeKind.Void);
-      const shape: FunctionShape = {
-        params: target.params.slice(),
-        rest: target.rest,
+      const type = this.types.store.plainFunction(
+        target.params.slice(),
         result,
-      };
-      const type = this.types.store.functionOf(shape);
+      );
       if (type.kind == TypeKind.Function) {
         ranked.push({ fn, type, ranks: [], isAdapted: false, failed: -1 });
       }

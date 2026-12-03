@@ -145,14 +145,10 @@ partial class ExpressionTypes {
     const params: FunctionParameter[] = [];
 
     if (value.kind != TypeKind.Void) {
-      params.push({ type: value, optional: false });
+      params.push(this.types.store.unmarked(value));
     }
 
-    const signature = this.types.store.functionOf({
-      params,
-      rest: false,
-      result: error,
-    });
+    const signature = this.types.store.plainFunction(params, error);
     const exprExpr = tree.exprOf(next.exprId);
     const given = this.typed(exprExpr, signature, module);
     if (given.kind == TypeKind.Error) {

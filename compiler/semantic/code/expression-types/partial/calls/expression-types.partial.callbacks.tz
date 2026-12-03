@@ -12,6 +12,7 @@ import {
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   FunctionType,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -296,7 +297,8 @@ partial class ExpressionTypes {
 
       const isFitting =
         param.type.id == given.id ||
-        (param.optional && this.types.definedType(param.type).id == given.id);
+        (param.kind == ParameterKind.Optional &&
+          this.types.definedType(param.type).id == given.id);
       if (!isFitting) {
         this.errors.write(module, arg.loc, Code.CallbackParamType, {
           word: name,

@@ -9,6 +9,9 @@ import {
 import {
   FunctionParameter,
   FunctionType,
+  GiveKind,
+  ParameterKind,
+  PassKind,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -81,18 +84,23 @@ partial class ExpressionTypes {
     this.facts = before;
 
     const params = this.types.adaptedParams(shape.params, goal);
-    const rest = shape.rest;
     const self = shape.self ?? this.types.store.selfTypeOf(goal);
     const isBroken = params.some((param) => param.type.kind == TypeKind.Error);
     if (isBroken) {
       return this.types.store.plain(TypeKind.Error);
     }
 
-    const made = this.types.store.functionOf({ params, rest, self, result });
+    const give = shape.give;
+    const made = this.types.store.functionFrom(self, params, result, give);
 
     this.closureTypes.set(expr.id, made);
+    this.closureFunctions.set(fn.id, made);
 
     return made;
+  }
+
+  public readonly closureTypeOf(fn: FunctionDecl): Type | undefined {
+    return this.closureFunctions.get(fn.id);
   }
 
   private closureShape(
@@ -105,7 +113,6 @@ partial class ExpressionTypes {
 
     const params: FunctionParameter[] = [];
     let self: Type | undefined = undefined;
-    let rest = false;
     let index = 0;
 
     for (const param of tree.paramsOf(fn.paramsList)) {
@@ -120,7 +127,7 @@ partial class ExpressionTypes {
         tree.typeRefAt(param.typeId) == undefined &&
         kind == ParamKind.Required &&
         given != undefined &&
-        given.optional;
+        given.kind == ParameterKind.Optional;
       const inside = this.closureInside(type, kind, isTaken);
 
       this.paramTypes.set(`${module} ${param.loc}`, inside);
@@ -134,15 +141,56 @@ partial class ExpressionTypes {
         continue;
       }
 
-      const optional =
-        kind == ParamKind.Optional || kind == ParamKind.Defaulted || isTaken;
+      const pass = this.closurePass(param, given);
+      const shaped = this.closureKind(kind, isTaken);
+      const taken = this.types.store.parameter(shaped, type, pass);
 
-      rest = rest || kind == ParamKind.Rest;
-      params.push({ type, optional });
+      params.push(taken);
       index += 1;
     }
 
-    return { params, rest, self };
+    const give = this.closureGive(fn, goal);
+
+    return { params, self, give };
+  }
+
+  private readonly closurePass(
+    param: Param,
+    given: FunctionParameter | undefined,
+  ): PassKind {
+    const tree = this.types.program.tree;
+
+    const written = tree.typeRefAt(param.typeId);
+    if (written == undefined && given != undefined) {
+      return given.pass;
+    }
+
+    return this.types.passOf(written, param.form.kind);
+  }
+
+  private readonly closureKind(
+    kind: ParamKind,
+    isTaken: boolean,
+  ): ParameterKind {
+    if (isTaken) {
+      return ParameterKind.Optional;
+    }
+
+    return this.types.parameterKindOf(kind);
+  }
+
+  private readonly closureGive(
+    fn: FunctionDecl,
+    goal: FunctionType | undefined,
+  ): GiveKind {
+    const tree = this.types.program.tree;
+
+    const written = tree.typeRefAt(fn.returnTypeId);
+    if (written == undefined && goal != undefined) {
+      return this.types.store.giveOfType(goal);
+    }
+
+    return this.types.giveOf(written);
   }
 
   private readonly closureGiven(
@@ -159,7 +207,7 @@ partial class ExpressionTypes {
       return undefined;
     }
 
-    return { type: self, optional: false };
+    return this.types.store.unmarked(self);
   }
 
   private closureInside(type: Type, kind: ParamKind, isTaken: boolean): Type {

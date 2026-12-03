@@ -1,6 +1,4 @@
-import {
-  ExpressionTypes,
-} from "../../../code/expression-types/expression-types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
 import {
@@ -12,6 +10,7 @@ import {
   FunctionParameter,
   FunctionShape,
   LiteralKind,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
@@ -19,9 +18,7 @@ import {
   TypeContext,
   TypePlace,
 } from "../../../types/type-resolver/types/type-resolver.types.tz";
-import {
-  kNoPlace,
-} from "../../../code/expression-types/const/expression-types.const.tz";
+import { kNoPlace } from "../../../code/expression-types/const/expression-types.const.tz";
 import {
   ArgumentForm,
   CallTarget,
@@ -183,9 +180,10 @@ partial class ExpressionTypes {
     this.rememberTypeArguments(draft, module);
 
     const shape = this.boundShape(draft);
+    const rest = this.types.store.takesRest(shape);
     const call: CallTarget = {
       params: shape.params,
-      rest: shape.rest,
+      rest,
       loc: target.loc,
       isLenient: target.isLenient,
     };
@@ -280,7 +278,8 @@ partial class ExpressionTypes {
     given: Type,
   ): Type {
     const param = draft.target.shape.params[index];
-    const isOptional = param != undefined && param.optional;
+    const isOptional =
+      param != undefined && param.kind == ParameterKind.Optional;
     if (!isOptional || this.types.isOptional(pattern)) {
       return given;
     }
@@ -496,14 +495,14 @@ partial class ExpressionTypes {
   private boundShape(draft: Read<GenericDraft>): FunctionShape {
     const shape = draft.target.shape;
     const bound = this.types.boundById(draft);
-    const params: FunctionParameter[] = shape.params.map((param) => ({
-      type: this.types.substituteValue(param.type, bound),
-      optional: param.optional,
-    }));
-    const rest = shape.rest;
+    const params: FunctionParameter[] = shape.params.map((param) => {
+      const type = this.types.substituteValue(param.type, bound);
+
+      return this.types.store.retyped(param, type);
+    });
     const result = this.types.substitute(shape.result, bound);
 
-    return { params, rest, result };
+    return this.types.store.shaped(undefined, params, result, shape.give);
   }
 
   private growingCheck(draft: Read<GenericDraft>, module: int): boolean {

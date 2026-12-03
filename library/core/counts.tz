@@ -25,7 +25,7 @@ import {
   ThreadHead,
   TypeHead,
 } from "tz:core";
-import { textFreed } from "tz:text";
+import { textCopiedAt, textFreed } from "tz:text";
 import { decimalFreed } from "tz:decimals";
 
 function arrayLengthMost(): int {

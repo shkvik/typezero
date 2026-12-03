@@ -7,6 +7,7 @@ import {
 import {
   BodySource,
   FunctionDecl,
+  Param,
 } from "../../../program/ast/types/ast.types.functions.tz";
 import {
   TypeRef,
@@ -16,6 +17,7 @@ import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
 import {
   FunctionParameter,
   FunctionShape,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
@@ -31,7 +33,7 @@ import {
   kRuntimeModules,
   kSystemModulePrefix,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Frame, IrValue, PassRule } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private callValue(frame: Frame, call: CallExpr): IrValue | undefined {
@@ -242,8 +244,17 @@ partial class Lowering {
     decl: FunctionDecl | undefined,
     temporaries: Read<IrValue[]>,
   ): IrValue {
+    return this.givenResult(frame, answer, this.isLending(decl), temporaries);
+  }
+
+  private givenResult(
+    frame: Read<Frame>,
+    answer: IrValue,
+    isLending: boolean,
+    temporaries: Read<IrValue[]>,
+  ): IrValue {
     const { type, value, tz } = answer;
-    if (!this.isLending(decl)) {
+    if (!isLending) {
       return { type, value, tz, owned: true };
     }
 
@@ -299,6 +310,26 @@ partial class Lowering {
     callee: FunctionDecl | undefined,
     kept: IrValue[],
   ): LLVMValue[] | undefined {
+    return this.passedArguments(
+      frame,
+      passed,
+      shape,
+      loc,
+      callee,
+      kept,
+      PassRule.Declared,
+    );
+  }
+
+  private passedArguments(
+    frame: Frame,
+    passed: Read<CallArgument[]>,
+    shape: Read<FunctionShape>,
+    loc: int,
+    callee: FunctionDecl | undefined,
+    kept: IrValue[],
+    rule: PassRule,
+  ): LLVMValue[] | undefined {
     const tree = this.values.types.program.tree;
 
     const args: LLVMValue[] = [];
@@ -351,9 +382,7 @@ partial class Lowering {
       }
 
       const isLent =
-        declared != undefined &&
-        this.isBorrowedParam(declared) &&
-        this.isManaged(wanted);
+        this.isLentArgument(rule, declared, param) && this.isManaged(wanted);
       const given = this.argumentValue(
         frame,
         tree.exprOf(arg.exprId),
@@ -390,6 +419,18 @@ partial class Lowering {
     return args;
   }
 
+  private readonly isLentArgument(
+    rule: PassRule,
+    declared: Param | undefined,
+    param: FunctionParameter,
+  ): boolean {
+    if (rule == PassRule.Typed) {
+      return !this.isGivenPass(param.pass);
+    }
+
+    return declared != undefined && this.isBorrowedParam(declared);
+  }
+
   private missingArgument(
     frame: Read<Frame>,
     param: FunctionParameter,
@@ -397,7 +438,7 @@ partial class Lowering {
     loc: int,
   ): LLVMValue | undefined {
     const type = this.irType(wanted);
-    if (!param.optional || type == undefined) {
+    if (param.kind != ParameterKind.Optional || type == undefined) {
       this.notLowered(frame.module, loc, "these arguments");
 
       return undefined;

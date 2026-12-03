@@ -31,6 +31,7 @@ import {
   FunctionParameter,
   FunctionShape,
   FunctionType,
+  GiveKind,
   InstanceType,
   LiteralKind,
   PlainKind,
@@ -195,8 +196,8 @@ export type GeneratorFrame = {
 
 export type ParameterShape = {
   readonly params: FunctionParameter[];
-  readonly rest: boolean;
   readonly self?: Type;
+  readonly give: GiveKind;
 };
 
 export enum DestinationKind {
@@ -600,4 +601,3 @@ export type PromiseValues = {
   readonly element?: Type;
   readonly tuple: Type[];
 };
-

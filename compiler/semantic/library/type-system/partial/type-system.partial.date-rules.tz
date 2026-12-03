@@ -17,6 +17,7 @@ import {
 import {
   FunctionType,
   InstanceType,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
@@ -24,9 +25,7 @@ import {
   DateFieldValues,
   OperandPair,
 } from "../../../code/expression-types/types/expression-types.types.tz";
-import {
-  kDateName,
-} from "../../../types/type-questions/const/type-questions.const.tz";
+import { kDateName } from "../../../types/type-questions/const/type-questions.const.tz";
 import {
   kDateLocalLimit,
   kDateSetters,
@@ -356,7 +355,9 @@ partial class TypeSystem {
     const tree = this.program.tree;
 
     const params = this.store.paramsOf(method);
-    const least = params.filter((param) => !param.optional).length;
+    const least = params.filter(
+      (param) => param.kind != ParameterKind.Optional,
+    ).length;
     const most = params.length + extra;
     const count = tree.argumentsOf(expr.argsList).length;
     if (count >= least && count <= most) {

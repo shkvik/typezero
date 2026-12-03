@@ -112,12 +112,8 @@ partial class ExpressionTypes {
         return error;
       }
 
-      const keyType = this.types.widened(
-        this.typed(head, undefined, module),
-      );
-      const valueType = this.types.widened(
-        this.typed(tail, undefined, module),
-      );
+      const keyType = this.types.widened(this.typed(head, undefined, module));
+      const valueType = this.types.widened(this.typed(tail, undefined, module));
 
       if (key != undefined && key.id != keyType.id) {
         const pairsDifferError = this.types.pairsDifferError(
@@ -392,9 +388,9 @@ partial class ExpressionTypes {
     }
 
     const decl = home.decl;
-    const isText = tree.enumMembersOf(decl.membersList).some((member) =>
-      this.isTextInit(tree.exprAt(member.initId)),
-    );
+    const isText = tree
+      .enumMembersOf(decl.membersList)
+      .some((member) => this.isTextInit(tree.exprAt(member.initId)));
     if (isText) {
       return;
     }
@@ -425,8 +421,8 @@ partial class ExpressionTypes {
     const list = this.typed(items, undefined, module);
     const element = this.types.callbackElementOf(this.types.apparent(list));
     const result = this.types.store.plain(TypeKind.Error);
-    const params = [{ type: element, optional: false }];
-    const wanted = this.types.store.functionOf({ params, rest: false, result });
+    const params = [this.types.store.unmarked(element)];
+    const wanted = this.types.store.plainFunction(params, result);
     const typed = this.typed(callback, wanted, module);
 
     this.errors.endTrial();

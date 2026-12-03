@@ -1,0 +1,161 @@
+import { TypeSystem } from "../../type-system.tz";
+import { ParamKind } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  TypeRef,
+  TypeRefKind,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  kLentMode,
+  kMutMode,
+  kOnceMode,
+  kOwnMode,
+  kReadMode,
+} from "../../../../../program/type/type-store/const/type-store.const.tz";
+import {
+  FunctionShape,
+  GiveKind,
+  ParameterKind,
+  PassKind,
+} from "../../../../../program/type/types/type.types.tz";
+
+partial class TypeSystem {
+  public readonly parameterKindOf(kind: ParamKind): ParameterKind {
+    switch (kind) {
+      case ParamKind.Optional:
+      case ParamKind.Defaulted:
+        return ParameterKind.Optional;
+      case ParamKind.Rest:
+        return ParameterKind.Rest;
+      default:
+        return ParameterKind.Required;
+    }
+  }
+
+  public readonly passOf(ref: TypeRef | undefined, kind: ParamKind): PassKind {
+    const tree = this.program.tree;
+
+    if (ref == undefined) {
+      return PassKind.Mut;
+    }
+    if (kind == ParamKind.Rest && ref.form.kind == TypeRefKind.Array) {
+      const item = tree.typeRefsOf(ref.argsList)[0];
+      if (item != undefined) {
+        return this.passOfRef(item);
+      }
+    }
+
+    return this.passOfRef(ref);
+  }
+
+  private readonly passOfRef(ref: TypeRef): PassKind {
+    const tree = this.program.tree;
+
+    if (tree.typeRefsOf(ref.argsList).length != 1) {
+      return PassKind.Mut;
+    }
+
+    switch (ref.name) {
+      case kReadMode:
+        return PassKind.Read;
+      case kOwnMode:
+        return PassKind.Own;
+      case kLentMode:
+        return PassKind.Lent;
+      case kOnceMode:
+        return PassKind.Once;
+      default:
+        return PassKind.Mut;
+    }
+  }
+
+  public readonly giveOf(ref: TypeRef | undefined): GiveKind {
+    const tree = this.program.tree;
+
+    if (ref == undefined) {
+      return GiveKind.Own;
+    }
+
+    const args = tree.typeRefsOf(ref.argsList);
+    const item = args[0];
+    if (ref.form.kind == TypeRefKind.Array && item != undefined) {
+      return this.giveOf(item);
+    }
+    if (ref.form.kind == TypeRefKind.Union) {
+      for (const part of args) {
+        const give = this.giveOf(part);
+        if (give != GiveKind.Own) {
+          return give;
+        }
+      }
+
+      return GiveKind.Own;
+    }
+    if (args.length != 1) {
+      return GiveKind.Own;
+    }
+    if (ref.name == kReadMode) {
+      return GiveKind.Read;
+    }
+    if (ref.name == kMutMode) {
+      return GiveKind.Mut;
+    }
+
+    return GiveKind.Own;
+  }
+
+  public readonly isSameMarks(
+    source: Read<FunctionShape>,
+    target: Read<FunctionShape>,
+  ): boolean {
+    const isGiveFree =
+      this.store.isMarkless(source.result) ||
+      this.store.isMarkless(target.result);
+    if (source.give != target.give && !isGiveFree) {
+      return false;
+    }
+
+    for (let index = 0; index < source.params.length; index++) {
+      const taken = source.params[index];
+      const given = target.params[index];
+      if (taken == undefined || given == undefined) {
+        continue;
+      }
+      if (taken.pass == given.pass) {
+        continue;
+      }
+      const isFree =
+        this.store.isMarkless(taken.type) || this.store.isMarkless(given.type);
+      if (!isFree) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly passWord(pass: PassKind): string {
+    switch (pass) {
+      case PassKind.Read:
+        return kReadMode;
+      case PassKind.Own:
+        return kOwnMode;
+      case PassKind.Lent:
+        return kLentMode;
+      case PassKind.Once:
+        return kOnceMode;
+      default:
+        return "";
+    }
+  }
+
+  public readonly giveWord(give: GiveKind): string {
+    switch (give) {
+      case GiveKind.Read:
+        return kReadMode;
+      case GiveKind.Mut:
+        return kMutMode;
+      default:
+        return "";
+    }
+  }
+}

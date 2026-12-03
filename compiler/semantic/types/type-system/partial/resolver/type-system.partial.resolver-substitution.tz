@@ -1,10 +1,6 @@
 import { TypeSystem } from "../../type-system.tz";
-import {
-  ClassDecl,
-} from "../../../../../program/ast/types/ast.types.classes.tz";
-import {
-  StmtKind,
-} from "../../../../../program/ast/types/ast.types.statements.tz";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
 import {
   TypeParamDecl,
   TypeRef,
@@ -18,9 +14,7 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
-import {
-  kUnionSeparator,
-} from "../../../type-resolver/const/type-resolver.const.tables.tz";
+import { kUnionSeparator } from "../../../type-resolver/const/type-resolver.const.tables.tz";
 import {
   AliasOrigin,
   SubstitutionWalk,
@@ -181,7 +175,7 @@ partial class TypeSystem {
 
   private readonly shapeTypes(shape: Read<FunctionShape>): Type[] {
     const types = shape.params.map((param) => param.type);
-    const self = shape.self;
+    const self = this.store.selfOf(shape);
 
     types.push(shape.result);
 
@@ -406,21 +400,21 @@ partial class TypeSystem {
     shape: Read<FunctionShape>,
     walk: SubstitutionWalk,
   ): Type {
-    const params: FunctionParameter[] = shape.params.map((param) => ({
-      type: this.substituted(param.type, walk, true),
-      optional: param.optional,
-    }));
-    const rest = shape.rest;
+    const params: FunctionParameter[] = shape.params.map((param) => {
+      const type = this.substituted(param.type, walk, true);
+
+      return this.store.retyped(param, type);
+    });
     const result = this.substituted(shape.result, walk, false);
-    const written = shape.self;
+    const written = this.store.selfOf(shape);
 
     if (written == undefined) {
-      return this.store.functionOf({ params, rest, result });
+      return this.store.functionFrom(undefined, params, result, shape.give);
     }
 
     const self = this.substituted(written, walk, true);
 
-    return this.store.functionOf({ params, rest, self, result });
+    return this.store.functionFrom(self, params, result, shape.give);
   }
 
   public instanceWith(instance: InstanceType, args: Read<Type[]>): Type {

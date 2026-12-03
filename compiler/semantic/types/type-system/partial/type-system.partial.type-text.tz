@@ -5,6 +5,7 @@ import {
   ClassType,
   DictKind,
   DictType,
+  FunctionParameter,
   FunctionShape,
   InstanceType,
   IntType,
@@ -15,6 +16,7 @@ import {
   ObjectType,
   OperationKind,
   OperationShape,
+  ParameterKind,
   PromiseType,
   ResultType,
   TemplateType,
@@ -357,7 +359,7 @@ partial class TypeSystem {
 
   private readonly functionText(shape: Read<FunctionShape>): string {
     const texts: string[] = [];
-    const self = shape.self;
+    const self = this.store.selfOf(shape);
     if (self != undefined) {
       const text = this.typeText(self);
 
@@ -371,6 +373,10 @@ partial class TypeSystem {
     }
 
     const result = this.typeText(shape.result);
+    const give = this.giveWord(shape.give);
+    if (give != "") {
+      return `(${texts.join(", ")}) => ${give}<${result}>`;
+    }
 
     return `(${texts.join(", ")}) => ${result}`;
   }
@@ -381,16 +387,26 @@ partial class TypeSystem {
       return "";
     }
 
-    const text = this.typeText(param.type);
+    const text = this.markedText(param);
 
-    if (shape.rest && index == shape.params.length - 1) {
+    if (param.kind == ParameterKind.Rest) {
       return `...${text}`;
     }
-    if (param.optional) {
+    if (param.kind == ParameterKind.Optional) {
       return `${text}?`;
     }
 
     return text;
+  }
+
+  public readonly markedText(param: FunctionParameter): string {
+    const plain = this.typeText(param.type);
+    const word = this.passWord(param.pass);
+    if (word == "" || param.kind == ParameterKind.Rest) {
+      return plain;
+    }
+
+    return `${word}<${plain}>`;
   }
 
   private readonly iteratorText(shape: IteratorShape): string {

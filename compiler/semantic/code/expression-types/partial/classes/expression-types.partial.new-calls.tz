@@ -1,6 +1,4 @@
-import {
-  kIntlName,
-} from "../../../../library/intl-rules/const/intl-rules.const.tz";
+import { kIntlName } from "../../../../library/intl-rules/const/intl-rules.const.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import {
@@ -11,12 +9,8 @@ import {
   NewExpr,
   NewKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  FunctionDecl,
-} from "../../../../../program/ast/types/ast.types.functions.tz";
-import {
-  SymbolKind,
-} from "../../../../../program/scopes/types/scopes.types.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   InstanceType,
   Type,
@@ -26,9 +20,7 @@ import {
   CallTarget,
   ClassMemberEntry,
 } from "../../types/expression-types.types.tz";
-import {
-  kConstructorName,
-} from "../../../object-rules/const/object-rules.const.tz";
+import { kConstructorName } from "../../../object-rules/const/object-rules.const.tz";
 
 partial class ExpressionTypes {
   private newTyped(expr: NewExpr, wanted: Type | undefined, module: int): Type {
@@ -427,7 +419,7 @@ partial class ExpressionTypes {
     const shape = this.types.store.functionShapeOf(signature);
 
     const params = shape.params.slice();
-    const rest = shape.rest;
+    const rest = this.types.store.takesRest(shape);
 
     return { params, rest, loc, isLenient: false };
   }

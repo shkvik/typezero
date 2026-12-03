@@ -2,6 +2,7 @@ import { TypeSystem } from "../../type-system.tz";
 import {
   FunctionShape,
   LiteralKind,
+  ParameterKind,
   TemplateType,
   Type,
   TypeKind,
@@ -63,7 +64,11 @@ partial class TypeSystem {
   private readonly openRest(target: Read<FunctionShape>): int {
     const last = target.params.length - 1;
     const rest = target.params[last]?.type;
-    if (!target.rest || rest == undefined || !this.inferHoles.has(rest.id)) {
+    if (
+      !this.store.takesRest(target) ||
+      rest == undefined ||
+      !this.inferHoles.has(rest.id)
+    ) {
       return -1;
     }
 
@@ -85,7 +90,7 @@ partial class TypeSystem {
     let required = 0;
 
     for (const param of params) {
-      if (!param.optional) {
+      if (param.kind != ParameterKind.Optional) {
         required += 1;
       }
     }

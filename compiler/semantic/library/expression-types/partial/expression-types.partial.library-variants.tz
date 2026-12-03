@@ -14,6 +14,7 @@ import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz"
 import {
   FunctionType,
   InstanceType,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
@@ -66,8 +67,10 @@ partial class ExpressionTypes {
   private readonly isCountFitting(type: FunctionType, count: int): boolean {
     const shape = this.types.store.functionShapeOf(type);
     const total = shape.params.length;
-    const required = shape.params.filter((one) => !one.optional).length;
-    if (shape.rest) {
+    const required = shape.params.filter(
+      (one) => one.kind != ParameterKind.Optional,
+    ).length;
+    if (this.types.store.takesRest(shape)) {
       return count >= required - 1;
     }
 
@@ -105,9 +108,9 @@ partial class ExpressionTypes {
       return { types: [], open: [] };
     }
 
-    const members = tree.declaredMembersOf(declared.membersList).filter(
-      (one) => one.name == name && one.isStatic == isStatic,
-    );
+    const members = tree
+      .declaredMembersOf(declared.membersList)
+      .filter((one) => one.name == name && one.isStatic == isStatic);
     if (members.length == 0 && !isStatic) {
       return this.parentVariantTypes(instance, name);
     }
@@ -352,9 +355,12 @@ partial class ExpressionTypes {
 
     const variants = this.functionVariants(fn, home);
     const count = tree.argumentsOf(expr.argsList).length;
-    const isPlain = tree.argumentsOf(expr.argsList).every(
-      (arg) => !arg.spread && tree.exprOf(arg.exprId).kind != ExprKind.Function,
-    );
+    const isPlain = tree
+      .argumentsOf(expr.argsList)
+      .every(
+        (arg) =>
+          !arg.spread && tree.exprOf(arg.exprId).kind != ExprKind.Function,
+      );
     const isOpenFitting = variants.open.some((one) =>
       this.types.isCountTaking(one.params, count),
     );

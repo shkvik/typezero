@@ -97,7 +97,10 @@ partial class Lowering {
       this.isConstant(value);
     if (!isFree) {
       this.auditCount(frame, value.tz);
-      this.countCall(frame, true, value);
+
+      const shared = this.sharedValue(frame, value);
+
+      return { type: value.type, value: shared, tz: value.tz, owned: true };
     }
 
     return { type: value.type, value: value.value, tz: value.tz, owned: true };
@@ -306,13 +309,24 @@ partial class Lowering {
       value: value.value,
       tz: value.tz,
     };
+    const start = frame.made.currentBlock();
 
     frame.made.conditionalBranch(ownedFlag, after, retain);
     frame.made.open(retain);
-    this.owning(frame, borrowed);
+
+    const shared = this.owning(frame, borrowed);
+    const end = frame.made.currentBlock();
+
+    frame.made.branch(after);
     frame.made.open(after);
 
-    return { type: value.type, value: value.value, tz: value.tz, owned: true };
+    const made = frame.made.phi(
+      value.type,
+      [value.value, shared.value],
+      [start, end],
+    );
+
+    return { type: value.type, value: made, tz: value.tz, owned: true };
   }
 
   private flaggedDrop(
@@ -480,7 +494,11 @@ partial class Lowering {
       case CountForm.Text:
         return this.runtimeHelperName(kTextModule, kTextFreed, kStringFree);
       case CountForm.Decimal:
-        return this.runtimeHelperName(kDecimalsModule, kDecimalFreed, kDecimalFree);
+        return this.runtimeHelperName(
+          kDecimalsModule,
+          kDecimalFreed,
+          kDecimalFree,
+        );
       default:
         return this.runtimeHelperName(kCountsModule, kArrayFreed, kArrayFree);
     }

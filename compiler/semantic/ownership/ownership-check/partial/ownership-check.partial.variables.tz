@@ -416,7 +416,8 @@ partial class OwnershipCheck {
     variable: Read<Variable>,
     keys: Read<int[]>,
   ): string {
-    let text = `${variable.name}:${variable.holding}`;
+    const name = variable.written ?? variable.name;
+    let text = `${name}:${variable.holding}`;
 
     for (const moved of this.state.moved) {
       if (moved.place.root == variable.key) {

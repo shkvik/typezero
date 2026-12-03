@@ -47,10 +47,6 @@ class PartsMeasure {
   }
 }
 
-function treeCount(): int {
-  return 13;
-}
-
 function numberSlot(): int {
   return 32;
 }
@@ -363,113 +359,6 @@ function partText(
   return partsJoined(parts, index, index + 1, cells);
 }
 
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "a number slot holds its count and then the digits",
-})
-function pairTree(
-  parts: Raw<string>,
-  first: int,
-  second: int,
-  cells: Raw<uint8>,
-): string {
-  const isLeftNumber = isNumberMeta(textMeta(peekAt(parts, first)));
-  const isRightNumber = isNumberMeta(textMeta(peekAt(parts, second)));
-  if (!isLeftNumber && !isRightNumber) {
-    return textTree(peekAt(parts, first), peekAt(parts, second));
-  }
-  if (!isLeftNumber) {
-    const madeRight = partText(parts, second, cells);
-
-    return textTree(peekAt(parts, first), madeRight);
-  }
-
-  const madeLeft = partText(parts, first, cells);
-  if (!isRightNumber) {
-    return textTree(madeLeft, peekAt(parts, second));
-  }
-
-  const madeRight = partText(parts, second, cells);
-
-  return textTree(madeLeft, madeRight);
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "the buffer has capacity for the parts after its end",
-})
-function appended(
-  parts: Raw<string>,
-  count: int,
-  cells: Raw<uint8>,
-  measure: Read<PartsMeasure>,
-): string | undefined {
-  let object = textObject(peekAt(parts, measure.first));
-  let meta = textMeta(peekAt(parts, measure.first));
-  if (isNumberMeta(meta)) {
-    return undefined;
-  }
-  if (isTextTree(meta)) {
-    const tree = viewAt<TreeHead>(object, 0);
-    if (rawBits(tree.flatObject) == 0) {
-      return undefined;
-    }
-
-    object = tree.flatObject;
-    meta = tree.flatMeta;
-  }
-  if (!isTextHeld(meta)) {
-    return undefined;
-  }
-
-  const isBaseWide = (meta & textWideBit()) != 0;
-  if (measure.isWide && !isBaseWide) {
-    return undefined;
-  }
-
-  const head = viewAt<TextHead>(object, 0);
-  const offset = ((meta >> textOffsetShift()) & textLengthBits()).toInt();
-  const length = metaCount(meta);
-  const end = offset + length;
-  if (end + measure.total - length > head.capacity.toInt()) {
-    return undefined;
-  }
-  if (end != head.used.toInt()) {
-    return undefined;
-  }
-
-  const from = measure.first + 1;
-  let used = end;
-
-  if (isBaseWide) {
-    const wide = cellsAt<uint16>(object, 24);
-
-    used = partsPlaced(parts, from, count, cells, wide, end);
-  } else {
-    const narrow = cellsAt<uint8>(object, 24);
-
-    used = partsPlaced(parts, from, count, cells, narrow, end);
-  }
-
-  head.used = used.toUint32();
-  head.count += 1;
-
-  const place = offset.toUint64() << textOffsetShift();
-  let made = measure.total.toUint64() | place | textHeapBit();
-
-  if (isBaseWide) {
-    made = made | textWideBit();
-  } else if (measure.isPlain && (meta & textAsciiBit()) != 0) {
-    made = made | textAsciiBit();
-  }
-
-  return textOf(object, made);
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "the number slots were written for these parts",
-})
 function partsMade(
   parts: Raw<string>,
   count: int,
@@ -485,26 +374,6 @@ function partsMade(
   }
   if (measure.kept == 1) {
     return partText(parts, measure.first, cells);
-  }
-
-  const inPlace = appended(parts, count, cells, measure);
-  if (inPlace != undefined) {
-    return inPlace;
-  }
-  if (total >= treeCount() && measure.kept == 2) {
-    return pairTree(parts, measure.first, measure.second, cells);
-  }
-
-  const firstCount = measure.firstCount;
-  if (total >= treeCount() && firstCount >= total - firstCount) {
-    const rest = partsJoined(parts, measure.first + 1, count, cells);
-    if (isNumberMeta(textMeta(peekAt(parts, measure.first)))) {
-      const made = partText(parts, measure.first, cells);
-
-      return textTree(made, rest);
-    }
-
-    return textTree(peekAt(parts, measure.first), rest);
   }
 
   return measuredJoined(parts, 0, count, cells, measure);
@@ -566,72 +435,6 @@ function pairJoined(
 
 @Unsafe({
   uses: [UnsafeUse.Memory],
-  reason: "the buffer has capacity for the right string after its end",
-})
-function pairAppended(
-  left: Read<string>,
-  right: Read<string>,
-  total: int,
-  isWide: boolean,
-  isPlain: boolean,
-): string | undefined {
-  let object = textObject(left);
-  let meta = textMeta(left);
-
-  if (isTextTree(meta)) {
-    const tree = viewAt<TreeHead>(object, 0);
-    if (rawBits(tree.flatObject) == 0) {
-      return undefined;
-    }
-
-    object = tree.flatObject;
-    meta = tree.flatMeta;
-  }
-  if (!isTextHeld(meta)) {
-    return undefined;
-  }
-
-  const isBaseWide = (meta & textWideBit()) != 0;
-  if (isWide && !isBaseWide) {
-    return undefined;
-  }
-
-  const head = viewAt<TextHead>(object, 0);
-  const offset = ((meta >> textOffsetShift()) & textLengthBits()).toInt();
-  const length = metaCount(meta);
-  const end = offset + length;
-  if (end + total - length > head.capacity.toInt()) {
-    return undefined;
-  }
-  if (end != head.used.toInt()) {
-    return undefined;
-  }
-
-  let used = end;
-
-  if (isBaseWide) {
-    used = placedText(right, cellsAt<uint16>(object, 24), end);
-  } else {
-    used = placedText(right, cellsAt<uint8>(object, 24), end);
-  }
-
-  head.used = used.toUint32();
-  head.count += 1;
-
-  const place = offset.toUint64() << textOffsetShift();
-  let made = total.toUint64() | place | textHeapBit();
-
-  if (isBaseWide) {
-    made = made | textWideBit();
-  } else if (isPlain && (meta & textAsciiBit()) != 0) {
-    made = made | textAsciiBit();
-  }
-
-  return textOf(object, made);
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
   reason: "short strings keep their cells in the object word",
 })
 export function concatPair(left: Read<string>, right: Read<string>): string {
@@ -664,14 +467,6 @@ export function concatPair(left: Read<string>, right: Read<string>): string {
   const isPlain = plainBits != 0;
   if (!isWide && total <= 8) {
     return pairJoined(left, right, total, false, isPlain);
-  }
-
-  const inPlace = pairAppended(left, right, total, isWide, isPlain);
-  if (inPlace != undefined) {
-    return inPlace;
-  }
-  if (total >= treeCount()) {
-    return textTree(left, right);
   }
 
   return pairJoined(left, right, total, isWide, isPlain);

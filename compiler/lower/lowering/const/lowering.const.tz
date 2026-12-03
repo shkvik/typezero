@@ -74,6 +74,9 @@ export const kTypeKindNames = [
   "class",
 ];
 export const kStringRetain = "tz.str.retain";
+export const kStringOwn = "tz.str.own";
+export const kTextCopied = "textCopied";
+export const kTextAppended = "textAppended";
 export const kStringRelease = "tz.str.release";
 export const kNumberPartInt = "6000000000000001";
 export const kNumberPartDouble = "6000000000000002";

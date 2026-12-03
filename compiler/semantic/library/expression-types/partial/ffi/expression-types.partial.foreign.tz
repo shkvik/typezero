@@ -15,6 +15,7 @@ import {
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   LiteralKind,
+  ParameterKind,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -38,7 +39,10 @@ partial class ExpressionTypes {
     if (!isForeign || this.types.isLibraryModule(module)) {
       return;
     }
-    if (tree.typeParamsOf(fn.typeParamsList).length > 0 || shape.rest) {
+    const isOpen = shape.params.some(
+      (param) => param.kind == ParameterKind.Rest,
+    );
+    if (tree.typeParamsOf(fn.typeParamsList).length > 0 || isOpen) {
       return this.errors.writeFound(module, this.types.plainError(fn.loc));
     }
 

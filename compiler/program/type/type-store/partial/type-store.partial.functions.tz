@@ -1,0 +1,209 @@
+import { TypeStore } from "../type-store.tz";
+import {
+  FunctionParameter,
+  FunctionShape,
+  GiveKind,
+  ParameterKind,
+  PassKind,
+  ShapeKind,
+  Type,
+  TypeKind,
+} from "../../types/type.types.tz";
+
+partial class TypeStore {
+  public functionOf(shape: Own<FunctionShape>): Type {
+    const params = shape.params.map(
+      (param) => `${param.type.id}:${param.kind}:${param.pass}`,
+    );
+    const self = this.selfOf(shape)?.id ?? 0;
+    const head = `function ${shape.give} ${self} ${shape.result.id}`;
+    const key = `${head} ${params.join(" ")}`;
+    const known = this.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.nextId();
+    const made: Type = { id, kind: TypeKind.Function };
+
+    this.functionTable.set(id, shape);
+
+    return this.keep(key, made);
+  }
+
+  public readonly parameter(
+    kind: ParameterKind,
+    type: Type,
+    pass: PassKind,
+  ): FunctionParameter {
+    let kept = pass;
+
+    if (this.isMarkless(type)) {
+      kept = PassKind.Mut;
+    }
+
+    switch (kind) {
+      case ParameterKind.Required:
+        return { kind: ParameterKind.Required, type, pass: kept };
+      case ParameterKind.Optional:
+        return { kind: ParameterKind.Optional, type, pass: kept };
+      default:
+        return { kind: ParameterKind.Rest, type, pass: kept };
+    }
+  }
+
+  public readonly isMarkless(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Error:
+      case TypeKind.Void:
+      case TypeKind.Undefined:
+      case TypeKind.Never:
+      case TypeKind.Unknown:
+      case TypeKind.Boolean:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+      case TypeKind.String:
+      case TypeKind.Int:
+      case TypeKind.Literal:
+      case TypeKind.Template:
+        return true;
+      case TypeKind.Union: {
+        const parts = this.partsOf(type);
+
+        return (
+          !type.recursive &&
+          parts.length > 0 &&
+          parts.every((part) => this.isMarkless(part))
+        );
+      }
+      default:
+        return false;
+    }
+  }
+
+  public readonly unmarked(type: Type): FunctionParameter {
+    return { kind: ParameterKind.Required, type, pass: PassKind.Mut };
+  }
+
+  public readonly retyped(
+    param: FunctionParameter,
+    type: Type,
+  ): FunctionParameter {
+    return this.parameter(param.kind, type, param.pass);
+  }
+
+  public readonly shaped(
+    self: Type | undefined,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+    give: GiveKind,
+  ): FunctionShape {
+    let kept = give;
+
+    if (this.isMarkless(result)) {
+      kept = GiveKind.Own;
+    }
+    if (self == undefined) {
+      return { kind: ShapeKind.Free, params, result, give: kept };
+    }
+
+    return { kind: ShapeKind.Bound, self, params, result, give: kept };
+  }
+
+  public readonly reshaped(
+    shape: Read<FunctionShape>,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+  ): FunctionShape {
+    return this.shaped(this.selfOf(shape), params, result, shape.give);
+  }
+
+  public plainFunction(params: Own<FunctionParameter[]>, result: Type): Type {
+    return this.functionFrom(undefined, params, result, GiveKind.Own);
+  }
+
+  public functionFrom(
+    self: Type | undefined,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+    give: GiveKind,
+  ): Type {
+    const shape = this.shaped(self, params, result, give);
+
+    return this.functionOf(shape);
+  }
+
+  public readonly giveOfType(type: Type | undefined): GiveKind {
+    return this.functionTable.get(type?.id ?? -1)?.give ?? GiveKind.Own;
+  }
+
+  public readonly selfOf(shape: Read<FunctionShape>): Type | undefined {
+    if (shape.kind == ShapeKind.Bound) {
+      return shape.self;
+    }
+
+    return undefined;
+  }
+
+  public readonly takesRest(shape: Read<FunctionShape>): boolean {
+    for (const param of shape.params) {
+      if (param.kind == ParameterKind.Rest) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public readonly returnTypeOf(type: Type | undefined): Type {
+    const shape = this.functionTable.get(type?.id ?? -1);
+    if (shape == undefined) {
+      return this.errorPlain;
+    }
+
+    return shape.result;
+  }
+
+  public readonly selfTypeOf(type: Type | undefined): Type | undefined {
+    const shape = this.functionTable.get(type?.id ?? -1);
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    return this.selfOf(shape);
+  }
+
+  public readonly hasRest(type: Type | undefined): boolean {
+    const shape = this.functionTable.get(type?.id ?? -1);
+
+    return shape != undefined && this.takesRest(shape);
+  }
+
+  public readonly functionShapeOf(type: Type | undefined): FunctionShape {
+    const shape = this.functionTable.get(type?.id ?? -1);
+    if (shape == undefined) {
+      return this.emptyFunction();
+    }
+
+    return this.reshaped(shape, shape.params.slice(), shape.result);
+  }
+
+  public readonly paramsOf(type: Type | undefined): FunctionParameter[] {
+    const shape = this.functionTable.get(type?.id ?? -1);
+    if (shape == undefined) {
+      return [];
+    }
+
+    return shape.params.slice();
+  }
+
+  public readonly paramCount(type: Type | undefined): int {
+    return this.functionTable.get(type?.id ?? -1)?.params.length ?? 0;
+  }
+
+  private readonly emptyFunction(): FunctionShape {
+    const error = this.errorPlain;
+
+    return this.shaped(undefined, [], error, GiveKind.Own);
+  }
+}

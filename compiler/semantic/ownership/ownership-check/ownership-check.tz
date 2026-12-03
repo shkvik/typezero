@@ -1,4 +1,6 @@
 import "./partial/ownership-check.partial.functions.tz";
+import "./partial/ownership-check.partial.texts.tz";
+import "./partial/ownership-check.partial.typed-callees.tz";
 import "./partial/ownership-check.partial.uses.tz";
 import "./partial/ownership-check.partial.statements.tz";
 import "./partial/ownership-check.partial.expressions.tz";
@@ -16,6 +18,7 @@ import "./partial/ownership-check.partial.closures.tz";
 import "./partial/ownership-check.partial.rules.tz";
 import "./partial/ownership-check.partial.variables.tz";
 import "./partial/ownership-check.partial.statics.tz";
+import "./partial/ownership-check.partial.look-arrays.tz";
 import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
 import "./partial/ownership-check.partial.static-writes.tz";
@@ -80,6 +83,9 @@ export class OwnershipCheck {
   private readonly constantPlaces: Map<int, string>;
   private hasPromises: boolean;
   private isTracing: boolean;
+  private statementStart: int;
+  private isShowingCopies: boolean;
+  private shownCopies: Set<int>;
   private readonly keptPromises: Set<string>;
 
   public constructor(values: Own<ExpressionTypes>) {
@@ -116,6 +122,9 @@ export class OwnershipCheck {
     this.constantPlaces = new Map<int, string>();
     this.hasPromises = false;
     this.isTracing = false;
+    this.statementStart = -1;
+    this.isShowingCopies = false;
+    this.shownCopies = new Set<int>();
     this.keptPromises = new Set<string>();
   }
 
@@ -141,6 +150,10 @@ export class OwnershipCheck {
 
   public traceStates(): void {
     this.isTracing = true;
+  }
+
+  public showCopies(): void {
+    this.isShowingCopies = true;
   }
 
   public run(): void {

@@ -114,8 +114,7 @@ partial class ExpressionTypes {
     this.records.set(module, this.frozenRecord(record));
 
     const isQuiet =
-      this.types.isTypedLibrary(module) &&
-      !this.types.isCheckedLibrary(module);
+      this.types.isTypedLibrary(module) && !this.types.isCheckedLibrary(module);
     if (!isQuiet) {
       this.errors.allow(module);
     }
@@ -263,7 +262,8 @@ partial class ExpressionTypes {
       const key = `${target.module} ${target.loc}`;
       const door = this.doors.get(key);
       const param = this.paramTypes.get(key);
-      const isDoorUnknown = door != undefined && door.type.kind == TypeKind.Error;
+      const isDoorUnknown =
+        door != undefined && door.type.kind == TypeKind.Error;
       const isParamUnknown = param != undefined && param.kind == TypeKind.Error;
       if (isDoorUnknown || isParamUnknown) {
         return true;
@@ -408,11 +408,7 @@ partial class ExpressionTypes {
     return this.doorTexts.get(key)?.slice();
   }
 
-  private open(
-    key: string,
-    variable: DeclaredVariable,
-    module: int,
-  ): void {
+  private open(key: string, variable: DeclaredVariable, module: int): void {
     const tree = this.types.program.tree;
 
     const decl = variable.decl;
@@ -431,9 +427,7 @@ partial class ExpressionTypes {
       return this.setDoorType(key, item);
     }
 
-    const isPlain =
-      decl.form.kind == BindingKind.Plain && decl.origin == NameOrigin.Written;
-    if (!isPlain) {
+    if (decl.form.kind != BindingKind.Plain) {
       return;
     }
     if (written != undefined) {

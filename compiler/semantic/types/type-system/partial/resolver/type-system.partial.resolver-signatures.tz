@@ -1,9 +1,7 @@
 import { TypeSystem } from "../../type-system.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
-import {
-  ParamKind,
-} from "../../../../../program/ast/types/ast.types.functions.tz";
+import { ParamKind } from "../../../../../program/ast/types/ast.types.functions.tz";
 import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
   FunctionParameter,
@@ -28,7 +26,6 @@ partial class TypeSystem {
   ): Type {
     const params: FunctionParameter[] = [];
     let self: Type | undefined = undefined;
-    let rest = false;
     let optionalBefore = false;
 
     for (const site of sites) {
@@ -48,23 +45,21 @@ partial class TypeSystem {
         );
       }
 
-      const optional =
-        site.kind == ParamKind.Optional || site.kind == ParamKind.Defaulted;
+      const kind = this.parameterKindOf(site.kind);
+      const pass = this.passOf(site.type, site.kind);
+      const param = this.store.parameter(kind, type, pass);
 
       optionalBefore = optionalBefore || site.kind == ParamKind.Optional;
-      rest = rest || site.kind == ParamKind.Rest;
-      params.push({ type, optional });
+      params.push(param);
     }
 
     const returned = this.returnType(result, context);
+    const give = this.giveOf(result);
 
-    return this.store.functionOf({ params, rest, self, result: returned });
+    return this.store.functionFrom(self, params, returned, give);
   }
 
-  public parameterType(
-    site: ParameterSite,
-    context: Read<TypeContext>,
-  ): Type {
+  public parameterType(site: ParameterSite, context: Read<TypeContext>): Type {
     if (site.kind != ParamKind.Rest) {
       return this.value(site.type, context);
     }

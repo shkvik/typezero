@@ -10,6 +10,12 @@ export class TextHead {
 }
 
 @InPlace({ layout: Layout.C })
+export class TextValue {
+  public object: Raw<uint8>;
+  public meta: uint64;
+}
+
+@InPlace({ layout: Layout.C })
 export class TreeHead {
   public count: int;
   public kind: uint32;

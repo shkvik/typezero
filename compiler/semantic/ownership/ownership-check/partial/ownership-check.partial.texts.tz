@@ -1,0 +1,122 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  CopyReason,
+  FunctionFrame,
+  Variable,
+} from "../types/ownership-check.types.tz";
+import { kTextCopyHint } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private noteLastText(expr: NameExpr, key: int): void {
+    const frame = this.frame();
+    const variable = this.variableOf(key);
+    const type = this.values.variableOf(this.module, key);
+    if (frame == undefined || variable == undefined || type == undefined) {
+      return;
+    }
+    if (frame.fn == undefined || type.kind != TypeKind.String) {
+      return;
+    }
+
+    const isOwn =
+      variable.isPlain == true &&
+      variable.isCaptured != true &&
+      !variable.isUsing &&
+      !frame.outer.has(key);
+    const isLast = expr.loc == (variable.lastName ?? -1);
+    const isAlone = (variable.earlierName ?? -1) < this.statementStart;
+    if (!isOwn || !isLast || !isAlone) {
+      return;
+    }
+
+    for (const loop of frame.loops) {
+      const isInside = expr.loc >= loop.start && expr.loc <= loop.end;
+      if (isInside && variable.declared < loop.start) {
+        return;
+      }
+    }
+
+    this.moveUses.add(expr.id);
+  }
+
+  private noteTextCopy(expr: Expr): void {
+    const type = this.values.answers.typeOf(expr);
+    if (!this.isShowingCopies || type == undefined) {
+      return;
+    }
+    if (type.kind != TypeKind.String || this.shownCopies.has(expr.id)) {
+      return;
+    }
+    if (expr.kind == ExprKind.Member || expr.kind == ExprKind.Index) {
+      const word = this.exprText(expr);
+      const text = `'${word}' is copied: the text stays where it is read from`;
+
+      this.shownCopies.add(expr.id);
+
+      return this.hint(expr.loc, kTextCopyHint, text);
+    }
+    if (expr.kind != ExprKind.Name || this.moveUses.has(expr.id)) {
+      return;
+    }
+
+    const key = this.keyOfName(expr);
+    const frame = this.frame();
+    const variable = this.variableOf(key ?? -1);
+    if (frame == undefined || variable == undefined) {
+      return;
+    }
+
+    const reason = this.textCopyReason(frame, variable, expr);
+    const last = variable.lastName ?? -1;
+    const why = this.textCopyWhy(reason, last);
+
+    this.shownCopies.add(expr.id);
+    this.hint(expr.loc, kTextCopyHint, `'${expr.name}' is copied: ${why}`);
+  }
+
+  private readonly textCopyReason(
+    frame: Read<FunctionFrame>,
+    variable: Read<Variable>,
+    expr: NameExpr,
+  ): CopyReason {
+    if (variable.isPlain != true || frame.outer.has(variable.key)) {
+      return CopyReason.Lent;
+    }
+    if (variable.isCaptured == true) {
+      return CopyReason.Captured;
+    }
+    if ((variable.lastName ?? -1) > expr.loc) {
+      return CopyReason.UsedLater;
+    }
+
+    for (const loop of frame.loops) {
+      const isInside = expr.loc >= loop.start && expr.loc <= loop.end;
+      if (isInside && variable.declared < loop.start) {
+        return CopyReason.Looped;
+      }
+    }
+
+    return CopyReason.UsedTwice;
+  }
+
+  private textCopyWhy(reason: CopyReason, last: int): string {
+    switch (reason) {
+      case CopyReason.Lent:
+        return "the function only looks at it; it is not a variable of its own";
+      case CopyReason.Captured:
+        return "a function inside uses the variable";
+      case CopyReason.UsedLater:
+        return `it is used again on line ${this.lineOf(last)}`;
+      case CopyReason.Looped:
+        return "it is declared before the loop and copied on every pass";
+      default:
+        return "it is used once more in the same statement";
+    }
+  }
+}

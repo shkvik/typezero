@@ -292,6 +292,9 @@ partial class TypeSystem {
     if (!this.extends(source.result, target.result)) {
       return false;
     }
+    if (!this.isSameMarks(source, target)) {
+      return false;
+    }
 
     const open = this.openRest(target);
     const count = this.fixedCount(source, open);
@@ -327,7 +330,7 @@ partial class TypeSystem {
     index: int,
   ): Type | undefined {
     const last = shape.params.length - 1;
-    if (!shape.rest || index < last) {
+    if (!this.store.takesRest(shape) || index < last) {
       return shape.params[index]?.type;
     }
 

@@ -345,7 +345,11 @@ partial class OwnershipCheck {
     }
 
     const last = params[params.length - 1];
-    if (!shape.rest || last == undefined || last.kind != TypeKind.Array) {
+    if (
+      !this.values.types.store.takesRest(shape) ||
+      last == undefined ||
+      last.kind != TypeKind.Array
+    ) {
       return { params };
     }
 

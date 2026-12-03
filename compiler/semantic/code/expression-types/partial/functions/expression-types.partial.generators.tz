@@ -341,14 +341,10 @@ partial class ExpressionTypes {
       return;
     }
 
-    const params = [
-      {
-        type: this.types.store.iteratorShapeOf(object).yielded,
-        optional: false,
-      },
-    ];
+    const yielded = this.types.store.iteratorShapeOf(object).yielded;
+    const params = [this.types.store.unmarked(yielded)];
     const result = this.types.store.plain(TypeKind.Error);
-    const wanted = this.types.store.functionOf({ params, rest: false, result });
+    const wanted = this.types.store.plainFunction(params, result);
 
     this.errors.beginTrial();
 

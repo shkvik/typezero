@@ -3,9 +3,7 @@ import {
   TypeRef,
   TypeRefKind,
 } from "../../../../../program/ast/types/ast.types.types.tz";
-import {
-  SymbolKind,
-} from "../../../../../program/scopes/types/scopes.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   FunctionShape,
   OperationKind,
@@ -268,7 +266,7 @@ partial class TypeSystem {
     seen: Set<int>,
   ): boolean {
     const types = shape.params.map((param) => param.type);
-    const self = shape.self;
+    const self = this.store.selfOf(shape);
     if (self != undefined) {
       types.push(self);
     }

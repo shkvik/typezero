@@ -1,3 +1,4 @@
+import "./partial/type-store.partial.functions.tz";
 import "./partial/type-store.partial.lists.tz";
 import "./partial/type-store.partial.unions.tz";
 import {
@@ -373,26 +374,6 @@ export class TypeStore {
     const made: Type = { id, kind: TypeKind.Object };
 
     this.fieldTable.set(id, fields);
-
-    return this.keep(key, made);
-  }
-
-  public functionOf(shape: Own<FunctionShape>): Type {
-    const params = shape.params.map(
-      (param) => `${param.type.id}:${param.optional}`,
-    );
-    const self = shape.self?.id ?? 0;
-    const head = `function ${shape.rest} ${self} ${shape.result.id}`;
-    const key = `${head} ${params.join(" ")}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Function };
-
-    this.functionTable.set(id, shape);
 
     return this.keep(key, made);
   }

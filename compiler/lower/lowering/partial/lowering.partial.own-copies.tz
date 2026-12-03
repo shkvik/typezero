@@ -137,8 +137,9 @@ partial class Lowering {
       const value = made.load(field.ir, from);
       const to = made.field(layout.struct, object, field.index);
 
-      made.store(value, to);
-      this.fieldShared(frame, value, field.ir, field.type);
+      const kept = this.fieldShared(frame, value, field.ir, field.type);
+
+      made.store(kept, to);
     }
 
     made.finishValue(object);
@@ -151,14 +152,14 @@ partial class Lowering {
     value: LLVMValue,
     ir: string,
     type: Type,
-  ): void {
+  ): LLVMValue {
     if (!this.isManaged(type)) {
-      return;
+      return value;
     }
 
     const shared: IrValue = { type: ir, value, tz: type };
 
-    this.countCall(frame, true, shared);
+    return this.sharedValue(frame, shared);
   }
 
   private objectCloneOf(

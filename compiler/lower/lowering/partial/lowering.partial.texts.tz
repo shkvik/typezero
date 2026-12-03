@@ -21,7 +21,12 @@ import {
   kUndefinedText,
   kTextModule,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
   private concatenated(
@@ -47,6 +52,30 @@ partial class Lowering {
     }
 
     return this.joined(frame, parts);
+  }
+
+  private appendedTo(
+    frame: Frame,
+    place: Place,
+    added: Expr,
+  ): IrValue | undefined {
+    const leaves: Expr[] = [];
+    const parts: IrValue[] = [];
+
+    this.concatLeaves(added, leaves);
+
+    for (const leaf of leaves) {
+      const part = this.concatPart(frame, leaf);
+      if (part == undefined) {
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    const current = this.takenText(frame, place);
+
+    return this.joined(frame, [current].concat(parts));
   }
 
   private concatLeaves(expr: Expr, leaves: Expr[]): void {
@@ -193,6 +222,11 @@ partial class Lowering {
         return this.pairJoined(frame, first, second);
       }
     }
+    if (count > 2 && first != undefined && this.isAppendable(first)) {
+      const rest = this.joined(frame, parts.slice(1));
+
+      return this.textAppended(frame, first, rest);
+    }
 
     const array = `[${count} x ${kStringType}]`;
     const slot = frame.made.slot(array, "concat.parts");
@@ -230,6 +264,10 @@ partial class Lowering {
     first: IrValue,
     second: IrValue,
   ): IrValue {
+    if (this.isAppendable(first)) {
+      return this.textAppended(frame, first, second);
+    }
+
     const target: RuntimeTarget = { module: kTextModule, name: "concatPair" };
     const loc = this.statementLoc;
     const args = [first, second];

@@ -238,8 +238,9 @@ partial class ExpressionTypes {
     }
 
     const shape = this.types.store.functionShapeOf(type);
-    const params = this.types.directParams(shape.params, shape.self);
-    const rest = shape.rest;
+    const self = this.types.store.selfOf(shape);
+    const rest = this.types.store.takesRest(shape);
+    const params = this.types.directParams(shape.params, self);
 
     const loc = callee.loc;
     const isLenient = this.types.isLibraryModule(target.module);
@@ -364,8 +365,7 @@ partial class ExpressionTypes {
     }
 
     return (
-      fn.bodySource == BodySource.External &&
-      this.types.isLibraryModule(module)
+      fn.bodySource == BodySource.External && this.types.isLibraryModule(module)
     );
   }
 
@@ -445,7 +445,7 @@ partial class ExpressionTypes {
 
     this.positionMethod = "";
 
-    if (shape.self != undefined) {
+    if (this.types.store.selfOf(shape) != undefined) {
       this.errors.write(module, loc, Code.FunctionTakesThis, kNoDetails);
       const args = tree.argumentsOf(expr.argsList);
 
@@ -455,7 +455,7 @@ partial class ExpressionTypes {
     }
 
     const params = shape.params.slice();
-    const rest = shape.rest;
+    const rest = this.types.store.takesRest(shape);
     const isOpen = this.types.isOpenRest(params, rest);
     const isChecked = kind != CallKind.Own;
     const isPlainRest = !rest || this.types.isPlainRest(params);

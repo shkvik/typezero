@@ -268,7 +268,8 @@ partial class ExpressionTypes {
     }
 
     const shape = this.types.store.functionShapeOf(type);
-    const params = this.types.directParams(shape.params, shape.self);
+    const self = this.types.store.selfOf(shape);
+    const params = this.types.directParams(shape.params, self);
 
     return params[one.index]?.type;
   }
