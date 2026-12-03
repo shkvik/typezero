@@ -6,7 +6,6 @@
   "[cpp]": {
     "editor.defaultFormatter": "ms-vscode.cpptools"
   },
-  "cmake.useCMakePresets": "always",
   "files.associations": {
     "*.out": "plaintext"
   },
