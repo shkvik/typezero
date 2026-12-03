@@ -199,7 +199,21 @@ partial class TypeSystem {
       return false;
     }
 
-    return this.store.itemOf(last.type).kind != TypeKind.Union;
+    const item = this.store.itemOf(last.type);
+
+    return !this.isJoinedItem(item);
+  }
+
+  private readonly isJoinedItem(item: Type): boolean {
+    const parts = this.definedParts(item);
+    if (parts.length < 2) {
+      return false;
+    }
+
+    const isWithArray = parts.some((part) => part.kind == TypeKind.Array);
+    const isNumbers = parts.every((part) => this.isMathNumber(part));
+
+    return isWithArray || isNumbers;
   }
 
   public readonly isStrictShape(params: Read<FunctionParameter[]>): boolean {

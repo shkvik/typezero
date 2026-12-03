@@ -45,10 +45,11 @@ export class BuildCommand {
 
   public run(): void {
     const options = this.optionsOf();
-    const entry = options.entry;
-    if (options.isWrong || entry == undefined) {
+    if (options == undefined) {
       return this.report.wrongUsage();
     }
+
+    const entry = options.entry;
     if (extname(entry) != kSourceExtension) {
       return this.report.notSource(entry);
     }
@@ -115,7 +116,7 @@ export class BuildCommand {
       );
     }
 
-    const output = this.outputOf(options, entry);
+    const output = options.output;
 
     if (options.isEmittingIr) {
       return this.irWritten(ir, output);
@@ -137,9 +138,9 @@ export class BuildCommand {
     }
   }
 
-  private readonly optionsOf(): BuildOptions {
+  private readonly optionsOf(): BuildOptions | undefined {
     let entry: string | undefined = undefined;
-    let output: string | undefined = undefined;
+    let given: string | undefined = undefined;
     let map: string | undefined = undefined;
     let isEmittingIr = false;
     let isAuditing = false;
@@ -151,8 +152,8 @@ export class BuildCommand {
       const arg = this.args[index] ?? "";
       if (arg == kOutputOption) {
         index += 1;
-        output = this.args[index];
-        isWrong = isWrong || output == undefined;
+        given = this.args[index];
+        isWrong = isWrong || given == undefined;
       } else if (arg == kMapOption) {
         index += 1;
         map = this.args[index];
@@ -172,6 +173,12 @@ export class BuildCommand {
       }
     }
 
+    if (isWrong || entry == undefined) {
+      return undefined;
+    }
+
+    const output = given ?? this.defaultOutput(entry, isEmittingIr);
+
     return {
       entry,
       output,
@@ -180,7 +187,6 @@ export class BuildCommand {
       isAuditing,
       isCheckingCounts,
       isOptimizing,
-      isWrong,
     };
   }
 
@@ -202,18 +208,10 @@ export class BuildCommand {
     }
   }
 
-  private readonly outputOf(
-    options: Read<BuildOptions>,
-    entry: string,
-  ): string {
-    const given = options.output;
-    if (given != undefined) {
-      return given;
-    }
-
+  private readonly defaultOutput(entry: string, isEmittingIr: boolean): string {
     const stem = basename(entry, kSourceExtension);
 
-    if (options.isEmittingIr) {
+    if (isEmittingIr) {
       return `${stem}${kIrExtension}`;
     }
 

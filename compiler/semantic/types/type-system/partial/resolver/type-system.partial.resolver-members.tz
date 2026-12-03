@@ -9,14 +9,13 @@ import {
   DeclaredClass,
   DeclaredMemberKind,
 } from "../../../../../program/ast/types/ast.types.declarations.tz";
-import {
-  StmtKind,
-} from "../../../../../program/ast/types/ast.types.statements.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
 import {
   TypeParamDecl,
   TypeRef,
 } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
+  FieldForm,
   InstanceType,
   ObjectField,
   Type,
@@ -96,6 +95,7 @@ partial class TypeSystem {
         type,
         optional,
         readonly: field.readonly,
+        form: FieldForm.Value,
       });
     }
 
@@ -129,6 +129,7 @@ partial class TypeSystem {
         type,
         optional: form.optional,
         readonly: form.readonly,
+        form: FieldForm.Value,
       });
     }
 

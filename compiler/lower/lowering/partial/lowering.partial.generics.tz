@@ -303,16 +303,23 @@ partial class Lowering {
   }
 
   private instanceBody(instance: PendingInstance): void {
-    const owner = instance.owner;
-    const self = instance.self;
-    if (owner == undefined || self == undefined) {
+    const method = instance.method;
+    if (method == undefined) {
       return this.functionLowered(instance.module, instance.fn, instance.name);
     }
+
+    const self = method.self;
     if (self.kind != TypeKind.Instance) {
       return;
     }
 
-    this.methodLowered(self.module, owner, instance.fn, instance.name, self);
+    this.methodLowered(
+      self.module,
+      method.owner,
+      instance.fn,
+      instance.name,
+      self,
+    );
   }
 
   private forgetExpressions(): void {

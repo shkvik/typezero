@@ -9,10 +9,11 @@ import {
   BindingForm,
   BindingKind,
 } from "../../../../program/ast/types/ast.types.patterns.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
-  StmtKind,
-} from "../../../../program/ast/types/ast.types.statements.tz";
-import {
+  Bound,
+  BoundKind,
+  KeyKind,
   Pattern,
   PatternElement,
 } from "../types/file-parser.types.patterns.tz";
@@ -21,12 +22,8 @@ import {
   Expr,
   IndexExpr,
 } from "../../../../program/syntax/types/syntax.types.expressions.tz";
-import {
-  VarDeclarator,
-} from "../../../../program/syntax/types/syntax.types.patterns.tz";
-import {
-  Stmt,
-} from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { VarDeclarator } from "../../../../program/syntax/types/syntax.types.patterns.tz";
+import { Stmt } from "../../../../program/syntax/types/syntax.types.statements.tz";
 
 partial class FileParser {
   private assignPattern(
@@ -64,14 +61,19 @@ partial class FileParser {
 
     for (let i = 0; i < pattern.elements.length; i++) {
       const element = pattern.elements[i];
-      if (element == undefined || element.hole) {
+      if (element == undefined) {
+        continue;
+      }
+
+      const bound = element.bound;
+      if (bound.kind == BoundKind.Hole) {
         continue;
       }
 
       const name = values[i];
       const part = this.assignedPart(element, name, base, pattern, i, keyReads);
-      const nested = element.nested;
-      if (nested != undefined) {
+      if (bound.kind == BoundKind.Nested) {
+        const nested = bound.pattern;
         const assignment = this.assignPattern(element.loc, nested, part);
 
         body.push(assignment);
@@ -79,7 +81,7 @@ partial class FileParser {
         continue;
       }
 
-      const target = this.targetOf(element, part);
+      const target = this.targetOf(bound, part);
       const assign: Expr = {
         kind: ExprKind.Assign,
         loc: element.loc,
@@ -211,13 +213,13 @@ partial class FileParser {
       return this.restOf(pattern, element, source, keyReads);
     }
 
-    const keyExpr = element.keyExpr;
-    if (keyExpr != undefined) {
+    const key = element.key;
+    if (key.kind == KeyKind.Computed) {
       const keyed: IndexExpr = {
         kind: ExprKind.Index,
         loc: element.loc,
         object: source,
-        index: this.copyExpr(keyExpr),
+        index: this.copyExpr(key.expr),
         optional: false,
       };
 
@@ -226,11 +228,12 @@ partial class FileParser {
       return this.withDefault(element, keyed);
     }
 
+    const name = this.keyName(key);
     const read: Expr = {
       kind: ExprKind.Member,
       loc: element.loc,
       object: source,
-      name: element.key,
+      name,
       known: KnownName.None,
       optional: false,
       typeArgs: [],
@@ -266,8 +269,9 @@ partial class FileParser {
     const omit: string[] = [];
 
     for (const other of pattern.elements) {
-      if (!other.rest && other.keyExpr == undefined) {
-        omit.push(other.key);
+      const key = other.key;
+      if (key.kind == KeyKind.Named && !other.rest) {
+        omit.push(key.name);
       }
     }
 
@@ -287,10 +291,6 @@ partial class FileParser {
         },
       ],
     };
-  }
-
-  private readonly emptyElement(loc: int): PatternElement {
-    return { loc, hole: false, rest: false, name: "", key: "" };
   }
 
   private readonly formOf(pattern: Read<Pattern>): BindingForm {
@@ -342,13 +342,9 @@ partial class FileParser {
     return this.elementOf(base, pattern, i, keyReads);
   }
 
-  private readonly targetOf(
-    element: Read<PatternElement>,
-    part: Read<Expr>,
-  ): Expr {
-    const written = element.target;
-    if (written != undefined) {
-      return this.copyExpr(written);
+  private readonly targetOf(bound: Read<Bound>, part: Read<Expr>): Expr {
+    if (bound.kind == BoundKind.Target) {
+      return this.copyExpr(bound.target);
     }
 
     return this.copyExpr(part);

@@ -26,6 +26,7 @@ import {
   kProcessModule,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   Frame,
   IrValue,
   LoopTarget,
@@ -516,18 +517,20 @@ partial class Lowering {
   private returned(frame: Frame, statement: ReturnStmt): void {
     const tree = this.values.types.program.tree;
 
-    const inline = frame.inline;
-    if (inline != undefined) {
-      return this.inlineReturned(frame, statement, inline);
+    const body = frame.body;
+    if (body.kind == BodyKind.Inline) {
+      return this.inlineReturned(frame, statement, body.target, body.result);
     }
 
     const given = tree.exprAt(statement.valueId);
-    const result = frame.result;
-    if (given == undefined || result == undefined) {
+    if (given == undefined || body.kind != BodyKind.Function) {
       this.cleanupsTo(frame, 0);
 
       return frame.made.returnedVoid();
     }
+
+    const result = body.result;
+
     if (result.kind == TypeKind.Void) {
       this.discarded(frame, given);
       this.cleanupsTo(frame, 0);
@@ -545,7 +548,7 @@ partial class Lowering {
     if (returned == undefined) {
       return;
     }
-    if (frame.isLending == true) {
+    if (body.isLending) {
       return this.lentReturned(frame, returned);
     }
 
@@ -593,7 +596,7 @@ partial class Lowering {
   }
 
   private givenBack(frame: Read<Frame>, given: Expr): IrValue | undefined {
-    if (frame.isLending == true) {
+    if (this.isLendingFrame(frame)) {
       return undefined;
     }
 
@@ -667,8 +670,8 @@ partial class Lowering {
       return undefined;
     }
 
-    const record = place.record;
-    if (place.view != undefined && record != undefined) {
+    const record = place.view?.record;
+    if (record != undefined) {
       const address = frame.made.load(kPointerType, place.pointer);
       const whole = frame.made.load(record, address);
 

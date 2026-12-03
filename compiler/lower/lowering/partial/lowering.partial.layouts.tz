@@ -1,9 +1,5 @@
-import {
-  DeclaredMemberKind,
-} from "../../../program/ast/types/ast.types.declarations.tz";
-import {
-  InstanceField,
-} from "../../../program/expression-answers/types/expression-answers.types.tz";
+import { DeclaredMemberKind } from "../../../program/ast/types/ast.types.declarations.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import {
   ObjectField,
   Type,
@@ -24,6 +20,7 @@ import {
   kVoidType,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   ClassLayout,
   Frame,
   IrValue,
@@ -497,6 +494,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
       place: dropName,

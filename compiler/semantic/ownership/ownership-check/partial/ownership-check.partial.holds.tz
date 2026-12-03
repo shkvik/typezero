@@ -8,6 +8,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
+  FrameKind,
   Hold,
   HoldKind,
   Holding,
@@ -53,7 +54,7 @@ partial class OwnershipCheck {
     }
 
     const kind = this.holdKindOf(expr);
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Borrowed) {
       const loans = operand.loans.slice();
 
@@ -149,7 +150,7 @@ partial class OwnershipCheck {
     if (root == undefined || place.depth > 0 || !root.isConst) {
       return false;
     }
-    if (root.holding != Holding.Copy || root.isPlain != true) {
+    if (root.holding != Holding.Copy || !this.isPlainLocal(root)) {
       return false;
     }
 
@@ -394,14 +395,14 @@ partial class OwnershipCheck {
     if (frame == undefined || variable == undefined || type == undefined) {
       return false;
     }
-    if (frame.fn == undefined || type.kind != TypeKind.String) {
+    if (frame.code.kind == FrameKind.Module || type.kind != TypeKind.String) {
       return false;
     }
 
     const isOwn =
       variable.isConst &&
-      variable.isPlain == true &&
-      variable.isCaptured != true &&
+      this.isPlainLocal(variable) &&
+      !variable.isCaptured &&
       !variable.isUsing &&
       !frame.outer.has(key);
     if (!isOwn) {

@@ -5,6 +5,7 @@ import {
   PropertyKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import {
+  FieldForm,
   ObjectField,
   ObjectType,
   Type,
@@ -38,6 +39,7 @@ partial class ExpressionTypes {
       type: slot.type,
       optional: false,
       readonly: false,
+      form: FieldForm.Value,
     }));
     const result = this.types.store.objectOf(fields);
     if (target == undefined || target.kind != TypeKind.Object) {
@@ -141,12 +143,7 @@ partial class ExpressionTypes {
     slots: SpreadSlot[],
     module: int,
   ): boolean {
-    const checked = this.types.mergeSpreadField(
-      property,
-      field,
-      spread,
-      slots,
-    );
+    const checked = this.types.mergeSpreadField(property, field, spread, slots);
 
     this.errors.writeFound(module, checked.error);
 

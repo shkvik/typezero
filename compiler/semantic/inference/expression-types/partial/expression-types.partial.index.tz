@@ -209,9 +209,9 @@ partial class ExpressionTypes {
     record: ValueDraft,
   ): void {
     if (op == undefined) {
-      const kind = DestinationKind.Assigned;
+      const kept: Destination = { kind: DestinationKind.Assigned, value };
 
-      this.keepDestination(target, { kind, index: 0, value }, record);
+      this.keepDestination(target, kept, record);
     }
   }
 
@@ -221,9 +221,9 @@ partial class ExpressionTypes {
     record: ValueDraft,
   ): void {
     if (written != undefined) {
-      const kind = DestinationKind.Declared;
+      const kept: Destination = { kind: DestinationKind.Declared, written };
 
-      this.keepDestination(value, { kind, index: 0, written }, record);
+      this.keepDestination(value, kept, record);
     }
   }
 
@@ -235,16 +235,14 @@ partial class ExpressionTypes {
 
     const fn = record.owners[record.owners.length - 1];
     if (fn != undefined && tree.typeRefAt(fn.returnTypeId) != undefined) {
-      const kind = DestinationKind.Returned;
+      const kept: Destination = { kind: DestinationKind.Returned, fn };
 
-      this.keepDestination(value, { kind, index: 0, fn }, record);
+      this.keepDestination(value, kept, record);
     }
   }
 
   private readonly keepArguments(call: CallExpr, record: ValueDraft): void {
     const tree = this.types.program.tree;
-
-    const kind = DestinationKind.Argument;
 
     for (
       let index = 0;
@@ -255,7 +253,7 @@ partial class ExpressionTypes {
       if (arg != undefined && !arg.spread) {
         this.keepDestination(
           tree.exprOf(arg.exprId),
-          { kind, index, call },
+          { kind: DestinationKind.Argument, index, call },
           record,
         );
       }

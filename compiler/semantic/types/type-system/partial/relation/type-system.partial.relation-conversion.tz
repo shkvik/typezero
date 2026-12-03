@@ -2,6 +2,7 @@ import { TypeSystem } from "../../type-system.tz";
 import {
   ClassType,
   DictKind,
+  FieldForm,
   LiteralKind,
   ObjectField,
   ResultType,
@@ -217,7 +218,7 @@ partial class TypeSystem {
     if (from.kind == TypeKind.Object && to.kind == TypeKind.Object) {
       const isClassLike = this.store
         .fieldsOf(from)
-        .some((field) => field.method ?? false);
+        .some((field) => field.form == FieldForm.LiteralMethod);
       if (isClassLike) {
         return this.descends(from, to);
       }

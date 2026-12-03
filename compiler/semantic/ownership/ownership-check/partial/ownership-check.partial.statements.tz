@@ -6,6 +6,7 @@ import {
   Expr,
   ExprKind,
   NameExpr,
+  PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   ForOfStmt,
@@ -127,7 +128,7 @@ partial class OwnershipCheck {
       return;
     }
 
-    const owner = frame.owner;
+    const owner = this.ownerIn(frame);
 
     this.checkFunction(stmt, owner, CallbackMode.Local, true);
   }
@@ -170,7 +171,7 @@ partial class OwnershipCheck {
       return;
     }
 
-    const isBorrowArray = variable.isBorrowArray == true;
+    const isBorrowArray = this.isBorrowLocal(variable);
 
     this.revive(key);
     this.arrive(key);
@@ -231,7 +232,7 @@ partial class OwnershipCheck {
 
   private fieldsLooked(key: int, init: Expr): void {
     const operand = this.evaluate(init);
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (
       operand.kind != OperandKind.Place ||
       place == undefined ||
@@ -264,6 +265,53 @@ partial class OwnershipCheck {
     }
 
     this.setHeld(key, Holding.Own, loans);
+  }
+
+  private lookedLiteral(expr: Expr): Operand {
+    let loans: Loan[] = [];
+
+    for (const part of this.literalParts(expr)) {
+      const operand = this.lookedPart(part);
+
+      loans = loans.concat(this.loansOf(operand));
+    }
+
+    if (loans.length == 0) {
+      return this.freshOperand(expr.loc);
+    }
+
+    return this.borrowedOperand(loans, expr.loc);
+  }
+
+  private lookedPart(expr: Expr): Operand {
+    if (expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit) {
+      return this.lookedLiteral(expr);
+    }
+
+    return this.evaluate(expr);
+  }
+
+  private readonly literalParts(expr: Expr): Expr[] {
+    const tree = this.values.types.program.tree;
+
+    const parts: Expr[] = [];
+
+    if (expr.kind == ExprKind.ArrayLit) {
+      for (const element of tree.elementsOf(expr.elementsList)) {
+        if (!element.hole) {
+          parts.push(tree.exprOf(element.exprId));
+        }
+      }
+    }
+    if (expr.kind == ExprKind.ObjectLit) {
+      for (const property of tree.propertiesOf(expr.propsList)) {
+        if (property.form.kind != PropertyKind.Method) {
+          parts.push(tree.exprOf(property.valueId));
+        }
+      }
+    }
+
+    return parts;
   }
 
   private noteBorrowDecl(key: int, loc: int): void {
@@ -493,7 +541,7 @@ partial class OwnershipCheck {
   }
 
   private loopSourceLoans(operand: Read<Operand>, iterable: Expr): Loan[] {
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
       const element = this.extended(place, kElementStep);
       const isFrozen = this.isFrozenExpr(iterable);
@@ -525,7 +573,7 @@ partial class OwnershipCheck {
       return;
     }
 
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
       const element = this.extended(place, kElementStep);
       const kind = this.loanKindOf(isChanged);

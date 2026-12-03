@@ -8,6 +8,7 @@ import {
   PropertyKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import {
+  FieldForm,
   ObjectField,
   ObjectType,
   Type,
@@ -25,9 +26,9 @@ partial class ExpressionTypes {
     const tree = this.types.program.tree;
 
     const error = this.types.store.plain(TypeKind.Error);
-    const isSpread = tree.propertiesOf(expr.propsList).some(
-      (property) => property.form.kind == PropertyKind.Spread,
-    );
+    const isSpread = tree
+      .propertiesOf(expr.propsList)
+      .some((property) => property.form.kind == PropertyKind.Spread);
     if (isSpread) {
       this.errors.write(
         module,
@@ -51,10 +52,7 @@ partial class ExpressionTypes {
     }
 
     this.types.store.fillObject(reserved, fields);
-    this.types.store.label(
-      reserved,
-      this.types.methodObjectName(expr, fields),
-    );
+    this.types.store.label(reserved, this.types.methodObjectName(expr, fields));
 
     const methods = this.literalMethods(expr, reserved, goal, module);
 
@@ -86,10 +84,12 @@ partial class ExpressionTypes {
       return false;
     }
 
-    const isReturned = tree.stmtsOf(body.bodyList).some(
-      (statement) =>
-        statement.kind == StmtKind.Return && statement.valueId == expr.id,
-    );
+    const isReturned = tree
+      .stmtsOf(body.bodyList)
+      .some(
+        (statement) =>
+          statement.kind == StmtKind.Return && statement.valueId == expr.id,
+      );
     if (!isReturned) {
       return false;
     }
@@ -129,6 +129,7 @@ partial class ExpressionTypes {
         type,
         optional: false,
         readonly: false,
+        form: FieldForm.Value,
       });
     }
 
@@ -170,7 +171,7 @@ partial class ExpressionTypes {
           type,
           optional: false,
           readonly: true,
-          method: true,
+          form: FieldForm.LiteralMethod,
         });
       }
     }

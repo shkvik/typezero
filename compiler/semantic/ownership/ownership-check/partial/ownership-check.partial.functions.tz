@@ -28,12 +28,15 @@ import {
 } from "../../../../program/type/types/type.types.tz";
 import {
   CallbackMode,
+  FrameCode,
+  FrameKind,
   FunctionFrame,
   Hold,
   Holding,
   ParamMode,
   ResultMode,
   Variable,
+  VariableKind,
 } from "../types/ownership-check.types.tz";
 import {
   kLentName,
@@ -52,8 +55,7 @@ partial class OwnershipCheck {
     this.home = module.id;
 
     const frame = this.emptyFrame(
-      undefined,
-      undefined,
+      { kind: FrameKind.Module },
       CallbackMode.During,
       ResultMode.Own,
     );
@@ -141,7 +143,8 @@ partial class OwnershipCheck {
 
     const shape = this.shapeOf(fn);
     const result = this.writtenResult(fn, shape);
-    const frame = this.emptyFrame(fn, owner, callback, result);
+    const code = this.frameCode(fn, owner);
+    const frame = this.emptyFrame(code, callback, result);
 
     this.addThis(frame, fn, owner);
 
@@ -191,7 +194,7 @@ partial class OwnershipCheck {
   }
 
   private noteWalked(frame: Read<FunctionFrame>): void {
-    const fn = frame.fn;
+    const fn = this.functionIn(frame);
     if (fn != undefined) {
       this.walked.add(fn.id);
     }
@@ -200,7 +203,7 @@ partial class OwnershipCheck {
   private noteHints(frame: Read<FunctionFrame>): void {
     const tree = this.values.types.program.tree;
 
-    const fn = frame.fn;
+    const fn = this.functionIn(frame);
     if (fn == undefined || fn.isArrow) {
       return;
     }
@@ -231,20 +234,48 @@ partial class OwnershipCheck {
     }
   }
 
-  private readonly emptyFrame(
-    fn: FunctionDecl | undefined,
+  private readonly frameCode(
+    fn: FunctionDecl,
     owner: ClassDecl | undefined,
+  ): FrameCode {
+    if (owner == undefined) {
+      return { kind: FrameKind.Function, fn };
+    }
+
+    return { kind: FrameKind.Member, fn, owner };
+  }
+
+  private readonly functionIn(
+    frame: Read<FunctionFrame | undefined>,
+  ): FunctionDecl | undefined {
+    if (frame == undefined || frame.code.kind == FrameKind.Module) {
+      return undefined;
+    }
+
+    return frame.code.fn;
+  }
+
+  private readonly ownerIn(
+    frame: Read<FunctionFrame | undefined>,
+  ): ClassDecl | undefined {
+    if (frame == undefined || frame.code.kind != FrameKind.Member) {
+      return undefined;
+    }
+
+    return frame.code.owner;
+  }
+
+  private readonly emptyFrame(
+    code: FrameCode,
     callback: CallbackMode,
     result: ResultMode,
   ): FunctionFrame {
     return {
-      fn,
+      code,
       module: this.module,
-      owner,
       variables: new Map<int, Variable>(),
       lentParams: new Set<int>(),
       result,
-      thisHolding: Holding.Copy,
       callback,
       loops: [],
       outer: new Set<int>(),
@@ -274,6 +305,7 @@ partial class OwnershipCheck {
       frame.variables.set(variable.key, {
         key: variable.key,
         name: variable.name,
+        origin: { kind: VariableKind.Outer },
         holding,
         loans: [],
         isReadOnly: variable.isReadOnly,
@@ -281,7 +313,14 @@ partial class OwnershipCheck {
         isUsing: variable.isUsing,
         declared: -1,
         lastUse: -1,
+        lastName: -1,
+        earlierName: -1,
         isChanged: false,
+        isCaptured: false,
+        isGone: false,
+        isEmpty: false,
+        captured: [],
+        changed: [],
       });
       frame.outer.add(variable.key);
     }
@@ -333,6 +372,7 @@ partial class OwnershipCheck {
     frame.variables.set(kThisKey, {
       key: kThisKey,
       name: "this",
+      origin: { kind: VariableKind.This },
       holding,
       loans: [],
       isReadOnly: role.isReadonly,
@@ -340,7 +380,14 @@ partial class OwnershipCheck {
       isUsing: false,
       declared: fn.loc,
       lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
       isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
     });
   }
 
@@ -386,6 +433,7 @@ partial class OwnershipCheck {
     frame.variables.set(param.loc, {
       key: param.loc,
       name: param.name,
+      origin: { kind: VariableKind.Parameter },
       holding,
       loans: [],
       isReadOnly: mode == ParamMode.Read || mode == ParamMode.Lent,
@@ -393,7 +441,14 @@ partial class OwnershipCheck {
       isUsing: false,
       declared: param.loc,
       lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
       isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
     });
   }
 

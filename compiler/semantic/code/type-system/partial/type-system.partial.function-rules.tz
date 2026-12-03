@@ -244,17 +244,11 @@ partial class TypeSystem {
 
     const shape = this.store.iteratorShapeOf(result);
 
-    return {
-      fn,
-      yields: [],
-      isOpen: false,
-      yielded: shape.yielded,
-      sent: shape.sent,
-    };
+    return { fn, yields: [], isOpen: false, shape };
   }
 
   public readonly sentType(frame: Read<GeneratorFrame>): Type {
-    const sent = frame.sent;
+    const sent = frame.shape?.sent;
     if (sent == undefined) {
       return this.store.plain(TypeKind.Error);
     }

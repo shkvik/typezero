@@ -10,6 +10,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
+  FieldForm,
   FunctionParameter,
   Type,
   TypeKind,
@@ -330,8 +331,20 @@ partial class ExpressionTypes {
     const promise = this.types.store.promiseOf(value);
 
     return this.types.store.objectOf([
-      { name: kPromiseField, type: promise, optional: false, readonly: false },
-      { name: kResolveName, type: resolver, optional: false, readonly: false },
+      {
+        name: kPromiseField,
+        type: promise,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
+      {
+        name: kResolveName,
+        type: resolver,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
     ]);
   }
 

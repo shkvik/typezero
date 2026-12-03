@@ -27,6 +27,7 @@ import {
   ParamMode,
   ResultMode,
   Variable,
+  VariableKind,
 } from "../types/ownership-check.types.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
@@ -285,9 +286,20 @@ partial class OwnershipCheck {
       tree.typeRefAt(declarator.typeAnnId),
     );
 
+    const isPattern =
+      declarator.form.kind != BindingKind.Plain &&
+      declarator.origin == NameOrigin.Generated;
+
     frame.variables.set(declarator.loc, {
       key: declarator.loc,
       name: this.shownName(declarator),
+      origin: {
+        kind: VariableKind.Local,
+        written: declarator.name,
+        isPlain,
+        isPattern,
+        isBorrowArray,
+      },
       holding: Holding.Own,
       loans: [],
       isReadOnly: false,
@@ -295,13 +307,14 @@ partial class OwnershipCheck {
       isUsing,
       declared,
       lastUse: declarator.loc,
+      lastName: -1,
+      earlierName: -1,
       isChanged: false,
-      isBorrowArray,
-      isPattern:
-        declarator.form.kind != BindingKind.Plain &&
-        declarator.origin == NameOrigin.Generated,
-      written: declarator.name,
-      isPlain,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
     });
   }
 
@@ -447,8 +460,8 @@ partial class OwnershipCheck {
       variable.lastUse = expr.loc;
     }
 
-    const last = variable.lastName ?? -1;
-    const earlier = variable.earlierName ?? -1;
+    const last = variable.lastName;
+    const earlier = variable.earlierName;
     if (expr.loc > last) {
       variable.earlierName = last;
       variable.lastName = expr.loc;

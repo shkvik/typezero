@@ -46,42 +46,54 @@ export const kKindNames: ByteKindName[] = [
 export const kKindInfos: ByteKindInfo[] = [
   {
     kind: ByteKind.Int8,
-    mask: "0xff",
-    top: "0x80",
     size: 1,
-    range: { what: "an Int8", low: -128, high: 127 },
+    whole: {
+      mask: "0xff",
+      top: "0x80",
+      range: { what: "an Int8", low: -128, high: 127 },
+    },
   },
   {
     kind: ByteKind.Uint8,
-    mask: "0xff",
     size: 1,
-    range: { what: "a Uint8", low: 0, high: 255 },
+    whole: {
+      mask: "0xff",
+      range: { what: "a Uint8", low: 0, high: 255 },
+    },
   },
   {
     kind: ByteKind.Int16,
-    mask: "0xffff",
-    top: "0x8000",
     size: 2,
-    range: { what: "an Int16", low: -32768, high: 32767 },
+    whole: {
+      mask: "0xffff",
+      top: "0x8000",
+      range: { what: "an Int16", low: -32768, high: 32767 },
+    },
   },
   {
     kind: ByteKind.Uint16,
-    mask: "0xffff",
     size: 2,
-    range: { what: "a Uint16", low: 0, high: 65535 },
+    whole: {
+      mask: "0xffff",
+      range: { what: "a Uint16", low: 0, high: 65535 },
+    },
   },
   {
     kind: ByteKind.Int32,
-    mask: "0xffffffff",
-    top: "0x80000000",
     size: 4,
-    range: { what: "an Int32", low: -2147483648, high: 2147483647 },
+    whole: {
+      mask: "0xffffffff",
+      top: "0x80000000",
+      range: { what: "an Int32", low: -2147483648, high: 2147483647 },
+    },
   },
   {
     kind: ByteKind.Uint32,
-    mask: "0xffffffff",
     size: 4,
-    range: { what: "a Uint32", low: 0, high: 4294967295 },
+    whole: {
+      mask: "0xffffffff",
+      range: { what: "a Uint32", low: 0, high: 4294967295 },
+    },
   },
   { kind: ByteKind.Float16, size: 2 },
   { kind: ByteKind.Float32, size: 4 },

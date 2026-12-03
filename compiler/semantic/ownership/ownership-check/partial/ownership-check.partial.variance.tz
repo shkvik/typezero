@@ -8,6 +8,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
+  ArrayForm,
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
@@ -128,7 +129,7 @@ partial class OwnershipCheck {
     }
     if (given.kind == TypeKind.Array && wanted.kind == TypeKind.Array) {
       return (
-        wanted.readonly != true &&
+        wanted.form != ArrayForm.Readonly &&
         this.values.types.store.itemOf(given).id !=
           this.values.types.store.itemOf(wanted).id &&
         this.values.types.store.itemOf(wanted).kind != TypeKind.TypeParameter

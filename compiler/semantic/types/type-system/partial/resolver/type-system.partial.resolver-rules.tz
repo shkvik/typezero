@@ -2,11 +2,10 @@ import { TypeSystem } from "../../type-system.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
-import {
-  SymbolKind,
-} from "../../../../../program/scopes/types/scopes.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   DictKind,
+  FieldForm,
   ObjectField,
   Type,
   TypeKind,
@@ -154,7 +153,13 @@ partial class TypeSystem {
 
     for (const key of keys) {
       if (key.kind == TypeKind.Literal) {
-        fields.push({ name: key.text, type, optional, readonly: false });
+        fields.push({
+          name: key.text,
+          type,
+          optional,
+          readonly: false,
+          form: FieldForm.Value,
+        });
       }
     }
 

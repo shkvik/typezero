@@ -12,6 +12,7 @@ import {
 import { Lowering } from "../lowering.tz";
 import { kBooleanType, kVoidType } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   Frame,
   InlineTarget,
   IrValue,
@@ -119,11 +120,10 @@ partial class Lowering {
       made: frame.made,
       id: frame.id,
       module: frame.module,
-      result: returns,
+      body: { kind: BodyKind.Inline, result: returns, target },
       loops: [],
       scopes: replace(frame.scopes, []),
       self: frame.self,
-      inline: target,
       place: frame.place,
     };
     const isBound = this.callbackParameters(inner, callee, shape, args);
@@ -237,16 +237,16 @@ partial class Lowering {
     frame: Frame,
     statement: ReturnStmt,
     inline: InlineTarget,
+    result: Type,
   ): void {
     const tree = this.values.types.program.tree;
 
     const given = tree.exprAt(statement.valueId);
-    const result = frame.result;
     const place = inline.result;
     if (given != undefined && place == undefined) {
       this.discarded(frame, given);
     }
-    if (given == undefined || result == undefined || place == undefined) {
+    if (given == undefined || place == undefined) {
       this.cleanupsTo(frame, inline.depth);
 
       return frame.made.branch(inline.end);

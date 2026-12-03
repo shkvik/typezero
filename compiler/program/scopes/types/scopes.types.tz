@@ -16,13 +16,35 @@ export enum SymbolKind {
   Import,
 }
 
-export type NameSymbol = {
+export type PlainSymbol = {
   readonly name: string;
-  readonly kind: SymbolKind;
+  readonly kind:
+    | SymbolKind.Variable
+    | SymbolKind.Parameter
+    | SymbolKind.Function
+    | SymbolKind.Class
+    | SymbolKind.Enum
+    | SymbolKind.EnumMember
+    | SymbolKind.TypeAlias
+    | SymbolKind.Handle;
+  readonly loc: int;
+};
+
+export type ImportSymbol = {
+  readonly name: string;
+  readonly kind: SymbolKind.Import;
   readonly loc: int;
   readonly target?: NameTarget;
+};
+
+export type TypeParamSymbol = {
+  readonly name: string;
+  readonly kind: SymbolKind.TypeParameter;
+  readonly loc: int;
   readonly constraint?: TypeRef;
 };
+
+export type NameSymbol = PlainSymbol | ImportSymbol | TypeParamSymbol;
 
 export enum CapturePlace {
   None,
@@ -35,7 +57,7 @@ export type NameUse = {
   readonly name: string;
   readonly isType: boolean;
   readonly symbol?: NameSymbol;
-  readonly capture?: CapturePlace;
+  readonly capture: CapturePlace;
 };
 
 export type ModuleScopes = {

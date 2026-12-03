@@ -11,8 +11,12 @@ import {
   NameOrigin,
 } from "../../../../program/ast/types/ast.types.patterns.tz";
 import {
+  Bound,
+  BoundKind,
+  KeyKind,
   Pattern,
   PatternElement,
+  PatternKey,
 } from "../types/file-parser.types.patterns.tz";
 import {
   kArrayPatternExample,
@@ -27,12 +31,8 @@ import {
   ObjectLitExpr,
   Property,
 } from "../../../../program/syntax/types/syntax.types.expressions.tz";
-import {
-  VarDeclarator,
-} from "../../../../program/syntax/types/syntax.types.patterns.tz";
-import {
-  TypeRef,
-} from "../../../../program/syntax/types/syntax.types.types.tz";
+import { VarDeclarator } from "../../../../program/syntax/types/syntax.types.patterns.tz";
+import { TypeRef } from "../../../../program/syntax/types/syntax.types.types.tz";
 
 partial class FileParser {
   private bindingPattern(): Pattern {
@@ -72,41 +72,41 @@ partial class FileParser {
 
   private arrayPatternElement(): PatternElement | undefined {
     const first = this.cursor.peek();
-    const element = this.emptyElement(first.start);
+    const loc = first.start;
+    const key: PatternKey = { kind: KeyKind.None };
 
     if (this.cursor.is(TokenKind.Comma)) {
-      element.hole = true;
-
-      return element;
+      return { loc, rest: false, bound: { kind: BoundKind.Hole }, key };
     }
 
-    element.rest = this.cursor.accept(TokenKind.Ellipsis);
-    if (!this.bindingTarget(element)) {
+    const rest = this.cursor.accept(TokenKind.Ellipsis);
+    const bound = this.bindingTarget();
+    if (bound == undefined) {
       return undefined;
     }
 
     const assign = this.cursor.peek();
 
     if (!this.cursor.accept(TokenKind.Assign)) {
-      return element;
+      return { loc, rest, bound, key };
     }
-    if (element.rest) {
+    if (rest) {
       this.cursor.report(assign.start, Code.RestElementDefault);
     }
 
-    element.defaultValue = this.expression();
+    const defaultValue = this.expression();
 
-    return element;
+    return { loc, rest, bound, key, defaultValue };
   }
 
-  private bindingTarget(element: PatternElement): boolean {
+  private bindingTarget(): Bound | undefined {
     if (
       this.cursor.is(TokenKind.LBracket) ||
       this.cursor.is(TokenKind.LBrace)
     ) {
-      element.nested = this.bindingPattern();
+      const pattern = this.bindingPattern();
 
-      return true;
+      return { kind: BoundKind.Nested, pattern };
     }
     if (!this.cursor.atName()) {
       const token = this.cursor.peek();
@@ -115,14 +115,12 @@ partial class FileParser {
         found: token.kind,
       });
 
-      return false;
+      return undefined;
     }
 
     const word = this.cursor.next();
 
-    element.name = word.text;
-
-    return true;
+    return { kind: BoundKind.Name, name: word.text };
   }
 
   private objectPattern(): Pattern {
@@ -166,9 +164,6 @@ partial class FileParser {
 
   private objectPatternRest(): PatternElement | undefined {
     const ellipsis = this.cursor.next();
-    const element = this.emptyElement(ellipsis.start);
-
-    element.rest = true;
 
     if (!this.cursor.atName()) {
       const token = this.cursor.peek();
@@ -180,9 +175,12 @@ partial class FileParser {
 
     const word = this.cursor.next();
 
-    element.name = word.text;
-
-    return element;
+    return {
+      loc: ellipsis.start,
+      rest: true,
+      bound: { kind: BoundKind.Name, name: word.text },
+      key: { kind: KeyKind.None },
+    };
   }
 
   private readonly patternExample(pattern: Read<Pattern>): string {
@@ -193,58 +191,89 @@ partial class FileParser {
     return kArrayPatternExample;
   }
 
-  private readonly keyExample(element: Read<PatternElement>): string {
-    if (element.keyExpr != undefined) {
+  private readonly keyExample(key: Read<PatternKey>): string {
+    if (key.kind == KeyKind.Computed) {
       return kComputedKeyExample;
     }
 
-    return element.key;
+    return this.keyName(key);
+  }
+
+  private readonly keyName(key: Read<PatternKey>): string {
+    if (key.kind == KeyKind.Named) {
+      return key.name;
+    }
+
+    return "";
+  }
+
+  private readonly boundName(bound: Read<Bound>): string {
+    if (bound.kind == BoundKind.Name) {
+      return bound.name;
+    }
+
+    return "";
   }
 
   private objectPatternEntry(): PatternElement | undefined {
     const first = this.cursor.peek();
-    const element = this.emptyElement(first.start);
     const identifier = this.cursor.atName();
-
-    if (this.cursor.accept(TokenKind.LBracket)) {
-      element.keyExpr = this.expression();
-      this.cursor.expect(TokenKind.RBracket, Code.ExpectedKeyClose);
-    } else {
-      const key = this.fieldName();
-      if (key == undefined) {
-        this.cursor.skipToClosingBrace();
-
-        return undefined;
-      }
-
-      element.key = key;
-    }
-    if (!this.entryVariable(element, identifier)) {
+    const key = this.entryKey();
+    if (key == undefined) {
       return undefined;
     }
-    if (this.cursor.accept(TokenKind.Assign)) {
-      element.defaultValue = this.expression();
+
+    const bound = this.entryVariable(key, identifier);
+    if (bound == undefined) {
+      return undefined;
+    }
+    if (!this.cursor.accept(TokenKind.Assign)) {
+      return { loc: first.start, rest: false, bound, key };
     }
 
-    return element;
+    const defaultValue = this.expression();
+
+    return { loc: first.start, rest: false, bound, key, defaultValue };
   }
 
-  private entryVariable(element: PatternElement, identifier: boolean): boolean {
-    if (this.cursor.accept(TokenKind.Colon)) {
-      return this.bindingTarget(element);
-    }
-    if (identifier && element.keyExpr == undefined) {
-      element.name = element.key;
+  private entryKey(): PatternKey | undefined {
+    if (this.cursor.accept(TokenKind.LBracket)) {
+      const expr = this.expression();
 
-      return true;
+      this.cursor.expect(TokenKind.RBracket, Code.ExpectedKeyClose);
+
+      return { kind: KeyKind.Computed, expr };
+    }
+
+    const name = this.fieldName();
+    if (name == undefined) {
+      this.cursor.skipToClosingBrace();
+
+      return undefined;
+    }
+
+    return { kind: KeyKind.Named, name };
+  }
+
+  private entryVariable(
+    key: Read<PatternKey>,
+    identifier: boolean,
+  ): Bound | undefined {
+    if (this.cursor.accept(TokenKind.Colon)) {
+      return this.bindingTarget();
+    }
+    if (identifier && key.kind == KeyKind.Named) {
+      const name = this.keyName(key);
+
+      return { kind: BoundKind.Name, name };
     }
 
     const token = this.cursor.peek();
-    const word = this.keyExample(element);
+    const word = this.keyExample(key);
 
     this.cursor.error(token.start, Code.PatternKeyNeedsVariable, { word });
 
-    return false;
+    return undefined;
   }
 
   private patternFromLiteral(
@@ -279,23 +308,28 @@ partial class FileParser {
     property: Read<Property>,
     isLast: boolean,
   ): PatternElement {
-    const element = this.emptyElement(property.loc);
-    const form = property.form;
+    const loc = property.loc;
+    const rest = property.form.kind == PropertyKind.Spread;
+    const key = this.propertyKey(property);
 
-    element.rest = form.kind == PropertyKind.Spread;
-    element.key = property.name;
-    if (form.kind == PropertyKind.Computed) {
-      element.keyExpr = this.copyExpr(form.key);
-    }
-    if (element.rest && !isLast) {
-      this.cursor.report(element.loc, Code.RestElementNotLast);
+    if (rest && !isLast) {
+      this.cursor.report(loc, Code.RestElementNotLast);
     }
 
     const value = this.copyExpr(property.value);
 
-    this.fillElement(element, value, false);
+    return this.filledElement(loc, rest, key, value, false);
+  }
 
-    return element;
+  private propertyKey(property: Read<Property>): PatternKey {
+    const form = property.form;
+    if (form.kind == PropertyKind.Computed) {
+      const expr = this.copyExpr(form.key);
+
+      return { kind: KeyKind.Computed, expr };
+    }
+
+    return { kind: KeyKind.Named, name: property.name };
   }
 
   private arrayPatternFrom(expr: Read<ArrayLitExpr>): Pattern {
@@ -320,52 +354,47 @@ partial class FileParser {
     item: Read<ArrayElement>,
     isLast: boolean,
   ): PatternElement {
-    const element = this.emptyElement(item.expr.loc);
+    const loc = item.expr.loc;
+    const key: PatternKey = { kind: KeyKind.None };
 
-    element.hole = item.hole;
-    element.rest = item.spread;
-    if (element.rest && !isLast) {
-      this.cursor.report(element.loc, Code.RestElementNotLast);
+    if (item.spread && !isLast) {
+      this.cursor.report(loc, Code.RestElementNotLast);
     }
 
     const value = this.copyExpr(item.expr);
 
-    this.fillElement(element, value, element.hole);
-
-    return element;
+    return this.filledElement(loc, item.spread, key, value, item.hole);
   }
 
-  private fillElement(
-    element: PatternElement,
+  private filledElement(
+    loc: int,
+    rest: boolean,
+    key: Own<PatternKey>,
     value: Own<Expr>,
     hole: boolean,
-  ): void {
-    if (
-      value.kind == ExprKind.Assign &&
-      value.op == undefined &&
-      !element.rest
-    ) {
-      element.defaultValue = value.value;
+  ): PatternElement {
+    if (value.kind == ExprKind.Assign && value.op == undefined && !rest) {
+      const bound = this.boundOf(value.target, hole);
 
-      return this.fillTarget(element, value.target, hole);
+      return { loc, rest, bound, key, defaultValue: value.value };
     }
 
-    this.fillTarget(element, value, hole);
+    const bound = this.boundOf(value, hole);
+
+    return { loc, rest, bound, key };
   }
 
-  private fillTarget(
-    element: PatternElement,
-    target: Own<Expr>,
-    hole: boolean,
-  ): void {
+  private boundOf(target: Own<Expr>, hole: boolean): Bound {
+    if (hole) {
+      return { kind: BoundKind.Hole };
+    }
     if (target.kind == ExprKind.ArrayLit || target.kind == ExprKind.ObjectLit) {
-      element.nested = this.patternFromLiteral(target);
+      const pattern = this.patternFromLiteral(target);
 
-      return;
+      return { kind: BoundKind.Nested, pattern };
     }
-    if (!hole) {
-      element.target = target;
-    }
+
+    return { kind: BoundKind.Target, target };
   }
 
   private hiddenDeclarator(
@@ -402,20 +431,26 @@ partial class FileParser {
 
     for (let i = 0; i < pattern.elements.length; i++) {
       const element = pattern.elements[i];
-      if (element == undefined || element.hole) {
+      if (element == undefined) {
+        continue;
+      }
+
+      const bound = element.bound;
+      if (bound.kind == BoundKind.Hole) {
         continue;
       }
 
       const value = this.elementOf(base, pattern, i, keyReads);
-      const nested = element.nested;
-      if (nested != undefined) {
-        this.declarePattern(decls, nested, value, undefined);
+      if (bound.kind == BoundKind.Nested) {
+        this.declarePattern(decls, bound.pattern, value, undefined);
 
         continue;
       }
 
+      const name = this.boundName(bound);
+
       decls.push({
-        name: element.name,
+        name,
         origin: NameOrigin.Written,
         loc: element.loc,
         init: value,

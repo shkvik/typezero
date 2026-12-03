@@ -15,11 +15,8 @@ partial class Lowering {
   }
 
   private readonly isSwapPair(left: Place, right: Place): boolean {
-    const isWhole =
-      left.view == undefined &&
-      right.view == undefined &&
-      left.record == undefined &&
-      right.record == undefined;
+    const isWhole = left.view == undefined && right.view == undefined;
+
     return isWhole && left.type == right.type;
   }
 

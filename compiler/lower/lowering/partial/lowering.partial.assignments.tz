@@ -262,9 +262,8 @@ partial class Lowering {
 
   private readonly loaded(frame: Read<Frame>, place: Place): IrValue {
     const view = place.view;
-    const record = place.record;
-    if (view != undefined && record != undefined) {
-      return this.loadedThrough(frame, place, view, record);
+    if (view != undefined) {
+      return this.loadedThrough(frame, place, view);
     }
 
     const value = frame.made.load(place.type, place.pointer);

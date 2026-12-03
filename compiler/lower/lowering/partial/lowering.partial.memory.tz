@@ -581,14 +581,7 @@ partial class Lowering {
     }
 
     const made = new IrFunction(this.ir, name, kVoidType, [kPointerType]);
-    const frame: Frame = {
-      made,
-      id: this.frameId(),
-      module: 0,
-      loops: [],
-      scopes: [],
-      place: name,
-    };
+    const frame = this.placedFrame(made, name);
     const array = made.param(0);
     const counted = made.block("counted");
     const freed = made.block("free");

@@ -23,7 +23,7 @@ import {
   kPointerType,
   kVoidType,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { BodyKind, Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private functionDeclared(frame: Read<Frame>, fn: FunctionDecl): void {
@@ -74,11 +74,15 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module,
-      result: shape.result,
+      body: {
+        kind: BodyKind.Function,
+        result: shape.result,
+        isClosure: false,
+        isLending: this.isLending(fn),
+      },
       loops: [],
       scopes: [],
       place: fn.name,
-      isLending: this.isLending(fn),
     };
 
     this.openScope(inner);
@@ -272,7 +276,7 @@ partial class Lowering {
     param: Param,
     passed: FunctionParameter,
   ): boolean {
-    if (frame.isClosure == true) {
+    if (this.isClosureFrame(frame)) {
       return !this.isGivenPass(passed.pass);
     }
 
@@ -361,8 +365,24 @@ partial class Lowering {
     return this.converted(frame, value, target, loc);
   }
 
+  private readonly isClosureFrame(frame: Read<Frame>): boolean {
+    const body = frame.body;
+
+    return body.kind == BodyKind.Function && body.isClosure;
+  }
+
+  private readonly isLendingFrame(frame: Read<Frame>): boolean {
+    const body = frame.body;
+
+    return body.kind == BodyKind.Function && body.isLending;
+  }
+
+  private readonly isInlineFrame(frame: Read<Frame>): boolean {
+    return frame.body.kind == BodyKind.Inline;
+  }
+
   private readonly selfOffset(frame: Read<Frame>): int {
-    if (frame.self != undefined || frame.isClosure == true) {
+    if (frame.self != undefined || this.isClosureFrame(frame)) {
       return 1;
     }
 

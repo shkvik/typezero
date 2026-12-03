@@ -172,9 +172,9 @@ partial class OwnershipCheck {
     return {
       kind: OperandKind.Place,
       place,
-      loans: [],
       loc: expr.loc,
       nameId: expr.id,
+      isPartlyFresh: false,
     };
   }
 
@@ -249,7 +249,7 @@ partial class OwnershipCheck {
   }
 
   private keptBase(object: Own<Operand>, base: Expr, part: Expr): Operand {
-    if (object.isPartlyFresh != true || this.isCopyExpr(part)) {
+    if (!this.isPartly(object) || this.isCopyExpr(part)) {
       return object;
     }
 
@@ -267,7 +267,7 @@ partial class OwnershipCheck {
     loc: int,
     isChecked: boolean,
   ): Operand {
-    const place = object.place;
+    const place = this.placeIn(object);
 
     return this.stepped(object, step, loc, isChecked, place);
   }
@@ -510,7 +510,7 @@ partial class OwnershipCheck {
         tree.exprOf(property.valueId),
         CallbackMode.Kept,
       );
-      const place = operand.place;
+      const place = this.placeIn(operand);
       const isFields =
         form.kind == PropertyKind.Spread &&
         operand.kind == OperandKind.Place &&
@@ -664,7 +664,7 @@ partial class OwnershipCheck {
   }
 
   private readonly loansOf(operand: Read<Operand>): Loan[] {
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Borrowed) {
       return operand.loans.slice();
     }
@@ -676,7 +676,7 @@ partial class OwnershipCheck {
   }
 
   private readonly copyOperand(loc: int): Operand {
-    return { kind: OperandKind.Copy, loans: [], loc };
+    return { kind: OperandKind.Copy, loc };
   }
 
   private readonly freshOperand(loc: int): Operand {
@@ -684,10 +684,16 @@ partial class OwnershipCheck {
   }
 
   private readonly placeOperand(place: Own<Place>, loc: int): Operand {
-    return { kind: OperandKind.Place, place, loans: [], loc };
+    return { kind: OperandKind.Place, place, loc, isPartlyFresh: false };
   }
 
   private readonly borrowedOperand(loans: Own<Loan[]>, loc: int): Operand {
-    return { kind: OperandKind.Borrowed, loans, loc };
+    return {
+      kind: OperandKind.Borrowed,
+      loans,
+      loc,
+      isInferred: false,
+      isPartlyFresh: false,
+    };
   }
 }

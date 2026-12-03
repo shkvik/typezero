@@ -72,11 +72,10 @@ partial class ExpressionTypes {
 
   private readonly importedName(expr: NameExpr, module: int): string {
     const symbol = this.record(module)?.uses.get(expr.loc)?.symbol;
-    const target = symbol?.target;
     if (symbol == undefined || symbol.kind != SymbolKind.Import) {
       return expr.name;
     }
 
-    return target?.name ?? expr.name;
+    return symbol.target?.name ?? expr.name;
   }
 }

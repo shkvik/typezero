@@ -4,7 +4,10 @@ import {
   Expr,
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  ArrayForm,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
 import { kThisName } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
@@ -173,6 +176,6 @@ partial class OwnershipCheck {
       return false;
     }
 
-    return type.readonly == true;
+    return type.form == ArrayForm.Readonly;
   }
 }

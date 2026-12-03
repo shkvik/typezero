@@ -17,7 +17,13 @@ import {
   kSharedDropText,
   kVoidType,
 } from "../const/lowering.const.tz";
-import { CountForm, Frame, IrValue, Place } from "../types/lowering.types.tz";
+import {
+  BodyKind,
+  CountForm,
+  Frame,
+  IrValue,
+  Place,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
   private keptValue(frame: Frame, value: IrValue): IrValue {
@@ -170,6 +176,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
       place: name,

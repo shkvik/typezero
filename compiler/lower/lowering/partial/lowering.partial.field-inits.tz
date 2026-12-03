@@ -13,12 +13,8 @@ import { IrFunction } from "../../ir-function/ir-function.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import {
-  kPointerType,
-  kTrue,
-  kVoidType,
-} from "../const/lowering.const.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { kPointerType, kTrue, kVoidType } from "../const/lowering.const.tz";
+import { BodyKind, Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private fieldsInitialized(
@@ -81,6 +77,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: type.module,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
       self,

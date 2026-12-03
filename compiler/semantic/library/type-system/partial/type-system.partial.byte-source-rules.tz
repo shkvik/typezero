@@ -6,12 +6,8 @@ import {
   SourceError,
 } from "../../../../diagnostic/types/message.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
-import {
-  ProofRange,
-} from "../../../flow/proof-rules/types/proof-rules.types.tz";
-import {
-  ByteKindInfo,
-} from "../../byte-number-rules/types/byte-number-rules.types.tz";
+import { ProofRange } from "../../../flow/proof-rules/types/proof-rules.types.tz";
+import { ByteKindInfo } from "../../byte-number-rules/types/byte-number-rules.types.tz";
 import {
   kArrayBufferClass,
   kBufferName,
@@ -126,7 +122,7 @@ partial class TypeSystem {
     }
 
     const info = this.byteSourceInfoOf(target);
-    const range = info?.range;
+    const range = info?.whole?.range;
     if (info == undefined || range == undefined) {
       return undefined;
     }
@@ -186,7 +182,7 @@ partial class TypeSystem {
 
   public mapFitError(loc: int, target: Type): SourceError | undefined {
     const info = this.byteSourceInfoOf(target);
-    const range = info?.range;
+    const range = info?.whole?.range;
     if (info == undefined || range == undefined) {
       return undefined;
     }

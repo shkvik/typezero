@@ -8,6 +8,7 @@ import {
 } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
   Change,
+  FieldForm,
   LiteralKind,
   ObjectField,
   OperationKind,
@@ -167,7 +168,7 @@ partial class TypeSystem {
     const readonly = this.changed(plan.form.readonlyChange, wasReadonly);
     const optional = this.changed(plan.form.optionalChange, wasOptional);
 
-    return { name, type, optional, readonly };
+    return { name, type, optional, readonly, form: FieldForm.Value };
   }
 
   private mappedName(

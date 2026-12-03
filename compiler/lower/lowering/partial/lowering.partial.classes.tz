@@ -14,6 +14,7 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import { kPointerType, kRuntimeModules } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   Frame,
   IrValue,
   MethodCallSite,
@@ -121,8 +122,7 @@ partial class Lowering {
       name: instance,
       params,
       args,
-      owner: decl,
-      self: object,
+      method: { owner: decl, self: object },
     });
 
     return { name: instance, shape: bound };
@@ -149,8 +149,7 @@ partial class Lowering {
       name,
       params: [],
       args: [],
-      owner: decl,
-      self: object,
+      method: { owner: decl, self: object },
     });
   }
 
@@ -305,12 +304,16 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module,
-      result: shape.result,
+      body: {
+        kind: BodyKind.Function,
+        result: shape.result,
+        isClosure: false,
+        isLending: this.isLending(fn),
+      },
       loops: [],
       scopes: [],
       self: selfPlace,
       place: this.methodTitle(decl, fn),
-      isLending: this.isLending(fn),
     };
 
     made.store(made.param(0), selfPlace.pointer);

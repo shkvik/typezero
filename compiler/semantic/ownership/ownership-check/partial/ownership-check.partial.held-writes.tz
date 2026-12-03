@@ -2,6 +2,7 @@ import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
+  HeldWrite,
   Hold,
   HoldKind,
   Holding,
@@ -74,18 +75,32 @@ partial class OwnershipCheck {
       const id = read.id;
       const at = read.loc;
       if (write == WriteKind.Inside && kind == HoldKind.Copy) {
-        const other = this.copyNote(read, kCalledCopyWhy);
-        const word = this.copyKind(at);
+        const note = this.copyNote(read, kCalledCopyWhy);
+        const hint = this.copyKind(at);
+        const copied: HeldWrite = {
+          kind: HoldKind.Copy,
+          id,
+          at,
+          hint,
+          note,
+          steps,
+        };
 
-        this.pendingHeld.push({ kind, id, at, other, word, steps });
+        this.pendingHeld.push(copied);
 
         continue;
       }
       if (write == WriteKind.Inside) {
         const other = this.exprText(read);
         const word = this.placeText(target);
+        const changed: HeldWrite = {
+          kind: HoldKind.Value,
+          word,
+          other,
+          steps,
+        };
 
-        this.pendingHeld.push({ kind, id, at, other, word, steps });
+        this.pendingHeld.push(changed);
 
         continue;
       }
@@ -123,7 +138,6 @@ partial class OwnershipCheck {
         continue;
       }
 
-      const kind = HoldKind.Copy;
       const init = look.expr;
       const id = init.id;
       const at = init.loc;
@@ -137,10 +151,18 @@ partial class OwnershipCheck {
       }
 
       const why = this.lookWhy(key, loc, true);
-      const other = this.copyNote(init, why);
-      const word = this.copyKind(at);
+      const note = this.copyNote(init, why);
+      const hint = this.copyKind(at);
+      const copied: HeldWrite = {
+        kind: HoldKind.Copy,
+        id,
+        at,
+        hint,
+        note,
+        steps,
+      };
 
-      this.pendingHeld.push({ kind, id, at, other, word, steps });
+      this.pendingHeld.push(copied);
     }
   }
 

@@ -1,5 +1,9 @@
 import { TypeSystem } from "../type-system.tz";
-import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  FieldForm,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
 import {
   kDateName,
   kIteratorKey,
@@ -73,9 +77,9 @@ partial class TypeSystem {
 
     const first = this.store.partsOf(type)[0];
     const firstBase = this.optionalBase(first);
-    const isOneBase = this.store.partsOf(type).every(
-      (part) => this.optionalBase(part)?.id == firstBase?.id,
-    );
+    const isOneBase = this.store
+      .partsOf(type)
+      .every((part) => this.optionalBase(part)?.id == firstBase?.id);
     if (firstBase == undefined || !isOneBase) {
       return type;
     }
@@ -194,7 +198,9 @@ partial class TypeSystem {
       return false;
     }
 
-    return this.store.fieldsOf(base).some((field) => field.method ?? false);
+    return this.store
+      .fieldsOf(base)
+      .some((field) => field.form == FieldForm.LiteralMethod);
   }
 
   public isIterableTarget(wanted: Type): boolean {

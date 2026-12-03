@@ -7,6 +7,7 @@ import {
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
+  FieldForm,
   LiteralKind,
   ObjectField,
   Type,
@@ -381,7 +382,13 @@ partial class TypeSystem {
 
       const type = this.groupType(shape.namedMandatory[group] == true);
 
-      fields.push({ name, type, optional: false, readonly: false });
+      fields.push({
+        name,
+        type,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      });
     }
 
     if (fields.length == 0) {

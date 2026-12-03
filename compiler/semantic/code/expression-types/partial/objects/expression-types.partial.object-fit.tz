@@ -16,6 +16,7 @@ import {
 } from "../../const/expression-types.const.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
+  FieldForm,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -118,7 +119,7 @@ partial class ExpressionTypes {
       });
     }
 
-    if (field.method ?? false) {
+    if (field.form == FieldForm.LiteralMethod) {
       return this.errors.write(module, target.loc, Code.MethodReplaced, {
         word,
         first,

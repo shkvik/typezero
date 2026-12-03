@@ -28,7 +28,13 @@ import {
   kThisName,
   kVoidType,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, LayoutField, Place } from "../types/lowering.types.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  LayoutField,
+  Place,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
   private isImmortalKind(type: Type): boolean {
@@ -189,6 +195,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
     };

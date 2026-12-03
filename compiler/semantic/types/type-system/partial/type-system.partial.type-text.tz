@@ -1,10 +1,12 @@
 import { TypeSystem } from "../type-system.tz";
 import {
+  ArrayForm,
   ArrayType,
   Change,
   ClassType,
   DictKind,
   DictType,
+  FieldForm,
   FunctionParameter,
   FunctionShape,
   InstanceType,
@@ -223,14 +225,14 @@ partial class TypeSystem {
   }
 
   private readonly arrayText(type: ArrayType): string {
-    if (type.lent == true) {
+    if (type.form == ArrayForm.Lent) {
       const item = this.typeText(this.store.itemOf(type));
 
       return `Read<${item}>[]`;
     }
 
     const plain = this.plainArrayText(type);
-    if (type.readonly == true) {
+    if (type.form == ArrayForm.Readonly) {
       return `readonly ${plain}`;
     }
 
@@ -335,7 +337,7 @@ partial class TypeSystem {
   }
 
   private readonly fieldText(field: ObjectField): string {
-    if (field.method ?? false) {
+    if (field.form == FieldForm.LiteralMethod) {
       return `${field.name}()`;
     }
 

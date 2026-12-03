@@ -92,12 +92,17 @@ export type LiteralType = {
   readonly text: string;
 };
 
+export enum ArrayForm {
+  Plain,
+  Readonly,
+  Lent,
+}
+
 export type ArrayType = {
   readonly id: int;
   readonly kind: TypeKind.Array;
   readonly itemId: TypeId;
-  readonly readonly?: boolean;
-  readonly lent?: boolean;
+  readonly form: ArrayForm;
 };
 
 export type TupleShape = {
@@ -117,13 +122,18 @@ export type TupleType = {
   readonly lent?: boolean;
 };
 
+export enum FieldForm {
+  Value,
+  LiteralMethod,
+  ReadonlyMethod,
+}
+
 export type ObjectField = {
   readonly name: string;
   readonly type: Type;
   readonly optional: boolean;
   readonly readonly: boolean;
-  readonly method?: boolean;
-  readonly isReadonlyMethod?: boolean;
+  readonly form: FieldForm;
 };
 
 export type ObjectType = {

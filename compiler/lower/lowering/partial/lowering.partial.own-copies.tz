@@ -12,7 +12,7 @@ import {
   kOwnUnique,
   kPointerType,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue } from "../types/lowering.types.tz";
+import { BodyKind, Frame, IrValue } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private makerFrame(made: Own<IrFunction>): Frame {
@@ -20,8 +20,21 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
+    };
+  }
+
+  private placedFrame(made: IrFunction, place: string): Frame {
+    return {
+      made,
+      id: this.frameId(),
+      module: 0,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+      place,
     };
   }
 

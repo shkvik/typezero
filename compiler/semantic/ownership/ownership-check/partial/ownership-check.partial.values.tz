@@ -4,8 +4,13 @@ import {
   Expr,
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
+  ArrayForm,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  BorrowedOperand,
+  FrameKind,
   Holding,
   Loan,
   LoanKind,
@@ -23,7 +28,7 @@ import {
 
 partial class OwnershipCheck {
   private take(operand: Read<Operand>, expr: Expr): void {
-    const place = operand.place;
+    const place = this.placeIn(operand);
 
     this.checkWidenedPart(operand, expr);
 
@@ -44,8 +49,10 @@ partial class OwnershipCheck {
           this.noteNameMoved(expr, place, operand.nameId);
         }
         return;
+      case OperandKind.Fresh:
+        this.reportKeptInPlace(operand.links?.captured, expr.loc);
+        return;
       default:
-        this.reportKeptInPlace(operand.captured, expr.loc);
         return;
     }
   }
@@ -184,7 +191,7 @@ partial class OwnershipCheck {
     expr: Expr,
     write: WriteKind,
   ): void {
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
       this.checkHeld(place, expr.loc, write);
       this.changedPlace(place, expr.loc, place.root);
@@ -227,7 +234,7 @@ partial class OwnershipCheck {
     const holding = variable.holding;
     const isReadOnly = variable.isReadOnly;
     const isShared = this.isSharedOnly(variable);
-    const isTop = frame.fn == undefined;
+    const isTop = frame.code.kind == FrameKind.Module;
     if (holding == Holding.Lent && isReadOnly) {
       this.errors.write(this.home, loc, Code.OwnReadChanged, { word });
 
@@ -265,7 +272,7 @@ partial class OwnershipCheck {
     if (this.isArrayLength(target) && target.kind == ExprKind.Member) {
       const object = tree.exprOf(target.objectId);
       const base = this.changedBase(object, loc);
-      const whole = base.place;
+      const whole = this.placeIn(base);
       if (base.kind == OperandKind.Place && whole != undefined) {
         this.checkUsable(whole, loc);
       }
@@ -276,7 +283,7 @@ partial class OwnershipCheck {
     }
 
     const operand = this.evaluateBase(target);
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
       this.checkHolderUsable(place, loc);
     }
@@ -313,7 +320,7 @@ partial class OwnershipCheck {
     if (type == undefined || type.kind != TypeKind.Array) {
       return;
     }
-    if (type.readonly == true) {
+    if (type.form == ArrayForm.Readonly) {
       const objectExpr = tree.exprOf(target.objectId);
       const word = this.exprText(objectExpr);
 
@@ -354,7 +361,7 @@ partial class OwnershipCheck {
 
       return;
     }
-    const place = operand.place;
+    const place = this.placeIn(operand);
 
     switch (operand.kind) {
       case OperandKind.Borrowed:
@@ -366,16 +373,23 @@ partial class OwnershipCheck {
         }
         return this.noteOwnWay(key, operand);
       default:
-        this.setHeld(key, Holding.Own, operand.loans.slice());
-        this.noteCaptured(key, operand.captured);
-        this.noteChanged(key, operand.changed);
-        return;
+        return this.bindFresh(key, operand);
     }
+  }
+
+  private bindFresh(key: int, operand: Read<Operand>): void {
+    if (operand.kind != OperandKind.Fresh) {
+      return this.setHeld(key, Holding.Own, []);
+    }
+
+    this.setHeld(key, Holding.Own, operand.loans.slice());
+    this.noteCaptured(key, operand.links?.captured);
+    this.noteChanged(key, operand.links?.changed);
   }
 
   private noteOwnWay(key: int, operand: Read<Operand>): void {
     const variable = this.variableOf(key);
-    if (variable == undefined || operand.isPartlyFresh != true) {
+    if (variable == undefined || !this.isPartly(operand)) {
       return;
     }
     if (variable.holding != Holding.Borrow) {
@@ -390,7 +404,11 @@ partial class OwnershipCheck {
     this.setLoans(key, loans);
   }
 
-  private bindBorrowed(key: int, operand: Read<Operand>, loc: int): void {
+  private bindBorrowed(
+    key: int,
+    operand: Read<BorrowedOperand>,
+    loc: int,
+  ): void {
     this.setHolding(key, Holding.Borrow);
 
     const loans = this.inferredLoans(key, operand, loc);
@@ -398,8 +416,12 @@ partial class OwnershipCheck {
     this.setLoans(key, loans);
   }
 
-  private inferredLoans(key: int, operand: Read<Operand>, loc: int): Loan[] {
-    if (operand.isInferred != true || !this.isChangedVariable(key)) {
+  private inferredLoans(
+    key: int,
+    operand: Read<BorrowedOperand>,
+    loc: int,
+  ): Loan[] {
+    if (!operand.isInferred || !this.isChangedVariable(key)) {
       return operand.loans.slice();
     }
 
@@ -426,7 +448,7 @@ partial class OwnershipCheck {
     }
 
     const isChanged = variable.isChanged;
-    const isPattern = variable.isPattern == true;
+    const isPattern = this.isPatternLocal(variable);
     if (root == undefined) {
       this.setHolding(key, Holding.Own);
 

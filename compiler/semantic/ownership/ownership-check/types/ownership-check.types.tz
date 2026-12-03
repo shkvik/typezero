@@ -58,7 +58,7 @@ export type Loan = {
   readonly frozen: boolean;
   readonly inside?: boolean;
 };
-// TODO: union
+
 export enum CopyReason {
   Lent,
   Captured,
@@ -84,15 +84,23 @@ export type Hold = {
   readonly loose: int;
 };
 
-// TODO: union
-export type HeldWrite = {
-  readonly kind: HoldKind;
+export type HeldCopy = {
+  readonly kind: HoldKind.Copy;
   readonly id: int;
   readonly at: int;
-  readonly other: string;
-  readonly word: string;
+  readonly hint: string;
+  readonly note: string;
   readonly steps: readonly string[];
 };
+
+export type HeldValue = {
+  readonly kind: HoldKind.Value;
+  readonly word: string;
+  readonly other: string;
+  readonly steps: readonly string[];
+};
+
+export type HeldWrite = HeldCopy | HeldValue;
 
 export type HeldCheck = {
   readonly home: int;
@@ -102,9 +110,40 @@ export type HeldCheck = {
   readonly write: HeldWrite;
 };
 
+export enum VariableKind {
+  Local,
+  Parameter,
+  This,
+  Outer,
+  Global,
+  Static,
+  Kept,
+}
+
+export type LocalOrigin = {
+  readonly kind: VariableKind.Local;
+  readonly written: string;
+  readonly isPlain: boolean;
+  readonly isPattern: boolean;
+  readonly isBorrowArray: boolean;
+};
+
+export type OtherOrigin = {
+  readonly kind:
+    | VariableKind.Parameter
+    | VariableKind.This
+    | VariableKind.Outer
+    | VariableKind.Global
+    | VariableKind.Static
+    | VariableKind.Kept;
+};
+
+export type VariableOrigin = LocalOrigin | OtherOrigin;
+
 export type Variable = {
   readonly key: int;
   readonly name: string;
+  readonly origin: VariableOrigin;
   holding: Holding;
   loans: readonly Loan[];
   readonly isReadOnly: boolean;
@@ -112,18 +151,14 @@ export type Variable = {
   readonly isUsing: boolean;
   readonly declared: int;
   lastUse: int;
+  lastName: int;
+  earlierName: int;
   isChanged: boolean;
-  readonly isBorrowArray?: boolean;
-  readonly isPattern?: boolean;
-  readonly written?: string;
-  readonly isPlain?: boolean;
-  lastName?: int;
-  earlierName?: int;
-  isCaptured?: boolean;
-  isGone?: boolean;
-  isEmpty?: boolean;
-  captured?: readonly int[];
-  changed?: readonly int[];
+  isCaptured: boolean;
+  isGone: boolean;
+  isEmpty: boolean;
+  captured: readonly int[];
+  changed: readonly int[];
   lost?: string;
 };
 
@@ -150,18 +185,41 @@ export type FlowState = {
   held?: Map<int, Held>;
 };
 
-// TODO: union
-export type Operand = {
-  readonly kind: OperandKind;
-  readonly place?: Place;
-  readonly loans: readonly Loan[];
-  readonly loc: int;
-  readonly isInferred?: boolean;
-  readonly nameId?: int;
-  readonly captured?: readonly int[];
-  readonly changed?: readonly int[];
-  readonly isPartlyFresh?: boolean;
+export type ClosureLinks = {
+  readonly captured: readonly int[];
+  readonly changed: readonly int[];
 };
+
+export type PlainOperand = {
+  readonly kind: OperandKind.Copy | OperandKind.Nothing;
+  readonly loc: int;
+};
+
+export type FreshOperand = {
+  readonly kind: OperandKind.Fresh;
+  readonly loc: int;
+  readonly loans: readonly Loan[];
+  readonly links?: ClosureLinks;
+};
+
+export type PlaceOperand = {
+  readonly kind: OperandKind.Place;
+  readonly loc: int;
+  readonly place: Place;
+  readonly nameId?: int;
+  readonly isPartlyFresh: boolean;
+};
+
+export type BorrowedOperand = {
+  readonly kind: OperandKind.Borrowed;
+  readonly loc: int;
+  readonly loans: readonly Loan[];
+  readonly isInferred: boolean;
+  readonly isPartlyFresh: boolean;
+};
+
+export type Operand =
+  PlainOperand | FreshOperand | PlaceOperand | BorrowedOperand;
 
 export type CalleeParam = {
   readonly mode: ParamMode;
@@ -169,14 +227,28 @@ export type CalleeParam = {
   readonly isCallback: boolean;
 };
 
-// TODO: union
-export type Callee = {
+export enum CalleeKind {
+  Declared,
+  Typed,
+  Rule,
+}
+
+export type DeclaredCallee = {
+  readonly kind: CalleeKind.Declared;
   readonly params: readonly CalleeParam[];
   readonly receiver: LoanKind;
   readonly result: ResultMode;
-  readonly decl?: FunctionDecl;
-  readonly isTyped?: boolean;
+  readonly decl: FunctionDecl;
 };
+
+export type RuleCallee = {
+  readonly kind: CalleeKind.Typed | CalleeKind.Rule;
+  readonly params: readonly CalleeParam[];
+  readonly receiver: LoanKind;
+  readonly result: ResultMode;
+};
+
+export type Callee = DeclaredCallee | RuleCallee;
 
 export enum ResultMode {
   Own,
@@ -185,15 +257,36 @@ export enum ResultMode {
   Copy,
   Element,
 }
-// TODO: union
+
+export enum FrameKind {
+  Module,
+  Function,
+  Member,
+}
+
+export type ModuleCode = {
+  readonly kind: FrameKind.Module;
+};
+
+export type FunctionCode = {
+  readonly kind: FrameKind.Function;
+  readonly fn: FunctionDecl;
+};
+
+export type MemberCode = {
+  readonly kind: FrameKind.Member;
+  readonly fn: FunctionDecl;
+  readonly owner: ClassDecl;
+};
+
+export type FrameCode = ModuleCode | FunctionCode | MemberCode;
+
 export type FunctionFrame = {
-  readonly fn?: FunctionDecl;
+  readonly code: FrameCode;
   readonly module: int;
-  readonly owner?: ClassDecl;
   readonly variables: Map<int, Variable>;
   readonly lentParams: Set<int>;
   readonly result: ResultMode;
-  readonly thisHolding: Holding;
   readonly callback: CallbackMode;
   readonly loops: LoopSpan[];
   readonly outer: Set<int>;

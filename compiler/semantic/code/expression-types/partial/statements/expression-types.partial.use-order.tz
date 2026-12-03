@@ -58,11 +58,15 @@ partial class ExpressionTypes {
 
   private notLoadedCheck(expr: NameExpr, module: int): boolean {
     const symbol = this.record(module)?.uses.get(expr.loc)?.symbol;
-    const source = symbol?.target;
-    if (this.openFunctions.length > 0 || source == undefined) {
+    if (this.openFunctions.length > 0 || symbol == undefined) {
       return false;
     }
-    if (symbol?.kind != SymbolKind.Import) {
+    if (symbol.kind != SymbolKind.Import) {
+      return false;
+    }
+
+    const source = symbol.target;
+    if (source == undefined) {
       return false;
     }
 

@@ -9,10 +9,27 @@ export type PartTarget = {
   readonly item: int;
 };
 
-export type PartSearch = {
-  readonly target?: PartTarget;
-  readonly problem?: SourceError;
+export enum SearchKind {
+  Found,
+  Failed,
+  Missing,
+}
+
+export type FoundPart = {
+  readonly kind: SearchKind.Found;
+  readonly target: PartTarget;
 };
+
+export type FailedPart = {
+  readonly kind: SearchKind.Failed;
+  readonly problem: SourceError;
+};
+
+export type MissingPart = {
+  readonly kind: SearchKind.Missing;
+};
+
+export type PartSearch = FoundPart | FailedPart | MissingPart;
 
 export type ImportedClass = {
   readonly from: ModulePath;

@@ -2,6 +2,7 @@ import "./partial/type-store.partial.functions.tz";
 import "./partial/type-store.partial.lists.tz";
 import "./partial/type-store.partial.unions.tz";
 import {
+  ArrayForm,
   ArrayType,
   Change,
   DictKind,
@@ -242,10 +243,10 @@ export class TypeStore {
   }
 
   public sameArrayOf(array: ArrayType, item: Type): Type {
-    if (array.lent == true) {
+    if (array.form == ArrayForm.Lent) {
       return this.lentArrayOf(item);
     }
-    if (array.readonly == true) {
+    if (array.form == ArrayForm.Readonly) {
       return this.readonlyArrayOf(item);
     }
 
@@ -263,14 +264,14 @@ export class TypeStore {
       id: this.nextId(),
       kind: TypeKind.Array,
       itemId: item.id,
-      lent: true,
+      form: ArrayForm.Lent,
     };
 
     return this.keep(key, made);
   }
 
   public readonly isLentArray(type: Type): boolean {
-    return type.kind == TypeKind.Array && type.lent == true;
+    return type.kind == TypeKind.Array && type.form == ArrayForm.Lent;
   }
 
   public readonlyArrayOf(item: Type): Type {
@@ -284,7 +285,7 @@ export class TypeStore {
       id: this.nextId(),
       kind: TypeKind.Array,
       itemId: item.id,
-      readonly: true,
+      form: ArrayForm.Readonly,
     };
 
     return this.keep(key, made);
@@ -301,6 +302,7 @@ export class TypeStore {
       id: this.nextId(),
       kind: TypeKind.Array,
       itemId: item.id,
+      form: ArrayForm.Plain,
     };
 
     return this.keep(key, made);
@@ -610,10 +612,7 @@ export class TypeStore {
 
   private readonly fieldKey(field: ObjectField): string {
     const name = `${field.name.length}:${field.name}`;
-    const method = field.method ?? false;
-    const reads = field.isReadonlyMethod ?? false;
-    const kinds = `${method}:${reads}`;
-    const flags = `${field.optional}:${field.readonly}:${kinds}`;
+    const flags = `${field.optional}:${field.readonly}:${field.form}`;
 
     return `${name}:${field.type.id}:${flags}`;
   }

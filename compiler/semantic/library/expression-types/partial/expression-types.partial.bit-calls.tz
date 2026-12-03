@@ -5,7 +5,11 @@ import {
   ExprKind,
   MemberExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  FieldForm,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
 import {
   kBitCounts,
   kBitHalves,
@@ -115,8 +119,20 @@ partial class ExpressionTypes {
     const second = halves[1] ?? "";
 
     return this.types.store.objectOf([
-      { name: first, type: uint64, optional: false, readonly: false },
-      { name: second, type: uint64, optional: false, readonly: false },
+      {
+        name: first,
+        type: uint64,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
+      {
+        name: second,
+        type: uint64,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
     ]);
   }
 }

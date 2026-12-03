@@ -16,6 +16,7 @@ import {
   kStatsOrder,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   ClassLayout,
   Frame,
   IrValue,
@@ -358,6 +359,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
     };

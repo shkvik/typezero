@@ -6,20 +6,18 @@ import {
   FieldKind,
   MethodKind,
 } from "../../../../../program/ast/types/ast.types.classes.tz";
-import {
-  FunctionDecl,
-} from "../../../../../program/ast/types/ast.types.functions.tz";
-import {
-  StmtKind,
-} from "../../../../../program/ast/types/ast.types.statements.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
 import {
   TypeParamDecl,
   TypeRef,
   TypeRefKind,
 } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
+  ImportSymbol,
   NameSymbol,
   SymbolKind,
+  TypeParamSymbol,
 } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   ParamWriter,
@@ -83,7 +81,7 @@ partial class TypeSystem {
 
   private parameter(
     ref: TypeRef,
-    symbol: NameSymbol,
+    symbol: TypeParamSymbol,
     context: Read<TypeContext>,
   ): Type {
     const tree = this.program.tree;
@@ -112,7 +110,7 @@ partial class TypeSystem {
 
   private imported(
     ref: TypeRef,
-    symbol: NameSymbol,
+    symbol: ImportSymbol,
     context: Read<TypeContext>,
   ): Type {
     const target = symbol.target;

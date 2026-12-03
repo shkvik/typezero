@@ -8,6 +8,7 @@ import {
   Moved,
   Operand,
   OperandKind,
+  Place,
 } from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
@@ -38,7 +39,7 @@ partial class OwnershipCheck {
 
     for (const variable of frame.variables.values()) {
       const loans: Loan[] = variable.loans.slice();
-      const isEmpty = variable.isEmpty == true;
+      const isEmpty = variable.isEmpty;
       const lost = variable.lost;
 
       held.set(variable.key, {
@@ -208,7 +209,7 @@ partial class OwnershipCheck {
     }
 
     for (const variable of frame.variables.values()) {
-      const isOther = variable.captured != undefined && variable.key != key;
+      const isOther = variable.captured.length > 0 && variable.key != key;
       if (!isOther || !this.isLive(variable, loc)) {
         continue;
       }
@@ -242,10 +243,15 @@ partial class OwnershipCheck {
     }
 
     const loans: Loan[] = this.loansOf(first).concat(this.loansOf(second));
-    const isPartlyFresh =
-      first.isPartlyFresh == true || second.isPartlyFresh == true;
+    const isPartlyFresh = this.isPartly(first) || this.isPartly(second);
 
-    return { kind: OperandKind.Borrowed, loans, loc, isPartlyFresh };
+    return {
+      kind: OperandKind.Borrowed,
+      loans,
+      loc,
+      isInferred: false,
+      isPartlyFresh,
+    };
   }
 
   private readonly besideFresh(
@@ -256,17 +262,45 @@ partial class OwnershipCheck {
       return kept;
     }
 
-    return {
-      kind: kept.kind,
-      place: kept.place,
-      loans: kept.loans,
-      loc: kept.loc,
-      isInferred: kept.isInferred,
-      nameId: kept.nameId,
-      captured: kept.captured,
-      changed: kept.changed,
-      isPartlyFresh: true,
-    };
+    switch (kept.kind) {
+      case OperandKind.Place:
+        return {
+          kind: OperandKind.Place,
+          place: kept.place,
+          loc: kept.loc,
+          nameId: kept.nameId,
+          isPartlyFresh: true,
+        };
+      case OperandKind.Borrowed:
+        return {
+          kind: OperandKind.Borrowed,
+          loans: kept.loans,
+          loc: kept.loc,
+          isInferred: kept.isInferred,
+          isPartlyFresh: true,
+        };
+      default:
+        return kept;
+    }
+  }
+
+  private readonly placeIn(operand: Read<Operand>): Place | undefined {
+    if (operand.kind != OperandKind.Place) {
+      return undefined;
+    }
+
+    return operand.place;
+  }
+
+  private readonly isPartly(operand: Read<Operand>): boolean {
+    if (operand.kind == OperandKind.Place) {
+      return operand.isPartlyFresh;
+    }
+    if (operand.kind == OperandKind.Borrowed) {
+      return operand.isPartlyFresh;
+    }
+
+    return false;
   }
 
   private readonly isFreshLike(kind: OperandKind): boolean {
@@ -278,6 +312,6 @@ partial class OwnershipCheck {
   }
 
   private readonly isTemporary(operand: Read<Operand>): boolean {
-    return operand.kind == OperandKind.Fresh || operand.isPartlyFresh == true;
+    return operand.kind == OperandKind.Fresh || this.isPartly(operand);
   }
 }

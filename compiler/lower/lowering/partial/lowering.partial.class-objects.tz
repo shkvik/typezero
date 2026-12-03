@@ -3,9 +3,7 @@ import {
   MemberExpr,
   NewExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import {
-  InstanceField,
-} from "../../../program/expression-answers/types/expression-answers.types.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -325,7 +323,7 @@ partial class Lowering {
 
     return (
       this.moves.has(expr.id) &&
-      frame.inline == undefined &&
+      !this.isInlineFrame(frame) &&
       place.type == kPointerType &&
       isManaged
     );

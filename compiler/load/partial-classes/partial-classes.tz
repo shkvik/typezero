@@ -1,10 +1,7 @@
 import { basename, dirname, relative, resolve } from "node:path";
 import { replace } from "tz:mem";
 import { Code } from "../../diagnostic/code.tz";
-import {
-  Details,
-  SourceError,
-} from "../../diagnostic/types/message.types.tz";
+import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
 import { ModulePath } from "../../program/ast/types/ast.types.modules.tz";
 import { StmtKind } from "../../program/ast/types/ast.types.statements.tz";
 import {
@@ -20,6 +17,7 @@ import {
   PartJoin,
   PartSearch,
   PartTarget,
+  SearchKind,
 } from "./types/partial-classes.types.tz";
 import {
   kHerePrefix,
@@ -88,10 +86,7 @@ export class PartialClasses {
     return found;
   }
 
-  private readonly importAt(
-    id: int,
-    index: int,
-  ): Read<ImportDecl | undefined> {
+  private readonly importAt(id: int, index: int): Read<ImportDecl | undefined> {
     return this.modules[id]?.parsed.file.imports[index];
   }
 
@@ -135,10 +130,7 @@ export class PartialClasses {
     return parts;
   }
 
-  private readonly classAt(
-    id: int,
-    item: int,
-  ): Read<ClassDecl | undefined> {
+  private readonly classAt(id: int, item: int): Read<ClassDecl | undefined> {
     const stmt = this.modules[id]?.parsed.file.items[item];
     if (stmt == undefined || stmt.kind != StmtKind.Class) {
       return undefined;
@@ -179,14 +171,16 @@ export class PartialClasses {
   private joinPart(id: int, item: int, homes: Map<string, int>): void {
     const word = this.classNameAt(id, item);
     const found = this.foundTarget(id, item, word);
-    const target = found.target;
-    const problem = found.problem;
-    if (problem != undefined) {
+    if (found.kind == SearchKind.Failed) {
+      const problem = found.problem;
+
       this.modules[id]?.problems.push(problem);
     }
-    if (target == undefined) {
+    if (found.kind != SearchKind.Found) {
       return;
     }
+
+    const target = found.target;
 
     const shape = this.shapeProblems(id, item, word);
 
@@ -214,26 +208,35 @@ export class PartialClasses {
       const other = word.toLowerCase();
       const details = { word, other };
 
-      return { problem: { code: Code.PartClassNotImported, loc, details } };
+      return {
+        kind: SearchKind.Failed,
+        problem: { code: Code.PartClassNotImported, loc, details },
+      };
     }
 
     const from = imported.from;
     const path = from.path;
     const classModule = this.linkedModule(id, from);
     if (classModule == undefined) {
-      return {};
+      return { kind: SearchKind.Missing };
     }
     if (this.isLibraryModule(classModule)) {
       const details = { word, path };
 
-      return { problem: { code: Code.PartOfLibraryClass, loc, details } };
+      return {
+        kind: SearchKind.Failed,
+        problem: { code: Code.PartOfLibraryClass, loc, details },
+      };
     }
 
     const declared = this.declaredClass(classModule, imported.name.name);
     if (declared == undefined) {
       const details = { word, path };
 
-      return { problem: { code: Code.PartClassNotDeclared, loc, details } };
+      return {
+        kind: SearchKind.Failed,
+        problem: { code: Code.PartClassNotDeclared, loc, details },
+      };
     }
     if (!this.listsPart(classModule, id)) {
       const details = {
@@ -242,17 +245,23 @@ export class PartialClasses {
         path: this.importPath(classModule, id),
       };
 
-      return { problem: { code: Code.PartNotListed, loc, details } };
+      return {
+        kind: SearchKind.Failed,
+        problem: { code: Code.PartNotListed, loc, details },
+      };
     }
     if (this.extendsValue(classModule, declared)) {
       const details = { word };
 
       return {
+        kind: SearchKind.Failed,
         problem: { code: Code.PartOfClassExtendingValue, loc, details },
       };
     }
 
-    return { target: { module: classModule, item: declared } };
+    const target: PartTarget = { module: classModule, item: declared };
+
+    return { kind: SearchKind.Found, target };
   }
 
   private readonly extendsValue(id: int, item: int): boolean {

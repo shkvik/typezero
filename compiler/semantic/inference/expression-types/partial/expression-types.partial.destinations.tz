@@ -11,6 +11,8 @@ import {
   TypePlace,
 } from "../../../types/type-resolver/types/type-resolver.types.tz";
 import {
+  ArgumentDestination,
+  AssignedDestination,
   DeclaredVariable,
   Destination,
   DestinationKind,
@@ -200,19 +202,13 @@ partial class ExpressionTypes {
   ): Type | undefined {
     const tree = this.types.program.tree;
 
-    const written = one.written;
-    const fn = one.fn;
-
     switch (one.kind) {
       case DestinationKind.Declared:
-        if (written == undefined) {
-          return undefined;
-        }
-
-        return this.types.value(written, context);
+        return this.types.value(one.written, context);
       case DestinationKind.Returned: {
-        const result = tree.typeRefAt(fn?.returnTypeId);
-        if (fn == undefined || result == undefined) {
+        const fn = one.fn;
+        const result = tree.typeRefAt(fn.returnTypeId);
+        if (result == undefined) {
           return undefined;
         }
 
@@ -222,14 +218,17 @@ partial class ExpressionTypes {
       }
       case DestinationKind.Assigned:
         return this.assignedDestination(one, module);
-      default:
+      case DestinationKind.Argument:
         return this.argumentDestination(one, module);
     }
   }
 
-  private assignedDestination(one: Destination, module: int): Type | undefined {
+  private assignedDestination(
+    one: AssignedDestination,
+    module: int,
+  ): Type | undefined {
     const value = one.value;
-    if (value == undefined || !this.isResultLiteral(value, module)) {
+    if (!this.isResultLiteral(value, module)) {
       return undefined;
     }
 
@@ -238,13 +237,13 @@ partial class ExpressionTypes {
     return type;
   }
 
-  private argumentDestination(one: Destination, module: int): Type | undefined {
+  private argumentDestination(
+    one: ArgumentDestination,
+    module: int,
+  ): Type | undefined {
     const tree = this.types.program.tree;
 
-    const callee = tree.exprAt(one.call?.calleeId);
-    if (callee == undefined) {
-      return undefined;
-    }
+    const callee = tree.exprOf(one.call.calleeId);
     if (callee.kind == ExprKind.Member) {
       return this.memberDestination(one, callee, module);
     }
@@ -275,7 +274,7 @@ partial class ExpressionTypes {
   }
 
   private memberDestination(
-    one: Destination,
+    one: ArgumentDestination,
     member: MemberExpr,
     module: int,
   ): Type | undefined {

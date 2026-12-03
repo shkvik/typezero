@@ -1,17 +1,61 @@
-import {
-  Expr,
-} from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
+
+export enum BoundKind {
+  Hole,
+  Name,
+  Target,
+  Nested,
+}
+
+export type HoleBound = {
+  readonly kind: BoundKind.Hole;
+};
+
+export type NameBound = {
+  readonly kind: BoundKind.Name;
+  readonly name: string;
+};
+
+export type TargetBound = {
+  readonly kind: BoundKind.Target;
+  readonly target: Expr;
+};
+
+export type NestedBound = {
+  readonly kind: BoundKind.Nested;
+  readonly pattern: Pattern;
+};
+
+export type Bound = HoleBound | NameBound | TargetBound | NestedBound;
+
+export enum KeyKind {
+  None,
+  Named,
+  Computed,
+}
+
+export type NoKey = {
+  readonly kind: KeyKind.None;
+};
+
+export type NamedKey = {
+  readonly kind: KeyKind.Named;
+  readonly name: string;
+};
+
+export type ComputedKey = {
+  readonly kind: KeyKind.Computed;
+  readonly expr: Expr;
+};
+
+export type PatternKey = NoKey | NamedKey | ComputedKey;
 
 export type PatternElement = {
   readonly loc: int;
-  hole: boolean;
-  rest: boolean;
-  name: string;
-  target?: Expr;
-  nested?: Pattern;
-  defaultValue?: Expr;
-  key: string;
-  keyExpr?: Expr;
+  readonly rest: boolean;
+  readonly bound: Bound;
+  readonly key: PatternKey;
+  readonly defaultValue?: Expr;
 };
 
 export type Pattern = {

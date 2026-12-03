@@ -22,11 +22,12 @@ partial class ExpressionTypes {
     }
 
     const symbol = this.record(module)?.uses.get(expr.loc)?.symbol;
-    const target = symbol?.target;
-    if (symbol == undefined || target == undefined) {
+    if (symbol == undefined || symbol.kind != SymbolKind.Import) {
       return undefined;
     }
-    if (symbol.kind != SymbolKind.Import) {
+
+    const target = symbol.target;
+    if (target == undefined) {
       return undefined;
     }
 

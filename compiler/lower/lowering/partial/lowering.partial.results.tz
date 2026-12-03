@@ -31,6 +31,7 @@ import {
   kVoidType,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   Frame,
   IrValue,
   ResultLayout,
@@ -253,7 +254,7 @@ partial class Lowering {
   }
 
   private takenOwnLocal(frame: Read<Frame>, expr: Expr): IrValue | undefined {
-    if (expr.kind != ExprKind.Name || frame.inline != undefined) {
+    if (expr.kind != ExprKind.Name || this.isInlineFrame(frame)) {
       return undefined;
     }
 
@@ -537,7 +538,7 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(expr.objectId);
-    const isMoved = this.moves.has(expr.id) && frame.inline == undefined;
+    const isMoved = this.moves.has(expr.id) && !this.isInlineFrame(frame);
     if (!isMoved || object.kind != ExprKind.Name) {
       return undefined;
     }
@@ -592,6 +593,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
       place: name,

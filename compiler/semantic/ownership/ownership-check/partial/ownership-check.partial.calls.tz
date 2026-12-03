@@ -102,7 +102,7 @@ partial class OwnershipCheck {
     receiver: Read<Operand>,
     callee: MemberExpr,
   ): int | undefined {
-    const place = receiver.place;
+    const place = this.placeIn(receiver);
     const isAdding = callee.name == "push" || callee.name == "unshift";
     if (!isAdding || receiver.kind != OperandKind.Place || place == undefined) {
       return undefined;
@@ -112,7 +112,7 @@ partial class OwnershipCheck {
     }
 
     const variable = this.variableOf(place.root);
-    if (variable == undefined || variable.isBorrowArray != true) {
+    if (variable == undefined || !this.isBorrowLocal(variable)) {
       return undefined;
     }
 
@@ -505,7 +505,7 @@ partial class OwnershipCheck {
         this.promiseFor(exprExpr, wanted);
       }
 
-      const operand = this.evaluateFor(exprExpr, callback);
+      const operand = this.argumentOperand(exprExpr, callback, isMoving);
       if (arg.spread && this.isSpreadOfCopies(tree.exprOf(arg.exprId))) {
         const argExpr = tree.exprOf(arg.exprId);
         const copy = this.copyOperand(argExpr.loc);
@@ -532,6 +532,20 @@ partial class OwnershipCheck {
     }
 
     return uses;
+  }
+
+  private argumentOperand(
+    expr: Expr,
+    callback: CallbackMode,
+    isMoving: boolean,
+  ): Operand {
+    const isLiteral =
+      expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit;
+    if (!isMoving && isLiteral) {
+      return this.lookedLiteral(expr);
+    }
+
+    return this.evaluateFor(expr, callback);
   }
 
   private readonly paramAt(info: Read<Callee>, index: int): CalleeParam {

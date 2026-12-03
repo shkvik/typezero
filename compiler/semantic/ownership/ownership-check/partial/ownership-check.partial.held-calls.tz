@@ -7,6 +7,7 @@ import {
 import {
   Callee,
   HeldCheck,
+  HeldCopy,
   HoldKind,
   Place,
 } from "../types/ownership-check.types.tz";
@@ -131,7 +132,7 @@ partial class OwnershipCheck {
     isOpen: boolean,
   ): void {
     const isChanging = this.hadAccess;
-    const decl = info.decl;
+    const decl = this.declOf(info);
 
     this.hadAccess = false;
 
@@ -198,7 +199,7 @@ partial class OwnershipCheck {
       const write = check.write;
       if (write.kind == HoldKind.Copy) {
         this.heldCopies.add(write.id);
-        this.noteCalledCopy(check);
+        this.noteCalledCopy(check.home, write);
 
         continue;
       }
@@ -210,15 +211,14 @@ partial class OwnershipCheck {
     }
   }
 
-  private noteCalledCopy(check: Read<HeldCheck>): void {
-    const write = check.write;
-    if (write.other == "" || this.shownCopies.has(write.id)) {
+  private noteCalledCopy(home: int, write: Read<HeldCopy>): void {
+    if (write.note == "" || this.shownCopies.has(write.id)) {
       return;
     }
 
     this.shownCopies.add(write.id);
-    this.home = check.home;
-    this.hint(write.at, write.word, write.other);
+    this.home = home;
+    this.hint(write.at, write.hint, write.note);
   }
 
   private isHeldChanged(check: Read<HeldCheck>): boolean {

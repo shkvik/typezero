@@ -134,7 +134,7 @@ partial class ExpressionTypes {
     }
 
     const item = this.iteratedItem(given);
-    const second = target.method ?? "";
+    const second = target.checks?.method ?? "";
     const word = this.types.typeText(given);
     const other = this.types.typeText(wanted);
     if (item == undefined) {

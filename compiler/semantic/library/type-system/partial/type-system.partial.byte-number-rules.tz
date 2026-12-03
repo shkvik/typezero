@@ -5,9 +5,7 @@ import {
   SourceError,
 } from "../../../../diagnostic/types/message.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
-import {
-  ProofRange,
-} from "../../../flow/proof-rules/types/proof-rules.types.tz";
+import { ProofRange } from "../../../flow/proof-rules/types/proof-rules.types.tz";
 import {
   kBigEndianSuffix,
   kBigIntPrefixes,
@@ -181,8 +179,8 @@ partial class TypeSystem {
   }
 
   public readonly wrapHint(info: ByteKindInfo, value: string): string {
-    const mask = info.mask ?? kByteMask;
-    const top = info.top;
+    const mask = info.whole?.mask ?? kByteMask;
+    const top = info.whole?.top;
     if (top == undefined) {
       return `${value} & ${mask}`;
     }
@@ -306,7 +304,7 @@ partial class TypeSystem {
   private readonly storedValue(info: ByteKindInfo, constant: decimal): decimal {
     const span = this.integers.twoPower(info.size * kBitsInByte);
     const pattern = this.integers.patternOf(constant, span);
-    const isSigned = info.top != undefined;
+    const isSigned = info.whole?.top != undefined;
     if (!isSigned || pattern < span / 2) {
       return pattern;
     }

@@ -6,7 +6,11 @@ import {
   MemberExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { StaticField } from "../../../code/expression-types/types/expression-types.types.tz";
-import { Holding, Operand } from "../types/ownership-check.types.tz";
+import {
+  Holding,
+  Operand,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
 import {
   kForeignKeyBase,
   kForeignModuleSpan,
@@ -51,6 +55,7 @@ partial class OwnershipCheck {
     frame.variables.set(key, {
       key,
       name: word,
+      origin: { kind: VariableKind.Static },
       holding: Holding.Static,
       loans: [],
       isReadOnly: false,
@@ -58,7 +63,14 @@ partial class OwnershipCheck {
       isUsing: false,
       declared: -1,
       lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
       isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
     });
   }
 
@@ -69,7 +81,7 @@ partial class OwnershipCheck {
 
     const field = this.values.staticFieldOf(target, this.module);
     const frame = this.frame();
-    if (field == undefined || frame == undefined || frame.fn == undefined) {
+    if (field == undefined || this.functionIn(frame) == undefined) {
       return;
     }
     if (this.values.isCopy(field.type)) {

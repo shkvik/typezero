@@ -10,6 +10,7 @@ import {
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
+  FieldForm,
   FunctionShape,
   ObjectField,
   Type,
@@ -103,7 +104,13 @@ partial class ExpressionTypes {
         return undefined;
       }
 
-      fields.push({ name, type, optional: false, readonly: false });
+      fields.push({
+        name,
+        type,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      });
     }
 
     return this.types.store.objectOf(fields);

@@ -11,6 +11,7 @@ import {
   kTextModule,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   ClassLayout,
   Frame,
   IrValue,
@@ -114,6 +115,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
     };

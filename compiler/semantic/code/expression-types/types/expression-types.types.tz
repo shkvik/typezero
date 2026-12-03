@@ -33,6 +33,7 @@ import {
   FunctionType,
   GiveKind,
   InstanceType,
+  IteratorShape,
   LiteralKind,
   PlainKind,
   Type,
@@ -190,8 +191,7 @@ export type GeneratorFrame = {
   readonly fn: FunctionDecl;
   readonly yields: ReturnedValue[];
   readonly isOpen: boolean;
-  readonly yielded?: Type;
-  readonly sent?: Type;
+  readonly shape?: IteratorShape;
 };
 
 export type ParameterShape = {
@@ -207,14 +207,32 @@ export enum DestinationKind {
   Assigned,
 }
 
-export type Destination = {
-  readonly kind: DestinationKind;
-  readonly call?: CallExpr;
+export type ArgumentDestination = {
+  readonly kind: DestinationKind.Argument;
+  readonly call: CallExpr;
   readonly index: int;
-  readonly written?: TypeRef;
-  readonly fn?: FunctionDecl;
-  readonly value?: Expr;
 };
+
+export type DeclaredDestination = {
+  readonly kind: DestinationKind.Declared;
+  readonly written: TypeRef;
+};
+
+export type ReturnedDestination = {
+  readonly kind: DestinationKind.Returned;
+  readonly fn: FunctionDecl;
+};
+
+export type AssignedDestination = {
+  readonly kind: DestinationKind.Assigned;
+  readonly value: Expr;
+};
+
+export type Destination =
+  | ArgumentDestination
+  | DeclaredDestination
+  | ReturnedDestination
+  | AssignedDestination;
 
 export type StaticOwner = {
   readonly decl: ClassDecl;
@@ -262,16 +280,20 @@ export type RankedVariant = {
   failed: int;
 };
 
+export type CallChecks = {
+  readonly kind: CallKind;
+  readonly method: string;
+  readonly positions: readonly boolean[];
+  readonly isCounted: boolean;
+  readonly isTagged: boolean;
+};
+
 export type CallTarget = {
   readonly params: readonly FunctionParameter[];
   readonly rest: boolean;
   readonly loc: int;
   readonly isLenient: boolean;
-  readonly kind?: CallKind;
-  readonly positions?: readonly boolean[];
-  readonly method?: string;
-  readonly isCounted?: boolean;
-  readonly isTagged?: boolean;
+  readonly checks?: CallChecks;
 };
 
 export enum CallKind {
@@ -510,12 +532,26 @@ export type DecoratorUse = {
   readonly param: int;
 };
 
+export type DecoratedClass = {
+  readonly place: DecoratorPlace.Class;
+};
+
+export type DecoratedField = {
+  readonly place: DecoratorPlace.Field;
+  readonly field: ClassField;
+};
+
+export type DecoratedMethod = {
+  readonly place: DecoratorPlace.Method;
+  readonly method: FunctionDecl;
+};
+
+export type DecoratedTarget = DecoratedClass | DecoratedField | DecoratedMethod;
+
 export type DecorateRun = {
   readonly decl: ClassDecl;
-  readonly field?: ClassField;
-  readonly method?: FunctionDecl;
+  readonly target: DecoratedTarget;
   readonly uses: readonly DecoratorUse[];
-  readonly place: DecoratorPlace;
   readonly isStatic: boolean;
   readonly at: int;
 };

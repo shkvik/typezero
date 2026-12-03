@@ -585,12 +585,11 @@ partial class ExpressionTypes {
     }
 
     for (const one of list) {
-      const value = one.value;
-      if (one.kind != DestinationKind.Assigned || value == undefined) {
+      if (one.kind != DestinationKind.Assigned) {
         continue;
       }
 
-      const given = this.peekType(value, module);
+      const given = this.peekType(one.value, module);
 
       joined = this.assignedJoin(joined, given);
     }

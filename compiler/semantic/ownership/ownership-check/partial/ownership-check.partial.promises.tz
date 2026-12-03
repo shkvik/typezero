@@ -3,7 +3,11 @@ import { Code } from "../../../../diagnostic/code.tz";
 import { TypeAliasDecl } from "../../../../program/ast/types/ast.types.classes.tz";
 import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { TypeRefKind } from "../../../../program/ast/types/ast.types.types.tz";
-import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  FieldForm,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
 import { BrokenPromise } from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
@@ -136,14 +140,11 @@ partial class OwnershipCheck {
     return undefined;
   }
 
-  private directPromise(
-    given: Type,
-    wanted: Type,
-  ): BrokenPromise | undefined {
+  private directPromise(given: Type, wanted: Type): BrokenPromise | undefined {
     const fields = this.values.types.store.fieldsOf(wanted).slice();
 
     for (const field of fields) {
-      if (field.isReadonlyMethod != true) {
+      if (field.form != FieldForm.ReadonlyMethod) {
         continue;
       }
       if (!this.keepsPromise(given, field.name)) {
@@ -165,6 +166,6 @@ partial class OwnershipCheck {
       return true;
     }
 
-    return field.isReadonlyMethod == true || !field.readonly;
+    return field.form == FieldForm.ReadonlyMethod || !field.readonly;
   }
 }

@@ -33,12 +33,12 @@ export type Place = {
   readonly owner: int;
   readonly flag?: LLVMValue;
   readonly isCaptured?: boolean;
-  readonly view?: string;
-  readonly record?: string;
-  readonly viewParts?: ViewParts;
+  readonly view?: RecordView;
 };
 
-export type ViewParts = {
+export type RecordView = {
+  readonly shape: string;
+  readonly record: string;
   readonly empty: LLVMValue;
   readonly none: LLVMValue;
   readonly one: LLVMValue;
@@ -56,18 +56,40 @@ export type LoopTarget = {
   readonly depth: int;
 };
 
+export enum BodyKind {
+  Helper,
+  Function,
+  Inline,
+}
+
+export type HelperBody = {
+  readonly kind: BodyKind.Helper;
+};
+
+export type FunctionBody = {
+  readonly kind: BodyKind.Function;
+  readonly result: Type;
+  readonly isClosure: boolean;
+  readonly isLending: boolean;
+};
+
+export type InlineBody = {
+  readonly kind: BodyKind.Inline;
+  readonly result: Type;
+  readonly target: InlineTarget;
+};
+
+export type FrameBody = HelperBody | FunctionBody | InlineBody;
+
 export type Frame = {
   readonly made: IrFunction;
   readonly id: int;
   readonly module: int;
-  readonly result?: Type;
+  readonly body: FrameBody;
   readonly loops: LoopTarget[];
   scopes: Place[][];
   readonly self?: Place;
-  readonly inline?: InlineTarget;
   readonly place?: string;
-  readonly isClosure?: boolean;
-  readonly isLending?: boolean;
 };
 
 export type CallbackStep = {
@@ -127,14 +149,18 @@ export type InlineTarget = {
   readonly depth: int;
 };
 
+export type MethodInstance = {
+  readonly owner: ClassDecl;
+  readonly self: Type;
+};
+
 export type PendingInstance = {
   readonly module: int;
   readonly fn: FunctionDecl;
   readonly name: string;
   readonly params: readonly Type[];
   readonly args: readonly Type[];
-  readonly owner?: ClassDecl;
-  readonly self?: Type;
+  readonly method?: MethodInstance;
 };
 
 export type ClosureCapture = {

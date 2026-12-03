@@ -23,7 +23,7 @@ import {
   IrValue,
   Place,
   RecordSpot,
-  ViewParts,
+  RecordView,
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -53,13 +53,13 @@ partial class Lowering {
   private readonly loadedThrough(
     frame: Read<Frame>,
     place: Place,
-    view: string,
-    record: string,
+    view: Read<RecordView>,
   ): IrValue {
     const made = frame.made;
     const address = made.load(kPointerType, place.pointer);
-    const parts = place.viewParts;
-    if (view == record || parts == undefined) {
+    const record = view.record;
+    const shape = view.shape;
+    if (shape == record) {
       const value = made.load(record, address);
 
       return { type: record, value, tz: place.tz };
@@ -68,7 +68,7 @@ partial class Lowering {
     const isSet = made.integerCompare(
       IrIntPredicate.NotEqual,
       address,
-      parts.none,
+      view.none,
     );
     const before = made.currentBlock();
     const read = made.block("view.read");
@@ -78,15 +78,15 @@ partial class Lowering {
     made.open(read);
 
     const inside = made.load(record, address);
-    const half = made.insert(parts.empty, inside, 0);
-    const full = made.insert(half, parts.one, 1);
+    const half = made.insert(view.empty, inside, 0);
+    const full = made.insert(half, view.one, 1);
 
     made.branch(end);
     made.open(end);
 
-    const value = made.phi(view, [parts.empty, full], [before, read]);
+    const value = made.phi(shape, [view.empty, full], [before, read]);
 
-    return { type: view, value, tz: place.tz };
+    return { type: shape, value, tz: place.tz };
   }
 
   private viewAddress(
@@ -113,14 +113,16 @@ partial class Lowering {
     tz: Type,
     flag: LLVMValue | undefined,
   ): Place | undefined {
-    const view = this.irType(tz);
+    const shape = this.irType(tz);
     const record = this.recordStruct(tz);
-    if (view == undefined || record == undefined) {
+    if (shape == undefined || record == undefined) {
       return undefined;
     }
 
-    const viewParts: ViewParts = {
-      empty: this.ir.zero(view),
+    const view: RecordView = {
+      shape,
+      record,
+      empty: this.ir.zero(shape),
       none: this.ir.zero(kPointerType),
       one: this.ir.integer(kBooleanType, "1"),
     };
@@ -132,8 +134,6 @@ partial class Lowering {
       owner: frame.id,
       flag,
       view,
-      record,
-      viewParts,
     };
   }
 
@@ -217,7 +217,7 @@ partial class Lowering {
     }
 
     const value = this.converted(frame, given, place.tz, init.loc);
-    const record = place.record;
+    const record = place.view?.record;
     const flag = place.flag;
     if (value == undefined || record == undefined) {
       return;
@@ -321,7 +321,7 @@ partial class Lowering {
     item: IrValue,
     address: LLVMValue | undefined,
   ): void {
-    const record = place.record;
+    const record = place.view?.record;
     if (address != undefined && item.owned != true) {
       return frame.made.store(address, place.pointer);
     }

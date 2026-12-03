@@ -111,8 +111,8 @@ partial class ExpressionTypes {
     }
 
     const fn = frame.fn;
-    const yielded = frame.yielded;
-    const sent = frame.sent;
+    const yielded = frame.shape?.yielded;
+    const sent = frame.shape?.sent;
 
     if (expr.delegate) {
       return this.delegateTyped(value, module);

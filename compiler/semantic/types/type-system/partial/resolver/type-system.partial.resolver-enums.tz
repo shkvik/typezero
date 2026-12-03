@@ -5,16 +5,10 @@ import {
   EnumDecl,
   EnumMember,
 } from "../../../../../program/ast/types/ast.types.classes.tz";
-import {
-  NameExpr,
-} from "../../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  StmtKind,
-} from "../../../../../program/ast/types/ast.types.statements.tz";
+import { NameExpr } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
 import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
-import {
-  SymbolKind,
-} from "../../../../../program/scopes/types/scopes.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   LiteralKind,
   Type,
@@ -315,8 +309,12 @@ partial class TypeSystem {
       return this.enumDeclared(module, name.name, symbol.loc);
     }
 
+    if (symbol.kind != SymbolKind.Import) {
+      return undefined;
+    }
+
     const target = symbol.target;
-    if (symbol.kind != SymbolKind.Import || target == undefined) {
+    if (target == undefined) {
       return undefined;
     }
 

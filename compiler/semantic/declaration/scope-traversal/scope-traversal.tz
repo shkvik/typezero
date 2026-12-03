@@ -147,7 +147,12 @@ export class ScopeTraversal {
       return;
     }
     if (this.globals.values.has(name) || kGlobalNames.hasValue(name)) {
-      this.noteUse({ loc, name, isType: false });
+      this.noteUse({
+        loc,
+        name,
+        isType: false,
+        capture: CapturePlace.None,
+      });
 
       return;
     }
@@ -218,17 +223,33 @@ export class ScopeTraversal {
     if (entry != undefined) {
       const symbol = entry.symbol;
 
-      this.noteUse({ loc, name, isType: true, symbol });
+      this.noteUse({
+        loc,
+        name,
+        isType: true,
+        symbol,
+        capture: CapturePlace.None,
+      });
 
       return;
     }
     if (this.globals.types.has(first) || kGlobalNames.hasType(first)) {
-      this.noteUse({ loc, name, isType: true });
+      this.noteUse({
+        loc,
+        name,
+        isType: true,
+        capture: CapturePlace.None,
+      });
 
       return;
     }
     if (point >= 0 && this.ownsType(first, name.slice(point + 1))) {
-      this.noteUse({ loc, name, isType: true });
+      this.noteUse({
+        loc,
+        name,
+        isType: true,
+        capture: CapturePlace.None,
+      });
 
       return;
     }

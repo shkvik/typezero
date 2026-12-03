@@ -248,8 +248,7 @@ partial class TypeSystem {
 
     const name = this.program.modules[module]?.name ?? "";
     const row = kLibrary.named(name);
-    const untagged = row?.untagged ?? false;
-    if (row == undefined || !untagged) {
+    if (row == undefined || !kLibrary.isUntagged(name)) {
       return undefined;
     }
 

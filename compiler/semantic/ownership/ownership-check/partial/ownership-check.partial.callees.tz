@@ -24,6 +24,7 @@ import {
 import {
   BuiltinMethod,
   Callee,
+  CalleeKind,
   CalleeParam,
   LoanKind,
   Operand,
@@ -80,7 +81,12 @@ partial class OwnershipCheck {
       { mode: ParamMode.Own, isRest: false, isCallback: false },
     ];
 
-    return { params, receiver: found.receiver, result: found.result };
+    return {
+      kind: CalleeKind.Rule,
+      params,
+      receiver: found.receiver,
+      result: found.result,
+    };
   }
 
   private objectCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
@@ -136,7 +142,7 @@ partial class OwnershipCheck {
 
     const receiver = this.declaredReceiver(member);
 
-    return { params, receiver, result };
+    return { kind: CalleeKind.Rule, params, receiver, result };
   }
 
   private readonly declaredMethod(
@@ -240,7 +246,7 @@ partial class OwnershipCheck {
 
     const frame = this.frame();
     const module = frame?.module;
-    const owner = frame?.owner;
+    const owner = this.ownerIn(frame);
     if (module == undefined || owner == undefined) {
       return this.libraryCallee(call);
     }
@@ -318,13 +324,13 @@ partial class OwnershipCheck {
     const receiver = this.receiverOf(fn);
     const result = this.resultModeOf(fn);
 
-    return { params, receiver, result, decl: fn };
+    return { kind: CalleeKind.Declared, params, receiver, result, decl: fn };
   }
 
   private readonly declaredReceiver(
     member: DeclaredMember | undefined,
   ): LoanKind {
-    if (member != undefined && member.isReadonly == true) {
+    if (member != undefined && member.isReadonly) {
       return LoanKind.Shared;
     }
 
@@ -359,7 +365,12 @@ partial class OwnershipCheck {
       params.push({ mode: ParamMode.Own, isRest: true, isCallback: false });
     }
 
-    return { params, receiver: row.receiver, result: row.result };
+    return {
+      kind: CalleeKind.Rule,
+      params,
+      receiver: row.receiver,
+      result: row.result,
+    };
   }
 
   private libraryCallee(call: Expr): Callee {
@@ -368,7 +379,12 @@ partial class OwnershipCheck {
         { mode: ParamMode.Lent, isRest: false, isCallback: false },
       ];
 
-      return { params, receiver: LoanKind.Shared, result: ResultMode.Read };
+      return {
+        kind: CalleeKind.Rule,
+        params,
+        receiver: LoanKind.Shared,
+        result: ResultMode.Read,
+      };
     }
 
     const isCopy = this.isCopyExpr(call);
@@ -378,7 +394,12 @@ partial class OwnershipCheck {
       result = ResultMode.Copy;
     }
 
-    return { params: [], receiver: LoanKind.Shared, result };
+    return {
+      kind: CalleeKind.Rule,
+      params: [],
+      receiver: LoanKind.Shared,
+      result,
+    };
   }
 
   private readonly valueCallee(): Callee {
@@ -386,7 +407,20 @@ partial class OwnershipCheck {
       { mode: ParamMode.Mut, isRest: true, isCallback: false },
     ];
 
-    return { params, receiver: LoanKind.Shared, result: ResultMode.Own };
+    return {
+      kind: CalleeKind.Rule,
+      params,
+      receiver: LoanKind.Shared,
+      result: ResultMode.Own,
+    };
+  }
+
+  private readonly declOf(info: Read<Callee>): FunctionDecl | undefined {
+    if (info.kind == CalleeKind.Declared) {
+      return info.decl;
+    }
+
+    return undefined;
   }
 
   private readonly isChangingMethod(object: Expr, method: string): boolean {
@@ -408,7 +442,7 @@ partial class OwnershipCheck {
 
         const declared = this.declaredMethod(type, method);
 
-        return declared != undefined && declared.isReadonly != true;
+        return declared != undefined && !declared.isReadonly;
       }
       case TypeKind.Object:
         return this.isChangingInterfaceMethod(type, method);

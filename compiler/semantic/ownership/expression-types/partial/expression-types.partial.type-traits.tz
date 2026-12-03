@@ -5,6 +5,8 @@ import {
 } from "../../../../program/ast/types/ast.types.classes.tz";
 import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
+  ArrayForm,
+  FieldForm,
   ObjectField,
   Type,
   TypeKind,
@@ -99,7 +101,7 @@ partial class ExpressionTypes {
 
   private isCopyObject(fields: Read<ObjectField[]>): boolean {
     for (const field of fields) {
-      if (!field.readonly || field.method == true) {
+      if (!field.readonly || field.form == FieldForm.LiteralMethod) {
         return false;
       }
       if (field.type.kind == TypeKind.Function) {
@@ -172,7 +174,7 @@ partial class ExpressionTypes {
     switch (type.kind) {
       case TypeKind.Array:
         return (
-          type.readonly == true &&
+          type.form == ArrayForm.Readonly &&
           this.isDeepImmutable(this.types.store.itemOf(type))
         );
       case TypeKind.Tuple:
@@ -201,7 +203,10 @@ partial class ExpressionTypes {
       if (!field.readonly) {
         return false;
       }
-      if (field.method == true || field.type.kind == TypeKind.Function) {
+      if (
+        field.form == FieldForm.LiteralMethod ||
+        field.type.kind == TypeKind.Function
+      ) {
         continue;
       }
       if (!this.isDeepImmutable(field.type)) {
@@ -243,9 +248,9 @@ partial class ExpressionTypes {
       return false;
     }
 
-    return tree.stmtsOf(found.file.itemsList).some(
-      (item) => item.kind == StmtKind.Handle && item.loc == loc,
-    );
+    return tree
+      .stmtsOf(found.file.itemsList)
+      .some((item) => item.kind == StmtKind.Handle && item.loc == loc);
   }
 
   private readonly fieldNamed(

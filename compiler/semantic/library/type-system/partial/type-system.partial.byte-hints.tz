@@ -5,12 +5,8 @@ import {
   SourceError,
 } from "../../../../diagnostic/types/message.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
-import {
-  ProofRange,
-} from "../../../flow/proof-rules/types/proof-rules.types.tz";
-import {
-  ByteKindInfo,
-} from "../../byte-number-rules/types/byte-number-rules.types.tz";
+import { ProofRange } from "../../../flow/proof-rules/types/proof-rules.types.tz";
+import { ByteKindInfo } from "../../byte-number-rules/types/byte-number-rules.types.tz";
 import {
   kBufferClass,
   kBufferIndexHint,
@@ -26,9 +22,7 @@ import {
   kStringBytesHint,
   kValuePlaceholder,
 } from "../../byte-source-rules/const/byte-source-rules.const.tz";
-import {
-  SourceShape,
-} from "../../byte-source-rules/types/byte-source-rules.types.tz";
+import { SourceShape } from "../../byte-source-rules/types/byte-source-rules.types.tz";
 
 partial class TypeSystem {
   private readonly rangeError(
@@ -50,7 +44,7 @@ partial class TypeSystem {
       return { code: Code.BytesSourceUnproven, loc, details };
     }
 
-    const held = this.infoOfElement(element)?.range;
+    const held = this.infoOfElement(element)?.whole?.range;
     if (held == undefined) {
       return undefined;
     }

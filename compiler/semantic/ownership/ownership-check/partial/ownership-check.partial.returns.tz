@@ -249,7 +249,7 @@ partial class OwnershipCheck {
   }
 
   private returnOwn(operand: Read<Operand>, value: Expr): void {
-    const place = operand.place;
+    const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Borrowed) {
       const firstRoot = this.firstLoanRoot(operand.loans);
 

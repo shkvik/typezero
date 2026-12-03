@@ -4,6 +4,7 @@ import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import {
   ArrayLitExpr,
   CallArgument,
+  Expr,
   ExprKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
@@ -40,6 +41,7 @@ partial class ExpressionTypes {
     }
     if (target.isLenient) {
       this.closureArguments(args, target, module);
+      this.literalPlaces(args, module);
 
       return true;
     }
@@ -72,7 +74,7 @@ partial class ExpressionTypes {
       );
       const other = `${count}`;
 
-      if (target.isTagged ?? false) {
+      if (target.checks?.isTagged ?? false) {
         this.errors.write(module, target.loc, Code.TaggedArgumentCount, {
           word,
           other,
@@ -116,7 +118,7 @@ partial class ExpressionTypes {
     module: int,
   ): boolean {
     const isSpread = args.some((arg) => arg.spread);
-    if (!(target.isCounted ?? false) || isSpread) {
+    if (!(target.checks?.isCounted ?? false) || isSpread) {
       return false;
     }
 
@@ -156,6 +158,49 @@ partial class ExpressionTypes {
 
         this.lenientClosure(expr, param.type, module);
       }
+    }
+  }
+
+  private literalPlaces(args: Read<CallArgument[]>, module: int): void {
+    const tree = this.types.program.tree;
+
+    for (const arg of args) {
+      const expr = tree.exprOf(arg.exprId);
+
+      this.placesPeeked(expr, module);
+    }
+  }
+
+  private placesPeeked(expr: Expr, module: int): void {
+    const tree = this.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(expr.propsList)) {
+          const value = tree.exprOf(property.valueId);
+
+          this.placesPeeked(value, module);
+        }
+
+        return;
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(expr.elementsList)) {
+          const item = tree.exprOf(element.exprId);
+
+          this.placesPeeked(item, module);
+        }
+
+        return;
+      case ExprKind.Name:
+      case ExprKind.Member:
+      case ExprKind.Index:
+        if (this.answers.typeOf(expr) == undefined) {
+          this.peekType(expr, module);
+        }
+
+        return;
+      default:
+        return;
     }
   }
 
@@ -226,7 +271,7 @@ partial class ExpressionTypes {
     module: int,
   ): void {
     const wanted = this.types.parameterWanted(param);
-    const kind = target.kind ?? CallKind.Own;
+    const kind = target.checks?.kind ?? CallKind.Own;
     const isPlain = slot.element == undefined && !slot.spread;
     if (
       isPlain &&
@@ -249,14 +294,15 @@ partial class ExpressionTypes {
 
     const to = param.type;
     const base = this.types.definedType(to);
-    const isMarked = target.positions?.[index] ?? false;
+    const isMarked = target.checks?.positions[index] ?? false;
+    const method = target.checks?.method ?? "";
     const isPosition = kind == CallKind.Positional && isMarked;
     const isMath = kind == CallKind.Math && base.kind == TypeKind.Double;
     if (isPosition) {
-      return this.positionCheck(slot, to, target.method ?? "", module);
+      return this.positionCheck(slot, to, method, module);
     }
     if (isMath) {
-      return this.mathArgumentCheck(slot, to, target.method ?? "", module);
+      return this.mathArgumentCheck(slot, to, method, module);
     }
 
     this.argumentCheck(slot, to, module);

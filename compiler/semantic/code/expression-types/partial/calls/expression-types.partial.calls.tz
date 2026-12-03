@@ -252,10 +252,13 @@ partial class ExpressionTypes {
       rest,
       loc,
       isLenient: isLenient && !isStrict,
-      kind: this.types.libraryKind(isLenient),
-      isCounted: isLenient && isCounted,
-      method: callee.name,
-      isTagged: expr.tagged,
+      checks: {
+        kind: this.types.libraryKind(isLenient),
+        method: callee.name,
+        positions: [],
+        isCounted: isLenient && isCounted,
+        isTagged: expr.tagged,
+      },
     };
 
     if (isLenient) {
@@ -467,10 +470,13 @@ partial class ExpressionTypes {
       rest,
       loc,
       isLenient: isLoose,
-      kind,
-      positions,
-      method,
-      isCounted: isChecked && !isOpen,
+      checks: {
+        kind,
+        method,
+        positions,
+        isCounted: isChecked && !isOpen,
+        isTagged: false,
+      },
     };
 
     if (isLenient) {

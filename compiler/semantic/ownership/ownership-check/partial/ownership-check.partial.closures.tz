@@ -33,10 +33,20 @@ partial class OwnershipCheck {
     const exprs = this.closureExprs(fn);
     const changed = captured.filter((key) => this.isChangedIn(key, exprs));
     if (mode != CallbackMode.Local) {
-      return { kind: OperandKind.Fresh, loans: [], loc, changed };
+      return {
+        kind: OperandKind.Fresh,
+        loans: [],
+        loc,
+        links: { captured: [], changed },
+      };
     }
 
-    return { kind: OperandKind.Fresh, loans, loc, captured, changed };
+    return {
+      kind: OperandKind.Fresh,
+      loans,
+      loc,
+      links: { captured, changed },
+    };
   }
 
   private closure(fn: FunctionDecl, mode: CallbackMode, loc: int): Loan[] {
@@ -46,7 +56,7 @@ partial class OwnershipCheck {
       return loans;
     }
 
-    const owner = frame.owner;
+    const owner = this.ownerIn(frame);
     const exprs = this.closureExprs(fn);
     const captured = this.capturedKeys(frame, exprs);
     const isKept = mode == CallbackMode.Kept || mode == CallbackMode.Once;

@@ -8,6 +8,7 @@ import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   ArgumentUse,
   Callee,
+  CalleeKind,
   Holding,
   Loan,
   LoanKind,
@@ -15,6 +16,7 @@ import {
   OperandKind,
   ParamMode,
   ResultMode,
+  VariableKind,
 } from "../types/ownership-check.types.tz";
 import { kViewName } from "../const/ownership-check.const.tz";
 
@@ -75,9 +77,14 @@ partial class OwnershipCheck {
   ): void {
     const tree = this.values.types.program.tree;
 
-    const changed = use.operand.changed;
+    const operand = use.operand;
     const made = use.expr;
-    if (changed == undefined || made.kind != ExprKind.Function) {
+    if (operand.kind != OperandKind.Fresh || made.kind != ExprKind.Function) {
+      return;
+    }
+
+    const changed = operand.links?.changed;
+    if (changed == undefined) {
       return;
     }
 
@@ -198,7 +205,7 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
     const isView = this.isViewCall(expr);
-    const isKnown = info.decl != undefined || info.isTyped == true;
+    const isKnown = info.kind != CalleeKind.Rule;
     const isLent = isKnown && info.result != ResultMode.Element;
     const isCopied = this.isArrayOfCopies(type) && !isView && !isLent;
     if (info.result == ResultMode.Own || isCopied) {
@@ -223,6 +230,7 @@ partial class OwnershipCheck {
         loans: kinded,
         loc: expr.loc,
         isInferred,
+        isPartlyFresh: false,
       };
     }
 
@@ -271,6 +279,7 @@ partial class OwnershipCheck {
       frame.variables.set(key, {
         key,
         name: this.exprText(source),
+        origin: { kind: VariableKind.Kept },
         holding: Holding.Own,
         loans: [],
         isReadOnly: true,
@@ -278,7 +287,14 @@ partial class OwnershipCheck {
         isUsing: false,
         declared: key,
         lastUse: key,
+        lastName: -1,
+        earlierName: -1,
         isChanged: false,
+        isCaptured: false,
+        isGone: false,
+        isEmpty: false,
+        captured: [],
+        changed: [],
       });
     }
 

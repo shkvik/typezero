@@ -7,6 +7,7 @@ import {
   TypeRefKind,
 } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
+  FieldForm,
   FunctionParameter,
   FunctionShape,
   InstanceType,
@@ -386,13 +387,14 @@ partial class TypeSystem {
     walk: SubstitutionWalk,
   ): ObjectField {
     const type = this.substituted(field.type, walk, true);
+    const form = this.formOf(field.form == FieldForm.ReadonlyMethod);
 
     return {
       name: field.name,
       type,
       optional: field.optional,
       readonly: field.readonly,
-      isReadonlyMethod: field.isReadonlyMethod,
+      form,
     };
   }
 

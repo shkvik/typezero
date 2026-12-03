@@ -25,6 +25,7 @@ import {
 import {
   ArgumentUse,
   Callee,
+  CalleeKind,
   CalleeParam,
   CloneProblem,
   Loan,
@@ -71,7 +72,7 @@ partial class OwnershipCheck {
   }
 
   private checkRequires(info: Read<Callee>, loc: int, word: string): void {
-    const decl = info.decl;
+    const decl = this.declOf(info);
     if (decl == undefined || !this.isRequiring(decl) || this.isInsideUnsafe()) {
       return;
     }
@@ -94,7 +95,7 @@ partial class OwnershipCheck {
 
   private readonly isInsideUnsafe(): boolean {
     for (let index = this.frames.length - 1; index >= 0; index--) {
-      const fn = this.frames[index]?.fn;
+      const fn = this.functionIn(this.frames[index]);
       if (fn == undefined) {
         return false;
       }
@@ -110,14 +111,14 @@ partial class OwnershipCheck {
   }
 
   private readonly heldLoans(operand: Read<Operand>): Loan[] {
-    const place = operand.place;
+    const place = this.placeIn(operand);
     const isWhole = place != undefined && place.depth == 0;
     if (operand.kind != OperandKind.Place || place == undefined || !isWhole) {
       return this.loansOf(operand);
     }
 
     const variable = this.variableOf(place.root);
-    if (variable == undefined || variable.isBorrowArray != true) {
+    if (variable == undefined || !this.isBorrowLocal(variable)) {
       return this.loansOf(operand);
     }
 
@@ -168,7 +169,12 @@ partial class OwnershipCheck {
     const mode = this.collectionSourceMode(type);
     const params: CalleeParam[] = [{ mode, isRest: false, isCallback: false }];
 
-    return { params, receiver: LoanKind.Shared, result: ResultMode.Own };
+    return {
+      kind: CalleeKind.Rule,
+      params,
+      receiver: LoanKind.Shared,
+      result: ResultMode.Own,
+    };
   }
 
   public collectionSourceMode(type: Type): ParamMode {
@@ -387,7 +393,7 @@ partial class OwnershipCheck {
 
     const receiver = this.interfaceReceiver(field);
 
-    return { params, receiver, result: mode };
+    return { kind: CalleeKind.Rule, params, receiver, result: mode };
   }
 
   private readonly interfaceReceiver(

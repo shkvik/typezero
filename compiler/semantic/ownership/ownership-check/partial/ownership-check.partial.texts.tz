@@ -7,6 +7,7 @@ import {
 import { TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   CopyReason,
+  FrameKind,
   FunctionFrame,
   Holding,
   Variable,
@@ -28,17 +29,17 @@ partial class OwnershipCheck {
     if (frame == undefined || variable == undefined || type == undefined) {
       return;
     }
-    if (frame.fn == undefined || type.kind != TypeKind.String) {
+    if (frame.code.kind == FrameKind.Module || type.kind != TypeKind.String) {
       return;
     }
 
     const isOwn =
-      variable.isPlain == true &&
-      variable.isCaptured != true &&
+      this.isPlainLocal(variable) &&
+      !variable.isCaptured &&
       !variable.isUsing &&
       !frame.outer.has(key);
-    const isLast = expr.loc == (variable.lastName ?? -1);
-    const isAlone = (variable.earlierName ?? -1) < this.statementStart;
+    const isLast = expr.loc == variable.lastName;
+    const isAlone = variable.earlierName < this.statementStart;
     if (!isOwn || !isLast || !isAlone) {
       return;
     }
@@ -154,7 +155,7 @@ partial class OwnershipCheck {
     }
 
     const reason = this.textCopyReason(frame, variable, expr);
-    const last = variable.lastName ?? -1;
+    const last = variable.lastName;
 
     return this.textCopyWhy(reason, last);
   }
@@ -165,7 +166,7 @@ partial class OwnershipCheck {
     if (variable == undefined || type == undefined) {
       return "";
     }
-    if (variable.isConst || variable.isPlain != true) {
+    if (variable.isConst || !this.isPlainLocal(variable)) {
       return "";
     }
     if (type.kind != TypeKind.String) {
@@ -212,13 +213,13 @@ partial class OwnershipCheck {
     variable: Read<Variable>,
     expr: NameExpr,
   ): CopyReason {
-    if (variable.isPlain != true || frame.outer.has(variable.key)) {
+    if (!this.isPlainLocal(variable) || frame.outer.has(variable.key)) {
       return CopyReason.Lent;
     }
-    if (variable.isCaptured == true) {
+    if (variable.isCaptured) {
       return CopyReason.Captured;
     }
-    if ((variable.lastName ?? -1) > expr.loc) {
+    if (variable.lastName > expr.loc) {
       return CopyReason.UsedLater;
     }
 

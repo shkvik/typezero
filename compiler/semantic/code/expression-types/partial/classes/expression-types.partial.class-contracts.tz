@@ -11,6 +11,7 @@ import {
 import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
 import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
+  FieldForm,
   InstanceType,
   ObjectField,
   Type,
@@ -88,10 +89,7 @@ partial class ExpressionTypes {
     const seen = new Set<int>();
 
     seen.add(decl.id);
-    let current: InstanceType | undefined = this.types.parentOf(
-      instance,
-      decl,
-    );
+    let current: InstanceType | undefined = this.types.parentOf(instance, decl);
     let owner: ClassDecl | undefined = this.parentDeclOf(current);
 
     while (owner != undefined && current != undefined) {
@@ -187,10 +185,7 @@ partial class ExpressionTypes {
       type.kind == TypeKind.Instance &&
       !this.types.isLibraryModule(type.module)
     ) {
-      const implementsClassError = this.types.implementsClassError(
-        decl,
-        ref,
-      );
+      const implementsClassError = this.types.implementsClassError(decl, ref);
 
       return this.errors.writeFound(module, implementsClassError);
     }
@@ -286,7 +281,7 @@ partial class ExpressionTypes {
     second: string,
     module: int,
   ): void {
-    if (field.isReadonlyMethod != true) {
+    if (field.form != FieldForm.ReadonlyMethod) {
       return;
     }
 
@@ -317,8 +312,7 @@ partial class ExpressionTypes {
 
     const type = this.fieldTypeOf(entry, own);
     const isPlain =
-      this.types.isScalarField(type) &&
-      this.types.isScalarField(field.type);
+      this.types.isScalarField(type) && this.types.isScalarField(field.type);
     if (type.id == field.type.id || !isPlain) {
       return;
     }

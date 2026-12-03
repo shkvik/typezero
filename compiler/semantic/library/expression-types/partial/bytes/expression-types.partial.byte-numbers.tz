@@ -87,7 +87,7 @@ partial class ExpressionTypes {
     }
 
     const value = this.placedArgument(expr, places.value);
-    const range = info.range;
+    const range = info.whole?.range;
     if (value != undefined && range != undefined) {
       this.byteFitCheck(value, info, range, module);
     }

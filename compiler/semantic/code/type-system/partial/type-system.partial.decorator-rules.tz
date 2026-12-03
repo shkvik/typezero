@@ -29,9 +29,7 @@ import {
   Checked,
   SourceError,
 } from "../../../../diagnostic/types/message.types.tz";
-import {
-  FunctionDecl,
-} from "../../../../program/ast/types/ast.types.functions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import { kHiddenMark } from "../../source-texts/const/source-texts.const.tz";
 
 partial class TypeSystem {
@@ -157,7 +155,7 @@ partial class TypeSystem {
       return DecoratorPlace.Parameter;
     }
 
-    return run.place;
+    return run.target.place;
   }
 
   public thirdParameter(type: FunctionType): Type | undefined {
@@ -403,9 +401,8 @@ partial class TypeSystem {
       if (first != undefined) {
         runs.push({
           decl,
-          field,
+          target: { place: DecoratorPlace.Field, field },
           uses,
-          place: DecoratorPlace.Field,
           isStatic: field.form == FieldKind.Static,
           at: first.decorator.loc,
         });
@@ -423,9 +420,8 @@ partial class TypeSystem {
       if (first != undefined) {
         runs.push({
           decl,
-          method: fn,
+          target: { place: DecoratorPlace.Method, method: fn },
           uses,
-          place: DecoratorPlace.Method,
           isStatic: this.isStaticMethod(fn),
           at: first.decorator.loc,
         });

@@ -310,7 +310,7 @@ partial class OwnershipCheck {
       return false;
     }
 
-    const fn = frame.fn;
+    const fn = this.functionIn(frame);
     if (fn == undefined) {
       return true;
     }
@@ -467,7 +467,7 @@ partial class OwnershipCheck {
   }
 
   private wantedResult(): Type | undefined {
-    const fn = this.frame()?.fn;
+    const fn = this.functionIn(this.frame());
     if (fn == undefined) {
       return undefined;
     }

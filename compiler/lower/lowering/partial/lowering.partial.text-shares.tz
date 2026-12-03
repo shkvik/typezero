@@ -15,6 +15,7 @@ import {
   kVoidType,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   CountForm,
   Frame,
   IrValue,
@@ -184,6 +185,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
       place: kStringOwn,

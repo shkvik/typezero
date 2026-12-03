@@ -9,6 +9,7 @@ import {
   Param,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
+  FieldForm,
   FunctionShape,
   GiveKind,
   ParameterKind,
@@ -18,6 +19,7 @@ import {
 } from "../../../../program/type/types/type.types.tz";
 import {
   Callee,
+  CalleeKind,
   CalleeParam,
   LoanKind,
   ParamMode,
@@ -44,7 +46,12 @@ partial class OwnershipCheck {
     }));
     const result = this.modeOfGive(shape.give);
 
-    return { params, receiver: LoanKind.Shared, result, isTyped: true };
+    return {
+      kind: CalleeKind.Typed,
+      params,
+      receiver: LoanKind.Shared,
+      result,
+    };
   }
 
   private fieldCallee(callee: MemberExpr, call: Expr): Callee {
@@ -67,7 +74,7 @@ partial class OwnershipCheck {
     }
     if (owner.kind == TypeKind.Object) {
       const field = this.values.types.store.fieldNamed(owner, name);
-      if (field == undefined || field.method == true) {
+      if (field == undefined || field.form == FieldForm.LiteralMethod) {
         return undefined;
       }
 
@@ -140,7 +147,7 @@ partial class OwnershipCheck {
     const isBorrow =
       info.result == ResultMode.Read || info.result == ResultMode.Mut;
 
-    return info.isTyped == true && isBorrow;
+    return info.kind == CalleeKind.Typed && isBorrow;
   }
 
   private writtenMode(

@@ -28,6 +28,7 @@ import {
   kVoidType,
 } from "../const/lowering.const.tz";
 import {
+  BodyKind,
   ClassLayout,
   ClosureCapture,
   Frame,
@@ -383,13 +384,16 @@ partial class Lowering {
       made,
       id,
       module: pending.module,
-      result: shape.result,
+      body: {
+        kind: BodyKind.Function,
+        result: shape.result,
+        isClosure: true,
+        isLending: shape.give != GiveKind.Own,
+      },
       loops: [],
       scopes: [],
       self,
       place: fn.name ?? "",
-      isClosure: true,
-      isLending: shape.give != GiveKind.Own,
     };
 
     this.openScope(inner);
@@ -562,6 +566,7 @@ partial class Lowering {
       made,
       id: this.frameId(),
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
     };

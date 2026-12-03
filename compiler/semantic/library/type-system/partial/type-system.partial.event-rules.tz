@@ -3,6 +3,7 @@ import { Code } from "../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
 import { SourceError } from "../../../../diagnostic/types/message.types.tz";
 import {
+  FieldForm,
   FunctionParameter,
   GiveKind,
   ObjectField,
@@ -33,12 +34,19 @@ partial class TypeSystem {
     const text = this.store.plain(TypeKind.String);
     const unknown = this.store.plain(TypeKind.Unknown);
     const change = this.store.objectOf([
-      { name: kChangeEventField, type: text, optional: false, readonly: false },
+      {
+        name: kChangeEventField,
+        type: text,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
       {
         name: kChangeListenerField,
         type: unknown,
         optional: false,
         readonly: false,
+        form: FieldForm.Value,
       },
     ]);
 

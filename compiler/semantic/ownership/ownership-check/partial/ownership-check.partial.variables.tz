@@ -11,6 +11,7 @@ import {
   Loan,
   ResultMode,
   Variable,
+  VariableKind,
 } from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
@@ -195,7 +196,7 @@ partial class OwnershipCheck {
 
   private checkCapturedGone(key: int, captured: int, loc: int): void {
     const target = this.variableOf(captured);
-    if (target == undefined || target.isGone != true) {
+    if (target == undefined || !target.isGone) {
       return;
     }
 
@@ -254,7 +255,7 @@ partial class OwnershipCheck {
 
     for (const variable of frame.variables.values()) {
       const isLooking = variable.loans.some((loan) => loan.place.root == root);
-      const isUsing = variable.captured?.includes(root) == true;
+      const isUsing = variable.captured.includes(root);
       if (variable.key != root && (isLooking || isUsing)) {
         looking.push(variable.key);
       }
@@ -267,7 +268,7 @@ partial class OwnershipCheck {
 
   private readonly goneName(key: int): string | undefined {
     const variable = this.variableOf(key);
-    if (variable == undefined || variable.isGone != true) {
+    if (variable == undefined || !variable.isGone) {
       return undefined;
     }
 
@@ -319,7 +320,7 @@ partial class OwnershipCheck {
         }
       }
 
-      for (const one of variable.captured ?? []) {
+      for (const one of variable.captured) {
         const root = frame.variables.get(one);
         if (root == undefined || root.declared < start) {
           continue;
@@ -373,7 +374,7 @@ partial class OwnershipCheck {
 
     for (const loan of variable.loans) {
       const root = this.variableOf(loan.place.root);
-      if (root != undefined && root.isGone == true) {
+      if (root != undefined && root.isGone) {
         return root.name;
       }
     }
@@ -416,7 +417,12 @@ partial class OwnershipCheck {
     variable: Read<Variable>,
     keys: Read<int[]>,
   ): string {
-    const name = variable.written ?? variable.name;
+    let name = variable.name;
+
+    if (variable.origin.kind == VariableKind.Local) {
+      name = variable.origin.written;
+    }
+
     let text = `${name}:${variable.holding}`;
 
     for (const moved of this.state.moved) {
@@ -424,7 +430,7 @@ partial class OwnershipCheck {
         text += "m";
       }
     }
-    if (variable.isGone == true) {
+    if (variable.isGone) {
       text += "g";
     }
 
@@ -438,6 +444,24 @@ partial class OwnershipCheck {
     }
 
     return text;
+  }
+
+  private readonly isPlainLocal(variable: Read<Variable>): boolean {
+    const origin = variable.origin;
+
+    return origin.kind == VariableKind.Local && origin.isPlain;
+  }
+
+  private readonly isPatternLocal(variable: Read<Variable>): boolean {
+    const origin = variable.origin;
+
+    return origin.kind == VariableKind.Local && origin.isPattern;
+  }
+
+  private readonly isBorrowLocal(variable: Read<Variable>): boolean {
+    const origin = variable.origin;
+
+    return origin.kind == VariableKind.Local && origin.isBorrowArray;
   }
 
   private noteBinding(key: int): void {
@@ -457,6 +481,7 @@ partial class OwnershipCheck {
     frame.variables.set(key, {
       key,
       name,
+      origin: { kind: VariableKind.Global },
       holding: Holding.Global,
       loans: [],
       isReadOnly: false,
@@ -464,7 +489,14 @@ partial class OwnershipCheck {
       isUsing: false,
       declared: -1,
       lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
       isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
     });
 
     return true;

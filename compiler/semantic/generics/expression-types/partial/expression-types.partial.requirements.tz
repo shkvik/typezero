@@ -66,7 +66,7 @@ partial class ExpressionTypes {
     const captured: NameUse[] = [];
 
     for (const use of uses.values()) {
-      const capture = use.capture ?? CapturePlace.None;
+      const capture = use.capture;
       const isInside = this.types.isInsideFunction(fn, use.loc);
       if (capture != CapturePlace.None && isInside) {
         captured.push(use);
@@ -74,7 +74,7 @@ partial class ExpressionTypes {
     }
 
     for (const use of captured) {
-      const capture = use.capture ?? CapturePlace.None;
+      const capture = use.capture;
 
       this.requireOf(first, this.captureKind(capture), use.name);
     }

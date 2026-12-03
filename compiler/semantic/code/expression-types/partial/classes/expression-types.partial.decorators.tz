@@ -61,8 +61,8 @@ partial class ExpressionTypes {
     this.decorate(
       {
         decl,
+        target: { place: DecoratorPlace.Class },
         uses,
-        place: DecoratorPlace.Class,
         isStatic: false,
         at,
       },
@@ -73,7 +73,14 @@ partial class ExpressionTypes {
   private decorate(run: Read<DecorateRun>, module: int): void {
     const tree = this.types.program.tree;
 
-    if (run.field?.accessor == true) {
+    const target = run.target;
+    const isAccessor =
+      target.place == DecoratorPlace.Field && target.field.accessor;
+    const isAbstract =
+      target.place == DecoratorPlace.Method &&
+      target.method.role?.method == MethodKind.Abstract;
+
+    if (isAccessor) {
       return this.errors.write(
         module,
         run.at,
@@ -81,7 +88,7 @@ partial class ExpressionTypes {
         kNoDetails,
       );
     }
-    if (run.method?.role?.method == MethodKind.Abstract) {
+    if (isAbstract) {
       return this.errors.write(
         module,
         run.at,
@@ -104,8 +111,7 @@ partial class ExpressionTypes {
 
       types.push(type);
       isFitting = isFitting && count >= 0;
-      hasDescriptor =
-        hasDescriptor || this.types.isDescriptorUse(place, count);
+      hasDescriptor = hasDescriptor || this.types.isDescriptorUse(place, count);
     }
 
     if (!isFitting) {

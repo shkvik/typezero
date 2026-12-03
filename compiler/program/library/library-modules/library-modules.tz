@@ -2,6 +2,7 @@ import {
   kLibraryGlobals,
   kLibraryMembers,
   kLibraryModules,
+  kUntaggedModules,
 } from "./const/library-modules.const.tables.tz";
 import {
   LibraryAccess,
@@ -38,6 +39,10 @@ export class LibraryModules {
 
   public readonly named(name: string): Read<LibraryModule> | undefined {
     return kLibraryModules.find((one) => one.name == name);
+  }
+
+  public readonly isUntagged(name: string): boolean {
+    return kUntaggedModules.includes(name);
   }
 
   public readonly globalModules(): Read<LibraryModule>[] {

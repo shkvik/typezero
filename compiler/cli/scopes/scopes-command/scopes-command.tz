@@ -4,6 +4,7 @@ import { ModuleNames } from "../../../program/module-names/types/module-names.ty
 import { kSourceExtension } from "../../../program/module/const/module.const.tz";
 import { Module, Program } from "../../../program/module/types/module.types.tz";
 import {
+  ImportSymbol,
   ModuleScopes,
   NameSymbol,
   NameUse,
@@ -99,7 +100,7 @@ export class ScopesCommand {
 
   private readonly importText(
     program: Read<Program>,
-    symbol: NameSymbol,
+    symbol: ImportSymbol,
   ): string {
     const target = symbol.target;
     if (target == undefined) {

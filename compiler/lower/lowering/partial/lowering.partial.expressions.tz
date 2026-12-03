@@ -206,7 +206,7 @@ partial class Lowering {
     if (expr.name == kThisName && self != undefined) {
       return this.selfValue(frame, self);
     }
-    if (this.moves.has(expr.id) && frame.inline == undefined) {
+    if (this.moves.has(expr.id) && !this.isInlineFrame(frame)) {
       const moved =
         this.movedLocal(frame, expr) ?? this.movedChecked(frame, expr);
       if (moved != undefined) {

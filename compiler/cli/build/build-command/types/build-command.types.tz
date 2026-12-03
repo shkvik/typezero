@@ -1,10 +1,9 @@
 export type BuildOptions = {
-  readonly entry?: string;
-  readonly output?: string;
+  readonly entry: string;
+  readonly output: string;
   readonly map?: string;
   readonly isEmittingIr: boolean;
   readonly isAuditing: boolean;
   readonly isCheckingCounts: boolean;
   readonly isOptimizing: boolean;
-  readonly isWrong: boolean;
 };

@@ -101,12 +101,13 @@ import {
   kVoidType,
 } from "./const/lowering.const.tz";
 import {
+  BodyKind,
   ClassLayout,
-  LayoutField,
-  LayoutShape,
   DictLayout,
   Frame,
   IrValue,
+  LayoutField,
+  LayoutShape,
   LoweredProgram,
   PendingClosure,
   PendingInstance,
@@ -304,6 +305,7 @@ export class Lowering {
         made: main,
         id: kMainFrame,
         module: module,
+        body: { kind: BodyKind.Helper },
         loops: [],
         scopes: [],
       };
@@ -346,6 +348,7 @@ export class Lowering {
       made: main,
       id: kMainFrame,
       module: 0,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [replace(this.managedGlobals, [])],
     };
@@ -360,6 +363,7 @@ export class Lowering {
       made: main,
       id: kMainFrame,
       module,
+      body: { kind: BodyKind.Helper },
       loops: [],
       scopes: [],
     };

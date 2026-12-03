@@ -22,12 +22,16 @@ export type ByteKindName = {
   readonly kind: ByteKind;
 };
 
+export type WholeBytes = {
+  readonly mask: string;
+  readonly top?: string;
+  readonly range: ProofRange;
+};
+
 export type ByteKindInfo = {
   readonly kind: ByteKind;
   readonly size: decimal;
-  readonly mask?: string;
-  readonly top?: string;
-  readonly range?: ProofRange;
+  readonly whole?: WholeBytes;
 };
 
 export type NumberAccess = {
