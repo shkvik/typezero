@@ -21,7 +21,6 @@ import {
   LayoutHead,
   ObjectHead,
   ResultTypeHead,
-  TextHead,
   ThreadHead,
   TypeHead,
 } from "tz:core";
@@ -186,24 +185,13 @@ function isRecordManaged(layout: Raw<uint8>): boolean {
   return false;
 }
 
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "a heap text starts with its count",
-})
 function textReleased(place: Raw<uint8>): void {
   const meta = bitsAt(place, 8);
   if ((meta & heapBit()) == 0) {
     return;
   }
 
-  const object = pointerAt(place, 0);
-  const head = viewAt<TextHead>(object, 0);
-
-  head.count -= 1;
-
-  if (head.count == 0) {
-    textFreed(object);
-  }
+  textFreed(pointerAt(place, 0));
 }
 
 @Unsafe({

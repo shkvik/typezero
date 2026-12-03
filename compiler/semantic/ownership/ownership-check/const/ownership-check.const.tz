@@ -18,6 +18,26 @@ export const kStepJoin = ".";
 export const kThisName = "this";
 export const kSuperName = "super";
 export const kTextCopyHint = "string-copy";
+export const kTextLoopHint = "string-copy-loop";
+export const kFieldCopyWhy =
+  "the text stays in the field; take() moves it out without a copy";
+export const kItemCopyWhy = "the text stays in the element";
+export const kPartCopyWhy = "the part is kept, so it gets a text of its own";
+export const kHeldCopyWhy = "this statement changes it after reading it";
+export const kCalledCopyWhy =
+  "a call in this statement may change it after it is read";
+export const kAwaitCopyWhy =
+  "the function waits here (await), and the text may change meanwhile";
+export const kAllLoose = 1000;
+export const kAnyStep = "*";
+export const kBuiltinCallee = -1;
+export const kLookMethods = [
+  "slice",
+  "substring",
+  "trim",
+  "trimStart",
+  "trimEnd",
+];
 export const kUnsafeRequiresName = "requires";
 export const kCloneKey = "[Symbol.clone]";
 export const kStructuredCloneName = "structuredClone";

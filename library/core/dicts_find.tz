@@ -371,23 +371,6 @@ function roomMade(map: Raw<uint8>): void {
 
 @Unsafe({
   uses: [UnsafeUse.Memory],
-  reason: "a tree text gets its flat copy before it is kept as a key",
-})
-function keyFlattened(place: Raw<uint8>): void {
-  const meta = bitsAt(place, 8);
-  const forms = treeBit() | heapBit();
-  if ((meta & forms) != forms) {
-    return;
-  }
-
-  const cells = cellsAt<string>(place, 0);
-  const isWide = (meta & wideBit()) != 0;
-
-  treeCells(peekAt(cells, 0), isWide);
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
   reason: "the new entry is zero bytes before the key is copied in",
 })
 function entryAppended(
@@ -413,9 +396,7 @@ function entryAppended(
   wordPut(entry, 4, 1);
   copyCells(key, 0, stored, 0, sizeOf(layout.key));
 
-  if (keyKind == 5) {
-    keyFlattened(stored);
-  } else if (keyKind == 3 && (bitsAt(stored, 0) & magnitudeBits()) == 0) {
+  if (keyKind == 3 && (bitsAt(stored, 0) & magnitudeBits()) == 0) {
     bitsPut(stored, 0, 0);
   }
 

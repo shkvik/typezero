@@ -129,7 +129,7 @@ kNoCallUse = Mutant(
     "closures",
     "a function that was given away may be called",
     kOwnership + "ownership-check.partial.calls.tz",
-    "      this.evaluateName(callee, true);\n",
+    "      source = this.evaluateName(callee, true);\n",
     "",
 )
 
@@ -265,6 +265,15 @@ kNoChosenFlag = Mutant(
     "      this.stored(frame, place, value);\n",
 )
 
+kNoHolds = Mutant(
+    "no-holds",
+    "methods",
+    "a statement may change a value it has read and still uses (TZ4060 is off)",
+    kOwnership + "ownership-check.partial.held-writes.tz",
+    "    if (this.holds.length == 0 && this.textLooks.size == 0) {\n",
+    "    if (this.holds.length >= 0) {\n",
+)
+
 kMutants: tuple[Mutant, ...] = (
     kNoBlockEnds,
     kNoKeptTemporaries,
@@ -293,4 +302,5 @@ kMutants: tuple[Mutant, ...] = (
     kNoChosenMark,
     kNoChosenKept,
     kNoChosenFlag,
+    kNoHolds,
 )

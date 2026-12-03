@@ -1,0 +1,439 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  BinaryOp,
+  CallExpr,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  Hold,
+  HoldKind,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+  Place,
+} from "../types/ownership-check.types.tz";
+import { kAllLoose, kLookMethods } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private readonly holdMark(): int {
+    return this.holds.length;
+  }
+
+  private dropHolds(mark: int): void {
+    while (this.holds.length > mark) {
+      this.holds.pop();
+    }
+  }
+
+  private dropValueHolds(mark: int): void {
+    const kept: Hold[] = [];
+
+    while (this.holds.length > mark) {
+      const hold = this.holds.pop();
+      if (hold != undefined && hold.kind == HoldKind.Copy) {
+        kept.push(hold);
+      }
+    }
+    while (kept.length > 0) {
+      const hold = kept.pop();
+      if (hold != undefined) {
+        this.holds.push(hold);
+      }
+    }
+  }
+
+  private hold(operand: Read<Operand>, expr: Expr): void {
+    const type = this.values.answers.typeOf(expr);
+    if (type == undefined || this.isPlainType(type)) {
+      return;
+    }
+
+    const kind = this.holdKindOf(expr);
+    const place = operand.place;
+    if (operand.kind == OperandKind.Borrowed) {
+      const loans = operand.loans.slice();
+
+      this.holds.push({ kind, loans, expr, loose: kAllLoose });
+
+      return;
+    }
+    if (operand.kind == OperandKind.Place && place != undefined) {
+      return this.holdPlace(kind, place, expr);
+    }
+    if (operand.kind == OperandKind.Copy) {
+      this.holdSeen(kind, expr);
+    }
+  }
+
+  private holdTarget(target: Expr): void {
+    const tree = this.values.types.program.tree;
+
+    if (target.kind != ExprKind.Member && target.kind != ExprKind.Index) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const kind = this.holdKindOf(object);
+
+    this.holdSeen(kind, object);
+  }
+
+  private holdSeen(kind: HoldKind, expr: Expr): void {
+    const one = this.seenPlace(expr);
+    if (one != undefined) {
+      return this.holdPlace(kind, one, expr);
+    }
+    if (!this.isEitherExpr(expr)) {
+      return;
+    }
+
+    const loans = this.seenLoans(expr);
+    if (loans.length > 0) {
+      this.holds.push({ kind, loans, expr, loose: kAllLoose });
+    }
+  }
+
+  private seenLoans(expr: Expr): Loan[] {
+    const places: Place[] = [];
+    const loans: Loan[] = [];
+
+    this.seenPlaces(expr, places);
+
+    for (const place of places) {
+      loans.push(...this.lookLoans(place));
+    }
+
+    return loans;
+  }
+
+  private readonly lookLoans(place: Place): Loan[] {
+    const loans = this.loansOfPlace(place);
+    const look = this.textLooks.get(place.root);
+    if (look != undefined) {
+      loans.push(...look.loans);
+    }
+
+    return loans;
+  }
+
+  private holdPlace(kind: HoldKind, place: Place, expr: Expr): void {
+    if (this.textLooks.has(place.root)) {
+      const loans = this.lookLoans(place);
+
+      this.holds.push({ kind, loans, expr, loose: kAllLoose });
+
+      return;
+    }
+    if (kind == HoldKind.Copy && this.isFixedText(place)) {
+      return;
+    }
+
+    const loans = this.loansOfPlace(place);
+    const holding = this.holdingOf(place.root);
+    const isDirect = holding != undefined && holding != Holding.Borrow;
+    let loose = kAllLoose;
+
+    if (isDirect && this.chainDepth(expr) == place.depth) {
+      loose = this.looseStep(expr);
+    }
+
+    this.holds.push({ kind, loans, expr, loose });
+  }
+
+  private readonly isFixedText(place: Place): boolean {
+    const root = this.variableOf(place.root);
+    if (root == undefined || place.depth > 0 || !root.isConst) {
+      return false;
+    }
+    if (root.holding != Holding.Copy || root.isPlain != true) {
+      return false;
+    }
+
+    const declared = this.declaredOf(place.root);
+    const type = this.values.variableOf(this.module, declared);
+
+    return type != undefined && type.kind == TypeKind.String;
+  }
+
+  private holdKindOf(expr: Expr): HoldKind {
+    if (this.isCopyExpr(expr)) {
+      return HoldKind.Copy;
+    }
+
+    return HoldKind.Value;
+  }
+
+  private readonly isPlainType(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Boolean:
+      case TypeKind.Double:
+      case TypeKind.Int:
+      case TypeKind.Undefined:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly isEitherExpr(expr: Expr): boolean {
+    if (expr.kind == ExprKind.Conditional) {
+      return true;
+    }
+    if (expr.kind != ExprKind.Binary) {
+      return false;
+    }
+
+    return (
+      expr.op == BinaryOp.LogAnd ||
+      expr.op == BinaryOp.LogOr ||
+      expr.op == BinaryOp.Nullish
+    );
+  }
+
+  private seenPlaces(expr: Expr, found: Place[]): void {
+    const tree = this.values.types.program.tree;
+
+    if (expr.kind == ExprKind.Conditional) {
+      const first = tree.exprOf(expr.thenExprId);
+      const second = tree.exprOf(expr.elseExprId);
+
+      this.seenPlaces(first, found);
+      this.seenPlaces(second, found);
+
+      return;
+    }
+    if (expr.kind == ExprKind.Binary && this.isEitherExpr(expr)) {
+      const first = tree.exprOf(expr.lhsId);
+      const second = tree.exprOf(expr.rhsId);
+
+      this.seenPlaces(first, found);
+      this.seenPlaces(second, found);
+
+      return;
+    }
+
+    const one = this.seenPlace(expr);
+    if (one != undefined) {
+      found.push(one);
+    }
+  }
+
+  private seenPlace(expr: Expr): Place | undefined {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name: {
+        const key = this.keyOfName(expr);
+        if (key == undefined || !this.hasVariable(key)) {
+          return undefined;
+        }
+
+        return this.wholePlace(key);
+      }
+      case ExprKind.Member: {
+        const field = this.values.staticFieldOf(expr, this.module);
+        if (field != undefined) {
+          const key = this.staticKey(field);
+
+          return this.wholePlace(key);
+        }
+
+        const object = tree.exprOf(expr.objectId);
+
+        return this.seenStep(object, expr.name);
+      }
+      case ExprKind.Index: {
+        const object = tree.exprOf(expr.objectId);
+        const step = this.indexStep(expr);
+
+        return this.seenStep(object, step);
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.seenPlace(operand);
+      }
+      case ExprKind.OptionalChain: {
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.seenPlace(chain);
+      }
+      case ExprKind.Unary: {
+        if (expr.op != UnaryOp.NonNull) {
+          return undefined;
+        }
+
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.seenPlace(operand);
+      }
+      case ExprKind.Call:
+        return this.seenLookCall(expr);
+      default:
+        return undefined;
+    }
+  }
+
+  private seenStep(object: Expr, step: string): Place | undefined {
+    const base = this.seenPlace(object);
+    if (base == undefined) {
+      return undefined;
+    }
+
+    return this.extended(base, step);
+  }
+
+  private seenLookCall(call: CallExpr): Place | undefined {
+    const tree = this.values.types.program.tree;
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+    if (!kLookMethods.includes(callee.name)) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const type = this.values.answers.typeOf(object);
+    if (type == undefined || type.kind != TypeKind.String) {
+      return undefined;
+    }
+
+    return this.seenPlace(object);
+  }
+
+  private readonly chainDepth(expr: Expr): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return 0;
+      case ExprKind.Member:
+      case ExprKind.Index: {
+        const object = tree.exprOf(expr.objectId);
+        const inner = this.chainDepth(object);
+        if (inner < 0) {
+          return -1;
+        }
+
+        return inner + 1;
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.chainDepth(operand);
+      }
+      case ExprKind.OptionalChain: {
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.chainDepth(chain);
+      }
+      case ExprKind.Unary: {
+        if (expr.op != UnaryOp.NonNull) {
+          return -1;
+        }
+
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.chainDepth(operand);
+      }
+      default:
+        return -1;
+    }
+  }
+
+  private readonly looseStep(expr: Expr): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return 0;
+      case ExprKind.Member: {
+        const object = tree.exprOf(expr.objectId);
+        if (this.isReadonlyMember(object, expr.name)) {
+          return this.looseStep(object);
+        }
+
+        return this.chainDepth(expr);
+      }
+      case ExprKind.Index:
+        return this.chainDepth(expr);
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.looseStep(operand);
+      }
+      case ExprKind.OptionalChain: {
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.looseStep(chain);
+      }
+      case ExprKind.Unary: {
+        if (expr.op != UnaryOp.NonNull) {
+          return kAllLoose;
+        }
+
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.looseStep(operand);
+      }
+      default:
+        return kAllLoose;
+    }
+  }
+
+  private noteTextLook(key: int, init: Expr): boolean {
+    const frame = this.frame();
+    const variable = this.variableOf(key);
+    const declared = this.declaredOf(key);
+    const type = this.values.variableOf(this.module, declared);
+    if (frame == undefined || variable == undefined || type == undefined) {
+      return false;
+    }
+    if (frame.fn == undefined || type.kind != TypeKind.String) {
+      return false;
+    }
+
+    const isOwn =
+      variable.isConst &&
+      variable.isPlain == true &&
+      variable.isCaptured != true &&
+      !variable.isUsing &&
+      !frame.outer.has(key);
+    if (!isOwn) {
+      return false;
+    }
+
+    const loans = this.seenLoans(init);
+    if (loans.length == 0) {
+      return false;
+    }
+
+    const loose = this.lookLoose(init, loans);
+    const kind = HoldKind.Copy;
+
+    this.textLooks.set(key, { kind, loans, expr: init, loose });
+    this.borrowDecls.add(`${this.module} ${declared}`);
+
+    return true;
+  }
+
+  private lookLoose(init: Expr, loans: Read<Loan[]>): int {
+    const only = loans[0];
+    if (loans.length != 1 || only == undefined) {
+      return kAllLoose;
+    }
+
+    const root = this.variableOf(only.place.root);
+    const isDirect = root != undefined && root.holding != Holding.Borrow;
+    if (!isDirect || this.chainDepth(init) != only.place.depth) {
+      return kAllLoose;
+    }
+
+    return this.looseStep(init);
+  }
+}

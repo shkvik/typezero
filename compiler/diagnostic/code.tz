@@ -1518,4 +1518,5 @@ export enum Code {
   OwnInPlaceItself = "TZ4057",
   OwnCLayoutField = "TZ4058",
   OwnGone = "TZ4059",
+  OwnHeld = "TZ4060",
 }

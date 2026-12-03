@@ -29,6 +29,11 @@
           "type": "string",
           "default": "",
           "description": "tz.exe, the compiler written in tz (compiler/), which shows the errors and the hints of the ownership check. Empty: build/bin/tz.exe of an open folder."
+        },
+        "tz.copyHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a hint at every place where the compiler copies a string, with the reason."
         }
       }
     },

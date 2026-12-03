@@ -1,14 +1,18 @@
+import { NameExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
+  kBooleanType,
+  kPointerType,
   kStringOwn,
   kStringType,
   kTextAppended,
   kTextCopied,
   kTextModule,
+  kVoidType,
 } from "../const/lowering.const.tz";
 import {
   CountForm,
@@ -202,6 +206,35 @@ partial class Lowering {
     made.finishValue(argument);
 
     return made.callee;
+  }
+
+  private lookMoved(frame: Read<Frame>, given: NameExpr): IrValue | undefined {
+    const place = this.managedLocalPlace(frame, given);
+    const flag = place?.flag;
+    if (place == undefined || flag == undefined) {
+      return undefined;
+    }
+    if (place.type != kStringType || place.view != undefined) {
+      return undefined;
+    }
+    if (!this.isString(place.tz)) {
+      return undefined;
+    }
+
+    const value = frame.made.load(kStringType, place.pointer);
+    const ownedFlag = frame.made.load(kBooleanType, flag);
+
+    frame.made.store(this.ir.zero(kStringType), place.pointer);
+    frame.made.store(this.ir.zero(kBooleanType), flag);
+
+    return { type: kStringType, value, tz: place.tz, owned: false, ownedFlag };
+  }
+
+  private textFreeCall(made: IrFunction, object: LLVMValue): void {
+    const free = this.freeName(CountForm.Text);
+    const freeing = this.ir.declare(free, kVoidType, [kPointerType]);
+
+    made.call(freeing, [object]);
   }
 
   private isAppendable(value: IrValue): boolean {

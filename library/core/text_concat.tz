@@ -52,15 +52,15 @@ function numberSlot(): int {
 }
 
 function partKindBits(): uint64 {
-  return textTreeBit() | textHeapBit() | textWideBit();
+  return textInlineBit() | textHeapBit() | textWideBit();
 }
 
 function isShortMeta(meta: uint64): boolean {
-  return (meta & partKindBits()) == textTreeBit();
+  return (meta & partKindBits()) == textInlineBit();
 }
 
 function isNumberMeta(meta: uint64): boolean {
-  return (meta & partKindBits()) == (textTreeBit() | textWideBit());
+  return (meta & partKindBits()) == (textInlineBit() | textWideBit());
 }
 
 function isWholeMeta(meta: uint64): boolean {
@@ -176,7 +176,7 @@ function shortText(bits: uint64, count: int): string {
     return "";
   }
 
-  let meta = count.toUint64() | textTreeBit();
+  let meta = count.toUint64() | textInlineBit();
 
   if ((bits & highUnitBits()) == 0) {
     meta = meta | textAsciiBit();

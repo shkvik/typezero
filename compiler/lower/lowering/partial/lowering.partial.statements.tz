@@ -258,7 +258,8 @@ partial class Lowering {
     if (
       place.flag != undefined &&
       init.kind == ExprKind.Binary &&
-      init.op == BinaryOp.Nullish
+      init.op == BinaryOp.Nullish &&
+      !this.heldCopies.has(init.id)
     ) {
       return this.nullishInitialized(frame, place, init);
     }
@@ -654,6 +655,11 @@ partial class Lowering {
   private movedLocal(frame: Read<Frame>, given: Expr): IrValue | undefined {
     if (given.kind != ExprKind.Name) {
       return undefined;
+    }
+
+    const look = this.lookMoved(frame, given);
+    if (look != undefined) {
+      return look;
     }
 
     const place = this.ownLocalPlace(frame, given);

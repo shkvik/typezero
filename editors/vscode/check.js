@@ -17,6 +17,10 @@
 // tz is the one of the setting tz.selfPath, else build/bin/tz.exe
 // of an open folder (the repository of tz). It runs in place: next to it lie
 // LLVM-C.dll and lib/, the library.
+//
+// The places where the compiler copies a string (docs/strings.md) are hints
+// too: the check asks for them with --copies unless the setting tz.copyHints
+// is off.
 "use strict"
 const childProcess = require("child_process")
 const crypto = require("crypto")
@@ -33,6 +37,8 @@ const kHint = /^(.+?):(\d+):(\d+): hint (\S+) (.*)$/
 const kHints = {
   "read-param": name => `'${name}' is only read: it can be Read<…>`,
   "readonly-method": name => `'${name}' only reads this: it can be readonly`,
+  "string-copy": text => text,
+  "string-copy-loop": text => `${text} (on every pass of the loop)`,
 }
 
 let collection
@@ -142,6 +148,12 @@ function overlays() {
   return args
 }
 
+// The flag that makes the compiler print the places where it copies a string.
+function copies() {
+  const isShown = vscode.workspace.getConfiguration("tz").get("copyHints")
+  return isShown == false ? [] : ["--copies"]
+}
+
 // Starts the check; false when it cannot start.
 function run(check) {
   const document = check.document
@@ -151,7 +163,7 @@ function run(check) {
   const file = document.fileName
   let args
   try {
-    args = ["types", file, "--ownership", "--quiet", ...overlays()]
+    args = ["types", file, "--ownership", "--quiet", ...copies(), ...overlays()]
   } catch (e) {
     output.appendLine(`cannot write the unsaved text: ${e.message}`)
     return false
@@ -283,7 +295,9 @@ function activate(context) {
       showStatus()
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (!event.affectsConfiguration("tz.selfPath")) return
+      const isOurs =
+        event.affectsConfiguration("tz.selfPath") || event.affectsConfiguration("tz.copyHints")
+      if (!isOurs) return
       for (const document of vscode.workspace.textDocuments) schedule(document, 0)
     }),
   )

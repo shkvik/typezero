@@ -29,6 +29,7 @@ import {
 import {
   CallbackMode,
   FunctionFrame,
+  Hold,
   Holding,
   ParamMode,
   ResultMode,
@@ -170,13 +171,29 @@ partial class OwnershipCheck {
   }
 
   private runFrame(frame: Own<FunctionFrame>, items: Read<Stmt[]>): void {
+    const held = replace(this.holds, []);
+    const looks = replace(this.textLooks, new Map<int, Hold>());
+    const floor = this.callFloor;
+
+    this.callFloor = 0;
+    this.noteWalked(frame);
     this.collectUses(frame, items);
     this.frames.push(frame);
     this.walkStatements(items);
+    this.holds = held;
+    this.textLooks = looks;
+    this.callFloor = floor;
 
     const done = this.frames.pop();
     if (done != undefined) {
       this.noteHints(done);
+    }
+  }
+
+  private noteWalked(frame: Read<FunctionFrame>): void {
+    const fn = frame.fn;
+    if (fn != undefined) {
+      this.walked.add(fn.id);
     }
   }
 

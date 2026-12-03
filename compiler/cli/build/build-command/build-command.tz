@@ -84,10 +84,12 @@ export class BuildCommand {
     const closures = ownership.takeLentClosures();
     const changed = ownership.takeChangedConstants();
     const kept = ownership.takeKeptValues();
+    const held = ownership.takeHeldCopies();
     const lowering = new Lowering(ownership.values, moves, borrows, closures);
 
     lowering.keepChangedConstants(changed);
     lowering.keepTemporaries(kept);
+    lowering.copyHeld(held);
 
     if (options.isAuditing) {
       lowering.audit();

@@ -24,7 +24,6 @@ import {
   textObject,
   textOf,
   textRoom,
-  textTree,
   threadState,
   unitAt,
   viewAt,
@@ -33,14 +32,12 @@ import {
   TextHead,
   TextValue,
   ThreadHead,
-  TreeHead,
   isTextHeld,
-  isTextTree,
   textAsciiBit,
   textHeapBit,
+  textInlineBit,
   textLengthBits,
   textOffsetShift,
-  textTreeBit,
   textWideBit,
 } from "tz:core";
 import { memchr, strtod } from "tz:win32/ucrt";

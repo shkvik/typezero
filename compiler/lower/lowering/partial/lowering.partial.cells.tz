@@ -35,7 +35,6 @@ import {
   kTextShortAscii,
   kTextShortCount,
   kTextShortBits,
-  kTextTreeBits,
   kTextWideBit,
   kVoidType,
   kWideCell,
@@ -70,41 +69,9 @@ partial class Lowering {
     }
 
     const isWide = cell == kWideCell;
-    const made = frame.made;
-    const metaAddress = made.field(kStringType, address, 1);
-    const meta = made.load(kIntType, metaAddress);
-    const treeBits = this.ir.hexInteger(kIntType, kTextTreeBits);
-    const kind = made.binary(IrOpcode.And, meta, treeBits);
-    const isTree = made.integerCompare(IrIntPredicate.Equal, kind, treeBits);
-    const slow = made.block("cells.tree");
-    const fast = made.block("cells.flat");
-    const end = made.block("cells.end");
-
-    made.conditionalBranch(isTree, slow, fast);
-    made.open(slow);
-
-    const text = made.load(kStringType, address);
-    const string = this.values.types.store.plain(TypeKind.String);
-    const boolean = this.values.types.store.plain(TypeKind.Boolean);
-    const wide = this.ir.integer(kBooleanType, this.pick(isWide, "1", "0"));
-    const given: IrValue[] = [
-      { type: kStringType, value: text, tz: string },
-      { type: kBooleanType, value: wide, tz: boolean },
-    ];
-    const target: RuntimeTarget = { module: kTextModule, name: "treeCells" };
-    const cells = this.runtimeFunctionCall(frame, target, [], given, call.loc);
-    const found = cells?.value ?? this.ir.zero(kPointerType);
-    const after = made.currentBlock();
-
-    made.branch(end);
-    made.open(fast);
-
-    const flat = this.flatCells(frame, address, meta, isWide);
-
-    made.branch(end);
-    made.open(end);
-
-    const value = made.phi(kPointerType, [found, flat], [after, fast]);
+    const metaAddress = frame.made.field(kStringType, address, 1);
+    const meta = frame.made.load(kIntType, metaAddress);
+    const value = this.flatCells(frame, address, meta, isWide);
 
     return this.rawMade(call, value);
   }
@@ -460,7 +427,10 @@ partial class Lowering {
       { type: kBooleanType, value: isWide, tz: boolean },
       known,
     ];
-    const target: RuntimeTarget = { module: kTextModule, name: kTextClosedMade };
+    const target: RuntimeTarget = {
+      module: kTextModule,
+      name: kTextClosedMade,
+    };
     if (!isByte) {
       return this.runtimeFunctionCall(frame, target, [], closing, call.loc);
     }
@@ -480,7 +450,13 @@ partial class Lowering {
     made.conditionalBranch(isLong, long, short);
     made.open(long);
 
-    const closed = this.runtimeFunctionCall(frame, target, [], closing, call.loc);
+    const closed = this.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      closing,
+      call.loc,
+    );
 
     if (closed != undefined) {
       made.store(closed.value, out);
@@ -668,8 +644,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const tz =
-      this.typeOf(call) ?? this.values.types.store.integer(64, true);
+    const tz = this.typeOf(call) ?? this.values.types.store.integer(64, true);
     if (isMeta) {
       const meta = frame.made.extract(text.value, 1);
 

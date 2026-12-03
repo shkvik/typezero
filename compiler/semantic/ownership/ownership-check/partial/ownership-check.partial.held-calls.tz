@@ -1,0 +1,361 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Callee,
+  HeldCheck,
+  HoldKind,
+  Place,
+} from "../types/ownership-check.types.tz";
+import {
+  kAnyStep,
+  kBuiltinCallee,
+  kElementStep,
+} from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private noteStep(step: string): void {
+    const callers = this.frameFunctions();
+    const known = this.stepWriters.get(step);
+
+    for (const caller of callers) {
+      this.anyWriters.add(caller);
+    }
+
+    if (known != undefined) {
+      for (const caller of callers) {
+        known.add(caller);
+      }
+
+      return;
+    }
+
+    const made = new Set<int>();
+
+    for (const caller of callers) {
+      made.add(caller);
+    }
+
+    this.stepWriters.set(step, made);
+  }
+
+  private noteMethod(name: string, id: int): void {
+    const known = this.methodIds.get(name);
+    if (known != undefined) {
+      known.push(id);
+
+      return;
+    }
+
+    this.methodIds.set(name, [id]);
+  }
+
+  private noteFamily(name: string, called: int | undefined): void {
+    const family = this.methodIds.get(name);
+    if (family == undefined) {
+      return;
+    }
+    if (family.length == 1 && family[0] == called) {
+      return;
+    }
+
+    const ids = family.slice();
+
+    for (const caller of this.frameFunctions()) {
+      const known = this.familyCalls.get(caller);
+      if (known != undefined) {
+        for (const id of ids) {
+          known.add(id);
+        }
+
+        continue;
+      }
+
+      const made = new Set<int>();
+
+      for (const id of ids) {
+        made.add(id);
+      }
+
+      this.familyCalls.set(caller, made);
+    }
+  }
+
+  private noteWritten(target: Expr): void {
+    const tree = this.values.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.Member:
+        this.noteStep(target.name);
+        this.noteFamily(target.name, undefined);
+
+        return;
+      case ExprKind.Index: {
+        const step = this.indexStep(target);
+
+        return this.noteStep(step);
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(target.operandId);
+
+        return this.noteWritten(operand);
+      }
+      default:
+        return;
+    }
+  }
+
+  private noteMoved(place: Read<Place>): void {
+    if (place.depth == 0) {
+      return;
+    }
+
+    const root = place.root;
+    const path = place.path;
+    const depth = place.depth;
+    const steps = this.stepsOf({ root, path, depth });
+    const last = steps[steps.length - 1];
+    if (last != undefined) {
+      this.noteStep(last);
+    }
+  }
+
+  private settleHeld(
+    loc: int,
+    callee: Expr,
+    info: Read<Callee>,
+    callees: Read<int[]>,
+    isOpen: boolean,
+  ): void {
+    const isChanging = this.hadAccess;
+    const decl = info.decl;
+
+    this.hadAccess = false;
+
+    if (callee.kind == ExprKind.Member) {
+      this.noteFamily(callee.name, decl?.id);
+    }
+    if (isChanging && decl == undefined) {
+      this.noteStep(kElementStep);
+    }
+    if (isChanging && decl != undefined) {
+      this.mutCallees.add(decl.id);
+    }
+    if (isChanging && !this.stepWriters.has(kElementStep)) {
+      this.stepWriters.set(kElementStep, new Set<int>());
+    }
+    if (this.pendingHeld.length == 0) {
+      return;
+    }
+
+    const ids = callees.slice();
+    const home = this.home;
+
+    if (decl == undefined) {
+      ids.push(kBuiltinCallee);
+    }
+    if (callee.kind == ExprKind.Member) {
+      ids.push(...this.methodsNamed(callee.name));
+    }
+
+    while (this.pendingHeld.length > 0) {
+      const write = this.pendingHeld.pop();
+      if (write != undefined) {
+        const called = ids.slice();
+
+        this.heldChecks.push({ home, loc, callees: called, isOpen, write });
+      }
+    }
+  }
+
+  private readonly methodsNamed(name: string): int[] {
+    const known = this.methodIds.get(name);
+    if (known == undefined) {
+      return [];
+    }
+
+    return known.slice();
+  }
+
+  private reportHeld(): void {
+    if (this.heldChecks.length == 0) {
+      return;
+    }
+
+    this.linkCallers();
+    this.heldOpen = this.reached(Array.from(this.openCallers));
+
+    const checks = this.heldChecks.splice(0, this.heldChecks.length);
+
+    for (const check of checks) {
+      if (!this.isHeldChanged(check)) {
+        continue;
+      }
+
+      const write = check.write;
+      if (write.kind == HoldKind.Copy) {
+        this.heldCopies.add(write.id);
+        this.noteCalledCopy(check);
+
+        continue;
+      }
+
+      const word = write.word;
+      const other = write.other;
+
+      this.errors.write(check.home, check.loc, Code.OwnHeld, { word, other });
+    }
+  }
+
+  private noteCalledCopy(check: Read<HeldCheck>): void {
+    const write = check.write;
+    if (write.other == "" || this.shownCopies.has(write.id)) {
+      return;
+    }
+
+    this.shownCopies.add(write.id);
+    this.home = check.home;
+    this.hint(write.at, write.word, write.other);
+  }
+
+  private isHeldChanged(check: Read<HeldCheck>): boolean {
+    for (const step of check.write.steps) {
+      if (!this.isWrittenAnywhere(step)) {
+        continue;
+      }
+      if (check.isOpen) {
+        return true;
+      }
+
+      this.spreadStep(step);
+
+      if (this.isStepWritten(step, check.callees)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly isWrittenAnywhere(step: string): boolean {
+    if (step == kAnyStep) {
+      return this.stepWriters.size > 0;
+    }
+
+    return this.stepWriters.has(step);
+  }
+
+  private readonly isStepWritten(step: string, callees: Read<int[]>): boolean {
+    const writers = this.mayWrite.get(step);
+    const isAny = step == kElementStep || step == kAnyStep;
+
+    for (const callee of callees) {
+      if (callee == kBuiltinCallee && isAny) {
+        return true;
+      }
+      if (this.heldOpen.has(callee)) {
+        return true;
+      }
+      if (writers != undefined && writers.has(callee)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private spreadStep(step: string): void {
+    if (this.mayWrite.has(step)) {
+      return;
+    }
+
+    const seeds: int[] = [];
+    const direct = this.stepWriters.get(step);
+    const isAny = step == kElementStep || step == kAnyStep;
+
+    if (direct != undefined) {
+      seeds.push(...Array.from(direct));
+    }
+    if (step == kAnyStep) {
+      seeds.push(...Array.from(this.anyWriters));
+    }
+    if (isAny) {
+      for (const callee of this.mutCallees) {
+        if (!this.walked.has(callee)) {
+          seeds.push(callee);
+        }
+      }
+    }
+
+    this.mayWrite.set(step, this.reached(seeds));
+  }
+
+  private linkCallers(): void {
+    for (const caller of this.staticCalls.keys()) {
+      for (const callee of this.calleesOf(caller)) {
+        const known = this.callersOf.get(callee);
+        if (known != undefined) {
+          known.push(caller);
+
+          continue;
+        }
+
+        this.callersOf.set(callee, [caller]);
+      }
+    }
+
+    for (const caller of this.familyCalls.keys()) {
+      for (const callee of this.familyOf(caller)) {
+        const known = this.callersOf.get(callee);
+        if (known != undefined) {
+          known.push(caller);
+
+          continue;
+        }
+
+        this.callersOf.set(callee, [caller]);
+      }
+    }
+  }
+
+  private readonly familyOf(caller: int): int[] {
+    const known = this.familyCalls.get(caller);
+    if (known == undefined) {
+      return [];
+    }
+
+    return Array.from(known);
+  }
+
+  private readonly reached(seeds: Read<int[]>): Set<int> {
+    const found = new Set<int>();
+    const queue: int[] = [];
+
+    for (const seed of seeds) {
+      if (!found.has(seed)) {
+        found.add(seed);
+        queue.push(seed);
+      }
+    }
+
+    while (queue.length > 0) {
+      const id = queue.pop() ?? 0;
+      const callers = this.callersOf.get(id);
+      if (callers == undefined) {
+        continue;
+      }
+
+      for (const caller of callers) {
+        if (!found.has(caller)) {
+          found.add(caller);
+          queue.push(caller);
+        }
+      }
+    }
+
+    return found;
+  }
+}

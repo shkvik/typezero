@@ -163,6 +163,11 @@ partial class Lowering {
     if (this.isRecordValue(value)) {
       return this.recordCount(frame, isRetain, value);
     }
+    if (isRetain && value.type == kStringType && this.isString(value.tz)) {
+      const form = "one more owner of a string";
+
+      return this.notLowered(frame.module, this.statementLoc, form);
+    }
 
     if (this.isSingleOwner(value)) {
       return this.ownCount(frame, isRetain, value);
@@ -403,6 +408,14 @@ partial class Lowering {
     made.open(counted);
 
     const object = this.countedObject(made, argument, form);
+    if (form == CountForm.Text) {
+      this.textFreeCall(made, object);
+      made.open(done);
+      made.finishVoid();
+
+      return made.callee;
+    }
+
     const count = made.load(kIntType, object);
 
     if (isRetain) {

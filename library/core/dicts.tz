@@ -35,7 +35,6 @@ import {
   zeroFilled,
 } from "tz:counts";
 import { toText } from "tz:decimals";
-import { treeCells } from "tz:text";
 
 function mixKey(): uint64 {
   return 11400714819323198485;

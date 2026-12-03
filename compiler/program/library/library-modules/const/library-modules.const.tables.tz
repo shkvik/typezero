@@ -160,7 +160,6 @@ export const kLibraryModules: LibraryModule[] = [
       "text_bytes.tz",
       "text_builder.tz",
       "text_rooms.tz",
-      "text_trees.tz",
     ],
     specs: ["tz:text"],
     access: LibraryAccess.Runtime,

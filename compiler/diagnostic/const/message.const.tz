@@ -4549,6 +4549,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnInPlaceHeritage]: {
     text: "'{word}' lies in place (@InPlace()), so it cannot have '{other}': a value in place carries no description of its class",
   },
+  [Code.OwnHeld]: {
+    text: "'{word}' cannot be changed here: this statement has already read '{other}' and still uses it; do this part before the statement and keep its result in a variable",
+  },
   [Code.OwnGone]: {
     text: "'{word}' still looks at '{other}', but the block where '{other}' lives has ended, so it is freed; keep '{other}' in a variable outside that block",
   },

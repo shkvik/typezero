@@ -233,8 +233,11 @@ partial class OwnershipCheck {
     const object = this.keptBase(base, objectExpr, expr);
 
     const index = tree.exprOf(expr.indexId);
+    const mark = this.holdMark();
 
+    this.hold(object, objectExpr);
     this.evaluate(index);
+    this.dropHolds(mark);
 
     const step = this.indexStep(expr);
     const inner = this.stepInto(object, step, expr.loc, isChecked);
@@ -323,11 +326,13 @@ partial class OwnershipCheck {
       expr.op == BinaryOp.Nullish;
     if (!isLogical) {
       const lhsExpr = tree.exprOf(expr.lhsId);
-
-      this.evaluate(lhsExpr);
+      const mark = this.holdMark();
+      const left = this.evaluate(lhsExpr);
       const rhsExpr = tree.exprOf(expr.rhsId);
 
+      this.hold(left, lhsExpr);
       this.evaluate(rhsExpr);
+      this.dropHolds(mark);
       this.checkEquality(expr);
 
       return this.copyOperand(expr.loc);
@@ -429,9 +434,15 @@ partial class OwnershipCheck {
   }
 
   private evaluateUsed(exprs: Read<Expr[]>, loc: int): Operand {
+    const mark = this.holdMark();
+
     for (const expr of exprs) {
-      this.evaluate(expr);
+      const part = this.evaluate(expr);
+
+      this.hold(part, expr);
     }
+
+    this.dropHolds(mark);
 
     return this.copyOperand(loc);
   }
@@ -587,6 +598,7 @@ partial class OwnershipCheck {
 
   private evaluateAwait(value: Expr, loc: int): Operand {
     this.evaluate(value);
+    this.breakCopies(loc);
 
     return this.freshOperand(loc);
   }
@@ -597,6 +609,8 @@ partial class OwnershipCheck {
 
       this.take(operand, value);
     }
+
+    this.breakCopies(loc);
 
     return this.freshOperand(loc);
   }

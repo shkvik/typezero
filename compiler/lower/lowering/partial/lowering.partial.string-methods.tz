@@ -15,6 +15,7 @@ import {
   kIntType,
   kPadFill,
   kPointerType,
+  kSeenSuffix,
   kStringType,
   kBuffersModule,
   kCStringFromText,
@@ -241,10 +242,50 @@ partial class Lowering {
     const start: IrValue = { type: kIntType, value: first, tz: int };
     const end: IrValue = { type: kIntType, value: second, tz: int };
     const hasEnd: IrValue = { type: kBooleanType, value: has, tz: truth };
-    const target: RuntimeTarget = { module: kTextModule, name };
     const args = [receiver, start, end, hasEnd];
 
-    return this.runtimeFunctionCall(frame, target, [], args, call.loc);
+    return this.textCut(frame, call, name, receiver, args);
+  }
+
+  private textCut(
+    frame: Read<Frame>,
+    call: CallExpr,
+    name: string,
+    receiver: IrValue,
+    args: Own<IrValue[]>,
+  ): IrValue | undefined {
+    const isLooked =
+      receiver.owned != true &&
+      receiver.ownedFlag == undefined &&
+      receiver.type == kStringType;
+    if (!isLooked) {
+      const target: RuntimeTarget = { module: kTextModule, name };
+
+      return this.runtimeFunctionCall(frame, target, [], args, call.loc);
+    }
+
+    const seen = `${name}${kSeenSuffix}`;
+    const target: RuntimeTarget = { module: kTextModule, name: seen };
+    const found = this.runtimeFunctionCall(frame, target, [], args, call.loc);
+    if (found == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const meta = made.extract(found.value, 1);
+    const object = made.extract(found.value, 0);
+    const source = made.extract(receiver.value, 0);
+    const zero = this.ir.zero(kIntType);
+    const isHeap = made.integerCompare(IrIntPredicate.SignedLess, meta, zero);
+    const isOther = made.integerCompare(
+      IrIntPredicate.NotEqual,
+      object,
+      source,
+    );
+    const ownedFlag = made.binary(IrOpcode.And, isHeap, isOther);
+    const { type, value, tz } = found;
+
+    return { type, value, tz, owned: false, ownedFlag };
   }
 
   private textFound(
@@ -296,9 +337,7 @@ partial class Lowering {
     name: string,
     receiver: IrValue,
   ): IrValue | undefined {
-    const target: RuntimeTarget = { module: kTextModule, name };
-
-    return this.runtimeFunctionCall(frame, target, [], [receiver], call.loc);
+    return this.textCut(frame, call, name, receiver, [receiver]);
   }
 
   private textCode(

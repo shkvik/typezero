@@ -1,0 +1,300 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Hold,
+  HoldKind,
+  Holding,
+  Place,
+  WriteKind,
+} from "../types/ownership-check.types.tz";
+import {
+  kAnyStep,
+  kAwaitCopyWhy,
+  kCalledCopyWhy,
+  kHeldCopyWhy,
+} from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private checkHeld(place: Read<Place>, loc: int, write: WriteKind): void {
+    this.checkHeldBelow(place, loc, write, this.holds.length);
+  }
+
+  private checkHeldBelow(
+    place: Read<Place>,
+    loc: int,
+    write: WriteKind,
+    limit: int,
+  ): void {
+    if (this.holds.length == 0 && this.textLooks.size == 0) {
+      return;
+    }
+
+    const root = place.root;
+    const path = place.path;
+    const depth = place.depth;
+    let isReported = false;
+
+    for (const target of this.underlying({ root, path, depth })) {
+      this.breakLooks(target, loc, write);
+
+      const found = this.brokenHold(target, write, limit);
+      if (found == undefined || isReported) {
+        continue;
+      }
+
+      const word = this.placeText(target);
+      const other = this.exprText(found);
+
+      this.errors.write(this.home, loc, Code.OwnHeld, { word, other });
+      isReported = true;
+    }
+  }
+
+  private brokenHold(
+    target: Place,
+    write: WriteKind,
+    limit: int,
+  ): Expr | undefined {
+    let found: Expr | undefined = undefined;
+
+    for (let index = 0; index < this.holds.length; index++) {
+      const hold = this.holds[index];
+      if (hold == undefined) {
+        continue;
+      }
+
+      const steps = this.brokenSteps(hold, target, write);
+      if (steps == undefined) {
+        continue;
+      }
+
+      const kind = hold.kind;
+      const read = hold.expr;
+      const id = read.id;
+      const at = read.loc;
+      if (write == WriteKind.Inside && kind == HoldKind.Copy) {
+        const other = this.copyNote(read, kCalledCopyWhy);
+        const word = this.copyKind(at);
+
+        this.pendingHeld.push({ kind, id, at, other, word, steps });
+
+        continue;
+      }
+      if (write == WriteKind.Inside) {
+        const other = this.exprText(read);
+        const word = this.placeText(target);
+
+        this.pendingHeld.push({ kind, id, at, other, word, steps });
+
+        continue;
+      }
+      if (kind == HoldKind.Copy) {
+        this.heldCopies.add(id);
+        this.noteCopy(read, kHeldCopyWhy);
+
+        continue;
+      }
+      if (found == undefined && index < limit) {
+        found = read;
+      }
+    }
+
+    return found;
+  }
+
+  private breakLooks(target: Place, loc: int, write: WriteKind): void {
+    if (this.textLooks.size == 0) {
+      return;
+    }
+
+    for (const key of Array.from(this.textLooks.keys())) {
+      const variable = this.variableOf(key);
+      const look = this.textLooks.get(key);
+      if (variable == undefined || look == undefined) {
+        continue;
+      }
+      if (!this.isLive(variable, loc)) {
+        continue;
+      }
+
+      const steps = this.brokenSteps(look, target, write);
+      if (steps == undefined) {
+        continue;
+      }
+
+      const kind = HoldKind.Copy;
+      const init = look.expr;
+      const id = init.id;
+      const at = init.loc;
+      if (write == WriteKind.Whole) {
+        const why = this.lookWhy(key, loc, false);
+
+        this.heldCopies.add(id);
+        this.noteCopy(init, why);
+
+        continue;
+      }
+
+      const why = this.lookWhy(key, loc, true);
+      const other = this.copyNote(init, why);
+      const word = this.copyKind(at);
+
+      this.pendingHeld.push({ kind, id, at, other, word, steps });
+    }
+  }
+
+  private breakCopies(loc: int): void {
+    for (let index = 0; index < this.holds.length; index++) {
+      const held = this.holds[index];
+      if (held != undefined && held.kind == HoldKind.Copy) {
+        const read = held.expr;
+
+        this.heldCopies.add(read.id);
+        this.noteCopy(read, kAwaitCopyWhy);
+      }
+    }
+
+    for (const key of Array.from(this.textLooks.keys())) {
+      const init = this.liveLook(key, loc);
+      if (init != undefined) {
+        this.heldCopies.add(init.id);
+        this.noteCopy(init, kAwaitCopyWhy);
+      }
+    }
+  }
+
+  private readonly liveLook(key: int, loc: int): Expr | undefined {
+    const variable = this.variableOf(key);
+    const look = this.textLooks.get(key);
+    if (variable == undefined || look == undefined) {
+      return undefined;
+    }
+    if (!this.isLive(variable, loc)) {
+      return undefined;
+    }
+
+    return look.expr;
+  }
+
+  private readonly brokenSteps(
+    hold: Read<Hold>,
+    target: Place,
+    write: WriteKind,
+  ): string[] | undefined {
+    const steps: string[] = [];
+    let isBroken = false;
+
+    for (const loan of hold.loans) {
+      const held = loan.place;
+      const isInner = loan.inside == true;
+      if (!this.isPrefix(target, held)) {
+        if (isInner && this.isPrefix(held, target)) {
+          isBroken = true;
+          steps.push(kAnyStep);
+        }
+
+        continue;
+      }
+      if (write == WriteKind.Whole) {
+        isBroken = true;
+
+        continue;
+      }
+      if (isInner) {
+        isBroken = true;
+        steps.push(kAnyStep);
+      }
+
+      const end = Math.min(hold.loose, held.depth);
+      if (end <= target.depth) {
+        continue;
+      }
+
+      const between = this.stepsOf(held).slice(target.depth, end);
+      if (between.length > 0) {
+        isBroken = true;
+        steps.push(...between);
+      }
+    }
+
+    if (!isBroken) {
+      return undefined;
+    }
+
+    return steps;
+  }
+
+  private staticHoldOn(key: int, loc: int, from: int): Expr | undefined {
+    const place = this.wholePlace(key);
+    const isFixed = this.isFixedRoot(key);
+    let found: Expr | undefined = undefined;
+
+    for (let index = from; index < this.holds.length; index++) {
+      const hold = this.holds[index];
+      if (hold == undefined || !this.isStaticHeld(hold, place, isFixed)) {
+        continue;
+      }
+      if (hold.kind == HoldKind.Copy) {
+        this.heldCopies.add(hold.expr.id);
+
+        continue;
+      }
+      if (found == undefined) {
+        found = hold.expr;
+      }
+    }
+
+    if (from > 0) {
+      return found;
+    }
+
+    for (const other of this.textLooks.keys()) {
+      const variable = this.variableOf(other);
+      const look = this.textLooks.get(other);
+      if (variable == undefined || look == undefined) {
+        continue;
+      }
+
+      const isLive = this.isLive(variable, loc);
+      if (isLive && this.isStaticHeld(look, place, isFixed)) {
+        this.heldCopies.add(look.expr.id);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly isFixedRoot(key: int): boolean {
+    const owner = this.variableOf(key);
+    if (owner == undefined) {
+      return false;
+    }
+    if (owner.holding == Holding.Global) {
+      return true;
+    }
+
+    return owner.holding == Holding.Own && owner.isConst;
+  }
+
+  private readonly isStaticHeld(
+    hold: Read<Hold>,
+    place: Place,
+    isFixed: boolean,
+  ): boolean {
+    for (const loan of hold.loans) {
+      if (!this.isPrefix(place, loan.place)) {
+        continue;
+      }
+
+      const isWhole = loan.place.depth == 0 && loan.inside != true;
+      if (isFixed && isWhole) {
+        continue;
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+}

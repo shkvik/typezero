@@ -9,10 +9,7 @@ import {
   kInlineLimit,
   kIntType,
   kLatinLimit,
-  kLiteralCount,
-  kOneByteKind,
   kStringType,
-  kTwoByteKind,
 } from "../const/lowering.const.tz";
 import { IrValue, TextConstant } from "../types/lowering.types.tz";
 
@@ -60,25 +57,16 @@ partial class Lowering {
     const name = this.ir.uniqueName(".str.");
     const length = units.length;
     let element: string = "i8";
-    let kind: int = kOneByteKind;
     const data = this.unitsData(units, isTwoBytes);
 
     if (isTwoBytes) {
       element = "i16";
-      kind = kTwoByteKind;
     }
 
     const array = `[${length} x ${element}]`;
-    const layout = `{ i64, i32, i32, i32, i32, ${array} }`;
+    const layout = `{ i32, i32, ${array} }`;
     const sizes = this.ir.integer("i32", `${length}`);
-    const value = this.ir.constStruct([
-      this.ir.hexInteger(kIntType, kLiteralCount),
-      this.ir.integer("i32", `${kind}`),
-      this.ir.integer("i32", "0"),
-      sizes,
-      sizes,
-      data,
-    ]);
+    const value = this.ir.constStruct([sizes, sizes, data]);
 
     return this.ir.global(name, layout, value, true);
   }

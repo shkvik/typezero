@@ -1,4 +1,7 @@
 import "./partial/ownership-check.partial.functions.tz";
+import "./partial/ownership-check.partial.holds.tz";
+import "./partial/ownership-check.partial.held-writes.tz";
+import "./partial/ownership-check.partial.held-calls.tz";
 import "./partial/ownership-check.partial.texts.tz";
 import "./partial/ownership-check.partial.typed-callees.tz";
 import "./partial/ownership-check.partial.uses.tz";
@@ -45,6 +48,9 @@ import { kCheckedLibraries } from "../../declaration/module-questions/const/modu
 import {
   FlowState,
   FunctionFrame,
+  HeldCheck,
+  HeldWrite,
+  Hold,
   LentGlobal,
   StaticCheck,
 } from "./types/ownership-check.types.tz";
@@ -86,6 +92,22 @@ export class OwnershipCheck {
   private statementStart: int;
   private isShowingCopies: boolean;
   private shownCopies: Set<int>;
+  private holds: Hold[];
+  private heldCopies: Set<int>;
+  private callFloor: int;
+  private hadAccess: boolean;
+  private readonly pendingHeld: HeldWrite[];
+  private readonly heldChecks: HeldCheck[];
+  private readonly stepWriters: Map<string, Set<int>>;
+  private readonly anyWriters: Set<int>;
+  private readonly mayWrite: Map<string, Set<int>>;
+  private readonly callersOf: Map<int, int[]>;
+  private readonly familyCalls: Map<int, Set<int>>;
+  private textLooks: Map<int, Hold>;
+  private readonly methodIds: Map<string, int[]>;
+  private readonly walked: Set<int>;
+  private readonly mutCallees: Set<int>;
+  private heldOpen: Set<int>;
   private readonly keptPromises: Set<string>;
 
   public constructor(values: Own<ExpressionTypes>) {
@@ -125,6 +147,22 @@ export class OwnershipCheck {
     this.statementStart = -1;
     this.isShowingCopies = false;
     this.shownCopies = new Set<int>();
+    this.holds = [];
+    this.heldCopies = new Set<int>();
+    this.callFloor = 0;
+    this.hadAccess = false;
+    this.pendingHeld = [];
+    this.heldChecks = [];
+    this.stepWriters = new Map<string, Set<int>>();
+    this.anyWriters = new Set<int>();
+    this.mayWrite = new Map<string, Set<int>>();
+    this.callersOf = new Map<int, int[]>();
+    this.familyCalls = new Map<int, Set<int>>();
+    this.textLooks = new Map<int, Hold>();
+    this.methodIds = new Map<string, int[]>();
+    this.walked = new Set<int>();
+    this.mutCallees = new Set<int>();
+    this.heldOpen = new Set<int>();
     this.keptPromises = new Set<string>();
   }
 
@@ -138,6 +176,10 @@ export class OwnershipCheck {
 
   public takeKeptValues(): Set<int> {
     return replace(this.keptValues, new Set<int>());
+  }
+
+  public takeHeldCopies(): Set<int> {
+    return replace(this.heldCopies, new Set<int>());
   }
 
   public takeLentClosures(): Set<int> {
@@ -169,6 +211,7 @@ export class OwnershipCheck {
       }
     }
 
+    this.reportHeld();
     this.reportStaticCalls();
   }
 
@@ -244,6 +287,7 @@ export class OwnershipCheck {
     this.classes.set(this.keyOf(module, decl.loc), decl);
     for (const method of tree.functionsOf(decl.methodsList)) {
       this.functions.set(this.keyOf(module, method.loc), method);
+      this.noteMethod(method.name, method.id);
     }
     for (const made of tree.functionsOf(decl.constructorsList)) {
       this.functions.set(this.keyOf(module, made.loc), made);

@@ -29,6 +29,7 @@ import {
   ParamMode,
   Place,
   ResultMode,
+  WriteKind,
 } from "../types/ownership-check.types.tz";
 import {
   kMemModuleName,
@@ -73,18 +74,26 @@ partial class OwnershipCheck {
 
     const args = tree.argumentsOf(expr.argsList);
     const types = this.argumentTypes(expr);
+    const mark = this.holdMark();
+    const floor = this.callFloor;
+
+    this.callFloor = mark;
+
     const uses = this.argumentsOf(args, info, true, types);
 
     const isOwn = this.isOwnFunction(callee);
+    const isOpen = this.isOpenCallee(callee);
 
+    this.checkCalledChanges(callee, expr.loc);
+    this.noteOwnStatics(mark, expr, callee, info, isOpen);
+    this.dropValueHolds(mark);
     this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses, isOwn);
     this.checkVariance(expr, uses);
     this.checkCopyShares(expr, uses);
-
-    const isOpen = this.isOpenCallee(callee);
-
     this.noteCall(expr, callee, info, isOpen);
+    this.dropHolds(mark);
+    this.callFloor = floor;
 
     return this.resultOf(info, expr, source, uses);
   }
@@ -162,6 +171,8 @@ partial class OwnershipCheck {
       const exprExpr = tree.exprOf(argument.exprId);
 
       this.checkMemOwner(exprExpr);
+      this.noteWritten(exprExpr);
+      this.checkMemHeld(exprExpr);
 
       if (!this.isPlaceExpr(exprExpr)) {
         this.errors.write(
@@ -173,6 +184,31 @@ partial class OwnershipCheck {
           },
         );
       }
+    }
+  }
+
+  private checkCalledChanges(callee: Expr, loc: int): void {
+    if (callee.kind != ExprKind.Name) {
+      return;
+    }
+
+    const key = this.keyOfName(callee);
+    if (key == undefined) {
+      return;
+    }
+
+    for (const changed of this.changedOf(key)) {
+      this.checkHeld(this.wholePlace(changed), loc, WriteKind.Whole);
+    }
+  }
+
+  private checkMemHeld(place: Expr): void {
+    const places: Place[] = [];
+
+    this.seenPlaces(place, places);
+
+    for (const one of places) {
+      this.checkHeld(one, place.loc, WriteKind.Whole);
     }
   }
 
@@ -255,8 +291,13 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
+    const mark = this.holdMark();
+    const floor = this.callFloor;
     const receiver = this.evaluate(object);
     const info = this.memberCallee(callee, expr);
+
+    this.callFloor = mark;
+    this.hold(receiver, object);
 
     this.checkSearchEquality(expr, callee);
 
@@ -272,6 +313,10 @@ partial class OwnershipCheck {
     this.checkCopyShares(expr, uses);
 
     const kind = this.receiverKindOf(info, uses);
+    const isOpen = this.isOpenMethod(callee);
+
+    this.noteOwnStatics(mark, expr, callee, info, isOpen);
+    this.dropValueHolds(mark);
 
     if (keeper == undefined) {
       this.applyArguments(uses, info);
@@ -286,10 +331,9 @@ partial class OwnershipCheck {
 
     this.checkTwice(receiver, object, kind, uses, isHolder);
     this.takeJoinedReceiver(receiver, callee);
-
-    const isOpen = this.isOpenMethod(callee);
-
     this.noteCall(expr, callee, info, isOpen);
+    this.dropHolds(mark);
+    this.callFloor = floor;
 
     return this.resultOf(info, expr, receiver, uses);
   }
@@ -308,12 +352,21 @@ partial class OwnershipCheck {
 
     const args = tree.argumentsOf(expr.argsList);
     const types = this.argumentTypes(expr);
+    const mark = this.holdMark();
+    const floor = this.callFloor;
+
+    this.callFloor = mark;
+
     const uses = this.argumentsOf(args, info, true, types);
 
+    this.noteOwnStatics(mark, expr, expr, info, false);
+    this.dropValueHolds(mark);
     this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses, false);
     this.checkMadeKeys(expr);
     this.noteCall(expr, expr, info, false);
+    this.dropHolds(mark);
+    this.callFloor = floor;
 
     return this.freshOperand(expr.loc);
   }
@@ -467,8 +520,12 @@ partial class OwnershipCheck {
       }
 
       const expr = tree.exprOf(arg.exprId);
-      if (isMoving && isTaken) {
+      const isGiven = isMoving && isTaken;
+      if (isGiven) {
         this.take(operand, expr);
+      }
+      if (!isGiven || operand.kind == OperandKind.Copy) {
+        this.hold(operand, expr);
       }
 
       uses.push({ operand, mode: param.mode, expr });

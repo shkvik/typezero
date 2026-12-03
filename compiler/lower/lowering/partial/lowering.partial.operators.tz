@@ -82,11 +82,14 @@ partial class Lowering {
 
   private definedIn(frame: Frame, expr: Expr): Type | undefined {
     const type = this.typeIn(frame, expr);
-    if (type == undefined) {
+    if (type != undefined) {
+      return this.definedOf(type);
+    }
+    if (expr.kind != ExprKind.Binary) {
       return undefined;
     }
 
-    return this.definedOf(type);
+    return this.joinedTypeIn(frame, expr);
   }
 
   private readonly isUndefinedTest(expr: BinaryExpr): boolean {

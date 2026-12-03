@@ -6,11 +6,12 @@ function fromEnd(position: int, count: int): int {
   return clamped(position, count);
 }
 
-export function slice(
+function sliced(
   text: Read<string>,
   start: int,
   end: int,
   hasEnd: boolean,
+  isSeen: boolean,
 ): string {
   const count = text.length;
   const from = fromEnd(start, count);
@@ -23,14 +24,33 @@ export function slice(
     return "";
   }
 
-  return piece(text, from, to);
+  return cut(text, from, to, isSeen);
 }
 
-export function substring(
+export function slice(
   text: Read<string>,
   start: int,
   end: int,
   hasEnd: boolean,
+): string {
+  return sliced(text, start, end, hasEnd, false);
+}
+
+export function sliceSeen(
+  text: Read<string>,
+  start: int,
+  end: int,
+  hasEnd: boolean,
+): string {
+  return sliced(text, start, end, hasEnd, true);
+}
+
+function substringed(
+  text: Read<string>,
+  start: int,
+  end: int,
+  hasEnd: boolean,
+  isSeen: boolean,
 ): string {
   const count = text.length;
   const first = clamped(start, count);
@@ -40,10 +60,36 @@ export function substring(
     second = clamped(end, count);
   }
   if (second < first) {
-    return piece(text, second, first);
+    return cut(text, second, first, isSeen);
   }
 
-  return piece(text, first, second);
+  return cut(text, first, second, isSeen);
+}
+
+export function substring(
+  text: Read<string>,
+  start: int,
+  end: int,
+  hasEnd: boolean,
+): string {
+  return substringed(text, start, end, hasEnd, false);
+}
+
+export function substringSeen(
+  text: Read<string>,
+  start: int,
+  end: int,
+  hasEnd: boolean,
+): string {
+  return substringed(text, start, end, hasEnd, true);
+}
+
+function cut(text: Read<string>, from: int, to: int, isSeen: boolean): string {
+  if (isSeen) {
+    return looked(text, from, to - from);
+  }
+
+  return piece(text, from, to);
 }
 
 function piece(text: Read<string>, from: int, to: int): string {
@@ -55,6 +101,68 @@ function piece(text: Read<string>, from: int, to: int): string {
     return text;
   }
   return copied(text, from, count);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "from + count <= the units of the cells",
+})
+function unitsSeen<C>(cells: Raw<C>, from: int, count: int, stop: int): int {
+  let found = 0;
+  let index = 0;
+
+  while (index < count && found < stop) {
+    found = found | unitAt(cells, from + index);
+    index += 1;
+  }
+
+  return found;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the part lies in the buffer of the text, which the caller keeps",
+})
+function looked(text: Read<string>, from: int, count: int): string {
+  const meta = textMeta(text);
+  const object = textObject(text);
+  if (count == 0) {
+    return "";
+  }
+  if (count == text.length) {
+    return textOf(object, meta);
+  }
+
+  const isWide = (meta & textWideBit()) != 0;
+  const isInline = !isTextHeld(meta) && (meta & textInlineBit()) != 0;
+  if (isInline || (!isWide && count <= 8)) {
+    return copied(text, from, count);
+  }
+
+  const shift = textOffsetShift();
+  const offset = (meta >> shift) & textLengthBits();
+  const start = (offset + from.toUint64()) << shift;
+  const form = meta & (textWideBit() | textHeapBit());
+  const made = count.toUint64() | start | form;
+  if ((meta & textAsciiBit()) != 0) {
+    return textOf(object, made | textAsciiBit());
+  }
+
+  const narrow = textCells<uint8>(text);
+  if (narrow != undefined) {
+    if (unitsSeen(narrow, from, count, 128) < 128) {
+      return textOf(object, made | textAsciiBit());
+    }
+
+    return textOf(object, made);
+  }
+
+  const wide = textCells<uint16>(text);
+  if (wide == undefined || unitsSeen(wide, from, count, 256) < 256) {
+    return copied(text, from, count);
+  }
+
+  return textOf(object, made);
 }
 
 @Unsafe({
@@ -144,33 +252,46 @@ function trimmed(
   text: Read<string>,
   atStart: boolean,
   atEnd: boolean,
+  isSeen: boolean,
 ): string {
   const count = text.length;
   const narrow = textCells<uint8>(text);
   if (narrow != undefined) {
     const kept = spaceless(narrow, count, atStart, atEnd);
 
-    return piece(text, kept.at, kept.at + kept.count);
+    return cut(text, kept.at, kept.at + kept.count, isSeen);
   }
 
   const wide = textCells<uint16>(text);
   if (wide != undefined) {
     const kept = spaceless(wide, count, atStart, atEnd);
 
-    return piece(text, kept.at, kept.at + kept.count);
+    return cut(text, kept.at, kept.at + kept.count, isSeen);
   }
 
-  return text;
+  return cut(text, 0, count, isSeen);
 }
 
 export function trim(text: Read<string>): string {
-  return trimmed(text, true, true);
+  return trimmed(text, true, true, false);
 }
 
 export function trimStart(text: Read<string>): string {
-  return trimmed(text, true, false);
+  return trimmed(text, true, false, false);
 }
 
 export function trimEnd(text: Read<string>): string {
-  return trimmed(text, false, true);
+  return trimmed(text, false, true, false);
+}
+
+export function trimSeen(text: Read<string>): string {
+  return trimmed(text, true, true, true);
+}
+
+export function trimStartSeen(text: Read<string>): string {
+  return trimmed(text, true, false, true);
+}
+
+export function trimEndSeen(text: Read<string>): string {
+  return trimmed(text, false, true, true);
 }

@@ -38,7 +38,13 @@ import { Frame, IrValue, Place } from "../types/lowering.types.tz";
 partial class Lowering {
   private value(frame: Frame, expr: Expr): IrValue | undefined {
     const made = this.plainValue(frame, expr);
-    if (made == undefined || !this.kept.has(expr.id)) {
+    if (made == undefined) {
+      return made;
+    }
+    if (this.heldCopies.has(expr.id)) {
+      return this.owning(frame, made);
+    }
+    if (!this.kept.has(expr.id)) {
       return made;
     }
 

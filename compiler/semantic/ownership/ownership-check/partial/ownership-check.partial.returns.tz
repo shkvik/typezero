@@ -16,6 +16,7 @@ import {
   OperandKind,
   Place,
   ResultMode,
+  WriteKind,
 } from "../types/ownership-check.types.tz";
 import { kThisKey } from "../const/ownership-check.const.tz";
 
@@ -25,10 +26,13 @@ partial class OwnershipCheck {
 
     if (expr.op != undefined) {
       const valueExpr = tree.exprOf(expr.valueId);
-
-      this.evaluate(valueExpr);
       const targetExpr = tree.exprOf(expr.targetId);
+      const mark = this.holdMark();
 
+      this.holdTarget(targetExpr);
+      this.evaluate(valueExpr);
+      this.dropHolds(mark);
+      this.changeNamed(targetExpr, expr.loc);
       this.changePlaceOf(targetExpr, expr.loc);
 
       return this.copyOperand(expr.loc);
@@ -50,10 +54,16 @@ partial class OwnershipCheck {
       this.checkLookArray(wanted, valueItem, this.exprText(target));
       this.widenFor(valueItem, wanted);
 
+      const mark = this.holdMark();
+
+      this.holdTarget(target);
+
       const value = this.evaluateFor(
         tree.exprOf(expr.valueId),
         CallbackMode.Kept,
       );
+
+      this.dropHolds(mark);
 
       const exprValue = tree.exprOf(expr.valueId);
 
@@ -71,6 +81,17 @@ partial class OwnershipCheck {
     this.evaluate(tree.exprOf(expr.valueId));
 
     return this.copyOperand(expr.loc);
+  }
+
+  private changeNamed(target: Expr, loc: int): void {
+    if (target.kind != ExprKind.Name) {
+      return;
+    }
+
+    const key = this.keyOfName(target);
+    if (key != undefined && this.hasVariable(key)) {
+      this.checkHeld(this.wholePlace(key), loc, WriteKind.Whole);
+    }
   }
 
   private assignedName(target: NameExpr, loc: int): Operand {
@@ -148,6 +169,8 @@ partial class OwnershipCheck {
     if (!this.isKnownVariable(target, key)) {
       return;
     }
+
+    this.checkHeld(this.wholePlace(key), expr.loc, WriteKind.Whole);
 
     const holding = this.holdingOf(key);
     const declared = this.declaredOf(key);

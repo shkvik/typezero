@@ -1,7 +1,7 @@
 function isShortText(meta: uint64): boolean {
-  const forms = textTreeBit() | textHeapBit() | textWideBit();
+  const forms = textInlineBit() | textHeapBit() | textWideBit();
 
-  return (meta & forms) == textTreeBit();
+  return (meta & forms) == textInlineBit();
 }
 
 @Unsafe({
@@ -137,7 +137,7 @@ function firstWord(text: Read<string>, narrow: Raw<uint8>): uint64 {
     return swappedBytes(rawBits(textObject(text)));
   }
 
-  const word = unitAt(cellsAt<uint64>(narrow, 0), 0).toUint64();
+  const word = peekAt(cellsAt<uint64>(narrow, 0), 0);
 
   return swappedBytes(word);
 }

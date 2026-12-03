@@ -8,9 +8,17 @@ import { TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   CopyReason,
   FunctionFrame,
+  Holding,
   Variable,
+  WriteKind,
 } from "../types/ownership-check.types.tz";
-import { kTextCopyHint } from "../const/ownership-check.const.tz";
+import {
+  kFieldCopyWhy,
+  kItemCopyWhy,
+  kPartCopyWhy,
+  kTextCopyHint,
+  kTextLoopHint,
+} from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private noteLastText(expr: NameExpr, key: int): void {
@@ -42,7 +50,45 @@ partial class OwnershipCheck {
       }
     }
 
+    this.checkHeld(this.wholePlace(key), expr.loc, WriteKind.Whole);
     this.moveUses.add(expr.id);
+  }
+
+  private readonly copyKind(loc: int): string {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return kTextCopyHint;
+    }
+
+    for (const loop of frame.loops) {
+      if (loc >= loop.start && loc <= loop.end) {
+        return kTextLoopHint;
+      }
+    }
+
+    return kTextCopyHint;
+  }
+
+  private readonly copyNote(expr: Expr, why: string): string {
+    if (!this.isShowingCopies || this.shownCopies.has(expr.id)) {
+      return "";
+    }
+
+    const word = this.exprText(expr);
+
+    return `'${word}' is copied: ${why}`;
+  }
+
+  private noteCopy(expr: Expr, why: string): void {
+    const note = this.copyNote(expr, why);
+    if (note == "") {
+      return;
+    }
+
+    const kind = this.copyKind(expr.loc);
+
+    this.shownCopies.add(expr.id);
+    this.hint(expr.loc, kind, note);
   }
 
   private noteTextCopy(expr: Expr): void {
@@ -50,34 +96,115 @@ partial class OwnershipCheck {
     if (!this.isShowingCopies || type == undefined) {
       return;
     }
-    if (type.kind != TypeKind.String || this.shownCopies.has(expr.id)) {
-      return;
-    }
-    if (expr.kind == ExprKind.Member || expr.kind == ExprKind.Index) {
-      const word = this.exprText(expr);
-      const text = `'${word}' is copied: the text stays where it is read from`;
-
-      this.shownCopies.add(expr.id);
-
-      return this.hint(expr.loc, kTextCopyHint, text);
-    }
-    if (expr.kind != ExprKind.Name || this.moveUses.has(expr.id)) {
+    if (type.kind != TypeKind.String) {
       return;
     }
 
-    const key = this.keyOfName(expr);
+    switch (expr.kind) {
+      case ExprKind.Member:
+        return this.noteCopy(expr, kFieldCopyWhy);
+      case ExprKind.Index:
+        return this.noteCopy(expr, kItemCopyWhy);
+      case ExprKind.Call:
+        if (this.seenLookCall(expr) != undefined) {
+          this.noteCopy(expr, kPartCopyWhy);
+        }
+
+        return;
+      case ExprKind.Name:
+        return this.noteNameCopy(expr);
+      default:
+        return;
+    }
+  }
+
+  private noteNameCopy(expr: NameExpr): void {
+    const key = this.keyOfName(expr) ?? -1;
+    const source = this.lookedText(key);
+    if (source != "") {
+      return this.noteCopy(expr, `it only looks at '${source}'`);
+    }
+    if (this.moveUses.has(expr.id)) {
+      return;
+    }
+
+    const why = this.nameCopyWhy(expr, key);
+    if (why != "") {
+      this.noteCopy(expr, why);
+    }
+  }
+
+  private readonly lookedText(key: int): string {
+    const look = this.textLooks.get(key);
+    if (look == undefined || this.heldCopies.has(look.expr.id)) {
+      return "";
+    }
+
+    return this.exprText(look.expr);
+  }
+
+  private nameCopyWhy(expr: NameExpr, key: int): string {
     const frame = this.frame();
-    const variable = this.variableOf(key ?? -1);
+    const variable = this.variableOf(key);
     if (frame == undefined || variable == undefined) {
-      return;
+      return "";
+    }
+    if (variable.holding == Holding.Global) {
+      return "";
     }
 
     const reason = this.textCopyReason(frame, variable, expr);
     const last = variable.lastName ?? -1;
-    const why = this.textCopyWhy(reason, last);
 
-    this.shownCopies.add(expr.id);
-    this.hint(expr.loc, kTextCopyHint, `'${expr.name}' is copied: ${why}`);
+    return this.textCopyWhy(reason, last);
+  }
+
+  private readonly letName(key: int, init: Expr): string {
+    const variable = this.variableOf(key);
+    const type = this.values.answers.typeOf(init);
+    if (variable == undefined || type == undefined) {
+      return "";
+    }
+    if (variable.isConst || variable.isPlain != true) {
+      return "";
+    }
+    if (type.kind != TypeKind.String) {
+      return "";
+    }
+
+    return variable.name;
+  }
+
+  private noteBoundCopy(key: int, init: Expr): void {
+    const name = this.letName(key, init);
+    if (name == "" || this.seenPlace(init) == undefined) {
+      return this.noteTextCopy(init);
+    }
+
+    const head = `'${name}' is a 'let' and keeps a text of its own`;
+
+    this.noteCopy(init, `${head}; a 'const' only looks`);
+  }
+
+  private lookWhy(key: int, loc: int, isCall: boolean): string {
+    const variable = this.variableOf(key);
+    if (variable == undefined || !this.isShowingCopies) {
+      return "";
+    }
+
+    const name = variable.name;
+    const until = variable.lastUse;
+    const last = this.lineOf(until);
+    const line = this.lineOf(loc);
+    const head = `'${name}' is read until line ${last}`;
+    const tail = `read '${name}' before line ${line}`;
+    if (isCall) {
+      const middle = `the call on line ${line} may change the text`;
+
+      return `${head}, and ${middle}; ${tail}`;
+    }
+
+    return `${head}, and line ${line} changes the text; ${tail}`;
   }
 
   private readonly textCopyReason(

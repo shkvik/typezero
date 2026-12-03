@@ -1,0 +1,163 @@
+class Note {
+  public text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+
+  public keep(text: string): int {
+    this.text = text;
+
+    return this.text.length;
+  }
+}
+
+function made(mark: int): string {
+  return `  a plain text made for the mark ${mark}, long enough  `;
+}
+
+function accented(mark: int): string {
+  return `  un café très long pour la marque ${mark}, déjà  `;
+}
+
+function wide(mark: int): string {
+  return `  длинный текст для отметки ${mark}, and a latin tail here  `;
+}
+
+function shown(text: string): string {
+  return `[${text}:${text.length}]`;
+}
+
+function same(text: string): string {
+  return text;
+}
+
+function renewed(note: Mut<Note>): int {
+  note.text = made(99);
+
+  return 3;
+}
+
+function parts(text: string): int {
+  const whole = text.slice(0);
+  const middle = text.slice(4, 24);
+  const short = text.slice(4, 9);
+  const tail = text.slice(-12);
+  const none = text.slice(7, 3);
+  const clean = text.trim();
+  const left = text.trimStart();
+  const right = text.trimEnd();
+  const swapped = text.substring(20, 6);
+
+  console.log(shown(whole), shown(middle), shown(short), shown(tail));
+  console.log(shown(none), shown(clean), shown(left), shown(right));
+  console.log(shown(swapped), shown(clean.slice(2, 14).trim()));
+
+  return whole.length + middle.length + short.length + clean.length;
+}
+
+function compared(text: string): int {
+  const part = text.slice(4, 24);
+  const copy = same(part);
+  const counts = new Map<string, int>();
+  let total = 0;
+
+  counts.set(part, 1);
+  counts.set(text.slice(4, 24), 2);
+  counts.set(text.slice(4, 9), 3);
+  total += counts.get(copy) ?? 0;
+  total += counts.get(text.slice(4, 9)) ?? 0;
+  total += counts.size * 10;
+
+  if (part == copy && text.slice(4, 24) == part) {
+    total += 100;
+  }
+  if (text.slice(4, 14) < text.slice(5, 15)) {
+    total += 1000;
+  }
+  if (text.includes(text.slice(10, 16)) && text.indexOf(part) == 4) {
+    total += 10000;
+  }
+
+  return total;
+}
+
+function joined(text: string): string {
+  const part = text.slice(4, 20);
+  let grown = text.slice(2, 12);
+
+  grown += text.slice(12, 22);
+  grown += part;
+
+  const pair = text.slice(4, 10) + text.slice(10, 16);
+
+  return `${grown}|${pair}|${text.slice(-9).trim()}|${part.toUpperCase()}`;
+}
+
+function stored(text: string): int {
+  const note = new Note(text.slice(4, 24));
+  const names: string[] = [text.slice(6, 26), text.trim()];
+  let total = note.keep(text.slice(3, 33));
+
+  names.push(text.slice(8, 28));
+  names.push(note.text.slice(2, 12));
+  total += renewed(note) + names.length;
+
+  for (const name of names) {
+    total += name.length;
+  }
+
+  for (const unit of text.slice(4, 14)) {
+    total += unit.length;
+  }
+
+  console.log(names.join("|"), note.text.trim());
+
+  return total;
+}
+
+function held(): int {
+  const note = new Note(made(5));
+  const first = shown(note.text.slice(4, 24)).length + renewed(note);
+  const second = `${note.text.trim()}${renewed(note)}`.length;
+  const part = note.text.slice(6, 30);
+
+  note.text = accented(6);
+
+  const third = part.length + note.text.slice(2, 8).length;
+
+  console.log(first, second, third, part);
+
+  return first + second + third;
+}
+
+function picked(text: string, flag: boolean): string {
+  const part = flag ? text.slice(4, 24) : text.trim();
+
+  switch (text.slice(2, 4)) {
+    case "a ":
+      return `plain ${part}`;
+    case "un":
+      return `accent ${part}`;
+    default:
+      return `other ${part}`;
+  }
+}
+
+function main(): void {
+  const texts = [made(1), accented(2), wide(3), "a literal that is long enough to live in the program  "];
+  let total = 0;
+
+  for (const text of texts) {
+    total += parts(text);
+    total += compared(text);
+    total += stored(text);
+    console.log(joined(text));
+    console.log(picked(text, true), "|", picked(text, false));
+  }
+
+  total += held();
+  console.log(total, "  42  ".trim(), made(7).slice(33, 34));
+}
+
+main();

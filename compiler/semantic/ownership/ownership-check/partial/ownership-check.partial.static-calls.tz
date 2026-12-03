@@ -120,6 +120,7 @@ partial class OwnershipCheck {
     }
 
     this.noteStaticLoans(expr.loc, callee, callees, isOpenCall);
+    this.settleHeld(expr.loc, callee, info, callees, isOpenCall);
   }
 
   private readonly callArguments(expr: Expr): CallArgument[] {
@@ -271,6 +272,8 @@ partial class OwnershipCheck {
       const place = this.wholePlace(key);
       const borrower = this.conflictOn(place, loc, [key], false);
       const shared = this.universalKey(key);
+      this.noteStaticHold(key, loc, callee, callees, isOpen, 0);
+
       if (borrower == undefined) {
         continue;
       }
@@ -298,6 +301,53 @@ partial class OwnershipCheck {
         first,
         second,
       });
+    }
+  }
+
+  private noteStaticHold(
+    key: int,
+    loc: int,
+    callee: Expr,
+    callees: Read<int[]>,
+    isOpen: boolean,
+    from: int,
+  ): void {
+    const held = this.staticHoldOn(key, loc, from);
+    const owner = this.variableOf(key)?.name;
+    if (held == undefined || owner == undefined) {
+      return;
+    }
+
+    this.staticChecks.push({
+      home: this.home,
+      loc,
+      callees: callees.slice(),
+      isOpen,
+      key: this.universalKey(key),
+      word: this.exprText(callee),
+      other: owner,
+      first: this.exprText(held),
+      second: this.lineOf(loc),
+    });
+  }
+
+  private noteOwnStatics(
+    mark: int,
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+    isOpen: boolean,
+  ): void {
+    if (this.holds.length <= mark) {
+      return;
+    }
+
+    const args = this.callArguments(expr);
+    const callees = this.calleeIds(info, args);
+    const isOpenCall = isOpen || this.hasOpenArgument(args);
+
+    for (const key of this.staticKeys()) {
+      this.noteStaticHold(key, expr.loc, callee, callees, isOpenCall, mark);
     }
   }
 

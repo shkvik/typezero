@@ -14,6 +14,7 @@ import {
   Operand,
   OperandKind,
   Place,
+  WriteKind,
 } from "../types/ownership-check.types.tz";
 import { kThisKey } from "../const/ownership-check.const.tz";
 
@@ -238,7 +239,8 @@ partial class OwnershipCheck {
 
     const place = this.wholePlace(key);
 
-    this.changePlace(place, loc);
+    this.checkHeldBelow(place, loc, WriteKind.Whole, this.callFloor);
+    this.changedPlace(place, loc, key);
   }
 
   private readonly isChangedIn(key: int, exprs: Read<Expr[]>): boolean {

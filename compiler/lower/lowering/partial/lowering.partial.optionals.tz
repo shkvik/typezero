@@ -434,7 +434,8 @@ partial class Lowering {
   ): IrValue | undefined {
     const isNullish =
       expr.kind == ExprKind.Binary && expr.op == BinaryOp.Nullish;
-    if (!isLent || !isNullish || expr.kind != ExprKind.Binary) {
+    const isPlain = !isLent || !isNullish || this.heldCopies.has(expr.id);
+    if (isPlain || expr.kind != ExprKind.Binary) {
       return this.wantedValue(frame, expr, wanted);
     }
 

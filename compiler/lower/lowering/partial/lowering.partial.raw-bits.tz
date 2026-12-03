@@ -219,36 +219,6 @@ partial class Lowering {
     return this.rawMade(call, value);
   }
 
-  private textTreeMade(frame: Frame, call: CallExpr): IrValue | undefined {
-    const tree = this.values.types.program.tree;
-
-    const args = tree.argumentsOf(call.argsList);
-    const first = args[0];
-    const second = args[1];
-    if (first == undefined || second == undefined) {
-      return undefined;
-    }
-
-    const left = this.value(frame, tree.exprOf(first.exprId));
-    const right = this.value(frame, tree.exprOf(second.exprId));
-    if (left == undefined || right == undefined) {
-      return undefined;
-    }
-    if (left.type != kStringType || right.type != kStringType) {
-      return undefined;
-    }
-
-    const name = "treeMade";
-    const target: RuntimeTarget = { module: kTextModule, name };
-    const pieces = [left, right];
-    const made = this.runtimeFunctionCall(frame, target, [], pieces, call.loc);
-
-    this.dropping(frame, left);
-    this.dropping(frame, right);
-
-    return made;
-  }
-
   private decimalPiece(
     frame: Frame,
     call: CallExpr,

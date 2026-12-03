@@ -40,4 +40,5 @@ kRules: dict[str, str] = {
     "TZ4054": "a call changes a static field that is looked at",
     "TZ4055": "return a borrow of a module constant",
     "TZ4059": "read a borrow after the block of its target has ended",
+    "TZ4060": "change a value the statement has read and still uses",
 }

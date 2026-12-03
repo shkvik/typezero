@@ -13,6 +13,7 @@ import {
   OperandKind,
   Place,
   Variable,
+  WriteKind,
 } from "../types/ownership-check.types.tz";
 import {
   kElementStep,
@@ -139,6 +140,8 @@ partial class OwnershipCheck {
       return false;
     }
 
+    this.checkHeld(place, loc, WriteKind.Whole);
+    this.noteMoved(place);
     this.checkWrite(place, loc, true);
     this.markMoved(place, loc);
 
@@ -165,7 +168,8 @@ partial class OwnershipCheck {
 
   private access(operand: Read<Operand>, kind: LoanKind, expr: Expr): void {
     if (kind == LoanKind.Exclusive) {
-      this.changeOperand(operand, expr);
+      this.hadAccess = true;
+      this.changeOperand(operand, expr, WriteKind.Inside);
     }
   }
 
@@ -175,15 +179,24 @@ partial class OwnershipCheck {
     );
   }
 
-  private changeOperand(operand: Read<Operand>, expr: Expr): void {
+  private changeOperand(
+    operand: Read<Operand>,
+    expr: Expr,
+    write: WriteKind,
+  ): void {
     const place = operand.place;
     if (operand.kind == OperandKind.Place && place != undefined) {
-      this.changePlace(place, expr.loc);
+      this.checkHeld(place, expr.loc, write);
+      this.changedPlace(place, expr.loc, place.root);
 
       return;
     }
     if (operand.kind != OperandKind.Borrowed) {
       return;
+    }
+
+    for (const loan of operand.loans) {
+      this.checkHeld(loan.place, expr.loc, WriteKind.Inside);
     }
 
     const isShared = operand.loans.some((loan) => loan.kind == LoanKind.Shared);
@@ -199,6 +212,11 @@ partial class OwnershipCheck {
   }
 
   private changePlaceExcept(place: Place, loc: int, except: int): void {
+    this.checkHeld(place, loc, WriteKind.Whole);
+    this.changedPlace(place, loc, except);
+  }
+
+  private changedPlace(place: Place, loc: int, except: int): void {
     const variable = this.variableOf(place.root);
     const frame = this.frame();
     const word = this.placeText(place);
@@ -252,6 +270,8 @@ partial class OwnershipCheck {
         this.checkUsable(whole, loc);
       }
 
+      this.noteStep(kElementStep);
+
       return base;
     }
 
@@ -262,7 +282,8 @@ partial class OwnershipCheck {
     }
 
     this.reportReadonlyArray(target, loc);
-    this.changeOperand(operand, target);
+    this.changeOperand(operand, target, WriteKind.Whole);
+    this.noteWritten(target);
 
     return operand;
   }
@@ -322,8 +343,10 @@ partial class OwnershipCheck {
     }
     if (operand.kind == OperandKind.Copy || this.isCopyExpr(init)) {
       const holding = this.copiedHolding(key);
-
-      this.noteTextCopy(init);
+      const isLook = this.noteTextLook(key, init);
+      if (!isLook) {
+        this.noteBoundCopy(key, init);
+      }
 
       this.checkWidenedPart(operand, init);
 

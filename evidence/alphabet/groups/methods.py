@@ -11,6 +11,11 @@ items.
 only looks at a value is not such a place: those statements the compiler has to refuse
 wherever they stand, and they are tried once, in the empty function.
 
+A statement reads the array of the pile and, before it uses it, calls a function that
+puts another array into the pile: the array that was read is freed by then. That is
+refused too, whether the array was read as an argument, as the receiver of a method, as
+the array of an index or as the place of an assignment.
+
 Every program of the group has a pile: an object that owns an array in a field.
 """
 
@@ -52,6 +57,21 @@ kTakeLent = (
     "{ function drained(items: Doc[]): int { return take(items).length; } "
     "const kept = made(); total += drained(kept); total += kept.length; }"
 )
+
+kRenewed = "function renewed(held: Mut<Pile>): int { held.items = made(); return 1; } "
+kFresh = (
+    "function fresh(held: Mut<Pile>): Doc "
+    '{ held.items = made(); return new Doc("h"); } '
+)
+kHeldArgument = (
+    "{ " + kRenewed + "function pair(items: Read<Doc[]>, more: int): int "
+    "{ return items.length + more; } total += pair(pile.items, renewed(pile)); }"
+)
+kHeldReceiver = "{ " + kFresh + "pile.items.push(fresh(pile)); }"
+kHeldIndex = (
+    "{ " + kRenewed + "if (pile.items[renewed(pile)] == undefined) { total += 1; } }"
+)
+kHeldTarget = "{ " + kFresh + "pile.items[0] = fresh(pile); }"
 
 kPile = "pile"
 
@@ -263,6 +283,10 @@ kMethods = Group(
         Refused("replace-look", kReplaceLook, ("TZ4009",)),
         Refused("swap-look", kSwapLook, ("TZ4009",)),
         Refused("take-lent", kTakeLent, ("TZ4010",)),
+        Refused("held-argument", kHeldArgument, ("TZ4060",)),
+        Refused("held-receiver", kHeldReceiver, ("TZ4060",)),
+        Refused("held-index", kHeldIndex, ("TZ4060",)),
+        Refused("held-target", kHeldTarget, ("TZ4060",)),
     ),
     kHead,
     kImports,

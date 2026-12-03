@@ -2,9 +2,6 @@ import { Raw } from "tz:unsafe";
 
 @InPlace({ layout: Layout.C })
 export class TextHead {
-  public count: int;
-  public kind: uint32;
-  public reserved: uint32;
   public capacity: uint32;
   public used: uint32;
 }
@@ -13,19 +10,6 @@ export class TextHead {
 export class TextValue {
   public object: Raw<uint8>;
   public meta: uint64;
-}
-
-@InPlace({ layout: Layout.C })
-export class TreeHead {
-  public count: int;
-  public kind: uint32;
-  public reserved: uint32;
-  public leftObject: Raw<uint8>;
-  public leftMeta: uint64;
-  public rightObject: Raw<uint8>;
-  public rightMeta: uint64;
-  public flatObject: Raw<uint8>;
-  public flatMeta: uint64;
 }
 
 @InPlace({ layout: Layout.C })
@@ -52,18 +36,12 @@ export function textWideBit(): uint64 {
   return 2305843009213693952;
 }
 
-export function textTreeBit(): uint64 {
+export function textInlineBit(): uint64 {
   return 4611686018427387904;
 }
 
 export function textHeapBit(): uint64 {
   return 9223372036854775808;
-}
-
-export function isTextTree(meta: uint64): boolean {
-  const both = textTreeBit() | textHeapBit();
-
-  return (meta & both) == both;
 }
 
 export function isTextHeld(meta: uint64): boolean {

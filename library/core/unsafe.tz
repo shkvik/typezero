@@ -65,10 +65,6 @@ export declare function decimalCoef(value: Read<decimal>): int;
 export declare function decimalMeta(value: Read<decimal>): uint64;
 export declare function decimalOf(coef: int, meta: uint64): decimal;
 export declare function bitsRaw(bits: uint64): Raw<uint8>;
-export declare function textTree(
-  left: Read<string>,
-  right: Read<string>,
-): string;
 export declare function compared(
   compare: Raw<uint8>,
   context: Raw<uint8>,
@@ -81,7 +77,4 @@ export declare function wrappedProduct(first: uint64, second: uint64): uint64;
 export declare function bufferOf(raw: Raw<uint8>): Buffer;
 export declare function entryOf<F>(handler: F): Raw<uint8>;
 export declare function jsonOf(raw: Raw<uint8>): Json;
-export declare function invoked(
-  entry: Raw<uint8>,
-  ...values: uint64[]
-): uint64;
+export declare function invoked(entry: Raw<uint8>, ...values: uint64[]): uint64;

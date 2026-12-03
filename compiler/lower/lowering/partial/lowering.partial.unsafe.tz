@@ -73,9 +73,6 @@ partial class Lowering {
     if (callee.name == "bitsRaw") {
       return this.rawOfBits(frame, call);
     }
-    if (callee.name == "textTree") {
-      return this.textTreeMade(frame, call);
-    }
     if (callee.name == "decimalCoef" || callee.name == "decimalMeta") {
       return this.decimalPiece(frame, call, callee.name == "decimalMeta");
     }

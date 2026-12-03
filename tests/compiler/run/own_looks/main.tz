@@ -1,0 +1,187 @@
+class Doc {
+  public title: string;
+  public note: string;
+  public readonly code: string;
+  public names: string[];
+
+  public constructor(title: string) {
+    this.title = title;
+    this.note = `a note about ${title}`;
+    this.code = `the code of ${title}`;
+    this.names = [`the first name of ${title}`, `the second name of ${title}`];
+  }
+
+  public rename(title: string): void {
+    this.title = title;
+  }
+
+  public touch(): int {
+    this.note = `a note touched for ${this.title}`;
+
+    return this.note.length;
+  }
+
+  public shown(): string {
+    const title = this.title;
+    const size = this.touch();
+
+    return `${title}:${size}`;
+  }
+
+  public renamed(): string {
+    const title = this.title;
+
+    this.rename(`a title made from ${title}`);
+
+    return `${title} -> ${this.title}`;
+  }
+}
+
+function made(mark: int): string {
+  return `a text that is made for the mark ${mark}`;
+}
+
+function length(text: string, mark: int): int {
+  return text.length * 100 + mark;
+}
+
+function renewed(doc: Mut<Doc>): int {
+  doc.title = `the title was renewed ${doc.title.length}`;
+
+  return 7;
+}
+
+function looks(): int {
+  const doc = new Doc(made(1));
+  const title = doc.title;
+  const code = doc.code;
+  const first = doc.names[0] ?? "";
+  let total = title.length + code.length + first.length;
+
+  total += doc.touch();
+  total += title.length;
+  console.log(title, "|", code, "|", first);
+
+  return total;
+}
+
+function broken(): int {
+  const doc = new Doc(made(2));
+  const title = doc.title;
+  const first = doc.names[0] ?? "";
+  const note = doc.note;
+
+  doc.title = made(3);
+  doc.names.pop();
+  doc.names.pop();
+  doc.touch();
+  console.log(title, "|", first, "|", note, "|", doc.title);
+
+  return title.length + first.length + note.length;
+}
+
+function chained(): int {
+  const text = made(4);
+  const whole = text;
+  const part = whole.slice(2, 22);
+  const tail = part.slice(5);
+  const kept: string[] = [];
+
+  kept.push(text);
+  console.log(whole, "|", part, "|", tail, "|", kept.length);
+
+  return whole.length + part.length + tail.length;
+}
+
+function given(): int {
+  const doc = new Doc(made(5));
+  const title = doc.title;
+  const names: string[] = [];
+
+  names.push(title);
+  names.push(doc.code);
+
+  const last = doc.note;
+
+  names.push(last);
+  doc.rename(made(6));
+  console.log(names.join(" | "), "|", doc.title);
+
+  return names.length;
+}
+
+function loops(): int {
+  const doc = new Doc(made(7));
+  const before = doc.title;
+  let total = 0;
+
+  for (let round = 0; round < 3; round++) {
+    const title = doc.title;
+    const code = doc.code;
+
+    total += title.length + code.length + before.length;
+    doc.title = `${title} and round ${round}`;
+  }
+
+  console.log(before, "|", doc.title);
+
+  return total;
+}
+
+function passed(): int {
+  const doc = new Doc(made(8));
+  const title = doc.title;
+  const first = length(title, renewed(doc));
+  const second = length(doc.title, renewed(doc));
+  const third = length(title, 1);
+
+  console.log(first, second, third, doc.title);
+
+  return first + second + third;
+}
+
+function branches(flag: boolean): int {
+  const doc = new Doc(made(9));
+  const picked = flag ? doc.title : doc.note;
+  const safe = doc.names[5] ?? doc.code;
+
+  if (flag) {
+    doc.note = made(10);
+  } else {
+    doc.title = made(11);
+  }
+
+  console.log(picked, "|", safe);
+
+  return picked.length + safe.length;
+}
+
+function returned(doc: Read<Doc>): string {
+  const title = doc.title;
+  const part = title.slice(2, 12);
+
+  return part;
+}
+
+function parameters(text: string, other: string): string {
+  const head = text.slice(0, 12);
+  const whole = other;
+
+  return `${head}|${whole}|${text.length}`;
+}
+
+function main(): void {
+  const doc = new Doc(made(12));
+
+  console.log(looks());
+  console.log(broken());
+  console.log(chained());
+  console.log(given());
+  console.log(loops());
+  console.log(passed());
+  console.log(branches(true), branches(false));
+  console.log(returned(doc), doc.shown(), doc.renamed());
+  console.log(parameters(made(13), doc.title));
+}
+
+main();

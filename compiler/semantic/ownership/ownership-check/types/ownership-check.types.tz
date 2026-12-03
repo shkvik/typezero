@@ -67,6 +67,41 @@ export enum CopyReason {
   UsedTwice,
 }
 
+export enum HoldKind {
+  Value,
+  Copy,
+}
+
+export enum WriteKind {
+  Whole,
+  Inside,
+}
+
+export type Hold = {
+  readonly kind: HoldKind;
+  readonly loans: readonly Loan[];
+  readonly expr: Expr;
+  readonly loose: int;
+};
+
+// TODO: union
+export type HeldWrite = {
+  readonly kind: HoldKind;
+  readonly id: int;
+  readonly at: int;
+  readonly other: string;
+  readonly word: string;
+  readonly steps: readonly string[];
+};
+
+export type HeldCheck = {
+  readonly home: int;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly isOpen: boolean;
+  readonly write: HeldWrite;
+};
+
 export type Variable = {
   readonly key: int;
   readonly name: string;
@@ -115,6 +150,7 @@ export type FlowState = {
   held?: Map<int, Held>;
 };
 
+// TODO: union
 export type Operand = {
   readonly kind: OperandKind;
   readonly place?: Place;
@@ -133,6 +169,7 @@ export type CalleeParam = {
   readonly isCallback: boolean;
 };
 
+// TODO: union
 export type Callee = {
   readonly params: readonly CalleeParam[];
   readonly receiver: LoanKind;
@@ -148,7 +185,7 @@ export enum ResultMode {
   Copy,
   Element,
 }
-
+// TODO: union
 export type FunctionFrame = {
   readonly fn?: FunctionDecl;
   readonly module: int;
