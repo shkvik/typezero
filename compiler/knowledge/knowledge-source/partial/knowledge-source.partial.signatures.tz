@@ -13,7 +13,11 @@ import {
   ParamKind,
 } from "../../../program/ast/types/ast.types.functions.tz";
 import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
-import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  FunctionParameter,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
 import {
   kUnknownLimit,
   kUnknownText,
@@ -33,6 +37,10 @@ partial class KnowledgeSource {
       const isStatic = role.method == MethodKind.Static;
 
       text += this.modifiersText(role.access, isStatic);
+
+      if (role.isReadonly) {
+        text += "readonly ";
+      }
     }
     if (fn.isAsync) {
       text += "async ";
@@ -75,7 +83,7 @@ partial class KnowledgeSource {
       let paramType = kUnknownText;
 
       if (isKnown && given != undefined) {
-        paramType = this.optionalText(given.type, this.isOptional(param));
+        paramType = this.givenText(param, given);
       } else {
         paramType = this.typeRefText(module, param.typeId);
       }
@@ -86,12 +94,50 @@ partial class KnowledgeSource {
     text += `(${parts.join(", ")})`;
 
     if (kind != "constructor" && isKnown) {
-      const result = store.returnTypeOf(type);
-
-      text += `: ${this.values.types.typeText(result)}`;
+      text += `: ${this.resultText(type)}`;
     }
 
     return text;
+  }
+
+  private readonly givenText(param: Param, given: FunctionParameter): string {
+    const word = this.values.types.passWord(given.pass);
+    if (word == "") {
+      return this.optionalText(given.type, this.isOptional(param));
+    }
+    if (
+      param.form.kind == ParamKind.Rest &&
+      given.type.kind == TypeKind.Array
+    ) {
+      const item = this.values.types.store.itemOf(given.type);
+
+      return `${word}<${this.values.types.typeText(item)}>[]`;
+    }
+
+    return `${word}<${this.optionalText(given.type, this.isOptional(param))}>`;
+  }
+
+  private readonly resultText(type: Type): string {
+    const store = this.values.types.store;
+    const shape = store.functionShapeOf(type);
+    const result = shape.result;
+    const plain = this.values.types.typeText(result);
+    const word = this.values.types.giveWord(shape.give);
+    if (word == "" || store.isLentArray(result)) {
+      return plain;
+    }
+
+    const parts = this.values.types.definedParts(result);
+    const only = parts[0];
+    if (
+      result.kind != TypeKind.Union ||
+      parts.length != 1 ||
+      only == undefined
+    ) {
+      return `${word}<${plain}>`;
+    }
+
+    return `${word}<${this.values.types.typeText(only)}> | undefined`;
   }
 
   private readonly paramHead(param: Param): string {
