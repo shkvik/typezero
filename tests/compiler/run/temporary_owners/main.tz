@@ -1,0 +1,128 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+type Pair = { left: Doc; right: Doc };
+
+class Desk {
+  docs: Doc[];
+  name: string;
+
+  constructor(name: string) {
+    this.docs = [new Doc(name)];
+    this.name = name;
+  }
+
+  same(items: Lent<Doc[]>): Read<Doc[]> {
+    return items;
+  }
+
+  first(items: Lent<Doc[]>): Read<Doc> | undefined {
+    return items[0];
+  }
+
+  pick(items: Lent<Doc[]>, other: Read<Doc[]>): Read<Doc[]> {
+    return items;
+  }
+
+  pair(pair: Lent<Pair>): Read<Pair> {
+    return pair;
+  }
+
+  text(doc: Lent<Doc>): Read<string> {
+    return doc.title;
+  }
+
+  all(): Read<Doc[]> {
+    return this.docs;
+  }
+
+  static fixed(items: Lent<Doc[]>, other: Read<Doc[]>): Read<Doc[]> {
+    return items;
+  }
+}
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function pick(first: Lent<Doc[]>, second: Read<Doc[]>): Read<Doc[]> {
+  return first;
+}
+
+function pickAny<T>(first: Lent<T[]>, second: Read<T[]>): Read<T[]> {
+  return first;
+}
+
+function titleOf(items: Read<Doc[]>): string {
+  return items[0]?.title ?? "none";
+}
+
+const kShared: readonly Doc[] = [new Doc("shared")];
+
+function shared(items: Read<Doc[]>): Read<readonly Doc[]> {
+  return kShared;
+}
+
+function receivers(): void {
+  const kept = made("kept");
+  const pair: Pair = { left: new Doc("left"), right: new Doc("right") };
+
+  const seen = new Desk("new").same(kept);
+  console.log(titleOf(seen), titleOf(new Desk("new").same(kept)));
+
+  const first = new Desk("new").first(kept);
+  console.log(first?.title ?? "none");
+
+  const both = new Desk("new").pair(pair);
+  console.log(both.left.title, both.right.title, pair.left.title);
+
+  for (const one of kept) {
+    const text = new Desk("new").text(one);
+    console.log(text);
+  }
+
+  console.log(titleOf(new Desk("own").all()));
+  console.log(titleOf(kept));
+}
+
+function neighbours(): void {
+  const kept = made("kept");
+
+  const one = pick(kept, made("other"));
+  const two = pickAny(kept, made("other"));
+  const three = Desk.fixed(kept, made("other"));
+  const four = new Desk("new").pick(kept, made("other"));
+  const five = new Desk("new").pick(made("looked"), made("other"));
+  console.log(titleOf(one), titleOf(two), titleOf(three), titleOf(four));
+  console.log(titleOf(five), titleOf(pick(kept, made("other"))));
+
+  const held = (first: Lent<Doc[]>, second: Read<Doc[]>): Read<Doc[]> => first;
+  const six = held(kept, made("other"));
+  console.log(titleOf(six), shared(made("other")).length);
+  console.log(titleOf(kept));
+}
+
+function later(): void {
+  const kept = made("kept");
+  const old = new Desk("old");
+  let seen = made("first");
+  console.log(titleOf(seen));
+  seen = new Desk("new").same(kept);
+  console.log(titleOf(seen));
+
+  for (const isNew of [true, false]) {
+    const chosen = (isNew ? new Desk("new") : old).same(kept);
+    console.log(titleOf(chosen));
+  }
+
+  console.log(titleOf(kept), old.name);
+}
+
+receivers();
+neighbours();
+later();

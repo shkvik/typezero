@@ -207,13 +207,7 @@ partial class Lowering {
       return this.staticValue(lent);
     }
 
-    const isTemporary =
-      receiver.owned == true || receiver.ownedFlag != undefined;
-    if (isTemporary && this.isManaged(receiver.tz)) {
-      return this.owning(frame, lent);
-    }
-
-    return lent;
+    return this.lentResult(frame, lent, [receiver]);
   }
 
   private readonly isLendingThis(fn: FunctionDecl | undefined): boolean {
@@ -259,12 +253,21 @@ partial class Lowering {
     }
 
     const lent: IrValue = { type, value, tz, owned: false };
-    const isFromTemporary = temporaries.some(
+
+    return this.lentResult(frame, lent, temporaries);
+  }
+
+  private lentResult(
+    frame: Read<Frame>,
+    lent: IrValue,
+    sources: Read<IrValue[]>,
+  ): IrValue {
+    const isFromTemporary = sources.some(
       (one) =>
         (one.owned == true || one.ownedFlag != undefined) &&
         this.isManaged(one.tz),
     );
-    if (!isFromTemporary) {
+    if (!isFromTemporary || !this.values.isCopy(lent.tz)) {
       return lent;
     }
 

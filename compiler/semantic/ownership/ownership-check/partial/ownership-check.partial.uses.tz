@@ -33,6 +33,7 @@ import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
   kForeignKeyBase,
   kForeignModuleSpan,
+  kSuperName,
   kThisKey,
   kThisName,
 } from "../const/ownership-check.const.tz";
@@ -624,7 +625,7 @@ partial class OwnershipCheck {
   }
 
   private readonly keyOfName(expr: NameExpr): int | undefined {
-    if (expr.name == kThisName) {
+    if (expr.name == kThisName || expr.name == kSuperName) {
       return kThisKey;
     }
 

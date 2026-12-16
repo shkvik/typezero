@@ -1,0 +1,30 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Place } from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private noteMoveUse(id: int): void {
+    this.moveUses.add(id);
+    this.moveOrder.push(id);
+  }
+
+  private noteNameMoved(
+    expr: Expr,
+    place: Place,
+    nameId: int | undefined,
+  ): void {
+    const isWhole = place.depth == 0;
+    if (nameId != undefined && isWhole && this.moveUses.has(expr.id)) {
+      this.noteMoveUse(nameId);
+    }
+  }
+
+  private forgetMoves(known: int): void {
+    while (this.moveOrder.length > known) {
+      const id = this.moveOrder.pop();
+      if (id != undefined) {
+        this.moveUses.delete(id);
+      }
+    }
+  }
+}

@@ -373,14 +373,11 @@ partial class ExpressionTypes {
     const owner = this.ownerClasses[this.ownerClasses.length - 1];
     const error = this.types.store.plain(TypeKind.Error);
 
-    if (
-      owner == undefined ||
-      tree.typeParamsOf(owner.decl.typeParamsList).length > 0
-    ) {
+    if (owner == undefined) {
       return error;
     }
 
-    const self = this.types.classInstance(owner.module, owner.decl, []);
+    const self = this.methodSelf(owner.module, owner.decl);
     if (self.kind != TypeKind.Instance) {
       return error;
     }
@@ -389,6 +386,10 @@ partial class ExpressionTypes {
     if (parent == undefined) {
       return error;
     }
+
+    const object = tree.exprOf(member.objectId);
+
+    this.answered(object, parent);
 
     const lookup = this.classMember(parent, member.name);
     const method = lookup.entry?.methods[0];

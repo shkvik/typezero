@@ -52,7 +52,7 @@ partial class OwnershipCheck {
     }
 
     this.checkHeld(this.wholePlace(key), expr.loc, WriteKind.Whole);
-    this.moveUses.add(expr.id);
+    this.noteMoveUse(expr.id);
   }
 
   private readonly copyKind(loc: int): string {

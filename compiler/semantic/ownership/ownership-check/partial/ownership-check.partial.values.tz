@@ -57,17 +57,6 @@ partial class OwnershipCheck {
     }
   }
 
-  private noteNameMoved(
-    expr: Expr,
-    place: Place,
-    nameId: int | undefined,
-  ): void {
-    const isWhole = place.depth == 0;
-    if (nameId != undefined && isWhole && this.moveUses.has(expr.id)) {
-      this.moveUses.add(nameId);
-    }
-  }
-
   private takePlace(place: Place, expr: Expr): void {
     const holding = this.holdingOf(place.root);
     const word = this.placeText(place);
@@ -131,7 +120,7 @@ partial class OwnershipCheck {
     const isMoved = this.moveOwned(place, expr.loc);
 
     if (isMoved && (isWhole || isField)) {
-      this.moveUses.add(expr.id);
+      this.noteMoveUse(expr.id);
     }
   }
 
@@ -490,10 +479,10 @@ partial class OwnershipCheck {
       this.noteClosures(key, closures);
 
       if (isMoved && init.kind == ExprKind.Name) {
-        this.moveUses.add(init.id);
+        this.noteMoveUse(init.id);
       }
       if (isMoved && nameId != undefined) {
-        this.moveUses.add(nameId);
+        this.noteMoveUse(nameId);
       }
 
       return;

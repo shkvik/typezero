@@ -17,13 +17,17 @@ partial class ExpressionTypes {
 
     const type = this.typedByKind(expr, wanted, module);
 
-    if (isTrying) {
-      this.answers.tryAnswer(expr, type);
-    } else {
-      this.answers.answer(expr, type);
-    }
+    this.answered(expr, type);
 
     return type;
+  }
+
+  private answered(expr: Expr, type: Type): void {
+    if (this.errors.isTrying()) {
+      return this.answers.tryAnswer(expr, type);
+    }
+
+    this.answers.answer(expr, type);
   }
 
   private typedByKind(expr: Expr, wanted: Type | undefined, module: int): Type {

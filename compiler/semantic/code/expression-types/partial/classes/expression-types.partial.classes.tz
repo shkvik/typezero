@@ -112,6 +112,15 @@ partial class ExpressionTypes {
     return this.types.classInstance(module, decl, params);
   }
 
+  private methodSelf(module: int, decl: ClassDecl): Type {
+    const fn = this.currentMethods[this.currentMethods.length - 1];
+    if (fn == undefined || this.types.isStaticMethod(fn)) {
+      return this.declaredClassType(module, decl);
+    }
+
+    return this.selfOf(decl, fn, module);
+  }
+
   private thisTyped(expr: NameExpr, module: int): Type {
     const self = this.selves[this.selves.length - 1];
 

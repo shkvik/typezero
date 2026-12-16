@@ -1,0 +1,145 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function titleOf(items: Read<Doc[]>): string {
+  return items[0]?.title ?? "none";
+}
+
+class Base {
+  docs: Doc[];
+
+  constructor(title: string) {
+    this.docs = made(title);
+  }
+
+  same(items: Lent<Doc[]>): Read<Doc[]> {
+    return items;
+  }
+
+  keep(items: Own<Doc[]>): int {
+    this.docs = items;
+
+    return this.docs.length;
+  }
+
+  all(): Read<Doc[]> {
+    return this.docs;
+  }
+
+  grow(items: Mut<Doc[]>): int {
+    items.push(new Doc("grown"));
+
+    return items.length;
+  }
+
+  clear(): void {
+    this.docs = [];
+  }
+
+  readonly size(): int {
+    return this.docs.length;
+  }
+}
+
+class Middle extends Base {
+  override keep(items: Own<Doc[]>): int {
+    console.log("middle", titleOf(items));
+
+    return super.keep(items);
+  }
+}
+
+class Child extends Middle {
+  constructor(items: Own<Doc[]>) {
+    super("child");
+    console.log(super.size(), titleOf(super.all()));
+    super.keep(items);
+  }
+
+  override same(items: Lent<Doc[]>): Read<Doc[]> {
+    return super.same(items);
+  }
+
+  override all(): Read<Doc[]> {
+    return super.all();
+  }
+
+  override keep(items: Own<Doc[]>): int {
+    console.log("child", titleOf(items));
+
+    return super.keep(items);
+  }
+
+  handOver(): int {
+    const docs = made("handed over");
+
+    return super.keep(docs);
+  }
+
+  look(items: Lent<Doc[]>): string {
+    const seen = super.same(items);
+
+    return `${titleOf(seen)} ${titleOf(super.same(items))}`;
+  }
+
+  grown(): int {
+    const docs = made("grow");
+    super.grow(docs);
+
+    return super.grow(docs);
+  }
+
+  emptied(): int {
+    const before = super.size();
+    super.clear();
+
+    return before - super.size();
+  }
+}
+
+class Shelf<T> {
+  items: T[];
+
+  constructor(items: Own<T[]>) {
+    this.items = items;
+  }
+
+  add(item: Own<T>): int {
+    this.items.push(item);
+
+    return this.items.length;
+  }
+}
+
+class Library extends Shelf<Doc> {
+  put(title: string): int {
+    const doc = new Doc(title);
+
+    return super.add(doc);
+  }
+}
+
+function run(): void {
+  const child = new Child(made("given"));
+  const docs = made("looked at");
+
+  console.log(titleOf(child.docs), titleOf(child.same(docs)));
+  console.log(child.look(docs), titleOf(docs), titleOf(child.all()));
+  console.log(child.keep(made("second")), titleOf(child.docs));
+  console.log(child.handOver(), titleOf(child.docs));
+  console.log(child.grown(), child.emptied(), child.docs.length);
+
+  const library = new Library(made("first"));
+  console.log(library.put("second"), library.items[1]?.title ?? "none");
+}
+
+run();

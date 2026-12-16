@@ -1,6 +1,6 @@
 """Compares the compiler with the model on random programs.
 
-python evidence/model/compare.py <tz.exe> [--count 2000] [--seed 1] [--answers 6] [--run]
+python evidence/model/compare.py <tz.exe> [--count 2000] [--seed 1] [--answers 6] [--run] [--ways]
 
 Every program is written twice: as a function of tz and as a line for the model. The model
 says whether its check accepts the program and whether some run of it makes a memory error.
@@ -11,6 +11,11 @@ says whether its check accepts the program and whether some run of it makes a me
 
 With --run the accepted programs are built and run on the strict heap with every list of
 answers, so the code is checked too, not only the refusals.
+
+With --ways the calls are written in many ways: a function, a method, a call through `?.`, a
+union, a type parameter (ways.py). The line for the model is the same, so the compiler has to
+answer the same. A program that only the compiler refuses is then asked once more with plain
+calls: when those are accepted, the refusal comes from the way of the call.
 """
 
 import argparse
@@ -20,6 +25,7 @@ import random
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,63 +34,14 @@ kHere = Path(__file__).resolve().parent
 sys.path.insert(0, str(kHere.parent))
 
 from model.build import environment, kLean, kTools  # noqa: E402
+from model.meter import Meter  # noqa: E402
+from model.writer import Writer  # noqa: E402
 
 kWork = kTools / "compare"
 kInFile = 100
 kForModel = 1000
 kWorkers = 8
 kTimeout = 120
-
-kHead = """class Doc {
-  public title: string;
-
-  public constructor(title: string) {
-    this.title = title;
-  }
-}
-
-class Ask {
-  public static bits: int = 0;
-  public static left: int = 0;
-}
-
-function made(title: string): Doc[] {
-  return [new Doc(title)];
-}
-
-function same(items: Lent<Doc[]>): Read<Doc[]> {
-  return items;
-}
-
-function count(items: Read<Doc[]>): int {
-  let total = 0;
-
-  for (const item of items) {
-    total += item.title.length;
-  }
-
-  return total;
-}
-
-function consume(items: Own<Doc[]>): int {
-  return items.length;
-}
-
-function flag(size: int): boolean {
-  if (Ask.left == 0 || size < 0) {
-    return false;
-  }
-
-  const answer = (Ask.bits & 1) == 1;
-
-  Ask.bits = Ask.bits >> 1;
-  Ask.left -= 1;
-
-  return answer;
-}
-
-"""
-
 
 class Maker:
     """Makes random programs. A statement is a tuple: the kind and its parts."""
@@ -216,105 +173,6 @@ def one(item: tuple) -> list[str]:
             return [str(part) for part in item]
 
 
-def act_text(act: tuple) -> str:
-    match act:
-        case ("make", x):
-            return f'v{x} = made("new v{x}")'
-        case ("assign", x, y):
-            return f"v{x} = v{y}"
-        case ("look", x, y):
-            return f"v{x} = same(v{y})"
-        case ("read", x):
-            return f"count(v{x})"
-        case ("give", x):
-            return f"consume(v{x})"
-    raise ValueError(act)
-
-
-def condition_text(act: tuple | None) -> str:
-    if act is None:
-        return "flag(0)"
-    text = act_text(act)
-    return f"flag({text})" if act[0] in ("read", "give") else f"flag(count(({text})))"
-
-
-def begun_text(name: int, start: int | None) -> str:
-    return f'let v{name} = ' + (f'made("v{name}")' if start is None else f"same(v{start})")
-
-
-def body_lines(items: list, indent: str) -> list[str]:
-    """The body of a loop: a block that is all of it stays without braces of its own."""
-    if len(items) == 1 and items[0][0] == "scope":
-        _, name, start, inner = items[0]
-        return [f"{indent}{begun_text(name, start)};", *lines_of(inner, indent)]
-    return lines_of(items, indent)
-
-
-def lines_of(items: list, indent: str) -> list[str]:
-    lines = []
-    deeper = indent + "  "
-    for item in items:
-        match item:
-            case ("stop",):
-                lines.append(f"{indent}break;")
-            case ("again",):
-                lines.append(f"{indent}continue;")
-            case ("ite", cond, then, other):
-                lines.append(f"{indent}if ({condition_text(cond)}) {{")
-                lines += lines_of(then, deeper)
-                if other:
-                    lines.append(f"{indent}}} else {{")
-                    lines += lines_of(other, deeper)
-                lines.append(f"{indent}}}")
-            case ("scope", name, start, body):
-                lines.append(f"{indent}{{")
-                lines.append(f"{deeper}{begun_text(name, start)};")
-                lines += lines_of(body, deeper)
-                lines.append(f"{indent}}}")
-            case ("while", cond, body):
-                lines.append(f"{indent}while ({condition_text(cond)}) {{")
-                lines += body_lines(body, deeper)
-                lines.append(f"{indent}}}")
-            case ("do", cond, body):
-                lines.append(f"{indent}do {{")
-                lines += body_lines(body, deeper)
-                lines.append(f"{indent}}} while ({condition_text(cond)});")
-            case ("for", name, start, cond, step, body):
-                head = begun_text(name, start) if name is not None else ""
-                tail = f" {act_text(step)}" if step else ""
-                lines.append(f"{indent}for ({head}; {condition_text(cond)};{tail}) {{")
-                lines += body_lines(body, deeper)
-                lines.append(f"{indent}}}")
-            case _:
-                lines.append(f"{indent}{act_text(item)};")
-    return lines
-
-
-def function_text(index: int, base: int, items: list) -> list[str]:
-    lines = [f"function run{index}(): void {{"]
-    lines += [f'  let v{name} = made("v{name}");' for name in range(base)]
-    lines += lines_of(items, "  ")
-    return [*lines, "}", ""]
-
-
-def file_text(programs: list, chosen: list[int], answers: int) -> tuple[str, dict[int, int]]:
-    lines = kHead.split("\n")[:-1]
-    owner = {}
-    for index in chosen:
-        base, _, items = programs[index]
-        text = function_text(index, base, items)
-        for line in range(len(lines) + 1, len(lines) + len(text) + 1):
-            owner[line] = index
-        lines += text
-    lines += ["const which = process.argv[2] ?? \"\";", ""]
-    lines += [f"for (let bits = 0; bits < {2 ** answers}; bits += 1) {{"]
-    for index in chosen:
-        lines += [f'  if (which == "" || which == "{index}") {{', "    Ask.bits = bits;",
-                  f"    Ask.left = {answers};", f"    run{index}();", "  }"]
-    lines += ["}", "", 'console.log("done");', ""]
-    return "\n".join(lines), owner
-
-
 def model_answers(lines: list[str], answers: int) -> list[str]:
     result = subprocess.run(
         [str(kLean), "--run", str(kHere / "Tz" / "Answers.lean"), str(answers)],
@@ -342,22 +200,32 @@ def compiler_codes(tz: Path, folder: Path, owner: dict[int, int]) -> dict[int, l
     return codes
 
 
-def run_accepted(tz: Path, folder: Path, programs: list, chosen: list[int], answers: int) -> list[str]:
+def run_accepted(tz: Path, folder: Path, writer: Writer, programs: list, chosen: list[int],
+                 answers: int) -> list[str]:
     """Builds the accepted programs of one file and runs them on the strict heap."""
     if not chosen:
         return []
     folder.mkdir(parents=True, exist_ok=True)
-    text, _ = file_text(programs, chosen, answers)
+    text, _ = writer.file(programs, chosen, answers)
     (folder / "main.tz").write_text(text, encoding="utf-8", newline="\n")
     exe = folder / "main.exe"
     exe.unlink(missing_ok=True)
     built = subprocess.run([str(tz), "build", "main.tz", "-o", "main.exe"], cwd=folder,
-                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                           capture_output=True, text=True, encoding="utf-8",
+                           stdin=subprocess.DEVNULL)
     if not exe.exists():
         return [f"not built: {folder}: {(built.stdout + built.stderr)[:300]}"]
     if is_clean(exe, ""):
         return []
-    return [f"program {one} fails when it runs" for one in chosen if not is_clean(exe, str(one))]
+    failed = [one for one in chosen if not is_clean(exe, str(one))]
+    return [f"fails when it runs:\n{shown_program(writer, programs, one)}" for one in failed]
+
+
+def shown_program(writer: Writer, programs: list, index: int) -> str:
+    base, _, items = programs[index]
+    written = writer.written(index, base, items)
+    names = ", ".join(way.name for way in written.ways)
+    return "\n".join([f"// program {index}, calls: {names or 'plain'}", *written.lines[:-1]])
 
 
 def is_clean(exe: Path, which: str) -> bool:
@@ -373,10 +241,12 @@ def is_clean(exe: Path, which: str) -> bool:
 
 @dataclass
 class Report:
+    writer: Writer
     programs: list
     groups: dict[str, list[int]]
     strict_codes: collections.Counter
     troubles: list[str]
+    not_run: collections.Counter
 
     def count(self, name: str) -> int:
         return len(self.groups.get(name, []))
@@ -384,47 +254,144 @@ class Report:
     def shown(self, name: str, most: int) -> list[str]:
         """The shortest programs of a group, as tz."""
         chosen = sorted(self.groups.get(name, []), key=lambda one: len(str(self.programs[one])))
-        texts = []
-        for index in chosen[:most]:
+        return [shown_program(self.writer, self.programs, one) for one in chosen[:most]]
+
+    def ways(self, name: str) -> collections.Counter:
+        """Which way the programs of a group have in common: only those with one way count."""
+        found = collections.Counter()
+        for index in self.groups.get(name, []):
             base, _, items = self.programs[index]
-            texts.append("\n".join(function_text(index, base, items)[:-1]))
-        return texts
+            ways = self.writer.written(index, base, items).ways
+            if len(ways) == 1:
+                found[ways[0].name] += 1
+        return found
+
+    def is_fine(self) -> bool:
+        return not (self.count("HOLE") or self.troubles or self.others())
+
+    def summary(self, most: int) -> list[str]:
+        """The numbers, then the shortest programs of the groups worth a look."""
+        lines = [f"{name}: {self.count(name)}" for name in sorted(self.groups)]
+        lines.append(f"stricter by code: {dict(self.strict_codes.most_common(8))}")
+        lines.append(f"trouble when run: {len(self.troubles)}")
+        lines += [f"not run, {reason}: {count}" for reason, count in self.not_run.most_common()]
+        if self.writer.has_ways:
+            for name in ("HOLE", "looser", "stricter because of the way"):
+                lines.append(f"{name}, only this way: {dict(self.ways(name).most_common())}")
+        lines += [f"\n--- trouble when run\n{one}" for one in self.troubles[:10]]
+        for name in ("HOLE", "looser", "stricter because of the way", "stricter",
+                     "both refuse, no run fails"):
+            lines += [f"\n--- {name}\n{text}" for text in self.shown(name, most)]
+        return lines
+
+    def others(self) -> int:
+        """Programs with an error that is not about ownership: none should have one."""
+        return sum(len(found) for name, found in self.groups.items() if name.startswith("other"))
 
 
-def compared(tz: Path, seed: int, count: int, answers: int, is_run: bool) -> Report:
-    maker = Maker(seed)
-    programs = [maker.program() for _ in range(count)]
-    lines = [for_model(*one) for one in programs]
-    parts = [lines[at:at + kForModel] for at in range(0, count, kForModel)]
-    with ThreadPoolExecutor(max_workers=kWorkers) as workers:
-        told = [one for part in workers.map(lambda part: model_answers(part, answers), parts)
-                for one in part]
-        report = Report(programs, collections.defaultdict(list), collections.Counter(), [])
-        starts = range(0, count, kInFile)
-        files = workers.map(lambda at: file_codes(tz, seed, programs, at, answers), starts)
-        accepted = []
-        for at, codes in zip(starts, files):
-            chosen = range(at, min(at + kInFile, count))
-            accepted.append([one for one in chosen if sorted_out(report, one, codes[one], told[one])])
-        if is_run:
-            ran = workers.map(
-                lambda pair: run_accepted(tz, folder_of(seed, pair[0]) / "run", programs, pair[1], answers),
-                zip(starts, accepted))
-            for found in ran:
-                report.troubles += found
-    return report
+class Comparison:
+    """The stages of one comparison, in the order of their names here."""
+
+    def __init__(self, tz: Path, seed: int, count: int, answers: int, has_ways: bool = False,
+                 meter: Meter | None = None) -> None:
+        self.tz = tz
+        self.count = count
+        self.answers = answers
+        self.meter = meter or Meter()
+        self.writer = Writer(seed, has_ways)
+        maker = Maker(seed)
+        self.programs = [maker.program() for _ in range(count)]
+        self.told: list[str] = []
+        self.accepted: list[int] = []
+        self.report = Report(self.writer, self.programs, collections.defaultdict(list),
+                             collections.Counter(), [], collections.Counter())
+
+    def ask_model(self) -> None:
+        lines = [for_model(*one) for one in self.programs]
+        parts = [lines[at:at + kForModel] for at in range(0, self.count, kForModel)]
+        for found in self.each(lambda part: model_answers(part, self.answers), parts, self.count):
+            self.told += found
+
+    def ask_compiler(self) -> None:
+        chosen = cut(list(range(self.count)))
+        files = self.each(lambda part: self.codes(self.writer, "part", part), chosen, self.count)
+        for part, codes in zip(chosen, files):
+            self.accepted += [one for one in part
+                              if sorted_out(self.report, one, codes[one], self.told[one])]
+
+    def ask_plainly(self) -> None:
+        """Takes out of the stricter programs those that are accepted when the calls are plain."""
+        plain = Writer(self.writer.seed, False)
+        found = self.report.groups.pop("stricter", [])
+        parts = cut(found)
+        files = self.each(lambda part: self.codes(plain, "plain", part), parts, len(found))
+        for part, codes in zip(parts, files):
+            for index in part:
+                group = "stricter" if codes[index] else "stricter because of the way"
+                self.report.groups[group].append(index)
+
+    def run_accepted(self) -> None:
+        """Builds and runs the accepted programs on the strict heap."""
+        parts = cut([one for one in self.accepted if can_run(self.report, one)])
+        for found in self.each(
+            lambda part: run_accepted(self.tz, folder_of(self.writer, "run", part), self.writer,
+                                      self.programs, part, self.answers),
+            parts, sum(len(part) for part in parts)):
+            self.report.troubles += found
+
+    def codes(self, writer: Writer, kind: str, part: list[int]) -> dict[int, list[str]]:
+        folder = folder_of(self.writer, kind, part)
+        return file_codes(self.tz, folder, writer, self.programs, part, self.answers)
+
+    def each(self, work: Callable, parts: list[list], total: int) -> list:
+        """The work on every part, several at once; the answers keep the order of the parts."""
+        self.meter.begin(total)
+
+        def done(part: list):
+            found = work(part)
+            self.meter.add(len(part))
+            return found
+
+        with ThreadPoolExecutor(max_workers=kWorkers) as workers:
+            return list(workers.map(done, parts))
 
 
-def folder_of(seed: int, at: int) -> Path:
-    return kWork / f"seed{seed}" / f"part{at // kInFile}"
+def compared(tz: Path, seed: int, count: int, answers: int, is_run: bool, has_ways: bool = False,
+             meter: Meter | None = None) -> Report:
+    comparison = Comparison(tz, seed, count, answers, has_ways, meter)
+    comparison.ask_model()
+    comparison.ask_compiler()
+    if has_ways:
+        comparison.ask_plainly()
+    if is_run:
+        comparison.run_accepted()
+    return comparison.report
 
 
-def file_codes(tz: Path, seed: int, programs: list, at: int, answers: int) -> dict[int, list[str]]:
+def cut(chosen: list[int]) -> list[list[int]]:
+    """The programs of each file."""
+    return [chosen[at:at + kInFile] for at in range(0, len(chosen), kInFile)]
+
+
+def can_run(report: Report, index: int) -> bool:
+    """Some ways are only checked; the report says why."""
+    base, _, items = report.programs[index]
+    reason = report.writer.written(index, base, items).reason_not_to_run()
+    if reason:
+        report.not_run[reason] += 1
+    return not reason
+
+
+def folder_of(writer: Writer, kind: str, part: list[int]) -> Path:
+    name = f"seed{writer.seed}" + ("-ways" if writer.has_ways else "")
+    return kWork / name / f"{kind}{part[0] if part else 0}"
+
+
+def file_codes(tz: Path, folder: Path, writer: Writer, programs: list, chosen: list[int],
+               answers: int) -> dict[int, list[str]]:
     """What the compiler says about one file of programs."""
-    folder = folder_of(seed, at)
     folder.mkdir(parents=True, exist_ok=True)
-    chosen = list(range(at, min(at + kInFile, len(programs))))
-    text, owner = file_text(programs, chosen, answers)
+    text, owner = writer.file(programs, chosen, answers)
     (folder / "main.tz").write_text(text, encoding="utf-8", newline="\n")
     return compiler_codes(tz, folder, owner)
 
@@ -460,20 +427,14 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--answers", type=int, default=6)
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--ways", action="store_true")
     parser.add_argument("--show", type=int, default=3)
     options = parser.parse_args()
 
-    report = compared(options.tz.resolve(), options.seed, options.count, options.answers, options.run)
-    for name in sorted(report.groups):
-        print(f"{name}: {report.count(name)}")
-    print("stricter by code:", dict(report.strict_codes.most_common(8)))
-    if options.run:
-        print(f"trouble when run: {len(report.troubles)}")
-        print("\n".join(report.troubles[:10]))
-    for name in ("HOLE", "looser", "stricter", "both refuse, no run fails"):
-        for text in report.shown(name, options.show):
-            print(f"\n--- {name}\n{text}")
-    return 1 if report.count("HOLE") or report.troubles else 0
+    report = compared(options.tz.resolve(), options.seed, options.count, options.answers,
+                      options.run, options.ways)
+    print("\n".join(report.summary(options.show)))
+    return 0 if report.is_fine() else 1
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ import "./partial/ownership-check.partial.static-writes.tz";
 import "./partial/ownership-check.partial.static-looks.tz";
 import "./partial/ownership-check.partial.unset.tz";
 import "./partial/ownership-check.partial.union-callees.tz";
+import "./partial/ownership-check.partial.move-uses.tz";
 import { Code } from "../../../diagnostic/code.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import {
@@ -82,6 +83,7 @@ export class OwnershipCheck {
   private home: int;
   private liveFrom: int;
   private moveUses: Set<int>;
+  private readonly moveOrder: int[];
   private borrowDecls: Set<string>;
   private lentClosures: Set<int>;
   private keptValues: Set<int>;
@@ -145,6 +147,7 @@ export class OwnershipCheck {
     this.home = -1;
     this.liveFrom = -1;
     this.moveUses = new Set<int>();
+    this.moveOrder = [];
     this.borrowDecls = new Set<string>();
     this.lentClosures = new Set<int>();
     this.keptValues = new Set<int>();

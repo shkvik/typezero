@@ -1,0 +1,177 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shelf {
+  docs: Doc[];
+
+  constructor(title: string) {
+    this.docs = [new Doc(title)];
+  }
+}
+
+type Pair = { left: Doc; right: Doc };
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function same(items: Lent<Doc[]>): Read<Doc[]> {
+  return items;
+}
+
+function sameShelf(shelf: Lent<Shelf>): Read<Shelf> {
+  return shelf;
+}
+
+function samePair(pair: Lent<Pair>): Read<Pair> {
+  return pair;
+}
+
+function titleOf(items: Read<Doc[]>): string {
+  return items[0]?.title ?? "none";
+}
+
+function counted(): void {
+  const kept = made("kept");
+  let current = made("first");
+
+  for (let step = 0; step < 3; step++) {
+    const taken = current;
+    console.log("for", titleOf(taken));
+    current = same(kept);
+  }
+
+  console.log("after", titleOf(kept), titleOf(current));
+}
+
+function whileTrue(): void {
+  const kept = made("kept");
+  let current = made("first");
+  let step = 0;
+
+  while (step < 3) {
+    const taken = current;
+    console.log("while", titleOf(taken));
+    current = same(kept);
+    step += 1;
+  }
+}
+
+function atLeastOnce(): void {
+  const kept = made("kept");
+  let current = made("first");
+  let step = 0;
+
+  do {
+    let taken = made("new");
+    console.log("do", titleOf(taken));
+    taken = current;
+    console.log("do", titleOf(taken));
+    current = same(kept);
+    step += 1;
+  } while (step < 3);
+}
+
+function listed(): void {
+  const kept = [made("kept")];
+  let current = made("first");
+
+  for (const step of [1, 2, 3]) {
+    const taken = current;
+    console.log("of", step, titleOf(taken));
+    current = kept[0] ?? made("none");
+  }
+}
+
+function continued(): void {
+  const kept = made("kept");
+  let current = made("first");
+
+  for (let step = 0; step < 4; step++) {
+    const taken = current;
+    console.log("continue", titleOf(taken));
+    if (step % 2 == 0) {
+      current = same(kept);
+      continue;
+    }
+    current = made("again");
+  }
+}
+
+function switched(): void {
+  const kept = made("kept");
+  let current = made("first");
+
+  for (let step = 0; step < 3; step++) {
+    switch (step) {
+      case 0:
+        const first = current;
+        console.log("case", titleOf(first));
+        current = same(kept);
+        break;
+      default:
+        const other = current;
+        console.log("default", titleOf(other));
+        current = same(kept);
+        break;
+    }
+  }
+}
+
+function objects(): void {
+  const shelf = new Shelf("shelf");
+  const pair: Pair = { left: new Doc("left"), right: new Doc("right") };
+  let oneShelf = new Shelf("first shelf");
+  let onePair: Pair = { left: new Doc("l"), right: new Doc("r") };
+
+  for (let step = 0; step < 3; step++) {
+    const takenShelf = oneShelf;
+    const takenPair = onePair;
+    console.log(titleOf(takenShelf.docs), takenPair.left.title);
+    oneShelf = sameShelf(shelf);
+    onePair = samePair(pair);
+  }
+}
+
+function inside(): void {
+  const kept = made("kept");
+
+  for (const run of [1, 2]) {
+    const walk = (): void => {
+      let current = made("first");
+      for (let step = 0; step < 2; step++) {
+        const taken = current;
+        console.log("closure", run, titleOf(taken));
+        current = same(kept);
+      }
+    };
+    walk();
+  }
+}
+
+function owned(): void {
+  let current = made("first");
+
+  for (let step = 0; step < 3; step++) {
+    const taken = current;
+    console.log("owned", titleOf(taken));
+    current = made(`next ${step}`);
+  }
+
+  console.log("owned", titleOf(current));
+}
+
+counted();
+whileTrue();
+atLeastOnce();
+listed();
+continued();
+switched();
+objects();
+inside();
+owned();
