@@ -18,7 +18,7 @@ import {
   ResultMode,
   VariableKind,
 } from "../types/ownership-check.types.tz";
-import { kViewName } from "../const/ownership-check.const.tz";
+import { kElementStep, kViewName } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private checkTwice(
@@ -212,6 +212,11 @@ partial class OwnershipCheck {
       return this.freshOperand(expr.loc);
     }
 
+    const isElement = info.result == ResultMode.Element;
+    if (isElement && receiver != undefined && this.isWholePlace(receiver)) {
+      return this.stepInto(receiver, kElementStep, expr.loc, true);
+    }
+
     const kind = this.resultLoanKind(info.result);
     const lasting = this.resultLoans(info, receiver, uses);
     const kept = this.keptLoans(expr, receiver, uses);
@@ -223,7 +228,7 @@ partial class OwnershipCheck {
     const kinded = loans.map((loan) =>
       this.loanInside(loan.place, kind, loan.frozen),
     );
-    const isInferred = info.result == ResultMode.Element;
+    const isInferred = isElement && !this.isReadGiven(receiver);
     if (isInferred) {
       return {
         kind: OperandKind.Borrowed,
@@ -235,6 +240,31 @@ partial class OwnershipCheck {
     }
 
     return this.borrowedOperand(kinded, expr.loc);
+  }
+
+  private readonly isWholePlace(operand: Read<Operand>): boolean {
+    return operand.kind == OperandKind.Place && !operand.isPartlyFresh;
+  }
+
+  private readonly isReadGiven(operand: Read<Operand | undefined>): boolean {
+    if (operand == undefined) {
+      return false;
+    }
+    if (operand.kind == OperandKind.Borrowed) {
+      const isLooked = operand.loans.some(
+        (loan) => loan.kind == LoanKind.Shared,
+      );
+
+      return isLooked && !operand.isInferred;
+    }
+
+    const place = this.placeIn(operand);
+    const variable = this.variableOf(place?.root ?? -1);
+    if (variable == undefined || variable.holding != Holding.Borrow) {
+      return false;
+    }
+
+    return this.isSharedOnly(variable);
   }
 
   private keptLoans(
@@ -295,6 +325,7 @@ partial class OwnershipCheck {
         isEmpty: false,
         captured: [],
         changed: [],
+        closures: [],
       });
     }
 

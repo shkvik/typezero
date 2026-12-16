@@ -200,6 +200,16 @@ partial class OwnershipCheck {
     this.revive(key);
     const exprValue = tree.exprOf(expr.valueId);
 
+    if (this.isKeptOutside(key, value)) {
+      const word = this.exprText(exprValue);
+
+      this.errors.write(this.home, exprValue.loc, Code.OwnStoreBorrow, {
+        word,
+      });
+
+      return;
+    }
+
     this.bind(key, value, exprValue);
     this.noteBorrowDecl(key, declared);
   }

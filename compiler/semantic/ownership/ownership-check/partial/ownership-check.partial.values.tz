@@ -191,6 +191,10 @@ partial class OwnershipCheck {
     expr: Expr,
     write: WriteKind,
   ): void {
+    if (!this.isCopyExpr(expr)) {
+      this.noteChangedInside(operand, expr.loc);
+    }
+
     const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
       this.checkHeld(place, expr.loc, write);
@@ -227,6 +231,7 @@ partial class OwnershipCheck {
   }
 
   private changePlaceExcept(place: Place, loc: int, except: int): void {
+    this.noteInsideChange(place, loc);
     this.checkHeld(place, loc, WriteKind.Whole);
     this.changedPlace(place, loc, except);
   }
@@ -393,6 +398,7 @@ partial class OwnershipCheck {
     this.setHeld(key, Holding.Own, operand.loans.slice());
     this.noteCaptured(key, operand.links?.captured);
     this.noteChanged(key, operand.links?.changed);
+    this.noteClosures(key, operand.links?.closures);
   }
 
   private noteOwnWay(key: int, operand: Read<Operand>): void {
@@ -472,11 +478,13 @@ partial class OwnershipCheck {
       const carried: Loan[] = root.loans.slice();
       const captured = this.capturedOf(place.root);
       const changed = this.changedOf(place.root);
+      const closures = this.closuresOf(place.root);
       const isMoved = this.moveOwned(place, init.loc);
 
       this.setHeld(key, Holding.Own, carried);
       this.noteCaptured(key, captured);
       this.noteChanged(key, changed);
+      this.noteClosures(key, closures);
 
       if (isMoved && init.kind == ExprKind.Name) {
         this.moveUses.add(init.id);

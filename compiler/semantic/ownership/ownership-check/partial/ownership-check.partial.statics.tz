@@ -36,6 +36,8 @@ partial class OwnershipCheck {
 
     const place = this.wholePlace(key);
 
+    this.lookedName(place, expr.loc, isChecked);
+
     return this.placeOperand(place, expr.loc);
   }
 
@@ -71,6 +73,7 @@ partial class OwnershipCheck {
       isEmpty: false,
       captured: [],
       changed: [],
+      closures: [],
     });
   }
 

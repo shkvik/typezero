@@ -203,6 +203,25 @@ export const kArrayMethods: BuiltinMethod[] = [
   },
 ];
 
+export const kFoldMethods = ["reduce", "reduceRight"];
+
+export const kCallbackMethods = [
+  "forEach",
+  "map",
+  "flatMap",
+  "filter",
+  "find",
+  "findLast",
+  "findIndex",
+  "findLastIndex",
+  "some",
+  "every",
+  "reduce",
+  "reduceRight",
+  "sort",
+  "retain",
+];
+
 export const kChangingArrayMethods = [
   "push",
   "unshift",

@@ -1,0 +1,316 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  CallbackMode,
+  ClosureFacts,
+  FrameKind,
+  FunctionFrame,
+  Holding,
+  Operand,
+  OperandKind,
+  OuterUse,
+  ParamMode,
+  Place,
+  ResultMode,
+  VariableKind,
+  WriteKind,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private lookedAt(
+    operand: Own<Operand>,
+    isChecked: boolean,
+    loc: int,
+  ): Operand {
+    const place = this.placeIn(operand);
+    if (isChecked && place != undefined) {
+      this.noteOuterLook(place, loc);
+    }
+
+    return operand;
+  }
+
+  private lookedName(place: Place, loc: int, isChecked: boolean): void {
+    if (isChecked) {
+      this.noteOuterLook(place, loc);
+    }
+  }
+
+  private readonly isOuterRoot(root: int): boolean {
+    const frame = this.frame();
+
+    return (
+      frame != undefined && (frame.outer.has(root) || frame.globals.has(root))
+    );
+  }
+
+  private readonly useKey(place: Place): string {
+    return `${place.root} ${place.path}`;
+  }
+
+  private noteOuterLook(place: Place, loc: int): void {
+    const frame = this.currentFrame();
+    if (frame == undefined || !this.isOuterRoot(place.root)) {
+      return;
+    }
+
+    const key = this.useKey(place);
+    if (!frame.outerLooks.has(key)) {
+      frame.outerLooks.set(key, { place, loc });
+    }
+  }
+
+  private readonly isKeptOutside(key: int, value: Read<Operand>): boolean {
+    const frame = this.frame();
+    if (frame == undefined || !frame.outer.has(key)) {
+      return false;
+    }
+
+    const place = this.placeIn(value);
+    if (place != undefined) {
+      const root = this.holdingOf(place.root);
+
+      return place.depth > 0 || root != Holding.Own;
+    }
+    if (value.kind == OperandKind.Fresh) {
+      return value.loans.length > 0;
+    }
+
+    return value.kind == OperandKind.Borrowed;
+  }
+
+  private noteInsideChange(place: Place, loc: int): void {
+    for (const target of this.underlying(place)) {
+      this.noteTargetChange(target, loc);
+    }
+  }
+
+  private noteChangedInside(operand: Read<Operand>, loc: int): void {
+    for (const loan of this.loansOf(operand)) {
+      this.noteTargetChange(loan.place, loc);
+    }
+  }
+
+  private noteTargetChange(place: Place, loc: int): void {
+    const frame = this.currentFrame();
+    if (frame == undefined) {
+      return;
+    }
+    if (this.isOuterRoot(place.root)) {
+      const key = this.useKey(place);
+      if (!frame.outerChanges.has(key)) {
+        frame.outerChanges.set(key, { place, loc });
+      }
+
+      return;
+    }
+
+    const variable = frame.variables.get(place.root);
+    if (variable == undefined || variable.holding != Holding.Lent) {
+      return;
+    }
+    if (variable.origin.kind == VariableKind.Parameter) {
+      frame.replacedParams.add(place.root);
+    }
+  }
+
+  private noteFacts(frame: Read<FunctionFrame>): void {
+    const fn = this.functionIn(frame);
+    if (fn == undefined) {
+      return;
+    }
+
+    const changed = this.changedParams(frame, fn);
+    const hasReplaced = frame.replacedParams.size > 0;
+    const looks = Array.from(frame.outerLooks.values());
+    const changes = Array.from(frame.outerChanges.values());
+
+    this.closureFacts.set(fn.id, { changed, hasReplaced, looks, changes });
+  }
+
+  private readonly changedParams(
+    frame: Read<FunctionFrame>,
+    fn: FunctionDecl,
+  ): int[] {
+    const tree = this.values.types.program.tree;
+
+    const changed: int[] = [];
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (let index: int = 0; index < params.length; index++) {
+      const variable = frame.variables.get(params[index]?.loc ?? -1);
+      if (variable != undefined && variable.isChanged) {
+        changed.push(index);
+      }
+    }
+
+    return changed;
+  }
+
+  private callbackChanges(fn: FunctionDecl): int[] {
+    const known = this.callbackChanged.get(fn.id);
+    if (known != undefined) {
+      return known.slice();
+    }
+
+    const tree = this.values.types.program.tree;
+    const body = tree.blockAt(fn.bodyId);
+    if (body == undefined) {
+      return [];
+    }
+
+    const shape = this.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+    const frame = this.emptyFrame(
+      { kind: FrameKind.Function, fn },
+      CallbackMode.During,
+      ResultMode.Own,
+    );
+
+    for (let index: int = 0; index < params.length; index++) {
+      const param = params[index];
+      const type = this.paramTypeOf(shape, index);
+      const isCopied = type != undefined && this.values.isCopy(type);
+      if (param != undefined && !isCopied) {
+        const variable = this.paramVariable(param, Holding.Lent, ParamMode.Mut);
+
+        frame.variables.set(param.loc, variable);
+      }
+    }
+
+    const items = tree.stmtsOf(body.bodyList);
+
+    this.collectUses(frame, items);
+
+    const changed = this.changedParams(frame, fn);
+
+    this.callbackChanged.set(fn.id, changed.slice());
+
+    return changed;
+  }
+
+  private spreadFacts(fn: FunctionDecl, known: Read<int[]>, loc: int): void {
+    const facts = this.closureFacts.get(fn.id);
+    if (facts == undefined) {
+      return;
+    }
+
+    const looks = facts.looks.slice();
+    const changes = facts.changes.slice();
+
+    for (const look of looks) {
+      this.noteOuterLook(look.place, look.loc);
+    }
+
+    for (const change of changes) {
+      const place = change.place;
+
+      this.noteInsideChange(place, change.loc);
+
+      if (!known.includes(place.root) && this.hasVariable(place.root)) {
+        this.checkHeldBelow(place, loc, WriteKind.Whole, this.callFloor);
+        this.changedPlace(place, change.loc, place.root);
+      }
+    }
+  }
+
+  private readonly closuresIn(operand: Read<Operand>): int[] {
+    const ids: int[] = [];
+    if (operand.kind == OperandKind.Fresh) {
+      ids.push(...(operand.links?.closures ?? []));
+    }
+
+    for (const loan of this.loansOf(operand)) {
+      ids.push(...this.closuresOf(loan.place.root));
+    }
+
+    const place = this.placeIn(operand);
+    if (place != undefined) {
+      ids.push(...this.closuresOf(place.root));
+    }
+
+    return ids;
+  }
+
+  private readonly closuresOf(key: int): int[] {
+    const ids: int[] = [];
+
+    for (const one of this.variableOf(key)?.closures ?? []) {
+      ids.push(one);
+    }
+
+    return ids;
+  }
+
+  private noteClosures(key: int, closures: Read<int[] | undefined>): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined || closures == undefined) {
+      return;
+    }
+
+    const known = this.closuresOf(key);
+
+    for (const one of closures) {
+      if (!known.includes(one)) {
+        known.push(one);
+      }
+    }
+
+    if (known.length > 0) {
+      variable.closures = known;
+    }
+  }
+
+  private readonly changesIn(closures: Read<int[]>): OuterUse[] {
+    const changes: OuterUse[] = [];
+
+    for (const id of closures) {
+      changes.push(...(this.closureFacts.get(id)?.changes ?? []));
+    }
+
+    return changes;
+  }
+
+  private checkCapturedChanges(key: int, loc: int): void {
+    const known = this.changedOf(key);
+    const closures = this.closuresOf(key);
+
+    for (const change of this.changesIn(closures)) {
+      const place = change.place;
+      if (!known.includes(place.root) && this.hasVariable(place.root)) {
+        this.changePlace(place, loc);
+      }
+    }
+  }
+
+  private readonly closureRoots(key: int): int[] {
+    const roots: int[] = [];
+
+    for (const loan of this.variableOf(key)?.loans ?? []) {
+      const root = loan.place.root;
+      if (root != key && this.closuresOf(root).length > 0) {
+        roots.push(root);
+      }
+    }
+
+    return roots;
+  }
+
+  private readonly factsOf(closures: Read<int[]>): ClosureFacts[] {
+    const found: ClosureFacts[] = [];
+
+    for (const id of closures) {
+      const facts = this.closureFacts.get(id);
+      if (facts != undefined) {
+        found.push({
+          changed: facts.changed.slice(),
+          hasReplaced: facts.hasReplaced,
+          looks: facts.looks.slice(),
+          changes: facts.changes.slice(),
+        });
+      }
+    }
+
+    return found;
+  }
+}

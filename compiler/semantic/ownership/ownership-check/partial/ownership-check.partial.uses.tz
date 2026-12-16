@@ -315,6 +315,7 @@ partial class OwnershipCheck {
       isEmpty: false,
       captured: [],
       changed: [],
+      closures: [],
     });
   }
 
@@ -430,6 +431,7 @@ partial class OwnershipCheck {
       const args = tree.argumentsOf(expr.argsList);
 
       this.noteChangedArguments(frame, args, info);
+      this.noteChangedItems(frame, calleeExpr, args);
     }
   }
 
@@ -520,8 +522,8 @@ partial class OwnershipCheck {
     }
   }
 
-  private readonly noteChange(frame: FunctionFrame, target: Expr): void {
-    const root = this.rootNameOf(target);
+  private noteChange(frame: FunctionFrame, target: Expr): void {
+    const root = this.borrowRootOf(target);
     if (root == undefined) {
       return;
     }
@@ -537,12 +539,12 @@ partial class OwnershipCheck {
     }
   }
 
-  private readonly noteChangingCall(
+  private noteChangingCall(
     frame: FunctionFrame,
     object: Expr,
     method: string,
   ): void {
-    const root = this.rootNameOf(object);
+    const root = this.borrowRootOf(object);
     if (root == undefined) {
       return;
     }

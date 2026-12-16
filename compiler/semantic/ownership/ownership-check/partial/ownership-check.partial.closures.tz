@@ -37,7 +37,7 @@ partial class OwnershipCheck {
         kind: OperandKind.Fresh,
         loans: [],
         loc,
-        links: { captured: [], changed },
+        links: { captured: [], changed, closures: [fn.id] },
       };
     }
 
@@ -45,7 +45,7 @@ partial class OwnershipCheck {
       kind: OperandKind.Fresh,
       loans,
       loc,
-      links: { captured, changed },
+      links: { captured, changed, closures: [fn.id] },
     };
   }
 
@@ -76,6 +76,13 @@ partial class OwnershipCheck {
     }
 
     this.checkFunction(fn, owner, mode, true);
+
+    if (!isKept) {
+      const known = captured.filter((key) => this.isChangedIn(key, exprs));
+
+      this.spreadFacts(fn, known, loc);
+      this.closureCaptured.set(fn.id, captured);
+    }
 
     return loans;
   }

@@ -1,5 +1,6 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import {
+  ClosureLinks,
   FlowState,
   Held,
   Holding,
@@ -238,7 +239,7 @@ partial class OwnershipCheck {
     const isFirstFresh = this.isFreshLike(first.kind);
     const isSecondFresh = this.isFreshLike(second.kind);
     if (isFirstFresh && isSecondFresh) {
-      return this.freshOperand(loc);
+      return this.eitherFresh(first, second, loc);
     }
     if (isFirstFresh) {
       return this.besideFresh(second, first.kind);
@@ -257,6 +258,56 @@ partial class OwnershipCheck {
       isInferred: false,
       isPartlyFresh,
     };
+  }
+
+  private readonly eitherFresh(
+    first: Read<Operand>,
+    second: Read<Operand>,
+    loc: int,
+  ): Operand {
+    const loans: Loan[] = this.freshLoans(first).concat(
+      this.freshLoans(second),
+    );
+    const one = this.linksOf(first);
+    const two = this.linksOf(second);
+    const links: ClosureLinks = {
+      captured: one.captured.concat(two.captured),
+      changed: one.changed.concat(two.changed),
+      closures: one.closures.concat(two.closures),
+    };
+
+    return { kind: OperandKind.Fresh, loans, loc, links };
+  }
+
+  private readonly freshLoans(operand: Read<Operand>): Loan[] {
+    if (operand.kind != OperandKind.Fresh) {
+      return [];
+    }
+
+    return operand.loans.slice();
+  }
+
+  private readonly linksOf(operand: Read<Operand>): ClosureLinks {
+    const links = this.freshLinks(operand);
+    if (links == undefined) {
+      return { captured: [], changed: [], closures: [] };
+    }
+
+    return {
+      captured: links.captured.slice(),
+      changed: links.changed.slice(),
+      closures: links.closures.slice(),
+    };
+  }
+
+  private readonly freshLinks(
+    operand: Lent<Operand>,
+  ): Read<ClosureLinks | undefined> {
+    if (operand.kind != OperandKind.Fresh) {
+      return undefined;
+    }
+
+    return operand.links;
   }
 
   private readonly besideFresh(

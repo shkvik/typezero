@@ -68,6 +68,7 @@ partial class OwnershipCheck {
         info = typed;
       }
     }
+    const closures = this.closuresIn(source);
     if (!this.isTypedBorrow(info)) {
       source = undefined;
     }
@@ -89,6 +90,7 @@ partial class OwnershipCheck {
     this.dropValueHolds(mark);
     this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses, isOwn);
+    this.checkClosures(undefined, undefined, LoanKind.Shared, closures, uses);
     this.checkVariance(expr, uses);
     this.checkCopyShares(expr, uses);
     this.noteCall(expr, callee, info, isOpen);
@@ -324,12 +326,16 @@ partial class OwnershipCheck {
       this.keepBorrows(keeper, uses);
     }
     this.applyReceiver(receiver, kind, callee);
+
+    const isItemsChanged = this.applyCallback(receiver, expr, callee);
+    const access = this.joinedKind(kind, isItemsChanged);
     const held = this.receiverTypeOf(object);
     const isHolder =
       held != undefined &&
       (held.kind == TypeKind.Array || held.kind == TypeKind.Dict);
 
     this.checkTwice(receiver, object, kind, uses, isHolder);
+    this.checkClosures(receiver, object, access, [], uses);
     this.takeJoinedReceiver(receiver, callee);
     this.noteCall(expr, callee, info, isOpen);
     this.dropHolds(mark);
@@ -363,6 +369,7 @@ partial class OwnershipCheck {
     this.dropValueHolds(mark);
     this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses, false);
+    this.checkClosures(undefined, undefined, LoanKind.Shared, [], uses);
     this.checkMadeKeys(expr);
     this.noteCall(expr, expr, info, false);
     this.dropHolds(mark);

@@ -192,6 +192,12 @@ partial class OwnershipCheck {
 
       this.changePlace(whole, loc);
     }
+
+    this.checkCapturedChanges(key, loc);
+
+    for (const root of this.closureRoots(key)) {
+      this.checkCaptured(root, loc);
+    }
   }
 
   private checkCapturedGone(key: int, captured: int, loc: int): void {
@@ -497,6 +503,7 @@ partial class OwnershipCheck {
       isEmpty: false,
       captured: [],
       changed: [],
+      closures: [],
     });
 
     return true;

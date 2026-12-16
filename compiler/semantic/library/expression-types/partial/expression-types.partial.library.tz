@@ -16,6 +16,7 @@ import {
 } from "../../../../program/type/types/type.types.tz";
 import {
   kArrayShape,
+  kAtName,
   kAsyncGeneratorShape,
   kBooleanShape,
   kCodeMethods,
@@ -199,8 +200,10 @@ partial class ExpressionTypes {
 
     const isFilter =
       member.name == kFilterName && object.kind == TypeKind.Array;
+    const isItemAt = member.name == kAtName && object.kind == TypeKind.Array;
+    const isWritten = isFilter || isItemAt;
     const isProved =
-      (kSpecialMethods.includes(member.name) && !isFilter) ||
+      (kSpecialMethods.includes(member.name) && !isWritten) ||
       this.types.isRegexSplit(expr, member);
     const count = tree.argumentsOf(expr.argsList).length;
     const overload = this.objectOverload(receiver, member.name, count);

@@ -165,6 +165,7 @@ export type Variable = {
   isEmpty: boolean;
   captured: readonly int[];
   changed: readonly int[];
+  closures: readonly int[];
   lost?: string;
 };
 
@@ -200,6 +201,25 @@ export type LoopEntry = {
 export type ClosureLinks = {
   readonly captured: readonly int[];
   readonly changed: readonly int[];
+  readonly closures: readonly int[];
+};
+
+export type OuterUse = {
+  readonly place: Place;
+  readonly loc: int;
+};
+
+export type ClosureFacts = {
+  readonly changed: readonly int[];
+  readonly hasReplaced: boolean;
+  readonly looks: readonly OuterUse[];
+  readonly changes: readonly OuterUse[];
+};
+
+export type CallAccess = {
+  readonly loans: readonly Loan[];
+  readonly kind: LoanKind;
+  readonly position: int;
 };
 
 export type PlainOperand = {
@@ -304,6 +324,9 @@ export type FunctionFrame = {
   readonly outer: Set<int>;
   readonly bindings: Set<int>;
   readonly globals: Set<int>;
+  readonly outerLooks: Map<string, OuterUse>;
+  readonly outerChanges: Map<string, OuterUse>;
+  readonly replacedParams: Set<int>;
 };
 
 export type LoopSpan = {

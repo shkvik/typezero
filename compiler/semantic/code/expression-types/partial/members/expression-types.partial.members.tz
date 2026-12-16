@@ -109,7 +109,8 @@ partial class ExpressionTypes {
 
     this.shortCircuits = before;
 
-    if (!isShort || inner.kind == TypeKind.Error) {
+    const isBare = inner.kind == TypeKind.Error || inner.kind == TypeKind.Void;
+    if (!isShort || isBare) {
       return inner;
     }
 

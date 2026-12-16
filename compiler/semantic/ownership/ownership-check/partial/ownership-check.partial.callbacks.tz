@@ -1,0 +1,361 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  DictKind,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentUse,
+  CallAccess,
+  ClosureFacts,
+  FunctionFrame,
+  Loan,
+  LoanKind,
+  Operand,
+  OuterUse,
+  ParamMode,
+  Place,
+  WriteKind,
+} from "../types/ownership-check.types.tz";
+import {
+  kCallbackMethods,
+  kElementStep,
+  kFoldMethods,
+} from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private readonly isItemMethod(object: Expr, name: string): boolean {
+    const type = this.receiverTypeOf(object);
+    const isHolder =
+      type != undefined &&
+      (type.kind == TypeKind.Array || type.kind == TypeKind.Dict);
+
+    return isHolder && kCallbackMethods.includes(name);
+  }
+
+  private readonly firstItem(name: string, count: int): int {
+    const isStarted = kFoldMethods.includes(name) && count > 1;
+
+    if (isStarted) {
+      return 1;
+    }
+
+    return 0;
+  }
+
+  private changesItems(
+    object: Expr,
+    name: string,
+    args: Read<CallArgument[]>,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+    const action = tree.exprAt(args[0]?.exprId);
+    if (action == undefined || !this.isItemMethod(object, name)) {
+      return false;
+    }
+
+    const first = this.firstItem(name, args.length);
+    if (action.kind == ExprKind.Function) {
+      const fn = tree.functionOf(action.fnId);
+
+      return this.callbackChanges(fn).some((index) => index >= first);
+    }
+
+    const shape = this.calledShape(this.ownTypeOf(action));
+    if (shape == undefined) {
+      return false;
+    }
+
+    return shape.params.some(
+      (param, index) =>
+        index >= first &&
+        param.pass == PassKind.Mut &&
+        !this.values.isCopy(param.type),
+    );
+  }
+
+  private noteChangedItems(
+    frame: FunctionFrame,
+    callee: Expr,
+    args: Read<CallArgument[]>,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (this.changesItems(object, callee.name, args)) {
+      this.noteChange(frame, object);
+    }
+  }
+
+  private applyCallback(
+    receiver: Read<Operand>,
+    expr: CallExpr,
+    callee: MemberExpr,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.checkOwnItems(object, callee.name, args);
+
+    if (!this.changesItems(object, callee.name, args)) {
+      return false;
+    }
+
+    const item = this.stepInto(receiver, kElementStep, object.loc, false);
+
+    this.hadAccess = true;
+    this.changeOperand(item, object, WriteKind.Whole);
+    this.checkWholeItems(object, callee.name, args);
+
+    return true;
+  }
+
+  private readonly callbackOf(
+    object: Expr,
+    name: string,
+    args: Read<CallArgument[]>,
+  ): FunctionDecl | undefined {
+    const tree = this.values.types.program.tree;
+    const action = tree.exprAt(args[0]?.exprId);
+    if (action == undefined || action.kind != ExprKind.Function) {
+      return undefined;
+    }
+    if (!this.isItemMethod(object, name)) {
+      return undefined;
+    }
+
+    return tree.functionOf(action.fnId);
+  }
+
+  private checkOwnItems(
+    object: Expr,
+    name: string,
+    args: Read<CallArgument[]>,
+  ): void {
+    const tree = this.values.types.program.tree;
+    const fn = this.callbackOf(object, name, args);
+    if (fn == undefined) {
+      return;
+    }
+
+    const shape = this.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+    const first = this.firstItem(name, args.length);
+
+    for (let index = first; index < params.length; index++) {
+      const param = params[index];
+      const type = this.paramTypeOf(shape, index);
+      const isCopied = type == undefined || this.values.isCopy(type);
+      if (param == undefined || isCopied) {
+        continue;
+      }
+      if (this.paramMode(param) == ParamMode.Own) {
+        const word = param.name;
+
+        this.errors.write(this.home, param.loc, Code.OwnTakeElement, { word });
+      }
+    }
+  }
+
+  private checkWholeItems(
+    object: Expr,
+    name: string,
+    args: Read<CallArgument[]>,
+  ): void {
+    const tree = this.values.types.program.tree;
+    const fn = this.callbackOf(object, name, args);
+    if (fn == undefined) {
+      return;
+    }
+
+    const type = this.receiverTypeOf(object);
+    const position = this.wholePosition(type, name);
+    const whole = tree.paramsOf(fn.paramsList)[position];
+    if (whole != undefined) {
+      const word = whole.name;
+
+      this.errors.write(this.home, whole.loc, Code.OwnArgumentTwice, { word });
+    }
+  }
+
+  private readonly wholePosition(type: Type | undefined, name: string): int {
+    if (kFoldMethods.includes(name)) {
+      return 3;
+    }
+
+    const isSet =
+      type != undefined &&
+      type.kind == TypeKind.Dict &&
+      type.dict == DictKind.Set;
+
+    if (isSet) {
+      return 1;
+    }
+
+    return 2;
+  }
+
+  private checkClosures(
+    receiver: Read<Operand | undefined>,
+    object: Expr | undefined,
+    kind: LoanKind,
+    closures: Read<int[]>,
+    uses: Read<ArgumentUse[]>,
+  ): void {
+    const accesses = this.accessesOf(receiver, object, kind, uses);
+
+    this.checkFacts(this.factsOf(closures), accesses, -1);
+
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use != undefined) {
+        const facts = this.factsOf(this.closuresIn(use.operand));
+
+        this.checkFacts(facts, accesses, index);
+        this.checkGivenAfter(uses, index);
+      }
+    }
+  }
+
+  private checkGivenAfter(uses: Read<ArgumentUse[]>, index: int): void {
+    const use = uses[index];
+    const isGiven = uses
+      .slice(index + 1)
+      .some((one) => one.mode == ParamMode.Own || one.mode == ParamMode.Once);
+    if (use == undefined || !isGiven) {
+      return;
+    }
+
+    for (const id of this.closuresIn(use.operand)) {
+      for (const key of this.closureCaptured.get(id)?.slice() ?? []) {
+        const place = this.wholePlace(key);
+        if (this.hasVariable(key) && this.movedOver(place) != undefined) {
+          return this.reportUsedTwice({ place, loc: use.expr.loc });
+        }
+      }
+    }
+  }
+
+  private readonly joinedKind(kind: LoanKind, isChanged: boolean): LoanKind {
+    if (isChanged) {
+      return LoanKind.Exclusive;
+    }
+
+    return kind;
+  }
+
+  private accessesOf(
+    receiver: Read<Operand | undefined>,
+    object: Expr | undefined,
+    kind: LoanKind,
+    uses: Read<ArgumentUse[]>,
+  ): CallAccess[] {
+    const accesses: CallAccess[] = [];
+    if (receiver != undefined && object != undefined) {
+      const loans = this.accessLoans(receiver, object, kind);
+
+      accesses.push({ loans, kind, position: -2 });
+    }
+
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use == undefined) {
+        continue;
+      }
+
+      const isChanging =
+        use.mode != ParamMode.Read && use.mode != ParamMode.Lent;
+      const given = this.loanKindOf(isChanging);
+      const loans = this.accessLoans(use.operand, use.expr, given);
+
+      accesses.push({ loans, kind: given, position: index });
+    }
+
+    return accesses;
+  }
+
+  private accessLoans(
+    operand: Read<Operand>,
+    expr: Expr,
+    kind: LoanKind,
+  ): Loan[] {
+    const isLooked = kind == LoanKind.Shared;
+    const isFrozen = isLooked && this.isFrozenExpr(expr);
+
+    return this.loansOf(operand).map((loan) => ({
+      place: loan.place,
+      kind,
+      frozen: isFrozen || (isLooked && loan.frozen),
+      inside: loan.inside,
+    }));
+  }
+
+  private checkFacts(
+    found: Read<ClosureFacts[]>,
+    accesses: Read<CallAccess[]>,
+    position: int,
+  ): void {
+    for (const facts of found) {
+      for (const access of accesses) {
+        if (access.position == position) {
+          continue;
+        }
+
+        const changed = this.usedTwice(facts.changes, access);
+        if (changed != undefined) {
+          return this.reportUsedTwice(changed);
+        }
+        if (!facts.hasReplaced || access.kind != LoanKind.Exclusive) {
+          continue;
+        }
+
+        const looked = this.usedTwice(facts.looks, access);
+        if (looked != undefined) {
+          return this.reportUsedTwice(looked);
+        }
+      }
+    }
+  }
+
+  private readonly usedTwice(
+    uses: Read<OuterUse[]>,
+    access: Read<CallAccess>,
+  ): OuterUse | undefined {
+    return uses.find((use) =>
+      this.underlying(use.place).some((place) =>
+        access.loans.some((loan) => this.isLoanHit(loan, place)),
+      ),
+    );
+  }
+
+  private readonly isLoanHit(loan: Read<Loan>, place: Place): boolean {
+    const isAbove = place.depth < loan.place.depth;
+    if (loan.frozen && isAbove) {
+      return false;
+    }
+
+    return this.overlaps(loan.place, place);
+  }
+
+  private reportUsedTwice(use: OuterUse): void {
+    const word = this.placeText(use.place);
+
+    this.errors.write(this.home, use.loc, Code.OwnArgumentTwice, { word });
+  }
+}

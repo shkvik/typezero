@@ -35,6 +35,7 @@ export const kSpecialMethods = [
   "match",
 ];
 export const kThisName = "this";
+export const kAtName = "at";
 export const kFilterName = "filter";
 export const kSuperName = "super";
 export const kTupleJoin = "join";

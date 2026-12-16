@@ -1,0 +1,99 @@
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Shelf {
+  public docs: Doc[];
+
+  public constructor(name: string) {
+    this.docs = [new Doc(name)];
+  }
+
+  public change(action: (shelf: Shelf) => void): void {
+    action(this);
+  }
+}
+
+function each(shelves: Shelf[], action: (shelf: Shelf) => void): void {
+  for (const shelf of shelves) {
+    action(shelf);
+  }
+}
+
+class Keeper {
+  public shelves: Shelf[];
+  public count: int;
+  public names: string[];
+
+  public constructor() {
+    this.shelves = [new Shelf("one"), new Shelf("two")];
+    this.count = 0;
+    this.names = [];
+  }
+
+  public note(name: string): void {
+    this.names.push(name);
+  }
+
+  public run(): void {
+    this.shelves.forEach((shelf) => {
+      shelf.docs = [new Doc("new" + `${this.count}`)];
+    });
+    this.count += 1;
+
+    for (const shelf of this.shelves) {
+      this.names.push(shelf.docs[0]?.name ?? "");
+    }
+
+    const found = this.shelves.find((shelf) => shelf.docs.length == this.count);
+    const sizes = this.shelves.map((shelf) => shelf.docs.length + this.count);
+
+    console.log(this.names.join(","), this.count, sizes.join(","));
+    console.log(found?.docs.length);
+  }
+}
+
+new Keeper().run();
+
+function eachLook(shelves: Shelf[]): void {
+  shelves.forEach((shelf) => {
+    console.log(shelf.docs.length, shelves.length);
+  });
+}
+
+function changedThenRead(shelves: Shelf[]): string {
+  each(shelves, (shelf) => {
+    shelf.docs.push(new Doc("more" + `${shelves.length}`));
+  });
+
+  const looked = shelves[0]?.docs ?? [];
+
+  return looked[1]?.name ?? "none";
+}
+
+function chosen(shelf: Shelf, isFirst: boolean): int {
+  const grow = (one: Shelf): void => {
+    one.docs.push(new Doc("grown" + `${1}`));
+  };
+  const clear = (one: Shelf): void => {
+    one.docs = [];
+  };
+
+  if (isFirst) {
+    shelf.change(grow);
+  } else {
+    shelf.change(clear);
+  }
+
+  return shelf.docs.length;
+}
+
+const shelves = [new Shelf("three"), new Shelf("four")];
+
+eachLook(shelves);
+console.log(changedThenRead(shelves));
+console.log(chosen(new Shelf("five"), true), chosen(new Shelf("six"), false));

@@ -4,7 +4,12 @@ import {
   OptionalChainExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type } from "../../../../program/type/types/type.types.tz";
-import { CallbackMode, Operand } from "../types/ownership-check.types.tz";
+import {
+  BorrowedOperand,
+  CallbackMode,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
   private readonly receiverTypeOf(object: Expr): Type | undefined {
@@ -19,6 +24,19 @@ partial class OwnershipCheck {
     }
 
     return parts[0];
+  }
+
+  private readonly partOperand(
+    whole: Read<BorrowedOperand>,
+    loc: int,
+  ): Operand {
+    return {
+      kind: OperandKind.Borrowed,
+      loans: whole.loans.slice(),
+      loc,
+      isInferred: whole.isInferred,
+      isPartlyFresh: false,
+    };
   }
 
   private evaluateChain(

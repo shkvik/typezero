@@ -1,0 +1,74 @@
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public rename(name: string): void {
+    this.name = name;
+  }
+}
+
+class Shelf {
+  private readonly docs: Doc[];
+  private readonly known: Map<string, Doc[]>;
+
+  public constructor() {
+    this.docs = [new Doc("one"), new Doc("two")];
+    this.known = new Map<string, Doc[]>();
+    this.known.set("a", [new Doc("three"), new Doc("four")]);
+  }
+
+  public change(): void {
+    this.docs.at(0)?.rename("first" + `${this.docs.length}`);
+    this.docs.at(-1)?.rename("last" + `${this.docs.length}`);
+    this.known.get("a")?.[0]?.rename("inner" + `${this.docs.length}`);
+
+    const doc = this.known.get("a")?.[1];
+    if (doc != undefined) {
+      doc.name = "step" + `${this.docs.length}`;
+    }
+  }
+
+  public readonly all(): Read<Doc[]> {
+    return this.docs;
+  }
+
+  public readonly table(): Read<Map<string, Doc[]>> {
+    return this.known;
+  }
+}
+
+function loopFind(tables: Doc[][]): void {
+  for (const docs of tables) {
+    docs.find((one) => one.name == "a")?.rename("found" + `${docs.length}`);
+    docs.at(5)?.rename("never");
+  }
+}
+
+function made(name: string): Doc[] {
+  return [new Doc(name + "!")];
+}
+
+const shelf = new Shelf();
+shelf.change();
+
+for (const doc of shelf.all()) {
+  console.log(doc.name);
+}
+
+for (const doc of shelf.table().get("a") ?? []) {
+  console.log(doc.name);
+}
+
+const tables = [[new Doc("a")], [new Doc("b")]];
+loopFind(tables);
+console.log(tables[0]?.at(0)?.name, tables[1]?.at(0)?.name);
+console.log(made("temporary").at(0)?.name);
+
+const names = ["x" + `${tables.length}`, "y"];
+const last = names.at(-1);
+const first = names.at(0) ?? "none";
+const missing = [1, 2].at(7) ?? 9;
+console.log(first, last, missing);

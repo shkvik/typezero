@@ -1,0 +1,99 @@
+class Doc {
+  public name: string = "doc";
+}
+
+class Log {
+  public count: int;
+  public next: Log | undefined;
+
+  public constructor() {
+    this.count = 0;
+    this.next = undefined;
+  }
+
+  public clear(): void {
+    this.count = 0;
+  }
+
+  public keep(doc: Own<Doc>): void {
+    this.count += doc.name.length;
+  }
+}
+
+function statement(log: Log | undefined): void {
+  log?.clear();
+}
+
+function returned(log: Log | undefined): void {
+  return log?.clear();
+}
+
+function deep(log: Log | undefined): void {
+  log?.next?.clear();
+}
+
+function given(log: Log | undefined): void {
+  log?.keep(new Doc());
+}
+
+function temporary(isGiven: boolean): void {
+  const log = isGiven ? new Log() : undefined;
+
+  log?.clear();
+}
+
+function arrow(log: Log | undefined): void {
+  const clear = (): void => log?.clear();
+  const plain = () => log?.clear();
+
+  plain();
+
+  clear();
+}
+
+function each(logs: (Log | undefined)[]): void {
+  logs.forEach((log) => log?.clear());
+
+  for (const log of logs) {
+    log?.keep(new Doc());
+  }
+}
+
+function found(logs: Map<string, Log>): void {
+  logs.get("a")?.clear();
+  logs.get("b")?.clear();
+}
+
+function listed(tables: Map<string, int[]>): void {
+  tables.get("a")?.forEach((one) => console.log(one));
+  tables.get("b")?.forEach((one) => console.log(one));
+}
+
+const log = new Log();
+log.count = 5;
+statement(log);
+statement(undefined);
+console.log(log.count);
+given(log);
+given(undefined);
+console.log(log.count);
+returned(log);
+returned(undefined);
+console.log(log.count);
+log.next = new Log();
+deep(log);
+deep(undefined);
+temporary(true);
+temporary(false);
+arrow(log);
+arrow(undefined);
+each([new Log(), undefined]);
+
+const logs = new Map<string, Log>();
+logs.set("a", new Log());
+found(logs);
+
+const tables = new Map<string, int[]>();
+tables.set("a", [1, 2]);
+listed(tables);
+console.log("ok");

@@ -165,6 +165,8 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
 
+    this.lookedName(place, expr.loc, isChecked);
+
     return {
       kind: OperandKind.Place,
       place,
@@ -205,7 +207,7 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
 
-    return inner;
+    return this.lookedAt(inner, isChecked, expr.loc);
   }
 
   private readonly indexStep(expr: IndexExpr): string {
@@ -241,7 +243,7 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
 
-    return inner;
+    return this.lookedAt(inner, isChecked, expr.loc);
   }
 
   private keptBase(object: Own<Operand>, base: Expr, part: Expr): Operand {
@@ -290,7 +292,7 @@ partial class OwnershipCheck {
         return this.placeOperand(inner, loc);
       }
       case OperandKind.Borrowed:
-        return this.borrowedOperand(object.loans.slice(), loc);
+        return this.partOperand(object, loc);
       case OperandKind.Copy:
         return this.copyOperand(loc);
       default:

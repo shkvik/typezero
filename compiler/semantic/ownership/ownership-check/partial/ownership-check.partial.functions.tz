@@ -33,6 +33,7 @@ import {
   FunctionFrame,
   Hold,
   Holding,
+  OuterUse,
   ParamMode,
   ResultMode,
   Variable,
@@ -189,6 +190,7 @@ partial class OwnershipCheck {
 
     const done = this.frames.pop();
     if (done != undefined) {
+      this.noteFacts(done);
       this.noteHints(done);
     }
   }
@@ -281,6 +283,9 @@ partial class OwnershipCheck {
       outer: new Set<int>(),
       bindings: new Set<int>(),
       globals: new Set<int>(),
+      outerLooks: new Map<string, OuterUse>(),
+      outerChanges: new Map<string, OuterUse>(),
+      replacedParams: new Set<int>(),
     };
   }
 
@@ -321,6 +326,7 @@ partial class OwnershipCheck {
         isEmpty: false,
         captured: [],
         changed: [],
+        closures: [],
       });
       frame.outer.add(variable.key);
     }
@@ -388,6 +394,7 @@ partial class OwnershipCheck {
       isEmpty: false,
       captured: [],
       changed: [],
+      closures: [],
     });
   }
 
@@ -430,7 +437,17 @@ partial class OwnershipCheck {
       });
     }
 
-    frame.variables.set(param.loc, {
+    const variable = this.paramVariable(param, holding, mode);
+
+    frame.variables.set(param.loc, variable);
+  }
+
+  private readonly paramVariable(
+    param: Param,
+    holding: Holding,
+    mode: ParamMode,
+  ): Variable {
+    return {
       key: param.loc,
       name: param.name,
       origin: { kind: VariableKind.Parameter },
@@ -449,7 +466,8 @@ partial class OwnershipCheck {
       isEmpty: false,
       captured: [],
       changed: [],
-    });
+      closures: [],
+    };
   }
 
   private paramHolding(mode: ParamMode, type: Type | undefined): Holding {
