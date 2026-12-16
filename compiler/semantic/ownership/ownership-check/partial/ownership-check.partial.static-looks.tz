@@ -1,0 +1,199 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  CallAccess,
+  Callee,
+  FrameKind,
+  Holding,
+  LoanKind,
+  LookCheck,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private readonly isModuleRoot(root: int): boolean {
+    const first = this.frames[0];
+    if (first == undefined || first.code.kind != FrameKind.Module) {
+      return false;
+    }
+
+    return this.frames.length > 1 && first.variables.has(root);
+  }
+
+  private readonly isSharedRoot(root: int): boolean {
+    const holding = this.holdingOf(root);
+
+    return (
+      holding == Holding.Global ||
+      holding == Holding.Static ||
+      this.isModuleRoot(root)
+    );
+  }
+
+  private noteStaticLook(root: int): void {
+    if (!this.isSharedRoot(root)) {
+      return;
+    }
+
+    const shared = this.universalKey(root);
+
+    for (const caller of this.frameFunctions()) {
+      this.lookedInFunctions.add(shared);
+      this.addLook(caller, shared);
+    }
+  }
+
+  private addLook(id: int, key: int): boolean {
+    const known = this.staticLooks.get(id);
+    if (known == undefined) {
+      const made = new Set<int>();
+
+      made.add(key);
+      this.staticLooks.set(id, made);
+
+      return true;
+    }
+    if (known.has(key)) {
+      return false;
+    }
+
+    known.add(key);
+
+    return true;
+  }
+
+  private readonly looksOf(id: int): int[] {
+    const known = this.staticLooks.get(id);
+    if (known == undefined) {
+      return [];
+    }
+
+    return Array.from(known);
+  }
+
+  private noteGivenStatics(
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+    isOpen: boolean,
+    accesses: Read<CallAccess[]>,
+  ): void {
+    const roots = this.givenRoots(accesses);
+    if (roots.length == 0) {
+      return;
+    }
+
+    const args = this.callArguments(expr);
+    const callees = this.calleeIds(info, args);
+    const isOpenCall = isOpen || this.hasOpenArgument(args);
+    if (callees.length == 0 && !isOpenCall) {
+      return;
+    }
+
+    for (const root of roots) {
+      const key = this.universalKey(root);
+
+      this.givenStatics.add(key);
+      this.lookChecks.push({
+        home: this.home,
+        loc: expr.loc,
+        callees: callees.slice(),
+        isOpen: isOpenCall,
+        key,
+        word: this.exprText(callee),
+        other: this.rootName(root),
+      });
+    }
+  }
+
+  private readonly givenRoots(accesses: Read<CallAccess[]>): int[] {
+    const roots: int[] = [];
+
+    for (const access of accesses) {
+      if (access.kind != LoanKind.Exclusive) {
+        continue;
+      }
+
+      for (const loan of access.loans) {
+        const root = loan.place.root;
+        if (this.isGivenStatic(root) && !roots.includes(root)) {
+          roots.push(root);
+        }
+      }
+    }
+
+    return roots;
+  }
+
+  private readonly isGivenStatic(root: int): boolean {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return false;
+    }
+    if (frame.globals.has(root)) {
+      return true;
+    }
+
+    const isTop = frame.code.kind == FrameKind.Module;
+
+    return isTop && this.holdingOf(root) == Holding.Own;
+  }
+
+  private reportStaticLooks(): void {
+    const checks = this.lookChecks.splice(0, this.lookChecks.length);
+    const reported = new Set<string>();
+
+    for (const check of checks) {
+      const site = `${check.home} ${check.loc}`;
+      if (reported.has(site) || !this.isLookedBy(check)) {
+        continue;
+      }
+
+      reported.add(site);
+      this.errors.write(check.home, check.loc, Code.OwnStaticPartGiven, {
+        word: check.word,
+        other: check.other,
+      });
+    }
+  }
+
+  private readonly isLookedBy(check: Read<LookCheck>): boolean {
+    const isLooked = this.lookedInFunctions.has(check.key);
+    if (check.isOpen) {
+      return isLooked;
+    }
+
+    for (const callee of check.callees) {
+      if (this.openCallers.has(callee) && isLooked) {
+        return true;
+      }
+
+      const looks = this.staticLooks.get(callee);
+      if (looks != undefined && looks.has(check.key)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly overridesNamed(name: string): int[] {
+    const known = this.overrideIds.get(name);
+    if (known == undefined) {
+      return [];
+    }
+
+    return known.slice();
+  }
+
+  private noteOverride(name: string, id: int): void {
+    const known = this.overrideIds.get(name);
+    if (known != undefined) {
+      known.push(id);
+
+      return;
+    }
+
+    this.overrideIds.set(name, [id]);
+  }
+}

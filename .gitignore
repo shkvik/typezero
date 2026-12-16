@@ -2,7 +2,7 @@
 /out/
 /bench/out/
 /.vs/
-/.vscode/settings.json
+/.vscode/
 /.cache/
 .playwright-mcp
 

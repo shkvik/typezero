@@ -49,8 +49,14 @@ partial class OwnershipCheck {
   }
 
   private noteOuterLook(place: Place, loc: int): void {
+    if (!this.isOuterRoot(place.root)) {
+      return;
+    }
+
+    this.noteStaticLook(place.root);
+
     const frame = this.currentFrame();
-    if (frame == undefined || !this.isOuterRoot(place.root)) {
+    if (frame == undefined) {
       return;
     }
 

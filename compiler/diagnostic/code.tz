@@ -1519,4 +1519,5 @@ export enum Code {
   OwnCLayoutField = "TZ4058",
   OwnGone = "TZ4059",
   OwnHeld = "TZ4060",
+  OwnStaticPartGiven = "TZ4061",
 }

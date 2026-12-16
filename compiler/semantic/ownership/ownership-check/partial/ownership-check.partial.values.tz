@@ -256,6 +256,9 @@ partial class OwnershipCheck {
     if (holding == Holding.Global || holding == Holding.Static) {
       this.noteStaticWrite(place.root, holding);
     }
+    if (holding == Holding.Lent && this.isModuleRoot(place.root)) {
+      this.noteStaticWrite(place.root, holding);
+    }
     if (isTop && holding == Holding.Own) {
       this.noteTopWrite(place.root);
     }

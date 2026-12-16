@@ -4564,4 +4564,7 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnStaticCallChanges]: {
     text: "'{word}' may change '{other}', but '{first}' still looks into it until line {second}; read '{other}' again after the call, or copy the value with structuredClone",
   },
+  [Code.OwnStaticPartGiven]: {
+    text: "'{word}' is given a part of '{other}' to change, but it may look into '{other}' itself; read what it needs before the call and pass it in",
+  },
 };

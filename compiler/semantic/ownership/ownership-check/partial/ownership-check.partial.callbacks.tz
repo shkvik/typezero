@@ -217,7 +217,7 @@ partial class OwnershipCheck {
     kind: LoanKind,
     closures: Read<int[]>,
     uses: Read<ArgumentUse[]>,
-  ): void {
+  ): CallAccess[] {
     const accesses = this.accessesOf(receiver, object, kind, uses);
 
     this.checkFacts(this.factsOf(closures), accesses, -1);
@@ -231,6 +231,8 @@ partial class OwnershipCheck {
         this.checkGivenAfter(uses, index);
       }
     }
+
+    return accesses;
   }
 
   private checkGivenAfter(uses: Read<ArgumentUse[]>, index: int): void {

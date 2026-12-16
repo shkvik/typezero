@@ -146,6 +146,9 @@ partial class OwnershipCheck {
     if (decl != undefined) {
       ids.push(decl.id);
     }
+    if (decl != undefined && decl.role != undefined) {
+      ids.push(...this.overridesNamed(decl.name));
+    }
 
     for (const arg of args) {
       const value = tree.exprOf(arg.exprId);
@@ -256,9 +259,25 @@ partial class OwnershipCheck {
 
   private readonly isFieldFunction(type: Type, name: string): boolean {
     const method = this.methodNamed(type, name, 0);
-    const declared = this.declaredMethod(type, name);
 
-    return method == undefined && declared == undefined;
+    return method == undefined && !this.hasDeclaredMethod(type, name, 0);
+  }
+
+  private readonly hasDeclaredMethod(
+    type: Type,
+    name: string,
+    depth: int,
+  ): boolean {
+    if (depth > 20) {
+      return false;
+    }
+    if (this.declaredMethod(type, name) != undefined) {
+      return true;
+    }
+
+    return this.values.types.store
+      .parentsOf(type)
+      .some((parent) => this.hasDeclaredMethod(parent, name, depth + 1));
   }
 
   private noteStaticLoans(
@@ -375,11 +394,12 @@ partial class OwnershipCheck {
   private reportStaticCalls(): void {
     this.reportLentGlobals();
 
-    if (this.staticChecks.length == 0) {
+    if (this.staticChecks.length == 0 && this.lookChecks.length == 0) {
       return;
     }
 
     this.spreadStaticWrites();
+    this.reportStaticLooks();
 
     const checks = this.staticChecks.splice(0, this.staticChecks.length);
 
@@ -447,6 +467,12 @@ partial class OwnershipCheck {
 
       for (const key of keys) {
         if (this.addWrite(caller, key)) {
+          isGrown = true;
+        }
+      }
+
+      for (const key of this.looksOf(callee)) {
+        if (this.givenStatics.has(key) && this.addLook(caller, key)) {
           isGrown = true;
         }
       }

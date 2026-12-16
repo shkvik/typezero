@@ -29,6 +29,7 @@ import "./partial/ownership-check.partial.look-arrays.tz";
 import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
 import "./partial/ownership-check.partial.static-writes.tz";
+import "./partial/ownership-check.partial.static-looks.tz";
 import { Code } from "../../../diagnostic/code.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import {
@@ -58,6 +59,7 @@ import {
   Hold,
   JumpKind,
   LentGlobal,
+  LookCheck,
   StaticCheck,
 } from "./types/ownership-check.types.tz";
 
@@ -115,6 +117,11 @@ export class OwnershipCheck {
   private readonly mutCallees: Set<int>;
   private heldOpen: Set<int>;
   private readonly keptPromises: Set<string>;
+  private readonly staticLooks: Map<int, Set<int>>;
+  private readonly lookedInFunctions: Set<int>;
+  private readonly lookChecks: LookCheck[];
+  private readonly givenStatics: Set<int>;
+  private readonly overrideIds: Map<string, int[]>;
   private readonly closureFacts: Map<int, ClosureFacts>;
   private readonly callbackChanged: Map<int, int[]>;
   private readonly closureCaptured: Map<int, int[]>;
@@ -173,6 +180,11 @@ export class OwnershipCheck {
     this.mutCallees = new Set<int>();
     this.heldOpen = new Set<int>();
     this.keptPromises = new Set<string>();
+    this.staticLooks = new Map<int, Set<int>>();
+    this.lookedInFunctions = new Set<int>();
+    this.lookChecks = [];
+    this.givenStatics = new Set<int>();
+    this.overrideIds = new Map<string, int[]>();
     this.closureFacts = new Map<int, ClosureFacts>();
     this.callbackChanged = new Map<int, int[]>();
     this.closureCaptured = new Map<int, int[]>();
@@ -300,6 +312,10 @@ export class OwnershipCheck {
     for (const method of tree.functionsOf(decl.methodsList)) {
       this.functions.set(this.keyOf(module, method.loc), method);
       this.noteMethod(method.name, method.id);
+
+      if (method.role?.isOverride == true) {
+        this.noteOverride(method.name, method.id);
+      }
     }
     for (const made of tree.functionsOf(decl.constructorsList)) {
       this.functions.set(this.keyOf(module, made.loc), made);

@@ -366,6 +366,16 @@ export type StaticCheck = {
   readonly second: string;
 };
 
+export type LookCheck = {
+  readonly home: int;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly isOpen: boolean;
+  readonly key: int;
+  readonly word: string;
+  readonly other: string;
+};
+
 export type LentGlobal = {
   readonly home: int;
   readonly loc: int;

@@ -1,0 +1,98 @@
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Shelf {
+  public docs: Doc[];
+
+  public constructor(name: string) {
+    this.docs = [new Doc(name)];
+  }
+
+  public clear(): void {
+    this.docs = [];
+  }
+}
+
+const all = [new Shelf("one"), new Shelf("two")];
+
+class Store {
+  public static shelf: Shelf = new Shelf("store");
+}
+
+function clear(shelf: Shelf): void {
+  const looked = all[0]?.docs ?? [];
+
+  shelf.docs = [];
+  console.log(looked[0]?.name);
+}
+
+function emptied(shelf: Shelf): void {
+  shelf.docs = [];
+}
+
+function counted(shelf: Shelf): void {
+  shelf.docs = [];
+  console.log(all.length);
+}
+
+function named(shelf: Shelf): void {
+  const name = all[0]?.docs[0]?.name ?? "none";
+
+  shelf.docs = [];
+  console.log(name);
+}
+
+function compared(shelf: Read<Shelf>): void {
+  const looked = all[0]?.docs ?? [];
+
+  console.log(shelf.docs.length == looked.length);
+}
+
+function clearAt(index: int): void {
+  const shelf = all[index];
+  if (shelf != undefined) {
+    shelf.docs = [];
+  }
+
+  const looked = all[0]?.docs ?? [];
+
+  console.log(looked.length);
+}
+
+function cleared(shelf: Shelf, name: string): void {
+  shelf.docs = [];
+  console.log(name);
+}
+
+function run(): void {
+  clear(new Shelf("other"));
+
+  const own = new Shelf("own");
+  clear(own);
+  clear(Store.shelf);
+
+  const second = all[1];
+  if (second != undefined) {
+    named(second);
+    compared(second);
+    counted(second);
+    emptied(second);
+  }
+
+  Store.shelf.clear();
+
+  const name = all[0]?.docs[0]?.name ?? "none";
+  const first = all[0];
+  if (first != undefined) {
+    cleared(first, name);
+  }
+
+  clearAt(0);
+}
+
+run();
