@@ -48,7 +48,7 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
-    const type = this.values.answers.typeOf(object);
+    const type = this.receiverTypeOf(object);
     if (type == undefined) {
       return this.libraryCallee(call);
     }
@@ -424,7 +424,7 @@ partial class OwnershipCheck {
   }
 
   private readonly isChangingMethod(object: Expr, method: string): boolean {
-    const type = this.values.answers.typeOf(object);
+    const type = this.receiverTypeOf(object);
     if (type == undefined) {
       return false;
     }

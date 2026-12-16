@@ -324,7 +324,7 @@ partial class OwnershipCheck {
       this.keepBorrows(keeper, uses);
     }
     this.applyReceiver(receiver, kind, callee);
-    const held = this.values.answers.typeOf(object);
+    const held = this.receiverTypeOf(object);
     const isHolder =
       held != undefined &&
       (held.kind == TypeKind.Array || held.kind == TypeKind.Dict);
@@ -445,7 +445,7 @@ partial class OwnershipCheck {
 
     const tree = this.values.types.program.tree;
     const object = tree.exprOf(callee.objectId);
-    const array = this.values.answers.typeOf(object);
+    const array = this.receiverTypeOf(object);
     if (array == undefined || array.kind != TypeKind.Array) {
       return;
     }

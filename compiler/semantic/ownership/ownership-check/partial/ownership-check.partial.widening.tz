@@ -287,7 +287,7 @@ partial class OwnershipCheck {
     }
 
     const objectExpr = tree.exprOf(callee.objectId);
-    const object = this.values.answers.typeOf(objectExpr);
+    const object = this.receiverTypeOf(objectExpr);
     if (object == undefined) {
       return undefined;
     }

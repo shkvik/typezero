@@ -1,0 +1,50 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  Expr,
+  OptionalChainExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import { CallbackMode, Operand } from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private readonly receiverTypeOf(object: Expr): Type | undefined {
+    const type = this.values.answers.typeOf(object);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const parts = this.values.types.definedParts(type);
+    if (parts.length != 1) {
+      return type;
+    }
+
+    return parts[0];
+  }
+
+  private evaluateChain(
+    expr: OptionalChainExpr,
+    callback: CallbackMode,
+  ): Operand {
+    const tree = this.values.types.program.tree;
+
+    const chain = tree.exprOf(expr.chainId);
+    const before = this.snapshot();
+    const operand = this.evaluateFor(chain, callback);
+
+    this.joinWith(before);
+
+    return operand;
+  }
+
+  private evaluateChainBase(expr: OptionalChainExpr): Operand {
+    const tree = this.values.types.program.tree;
+
+    const chain = tree.exprOf(expr.chainId);
+    const before = this.snapshot();
+    const operand = this.evaluateBase(chain);
+
+    this.joinWith(before);
+
+    return operand;
+  }
+}

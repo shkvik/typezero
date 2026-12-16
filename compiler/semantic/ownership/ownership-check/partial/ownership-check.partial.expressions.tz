@@ -74,9 +74,7 @@ partial class OwnershipCheck {
 
         return this.evaluateFor(operand, callback);
       case ExprKind.OptionalChain:
-        const chain = tree.exprOf(expr.chainId);
-
-        return this.evaluateFor(chain, callback);
+        return this.evaluateChain(expr, callback);
       case ExprKind.Sequence:
         const exprs = tree.exprsOf(expr.exprsList);
 
@@ -124,9 +122,7 @@ partial class OwnershipCheck {
 
         return this.evaluateBase(operand);
       case ExprKind.OptionalChain:
-        const chain = tree.exprOf(expr.chainId);
-
-        return this.evaluateBase(chain);
+        return this.evaluateChainBase(expr);
       case ExprKind.Unary:
         if (expr.op == UnaryOp.NonNull) {
           const operandExpr = tree.exprOf(expr.operandId);

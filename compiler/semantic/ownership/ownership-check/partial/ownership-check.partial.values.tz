@@ -206,6 +206,14 @@ partial class OwnershipCheck {
       this.checkHeld(loan.place, expr.loc, WriteKind.Inside);
     }
 
+    if (operand.isInferred) {
+      for (const loan of operand.loans) {
+        this.changedPlace(loan.place, expr.loc, loan.place.root);
+      }
+
+      return;
+    }
+
     const isShared = operand.loans.some((loan) => loan.kind == LoanKind.Shared);
     if (isShared && operand.loans.length > 0) {
       const word = this.exprText(expr);

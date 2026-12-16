@@ -1,0 +1,128 @@
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Shelf {
+  public docs: Doc[];
+
+  public constructor() {
+    this.docs = [new Doc("first"), new Doc("second")];
+  }
+
+  public readonly all(): Read<Doc[]> {
+    return this.docs;
+  }
+
+  public add(doc: Own<Doc>): int {
+    this.docs.push(doc);
+
+    return this.docs.length;
+  }
+
+  public renew(): int {
+    this.docs = [new Doc("new")];
+
+    return this.docs.length;
+  }
+}
+
+function lengths(docs: Read<Doc[]>): int {
+  let total = 0;
+
+  for (const doc of docs) {
+    total += doc.name.length;
+  }
+
+  return total;
+}
+
+class Room {
+  public shelf?: Shelf;
+  public known: Map<string, Doc[]>;
+
+  public constructor() {
+    this.known = new Map<string, Doc[]>();
+    this.known.set("a", [new Doc("one")]);
+  }
+}
+
+function looked(shelf: Read<Shelf | undefined>): int {
+  const docs = shelf?.all();
+
+  return lengths(docs ?? []);
+}
+
+function found(known: Read<Map<string, Doc[]> | undefined>): int {
+  const docs = known?.get("a");
+
+  return lengths(docs ?? []);
+}
+
+function given(shelf: Shelf | undefined): int {
+  const doc = new Doc("given");
+
+  return shelf?.add(doc) ?? 0;
+}
+
+function grown(room: Room): int {
+  return room.known.get("a")?.push(new Doc("two")) ?? 0;
+}
+
+function nested(room: Read<Room | undefined>): int {
+  const docs = room?.shelf?.all();
+
+  return lengths(docs ?? []);
+}
+
+function joined(docs: Own<Doc[] | undefined>, more: Own<Doc[]>): int {
+  const all = docs?.concat(more);
+
+  return lengths(all ?? []);
+}
+
+function opened(size: int): Shelf | undefined {
+  if (size > 3) {
+    return undefined;
+  }
+
+  return new Shelf();
+}
+
+function temporary(size: int): int {
+  const docs = opened(size)?.all();
+
+  return lengths(docs ?? []);
+}
+
+function repeated(shelf: Shelf | undefined): int {
+  let total = 0;
+
+  for (let round = 0; round < 3; round += 1) {
+    const docs = shelf?.all();
+
+    total += lengths(docs ?? []);
+    total += shelf?.add(new Doc("x")) ?? 0;
+  }
+
+  return total;
+}
+
+const shelf = new Shelf();
+const room = new Room();
+
+console.log(looked(shelf), looked(shelf), looked(undefined));
+console.log(found(room.known), found(room.known), found(undefined));
+console.log(given(shelf), given(undefined), lengths(shelf.docs));
+console.log(grown(room), grown(room), found(room.known));
+
+room.shelf = new Shelf();
+
+console.log(nested(room), nested(room), nested(undefined));
+console.log(joined([new Doc("a")], [new Doc("bc")]));
+console.log(joined(undefined, [new Doc("z")]));
+console.log(temporary(1), temporary(5), temporary(2));
+console.log(repeated(new Shelf()), repeated(undefined));

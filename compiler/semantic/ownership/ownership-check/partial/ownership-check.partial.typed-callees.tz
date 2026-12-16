@@ -58,7 +58,7 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
-    const owner = this.values.answers.typeOf(object);
+    const owner = this.receiverTypeOf(object);
     const type = this.fieldTypeNamed(owner, callee.name, 0);
 
     return this.shapedCallee(type) ?? this.libraryCallee(call);

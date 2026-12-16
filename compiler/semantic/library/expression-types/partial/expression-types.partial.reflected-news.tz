@@ -57,8 +57,8 @@ partial class ExpressionTypes {
       return;
     }
 
-    const isKnown =
-      this.constructorWidenings.get(from.id)?.includes(to) ?? false;
+    const known = this.constructorWidenings.get(from.id) ?? [];
+    const isKnown = known.some((one) => one.id == to.id);
     if (isKnown) {
       return;
     }

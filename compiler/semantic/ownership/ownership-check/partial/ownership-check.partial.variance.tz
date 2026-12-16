@@ -43,7 +43,7 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const objectExpr = tree.exprOf(callee.objectId);
-    const object = this.values.answers.typeOf(objectExpr);
+    const object = this.receiverTypeOf(objectExpr);
     if (object == undefined || object.kind != TypeKind.Instance) {
       return this.values.answers.typeOf(callee);
     }

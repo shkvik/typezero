@@ -289,7 +289,8 @@ partial class ExpressionTypes {
       return;
     }
 
-    const isKnown = this.selfCalls.get(fn.id)?.includes(member) ?? false;
+    const known = this.selfCalls.get(fn.id) ?? [];
+    const isKnown = known.some((one) => one.id == member.id);
     if (isKnown) {
       return;
     }
