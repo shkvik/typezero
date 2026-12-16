@@ -1,0 +1,109 @@
+class Doc {
+  text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+enum Kind {
+  One,
+  Two,
+}
+
+type Side = "left" | "right";
+
+function made(text: string): Doc[] {
+  return [new Doc(text)];
+}
+
+function keep(docs: Own<Doc[]>): void {
+  console.log(docs.length);
+}
+
+function allowed(isOn: boolean, kind: Kind, side: Side): void {
+  let both: Doc[];
+  if (isOn) {
+    both = made("on");
+  } else {
+    both = made("off");
+  }
+  console.log(both.length);
+
+  let left: Doc[];
+  if (!isOn) {
+    return;
+  } else {
+    left = made("left");
+  }
+  console.log(left.length);
+
+  let named: string;
+  switch (side) {
+    case "left":
+      named = "one";
+      break;
+    case "right":
+      named = "two";
+      break;
+  }
+  console.log(named);
+
+  let other: string;
+  switch (kind) {
+    case Kind.One:
+      other = "one";
+      break;
+    default:
+      other = "rest";
+  }
+  console.log(other);
+
+  let found: int;
+  let step = 0;
+  while (true) {
+    step += 1;
+    if (step > 3) {
+      found = step;
+      break;
+    }
+  }
+  console.log(found);
+
+  let last: int;
+  do {
+    last = step;
+    step -= 1;
+  } while (step > 0);
+  console.log(last);
+
+  let sure: Doc[];
+  if (isOn) {
+    sure = made("sure");
+  } else {
+    return;
+  }
+  console.log(sure.length);
+
+  let maybe: string | undefined;
+  console.log(maybe);
+
+  let seen: Doc[];
+  seen = made("seen");
+  const size = (): int => seen.length;
+  console.log(size());
+
+  let moved: Doc[];
+  moved = made("moved");
+  keep(moved);
+  moved = made("again");
+  console.log(moved.length);
+
+  let a: int;
+  let b: int;
+  [a, b] = [1, 2];
+  console.log(a, b);
+}
+
+allowed(true, Kind.Two, "right");
+allowed(true, Kind.One, "left");

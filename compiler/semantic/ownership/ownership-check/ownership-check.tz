@@ -30,6 +30,7 @@ import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
 import "./partial/ownership-check.partial.static-writes.tz";
 import "./partial/ownership-check.partial.static-looks.tz";
+import "./partial/ownership-check.partial.unset.tz";
 import { Code } from "../../../diagnostic/code.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import {

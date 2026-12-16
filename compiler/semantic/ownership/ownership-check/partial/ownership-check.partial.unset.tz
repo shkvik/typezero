@@ -1,0 +1,89 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import { GoneKind, Moved } from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private noteUnset(key: int, loc: int): void {
+    if (!this.needsValue(key)) {
+      return;
+    }
+
+    const place = this.wholePlace(key);
+
+    this.state.moved.push({ place, loc, kind: GoneKind.NotSet });
+  }
+
+  private readonly needsValue(key: int): boolean {
+    const type = this.values.variableOf(this.module, key);
+    if (type == undefined) {
+      return false;
+    }
+
+    switch (type.kind) {
+      case TypeKind.Error:
+      case TypeKind.Void:
+      case TypeKind.Undefined:
+      case TypeKind.Unknown:
+        return false;
+      default:
+        return !this.values.types.isOptional(type);
+    }
+  }
+
+  private readonly isUnset(key: int): boolean {
+    return this.state.moved.some(
+      (moved) => moved.kind == GoneKind.NotSet && moved.place.root == key,
+    );
+  }
+
+  private reportUnset(key: int, loc: int): void {
+    const type = this.values.variableOf(this.module, key);
+    if (type == undefined) {
+      return;
+    }
+
+    const word = this.rootName(key);
+    const wanted = this.values.types.optional(type);
+    const first = this.values.types.typeText(wanted);
+
+    this.errors.write(this.home, loc, Code.OwnNoValueYet, { word, first });
+    this.revive(key);
+  }
+
+  private captureUnset(key: int, exprs: Read<Expr[]>): void {
+    const read = this.firstReadOf(key, exprs);
+    if (read != undefined) {
+      this.reportUnset(key, read.loc);
+    }
+  }
+
+  private readonly firstReadOf(
+    key: int,
+    exprs: Read<Expr[]>,
+  ): NameExpr | undefined {
+    const written = new Set<int>();
+
+    for (const expr of exprs) {
+      if (expr.kind == ExprKind.Assign && expr.op == undefined) {
+        written.add(expr.targetId);
+      }
+    }
+
+    for (const expr of exprs) {
+      if (expr.kind != ExprKind.Name || written.has(expr.id)) {
+        continue;
+      }
+      if (this.keyOfName(expr) == key) {
+        return expr;
+      }
+    }
+
+    return undefined;
+  }
+}

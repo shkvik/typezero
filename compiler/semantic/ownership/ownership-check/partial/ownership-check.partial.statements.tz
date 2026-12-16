@@ -72,6 +72,10 @@ partial class OwnershipCheck {
         const expr = tree.exprOf(stmt.exprId);
 
         this.evaluate(expr);
+
+        if (this.values.isExitCall(expr, this.module)) {
+          this.state.isDead = true;
+        }
         return;
       case StmtKind.If:
         return this.walkIf(stmt);
@@ -175,6 +179,7 @@ partial class OwnershipCheck {
 
       this.setHolding(key, holding);
       this.setEmpty(key);
+      this.noteUnset(key, key);
 
       return;
     }
@@ -530,9 +535,11 @@ partial class OwnershipCheck {
       fallen = this.snapshot();
     }
 
-    const joined = this.merged(fallen, before);
+    if (!this.values.isCoveredSwitch(stmt, this.module)) {
+      fallen = this.merged(fallen, before);
+    }
 
-    this.enter(joined);
+    this.enter(fallen);
     this.closeJumps();
   }
 }

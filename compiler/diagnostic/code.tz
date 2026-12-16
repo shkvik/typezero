@@ -1520,4 +1520,5 @@ export enum Code {
   OwnGone = "TZ4059",
   OwnHeld = "TZ4060",
   OwnStaticPartGiven = "TZ4061",
+  OwnNoValueYet = "TZ4062",
 }

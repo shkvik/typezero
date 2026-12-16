@@ -169,9 +169,15 @@ export type Variable = {
   lost?: string;
 };
 
+export enum GoneKind {
+  Given,
+  NotSet,
+}
+
 export type Moved = {
   readonly place: Place;
   readonly loc: int;
+  readonly kind: GoneKind;
 };
 
 export type MethodHome = {

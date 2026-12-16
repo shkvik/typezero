@@ -6,6 +6,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   FlowState,
+  GoneKind,
   Holding,
   Loan,
   LoanKind,
@@ -306,6 +307,10 @@ partial class OwnershipCheck {
   }
 
   private reportMoved(moved: Moved, loc: int): void {
+    if (moved.kind == GoneKind.NotSet) {
+      return this.reportUnset(moved.place.root, loc);
+    }
+
     const word = this.placeText(moved.place);
     const other = this.lineOf(moved.loc);
 
@@ -329,7 +334,7 @@ partial class OwnershipCheck {
   }
 
   private markMoved(place: Own<Place>, loc: int): void {
-    this.state.moved.push({ place, loc });
+    this.state.moved.push({ place, loc, kind: GoneKind.Given });
   }
 
   private revive(root: int): void {

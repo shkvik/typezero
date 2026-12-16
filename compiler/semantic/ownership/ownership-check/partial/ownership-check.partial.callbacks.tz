@@ -19,6 +19,7 @@ import {
   CallAccess,
   ClosureFacts,
   FunctionFrame,
+  GoneKind,
   Loan,
   LoanKind,
   Operand,
@@ -247,7 +248,8 @@ partial class OwnershipCheck {
     for (const id of this.closuresIn(use.operand)) {
       for (const key of this.closureCaptured.get(id)?.slice() ?? []) {
         const place = this.wholePlace(key);
-        if (this.hasVariable(key) && this.movedOver(place) != undefined) {
+        const isGone = this.movedOver(place)?.kind == GoneKind.Given;
+        if (this.hasVariable(key) && isGone) {
           return this.reportUsedTwice({ place, loc: use.expr.loc });
         }
       }

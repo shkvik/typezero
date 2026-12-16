@@ -99,6 +99,10 @@ partial class OwnershipCheck {
   }
 
   private captureLooked(key: int, exprs: Read<Expr[]>, loans: Loan[]): void {
+    if (this.isUnset(key)) {
+      return this.captureUnset(key, exprs);
+    }
+
     const name = this.firstNameOf(key, exprs);
     if (name == undefined) {
       return;

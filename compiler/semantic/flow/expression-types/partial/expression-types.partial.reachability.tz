@@ -16,6 +16,20 @@ import {
 } from "../../../code/expression-types/const/expression-types.const.tz";
 
 partial class ExpressionTypes {
+  public readonly isExitCall(expr: Expr, module: int): boolean {
+    return this.isExit(expr, module);
+  }
+
+  public readonly isCoveredSwitch(statement: SwitchStmt, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    const hasDefault = tree
+      .casesOf(statement.casesList)
+      .some((option) => tree.exprAt(option.testId) == undefined);
+
+    return hasDefault || this.coveredSwitches.has(`${module} ${statement.loc}`);
+  }
+
   private readonly isAlwaysReturning(
     statement: Stmt | undefined,
     module: int,
@@ -120,11 +134,7 @@ partial class ExpressionTypes {
 
     const cases = tree.casesOf(statement.casesList);
     const last = cases[cases.length - 1];
-    const hasDefault = cases.some(
-      (option) => tree.exprAt(option.testId) == undefined,
-    );
-    const isCovered = this.coveredSwitches.has(`${module} ${statement.loc}`);
-    if ((!hasDefault && !isCovered) || last == undefined) {
+    if (!this.isCoveredSwitch(statement, module) || last == undefined) {
       return false;
     }
 

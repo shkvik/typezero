@@ -44,6 +44,8 @@ partial class OwnershipCheck {
       isSettled = this.joinEntry(entry);
     }
 
+    left.isDead = this.values.types.isForever(cond);
+
     this.enter(left);
     this.closeJumps();
   }
@@ -81,6 +83,8 @@ partial class OwnershipCheck {
       left = this.snapshot();
       isSettled = this.joinEntry(entry);
     }
+
+    left.isDead = this.values.types.isForever(cond);
 
     this.enter(left);
     this.closeJumps();

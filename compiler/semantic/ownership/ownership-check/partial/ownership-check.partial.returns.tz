@@ -179,6 +179,8 @@ partial class OwnershipCheck {
       holding != Holding.Copy &&
       holding != Holding.Global;
     if (!isOwnPlace) {
+      this.revive(key);
+
       return;
     }
 
