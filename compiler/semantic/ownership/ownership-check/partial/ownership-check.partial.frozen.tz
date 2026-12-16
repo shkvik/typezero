@@ -126,7 +126,7 @@ partial class OwnershipCheck {
     }
 
     const object = tree.exprOf(callee.objectId);
-    const owner = this.receiverTypeOf(object);
+    const owner = this.writtenTypeOf(object);
     const isCopied = tree
       .argumentsOf(call.argsList)
       .every((arg) => this.isCopyExpr(tree.exprOf(arg.exprId)));
@@ -146,7 +146,7 @@ partial class OwnershipCheck {
   private readonly isReadonlyMember(object: Expr, name: string): boolean {
     const tree = this.values.types.program.tree;
 
-    const type = this.receiverTypeOf(object);
+    const type = this.writtenTypeOf(object);
     if (type == undefined) {
       return false;
     }

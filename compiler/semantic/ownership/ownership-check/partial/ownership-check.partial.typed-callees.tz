@@ -54,11 +54,7 @@ partial class OwnershipCheck {
     };
   }
 
-  private fieldCallee(callee: MemberExpr, call: Expr): Callee {
-    const tree = this.values.types.program.tree;
-
-    const object = tree.exprOf(callee.objectId);
-    const owner = this.receiverTypeOf(object);
+  private fieldCallee(owner: Type, callee: MemberExpr, call: Expr): Callee {
     const type = this.fieldTypeNamed(owner, callee.name, 0);
 
     return this.shapedCallee(type) ?? this.libraryCallee(call);
@@ -105,7 +101,9 @@ partial class OwnershipCheck {
       return undefined;
     }
 
-    const defined = this.values.types.definedType(type);
+    const defined = this.values.types.calledType(
+      this.values.types.definedType(type),
+    );
     if (defined.kind != TypeKind.Function) {
       return undefined;
     }

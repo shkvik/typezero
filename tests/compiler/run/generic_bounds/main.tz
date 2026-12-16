@@ -1,0 +1,137 @@
+class Doc {
+  text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+interface Keeps {
+  add(doc: Own<Doc>): void;
+  readonly size(): int;
+}
+
+class Shelf implements Keeps {
+  docs: Doc[];
+
+  constructor() {
+    this.docs = [new Doc("first")];
+  }
+
+  add(doc: Own<Doc>): void {
+    this.docs.push(doc);
+  }
+
+  readonly size(): int {
+    return this.docs.length;
+  }
+
+  readonly all(): Read<Doc[]> {
+    return this.docs;
+  }
+
+  clear(): void {
+    this.docs = [];
+  }
+}
+
+class Deep extends Shelf {
+  add(doc: Own<Doc>): void {
+    this.docs = [doc];
+  }
+}
+
+class Box<T extends Shelf> {
+  item: T;
+
+  constructor(item: Own<T>) {
+    this.item = item;
+  }
+
+  put(text: string): int {
+    const doc = new Doc(text);
+
+    this.item.add(doc);
+
+    return this.item.size();
+  }
+}
+
+class Crate {
+  docs: Doc[];
+
+  constructor() {
+    this.docs = [];
+  }
+
+  add(doc: Own<Doc>): void {
+    this.docs.push(doc);
+  }
+
+  readonly size(): int {
+    return this.docs.length;
+  }
+}
+
+function put<T extends Shelf>(one: T, text: string): int {
+  const doc = new Doc(text);
+
+  one.add(doc);
+
+  return one.size();
+}
+
+function keep<T extends Keeps>(one: T, text: string): int {
+  one.add(new Doc(text));
+
+  return one.size();
+}
+
+function either<T extends Shelf | Crate>(one: T, text: string): int {
+  const doc = new Doc(text);
+  const size = doc.text.length;
+
+  one.add(doc);
+
+  return one.size() + size;
+}
+
+function look<T extends Shelf>(one: Read<T>): string {
+  const docs = one.all();
+
+  return docs[docs.length - 1]?.text ?? "";
+}
+
+function reset<T extends Shelf>(one: T): int {
+  const before = one.all().length;
+
+  one.clear();
+
+  return before + one.size();
+}
+
+function apply<T extends (doc: Own<Doc>) => int>(action: T, text: string): int {
+  const doc = new Doc(text);
+
+  return action(doc);
+}
+
+function measure(doc: Own<Doc>): int {
+  return doc.text.length;
+}
+
+function part<T extends string>(word: T): string {
+  return word.slice(1);
+}
+
+const shelf = new Shelf();
+const deep = new Deep();
+const crate = new Crate();
+console.log(put(shelf, "two"), put(deep, "deep"), look(shelf), look(deep));
+console.log(keep(shelf, "three"), keep(deep, "more"), look(shelf), look(deep));
+console.log(either(shelf, "four"), either(crate, "crate"), either(deep, "x"));
+console.log(reset(shelf), reset(deep), shelf.size(), deep.size());
+console.log(apply(measure, "measure"), part("word"));
+
+const box = new Box<Shelf>(new Shelf());
+console.log(box.put("a"), box.put("b"), look(box.item));

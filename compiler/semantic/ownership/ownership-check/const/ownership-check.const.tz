@@ -301,3 +301,19 @@ export const kMapMethods: BuiltinMethod[] = [
     result: ResultMode.Read,
   },
 ];
+
+export const kStrictModes: readonly ParamMode[] = [
+  ParamMode.Own,
+  ParamMode.Once,
+  ParamMode.Mut,
+  ParamMode.Lent,
+  ParamMode.Read,
+];
+
+export const kStrictResults: readonly ResultMode[] = [
+  ResultMode.Mut,
+  ResultMode.Element,
+  ResultMode.Read,
+  ResultMode.Own,
+  ResultMode.Copy,
+];

@@ -72,8 +72,10 @@ partial class OwnershipCheck {
   }
 
   private checkRequires(info: Read<Callee>, loc: int, word: string): void {
-    const decl = this.declOf(info);
-    if (decl == undefined || !this.isRequiring(decl) || this.isInsideUnsafe()) {
+    const isRequiring = this.calleeDecls(info).some((decl) =>
+      this.isRequiring(decl),
+    );
+    if (!isRequiring || this.isInsideUnsafe()) {
       return;
     }
 

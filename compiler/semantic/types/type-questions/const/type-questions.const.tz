@@ -11,3 +11,5 @@ export const kDictTexts: DictText[] = [
   { dict: DictKind.Set, kind: "Set", shown: "Set" },
 ];
 export const kOptionalSuffix = " | undefined";
+
+export const kMaxBounds = 20;

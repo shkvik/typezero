@@ -1,0 +1,42 @@
+class Shelf {
+  add(text: string): int {
+    return text.length;
+  }
+
+  name(): string {
+    return "shelf";
+  }
+}
+
+class Crate {
+  add(text: string): int {
+    return text.length + 1;
+  }
+
+  name(): int {
+    return 1;
+  }
+}
+
+// The call is checked by the type the method has in every class.
+function run(holder: Shelf | Crate): void {
+  const size = holder.add("text");
+  const wrong: string = holder.add("text");
+
+  holder.add(1);
+  holder.name();
+  holder.gone();
+  console.log(size, wrong);
+}
+
+// A type parameter is called by its constraint.
+function apply<T extends (text: string) => int>(action: T): void {
+  const size = action("text");
+  const wrong: string = action("text");
+
+  action(1);
+  console.log(size, wrong);
+}
+
+run(new Shelf());
+apply((text: string) => text.length);

@@ -1,0 +1,3 @@
+main.tz:23:10: error TZ3662: method 'first' of 'Shelf' has overloads or type parameters, so it cannot be called on 'Shelf | Crate'; narrow it first
+  holder.first([1]);
+         ^

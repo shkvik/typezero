@@ -48,11 +48,12 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
-    const type = this.receiverTypeOf(object);
-    if (type == undefined) {
-      return this.libraryCallee(call);
-    }
+    const parts = this.receiverParts(object);
 
+    return this.unionCallee(parts, callee, call);
+  }
+
+  private partCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
     switch (type.kind) {
       case TypeKind.Array:
         return this.builtinCallee(kArrayMethods, callee.name, call);
@@ -92,7 +93,7 @@ partial class OwnershipCheck {
   private objectCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
     const found = this.interfaceCallee(type, callee.name);
     if (found == undefined) {
-      return this.fieldCallee(callee, call);
+      return this.fieldCallee(type, callee, call);
     }
     if (found.result == ResultMode.Own && this.isLentResult(call)) {
       return this.libraryCallee(call);
@@ -113,7 +114,7 @@ partial class OwnershipCheck {
     const member = this.declaredMethod(type, name);
     const form = member?.form;
     if (member == undefined && this.values.classDeclOf(type) != undefined) {
-      return this.fieldCallee(callee, call);
+      return this.fieldCallee(type, callee, call);
     }
     if (form == undefined || form.kind != DeclaredMemberKind.Method) {
       return this.libraryCallee(call);
@@ -424,11 +425,12 @@ partial class OwnershipCheck {
   }
 
   private readonly isChangingMethod(object: Expr, method: string): boolean {
-    const type = this.receiverTypeOf(object);
-    if (type == undefined) {
-      return false;
-    }
+    const parts = this.receiverParts(object);
 
+    return parts.some((part) => this.isChangingIn(part, method));
+  }
+
+  private readonly isChangingIn(type: Type, method: string): boolean {
     switch (type.kind) {
       case TypeKind.Array:
         return kChangingArrayMethods.includes(method);

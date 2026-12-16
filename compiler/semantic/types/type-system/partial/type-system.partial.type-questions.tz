@@ -7,6 +7,7 @@ import {
 import {
   kDateName,
   kIteratorKey,
+  kMaxBounds,
   kOptionalSuffix,
   kRegExpName,
 } from "../../type-questions/const/type-questions.const.tz";
@@ -85,6 +86,20 @@ partial class TypeSystem {
     }
 
     return firstBase;
+  }
+
+  public readonly calledType(type: Type): Type {
+    let bound: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxBounds && bound != undefined; depth++) {
+      if (bound.kind == TypeKind.Function) {
+        return bound;
+      }
+
+      bound = this.store.constraintOf(bound);
+    }
+
+    return type;
   }
 
   public readonly unionMembers(base: Type): Type[] {

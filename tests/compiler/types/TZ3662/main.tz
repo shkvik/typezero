@@ -1,0 +1,28 @@
+class Shelf {
+  first<T>(items: T[]): T | undefined {
+    return items[0];
+  }
+
+  size(): int {
+    return 1;
+  }
+}
+
+class Crate {
+  first<T>(items: T[]): T | undefined {
+    return items[0];
+  }
+
+  size(): int {
+    return 2;
+  }
+}
+
+// A method with type parameters has no one type to compare, so the union is narrowed first.
+function read(holder: Shelf | Crate): int {
+  holder.first([1]);
+
+  return holder.size();
+}
+
+console.log(read(new Shelf()));

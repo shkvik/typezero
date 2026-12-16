@@ -141,13 +141,13 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const ids: int[] = [];
-    const decl = this.declOf(info);
 
-    if (decl != undefined) {
+    for (const decl of this.calleeDecls(info)) {
       ids.push(decl.id);
-    }
-    if (decl != undefined && decl.role != undefined) {
-      ids.push(...this.overridesNamed(decl.name));
+
+      if (decl.role != undefined) {
+        ids.push(...this.overridesNamed(decl.name));
+      }
     }
 
     for (const arg of args) {
@@ -219,13 +219,12 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
-    const type = this.receiverTypeOf(object);
-    if (type == undefined) {
-      return false;
-    }
+    const parts = this.receiverParts(object);
 
-    const name = callee.name;
+    return parts.some((part) => this.isOpenIn(part, callee.name));
+  }
 
+  private isOpenIn(type: Type, name: string): boolean {
     switch (type.kind) {
       case TypeKind.Object:
         return this.isOpenInterface(type, name);

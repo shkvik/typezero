@@ -269,6 +269,7 @@ export enum CalleeKind {
   Declared,
   Typed,
   Rule,
+  Union,
 }
 
 export type DeclaredCallee = {
@@ -286,7 +287,15 @@ export type RuleCallee = {
   readonly result: ResultMode;
 };
 
-export type Callee = DeclaredCallee | RuleCallee;
+export type UnionCallee = {
+  readonly kind: CalleeKind.Union;
+  readonly params: readonly CalleeParam[];
+  readonly receiver: LoanKind;
+  readonly result: ResultMode;
+  readonly decls: readonly FunctionDecl[];
+};
+
+export type Callee = DeclaredCallee | RuleCallee | UnionCallee;
 
 export enum ResultMode {
   Own,

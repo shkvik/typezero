@@ -394,42 +394,6 @@ partial class TypeSystem {
     return { value: type };
   }
 
-  public sharedMethod(
-    member: MemberExpr,
-    object: UnionType,
-    parts: Read<ObjectType[]>,
-  ): Checked<FunctionType | undefined> {
-    const receiver = this.typeText(object);
-    let common: FunctionType | undefined = undefined;
-
-    for (const part of parts) {
-      const checked = this.partMethod(member, receiver, part);
-      const type = checked.value;
-      if (type == undefined) {
-        return checked;
-      }
-      if (common != undefined && type.id != common.id) {
-        return {
-          value: undefined,
-          error: {
-            code: Code.UnionMethodsDiffer,
-            loc: member.loc,
-            details: {
-              first: receiver,
-              word: member.name,
-              second: this.typeText(common),
-              other: this.typeText(type),
-            },
-          },
-        };
-      }
-
-      common = type;
-    }
-
-    return { value: common };
-  }
-
   public readonly typeVariants(
     name: string,
     types: Read<FunctionType[]>,

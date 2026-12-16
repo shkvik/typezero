@@ -1,16 +1,22 @@
 import { ExpressionTypes } from "../../expression-types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
 import {
   CallExpr,
   MemberExpr,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import {
   FunctionType,
+  InstanceType,
   ObjectType,
   Type,
   TypeKind,
   UnionType,
 } from "../../../../../program/type/types/type.types.tz";
-import { CallKind } from "../../types/expression-types.types.tz";
+import { Checked } from "../../../../../diagnostic/types/message.types.tz";
+import {
+  CallKind,
+  ClassMemberEntry,
+} from "../../types/expression-types.types.tz";
 
 partial class ExpressionTypes {
   private unionShapeCall(
@@ -22,7 +28,7 @@ partial class ExpressionTypes {
   ): Type | undefined {
     const tree = this.types.program.tree;
 
-    const parts = this.shapeParts(object);
+    const parts = this.methodHolders(object);
     if (common != undefined || parts == undefined) {
       return undefined;
     }
@@ -39,19 +45,25 @@ partial class ExpressionTypes {
     return this.calledWith(expr, shared, member.loc, CallKind.Own, module);
   }
 
-  private readonly shapeParts(object: UnionType): ObjectType[] | undefined {
-    const parts: ObjectType[] = [];
+  private readonly methodHolders(
+    object: UnionType,
+  ): (ObjectType | InstanceType)[] | undefined {
+    const parts: (ObjectType | InstanceType)[] = [];
 
     for (const part of this.types.store.partsOf(object)) {
-      if (part.kind != TypeKind.Object || this.types.isLibraryShape(part)) {
+      const isShape =
+        part.kind == TypeKind.Object && !this.types.isLibraryShape(part);
+      const isClass =
+        part.kind == TypeKind.Instance &&
+        !this.types.isLibraryModule(part.module);
+      if (part.kind != TypeKind.Object && part.kind != TypeKind.Instance) {
+        return undefined;
+      }
+      if (!isShape && !isClass) {
         return undefined;
       }
 
       parts.push(part);
-    }
-
-    if (this.types.sharedTag(object) != undefined) {
-      return undefined;
     }
 
     return parts;
@@ -60,13 +72,127 @@ partial class ExpressionTypes {
   private sharedMethod(
     member: MemberExpr,
     object: UnionType,
-    parts: Read<ObjectType[]>,
+    parts: Read<(ObjectType | InstanceType)[]>,
     module: int,
   ): FunctionType | undefined {
-    const checked = this.types.sharedMethod(member, object, parts);
+    const receiver = this.types.typeText(object);
+    let common: FunctionType | undefined = undefined;
 
-    this.errors.writeFound(module, checked.error);
+    for (const part of parts) {
+      const checked = this.methodIn(member, receiver, part, module);
+      const type = checked.value;
+      if (type == undefined) {
+        this.errors.writeFound(module, checked.error);
 
-    return checked.value;
+        return undefined;
+      }
+      if (common != undefined && type.id != common.id) {
+        this.errors.write(module, member.loc, Code.UnionMethodsDiffer, {
+          first: receiver,
+          word: member.name,
+          second: this.types.typeText(common),
+          other: this.types.typeText(type),
+        });
+
+        return undefined;
+      }
+
+      common = type;
+    }
+
+    return common;
+  }
+
+  private methodIn(
+    member: MemberExpr,
+    receiver: string,
+    part: ObjectType | InstanceType,
+    module: int,
+  ): Checked<FunctionType | undefined> {
+    if (part.kind == TypeKind.Object) {
+      return this.types.partMethod(member, receiver, part);
+    }
+
+    const word = member.name;
+    const first = this.types.typeText(part);
+    const lookup = this.classMember(part, word);
+    const entry = lookup.entry;
+    if (!lookup.isKnown) {
+      return { value: undefined };
+    }
+    if (entry == undefined || entry.isStatic) {
+      return {
+        value: undefined,
+        error: {
+          code: Code.VariantLacksMethod,
+          loc: member.loc,
+          details: { word: receiver, first, other: word },
+        },
+      };
+    }
+
+    const type = this.memberFunction(entry, member, module);
+    if (type != undefined) {
+      return { value: type };
+    }
+
+    if (entry.field != undefined) {
+      return {
+        value: undefined,
+        error: {
+          code: Code.UnionFieldNotFunction,
+          loc: member.loc,
+          details: { word: receiver, first, other: word },
+        },
+      };
+    }
+
+    return {
+      value: undefined,
+      error: {
+        code: Code.UnionMethodOpen,
+        loc: member.loc,
+        details: { word, first, other: receiver },
+      },
+    };
+  }
+
+  private memberFunction(
+    entry: ClassMemberEntry,
+    member: MemberExpr,
+    module: int,
+  ): FunctionType | undefined {
+    const tree = this.types.program.tree;
+
+    const field = entry.field;
+    if (field != undefined) {
+      this.checkAccess(entry, field.access, member, module);
+
+      const held = this.fieldTypeOf(entry, field);
+      if (held.kind != TypeKind.Function) {
+        return undefined;
+      }
+
+      return held;
+    }
+
+    const method = entry.methods[0];
+    if (method == undefined || entry.methods.length > 1) {
+      return undefined;
+    }
+    if (tree.typeParamsOf(method.typeParamsList).length > 0) {
+      return undefined;
+    }
+
+    const access = this.types.classAccessOf(method);
+
+    this.checkAccess(entry, access, member, module);
+
+    const type = this.methodTypeOf(entry, method);
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return type;
   }
 }

@@ -1,0 +1,132 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  Expr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  CalleeKind,
+  CalleeParam,
+  LoanKind,
+  ParamMode,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+import {
+  kStrictModes,
+  kStrictResults,
+} from "../const/ownership-check.const.tz";
+import { kMaxBounds } from "../../../types/type-questions/const/type-questions.const.tz";
+
+partial class OwnershipCheck {
+  private readonly receiverParts(object: Expr): Type[] {
+    const parts: Type[] = [];
+    const type = this.values.answers.typeOf(object);
+    if (type != undefined) {
+      this.addParts(type, parts, 0);
+    }
+
+    return parts;
+  }
+
+  private readonly addParts(type: Type, parts: Type[], depth: int): void {
+    for (const part of this.values.types.definedParts(type)) {
+      const bound = this.values.types.store.constraintOf(part);
+      if (bound != undefined && depth < kMaxBounds) {
+        this.addParts(bound, parts, depth + 1);
+
+        continue;
+      }
+      if (!parts.some((one) => one.id == part.id)) {
+        parts.push(part);
+      }
+    }
+  }
+
+  private unionCallee(
+    parts: Read<Type[]>,
+    callee: MemberExpr,
+    call: Expr,
+  ): Callee {
+    const first = parts[0];
+    if (first == undefined) {
+      return this.libraryCallee(call);
+    }
+
+    let joined = this.partCallee(first, callee, call);
+
+    for (const part of parts.slice(1)) {
+      const next = this.partCallee(part, callee, call);
+
+      joined = this.joinedCallee(joined, next);
+    }
+
+    return joined;
+  }
+
+  private readonly joinedCallee(
+    first: Read<Callee>,
+    second: Read<Callee>,
+  ): Callee {
+    const count = Math.max(first.params.length, second.params.length);
+    const params: CalleeParam[] = [];
+
+    for (let index: int = 0; index < count; index++) {
+      const one = this.paramAt(first, index);
+      const two = this.paramAt(second, index);
+
+      params.push({
+        mode: this.strictMode(one.mode, two.mode),
+        isRest: one.isRest || two.isRest,
+        isCallback: one.isCallback || two.isCallback,
+      });
+    }
+
+    const decls: FunctionDecl[] = this.calleeDecls(first).concat(
+      this.calleeDecls(second),
+    );
+
+    return {
+      kind: CalleeKind.Union,
+      params,
+      receiver: this.strictReceiver(first.receiver, second.receiver),
+      result: this.strictResult(first.result, second.result),
+      decls,
+    };
+  }
+
+  private readonly strictReceiver(first: LoanKind, second: LoanKind): LoanKind {
+    if (first == LoanKind.Exclusive) {
+      return first;
+    }
+
+    return second;
+  }
+
+  private readonly strictMode(first: ParamMode, second: ParamMode): ParamMode {
+    return (
+      kStrictModes.find((mode) => mode == first || mode == second) ?? first
+    );
+  }
+
+  private readonly strictResult(
+    first: ResultMode,
+    second: ResultMode,
+  ): ResultMode {
+    return (
+      kStrictResults.find((mode) => mode == first || mode == second) ?? first
+    );
+  }
+
+  private readonly calleeDecls(info: Read<Callee>): FunctionDecl[] {
+    switch (info.kind) {
+      case CalleeKind.Declared:
+        return [info.decl];
+      case CalleeKind.Union:
+        return info.decls.slice();
+      default:
+        return [];
+    }
+  }
+}

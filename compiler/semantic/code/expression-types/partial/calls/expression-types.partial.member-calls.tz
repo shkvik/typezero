@@ -494,10 +494,7 @@ partial class ExpressionTypes {
       return this.types.store.plain(TypeKind.String);
     }
     if (field == undefined) {
-      const missingFieldError = this.types.missingFieldError(
-        member,
-        object,
-      );
+      const missingFieldError = this.types.missingFieldError(member, object);
 
       this.errors.writeFound(module, missingFieldError);
       const args = tree.argumentsOf(expr.argsList);
@@ -535,7 +532,8 @@ partial class ExpressionTypes {
   ): Type {
     const tree = this.types.program.tree;
 
-    const link = this.linkOf(type, expr.optional);
+    const given = this.linkOf(type, expr.optional);
+    const link = this.types.calledType(given);
     const loc = member.loc;
     const isLenient = kind != CallKind.Own;
 

@@ -13,6 +13,15 @@ import {
 
 partial class OwnershipCheck {
   private readonly receiverTypeOf(object: Expr): Type | undefined {
+    const parts = this.receiverParts(object);
+    if (parts.length != 1) {
+      return this.values.answers.typeOf(object);
+    }
+
+    return parts[0];
+  }
+
+  private readonly writtenTypeOf(object: Expr): Type | undefined {
     const type = this.values.answers.typeOf(object);
     if (type == undefined) {
       return undefined;

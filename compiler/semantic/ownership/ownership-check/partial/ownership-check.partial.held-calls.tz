@@ -142,8 +142,10 @@ partial class OwnershipCheck {
     if (isChanging && decl == undefined) {
       this.noteStep(kElementStep);
     }
-    if (isChanging && decl != undefined) {
-      this.mutCallees.add(decl.id);
+    if (isChanging) {
+      for (const one of this.calleeDecls(info)) {
+        this.mutCallees.add(one.id);
+      }
     }
     if (isChanging && !this.stepWriters.has(kElementStep)) {
       this.stepWriters.set(kElementStep, new Set<int>());

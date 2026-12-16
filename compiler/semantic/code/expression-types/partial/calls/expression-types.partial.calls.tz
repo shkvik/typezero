@@ -390,8 +390,9 @@ partial class ExpressionTypes {
     const callee = tree.exprOf(expr.calleeId);
     const type = this.typed(callee, undefined, module);
     const link = this.linkOf(type, expr.optional);
+    const called = this.types.calledType(link);
 
-    return this.calledValue(expr, link, module);
+    return this.calledValue(expr, called, module);
   }
 
   private calledValue(expr: CallExpr, type: Type, module: int): Type {
