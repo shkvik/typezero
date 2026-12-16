@@ -7,5 +7,5 @@ export declare class WeakRef<T> {
   public constructor(target: Read<T>);
 
   /** The object, or `undefined` when it is freed already. */
-  public readonly deref(): T | undefined;
+  public readonly deref(): Read<T> | undefined;
 }

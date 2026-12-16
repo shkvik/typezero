@@ -131,29 +131,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const size = this.optionalSize(this.widened(inner));
-
-    return { kind: 7, size, inner: described };
-  }
-
-  private optionalSize(inner: Type): int {
-    if (this.isReferenceLike(inner)) {
-      return 8;
-    }
-
-    switch (inner.kind) {
-      case TypeKind.Int:
-        return inner.bits >> 2;
-      case TypeKind.Boolean:
-        return 2;
-      case TypeKind.String:
-      case TypeKind.Decimal:
-        return 24;
-      case TypeKind.Instance:
-        return this.optionalRecordSize(inner);
-      default:
-        return 16;
-    }
+    return { kind: 7, size: this.sizeOf(type), inner: described };
   }
 
   private readonly integerKind(bits: int, isUnsigned: boolean): int {

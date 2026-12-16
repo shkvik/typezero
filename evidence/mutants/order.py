@@ -60,8 +60,8 @@ kNoSecondPass = Mutant(
     "loops",
     "the body of a loop is checked as if it ran once: what its end leaves is not met at its start",
     kOwnership + "ownership-check.partial.loops.tz",
-    "      isSettled = this.joinEntry(entry);\n",
-    "      this.joinEntry(entry);\n" "      isSettled = true;\n",
+    "    this.enter(joined);\n\n    return isSame;\n",
+    "    this.enter(joined);\n\n    return true;\n",
 )
 
 kNoFallThrough = Mutant(
@@ -180,7 +180,7 @@ kNoUnwrapTake = Mutant(
     "values",
     "`unwrapOr` gives out what is inside a Result and leaves it in the variable too",
     kOwnership + "ownership-check.partial.rules.tz",
-    "      return !this.values.isCopy(this.values.types.store.valueOf(type));\n",
+    "      return this.isResultLeft(type, method, args);\n",
     "      return false;\n",
 )
 

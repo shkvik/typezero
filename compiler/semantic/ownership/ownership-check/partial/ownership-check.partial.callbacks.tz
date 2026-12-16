@@ -32,6 +32,7 @@ import {
   kCallbackMethods,
   kElementStep,
   kFoldMethods,
+  kResultActions,
 } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
@@ -97,7 +98,11 @@ partial class OwnershipCheck {
     }
 
     const object = tree.exprOf(callee.objectId);
-    if (this.changesItems(object, callee.name, args)) {
+    const name = callee.name;
+    const isChanged =
+      this.changesItems(object, name, args) ||
+      this.changesResult(object, name, args);
+    if (isChanged) {
       this.noteChange(frame, object);
     }
   }
@@ -123,6 +128,83 @@ partial class OwnershipCheck {
     this.hadAccess = true;
     this.changeOperand(item, object, WriteKind.Whole);
     this.checkWholeItems(object, callee.name, args);
+
+    return true;
+  }
+
+  private changesResult(
+    object: Expr,
+    name: string,
+    args: Read<CallArgument[]>,
+  ): boolean {
+    const type = this.receiverTypeOf(object);
+    const isAction =
+      type != undefined &&
+      type.kind == TypeKind.Result &&
+      kResultActions.includes(name);
+
+    return isAction && args.some((arg) => this.isGivenChanged(arg));
+  }
+
+  private isGivenChanged(arg: CallArgument): boolean {
+    const tree = this.values.types.program.tree;
+    const action = tree.exprOf(arg.exprId);
+    if (action.kind == ExprKind.Function) {
+      const fn = tree.functionOf(action.fnId);
+
+      return this.callbackChanges(fn).includes(0);
+    }
+
+    const shape = this.calledShape(this.ownTypeOf(action));
+    const first = shape?.params[0];
+
+    return (
+      first != undefined &&
+      first.pass == PassKind.Mut &&
+      !this.values.isCopy(first.type)
+    );
+  }
+
+  private isGivenAway(arg: CallArgument): boolean {
+    const tree = this.values.types.program.tree;
+    const action = tree.exprOf(arg.exprId);
+    if (action.kind == ExprKind.Function) {
+      const fn = tree.functionOf(action.fnId);
+      const param = tree.paramsOf(fn.paramsList)[0];
+      const type = this.paramTypeOf(this.shapeOf(fn), 0);
+      const isCopied = type != undefined && this.values.isCopy(type);
+
+      return (
+        param != undefined &&
+        !isCopied &&
+        this.paramMode(param) == ParamMode.Own
+      );
+    }
+
+    const shape = this.calledShape(this.ownTypeOf(action));
+    const first = shape?.params[0];
+
+    return (
+      first != undefined &&
+      first.pass == PassKind.Own &&
+      !this.values.isCopy(first.type)
+    );
+  }
+
+  private applyResultAction(
+    receiver: Read<Operand>,
+    expr: CallExpr,
+    callee: MemberExpr,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const args = tree.argumentsOf(expr.argsList);
+    if (!this.changesResult(object, callee.name, args)) {
+      return false;
+    }
+
+    this.access(receiver, LoanKind.Exclusive, object);
 
     return true;
   }

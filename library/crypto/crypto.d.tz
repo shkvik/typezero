@@ -116,8 +116,8 @@ export declare class Hash {
   private constructor();
 
   /** Adds data; gives the hash itself. */
-  public update(data: Read<CryptoData>): Hash;
-  public update(text: string, encoding: BufferEncoding): Hash;
+  public update(data: Read<CryptoData>): Mut<Hash>;
+  public update(text: string, encoding: BufferEncoding): Mut<Hash>;
   /** The hash: bytes, or a text in the encoding. */
   public digest(): Buffer;
   public digest(encoding: "buffer"): Buffer;
@@ -131,8 +131,8 @@ export declare class Hmac {
   /** There is no `new Hmac()`: `createHmac` makes one. */
   private constructor();
 
-  public update(data: Read<CryptoData>): Hmac;
-  public update(text: string, encoding: BufferEncoding): Hmac;
+  public update(data: Read<CryptoData>): Mut<Hmac>;
+  public update(text: string, encoding: BufferEncoding): Mut<Hmac>;
   public digest(): Buffer;
   public digest(encoding: "buffer"): Buffer;
   public digest(encoding: DigestEncoding): string;
@@ -160,10 +160,10 @@ export declare class Cipheriv {
   public setAAD(
     data: Read<CryptoBytes>,
     options?: Read<{ plaintextLength?: int }>,
-  ): Cipheriv;
+  ): Mut<Cipheriv>;
   /** The tag of an authenticated mode such as GCM, after `final`. */
   public readonly getAuthTag(): Result<Buffer, GetAuthTagError>;
-  public setAutoPadding(autoPadding?: boolean): Cipheriv;
+  public setAutoPadding(autoPadding?: boolean): Mut<Cipheriv>;
 }
 
 /** Decrypts by pieces: made by `createDecipheriv`. */
@@ -186,10 +186,10 @@ export declare class Decipheriv {
   public setAAD(
     data: Read<CryptoBytes>,
     options?: Read<{ plaintextLength?: int }>,
-  ): Decipheriv;
+  ): Mut<Decipheriv>;
   /** The tag the data was encrypted with, before `final`. */
-  public setAuthTag(tag: Read<CryptoBytes>): Decipheriv;
-  public setAutoPadding(autoPadding?: boolean): Decipheriv;
+  public setAuthTag(tag: Read<CryptoBytes>): Mut<Decipheriv>;
+  public setAutoPadding(autoPadding?: boolean): Mut<Decipheriv>;
 }
 
 /** How a key is written out. */
@@ -250,8 +250,8 @@ export declare class Sign {
   /** There is no `new Sign()`: `createSign` makes one. */
   private constructor();
 
-  public update(data: Read<CryptoData>): Sign;
-  public update(text: string, encoding: BufferEncoding): Sign;
+  public update(data: Read<CryptoData>): Mut<Sign>;
+  public update(text: string, encoding: BufferEncoding): Mut<Sign>;
   /** The signature: bytes, or a text in the encoding. */
   public sign(
     key: Read<KeyObject | string | CryptoBytes | SignKey>,
@@ -267,8 +267,8 @@ export declare class Verify {
   /** There is no `new Verify()`: `createVerify` makes one. */
   private constructor();
 
-  public update(data: Read<CryptoData>): Verify;
-  public update(text: string, encoding: BufferEncoding): Verify;
+  public update(data: Read<CryptoData>): Mut<Verify>;
+  public update(text: string, encoding: BufferEncoding): Mut<Verify>;
   /** Whether the signature is of this data by this key. */
   public verify(
     key: Read<KeyObject | string | CryptoBytes | SignKey>,
@@ -431,15 +431,15 @@ export declare function randomInt(min: int, max: int): int;
 
 /** Fills bytes with random ones and gives them back. */
 export declare function randomFillSync<A extends CryptoBytes>(
-  buffer: A,
+  buffer: Lent<A>,
   offset?: int,
   size?: int,
-): A;
+): Mut<A>;
 
 /** Fills an array of integers with random bits and gives it back. */
 export declare function getRandomValues<A extends IntegerTypedArray>(
-  array: A,
-): A;
+  array: Lent<A>,
+): Mut<A>;
 
 /**
  * Whether two rows of bytes are the same, in a time that does not depend on
@@ -737,7 +737,7 @@ export declare function hkdf(
 
 /** As `randomFillSync`, without stopping the program. */
 export declare function randomFill<A extends CryptoBytes>(
-  buffer: A,
+  buffer: Own<A>,
   offset?: int,
   size?: int,
 ): Promise<A>;

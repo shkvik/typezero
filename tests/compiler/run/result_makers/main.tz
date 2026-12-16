@@ -1,0 +1,108 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+type Pair = { left: Doc; right: Doc };
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function titleOf(result: Read<Result<Doc[], string>>): string {
+  if (result.isOk()) {
+    return result.value[0]?.title ?? "none";
+  }
+
+  return result.error;
+}
+
+function wrapped(docs: Own<Doc[]>): Result<Doc[], string> {
+  return ok(docs);
+}
+
+function found(title: string): Result<Doc[], string> {
+  if (title == "") {
+    return err("no title");
+  }
+
+  const docs = made(title);
+
+  return ok(docs);
+}
+
+function grown(title: string): Result<Doc[], string> {
+  const result = found(title);
+  if (result.isErr()) {
+    return err(result.error);
+  }
+
+  result.value.push(new Doc("more"));
+
+  return ok(result.value);
+}
+
+function popped(docs: Doc[]): Result<Doc, string> {
+  const last = docs.pop();
+  if (last == undefined) {
+    return err("empty");
+  }
+
+  return ok(last);
+}
+
+function either(isOne: boolean): Result<Doc[], Doc[]> {
+  const docs = made("either");
+  if (isOne) {
+    return ok(docs);
+  }
+
+  return err(docs);
+}
+
+function paired(): Result<Pair, string> {
+  const pair: Pair = { left: new Doc("left"), right: new Doc("right") };
+
+  return ok(pair);
+}
+
+function run(): void {
+  const docs = made("docs");
+  const result: Result<Doc[], string> = ok(docs);
+  console.log(titleOf(result), titleOf(wrapped(made("wrapped"))));
+  console.log(titleOf(found("found")), titleOf(found("")));
+
+  const more = grown("grown");
+  if (more.isOk()) {
+    console.log(more.value.length, titleOf(grown("")));
+  }
+
+  const held = made("held");
+  const last = popped(held);
+  if (last.isOk()) {
+    console.log(last.value.title, held.length, popped(held).isErr());
+  }
+
+  console.log(either(true).isOk(), either(false).isErr());
+
+  const pair = paired();
+  if (pair.isOk()) {
+    console.log(pair.value.left.title, pair.value.right.title);
+  }
+
+  let next = made("start");
+  for (const title of ["one", "two"]) {
+    const given: Result<Doc[], string> = ok(next);
+    next = made(title);
+    console.log(titleOf(given), next[0]?.title ?? "none");
+  }
+
+  const spare: Doc[] | undefined = made("spare");
+  const chosen: Result<Doc[], string> = ok(spare ?? made("other"));
+  console.log(titleOf(chosen));
+}
+
+run();

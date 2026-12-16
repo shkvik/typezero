@@ -6,15 +6,9 @@ import {
   NameExpr,
   NewExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  FunctionDecl,
-  ParamKind,
-} from "../../../../program/ast/types/ast.types.functions.tz";
-import {
-  DeclaredMember,
-  DeclaredMemberKind,
-} from "../../../../program/ast/types/ast.types.declarations.tz";
-import { TypeRefKind } from "../../../../program/ast/types/ast.types.types.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { DeclaredMember } from "../../../../program/ast/types/ast.types.declarations.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
   DictKind,
@@ -22,180 +16,118 @@ import {
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
 import {
-  BuiltinMethod,
   Callee,
   CalleeKind,
-  CalleeParam,
   LoanKind,
   Operand,
   OperandKind,
-  ParamMode,
   Place,
   ResultMode,
+  Signature,
 } from "../types/ownership-check.types.tz";
 import {
-  kArrayMethods,
-  kChangingArrayMethods,
-  kMapMethods,
-  kMutName,
+  kElementMethods,
+  kMaxParents,
   kSuperName,
-  kUnwrapOrName,
 } from "../const/ownership-check.const.tz";
-import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 
 partial class OwnershipCheck {
+  private calleeOf(callee: Expr, call: Expr): Callee {
+    switch (callee.kind) {
+      case ExprKind.Member:
+        return this.memberCallee(callee, call);
+      case ExprKind.Name:
+        return this.nameCallee(callee, call);
+      default:
+        return this.typedCallee(callee) ?? this.unknownCallee(call);
+    }
+  }
+
   private memberCallee(callee: MemberExpr, call: Expr): Callee {
     const tree = this.values.types.program.tree;
 
+    const variant = this.variantCallee(call);
+    if (variant != undefined) {
+      return variant;
+    }
+
     const object = tree.exprOf(callee.objectId);
+    const found = this.namespaceSignatures(object, callee.name);
+    const named = this.chosenCallee(found, call);
+    if (named != undefined) {
+      return named;
+    }
+
     const parts = this.receiverParts(object);
 
     return this.unionCallee(parts, callee, call);
   }
 
-  private partCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
-    switch (type.kind) {
-      case TypeKind.Array:
-        return this.builtinCallee(kArrayMethods, callee.name, call);
-      case TypeKind.Dict:
-        return this.builtinCallee(kMapMethods, callee.name, call);
-      case TypeKind.Class:
-        return this.staticCallee(callee, call);
-      case TypeKind.Instance:
-        return this.instanceCallee(type, callee, call);
-      case TypeKind.Object:
-        return this.objectCallee(type, callee, call);
-      case TypeKind.Result:
-        return this.resultCallee(callee.name, call);
-      default:
-        return this.libraryCallee(call);
+  private readonly variantCallee(call: Expr): Callee | undefined {
+    const tree = this.values.types.program.tree;
+
+    const chosen = this.values.answers.chosenOf(call);
+    if (chosen == undefined) {
+      return undefined;
     }
+
+    const fn = tree.functionOf(chosen);
+
+    return this.declCallee(fn, false);
   }
 
-  private resultCallee(name: string, call: Expr): Callee {
-    const found = this.libraryCallee(call);
-    if (name != kUnwrapOrName) {
+  private partCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
+    const found = this.methodSignatures(type, callee.name, 0);
+    const named = this.chosenCallee(found, call);
+    if (named != undefined) {
+      return this.builtinCallee(type, callee.name, named);
+    }
+    if (type.kind == TypeKind.Class) {
+      return this.staticCallee(type, callee, call);
+    }
+
+    return this.fieldCallee(type, callee, call);
+  }
+
+  private readonly builtinCallee(
+    type: Type,
+    name: string,
+    found: Own<Callee>,
+  ): Callee {
+    if (found.kind != CalleeKind.Rule) {
       return found;
     }
 
-    const params: CalleeParam[] = [
-      { mode: ParamMode.Own, isRest: false, isCallback: false },
-    ];
+    const isCursor = type.kind == TypeKind.Iterator;
+    const isElement = this.holdsItems(type) && kElementMethods.includes(name);
+    let receiver = found.receiver;
+    let result = found.result;
+
+    if (isCursor) {
+      receiver = LoanKind.Shared;
+      result = ResultMode.Passed;
+    }
+    if (isElement) {
+      result = ResultMode.Element;
+    }
 
     return {
       kind: CalleeKind.Rule,
-      params,
-      receiver: found.receiver,
-      result: found.result,
+      params: found.params.slice(),
+      receiver,
+      result,
     };
   }
 
-  private objectCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
-    const found = this.interfaceCallee(type, callee.name);
-    if (found == undefined) {
-      return this.fieldCallee(type, callee, call);
+  private readonly holdsItems(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+      case TypeKind.Dict:
+        return true;
+      default:
+        return false;
     }
-    if (found.result == ResultMode.Own && this.isLentResult(call)) {
-      return this.libraryCallee(call);
-    }
-
-    return found;
-  }
-
-  private instanceCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
-    const tree = this.values.types.program.tree;
-
-    const name = callee.name;
-    const method = this.methodNamed(type, name, 0);
-    if (method != undefined) {
-      return this.declCallee(method, false);
-    }
-
-    const member = this.declaredMethod(type, name);
-    const form = member?.form;
-    if (member == undefined && this.values.classDeclOf(type) != undefined) {
-      return this.fieldCallee(type, callee, call);
-    }
-    if (form == undefined || form.kind != DeclaredMemberKind.Method) {
-      return this.libraryCallee(call);
-    }
-
-    const params: CalleeParam[] = [];
-
-    for (const param of tree.paramsOf(form.paramsList)) {
-      const mode = this.paramMode(param);
-      const isRest = param.form.kind == ParamKind.Rest;
-      const isCallback =
-        tree.typeRefAt(param.typeId)?.form.kind == TypeRefKind.Function;
-
-      params.push({ mode, isRest, isCallback });
-    }
-
-    const ref = tree.typeRefAt(member?.typeId);
-    let result: ResultMode = ResultMode.Own;
-
-    if (ref != undefined) {
-      result = this.resultModeOfRef(ref);
-    }
-    if (result == ResultMode.Own && this.isCopyExpr(call)) {
-      result = ResultMode.Copy;
-    }
-
-    const receiver = this.declaredReceiver(member);
-
-    return { kind: CalleeKind.Rule, params, receiver, result };
-  }
-
-  private readonly declaredMethod(
-    type: Type,
-    name: string,
-  ): DeclaredMember | undefined {
-    const tree = this.values.types.program.tree;
-
-    if (type.kind != TypeKind.Instance) {
-      return undefined;
-    }
-
-    const loc = type.loc;
-    const home = this.values.types.program.modules[type.module];
-    const declared = tree
-      .declaredClassesOf(home?.declaredList)
-      .find((one) => one.loc == loc);
-
-    return tree
-      .declaredMembersOf(declared?.membersList)
-      .find((one) => one.name == name && !one.isStatic);
-  }
-
-  private readonly methodNamed(
-    type: Type,
-    name: string,
-    depth: int,
-  ): FunctionDecl | undefined {
-    const tree = this.values.types.program.tree;
-
-    if (depth > 20) {
-      return undefined;
-    }
-
-    const decl = this.values.classDeclOf(type);
-    if (decl == undefined) {
-      return undefined;
-    }
-
-    const own = this.values.types.classMethodNamed(decl, name);
-    if (own != undefined) {
-      return own;
-    }
-
-    for (const parent of this.values.types.store.parentsOf(type)) {
-      const found = this.methodNamed(parent, name, depth + 1);
-      if (found != undefined) {
-        return found;
-      }
-    }
-
-    return undefined;
   }
 
   private nameCallee(callee: NameExpr, call: Expr): Callee {
@@ -205,7 +137,7 @@ partial class OwnershipCheck {
 
     const target = this.values.valueTargetOf(callee, this.module);
     if (target == undefined || target.kind != SymbolKind.Function) {
-      return this.typedCallee(callee) ?? this.valueCallee();
+      return this.valueCallee(callee, call);
     }
 
     const key = this.keyOf(target.module, target.loc);
@@ -219,12 +151,24 @@ partial class OwnershipCheck {
       return this.declCallee(nested, false);
     }
 
-    const declared = this.libraryFunction(target.module, target.loc);
-    if (declared == undefined) {
-      return this.libraryCallee(call);
+    const found: Signature[] = [];
+
+    for (const one of this.libraryFunctions(target.module, callee.name)) {
+      found.push(this.declSignature(one, true));
     }
 
-    return this.declCallee(declared, true);
+    return this.chosenCallee(found, call) ?? this.unknownCallee(call);
+  }
+
+  private valueCallee(callee: NameExpr, call: Expr): Callee {
+    const typed = this.typedCallee(callee);
+    if (typed != undefined) {
+      return typed;
+    }
+
+    const found = this.valueSignatures(callee);
+
+    return this.chosenCallee(found, call) ?? this.unknownCallee(call);
   }
 
   private readonly isOwnFunction(callee: Expr): boolean {
@@ -243,85 +187,115 @@ partial class OwnershipCheck {
   }
 
   private superCallee(call: Expr): Callee {
-    const tree = this.values.types.program.tree;
-
     const frame = this.frame();
     const module = frame?.module;
     const owner = this.ownerIn(frame);
+
+    return this.superCalleeOf(module, owner, call);
+  }
+
+  private superCalleeOf(
+    module: int | undefined,
+    owner: ClassDecl | undefined,
+    call: Expr,
+  ): Callee {
     if (module == undefined || owner == undefined) {
-      return this.libraryCallee(call);
+      return this.unknownCallee(call);
     }
 
     const self = this.values.declaredClassType(module, owner);
-    let current: Type | undefined = this.values.types.baseClassOf(self);
+    const parent = this.values.types.baseClassOf(self);
+    if (parent == undefined) {
+      return this.unknownCallee(call);
+    }
 
-    for (let depth = 0; depth < 20 && current != undefined; depth++) {
+    return this.makerCallee(parent, call);
+  }
+
+  private readonly ownMakers(type: Type): Signature[] {
+    const tree = this.values.types.program.tree;
+
+    const found: Signature[] = [];
+    let current: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxParents && current != undefined; depth++) {
       const decl = this.values.classDeclOf(current);
-      const made = tree.functionsOf(decl?.constructorsList)[0];
-      if (made != undefined) {
-        return this.declCallee(made, false);
+
+      for (const made of tree.functionsOf(decl?.constructorsList)) {
+        found.push(this.declSignature(made, false));
+      }
+
+      if (found.length > 0) {
+        return found;
       }
 
       current = this.values.types.baseClassOf(current);
     }
 
-    return this.libraryCallee(call);
-  }
-
-  private readonly libraryFunction(
-    module: int,
-    loc: int,
-  ): FunctionDecl | undefined {
-    const tree = this.values.types.program.tree;
-
-    const opened = this.values.types.program.modules[module];
-    if (opened == undefined) {
-      return undefined;
-    }
-
-    for (const item of tree.stmtsOf(opened.file.itemsList)) {
-      if (item.kind == StmtKind.Function && item.loc == loc) {
-        return item;
-      }
-    }
-
-    return undefined;
+    return found;
   }
 
   private constructorCallee(expr: NewExpr): Callee {
-    const tree = this.values.types.program.tree;
-
     const type = this.values.answers.typeOf(expr);
     if (type == undefined) {
-      return this.libraryCallee(expr);
+      return this.untypedMaker(expr);
     }
     if (type.kind == TypeKind.Dict && type.dict != DictKind.Record) {
       return this.collectionCallee(type);
     }
 
-    const decl = this.values.classDeclOf(type);
-    const made = tree.functionsOf(decl?.constructorsList)[0];
-    if (made == undefined) {
-      return this.libraryCallee(expr);
+    return this.makerCallee(type, expr);
+  }
+
+  private untypedMaker(expr: NewExpr): Callee {
+    const tree = this.values.types.program.tree;
+
+    const target = this.values.newTargetOf(expr, this.module);
+    if (target == undefined || target.kind != SymbolKind.Class) {
+      return this.unknownCallee(expr);
     }
 
-    return this.declCallee(made, false);
+    const key = this.keyOf(target.module, target.loc);
+    const decl = this.classes.get(key);
+    const declared = this.declaredClassAt(target.module, target.loc);
+    const found = this.constructorSignatures(declared);
+
+    for (const made of tree.functionsOf(decl?.constructorsList)) {
+      found.push(this.declSignature(made, false));
+    }
+
+    return this.chosenCallee(found, expr) ?? this.unknownCallee(expr);
+  }
+
+  private makerCallee(type: Type, call: Expr): Callee {
+    const variant = this.variantCallee(call);
+    if (variant != undefined) {
+      return variant;
+    }
+
+    const own = this.ownMakers(type);
+    const made = this.chosenCallee(own, call);
+    if (made != undefined) {
+      return made;
+    }
+
+    const found = this.makerSignatures(type, 0);
+    const named = this.chosenCallee(found, call);
+    if (named != undefined) {
+      return named;
+    }
+    if (type.kind == TypeKind.Instance) {
+      return this.plainCallee();
+    }
+
+    return this.unknownCallee(call);
   }
 
   private readonly declCallee(fn: FunctionDecl, isLibrary: boolean): Callee {
     const tree = this.values.types.program.tree;
 
-    const params: CalleeParam[] = [];
-
-    for (const param of tree.paramsOf(fn.paramsList)) {
-      const mode = this.paramMode(param);
-      const isRest = param.form.kind == ParamKind.Rest;
-      const isCallback =
-        tree.typeRefAt(param.typeId)?.form.kind == TypeRefKind.Function;
-
-      params.push({ mode, isRest, isCallback });
-    }
-
+    const written = tree.paramsOf(fn.paramsList);
+    const params = this.calleeParams(written);
     const receiver = this.receiverOf(fn);
     const result = this.resultModeOf(fn);
 
@@ -346,71 +320,19 @@ partial class OwnershipCheck {
     return LoanKind.Exclusive;
   }
 
-  private builtinCallee(
-    table: Read<BuiltinMethod[]>,
-    name: string,
-    call: Expr,
-  ): Callee {
-    const row = table.find((one) => one.name == name);
-    if (row == undefined) {
-      return this.libraryCallee(call);
-    }
-
-    const params: CalleeParam[] = row.params.map((mode) => ({
-      mode,
-      isRest: false,
-      isCallback: false,
-    }));
-
-    if (row.isRestOwn) {
-      params.push({ mode: ParamMode.Own, isRest: true, isCallback: false });
-    }
-
-    return {
-      kind: CalleeKind.Rule,
-      params,
-      receiver: row.receiver,
-      result: row.result,
-    };
-  }
-
-  private libraryCallee(call: Expr): Callee {
-    if (this.isLentResult(call)) {
-      const params: CalleeParam[] = [
-        { mode: ParamMode.Lent, isRest: false, isCallback: false },
-      ];
-
-      return {
-        kind: CalleeKind.Rule,
-        params,
-        receiver: LoanKind.Shared,
-        result: ResultMode.Read,
-      };
-    }
-
-    const isCopy = this.isCopyExpr(call);
-    let result: ResultMode = ResultMode.Own;
-
-    if (isCopy) {
-      result = ResultMode.Copy;
-    }
-
+  private readonly plainCallee(): Callee {
     return {
       kind: CalleeKind.Rule,
       params: [],
       receiver: LoanKind.Shared,
-      result,
+      result: ResultMode.Own,
     };
   }
 
-  private readonly valueCallee(): Callee {
-    const params: CalleeParam[] = [
-      { mode: ParamMode.Mut, isRest: true, isCallback: false },
-    ];
-
+  private unknownCallee(call: Expr): Callee {
     return {
-      kind: CalleeKind.Rule,
-      params,
+      kind: CalleeKind.Unknown,
+      params: [],
       receiver: LoanKind.Shared,
       result: ResultMode.Own,
     };
@@ -431,32 +353,13 @@ partial class OwnershipCheck {
   }
 
   private readonly isChangingIn(type: Type, method: string): boolean {
-    switch (type.kind) {
-      case TypeKind.Array:
-        return kChangingArrayMethods.includes(method);
-      case TypeKind.Dict:
-        return this.isChangingDictMethod(method);
-      case TypeKind.Instance: {
-        const found = this.methodNamed(type, method, 0);
-        if (found != undefined) {
-          return found.role?.isReadonly != true;
-        }
+    const found = this.methodSignatures(type, method, 0);
+    const isCursor = type.kind == TypeKind.Iterator;
 
-        const declared = this.declaredMethod(type, method);
-
-        return declared != undefined && !declared.isReadonly;
-      }
-      case TypeKind.Object:
-        return this.isChangingInterfaceMethod(type, method);
-      default:
-        return false;
-    }
-  }
-
-  private readonly isChangingDictMethod(method: string): boolean {
-    const row = kMapMethods.find((one) => one.name == method);
-
-    return row != undefined && row.receiver == LoanKind.Exclusive;
+    return (
+      !isCursor &&
+      found.some((one) => one.callee.receiver == LoanKind.Exclusive)
+    );
   }
 
   private readonly isOperandPlace(operand: Read<Operand>): boolean {

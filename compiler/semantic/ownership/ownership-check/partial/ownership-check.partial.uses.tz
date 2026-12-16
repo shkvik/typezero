@@ -263,7 +263,7 @@ partial class OwnershipCheck {
       return undefined;
     }
 
-    const info = this.calleeForUses(callee, call);
+    const info = this.memberCallee(callee, call);
     if (info.result != ResultMode.Element && info.result != ResultMode.Mut) {
       return undefined;
     }
@@ -427,7 +427,7 @@ partial class OwnershipCheck {
     }
     if (expr.kind == ExprKind.Call) {
       const calleeExpr = tree.exprOf(expr.calleeId);
-      const info = this.calleeForUses(calleeExpr, expr);
+      const info = this.calleeForUses(frame, calleeExpr, expr);
 
       const args = tree.argumentsOf(expr.argsList);
 
@@ -436,15 +436,19 @@ partial class OwnershipCheck {
     }
   }
 
-  private calleeForUses(callee: Expr, call: Expr): Callee {
-    if (callee.kind == ExprKind.Member) {
-      return this.memberCallee(callee, call);
-    }
-    if (callee.kind == ExprKind.Name) {
-      return this.nameCallee(callee, call);
+  private calleeForUses(
+    frame: Read<FunctionFrame>,
+    callee: Expr,
+    call: Expr,
+  ): Callee {
+    const isSuper = callee.kind == ExprKind.Name && callee.name == kSuperName;
+    if (isSuper) {
+      const owner = this.ownerIn(frame);
+
+      return this.superCalleeOf(frame.module, owner, call);
     }
 
-    return this.libraryCallee(call);
+    return this.calleeOf(callee, call);
   }
 
   private noteChangedArguments(

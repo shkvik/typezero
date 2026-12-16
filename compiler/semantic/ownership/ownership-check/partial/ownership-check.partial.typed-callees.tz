@@ -56,8 +56,30 @@ partial class OwnershipCheck {
 
   private fieldCallee(owner: Type, callee: MemberExpr, call: Expr): Callee {
     const type = this.fieldTypeNamed(owner, callee.name, 0);
+    const shaped = this.shapedCallee(type);
+    if (shaped == undefined) {
+      return this.unknownCallee(call);
+    }
+    if (!this.isLiteralMethod(owner, callee.name)) {
+      return shaped;
+    }
 
-    return this.shapedCallee(type) ?? this.libraryCallee(call);
+    return {
+      kind: CalleeKind.Typed,
+      params: shaped.params.slice(),
+      receiver: LoanKind.Exclusive,
+      result: shaped.result,
+    };
+  }
+
+  private readonly isLiteralMethod(owner: Type, name: string): boolean {
+    if (owner.kind != TypeKind.Object) {
+      return false;
+    }
+
+    const field = this.values.types.store.fieldNamed(owner, name);
+
+    return field != undefined && field.form == FieldForm.LiteralMethod;
   }
 
   private fieldTypeNamed(
@@ -70,11 +92,8 @@ partial class OwnershipCheck {
     }
     if (owner.kind == TypeKind.Object) {
       const field = this.values.types.store.fieldNamed(owner, name);
-      if (field == undefined || field.form == FieldForm.LiteralMethod) {
-        return undefined;
-      }
 
-      return field.type;
+      return field?.type;
     }
     if (owner.kind != TypeKind.Instance) {
       return undefined;

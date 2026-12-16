@@ -371,6 +371,18 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     const found = this.ownedMethod(object, member.name);
+    if (this.hasVariants(found)) {
+      const name = this.calledName(call);
+
+      this.notLowered(
+        frame.module,
+        call.loc,
+        `a call of overloaded method ${name}`,
+      );
+
+      return undefined;
+    }
+
     const decl = found?.decl;
     const fn = found?.fn;
     if (

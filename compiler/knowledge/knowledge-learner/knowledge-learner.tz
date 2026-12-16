@@ -59,6 +59,10 @@ export class KnowledgeLearner {
 
     const ownership = new OwnershipCheck(checked.values);
 
+    if (errors.length > 0) {
+      ownership.passUnknownCalls();
+    }
+
     ownership.run();
 
     for (const module of ownership.values.types.program.modules) {

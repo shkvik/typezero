@@ -139,14 +139,11 @@ partial class Lowering {
     const types = placed.map((field) => field.ir);
     const struct = `{ ${types.join(", ")} }`;
     const last = placed[placed.length - 1];
+    const align = this.fieldsAlign(placed);
     let end: int = 0;
-    let align: int = 8;
 
     if (last != undefined) {
       end = last.offset + this.sizeOf(last.type);
-    }
-    if (isC) {
-      align = this.fieldsAlign(placed);
     }
 
     const size = this.aligned(end, align);

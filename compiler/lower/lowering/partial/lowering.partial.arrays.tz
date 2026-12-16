@@ -430,14 +430,14 @@ partial class Lowering {
       return this.staticValue(loaded);
     }
 
-    const isShared = !this.isSingleOwner(loaded);
+    const isShared = !this.isMovable(loaded);
     if (array.ownedFlag != undefined && isShared) {
       return this.owning(frame, loaded);
     }
     if (array.owned != true) {
       return loaded;
     }
-    if (this.isSingleOwner(loaded) && this.isSingleOwner(array)) {
+    if (!isShared) {
       frame.made.store(this.ir.zero(element), address);
 
       return { type: element, value, tz: item, owned: true };

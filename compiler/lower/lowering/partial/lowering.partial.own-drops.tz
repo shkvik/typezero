@@ -60,6 +60,62 @@ partial class Lowering {
     return this.isCheckingCounts && this.isSingleOwner(value);
   }
 
+  private isMovable(value: Read<IrValue>): boolean {
+    return this.isManaged(value.tz) && !this.values.isCopy(value.tz);
+  }
+
+  private isAlone(value: Read<IrValue>): boolean {
+    if (value.type == kPointerType) {
+      return this.isSingleOwner(value);
+    }
+
+    return this.isMovable(value);
+  }
+
+  private emptiedField(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    loaded: Read<IrValue>,
+  ): IrValue {
+    const { type, value, tz } = loaded;
+
+    frame.made.store(this.ir.zero(place.type), place.pointer);
+
+    return { type, value, tz, owned: true };
+  }
+
+  private copiedPart(
+    frame: Read<Frame>,
+    object: IrValue,
+    loaded: IrValue,
+  ): IrValue {
+    const kept = this.owning(frame, loaded);
+
+    this.dropping(frame, object);
+
+    return kept;
+  }
+
+  private restDropped(
+    frame: Read<Frame>,
+    object: Read<IrValue>,
+    address: LLVMValue,
+  ): void {
+    if (object.type == kPointerType) {
+      return this.dropping(frame, object);
+    }
+
+    const value = frame.made.load(object.type, address);
+    const rest: IrValue = {
+      type: object.type,
+      value,
+      tz: object.tz,
+      owned: true,
+    };
+
+    this.dropping(frame, rest);
+  }
+
   private isSingleOwner(value: Read<IrValue>): boolean {
     const type = value.tz;
     if (value.type != kPointerType) {

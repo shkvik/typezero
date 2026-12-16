@@ -197,6 +197,8 @@ partial class Lowering {
         return 16;
       case TypeKind.Instance:
         return this.objectSize(plain);
+      case TypeKind.Result:
+        return this.resultSize(plain);
       default:
         return 8;
     }
@@ -226,7 +228,7 @@ partial class Lowering {
     if (this.isFixed(type)) {
       return this.fixedAlign(type);
     }
-    if (!this.isInPlace(type) || !this.values.isCLayoutClass(type)) {
+    if (!this.isInPlace(type)) {
       return 8;
     }
 

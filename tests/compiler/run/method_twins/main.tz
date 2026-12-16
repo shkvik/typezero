@@ -1,0 +1,55 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Desk {
+  docs: Doc[];
+
+  constructor() {
+    this.docs = [];
+  }
+
+  static keep(docs: Read<Doc[]>): int {
+    return docs.length * 100;
+  }
+
+  keep(docs: Own<Doc[]>): int {
+    for (const doc of docs.drain()) {
+      this.docs.push(doc);
+    }
+
+    return this.docs.length;
+  }
+
+  readonly label(word: string): string {
+    return `${word} of ${this.docs.length}`;
+  }
+
+  static label(word: string): string {
+    return `${word} of none`;
+  }
+}
+
+class Shelf extends Desk {
+  static first(): string {
+    return "the first shelf";
+  }
+
+  readonly first(): string {
+    return this.docs[0]?.title ?? "none";
+  }
+}
+
+const docs = [new Doc("left"), new Doc("right")];
+console.log(Desk.keep(docs));
+
+const desk = new Desk();
+console.log(desk.keep(docs));
+console.log(desk.label("desk"), Desk.label("desk"));
+
+const shelf = new Shelf();
+console.log(shelf.keep([new Doc("only")]), shelf.first(), Shelf.first());

@@ -221,7 +221,7 @@ partial class Lowering {
     const defined = this.optionalInner(result) ?? result;
     const alone: IrValue = { type, value: left.value, tz: defined };
     const isLooked = left.owned != true && this.isManaged(result);
-    const isFlagged = isLooked && (isFlagWanted || this.isSingleOwner(alone));
+    const isFlagged = isLooked && (isFlagWanted || this.isAlone(alone));
     if (isFlagged && !isJson) {
       return this.flaggedNullish(frame, expr, left, inner, result);
     }
@@ -375,7 +375,7 @@ partial class Lowering {
     const type = this.irType(result) ?? kPointerType;
     const defined = this.optionalInner(result) ?? result;
     const alone: IrValue = { type, value: this.ir.zero(type), tz: defined };
-    if (!this.isSingleOwner(alone)) {
+    if (!this.isAlone(alone)) {
       return this.branchValue(frame, expr, result);
     }
 

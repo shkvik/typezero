@@ -121,14 +121,18 @@ export type ResultLayout = {
   readonly site: int;
 };
 
-export type ResultShape = {
-  readonly value: LLVMValue;
-  readonly error: LLVMValue;
+export type ResultPlaces = {
   readonly size: int;
   readonly valueOffset: int;
   readonly errorOffset: int;
   readonly okOffset: int;
   readonly siteOffset: int;
+};
+
+export type ResultShape = {
+  readonly value: LLVMValue;
+  readonly error: LLVMValue;
+  readonly places: ResultPlaces;
 };
 
 export type EachLoop = {

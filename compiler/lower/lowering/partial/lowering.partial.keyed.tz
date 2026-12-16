@@ -70,9 +70,9 @@ partial class Lowering {
     if (holder.owned != true || !this.isManaged(holder.tz)) {
       return loaded;
     }
-    if (this.isSingleOwner(loaded) && this.isSingleOwner(holder)) {
+    if (this.isMovable(loaded)) {
       frame.made.store(this.ir.zero(first.ir), pointer);
-      this.dropping(frame, holder);
+      this.restDropped(frame, holder, address);
 
       const type = first.ir;
 

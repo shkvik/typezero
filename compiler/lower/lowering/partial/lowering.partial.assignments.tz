@@ -94,7 +94,8 @@ partial class Lowering {
     isOwned: LLVMValue,
   ): void {
     const flag = place.flag;
-    if (flag == undefined || !this.isManaged(place.tz)) {
+    const isView = place.view != undefined;
+    if (flag == undefined || isView || !this.isManaged(place.tz)) {
       return this.stored(frame, place, value);
     }
 

@@ -1,0 +1,97 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function text(name: string): string {
+  return `${name}-${name}`;
+}
+
+function sortedInts(): void {
+  const items = [3, 1, 2];
+  const same = items.sort((first, second) => first - second);
+
+  console.log(items.length, same.length, same[0] ?? -1);
+
+  const back = items.reverse();
+
+  console.log(back.length, back[0] ?? -1, items[0] ?? -1);
+}
+
+function sortedTexts(): void {
+  const items = [text("c"), text("a"), text("b")];
+  const same = items.sort();
+
+  console.log(items.length, same.length, same[0] ?? "none");
+
+  const turned = items.sort().reverse();
+
+  console.log(turned.length, turned[0] ?? "none");
+}
+
+function sortedDocs(): void {
+  const items = [new Doc(text("long")), new Doc(text("a"))];
+  const same = items.sort(
+    (first, second) => first.title.length - second.title.length,
+  );
+
+  console.log(items.length, same[0]?.title ?? "none");
+}
+
+function made(): int[] {
+  return [5, 4, 6];
+}
+
+function sortedCopy(): int[] {
+  return made().sort((first, second) => first - second);
+}
+
+function slicedCopy(items: Read<string[]>): string[] {
+  return items.slice().sort().reverse();
+}
+
+function filledMap(): void {
+  const all = new Map<string, Doc>();
+  const same = all.set(text("a"), new Doc(text("first")));
+
+  console.log(all.size, same.size, same.get("a-a")?.title ?? "none");
+
+  all.set(text("b"), new Doc("second")).set(text("c"), new Doc("third"));
+
+  console.log(all.size);
+}
+
+function filledSet(): void {
+  const all = new Set<string>();
+  const same = all.add(text("a"));
+
+  console.log(all.size, same.size, same.has("a-a"));
+
+  all.add(text("b")).add(text("c"));
+
+  console.log(all.size);
+}
+
+function madeMap(): Map<string, int> {
+  return new Map<string, int>().set(text("a"), 1).set(text("b"), 2);
+}
+
+function joined(): void {
+  const items = [text("a"), text("b")];
+  const all = [text("c")].concat(items, items.reverse());
+
+  console.log(all.length, items.length, all[1] ?? "none");
+}
+
+sortedInts();
+sortedTexts();
+sortedDocs();
+console.log(sortedCopy().length, sortedCopy()[0] ?? -1);
+console.log(slicedCopy([text("a"), text("b")])[0] ?? "none");
+filledMap();
+filledSet();
+console.log(madeMap().size, madeMap().get("b-b") ?? -1);
+joined();

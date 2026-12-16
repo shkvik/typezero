@@ -55,7 +55,7 @@ export declare abstract class TypedArray<E, Self> {
   /** The item at the index; a negative index counts from the end. */
   public readonly at(index: int): E | undefined;
   /** Sets every item from `start` up to `end` to the value. */
-  public fill(value: Read<E>, start?: int, end?: int): Self;
+  public fill(value: Read<E>, start?: int, end?: int): Mut<Self>;
   /**
    * Writes the items of an array or of another typed array from `offset` on;
    * they must be proven to fit, in count and in value. An iterator is not
@@ -63,19 +63,19 @@ export declare abstract class TypedArray<E, Self> {
    */
   public set(items: Read<E[] | AnyTypedArray>, offset?: int): void;
   /** Copies the items from `start` up to `end` to `target` inside itself. */
-  public copyWithin(target: int, start: int, end?: int): Self;
+  public copyWithin(target: int, start: int, end?: int): Mut<Self>;
   /**
    * Sorts the array itself, by value when there is no function.
    * @example bytes.sort()
    */
-  public sort(compare?: Read<(first: E, second: E) => int | double>): Self;
+  public sort(compare?: Read<(first: E, second: E) => int | double>): Mut<Self>;
   /** Reverses the array itself. */
-  public reverse(): Self;
+  public reverse(): Mut<Self>;
 
   /** A new typed array with a copy of the items from `start` up to `end`. */
   public readonly slice(start?: int, end?: int): Self;
   /** A typed array that looks into the same memory from `start` to `end`. */
-  public readonly subarray(start?: int, end?: int): Self;
+  public readonly subarray(start?: int, end?: int): Read<Self>;
   /** A reversed copy. */
   public readonly toReversed(): Self;
   /** A sorted copy. */
@@ -95,9 +95,9 @@ export declare abstract class TypedArray<E, Self> {
   public readonly join(separator?: string): string;
   public readonly toString(): string;
 
-  public readonly keys(): Generator<int>;
-  public readonly values(): Generator<E>;
-  public readonly entries(): Generator<[int, E]>;
+  public readonly keys(): Read<Generator<int>>;
+  public readonly values(): Read<Generator<E>>;
+  public readonly entries(): Read<Generator<[int, E]>>;
   /** The items in order: what `for...of` goes through. */
   public [Symbol.iterator](): Iterator<E>;
 

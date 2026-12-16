@@ -110,6 +110,9 @@ export class TypesCommand {
     if (this.isShowingCopies) {
       ownership.showCopies();
     }
+    if (this.report.hasFailed()) {
+      ownership.passUnknownCalls();
+    }
 
     ownership.run();
 

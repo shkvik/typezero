@@ -4,6 +4,7 @@ import {
   ExprKind,
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { MethodKind } from "../../../program/ast/types/ast.types.classes.tz";
 import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
@@ -47,17 +48,13 @@ partial class Lowering {
     type: Type,
     name: string,
   ): OwnedMethod | undefined {
-    const tree = this.values.types.program.tree;
-
     let current: Type | undefined = type;
 
     while (current != undefined) {
       const decl = this.values.classDeclOf(current);
-      const fn = tree
-        .functionsOf(decl?.methodsList)
-        .find(
-          (one) => one.name == name && tree.blockAt(one.bodyId) != undefined,
-        );
+      const fn = this.values.types
+        .classMethodsNamed(decl, name)
+        .find((one) => this.isWrittenMethod(one));
       if (decl != undefined && fn != undefined) {
         return { owner: current, decl, fn };
       }
@@ -66,6 +63,31 @@ partial class Lowering {
     }
 
     return undefined;
+  }
+
+  private readonly isWrittenMethod(fn: FunctionDecl): boolean {
+    const tree = this.values.types.program.tree;
+    const body = tree.blockAt(fn.bodyId);
+
+    return body != undefined && !this.values.types.isStaticMethod(fn);
+  }
+
+  private readonly hasVariants(found: OwnedMethod | undefined): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (found == undefined) {
+      return false;
+    }
+    if (found.fn.role?.method == MethodKind.Constructor) {
+      return tree.functionsOf(found.decl.constructorsList).length > 1;
+    }
+
+    const isStatic = this.values.types.isStaticMethod(found.fn);
+    const named = this.values.types
+      .classMethodsNamed(found.decl, found.fn.name)
+      .filter((one) => this.values.types.isStaticMethod(one) == isStatic);
+
+    return named.length > 1;
   }
 
   private readonly isInHierarchy(type: Type): boolean {
@@ -135,6 +157,18 @@ partial class Lowering {
 
     for (const name of this.slotNames(type)) {
       const found = this.ownedMethod(type, name);
+      const owner = found?.owner;
+      if (found != undefined && this.hasVariants(found)) {
+        const loc = found.fn.loc;
+        let home = 0;
+
+        if (owner != undefined && owner.kind == TypeKind.Instance) {
+          home = owner.module;
+        }
+
+        this.notLowered(home, loc, "an overloaded method here");
+      }
+
       const target = this.targetOfOwned(found);
       if (target == undefined) {
         table.push(this.ir.zero(kPointerType));
@@ -242,6 +276,11 @@ partial class Lowering {
     if (owned == undefined) {
       return this.nothing();
     }
+    if (this.hasVariants(owned)) {
+      this.notLowered(frame.module, call.loc, "an overloaded constructor");
+
+      return undefined;
+    }
 
     const decl = owned.decl;
     const ctor = owned.fn;
@@ -292,6 +331,12 @@ partial class Lowering {
 
     const parent = this.classParent(self.tz);
     const found = this.parentMethod(parent, member.name);
+    if (this.hasVariants(found)) {
+      this.notLowered(frame.module, call.loc, "an overloaded super method");
+
+      return undefined;
+    }
+
     const target = this.targetOfOwned(found);
     const shape = target?.shape;
     const result = this.resultType(shape);

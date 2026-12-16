@@ -122,6 +122,34 @@ function consumeBeside(items: Own<Doc[]>, other: Read<Doc[]>): int {{
   return items.length + other.length;
 }}
 
+class Eater {{
+  public size: int;
+
+  public constructor(items: Own<Doc[]>) {{
+    this.size = items.length;
+  }}
+}}
+
+class Seer {{
+  public size: int;
+
+  public constructor(items: Read<Doc[]>) {{
+    this.size = items.length;
+  }}
+}}
+
+class NearEater extends Eater {{}}
+
+class NearSeer extends Seer {{}}
+
+function sizeIn(result: Own<Result<Doc[], Doc[]>>): int {{
+  if (result.isOk()) {{
+    return result.value.length;
+  }}
+
+  return result.error.length;
+}}
+
 function newDesk(): Desk {{
   return new Desk();
 }}
@@ -197,6 +225,11 @@ kWays: tuple[Way, ...] = (
         ("const picked = desks[0];", "if (picked == undefined) {", "  return;", "}")),
     Way("new object", on("new Desk()")),
     Way("object from a call", on("newDesk()")),
+    Way("constructor", {"count": "new Seer({}).size", "consume": "new Eater({}).size"}),
+    Way("constructor of the parent",
+        {"count": "new NearSeer({}).size", "consume": "new NearEater({}).size"}),
+    Way("ok", {"consume": "sizeIn(ok({}))"}),
+    Way("err", {"consume": "sizeIn(err({}))"}),
     Way("interface", on("does"), (), ("does: Does",), ("new Desk()",), waits=kNoBuild),
     Way("union", on("either"), (), ("either: Desk | Room",), ("new Desk()",), waits=kNoBuild),
     Way("type parameter", on("bound"), ("B extends Desk",), ("bound: B",), ("new Desk()",)),

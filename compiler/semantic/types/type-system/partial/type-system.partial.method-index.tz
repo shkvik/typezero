@@ -31,17 +31,9 @@ partial class TypeSystem {
     decl: ClassDecl | undefined,
     name: string,
   ): FunctionDecl | undefined {
-    if (decl == undefined) {
-      return undefined;
-    }
+    const methods = this.classMethodsNamed(decl, name);
 
-    const tree = this.program.tree;
-    const id = this.methodIndex.get(`${decl.id} ${name}`)?.[0];
-    if (id == undefined) {
-      return undefined;
-    }
-
-    return tree.functionOf(id);
+    return methods.find((one) => !this.isStaticMethod(one));
   }
 
   public readonly hasClassMethod(

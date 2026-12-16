@@ -1,0 +1,158 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function found(title: string): Result<Doc[], string> {
+  if (title == "") {
+    return err("no title");
+  }
+
+  return ok([new Doc(title)]);
+}
+
+function told(result: Read<Result<Doc[], string>>): string {
+  if (result.isOk()) {
+    return result.value[0]?.title ?? "none";
+  }
+
+  return result.error;
+}
+
+class Holder {
+  before: int;
+  last: Result<Doc[], string>;
+  after: string;
+
+  constructor(title: string) {
+    this.before = 7;
+    this.last = found(title);
+    this.after = `after ${title}`;
+  }
+
+  next(title: string): void {
+    this.last = found(title);
+  }
+}
+
+class Child extends Holder {
+  name: string;
+
+  constructor(title: string) {
+    super(title);
+    this.name = `name ${title}`;
+  }
+}
+
+class Numbers {
+  readonly flag: Result<boolean, int8>;
+  readonly whole: Result<int, string>;
+  readonly done: Result<void, string>;
+  readonly deep: Result<Result<int, string>, int>;
+  readonly tail: int;
+
+  constructor(isGood: boolean) {
+    this.flag = isGood ? ok(true) : err(5);
+    this.whole = isGood ? ok(41) : err("bad");
+    this.done = isGood ? ok() : err("worse");
+    this.deep = isGood ? ok(ok(3)) : err(4);
+    this.tail = 9;
+  }
+}
+
+type Named = { name: string; last: Result<Doc[], string>; size: int };
+
+class Box<T> {
+  item: T;
+  tail: string;
+
+  constructor(item: Own<T>) {
+    this.item = item;
+    this.tail = "tail";
+  }
+}
+
+function shown(numbers: Read<Numbers>): string {
+  const flag = numbers.flag;
+  const whole = numbers.whole;
+  const done = numbers.done;
+  const deep = numbers.deep;
+  const first = flag.isOk() ? `${flag.value}` : `${flag.error}`;
+  const second = whole.isOk() ? `${whole.value}` : whole.error;
+  const third = done.isOk() ? "done" : done.error;
+  const fourth = deep.isOk() ? `${deep.value.isOk()}` : `${deep.error}`;
+
+  return `${first} ${second} ${third} ${fourth} ${numbers.tail}`;
+}
+
+function many(): void {
+  const all: Holder[] = [];
+  let right = 0;
+
+  for (let index = 0; index < 100; index++) {
+    all.push(new Holder(`title ${index}`));
+  }
+
+  for (let index = 0; index < 100; index++) {
+    const one = all[index];
+    if (one == undefined || one.before != 7) {
+      continue;
+    }
+    if (told(one.last) == `title ${index}`) {
+      right += 1;
+    }
+    if (one.after == `after title ${index}`) {
+      right += 1;
+    }
+  }
+
+  console.log(right);
+}
+
+function run(): void {
+  many();
+
+  const child = new Child("first");
+  console.log(told(child.last), child.name, child.after, child.before);
+  child.next("");
+  console.log(told(child.last), child.name);
+  child.last = found("third");
+  console.log(told(child.last));
+
+  console.log(shown(new Numbers(true)));
+  console.log(shown(new Numbers(false)));
+
+  const named: Named = { name: "one", last: found("record"), size: 3 };
+  console.log(named.name, told(named.last), named.size);
+
+  const box = new Box<Result<Doc[], string>>(found("box"));
+  console.log(told(box.item), box.tail);
+
+  const pair: [Result<Doc[], string>, int] = [found("pair"), 5];
+  console.log(told(pair[0]), pair[1]);
+
+  const maybe: (Result<Doc[], string> | undefined)[] = [];
+  maybe.push(found("maybe"));
+  maybe.push(undefined);
+  maybe.push(found(""));
+  const last = maybe.pop();
+  const middle = maybe.pop();
+  console.log(last == undefined ? "nothing" : told(last));
+  console.log(middle == undefined ? "nothing" : told(middle), maybe.length);
+
+  const byName = new Map<string, Result<Doc[], string>>();
+  for (const title of ["a", "b", "c"]) {
+    byName.set(title, found(title));
+  }
+  byName.set("b", found(""));
+  const second = byName.get("b");
+  const third = byName.get("c");
+  if (second != undefined && third != undefined) {
+    console.log(byName.size, told(second), told(third));
+  }
+}
+
+run();

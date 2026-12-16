@@ -121,6 +121,11 @@ export type LibraryClass = {
   readonly declared: DeclaredClass;
 };
 
+export type LibraryAlias = {
+  readonly module: int;
+  readonly decl: TypeAliasDecl;
+};
+
 export type ClassHome = {
   readonly module: int;
   readonly name: string;

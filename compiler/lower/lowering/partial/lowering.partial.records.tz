@@ -60,7 +60,12 @@ partial class Lowering {
       return undefined;
     }
 
-    return this.seenAs(frame, this.loaded(frame, place), expr);
+    const loaded = this.seenAs(frame, this.loaded(frame, place), expr);
+    if (this.isMovedField(frame, expr, place, loaded)) {
+      return this.emptiedField(frame, place, loaded);
+    }
+
+    return loaded;
   }
 
   private recordFieldPlace(
@@ -432,14 +437,6 @@ partial class Lowering {
     }
 
     return this.recordSize(type);
-  }
-
-  private optionalRecordSize(type: Type): int {
-    if (!this.isInPlace(type)) {
-      return 8;
-    }
-
-    return this.aligned(this.recordSize(type) + 1, 8);
   }
 
   private recordSize(type: Type): int {

@@ -49,7 +49,7 @@ export interface Result<T, E> {
     onErr: Read<(error: E) => B>,
   ): A | B;
   /** The value of an Ok, or the given one for an Err. */
-  readonly unwrapOr<U>(fallback: Read<U>): T | U;
+  readonly unwrapOr<U>(fallback: Own<U>): T | U;
   /** Calls the function with the value of an Ok and gives the same Result. */
   readonly andTee(action: Read<(value: T) => unknown>): Result<T, E>;
   /** Calls the function with the error of an Err and gives the same Result. */
@@ -80,14 +80,14 @@ export type Err<T, E> = Result<never, E>;
  * @example return ok(n.value)
  */
 export declare function ok(): Result<void, never>;
-export declare function ok<T>(value: Read<T>): Result<T, never>;
+export declare function ok<T>(value: Own<T>): Result<T, never>;
 
 /**
  * Makes an Err of the error and remembers the place it was made at.
  * @example return err({ code: "empty" })
  */
 export declare function err(): Result<never, void>;
-export declare function err<E>(error: Read<E>): Result<never, E>;
+export declare function err<E>(error: Own<E>): Result<never, E>;
 
 /** What `Result` has. */
 export interface ResultConstructor {
@@ -96,10 +96,10 @@ export interface ResultConstructor {
    * types written in place give a tuple: `Result.combine([a, b])` is a
    * `Result<[A, B], EA | EB>`.
    */
-  readonly combine<T, E>(results: Read<Result<T, E>[]>): Result<T[], E>;
+  readonly combine<T, E>(results: Own<Result<T, E>>[]): Result<T[], E>;
   /** The values of all the Results, or every error there is. */
   readonly combineWithAllErrors<T, E>(
-    results: Read<Result<T, E>[]>,
+    results: Own<Result<T, E>>[],
   ): Result<T[], E[]>;
 }
 

@@ -35,6 +35,7 @@ import {
   Frame,
   IrValue,
   ResultLayout,
+  ResultPlaces,
   ResultShape,
 } from "../types/lowering.types.tz";
 
@@ -97,10 +98,23 @@ partial class Lowering {
       return undefined;
     }
 
-    const layout = this.resultLayout(type);
+    const places = this.resultPlaces(type);
     const value = this.halfDescriptor(this.values.types.store.valueOf(type));
     const error = this.halfDescriptor(this.values.types.store.errorOf(type));
-    if (layout == undefined || value == undefined || error == undefined) {
+    if (places == undefined || value == undefined || error == undefined) {
+      return undefined;
+    }
+
+    return { value, error, places };
+  }
+
+  private resultSize(type: Type): int {
+    return this.resultPlaces(type)?.size ?? 8;
+  }
+
+  private resultPlaces(type: Type): ResultPlaces | undefined {
+    const layout = this.resultLayout(type);
+    if (layout == undefined || type.kind != TypeKind.Result) {
       return undefined;
     }
 
@@ -125,15 +139,7 @@ partial class Lowering {
     const valueOffset = this.choose(layout.value == 0, 0, secondOffset);
     const errorOffset = this.choose(layout.error == 0, 0, secondOffset);
 
-    return {
-      value,
-      error,
-      size,
-      valueOffset,
-      errorOffset,
-      okOffset,
-      siteOffset,
-    };
+    return { size, valueOffset, errorOffset, okOffset, siteOffset };
   }
 
   private halfDescriptor(type: Type): LLVMValue | undefined {
@@ -157,15 +163,16 @@ partial class Lowering {
       return undefined;
     }
 
+    const places = shape.places;
     const value = this.ir.constStruct([
       this.ir.integer(kFlagType, `${kResultKind}`),
-      this.ir.integer(kFlagType, `${shape.size}`),
+      this.ir.integer(kFlagType, `${places.size}`),
       shape.value,
       shape.error,
-      this.ir.integer(kFlagType, `${shape.valueOffset}`),
-      this.ir.integer(kFlagType, `${shape.errorOffset}`),
-      this.ir.integer(kFlagType, `${shape.okOffset}`),
-      this.ir.integer(kFlagType, `${shape.siteOffset}`),
+      this.ir.integer(kFlagType, `${places.valueOffset}`),
+      this.ir.integer(kFlagType, `${places.errorOffset}`),
+      this.ir.integer(kFlagType, `${places.okOffset}`),
+      this.ir.integer(kFlagType, `${places.siteOffset}`),
     ]);
     const name = this.ir.uniqueName("tz.type.result.");
     const global = this.ir.global(name, kResultDescriptorLayout, value, true);
@@ -244,35 +251,12 @@ partial class Lowering {
       this.values.types.store.errorOf(type),
     );
     const expr = tree.exprOf(argument.exprId);
-    const taken = this.takenOwnLocal(frame, expr);
-    const given = taken ?? this.wantedValue(frame, expr, half);
+    const given = this.wantedValue(frame, expr, half);
     if (given == undefined) {
       return undefined;
     }
 
     return this.madeResult(frame, type, isOk, given, call.loc);
-  }
-
-  private takenOwnLocal(frame: Read<Frame>, expr: Expr): IrValue | undefined {
-    if (expr.kind != ExprKind.Name || this.isInlineFrame(frame)) {
-      return undefined;
-    }
-
-    const place = this.ownLocalPlace(frame, expr);
-    if (place == undefined || place.view != undefined) {
-      return undefined;
-    }
-
-    const probe: IrValue = {
-      type: place.type,
-      value: this.ir.zero(place.type),
-      tz: place.tz,
-    };
-    if (!this.isSingleOwner(probe)) {
-      return undefined;
-    }
-
-    return this.movedLocal(frame, expr);
   }
 
   private sitedResult(
@@ -543,7 +527,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const place = this.ownLocalPlace(frame, object);
+    const place = this.managedLocalPlace(frame, object);
     if (place == undefined) {
       return undefined;
     }

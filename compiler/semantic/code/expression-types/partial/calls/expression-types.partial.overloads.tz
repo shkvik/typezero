@@ -163,6 +163,8 @@ partial class ExpressionTypes {
       return error;
     }
 
+    this.answers.choose(expr, chosen.fn.id);
+
     return this.calledWith(expr, chosen.type, member.loc, CallKind.Own, module);
   }
 
@@ -588,6 +590,8 @@ partial class ExpressionTypes {
     if (index < 0) {
       return undefined;
     }
+
+    this.answers.choose(expr, chosenId);
 
     return index;
   }

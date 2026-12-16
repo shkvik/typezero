@@ -338,8 +338,13 @@ partial class Lowering {
       return undefined;
     }
 
+    const others = this.concatParts(frame, call, object);
     const items = [this.values.types.store.itemOf(object)];
     const isCopy = this.values.isCopy(this.values.types.store.itemOf(object));
+    if (others == undefined) {
+      return undefined;
+    }
+
     const copy = this.joinedBase(frame, call, array, object, isCopy);
     if (copy == undefined) {
       return undefined;
@@ -348,45 +353,46 @@ partial class Lowering {
     const name = this.pick(isCopy, kAppendName, kAppendTakenName);
     const appending: RuntimeTarget = { module: kArrayModule, name };
 
-    for (const argument of tree.argumentsOf(call.argsList)) {
-      const passed = this.wantedValue(
-        frame,
-        tree.exprOf(argument.exprId),
-        object,
-      );
-      if (passed == undefined) {
-        return undefined;
-      }
+    for (const other of others) {
+      const given = [copy, other];
 
-      const other = this.converted(
-        frame,
-        passed,
-        object,
-        tree.exprOf(argument.exprId).loc,
-      );
-      if (other == undefined || argument.spread) {
-        this.notLowered(
-          frame.module,
-          tree.exprOf(argument.exprId).loc,
-          "this argument",
-        );
+      this.runtimeFunctionCall(frame, appending, items, given, call.loc);
 
-        return undefined;
-      }
-
-      this.runtimeFunctionCall(
-        frame,
-        appending,
-        items,
-        [copy, other],
-        call.loc,
-      );
       if (isCopy) {
         this.dropping(frame, other);
       }
     }
 
     return copy;
+  }
+
+  private concatParts(
+    frame: Frame,
+    call: CallExpr,
+    object: Type,
+  ): IrValue[] | undefined {
+    const tree = this.values.types.program.tree;
+
+    const parts: IrValue[] = [];
+
+    for (const argument of tree.argumentsOf(call.argsList)) {
+      const passed = tree.exprOf(argument.exprId);
+      const given = this.wantedValue(frame, passed, object);
+      if (given == undefined) {
+        return undefined;
+      }
+
+      const part = this.converted(frame, given, object, passed.loc);
+      if (part == undefined || argument.spread) {
+        this.notLowered(frame.module, passed.loc, "this argument");
+
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    return parts;
   }
 
   private joinedBase(
@@ -448,35 +454,15 @@ partial class Lowering {
       return this.joinedArrays(frame, call, array, object);
     }
 
+    const others = this.concatParts(frame, call, object);
+    if (others == undefined) {
+      return undefined;
+    }
+
     const isCopy = this.values.isCopy(this.values.types.store.itemOf(object));
     const copy = this.concatBase(frame, array, isCopy);
 
-    for (const argument of tree.argumentsOf(call.argsList)) {
-      const given = this.wantedValue(
-        frame,
-        tree.exprOf(argument.exprId),
-        object,
-      );
-      if (given == undefined) {
-        return undefined;
-      }
-
-      const other = this.converted(
-        frame,
-        given,
-        object,
-        tree.exprOf(argument.exprId).loc,
-      );
-      if (other == undefined || argument.spread) {
-        this.notLowered(
-          frame.module,
-          tree.exprOf(argument.exprId).loc,
-          "this argument",
-        );
-
-        return undefined;
-      }
-
+    for (const other of others) {
       this.concatAppend(frame, copy, other, isCopy);
     }
 

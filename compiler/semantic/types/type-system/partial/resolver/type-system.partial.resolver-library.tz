@@ -11,6 +11,7 @@ import {
 import { Type } from "../../../../../program/type/types/type.types.tz";
 import {
   ClassHome,
+  LibraryAlias,
   LibraryClass,
 } from "../../../type-resolver/types/type-resolver.types.tz";
 
@@ -45,13 +46,27 @@ partial class TypeSystem {
     return this.libraryShapes.has(type.id);
   }
 
-  public libraryClass(name: string): LibraryClass | undefined {
+  public readonly libraryAlias(name: string): LibraryAlias | undefined {
     const module = this.globals.get(name);
     if (module == undefined) {
       return undefined;
     }
 
-    const declared = this.record(module)?.classes.get(name);
+    const decl = this.records.get(module)?.declarations.get(name);
+    if (decl == undefined || decl.kind != StmtKind.TypeAlias) {
+      return undefined;
+    }
+
+    return { module, decl };
+  }
+
+  public readonly libraryClass(name: string): LibraryClass | undefined {
+    const module = this.globals.get(name);
+    if (module == undefined) {
+      return undefined;
+    }
+
+    const declared = this.records.get(module)?.classes.get(name);
     if (declared == undefined) {
       return undefined;
     }

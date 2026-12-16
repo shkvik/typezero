@@ -65,6 +65,11 @@ partial class Lowering {
     if (owned == undefined) {
       return this.newMade(frame, object, layout, type);
     }
+    if (this.hasVariants(owned)) {
+      this.notLowered(frame.module, expr.loc, "an overloaded constructor");
+
+      return undefined;
+    }
 
     const ctor = owned.fn;
     const target = this.methodTarget(owned.owner, owned.decl, ctor);
@@ -274,59 +279,40 @@ partial class Lowering {
     }
 
     const loaded = this.seenAs(frame, this.loaded(frame, place), expr);
+    const isFlagged = object.ownedFlag != undefined;
     const isLooked = object.owned != true || !this.isManaged(object.tz);
-    if (isLooked && this.isStaticField(object, expr)) {
+    if (isLooked && !isFlagged && this.isStaticField(object, expr)) {
       return this.staticValue(loaded);
     }
-    if (
-      object.owned != true &&
-      this.isMovedField(frame, expr, place, loaded.tz)
-    ) {
-      frame.made.store(this.ir.zero(place.type), place.pointer);
-
-      return {
-        type: loaded.type,
-        value: loaded.value,
-        tz: loaded.tz,
-        owned: true,
-      };
+    if (object.owned != true && this.isMovedField(frame, expr, place, loaded)) {
+      return this.emptiedField(frame, place, loaded);
+    }
+    if (isFlagged && !this.isMovable(loaded)) {
+      return this.copiedPart(frame, object, loaded);
     }
     if (object.owned != true || !this.isManaged(object.tz)) {
       return loaded;
     }
-    if (this.isSingleOwner(loaded) && this.isSingleOwner(object)) {
-      frame.made.store(this.ir.zero(place.type), place.pointer);
-      this.dropping(frame, object);
+    if (this.isMovable(loaded)) {
+      const taken = this.emptiedField(frame, place, loaded);
 
-      return {
-        type: loaded.type,
-        value: loaded.value,
-        tz: loaded.tz,
-        owned: true,
-      };
+      this.restDropped(frame, object, address);
+
+      return taken;
     }
 
-    const kept = this.owning(frame, loaded);
-
-    this.dropping(frame, object);
-
-    return kept;
+    return this.copiedPart(frame, object, loaded);
   }
 
   private isMovedField(
     frame: Read<Frame>,
     expr: Expr,
     place: Read<Place>,
-    type: Type,
+    loaded: Read<IrValue>,
   ): boolean {
-    const isManaged = this.isManaged(place.tz) || this.isManaged(type);
+    const isManaged = this.isManaged(place.tz) || this.isManaged(loaded.tz);
 
-    return (
-      this.moves.has(expr.id) &&
-      !this.isInlineFrame(frame) &&
-      place.type == kPointerType &&
-      isManaged
-    );
+    return this.moves.has(expr.id) && !this.isInlineFrame(frame) && isManaged;
   }
 
   private seenAs(frame: Frame, loaded: IrValue, expr: Expr): IrValue {

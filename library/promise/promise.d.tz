@@ -20,15 +20,15 @@ export declare class Promise<T> {
 
   /** A Promise that has the value already; a Promise is given as it is. */
   public static resolve(): Promise<void>;
-  public static resolve<T>(value: Read<T | Promise<T>>): Promise<T>;
+  public static resolve<T>(value: Own<T | Promise<T>>): Promise<T>;
   /**
    * Waits for all of them and gives their values in the same order. Promises
    * of different types written in place give a tuple:
    * `Promise.all([a, b])` is a `Promise<[A, B]>`.
    */
-  public static all<T>(promises: Read<Promise<T>[]>): Promise<T[]>;
+  public static all<T>(promises: Own<Promise<T>>[]): Promise<T[]>;
   /** The value of the one that comes first. */
-  public static race<T>(promises: Read<Promise<T>[]>): Promise<T>;
+  public static race<T>(promises: Own<Promise<T>>[]): Promise<T>;
   /** A Promise together with the function that gives it its value. */
   public static withResolvers<T>(): {
     promise: Promise<T>;

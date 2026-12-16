@@ -1,0 +1,14 @@
+2,3,4
+false,true,false
+21,24,27
+1,2,3
+6 10
+1 2 3
+4 text end
+Holder {
+  half: Half { x: 1 },
+  bits: Bits { isOn: true, small: 2 },
+  three: Three { a: 3, b: 3, c: 3 },
+  maybe: Three { a: 4, b: 4, c: 4 },
+  text: 'text end'
+}

@@ -6,51 +6,50 @@ import {
   ExprKind,
   MemberExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   Callee,
   FrameKind,
   Holding,
+  Signature,
   StaticCheck,
 } from "../types/ownership-check.types.tz";
 
+import { kMaxParents } from "../const/ownership-check.const.tz";
+
 partial class OwnershipCheck {
-  private staticCallee(callee: MemberExpr, call: Expr): Callee {
-    const method = this.staticMethodOf(callee);
-    if (method == undefined) {
-      return this.libraryCallee(call);
+  private staticCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
+    if (type.kind != TypeKind.Class || !type.exact) {
+      return this.unknownCallee(call);
     }
 
-    return this.declCallee(method, false);
+    const instance = this.values.types.store.classInstanceOf(type);
+    const found = this.staticSignatures(instance, callee.name);
+    const named = this.chosenCallee(found, call);
+
+    return named ?? this.typedCallee(callee) ?? this.unknownCallee(call);
   }
 
-  private readonly staticMethodOf(
-    callee: MemberExpr,
-  ): FunctionDecl | undefined {
-    const tree = this.values.types.program.tree;
+  private staticSignatures(type: Type, name: string): Signature[] {
+    let current: Type | undefined = type;
 
-    const object = tree.exprOf(callee.objectId);
-    if (object.kind != ExprKind.Name) {
-      return undefined;
+    for (let depth = 0; depth < kMaxParents && current != undefined; depth++) {
+      const decl = this.values.classDeclOf(current);
+      const found = this.ownStatics(decl, name);
+      if (found.length > 0) {
+        return found;
+      }
+      if (decl == undefined) {
+        const declared = this.declaredClassOf(current);
+
+        return this.memberSignatures(declared, name, true);
+      }
+
+      current = this.values.types.baseClassOf(current);
     }
 
-    const target = this.values.valueTargetOf(object, this.module);
-    if (target == undefined || target.kind != SymbolKind.Class) {
-      return undefined;
-    }
-
-    const key = this.keyOf(target.module, target.loc);
-    const decl = this.classes.get(key);
-    if (decl == undefined) {
-      return undefined;
-    }
-
-    const name = callee.name;
-    const methods = this.values.types.classMethodsNamed(decl, name);
-
-    return methods.find((one) => this.values.types.isStaticMethod(one));
+    return [];
   }
 
   private readonly frameFunctions(): int[] {
@@ -242,7 +241,7 @@ partial class OwnershipCheck {
       return false;
     }
 
-    return this.interfaceCallee(type, name) != undefined;
+    return this.methodSignatures(type, name, 0).length > 0;
   }
 
   private readonly isOwnInterface(type: Type): boolean {
@@ -256,27 +255,8 @@ partial class OwnershipCheck {
     return opened != undefined && !opened.source.isLibrary;
   }
 
-  private readonly isFieldFunction(type: Type, name: string): boolean {
-    const method = this.methodNamed(type, name, 0);
-
-    return method == undefined && !this.hasDeclaredMethod(type, name, 0);
-  }
-
-  private readonly hasDeclaredMethod(
-    type: Type,
-    name: string,
-    depth: int,
-  ): boolean {
-    if (depth > 20) {
-      return false;
-    }
-    if (this.declaredMethod(type, name) != undefined) {
-      return true;
-    }
-
-    return this.values.types.store
-      .parentsOf(type)
-      .some((parent) => this.hasDeclaredMethod(parent, name, depth + 1));
+  private isFieldFunction(type: Type, name: string): boolean {
+    return this.methodSignatures(type, name, 0).length == 0;
   }
 
   private noteStaticLoans(

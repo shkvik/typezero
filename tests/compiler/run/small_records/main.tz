@@ -1,0 +1,98 @@
+@InPlace()
+class Half {
+  readonly x: int32;
+
+  constructor(x: int32) {
+    this.x = x;
+  }
+}
+
+@InPlace()
+class Bits {
+  readonly isOn: boolean;
+  readonly small: int8;
+
+  constructor(isOn: boolean, small: int8) {
+    this.isOn = isOn;
+    this.small = small;
+  }
+}
+
+@InPlace()
+class Three {
+  readonly a: int32;
+  readonly b: int32;
+  readonly c: int32;
+
+  constructor(a: int32) {
+    this.a = a;
+    this.b = a;
+    this.c = a;
+  }
+}
+
+class Holder {
+  half: Half;
+  bits: Bits;
+  three: Three;
+  maybe: Three | undefined;
+  text: string;
+
+  constructor(text: string) {
+    this.half = new Half(1);
+    this.bits = new Bits(true, 2);
+    this.three = new Three(3);
+    this.maybe = new Three(4);
+    this.text = `text ${text}`;
+  }
+}
+
+function run(): void {
+  const halves: Half[] = [];
+  const bits: Bits[] = [];
+  const threes: Three[] = [];
+  const maybes: (Three | undefined)[] = [];
+  const byName = new Map<string, Three>();
+
+  for (let index = 0; index < 10; index++) {
+    const small = index.toInt32();
+    halves.push(new Half(small));
+    bits.push(new Bits(index % 2 == 0, 7));
+    threes.push(new Three(small));
+    maybes.push(new Three(small));
+    byName.set(`key ${index}`, new Three(small));
+  }
+
+  console.log(
+    halves
+      .slice(2, 5)
+      .map((one) => one.x)
+      .join(","),
+  );
+  console.log(
+    bits
+      .slice(3, 6)
+      .map((one) => one.isOn)
+      .join(","),
+  );
+  console.log(
+    threes
+      .slice(7)
+      .map((one) => one.a + one.b + one.c)
+      .join(","),
+  );
+  console.log(
+    maybes
+      .slice(1, 4)
+      .map((one) => one?.c ?? 0)
+      .join(","),
+  );
+  console.log(byName.get("key 6")?.b ?? 0, byName.size);
+
+  const holder = new Holder("end");
+  console.log(holder.half.x, holder.bits.small, holder.three.b);
+  console.log(holder.maybe?.a ?? 0, holder.text);
+  console.log(holder);
+}
+
+run();

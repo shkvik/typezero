@@ -680,6 +680,13 @@ export const kLibraryModules: LibraryModule[] = [
     access: LibraryAccess.Global,
   },
   {
+    name: "tz:global/streams",
+    file: "stream_methods.d.tz",
+    parts: [],
+    specs: [],
+    access: LibraryAccess.Global,
+  },
+  {
     name: "tz:global/encoding",
     file: "encoding.d.tz",
     parts: [],

@@ -130,8 +130,9 @@ partial class Lowering {
     const isWhole = source.owned == true && source.ownedFlag == undefined;
     const isGiven = isOwnItem && !this.isLookingArray(source.tz);
     const isFresh = isWhole && (isGiven || this.isFreshArray(iterable));
+    const isMovable = element == kPointerType || !this.values.isCopy(item);
 
-    return isFresh && element == kPointerType && this.isManaged(item);
+    return isFresh && isMovable && this.isManaged(item);
   }
 
   private isFreshArray(expr: Expr): boolean {

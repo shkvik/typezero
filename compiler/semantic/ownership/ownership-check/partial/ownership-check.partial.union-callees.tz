@@ -51,7 +51,7 @@ partial class OwnershipCheck {
   ): Callee {
     const first = parts[0];
     if (first == undefined) {
-      return this.libraryCallee(call);
+      return this.unknownCallee(call);
     }
 
     let joined = this.partCallee(first, callee, call);
@@ -87,13 +87,15 @@ partial class OwnershipCheck {
       this.calleeDecls(second),
     );
 
-    return {
-      kind: CalleeKind.Union,
-      params,
-      receiver: this.strictReceiver(first.receiver, second.receiver),
-      result: this.strictResult(first.result, second.result),
-      decls,
-    };
+    const receiver = this.strictReceiver(first.receiver, second.receiver);
+    const result = this.strictResult(first.result, second.result);
+    const isUnknown =
+      first.kind == CalleeKind.Unknown || second.kind == CalleeKind.Unknown;
+    if (isUnknown) {
+      return { kind: CalleeKind.Unknown, params, receiver, result };
+    }
+
+    return { kind: CalleeKind.Union, params, receiver, result, decls };
   }
 
   private readonly strictReceiver(first: LoanKind, second: LoanKind): LoanKind {

@@ -1,0 +1,94 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function titleOf(items: Read<Doc[]>): string {
+  return items[0]?.title ?? "none";
+}
+
+class Base {
+  docs: Doc[];
+
+  constructor(docs: Own<Doc[]>) {
+    this.docs = docs;
+  }
+}
+
+class Child extends Base {}
+
+class Grandchild extends Child {
+  name: string = "grandchild";
+}
+
+class Titled extends Base {
+  constructor(title: string) {
+    super(made(title));
+  }
+}
+
+class Last extends Titled {}
+
+class Looker {
+  size: int;
+
+  constructor(docs: Read<Doc[]>) {
+    this.size = docs.length;
+  }
+}
+
+class NearLooker extends Looker {}
+
+class Grower {
+  size: int;
+
+  constructor(docs: Mut<Doc[]>) {
+    docs.push(new Doc("more"));
+    this.size = docs.length;
+  }
+}
+
+class NearGrower extends Grower {}
+
+class Shelf<T> {
+  items: T[];
+
+  constructor(items: Own<T[]>) {
+    this.items = items;
+  }
+}
+
+class DocShelf extends Shelf<Doc> {}
+
+function run(): void {
+  const first = made("first");
+  const child = new Child(first);
+  const second = made("second");
+  const grandchild = new Grandchild(second);
+  const third = new Child(child.docs.splice(0, 1));
+  console.log(child.docs.length, titleOf(third.docs));
+  console.log(titleOf(grandchild.docs), grandchild.name);
+  console.log(titleOf(new Last("last").docs));
+
+  const kept = made("kept");
+  console.log(new NearLooker(kept).size, new NearLooker(kept).size);
+  console.log(new NearGrower(kept).size, kept.length, titleOf(kept));
+
+  const shelved = made("shelved");
+  const shelf = new DocShelf(shelved);
+  console.log(titleOf(shelf.items));
+
+  for (const title of ["a", "b"]) {
+    const docs = made(title);
+    console.log(titleOf(new Child(docs).docs));
+  }
+}
+
+run();

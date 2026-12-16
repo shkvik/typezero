@@ -205,10 +205,18 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
     const isView = this.isViewCall(expr);
-    const isKnown = info.kind != CalleeKind.Rule;
+    const isRule =
+      info.kind == CalleeKind.Rule || info.kind == CalleeKind.Unknown;
+    const isKnown = !isRule;
     const isLent = isKnown && info.result != ResultMode.Element;
-    const isCopied = this.isArrayOfCopies(type) && !isView && !isLent;
-    if (info.result == ResultMode.Own || isCopied) {
+    const isMade = receiver == undefined || receiver.kind == OperandKind.Fresh;
+    const isSame = info.result == ResultMode.Mut && !isMade;
+    const isCopied =
+      this.isArrayOfCopies(type) && !isView && !isLent && !isSame;
+    const isPassed =
+      isMade &&
+      (info.result == ResultMode.Passed || this.isTableBack(info, expr));
+    if (info.result == ResultMode.Own || isCopied || isPassed) {
       return this.freshOperand(expr.loc);
     }
 
@@ -335,13 +343,17 @@ partial class OwnershipCheck {
     return this.loanOn(this.wholePlace(key), LoanKind.Shared, false);
   }
 
-  private isLentResult(call: Expr): boolean {
-    const type = this.values.answers.typeOf(call);
-    if (type == undefined || !this.values.types.store.isLentArray(type)) {
+  private readonly isTableBack(info: Read<Callee>, call: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprAt(this.calleeMember(call)?.objectId);
+    if (object == undefined || info.result != ResultMode.Mut) {
       return false;
     }
 
-    return !this.values.isCopy(this.values.types.store.itemOf(type));
+    const type = this.receiverTypeOf(object);
+
+    return type != undefined && type.kind == TypeKind.Dict;
   }
 
   private readonly isViewCall(expr: Expr): boolean {

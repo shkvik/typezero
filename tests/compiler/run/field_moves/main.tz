@@ -1,0 +1,134 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+@InPlace()
+class Spot {
+  docs: Doc[];
+  size: int;
+
+  constructor(docs: Own<Doc[]>, size: int) {
+    this.docs = docs;
+    this.size = size;
+  }
+}
+
+class Box<T> {
+  item: T;
+  tail: string;
+
+  constructor(item: Own<T>) {
+    this.item = item;
+    this.tail = "tail";
+  }
+}
+
+type Docs = Result<Doc[], string>;
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function good(title: string): Docs {
+  return ok(made(title));
+}
+
+function takenDocs(docs: Own<Doc[] | undefined>): string {
+  return docs?.[0]?.title ?? "none";
+}
+
+function takenSpot(spot: Own<Spot>): string {
+  return `${spot.docs[0]?.title ?? "none"} ${spot.size}`;
+}
+
+function takenResult(result: Own<Docs>): string {
+  if (result.isOk()) {
+    return result.value[0]?.title ?? "none";
+  }
+
+  return result.error;
+}
+
+function opened(box: Own<Box<Docs>>): Docs {
+  return box.item;
+}
+
+function fromFields(): void {
+  const result = new Box<Docs>(good("result"));
+  console.log(takenResult(result.item), result.tail);
+
+  const spot = new Box<Spot>(new Spot(made("spot"), 1));
+  console.log(takenSpot(spot.item), spot.tail);
+
+  const maybe = new Box<Doc[] | undefined>(made("maybe"));
+  console.log(takenDocs(maybe.item), maybe.tail);
+
+  const near = new Spot(made("near"), 2);
+  console.log(takenDocs(near.docs), near.size);
+
+  const pair: [Docs, int] = [good("pair"), 3];
+  console.log(takenResult(pair[0]), pair[1]);
+}
+
+function fromTemporaries(): void {
+  console.log(takenResult(new Box<Docs>(good("result")).item));
+  console.log(takenSpot(new Box<Spot>(new Spot(made("spot"), 4)).item));
+  console.log(takenDocs(new Box<Doc[] | undefined>(made("maybe")).item));
+  console.log(takenDocs(new Spot(made("near"), 5).docs));
+  console.log(takenResult(opened(new Box<Docs>(good("opened")))));
+
+  for (const one of [good("one"), good("two")]) {
+    console.log(takenResult(one));
+  }
+}
+
+function chosen(): void {
+  const box = new Box<Docs>(good("old"));
+
+  for (const isNew of [true, false]) {
+    const item = isNew ? good("new") : box.item;
+    const tail = (isNew ? new Box<int>(1) : new Box<int>(2)).tail;
+    console.log(item.isOk() ? (item.value[0]?.title ?? "none") : "bad", tail);
+  }
+
+  const moved = new Box<Docs>(box.item);
+  console.log(takenResult(moved.item), box.tail);
+}
+
+function same(result: Lent<Docs>): Read<Docs> {
+  return result;
+}
+
+function told(result: Read<Docs>): string {
+  if (result.isOk()) {
+    return result.value[0]?.title ?? "none";
+  }
+
+  return result.error;
+}
+
+function later(): void {
+  const source = good("source");
+  let result = good("first");
+  if (result.isOk()) {
+    console.log(takenDocs(result.value));
+  }
+  result = same(source);
+  console.log(told(result), told(source));
+}
+
+function kept(docs: Own<Doc[] | undefined>): () => string {
+  return () => docs?.[0]?.title ?? "none";
+}
+
+fromFields();
+fromTemporaries();
+chosen();
+later();
+
+const title = kept(made("kept"));
+console.log(title(), title());

@@ -49,12 +49,14 @@ partial class Lowering {
     }
 
     const layout = this.layoutOf(type);
-    const isPlain = tree.propertiesOf(expr.propsList).every(
-      (property) =>
-        property.form.kind == PropertyKind.Value ||
-        property.form.kind == PropertyKind.Spread ||
-        this.isConstantKey(frame, property),
-    );
+    const isPlain = tree
+      .propertiesOf(expr.propsList)
+      .every(
+        (property) =>
+          property.form.kind == PropertyKind.Value ||
+          property.form.kind == PropertyKind.Spread ||
+          this.isConstantKey(frame, property),
+      );
     if (!isPlain) {
       const form = "an object with these properties";
 
@@ -156,11 +158,13 @@ partial class Lowering {
 
     const fields = this.values.types.store.fieldsOf(part).slice();
 
-    return tree.propertiesOf(expr.propsList).every(
-      (one) =>
-        one.form.kind != PropertyKind.Value ||
-        fields.some((field) => field.name == one.name),
-    );
+    return tree
+      .propertiesOf(expr.propsList)
+      .every(
+        (one) =>
+          one.form.kind != PropertyKind.Value ||
+          fields.some((field) => field.name == one.name),
+      );
   }
 
   private constantText(frame: Read<Frame>, expr: Expr): string | undefined {
@@ -509,31 +513,24 @@ partial class Lowering {
     const raw = this.loaded(frame, place);
     const seen = this.typeOf(expr) ?? raw.tz;
     const loaded: IrValue = { type: raw.type, value: raw.value, tz: seen };
-    if (object.owned != true && this.isMovedField(frame, expr, place, seen)) {
-      frame.made.store(this.ir.zero(place.type), place.pointer);
-
-      return {
-        type: loaded.type,
-        value: loaded.value,
-        tz: seen,
-        owned: true,
-      };
+    if (object.owned != true && this.isMovedField(frame, expr, place, loaded)) {
+      return this.emptiedField(frame, place, loaded);
+    }
+    if (object.ownedFlag != undefined && !this.isMovable(loaded)) {
+      return this.copiedPart(frame, object, loaded);
     }
     if (object.owned != true) {
       return loaded;
     }
-    if (this.isSingleOwner(loaded) && this.isSingleOwner(object)) {
-      frame.made.store(this.ir.zero(place.type), place.pointer);
+    if (this.isMovable(loaded)) {
+      const taken = this.emptiedField(frame, place, loaded);
+
       this.dropping(frame, object);
 
-      return { type: loaded.type, value: loaded.value, tz: seen, owned: true };
+      return taken;
     }
 
-    const kept = this.owning(frame, loaded);
-
-    this.dropping(frame, object);
-
-    return kept;
+    return this.copiedPart(frame, object, loaded);
   }
 
   private readonly constantIndex(expr: Expr): int | undefined {

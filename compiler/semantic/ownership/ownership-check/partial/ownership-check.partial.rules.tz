@@ -1,6 +1,7 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import {
+  CallArgument,
   CallExpr,
   ExprKind,
   MemberExpr,
@@ -8,9 +9,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import { TypeAliasDecl } from "../../../../program/ast/types/ast.types.classes.tz";
-import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
-  FunctionTypeParam,
   ObjectTypeField,
   TypeRef,
   TypeRefKind,
@@ -38,37 +37,66 @@ import {
 import {
   kCloneKey,
   kConcatName,
-  kUnwrapOrName,
+  kErrorLeaving,
+  kResultActions,
   kSharingNames,
   kStructuredCloneName,
   kUnsafeRequiresName,
+  kValueLeaving,
 } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private takeJoinedReceiver(
     receiver: Read<Operand>,
     callee: MemberExpr,
+    call: CallExpr,
   ): void {
     const tree = this.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
     const type = this.receiverTypeOf(object);
-    if (type == undefined || !this.isJoinedInto(type, callee.name)) {
+    const args = tree.argumentsOf(call.argsList);
+    if (type == undefined || !this.isJoinedInto(type, callee.name, args)) {
       return;
     }
 
     this.take(receiver, object);
   }
 
-  private isJoinedInto(type: Type, method: string): boolean {
+  private isJoinedInto(
+    type: Type,
+    method: string,
+    args: Read<CallArgument[]>,
+  ): boolean {
     if (type.kind == TypeKind.Array && method == kConcatName) {
       return !this.values.isCopy(this.values.types.store.itemOf(type));
     }
-    if (type.kind == TypeKind.Result && method == kUnwrapOrName) {
-      return !this.values.isCopy(this.values.types.store.valueOf(type));
+    if (type.kind == TypeKind.Result) {
+      return this.isResultLeft(type, method, args);
     }
 
     return false;
+  }
+
+  private isResultLeft(
+    type: Type,
+    method: string,
+    args: Read<CallArgument[]>,
+  ): boolean {
+    const value = this.values.types.store.valueOf(type);
+    const error = this.values.types.store.errorOf(type);
+    const isValueLeft =
+      kValueLeaving.includes(method) && !this.isCopiedPart(value);
+    const isErrorLeft =
+      kErrorLeaving.includes(method) && !this.isCopiedPart(error);
+    if (isValueLeft || isErrorLeft) {
+      return true;
+    }
+    if (!kResultActions.includes(method)) {
+      return false;
+    }
+
+    return args.some((arg) => this.isGivenAway(arg));
   }
 
   private checkRequires(info: Read<Callee>, loc: int, word: string): void {
@@ -364,40 +392,6 @@ partial class OwnershipCheck {
     return this.memberUncloneable(fields, seen);
   }
 
-  private interfaceCallee(type: Type, name: string): Callee | undefined {
-    const tree = this.values.types.program.tree;
-
-    const field = this.interfaceMethod(type, name, 0);
-    const method = tree.typeRefAt(field?.typeId)?.form;
-    if (method == undefined || method.kind != TypeRefKind.Function) {
-      return undefined;
-    }
-
-    const written = tree.functionTypeParamsOf(method.paramsList);
-    const last = written.length - 1;
-    const params: CalleeParam[] = [];
-
-    for (let index: int = 0; index < written.length; index++) {
-      const param = written[index];
-      if (param != undefined) {
-        const isRest = method.rest && index == last;
-
-        params.push(this.interfaceParam(param, isRest));
-      }
-    }
-
-    const result = tree.typeRefAt(method.resultId);
-    let mode: ResultMode = ResultMode.Own;
-
-    if (result != undefined) {
-      mode = this.resultModeOfRef(result);
-    }
-
-    const receiver = this.interfaceReceiver(field);
-
-    return { kind: CalleeKind.Rule, params, receiver, result: mode };
-  }
-
   private readonly interfaceReceiver(
     field: ObjectTypeField | undefined,
   ): LoanKind {
@@ -406,26 +400,6 @@ partial class OwnershipCheck {
     }
 
     return LoanKind.Exclusive;
-  }
-
-  private readonly interfaceParam(
-    param: Read<FunctionTypeParam>,
-    isRest: boolean,
-  ): CalleeParam {
-    const tree = this.values.types.program.tree;
-
-    const written = tree.typeRefOf(param.typeId);
-    const ref = this.restItemRef(written, isRest);
-    const inner = tree.typeRefsOf(ref.argsList)[0];
-    const isWrapped =
-      tree.typeRefsOf(ref.argsList).length == 1 && inner != undefined;
-    let isCallback = ref.form.kind == TypeRefKind.Function;
-
-    if (isWrapped && inner != undefined) {
-      isCallback = inner.form.kind == TypeRefKind.Function;
-    }
-
-    return { mode: this.modeOfRef(ref), isRest, isCallback };
   }
 
   private readonly restItemRef(ref: TypeRef, isRest: boolean): TypeRef {
@@ -439,58 +413,6 @@ partial class OwnershipCheck {
     return item;
   }
 
-  private readonly isChangingInterfaceMethod(
-    type: Type,
-    name: string,
-  ): boolean {
-    const field = this.interfaceMethod(type, name, 0);
-
-    return field != undefined && field.isReadonlyMethod != true;
-  }
-
-  private readonly interfaceMethod(
-    type: Type,
-    name: string,
-    depth: int,
-  ): ObjectTypeField | undefined {
-    const own = this.ownInterfaceMethod(type, name);
-    if (own != undefined || depth > 8) {
-      return own;
-    }
-
-    for (const parent of this.values.types.store.parentsOf(type)) {
-      const found = this.interfaceMethod(parent, name, depth + 1);
-      if (found != undefined) {
-        return found;
-      }
-    }
-
-    return undefined;
-  }
-
-  private readonly ownInterfaceMethod(
-    type: Type,
-    name: string,
-  ): ObjectTypeField | undefined {
-    const tree = this.values.types.program.tree;
-
-    const decl = this.interfaceDecl(type);
-    const form = tree.typeRefAt(decl?.typeId)?.form;
-    if (form == undefined || form.kind != TypeRefKind.Object) {
-      return undefined;
-    }
-
-    const field = tree
-      .objectFieldsOf(form.fieldsList)
-      .find((one) => one.name == name);
-    const method = tree.typeRefAt(field?.typeId)?.form;
-    if (method == undefined || method.kind != TypeRefKind.Function) {
-      return undefined;
-    }
-
-    return field;
-  }
-
   private readonly interfaceDecl(type: Type): TypeAliasDecl | undefined {
     const home = this.values.types.aliasHomeOf(type);
     if (home != undefined) {
@@ -502,20 +424,6 @@ partial class OwnershipCheck {
       return undefined;
     }
 
-    return this.aliasNamed(label);
-  }
-
-  private readonly aliasNamed(name: string): TypeAliasDecl | undefined {
-    const tree = this.values.types.program.tree;
-
-    const home = this.values.types.program.modules[this.module];
-    const found = tree
-      .stmtsOf(home?.file.itemsList)
-      .find((item) => item.kind == StmtKind.TypeAlias && item.name == name);
-    if (found != undefined && found.kind == StmtKind.TypeAlias) {
-      return found;
-    }
-
-    return undefined;
+    return this.aliasIn(this.module, label);
   }
 }

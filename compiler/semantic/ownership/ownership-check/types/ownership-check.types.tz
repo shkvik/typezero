@@ -1,6 +1,7 @@
 import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
 import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
 import { Type } from "../../../../program/type/types/type.types.tz";
 
 export enum Holding {
@@ -270,6 +271,7 @@ export enum CalleeKind {
   Typed,
   Rule,
   Union,
+  Unknown,
 }
 
 export type DeclaredCallee = {
@@ -280,8 +282,10 @@ export type DeclaredCallee = {
   readonly decl: FunctionDecl;
 };
 
+export type WrittenKind = CalleeKind.Typed | CalleeKind.Rule;
+
 export type RuleCallee = {
-  readonly kind: CalleeKind.Typed | CalleeKind.Rule;
+  readonly kind: WrittenKind | CalleeKind.Unknown;
   readonly params: readonly CalleeParam[];
   readonly receiver: LoanKind;
   readonly result: ResultMode;
@@ -297,12 +301,24 @@ export type UnionCallee = {
 
 export type Callee = DeclaredCallee | RuleCallee | UnionCallee;
 
+export enum SignatureFit {
+  None,
+  Count,
+  Types,
+}
+
+export type Signature = {
+  readonly callee: Callee;
+  readonly wanted: readonly TypeRef[];
+};
+
 export enum ResultMode {
   Own,
   Read,
   Mut,
   Copy,
   Element,
+  Passed,
 }
 
 export enum FrameKind {
@@ -348,14 +364,6 @@ export type LoopSpan = {
   readonly start: int;
   readonly bodyStart: int;
   readonly end: int;
-};
-
-export type BuiltinMethod = {
-  readonly name: string;
-  readonly receiver: LoanKind;
-  readonly params: readonly ParamMode[];
-  readonly isRestOwn: boolean;
-  readonly result: ResultMode;
 };
 
 export type ArgumentUse = {

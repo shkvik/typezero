@@ -2,7 +2,11 @@ import { kObjectExamples } from "../../const/expression-types.const.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
-import { NameExpr } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  NameExpr,
+  NewExpr,
+  NewKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
 import {
   Stmt,
   StmtKind,
@@ -167,6 +171,18 @@ partial class ExpressionTypes {
     module: int,
   ): ValueTarget | undefined {
     return this.targetOfName(expr, module);
+  }
+
+  public readonly newTargetOf(
+    expr: NewExpr,
+    module: int,
+  ): ValueTarget | undefined {
+    const form = expr.form;
+    if (form.kind != NewKind.Named || form.member != undefined) {
+      return undefined;
+    }
+
+    return this.targetOfUse(expr.loc, form.name, module);
   }
 
   private readonly targetOfName(

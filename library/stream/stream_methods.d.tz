@@ -1,0 +1,41 @@
+/**
+ * What every emitter of `node:events`, every stream of `node:stream` and
+ * every `EventTarget` has, with what each method does with its values: a
+ * listener and a chunk are kept, so they are given away. The types of the
+ * events and of the chunks are known to the compiler apart.
+ */
+export interface StreamMethods {
+  on(event: string, listener: Own<unknown>): Mut<StreamMethods>;
+  once(event: string, listener: Own<unknown>): Mut<StreamMethods>;
+  addListener(event: string, listener: Own<unknown>): Mut<StreamMethods>;
+  prependListener(event: string, listener: Own<unknown>): Mut<StreamMethods>;
+  prependOnceListener(
+    event: string,
+    listener: Own<unknown>,
+  ): Mut<StreamMethods>;
+  off(event: string, listener: Read<unknown>): Mut<StreamMethods>;
+  removeListener(event: string, listener: Read<unknown>): Mut<StreamMethods>;
+  emit(event: string, ...args: unknown[]): boolean;
+  readonly listeners(event: string): Read<unknown[]>;
+  readonly rawListeners(event: string): Read<unknown[]>;
+
+  addEventListener(
+    event: string,
+    listener: Own<unknown>,
+    options?: Read<unknown>,
+  ): void;
+  removeEventListener(event: string, listener: Read<unknown>): void;
+
+  write(
+    chunk: Own<unknown>,
+    encoding?: Own<unknown>,
+    done?: Own<unknown>,
+  ): boolean;
+  end(
+    chunk?: Own<unknown>,
+    encoding?: Own<unknown>,
+    done?: Own<unknown>,
+  ): unknown;
+  push(chunk: Own<unknown>, encoding?: BufferEncoding): boolean;
+  unshift(chunk: Own<unknown>, encoding?: BufferEncoding): void;
+}

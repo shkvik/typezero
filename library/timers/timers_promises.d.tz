@@ -9,14 +9,14 @@ export type TimerOptions = { ref?: boolean };
 export declare function setTimeout(delay?: int | double): Promise<void>;
 export declare function setTimeout<T>(
   delay: int | double | undefined,
-  value: Read<T>,
+  value: Own<T>,
   options?: Read<TimerOptions>,
 ): Promise<T>;
 
 /** Waits for the events that have already come and gives the value. */
 export declare function setImmediate(): Promise<void>;
 export declare function setImmediate<T>(
-  value: Read<T>,
+  value: Own<T>,
   options?: Read<TimerOptions>,
 ): Promise<T>;
 
@@ -30,7 +30,7 @@ export declare function setInterval(
 ): AsyncGenerator<undefined>;
 export declare function setInterval<T>(
   delay: int | double | undefined,
-  value: Read<T>,
+  value: Own<T>,
   options?: Read<TimerOptions>,
 ): AsyncGenerator<T>;
 

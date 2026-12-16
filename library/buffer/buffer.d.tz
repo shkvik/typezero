@@ -19,22 +19,22 @@ export declare class Buffer<B = ArrayBuffer> extends Uint8Array {
   /** There is no `new Buffer(…)`: `Buffer.from` or `Buffer.alloc` makes one. */
   private constructor();
 
-  public fill(value: uint8, start?: int, end?: int): Buffer;
+  public fill(value: uint8, start?: int, end?: int): Mut<Buffer>;
   /** Fills with a number, with the bytes of a text or with other bytes. */
   public fill(
     value: Read<int | string | Uint8Array>,
     start?: int,
     end?: int,
     encoding?: BufferEncoding,
-  ): Buffer;
+  ): Mut<Buffer>;
   /** The encoding in place of `start` or of `end`: to the end of the bytes. */
-  public fill(value: string, encoding: BufferEncoding): Buffer;
-  public fill(value: string, start: int, encoding: BufferEncoding): Buffer;
-  public copyWithin(target: int, start: int, end?: int): Buffer;
+  public fill(value: string, encoding: BufferEncoding): Mut<Buffer>;
+  public fill(value: string, start: int, encoding: BufferEncoding): Mut<Buffer>;
+  public copyWithin(target: int, start: int, end?: int): Mut<Buffer>;
   public sort(
     compare?: Read<(first: uint8, second: uint8) => int | double>,
-  ): Buffer;
-  public reverse(): Buffer;
+  ): Mut<Buffer>;
+  public reverse(): Mut<Buffer>;
   /** A Buffer that looks into the same memory from `start` to `end`. */
   public readonly subarray(start?: int, end?: int): Read<Buffer>;
   /**
@@ -127,11 +127,11 @@ export declare class Buffer<B = ArrayBuffer> extends Uint8Array {
   public readonly includes(value: string, encoding: BufferEncoding): boolean;
 
   /** Swaps the bytes of every pair in place. */
-  public swap16(): Buffer;
+  public swap16(): Mut<Buffer>;
   /** Reverses the bytes of every four in place. */
-  public swap32(): Buffer;
+  public swap32(): Mut<Buffer>;
   /** Reverses the bytes of every eight in place. */
-  public swap64(): Buffer;
+  public swap64(): Mut<Buffer>;
 
   /** Reads a number of one byte at the offset, 0 by default. */
   public readonly readInt8(offset?: int): int;

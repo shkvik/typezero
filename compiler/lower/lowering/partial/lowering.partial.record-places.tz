@@ -224,7 +224,8 @@ partial class Lowering {
     }
 
     const slot = frame.made.slot(record, "record.borrow");
-    const isOwned = this.ir.integer(kBooleanType, this.flagText(value));
+    const known = this.ir.integer(kBooleanType, this.flagText(value));
+    const isOwned = given.ownedFlag ?? known;
     if (value.type == record) {
       frame.made.store(value.value, slot);
       frame.made.store(slot, place.pointer);

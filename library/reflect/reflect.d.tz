@@ -6,7 +6,7 @@
  */
 export interface Reflect {
   /** The field or the method of an object by its name. */
-  readonly get(target: Read<object>, name: string): unknown;
+  readonly get(target: Lent<object>, name: string): Read<unknown>;
   /**
    * Calls a function with the object as `this` and the arguments of the
    * array; an error when the arguments do not fit its parameters.
@@ -14,17 +14,17 @@ export interface Reflect {
   readonly apply<R>(
     callee: Read<(...args: never[]) => R>,
     self: Read<unknown>,
-    args: Read<unknown[]>,
+    args: Own<unknown[]>,
   ): Result<R, ReflectError>;
   readonly apply(
     callee: Read<unknown>,
     self: Read<unknown>,
-    args: Read<unknown[]>,
+    args: Own<unknown[]>,
   ): Result<unknown, ReflectError>;
   /** Makes an object of a class known only when the program runs. */
   readonly construct<T>(
     cls: Read<Constructor<T>>,
-    args: Read<unknown[]>,
+    args: Own<unknown[]>,
   ): Result<T, ReflectError>;
   /**
    * Makes an object of a class without a constructor and gives its fields
@@ -32,7 +32,7 @@ export interface Reflect {
    */
   readonly fill<T>(
     cls: Read<Constructor<T>>,
-    values: Read<Map<string, unknown>>,
+    values: Own<Map<string, unknown>>,
   ): Result<T, ReflectFillError>;
 
   /**
@@ -53,15 +53,15 @@ export interface Reflect {
    */
   readonly getMetadata(
     key: Read<unknown>,
-    target: Read<object>,
+    target: Lent<object>,
     member?: string,
-  ): unknown;
+  ): Read<unknown>;
   /** As `getMetadata`, of the class itself only. */
   readonly getOwnMetadata(
     key: Read<unknown>,
-    target: Read<object>,
+    target: Lent<object>,
     member?: string,
-  ): unknown;
+  ): Read<unknown>;
   readonly hasMetadata(
     key: Read<unknown>,
     target: Read<object>,

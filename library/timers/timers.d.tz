@@ -7,13 +7,13 @@ export declare class Timeout {
   private constructor();
 
   /** The program waits for this timer again; gives the timer itself. */
-  public ref(): Timeout;
+  public ref(): Mut<Timeout>;
   /** The program may end without waiting for this timer. */
-  public unref(): Timeout;
+  public unref(): Mut<Timeout>;
   /** Whether the program waits for this timer. */
   public hasRef(): boolean;
   /** Starts the wait anew from this moment. */
-  public refresh(): Timeout;
+  public refresh(): Mut<Timeout>;
 }
 
 /** What `setImmediate` started. */
@@ -22,9 +22,9 @@ export declare class Immediate {
   private constructor();
 
   /** The program waits for it again; gives it itself. */
-  public ref(): Immediate;
+  public ref(): Mut<Immediate>;
   /** The program may end without waiting for it. */
-  public unref(): Immediate;
+  public unref(): Mut<Immediate>;
   /** Whether the program waits for it. */
   public hasRef(): boolean;
 }

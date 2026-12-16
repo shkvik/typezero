@@ -50,11 +50,12 @@ partial class OwnershipCheck {
       return this.methodCall(expr, callee);
     }
 
-    let info: Callee = this.libraryCallee(expr);
+    const info = this.calleeOf(callee, expr);
     let source: Operand | undefined = undefined;
 
+    this.checkKnown(info, expr);
+
     if (callee.kind == ExprKind.Name) {
-      info = this.nameCallee(callee, expr);
       source = this.evaluateName(callee, true);
       this.checkTake(callee, expr);
       this.checkMemPlaces(callee, expr);
@@ -62,12 +63,8 @@ partial class OwnershipCheck {
       this.checkClone(callee, expr);
     } else {
       source = this.evaluate(callee);
-      const typed = this.typedCallee(callee);
-
-      if (typed != undefined) {
-        info = typed;
-      }
     }
+
     const closures = this.closuresIn(source);
     if (!this.isTypedBorrow(info)) {
       source = undefined;
@@ -309,6 +306,7 @@ partial class OwnershipCheck {
     this.callFloor = mark;
     this.hold(receiver, object);
 
+    this.checkKnown(info, expr);
     this.checkSearchEquality(expr, callee);
 
     this.checkRequires(info, callee.loc, callee.name);
@@ -335,7 +333,9 @@ partial class OwnershipCheck {
     }
     this.applyReceiver(receiver, kind, callee);
 
-    const isItemsChanged = this.applyCallback(receiver, expr, callee);
+    const isItemsChanged =
+      this.applyCallback(receiver, expr, callee) ||
+      this.applyResultAction(receiver, expr, callee);
     const access = this.joinedKind(kind, isItemsChanged);
     const held = this.receiverTypeOf(object);
     const isHolder =
@@ -347,7 +347,7 @@ partial class OwnershipCheck {
     const accesses = this.checkClosures(receiver, object, access, [], uses);
 
     this.noteGivenStatics(expr, callee, info, isOpen, accesses);
-    this.takeJoinedReceiver(receiver, callee);
+    this.takeJoinedReceiver(receiver, callee, expr);
     this.noteCall(expr, callee, info, isOpen);
     this.dropHolds(mark);
     this.callFloor = floor;
@@ -366,6 +366,8 @@ partial class OwnershipCheck {
     }
 
     const info = this.constructorCallee(expr);
+
+    this.checkKnown(info, expr);
 
     const args = tree.argumentsOf(expr.argsList);
     const types = this.argumentTypes(expr);

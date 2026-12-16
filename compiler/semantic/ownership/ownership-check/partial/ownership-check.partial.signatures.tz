@@ -1,0 +1,327 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  CallArgument,
+  Expr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  TypeRef,
+  TypeRefKind,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  CalleeKind,
+  CalleeParam,
+  ParamMode,
+  Signature,
+  SignatureFit,
+} from "../types/ownership-check.types.tz";
+import {
+  kBorrowNames,
+  kIterableNames,
+  kMaxParents,
+  kOwnName,
+  kPlainTypeNames,
+} from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private readonly declSignature(
+    fn: FunctionDecl,
+    isLibrary: boolean,
+  ): Signature {
+    const tree = this.values.types.program.tree;
+
+    const callee = this.declCallee(fn, isLibrary);
+    const wanted: TypeRef[] = [];
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      const isRest = param.form.kind == ParamKind.Rest;
+      const written = tree.typeRefAt(param.typeId);
+      if (written != undefined) {
+        wanted.push(this.restItemRef(written, isRest));
+      }
+    }
+
+    return { callee, wanted };
+  }
+
+  private chosenCallee(
+    found: Own<Signature[]>,
+    call: Expr,
+  ): Callee | undefined {
+    let best = SignatureFit.None;
+
+    for (const one of found) {
+      const fit = this.fitOf(one, call);
+      if (fit > best) {
+        best = fit;
+      }
+    }
+
+    let joined: Callee | undefined = undefined;
+
+    for (const one of found.drain()) {
+      if (this.fitOf(one, call) == best) {
+        const settled = this.itemsSettled(one, call);
+
+        joined = this.addedCallee(joined, settled);
+      }
+    }
+
+    return joined;
+  }
+
+  private itemsSettled(signature: Own<Signature>, call: Expr): Callee {
+    const isTaking = signature.wanted.some((ref) => this.isOwnItems(ref));
+    if (!isTaking || signature.callee.kind != CalleeKind.Rule) {
+      return signature.callee;
+    }
+
+    const callee = signature.callee;
+    const args = this.callArguments(call);
+    const params: CalleeParam[] = [];
+
+    for (let index: int = 0; index < callee.params.length; index++) {
+      const param = callee.params[index];
+      const ref = signature.wanted[index];
+      if (param == undefined) {
+        continue;
+      }
+      if (ref == undefined || !this.isOwnItems(ref)) {
+        params.push(param);
+
+        continue;
+      }
+
+      const given = this.givenTo(param, index, args);
+      const isRest = param.isRest;
+
+      params.push({ mode: this.itemsMode(given), isRest, isCallback: false });
+    }
+
+    return {
+      kind: CalleeKind.Rule,
+      params,
+      receiver: callee.receiver,
+      result: callee.result,
+    };
+  }
+
+  private readonly givenTo(
+    param: CalleeParam,
+    index: int,
+    args: Read<CallArgument[]>,
+  ): Expr[] {
+    const tree = this.values.types.program.tree;
+
+    const given: Expr[] = [];
+
+    for (let at = index; at < args.length; at++) {
+      const value = tree.exprAt(args[at]?.exprId);
+      if (value != undefined && (param.isRest || at == index)) {
+        given.push(value);
+      }
+    }
+
+    return given;
+  }
+
+  private itemsMode(given: Read<Expr[]>): ParamMode {
+    if (given.every((value) => this.holdsCopies(value))) {
+      return ParamMode.Read;
+    }
+
+    return ParamMode.Own;
+  }
+
+  private holdsCopies(value: Expr): boolean {
+    const type = this.values.answers.typeOf(value);
+    if (type == undefined) {
+      return false;
+    }
+
+    const item = this.values.iteratedItem(type);
+
+    return item != undefined && this.isCopiedPart(item);
+  }
+
+  private isCopiedPart(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Result: {
+        const value = this.values.types.store.valueOf(type);
+        const error = this.values.types.store.errorOf(type);
+
+        return this.isCopiedPart(value) && this.isCopiedPart(error);
+      }
+      case TypeKind.Promise: {
+        const value = this.values.types.store.valueOf(type);
+
+        return this.isCopiedPart(value);
+      }
+      default:
+        return this.values.isCopy(type);
+    }
+  }
+
+  private readonly isOwnItems(ref: TypeRef): boolean {
+    const tree = this.values.types.program.tree;
+
+    const parts = tree.typeRefsOf(ref.argsList);
+
+    switch (ref.form.kind) {
+      case TypeRefKind.Union:
+        return parts.some((part) => this.isOwnItems(part));
+      case TypeRefKind.Array:
+        return parts[0]?.name == kOwnName;
+      case TypeRefKind.Name:
+      case TypeRefKind.Generic:
+        return kIterableNames.includes(ref.name) && parts[0]?.name == kOwnName;
+      default:
+        return false;
+    }
+  }
+
+  private fitOf(signature: Read<Signature>, call: Expr): SignatureFit {
+    const tree = this.values.types.program.tree;
+
+    const args = this.callArguments(call);
+    const isSpread = args.some((one) => one.spread);
+    if (isSpread) {
+      return SignatureFit.Count;
+    }
+    if (!this.takesCount(signature.callee, args.length)) {
+      return SignatureFit.None;
+    }
+
+    const last = signature.wanted[signature.wanted.length - 1];
+
+    for (let index: int = 0; index < args.length; index++) {
+      const arg = args[index];
+      const ref = signature.wanted[index] ?? last;
+      if (arg == undefined || ref == undefined) {
+        continue;
+      }
+
+      const value = tree.exprOf(arg.exprId);
+      const type = this.values.answers.typeOf(value);
+      if (type != undefined && !this.mayTake(ref, type, 0)) {
+        return SignatureFit.Count;
+      }
+    }
+
+    return SignatureFit.Types;
+  }
+
+  private mayTake(ref: TypeRef, type: Type, depth: int): boolean {
+    const parts = this.values.types.definedParts(type);
+
+    return parts.some((part) => this.mayTakePart(ref, part, depth));
+  }
+
+  private mayTakePart(ref: TypeRef, type: Type, depth: int): boolean {
+    const tree = this.values.types.program.tree;
+
+    const inner = tree.typeRefsOf(ref.argsList)[0];
+    if (this.isBorrowName(ref.name) && inner != undefined) {
+      return this.mayTakePart(inner, type, depth);
+    }
+
+    switch (ref.form.kind) {
+      case TypeRefKind.Union:
+        return tree
+          .typeRefsOf(ref.argsList)
+          .some((part) => this.mayTakePart(part, type, depth));
+      case TypeRefKind.Literal:
+        return this.isCopiedWord(type);
+      case TypeRefKind.Array:
+        return type.kind == TypeKind.Array || type.kind == TypeKind.Tuple;
+      case TypeRefKind.Function:
+        return type.kind == TypeKind.Function;
+      case TypeRefKind.Name:
+      case TypeRefKind.Generic:
+        return this.mayTakeNamed(ref, type, depth);
+      default:
+        return true;
+    }
+  }
+
+  private mayTakeNamed(ref: TypeRef, type: Type, depth: int): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (kPlainTypeNames.includes(ref.name)) {
+      return this.isCopiedWord(type);
+    }
+
+    const declared = this.values.types.libraryClass(ref.name)?.declared;
+    const name = declared?.name;
+    if (name != undefined && type.kind == TypeKind.Instance) {
+      return this.values.types
+        .ancestorsOf(type)
+        .some((one) => one.kind == TypeKind.Instance && one.name == name);
+    }
+    if (name != undefined) {
+      return !this.isCopiedWord(type) && type.kind != TypeKind.Array;
+    }
+
+    const decl = this.values.types.libraryAlias(ref.name)?.decl;
+    const aliased = tree.typeRefAt(decl?.typeId);
+    const isInterface = aliased?.form.kind == TypeRefKind.Object;
+    if (aliased == undefined || isInterface || depth > kMaxParents) {
+      return true;
+    }
+
+    return this.mayTakePart(aliased, type, depth + 1);
+  }
+
+  private readonly isBorrowName(name: string): boolean {
+    return kBorrowNames.includes(name);
+  }
+
+  private readonly isCopiedWord(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Boolean:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+      case TypeKind.String:
+      case TypeKind.Int:
+      case TypeKind.Literal:
+      case TypeKind.Template:
+      case TypeKind.Undefined:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly takesCount(info: Read<Callee>, count: int): boolean {
+    const last = info.params[info.params.length - 1];
+    const isRest = last != undefined && last.isRest;
+
+    return isRest || count <= info.params.length;
+  }
+
+  private readonly addedCallee(
+    joined: Own<Callee | undefined>,
+    next: Own<Callee>,
+  ): Callee {
+    if (joined == undefined) {
+      return next;
+    }
+
+    const whole = this.joinedCallee(joined, next);
+    if (joined.kind != CalleeKind.Rule || next.kind != CalleeKind.Rule) {
+      return whole;
+    }
+
+    return {
+      kind: CalleeKind.Rule,
+      params: whole.params.slice(),
+      receiver: whole.receiver,
+      result: whole.result,
+    };
+  }
+}

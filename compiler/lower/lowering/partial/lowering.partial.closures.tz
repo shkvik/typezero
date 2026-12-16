@@ -256,7 +256,7 @@ partial class Lowering {
 
     const value = frame.made.load(place.type, place.pointer);
     const given: IrValue = { type: place.type, value, tz: place.tz };
-    if (this.isSingleOwner(given) && capture.key != kThisName) {
+    if (this.isMovable(given) && capture.key != kThisName) {
       frame.made.store(value, address);
       frame.made.store(this.ir.zero(place.type), place.pointer);
 

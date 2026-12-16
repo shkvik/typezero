@@ -9,7 +9,7 @@ export interface Crypto {
    */
   readonly randomUUID(): string;
   /** Fills an array of integers with random bits and gives it back. */
-  readonly getRandomValues<A extends IntegerTypedArray>(array: A): A;
+  readonly getRandomValues<A extends IntegerTypedArray>(array: Lent<A>): Mut<A>;
 }
 
 export declare const crypto: Crypto;

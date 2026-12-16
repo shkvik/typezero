@@ -17,6 +17,9 @@ import "./partial/ownership-check.partial.returns.tz";
 import "./partial/ownership-check.partial.calls.tz";
 import "./partial/ownership-check.partial.call-results.tz";
 import "./partial/ownership-check.partial.callees.tz";
+import "./partial/ownership-check.partial.library-callees.tz";
+import "./partial/ownership-check.partial.namespace-callees.tz";
+import "./partial/ownership-check.partial.signatures.tz";
 import "./partial/ownership-check.partial.variance.tz";
 import "./partial/ownership-check.partial.widening.tz";
 import "./partial/ownership-check.partial.closures.tz";
@@ -103,6 +106,7 @@ export class OwnershipCheck {
   private isTracing: boolean;
   private statementStart: int;
   private isShowingCopies: boolean;
+  private areTypesKnown: boolean;
   private shownCopies: Set<int>;
   private holds: Hold[];
   private heldCopies: Set<int>;
@@ -167,6 +171,7 @@ export class OwnershipCheck {
     this.isTracing = false;
     this.statementStart = -1;
     this.isShowingCopies = false;
+    this.areTypesKnown = true;
     this.shownCopies = new Set<int>();
     this.holds = [];
     this.heldCopies = new Set<int>();
@@ -225,6 +230,10 @@ export class OwnershipCheck {
 
   public showCopies(): void {
     this.isShowingCopies = true;
+  }
+
+  public passUnknownCalls(): void {
+    this.areTypesKnown = false;
   }
 
   public run(): void {

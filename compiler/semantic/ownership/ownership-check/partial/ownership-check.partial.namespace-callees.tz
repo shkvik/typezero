@@ -1,0 +1,327 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  TypeAliasDecl,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  DeclaredClass,
+  DeclaredMemberKind,
+} from "../../../../program/ast/types/ast.types.declarations.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  TypeRef,
+  TypeRefKind,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  CalleeKind,
+  Signature,
+} from "../types/ownership-check.types.tz";
+import { kMaxParents } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private readonly namespaceSignatures(
+    object: Expr,
+    name: string,
+  ): Signature[] {
+    if (object.kind == ExprKind.Member) {
+      return this.innerSignatures(object, name);
+    }
+    if (object.kind != ExprKind.Name) {
+      return [];
+    }
+
+    const inside = this.values.types.namespaceModule(object.name);
+    const target = this.values.valueTargetOf(object, this.module);
+    if (target == undefined && inside != undefined) {
+      return this.moduleSignatures(inside, name);
+    }
+    if (target == undefined || !this.isLibraryModule(target.module)) {
+      return [];
+    }
+
+    switch (target.kind) {
+      case SymbolKind.Class: {
+        const owner = this.values.classOfName(object, this.module);
+        const declared = this.declaredClassAt(target.module, target.loc);
+        if (owner != undefined) {
+          return this.ownStatics(owner.decl, name);
+        }
+
+        return this.memberSignatures(declared, name, true);
+      }
+      case SymbolKind.Variable: {
+        const ref = this.variableRefAt(target.module, target.loc);
+        const decl = this.aliasNear(target.module, ref?.name ?? "");
+
+        return this.aliasSignatures(decl, name, CalleeKind.Rule, 0);
+      }
+      default:
+        return [];
+    }
+  }
+
+  private readonly innerSignatures(
+    object: MemberExpr,
+    name: string,
+  ): Signature[] {
+    const tree = this.values.types.program.tree;
+
+    const outer = tree.exprOf(object.objectId);
+    if (outer.kind != ExprKind.Name) {
+      return [];
+    }
+
+    const inside = this.values.types.namespaceModule(outer.name);
+    const isOwn = this.values.valueTargetOf(outer, this.module) != undefined;
+    if (inside == undefined || isOwn) {
+      return [];
+    }
+
+    const declared = this.classInModule(inside, object.name);
+
+    return this.memberSignatures(declared, name, true);
+  }
+
+  private readonly moduleSignatures(module: int, name: string): Signature[] {
+    const declared = this.classInModule(module, name);
+    if (declared != undefined) {
+      return this.constructorSignatures(declared);
+    }
+
+    const found: Signature[] = [];
+
+    for (const decl of this.libraryFunctions(module, name)) {
+      found.push(this.declSignature(decl, true));
+    }
+
+    return found;
+  }
+
+  private readonly classInModule(
+    module: int,
+    name: string,
+  ): DeclaredClass | undefined {
+    const tree = this.values.types.program.tree;
+
+    const home = this.values.types.program.modules[module];
+
+    return tree
+      .declaredClassesOf(home?.declaredList)
+      .find((one) => one.name == name);
+  }
+
+  private readonly ownStatics(
+    decl: ClassDecl | undefined,
+    name: string,
+  ): Signature[] {
+    const found: Signature[] = [];
+
+    for (const method of this.values.types.classMethodsNamed(decl, name)) {
+      if (this.values.types.isStaticMethod(method)) {
+        found.push(this.declSignature(method, false));
+      }
+    }
+
+    return found;
+  }
+
+  private readonly constructorSignatures(
+    declared: DeclaredClass | undefined,
+  ): Signature[] {
+    const tree = this.values.types.program.tree;
+
+    const found: Signature[] = [];
+
+    for (const member of tree.declaredMembersOf(declared?.membersList)) {
+      if (member.form.kind != DeclaredMemberKind.Constructor) {
+        continue;
+      }
+
+      const signature = this.memberSignature(member);
+      if (signature != undefined) {
+        found.push(signature);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly valueSignatures(callee: NameExpr): Signature[] {
+    const target = this.values.valueTargetOf(callee, this.module);
+    if (target == undefined) {
+      return this.globalSignatures(callee.name);
+    }
+    if (!this.isLibraryModule(target.module)) {
+      return [];
+    }
+
+    const ref = this.variableRefAt(target.module, target.loc);
+    if (ref == undefined) {
+      return [];
+    }
+
+    return this.refSignatures(target.module, ref);
+  }
+
+  private readonly refSignatures(module: int, ref: TypeRef): Signature[] {
+    const tree = this.values.types.program.tree;
+
+    if (ref.form.kind != TypeRefKind.Indexed) {
+      const decl = this.aliasNear(module, ref.name);
+
+      return this.calledSignatures(decl);
+    }
+
+    const owner = tree.typeRefsOf(ref.argsList)[0];
+    const key = tree.typeRefsOf(ref.argsList)[1]?.form;
+    if (owner == undefined || key == undefined) {
+      return [];
+    }
+    if (key.kind != TypeRefKind.Literal) {
+      return [];
+    }
+
+    const decl = this.aliasNear(module, owner.name);
+
+    return this.aliasSignatures(decl, key.text, CalleeKind.Rule, 0);
+  }
+
+  private readonly aliasNear(
+    module: int,
+    name: string,
+  ): TypeAliasDecl | undefined {
+    const near = this.aliasIn(module, name);
+    if (near != undefined) {
+      return near;
+    }
+
+    return this.values.types.libraryAlias(name)?.decl;
+  }
+
+  private readonly variableRefAt(module: int, loc: int): TypeRef | undefined {
+    const tree = this.values.types.program.tree;
+
+    const home = this.values.types.program.modules[module];
+
+    for (const item of tree.stmtsOf(home?.file.itemsList)) {
+      if (item.kind != StmtKind.VarDecl) {
+        continue;
+      }
+
+      const found = tree
+        .declaratorsOf(item.declsList)
+        .find((one) => one.loc == loc);
+      if (found != undefined) {
+        return tree.typeRefAt(found.typeAnnId);
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly globalSignatures(name: string): Signature[] {
+    const found: Signature[] = [];
+
+    for (const module of this.values.types.program.globals) {
+      for (const decl of this.libraryFunctions(module, name)) {
+        found.push(this.declSignature(decl, true));
+      }
+    }
+
+    return found;
+  }
+
+  private readonly libraryFunctions(module: int, name: string): FunctionDecl[] {
+    const tree = this.values.types.program.tree;
+
+    const found: FunctionDecl[] = [];
+    const home = this.values.types.program.modules[module];
+
+    for (const item of tree.stmtsOf(home?.file.itemsList)) {
+      if (item.kind == StmtKind.Function && item.name == name) {
+        found.push(item);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly makerSignatures(type: Type, depth: int): Signature[] {
+    const declared = this.makerClassOf(type);
+    const found = this.constructorSignatures(declared);
+    const parent = this.values.types.baseClassOf(type);
+    if (found.length > 0 || parent == undefined || depth > kMaxParents) {
+      return found;
+    }
+
+    return this.makerSignatures(parent, depth + 1);
+  }
+
+  private checkKnown(info: Read<Callee>, call: Expr): void {
+    const isUnknown = info.kind == CalleeKind.Unknown;
+    if (!isUnknown || !this.areTypesKnown || !this.hasLosses(call)) {
+      return;
+    }
+
+    const word = this.calledWord(call);
+
+    this.errors.write(this.home, call.loc, Code.OwnUnknownCallee, { word });
+  }
+
+  private hasLosses(call: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    const callee = this.calleeMember(call);
+    const object = tree.exprAt(callee?.objectId);
+    if (object != undefined && this.isLosable(object)) {
+      return true;
+    }
+
+    for (const arg of this.callArguments(call)) {
+      const value = tree.exprOf(arg.exprId);
+      if (this.isLosable(value)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private isLosable(expr: Expr): boolean {
+    const type = this.values.answers.typeOf(expr);
+
+    return type == undefined || !this.isCopyExpr(expr);
+  }
+
+  private readonly calledWord(call: Expr): string {
+    const tree = this.values.types.program.tree;
+
+    if (call.kind == ExprKind.Call) {
+      const callee = tree.exprOf(call.calleeId);
+
+      return this.exprText(callee);
+    }
+
+    return "new";
+  }
+
+  private readonly makerClassOf(type: Type): DeclaredClass | undefined {
+    const name = this.libraryNameOf(type);
+    if (name != undefined) {
+      return this.values.types.libraryClass(name)?.declared;
+    }
+
+    return this.declaredClassOf(type);
+  }
+}
