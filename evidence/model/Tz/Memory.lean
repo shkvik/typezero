@@ -1,0 +1,143 @@
+import Tz.Language
+
+/-!
+What a program does to memory when it runs. The memory knows which blocks are alive, so
+touching a freed block, freeing a block twice and freeing a block of somebody else are
+errors here. In a compiled program they would be silent.
+-/
+
+namespace Tz
+
+inductive Value where
+  | empty
+  | own (block : Nat)
+  | ref (block : Nat)
+  deriving Repr, DecidableEq
+
+structure Memory (n : Nat) where
+  value : Fin n → Value
+  alive : Nat → Bool
+  next : Nat
+
+namespace Memory
+
+def initial : Memory n :=
+  { value := fun _ => .empty, alive := fun _ => false, next := 0 }
+
+def put (m : Memory n) (x : Fin n) (v : Value) : Memory n :=
+  { m with value := fun z => if z = x then v else m.value z }
+
+/-- Frees a block. `none` is a memory error: the block is not alive. -/
+def free (m : Memory n) (block : Nat) : Option (Memory n) :=
+  if m.alive block then
+    some { m with alive := fun b => b != block && m.alive b }
+  else
+    none
+
+/-- Frees what `x` owns. A borrow and an empty variable own nothing. -/
+def drop (m : Memory n) (x : Fin n) : Option (Memory n) :=
+  match m.value x with
+  | .own block => m.free block
+  | _ => some m
+
+/-- Frees the old value of `x` and stores the new one. -/
+def store (m : Memory n) (x : Fin n) (v : Value) : Option (Memory n) :=
+  (m.drop x).map fun rest => rest.put x v
+
+def allocate (m : Memory n) : Memory n :=
+  { m with alive := fun b => b == m.next || m.alive b, next := m.next + 1 }
+
+/-- One simple statement. `none` is a memory error. -/
+def act (m : Memory n) : Act n → Option (Memory n)
+  | .make x => m.allocate.store x (.own m.next)
+  | .move x y =>
+    match m.value y with
+    | .own block => (m.put y .empty).store x (.own block)
+    | _ => none
+  | .look x y =>
+    match m.value y with
+    | .empty => none
+    | .own block => if m.alive block then m.store x (.ref block) else none
+    | .ref block => if m.alive block then m.store x (.ref block) else none
+  | .read x =>
+    match m.value x with
+    | .empty => none
+    | .own block => if m.alive block then some m else none
+    | .ref block => if m.alive block then some m else none
+  | .give x =>
+    match m.value x with
+    | .own _ => m.store x .empty
+    | _ => none
+
+end Memory
+
+/-- How a statement ended. -/
+inductive Exit where
+  | normal
+  | stopped
+  | continued
+  deriving Repr, DecidableEq
+
+inductive Outcome (n : Nat) where
+  /-- The program touched freed memory, freed twice or used an empty variable. -/
+  | error
+  /-- The steps or the answers ran out before the end. -/
+  | unfinished
+  | done (exit : Exit) (m : Memory n) (answers : List Bool)
+
+/-- Runs a statement for at most `steps` nested steps. -/
+def run : Nat → Stmt n → Memory n → List Bool → Outcome n
+  | 0, _, _, _ => .unfinished
+  | steps + 1, s, m, answers =>
+    match s with
+    | .skip => .done .normal m answers
+    | .stop => .done .stopped m answers
+    | .again => .done .continued m answers
+    | .act a =>
+      match m.act a with
+      | none => .error
+      | some after => .done .normal after answers
+    | .seq s t =>
+      match run steps s m answers with
+      | .done .normal after rest => run steps t after rest
+      | other => other
+    | .ite s t =>
+      match answers with
+      | [] => .unfinished
+      | true :: rest => run steps s m rest
+      | false :: rest => run steps t m rest
+    | .scope x s =>
+      match m.store x .empty with
+      | none => .error
+      | some opened =>
+        match run steps s opened answers with
+        | .done exit after rest =>
+          match after.store x .empty with
+          | none => .error
+          | some closed => .done exit closed rest
+        | other => other
+    | .loop body step =>
+      match run steps body m answers with
+      | .done .stopped after rest => .done .normal after rest
+      | .done _ after rest =>
+        match run steps step after rest with
+        | .done .stopped last left => .done .normal last left
+        | .done _ last left => run steps (.loop body step) last left
+        | other => other
+      | other => other
+
+/-- Frees the variables one by one, as the end of a function does. -/
+def Memory.close (m : Memory n) : List (Fin n) → Option (Memory n)
+  | [] => some m
+  | x :: rest => (m.store x .empty).bind fun after => after.close rest
+
+/-- Runs a whole program from the empty memory and frees its variables at the end. -/
+def runProgram (steps : Nat) (s : Stmt n) (answers : List Bool) : Outcome n :=
+  match run steps s .initial answers with
+  | .done exit m rest =>
+    match m.close (List.finRange n) with
+    | none => .error
+    | some closed => .done exit closed rest
+  | other => other
+
+end Tz

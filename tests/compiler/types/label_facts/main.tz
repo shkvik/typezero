@@ -1,0 +1,65 @@
+function indexed(limit: int): int {
+  const items: int[] = [1, 2, 3];
+  let at = 0;
+
+  block: {
+    if (limit > 2) {
+      at = 900000;
+      break block;
+    }
+
+    at = 1;
+  }
+
+  const size: int = items[at];
+
+  return size;
+}
+
+function narrowed(word: string | undefined): int {
+  block: {
+    if (word == undefined) {
+      break block;
+    }
+
+    console.log(word.length);
+  }
+
+  return word.length;
+}
+
+function assigned(limit: int): int {
+  let word: string | undefined = "a";
+
+  block: {
+    if (limit > 2) {
+      word = undefined;
+      break block;
+    }
+
+    word = "b";
+  }
+
+  return word.length;
+}
+
+function kept(word: string | undefined): int {
+  let total = 0;
+
+  if (word == undefined) {
+    return total;
+  }
+
+  block: {
+    if (word.length > 2) {
+      total = 5;
+      break block;
+    }
+
+    total = 1;
+  }
+
+  return total + word.length;
+}
+
+console.log(indexed(3), narrowed("a"), assigned(3), kept("abc"));

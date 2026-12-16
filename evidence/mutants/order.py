@@ -44,21 +44,24 @@ kNoBranchHoldings = Mutant(
     "no-branch-holdings",
     "branches",
     "after an `if` a variable holds what the last branch left in it, whatever the other did",
-    kOwnership + "ownership-check.partial.flow.tz",
-    "    if (first.isEmpty && !second.isEmpty) {\n",
-    "    if (first.isEmpty || !first.isEmpty) {\n",
+    kOwnership + "ownership-check.partial.statements.tz",
+    "    this.joinWith(afterThen);\n",
+    "    const last = this.snapshot();\n"
+    "    const joined = this.merged(last, afterThen);\n"
+    "    const isBoth = !last.isDead && !afterThen.isDead;\n"
+    "    this.enter(joined);\n"
+    "    if (isBoth) {\n"
+    "      this.holdAll(last);\n"
+    "    }\n",
 )
 
 kNoSecondPass = Mutant(
     "no-second-pass",
     "loops",
     "the body of a loop is checked as if it ran once: what its end leaves is not met at its start",
-    kOwnership + "ownership-check.partial.statements.tz",
-    "    this.loopPass(cond, body, step);\n"
-    "    this.joinWith(before);\n"
-    "    this.loopPass(cond, body, step);\n"
-    "    this.joinWith(before);\n",
-    "    this.loopPass(cond, body, step);\n" "    this.joinWith(before);\n",
+    kOwnership + "ownership-check.partial.loops.tz",
+    "      isSettled = this.joinEntry(entry);\n",
+    "      this.joinEntry(entry);\n" "      isSettled = true;\n",
 )
 
 kNoFallThrough = Mutant(
@@ -252,7 +255,7 @@ kNoChosenKept = Mutant(
     "branches",
     "a new array on one way of a chosen argument is freed right after the call",
     kOwnership + "ownership-check.partial.flow.tz",
-    "    return operand.kind == OperandKind.Fresh || operand.isPartlyFresh == true;\n",
+    "    return operand.kind == OperandKind.Fresh || this.isPartly(operand);\n",
     "    return operand.kind == OperandKind.Fresh;\n",
 )
 

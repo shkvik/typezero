@@ -1,0 +1,149 @@
+class Doc {
+  public title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Cell {
+  public value: int;
+  public next: Cell | undefined;
+
+  public constructor(value: int, next: Own<Cell | undefined>) {
+    this.value = value;
+    this.next = next;
+  }
+}
+
+function made(title: string): Doc[] {
+  return [new Doc(title)];
+}
+
+function same(items: Lent<Doc[]>): Read<Doc[]> {
+  return items;
+}
+
+function count(items: Read<Doc[]>): int {
+  return items.length;
+}
+
+function consume(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+function shifted(limit: int): int {
+  let first = made("first");
+  let second = made("second");
+  let third = made("third");
+
+  for (let round = 0; round < limit; round += 1) {
+    first = second;
+    second = third;
+    third = made("new");
+  }
+
+  return consume(first) + consume(second) + consume(third);
+}
+
+function filled(limit: int): int {
+  let held = made("held");
+  let round = 0;
+
+  consume(held);
+
+  do {
+    held = made("new");
+    round += 1;
+  } while (round < limit);
+
+  return count(held) + round;
+}
+
+function skipped(limit: int): int {
+  let held = made("held");
+  let total = 0;
+
+  for (let round = 0; round < limit; round += 1) {
+    const inner = made("inner");
+    const seen = same(inner);
+
+    if (round == 1) {
+      continue;
+    }
+
+    total += count(seen) + count(held);
+    held = made("next");
+  }
+
+  return total + consume(held);
+}
+
+function rounds(limit: int): int {
+  let round = 0;
+
+  while (round < limit) {
+    round += 1;
+
+    block: {
+      if (round == 1) {
+        break;
+      }
+    }
+
+    round += 10;
+  }
+
+  return round;
+}
+
+function outerRounds(limit: int): int {
+  let total = 0;
+
+  outer: for (let round = 0; round < limit; round += 1) {
+    block: {
+      for (const step of [1, 2, 3]) {
+        if (step == 2) {
+          continue outer;
+        }
+        if (round == 2) {
+          break block;
+        }
+
+        total += step;
+      }
+    }
+
+    total += 100;
+  }
+
+  return total;
+}
+
+function chained(head: Read<Cell>): int {
+  let total = 0;
+
+  for (let cell: Cell | undefined = head; cell != undefined; cell = cell.next) {
+    total += cell.value;
+  }
+
+  let seen: Cell | undefined = head;
+
+  while (seen != undefined) {
+    total += seen.value;
+    seen = seen.next;
+  }
+
+  return total;
+}
+
+console.log(shifted(4));
+console.log(filled(3));
+console.log(skipped(3));
+console.log(rounds(30));
+console.log(outerRounds(4));
+
+const last = new Cell(3, undefined);
+const middle = new Cell(2, last);
+
+console.log(chained(new Cell(1, middle)));

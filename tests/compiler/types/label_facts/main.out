@@ -1,0 +1,10 @@
+main.tz
+  1:10 indexed: (int) => int
+  2:9 items: int[]
+  3:7 at: int
+  14:9 size: int
+  19:10 narrowed: (string | undefined) => int
+  31:10 assigned: (int) => int
+  32:7 word: string | undefined
+  46:10 kept: (string | undefined) => int
+  47:7 total: int

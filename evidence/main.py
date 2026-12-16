@@ -44,6 +44,8 @@ from walk.bounds import Bounds
 kRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 kRulesReached = 32
 kMutantBounds = Bounds(variables=2, depth=1)
+kModelPrograms = 10000
+kModelSeeds = 5
 
 
 def steps_of(bounds: Bounds, short: tuple[int, int, int], texts: int) -> list[Step]:
@@ -71,7 +73,7 @@ def steps_of(bounds: Bounds, short: tuple[int, int, int], texts: int) -> list[St
         RulesStep(at_least=kRulesReached),
         KindsStep(),
         StateStep(),
-        ModelStep(),
+        ModelStep(kModelPrograms, kModelSeeds),
     ]
 
 

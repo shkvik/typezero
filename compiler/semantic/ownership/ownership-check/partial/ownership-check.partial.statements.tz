@@ -25,6 +25,7 @@ import {
   CallbackMode,
   FlowState,
   Holding,
+  JumpKind,
   Loan,
   LoanKind,
   Operand,
@@ -75,24 +76,17 @@ partial class OwnershipCheck {
       case StmtKind.If:
         return this.walkIf(stmt);
       case StmtKind.While:
-        return this.walkLoop(
+        this.walkLoop(
           tree.exprOf(stmt.condId),
           tree.stmtOf(stmt.bodyId),
           undefined,
         );
+        return this.endScope(stmt);
       case StmtKind.DoWhile:
-        return this.walkLoop(
-          tree.exprOf(stmt.condId),
-          tree.stmtOf(stmt.bodyId),
-          undefined,
-        );
+        this.walkDoWhile(stmt);
+        return this.endScope(stmt);
       case StmtKind.For:
-        this.walkFor(
-          tree.stmtAt(stmt.initId),
-          tree.exprAt(stmt.condId),
-          tree.exprAt(stmt.stepId),
-          tree.stmtAt(stmt.bodyId),
-        );
+        this.walkFor(stmt);
         return this.endScope(stmt);
       case StmtKind.ForOf:
         this.walkForOf(stmt);
@@ -103,9 +97,10 @@ partial class OwnershipCheck {
       case StmtKind.Labeled:
         const bodyStmt = tree.stmtOf(stmt.bodyId);
 
-        this.openJumps(false);
+        this.openJumps(JumpKind.Label);
         this.walkStatement(bodyStmt);
-        return this.closeJumps();
+        this.closeJumps();
+        return this.endScope(stmt);
       case StmtKind.Return:
         const value = tree.exprAt(stmt.valueId);
 
@@ -415,112 +410,6 @@ partial class OwnershipCheck {
     return undefined;
   }
 
-  private walkLoop(cond: Expr, body: Stmt, step: Expr | undefined): void {
-    const before = this.snapshot();
-
-    this.openJumps(true);
-    this.loopPass(cond, body, step);
-    this.joinWith(before);
-    this.loopPass(cond, body, step);
-    this.joinWith(before);
-    this.closeJumps();
-  }
-
-  private loopPass(cond: Expr, body: Stmt, step: Expr | undefined): void {
-    this.evaluate(cond);
-    this.walkStatement(body);
-    this.landContinues();
-    this.state.isDead = false;
-
-    if (step != undefined) {
-      this.evaluate(step);
-    }
-  }
-
-  private walkFor(
-    init: Stmt | undefined,
-    cond: Expr | undefined,
-    step: Expr | undefined,
-    body: Stmt | undefined,
-  ): void {
-    if (init != undefined) {
-      this.walkStatement(init);
-    }
-
-    const before = this.snapshot();
-
-    this.openJumps(true);
-    this.forPass(cond, step, body);
-    this.joinWith(before);
-    this.forPass(cond, step, body);
-    this.joinWith(before);
-    this.closeJumps();
-  }
-
-  private forPass(
-    cond: Expr | undefined,
-    step: Expr | undefined,
-    body: Stmt | undefined,
-  ): void {
-    if (cond != undefined) {
-      this.evaluate(cond);
-    }
-    if (body != undefined) {
-      this.walkStatement(body);
-    }
-
-    this.landContinues();
-    this.state.isDead = false;
-
-    if (step != undefined) {
-      this.evaluate(step);
-    }
-  }
-
-  private walkForOf(stmt: ForOfStmt): void {
-    const tree = this.values.types.program.tree;
-
-    const key = stmt.binding.loc;
-    const isBound = this.hasVariable(key);
-    const iterable = tree.exprOf(stmt.iterableId);
-    const operand = this.evaluate(iterable);
-
-    if (isBound) {
-      const end = this.lastLocOf(stmt);
-
-      this.revive(key);
-      this.arrive(key);
-      this.noteBinding(key);
-      this.setLastUse(key, end + 1);
-      this.bindElement(key, operand, stmt);
-      this.noteBorrowDecl(key, key);
-      this.checkUsingElement(key, stmt);
-    }
-
-    const before = this.snapshot();
-
-    const body = tree.stmtOf(stmt.bodyId);
-
-    this.openJumps(true);
-    this.walkStatement(body);
-    this.endScope(body);
-    this.landContinues();
-    this.state.isDead = false;
-    this.joinWith(before);
-
-    if (isBound) {
-      this.revive(key);
-    }
-
-    const bodyStmt = tree.stmtOf(stmt.bodyId);
-
-    this.walkStatement(bodyStmt);
-    this.endScope(bodyStmt);
-    this.landContinues();
-    this.joinWith(before);
-    this.closeJumps();
-  }
-
   private checkUsingElement(key: int, stmt: ForOfStmt): void {
     const tree = this.values.types.program.tree;
 
@@ -622,7 +511,7 @@ partial class OwnershipCheck {
     const before = this.snapshot();
     let fallen: FlowState = { moved: [], isDead: true };
 
-    this.openJumps(false);
+    this.openJumps(JumpKind.Switch);
 
     for (const option of tree.casesOf(stmt.casesList)) {
       const start = this.merged(fallen, before);

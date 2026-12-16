@@ -1,0 +1,7 @@
+name = "tz"
+defaultTargets = ["Tz"]
+buildDir = "../../build/lean/out"
+
+[[lean_lib]]
+name = "Tz"
+globs = ["Tz.+"]

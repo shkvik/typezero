@@ -32,6 +32,7 @@ import {
   LoopTarget,
   Place,
   RuntimeTarget,
+  TargetKind,
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -465,6 +466,7 @@ partial class Lowering {
 
     const end = frame.made.block("label.end");
     const target: LoopTarget = {
+      kind: TargetKind.Label,
       breakBlock: end,
       label: statement.label,
       depth: frame.scopes.length,
@@ -506,12 +508,19 @@ partial class Lowering {
       if (label != "" && target.label == label) {
         return target;
       }
-      if (label == "" && (isBreak || target.continueBlock != undefined)) {
+      if (label == "" && this.isNearestTarget(target.kind, isBreak)) {
         return target;
       }
     }
 
     return undefined;
+  }
+
+  private readonly isNearestTarget(
+    kind: TargetKind,
+    isBreak: boolean,
+  ): boolean {
+    return kind == TargetKind.Loop || (isBreak && kind == TargetKind.Switch);
   }
 
   private returned(frame: Frame, statement: ReturnStmt): void {

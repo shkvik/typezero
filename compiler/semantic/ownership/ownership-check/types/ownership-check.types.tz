@@ -46,6 +46,12 @@ export enum CallbackMode {
   Local,
 }
 
+export enum JumpKind {
+  Loop,
+  Switch,
+  Label,
+}
+
 export type Place = {
   readonly root: int;
   readonly path: string;
@@ -176,6 +182,7 @@ export type Held = {
   readonly holding: Holding;
   readonly loans: readonly Loan[];
   readonly isEmpty: boolean;
+  readonly isGone: boolean;
   readonly lost?: string;
 };
 
@@ -183,6 +190,11 @@ export type FlowState = {
   moved: Moved[];
   isDead: boolean;
   held?: Map<int, Held>;
+};
+
+export type LoopEntry = {
+  readonly state: FlowState;
+  readonly links: int;
 };
 
 export type ClosureLinks = {
@@ -296,6 +308,7 @@ export type FunctionFrame = {
 
 export type LoopSpan = {
   readonly start: int;
+  readonly bodyStart: int;
   readonly end: int;
 };
 

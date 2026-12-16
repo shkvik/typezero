@@ -1,0 +1,350 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DoWhileStmt,
+  ForOfStmt,
+  ForStmt,
+  JumpStmt,
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  FlowState,
+  Held,
+  JumpKind,
+  Loan,
+  LoopEntry,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private walkLoop(
+    cond: Expr | undefined,
+    body: Stmt | undefined,
+    step: Expr | undefined,
+  ): void {
+    let left = this.snapshot();
+    let isSettled = false;
+
+    this.openJumps(JumpKind.Loop);
+
+    while (!isSettled) {
+      const entry = this.loopEntry();
+
+      if (cond != undefined) {
+        this.evaluate(cond);
+      }
+
+      left = this.snapshot();
+      this.walkLoopBody(body);
+
+      if (step != undefined) {
+        this.evaluate(step);
+      }
+
+      isSettled = this.joinEntry(entry);
+    }
+
+    this.enter(left);
+    this.closeJumps();
+  }
+
+  private walkFor(stmt: ForStmt): void {
+    const tree = this.values.types.program.tree;
+
+    const init = tree.stmtAt(stmt.initId);
+    if (init != undefined) {
+      this.walkStatement(init);
+    }
+
+    this.walkLoop(
+      tree.exprAt(stmt.condId),
+      tree.stmtAt(stmt.bodyId),
+      tree.exprAt(stmt.stepId),
+    );
+  }
+
+  private walkDoWhile(stmt: DoWhileStmt): void {
+    const tree = this.values.types.program.tree;
+
+    const cond = tree.exprOf(stmt.condId);
+    let left = this.snapshot();
+    let isSettled = false;
+
+    this.openJumps(JumpKind.Loop);
+
+    while (!isSettled) {
+      const entry = this.loopEntry();
+      const body = tree.stmtOf(stmt.bodyId);
+
+      this.walkLoopBody(body);
+      this.evaluate(cond);
+      left = this.snapshot();
+      isSettled = this.joinEntry(entry);
+    }
+
+    this.enter(left);
+    this.closeJumps();
+  }
+
+  private walkForOf(stmt: ForOfStmt): void {
+    const tree = this.values.types.program.tree;
+
+    const key = stmt.binding.loc;
+    const isBound = this.hasVariable(key);
+    const iterable = tree.exprOf(stmt.iterableId);
+    const operand = this.evaluate(iterable);
+
+    if (isBound) {
+      const end = this.lastLocOf(stmt);
+
+      this.revive(key);
+      this.arrive(key);
+      this.noteBinding(key);
+      this.setLastUse(key, end + 1);
+      this.bindElement(key, operand, stmt);
+      this.noteBorrowDecl(key, key);
+      this.checkUsingElement(key, stmt);
+    }
+
+    let isSettled = false;
+
+    this.openJumps(JumpKind.Loop);
+
+    while (!isSettled) {
+      const entry = this.loopEntry();
+
+      if (isBound) {
+        this.arrive(key);
+      }
+
+      const body = tree.stmtOf(stmt.bodyId);
+
+      this.walkLoopBody(body);
+      this.endScope(stmt);
+
+      if (isBound) {
+        this.revive(key);
+      }
+
+      isSettled = this.joinEntry(entry);
+    }
+
+    this.closeJumps();
+  }
+
+  private walkLoopBody(body: Stmt | undefined): void {
+    if (body != undefined) {
+      this.walkStatement(body);
+    }
+
+    this.landContinues();
+
+    if (body != undefined) {
+      this.endScope(body);
+    }
+
+    this.state.isDead = false;
+  }
+
+  private readonly loopEntry(): LoopEntry {
+    return { state: this.snapshot(), links: this.linkCount() };
+  }
+
+  private joinEntry(entry: Own<LoopEntry>): boolean {
+    const live = this.snapshot();
+    const added = this.withoutCovered(entry.state, live);
+    const joined = this.merged(entry.state, added);
+    const isSame =
+      entry.links == this.linkCount() && this.isSameState(entry.state, joined);
+
+    this.enter(joined);
+
+    return isSame;
+  }
+
+  private readonly withoutCovered(
+    entry: Read<FlowState>,
+    live: Read<FlowState>,
+  ): FlowState {
+    const known = entry.held;
+    const given = live.held;
+    if (known == undefined || given == undefined) {
+      return this.copyState(live);
+    }
+
+    const held = new Map<int, Held>();
+
+    for (const [key, one] of given) {
+      const before = known.get(key);
+      if (before == undefined) {
+        held.set(key, this.heldSame(one, one.isGone));
+
+        continue;
+      }
+
+      const loans = this.uncoveredLoans(before.loans, one.loans);
+
+      held.set(key, {
+        holding: one.holding,
+        loans,
+        isEmpty: one.isEmpty,
+        isGone: one.isGone,
+        lost: one.lost,
+      });
+    }
+
+    return { moved: live.moved.slice(), isDead: live.isDead, held };
+  }
+
+  private readonly uncoveredLoans(
+    known: Read<readonly Loan[]>,
+    loans: Read<readonly Loan[]>,
+  ): Loan[] {
+    return loans.filter(
+      (loan) => !known.some((wide) => this.isWiderLoan(wide, loan)),
+    );
+  }
+
+  private readonly isWiderLoan(wide: Loan, loan: Loan): boolean {
+    const isSameReach = (wide.inside == true) == (loan.inside == true);
+
+    return (
+      isSameReach &&
+      wide.kind == loan.kind &&
+      wide.frozen == loan.frozen &&
+      this.isPrefix(wide.place, loan.place)
+    );
+  }
+
+  private readonly linkCount(): int {
+    const frame = this.frame();
+    let count: int = 0;
+    if (frame == undefined) {
+      return count;
+    }
+
+    for (const variable of frame.variables.values()) {
+      count += variable.captured.length + variable.changed.length;
+    }
+
+    return count;
+  }
+
+  private readonly isSameState(
+    first: Read<FlowState>,
+    second: Read<FlowState>,
+  ): boolean {
+    const known = first.held;
+    const held = second.held;
+    if (
+      known == undefined ||
+      held == undefined ||
+      known.size != held.size ||
+      first.moved.length != second.moved.length
+    ) {
+      return false;
+    }
+
+    for (const [key, entry] of held) {
+      const before = known.get(key);
+      if (before == undefined || !this.isSameHeld(before, entry)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isSameHeld(first: Read<Held>, second: Read<Held>): boolean {
+    const isSameLost = (first.lost == undefined) == (second.lost == undefined);
+
+    return (
+      isSameLost &&
+      first.holding == second.holding &&
+      first.isEmpty == second.isEmpty &&
+      first.isGone == second.isGone &&
+      first.loans.length == second.loans.length
+    );
+  }
+
+  private openJumps(kind: JumpKind): void {
+    this.jumpKinds.push(kind);
+    this.breakStates.push([]);
+    this.continueStates.push([]);
+  }
+
+  private jumped(stmt: JumpStmt): void {
+    const isBreak = stmt.kind == StmtKind.Break;
+
+    if (!this.state.isDead) {
+      for (let index = this.jumpKinds.length - 1; index >= 0; index--) {
+        const kind = this.jumpKinds[index] ?? JumpKind.Label;
+        if (!this.isLanding(kind, stmt)) {
+          continue;
+        }
+
+        this.jumpNoted(index, isBreak);
+
+        if (stmt.label == "") {
+          break;
+        }
+      }
+    }
+
+    this.state.isDead = true;
+  }
+
+  private readonly isLanding(kind: JumpKind, stmt: JumpStmt): boolean {
+    if (stmt.kind == StmtKind.Continue) {
+      return kind == JumpKind.Loop;
+    }
+
+    return stmt.label != "" || kind != JumpKind.Label;
+  }
+
+  private jumpNoted(index: int, isBreak: boolean): void {
+    const copy = this.snapshot();
+
+    if (isBreak) {
+      const breaks = this.breakStates[index];
+      if (breaks != undefined) {
+        breaks.push(copy);
+      }
+
+      return;
+    }
+
+    const continues = this.continueStates[index];
+    if (continues != undefined) {
+      continues.push(copy);
+    }
+  }
+
+  private landContinues(): void {
+    const states = this.continueStates.pop();
+    if (states == undefined) {
+      return;
+    }
+
+    for (const entry of states) {
+      this.joinWith(entry);
+    }
+
+    this.continueStates.push([]);
+  }
+
+  private closeJumps(): void {
+    const states = this.breakStates.pop();
+
+    this.continueStates.pop();
+    this.jumpKinds.pop();
+
+    if (states == undefined) {
+      return;
+    }
+
+    for (const entry of states) {
+      this.joinWith(entry);
+    }
+  }
+}

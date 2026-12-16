@@ -49,7 +49,14 @@ export type RecordSpot = {
   readonly value: IrValue;
 };
 
+export enum TargetKind {
+  Loop,
+  Switch,
+  Label,
+}
+
 export type LoopTarget = {
+  readonly kind: TargetKind;
   readonly breakBlock: LLVMBlock;
   readonly continueBlock?: LLVMBlock;
   readonly label: string;

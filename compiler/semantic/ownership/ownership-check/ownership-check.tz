@@ -9,6 +9,7 @@ import "./partial/ownership-check.partial.statements.tz";
 import "./partial/ownership-check.partial.expressions.tz";
 import "./partial/ownership-check.partial.places.tz";
 import "./partial/ownership-check.partial.flow.tz";
+import "./partial/ownership-check.partial.loops.tz";
 import "./partial/ownership-check.partial.values.tz";
 import "./partial/ownership-check.partial.frozen.tz";
 import "./partial/ownership-check.partial.returns.tz";
@@ -51,6 +52,7 @@ import {
   HeldCheck,
   HeldWrite,
   Hold,
+  JumpKind,
   LentGlobal,
   StaticCheck,
 } from "./types/ownership-check.types.tz";
@@ -65,7 +67,7 @@ export class OwnershipCheck {
   private readonly frames: FunctionFrame[];
   private readonly hintTexts: string[];
   private state: FlowState;
-  private readonly jumpLoops: boolean[];
+  private readonly jumpKinds: JumpKind[];
   private readonly breakStates: FlowState[][];
   private readonly continueStates: FlowState[][];
   private module: int;
@@ -120,7 +122,7 @@ export class OwnershipCheck {
     this.frames = [];
     this.hintTexts = [];
     this.state = { moved: [], isDead: false };
-    this.jumpLoops = [];
+    this.jumpKinds = [];
     this.breakStates = [];
     this.continueStates = [];
     this.module = -1;

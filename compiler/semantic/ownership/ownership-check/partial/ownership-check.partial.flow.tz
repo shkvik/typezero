@@ -40,12 +40,14 @@ partial class OwnershipCheck {
     for (const variable of frame.variables.values()) {
       const loans: Loan[] = variable.loans.slice();
       const isEmpty = variable.isEmpty;
+      const isGone = variable.isGone;
       const lost = variable.lost;
 
       held.set(variable.key, {
         holding: variable.holding,
         loans,
         isEmpty,
+        isGone,
         lost,
       });
     }
@@ -64,6 +66,7 @@ partial class OwnershipCheck {
 
       this.setHeld(key, entry.holding, loans);
       this.setLost(key, entry.lost);
+      this.setGone(key, entry.isGone);
 
       if (entry.isEmpty) {
         this.setEmpty(key);
@@ -81,7 +84,7 @@ partial class OwnershipCheck {
     const copy = new Map<int, Held>();
 
     for (const [key, entry] of held) {
-      copy.set(key, this.heldSame(entry));
+      copy.set(key, this.heldSame(entry, entry.isGone));
     }
 
     return copy;
@@ -102,7 +105,7 @@ partial class OwnershipCheck {
     for (const [key, entry] of second) {
       const known = joined.get(key);
       if (known == undefined) {
-        joined.set(key, this.heldSame(entry));
+        joined.set(key, this.heldSame(entry, entry.isGone));
 
         continue;
       }
@@ -115,13 +118,14 @@ partial class OwnershipCheck {
     return joined;
   }
 
-  private readonly heldSame(entry: Read<Held>): Held {
+  private readonly heldSame(entry: Read<Held>, isGone: boolean): Held {
     const loans: Loan[] = entry.loans.slice();
 
     return {
       holding: entry.holding,
       loans,
       isEmpty: entry.isEmpty,
+      isGone,
       lost: entry.lost,
     };
   }
@@ -131,11 +135,12 @@ partial class OwnershipCheck {
     first: Read<Held>,
     second: Read<Held>,
   ): Held {
+    const isGone = first.isGone || second.isGone;
     if (first.isEmpty && !second.isEmpty) {
-      return this.heldSame(second);
+      return this.heldSame(second, isGone);
     }
     if (second.isEmpty) {
-      return this.heldSame(first);
+      return this.heldSame(first, isGone);
     }
 
     const loans: Loan[] = first.loans.slice();
@@ -146,7 +151,7 @@ partial class OwnershipCheck {
     }
 
     if (first.holding == second.holding) {
-      return { holding: first.holding, loans, isEmpty: false, lost };
+      return { holding: first.holding, loans, isEmpty: false, isGone, lost };
     }
 
     const isBorrow =
@@ -157,16 +162,16 @@ partial class OwnershipCheck {
 
       this.loanAdded(loans, self);
 
-      return { holding: Holding.Borrow, loans, isEmpty: false, lost };
+      return { holding: Holding.Borrow, loans, isEmpty: false, isGone, lost };
     }
 
     const isLent =
       first.holding == Holding.Lent || second.holding == Holding.Lent;
     if (isLent) {
-      return { holding: Holding.Lent, loans, isEmpty: false, lost };
+      return { holding: Holding.Lent, loans, isEmpty: false, isGone, lost };
     }
 
-    return { holding: first.holding, loans, isEmpty: false, lost };
+    return { holding: first.holding, loans, isEmpty: false, isGone, lost };
   }
 
   private readonly loanAdded(loans: Loan[], loan: Loan): void {

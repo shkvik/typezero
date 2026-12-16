@@ -1,0 +1,9 @@
+main.tz:14:26: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+  const size: int = items[at];
+                         ^
+main.tz:28:10: error TZ2650: the value may be undefined; check it before reading 'length'
+  return word.length;
+         ^
+main.tz:43:10: error TZ2650: the value may be undefined; check it before reading 'length'
+  return word.length;
+         ^

@@ -11,6 +11,7 @@ import {
   ForOfStmt,
   ForStmt,
   IfStmt,
+  LabeledStmt,
   Stmt,
   StmtKind,
 } from "../../../../../program/ast/types/ast.types.statements.tz";
@@ -205,11 +206,29 @@ partial class ExpressionTypes {
       case StmtKind.Switch:
         return this.walkSwitch(statement, frame, module);
       case StmtKind.Labeled:
-        return this.walkStatement(tree.stmtOf(statement.bodyId), frame, module);
+        return this.walkLabeled(statement, frame, module);
       case StmtKind.Return:
         return this.walkReturn(statement, frame, module);
       default:
         return;
+    }
+  }
+
+  private walkLabeled(
+    statement: LabeledStmt,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
+    const body = tree.stmtOf(statement.bodyId);
+    const before = this.factsCopy();
+
+    this.walkStatement(body, frame, module);
+
+    if (this.types.hasBreak(body)) {
+      this.facts = before;
+      this.forgetLooped(body, module);
     }
   }
 

@@ -1,46 +1,62 @@
-"""A step that compares the compiler with a model of the language.
+"""A step that proves the rules on a model of the language and compares the compiler with it.
 
-node judges only the programs the compiler accepted. A model of the core of the language
-(planned in Lean) answers for every program, so the refusals are checked too: a program
-the compiler accepts and the model refuses is a hole, and a program the compiler refuses
-and the model accepts shows where the compiler is stricter than it has to be.
-
-Only designed: `run` shows how the check goes, the methods it calls are stubs.
+node judges only the programs the compiler accepted. The model (evidence/model, in Lean)
+answers for every program, so the refusals are checked too. First Lean checks the proof:
+a program that the model accepts makes no memory error. Then random programs are given to
+the compiler and to the model. A program that the compiler accepts and that the model can
+make fail is a hole. A program that only the compiler refuses shows where it is stricter
+than it has to be.
 """
 
+import subprocess
+import sys
+from pathlib import Path
+
+from model.build import kLean
+from model.compare import compared
 from pipeline.outcome import Outcome, Status
 from pipeline.run import Run
 from pipeline.step import Step
 
+kAnswers = 6
+kBuild = Path(__file__).resolve().parent.parent / "model" / "build.py"
+
 
 class ModelStep(Step):
     name = "model"
-    about = "the compiler accepts nothing the model of the language refuses"
+    about = "the rules are proved on a model, and the compiler accepts nothing that fails there"
+
+    def __init__(self, programs: int, seeds: int) -> None:
+        self.programs = programs
+        self.seeds = seeds
 
     def run(self, run: Run) -> Outcome:
-        programs = self.walked_programs(run)
+        if not kLean.exists():
+            raise NotImplementedError(f"Lean is not here: {kLean}")
+        proved = subprocess.run([sys.executable, str(kBuild)], capture_output=True, text=True)
+        if proved.returncode != 0:
+            return Outcome(Status.FAILED, "the proof does not pass: " + proved.stdout[-200:])
         holes = 0
-        strict = 0
-        for program in programs:
-            compiler = self.compiler_accepts(run, program)
-            model = self.model_accepts(run, program)
-            if compiler and not model:
-                holes += 1
-            if model and not compiler:
-                strict += 1
+        looser = 0
+        stricter = 0
+        troubles = 0
+        for seed in range(1, self.seeds + 1):
+            report = compared(Path(run.compiler), seed, self.programs, kAnswers, True)
+            holes += report.count("HOLE")
+            looser += report.count("looser")
+            stricter += report.count("stricter")
+            troubles += len(report.troubles)
+            run.say(f"seed {seed}: {self.programs} programs, {holes} holes so far")
+            self.keep(run, seed, report.shown("HOLE", 20) + report.troubles)
         note = (
-            f"{len(programs)} programs, {holes} accepted against the model, "
-            f"{strict} refused though the model accepts"
+            f"proved; {self.programs * self.seeds} programs, {holes} holes, "
+            f"{troubles} fail when run, {looser} looser, {stricter} stricter"
         )
-        return Outcome(Status.PASSED if holes == 0 else Status.FAILED, note)
+        is_fine = holes == 0 and troubles == 0
+        return Outcome(Status.PASSED if is_fine else Status.FAILED, note)
 
-    def walked_programs(self, run: Run) -> list[str]:
-        """Every program of the walk steps, the refused ones too."""
-        raise NotImplementedError("the walk does not keep the programs it checked")
-
-    def compiler_accepts(self, run: Run, program: str) -> bool:
-        raise NotImplementedError("one program is not checked outside a walk yet")
-
-    def model_accepts(self, run: Run, program: str) -> bool:
-        """Asks the model whether the program can ever touch freed memory."""
-        raise NotImplementedError("there is no model of the language yet")
+    def keep(self, run: Run, seed: int, found: list[str]) -> None:
+        """Writes what was found next to the other files of the run."""
+        if found:
+            path = Path(run.folder(self.name)) / f"seed{seed}.txt"
+            path.write_text("\n\n".join(found), encoding="utf-8")

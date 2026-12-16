@@ -101,20 +101,20 @@ partial class OwnershipCheck {
         );
       case StmtKind.While:
       case StmtKind.DoWhile:
-        this.noteLoop(frame, stmt.loc, stmt);
+        this.noteLoop(frame, stmt, undefined);
         const bodyStmt = tree.stmtOf(stmt.bodyId);
 
         return this.declareIn(frame, bodyStmt, derived);
       case StmtKind.For:
-        this.noteLoop(frame, stmt.loc, stmt);
         const init = tree.stmtAt(stmt.initId);
 
+        this.noteLoop(frame, stmt, init);
         this.declareOptional(frame, init, derived);
         const stmtBody = tree.stmtAt(stmt.bodyId);
 
         return this.declareOptional(frame, stmtBody, derived);
       case StmtKind.ForOf:
-        this.noteLoop(frame, stmt.loc, stmt);
+        this.noteLoop(frame, stmt, undefined);
         this.declareVariable(
           frame,
           stmt.binding,
@@ -354,13 +354,33 @@ partial class OwnershipCheck {
 
   private readonly noteLoop(
     frame: FunctionFrame,
-    start: int,
     stmt: Stmt,
+    init: Stmt | undefined,
   ): void {
+    const start = stmt.loc;
+    const bodyStart = this.headEnd(init, start);
     const end = this.lastLocOf(stmt);
-    const span: LoopSpan = { start, end };
+    const span: LoopSpan = { start, bodyStart, end };
 
     frame.loops.push(span);
+  }
+
+  private readonly headEnd(init: Stmt | undefined, start: int): int {
+    const tree = this.values.types.program.tree;
+
+    let end: int = start;
+
+    if (init == undefined || init.kind != StmtKind.VarDecl) {
+      return end;
+    }
+
+    for (const declarator of tree.declaratorsOf(init.declsList)) {
+      if (declarator.loc >= end) {
+        end = declarator.loc + 1;
+      }
+    }
+
+    return end;
   }
 
   private readonly lastLocOf(stmt: Stmt): int {
@@ -568,7 +588,7 @@ partial class OwnershipCheck {
 
     for (const loop of frame.loops) {
       const isInside = lastUse >= loop.start;
-      const isBefore = variable.declared < loop.start;
+      const isBefore = variable.declared < loop.bodyStart;
       if (isInside && isBefore && lastUse <= loop.end) {
         lastUse = loop.end;
       }
