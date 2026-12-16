@@ -27,6 +27,7 @@ import {
   GenericTarget,
 } from "../../../code/expression-types/types/expression-types.types.tz";
 import { AstList } from "../../../../program/ast/types/ast.types.span.tz";
+import { TypePair } from "../../../types/type-relation/types/type-relation.types.tz";
 
 partial class ExpressionTypes {
   private genericCall(
@@ -389,10 +390,7 @@ partial class ExpressionTypes {
 
     const shape = this.boundShape(draft);
 
-    if (!draft.target.isLenient) {
-      this.boundArguments(draft, shape, module);
-    }
-
+    this.boundArguments(draft, shape, module);
     this.requireFollowing(draft, module);
 
     return shape.result;
@@ -453,9 +451,28 @@ partial class ExpressionTypes {
 
         const expr = tree.exprOf(arg.exprId);
 
-        this.coerce(expr, given, to, module, kNoPlace);
+        this.boundArgument(draft, expr, { given, wanted: to }, module);
       }
     }
+  }
+
+  private boundArgument(
+    draft: Read<GenericDraft>,
+    expr: Expr,
+    pair: TypePair,
+    module: int,
+  ): void {
+    if (draft.target.isLenient) {
+      return this.acceptedCheck(
+        expr,
+        pair.given,
+        pair.wanted,
+        module,
+        kNoPlace,
+      );
+    }
+
+    this.coerce(expr, pair.given, pair.wanted, module, kNoPlace);
   }
 
   private uncheckedArguments(draft: Read<GenericDraft>, module: int): void {

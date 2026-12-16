@@ -1,0 +1,162 @@
+import { TypeSystem } from "../../type-system.tz";
+import {
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kRelationDepth } from "../../../type-relation/const/type-relation.const.tz";
+
+partial class TypeSystem {
+  public isTorn(given: Type, wanted: Type): boolean {
+    return this.isTornAt(given, wanted, 0);
+  }
+
+  public tornDetail(given: Type, wanted: Type): string {
+    const source = this.innerObject(given, wanted);
+    const target = this.innerObject(wanted, given);
+
+    const torn = this.tornField(source, target);
+    if (torn == "") {
+      return this.objectDetail(source, target, true);
+    }
+
+    return torn;
+  }
+
+  public isFittingPart(part: Type, wanted: Type): boolean {
+    if (this.converts(part, wanted)) {
+      return true;
+    }
+
+    const source = this.innerObject(part, wanted);
+    const target = this.innerObject(wanted, part);
+
+    return this.isOptionalWidening(source, target);
+  }
+
+  private tornField(source: Type, target: Type): string {
+    if (source.kind != TypeKind.Object || target.kind != TypeKind.Object) {
+      return "";
+    }
+
+    const fields = this.store.fieldsOf(source).slice();
+    const others = this.store.fieldsOf(target).slice();
+
+    for (const field of fields) {
+      const other = others.find((one) => one.name == field.name);
+      if (other != undefined && this.isTornAt(field.type, other.type, 1)) {
+        return this.fieldDetail(field, other, target, true);
+      }
+    }
+
+    return "";
+  }
+
+  private isTornAt(given: Type, wanted: Type, depth: int): boolean {
+    if (given.id == wanted.id || depth > kRelationDepth) {
+      return false;
+    }
+
+    const own = this.definedType(given);
+    const wide = this.definedType(wanted);
+    if (own.kind == TypeKind.Union) {
+      return this.partsOf(own).some(
+        (part) =>
+          this.isFittingPart(part, wide) &&
+          this.isTornAt(part, wide, depth + 1),
+      );
+    }
+    if (wide.kind == TypeKind.Union) {
+      return this.isTornMember(own, wide, depth);
+    }
+    if (own.kind == TypeKind.Array && wide.kind == TypeKind.Array) {
+      return this.isTornItem(own, wide, depth);
+    }
+    if (own.kind != TypeKind.Object) {
+      return false;
+    }
+    if (wide.kind == TypeKind.Dict) {
+      return depth > 0;
+    }
+    if (wide.kind != TypeKind.Object) {
+      return false;
+    }
+
+    const fields = this.store.fieldsOf(own).slice();
+    const others = this.store.fieldsOf(wide).slice();
+    if (depth > 0 && !this.isSameForm(fields, others)) {
+      return true;
+    }
+
+    return this.innerPairs(own, wide).some((pair) =>
+      this.isTornAt(pair.given, pair.wanted, depth + 1),
+    );
+  }
+
+  private isTornMember(given: Type, wanted: Type, depth: int): boolean {
+    const members = this.partsOf(wanted);
+    if (members.some((part) => part.id == given.id)) {
+      return false;
+    }
+
+    const fitting = members.filter((part) => this.isFittingPart(given, part));
+
+    return (
+      fitting.length > 0 &&
+      fitting.every((part) =>
+        this.isTornAt(given, part, this.memberDepth(part, depth)),
+      )
+    );
+  }
+
+  private readonly memberDepth(part: Type, depth: int): int {
+    if (part.kind == TypeKind.Dict) {
+      return depth;
+    }
+
+    return depth + 1;
+  }
+
+  private isTornItem(given: Type, wanted: Type, depth: int): boolean {
+    const own = this.store.itemOf(given);
+    const wide = this.store.itemOf(wanted);
+    if (!this.isReferencePair(own, wide)) {
+      return !this.sameReference(own, wide);
+    }
+
+    return this.isTornAt(own, wide, depth + 1);
+  }
+
+  private isSameForm(
+    fields: Read<ObjectField[]>,
+    others: Read<ObjectField[]>,
+  ): boolean {
+    if (fields.length != others.length) {
+      return false;
+    }
+
+    return fields.every((field) => {
+      const other = others.find((one) => one.name == field.name);
+
+      return other != undefined && this.isSameSpot(field, other);
+    });
+  }
+
+  private isSameSpot(field: ObjectField, other: ObjectField): boolean {
+    if (field.optional != other.optional) {
+      return false;
+    }
+    if (field.type.id == other.type.id) {
+      return true;
+    }
+
+    return this.isReferencePair(field.type, other.type);
+  }
+
+  private isReferencePair(given: Type, wanted: Type): boolean {
+    const own = this.definedType(given);
+    const wide = this.definedType(wanted);
+
+    return this.isReference(own) && this.isReference(wide);
+  }
+}

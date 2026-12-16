@@ -1,0 +1,27 @@
+main.tz
+  7:6 type Details = { readonly word: string; readonly size: int }
+  8:6 type Problem = { readonly code: int; readonly details: Details }
+  9:6 type Holder = { readonly problem: Problem; readonly spare?: Problem }
+  10:6 type OpenDetails = { word: string; size: int }
+  11:6 type OpenProblem = { code: int; details: OpenDetails }
+  13:10 made: (string) => OpenProblem
+  17:10 returned: (string) => Problem
+  21:10 inField: (string) => Holder
+  22:9 details: OpenDetails
+  23:9 problem: OpenProblem
+  28:10 inElement: (string) => Problem[]
+  32:10 inList: (string) => Problem[]
+  33:9 list: OpenProblem[]
+  38:10 inTuple: (string) => [int, Problem]
+  42:10 chosen: (string, Problem) => Problem
+  46:7 arrow: (string) => Problem
+  61:10 seen: (Read<Problem>) => int
+  65:10 changed: (Problem[], string) => Problem[]
+  72:7 box: Box
+  77:10 typed: (string) => Holder
+  78:9 details: OpenDetails
+  79:9 problem: Problem
+  84:10 flat: (string) => Problem
+  85:9 details: OpenDetails
+  90:10 kept: (string) => OpenProblem
+  91:9 details: OpenDetails

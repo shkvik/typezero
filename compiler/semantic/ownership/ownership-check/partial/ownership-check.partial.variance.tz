@@ -186,7 +186,7 @@ partial class OwnershipCheck {
     if (given == undefined || !this.isRecordLike(given)) {
       return;
     }
-    if (this.values.isCopy(given)) {
+    if (this.values.isCopy(given) || this.values.isSplitCopy(given, wanted)) {
       return;
     }
 

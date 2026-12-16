@@ -14,7 +14,6 @@ import {
   OperandKind,
   ParamMode,
   Place,
-  TypePair,
 } from "../types/ownership-check.types.tz";
 import {
   kAddName,
@@ -126,7 +125,7 @@ partial class OwnershipCheck {
       return true;
     }
 
-    const pairs = this.innerPairs(given, wanted);
+    const pairs = this.values.types.innerPairs(given, wanted);
 
     for (const pair of pairs) {
       if (this.hasWidenedItems(pair.given, pair.wanted, depth + 1)) {
@@ -135,91 +134,6 @@ partial class OwnershipCheck {
     }
 
     return false;
-  }
-
-  private innerPairs(given: Type, wanted: Type): TypePair[] {
-    const source = this.values.types.definedType(given);
-    const target = this.values.types.definedType(wanted);
-
-    if (source.kind == TypeKind.Array && target.kind == TypeKind.Array) {
-      const sourceItem = this.values.types.store.itemOf(source);
-      const targetItem = this.values.types.store.itemOf(target);
-
-      return [{ given: sourceItem, wanted: targetItem }];
-    }
-    if (source.kind == TypeKind.Dict && target.kind == TypeKind.Dict) {
-      return this.entryPairs(source, target);
-    }
-    if (source.kind == TypeKind.Tuple && target.kind == TypeKind.Tuple) {
-      const sourceItems = this.values.types.store.itemsOf(source);
-      const targetItems = this.values.types.store.itemsOf(target);
-
-      return this.zippedTypes(sourceItems, targetItems);
-    }
-    if (source.kind == TypeKind.Object && target.kind == TypeKind.Object) {
-      return this.fieldPairs(source, target);
-    }
-
-    return this.argumentPairs(source, target);
-  }
-
-  private entryPairs(source: Type, target: Type): TypePair[] {
-    const sourceKey = this.values.types.store.keyOf(source);
-    const targetKey = this.values.types.store.keyOf(target);
-    const sourceValue = this.values.types.store.valueOf(source);
-    const targetValue = this.values.types.store.valueOf(target);
-    const keys: TypePair = { given: sourceKey, wanted: targetKey };
-    const values: TypePair = { given: sourceValue, wanted: targetValue };
-
-    return [keys, values];
-  }
-
-  private fieldPairs(source: Type, target: Type): TypePair[] {
-    const sourceFields = this.values.types.store.fieldsOf(source).slice();
-    const targetFields = this.values.types.store.fieldsOf(target).slice();
-    const pairs: TypePair[] = [];
-
-    for (const field of targetFields) {
-      const own = sourceFields.find((one) => one.name == field.name);
-      if (own != undefined) {
-        pairs.push({ given: own.type, wanted: field.type });
-      }
-    }
-
-    return pairs;
-  }
-
-  private argumentPairs(source: Type, target: Type): TypePair[] {
-    const isSameClass =
-      source.kind == TypeKind.Instance &&
-      target.kind == TypeKind.Instance &&
-      source.module == target.module &&
-      source.loc == target.loc;
-    if (!isSameClass) {
-      return [];
-    }
-
-    const sourceArgs = this.values.types.store.argsOf(source);
-    const targetArgs = this.values.types.store.argsOf(target);
-
-    return this.zippedTypes(sourceArgs, targetArgs);
-  }
-
-  private readonly zippedTypes(
-    sources: Read<Type[]>,
-    targets: Read<Type[]>,
-  ): TypePair[] {
-    const pairs: TypePair[] = [];
-
-    for (let index: int = 0; index < sources.length; index++) {
-      const given = sources[index];
-      const wanted = targets[index];
-      if (given != undefined && wanted != undefined) {
-        pairs.push({ given, wanted });
-      }
-    }
-
-    return pairs;
   }
 
   private markWidened(expr: Expr): void {

@@ -1,0 +1,94 @@
+// Records of readonly fields are shared, records of changeable fields have one
+// owner. What may cross from one to the other is freed once and keeps its words.
+import { replace } from "tz:mem";
+
+type Details = { readonly word: string; readonly size: int };
+type Problem = { readonly code: int; readonly details: Details };
+type Holder = { readonly problem: Problem };
+type OpenDetails = { word: string; size: int };
+type Wide = { area: string; word: string; size: int };
+type Note = { readonly word?: string; readonly other?: string };
+type Fault = { readonly code: int; readonly note: Note };
+type Tags = { tags: string[] };
+type OpenTags = { code: int; inner: Tags };
+type FixedTags = { readonly code: int; readonly inner: { readonly tags: string[] } };
+
+function open(word: string): OpenDetails {
+  return { word, size: 3 };
+}
+
+function typed(word: string): Holder {
+  const details = { word, size: 3 };
+  const problem: Problem = { code: 7, details };
+
+  return { problem };
+}
+
+function inPlace(word: string): Holder {
+  return { problem: { code: 7, details: open(word) } };
+}
+
+function returned(word: string): Problem {
+  const details = { word, size: 3 };
+  const problem = { code: 7, details };
+
+  return problem;
+}
+
+function rebuilt(word: string): Details {
+  const wide: Wide = { area: "area", word, size: 3 };
+
+  return wide;
+}
+
+function noted(word: string): Fault {
+  const note = { word };
+
+  return { code: 7, note };
+}
+
+function listed(word: string): Details[] {
+  const list: OpenDetails[] = [open(word)];
+
+  return list;
+}
+
+function tagged(word: string): FixedTags {
+  const tags: OpenTags = { code: 1, inner: { tags: [word] } };
+
+  return tags;
+}
+
+function first(list: Own<Details[]>): Details {
+  return list[0] ?? { word: "none", size: 0 };
+}
+
+function inner(holder: Own<Holder>): Details {
+  return holder.problem.details;
+}
+
+class Box {
+  public details: Details;
+
+  constructor(word: string) {
+    this.details = open(word);
+  }
+
+  public change(word: string): Details {
+    return replace<Details>(this.details, open(word));
+  }
+}
+
+function main(): void {
+  const kept = inner(typed("typed"));
+  const placed = inner(inPlace("place"));
+  const box = new Box("before");
+  const old = box.change("after");
+
+  console.log(kept.word, placed.word, returned("returned").details.word);
+  console.log(rebuilt("rebuilt").word, noted("noted").note.word ?? "lost");
+  console.log(first(listed("listed")).word, tagged("tagged").inner.tags);
+  console.log(old.word, box.details.word);
+}
+
+main();

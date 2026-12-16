@@ -179,7 +179,27 @@ console.log(mark.line); // tz: ошибка TZ4004 — mark отдан стро�
 - Изменяемое значение нельзя передать как копируемый тип (TZ4047): если `part` выведен
   `{ module: int; item: int }`, а параметр — копируемый `PartTarget` (поля `readonly`), то
   вызов разделил бы одно значение на двоих. Пишут тип там, где значение сделано:
-  `const part: PartTarget = { module, item }`.
+  `const part: PartTarget = { module, item }`. Если внутри такой записи есть ещё одна
+  изменяемая запись, TZ4047 даёт любое место — `return`, поле литерала, элемент массива или
+  кортежа, присваивание, `push`, `concat`, ветка `?:` и `??`: внешнюю запись место
+  перенимает, а вложенную две стороны освобождали бы по-разному. Плоская запись в эти места
+  переезжает.
+
+  ```ts
+  type Details = { readonly word: string; readonly size: int };
+  type Problem = { readonly code: int; readonly details: Details };
+
+  function found(word: string): { readonly problem: Problem } {
+    const details = { word, size: 3 };
+    const problem = { code: 7, details };
+
+    return { problem }; // tz: ошибка TZ4047 — пишут const problem: Problem = { … }
+  }
+  ```
+
+- Запись с другим набором полей строится под тип места заново (`{ word }` там, где ждут
+  `{ word?: string; other?: string }`), но только сама: записи внутри неё и элементы массива
+  остаются как были, поэтому у них поля должны быть ровно как в типе места, иначе TZ2501.
 - `concat` массива некопируемых элементов забирает и получатель, и аргументы (как
   `let mut all = a; all.extend(b)` в Rust): `const more = items.concat(extra)` — дальше `items`
   нельзя (TZ4004); получатель-поле или `Read`-параметр — ошибка.

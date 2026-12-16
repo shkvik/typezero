@@ -303,7 +303,7 @@ partial class ExpressionTypes {
       shape: this.types.store.functionShapeOf(type),
       loc: callee.loc,
       typeArgs: tree.typeRefsOf(callee.typeArgsList),
-      isLenient: this.types.isLibraryModule(home),
+      isLenient: this.types.isLenientLibrary(home),
     };
   }
 

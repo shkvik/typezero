@@ -50,6 +50,8 @@ import "../../library/type-system/partial/type-system.partial.result-rules.tz";
 import "../../library/type-system/partial/type-system.partial.text-coder-rules.tz";
 import "../../library/type-system/partial/type-system.partial.weak-ref-rules.tz";
 import "./partial/relation/type-system.partial.relation-conversion.tz";
+import "./partial/relation/type-system.partial.relation-layouts.tz";
+import "./partial/relation/type-system.partial.relation-pairs.tz";
 import "./partial/relation/type-system.partial.relation-patterns.tz";
 import "./partial/relation/type-system.partial.relation-references.tz";
 import "./partial/resolver/type-system.partial.resolver-alias-growth.tz";

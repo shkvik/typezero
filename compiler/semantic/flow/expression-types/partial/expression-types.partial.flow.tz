@@ -212,19 +212,31 @@ partial class ExpressionTypes {
     const wanted = this.types.assignedWanted(op, declared);
     const value = tree.exprOf(expr.valueId);
     const given = this.typed(value, wanted, module);
-    const isChecked =
-      !this.isLibraryTarget(target, module) &&
-      !this.isPlacedLiteral(target, given, module);
-    if (wanted != undefined && isChecked) {
-      const valueExpr = tree.exprOf(expr.valueId);
-
-      this.coerce(valueExpr, given, wanted, module, kNoPlace);
+    if (wanted != undefined && !this.isLibraryTarget(target, module)) {
+      this.assignedCheck(expr, given, wanted, module);
     }
 
     this.lengthAssignCheck(expr, given, module);
     this.bytesLengthCheck(expr, module);
 
     return given;
+  }
+
+  private assignedCheck(
+    expr: AssignExpr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
+    const target = tree.exprOf(expr.targetId);
+    const value = tree.exprOf(expr.valueId);
+    if (this.isPlacedLiteral(target, given, module)) {
+      return this.acceptedCheck(value, given, wanted, module, kNoPlace);
+    }
+
+    this.coerce(value, given, wanted, module, kNoPlace);
   }
 
   private readonly assignedCurrent(

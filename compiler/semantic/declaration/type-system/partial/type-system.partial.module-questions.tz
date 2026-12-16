@@ -2,6 +2,7 @@ import { TypeSystem } from "../../../types/type-system/type-system.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
 import {
   kCheckedLibraries,
+  kStrictLibraries,
   kTypedLibraries,
 } from "../../module-questions/const/module-questions.const.tz";
 
@@ -31,5 +32,18 @@ partial class TypeSystem {
     }
 
     return kCheckedLibraries.includes(opened.name);
+  }
+
+  public readonly isLenientLibrary(module: int): boolean {
+    const opened = this.program.modules[module];
+    if (opened == undefined) {
+      return true;
+    }
+
+    return this.isLibraryModule(module) && !this.isStrictLibrary(opened.name);
+  }
+
+  private readonly isStrictLibrary(name: string): boolean {
+    return kStrictLibraries.includes(name);
   }
 }

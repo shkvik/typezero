@@ -172,6 +172,7 @@ import "./partial/calls/expression-types.partial.union-methods.tz";
 import "./partial/classes/expression-types.partial.class-values.tz";
 import "./partial/classes/expression-types.partial.decorators.tz";
 import "./partial/calls/expression-types.partial.this-calls.tz";
+import "../../ownership/expression-types/partial/expression-types.partial.copy-places.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.type-traits.tz";
 import {
   Expr,
@@ -202,6 +203,7 @@ import { FetchRules } from "../../library/fetch-rules/fetch-rules.tz";
 import { LibraryTables } from "../../library/library-tables/library-tables.tz";
 import { EventMarks } from "../../library/event-marks/event-marks.tz";
 import { ExpressionAnswers } from "../../../program/expression-answers/expression-answers.tz";
+import { PlaceFit } from "../../types/type-relation/types/type-relation.types.tz";
 
 export class ExpressionTypes {
   public readonly types: TypeSystem;
@@ -291,6 +293,7 @@ export class ExpressionTypes {
   private copies: Map<int, boolean>;
   private frozen: Map<int, boolean>;
   private copyOpen: Set<string>;
+  private placeFits: Map<int, PlaceFit>;
 
   public constructor(resolver: Own<TypeSystem>) {
     const ranges = new LiteralRanges();
@@ -388,6 +391,7 @@ export class ExpressionTypes {
     this.copies = new Map<int, boolean>();
     this.frozen = new Map<int, boolean>();
     this.copyOpen = new Set<string>();
+    this.placeFits = new Map<int, PlaceFit>();
     this.writtenFields = new Set<string>();
     this.writtenKnown = false;
 

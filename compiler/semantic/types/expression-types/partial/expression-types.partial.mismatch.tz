@@ -21,8 +21,7 @@ partial class ExpressionTypes {
       both: this.bothText(expr, wanted, module),
     };
     const isBytes =
-      this.types.isBytesType(given) &&
-      this.types.isBytesType(wanted);
+      this.types.isBytesType(given) && this.types.isBytesType(wanted);
     if (isBytes) {
       const first = this.types.typeText(given);
       const second = this.types.typeText(wanted);
@@ -37,9 +36,11 @@ partial class ExpressionTypes {
     }
 
     const answer = this.types.answerOf(given, wanted, texts);
-    if (answer != undefined) {
-      this.errors.write(module, expr.loc, answer.code, answer.details);
+    if (answer == undefined) {
+      return this.acceptedCheck(expr, given, wanted, module, place);
     }
+
+    this.errors.write(module, expr.loc, answer.code, answer.details);
   }
 
   private isRangeProven(

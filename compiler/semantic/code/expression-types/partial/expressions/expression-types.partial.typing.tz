@@ -179,7 +179,7 @@ partial class ExpressionTypes {
     this.constructorCastNote(given, wanted);
 
     if (this.types.converts(given, wanted)) {
-      return;
+      return this.acceptedCheck(expr, given, wanted, module, place);
     }
     if (this.literalTarget(expr, given, wanted, module) != undefined) {
       return;
@@ -202,7 +202,7 @@ partial class ExpressionTypes {
     const goal = this.types.definedType(wanted);
     const isJson = goal.kind == TypeKind.Json;
     if (!isJson && this.isPlacedLiteral(expr, wanted, module)) {
-      return;
+      return this.acceptedCheck(expr, given, wanted, module, place);
     }
 
     this.mismatch(expr, given, wanted, module, place);

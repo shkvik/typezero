@@ -1,0 +1,256 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { CallTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kPairStride,
+  kRelationDepth,
+} from "../../../types/type-relation/const/type-relation.const.tz";
+import {
+  kNoPlace,
+  kPlacedValue,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import { PlaceFit } from "../../../types/type-relation/types/type-relation.types.tz";
+
+partial class ExpressionTypes {
+  public isSplitCopy(given: Type, wanted: Type): boolean {
+    return this.placeFit(given, wanted) == PlaceFit.Split;
+  }
+
+  private placeFit(given: Type, wanted: Type): PlaceFit {
+    if (given.id == wanted.id || !this.isHolder(given)) {
+      return PlaceFit.Whole;
+    }
+
+    const key = given.id * kPairStride + wanted.id;
+    const known = this.placeFits.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const fit = this.foundFit(given, wanted);
+
+    this.placeFits.set(key, fit);
+
+    return fit;
+  }
+
+  private readonly isHolder(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Array:
+      case TypeKind.Dict:
+      case TypeKind.Instance:
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+      case TypeKind.Union:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private foundFit(given: Type, wanted: Type): PlaceFit {
+    if (this.types.isTorn(given, wanted)) {
+      return PlaceFit.Torn;
+    }
+    if (this.isSplitAt(given, wanted, false, 0)) {
+      return PlaceFit.Split;
+    }
+
+    return PlaceFit.Whole;
+  }
+
+  private acceptedCheck(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+    place: string,
+  ): void {
+    const fit = this.placeFit(given, wanted);
+    if (fit == PlaceFit.Torn) {
+      const detail = this.types.tornDetail(given, wanted);
+      const first = this.types.typeText(given);
+      const second = this.types.typeText(wanted);
+
+      return this.errors.write(module, expr.loc, Code.NotAssignable, {
+        first,
+        second,
+        place: place + detail,
+      });
+    }
+    if (fit == PlaceFit.Whole) {
+      return;
+    }
+
+    const word = this.placedText(expr);
+    const first = this.types.typeText(this.placeType(given, wanted));
+
+    this.errors.write(module, expr.loc, Code.OwnCopyShared, { word, first });
+  }
+
+  private acceptedArguments(
+    args: Read<CallArgument[]>,
+    target: Read<CallTarget>,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      const wanted = this.argumentWanted(target, index);
+      if (arg == undefined || arg.spread || wanted == undefined) {
+        continue;
+      }
+
+      const expr = tree.exprOf(arg.exprId);
+      const given = this.argumentGiven(expr, wanted, module);
+      if (given != undefined) {
+        this.acceptedCheck(expr, given, wanted, module, kNoPlace);
+      }
+    }
+  }
+
+  private argumentWanted(
+    target: Read<CallTarget>,
+    index: int,
+  ): Type | undefined {
+    const last = target.params.length - 1;
+    if (!target.rest || index < last) {
+      return target.params[index]?.type;
+    }
+
+    const rest = target.params[last]?.type;
+    if (rest == undefined || rest.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    return this.types.store.itemOf(rest);
+  }
+
+  private argumentGiven(
+    expr: Expr,
+    wanted: Type,
+    module: int,
+  ): Type | undefined {
+    const known = this.answers.typeOf(expr);
+    if (known != undefined) {
+      return known;
+    }
+    if (expr.kind != ExprKind.Call || !this.holdsShareable(wanted)) {
+      return undefined;
+    }
+
+    return this.peekType(expr, module);
+  }
+
+  private holdsShareable(type: Type): boolean {
+    const parts = this.types.definedParts(type);
+
+    return parts.some((part) => {
+      const inner = this.innermostItem(part);
+
+      return this.isShareable(inner);
+    });
+  }
+
+  private innermostItem(type: Type): Type {
+    let inner = type;
+    while (inner.kind == TypeKind.Array) {
+      inner = this.types.store.itemOf(inner);
+    }
+
+    return inner;
+  }
+
+  private placeType(given: Type, wanted: Type): Type {
+    const members = this.types.definedParts(wanted);
+
+    return (
+      members.find((part) => this.types.isFittingPart(given, part)) ?? wanted
+    );
+  }
+
+  private readonly placedText(expr: Expr): string {
+    const text = this.types.sourceText(expr);
+    if (text == "") {
+      return kPlacedValue;
+    }
+
+    return text;
+  }
+
+  private isSplitAt(
+    given: Type,
+    wanted: Type,
+    isInside: boolean,
+    depth: int,
+  ): boolean {
+    if (given.id == wanted.id || depth > kRelationDepth) {
+      return false;
+    }
+
+    const own = this.types.definedType(given);
+    const wide = this.types.definedType(wanted);
+    if (own.kind == TypeKind.Union) {
+      return this.types.store
+        .partsOf(own)
+        .some(
+          (part) =>
+            this.types.isFittingPart(part, wide) &&
+            this.isSplitAt(part, wide, isInside, depth + 1),
+        );
+    }
+    if (isInside && this.isShareable(wide) && !this.isCopy(own)) {
+      return true;
+    }
+    if (wide.kind == TypeKind.Union) {
+      return this.isSplitMember(own, wide, isInside, depth);
+    }
+
+    const isNested = isInside || own.kind != TypeKind.Array;
+
+    return this.types
+      .innerPairs(own, wide)
+      .some((pair) =>
+        this.isSplitAt(pair.given, pair.wanted, isNested, depth + 1),
+      );
+  }
+
+  private isSplitMember(
+    given: Type,
+    wanted: Type,
+    isInside: boolean,
+    depth: int,
+  ): boolean {
+    const members = this.types.unionMembers(wanted);
+    if (members.some((part) => part.id == given.id)) {
+      return false;
+    }
+
+    const fitting = members.filter((part) =>
+      this.types.isFittingPart(given, part),
+    );
+
+    return (
+      fitting.length > 0 &&
+      fitting.every((part) => this.isSplitAt(given, part, isInside, depth + 1))
+    );
+  }
+
+  private isShareable(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+      case TypeKind.Instance:
+        return this.isCopy(type);
+      default:
+        return false;
+    }
+  }
+}

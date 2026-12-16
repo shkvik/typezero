@@ -1,0 +1,93 @@
+import { TypeSystem } from "../../type-system.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { TypePair } from "../../../type-relation/types/type-relation.types.tz";
+
+partial class TypeSystem {
+  public innerPairs(given: Type, wanted: Type): TypePair[] {
+    const source = this.definedType(given);
+    const target = this.definedType(wanted);
+
+    if (source.kind == TypeKind.Array && target.kind == TypeKind.Array) {
+      const sourceItem = this.store.itemOf(source);
+      const targetItem = this.store.itemOf(target);
+
+      return [{ given: sourceItem, wanted: targetItem }];
+    }
+    if (source.kind == TypeKind.Dict && target.kind == TypeKind.Dict) {
+      return this.entryPairs(source, target);
+    }
+    if (source.kind == TypeKind.Tuple && target.kind == TypeKind.Tuple) {
+      const sourceItems = this.store.itemsOf(source);
+      const targetItems = this.store.itemsOf(target);
+
+      return this.zippedTypes(sourceItems, targetItems);
+    }
+    if (source.kind == TypeKind.Object && target.kind == TypeKind.Object) {
+      return this.fieldPairs(source, target);
+    }
+
+    return this.argumentPairs(source, target);
+  }
+
+  private entryPairs(source: Type, target: Type): TypePair[] {
+    const sourceKey = this.store.keyOf(source);
+    const targetKey = this.store.keyOf(target);
+    const sourceValue = this.store.valueOf(source);
+    const targetValue = this.store.valueOf(target);
+    const keys: TypePair = { given: sourceKey, wanted: targetKey };
+    const values: TypePair = { given: sourceValue, wanted: targetValue };
+
+    return [keys, values];
+  }
+
+  private fieldPairs(source: Type, target: Type): TypePair[] {
+    const sourceFields = this.store.fieldsOf(source).slice();
+    const targetFields = this.store.fieldsOf(target).slice();
+    const pairs: TypePair[] = [];
+
+    for (const field of targetFields) {
+      const own = sourceFields.find((one) => one.name == field.name);
+      if (own != undefined) {
+        pairs.push({ given: own.type, wanted: field.type });
+      }
+    }
+
+    return pairs;
+  }
+
+  private argumentPairs(source: Type, target: Type): TypePair[] {
+    const isSameClass =
+      source.kind == TypeKind.Instance &&
+      target.kind == TypeKind.Instance &&
+      source.module == target.module &&
+      source.loc == target.loc;
+    if (!isSameClass) {
+      return [];
+    }
+
+    const sourceArgs = this.store.argsOf(source);
+    const targetArgs = this.store.argsOf(target);
+
+    return this.zippedTypes(sourceArgs, targetArgs);
+  }
+
+  private readonly zippedTypes(
+    sources: Read<Type[]>,
+    targets: Read<Type[]>,
+  ): TypePair[] {
+    const pairs: TypePair[] = [];
+
+    for (let index: int = 0; index < sources.length; index++) {
+      const given = sources[index];
+      const wanted = targets[index];
+      if (given != undefined && wanted != undefined) {
+        pairs.push({ given, wanted });
+      }
+    }
+
+    return pairs;
+  }
+}

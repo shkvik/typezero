@@ -1,0 +1,45 @@
+main.tz:18:10: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  return made(word);
+         ^
+main.tz:25:12: error TZ4047: 'problem' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'problem' the type 'Problem' where it is made
+  return { problem, spare: made(word) };
+           ^
+main.tz:25:28: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  return { problem, spare: made(word) };
+                           ^
+main.tz:29:11: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  return [made(word)];
+          ^
+main.tz:35:10: error TZ4047: 'list' has a changeable type and is passed as the copy type 'Problem[]', so both would share one value; give 'list' the type 'Problem[]' where it is made
+  return list;
+         ^
+main.tz:39:14: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  return [1, made(word)];
+             ^
+main.tz:43:21: error TZ4047: 'the value' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'the value' the type 'Problem' where it is made
+  return word == "" ? problem : made(word);
+                    ^
+main.tz:46:52: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+const arrow: (word: string) => Problem = (word) => made(word);
+                                                   ^
+main.tz:56:20: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+    this.problem = made(word);
+                   ^
+main.tz:57:36: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+    replace<Problem>(this.problem, made(word));
+                                   ^
+main.tz:66:13: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  list.push(made(word));
+            ^
+main.tz:67:13: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  list[0] = made(word);
+            ^
+main.tz:69:22: error TZ4047: 'made(word)' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made(word)' the type 'Problem' where it is made
+  return list.concat(made(word));
+                     ^
+main.tz:72:21: error TZ4047: 'made("a")' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made("a")' the type 'Problem' where it is made
+const box = new Box(made("a"));
+                    ^
+main.tz:75:18: error TZ4047: 'made("c")' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made("c")' the type 'Problem' where it is made
+console.log(seen(made("c")), changed([], "d").length, arrow("e").code);
+                 ^

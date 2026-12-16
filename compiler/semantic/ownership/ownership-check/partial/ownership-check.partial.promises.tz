@@ -128,7 +128,7 @@ partial class OwnershipCheck {
     wanted: Type,
     depth: int,
   ): BrokenPromise | undefined {
-    const pairs = this.innerPairs(given, wanted);
+    const pairs = this.values.types.innerPairs(given, wanted);
 
     for (const pair of pairs) {
       const found = this.brokenPromise(pair.given, pair.wanted, depth + 1);

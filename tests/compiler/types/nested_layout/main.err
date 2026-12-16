@@ -1,0 +1,24 @@
+main.tz:21:12: error TZ2501: type '{ code: int; note: Short }' is not assignable to type 'Fault' of field 'fault'; field 'note' is 'Short' here and 'Note' in 'Fault'
+  return { fault };
+           ^
+main.tz:27:10: error TZ2501: type 'Short[]' is not assignable to type 'Note[]'; it has no field 'other'
+  return list;
+         ^
+main.tz:31:10: error TZ2501: type 'WideFault' is not assignable to type 'SmallFault'; field 'note' is 'Wide' here and 'Small' in 'SmallFault'
+  return wide;
+         ^
+main.tz:35:10: error TZ2501: type 'Wide[]' is not assignable to type 'Small[]'; an object must have exactly the fields of its type, and this one has the extra field 'area'
+  return list;
+         ^
+main.tz:41:12: error TZ2501: type 'int[]' is not assignable to type 'double[]' of field 'sizes'
+  return { sizes };
+           ^
+main.tz:48:12: error TZ2501: type '{ start: { x: int } }' is not assignable to type 'Line' of field 'line'; field 'start' is '{ x: int }' here and 'Point' in 'Line'
+  return { line };
+           ^
+main.tz:52:18: error TZ2501: type 'Short | Note' is not assignable to type 'Note'
+  return isShort ? short : note;
+                 ^
+main.tz:58:11: error TZ2501: type 'Fault' is not assignable to type '{ code: int; note: Short }'; field 'note' is 'Note' here and 'Short' in '{ code: int; note: Short }'
+  fault = given;
+          ^

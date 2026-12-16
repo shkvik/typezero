@@ -318,11 +318,6 @@ export type ArgumentTypes = {
   readonly rest?: Type;
 };
 
-export type TypePair = {
-  readonly given: Type;
-  readonly wanted: Type;
-};
-
 export type StaticCheck = {
   readonly home: int;
   readonly loc: int;

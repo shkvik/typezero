@@ -1,0 +1,78 @@
+// A record that goes to a type with other fields is built again, but only the
+// record itself: what it holds, and the items of an array, stay as they are, so
+// they need exactly the fields of their type.
+type Note = { word?: string; other?: string };
+type Fault = { code: int; note: Note };
+type Holder = { fault: Fault };
+type Short = { word: string };
+type Wide = { area: string; word: string };
+type WideFault = { code: int; note: Wide };
+type Small = { readonly word: string };
+type SmallFault = { readonly code: int; readonly note: Small };
+type Sizes = { sizes: double[] };
+type Point = { x: double };
+type Line = { start: Point };
+type Lines = { line: Line };
+
+function inVariable(word: string): Holder {
+  const note = { word };
+  const fault = { code: 7, note };
+
+  return { fault };
+}
+
+function inItems(word: string): Note[] {
+  const list: Short[] = [{ word }];
+
+  return list;
+}
+
+function wideInside(wide: Own<WideFault>): SmallFault {
+  return wide;
+}
+
+function wideItems(list: Own<Wide[]>): Small[] {
+  return list;
+}
+
+function numbers(): Sizes {
+  const sizes = [1, 3];
+
+  return { sizes };
+}
+
+function deepNumbers(): Lines {
+  const start = { x: 1 };
+  const line = { start };
+
+  return { line };
+}
+
+function chosen(short: Own<Short>, note: Own<Note>, isShort: boolean): Note {
+  return isShort ? short : note;
+}
+
+function assigned(given: Own<Fault>): string {
+  let fault = { code: 1, note: { word: "a" } };
+
+  fault = given;
+
+  return fault.note.word;
+}
+
+function wideItself(wide: Own<Wide>): Small {
+  return wide;
+}
+
+function shortItself(word: string): Fault {
+  const note = { word };
+
+  return { code: 7, note };
+}
+
+console.log(inVariable("a").fault.code, inItems("a").length, numbers().sizes);
+console.log(wideInside({ code: 1, note: { area: "b", word: "a" } }).code);
+console.log(wideItems([]).length, deepNumbers().line.start.x);
+console.log(chosen({ word: "a" }, {}, true).word, shortItself("a").code);
+console.log(assigned({ code: 1, note: {} }));
+console.log(wideItself({ area: "b", word: "a" }).word);

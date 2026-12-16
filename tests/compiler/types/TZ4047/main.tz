@@ -1,0 +1,94 @@
+// A record of changeable fields has one owner, a record of readonly fields is
+// copied and shared. A changeable record with a changeable record inside goes
+// nowhere a copied one is expected: each side would free the inner record its
+// own way. A flat record may go there.
+import { replace } from "tz:mem";
+
+type Details = { readonly word: string; readonly size: int };
+type Problem = { readonly code: int; readonly details: Details };
+type Holder = { readonly problem: Problem; readonly spare?: Problem };
+type OpenDetails = { word: string; size: int };
+type OpenProblem = { code: int; details: OpenDetails };
+
+function made(word: string): OpenProblem {
+  return { code: 7, details: { word, size: 3 } };
+}
+
+function returned(word: string): Problem {
+  return made(word);
+}
+
+function inField(word: string): Holder {
+  const details = { word, size: 3 };
+  const problem = { code: 7, details };
+
+  return { problem, spare: made(word) };
+}
+
+function inElement(word: string): Problem[] {
+  return [made(word)];
+}
+
+function inList(word: string): Problem[] {
+  const list: OpenProblem[] = [made(word)];
+
+  return list;
+}
+
+function inTuple(word: string): [int, Problem] {
+  return [1, made(word)];
+}
+
+function chosen(word: string, problem: Problem): Problem {
+  return word == "" ? problem : made(word);
+}
+
+const arrow: (word: string) => Problem = (word) => made(word);
+
+class Box {
+  public problem: Problem;
+
+  constructor(problem: Own<Problem>) {
+    this.problem = problem;
+  }
+
+  public change(word: string): void {
+    this.problem = made(word);
+    replace<Problem>(this.problem, made(word));
+  }
+}
+
+function seen(problem: Read<Problem>): int {
+  return problem.code;
+}
+
+function changed(list: Problem[], word: string): Problem[] {
+  list.push(made(word));
+  list[0] = made(word);
+
+  return list.concat(made(word));
+}
+
+const box = new Box(made("a"));
+
+box.change("b");
+console.log(seen(made("c")), changed([], "d").length, arrow("e").code);
+
+function typed(word: string): Holder {
+  const details = { word, size: 3 };
+  const problem: Problem = { code: 7, details };
+
+  return { problem };
+}
+
+function flat(word: string): Problem {
+  const details: OpenDetails = { word, size: 3 };
+
+  return { code: 7, details };
+}
+
+function kept(word: string): OpenProblem {
+  const details = { word, size: 3 };
+
+  return { code: 7, details };
+}

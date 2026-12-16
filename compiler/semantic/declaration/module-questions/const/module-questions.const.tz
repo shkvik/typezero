@@ -52,3 +52,5 @@ export const kCheckedLibraries = [
   "tz:jsons",
   "tz:memory",
 ];
+
+export const kStrictLibraries = ["tz:mem"];
