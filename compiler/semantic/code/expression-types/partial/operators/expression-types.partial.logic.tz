@@ -40,11 +40,12 @@ partial class ExpressionTypes {
       const lhsExpr = tree.exprOf(expr.lhsId);
       const facts = this.factsOf(lhsExpr, isAnd, module);
       const before = this.underFacts(facts);
+      const start = this.factsCopy();
 
       const rhs = tree.exprOf(expr.rhsId);
 
       this.branchCheck(rhs, TruthUse.Condition, module);
-      this.facts = before;
+      this.leaveFacts(before, start);
       this.redundantTestsCheck(expr, module);
 
       return;
@@ -103,9 +104,10 @@ partial class ExpressionTypes {
     const lhs = tree.exprOf(expr.lhsId);
     const facts = this.factsOf(lhs, isAnd, module);
     const before = this.underFacts(facts);
+    const start = this.factsCopy();
     const right = this.logicalRight(expr, hint, side, module);
 
-    this.facts = before;
+    this.leaveFacts(before, start);
     this.redundantTestsCheck(expr, module);
 
     const isRightTruthy =
@@ -246,9 +248,10 @@ partial class ExpressionTypes {
     const cond = tree.exprOf(expr.condId);
     const facts = this.factsOf(cond, isThen, module);
     const before = this.underFacts(facts);
+    const start = this.factsCopy();
     const type = this.typed(branch, wanted, module);
 
-    this.facts = before;
+    this.leaveFacts(before, start);
 
     return type;
   }

@@ -5,6 +5,7 @@ import {
   HeldWrite,
   Hold,
   HoldKind,
+  HoldStage,
   Holding,
   Place,
   WriteKind,
@@ -247,9 +248,15 @@ partial class OwnershipCheck {
     return steps;
   }
 
-  private staticHoldOn(key: int, loc: int, from: int): Expr | undefined {
+  private staticHoldOn(
+    key: int,
+    loc: int,
+    from: int,
+    stage: HoldStage,
+  ): Expr | undefined {
     const place = this.wholePlace(key);
-    const isFixed = this.isFixedRoot(key);
+    const isWaiting = stage == HoldStage.Waiting;
+    const isFixed = isWaiting && this.isFixedRoot(key);
     let found: Expr | undefined = undefined;
 
     for (let index = from; index < this.holds.length; index++) {
@@ -267,7 +274,7 @@ partial class OwnershipCheck {
       }
     }
 
-    if (from > 0) {
+    if (stage == HoldStage.Given) {
       return found;
     }
 
@@ -296,7 +303,9 @@ partial class OwnershipCheck {
       return true;
     }
 
-    return owner.holding == Holding.Own && owner.isConst;
+    const isModule = owner.holding == Holding.Own || this.isModuleRoot(key);
+
+    return isModule && owner.isConst;
   }
 
   private readonly isStaticHeld(

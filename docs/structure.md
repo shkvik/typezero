@@ -869,7 +869,14 @@ self/             компилятор на tz, пробный (порт compile
                   `new Promise` без типа), flow/…lengths (длины: литералы, `new`, виды байтов —
                   отделены от flow/…bounds); flow/…changes — `forgetCallChanged`: после своего
                   вызова и `await` забываются сужения переменных, которыми пользуется чужая
-                  функция; flow/…ranges — отрезок значения из литерала массива (`elementRanges`);
+                  функция; flow/…effects — что забывает шаг программы (вызов, `new`, запись,
+                  `await`), одинаково на месте, в теле цикла, в замыкании и в условии;
+                  flow/…steps — чей это вызов (свой или library), flow/…sources — что ему дали
+                  и откуда оно взято (`reachedPaths`, `withSources`), flow/…globals — какие
+                  глобальные меняют функции программы; flow/type-system/…path-rules — пути
+                  (`h.items`), library/type-system/…method-names — имена методов массива,
+                  которые укорачивают его, читаются из array.d.tz; flow/…ranges — отрезок
+                  значения из литерала массива (`elementRanges`);
                   load/loader/…files — `rejectReferences` (`/// <reference>`);
                   добавлено 24.11 вечером: library/regex-syntax/ — RegexSyntax (свой разбор
                   синтаксиса регулярного выражения, перенос regex_compile.c без сборки

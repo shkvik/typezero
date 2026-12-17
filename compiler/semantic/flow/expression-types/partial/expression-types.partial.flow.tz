@@ -50,7 +50,7 @@ partial class ExpressionTypes {
       return undefined;
     }
 
-    const key = `${target.module} ${target.loc}`;
+    const key = this.rootKey(target);
     const variable = this.record(target.module)?.variables.get(target.loc);
     if (variable != undefined && variable.isConst) {
       this.constKeys.add(key);
@@ -171,6 +171,9 @@ partial class ExpressionTypes {
     }
 
     const given = this.assignedValue(expr, declared, tested, module);
+    if (target.kind == ExprKind.Index && !isMade && this.hasEffects(source)) {
+      this.arrayWriteCheck(target, expr.op != undefined, module);
+    }
 
     this.forgetPatterned(target, module);
     this.fieldSetMark(target, module);
@@ -183,6 +186,7 @@ partial class ExpressionTypes {
 
     this.forgetPath(key);
     this.forgetFieldsNamed(target);
+    this.forgetCutLength(target, module);
 
     if (fact != undefined) {
       this.facts = this.types.withFact(this.facts, key, fact);

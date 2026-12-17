@@ -446,4 +446,34 @@ partial class OwnershipCheck {
 
     return field?.type;
   }
+
+  private readonly spreadFieldNames(value: Expr): string[] {
+    const tree = this.values.types.program.tree;
+
+    const type = this.values.answers.typeOf(value);
+    if (type == undefined) {
+      return [];
+    }
+    if (type.kind == TypeKind.Object) {
+      return this.values.types.store.fieldsOf(type).map((field) => field.name);
+    }
+
+    const decl = this.values.classDeclOf(type);
+
+    return tree.fieldsOf(decl?.fieldsList).map((field) => field.name) ?? [];
+  }
+
+  private readonly spreadFieldType(
+    value: Expr,
+    name: string,
+  ): Type | undefined {
+    const type = this.values.answers.typeOf(value);
+    if (type == undefined || type.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    return this.values.types.store
+      .fieldsOf(type)
+      .find((field) => field.name == name)?.type;
+  }
 }

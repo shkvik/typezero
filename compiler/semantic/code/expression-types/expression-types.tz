@@ -59,6 +59,10 @@ import "./partial/calls/expression-types.partial.member-calls.tz";
 import "./partial/calls/expression-types.partial.arguments.tz";
 import "../../flow/expression-types/partial/expression-types.partial.flow.tz";
 import "../../flow/expression-types/partial/expression-types.partial.changes.tz";
+import "../../flow/expression-types/partial/expression-types.partial.effects.tz";
+import "../../flow/expression-types/partial/expression-types.partial.steps.tz";
+import "../../flow/expression-types/partial/expression-types.partial.sources.tz";
+import "../../flow/expression-types/partial/expression-types.partial.globals.tz";
 import "./partial/assignments/expression-types.partial.assignment-checks.tz";
 import "../../flow/expression-types/partial/expression-types.partial.guards.tz";
 import "../../library/expression-types/partial/expression-types.partial.library.tz";
@@ -285,6 +289,16 @@ export class ExpressionTypes {
   private waitingCalls: int[];
   private writtenFields: Set<string>;
   private writtenKnown: boolean;
+  private ownNames: Set<string>;
+  private ownKnown: boolean;
+  private ownFields: Set<string>;
+  private ownMethods: Map<string, int[]>;
+  private rootTargets: Map<string, ValueTarget>;
+  private pathSources: Map<string, string[]>;
+  private exposedRoots: Map<string, boolean>;
+  private changedGlobals: Set<string>;
+  private globalsKnown: boolean;
+  private isChanging: boolean;
   private methodParts: Map<int, ClassDecl>;
   private partHomes: Map<int, int>;
   private unsafeUsed: Set<int>;
@@ -394,6 +408,16 @@ export class ExpressionTypes {
     this.placeFits = new Map<int, PlaceFit>();
     this.writtenFields = new Set<string>();
     this.writtenKnown = false;
+    this.ownNames = new Set<string>();
+    this.ownKnown = false;
+    this.ownFields = new Set<string>();
+    this.ownMethods = new Map<string, int[]>();
+    this.rootTargets = new Map<string, ValueTarget>();
+    this.pathSources = new Map<string, string[]>();
+    this.exposedRoots = new Map<string, boolean>();
+    this.changedGlobals = new Set<string>();
+    this.globalsKnown = false;
+    this.isChanging = false;
 
     const tree = this.types.program.tree;
 

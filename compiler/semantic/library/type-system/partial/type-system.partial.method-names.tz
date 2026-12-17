@@ -1,0 +1,150 @@
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+import {
+  DeclaredClass,
+  DeclaredMember,
+  DeclaredMemberKind,
+} from "../../../../program/ast/types/ast.types.declarations.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  ObjectTypeField,
+  TypeRef,
+  TypeRefKind,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  kGrowingMethods,
+  kListName,
+  kSameLengthMethods,
+} from "../../../flow/bound-rules/const/bound-rules.const.tz";
+
+partial class TypeSystem {
+  public readonly shorteningMethods(): Read<Set<string>> {
+    return this.shortening;
+  }
+
+  public readonly growingMethods(): Read<Set<string>> {
+    return this.growing;
+  }
+
+  public readonly readingMethods(): Read<Set<string>> {
+    return this.reading;
+  }
+
+  public readonly callbackMethods(): Read<Set<string>> {
+    return this.callbacks;
+  }
+
+  private indexLibraryNames(): void {
+    const tree = this.program.tree;
+
+    for (const opened of this.program.modules) {
+      if (!opened.source.isLibrary) {
+        continue;
+      }
+
+      for (const declared of tree.declaredClassesOf(opened.declaredList)) {
+        this.indexDeclared(declared);
+      }
+
+      for (const item of tree.stmtsOf(opened.file.itemsList)) {
+        if (item.kind != StmtKind.TypeAlias) {
+          continue;
+        }
+
+        const form = tree.typeRefAt(item.typeId)?.form;
+        if (form == undefined || form.kind != TypeRefKind.Object) {
+          continue;
+        }
+
+        const isList = item.name == kListName;
+
+        for (const field of tree.objectFieldsOf(form.fieldsList)) {
+          this.indexField(field, isList);
+        }
+      }
+    }
+
+    for (const name of this.writing) {
+      this.reading.delete(name);
+    }
+  }
+
+  private indexDeclared(declared: DeclaredClass): void {
+    const tree = this.program.tree;
+
+    for (const member of tree.declaredMembersOf(declared.membersList)) {
+      if (member.form.kind != DeclaredMemberKind.Method) {
+        continue;
+      }
+      if (this.isCalledBack(member)) {
+        this.callbacks.add(member.name);
+      }
+
+      this.indexReading(member.name, member.isReadonly);
+    }
+  }
+
+  private indexReading(name: string, isReadonly: boolean): void {
+    if (isReadonly) {
+      this.reading.add(name);
+    } else {
+      this.writing.add(name);
+    }
+  }
+
+  private readonly isCalledBack(member: DeclaredMember): boolean {
+    const tree = this.program.tree;
+
+    const form = member.form;
+    if (form.kind != DeclaredMemberKind.Method) {
+      return false;
+    }
+
+    return tree
+      .paramsOf(form.paramsList)
+      .some((param) => this.hasFunctionForm(tree.typeRefAt(param.typeId)));
+  }
+
+  private indexField(field: ObjectTypeField, isList: boolean): void {
+    const tree = this.program.tree;
+
+    const form = tree.typeRefAt(field.typeId)?.form;
+    if (form == undefined || form.kind != TypeRefKind.Function) {
+      return;
+    }
+
+    const isCalling = tree
+      .functionTypeParamsOf(form.paramsList)
+      .some((param) => this.hasFunctionForm(tree.typeRefAt(param.typeId)));
+    if (isCalling) {
+      this.callbacks.add(field.name);
+    }
+
+    this.indexReading(field.name, field.isReadonlyMethod == true);
+
+    const isKept =
+      field.isReadonlyMethod == true || kSameLengthMethods.includes(field.name);
+    if (!isList || isKept) {
+      return;
+    }
+    if (kGrowingMethods.includes(field.name)) {
+      this.growing.add(field.name);
+    } else {
+      this.shortening.add(field.name);
+    }
+  }
+
+  private readonly hasFunctionForm(ref: TypeRef | undefined): boolean {
+    const tree = this.program.tree;
+
+    if (ref == undefined) {
+      return false;
+    }
+    if (ref.form.kind == TypeRefKind.Function) {
+      return true;
+    }
+
+    return tree
+      .typeRefsOf(ref.argsList)
+      .some((one) => this.hasFunctionForm(one));
+  }
+}

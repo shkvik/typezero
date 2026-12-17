@@ -1,6 +1,6 @@
 // Indices the compiler must not take as proven: each read stays
 // `int | undefined`, so assigning it to an int is an error.
-function other(): void {}
+function other(xs: int[]): void { xs.pop() }
 function traps(a: int[], n: int, s: string): void {
   let x = 0
   // expect-error: type 'int | undefined' is not assignable to type 'int'
@@ -8,7 +8,7 @@ function traps(a: int[], n: int, s: string): void {
   // expect-error: type 'int | undefined' is not assignable to type 'int'
   for (let i = 0; i < a.length; i++) { a.pop(); x = a[i] }
   // expect-error: type 'int | undefined' is not assignable to type 'int'
-  for (let i = 0; i < a.length; i++) { other(); x = a[i] }
+  for (let i = 0; i < a.length; i++) { other(a); x = a[i] }
   const b = a
   // expect-error: type 'int | undefined' is not assignable to type 'int'
   for (let i = 0; i < a.length; i++) { b.pop(); x = a[i] }

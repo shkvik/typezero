@@ -77,9 +77,9 @@ partial class TypeSystem {
   public readonly hasMethods(expr: ObjectLitExpr): boolean {
     const tree = this.program.tree;
 
-    return tree.propertiesOf(expr.propsList).some(
-      (property) => property.form.kind == PropertyKind.Method,
-    );
+    return tree
+      .propertiesOf(expr.propsList)
+      .some((property) => property.form.kind == PropertyKind.Method);
   }
 
   public readonly methodGoal(target: Type | undefined): ObjectType | undefined {
@@ -118,10 +118,31 @@ partial class TypeSystem {
   }
 
   public readonly isCalledPath(key: string, names: Read<Set<string>>): boolean {
+    const edge = this.edgeOf(key);
+    if (edge != undefined) {
+      return (
+        this.isCalledTerm(edge.upper, names) ||
+        this.isCalledTerm(edge.lower, names)
+      );
+    }
     if (key.startsWith("#")) {
       return false;
     }
 
+    return this.hasNamedPart(key, names);
+  }
+
+  private readonly isCalledTerm(
+    term: string,
+    names: Read<Set<string>>,
+  ): boolean {
+    return this.termParts(term).some((part) => this.hasNamedPart(part, names));
+  }
+
+  private readonly hasNamedPart(
+    key: string,
+    names: Read<Set<string>>,
+  ): boolean {
     const parts = key.split(kDot).slice(1);
 
     return parts.some((part) => names.has(part));

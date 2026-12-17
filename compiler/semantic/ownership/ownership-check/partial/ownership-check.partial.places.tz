@@ -334,6 +334,7 @@ partial class OwnershipCheck {
   }
 
   private markMoved(place: Own<Place>, loc: int): void {
+    this.noteTopMove(place, loc);
     this.state.moved.push({ place, loc, kind: GoneKind.Given });
   }
 

@@ -1,0 +1,36 @@
+main.tz:39:33: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const lost: int = this.items[0];
+                                ^
+main.tz:40:31: error TZ2673: type 'string | undefined' is not assignable to type 'string'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const word: string = this.name;
+                              ^
+main.tz:59:31: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const drained: int = items[i];
+                              ^
+main.tz:63:32: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const retained: int = items[i];
+                               ^
+main.tz:67:31: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const written: int = items[i];
+                              ^
+main.tz:71:31: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const cleared: int = items[i];
+                              ^
+main.tz:75:29: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const given: int = items[i];
+                            ^
+main.tz:81:30: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const called: int = items[i];
+                             ^
+main.tz:85:35: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const taken: int = shelf.items[i];
+                                  ^
+main.tz:92:31: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+      const first: int = items[0];
+                              ^
+main.tz:93:34: error TZ2673: type 'string | undefined' is not assignable to type 'string'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+      const word: string = shelf.name;
+                                 ^
+main.tz:124:29: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const third: int = items[2];
+                            ^

@@ -1,0 +1,148 @@
+import { replace } from "tz:mem";
+
+function text(name: string): string {
+  return `${name}-${name}`;
+}
+
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Holder {
+  doc: Doc | undefined;
+  size: int;
+
+  constructor() {
+    this.doc = new Doc(text("a"));
+    this.size = 1;
+  }
+
+  drop(): void {
+    this.doc = undefined;
+  }
+
+  self(): Mut<Holder> {
+    return this;
+  }
+
+  readonly look(): int {
+    return this.size;
+  }
+
+  static clear(holder: Holder): void {
+    holder.drop();
+  }
+}
+
+class Dropper {
+  count: int;
+
+  constructor(holder: Holder) {
+    holder.drop();
+    this.count = 1;
+  }
+}
+
+function cut(holder: Holder): int {
+  holder.drop();
+
+  return 1;
+}
+
+function named(name: string | undefined): boolean {
+  name = text("x");
+
+  return name.length > 0;
+}
+
+function calls(): void {
+  const first = new Holder();
+  const second = new Holder();
+  const third = new Holder();
+  const fourth = new Holder();
+
+  if (first.doc != undefined) {
+    Holder.clear(first);
+    console.log("static", first.doc?.title ?? "none");
+  }
+  if (second.doc != undefined) {
+    const dropper = new Dropper(second);
+
+    console.log("new", dropper.count, second.doc?.title ?? "none");
+  }
+  if (third.doc != undefined) {
+    [1].forEach((one) => {
+      third.drop();
+    });
+    console.log("callback", third.doc?.title ?? "none");
+  }
+  if (fourth.doc != undefined) {
+    const was = replace(fourth.doc, new Doc(text("b")));
+
+    console.log("replace", was.title, fourth.doc?.title ?? "none");
+  }
+}
+
+function aliases(): void {
+  const first = new Holder();
+  const second = new Holder();
+
+  if (first.doc != undefined) {
+    const again = first.self();
+
+    again.drop();
+    console.log("alias", first.doc?.title ?? "none");
+  }
+  if (second.doc != undefined) {
+    const n = second.size == 1 ? cut(second) : 0;
+
+    console.log("branch", n, second.doc?.title ?? "none");
+  }
+}
+
+function loops(): void {
+  const holder = new Holder();
+  if (holder.doc != undefined) {
+    for (const step of [1, 2]) {
+      console.log("loop", step, holder.doc?.title ?? "none");
+      holder.drop();
+    }
+  }
+}
+
+function later(): void {
+  const holder = new Holder();
+  if (holder.doc != undefined) {
+    const show = (): string => holder.doc?.title ?? "none";
+
+    console.log("closure", show());
+  }
+}
+
+function guards(): void {
+  const names: (string | undefined)[] = [undefined];
+  const one = names[0];
+  if (named(one)) {
+    console.log("guard", one ?? "none");
+  }
+}
+
+function kept(): void {
+  const holder = new Holder();
+  const other = new Holder();
+  if (holder.doc != undefined) {
+    other.drop();
+    console.log("kept", holder.look(), holder.doc.title);
+  }
+}
+
+calls();
+aliases();
+loops();
+later();
+guards();
+kept();

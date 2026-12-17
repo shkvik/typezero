@@ -1,0 +1,117 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shelf {
+  docs: Doc[];
+
+  constructor() {
+    this.docs = [new Doc("kept")];
+  }
+
+  readonly show(): void {
+    const first = this.docs[0];
+    empty();
+    console.log(first?.title ?? "none");
+  }
+}
+
+const docs: Doc[] = [new Doc("a"), new Doc("b")];
+const shelf = new Shelf();
+const spare: Doc[] = [new Doc("c")];
+const given: Doc[] = [new Doc("d")];
+const moved: Doc[] = [new Doc("m")];
+
+function clear(): void {
+  docs.drain();
+}
+
+function empty(): void {
+  shelf.docs.drain();
+}
+
+function show(items: Read<Doc[]>): void {
+  const first = items[0];
+  clear();
+  console.log(first?.title ?? "none");
+}
+
+function pass(items: Read<Doc[]>): void {
+  show(items);
+}
+
+function call(act: () => void): void {
+  const first = docs[0];
+  act();
+  console.log(first?.title ?? "none");
+}
+
+function each(act: (doc: Read<Doc>) => void): void {
+  for (const doc of docs) {
+    act(doc);
+  }
+}
+
+function shown(items: Read<Doc[]> = docs): void {
+  const first = items[0];
+  clear();
+  console.log(first?.title ?? "none");
+}
+
+function filled(items: Doc[] = spare): void {
+  spare.drain();
+  items.push(new Doc("e"));
+}
+
+function lent(items: Lent<Doc[]> = docs): Read<Doc[]> {
+  return items;
+}
+
+function joined(first: Doc[], second: Read<Doc[]> = first): int {
+  first.drain();
+
+  return second.length;
+}
+
+function twice(first: Own<Doc[]>, second: Own<Doc[]> = first): int {
+  return first.length + second.length;
+}
+
+function size(): int {
+  return given.length + moved.length;
+}
+
+function count(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+class Store {
+  static docs: Doc[] = moved;
+}
+
+function run(): void {
+  show(docs);
+  pass(docs);
+  shelf.show();
+  call(clear);
+  each((doc) => {
+    clear();
+    console.log(doc.title);
+  });
+  docs.forEach((doc) => {
+    clear();
+    console.log(doc.title);
+  });
+  const first = docs[0];
+  shown();
+  console.log(first?.title ?? "none");
+}
+
+run();
+filled();
+console.log(lent().length, joined([]), twice([]), count(given));
+console.log(Store.docs.length, size());

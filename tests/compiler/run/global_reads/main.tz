@@ -1,0 +1,111 @@
+function text(name: string): string {
+  return `${name}-${name}`;
+}
+
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shelf {
+  docs: Doc[];
+
+  constructor() {
+    this.docs = [new Doc(text("s"))];
+  }
+
+  readonly titles(): string {
+    return this.docs.map((doc) => doc.title).join(" ");
+  }
+
+  add(title: string): void {
+    this.docs.push(new Doc(title));
+  }
+}
+
+const docs: Doc[] = [new Doc(text("a")), new Doc(text("b"))];
+const shelf = new Shelf();
+const log: string[] = [];
+
+function add(title: string): int {
+  docs.push(new Doc(title));
+
+  return docs.length;
+}
+
+function note(line: string): void {
+  log.push(line);
+}
+
+function show(items: Read<Doc[]>, count: int): void {
+  for (const doc of items) {
+    note(doc.title);
+  }
+
+  console.log(items.length, count);
+}
+
+function each(act: (doc: Read<Doc>) => void): void {
+  for (const doc of docs) {
+    act(doc);
+  }
+}
+
+function last(items: Read<Doc[]> = docs): string {
+  return items[items.length - 1]?.title ?? "none";
+}
+
+function remember(line: string, lines: string[] = log): int {
+  lines.push(line);
+
+  return lines.length;
+}
+
+function made(items: Own<Doc[]> = [new Doc(text("m"))]): int {
+  return items.length;
+}
+
+function later(act: () => int = () => add(text("later"))): int {
+  return act();
+}
+
+function second(items: Read<string[]>): string {
+  if (items.length > 1) {
+    note("read");
+
+    return items[1];
+  }
+
+  return "none";
+}
+
+class Names {
+  static first: string[] = [text("n"), text("o")];
+
+  static add(name: string): void {
+    Names.first.push(name);
+  }
+}
+
+function run(): void {
+  show(docs, add(text("c")));
+  each((doc) => {
+    note(doc.title);
+  });
+  each((doc) => console.log(doc.title));
+  shelf.add(text("t"));
+  console.log(shelf.titles());
+  console.log(last(), last([]), add(text("d")), last());
+  console.log(remember("one"), remember("two", []), log.length);
+  console.log(made(), made([]), later(), later(() => 7));
+  Names.add(text("p"));
+  console.log(second(Names.first), second(["x", "y"]), second([]));
+}
+
+run();
+docs.forEach((doc) => note(doc.title));
+console.log(log.join(","));
+console.log(docs.length, Names.first.length);

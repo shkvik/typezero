@@ -1,0 +1,313 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { BindingKind } from "../../../../program/ast/types/ast.types.patterns.tz";
+import { VarDeclStmt } from "../../../../program/ast/types/ast.types.statements.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { Callee } from "../types/ownership-check.types.tz";
+import {
+  kCodeStep,
+  kDefaultsCodeBase,
+  kGivenCodeBase,
+} from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private readonly givenCode(id: int): int {
+    return kGivenCodeBase - id * kCodeStep;
+  }
+
+  private readonly defaultsCode(id: int): int {
+    return kDefaultsCodeBase - id * kCodeStep;
+  }
+
+  private readonly codeIds(fn: FunctionDecl): int[] {
+    const tree = this.values.types.program.tree;
+    const ids: int[] = [fn.id];
+    const hasDefaults = tree
+      .paramsOf(fn.paramsList)
+      .some((param) => param.form.kind == ParamKind.Defaulted);
+    if (hasDefaults) {
+      ids.push(this.defaultsCode(fn.id));
+    }
+
+    return ids;
+  }
+
+  private readonly argumentFunction(value: Expr): FunctionDecl | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (value.kind == ExprKind.Function) {
+      return tree.functionOf(value.fnId);
+    }
+    if (value.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.values.valueTargetOf(value, this.module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.keyOf(target.module, target.loc);
+
+    switch (target.kind) {
+      case SymbolKind.Function:
+        return this.functions.get(key);
+      case SymbolKind.Variable:
+        return this.namedArrows.get(key);
+      default:
+        return undefined;
+    }
+  }
+
+  private noteNamedArrows(module: int, stmt: VarDeclStmt): void {
+    const tree = this.values.types.program.tree;
+
+    if (!stmt.isConst) {
+      return;
+    }
+
+    for (const declarator of tree.declaratorsOf(stmt.declsList)) {
+      const init = tree.exprAt(declarator.initId);
+      const isNamed = declarator.form.kind == BindingKind.Plain;
+      if (init != undefined && init.kind == ExprKind.Function && isNamed) {
+        const key = this.keyOf(module, declarator.loc);
+        const fn = tree.functionOf(init.fnId);
+
+        this.namedArrows.set(key, fn);
+        this.arrowCode.add(fn.id);
+      }
+    }
+  }
+
+  private readonly argumentIds(value: Expr): int[] {
+    const fn = this.argumentFunction(value);
+    if (fn == undefined) {
+      return this.passedIds(value);
+    }
+
+    const ids = this.codeIds(fn);
+
+    ids.push(this.givenCode(fn.id));
+
+    return ids;
+  }
+
+  private readonly arrowIds(callee: Expr): int[] {
+    const fn = this.argumentFunction(callee);
+    if (fn == undefined || !fn.isArrow) {
+      return [];
+    }
+
+    return this.codeIds(fn);
+  }
+
+  private readonly passedIds(value: Expr): int[] {
+    if (!this.mayBeFunction(value)) {
+      return [];
+    }
+
+    const owner = this.paramOwner(value);
+    if (owner == undefined || !this.isNamedCode(owner)) {
+      return [];
+    }
+
+    return [this.givenCode(owner.id)];
+  }
+
+  private isOpenArgument(arg: CallArgument): boolean {
+    const tree = this.values.types.program.tree;
+    const value = tree.exprOf(arg.exprId);
+    if (arg.spread) {
+      return this.spreadsFunction(value);
+    }
+
+    return this.mayBeFunction(value) && this.argumentIds(value).length == 0;
+  }
+
+  private spreadsFunction(value: Expr): boolean {
+    const type = this.values.answers.typeOf(value);
+    if (type == undefined) {
+      return true;
+    }
+
+    const item = this.values.iteratedItem(type);
+
+    return item != undefined && this.holdsFunction(item);
+  }
+
+  private readonly mayBeFunction(value: Expr): boolean {
+    const type = this.values.answers.typeOf(value);
+
+    return type != undefined && this.holdsFunction(type);
+  }
+
+  private readonly holdsFunction(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Function:
+        return true;
+      case TypeKind.Union:
+        return this.values.types.store
+          .partsOf(type)
+          .some((part) => part.kind == TypeKind.Function);
+      default:
+        return false;
+    }
+  }
+
+  private readonly paramOwner(callee: Expr): FunctionDecl | undefined {
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const key = this.keyOfName(callee);
+
+    for (let index = this.frames.length - 1; index >= 0; index--) {
+      const fn = this.functionIn(this.frames[index]);
+      if (fn != undefined && this.isPlainParam(fn, key)) {
+        return fn;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly isNamedCode(fn: FunctionDecl): boolean {
+    return this.ownCode.has(fn.id) || this.arrowCode.has(fn.id);
+  }
+
+  private readonly isPlainParam(
+    fn: FunctionDecl,
+    key: int | undefined,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    return tree
+      .paramsOf(fn.paramsList)
+      .some(
+        (param) =>
+          param.loc == key &&
+          param.pattern == undefined &&
+          param.form.kind != ParamKind.Rest,
+      );
+  }
+
+  private noteFunctionValue(expr: NameExpr): void {
+    const fn = this.argumentFunction(expr);
+    if (fn != undefined) {
+      this.valueFunctions.add(fn.id);
+    }
+  }
+
+  private noteMethodValue(expr: MemberExpr): void {
+    if (this.mayBeFunction(expr)) {
+      this.noteNamedValues(expr.name);
+    }
+  }
+
+  private noteNamedValues(name: string): void {
+    for (const id of this.methodsNamed(name)) {
+      this.valueFunctions.add(id);
+    }
+  }
+
+  private noteGivenFunctions(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+    isOpen: boolean,
+  ): void {
+    const tree = this.values.types.program.tree;
+    const given = args
+      .map((arg) => tree.exprOf(arg.exprId))
+      .filter((value) => this.mayBeFunction(value));
+
+    this.noteGivenCaller(callee);
+
+    const isSpread = args.some((arg) => arg.spread && this.isOpenArgument(arg));
+    if (given.length == 0 && !isSpread) {
+      return;
+    }
+
+    const callees = this.declaredIds(info).concat(this.arrowIds(callee));
+    if (isSpread) {
+      for (const one of callees) {
+        this.valueFunctions.add(one);
+      }
+    }
+    if (isOpen && callees.length == 0 && callee.kind == ExprKind.Member) {
+      this.noteNamedValues(callee.name);
+    }
+
+    for (const value of given) {
+      this.noteGivenCaller(value);
+
+      for (const one of callees) {
+        this.noteGivenTo(one, value);
+      }
+    }
+  }
+
+  private noteGivenCaller(value: Expr): void {
+    const owner = this.paramOwner(value);
+    if (owner != undefined) {
+      this.givenCallers.add(owner.id);
+    }
+  }
+
+  private noteGivenTo(callee: int, value: Expr): void {
+    if (callee < 0) {
+      return;
+    }
+
+    const code = this.givenCode(callee);
+
+    this.noteCodeOf(code, value);
+  }
+
+  private noteCodeOf(caller: int, value: Expr): void {
+    const ids = this.argumentIds(value);
+    if (ids.length == 0) {
+      this.openCallers.add(caller);
+
+      return;
+    }
+
+    for (const id of ids) {
+      this.addCall(caller, id);
+    }
+  }
+
+  private noteReplacedFunction(target: Expr, value: Expr): void {
+    const owner = this.paramOwner(target);
+    if (owner == undefined || !this.mayBeFunction(value)) {
+      return;
+    }
+
+    this.noteGivenTo(owner.id, value);
+
+    for (const caller of this.frameFunctions()) {
+      this.noteCodeOf(caller, value);
+    }
+  }
+
+  private openGivenCode(): void {
+    for (const id of this.givenCallers) {
+      if (this.valueFunctions.has(id)) {
+        const code = this.givenCode(id);
+
+        this.openCallers.add(code);
+      }
+    }
+  }
+}

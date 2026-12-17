@@ -344,8 +344,12 @@ partial class Lowering {
     const value = this.value(frame, fallback);
     const converted = this.convertedOrNone(frame, value, inner, fallback.loc);
 
-    if (converted != undefined) {
+    if (converted != undefined && this.values.isCopy(inner)) {
       this.stored(frame, place, converted);
+    } else if (converted != undefined) {
+      const ownedFlag = value?.ownedFlag;
+
+      this.flaggedInitialized(frame, place, converted, ownedFlag);
     }
 
     frame.made.branch(end);

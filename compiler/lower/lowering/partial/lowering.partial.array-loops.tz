@@ -168,7 +168,7 @@ partial class Lowering {
         return undefined;
       }
 
-      return this.dictItemType(object, listed.name == "keys");
+      return this.dictItemType(object, this.isKeyList(listed));
     }
     if (type == undefined) {
       return undefined;

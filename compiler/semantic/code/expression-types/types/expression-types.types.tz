@@ -61,6 +61,9 @@ export type ValueRecord = {
   readonly params: Map<int, ParamSlot>;
   readonly assigned: Set<int>;
   readonly changes: Expr[];
+  readonly calls: Expr[];
+  readonly properties: Set<string>;
+  readonly callers: Map<int, int>;
   readonly enums: Map<int, EnumDecl>;
   readonly classes: Map<int, ClassDecl>;
   readonly destinations: Map<int, Destination[]>;
@@ -75,6 +78,11 @@ export type ValueDraft = {
   params: Map<int, ParamSlot>;
   assigned: Set<int>;
   changes: Expr[];
+  calls: Expr[];
+  walks: Expr[];
+  names: int[];
+  properties: Set<string>;
+  callers: Map<int, int>;
   enums: Map<int, EnumDecl>;
   classes: Map<int, ClassDecl>;
   destinations: Map<int, Destination[]>;

@@ -99,11 +99,19 @@ partial class Lowering {
     if (type == undefined || type.kind != TypeKind.Dict || !isListing) {
       return undefined;
     }
-    if (type.dict != DictKind.Map || !this.isTzMap(type)) {
+    if (!this.isTzMap(type)) {
       return undefined;
     }
 
-    return { map: tree.exprOf(callee.objectId), type, kind: callee.name };
+    const map = tree.exprOf(callee.objectId);
+    if (type.dict != DictKind.Set) {
+      return { map, type, kind: callee.name };
+    }
+    if (callee.name == kEntriesLoop) {
+      return undefined;
+    }
+
+    return { map, type, kind: kKeysLoop };
   }
 
   private readonly pairNames(

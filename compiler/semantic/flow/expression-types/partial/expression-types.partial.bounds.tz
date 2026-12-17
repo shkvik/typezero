@@ -10,7 +10,6 @@ import {
   BinaryExpr,
   BinaryOp,
   Expr,
-  CallArgument,
   ExprKind,
   IndexExpr,
   MemberExpr,
@@ -344,7 +343,11 @@ partial class ExpressionTypes {
       return;
     }
 
-    const key = `${module} ${decl.loc}`;
+    const key = this.rootKey({
+      module,
+      kind: SymbolKind.Variable,
+      loc: decl.loc,
+    });
 
     this.literalLength(key, init);
     this.arrayMadeLength(key, init, module);
@@ -446,48 +449,12 @@ partial class ExpressionTypes {
     return this.types.elementOf(type) != undefined || this.types.isRaw(type);
   }
 
-  private forgetLengths(args: Read<CallArgument[]>, module: int): void {
-    const tree = this.types.program.tree;
-
-    for (const arg of args) {
-      const expr = tree.exprOf(arg.exprId);
-      const key = this.pathKey(expr, module);
-      if (
-        key != undefined &&
-        !this.isFixedLength(tree.exprOf(arg.exprId), module)
-      ) {
-        this.forgetLength(key);
-      }
-    }
-  }
-
-  private forgetLength(key: string): void {
-    const length = kLengthTerm + key;
-    const facts = new Map<string, Type>();
-
-    for (const [known, type] of this.facts) {
-      const edge = this.types.edgeOf(known);
-      const isLength =
-        edge != undefined && (edge.upper == length || edge.lower == length);
-      if (!isLength) {
-        facts.set(known, type);
-      }
-    }
-
-    this.facts = facts;
-  }
-
   private forgetBounds(key: string, kept: BoundSide): void {
-    const value = kValueTerm + key;
-    const length = kLengthTerm + key;
     const facts = new Map<string, Type>();
 
     for (const [known, type] of this.facts) {
       const edge = this.types.edgeOf(known);
-      if (
-        edge == undefined ||
-        this.types.isKeptBound(edge, value, length, kept)
-      ) {
+      if (edge == undefined || this.types.isKeptBound(edge, key, kept)) {
         facts.set(known, type);
       }
     }
@@ -551,33 +518,12 @@ partial class ExpressionTypes {
     return BoundSide.Both;
   }
 
-  private forgetAllLengths(): void {
-    const facts = new Map<string, Type>();
-
-    for (const [known, type] of this.facts) {
-      const edge = this.types.edgeOf(known);
-      const isLength =
-        edge != undefined &&
-        (edge.upper.startsWith(kLengthTerm) ||
-          edge.lower.startsWith(kLengthTerm));
-      if (!isLength || this.isFixedEdge(edge)) {
-        facts.set(known, type);
-      }
-    }
-
-    this.facts = facts;
-  }
-
-  private readonly isFixedEdge(edge: BoundEdge | undefined): boolean {
-    if (edge == undefined) {
-      return false;
-    }
-
-    const lengths = [edge.upper, edge.lower].filter((term) =>
-      term.startsWith(kLengthTerm),
-    );
-
-    return lengths.every((term) => this.fixedLengths.has(term));
+  private readonly isFixedTerm(term: string): boolean {
+    return this.types
+      .termParts(term)
+      .every(
+        (part) => !part.startsWith(kLengthTerm) || this.fixedLengths.has(part),
+      );
   }
 
   private isProvenFilled(object: Expr, module: int): boolean {

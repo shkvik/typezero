@@ -551,12 +551,8 @@ partial class Lowering {
 
     const loc = tree.exprOf(argument.exprId).loc;
     if (argument.spread) {
-      const given = this.wantedValue(
-        frame,
-        tree.exprOf(argument.exprId),
-        object,
-      );
-      const other = this.convertedOrNone(frame, given, object, loc);
+      const spread = tree.exprOf(argument.exprId);
+      const other = this.spreadItems(frame, spread, object);
       if (other == undefined) {
         return false;
       }

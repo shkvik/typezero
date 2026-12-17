@@ -1,0 +1,200 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  CallbackMode,
+  LoanKind,
+  Operand,
+  ParamMode,
+  Place,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private walkDefaults(): void {
+    const tree = this.values.types.program.tree;
+    const fn = this.functionIn(this.frame());
+    if (fn == undefined) {
+      return;
+    }
+
+    const shape = this.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+    const mark = this.holdMark();
+
+    this.setRuns(this.defaultsCode(fn.id));
+
+    for (let index: int = 0; index < params.length; index++) {
+      const param = params[index];
+      const form = param?.form;
+      if (param == undefined || form == undefined) {
+        continue;
+      }
+      if (form.kind != ParamKind.Defaulted) {
+        continue;
+      }
+
+      const value = tree.exprOf(form.defaultValueId);
+      const type = this.paramTypeOf(shape, index);
+      const mode = this.writtenMode(fn, param, shape, index);
+
+      this.walkDefault(fn, value, type, mode);
+      this.noteDefaultFunction(fn, value);
+    }
+
+    this.dropHolds(mark);
+    this.setRuns(fn.id);
+  }
+
+  private setRuns(id: int): void {
+    const frame = this.currentFrame();
+    if (frame != undefined) {
+      frame.runs = id;
+    }
+  }
+
+  private noteDefaultFunction(fn: FunctionDecl, value: Expr): void {
+    if (!this.mayBeFunction(value)) {
+      return;
+    }
+
+    const code = this.defaultsCode(fn.id);
+
+    this.noteGivenTo(fn.id, value);
+    this.noteCodeOf(code, value);
+  }
+
+  private walkDefault(
+    fn: FunctionDecl,
+    value: Expr,
+    type: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const isTaken = mode == ParamMode.Own || mode == ParamMode.Once;
+    if (isTaken) {
+      this.widenFor(value, type);
+    } else {
+      this.promiseFor(value, type);
+    }
+
+    const operand = this.evaluateFor(value, this.callbackModeOf(mode));
+    if (isTaken) {
+      this.take(operand, value);
+
+      return;
+    }
+
+    this.hold(operand, value);
+
+    const isCopied = type == undefined || this.values.isCopy(type);
+    if (!isCopied && !this.isCopyExpr(value)) {
+      this.lookDefault(fn, operand, value, mode);
+    }
+  }
+
+  private lookDefault(
+    fn: FunctionDecl,
+    operand: Read<Operand>,
+    value: Expr,
+    mode: ParamMode,
+  ): void {
+    const isLent = mode == ParamMode.Lent;
+    const isWriting = isLent && this.frameResult() == ResultMode.Mut;
+    if (isLent && this.isTemporary(operand)) {
+      this.errors.write(this.home, value.loc, Code.OwnFreshBorrow, {});
+
+      return;
+    }
+    if (isWriting || mode == ParamMode.Mut) {
+      this.access(operand, LoanKind.Exclusive, value);
+    }
+    if (isLent) {
+      this.checkLentLook(value);
+      this.noteLentGlobals(operand, value);
+    }
+
+    for (const loan of this.heldLoans(operand)) {
+      this.lookDefaultPlace(fn, loan.place, value, mode);
+    }
+  }
+
+  private lookDefaultPlace(
+    fn: FunctionDecl,
+    place: Place,
+    value: Expr,
+    mode: ParamMode,
+  ): void {
+    const root = place.root;
+    if (this.isSharedRoot(root)) {
+      return this.lookDefaultShared(fn, root, value, mode);
+    }
+
+    const isReadOnly = this.variableOf(root)?.isReadOnly ?? false;
+    if (isReadOnly && mode == ParamMode.Read) {
+      return;
+    }
+
+    const word = this.placeText(place);
+
+    this.errors.write(this.home, value.loc, Code.OwnArgumentTwice, { word });
+  }
+
+  private lookDefaultShared(
+    fn: FunctionDecl,
+    root: int,
+    value: Expr,
+    mode: ParamMode,
+  ): void {
+    const key = this.universalKey(root);
+    const home = this.home;
+    const loc = value.loc;
+    const word = fn.name;
+    const other = this.rootName(root);
+    const isOpen = false;
+    const callees = [fn.id];
+    if (mode == ParamMode.Mut) {
+      this.givenStatics.add(key);
+      this.lookChecks.push({ home, loc, callees, isOpen, key, word, other });
+
+      return;
+    }
+
+    const first = this.exprText(value);
+
+    this.givenChecks.push({
+      home,
+      loc,
+      callees,
+      isOpen,
+      key,
+      word,
+      other,
+      first,
+    });
+  }
+
+  private walkStatics(decl: ClassDecl): void {
+    const tree = this.values.types.program.tree;
+    const statics = this.values.staticFieldsOf(this.module, decl);
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const value = tree.exprAt(field.initId);
+      const known = statics.find((one) => one.loc == field.loc);
+      if (value == undefined || known == undefined) {
+        continue;
+      }
+
+      this.widenFor(value, known.type);
+
+      const operand = this.evaluateFor(value, CallbackMode.Kept);
+
+      this.take(operand, value);
+    }
+  }
+}

@@ -16,11 +16,9 @@ import {
   kArrayName,
   kFromName,
   kJoinName,
-  kTakenMethods,
   kThenName,
 } from "../../const/expression-types.const.tz";
 import { CallKind } from "../../types/expression-types.types.tz";
-import { kTakingMethods } from "../../../statement-rules/const/statement-rules.const.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 
 partial class ExpressionTypes {
@@ -118,12 +116,6 @@ partial class ExpressionTypes {
 
     if (this.isSuperName(tree.exprOf(member.objectId), module)) {
       return this.superMethodCall(expr, member, wanted, module);
-    }
-    const isTaken = kTakenMethods.includes(member.name);
-    if (kTakingMethods.includes(member.name) && !isTaken) {
-      const objectExpr = tree.exprOf(member.objectId);
-
-      this.takenFrom(objectExpr, module);
     }
     if (this.promiseStatic(member, module)) {
       return this.types.store.plain(TypeKind.Error);

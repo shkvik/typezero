@@ -1,0 +1,34 @@
+main.tz
+  46:10 cut: (int[]) => void
+  50:10 size: (Read<int[]>) => int
+  54:10 quiet: () => void
+  56:10 shortened: (int[], Shelf) => void
+  57:12 i: int
+  59:11 drained: int
+  61:12 i: int
+  63:11 retained: int
+  65:12 i: int
+  67:11 written: int
+  69:12 i: int
+  71:11 cleared: int
+  73:12 i: int
+  74:11 made: Shelf
+  75:11 given: int
+  77:12 i: int
+  81:11 called: int
+  83:12 i: int
+  84:11 was: int[]
+  85:11 taken: int
+  89:10 looped: (int[], Shelf) => void
+  91:16 step: int
+  92:13 first: int
+  93:13 word: string
+  101:10 kept: (int[], Shelf) => void
+  102:12 i: int
+  108:11 one: int
+  110:12 i: int
+  112:11 one: int
+  116:10 remade: (int[]) => boolean
+  122:10 guarded: (int[]) => void
+  124:11 third: int
+  128:7 shelf: Shelf

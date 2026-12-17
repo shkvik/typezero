@@ -82,6 +82,22 @@ partial class TypeSystem {
     return copy;
   }
 
+  public readonly factsLeft(
+    before: Read<Map<string, Type>>,
+    start: Read<Map<string, Type>>,
+    end: Read<Map<string, Type>>,
+  ): Map<string, Type> {
+    const left = new Map<string, Type>();
+
+    for (const [key, type] of before) {
+      if (start.get(key)?.id == end.get(key)?.id) {
+        left.set(key, type);
+      }
+    }
+
+    return left;
+  }
+
   public branchesJoined(
     before: Read<Map<string, Type>>,
     thenStart: Read<Map<string, Type>>,

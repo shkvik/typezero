@@ -33,6 +33,10 @@ import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
 import "./partial/ownership-check.partial.static-writes.tz";
 import "./partial/ownership-check.partial.static-looks.tz";
+import "./partial/ownership-check.partial.given-statics.tz";
+import "./partial/ownership-check.partial.given-functions.tz";
+import "./partial/ownership-check.partial.top-moves.tz";
+import "./partial/ownership-check.partial.defaults.tz";
 import "./partial/ownership-check.partial.unset.tz";
 import "./partial/ownership-check.partial.union-callees.tz";
 import "./partial/ownership-check.partial.move-uses.tz";
@@ -60,19 +64,24 @@ import {
   ClosureFacts,
   FlowState,
   FunctionFrame,
+  GivenCheck,
   HeldCheck,
   HeldWrite,
   Hold,
   JumpKind,
   LentGlobal,
   LookCheck,
+  MovedCall,
   StaticCheck,
+  TopMove,
 } from "./types/ownership-check.types.tz";
 
 export class OwnershipCheck {
   public readonly values: ExpressionTypes;
   private readonly errors: ErrorLog;
   private readonly functions: Map<string, FunctionDecl>;
+  private readonly namedArrows: Map<string, FunctionDecl>;
+  private readonly arrowCode: Set<int>;
   private readonly classes: Map<string, ClassDecl>;
   private readonly partHomes: Map<int, int>;
   private readonly lines: Map<int, SourceLines>;
@@ -111,6 +120,7 @@ export class OwnershipCheck {
   private holds: Hold[];
   private heldCopies: Set<int>;
   private callFloor: int;
+  private captor: int | undefined;
   private hadAccess: boolean;
   private readonly pendingHeld: HeldWrite[];
   private readonly heldChecks: HeldCheck[];
@@ -128,6 +138,15 @@ export class OwnershipCheck {
   private readonly staticLooks: Map<int, Set<int>>;
   private readonly lookedInFunctions: Set<int>;
   private readonly lookChecks: LookCheck[];
+  private readonly givenChecks: GivenCheck[];
+  private readonly topMoves: TopMove[];
+  private readonly movedCalls: MovedCall[];
+  private readonly movedStatics: Set<int>;
+  private readonly staticUses: Map<int, Set<int>>;
+  private readonly usedInOwnCode: Set<int>;
+  private readonly keptCode: Set<int>;
+  private readonly valueFunctions: Set<int>;
+  private readonly givenCallers: Set<int>;
   private readonly givenStatics: Set<int>;
   private readonly overrideIds: Map<string, int[]>;
   private readonly closureFacts: Map<int, ClosureFacts>;
@@ -138,6 +157,8 @@ export class OwnershipCheck {
     this.values = values;
     this.errors = new ErrorLog();
     this.functions = new Map<string, FunctionDecl>();
+    this.namedArrows = new Map<string, FunctionDecl>();
+    this.arrowCode = new Set<int>();
     this.classes = new Map<string, ClassDecl>();
     this.partHomes = new Map<int, int>();
     this.lines = new Map<int, SourceLines>();
@@ -176,6 +197,7 @@ export class OwnershipCheck {
     this.holds = [];
     this.heldCopies = new Set<int>();
     this.callFloor = 0;
+    this.captor = undefined;
     this.hadAccess = false;
     this.pendingHeld = [];
     this.heldChecks = [];
@@ -193,6 +215,15 @@ export class OwnershipCheck {
     this.staticLooks = new Map<int, Set<int>>();
     this.lookedInFunctions = new Set<int>();
     this.lookChecks = [];
+    this.givenChecks = [];
+    this.topMoves = [];
+    this.movedCalls = [];
+    this.movedStatics = new Set<int>();
+    this.staticUses = new Map<int, Set<int>>();
+    this.usedInOwnCode = new Set<int>();
+    this.keptCode = new Set<int>();
+    this.valueFunctions = new Set<int>();
+    this.givenCallers = new Set<int>();
     this.givenStatics = new Set<int>();
     this.overrideIds = new Map<string, int[]>();
     this.closureFacts = new Map<int, ClosureFacts>();
@@ -249,6 +280,7 @@ export class OwnershipCheck {
       }
     }
 
+    this.openGivenCode();
     this.reportHeld();
     this.reportStaticCalls();
   }
@@ -314,6 +346,9 @@ export class OwnershipCheck {
       case StmtKind.TypeAlias:
         this.notePromises(stmt);
         break;
+      case StmtKind.VarDecl:
+        this.noteNamedArrows(module, stmt);
+        break;
       default:
         break;
     }
@@ -325,10 +360,13 @@ export class OwnershipCheck {
     this.classes.set(this.keyOf(module, decl.loc), decl);
     for (const method of tree.functionsOf(decl.methodsList)) {
       this.functions.set(this.keyOf(module, method.loc), method);
-      this.noteMethod(method.name, method.id);
 
-      if (method.role?.isOverride == true) {
-        this.noteOverride(method.name, method.id);
+      for (const id of this.codeIds(method)) {
+        this.noteMethod(method.name, id);
+
+        if (method.role?.isOverride == true) {
+          this.noteOverride(method.name, id);
+        }
       }
     }
     for (const made of tree.functionsOf(decl.constructorsList)) {

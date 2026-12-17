@@ -133,6 +133,10 @@ partial class OwnershipCheck {
   }
 
   private walkNestedClass(stmt: Stmt): void {
+    if (stmt.kind == StmtKind.Class) {
+      this.walkStatics(stmt);
+    }
+
     const isInside = this.frame() != undefined;
     if (stmt.kind != StmtKind.Class || !isInside || this.isModuleItem(stmt)) {
       return;
@@ -154,6 +158,8 @@ partial class OwnershipCheck {
 
   private walkDeclaration(stmt: VarDeclStmt): void {
     const tree = this.values.types.program.tree;
+
+    this.noteNamedArrows(this.module, stmt);
 
     for (const declarator of tree.declaratorsOf(stmt.declsList)) {
       this.walkDeclarator(declarator);

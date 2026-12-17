@@ -199,11 +199,47 @@ partial class Lowering {
       return this.dictItems(
         frame,
         tree.exprOf(listed.objectId),
-        listed.name == "keys",
+        this.isKeyList(listed),
       );
     }
 
     return this.value(frame, expr);
+  }
+
+  private isKeyList(listed: MemberExpr): boolean {
+    const tree = this.values.types.program.tree;
+
+    const object = this.typeOf(tree.exprOf(listed.objectId));
+    const isSet = object != undefined && this.isTzSet(object);
+
+    return isSet || listed.name == "keys";
+  }
+
+  private spreadItems(
+    frame: Frame,
+    expr: Expr,
+    object: Type,
+  ): IrValue | undefined {
+    const source = this.typeIn(frame, expr);
+    const isListed = this.listedDict(expr) != undefined;
+    if (!isListed && source?.kind == TypeKind.Array) {
+      const given = this.wantedValue(frame, expr, object);
+
+      return this.convertedOrNone(frame, given, object, expr.loc);
+    }
+
+    const isDict = isListed || source?.kind == TypeKind.Dict;
+    const item = this.itemOf(object);
+    const isCopy = item != undefined && this.values.isCopy(item);
+    if (!isDict || !isCopy) {
+      this.notLowered(frame.module, expr.loc, "a spread of this value");
+
+      return undefined;
+    }
+
+    const items = this.loopSource(frame, expr);
+
+    return this.convertedOrNone(frame, items, object, expr.loc);
   }
 
   private listedDict(expr: Expr): MemberExpr | undefined {
@@ -414,7 +450,7 @@ partial class Lowering {
       return this.dictItems(
         frame,
         tree.exprOf(listed.objectId),
-        listed.name == "keys",
+        this.isKeyList(listed),
       );
     }
     if (type != undefined && type.kind == TypeKind.Dict) {

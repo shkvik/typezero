@@ -164,6 +164,7 @@ export class AstFlattener {
   }
 
   public setMethods(id: int, methodIds: Read<int[]>): void {
+    const methods = this.pushStmtIds(methodIds);
     if (id < 0 || id >= this.stmts.length) {
       return;
     }
@@ -173,7 +174,6 @@ export class AstFlattener {
       return;
     }
 
-    const methods = this.pushStmtIds(methodIds);
     const joined: ClassDecl = { ...stmt, methodsList: methods };
 
     this.stmts[id] = joined;

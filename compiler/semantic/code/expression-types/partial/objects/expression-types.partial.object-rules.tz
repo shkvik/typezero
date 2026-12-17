@@ -310,40 +310,4 @@ partial class ExpressionTypes {
 
     this.facts = kept;
   }
-
-  private forgetCalledFields(): void {
-    const names = this.assignedFieldNames();
-    const kept = new Map<string, Type>();
-
-    for (const [key, type] of this.facts) {
-      if (!this.types.isCalledPath(key, names)) {
-        kept.set(key, type);
-      }
-    }
-
-    this.facts = kept;
-  }
-
-  private isOwnCall(callee: Expr, module: int): boolean {
-    const tree = this.types.program.tree;
-
-    if (callee.kind == ExprKind.Name) {
-      const target = this.targetOfName(callee, module);
-
-      return (
-        target != undefined && !this.types.isLibraryModule(target.module)
-      );
-    }
-    if (callee.kind != ExprKind.Member) {
-      return false;
-    }
-
-    const objectExpr = tree.exprOf(callee.objectId);
-    const object = this.peekType(objectExpr, module);
-
-    return (
-      object.kind == TypeKind.Instance &&
-      !this.types.isLibraryModule(object.module)
-    );
-  }
 }

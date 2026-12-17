@@ -1,0 +1,68 @@
+function text(name: string): string {
+  return `${name}-${name}`;
+}
+
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function numbers(): void {
+  const set = new Set<int>([3, 1, 2]);
+  const values = Array.from(set.values());
+  const keys = Array.from(set.keys());
+  const spread: int[] = [...set];
+  const twice: int[] = [9, ...set, ...set.values()];
+
+  set.clear();
+  console.log(values.join(","), keys.join(","));
+  console.log(spread.join(","), twice.join(","), set.size);
+}
+
+function texts(): void {
+  const set = new Set<string>([text("a"), text("b")]);
+  const values = Array.from(set.values());
+  const spread: string[] = [text("z"), ...set];
+  const pushed: string[] = [text("y")];
+
+  pushed.push(...set);
+  pushed.push(...set.values());
+  set.clear();
+  console.log(values.join(","), spread.join(","));
+  console.log(pushed.join(","), set.size);
+}
+
+function copies(): void {
+  const set = new Set<string>([text("a"), text("b")]);
+  const copy = new Set<string>(set.values());
+  const map = new Map<string, int>([[text("k"), 1]]);
+  const names: string[] = [...map.keys()];
+
+  set.clear();
+  map.clear();
+  console.log(copy.size, copy.has(text("a")), names.join(","));
+}
+
+function loops(): void {
+  const set = new Set<Doc>([new Doc(text("a")), new Doc(text("b"))]);
+
+  for (const doc of set.values()) {
+    console.log(doc.title);
+  }
+  for (const doc of set.keys()) {
+    console.log(doc.title);
+    break;
+  }
+
+  const docs = Array.from(set.values());
+
+  console.log(docs.length, docs[1]?.title ?? "none", set.size);
+}
+
+numbers();
+texts();
+copies();
+loops();

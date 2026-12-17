@@ -63,6 +63,10 @@ partial class ExpressionTypes {
         this.usingCheck(statement, statements.slice(index + 1), module);
       }
     }
+
+    if (this.types.hasUsing(statements)) {
+      this.hiddenEffects(module);
+    }
   }
 
   private walkOptionalStatement(
@@ -94,6 +98,7 @@ partial class ExpressionTypes {
           const typeAnn = tree.typeRefAt(decl.typeAnnId);
 
           this.iterableAnnotationCheck(typeAnn, module);
+          this.declaredEffects(decl, module);
           this.declaredFact(module, decl.loc);
           this.declaredBounds(decl, module);
         }
@@ -194,6 +199,7 @@ partial class ExpressionTypes {
         this.loopVariableCheck(statement, module);
         this.localDoor(module, statement.binding.loc);
         this.forgetLooped(statement, module);
+        this.walkEffects(tree.exprOf(statement.iterableId), module);
         this.rememberLoopElement(statement, module);
 
         const before = this.factsCopy();

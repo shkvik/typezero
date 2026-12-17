@@ -326,13 +326,13 @@ partial class ExpressionTypes {
     return this.frameResult(fn, frame, module);
   }
 
-  private readonly constFacts(
-    facts: Read<Map<string, Type>>,
-  ): Map<string, Type> {
+  private constFacts(facts: Read<Map<string, Type>>): Map<string, Type> {
+    const names = this.assignedFieldNames();
     const kept = new Map<string, Type>();
 
     for (const [key, type] of facts) {
-      if (this.isConstPath(key) || this.isConstBound(key)) {
+      const isKnown = this.isConstPath(key) || this.isConstBound(key);
+      if (isKnown && !this.types.isCalledPath(key, names)) {
         kept.set(key, type);
       }
     }

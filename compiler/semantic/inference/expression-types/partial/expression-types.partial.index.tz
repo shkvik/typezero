@@ -105,6 +105,7 @@ partial class ExpressionTypes {
         this.keepHidden(decl.name, SymbolKind.Variable, decl.loc, record);
         const iterable = tree.exprOf(statement.iterableId);
 
+        record.walks.push(iterable);
         this.indexExpression(iterable, record);
 
         const statementBody = tree.stmtOf(statement.bodyId);
@@ -330,6 +331,18 @@ partial class ExpressionTypes {
     }
   }
 
+  private readonly keepCallers(
+    callId: int,
+    values: Read<Expr[]>,
+    record: ValueDraft,
+  ): void {
+    for (const value of values) {
+      if (value.kind == ExprKind.Function) {
+        record.callers.set(value.fnId, callId);
+      }
+    }
+  }
+
   private readonly indexExpressions(
     exprs: Read<Expr[]>,
     record: ValueDraft,
@@ -343,6 +356,10 @@ partial class ExpressionTypes {
     const tree = this.types.program.tree;
 
     switch (expr.kind) {
+      case ExprKind.Name:
+        record.names.push(expr.id);
+
+        return;
       case ExprKind.Member:
         const object = tree.exprOf(expr.objectId);
 
@@ -397,10 +414,13 @@ partial class ExpressionTypes {
           .argumentsOf(expr.argsList)
           .map((argument) => tree.exprOf(argument.exprId));
 
+        record.calls.push(expr);
         this.keepArguments(expr, record);
         const callee = tree.exprOf(expr.calleeId);
 
         this.indexExpression(callee, record);
+
+        this.keepCallers(expr.id, values, record);
 
         return this.indexExpressions(values, record);
       }
@@ -410,11 +430,15 @@ partial class ExpressionTypes {
           .argumentsOf(expr.argsList)
           .map((argument) => tree.exprOf(argument.exprId));
 
+        record.calls.push(expr);
+
         if (form.kind != NewKind.Named) {
           const calleeExpr = tree.exprOf(form.calleeId);
 
           this.indexExpression(calleeExpr, record);
         }
+
+        this.keepCallers(expr.id, values, record);
 
         return this.indexExpressions(values, record);
       }
@@ -446,10 +470,12 @@ partial class ExpressionTypes {
 
         return this.indexFunction(fn, record);
       case ExprKind.Yield:
+        record.calls.push(expr);
         const valueExpr = tree.exprAt(expr.valueId);
 
         return this.indexOptionalExpression(valueExpr, record);
       case ExprKind.Await:
+        record.calls.push(expr);
         const exprValue = tree.exprOf(expr.valueId);
 
         return this.indexExpression(exprValue, record);
@@ -476,6 +502,8 @@ partial class ExpressionTypes {
             const key = tree.exprOf(form.keyId);
 
             this.indexExpression(key, record);
+          } else {
+            record.properties.add(property.name);
           }
 
           const propertyValue = tree.exprOf(property.valueId);

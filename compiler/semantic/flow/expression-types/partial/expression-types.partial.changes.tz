@@ -104,6 +104,11 @@ partial class ExpressionTypes {
 
     const functions = Array.from(record.functions.values());
     const seen = new Set<int>();
+    const written = new Set<int>();
+
+    for (const target of this.writtenTargetsOf(record, module)) {
+      written.add(target.loc);
+    }
 
     for (const use of record.uses.values()) {
       const symbol = use.symbol;
@@ -115,6 +120,10 @@ partial class ExpressionTypes {
       }
 
       const home = this.innermostFunction(functions, symbol.loc);
+      if (home != undefined && !written.has(use.loc)) {
+        continue;
+      }
+
       const user = this.innermostFunction(functions, use.loc);
       if (user != undefined && user.id != home?.id) {
         const key = `${module} ${symbol.loc}`;
@@ -126,6 +135,40 @@ partial class ExpressionTypes {
     }
 
     return keys;
+  }
+
+  private readonly writtenTargetsOf(
+    record: Read<ValueRecord>,
+    module: int,
+  ): Expr[] {
+    const tree = this.types.program.tree;
+
+    const targets: Expr[] = [];
+
+    for (const change of record.changes) {
+      const target = this.types.changedTarget(change);
+      if (target != undefined) {
+        targets.push(target);
+      }
+    }
+    for (const call of record.calls) {
+      if (call.kind != ExprKind.Call) {
+        continue;
+      }
+
+      const callee = tree.exprOf(call.calleeId);
+      if (!this.isPlaceCall(callee, module)) {
+        continue;
+      }
+
+      for (const arg of tree.argumentsOf(call.argsList)) {
+        const place = tree.exprOf(arg.exprId);
+
+        targets.push(place);
+      }
+    }
+
+    return targets;
   }
 
   private readonly isChangeable(symbol: NameSymbol, module: int): boolean {
@@ -186,58 +229,61 @@ partial class ExpressionTypes {
       return;
     }
 
-    const scratch: ValueDraft = {
-      uses: new Map<int, NameUse>(record.uses),
-      hidden: new Map<string, HiddenName>(record.hidden),
-      variables: new Map<int, DeclaredVariable>(),
-      functions: new Map<int, FunctionDecl>(),
-      params: new Map<int, ParamSlot>(),
-      assigned: new Set<int>(),
-      changes: [],
-      enums: new Map<int, EnumDecl>(record.enums),
-      classes: new Map<int, ClassDecl>(record.classes),
-      destinations: new Map<int, Destination[]>(),
-      owners: [],
-    };
+    const draft = this.emptyDraft();
 
-    this.indexStatement(statement, scratch);
+    this.indexStatement(statement, draft);
 
-    for (const loc of scratch.assigned) {
-      const side = this.loopDirection(scratch.changes, loc, module);
+    for (const loc of this.assignedLocs(draft, module)) {
+      const side = this.loopDirection(draft.changes, loc, module);
       const key = `${module} ${loc}`;
 
       this.forgetFacts(key);
       this.forgetBounds(key, side);
     }
 
-    for (const change of scratch.changes) {
-      this.forgetChangedPart(change, module);
-    }
+    this.forgetParts(draft.changes, module);
+    this.forgetSteps(draft, module);
   }
 
-  private forgetChangedPart(change: Expr, module: int): void {
-    const tree = this.types.program.tree;
+  private readonly assignedLocs(
+    draft: Read<ValueDraft>,
+    module: int,
+  ): Set<int> {
+    const found = new Set<int>();
 
-    const target = this.types.changedTarget(change);
-    if (target == undefined) {
-      return;
-    }
-    if (target.kind == ExprKind.Member) {
-      const key = this.pathKey(target, module);
-      if (key != undefined) {
-        this.forgetFacts(key);
+    for (const change of draft.changes) {
+      const target = this.types.changedTarget(change);
+      if (target == undefined || target.kind != ExprKind.Name) {
+        continue;
       }
 
-      return;
-    }
-    if (target.kind != ExprKind.Index) {
-      return;
+      const loc = this.record(module)?.uses.get(target.loc)?.symbol?.loc;
+      if (loc != undefined) {
+        found.add(loc);
+      }
     }
 
-    const object = tree.exprOf(target.objectId);
-    const key = this.pathKey(object, module);
-    if (key != undefined) {
-      this.forgetFacts(key);
-    }
+    return found;
+  }
+
+  private readonly emptyDraft(): ValueDraft {
+    return {
+      uses: new Map<int, NameUse>(),
+      hidden: new Map<string, HiddenName>(),
+      variables: new Map<int, DeclaredVariable>(),
+      functions: new Map<int, FunctionDecl>(),
+      params: new Map<int, ParamSlot>(),
+      assigned: new Set<int>(),
+      changes: [],
+      calls: [],
+      walks: [],
+      names: [],
+      properties: new Set<string>(),
+      callers: new Map<int, int>(),
+      enums: new Map<int, EnumDecl>(),
+      classes: new Map<int, ClassDecl>(),
+      destinations: new Map<int, Destination[]>(),
+      owners: [],
+    };
   }
 }

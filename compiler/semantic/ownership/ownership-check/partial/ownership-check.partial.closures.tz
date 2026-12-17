@@ -60,7 +60,9 @@ partial class OwnershipCheck {
     const exprs = this.closureExprs(fn);
     const captured = this.capturedKeys(frame, exprs);
     const isKept = mode == CallbackMode.Kept || mode == CallbackMode.Once;
-    if (!isKept) {
+    if (isKept) {
+      this.keptCode.add(fn.id);
+    } else {
       this.lentClosures.add(fn.id);
     }
 
@@ -68,7 +70,9 @@ partial class OwnershipCheck {
       if (isKept && !this.isCopiedCapture(key, exprs)) {
         const used = this.firstUseOf(key, exprs, loc);
 
+        this.captor = fn.id;
         this.captureKept(key, loc, used);
+        this.captor = undefined;
       } else if (!isKept) {
         this.captureDuring(key, exprs, loc);
         this.captureLooked(key, exprs, loans);

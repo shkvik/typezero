@@ -84,6 +84,11 @@ export enum WriteKind {
   Inside,
 }
 
+export enum HoldStage {
+  Waiting,
+  Given,
+}
+
 export type Hold = {
   readonly kind: HoldKind;
   readonly loans: readonly Loan[];
@@ -358,6 +363,7 @@ export type FunctionFrame = {
   readonly outerLooks: Map<string, OuterUse>;
   readonly outerChanges: Map<string, OuterUse>;
   readonly replacedParams: Set<int>;
+  runs?: int;
 };
 
 export type LoopSpan = {
@@ -387,6 +393,35 @@ export type StaticCheck = {
   readonly other: string;
   readonly first: string;
   readonly second: string;
+};
+
+export type GivenCheck = {
+  readonly home: int;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly isOpen: boolean;
+  readonly key: int;
+  readonly word: string;
+  readonly other: string;
+  readonly first: string;
+};
+
+export type TopMove = {
+  readonly home: int;
+  readonly loc: int;
+  readonly key: int;
+  readonly word: string;
+  readonly by?: int;
+};
+
+export type MovedCall = {
+  readonly home: int;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly isOpen: boolean;
+  readonly key: int;
+  readonly word: string;
+  readonly other: string;
 };
 
 export type LookCheck = {

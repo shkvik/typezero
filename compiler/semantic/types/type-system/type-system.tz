@@ -86,6 +86,8 @@ import "./partial/type-system.partial.type-relation.tz";
 import "./partial/type-system.partial.type-resolver.tz";
 import "./partial/type-system.partial.type-text.tz";
 import "./partial/type-system.partial.type-unifier.tz";
+import "../../library/type-system/partial/type-system.partial.method-names.tz";
+import "../../flow/type-system/partial/type-system.partial.path-rules.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import { TypeAliasDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import { TypeRef } from "../../../program/ast/types/ast.types.types.tz";
@@ -122,6 +124,11 @@ export class TypeSystem {
   private nesting: Map<string, int>;
   private tailUses: Set<int>;
   private readonly methodIndex: Map<string, int[]>;
+  private shortening: Set<string>;
+  private growing: Set<string>;
+  private reading: Set<string>;
+  private writing: Set<string>;
+  private callbacks: Set<string>;
   private endless: Set<string>;
   private bounded: Set<int>;
   private holes: Set<int>;
@@ -157,6 +164,11 @@ export class TypeSystem {
     this.nesting = new Map<string, int>();
     this.tailUses = new Set<int>();
     this.methodIndex = new Map<string, int[]>();
+    this.shortening = new Set<string>();
+    this.growing = new Set<string>();
+    this.reading = new Set<string>();
+    this.writing = new Set<string>();
+    this.callbacks = new Set<string>();
     this.endless = new Set<string>();
     this.bounded = new Set<int>();
     this.holes = new Set<int>();
@@ -177,5 +189,6 @@ export class TypeSystem {
 
     this.indexGlobals();
     this.indexMethods();
+    this.indexLibraryNames();
   }
 }

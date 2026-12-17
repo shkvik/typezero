@@ -26,6 +26,9 @@ export const kAwaitCopyWhy =
 export const kAllLoose = 1000;
 export const kAnyStep = "*";
 export const kBuiltinCallee = -1;
+export const kGivenCodeBase = -2;
+export const kDefaultsCodeBase = -3;
+export const kCodeStep = 2;
 export const kLookMethods = [
   "slice",
   "substring",

@@ -1,0 +1,226 @@
+import { take } from "tz:mem";
+
+function text(name: string): string {
+  return `${name}-${name}`;
+}
+
+function list(): string[] {
+  return [text("a"), text("b")];
+}
+
+function shown(items: Read<string[]>): string {
+  return `${items.length} ${items[0] ?? "none"} ${items[1] ?? "none"}`;
+}
+
+function cut(items: string[]): int {
+  return items.drain().length;
+}
+
+function same(items: Lent<string[]>): Mut<string[]> {
+  return items;
+}
+
+class Shelf {
+  items: string[];
+  spare: string[];
+
+  constructor() {
+    this.items = list();
+    this.spare = list();
+  }
+
+  drop(): void {
+    this.items.drain();
+  }
+
+  inner(): Mut<string[]> {
+    return this.items;
+  }
+
+  readonly size(): int {
+    return this.items.length;
+  }
+
+  act(): void {
+    if (this.items.length > 1) {
+      const size = this.size();
+      const kept: string = this.items[1];
+
+      this.drop();
+      console.log("this", size, kept, this.items[1] ?? "none");
+    }
+  }
+}
+
+class Eater {
+  count: int;
+
+  constructor(items: string[]) {
+    this.count = cut(items);
+  }
+
+  static eat(items: string[]): void {
+    items.drain();
+  }
+}
+
+const shared: string[] = list();
+
+function clearShared(): void {
+  shared.drain();
+}
+
+function methods(): void {
+  const first = [text("a"), text("b")];
+  const second = [text("a"), text("b")];
+  const third = [text("a"), text("b")];
+
+  first.drain();
+  second.retain((one) => false);
+  third.length = 0;
+  console.log("drain", first[0] ?? "none", first.pop() ?? "none");
+  console.log("retain", second[0] ?? "none");
+  console.log("length", third[0] ?? "none");
+}
+
+function calls(): void {
+  const first = list();
+  const second = list();
+  const third = list();
+  const fourth = list();
+
+  if (first.length > 1 && cut(first) > 0) {
+    console.log("and", first[1] ?? "none");
+  }
+  if (second.length > 1) {
+    Eater.eat(second);
+    console.log("static", second[1] ?? "none");
+  }
+  if (third.length > 1) {
+    const eater = new Eater(third);
+
+    console.log("new", eater.count, third[1] ?? "none");
+  }
+  if (fourth.length > 1) {
+    [1].forEach((one) => {
+      fourth.pop();
+    });
+    console.log("callback", fourth[0] ?? "none", fourth[1] ?? "none");
+  }
+}
+
+function aliases(): void {
+  const shelf = new Shelf();
+  const other = new Shelf();
+  const third = new Shelf();
+
+  if (shelf.items.length > 1) {
+    same(shelf.items).drain();
+    console.log("same", shelf.items[1] ?? "none");
+  }
+  if (other.items.length > 1) {
+    const inner = other.inner();
+
+    inner.drain();
+    console.log("inner", other.items[1] ?? "none");
+  }
+  if (third.items.length > 1) {
+    const was = take(third.items);
+
+    console.log("take", was.length, third.items[1] ?? "none");
+  }
+}
+
+function owners(): void {
+  let box = { items: list() };
+  if (box.items.length > 1) {
+    box = { items: [] };
+    console.log("owner", box.items.length, box.items[1] ?? "none");
+  }
+}
+
+function loops(): void {
+  const items = list();
+  if (items.length > 1) {
+    for (const step of [1, 2, 3]) {
+      console.log("loop", step, shown(items), items[1] ?? "none");
+      items.pop();
+    }
+  }
+
+  const others = list();
+  for (let i = 0; i < others.length; i++) {
+    cut(others);
+    console.log("index", others[i] ?? "none");
+  }
+}
+
+function globals(): void {
+  if (shared.length > 1) {
+    clearShared();
+    console.log("global", shared[1] ?? "none");
+  }
+}
+
+function sums(): void {
+  const items = list();
+  const other = list();
+  let start = 1;
+  let at = 2;
+  if (at < start + other.length) {
+    start = 0;
+    if (items.length >= start + other.length) {
+      console.log("sum", items[at] ?? "none");
+    }
+  }
+}
+
+function longEnough(items: Read<string[]>): boolean {
+  return items.length > 1;
+}
+
+function remade(items: string[]): boolean {
+  items = [text("x"), text("y"), text("z")];
+
+  return items.length > 2;
+}
+
+function guards(): void {
+  const items = list();
+  if (longEnough(items)) {
+    const kept: string = items[1];
+
+    console.log("guard", kept);
+  }
+  if (remade(items)) {
+    console.log("remade", items[2] ?? "none");
+  }
+}
+
+function kept(): void {
+  const shelf = new Shelf();
+  const totals = [0, 0];
+
+  for (let at = 0; at < 3; at++) {
+    totals[0] += cut(list());
+    totals[1] += 1;
+  }
+
+  if (shelf.items.length > 1) {
+    shelf.spare.drain();
+    const one: string = shelf.items[1];
+
+    console.log("kept", one, shelf.spare.length, totals[0], totals[1]);
+  }
+}
+
+methods();
+calls();
+aliases();
+owners();
+loops();
+globals();
+sums();
+guards();
+kept();
+new Shelf().act();

@@ -1,0 +1,39 @@
+main.tz:49:3: error TZ4054: 'act' may change 'docs', but 'first' still looks into it until line 50; read 'docs' again after the call, or copy the value with structuredClone
+  act();
+  ^
+main.tz:55:5: error TZ4054: 'act' may change 'docs', but 'doc' still looks into it until line 55; read 'docs' again after the call, or copy the value with structuredClone
+    act(doc);
+    ^
+main.tz:59:37: error TZ4064: 'shown' is given 'docs' to read, but it may change 'docs' itself; change it before or after the call, or give a copy (structuredClone)
+function shown(items: Read<Doc[]> = docs): void {
+                                    ^
+main.tz:65:32: error TZ4061: 'filled' is given a part of 'spare' to change, but it may look into 'spare' itself; read what it needs before the call and pass it in
+function filled(items: Doc[] = spare): void {
+                               ^
+main.tz:70:36: error TZ4055: the result is lent from the module constant 'docs', which is changed elsewhere while the caller may still look at it; return a copy (structuredClone)
+function lent(items: Lent<Doc[]> = docs): Read<Doc[]> {
+                                   ^
+main.tz:74:53: error TZ4011: 'first' is passed to be changed and, in the same call, once more
+function joined(first: Doc[], second: Read<Doc[]> = first): int {
+                                                    ^
+main.tz:81:16: error TZ4004: 'first' was given away on line 80, so it cannot be used here
+  return first.length + second.length;
+               ^
+main.tz:97:3: error TZ4064: 'show' is given 'docs' to read, but it may change 'docs' itself; change it before or after the call, or give a copy (structuredClone)
+  show(docs);
+  ^
+main.tz:98:3: error TZ4064: 'pass' is given 'docs' to read, but it may change 'docs' itself; change it before or after the call, or give a copy (structuredClone)
+  pass(docs);
+  ^
+main.tz:99:9: error TZ4064: 'shelf.show' is given 'shelf' to read, but it may change 'shelf' itself; change it before or after the call, or give a copy (structuredClone)
+  shelf.show();
+        ^
+main.tz:105:8: error TZ4064: 'docs.forEach' is given 'docs' to read, but it may change 'docs' itself; change it before or after the call, or give a copy (structuredClone)
+  docs.forEach((doc) => {
+       ^
+main.tz:110:3: error TZ4054: 'shown' may change 'docs', but 'first' still looks into it until line 111; read 'docs' again after the call, or copy the value with structuredClone
+  shown();
+  ^
+main.tz:117:32: error TZ4004: 'moved' was given away on line 93, so it cannot be used here
+console.log(Store.docs.length, size());
+                               ^

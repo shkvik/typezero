@@ -1,0 +1,11 @@
+static none
+new 1 none
+callback none
+replace a-a b-b
+alias none
+branch 1 none
+loop 1 a-a
+loop 2 none
+closure a-a
+guard none
+kept 1 a-a

@@ -43,4 +43,5 @@ kRules: dict[str, str] = {
     "TZ4060": "change a value the statement has read and still uses",
     "TZ4061": "give a part of a module value to a function that looks at that value",
     "TZ4062": "read a variable before it has a value",
+    "TZ4064": "give a module value to read to a function that changes it",
 }

@@ -22,7 +22,7 @@ partial class ExpressionTypes {
     const valueExpr = tree.exprOf(expr.valueId);
     const value = this.typed(valueExpr, undefined, module);
 
-    this.forgetCallChanged(module);
+    this.laterEffects(module);
 
     if (value.kind == TypeKind.Promise) {
       return this.types.store.valueOf(value);

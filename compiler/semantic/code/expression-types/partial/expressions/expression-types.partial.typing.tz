@@ -108,15 +108,10 @@ partial class ExpressionTypes {
 
         const type = this.callTyped(expr, wanted, module);
 
-        const callee = tree.exprOf(expr.calleeId);
-        if (this.isOwnCall(callee, module)) {
-          this.forgetCalledFields();
-          this.forgetCallChanged(module);
-        }
-
         const argsItem = tree.argumentsOf(expr.argsList);
 
         this.walkedArguments(argsItem, module);
+        this.callEffects(expr, module);
 
         return type;
       }
@@ -126,6 +121,7 @@ partial class ExpressionTypes {
         const exprArgs = tree.argumentsOf(expr.argsList);
 
         this.walkedArguments(exprArgs, module);
+        this.newEffects(expr, module);
 
         return type;
       }
@@ -144,8 +140,13 @@ partial class ExpressionTypes {
         const target = tree.exprOf(expr.targetId);
 
         return this.updatedTyped(target, module);
-      case ExprKind.Yield:
-        return this.yieldTyped(expr, module);
+      case ExprKind.Yield: {
+        const yielded = this.yieldTyped(expr, module);
+
+        this.laterEffects(module);
+
+        return yielded;
+      }
       case ExprKind.Cast:
         return this.castTyped(expr, module);
       case ExprKind.Sequence:

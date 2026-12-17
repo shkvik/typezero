@@ -1,0 +1,82 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  NewKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Callee, HoldStage } from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private noteOwnStatics(
+    mark: int,
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+    isOpen: boolean,
+  ): void {
+    if (this.holds.length <= mark) {
+      return;
+    }
+
+    const args = this.callArguments(expr);
+    const callees = this.calleeIds(callee, info, args);
+    const isOpenCall = isOpen || this.hasOpenArgument(args);
+    const loc = expr.loc;
+
+    for (const key of this.staticKeys()) {
+      const held = this.staticHoldOn(key, loc, mark, HoldStage.Given);
+      const owner = this.variableOf(key)?.name;
+      if (held == undefined || owner == undefined) {
+        continue;
+      }
+
+      this.givenChecks.push({
+        home: this.home,
+        loc,
+        callees: callees.slice(),
+        isOpen: isOpenCall,
+        key: this.universalKey(key),
+        word: this.callText(callee),
+        other: owner,
+        first: this.exprText(held),
+      });
+    }
+  }
+
+  private readonly callText(callee: Expr): string {
+    const tree = this.values.types.program.tree;
+
+    if (callee.kind != ExprKind.New || callee.form.kind != NewKind.Callee) {
+      return this.exprText(callee);
+    }
+
+    const made = tree.exprOf(callee.form.calleeId);
+    const name = this.exprText(made);
+
+    return `new ${name}`;
+  }
+
+  private reportGivenStatics(reported: Set<string>): void {
+    const checks = this.givenChecks.splice(0, this.givenChecks.length);
+
+    for (const check of checks) {
+      const site = `${check.home} ${check.loc}`;
+      const isChanged = this.isChangedBy(
+        check.callees,
+        check.isOpen,
+        check.key,
+      );
+      if (!isChanged || reported.has(site)) {
+        continue;
+      }
+
+      reported.add(site);
+      this.errors.write(check.home, check.loc, Code.OwnStaticReadGiven, {
+        word: check.word,
+        other: check.other,
+        first: check.first,
+      });
+    }
+  }
+}

@@ -14,6 +14,8 @@ import {
   Expr,
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
+import { kValueTerm } from "../../../code/expression-types/const/expression-types.const.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   BoundEdge,
@@ -129,18 +131,16 @@ partial class TypeSystem {
 
   public readonly isKeptBound(
     edge: BoundEdge,
-    value: string,
-    length: string,
+    key: string,
     kept: BoundSide,
   ): boolean {
     const isMentioned =
-      edge.upper == value ||
-      edge.lower == value ||
-      edge.upper == length ||
-      edge.lower == length;
+      this.isTermUnder(edge.upper, key) || this.isTermUnder(edge.lower, key);
     if (!isMentioned) {
       return true;
     }
+
+    const value = kValueTerm + key;
     if (kept == BoundSide.Lower) {
       return edge.upper == value;
     }
@@ -159,6 +159,24 @@ partial class TypeSystem {
     }
 
     return undefined;
+  }
+
+  public readonly termParts(term: string): string[] {
+    if (!term.startsWith(kSumTerm)) {
+      return [term];
+    }
+
+    return term.slice(kSumTerm.length).split(kSumSeparator);
+  }
+
+  public readonly isTermUnder(term: string, key: string): boolean {
+    const length = kLengthTerm + key;
+    const inner = length + kDot;
+
+    return this.termParts(term).some(
+      (part) =>
+        part == length || part == kValueTerm + key || part.startsWith(inner),
+    );
   }
 
   public readonly boundTerms(key: string): string[] {

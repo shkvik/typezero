@@ -1,0 +1,335 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+  NewExpr,
+  NewKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { kIteratorKey } from "../../../types/type-questions/const/type-questions.const.tz";
+import { kMemModuleName } from "../../../code/expression-types/const/expression-types.const.tz";
+
+partial class ExpressionTypes {
+  private isOwnStep(step: Expr, module: int): boolean {
+    switch (step.kind) {
+      case ExprKind.Call:
+        return (
+          this.isOwnCallee(step, module) || this.isCallingBack(step, module)
+        );
+      case ExprKind.New:
+        return this.isOwnNew(step, module) || this.isMakingBack(step, module);
+      case ExprKind.Await:
+      case ExprKind.Yield:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private isOwnCallee(call: CallExpr, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    switch (callee.kind) {
+      case ExprKind.Name: {
+        const target = this.targetOfName(callee, module);
+        if (target == undefined) {
+          return this.isSuperName(callee, module);
+        }
+
+        return !this.types.isLibraryModule(target.module);
+      }
+      case ExprKind.Member: {
+        const object = tree.exprOf(callee.objectId);
+        if (this.isSuperName(object, module)) {
+          return true;
+        }
+        if (this.isLibraryObject(object, module)) {
+          return false;
+        }
+
+        const type = this.seenTypeOf(object, module);
+        if (type == undefined || type.kind == TypeKind.Error) {
+          return this.ownMemberNames().has(callee.name);
+        }
+
+        return this.isOwnReceiver(type, callee.name);
+      }
+      case ExprKind.Function:
+        return false;
+      default:
+        return true;
+    }
+  }
+
+  private readonly isLibraryObject(object: Expr, module: int): boolean {
+    if (object.kind != ExprKind.Name || this.isThisName(object, module)) {
+      return false;
+    }
+
+    return this.isLibraryName(object, module);
+  }
+
+  private isOwnReceiver(type: Type, name: string): boolean {
+    switch (type.kind) {
+      case TypeKind.Instance:
+        return !this.types.isLibraryModule(type.module);
+      case TypeKind.Iterator:
+        return this.ownMemberNames().has(kIteratorKey);
+      case TypeKind.Object:
+      case TypeKind.Class:
+      case TypeKind.TypeParameter:
+        return this.ownMemberNames().has(name);
+      case TypeKind.Union:
+        return this.types
+          .unionMembers(type)
+          .some((part) => this.isOwnReceiver(part, name));
+      default:
+        return false;
+    }
+  }
+
+  private readonly isOwnNew(made: NewExpr, module: int): boolean {
+    const form = made.form;
+    if (form.kind != NewKind.Named) {
+      return true;
+    }
+
+    const target = this.targetOfUse(made.loc, form.name, module);
+
+    return target != undefined && !this.types.isLibraryModule(target.module);
+  }
+
+  private isCallingBack(call: CallExpr, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    const args = tree.argumentsOf(call.argsList);
+    const isAsking =
+      callee.kind == ExprKind.Member &&
+      this.types.callbackMethods().has(callee.name);
+
+    return this.isFunctionGiven(args, isAsking, module);
+  }
+
+  private isMakingBack(made: NewExpr, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    const args = tree.argumentsOf(made.argsList);
+
+    return this.isFunctionGiven(args, false, module);
+  }
+
+  private isFunctionGiven(
+    args: Read<CallArgument[]>,
+    isAsking: boolean,
+    module: int,
+  ): boolean {
+    const tree = this.types.program.tree;
+
+    return args.some((arg) => {
+      const expr = tree.exprOf(arg.exprId);
+      if (expr.kind == ExprKind.Function) {
+        return false;
+      }
+
+      const type = this.seenTypeOf(expr, module);
+      if (type == undefined) {
+        return isAsking && this.types.isPlaceShape(expr);
+      }
+
+      return type.kind == TypeKind.Function;
+    });
+  }
+
+  private readonly seenTypeOf(expr: Expr, module: int): Type | undefined {
+    const type = this.answers.typeOf(expr);
+    if (type != undefined || expr.kind != ExprKind.Name) {
+      return type;
+    }
+
+    const target = this.targetOfName(expr, module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = `${target.module} ${target.loc}`;
+
+    return this.doors.get(key)?.type ?? this.paramTypes.get(key);
+  }
+
+  private isOwnWalk(iterable: Expr, module: int): boolean {
+    if (!this.ownMemberNames().has(kIteratorKey)) {
+      return false;
+    }
+
+    const type = this.seenTypeOf(iterable, module);
+    if (type == undefined) {
+      return true;
+    }
+
+    switch (type.kind) {
+      case TypeKind.Iterator:
+      case TypeKind.Object:
+      case TypeKind.TypeParameter:
+      case TypeKind.Union:
+      case TypeKind.Error:
+        return true;
+      case TypeKind.Instance:
+        return !this.types.isLibraryModule(type.module);
+      default:
+        return false;
+    }
+  }
+
+  private readonly isPlaceCall(callee: Expr, module: int): boolean {
+    if (callee.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.targetOfName(callee, module);
+    if (target == undefined) {
+      return false;
+    }
+
+    return this.types.program.modules[target.module]?.name == kMemModuleName;
+  }
+
+  private ownCandidates(step: Expr, module: int): FunctionDecl[] {
+    const tree = this.types.program.tree;
+
+    if (step.kind == ExprKind.New) {
+      return this.ownConstructors(step, module);
+    }
+    if (step.kind != ExprKind.Call) {
+      return [];
+    }
+
+    const callee = tree.exprOf(step.calleeId);
+    if (callee.kind == ExprKind.Member) {
+      return this.ownMethodsNamed(callee.name);
+    }
+    if (callee.kind != ExprKind.Name) {
+      return [];
+    }
+
+    return this.ownFunctions(callee, module);
+  }
+
+  private readonly ownFunctions(callee: NameExpr, module: int): FunctionDecl[] {
+    const target = this.targetOfName(callee, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return [];
+    }
+
+    const fn = this.record(target.module)?.functions.get(target.loc);
+    if (fn == undefined) {
+      return [];
+    }
+
+    return [fn];
+  }
+
+  private readonly ownConstructors(made: NewExpr, module: int): FunctionDecl[] {
+    const tree = this.types.program.tree;
+
+    const form = made.form;
+    if (form.kind != NewKind.Named) {
+      return [];
+    }
+
+    const target = this.targetOfUse(made.loc, form.name, module);
+    if (target == undefined) {
+      return [];
+    }
+
+    const decl = this.record(target.module)?.classes.get(target.loc);
+    if (decl == undefined) {
+      return [];
+    }
+
+    return tree.functionsOf(decl.constructorsList);
+  }
+
+  private ownMethodsNamed(name: string): FunctionDecl[] {
+    const tree = this.types.program.tree;
+
+    if (!this.ownMemberNames().has(name) || this.ownFields.has(name)) {
+      return [];
+    }
+
+    const ids = this.ownMethods.get(name)?.slice() ?? [];
+
+    return ids.map((id) => tree.functionOf(id));
+  }
+
+  private ownMemberNames(): Read<Set<string>> {
+    if (this.ownKnown) {
+      return this.ownNames;
+    }
+
+    this.ownKnown = true;
+
+    for (let index = 0; index < this.types.program.modules.length; index++) {
+      const opened = this.types.program.modules[index];
+      if (opened != undefined && !opened.source.isLibrary) {
+        this.collectOwnNames(index);
+      }
+    }
+
+    return this.ownNames;
+  }
+
+  private collectOwnNames(module: int): void {
+    const tree = this.types.program.tree;
+
+    const record = this.record(module);
+    if (record == undefined) {
+      return;
+    }
+
+    const methods: FunctionDecl[] = [];
+    const fields = Array.from(record.properties);
+
+    for (const decl of record.classes.values()) {
+      for (const method of tree.functionsOf(decl.methodsList)) {
+        methods.push(method);
+      }
+      for (const field of tree.fieldsOf(decl.fieldsList)) {
+        fields.push(field.name);
+      }
+    }
+    for (const fn of record.functions.values()) {
+      if (fn.role == undefined) {
+        methods.push(fn);
+      }
+      if (fn.isGenerator) {
+        fields.push(kIteratorKey);
+      }
+    }
+    for (const method of methods) {
+      this.keepOwnMethod(method);
+    }
+    for (const field of fields) {
+      this.ownNames.add(field);
+      this.ownFields.add(field);
+    }
+  }
+
+  private keepOwnMethod(method: FunctionDecl): void {
+    const name = method.name;
+
+    this.ownNames.add(name);
+
+    if (!this.ownMethods.has(name)) {
+      this.ownMethods.set(name, []);
+    }
+
+    this.ownMethods.get(name)?.push(method.id);
+  }
+}

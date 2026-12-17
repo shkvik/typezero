@@ -84,7 +84,7 @@ partial class OwnershipCheck {
     }
 
     const args = this.callArguments(expr);
-    const callees = this.calleeIds(info, args);
+    const callees = this.calleeIds(callee, info, args);
     const isOpenCall = isOpen || this.hasOpenArgument(args);
     if (callees.length == 0 && !isOpenCall) {
       return;
@@ -100,7 +100,7 @@ partial class OwnershipCheck {
         callees: callees.slice(),
         isOpen: isOpenCall,
         key,
-        word: this.exprText(callee),
+        word: this.callText(callee),
         other: this.rootName(root),
       });
     }
@@ -130,7 +130,7 @@ partial class OwnershipCheck {
     if (frame == undefined) {
       return false;
     }
-    if (frame.globals.has(root)) {
+    if (frame.globals.has(root) || this.isModuleRoot(root)) {
       return true;
     }
 
@@ -139,7 +139,7 @@ partial class OwnershipCheck {
     return isTop && this.holdingOf(root) == Holding.Own;
   }
 
-  private reportStaticLooks(): void {
+  private reportStaticLooks(): Set<string> {
     const checks = this.lookChecks.splice(0, this.lookChecks.length);
     const reported = new Set<string>();
 
@@ -155,9 +155,15 @@ partial class OwnershipCheck {
         other: check.other,
       });
     }
+
+    return reported;
   }
 
   private readonly isLookedBy(check: Read<LookCheck>): boolean {
+    if (this.isChangedBy(check.callees, check.isOpen, check.key)) {
+      return true;
+    }
+
     const isLooked = this.lookedInFunctions.has(check.key);
     if (check.isOpen) {
       return isLooked;

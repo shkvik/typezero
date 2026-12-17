@@ -4573,6 +4573,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnNoValueYet]: {
     text: "'{word}' may have no value here yet: give it one on every path that leads here, or declare it as '{first}'",
   },
+  [Code.OwnStaticReadGiven]: {
+    text: "'{word}' is given '{first}' to read, but it may change '{other}' itself; change it before or after the call, or give a copy (structuredClone)",
+  },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",
   },

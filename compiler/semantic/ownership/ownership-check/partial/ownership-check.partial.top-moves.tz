@@ -1,0 +1,164 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  FrameKind,
+  GoneKind,
+  Place,
+  TopMove,
+} from "../types/ownership-check.types.tz";
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+
+partial class OwnershipCheck {
+  private readonly isTopFrame(): boolean {
+    return this.frame()?.code.kind == FrameKind.Module;
+  }
+
+  private noteSharedUse(root: int): void {
+    if (this.isTopFrame() || !this.isSharedRoot(root)) {
+      return;
+    }
+
+    const key = this.universalKey(root);
+
+    for (const caller of this.frameFunctions()) {
+      this.addUse(caller, key);
+
+      if (this.ownCode.has(caller)) {
+        this.usedInOwnCode.add(key);
+      }
+    }
+  }
+
+  private addUse(id: int, key: int): boolean {
+    const known = this.staticUses.get(id);
+    if (known == undefined) {
+      const made = new Set<int>();
+
+      made.add(key);
+      this.staticUses.set(id, made);
+
+      return true;
+    }
+    if (known.has(key)) {
+      return false;
+    }
+
+    known.add(key);
+
+    return true;
+  }
+
+  private readonly usesOf(id: int): int[] {
+    const known = this.staticUses.get(id);
+    if (known == undefined) {
+      return [];
+    }
+
+    return Array.from(known);
+  }
+
+  private noteTopMove(place: Place, loc: int): void {
+    if (!this.isTopFrame()) {
+      return;
+    }
+
+    const key = this.universalKey(place.root);
+
+    this.movedStatics.add(key);
+    this.topMoves.push({
+      home: this.home,
+      loc,
+      key,
+      word: this.placeText(place),
+      by: this.captor,
+    });
+  }
+
+  private noteMovedCall(loc: int, callees: Read<int[]>, isOpen: boolean): void {
+    if (!this.isTopFrame()) {
+      return;
+    }
+
+    for (const moved of this.state.moved.slice()) {
+      if (moved.kind != GoneKind.Given) {
+        continue;
+      }
+
+      this.movedCalls.push({
+        home: this.home,
+        loc,
+        callees: callees.slice(),
+        isOpen,
+        key: this.universalKey(moved.place.root),
+        word: this.placeText(moved.place),
+        other: this.lineOf(moved.loc),
+      });
+    }
+  }
+
+  private readonly isUsedBy(
+    callees: Read<int[]>,
+    isOpen: boolean,
+    key: int,
+  ): boolean {
+    const isUsed = this.usedInOwnCode.has(key);
+    if (isOpen && isUsed) {
+      return true;
+    }
+
+    for (const callee of callees) {
+      if (isUsed && this.openCallers.has(callee)) {
+        return true;
+      }
+      if (this.staticUses.get(callee)?.has(key) ?? false) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private reportMovedCalls(): void {
+    const calls = this.movedCalls.splice(0, this.movedCalls.length);
+    const reported = new Set<string>();
+
+    for (const call of calls) {
+      const word = call.word;
+      const other = call.other;
+      const move = `${call.home} ${other} ${word}`;
+      const isUsed = this.isUsedBy(call.callees, call.isOpen, call.key);
+      if (!isUsed || reported.has(move)) {
+        continue;
+      }
+
+      reported.add(move);
+      this.errors.write(call.home, call.loc, Code.OwnMovedUsed, {
+        word,
+        other,
+      });
+    }
+  }
+
+  private reportTopMoves(): void {
+    const moves = this.topMoves.splice(0, this.topMoves.length);
+
+    for (const move of moves) {
+      if (!this.isUsedLater(move)) {
+        continue;
+      }
+
+      const word = move.word;
+
+      this.errors.write(move.home, move.loc, Code.OwnGiveGlobal, { word });
+    }
+  }
+
+  private readonly isUsedLater(move: Read<TopMove>): boolean {
+    const later = Array.from(this.keptCode)
+      .concat(Array.from(this.valueFunctions))
+      .concat(this.methodsNamed(kDisposeKey))
+      .filter((id) => id != move.by);
+
+    return this.isUsedBy(later, false, move.key);
+  }
+}

@@ -3,9 +3,16 @@ import {
   CallExpr,
   Expr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
-import { kValueTerm } from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  kNoGuard,
+  kValueTerm,
+} from "../../../code/expression-types/const/expression-types.const.tz";
 import {
   FunctionFrame,
   GuardBuild,
@@ -69,13 +76,22 @@ partial class ExpressionTypes {
 
     const params = tree
       .paramsOf(fn.paramsList)
-      .map((param) => `${module} ${param.loc}`);
+      .map((param) => this.guardedParam(param, module));
     const guard = frame.guard;
     const whenTrue = this.projectedSide(guard, true, params);
     const whenFalse = this.projectedSide(guard, false, params);
     const summary: GuardSummary = { params, whenTrue, whenFalse };
 
     this.guardSummaries.set(`${module} ${fn.loc}`, summary);
+  }
+
+  private readonly guardedParam(param: Param, module: int): string {
+    const isAssigned = this.record(module)?.assigned.has(param.loc) == true;
+    if (isAssigned || param.form.kind == ParamKind.Defaulted) {
+      return kNoGuard;
+    }
+
+    return `${module} ${param.loc}`;
   }
 
   private readonly projectedSide(

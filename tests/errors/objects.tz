@@ -127,7 +127,7 @@ function clear(n: Node) {
 function afterCall(n: Node, other: Node): int {
   if (n.next == undefined) return 0
   const first = n.next.value
-  clear(other)
+  clear(n)
   // expect-error: the value may be undefined; check it before reading 'value'
   return first + n.next.value
 }

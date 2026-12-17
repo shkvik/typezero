@@ -272,9 +272,6 @@ partial class ExpressionTypes {
       module,
     );
 
-    if (!isLenient && isPassed) {
-      this.changedArguments(expr, module);
-    }
     if (!isPassed) {
       return this.types.store.plain(TypeKind.Error);
     }
@@ -307,22 +304,6 @@ partial class ExpressionTypes {
     };
   }
 
-  private takenFrom(object: Expr, module: int): void {
-    const key = this.pathKey(object, module);
-    if (key != undefined) {
-      this.forgetAllLengths();
-    }
-  }
-
-  private changedArguments(expr: CallExpr, module: int): void {
-    const tree = this.types.program.tree;
-
-    const args = tree.argumentsOf(expr.argsList);
-
-    this.forgetLengths(args, module);
-    this.forgetAllLengths();
-  }
-
   private genericResult(
     expr: CallExpr,
     generic: Own<GenericTarget>,
@@ -343,10 +324,6 @@ partial class ExpressionTypes {
       wanted,
       module,
     );
-
-    if (!isLenient) {
-      this.changedArguments(expr, module);
-    }
 
     if (isLenient && this.types.isOpaqueResult(result)) {
       return this.types.store.plain(TypeKind.Error);

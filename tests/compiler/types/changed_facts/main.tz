@@ -1,0 +1,134 @@
+import { take } from "tz:mem";
+
+class Shelf {
+  items: int[];
+  spare: int[];
+  name: string | undefined;
+
+  constructor(items: int[]) {
+    this.items = items.slice();
+    this.spare = [];
+    this.name = "shelf";
+    items.pop();
+  }
+
+  static clear(items: int[]): void {
+    items.pop();
+  }
+
+  drop(): void {
+    this.items.pop();
+    this.name = undefined;
+  }
+
+  readonly look(): int {
+    return this.items.length;
+  }
+
+  act(): int {
+    if (this.items.length == 0 || this.name == undefined) {
+      return 0;
+    }
+
+    this.look();
+
+    const kept: int = this.items[0] + this.name.length;
+
+    this.drop();
+
+    const lost: int = this.items[0];
+    const word: string = this.name;
+
+    return kept + lost + word.length;
+  }
+}
+
+function cut(items: int[]): void {
+  items.pop();
+}
+
+function size(items: Read<int[]>): int {
+  return items.length;
+}
+
+function quiet(): void {}
+
+function shortened(items: int[], shelf: Shelf): void {
+  for (let i = 0; i < items.length; i++) {
+    items.drain();
+    const drained: int = items[i];
+  }
+  for (let i = 0; i < items.length; i++) {
+    items.retain((one) => one > 0);
+    const retained: int = items[i];
+  }
+  for (let i = 0; i < items.length; i++) {
+    items.length = 0;
+    const written: int = items[i];
+  }
+  for (let i = 0; i < items.length; i++) {
+    Shelf.clear(items);
+    const cleared: int = items[i];
+  }
+  for (let i = 0; i < items.length; i++) {
+    const made = new Shelf(items);
+    const given: int = items[i];
+  }
+  for (let i = 0; i < items.length; i++) {
+    [1].forEach((one) => {
+      items.pop();
+    });
+    const called: int = items[i];
+  }
+  for (let i = 0; i < shelf.items.length; i++) {
+    const was = take(shelf.items);
+    const taken: int = shelf.items[i];
+  }
+}
+
+function looped(items: int[], shelf: Shelf): void {
+  if (items.length > 0 && shelf.name != undefined) {
+    for (const step of [1, 2]) {
+      const first: int = items[0];
+      const word: string = shelf.name;
+
+      cut(items);
+      shelf.drop();
+    }
+  }
+}
+
+function kept(items: int[], shelf: Shelf): void {
+  for (let i = 0; i < items.length; i++) {
+    quiet();
+    size(items);
+    items.reverse();
+    items.push(1);
+    shelf.drop();
+    const one: int = items[i];
+  }
+  for (let i = 0; i < shelf.items.length; i++) {
+    shelf.spare.pop();
+    const one: int = shelf.items[i];
+  }
+}
+
+function remade(items: int[]): boolean {
+  items = [1, 2, 3];
+
+  return items.length > 2;
+}
+
+function guarded(items: int[]): void {
+  if (remade(items)) {
+    const third: int = items[2];
+  }
+}
+
+const shelf = new Shelf([1, 2]);
+
+shelf.act();
+shortened([1, 2], shelf);
+looped([1, 2], shelf);
+kept([1, 2], shelf);
+guarded([1, 2]);

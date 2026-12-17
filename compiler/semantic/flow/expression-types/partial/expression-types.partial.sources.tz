@@ -1,0 +1,364 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kEveryPath,
+  kThisName,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import { ValueTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+
+partial class ExpressionTypes {
+  private reachedPaths(step: Expr, module: int): string[] {
+    const tree = this.types.program.tree;
+
+    const candidates = this.ownCandidates(step, module);
+
+    switch (step.kind) {
+      case ExprKind.Call: {
+        const callee = tree.exprOf(step.calleeId);
+        const args = tree.argumentsOf(step.argsList);
+        const receiver = this.receiverPaths(callee, candidates, module);
+        const given = this.argumentPaths(args, candidates, module);
+
+        return this.withSources(receiver.concat(given), module);
+      }
+      case ExprKind.New: {
+        const args = tree.argumentsOf(step.argsList);
+        const given = this.argumentPaths(args, candidates, module);
+
+        return this.withSources(given, module);
+      }
+      default:
+        return [kEveryPath];
+    }
+  }
+
+  private reachOf(expr: Expr, module: int): string[] {
+    const given = this.givenPaths(expr, module);
+
+    return this.withSources(given, module);
+  }
+
+  private withSources(paths: Own<string[]>, module: int): string[] {
+    const seen = new Set<string>(paths);
+    const roots = new Set<string>();
+
+    for (let index = 0; index < paths.length; index++) {
+      const path = paths[index];
+      if (path == undefined) {
+        continue;
+      }
+
+      const root = this.types.rootPath(path);
+      if (roots.has(root)) {
+        continue;
+      }
+
+      roots.add(root);
+
+      for (const source of this.sourcesOf(root, module)) {
+        if (!seen.has(source)) {
+          seen.add(source);
+          paths.push(source);
+        }
+      }
+    }
+
+    return paths;
+  }
+
+  private receiverPaths(
+    callee: Expr,
+    candidates: Read<FunctionDecl[]>,
+    module: int,
+  ): string[] {
+    const tree = this.types.program.tree;
+
+    if (this.isSuperName(callee, module)) {
+      return [kThisName];
+    }
+    if (callee.kind != ExprKind.Member) {
+      return this.givenPaths(callee, module);
+    }
+    if (this.types.isOnlyReading(candidates)) {
+      return [];
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (this.isSuperName(object, module)) {
+      return [kThisName];
+    }
+
+    return this.givenPaths(object, module);
+  }
+
+  private argumentPaths(
+    args: Read<CallArgument[]>,
+    candidates: Read<FunctionDecl[]>,
+    module: int,
+  ): string[] {
+    const tree = this.types.program.tree;
+
+    const paths: string[] = [];
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      if (arg == undefined) {
+        continue;
+      }
+
+      const expr = tree.exprOf(arg.exprId);
+      if (arg.spread) {
+        paths.push(...this.elementPaths(expr, module));
+      } else if (!this.types.isOnlyRead(candidates, index)) {
+        paths.push(...this.givenPaths(expr, module));
+      }
+    }
+
+    return paths;
+  }
+
+  private givenPaths(expr: Expr, module: int): string[] {
+    const tree = this.types.program.tree;
+
+    const type = this.seenTypeOf(expr, module);
+    if (type != undefined && this.types.isCopiedValue(type)) {
+      return [];
+    }
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return this.namePaths(expr, module);
+      case ExprKind.Member: {
+        const key = this.pathKey(expr, module);
+        if (key != undefined) {
+          return [key];
+        }
+
+        return this.givenPaths(tree.exprOf(expr.objectId), module);
+      }
+      case ExprKind.Index:
+        return this.elementPaths(tree.exprOf(expr.objectId), module);
+      case ExprKind.OptionalChain:
+        return this.givenPaths(tree.exprOf(expr.chainId), module);
+      case ExprKind.IntLit:
+      case ExprKind.FloatLit:
+      case ExprKind.BoolLit:
+      case ExprKind.StringLit:
+      case ExprKind.Template:
+      case ExprKind.RegexLit:
+      case ExprKind.Undefined:
+      case ExprKind.Unary:
+      case ExprKind.Update:
+        return [];
+      default: {
+        const draft = this.emptyDraft();
+
+        this.indexExpression(expr, draft);
+
+        return this.mentionedPaths(draft.names, module);
+      }
+    }
+  }
+
+  private elementPaths(list: Expr, module: int): string[] {
+    const paths = this.givenPaths(list, module);
+    const type = this.seenTypeOf(list, module);
+    const isList =
+      type != undefined &&
+      (type.kind == TypeKind.Array || type.kind == TypeKind.Tuple);
+    if (!isList) {
+      return paths;
+    }
+
+    return paths.map((path) => this.types.elementPath(path));
+  }
+
+  private namePaths(expr: NameExpr, module: int): string[] {
+    const key = this.pathKey(expr, module);
+    if (key != undefined) {
+      return [key];
+    }
+
+    const target = this.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return [];
+    }
+
+    return [this.rootKey(target)];
+  }
+
+  private rootKey(target: ValueTarget): string {
+    const key = `${target.module} ${target.loc}`;
+    if (this.rootTargets.has(key)) {
+      return key;
+    }
+
+    this.rootTargets.set(key, target);
+
+    return key;
+  }
+
+  private mentionedPaths(names: Read<int[]>, module: int): string[] {
+    const tree = this.types.program.tree;
+
+    const paths: string[] = [];
+
+    for (const id of names) {
+      const name = tree.exprOf(id);
+
+      paths.push(...this.givenPaths(name, module));
+    }
+
+    return paths;
+  }
+
+  private sourcesOf(root: string, module: int): string[] {
+    const known = this.pathSources.get(root)?.slice();
+    if (known != undefined) {
+      return known;
+    }
+
+    const target = this.rootTargets.get(root);
+    if (target == undefined || target.module != module) {
+      return [];
+    }
+
+    const found = this.madeFrom(target);
+    if (this.doors.has(root)) {
+      this.pathSources.set(root, found.slice());
+    }
+
+    return found;
+  }
+
+  private madeFrom(target: ValueTarget): string[] {
+    const tree = this.types.program.tree;
+
+    const module = target.module;
+    if (target.kind == SymbolKind.Function) {
+      return this.nestedPaths(target.loc, module);
+    }
+    if (target.kind == SymbolKind.Parameter) {
+      return this.passedPaths(target.loc, module);
+    }
+    if (this.record(module)?.variables.has(target.loc) != true) {
+      return [kEveryPath];
+    }
+
+    const paths: string[] = [];
+    const loop = this.record(module)?.variables.get(target.loc)?.loop;
+
+    for (const value of this.valuesGiven(target.loc, module)) {
+      paths.push(...this.givenPaths(value, module));
+    }
+    if (loop != undefined) {
+      const iterable = tree.exprOf(loop.iterableId);
+
+      paths.push(...this.elementPaths(iterable, module));
+    }
+
+    return paths;
+  }
+
+  private nestedPaths(loc: int, module: int): string[] {
+    const fn = this.functionDeclAt(module, loc);
+    if (fn == undefined) {
+      return [];
+    }
+
+    const start = fn.source?.start ?? 0;
+    if (this.homeOf(start - 1, module) == undefined) {
+      return [];
+    }
+
+    const draft = this.emptyDraft();
+
+    this.indexFunction(fn, draft);
+
+    return this.mentionedPaths(draft.names, module);
+  }
+
+  private readonly valuesGiven(loc: int, module: int): Expr[] {
+    const tree = this.types.program.tree;
+
+    const values: Expr[] = [];
+    const record = this.record(module);
+    if (record == undefined) {
+      return values;
+    }
+
+    const variable = record.variables.get(loc);
+    const init = tree.exprAt(variable?.decl.initId);
+
+    if (init != undefined) {
+      values.push(init);
+    }
+
+    for (const change of record.changes) {
+      if (change.kind != ExprKind.Assign) {
+        continue;
+      }
+
+      const target = tree.exprOf(change.targetId);
+      const root = this.types.rootName(target);
+      if (root != undefined && record.uses.get(root.loc)?.symbol?.loc == loc) {
+        const value = tree.exprOf(change.valueId);
+
+        values.push(value);
+      }
+    }
+
+    return values;
+  }
+
+  private passedPaths(loc: int, module: int): string[] {
+    const tree = this.types.program.tree;
+
+    const fn = this.record(module)?.params.get(loc)?.fn;
+    if (fn == undefined || fn.place == FunctionPlace.Declared) {
+      return [];
+    }
+
+    const callId = this.record(module)?.callers.get(fn.id);
+    if (callId == undefined) {
+      return [];
+    }
+
+    const call = tree.exprOf(callId);
+    if (call.kind != ExprKind.Call) {
+      return [];
+    }
+
+    const callee = tree.exprOf(call.calleeId);
+    const others = tree.argumentsOf(call.argsList).filter((arg) => {
+      const expr = tree.exprOf(arg.exprId);
+
+      return expr.kind != ExprKind.Function;
+    });
+    const given = this.argumentPaths(others, [], module);
+
+    return given.concat(this.receiverPaths(callee, [], module));
+  }
+
+  private readonly homeOf(loc: int, module: int): FunctionDecl | undefined {
+    const record = this.record(module);
+    if (record == undefined) {
+      return undefined;
+    }
+
+    const functions = Array.from(record.functions.values());
+
+    return this.innermostFunction(functions, loc);
+  }
+}

@@ -183,6 +183,7 @@ partial class OwnershipCheck {
     this.noteWalked(frame);
     this.collectUses(frame, items);
     this.frames.push(frame);
+    this.walkDefaults();
     this.walkStatements(items);
     this.holds = held;
     this.textLooks = looks;
@@ -247,6 +248,14 @@ partial class OwnershipCheck {
     return { kind: FrameKind.Member, fn, owner };
   }
 
+  private readonly codeIdOf(code: FrameCode): int | undefined {
+    if (code.kind == FrameKind.Module) {
+      return undefined;
+    }
+
+    return code.fn.id;
+  }
+
   private readonly functionIn(
     frame: Read<FunctionFrame | undefined>,
   ): FunctionDecl | undefined {
@@ -286,6 +295,7 @@ partial class OwnershipCheck {
       outerLooks: new Map<string, OuterUse>(),
       outerChanges: new Map<string, OuterUse>(),
       replacedParams: new Set<int>(),
+      runs: this.codeIdOf(code),
     };
   }
 

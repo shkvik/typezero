@@ -42,6 +42,13 @@ partial class ExpressionTypes {
     return replace(this.facts, merged);
   }
 
+  private leaveFacts(
+    before: Read<Map<string, Type>>,
+    start: Read<Map<string, Type>>,
+  ): void {
+    this.facts = this.types.factsLeft(before, start, this.facts);
+  }
+
   private readonly factsCopy(): Map<string, Type> {
     return new Map<string, Type>(this.facts);
   }
@@ -63,8 +70,16 @@ partial class ExpressionTypes {
       case ExprKind.OptionalChain:
       case ExprKind.Assign:
         return this.truthFacts(cond, isTrue, module);
-      case ExprKind.Binary:
-        return this.binaryFacts(cond, isTrue, module);
+      case ExprKind.Binary: {
+        const facts = this.binaryFacts(cond, isTrue, module);
+        if (this.types.isLogical(cond)) {
+          return facts;
+        }
+
+        const rhs = tree.exprOf(cond.rhsId);
+
+        return this.factsAfter(facts, rhs, module);
+      }
       case ExprKind.Call:
         return this.callFacts(cond, isTrue, module);
       default:
@@ -257,7 +272,9 @@ partial class ExpressionTypes {
 
     this.facts = before;
 
-    return this.types.mergedFacts(left, right);
+    const kept = this.factsAfter(left, rhs, module);
+
+    return this.types.mergedFacts(kept, right);
   }
 
   private eitherFacts(

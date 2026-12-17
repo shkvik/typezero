@@ -444,11 +444,6 @@ partial class ExpressionTypes {
 
     const object = tree.exprOf(member.objectId);
     const isFilled = this.isProvenFilled(object, module);
-
-    const objectExpr = tree.exprOf(member.objectId);
-
-    this.takenFrom(objectExpr, module);
-
     if (isFilled) {
       return item;
     }

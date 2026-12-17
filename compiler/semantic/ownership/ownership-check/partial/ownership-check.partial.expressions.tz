@@ -43,8 +43,10 @@ partial class OwnershipCheck {
 
     switch (expr.kind) {
       case ExprKind.Name:
+        this.noteFunctionValue(expr);
         return this.evaluateName(expr, true);
       case ExprKind.Member:
+        this.noteMethodValue(expr);
         return this.evaluateMember(expr, true);
       case ExprKind.Index:
         return this.evaluateIndex(expr, true);
@@ -148,6 +150,7 @@ partial class OwnershipCheck {
     const holding = this.holdingOf(key);
     const place = this.wholePlace(key);
 
+    this.noteSharedUse(key);
     if (isChecked || holding == Holding.Copy) {
       this.checkUsable(place, expr.loc);
     }
@@ -562,36 +565,6 @@ partial class OwnershipCheck {
         tree.exprOf(spread.valueId),
       );
     }
-  }
-
-  private readonly spreadFieldNames(value: Expr): string[] {
-    const tree = this.values.types.program.tree;
-
-    const type = this.values.answers.typeOf(value);
-    if (type == undefined) {
-      return [];
-    }
-    if (type.kind == TypeKind.Object) {
-      return this.values.types.store.fieldsOf(type).map((field) => field.name);
-    }
-
-    const decl = this.values.classDeclOf(type);
-
-    return tree.fieldsOf(decl?.fieldsList).map((field) => field.name) ?? [];
-  }
-
-  private readonly spreadFieldType(
-    value: Expr,
-    name: string,
-  ): Type | undefined {
-    const type = this.values.answers.typeOf(value);
-    if (type == undefined || type.kind != TypeKind.Object) {
-      return undefined;
-    }
-
-    return this.values.types.store
-      .fieldsOf(type)
-      .find((field) => field.name == name)?.type;
   }
 
   private evaluateAwait(value: Expr, loc: int): Operand {

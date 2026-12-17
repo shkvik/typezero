@@ -1,0 +1,21 @@
+drain none none
+retain none
+length none
+and none
+static none
+new 2 none
+callback a-a none
+same none
+inner none
+take 2 none
+owner 0 none
+loop 1 2 a-a b-b b-b
+loop 2 1 a-a none none
+loop 3 0 none none none
+index none
+global none
+sum none
+guard b-b
+remade none
+kept b-b 0 6 3
+this 2 b-b none
