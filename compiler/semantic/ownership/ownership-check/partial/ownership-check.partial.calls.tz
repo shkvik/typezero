@@ -35,11 +35,13 @@ import {
   kMemModuleName,
   kReplaceName,
   kSwapName,
-  kSymbolEqualsKey,
-  kSymbolHashKey,
   kWeakRefName,
   kTakeName,
 } from "../const/ownership-check.const.tz";
+import {
+  kSymbolEqualsKey,
+  kSymbolHashKey,
+} from "../../hidden-code/const/hidden-code.const.tz";
 
 partial class OwnershipCheck {
   private evaluateCall(expr: CallExpr): Operand {

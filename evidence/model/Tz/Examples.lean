@@ -159,6 +159,55 @@ def givenAway : Written 3 :=
 #guard failsWhenRun givenAway
 #guard !isAccepted givenAway
 
+/-! H96: freeing a value runs its `[Symbol.dispose]`, with no call in the text.
+`0` is the constant `shared`, `1` looks at it, `2` holds a guard whose dispose is function `0`:
+it changes `shared`. -/
+
+def withGuard (body : Source 3) : Written 3 :=
+  { functions := [.plain (.act (make 0)), body]
+    main := .plain (all [.act (make 0), .call 1])
+    isShared := fun x => x == 0
+    disposer := fun x => if x == 2 then some 0 else none
+    owns := fun x => x == 0
+    looks := fun _ _ => false }
+
+/-- `const first = same(shared); { const guard = new Guard(); } count(first);` -/
+def blockOver : Written 3 :=
+  withGuard (.seq (.plain (.act (look 1 0)))
+    (.seq (.scope 2 (.plain (.act (make 2)))) (.plain (.act (read 1)))))
+
+#guard failsWhenRun blockOver
+#guard !isAccepted blockOver
+
+/-- The same block before the look. -/
+def blockFirst : Written 3 :=
+  withGuard (.seq (.scope 2 (.plain (.act (make 2))))
+    (.plain (all [.act (look 1 0), .act (read 1)])))
+
+#guard !failsWhenRun blockFirst
+#guard isAccepted blockFirst
+
+/-- `guard = new Guard();` frees the old guard, and `consume(guard)` frees it too. -/
+def replacedOver : Written 3 :=
+  withGuard (.plain (all [.act (make 2), .act (look 1 0), .act (make 2), .act (read 1)]))
+def eatenOver : Written 3 :=
+  withGuard (.plain (all [.act (make 2), .act (look 1 0), .act (give 2), .act (read 1)]))
+
+#guard failsWhenRun replacedOver
+#guard !isAccepted replacedOver
+#guard failsWhenRun eatenOver
+#guard !isAccepted eatenOver
+
+/-- The block of an empty variable frees nothing, so nothing runs. -/
+def emptyBlock : Written 3 :=
+  withGuard (.seq (.plain (.act (look 1 0)))
+    (.seq (.scope 2 (.plain (all [.act (make 2), .act (look 1 0), .act (read 1)])))
+      (.seq (.plain (.act (look 1 0)))
+        (.seq (.scope 2 (.plain .skip)) (.plain (.act (read 1)))))))
+
+#guard !failsWhenRun emptyBlock
+#guard isAccepted emptyBlock
+
 end Tz.Examples
 
 #print axioms Tz.accepted_is_safe

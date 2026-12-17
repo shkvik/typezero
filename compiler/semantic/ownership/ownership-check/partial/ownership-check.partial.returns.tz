@@ -18,6 +18,7 @@ import {
   ResultMode,
   WriteKind,
 } from "../types/ownership-check.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { kThisKey } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
@@ -49,7 +50,7 @@ partial class OwnershipCheck {
     }
     if (target.kind == ExprKind.Member || target.kind == ExprKind.Index) {
       const valueItem = tree.exprOf(expr.valueId);
-      const wanted = this.values.answers.typeOf(target);
+      const wanted = this.placeTypeOf(target);
 
       this.checkLookArray(wanted, valueItem, this.exprText(target));
       this.widenFor(valueItem, wanted);
@@ -75,7 +76,11 @@ partial class OwnershipCheck {
       this.liveFrom = -1;
       this.take(value, tree.exprOf(expr.valueId));
 
-      return this.assignedLook(target, base, expr.loc);
+      const result = this.assignedLook(target, base, expr.loc);
+
+      this.noteReplaced(expr, result);
+
+      return result;
     }
 
     this.evaluate(tree.exprOf(expr.valueId));
@@ -118,8 +123,37 @@ partial class OwnershipCheck {
     return this.borrowedOperand(loans, loc);
   }
 
+  private placeTypeOf(target: Expr): Type | undefined {
+    const tree = this.values.types.program.tree;
+    const known = this.values.answers.typeOf(target);
+    if (known != undefined) {
+      return known;
+    }
+    if (target.kind == ExprKind.Member) {
+      return this.values.staticFieldOf(target, this.module)?.type;
+    }
+    if (target.kind != ExprKind.Index) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const holder = this.receiverTypeOf(object);
+    if (holder == undefined) {
+      return undefined;
+    }
+
+    switch (holder.kind) {
+      case TypeKind.Array:
+        return this.values.types.store.itemOf(holder);
+      case TypeKind.Dict:
+        return this.values.types.store.valueOf(holder);
+      default:
+        return undefined;
+    }
+  }
+
   private assignedLook(target: Expr, base: Read<Operand>, loc: int): Operand {
-    const type = this.values.answers.typeOf(target);
+    const type = this.placeTypeOf(target);
     if (type == undefined || this.values.isCopy(type)) {
       return this.copyOperand(loc);
     }
@@ -172,6 +206,8 @@ partial class OwnershipCheck {
       return;
     }
 
+    const old = this.replacedValue(key, name, expr);
+
     this.checkHeld(this.wholePlace(key), expr.loc, WriteKind.Whole);
 
     const holding = this.holdingOf(key);
@@ -216,6 +252,11 @@ partial class OwnershipCheck {
 
     this.bind(key, value, exprValue);
     this.noteBorrowDecl(key, declared);
+    this.noteFilled(key);
+
+    if (old != undefined) {
+      this.noteFreed(old, old.end);
+    }
   }
 
   private checkLooksBack(key: int, value: Read<Operand>, loc: int): void {
@@ -239,6 +280,7 @@ partial class OwnershipCheck {
   private walkReturn(value: Expr | undefined, loc: int): void {
     const result = this.frameResult();
     if (value == undefined || result == undefined) {
+      this.freeAll();
       this.state.isDead = true;
 
       return;
@@ -251,6 +293,7 @@ partial class OwnershipCheck {
       this.widenFor(value, wanted);
     }
 
+    const mark = this.looseValues.length;
     const operand = this.evaluateFor(value, CallbackMode.Kept);
 
     if (isLending) {
@@ -259,6 +302,8 @@ partial class OwnershipCheck {
       this.returnOwn(operand, value);
     }
 
+    this.freeReturned(value, mark);
+    this.freeAll();
     this.state.isDead = true;
   }
 

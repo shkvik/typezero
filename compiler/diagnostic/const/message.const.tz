@@ -4588,6 +4588,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnLookEarly]: {
     text: "'{word}' looks into '{other}', which changes, so a function that uses '{word}' is written after {first}, where '{word}' gets its value",
   },
+  [Code.OwnFreedChanges]: {
+    text: "{word}, and its '[Symbol.dispose]' may change '{other}', but '{first}' still looks into it until line {second}; read '{other}' again after that, or free the value before '{first}' looks",
+  },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",
   },

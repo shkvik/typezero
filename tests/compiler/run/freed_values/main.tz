@@ -1,0 +1,158 @@
+// When [Symbol.dispose] runs: at the end of a block, on every way out of it, at an
+// assignment, right after a value that nobody keeps, inside library calls.
+const log: string[] = [];
+
+class Guard {
+  name: string;
+
+  constructor(name: string) {
+    this.name = `${name}${log.length}`;
+  }
+
+  [Symbol.dispose](): void {
+    log.push(`-${this.name}`);
+  }
+}
+
+class Holder {
+  first: Guard;
+  second: Guard | undefined;
+
+  constructor() {
+    this.first = new Guard("f");
+    this.second = new Guard("s");
+  }
+
+  close(): void {
+    this.second = undefined;
+  }
+}
+
+class Stack<T> {
+  private readonly items: T[];
+
+  constructor() {
+    this.items = [];
+  }
+
+  push(item: Own<T>): void {
+    this.items.push(item);
+  }
+
+  clear(): void {
+    this.items.drain();
+  }
+}
+
+function made(name: string): Guard {
+  return new Guard(name);
+}
+
+function told(title: string): void {
+  console.log(title, log.join(" "));
+  log.drain();
+}
+
+function early(isOn: boolean): int {
+  const guard = new Guard("early");
+
+  if (isOn) {
+    return guard.name.length;
+  }
+
+  const other = new Guard("late");
+
+  return other.name.length;
+}
+
+function kept(guards: Guard[], guard: Own<Guard>): void {
+  guards.push(guard);
+}
+
+function blocks(): void {
+  {
+    const one = new Guard("one");
+    const two = new Guard("two");
+
+    log.push(one.name, two.name);
+  }
+  told("block");
+
+  for (let i = 0; i < 3; i++) {
+    const guard = new Guard("loop");
+
+    if (i == 0) {
+      continue;
+    }
+    if (i == 1) {
+      break;
+    }
+
+    log.push(guard.name);
+  }
+  told("loop");
+
+  for (using guard = new Guard("head"); guard.name.length < 0; ) {
+    log.push("never");
+  }
+  told("head");
+
+  for (const guard of [new Guard("a"), new Guard("b")]) {
+    log.push(guard.name);
+  }
+  told("of");
+  log.push(`${early(true)}`, `${early(false)}`);
+  told("return");
+}
+
+function places(): void {
+  let guard: Guard | undefined = new Guard("old");
+
+  guard = new Guard("new");
+  log.push("between");
+  guard = undefined;
+  told("assign");
+
+  const holder = new Holder();
+
+  holder.first = new Guard("g");
+  holder.close();
+  told("fields");
+
+  const guards: Guard[] = [];
+
+  kept(guards, new Guard("k"));
+  told("kept");
+  guards.pop();
+  told("pop");
+
+  const table = new Map<string, Guard>();
+
+  table.set("a", new Guard("m"));
+  table.set("a", new Guard("n"));
+  table.clear();
+  told("map");
+
+  const stack = new Stack<Guard>();
+
+  stack.push(new Guard("t"));
+  stack.clear();
+  told("stack");
+}
+
+function values(): void {
+  made("x");
+  told("statement");
+  log.push(`${made("y").name.length}`);
+  told("member");
+
+  for (let i = 0; i < 2; made("step")) {
+    i += 1;
+  }
+  told("step");
+}
+
+blocks();
+places();
+values();
+told("rest");

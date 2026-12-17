@@ -5,7 +5,8 @@ Answers for programs read from the input, one program a line:
 
 - the number of variables;
 - for each of them `-` when it belongs to one call, `own` when it is a constant that owns its
-  value, `looks:0,1` when it is a constant that looks at those constants;
+  value, `looks:0,1` when it is a constant that looks at those constants; `-:2` and `own:2`
+  when its values call the function `2` as they are freed;
 - the number of functions and their bodies;
 - the top level of the module.
 
@@ -52,15 +53,19 @@ partial def statement (n : Nat) : List String → Reading n
 
 /-- What a variable is, as its word says. -/
 structure Kind where
-  isShared : Bool
-  owns : Bool
-  looks : List Nat
+  isShared : Bool := false
+  owns : Bool := false
+  looks : List Nat := []
+  disposer : Option Nat := none
 
 def kind (word : String) : Option Kind :=
   match word.splitOn ":" with
-  | ["-"] => some ⟨false, false, []⟩
-  | ["own"] => some ⟨true, true, []⟩
-  | ["looks", targets] => some ⟨true, false, (targets.splitOn ",").filterMap String.toNat?⟩
+  | ["-"] => some {}
+  | ["-", f] => some { disposer := f.toNat? }
+  | ["own"] => some { isShared := true, owns := true }
+  | ["own", f] => some { isShared := true, owns := true, disposer := f.toNat? }
+  | ["looks", targets] =>
+    some { isShared := true, looks := (targets.splitOn ",").filterMap String.toNat? }
   | _ => none
 
 def functions (n : Nat) : Nat → List String → Option (List (Source n) × List String)
@@ -77,9 +82,10 @@ def written (n : Nat) (words : List String) : Option (Written n) := do
     let (bodies, words) ← functions n (← count.toNat?) words
     let (main, rest) ← statement n words
     if !rest.isEmpty then none
-    let of := fun (x : Fin n) => kinds.getD x ⟨false, false, []⟩
+    let of := fun (x : Fin n) => kinds.getD x {}
     return { functions := bodies, main := main
              isShared := fun x => (of x).isShared
+             disposer := fun x => (of x).disposer
              owns := fun x => (of x).owns
              looks := fun x y => (of x).looks.contains y.val }
   | [] => none

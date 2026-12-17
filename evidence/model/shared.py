@@ -73,8 +73,12 @@ class SharedMaker(Maker):
         self.fresh = self.constants
         self.count = self.random.choice([1, 2, 2, 3])
         starts = [None] * owners
+        for name in range(owners):
+            self.owner(name)
         for name in range(owners, self.constants):
-            starts.append((self.random.randrange(name), self.random.random() < 0.5))
+            source = self.random.randrange(name)
+            starts.append((source, self.random.random() < 0.5))
+            self.looker(name, source)
         functions = []
         for number in range(self.count):
             self.number = number
@@ -85,12 +89,26 @@ class SharedMaker(Maker):
         self.room = self.random.randint(1, 6)
         after = self.block(list(range(self.constants)), 0, False)
         parts = Parts(owners, tuple(starts), tuple(functions), before, after)
-        return 0, self.fresh, parts
+        return 0, self.fresh, self.whole(parts)
+
+    def owner(self, name: int) -> None:
+        """A new constant that owns its value."""
+
+    def looker(self, name: int, source: int) -> None:
+        """A new constant that looks at another one."""
+
+    def local(self, name: int) -> None:
+        """A new variable."""
+
+    def whole(self, parts: Parts) -> object:
+        return parts
 
     def function(self) -> tuple[int, int, list]:
         first = self.fresh
         base = self.random.choice([0, 1, 1, 2])
         self.fresh += base
+        for name in range(first, first + base):
+            self.local(name)
         self.room = self.random.randint(1, 5)
         visible = list(range(self.constants)) + list(range(first, first + base))
         return first, base, self.block(visible, 1, False)
@@ -266,10 +284,13 @@ class SharedComparison(Comparison):
         text = "\n".join(self.writer.written(index, *self.programs[index][::2]).lines)
         return f"fails when it runs, {said}:\n// program {index}\n{text}"
 
+    def modes(self, index: int) -> tuple[str, ...]:
+        return ("TZ_CHECK_FREED", "TZ_CHECK_LEAKS")
+
     def failure(self, exe: Path, index: int) -> str:
         for bits in range(2 ** self.answers):
             arguments = [str(exe), str(index), *["x"] * (bits + 1)]
-            for variable in ("TZ_CHECK_FREED", "TZ_CHECK_LEAKS"):
+            for variable in self.modes(index):
                 result = subprocess.run(arguments, capture_output=True, text=True, timeout=60,
                                         stdin=subprocess.DEVNULL,
                                         env={**os.environ, variable: "1"})

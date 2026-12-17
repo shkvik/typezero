@@ -93,7 +93,7 @@ partial class Lowering {
 
     const stepExpr = tree.exprAt(statement.stepId);
     if (stepExpr != undefined) {
-      this.value(frame, stepExpr);
+      this.discarded(frame, stepExpr);
     }
 
     this.jumpTo(frame, cond);

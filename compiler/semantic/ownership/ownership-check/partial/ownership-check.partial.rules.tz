@@ -34,8 +34,8 @@ import {
   ParamMode,
   ResultMode,
 } from "../types/ownership-check.types.tz";
+import { kCloneKey } from "../../hidden-code/const/hidden-code.const.tz";
 import {
-  kCloneKey,
   kConcatName,
   kErrorLeaving,
   kResultActions,

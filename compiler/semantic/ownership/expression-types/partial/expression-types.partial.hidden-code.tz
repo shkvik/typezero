@@ -1,0 +1,286 @@
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  kComparedKeys,
+  kFreedClosure,
+  kFreedKeys,
+  kMaxHiddenParents,
+  kUnknownCode,
+} from "../../hidden-code/const/hidden-code.const.tz";
+import { HiddenKind } from "../../hidden-code/types/hidden-code.types.tz";
+
+partial class ExpressionTypes {
+  public hiddenMethods(kind: HiddenKind): int[] {
+    this.indexHiddenMethods();
+
+    const ids: int[] = [];
+
+    for (const key of this.hiddenKeys(kind)) {
+      ids.push(...(this.hiddenIds.get(key)?.slice() ?? []));
+    }
+
+    return ids;
+  }
+
+  public hasHidden(kind: HiddenKind): boolean {
+    this.indexHiddenMethods();
+
+    return this.hiddenKinds.has(kind);
+  }
+
+  public hiddenCode(type: Type, kind: HiddenKind): int[] {
+    if (!this.hasHidden(kind)) {
+      return [];
+    }
+
+    const found = new Set<int>();
+    const seen = new Set<int>();
+
+    this.indexExtended();
+    this.addHidden(type, kind, found, seen);
+
+    return Array.from(found);
+  }
+
+  private readonly hiddenKeys(kind: HiddenKind): string[] {
+    if (kind == HiddenKind.Freed) {
+      return kFreedKeys.slice();
+    }
+
+    return kComparedKeys.slice();
+  }
+
+  private indexHiddenMethods(): void {
+    if (this.isHiddenKnown) {
+      return;
+    }
+
+    const tree = this.types.program.tree;
+
+    this.isHiddenKnown = true;
+
+    for (const module of this.ownModules()) {
+      for (const decl of this.ownClasses(module)) {
+        for (const method of tree.functionsOf(decl.methodsList)) {
+          this.indexHiddenMethod(method.name, method.id);
+        }
+      }
+    }
+  }
+
+  private indexHiddenMethod(name: string, id: int): void {
+    const isFreed = kFreedKeys.includes(name);
+    if (!isFreed && !kComparedKeys.includes(name)) {
+      return;
+    }
+    if (isFreed) {
+      this.hiddenKinds.add(HiddenKind.Freed);
+    } else {
+      this.hiddenKinds.add(HiddenKind.Compared);
+    }
+
+    const known = this.hiddenIds.get(name)?.slice() ?? [];
+
+    known.push(id);
+    this.hiddenIds.set(name, known);
+  }
+
+  private indexExtended(): void {
+    if (this.areExtendedKnown) {
+      return;
+    }
+
+    this.areExtendedKnown = true;
+
+    for (const module of this.ownModules()) {
+      for (const decl of this.ownClasses(module)) {
+        const self = this.declaredClassType(module, decl);
+
+        for (const parent of this.types.store.parentsOf(self)) {
+          if (parent.kind == TypeKind.Instance) {
+            this.extendedClasses.add(`${parent.module} ${parent.loc}`);
+          }
+        }
+      }
+    }
+  }
+
+  private readonly ownModules(): int[] {
+    const found: int[] = [];
+
+    for (const opened of this.types.program.modules) {
+      if (!opened.source.isLibrary) {
+        found.push(opened.id);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly ownClasses(module: int): ClassDecl[] {
+    const classes = this.record(module)?.classes;
+    if (classes == undefined) {
+      return [];
+    }
+
+    return Array.from(classes.values());
+  }
+
+  private addEveryHidden(kind: HiddenKind, found: Set<int>): void {
+    for (const id of this.hiddenMethods(kind)) {
+      found.add(id);
+    }
+  }
+
+  private addHidden(
+    type: Type,
+    kind: HiddenKind,
+    found: Set<int>,
+    seen: Set<int>,
+  ): void {
+    if (seen.has(type.id)) {
+      return;
+    }
+
+    seen.add(type.id);
+
+    switch (type.kind) {
+      case TypeKind.Unknown:
+      case TypeKind.AnyObject:
+      case TypeKind.Promise:
+      case TypeKind.Iterator:
+      case TypeKind.Operation:
+        return this.addEveryHidden(kind, found);
+      case TypeKind.TypeParameter:
+        found.add(kUnknownCode);
+        return;
+      case TypeKind.Function:
+        if (kind == HiddenKind.Freed) {
+          found.add(kFreedClosure);
+        }
+        return;
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+        return this.addHiddenItems(type, kind, found, seen);
+      case TypeKind.Union:
+        const parts = this.types.store.partsOf(type);
+
+        return this.addHiddenAll(parts, kind, found, seen);
+      case TypeKind.Result: {
+        const halves = [
+          this.types.store.valueOf(type),
+          this.types.store.errorOf(type),
+        ];
+
+        return this.addHiddenAll(halves, kind, found, seen);
+      }
+      case TypeKind.Dict: {
+        const halves = [
+          this.types.store.keyOf(type),
+          this.types.store.valueOf(type),
+        ];
+
+        return this.addHiddenAll(halves, kind, found, seen);
+      }
+      case TypeKind.Object: {
+        if (this.types.store.isBase(type)) {
+          return this.addEveryHidden(kind, found);
+        }
+
+        const fields = this.types.store
+          .fieldsOf(type)
+          .map((field) => field.type);
+
+        return this.addHiddenAll(fields, kind, found, seen);
+      }
+      case TypeKind.Instance:
+        return this.addHiddenParts(type, kind, found, seen);
+      default:
+        return;
+    }
+  }
+
+  private addHiddenAll(
+    types: Read<Type[]>,
+    kind: HiddenKind,
+    found: Set<int>,
+    seen: Set<int>,
+  ): void {
+    for (const type of types) {
+      this.addHidden(type, kind, found, seen);
+    }
+  }
+
+  private addHiddenItems(
+    type: Type,
+    kind: HiddenKind,
+    found: Set<int>,
+    seen: Set<int>,
+  ): void {
+    const isLent =
+      this.types.store.isLentArray(type) || this.types.store.isLentTuple(type);
+    if (isLent && kind == HiddenKind.Freed) {
+      return;
+    }
+    if (type.kind == TypeKind.Array) {
+      const item = this.types.store.itemOf(type);
+
+      return this.addHidden(item, kind, found, seen);
+    }
+
+    const items = this.types.store.itemsOf(type);
+
+    this.addHiddenAll(items, kind, found, seen);
+  }
+
+  private addHiddenParts(
+    type: Type,
+    kind: HiddenKind,
+    found: Set<int>,
+    seen: Set<int>,
+  ): void {
+    const isExtended =
+      type.kind == TypeKind.Instance &&
+      this.extendedClasses.has(`${type.module} ${type.loc}`);
+    if (isExtended) {
+      return this.addEveryHidden(kind, found);
+    }
+
+    const keys = this.hiddenKeys(kind);
+    let current: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxHiddenParents; depth++) {
+      if (current == undefined) {
+        return;
+      }
+
+      const fields = this.instanceFields(current) ?? [];
+      const args = this.types.store.argsOf(current);
+
+      this.addHiddenNamed(current, keys, found);
+
+      for (const field of fields) {
+        this.addHidden(field.type, kind, found, seen);
+      }
+
+      this.addHiddenAll(args, kind, found, seen);
+      current = this.types.baseClassOf(current);
+    }
+  }
+
+  private readonly addHiddenNamed(
+    type: Type,
+    keys: Read<string[]>,
+    found: Set<int>,
+  ): void {
+    const tree = this.types.program.tree;
+    const decl = this.classDeclOf(type);
+
+    for (const method of tree.functionsOf(decl?.methodsList)) {
+      if (keys.includes(method.name)) {
+        found.add(method.id);
+      }
+    }
+  }
+}

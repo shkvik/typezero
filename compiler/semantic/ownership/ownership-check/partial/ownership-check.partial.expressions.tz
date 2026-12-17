@@ -26,11 +26,8 @@ import {
   Place,
   Variable,
 } from "../types/ownership-check.types.tz";
-import {
-  kElementStep,
-  kSymbolEqualsKey,
-  kThisName,
-} from "../const/ownership-check.const.tz";
+import { kElementStep, kThisName } from "../const/ownership-check.const.tz";
+import { kSymbolEqualsKey } from "../../hidden-code/const/hidden-code.const.tz";
 import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
 
 partial class OwnershipCheck {
@@ -38,7 +35,7 @@ partial class OwnershipCheck {
     return this.evaluateFor(expr, CallbackMode.Local);
   }
 
-  private evaluateFor(expr: Expr, callback: CallbackMode): Operand {
+  private evaluateOnce(expr: Expr, callback: CallbackMode): Operand {
     const tree = this.values.types.program.tree;
 
     switch (expr.kind) {
@@ -309,6 +306,7 @@ partial class OwnershipCheck {
     }
     if (op == UnaryOp.Delete) {
       this.changePlaceOf(operand, loc);
+      this.noteDeleted(operand, loc);
 
       return this.copyOperand(loc);
     }
@@ -332,7 +330,10 @@ partial class OwnershipCheck {
       const rhsExpr = tree.exprOf(expr.rhsId);
 
       this.hold(left, lhsExpr);
-      this.evaluate(rhsExpr);
+
+      const right = this.evaluate(rhsExpr);
+
+      this.noteCompared(expr, right, mark);
       this.dropHolds(mark);
       this.checkEquality(expr);
 
@@ -341,6 +342,9 @@ partial class OwnershipCheck {
 
     const exprLhs = tree.exprOf(expr.lhsId);
     const lhs = this.evaluate(exprLhs);
+
+    this.freeTested(expr, exprLhs);
+
     const before = this.snapshot();
     const exprRhs = tree.exprOf(expr.rhsId);
     const rhs = this.evaluate(exprRhs);
@@ -403,7 +407,7 @@ partial class OwnershipCheck {
 
     const cond = tree.exprOf(expr.condId);
 
-    this.evaluate(cond);
+    this.evaluateWhole(cond);
 
     const before = this.snapshot();
     const thenExpr = tree.exprOf(expr.thenExprId);

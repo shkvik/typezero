@@ -306,6 +306,8 @@ partial class OwnershipCheck {
   }
 
   private endScope(stmt: Stmt): void {
+    this.freeScope(stmt);
+
     const frame = this.frame();
     if (frame == undefined || this.isLeftByReturn(stmt)) {
       return;

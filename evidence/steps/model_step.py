@@ -5,9 +5,10 @@ answers for every program, so the refusals are checked too. First Lean checks th
 a program that the model accepts makes no memory error. Then random programs are given to
 the compiler and to the model. A program that the compiler accepts and that the model can
 make fail is a hole. A program that only the compiler refuses shows where it is stricter
-than it has to be. Every seed goes four times: with plain calls, with the calls written in many
-ways (model/ways.py), and twice as pieces of a module, with functions and constants that all of
-them see (model/shared.py). The last kind is slow to run, so most of it is only checked.
+than it has to be. Every seed goes six times: with plain calls, with the calls written in many
+ways (model/ways.py), twice as pieces of a module, with functions and constants that all of
+them see (model/shared.py), and twice as such pieces where freeing a value runs code
+(model/guarded.py). Pieces are slow to run, so most of them are only checked.
 """
 
 import subprocess
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from model.build import kLean
 from model.compare import Comparison, played, Report
+from model.guarded import GuardComparison
 from model.meter import FileMeter, Meter
 from model.shared import SharedComparison
 from pipeline.outcome import Outcome, Status
@@ -45,7 +47,7 @@ class ModelStep(Step):
             return Outcome(Status.FAILED, "the proof does not pass: " + proved.stdout[-200:])
         run_part = self.programs // kSharedRunPart
         # the model, the compiler and the runs answer for every program
-        meter = FileMeter(self.seeds * (8 * self.programs + 3 * run_part))
+        meter = FileMeter(self.seeds * (10 * self.programs + 6 * run_part))
         holes = 0
         looser = 0
         stricter = 0
@@ -61,7 +63,7 @@ class ModelStep(Step):
                 run.say(f"seed {seed}, {said}: {len(report.programs)} programs, "
                         f"{holes} holes so far")
                 self.keep(run, f"seed{seed}{name}", report.shown("HOLE", 20) + report.troubles)
-        count = self.seeds * (3 * self.programs + run_part)
+        count = self.seeds * (4 * self.programs + 2 * run_part)
         note = (
             f"proved; {count} programs, {holes} holes, "
             f"{troubles} fail when run, {looser} looser, {stricter} stricter"
@@ -78,10 +80,14 @@ class ModelStep(Step):
         yield "plain calls", "", played(plain, True)
         ways = Comparison(tz, seed, self.programs, kAnswers, True, meter)
         yield "many ways to call", "-ways", played(ways, True)
-        pieces = SharedComparison(tz, seed, self.programs, kSharedAnswers, False, meter)
-        yield "pieces of a module, checked", "-shared", played(pieces, False)
-        again = SharedComparison(tz, seed + self.seeds, run_part, kSharedAnswers, False, meter)
-        yield "pieces of a module, run", "-shared-run", played(again, True)
+        for kind, said, name in (
+            (SharedComparison, "pieces of a module", "-shared"),
+            (GuardComparison, "pieces with guards", "-guarded"),
+        ):
+            pieces = kind(tz, seed, self.programs, kSharedAnswers, False, meter)
+            yield f"{said}, checked", name, played(pieces, False)
+            again = kind(tz, seed + self.seeds, run_part, kSharedAnswers, False, meter)
+            yield f"{said}, run", f"{name}-run", played(again, True)
 
     def keep(self, run: Run, name: str, found: list[str]) -> None:
         """Writes what was found next to the other files of the run."""

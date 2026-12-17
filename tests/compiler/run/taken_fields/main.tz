@@ -1,0 +1,70 @@
+// A parameter that is also a field keeps the value it took, and a spread moves the fields
+// that the literal does not write again.
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = `${title}-${title}`;
+  }
+}
+
+class Base {
+  constructor(
+    public readonly name: string,
+    protected doc: Own<Doc>,
+  ) {}
+
+  readonly label(): string {
+    return `${this.name} ${this.doc.title}`;
+  }
+}
+
+class Shelf extends Base {
+  size: int;
+
+  constructor(
+    private docs: Own<Doc[]>,
+    public extra?: int,
+    readonly step: int = 5,
+  ) {
+    super("shelf", new Doc("base"));
+    this.size = this.docs.length;
+  }
+
+  readonly count(): int {
+    return this.docs.length + (this.extra ?? 100) + this.step;
+  }
+}
+
+type Box = { doc: Doc; names: string[]; size: int; title: string };
+
+function boxMade(): Box {
+  return { doc: new Doc("m"), names: ["n"], size: 2, title: "t" };
+}
+
+function shelves(): void {
+  const first = new Shelf([new Doc("x"), new Doc("y")]);
+  const second = new Shelf([], 7, 1);
+
+  console.log(first.label(), first.count(), first.size, first.extra == undefined);
+  console.log(second.label(), second.count(), second.size, second.extra ?? 0);
+}
+
+function boxes(): void {
+  const box: Box = { doc: new Doc("1"), names: ["a", "b"], size: 1, title: "q" };
+  const next: Box = { ...box, doc: new Doc("2"), size: 5 };
+
+  console.log(next.size, next.doc.title, next.names.length, next.title);
+  console.log(box.doc.title, box.size, box.title);
+
+  const fresh: Box = { ...boxMade(), title: "w" };
+  const both: Box = { ...boxMade(), ...boxMade() };
+
+  console.log(fresh.doc.title, fresh.names.length, fresh.title);
+  console.log(both.doc.title, both.names.length, both.title);
+}
+
+shelves();
+shelves();
+boxes();
+boxes();

@@ -18,6 +18,7 @@ partial class OwnershipCheck {
 
     return {
       moved,
+      filled: this.state.filled.slice(),
       isDead: this.state.isDead,
       at: this.state.at,
       held: this.heldNow(),

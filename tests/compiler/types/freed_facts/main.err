@@ -1,0 +1,15 @@
+main.tz:23:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(words[0].length);
+                     ^
+main.tz:30:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(words[0].length);
+                     ^
+main.tz:41:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(words[0].length);
+                   ^
+main.tz:51:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(words[0].length);
+                     ^
+main.tz:60:24: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(words[0].length);
+                       ^

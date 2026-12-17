@@ -23,6 +23,14 @@ inductive Act (n : Nat) where
   | give (x : Fin n)
   deriving Repr, DecidableEq
 
+/-- The variable whose old value the statement frees. -/
+def Act.frees : Act n → Option (Fin n)
+  | .make x => some x
+  | .move x _ => some x
+  | .look x _ => some x
+  | .read _ => none
+  | .give x => some x
+
 inductive Stmt (n : Nat) where
   | skip
   | act (a : Act n)
@@ -55,10 +63,24 @@ def doWhile (body cond : Stmt n) : Stmt n :=
 def forLoop (init cond step body : Stmt n) : Stmt n :=
   seq init (loop (seq cond (ite body .stop)) step)
 
+/-- The statement may give `x` a value. -/
+def fills : Stmt n → Fin n → Bool
+  | .act a, x => a.frees == some x
+  | .seq s t, x => s.fills x || t.fills x
+  | .ite s t, x => s.fills x || t.fills x
+  | .scope _ s, x => s.fills x
+  | .loop s t, x => s.fills x || t.fills x
+  | _, _ => false
+
+/-- The blocks of several variables, one in another. -/
+def scopes : List (Fin n) → Stmt n → Stmt n
+  | [], s => s
+  | x :: rest, s => .scope x (scopes rest s)
+
 end Stmt
 
 /-- The functions of a program, and what the check knows about them and about the constants
-of the module. Everything but `functions` and `isShared` is only a guess that the check
+of the module. Everything but `functions`, `isShared` and `disposer` is only a guess that the check
 proves right or refuses. -/
 structure Code (n : Nat) where
   /-- The bodies. `call f` runs the one with the number `f`. -/
@@ -66,6 +88,9 @@ structure Code (n : Nat) where
   /-- A constant of the module: one for the whole program, seen by every function. The other
   variables are new in every call. -/
   isShared : Fin n → Bool := fun _ => false
+  /-- The values of `x` have a `[Symbol.dispose]`: the function that runs, with no call in
+  the text, when such a value is freed. -/
+  disposer : Fin n → Option Nat := fun _ => none
   /-- `uses f x`: `f`, or something it calls, may read the constant `x`. -/
   uses : Nat → Fin n → Bool := fun _ _ => false
   /-- `changes f x`: `f`, or something it calls, may change the constant `x`. -/
@@ -80,12 +105,19 @@ namespace Code
 /-- A program without functions. -/
 def alone : Code n := {}
 
-def body (code : Code n) (f : Nat) : Stmt n :=
-  code.functions.getD f .skip
-
 /-- The variables that are new in every call. -/
 def locals (code : Code n) : List (Fin n) :=
   (List.finRange n).filter fun x => !code.isShared x
+
+/-- Those of them whose values run code when they are freed. -/
+def guards (code : Code n) : List (Fin n) :=
+  code.locals.filter fun x => (code.disposer x).isSome
+
+/-- The body of `f` is a block of its own: the guards it makes are freed at the end of it. -/
+def body (code : Code n) (f : Nat) : Stmt n :=
+  match code.functions[f]? with
+  | some s => .scopes (code.guards.filter s.fills) s
+  | none => .skip
 
 end Code
 

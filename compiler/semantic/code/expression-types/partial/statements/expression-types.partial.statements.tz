@@ -51,6 +51,8 @@ partial class ExpressionTypes {
     frame: FunctionFrame,
     module: int,
   ): void {
+    const made = this.freedMade;
+
     for (let index = 0; index < statements.length; index++) {
       const statement = statements[index];
       if (statement == undefined) {
@@ -64,9 +66,7 @@ partial class ExpressionTypes {
       }
     }
 
-    if (this.types.hasUsing(statements)) {
-      this.hiddenEffects(module);
-    }
+    this.leftEffects(statements, made, module);
   }
 
   private walkOptionalStatement(

@@ -87,10 +87,35 @@ partial class OwnershipCheck {
       const known = captured.filter((key) => this.isChangedIn(key, exprs));
 
       this.spreadFacts(fn, known, loc);
+      this.noteCapturedLooks(fn, captured, loc);
       this.closureCaptured.set(fn.id, captured);
     }
 
     return loans;
+  }
+
+  private noteCapturedLooks(
+    fn: FunctionDecl,
+    captured: Read<int[]>,
+    loc: int,
+  ): void {
+    const code = Code.OwnStaticCallChanges;
+    const word = "this function";
+    const isOpen = false;
+    if (captured.length == 0) {
+      return;
+    }
+
+    for (const key of this.staticKeys()) {
+      const other = this.rootName(key);
+      const risks = this.lookRisks(key, other, loc).filter((risk) =>
+        captured.includes(risk.look),
+      );
+
+      const callees = this.codeIds(fn);
+
+      this.noteRisks(risks, { code, loc, callees, isOpen, word });
+    }
   }
 
   private readonly capturedBy(fn: FunctionDecl): int[] {
@@ -233,6 +258,7 @@ partial class OwnershipCheck {
       case Holding.Own: {
         const place = this.wholePlace(key);
 
+        this.noteKeptCapture(key);
         this.moveOwned(place, loc);
         return;
       }

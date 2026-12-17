@@ -64,12 +64,89 @@ theorem fine_of_isFine {code : Code n} (fine : code.isFine = true) : code.Fine :
     Option.isSome_iff_exists] at fine
   have beyond : ∀ f, ¬ f < code.functions.length → code.body f = .skip := by
     intro f out
-    simp [Code.body, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt out)]
+    simp [Code.body, List.getElem?_eq_none (Nat.le_of_not_lt out)]
   constructor <;> intro f <;> by_cases inside : f < code.functions.length
   · exact (fine f inside).1
   · simp [beyond f inside, keeps]
   · exact (fine f inside).2
   · exact ⟨_, by rw [beyond f inside, check]⟩
+
+/-- A call only adds facts. -/
+theorem covers_called (a : Facts n) (code : Code n) (f : Nat) : Covers a (a.called code f) := by
+  constructor <;> simp_all [Facts.called]
+
+/-- What a call of `f` leaves is true, when the check allows the call here. -/
+def Code.Calls (code : Code n) (steps : Nat) : Prop :=
+  ∀ {kept : Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (f : Nat)
+    (answers : List Bool), check code (.call f) a = some ways → Fits kept a m →
+    (run code steps (.call f) m answers).Good kept ways
+
+/-- The value of `x` was freed: `before` is the memory with it, `after` without it. Either no
+code runs, or it runs as a call, and the facts of the check are true in the end. -/
+theorem disposed_good {code : Code n} {steps : Nat} (calls : code.Calls steps)
+    {kept : Nat → Prop} {a b c : Facts n} {before after : Memory n} {x : Fin n}
+    (fits : Fits kept a before) (left : Fits kept b after)
+    (allowed : a.disposed b code x = some c) (answers : List Bool) :
+    (before.disposed code x = none ∧ Fits kept c after) ∨
+    ∃ f, before.disposed code x = some f ∧
+      (run code steps (.call f) after answers).Good kept { normal := c } := by
+  simp only [Facts.disposed] at allowed
+  cases runs : code.disposer x with
+  | none =>
+    simp only [runs, Option.some.injEq] at allowed
+    subst allowed
+    refine .inl ⟨?_, left⟩
+    simp only [Memory.disposed]
+    split <;> simp [runs]
+  | some f =>
+    simp only [runs, fits.reached, Bool.true_and, kept_eq] at allowed
+    cases held : before.value x with
+    | own block =>
+      have owner := fits.own x block held
+      simp only [owner, ite_true] at allowed
+      split at allowed
+      · rename_i ready
+        refine .inr ⟨f, by simp [Memory.disposed, held, runs], ?_⟩
+        refine calls f answers ?_ left
+        simp only [check, left.reached, ready, ite_true]
+        simp_all
+      · simp at allowed
+    | empty | ref block =>
+      refine .inl ⟨by simp [Memory.disposed, held], ?_⟩
+      split at allowed
+      · split at allowed <;> simp at allowed
+        subst allowed
+        exact left.covered (covers_called b code f)
+      · simp at allowed
+        subst allowed
+        exact left
+
+/-- The facts at the way out that `exit` names. -/
+def Ways.at (ways : Ways n) : Exit → Facts n
+  | .normal => ways.normal
+  | .stopped => ways.broken
+  | .continued => ways.continued
+
+theorem good_done {kept : Nat → Prop} {ways : Ways n} {exit : Exit} {m : Memory n}
+    {rest : List Bool} :
+    (Outcome.done exit m rest).Good kept ways ↔ Fits kept (ways.at exit) m := by
+  cases exit <;> rfl
+
+/-- The code that runs at the end of a block does not change the way out of it. -/
+theorem exit_kept {kept : Nat → Prop} {c : Facts n} {ways : Ways n} {outcome : Outcome n}
+    (exit : Exit) (same : ways.at exit = c)
+    (good : outcome.Good kept { normal := c }) :
+    (match outcome with
+      | .done _ last left => Outcome.done exit last left
+      | other => other).Good kept ways := by
+  cases outcome with
+  | error => simp [Outcome.Good] at good
+  | unfinished => simp [Outcome.Good]
+  | done other last left =>
+    cases other with
+    | normal => simp only [good_done]; rw [same]; exact good
+    | stopped => exact absurd good.reached (by simp [Facts.nowhere])
+    | continued => exact absurd good.reached (by simp [Facts.nowhere])
 
 theorem run_good {code : Code n} (fine : code.Fine) : ∀ (steps : Nat) (s : Stmt n)
     {kept : Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (answers : List Bool),
@@ -92,9 +169,23 @@ theorem run_good {code : Code n} (fine : code.Fine) : ∀ (steps : Nat) (s : Stm
       subst accepted; exact fits
     | act s =>
       simp only [check, fits.reached, ite_true, Option.map_eq_some_iff, kept_eq] at accepted
-      obtain ⟨b, passed, rfl⟩ := accepted
-      obtain ⟨after, ran, good⟩ := act_fits s fits passed
-      simpa [run, ran, Outcome.Good] using good
+      obtain ⟨c, passed, rfl⟩ := accepted
+      simp only [Facts.acted] at passed
+      split at passed
+      · simp at passed
+      · rename_i b acted
+        obtain ⟨after, ran, good⟩ := act_fits s fits acted
+        simp only [run, ran, Memory.after]
+        split at passed
+        · rename_i none
+          simp only [Option.some.injEq] at passed
+          subst passed
+          simpa [none, Outcome.Good] using good
+        · rename_i x target
+          rcases disposed_good (fun f rest => again _ rest) fits good passed answers with
+            ⟨quiet, left⟩ | ⟨f, runs, left⟩
+          · simpa [target, quiet, Outcome.Good] using left
+          · simpa [target, runs] using left
     | call f =>
       simp only [check, fits.reached, ite_true] at accepted
       split at accepted
@@ -180,20 +271,47 @@ theorem run_good {code : Code n} (fine : code.Fine) : ∀ (steps : Nat) (s : Stm
       split at accepted
       · simp at accepted
       · rename_i one checkedOne
-        simp only [Option.some.injEq] at accepted
-        subst accepted
-        obtain ⟨opened, opens, openedFits⟩ := left_fits fits x
-        have good := again s answers checkedOne openedFits
-        simp only [run, opens]
-        cases ran : run code steps s opened answers with
-        | error => simp [ran, Outcome.Good] at good
-        | unfinished => simp [Outcome.Good]
-        | done exit after rest =>
-          rw [ran] at good
-          cases exit
-          all_goals
-            obtain ⟨closed, closes, closedFits⟩ := left_fits good x
-            simpa [closes, Outcome.Good] using closedFits
+        split at accepted
+        · rename_i normal broken continued shutNormal shutBroken shutContinued
+          simp only [Option.some.injEq] at accepted
+          subst accepted
+          obtain ⟨opened, opens, openedFits⟩ := left_fits fits x
+          have good := again s answers checkedOne openedFits
+          simp only [run, opens]
+          cases ran : run code steps s opened answers with
+          | error => simp [ran, Outcome.Good] at good
+          | unfinished => simp [Outcome.Good]
+          | done exit after rest =>
+            rw [ran] at good
+            have shutting : ∀ {b c : Facts n}, Fits kept b after → b.shut code x = some c →
+                ∃ closed, after.store x .empty = some closed ∧
+                  ((after.disposed code x = none ∧ Fits kept c closed) ∨
+                  ∃ f, after.disposed code x = some f ∧
+                    (run code steps (.call f) closed rest).Good kept { normal := c }) := by
+              intro b c inside shut
+              obtain ⟨closed, closes, closedFits⟩ := left_fits inside x
+              exact ⟨closed, closes,
+                disposed_good (fun f rest => again _ rest) inside closedFits shut rest⟩
+            cases exit
+            case normal =>
+              obtain ⟨closed, closes, ends⟩ := shutting good shutNormal
+              rcases ends with ⟨quiet, left⟩ | ⟨f, runs, left⟩
+              · simpa [closes, quiet, Outcome.Good] using left
+              · simp only [closes, runs]
+                exact exit_kept .normal rfl left
+            case stopped =>
+              obtain ⟨closed, closes, ends⟩ := shutting good shutBroken
+              rcases ends with ⟨quiet, left⟩ | ⟨f, runs, left⟩
+              · simpa [closes, quiet, Outcome.Good] using left
+              · simp only [closes, runs]
+                exact exit_kept .stopped rfl left
+            case continued =>
+              obtain ⟨closed, closes, ends⟩ := shutting good shutContinued
+              rcases ends with ⟨quiet, left⟩ | ⟨f, runs, left⟩
+              · simpa [closes, quiet, Outcome.Good] using left
+              · simp only [closes, runs]
+                exact exit_kept .continued rfl left
+        · simp at accepted
     | loop body step =>
       rw [check_loop, Option.map_eq_some_iff] at accepted
       obtain ⟨out, settles, rfl⟩ := accepted

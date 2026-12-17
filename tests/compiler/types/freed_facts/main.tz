@@ -1,0 +1,73 @@
+// What is known about a value that a [Symbol.dispose] changes is lost where a value with
+// such a method is freed: at an assignment, at the end of a block, inside a library call.
+class Guard {
+  name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  [Symbol.dispose](): void {
+    words.drain();
+  }
+}
+
+const words: string[] = ["a", "b"];
+const guards: Guard[] = [new Guard("x")];
+
+function assigned(): void {
+  let guard: Guard | undefined = new Guard("old");
+
+  if (words.length > 0) {
+    guard = undefined;
+    console.log(words[0].length);
+  }
+}
+
+function popped(): void {
+  if (words.length > 0) {
+    guards.pop();
+    console.log(words[0].length);
+  }
+}
+
+function blockEnd(): void {
+  {
+    const guard = new Guard("block");
+    if (words.length == 0) {
+      return;
+    }
+  }
+  console.log(words[0].length);
+}
+
+function moved(): void {
+  const guard = new Guard("moved");
+
+  if (words.length > 0) {
+    {
+      const other = guard;
+    }
+    console.log(words[0].length);
+  }
+}
+
+function looped(): void {
+  let guard: Guard | undefined = new Guard("loop");
+
+  if (words.length > 0) {
+    for (let i = 0; i < 2; i++) {
+      console.log(words[0].length);
+      guard = undefined;
+    }
+  }
+}
+
+function fine(): void {
+  const sizes: int[] = [1];
+
+  if (words.length > 0) {
+    sizes.pop();
+    console.log("still there", words[0].length);
+  }
+}

@@ -1,0 +1,16 @@
+main.tz
+  15:7 words: string[]
+  16:7 guards: Guard[]
+  18:10 assigned: () => void
+  19:7 guard: Guard | undefined
+  27:10 popped: () => void
+  34:10 blockEnd: () => void
+  36:11 guard: Guard
+  44:10 moved: () => void
+  45:9 guard: Guard
+  49:13 other: Guard
+  55:10 looped: () => void
+  56:7 guard: Guard | undefined
+  59:14 i: int
+  66:10 fine: () => void
+  67:9 sizes: int[]

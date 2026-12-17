@@ -43,9 +43,11 @@ partial class OwnershipCheck {
 
   private walkStatement(stmt: Stmt): void {
     const outer = this.statementStart;
+    const mark = this.looseValues.length;
 
     this.statementStart = stmt.loc;
     this.walkOne(stmt);
+    this.freeLoose(mark);
     this.statementStart = outer;
 
     if (this.isTracing) {
@@ -71,7 +73,8 @@ partial class OwnershipCheck {
       case StmtKind.Expr:
         const expr = tree.exprOf(stmt.exprId);
 
-        this.evaluate(expr);
+        this.unusedResult = expr.id;
+        this.evaluateWhole(expr);
 
         if (this.values.isExitCall(expr, this.module)) {
           this.state.isDead = true;
@@ -81,6 +84,7 @@ partial class OwnershipCheck {
         return this.walkIf(stmt);
       case StmtKind.While:
         this.walkLoop(
+          stmt,
           tree.exprOf(stmt.condId),
           tree.stmtOf(stmt.bodyId),
           undefined,
@@ -101,7 +105,7 @@ partial class OwnershipCheck {
       case StmtKind.Labeled:
         const bodyStmt = tree.stmtOf(stmt.bodyId);
 
-        this.openJumps(JumpKind.Label);
+        this.openJumps(JumpKind.Label, stmt);
         this.walkStatement(bodyStmt);
         this.closeJumps();
         return this.endScope(stmt);
@@ -163,6 +167,7 @@ partial class OwnershipCheck {
 
     for (const declarator of tree.declaratorsOf(stmt.declsList)) {
       this.walkDeclarator(declarator);
+      this.noteFilled(declarator.loc);
       this.noteDeclareStep(declarator.loc);
     }
   }
@@ -195,6 +200,7 @@ partial class OwnershipCheck {
     }
     if (this.isRecordCopy(key, init)) {
       this.evaluate(init);
+      this.forgetLoose(init);
       this.setHeld(key, Holding.Own, []);
 
       return;
@@ -342,7 +348,7 @@ partial class OwnershipCheck {
 
     const cond = tree.exprOf(stmt.condId);
 
-    this.evaluate(cond);
+    this.evaluateWhole(cond);
 
     const before = this.snapshot();
     const condExpr = tree.exprOf(stmt.condId);
@@ -519,12 +525,13 @@ partial class OwnershipCheck {
 
     const discriminant = tree.exprOf(stmt.discriminantId);
 
-    this.evaluate(discriminant);
+    this.evaluateWhole(discriminant);
 
     const before = this.snapshot();
-    let fallen: FlowState = { moved: [], isDead: true, at: kNoStep };
+    const at = kNoStep;
+    let fallen: FlowState = { moved: [], filled: [], isDead: true, at };
 
-    this.openJumps(JumpKind.Switch);
+    this.openJumps(JumpKind.Switch, stmt);
 
     for (const option of tree.casesOf(stmt.casesList)) {
       const start = this.merged(fallen, before);
@@ -533,7 +540,7 @@ partial class OwnershipCheck {
 
       const test = tree.exprAt(option.testId);
       if (test != undefined) {
-        this.evaluate(test);
+        this.evaluateWhole(test);
       }
 
       const body = tree.stmtsOf(option.bodyList);

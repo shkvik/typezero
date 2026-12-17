@@ -5,7 +5,11 @@ import {
   ExprKind,
   NewKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { Callee, HoldStage } from "../types/ownership-check.types.tz";
+import {
+  Callee,
+  HeldStatic,
+  HoldStage,
+} from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
   private noteOwnStatics(
@@ -24,24 +28,34 @@ partial class OwnershipCheck {
     const isOpenCall = isOpen || this.hasOpenArgument(args);
     const loc = expr.loc;
 
-    for (const key of this.staticKeys()) {
-      const held = this.staticHoldOn(key, loc, mark, HoldStage.Given);
-      const owner = this.variableOf(key)?.name;
-      if (held == undefined || owner == undefined) {
-        continue;
-      }
-
+    for (const held of this.heldStatics(mark, loc)) {
       this.givenChecks.push({
         home: this.home,
         loc,
         callees: callees.slice(),
         isOpen: isOpenCall,
-        key: this.universalKey(key),
+        key: held.key,
         word: this.callText(callee),
-        other: owner,
-        first: this.exprText(held),
+        other: held.other,
+        first: held.first,
       });
     }
+  }
+
+  private heldStatics(mark: int, loc: int): HeldStatic[] {
+    const found: HeldStatic[] = [];
+
+    for (const root of this.staticKeys()) {
+      const held = this.staticHoldOn(root, loc, mark, HoldStage.Given);
+      const other = this.variableOf(root)?.name;
+      if (held != undefined && other != undefined) {
+        const key = this.universalKey(root);
+
+        found.push({ key, other, first: this.exprText(held) });
+      }
+    }
+
+    return found;
   }
 
   private readonly callText(callee: Expr): string {

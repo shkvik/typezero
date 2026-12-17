@@ -43,6 +43,10 @@ import "./partial/ownership-check.partial.move-uses.tz";
 import "./partial/ownership-check.partial.shared-looks.tz";
 import "./partial/ownership-check.partial.code-steps.tz";
 import "./partial/ownership-check.partial.stale-looks.tz";
+import "./partial/ownership-check.partial.freed-values.tz";
+import "./partial/ownership-check.partial.loose-values.tz";
+import "./partial/ownership-check.partial.filled-places.tz";
+import "./partial/ownership-check.partial.hidden-calls.tz";
 import { Code } from "../../../diagnostic/code.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import {
@@ -71,12 +75,13 @@ import {
   EarlyCall,
   EarlyLook,
   FlowState,
+  FreedValue,
   FunctionFrame,
   GivenCheck,
   HeldCheck,
   HeldWrite,
   Hold,
-  JumpKind,
+  JumpScope,
   LentGlobal,
   LookCheck,
   MovedCall,
@@ -97,7 +102,7 @@ export class OwnershipCheck {
   private readonly frames: FunctionFrame[];
   private readonly hintTexts: string[];
   private state: FlowState;
-  private readonly jumpKinds: JumpKind[];
+  private readonly jumpScopes: JumpScope[];
   private readonly breakStates: FlowState[][];
   private readonly continueStates: FlowState[][];
   private module: int;
@@ -172,6 +177,15 @@ export class OwnershipCheck {
   private readonly earlyCalls: EarlyCall[];
   private readonly declareSteps: Map<int, int>;
   private readonly staticPlaces: Map<int, ConstantPlace>;
+  private hasFreedCode: boolean;
+  private hasComparedCode: boolean;
+  private isFreeing: boolean;
+  private readonly hiddenCodes: Map<string, int>;
+  private readonly codeSets: int[][];
+  private readonly genericOwners: Set<int>;
+  private looseValues: FreedValue[];
+  private readonly freedPlaces: Map<int, FreedValue>;
+  private unusedResult: int;
 
   public constructor(values: Own<ExpressionTypes>) {
     this.values = values;
@@ -184,8 +198,8 @@ export class OwnershipCheck {
     this.lines = new Map<int, SourceLines>();
     this.frames = [];
     this.hintTexts = [];
-    this.state = { moved: [], isDead: false, at: kNoStep };
-    this.jumpKinds = [];
+    this.state = { moved: [], filled: [], isDead: false, at: kNoStep };
+    this.jumpScopes = [];
     this.breakStates = [];
     this.continueStates = [];
     this.module = -1;
@@ -260,6 +274,15 @@ export class OwnershipCheck {
     this.earlyCalls = [];
     this.declareSteps = new Map<int, int>();
     this.staticPlaces = new Map<int, ConstantPlace>();
+    this.hasFreedCode = false;
+    this.hasComparedCode = false;
+    this.isFreeing = false;
+    this.hiddenCodes = new Map<string, int>();
+    this.codeSets = [];
+    this.genericOwners = new Set<int>();
+    this.looseValues = [];
+    this.freedPlaces = new Map<int, FreedValue>();
+    this.unusedResult = -1;
   }
 
   public takeMoves(): Set<int> {
@@ -305,6 +328,7 @@ export class OwnershipCheck {
       }
     }
 
+    this.linkHiddenCode();
     this.isStepping = true;
 
     for (const id of this.values.types.program.order) {
@@ -417,6 +441,8 @@ export class OwnershipCheck {
     for (const made of tree.functionsOf(decl.constructorsList)) {
       this.functions.set(this.keyOf(module, made.loc), made);
     }
+
+    this.noteGenericOwner(decl);
   }
 
   private readonly keyOf(module: int, loc: int): string {

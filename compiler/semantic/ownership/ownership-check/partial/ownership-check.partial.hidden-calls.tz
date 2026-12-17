@@ -1,0 +1,290 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  BinaryExpr,
+  BinaryOp,
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  LoanKind,
+  Operand,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  kKeepingMethods,
+  kSearchMethods,
+} from "../const/ownership-check.const.tz";
+import { kSymbolEqualsKey } from "../../hidden-code/const/hidden-code.const.tz";
+import { HiddenKind } from "../../hidden-code/types/hidden-code.types.tz";
+
+partial class OwnershipCheck {
+  private hiddenIn(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): int[] {
+    if (!this.isFreeing && !this.hasComparedCode) {
+      return [];
+    }
+
+    const decls = this.calleeDecls(info);
+    const isOwn = decls.length > 0 && decls.every((fn) => this.isOwnCode(fn));
+    if (isOwn && !decls.some((fn) => this.isGeneric(fn))) {
+      return [];
+    }
+
+    const ids = this.freedIn(callee, info, args, isOwn);
+
+    ids.push(...this.comparedIn(callee, args, isOwn));
+
+    return ids;
+  }
+
+  private freedIn(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+    isOwn: boolean,
+  ): int[] {
+    const tree = this.values.types.program.tree;
+    const ids: int[] = [];
+    const isKept = !isOwn && this.isKeeping(callee);
+    if (this.isHolderFreed(callee, info, isOwn, isKept)) {
+      const holder = this.holderType(callee);
+      const code = this.freedBy(holder);
+
+      ids.push(...this.codeIn(code));
+    }
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      if (arg == undefined) {
+        continue;
+      }
+
+      const value = tree.exprOf(arg.exprId);
+      const type = this.values.answers.typeOf(value);
+      const mode = this.paramAt(info, index).mode;
+      const isRead = mode == ParamMode.Read || mode == ParamMode.Lent;
+      if (isOwn || (!isRead && !isKept)) {
+        const code = this.freedBy(type);
+
+        ids.push(...this.codeIn(code));
+      }
+
+      ids.push(...this.givenResults(type, isOwn));
+    }
+
+    return ids;
+  }
+
+  private readonly isHolderFreed(
+    callee: Expr,
+    info: Read<Callee>,
+    isOwn: boolean,
+    isKept: boolean,
+  ): boolean {
+    if (callee.kind == ExprKind.New) {
+      return isOwn;
+    }
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    return isOwn || (info.receiver == LoanKind.Exclusive && !isKept);
+  }
+
+  private comparedIn(
+    callee: Expr,
+    args: Read<CallArgument[]>,
+    isOwn: boolean,
+  ): int[] {
+    const tree = this.values.types.program.tree;
+    const ids: int[] = [];
+    if (!this.hasComparedCode) {
+      return ids;
+    }
+    if (!isOwn) {
+      return this.comparedItems(callee);
+    }
+
+    const types = args.map((arg) => {
+      const value = tree.exprOf(arg.exprId);
+
+      return this.values.answers.typeOf(value);
+    });
+
+    types.push(this.holderType(callee));
+
+    for (const type of types) {
+      ids.push(...this.comparedBy(type));
+    }
+
+    return ids;
+  }
+
+  private comparedItems(callee: Expr): int[] {
+    const holder = this.holderType(callee);
+    if (holder == undefined) {
+      return [];
+    }
+
+    const isSearch =
+      callee.kind == ExprKind.Member && kSearchMethods.includes(callee.name);
+    if (holder.kind == TypeKind.Array && isSearch) {
+      const item = this.values.types.store.itemOf(holder);
+
+      return this.comparedBy(item);
+    }
+    if (holder.kind != TypeKind.Dict) {
+      return [];
+    }
+
+    const key = this.values.types.store.keyOf(holder);
+
+    return this.comparedBy(key);
+  }
+
+  private comparedBy(type: Type | undefined): int[] {
+    if (type == undefined) {
+      return [];
+    }
+
+    const code = this.hiddenBehind(type, HiddenKind.Compared);
+
+    return this.codeIn(code);
+  }
+
+  private holderType(callee: Expr): Type | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (callee.kind == ExprKind.New) {
+      return this.values.answers.typeOf(callee);
+    }
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+
+    return this.receiverTypeOf(object);
+  }
+
+  private givenResults(type: Type | undefined, isOwn: boolean): int[] {
+    if (type == undefined || type.kind != TypeKind.Function || isOwn) {
+      return [];
+    }
+
+    const result = this.values.types.store.returnTypeOf(type);
+    const code = this.freedBy(result);
+
+    return this.codeIn(code);
+  }
+
+  private readonly isKeeping(callee: Expr): boolean {
+    return (
+      callee.kind == ExprKind.Member && kKeepingMethods.includes(callee.name)
+    );
+  }
+
+  private readonly isOwnCode(fn: FunctionDecl): boolean {
+    return this.ownCode.has(fn.id) || this.arrowCode.has(fn.id);
+  }
+
+  private readonly isGeneric(fn: FunctionDecl): boolean {
+    const tree = this.values.types.program.tree;
+    const params = tree.typeParamsOf(fn.typeParamsList);
+
+    return params.length > 0 || this.genericOwners.has(fn.id);
+  }
+
+  private noteGenericOwner(decl: ClassDecl): void {
+    const tree = this.values.types.program.tree;
+    if (tree.typeParamsOf(decl.typeParamsList).length == 0) {
+      return;
+    }
+
+    const methods = tree.functionsOf(decl.methodsList);
+    const makers = tree.functionsOf(decl.constructorsList);
+
+    for (const fn of methods.concat(makers)) {
+      this.genericOwners.add(fn.id);
+    }
+  }
+
+  private noteCompared(
+    expr: BinaryExpr,
+    right: Read<Operand>,
+    mark: int,
+  ): void {
+    const isEquality = expr.op == BinaryOp.Eq || expr.op == BinaryOp.Ne;
+    if (!this.hasComparedCode || !isEquality) {
+      return;
+    }
+
+    const tree = this.values.types.program.tree;
+    const lhs = tree.exprOf(expr.lhsId);
+    const rhs = tree.exprOf(expr.rhsId);
+    const ids = this.equalsOf(lhs);
+
+    ids.push(...this.equalsOf(rhs));
+
+    if (ids.length == 0) {
+      return;
+    }
+
+    const loc = expr.loc;
+    const home = this.home;
+    const word = kSymbolEqualsKey;
+
+    this.hold(right, rhs);
+
+    for (const held of this.heldStatics(mark, loc)) {
+      const { key, other, first } = held;
+      const callees = ids.slice();
+
+      this.givenChecks.push({
+        home,
+        loc,
+        callees,
+        isOpen: false,
+        key,
+        word,
+        other,
+        first,
+      });
+    }
+
+    const code = Code.OwnStaticCallChanges;
+    const end = this.lastLocIn(expr);
+    const risks = this.staticRisks(end);
+
+    this.noteMovedCall(loc, ids, false);
+    this.noteHiddenCall(ids, loc, word);
+    this.noteRisks(risks, { code, loc, callees: ids, isOpen: false, word });
+  }
+
+  private equalsOf(side: Expr): int[] {
+    const type = this.values.answers.typeOf(side);
+    const ids: int[] = [];
+    if (type == undefined) {
+      return ids;
+    }
+
+    for (const part of this.values.types.definedParts(type)) {
+      const isCompared =
+        part.kind == TypeKind.Instance || part.kind == TypeKind.TypeParameter;
+      if (isCompared) {
+        ids.push(...this.comparedBy(part));
+      }
+    }
+
+    return ids;
+  }
+}

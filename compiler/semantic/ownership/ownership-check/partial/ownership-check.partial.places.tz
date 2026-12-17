@@ -342,6 +342,11 @@ partial class OwnershipCheck {
 
   private markMoved(place: Own<Place>, loc: int): void {
     this.noteTopMove(place, loc);
+
+    if (place.depth == 0) {
+      this.emptied(place.root);
+    }
+
     this.state.moved.push({ place, loc, kind: GoneKind.Given });
   }
 
@@ -356,6 +361,7 @@ partial class OwnershipCheck {
 
     return {
       moved,
+      filled: state.filled.slice(),
       isDead: state.isDead,
       at: state.at,
       held: this.heldCopy(state.held),
@@ -381,6 +387,7 @@ partial class OwnershipCheck {
 
     return {
       moved,
+      filled: this.filledBoth(first.filled, second.filled),
       isDead: false,
       at: this.joinedStep(first.at, second.at),
       held: this.heldJoined(first.held, second.held),

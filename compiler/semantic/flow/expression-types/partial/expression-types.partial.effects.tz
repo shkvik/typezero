@@ -80,6 +80,8 @@ partial class ExpressionTypes {
   }
 
   private stepEffects(step: Expr, module: int): void {
+    this.madeEffects(step, module);
+
     if (this.isOwnStep(step, module)) {
       const reached = this.reachedPaths(step, module);
 
@@ -91,6 +93,7 @@ partial class ExpressionTypes {
     if (step.kind == ExprKind.Call) {
       this.forgetResized(step, module);
       this.forgetPlaces(step, module);
+      this.givenEffects(step, module);
     }
   }
 
@@ -154,6 +157,8 @@ partial class ExpressionTypes {
   }
 
   private forgetSteps(draft: Read<ValueDraft>, module: int): void {
+    this.replacedEffects(draft, module);
+
     for (const step of draft.calls) {
       this.stepEffects(step, module);
     }

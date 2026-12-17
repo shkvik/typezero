@@ -18,6 +18,7 @@ import {
 
 partial class OwnershipCheck {
   private walkLoop(
+    stmt: Stmt,
     cond: Expr | undefined,
     body: Stmt | undefined,
     step: Expr | undefined,
@@ -26,7 +27,7 @@ partial class OwnershipCheck {
     const known = this.moveOrder.length;
     let isSettled = false;
 
-    this.openJumps(JumpKind.Loop);
+    this.openJumps(JumpKind.Loop, stmt);
 
     while (!isSettled) {
       this.forgetMoves(known);
@@ -34,14 +35,15 @@ partial class OwnershipCheck {
       const entry = this.loopEntry();
 
       if (cond != undefined) {
-        this.evaluate(cond);
+        this.evaluateWhole(cond);
       }
 
       left = this.snapshot();
       this.walkLoopBody(body);
 
       if (step != undefined) {
-        this.evaluate(step);
+        this.unusedResult = step.id;
+        this.evaluateWhole(step);
       }
 
       isSettled = this.joinEntry(entry);
@@ -62,6 +64,7 @@ partial class OwnershipCheck {
     }
 
     this.walkLoop(
+      stmt,
       tree.exprAt(stmt.condId),
       tree.stmtAt(stmt.bodyId),
       tree.exprAt(stmt.stepId),
@@ -76,7 +79,7 @@ partial class OwnershipCheck {
     const known = this.moveOrder.length;
     let isSettled = false;
 
-    this.openJumps(JumpKind.Loop);
+    this.openJumps(JumpKind.Loop, stmt);
 
     while (!isSettled) {
       this.forgetMoves(known);
@@ -85,7 +88,7 @@ partial class OwnershipCheck {
       const body = tree.stmtOf(stmt.bodyId);
 
       this.walkLoopBody(body);
-      this.evaluate(cond);
+      this.evaluateWhole(cond);
       left = this.snapshot();
       isSettled = this.joinEntry(entry);
     }
@@ -104,6 +107,8 @@ partial class OwnershipCheck {
     const iterable = tree.exprOf(stmt.iterableId);
     const operand = this.evaluate(iterable);
 
+    this.fillIterable(iterable);
+
     if (isBound) {
       const end = this.lastLocOf(stmt);
 
@@ -119,7 +124,7 @@ partial class OwnershipCheck {
     const known = this.moveOrder.length;
     let isSettled = false;
 
-    this.openJumps(JumpKind.Loop);
+    this.openJumps(JumpKind.Loop, stmt);
 
     while (!isSettled) {
       this.forgetMoves(known);
@@ -128,11 +133,13 @@ partial class OwnershipCheck {
 
       if (isBound) {
         this.arrive(key);
+        this.noteFilled(key);
       }
 
       const body = tree.stmtOf(stmt.bodyId);
 
       this.walkLoopBody(body);
+      this.freeBinding(key, stmt);
       this.endScope(stmt);
 
       if (isBound) {
@@ -215,6 +222,7 @@ partial class OwnershipCheck {
 
     return {
       moved: live.moved.slice(),
+      filled: live.filled.slice(),
       isDead: live.isDead,
       at: live.at,
       held,
@@ -265,6 +273,7 @@ partial class OwnershipCheck {
       known == undefined ||
       held == undefined ||
       known.size != held.size ||
+      first.filled.length != second.filled.length ||
       first.moved.length != second.moved.length
     ) {
       return false;
@@ -292,8 +301,8 @@ partial class OwnershipCheck {
     );
   }
 
-  private openJumps(kind: JumpKind): void {
-    this.jumpKinds.push(kind);
+  private openJumps(kind: JumpKind, stmt: Stmt): void {
+    this.jumpScopes.push({ kind, stmt });
     this.breakStates.push([]);
     this.continueStates.push([]);
   }
@@ -302,12 +311,13 @@ partial class OwnershipCheck {
     const isBreak = stmt.kind == StmtKind.Break;
 
     if (!this.state.isDead) {
-      for (let index = this.jumpKinds.length - 1; index >= 0; index--) {
-        const kind = this.jumpKinds[index] ?? JumpKind.Label;
+      for (let index = this.jumpScopes.length - 1; index >= 0; index--) {
+        const kind = this.jumpScopes[index]?.kind ?? JumpKind.Label;
         if (!this.isLanding(kind, stmt)) {
           continue;
         }
 
+        this.freeJumped(index, isBreak);
         this.jumpNoted(index, isBreak);
 
         if (stmt.label == "") {
@@ -362,7 +372,7 @@ partial class OwnershipCheck {
     const states = this.breakStates.pop();
 
     this.continueStates.pop();
-    this.jumpKinds.pop();
+    this.jumpScopes.pop();
 
     if (states == undefined) {
       return;

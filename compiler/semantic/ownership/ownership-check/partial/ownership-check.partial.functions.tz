@@ -28,6 +28,7 @@ import {
 } from "../../../../program/type/types/type.types.tz";
 import {
   CallbackMode,
+  FlowState,
   FrameCode,
   FrameKind,
   FunctionFrame,
@@ -54,7 +55,11 @@ partial class OwnershipCheck {
 
     this.module = module.id;
     this.home = module.id;
-    this.state = { moved: [], isDead: false, at: this.state.at };
+    this.openHidden(module);
+
+    const last = this.state.at;
+
+    this.state = { moved: [], filled: [], isDead: false, at: last };
 
     const frame = this.emptyFrame(
       { kind: FrameKind.Module },
@@ -75,6 +80,7 @@ partial class OwnershipCheck {
 
     this.module = module.id;
     this.home = module.id;
+    this.openHidden(module);
 
     for (const item of tree.stmtsOf(module.file.itemsList)) {
       this.checkDeclared(item, false);
@@ -176,7 +182,8 @@ partial class OwnershipCheck {
     }
 
     const at = this.startStep();
-    const saved = replace(this.state, { moved: [], isDead: false, at });
+    const fresh: FlowState = { moved: [], filled: [], isDead: false, at };
+    const saved = replace(this.state, fresh);
     const bodyItem = tree.stmtsOf(body.bodyList);
 
     this.runFrame(frame, bodyItem);
@@ -186,6 +193,7 @@ partial class OwnershipCheck {
   private runFrame(frame: Own<FunctionFrame>, items: Read<Stmt[]>): void {
     const held = replace(this.holds, []);
     const looks = replace(this.textLooks, new Map<int, Hold>());
+    const loose = replace(this.looseValues, []);
     const floor = this.callFloor;
 
     this.callFloor = 0;
@@ -193,9 +201,12 @@ partial class OwnershipCheck {
     this.collectUses(frame, items);
     this.frames.push(frame);
     this.walkDefaults();
+    this.fillParams();
     this.walkStatements(items);
+    this.freeAll();
     this.holds = held;
     this.textLooks = looks;
+    this.looseValues = loose;
     this.callFloor = floor;
 
     const done = this.frames.pop();
@@ -305,6 +316,7 @@ partial class OwnershipCheck {
       outerLooks: new Map<string, OuterUse>(),
       outerChanges: new Map<string, OuterUse>(),
       replacedParams: new Set<int>(),
+      setFields: new Set<string>(),
       runs: this.codeIdOf(code),
     };
   }
@@ -664,29 +676,5 @@ partial class OwnershipCheck {
     }
 
     return param.type;
-  }
-
-  private noteOwnCode(module: Read<Module>): void {
-    const tree = this.values.types.program.tree;
-
-    for (const item of tree.stmtsOf(module.file.itemsList)) {
-      if (item.kind == StmtKind.Function) {
-        this.ownCode.add(item.id);
-      }
-      if (item.kind != StmtKind.Class) {
-        continue;
-      }
-      for (const method of tree.functionsOf(item.methodsList)) {
-        this.ownCode.add(method.id);
-      }
-      for (const made of tree.functionsOf(item.constructorsList)) {
-        this.ownCode.add(made.id);
-      }
-    }
-    for (const part of tree.classesOf(module.partsList)) {
-      for (const method of tree.functionsOf(part.methodsList)) {
-        this.ownCode.add(method.id);
-      }
-    }
   }
 }

@@ -1,0 +1,258 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { ParamKind } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  FreedValue,
+  Holding,
+  ParamMode,
+  Variable,
+} from "../types/ownership-check.types.tz";
+import { kNoCode } from "../../hidden-code/const/hidden-code.const.tz";
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+
+partial class OwnershipCheck {
+  private fill(value: FreedValue): void {
+    const key = value.loc;
+
+    this.freedPlaces.set(key, value);
+    if (!this.state.filled.includes(key)) {
+      this.state.filled.push(key);
+    }
+  }
+
+  private emptied(key: int): void {
+    const variable = this.variableOf(key);
+    const isKept = variable != undefined && this.isSharedLet(variable);
+    if (this.state.filled.length == 0 || isKept) {
+      return;
+    }
+
+    this.state.filled = this.state.filled.filter((one) => one != key);
+  }
+
+  private readonly filledBoth(first: Read<int[]>, second: Read<int[]>): int[] {
+    const both = first.slice();
+
+    for (const key of second) {
+      if (!both.includes(key)) {
+        both.push(key);
+      }
+    }
+
+    return both;
+  }
+
+  private readonly isSharedLet(variable: Read<Variable>): boolean {
+    return variable.isCaptured && !variable.isConst;
+  }
+
+  private noteFilled(key: int): void {
+    if (!this.isFreeing || !this.hasVariable(key)) {
+      return;
+    }
+
+    const code = this.freedAt(key);
+    if (code == kNoCode) {
+      return;
+    }
+    if (!this.isFull(key)) {
+      return this.emptied(key);
+    }
+
+    const name = this.rootName(key);
+    const word = `'${name}' is freed at the end of its block`;
+
+    this.fill({ owner: key, code, loc: key, end: key, word });
+  }
+
+  private readonly isFull(key: int): boolean {
+    const variable = this.variableOf(key);
+    if (variable == undefined) {
+      return false;
+    }
+    if (this.isSharedLet(variable)) {
+      return true;
+    }
+    if (variable.isEmpty || variable.closures.length > 0) {
+      return false;
+    }
+
+    return variable.holding == Holding.Own || this.isSometimesOwn(key);
+  }
+
+  private fillParams(): void {
+    const tree = this.values.types.program.tree;
+    const frame = this.frame();
+    const fn = this.functionIn(frame);
+    if (!this.isFreeing || fn == undefined) {
+      return;
+    }
+
+    const shape = this.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (param == undefined || param.property != undefined) {
+        continue;
+      }
+
+      const type = this.paramTypeOf(shape, index);
+      const code = this.freedBy(type);
+      const mode = this.writtenMode(fn, param, shape, index);
+      const isOwn =
+        mode == ParamMode.Own ||
+        mode == ParamMode.Once ||
+        param.form.kind == ParamKind.Defaulted;
+      if (code != kNoCode && isOwn) {
+        const loc = param.loc;
+        const word = `'${param.name}' is freed at the end of the function`;
+
+        this.fill({ owner: loc, code, loc, end: loc, word });
+      }
+    }
+  }
+
+  private fillIterable(iterable: Expr): void {
+    const found = this.looseValues.filter((one) => one.owner == iterable.id);
+
+    for (const one of found) {
+      const { owner, code, end } = one;
+      const word = `${one.word} when the loop ends`;
+
+      this.fill({ owner, code, loc: iterable.loc, end, word });
+    }
+
+    this.forgetLoose(iterable);
+  }
+
+  private replacedValue(
+    key: int,
+    name: string,
+    expr: Expr,
+  ): FreedValue | undefined {
+    if (!this.isFreeing) {
+      return undefined;
+    }
+
+    const isOuter = this.frame()?.outer.has(key) == true;
+    if (!isOuter && !this.state.filled.includes(key)) {
+      return undefined;
+    }
+
+    const code = this.freedAt(key);
+    if (code == kNoCode) {
+      return undefined;
+    }
+
+    const loc = expr.loc;
+    const end = this.lastLocIn(expr);
+    const word = `the old value of '${name}' is freed here`;
+
+    return { owner: key, code, loc, end, word };
+  }
+
+  private freeScope(stmt: Stmt): void {
+    if (this.state.filled.length == 0 || !this.isScope(stmt)) {
+      return;
+    }
+
+    const end = this.lastLocOf(stmt);
+    const gone = this.takeFilled(stmt.loc, end);
+    const at = this.leftAt(stmt, end);
+    if (!this.state.isDead) {
+      this.freePlaces(gone, at);
+    }
+  }
+
+  private readonly isScope(stmt: Stmt): boolean {
+    switch (stmt.kind) {
+      case StmtKind.Block:
+      case StmtKind.For:
+      case StmtKind.ForOf:
+      case StmtKind.Switch:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private takeFilled(start: int, end: int): int[] {
+    const gone = this.state.filled.filter((key) => key >= start && key <= end);
+
+    this.state.filled = this.state.filled.filter((key) => !gone.includes(key));
+
+    return gone;
+  }
+
+  private freeBinding(key: int, stmt: Stmt): void {
+    if (!this.state.filled.includes(key) || this.state.isDead) {
+      return;
+    }
+
+    const end = this.lastLocOf(stmt);
+
+    this.emptied(key);
+    this.freePlaces([key], end);
+  }
+
+  private readonly leftAt(stmt: Stmt, end: int): int {
+    const loops = this.frame()?.loops ?? [];
+    const isShared = loops.some(
+      (loop) => loop.start < stmt.loc && loop.end == end,
+    );
+    if (isShared) {
+      return end;
+    }
+
+    return end + 1;
+  }
+
+  private freePlaces(keys: Read<int[]>, at: int): void {
+    for (const key of keys) {
+      const value = this.freedPlaces.get(key);
+      if (value != undefined) {
+        this.noteFreed(value, at);
+      }
+    }
+  }
+
+  private freeAll(): void {
+    if (this.state.isDead) {
+      return;
+    }
+
+    for (const key of this.state.filled.slice()) {
+      const value = this.freedPlaces.get(key);
+      if (value == undefined) {
+        continue;
+      }
+
+      const ids = this.codeIn(value.code);
+
+      this.noteHiddenCall(ids, value.loc, kDisposeKey);
+    }
+  }
+
+  private freeJumped(index: int, isBreak: boolean): void {
+    const scope = this.jumpScopes[index];
+    if (this.state.filled.length == 0 || scope == undefined) {
+      return;
+    }
+
+    const stmt = scope.stmt;
+    const end = this.lastLocOf(stmt);
+    const gone = this.takeFilled(stmt.loc, end);
+    let at = end;
+
+    if (isBreak) {
+      at = this.leftAt(stmt, end);
+    }
+
+    this.freePlaces(gone, at);
+  }
+}

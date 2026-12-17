@@ -48,4 +48,5 @@ kRules: dict[str, str] = {
     "TZ4066": "call a function that reads such a constant after the value has changed",
     "TZ4067": "call a function before a constant it reads, in another file, has a value",
     "TZ4068": "read such a constant in a function written before it",
+    "TZ4069": "free a value whose dispose changes what is looked at",
 }

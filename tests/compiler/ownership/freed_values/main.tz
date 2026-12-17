@@ -1,0 +1,196 @@
+// Freeing a value runs its [Symbol.dispose], with no call in the text. The check
+// counts it as a call wherever the value is freed, and '==' as a call of
+// [Symbol.equals].
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Guard {
+  name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  [Symbol.dispose](): void {
+    docs.drain();
+  }
+}
+
+class Derived extends Guard {
+  constructor() {
+    super("derived");
+  }
+}
+
+class Holder {
+  guard: Guard | undefined;
+
+  constructor() {
+    this.guard = new Guard("holder");
+  }
+}
+
+class Key {
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  readonly [Symbol.equals](other: Read<Key>): boolean {
+    docs.drain();
+
+    return this.name == other.name;
+  }
+}
+
+function made(): Guard {
+  return new Guard("made");
+}
+
+function size(guard: Read<Guard>): int {
+  return guard.name.length;
+}
+
+function inside(): void {
+  const guard = new Guard("inside");
+
+  console.log(guard.name);
+}
+
+function eaten(guard: Own<Guard>): int {
+  return guard.name.length;
+}
+
+made();
+
+const docs: Doc[] = [new Doc("a"), new Doc("b")];
+const top = docs[0];
+
+function showTop(): void {
+  console.log(top?.title ?? "none");
+}
+
+showTop();
+made();
+showTop();
+
+function blockEnd(): void {
+  const first = docs[0];
+
+  {
+    const guard = new Guard("block");
+
+    console.log(guard.name);
+  }
+  console.log(first?.title ?? "none");
+}
+
+function usingEnd(): void {
+  const first = docs[0];
+
+  {
+    using guard = new Derived();
+
+    console.log(guard.name);
+  }
+  console.log(first?.title ?? "none");
+}
+
+function loopLeft(): void {
+  const first = docs[0];
+
+  while (true) {
+    const guard = new Guard("loop");
+
+    console.log(guard.name);
+    break;
+  }
+  console.log(first?.title ?? "none");
+}
+
+function assigned(): void {
+  let guard = new Guard("old");
+  const first = docs[0];
+
+  guard = new Guard("new");
+  console.log(first?.title ?? "none", guard.name);
+}
+
+function fieldAssigned(): void {
+  const holder = new Holder();
+  const first = docs[0];
+
+  holder.guard = undefined;
+  console.log(first?.title ?? "none");
+}
+
+function usedOnce(): void {
+  const first = docs[0];
+
+  console.log(made().name.length);
+  console.log(first?.title ?? "none");
+}
+
+function beforeRest(): void {
+  const first = docs[0];
+
+  console.log(size(made()) + (first?.title.length ?? 0));
+}
+
+function popped(): void {
+  const guards: Guard[] = [new Guard("item")];
+  const first = docs[0];
+
+  guards.pop();
+  console.log(first?.title ?? "none");
+}
+
+function replacedInMap(): void {
+  const guards = new Map<string, Guard>();
+
+  guards.set("a", new Guard("one"));
+
+  const first = docs[0];
+
+  guards.set("a", new Guard("two"));
+  console.log(first?.title ?? "none");
+}
+
+function calledInside(): void {
+  const first = docs[0];
+
+  inside();
+  console.log(first?.title ?? "none", eaten(new Guard("eaten")));
+}
+
+function given(all: Read<Doc[]>): void {
+  const first = all[0];
+
+  made();
+  console.log(first?.title ?? "none");
+}
+
+given(docs);
+
+function compared(): void {
+  const first = docs[0];
+
+  console.log(new Key("a") == new Key("a"));
+  console.log(first?.title ?? "none");
+}
+
+function fine(): void {
+  const guards: Guard[] = [];
+  const first = docs[0];
+
+  guards.push(new Guard("kept"));
+  console.log(first?.title ?? "none");
+  guards.drain();
+  console.log(docs[0]?.title ?? "none");
+}

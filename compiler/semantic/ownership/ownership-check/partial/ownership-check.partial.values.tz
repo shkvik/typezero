@@ -31,6 +31,7 @@ partial class OwnershipCheck {
   private take(operand: Read<Operand>, expr: Expr): void {
     const place = this.placeIn(operand);
 
+    this.forgetLoose(expr);
     this.checkWidenedPart(operand, expr);
 
     if (operand.kind == OperandKind.Copy) {
@@ -354,6 +355,7 @@ partial class OwnershipCheck {
 
   private bind(key: int, operand: Read<Operand>, init: Expr): void {
     this.noteLookKind(key, operand);
+    this.forgetLoose(init);
 
     if (this.isUndefinedSide(init)) {
       const declared = this.declaredOf(key);

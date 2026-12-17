@@ -1,0 +1,12 @@
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+
+export const kSymbolEqualsKey = "[Symbol.equals]";
+export const kSymbolHashKey = "[Symbol.hash]";
+export const kCloneKey = "[Symbol.clone]";
+export const kFreedKeys = [kDisposeKey];
+export const kComparedKeys = [kSymbolEqualsKey, kSymbolHashKey, kCloneKey];
+export const kUnknownCode = 4294967296;
+export const kFreedClosure = 4294967297;
+export const kNoCode = 0;
+export const kAnyCode = 1;
+export const kMaxHiddenParents = 20;

@@ -1,12 +1,9 @@
 import { FileParser } from "../file-parser.tz";
 import { KnownName } from "../../../token/types/token.types.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
-  ExprKind,
-} from "../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  StmtKind,
-} from "../../../../program/ast/types/ast.types.statements.tz";
-import {
+  ParamKind,
   ParamProperty,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
@@ -19,9 +16,7 @@ import {
   ClassDecl,
   ClassField,
 } from "../../../../program/syntax/types/syntax.types.classes.tz";
-import {
-  Expr,
-} from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
 import {
   FunctionDecl,
   Param,
@@ -129,12 +124,18 @@ partial class FileParser {
     param: Read<Param>,
     property: ParamProperty,
   ): ClassField {
+    let presence = FieldPresence.Required;
+
+    if (param.form.kind == ParamKind.Optional) {
+      presence = FieldPresence.Optional;
+    }
+
     return {
       name: param.name,
       loc: param.loc,
       type: this.copyTypeRefAt(param.type),
       form: FieldKind.Parameter,
-      presence: FieldPresence.Required,
+      presence,
       readonly: property.readonly,
       isOverride: false,
       access: property.access,
@@ -146,7 +147,7 @@ partial class FileParser {
   private readonly parameterSet(param: Param): Stmt {
     const self: Expr = {
       kind: ExprKind.Name,
-      loc: param.loc,
+      loc: param.loc - 1,
       name: kThisName,
       known: KnownName.None,
       typeArgs: [],

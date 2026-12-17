@@ -74,7 +74,7 @@ theorem act_near {code : Code n} {f : Nat} {a : Act n} {m after : Memory n}
   cases a with
   | make x =>
     have := store_value acts z
-    simp only [keeps, Bool.or_eq_true, Bool.not_eq_true'] at keeping
+    simp only [keeps, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at keeping
     by_cases same : z = x
     · subst same; simp_all
     · simp_all [Memory.allocate]
@@ -88,7 +88,7 @@ theorem act_near {code : Code n} {f : Nat} {a : Act n} {m after : Memory n}
       simp_all [Memory.put]
     · simp at acts
   | look x y =>
-    simp only [keeps, Bool.not_eq_true'] at keeping
+    simp only [keeps, Bool.and_eq_true, Bool.not_eq_true'] at keeping
     have notX : z ≠ x := by rintro rfl; simp_all
     simp only [Memory.act] at acts
     split at acts
@@ -105,7 +105,7 @@ theorem act_near {code : Code n} {f : Nat} {a : Act n} {m after : Memory n}
       split at acts <;> simp at acts
       subst acts; exact .inl rfl
   | give x =>
-    simp only [keeps, Bool.not_eq_true'] at keeping
+    simp only [keeps, Bool.and_eq_true, Bool.not_eq_true'] at keeping
     have notX : z ≠ x := by rintro rfl; simp_all
     simp only [Memory.act] at acts
     split at acts
@@ -119,11 +119,34 @@ theorem call_near {code : Code n} {f g : Nat} {m after closed : Memory n}
   intro x shared
   have same := close_value closes x
   have near := inner x shared
-  simp only [keeps, List.all_eq_true, List.mem_finRange, forall_const, Bool.or_eq_true,
+  simp only [keeps, passes, List.all_eq_true, List.mem_finRange, forall_const, Bool.or_eq_true,
     Bool.not_eq_true'] at keeping
   have named := keeping x
   simp_all [Memory.returned, Memory.entered, Code.locals]
   grind
+
+/-- The code that runs when the value of `x` is freed changes what `f` says it changes. -/
+theorem freeing_keeps {code : Code n} {f g : Nat} {x : Fin n} {m : Memory n}
+    (free : freeing code f x = true) (runs : m.disposed code x = some g) :
+    keeps code f (.call g) = true := by
+  simp only [Memory.disposed] at runs
+  split at runs
+  · simpa [freeing, runs, keeps] using free
+  · simp at runs
+
+/-- The same for the code that runs after a simple statement. -/
+theorem after_keeps {code : Code n} {f g : Nat} {a : Act n} {m : Memory n}
+    (keeping : keeps code f (.act a) = true) (runs : m.after code a = some g) :
+    keeps code f (.call g) = true := by
+  simp only [Memory.after, Option.bind_eq_some_iff] at runs
+  obtain ⟨x, target, runs⟩ := runs
+  have free : freeing code f x = true := by
+    cases a <;> simp only [Act.frees, Option.some.injEq, reduceCtorEq] at target
+    all_goals
+      subst target
+      simp only [keeps, Bool.and_eq_true] at keeping
+      exact keeping.2
+  exact freeing_keeps free runs
 
 /-- The blocks that nobody touches while a called function runs: those that waited before,
 and those of the caller's own variables. -/
@@ -175,7 +198,20 @@ theorem run_near {code : Code n} (words : ∀ g, keeps code g (code.body g) = tr
       simp only [run]
       cases acts : m.act a with
       | none => simp [Outcome.Near]
-      | some after => exact act_near keeping acts
+      | some after =>
+        have first := act_near keeping acts
+        simp only
+        cases runs : m.after code a with
+        | none => exact first
+        | some g =>
+          have second := again f (.call g) after answers (after_keeps keeping runs)
+          simp only
+          cases ran : run code steps (.call g) after answers with
+          | error => simp [Outcome.Near]
+          | unfinished => simp [Outcome.Near]
+          | done exit last left =>
+            rw [ran] at second
+            exact first.trans second
     | seq s t =>
       simp only [keeps, Bool.and_eq_true] at keeping
       have first := again f s m answers keeping.1
@@ -224,7 +260,20 @@ theorem run_near {code : Code n} (words : ∀ g, keeps code g (code.body g) = tr
           simp only
           cases closes : after.store x .empty with
           | none => simp [Outcome.Near]
-          | some closed => exact ((outside opens).trans inner).trans (outside closes)
+          | some closed =>
+            have sofar := ((outside opens).trans inner).trans (outside closes)
+            simp only
+            cases runs : after.disposed code x with
+            | none => exact sofar
+            | some g =>
+              have second := again f (.call g) closed rest (freeing_keeps keeping.1.2 runs)
+              simp only
+              cases ranCode : run code steps (.call g) closed rest with
+              | error => simp [Outcome.Near]
+              | unfinished => simp [Outcome.Near]
+              | done other last left =>
+                rw [ranCode] at second
+                exact sofar.trans second
     | loop body step =>
       have whole := keeping
       simp only [keeps, Bool.and_eq_true] at keeping

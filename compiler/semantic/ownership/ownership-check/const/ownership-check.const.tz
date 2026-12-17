@@ -39,7 +39,6 @@ export const kLookMethods = [
   "trimEnd",
 ];
 export const kUnsafeRequiresName = "requires";
-export const kCloneKey = "[Symbol.clone]";
 export const kStructuredCloneName = "structuredClone";
 export const kSharingNames = ["Shared", "SharedMut", "WeakRef"];
 export const kTakeName = "take";
@@ -79,9 +78,18 @@ export const kSpliceName = "splice";
 export const kFillName = "fill";
 export const kSetName = "set";
 export const kAddName = "add";
-export const kSymbolEqualsKey = "[Symbol.equals]";
-export const kSymbolHashKey = "[Symbol.hash]";
 export const kWeakRefName = "WeakRef";
+export const kSearchMethods = ["includes", "indexOf", "lastIndexOf"];
+export const kKeepingMethods = [
+  "push",
+  "unshift",
+  "pop",
+  "shift",
+  "splice",
+  "drain",
+  "sort",
+  "reverse",
+];
 export const kMemModuleName = "tz:mem";
 export const kMaxParents = 20;
 export const kStreamMethodsName = "StreamMethods";

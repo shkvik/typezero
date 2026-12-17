@@ -89,6 +89,16 @@ def close (m : Memory n) : List (Fin n) → Option (Memory n)
 
 end Memory
 
+/-- The function that runs when the value of `x` is freed, if there is something to free. -/
+def Memory.disposed (m : Memory n) (code : Code n) (x : Fin n) : Option Nat :=
+  match m.value x with
+  | .own _ => code.disposer x
+  | _ => none
+
+/-- The function that runs after a simple statement, because the statement freed a value. -/
+def Memory.after (m : Memory n) (code : Code n) (a : Act n) : Option Nat :=
+  a.frees.bind (m.disposed code)
+
 /-- How a statement ended. -/
 inductive Exit where
   | normal
@@ -114,7 +124,10 @@ def run (code : Code n) : Nat → Stmt n → Memory n → List Bool → Outcome 
     | .act a =>
       match m.act a with
       | none => .error
-      | some after => .done .normal after answers
+      | some after =>
+        match m.after code a with
+        | none => .done .normal after answers
+        | some f => run code steps (.call f) after answers
     | .seq s t =>
       match run code steps s m answers with
       | .done .normal after rest => run code steps t after rest
@@ -132,7 +145,13 @@ def run (code : Code n) : Nat → Stmt n → Memory n → List Bool → Outcome 
         | .done exit after rest =>
           match after.store x .empty with
           | none => .error
-          | some closed => .done exit closed rest
+          | some closed =>
+            match after.disposed code x with
+            | none => .done exit closed rest
+            | some f =>
+              match run code steps (.call f) closed rest with
+              | .done _ last left => .done exit last left
+              | other => other
         | other => other
     | .loop body step =>
       match run code steps body m answers with
@@ -151,7 +170,8 @@ def run (code : Code n) : Nat → Stmt n → Memory n → List Bool → Outcome 
         | some closed => .done .normal (closed.returned code m) rest
       | other => other
 
-/-- Runs a whole program from the empty memory and frees its variables at the end. -/
+/-- Runs a whole program from the empty memory and frees its variables at the end. The
+program ends there, so what the constants hold is freed without running any code. -/
 def runProgram (code : Code n) (steps : Nat) (s : Stmt n) (answers : List Bool) : Outcome n :=
   match run code steps s .initial answers with
   | .done exit m rest =>

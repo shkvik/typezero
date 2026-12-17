@@ -17,6 +17,7 @@ import {
   ValueTarget,
   VariableDoor,
 } from "./types/expression-types.types.tz";
+import { HiddenKind } from "../../ownership/hidden-code/types/hidden-code.types.tz";
 import "./partial/expressions/expression-types.partial.typing.tz";
 import "./partial/expressions/expression-types.partial.reports.tz";
 import "./partial/statements/expression-types.partial.literals.tz";
@@ -58,6 +59,7 @@ import "./partial/calls/expression-types.partial.calls.tz";
 import "./partial/calls/expression-types.partial.member-calls.tz";
 import "./partial/calls/expression-types.partial.arguments.tz";
 import "../../flow/expression-types/partial/expression-types.partial.flow.tz";
+import "../../flow/expression-types/partial/expression-types.partial.freed-facts.tz";
 import "../../flow/expression-types/partial/expression-types.partial.changes.tz";
 import "../../flow/expression-types/partial/expression-types.partial.effects.tz";
 import "../../flow/expression-types/partial/expression-types.partial.steps.tz";
@@ -178,6 +180,7 @@ import "./partial/classes/expression-types.partial.decorators.tz";
 import "./partial/calls/expression-types.partial.this-calls.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.copy-places.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.type-traits.tz";
+import "../../ownership/expression-types/partial/expression-types.partial.hidden-code.tz";
 import {
   Expr,
   MemberExpr,
@@ -307,6 +310,12 @@ export class ExpressionTypes {
   private copies: Map<int, boolean>;
   private frozen: Map<int, boolean>;
   private copyOpen: Set<string>;
+  private readonly hiddenIds: Map<string, int[]>;
+  private readonly hiddenKinds: Set<HiddenKind>;
+  private readonly extendedClasses: Set<string>;
+  private isHiddenKnown: boolean;
+  private areExtendedKnown: boolean;
+  private freedMade: int;
   private placeFits: Map<int, PlaceFit>;
 
   public constructor(resolver: Own<TypeSystem>) {
@@ -405,6 +414,12 @@ export class ExpressionTypes {
     this.copies = new Map<int, boolean>();
     this.frozen = new Map<int, boolean>();
     this.copyOpen = new Set<string>();
+    this.hiddenIds = new Map<string, int[]>();
+    this.hiddenKinds = new Set<HiddenKind>();
+    this.extendedClasses = new Set<string>();
+    this.isHiddenKnown = false;
+    this.areExtendedKnown = false;
+    this.freedMade = 0;
     this.placeFits = new Map<int, PlaceFit>();
     this.writtenFields = new Set<string>();
     this.writtenKnown = false;

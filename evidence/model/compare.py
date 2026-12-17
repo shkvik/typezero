@@ -40,6 +40,7 @@ from model.writer import Writer  # noqa: E402
 kWork = kTools / "compare"
 kInFile = 100
 kForModel = 1000
+kDeeper = 5  # so many more answers for a program that only the model refuses
 kWorkers = 8
 kTimeout = 120
 kEarly = "TZ2823"  # a function runs before a constant it uses has a value
@@ -332,6 +333,17 @@ class Comparison:
             self.accepted += [one for one in part
                               if sorted_out(self.report, one, codes[one], self.told[one])]
 
+    def ask_deeper(self) -> None:
+        """The check of the model refuses some programs that the compiler accepts, and no run
+        failed. With longer lists of answers the bad ones among them fail."""
+        found = self.report.groups.pop("looser", [])
+        if not found:
+            return
+        lines = [self.line(self.programs[index]) for index in found]
+        for index, told in zip(found, model_answers(lines, self.answers + kDeeper)):
+            group = "HOLE" if told.endswith("fails") else "looser"
+            self.report.groups[group].append(index)
+
     def ask_plainly(self) -> None:
         """Takes out of the stricter programs those that are accepted when the calls are plain."""
         plain = Writer(self.writer.seed, False)
@@ -380,6 +392,7 @@ def played(comparison: Comparison, is_run: bool) -> Report:
     """All the stages of a comparison, one after another."""
     comparison.ask_model()
     comparison.ask_compiler()
+    comparison.ask_deeper()
     if comparison.writer.has_ways:
         comparison.ask_plainly()
     if is_run:

@@ -179,6 +179,8 @@ partial class ExpressionTypes {
     this.fieldSetMark(target, module);
 
     if (key == undefined) {
+      this.freedEffects(declared, module);
+
       return given;
     }
 
@@ -193,6 +195,7 @@ partial class ExpressionTypes {
     }
 
     this.assignedBounds(expr, module);
+    this.freedEffects(declared, module);
 
     return given;
   }

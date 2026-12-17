@@ -1,0 +1,42 @@
+main.tz:70:1: error TZ2823: '[Symbol.dispose]' uses 'docs' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'docs' up
+made();
+^
+main.tz:81:1: error TZ4066: 'showTop' uses 'top', which looks into 'docs', and line 80 changed 'docs', so what it looked at may be gone; call 'showTop' before that, or read 'docs' again inside it
+showTop();
+^
+main.tz:87:11: error TZ4069: 'guard' is freed at the end of its block, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 91; read 'docs' again after that, or free the value before 'first' looks
+    const guard = new Guard("block");
+          ^
+main.tz:98:11: error TZ4069: 'guard' is freed at the end of its block, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 102; read 'docs' again after that, or free the value before 'first' looks
+    using guard = new Derived();
+          ^
+main.tz:109:11: error TZ4069: 'guard' is freed at the end of its block, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 114; read 'docs' again after that, or free the value before 'first' looks
+    const guard = new Guard("loop");
+          ^
+main.tz:121:9: error TZ4069: the old value of 'guard' is freed here, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 122; read 'docs' again after that, or free the value before 'first' looks
+  guard = new Guard("new");
+        ^
+main.tz:129:16: error TZ4069: the old value of 'holder.guard' is freed here, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 130; read 'docs' again after that, or free the value before 'first' looks
+  holder.guard = undefined;
+               ^
+main.tz:136:15: error TZ4069: 'made(...)' is freed as soon as it is used, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 137; read 'docs' again after that, or free the value before 'first' looks
+  console.log(made().name.length);
+              ^
+main.tz:143:20: error TZ4069: 'made(...)' is freed as soon as it is used, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 143; read 'docs' again after that, or free the value before 'first' looks
+  console.log(size(made()) + (first?.title.length ?? 0));
+                   ^
+main.tz:150:10: error TZ4069: 'guards.pop(...)' is freed here, and its '[Symbol.dispose]' may change 'docs', but 'first' still looks into it until line 151; read 'docs' again after that, or free the value before 'first' looks
+  guards.pop();
+         ^
+main.tz:161:10: error TZ4054: 'guards.set' may change 'docs', but 'first' still looks into it until line 162; read 'docs' again after the call, or copy the value with structuredClone
+  guards.set("a", new Guard("two"));
+         ^
+main.tz:168:3: error TZ4054: 'inside' may change 'docs', but 'first' still looks into it until line 169; read 'docs' again after the call, or copy the value with structuredClone
+  inside();
+  ^
+main.tz:179:1: error TZ4064: 'given' is given 'docs' to read, but it may change 'docs' itself; change it before or after the call, or give a copy (structuredClone)
+given(docs);
+^
+main.tz:184:28: error TZ4054: '[Symbol.equals]' may change 'docs', but 'first' still looks into it until line 185; read 'docs' again after the call, or copy the value with structuredClone
+  console.log(new Key("a") == new Key("a"));
+                           ^

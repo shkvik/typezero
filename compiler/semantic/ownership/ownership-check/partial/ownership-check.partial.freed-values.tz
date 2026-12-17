@@ -1,0 +1,285 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  AssignExpr,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Module } from "../../../../program/module/types/module.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  FreedValue,
+  HoldKind,
+  Operand,
+  OperandKind,
+  StepKind,
+} from "../types/ownership-check.types.tz";
+import { kAllLoose, kThisName } from "../const/ownership-check.const.tz";
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+import {
+  kAnyCode,
+  kFreedClosure,
+  kNoCode,
+  kUnknownCode,
+} from "../../hidden-code/const/hidden-code.const.tz";
+import { HiddenKind } from "../../hidden-code/types/hidden-code.types.tz";
+
+partial class OwnershipCheck {
+  private linkHiddenCode(): void {
+    const freed = this.values.hiddenMethods(HiddenKind.Freed);
+    const compared = this.values.hiddenMethods(HiddenKind.Compared);
+
+    for (const id of freed.concat(compared)) {
+      this.addCall(kUnknownCode, id);
+    }
+
+    this.codeSets.push([], freed.slice());
+
+    this.hasFreedCode = freed.length > 0;
+    this.hasComparedCode = compared.length > 0;
+  }
+
+  private openHidden(module: Read<Module>): void {
+    this.isFreeing = this.hasFreedCode && !module.source.isLibrary;
+  }
+
+  private freedBy(type: Type | undefined): int {
+    if (!this.isFreeing) {
+      return kNoCode;
+    }
+    if (type == undefined) {
+      return kAnyCode;
+    }
+
+    return this.hiddenBehind(type, HiddenKind.Freed);
+  }
+
+  private hiddenBehind(type: Type, kind: HiddenKind): int {
+    const key = `${kind} ${type.id}`;
+    const known = this.hiddenCodes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const found = this.values.hiddenCode(type, kind);
+    let code = kNoCode;
+
+    if (found.length > 0) {
+      code = this.codeSets.length;
+      this.codeSets.push(found);
+    }
+
+    this.hiddenCodes.set(key, code);
+
+    return code;
+  }
+
+  private freedAt(key: int): int {
+    const type =
+      this.values.variableOf(this.module, key) ?? this.givenTypeOf(key);
+
+    return this.freedBy(type);
+  }
+
+  private givenTypeOf(key: int): Type | undefined {
+    const tree = this.values.types.program.tree;
+    const frame = this.frame();
+    const fn = this.functionIn(frame);
+    if (fn == undefined) {
+      return undefined;
+    }
+
+    const shape = this.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+    const index = params.findIndex((param) => param.loc == key);
+
+    return this.paramTypeOf(shape, index);
+  }
+
+  private readonly codeIn(code: int): int[] {
+    return this.codeSets[code]?.slice() ?? [];
+  }
+
+  private noteFreed(value: FreedValue, at: int): void {
+    const code = Code.OwnFreedChanges;
+    const loc = value.loc;
+    const word = value.word;
+    const callees = this.codeIn(value.code);
+    const risks = this.staticRisks(at);
+
+    this.noteHiddenCall(callees, loc, kDisposeKey);
+    this.noteRisks(risks, { code, loc, callees, isOpen: false, word });
+  }
+
+  private noteHiddenCall(ids: Read<int[]>, loc: int, word: string): void {
+    const home = this.home;
+
+    for (const caller of this.frameFunctions()) {
+      for (const id of ids) {
+        this.addCall(caller, id);
+      }
+    }
+
+    if (!this.isStepping) {
+      return;
+    }
+
+    const order = this.steps.length;
+    const at = this.state.at;
+    if (this.isTopFrame()) {
+      this.earlyCalls.push({ home, loc, callees: ids.slice(), word, order });
+    }
+
+    this.addStep({
+      kind: StepKind.Call,
+      before: [at],
+      home,
+      loc,
+      callees: ids.slice(),
+      isOpen: false,
+      isRepeated: false,
+      word,
+    });
+  }
+
+  private noteKeptCapture(key: int): void {
+    if (!this.isFreeing) {
+      return;
+    }
+
+    const code = this.freedAt(key);
+
+    for (const id of this.codeIn(code)) {
+      this.addCall(kFreedClosure, id);
+    }
+  }
+
+  private noteReplaced(expr: AssignExpr, result: Read<Operand>): void {
+    if (!this.isFreeing) {
+      return;
+    }
+
+    const tree = this.values.types.program.tree;
+    const target = tree.exprOf(expr.targetId);
+    const type = this.cutItemOf(target) ?? this.placeTypeOf(target);
+    const code = this.freedBy(type);
+    if (code == kNoCode || this.isFirstValue(target)) {
+      return;
+    }
+
+    const name = this.exprText(target);
+    const word = `the old value of '${name}' is freed here`;
+    const mark = this.holdMark();
+    const end = this.lastLocIn(expr);
+    if (expr.id != this.unusedResult) {
+      this.holdResult(result, target);
+    }
+
+    this.noteFreed({ owner: expr.id, code, loc: expr.loc, end, word }, end);
+    this.dropHolds(mark);
+  }
+
+  private holdResult(result: Read<Operand>, target: Expr): void {
+    if (result.kind != OperandKind.Borrowed) {
+      return;
+    }
+
+    const kind = HoldKind.Value;
+    const loans = result.loans.slice();
+
+    this.holds.push({ kind, loans, expr: target, loose: kAllLoose });
+  }
+
+  private noteDeleted(target: Expr, loc: int): void {
+    if (!this.isFreeing) {
+      return;
+    }
+
+    const type = this.placeTypeOf(target);
+    const code = this.freedBy(type);
+    if (code == kNoCode) {
+      return;
+    }
+
+    const name = this.exprText(target);
+    const word = `'${name}' is freed here`;
+    const end = this.lastLocIn(target);
+
+    this.noteFreed({ owner: target.id, code, loc, end, word }, end);
+  }
+
+  private readonly cutItemOf(target: Expr): Type | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (!this.isArrayLength(target) || target.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const type = this.values.answers.typeOf(object);
+    if (type == undefined || type.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    return this.values.types.store.itemOf(type);
+  }
+
+  private isFirstValue(target: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (target.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const frame = this.currentFrame();
+    const isOwn = object.kind == ExprKind.Name && object.name == kThisName;
+    if (!isOwn || frame == undefined || !this.isEmptyField(target.name)) {
+      return false;
+    }
+
+    const isRepeated = frame.loops.some(
+      (loop) => target.loc >= loop.start && target.loc <= loop.end,
+    );
+    const isKnown = frame.setFields.has(target.name);
+
+    frame.setFields.add(target.name);
+
+    return !isRepeated && !isKnown;
+  }
+
+  private readonly isEmptyField(name: string): boolean {
+    const tree = this.values.types.program.tree;
+    const frame = this.frame();
+    const fn = this.functionIn(frame);
+    const owner = this.ownerIn(frame);
+    if (fn == undefined || owner == undefined) {
+      return false;
+    }
+    if (fn.role?.method != MethodKind.Constructor) {
+      return false;
+    }
+
+    const isParam = tree
+      .paramsOf(fn.paramsList)
+      .some((param) => param.name == name && param.property != undefined);
+    const field = tree
+      .fieldsOf(owner.fieldsList)
+      .find((one) => one.name == name);
+
+    return (
+      !isParam && field != undefined && tree.exprAt(field.initId) == undefined
+    );
+  }
+
+  private readonly freedText(expr: Expr): string {
+    if (expr.kind != ExprKind.New && expr.kind != ExprKind.Call) {
+      return "a value made here";
+    }
+
+    const text = this.callText(expr);
+
+    return `'${text}'`;
+  }
+}

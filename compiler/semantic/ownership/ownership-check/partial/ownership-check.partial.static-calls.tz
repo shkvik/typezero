@@ -9,15 +9,17 @@ import {
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
+  CallSite,
   Callee,
   FrameKind,
   HoldStage,
   Holding,
   Signature,
   StaticCheck,
+  StaticRisk,
 } from "../types/ownership-check.types.tz";
-
 import { kMaxParents, kNobody } from "../const/ownership-check.const.tz";
+import { kUnknownCode } from "../../hidden-code/const/hidden-code.const.tz";
 
 partial class OwnershipCheck {
   private staticCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
@@ -86,6 +88,10 @@ partial class OwnershipCheck {
   }
 
   private addCall(caller: int, callee: int): void {
+    if (callee == kUnknownCode) {
+      return;
+    }
+
     const known = this.staticCalls.get(caller);
     if (known == undefined) {
       const made = new Set<int>();
@@ -126,8 +132,8 @@ partial class OwnershipCheck {
       }
     }
 
-    this.noteStaticLoans(expr.loc, callee, callees, isOpenCall);
     this.settleHeld(expr.loc, callee, info, callees, isOpenCall);
+    this.noteStaticLoans(expr.loc, callee, callees, isOpenCall);
   }
 
   private readonly callArguments(expr: Expr): CallArgument[] {
@@ -140,7 +146,7 @@ partial class OwnershipCheck {
     return [];
   }
 
-  private readonly calleeIds(
+  private calleeIds(
     callee: Expr,
     info: Read<Callee>,
     args: Read<CallArgument[]>,
@@ -158,6 +164,8 @@ partial class OwnershipCheck {
 
       ids.push(...this.argumentIds(value));
     }
+
+    ids.push(...this.hiddenIn(callee, info, args));
 
     return ids;
   }
@@ -242,20 +250,89 @@ partial class OwnershipCheck {
   private noteStaticLoans(
     loc: int,
     callee: Expr,
-    callees: Read<int[]>,
+    callees: Own<int[]>,
     isOpen: boolean,
   ): void {
-    const keys = this.staticKeys();
-
-    for (const key of keys) {
-      const held = this.staticHoldOn(key, loc, 0, HoldStage.Waiting);
-
-      this.noteStaticHold(key, loc, callee, callees, isOpen, held);
-
-      for (const borrower of this.borrowersOf(key, loc)) {
-        this.noteStaticLoan(key, borrower, loc, callee, callees, isOpen);
-      }
+    const risks = this.staticRisks(loc);
+    if (risks.length == 0) {
+      return;
     }
+
+    const code = Code.OwnStaticCallChanges;
+    const word = this.exprText(callee);
+
+    this.noteRisks(risks, { code, loc, callees, isOpen, word });
+  }
+
+  private noteRisks(risks: Read<StaticRisk[]>, site: Read<CallSite>): void {
+    const { code, loc, isOpen, word } = site;
+    const home = this.home;
+
+    for (const risk of risks) {
+      this.staticChecks.push({
+        code,
+        home,
+        loc,
+        callees: site.callees.slice(),
+        isOpen,
+        key: this.universalKey(risk.key),
+        borrower: risk.borrower,
+        word,
+        other: risk.other,
+        first: risk.first,
+        second: risk.second,
+      });
+    }
+  }
+
+  private staticRisks(at: int): StaticRisk[] {
+    const risks: StaticRisk[] = [];
+
+    for (const key of this.staticKeys()) {
+      const other = this.variableOf(key)?.name;
+      const held = this.staticHoldOn(key, at, 0, HoldStage.Waiting);
+      if (other == undefined) {
+        continue;
+      }
+      if (held != undefined) {
+        const first = this.exprText(held);
+        const second = this.lineOf(at);
+
+        risks.push({
+          key,
+          look: kNobody,
+          borrower: kNobody,
+          other,
+          first,
+          second,
+        });
+      }
+
+      risks.push(...this.lookRisks(key, other, at));
+    }
+
+    return risks;
+  }
+
+  private lookRisks(key: int, other: string, at: int): StaticRisk[] {
+    const risks: StaticRisk[] = [];
+
+    for (const look of this.borrowersOf(key, at)) {
+      const looking = this.variableOf(look);
+      const isTop = this.isTopLook(look);
+      if (looking == undefined) {
+        continue;
+      }
+
+      const first = looking.name;
+      const lastUse = looking.lastUse;
+      const second = this.lineOf(lastUse);
+      const borrower = isTop ? this.universalKey(look) : kNobody;
+
+      risks.push({ key, look, borrower, other, first, second });
+    }
+
+    return risks;
   }
 
   private readonly borrowersOf(key: int, loc: int): int[] {
@@ -276,68 +353,6 @@ partial class OwnershipCheck {
     }
 
     return found;
-  }
-
-  private noteStaticLoan(
-    key: int,
-    borrower: int,
-    loc: int,
-    callee: Expr,
-    callees: Read<int[]>,
-    isOpen: boolean,
-  ): void {
-    const looking = this.variableOf(borrower);
-    const field = this.variableOf(key);
-    if (looking == undefined || field == undefined) {
-      return;
-    }
-
-    const word = this.exprText(callee);
-    const other = field.name;
-    const first = looking.name;
-    const lastUse = looking.lastUse;
-    const second = this.lineOf(lastUse);
-    const isTop = this.isTopLook(borrower);
-
-    this.staticChecks.push({
-      home: this.home,
-      loc,
-      callees: callees.slice(),
-      isOpen,
-      key: this.universalKey(key),
-      borrower: isTop ? this.universalKey(borrower) : kNobody,
-      word,
-      other,
-      first,
-      second,
-    });
-  }
-
-  private noteStaticHold(
-    key: int,
-    loc: int,
-    callee: Expr,
-    callees: Read<int[]>,
-    isOpen: boolean,
-    held: Expr | undefined,
-  ): void {
-    const owner = this.variableOf(key)?.name;
-    if (held == undefined || owner == undefined) {
-      return;
-    }
-
-    this.staticChecks.push({
-      home: this.home,
-      loc,
-      callees: callees.slice(),
-      isOpen,
-      key: this.universalKey(key),
-      borrower: kNobody,
-      word: this.exprText(callee),
-      other: owner,
-      first: this.exprText(held),
-      second: this.lineOf(loc),
-    });
   }
 
   private readonly staticKeys(): int[] {
@@ -393,7 +408,7 @@ partial class OwnershipCheck {
       }
 
       reported.add(`${check.home} ${check.loc}`);
-      this.errors.write(check.home, check.loc, Code.OwnStaticCallChanges, {
+      this.errors.write(check.home, check.loc, check.code, {
         word: check.word,
         other: check.other,
         first: check.first,

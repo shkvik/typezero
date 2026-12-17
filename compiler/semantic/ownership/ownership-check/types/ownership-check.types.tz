@@ -1,6 +1,8 @@
 import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { Code } from "../../../../diagnostic/code.tz";
 import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { Stmt } from "../../../../program/ast/types/ast.types.statements.tz";
 import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
 import { Type } from "../../../../program/type/types/type.types.tz";
 
@@ -204,6 +206,7 @@ export type Held = {
 
 export type FlowState = {
   moved: Moved[];
+  filled: int[];
   isDead: boolean;
   at: int;
   held?: Map<int, Held>;
@@ -368,6 +371,7 @@ export type FunctionFrame = {
   readonly outerLooks: Map<string, OuterUse>;
   readonly outerChanges: Map<string, OuterUse>;
   readonly replacedParams: Set<int>;
+  readonly setFields: Set<string>;
   runs?: int;
 };
 
@@ -389,7 +393,44 @@ export type ArgumentTypes = {
   readonly rest?: Type;
 };
 
+export type FreedValue = {
+  readonly owner: int;
+  readonly code: int;
+  readonly loc: int;
+  readonly end: int;
+  readonly word: string;
+};
+
+export type JumpScope = {
+  readonly kind: JumpKind;
+  readonly stmt: Stmt;
+};
+
+export type StaticRisk = {
+  readonly key: int;
+  readonly look: int;
+  readonly borrower: int;
+  readonly other: string;
+  readonly first: string;
+  readonly second: string;
+};
+
+export type CallSite = {
+  readonly code: Code;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly isOpen: boolean;
+  readonly word: string;
+};
+
+export type HeldStatic = {
+  readonly key: int;
+  readonly other: string;
+  readonly first: string;
+};
+
 export type StaticCheck = {
+  readonly code: Code;
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];

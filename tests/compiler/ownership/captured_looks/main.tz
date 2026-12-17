@@ -1,0 +1,74 @@
+// A function made in place looks where its captured variables look, so it does not call
+// what changes the value behind them. What an assignment to an element gives looks at it.
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shape {
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Circle extends Shape {
+  constructor() {
+    super("circle");
+  }
+}
+
+const docs: Doc[] = [new Doc("a"), new Doc("b")];
+
+function clear(): void {
+  docs.drain();
+}
+
+function called(): void {
+  const first = docs[0];
+  const job = (): void => {
+    clear();
+    console.log(first?.title ?? "none");
+  };
+
+  job();
+}
+
+function repeated(): void {
+  const first = docs[0];
+
+  [1, 2].forEach((size) => {
+    console.log(first?.title ?? "none", size);
+    clear();
+  });
+}
+
+function fine(): void {
+  const first = docs[0];
+  const job = (): void => {
+    clear();
+  };
+
+  console.log(first?.title ?? "none");
+  job();
+}
+
+function assigned(): void {
+  const own: Doc[] = [new Doc("a")];
+  const now = (own[0] = new Doc("b"));
+
+  own.drain();
+  console.log(now.title);
+}
+
+function taken(): void {
+  const circle = new Circle();
+  const shapes: Shape[] = [new Shape("square")];
+
+  shapes[0] = circle;
+  console.log(circle.name);
+}

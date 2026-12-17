@@ -27,6 +27,7 @@ structure Written (n : Nat) where
   functions : List (Source n)
   main : Source n
   isShared : Fin n → Bool
+  disposer : Fin n → Option Nat := fun _ => none
   owns : Fin n → Bool
   looks : Fin n → Fin n → Bool
 
@@ -72,9 +73,9 @@ def resolve (code : Code n) (home : Home) : Source n → Facts n → Option (Stm
                                continued := (one.continued.join two.continued).kept })
   | .scope x s, a => do
     let (inner, ways) ← resolve code home s (a.left x)
-    some (.scope x inner, { normal := ways.normal.left x
-                            broken := ways.broken.left x
-                            continued := ways.continued.left x })
+    some (.scope x inner, { normal := ← ways.normal.shut code x
+                            broken := ← ways.broken.shut code x
+                            continued := ← ways.continued.shut code x })
   | .loop body step, a =>
     let turn := fun start => do
       let (inner, one) ← resolve code home body start
@@ -108,12 +109,14 @@ def Stmt.makes : Stmt n → List (Fin n)
   | .loop s t => s.makes ++ t.makes
   | _ => []
 
-def Stmt.calls : Stmt n → List Nat
+/-- The functions a statement calls itself, also by freeing a value. -/
+def Stmt.calls (disposer : Fin n → Option Nat) : Stmt n → List Nat
   | .call f => [f]
-  | .seq s t => s.calls ++ t.calls
-  | .ite s t => s.calls ++ t.calls
-  | .scope _ s => s.calls
-  | .loop s t => s.calls ++ t.calls
+  | .act a => (a.frees.bind disposer).toList
+  | .seq s t => s.calls disposer ++ t.calls disposer
+  | .ite s t => s.calls disposer ++ t.calls disposer
+  | .scope x s => (disposer x).toList ++ s.calls disposer
+  | .loop s t => s.calls disposer ++ t.calls disposer
   | _ => []
 
 /-- The source with every `x = y;` made a move, or every one made a look. -/
@@ -135,9 +138,10 @@ def spread (calls : Array (List Nat)) (known : Array (List (Fin n))) : Array (Li
 
 /-- What is known about the functions before any of them is checked. -/
 def Written.code (w : Written n) : Code n :=
-  let start : Code n := { isShared := w.isShared, owns := w.owns, looks := w.looks }
+  let start : Code n := { isShared := w.isShared, disposer := w.disposer
+                          owns := w.owns, looks := w.looks }
   let bodies := (w.functions.map fun s => s.everywhere false start .function).toArray
-  let calls := bodies.map Stmt.calls
+  let calls := bodies.map (Stmt.calls w.disposer)
   let uses := spread calls (bodies.map fun s => s.reads.filter w.isShared)
   let changes := spread calls (bodies.map fun s => s.makes.filter w.isShared)
   { start with

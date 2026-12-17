@@ -125,6 +125,30 @@ def called (a : Facts n) (code : Code n) (f : Nat) : Facts n :=
     lost := fun x => a.lost x || (List.finRange n).any fun y =>
       code.isShared y && code.changes f y && a.look x y }
 
+/-- `b` is what is known after a statement that may have freed the value of `x`. When the
+value runs code, that is a call like any other. -/
+def disposed (a b : Facts n) (code : Code n) (x : Fin n) : Option (Facts n) :=
+  match code.disposer x with
+  | none => some b
+  | some f =>
+    if a.reached && a.own x then
+      if b.ready code f then some (b.called code f).kept else none
+    else
+      some b
+
+/-- One simple statement, with the code that runs after it. -/
+def acted (a : Facts n) (code : Code n) (s : Act n) : Option (Facts n) :=
+  match a.act s with
+  | none => none
+  | some b =>
+    match s.frees with
+    | none => some b
+    | some x => a.disposed b code x
+
+/-- A block is left: its variable is freed. -/
+def shut (a : Facts n) (code : Code n) (x : Fin n) : Option (Facts n) :=
+  a.disposed (a.left x) code x
+
 /-- What the body of `f` starts with. A constant that `f` does not say it reads may be
 anything, so reading it is refused. -/
 def entry (code : Code n) (f : Nat) : Facts n :=
@@ -163,7 +187,7 @@ def check (code : Code n) : Stmt n → Facts n → Option (Ways n)
   | .stop, a => some { broken := a }
   | .again, a => some { continued := a }
   | .act s, a =>
-    if a.reached then (a.act s).map fun after => { normal := after.kept }
+    if a.reached then (a.acted code s).map fun after => { normal := after.kept }
     else some { normal := a }
   | .seq s t, a =>
     match check code s a with
@@ -186,9 +210,10 @@ def check (code : Code n) : Stmt n → Facts n → Option (Ways n)
     match check code s (a.left x) with
     | none => none
     | some ways =>
-      some { normal := ways.normal.left x
-             broken := ways.broken.left x
-             continued := ways.continued.left x }
+      match ways.normal.shut code x, ways.broken.shut code x, ways.continued.shut code x with
+      | some normal, some broken, some continued =>
+        some { normal := normal, broken := broken, continued := continued }
+      | _, _, _ => none
   | .loop body step, a =>
     let pass : Pass n := fun start =>
       match check code body start with
@@ -222,20 +247,30 @@ theorem check_loop (code : Code n) (body step : Stmt n) (a : Facts n) :
       (settled (passOver code body step) (enoughPasses n) a).map fun out => { normal := out } :=
   rfl
 
+/-- What `g` changes, `f` says that it changes. -/
+def passes (code : Code n) (f g : Nat) : Bool :=
+  (List.finRange n).all fun x =>
+    !(code.isShared x && code.changes g x) || code.changes f x
+
+/-- The same for the code that runs when the value of `x` is freed. -/
+def freeing (code : Code n) (f : Nat) (x : Fin n) : Bool :=
+  match code.disposer x with
+  | none => true
+  | some g => passes code f g
+
 /-- What the body of `f` may do to the constants: change the ones it says it changes. It
 cannot replace them, give them away or make them look elsewhere. -/
 def keeps (code : Code n) (f : Nat) : Stmt n → Bool
-  | .act (.make x) => !code.isShared x || code.changes f x
-  | .act (.move x y) => !code.isShared x && !code.isShared y
-  | .act (.look x _) => !code.isShared x
+  | .act (.make x) => (!code.isShared x || code.changes f x) && freeing code f x
+  | .act (.move x y) => !code.isShared x && !code.isShared y && freeing code f x
+  | .act (.look x _) => !code.isShared x && freeing code f x
   | .act (.read _) => true
-  | .act (.give x) => !code.isShared x
+  | .act (.give x) => !code.isShared x && freeing code f x
   | .seq s t => keeps code f s && keeps code f t
   | .ite s t => keeps code f s && keeps code f t
-  | .scope x s => !code.isShared x && keeps code f s
+  | .scope x s => !code.isShared x && freeing code f x && keeps code f s
   | .loop body step => keeps code f body && keeps code f step
-  | .call g => (List.finRange n).all fun x =>
-      !(code.isShared x && code.changes g x) || code.changes f x
+  | .call g => passes code f g
   | .skip => true
   | .stop => true
   | .again => true
