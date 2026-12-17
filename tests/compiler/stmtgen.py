@@ -31,6 +31,7 @@ its values gets a hidden constant of its own ('[v, w] = [w, v]' swaps).
 variable of a loop: 'for (using v of a)', 'for await (using v of a)' and
 'for (using i = a; b; c)'; 'for (using v in a)' is refused, a key holds
 nothing to release.  'await using' is not generated: tz does not have it.
+At the top level of a file 'using' is refused, so it is put into a block.
 
 A class without a name that is the value of a variable gets the name of the
 variable in the tree ('const v = class { }' is the class "v"): that is how
@@ -45,6 +46,7 @@ from exprgen import ASSIGN, COMMA, S, wrap
 MISSING = E.MISSING
 INT_TYPE = E.INT_TYPE
 LOOP_EXITS = frozenset(["break", "continue"])
+USING = "VarDecl const=1 using=1 "
 
 
 class Stmt:
@@ -624,6 +626,9 @@ def ready(stmt):
     if free & LOOP_EXITS:
         text = "while (w) { %s }" % text
         shape = S("While", name_shape("w"), S("Block n=1", shape))
+    elif shape[0].startswith(USING):
+        text = "{ %s }" % text
+        shape = S("Block n=1", shape)
     if "return" in free or "yield" in free:
         generator = "yield" in free
         is_async = "await" in free

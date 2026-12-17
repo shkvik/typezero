@@ -81,7 +81,7 @@ partial class FileParser {
       case TokenKind.Async:
         return this.asyncStatement(loc);
       case TokenKind.Using:
-        return this.usingStatement(loc);
+        return this.usingStatement(loc, topLevel);
       case TokenKind.Throw:
         return this.throwStatement();
       case TokenKind.Try:
@@ -304,12 +304,15 @@ partial class FileParser {
     return this.marker(StmtKind.Empty, loc);
   }
 
-  private usingStatement(loc: int): Stmt {
-    if (this.nameOnLine()) {
-      return this.usingDecl();
+  private usingStatement(loc: int, topLevel: boolean): Stmt {
+    if (!this.nameOnLine()) {
+      return this.expressionStatement(loc);
+    }
+    if (topLevel) {
+      this.cursor.report(loc, Code.UsingNotInBlock);
     }
 
-    return this.expressionStatement(loc);
+    return this.usingDecl();
   }
 
   private tryStatement(loc: int): Stmt {

@@ -150,7 +150,7 @@ VARIABLE = re.compile(r"^(?:const|let) \w+ = (.+?);?$")
 ALIAS = re.compile(r"^type \w+(?:<[^=]*>)? = (.+?);?$")
 TYPED = re.compile(r"^let \w+: (.+?);?$")
 CLASS = re.compile(r"^(?:abstract )?class \w+ \{ (.+) \}$")
-MODULE_WORD = re.compile(r"^(?:import|export)\b")
+TOP_WORD = re.compile(r"^(?:import|export|using)\b")
 
 
 def read_mistakes(root, wanted):
@@ -188,7 +188,7 @@ def closed(text):
 def lines_for(text):
     """Every line a mistake is tried in: (kind, place, line)."""
     made = []
-    top_only = MODULE_WORD.match(text) is not None
+    top_only = TOP_WORD.match(text) is not None
     for place, level, pattern in STATEMENT_PLACES:
         if level == TOP or not top_only:
             made.append(("statement", place, pattern % closed(text)))

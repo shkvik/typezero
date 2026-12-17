@@ -53,6 +53,7 @@ export enum Code {
   CaseValueList = "TZ1142",
   UsingInForIn = "TZ1143",
   BlockNotClosedBeforeElse = "TZ1144",
+  UsingNotInBlock = "TZ1145",
   ExpectedInConditional = "TZ1201",
   ExpectedArgumentsClose = "TZ1202",
   ExpectedIndexClose = "TZ1203",

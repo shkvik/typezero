@@ -1,0 +1,3 @@
+TZ1145.tz:1:1: error TZ1145: 'using' is not allowed at the top level of a file: a value there lives until the program exits, so its '[Symbol.dispose]' would never run; write it in a function or in a block '{ ... }'
+using file = open();
+^

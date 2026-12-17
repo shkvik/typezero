@@ -166,6 +166,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.BlockNotClosedBeforeElse]: {
     text: "the block that starts at line {word} has no '}' before 'else': 'else' goes right after the '}' of its 'if', as in '} else {'",
   },
+  [Code.UsingNotInBlock]: {
+    text: "'using' is not allowed at the top level of a file: a value there lives until the program exits, so its '[Symbol.dispose]' would never run; write it in a function or in a block '{ ... }'",
+  },
   [Code.BlockNotClosed]: {
     text: "the block that starts at line {word} has no '}': this line stands to the left of the block, so the '}' is missing before it",
   },
