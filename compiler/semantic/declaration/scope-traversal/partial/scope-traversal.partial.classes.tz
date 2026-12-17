@@ -23,7 +23,7 @@ import {
   NameSymbol,
   SymbolKind,
 } from "../../../../program/scopes/types/scopes.types.tz";
-import { ClassFrame } from "../types/scope-traversal.types.tz";
+import { ClassFrame, MarkPlace } from "../types/scope-traversal.types.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
 
 partial class ScopeTraversal {
@@ -60,7 +60,7 @@ partial class ScopeTraversal {
 
     const returnType = tree.typeRefAt(fn.returnTypeId);
 
-    this.traverseOptionalType(program, returnType);
+    this.traverseOptionalType(program, returnType, MarkPlace.Result);
 
     const body = tree.blockAt(fn.bodyId);
     const targets = replace(this.jumpTargets, []);
@@ -109,8 +109,9 @@ partial class ScopeTraversal {
 
     this.traverseDecorators(program, decorators);
     const typeRef = tree.typeRefAt(param.typeId);
+    const place = this.paramPlace(form.kind == ParamKind.Rest);
 
-    this.traverseOptionalType(program, typeRef);
+    this.traverseOptionalType(program, typeRef, place);
 
     if (form.kind == ParamKind.Defaulted) {
       this.defaultOf = param.name;
@@ -183,7 +184,9 @@ partial class ScopeTraversal {
       this.traverseDecorators(program, decoratorsItem);
       const typeRef = tree.typeRefAt(field.typeId);
 
-      this.traverseOptionalType(program, typeRef);
+      const mark = this.fieldMarkPlace(field.form);
+
+      this.traverseOptionalType(program, typeRef, mark);
       this.setClassPlace(place);
       const init = tree.exprAt(field.initId);
 
@@ -315,14 +318,17 @@ partial class ScopeTraversal {
 
       for (const param of tree.paramsOf(form.paramsList)) {
         const typeRef = tree.typeRefAt(param.typeId);
+        const place = this.paramPlace(param.form.kind == ParamKind.Rest);
 
-        this.traverseOptionalType(program, typeRef);
+        this.traverseOptionalType(program, typeRef, place);
       }
     }
 
     const memberType = tree.typeRefAt(member.typeId);
 
-    this.traverseOptionalType(program, memberType);
+    const place = this.memberPlace(form.kind);
+
+    this.traverseOptionalType(program, memberType, place);
     this.scopes.close();
   }
 

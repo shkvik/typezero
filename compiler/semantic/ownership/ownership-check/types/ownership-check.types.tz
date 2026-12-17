@@ -327,6 +327,7 @@ export type Signature = {
 
 export enum ResultMode {
   Own,
+  Looks,
   Read,
   Mut,
   Copy,
@@ -486,6 +487,7 @@ export type ConstantPlace = {
   readonly module: int;
   readonly loc: int;
   readonly name: string;
+  readonly isReadOnly: boolean;
 };
 
 export type LookRoot = {

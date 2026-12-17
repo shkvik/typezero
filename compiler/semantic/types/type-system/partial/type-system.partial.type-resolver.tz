@@ -1,5 +1,4 @@
 import { TypeSystem } from "../type-system.tz";
-import { kLentModes } from "../../../../program/type/type-store/const/type-store.const.tz";
 import { kNoUses } from "../../../../program/scopes/const/scopes.const.tz";
 import { NameUse } from "../../../../program/scopes/types/scopes.types.tz";
 import { Code } from "../../../../diagnostic/code.tz";
@@ -41,16 +40,6 @@ partial class TypeSystem {
     return this.errors.of(module);
   }
 
-  private readonly isLentItem(item: TypeRef | undefined): boolean {
-    const tree = this.program.tree;
-
-    if (item == undefined || !kLentModes.includes(item.name)) {
-      return false;
-    }
-
-    return tree.typeRefsOf(item.argsList).length == 1;
-  }
-
   public resolve(ref: TypeRef, context: Read<TypeContext>): Type {
     const tree = this.program.tree;
 
@@ -65,7 +54,7 @@ partial class TypeSystem {
         const items = this.resolveAll(written, context);
         const error = this.store.plain(TypeKind.Error);
         const item = items[0] ?? error;
-        if (this.isLentItem(written[0])) {
+        if (tree.isLookRef(written[0])) {
           return this.store.lentArrayOf(item);
         }
 

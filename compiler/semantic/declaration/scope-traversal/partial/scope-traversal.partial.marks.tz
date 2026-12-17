@@ -1,0 +1,132 @@
+import { ScopeTraversal } from "../scope-traversal.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import { FieldKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import { DeclaredMemberKind } from "../../../../program/ast/types/ast.types.declarations.tz";
+import {
+  TupleTypeForm,
+  TypeMark,
+  TypeRef,
+  TypeRefKind,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
+
+partial class ScopeTraversal {
+  private markCheck(
+    program: Read<Program>,
+    ref: TypeRef,
+    place: MarkPlace,
+  ): void {
+    const tree = program.tree;
+
+    if (program.modules[this.module]?.source.isLibrary != false) {
+      return;
+    }
+
+    const mark = tree.markOf(ref);
+    if (ref.form.kind == TypeRefKind.Union) {
+      const isMixed = mark == TypeMark.None && tree.hasMarkedPart(ref);
+      if (isMixed && place != MarkPlace.Inside) {
+        this.report(ref.loc, Code.OwnMarkPart, kNoDetails);
+      }
+
+      return;
+    }
+
+    const isMark =
+      mark != TypeMark.None && this.scopes.findType(ref.name) == undefined;
+    if (isMark && !this.takesMark(place, mark)) {
+      const code = this.markCode(place);
+
+      this.report(ref.loc, code, { word: ref.name });
+    }
+  }
+
+  private readonly takesMark(place: MarkPlace, mark: TypeMark): boolean {
+    switch (place) {
+      case MarkPlace.Param:
+      case MarkPlace.Rest:
+        return true;
+      case MarkPlace.Result:
+        return mark != TypeMark.Lent && mark != TypeMark.Once;
+      case MarkPlace.Field:
+        return mark != TypeMark.Once;
+      case MarkPlace.Local:
+        return mark == TypeMark.Read;
+      case MarkPlace.Item:
+        return mark == TypeMark.Read || mark == TypeMark.Lent;
+      default:
+        return false;
+    }
+  }
+
+  private readonly markCode(place: MarkPlace): Code {
+    switch (place) {
+      case MarkPlace.Result:
+        return Code.OwnMarkResult;
+      case MarkPlace.Local:
+        return Code.OwnMarkLocal;
+      case MarkPlace.Item:
+        return Code.OwnMarkItem;
+      default:
+        return Code.OwnMarkInside;
+    }
+  }
+
+  private readonly argumentPlace(
+    program: Read<Program>,
+    ref: TypeRef,
+    place: MarkPlace,
+  ): MarkPlace {
+    const isDeclared = this.scopes.findType(ref.name) != undefined;
+    if (isDeclared || program.tree.itemRefOf(ref) == undefined) {
+      return MarkPlace.Inside;
+    }
+
+    return this.itemPlace(place);
+  }
+
+  private readonly partPlace(
+    program: Read<Program>,
+    form: TupleTypeForm,
+  ): MarkPlace {
+    if (program.tree.isLookTupleForm(form)) {
+      return MarkPlace.Item;
+    }
+
+    return MarkPlace.Inside;
+  }
+
+  private readonly paramPlace(isRest: boolean): MarkPlace {
+    if (isRest) {
+      return MarkPlace.Rest;
+    }
+
+    return MarkPlace.Param;
+  }
+
+  private readonly itemPlace(place: MarkPlace): MarkPlace {
+    if (place == MarkPlace.Rest) {
+      return MarkPlace.Param;
+    }
+
+    return MarkPlace.Item;
+  }
+
+  private readonly memberPlace(kind: DeclaredMemberKind): MarkPlace {
+    if (kind == DeclaredMemberKind.Field) {
+      return MarkPlace.Field;
+    }
+
+    return MarkPlace.Result;
+  }
+
+  private readonly fieldMarkPlace(kind: FieldKind): MarkPlace {
+    if (kind == FieldKind.Parameter) {
+      return MarkPlace.Param;
+    }
+
+    return MarkPlace.Field;
+  }
+}

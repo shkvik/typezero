@@ -3,11 +3,6 @@ import { ParamMode, ResultMode } from "../types/ownership-check.types.tz";
 export const kThisKey = -1;
 export const kForeignKeyBase = -2;
 export const kForeignModuleSpan = 4294967296;
-export const kReadName = "Read";
-export const kOwnName = "Own";
-export const kLentName = "Lent";
-export const kOnceName = "Once";
-export const kMutName = "Mut";
 export const kElementStep = "[]";
 export const kStepJoin = ".";
 export const kThisName = "this";
@@ -78,6 +73,7 @@ export const kSpliceName = "splice";
 export const kFillName = "fill";
 export const kAddingMethods = [kPushName, kUnshiftName, kSpliceName, kFillName];
 export const kTakingMethods = ["pop", "shift", "splice", "drain"];
+export const kTakingListMethods = ["splice", "drain"];
 export const kSetName = "set";
 export const kAddName = "add";
 export const kWeakRefName = "WeakRef";
@@ -162,6 +158,7 @@ export const kStrictResults: readonly ResultMode[] = [
   ResultMode.Element,
   ResultMode.Passed,
   ResultMode.Read,
+  ResultMode.Looks,
   ResultMode.Own,
   ResultMode.Copy,
 ];

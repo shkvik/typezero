@@ -1,0 +1,137 @@
+// Marks in every place where they mean something: with `undefined` beside them,
+// on the items of an array written in both ways, in the type of a function that
+// is passed as a value. Nothing may be freed twice or left behind.
+class Tag {
+  word: string;
+
+  constructor(word: string) {
+    this.word = `${word}${word}`;
+  }
+}
+
+class Doc {
+  title: string;
+  tags: Tag[];
+
+  constructor(title: string) {
+    this.title = title;
+    this.tags = [new Tag(title)];
+  }
+}
+
+const kept: Doc[] = [];
+
+function seen(doc: Read<Doc> | undefined): string {
+  return doc?.tags[0]?.word ?? "none";
+}
+
+function keep(doc: Own<Doc> | undefined): void {
+  if (doc != undefined) {
+    kept.push(doc);
+  }
+}
+
+function rename(doc: Mut<Doc> | undefined, title: string): void {
+  if (doc != undefined) {
+    doc.title = title;
+    doc.tags = [new Tag(title)];
+  }
+}
+
+function chosen(one: Lent<Doc> | undefined, two: Lent<Doc>): Read<Doc> {
+  return one ?? two;
+}
+
+function call(job: Once<() => void> | undefined): void {
+  if (job != undefined) {
+    job();
+  }
+}
+
+function holes(docs: Lent<Doc[]>): (Read<Doc> | undefined)[] {
+  const views: (Read<Doc> | undefined)[] = [];
+  for (const doc of docs) {
+    views.push(doc);
+    views.push(undefined);
+  }
+
+  return views;
+}
+
+function shown(views: Read<(Read<Doc> | undefined)[]>): void {
+  console.log(views.map((one) => one?.title ?? "-").join(" "));
+}
+
+function listed(docs: Lent<Doc[]>): Array<Read<Doc>> {
+  return docs.slice();
+}
+
+function both(one: Lent<Doc>, two: Lent<Doc>): [Read<Doc>, Read<Doc>] {
+  return [one, two];
+}
+
+function lists(job: (docs: Lent<Doc[]>) => Read<Doc>[]): void {
+  const docs = [new Doc("l1"), new Doc("l2")];
+  const views = job(docs);
+  console.log(views.length, views[0]?.title ?? "none", docs.length);
+}
+
+function pairs(
+  job: (one: Lent<Doc>, two: Lent<Doc>) => [Read<Doc>, Read<Doc>],
+): void {
+  const one = new Doc("p1");
+  const two = new Doc("p2");
+  const pair = job(one, two);
+  console.log(pair[0].title, pair[1].title, one.title);
+}
+
+function given(job: (doc: Own<Doc> | undefined) => void): void {
+  job(new Doc("given"));
+  job(undefined);
+}
+
+function run(): void {
+  const ann = new Doc("ann");
+  const docs = [new Doc("a"), new Doc("b")];
+
+  console.log(seen(ann), seen(undefined), seen(docs[1]));
+  rename(ann, "eve");
+  rename(undefined, "eve");
+  console.log(ann.title, chosen(undefined, ann).title);
+  console.log(chosen(docs[0], ann).title);
+
+  keep(new Doc("k1"));
+  keep(undefined);
+  keep(new Doc("k2"));
+
+  call(() => console.log("called"));
+  call(undefined);
+
+  const views = holes(docs);
+  shown(views);
+  const more: (Read<Doc> | undefined)[] = [...views, ann];
+  const last = more.pop();
+  const gap = more.pop();
+  console.log(last?.title ?? "none", gap?.title ?? "none", more.length);
+
+  const list: Array<Read<Doc>> = [ann, ...listed(docs)];
+  console.log(list.map((one) => one.title).join(" "));
+
+  const look: Read<Doc> = new Doc("look");
+  let found: Read<Doc> | undefined = undefined;
+  for (const doc of docs) {
+    found = doc;
+  }
+  console.log(look.title, found?.title ?? "none");
+}
+
+run();
+lists((docs) => docs.slice());
+lists((docs) => docs.filter((doc) => doc.title == "l2"));
+lists(listed);
+lists(() => []);
+pairs((one, two) => [two, one]);
+pairs(both);
+given(keep);
+given((doc) => console.log(doc?.title ?? "nothing"));
+console.log(kept.map((doc) => doc.title).join(" "));

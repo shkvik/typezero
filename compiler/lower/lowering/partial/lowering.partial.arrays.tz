@@ -50,8 +50,11 @@ partial class Lowering {
     wanted: Type,
   ): IrValue | undefined {
     const known = this.typeOf(expr);
-    const isOpen = known == undefined || this.isLookShell(wanted);
-    if (isOpen && expr.kind == ExprKind.ArrayLit) {
+    const shell = this.optionalInner(wanted) ?? wanted;
+    if (expr.kind == ExprKind.ArrayLit && this.isLookShell(shell)) {
+      return this.arrayLiteralOf(frame, expr, shell);
+    }
+    if (known == undefined && expr.kind == ExprKind.ArrayLit) {
       return this.arrayLiteralOf(frame, expr, wanted);
     }
     if (known == undefined && expr.kind == ExprKind.ObjectLit) {

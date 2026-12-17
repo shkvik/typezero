@@ -13,7 +13,7 @@ import {
   SwitchStmt,
 } from "../../../../program/ast/types/ast.types.statements.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
-import { JumpKind } from "../types/scope-traversal.types.tz";
+import { JumpKind, MarkPlace } from "../types/scope-traversal.types.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
 
 partial class ScopeTraversal {
@@ -142,7 +142,7 @@ partial class ScopeTraversal {
 
     const typeAnn = tree.typeRefAt(decl.typeAnnId);
 
-    this.traverseOptionalType(program, typeAnn);
+    this.traverseOptionalType(program, typeAnn, MarkPlace.Local);
     const init = tree.exprAt(decl.initId);
 
     this.traverseOptionalExpr(program, init);
@@ -207,7 +207,7 @@ partial class ScopeTraversal {
     );
     const typeAnn = tree.typeRefAt(binding.typeAnnId);
 
-    this.traverseOptionalType(program, typeAnn);
+    this.traverseOptionalType(program, typeAnn, MarkPlace.Local);
     const body = tree.stmtOf(statement.bodyId);
 
     this.traverseScoped(program, body);
@@ -256,7 +256,7 @@ partial class ScopeTraversal {
     this.declareTypeParams(program, typeParams);
     const typeRef = tree.typeRefOf(alias.typeId);
 
-    this.traverseType(program, typeRef);
+    this.traverseType(program, typeRef, MarkPlace.Inside);
     const bases = tree.typeRefsOf(alias.basesList);
 
     this.traverseTypes(program, bases);

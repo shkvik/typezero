@@ -10,6 +10,7 @@ import {
   PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
 
 partial class ScopeTraversal {
   private traverseOptionalExpr(
@@ -108,7 +109,7 @@ partial class ScopeTraversal {
 
         const targetRef = tree.typeRefOf(expr.targetId);
 
-        return this.traverseType(program, targetRef);
+        return this.traverseType(program, targetRef, MarkPlace.Inside);
       case ExprKind.Sequence:
         const exprs = tree.exprsOf(expr.exprsList);
 

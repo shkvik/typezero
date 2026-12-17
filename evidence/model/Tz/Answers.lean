@@ -5,8 +5,9 @@ Answers for programs read from the input, one program a line:
 
 - the number of variables;
 - for each of them `-` when it belongs to one call, `own` when it is a constant that owns its
-  value, `looks:0,1` when it is a constant that looks at those constants; `-:2` and `own:2`
-  when its values call the function `2` as they are freed;
+  value, `looks:0,1` when it is a constant that looks at those constants, `list:0,1` when it is
+  an array of looks at them; `-:2` and `own:2` when its values call the function `2` as they
+  are freed;
 - the number of functions and their bodies;
 - the top level of the module.
 
@@ -28,12 +29,19 @@ partial def statement (n : Nat) : List String → Reading n
   | "again" :: rest => some (.plain .again, rest)
   | "call" :: f :: rest => do return (.plain (.call (← f.toNat?)), rest)
   | "make" :: x :: rest => do return (.plain (.act (.make (← indexed n x))), rest)
-  | "read" :: x :: rest => do return (.plain (.act (.read (← indexed n x))), rest)
+  | "read" :: x :: rest => do return (.plain (.act (.read (← indexed n x) 4)), rest)
   | "give" :: x :: rest => do return (.plain (.act (.give (← indexed n x))), rest)
   | "assign" :: x :: y :: rest => do
     return (.assign (← indexed n x) (← indexed n y), rest)
   | "look" :: x :: y :: rest => do
     return (.plain (.act (.look (← indexed n x) (← indexed n y))), rest)
+  | "clear" :: x :: rest => do return (.plain (.act (.clear (← indexed n x))), rest)
+  | "gather" :: x :: y :: rest => do
+    return (.plain (.act (.gather (← indexed n x) (← indexed n y))), rest)
+  | "spread" :: x :: y :: rest => do
+    return (.plain (.act (.spread (← indexed n x) (← indexed n y))), rest)
+  | "pick" :: x :: y :: place :: rest => do
+    return (.plain (.act (.pick (← indexed n x) (← indexed n y) (← place.toNat?))), rest)
   | "scope" :: x :: rest => do
     let (s, rest) ← statement n rest
     return (.scope (← indexed n x) s, rest)
@@ -55,6 +63,7 @@ partial def statement (n : Nat) : List String → Reading n
 structure Kind where
   isShared : Bool := false
   owns : Bool := false
+  refs : Bool := false
   looks : List Nat := []
   disposer : Option Nat := none
 
@@ -65,7 +74,11 @@ def kind (word : String) : Option Kind :=
   | ["own"] => some { isShared := true, owns := true }
   | ["own", f] => some { isShared := true, owns := true, disposer := f.toNat? }
   | ["looks", targets] =>
-    some { isShared := true, looks := (targets.splitOn ",").filterMap String.toNat? }
+    some { isShared := true, refs := true
+           looks := (targets.splitOn ",").filterMap String.toNat? }
+  | ["list", targets] =>
+    some { isShared := true, owns := true
+           looks := (targets.splitOn ",").filterMap String.toNat? }
   | _ => none
 
 def functions (n : Nat) : Nat → List String → Option (List (Source n) × List String)
@@ -87,6 +100,7 @@ def written (n : Nat) (words : List String) : Option (Written n) := do
              isShared := fun x => (of x).isShared
              disposer := fun x => (of x).disposer
              owns := fun x => (of x).owns
+             refs := fun x => (of x).refs
              looks := fun x y => (of x).looks.contains y.val }
   | [] => none
 

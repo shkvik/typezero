@@ -1,0 +1,89 @@
+// An array of looks that a function gives, and one that is put into a variable later,
+// are like one written in place: the array is owned, its items are not.
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = `${title}${title}`;
+  }
+}
+
+function pair(one: Lent<Doc>, two: Lent<Doc>): Read<Doc>[] {
+  return [one, two];
+}
+
+function maybe(docs: Lent<Doc[]>, isThere: boolean): Read<Doc>[] | undefined {
+  if (!isThere) {
+    return undefined;
+  }
+
+  return docs.filter((doc) => doc.title != "");
+}
+
+function show(views: Read<Read<Doc>[]>): void {
+  console.log(views.map((one) => one.title).join(" "));
+}
+
+function eat(views: Own<Read<Doc>[]>): int {
+  return views.length;
+}
+
+function assigned(docs: Read<Doc[]>, ann: Read<Doc>): void {
+  let views: Read<Doc>[] = [];
+  views = [ann, ann];
+  show(views);
+  views = [...views, ...docs];
+  show(views);
+  views = docs.slice(1);
+  show(views);
+
+  let some: Read<Doc>[] | undefined = undefined;
+  some = [...views, ann];
+  console.log(some.length, some[1]?.title ?? "none");
+
+  let both: [Read<Doc>, Read<Doc>] = [ann, ann];
+  for (const doc of docs) {
+    both = [doc, both[0]];
+  }
+  console.log(both[0].title, both[1].title);
+}
+
+function changed(docs: Read<Doc[]>, ann: Read<Doc>): void {
+  const sorted = docs.slice().sort((one, two) => two.title.length - one.title.length);
+  show(sorted);
+  console.log(docs.slice().pop()?.title ?? "none");
+
+  const views = docs.slice();
+  views.push(ann);
+  views.unshift(ann);
+  views.reverse();
+  show(views);
+
+  const more = pair(ann, ann);
+  more.push(...docs.filter((doc) => doc.title.length > 2));
+  const same = more;
+  show(same);
+
+  const cut = same.splice(0, 2);
+  cut.push(...same.drain());
+  console.log(cut.length, same.length, eat(cut));
+}
+
+function passed(docs: Lent<Doc[]>): void {
+  let views = docs.slice();
+  let other: Read<Doc>[] = [];
+  for (let i = 0; i < 3; i++) {
+    other = views;
+    views = docs.slice(i);
+  }
+  show(other);
+  show(views);
+  console.log(maybe(docs, true)?.length ?? 0, maybe(docs, false)?.length ?? 0);
+}
+
+const docs = [new Doc("a"), new Doc("bcd"), new Doc("ef")];
+const ann = new Doc("ann");
+assigned(docs, ann);
+changed(docs, ann);
+passed(docs);
+console.log(docs.length, ann.title);

@@ -73,7 +73,7 @@ partial class TypeSystem {
     }
 
     const required = items.length;
-    const lent = spreads.length == 0 && this.isLentTupleForm(form);
+    const lent = tree.isLookTupleForm(form);
 
     return this.store.tupleOf({
       items,
@@ -82,19 +82,6 @@ partial class TypeSystem {
       rest: spreads[spreads.length - 1] ?? -1,
       lent,
     });
-  }
-
-  private readonly isLentTupleForm(form: TupleTypeForm): boolean {
-    const tree = this.program.tree;
-
-    const elements = tree.tupleElementsOf(form.elementsList);
-    if (elements.length == 0) {
-      return false;
-    }
-
-    return elements.every((element) =>
-      this.isLentItem(tree.typeRefOf(element.typeId)),
-    );
   }
 
   private typeListCheck(

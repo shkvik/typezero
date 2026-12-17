@@ -10,8 +10,8 @@ import {
   Param,
 } from "../../../program/ast/types/ast.types.functions.tz";
 import {
+  TypeMark,
   TypeRef,
-  TypeRefKind,
 } from "../../../program/ast/types/ast.types.types.tz";
 import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
 import {
@@ -26,8 +26,6 @@ import { Lowering } from "../lowering.tz";
 import {
   kDecimalName,
   kErrName,
-  kLendingResults,
-  kLentName,
   kOkName,
   kPointerType,
   kRuntimeModules,
@@ -176,18 +174,9 @@ partial class Lowering {
   }
 
   private readonly isLendingRef(ref: TypeRef): boolean {
-    const tree = this.values.types.program.tree;
+    const mark = this.values.types.program.tree.markOf(ref);
 
-    if (ref.form.kind == TypeRefKind.Union) {
-      return tree
-        .typeRefsOf(ref.argsList)
-        .some((part) => this.isLendingRef(part));
-    }
-
-    return (
-      tree.typeRefsOf(ref.argsList).length == 1 &&
-      kLendingResults.includes(ref.name)
-    );
+    return mark == TypeMark.Read || mark == TypeMark.Mut;
   }
 
   private receiverResult(
@@ -225,11 +214,7 @@ partial class Lowering {
   private readonly isLentRef(ref: TypeRef | undefined): boolean {
     const tree = this.values.types.program.tree;
 
-    return (
-      ref != undefined &&
-      ref.name == kLentName &&
-      tree.typeRefsOf(ref.argsList).length == 1
-    );
+    return tree.markOf(ref) == TypeMark.Lent;
   }
 
   private callResult(

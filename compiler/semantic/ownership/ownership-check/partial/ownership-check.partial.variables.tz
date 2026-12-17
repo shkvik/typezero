@@ -67,7 +67,7 @@ partial class OwnershipCheck {
   private readonly isChangedVariable(key: int): boolean {
     const variable = this.variableOf(key);
 
-    return variable != undefined && variable.isChanged;
+    return variable != undefined && variable.isChanged && !variable.isReadOnly;
   }
 
   private readonly isLoopBinding(key: int): boolean {
@@ -499,6 +499,9 @@ partial class OwnershipCheck {
       return false;
     }
 
+    const shared = this.universalKey(key);
+    const isReadOnly = this.constants.get(shared)?.isReadOnly ?? false;
+
     frame.globals.add(key);
     frame.variables.set(key, {
       key,
@@ -506,7 +509,7 @@ partial class OwnershipCheck {
       origin: { kind: VariableKind.Global },
       holding: Holding.Global,
       loans: [],
-      isReadOnly: false,
+      isReadOnly,
       isConst: true,
       isUsing: false,
       declared: -1,

@@ -112,6 +112,7 @@ def withFirst (third : Source 3) (main : Source 3) : Written 3 :=
     main := .seq (.plain (all [.act (make 0), .act (look 1 0)])) main
     isShared := fun x => x != 2
     owns := fun x => x == 0
+    refs := fun x => x == 1
     looks := fun x y => x == 1 && y == 0 }
 
 def calls (functions : List Nat) : Source 3 :=
@@ -169,6 +170,7 @@ def withGuard (body : Source 3) : Written 3 :=
     isShared := fun x => x == 0
     disposer := fun x => if x == 2 then some 0 else none
     owns := fun x => x == 0
+    refs := fun _ => false
     looks := fun _ _ => false }
 
 /-- `const first = same(shared); { const guard = new Guard(); } count(first);` -/
@@ -207,6 +209,76 @@ def emptyBlock : Written 3 :=
 
 #guard !failsWhenRun emptyBlock
 #guard isAccepted emptyBlock
+
+/-! H99, H106: arrays of looks. `0` and `1` are `ann` and `bob`, `2` and `3` are the arrays
+`views` and `more`, `4` is a look. -/
+
+/-- `ann = made(); bob = made(); views = [ann, bob];` -/
+def filled : Stmt 5 :=
+  all [.act (make 0), .act (make 1), .act (make 2), .act (gather 2 0), .act (gather 2 1)]
+
+/-- `show(views); last = views[0]; views = []; count(last);` and then both are given away. -/
+def taken : Stmt 5 :=
+  all [filled, .act (read 2 5), .act (pick 4 2 1), .act (make 2), .act (read 4),
+    .act (give 0), .act (give 1)]
+
+#guard accepts .alone taken
+#guard !canFail taken 0
+
+/-- The array frees only itself: `eat(views); count(ann);` -/
+def eaten : Stmt 5 := all [filled, .act (give 2), .act (read 0)]
+
+#guard accepts .alone eaten
+#guard !canFail eaten 0
+
+/-- `consume(ann); show(views);` -/
+def itemGone : Stmt 5 := all [filled, .act (give 0), .act (read 2)]
+
+#guard canFail itemGone 0
+#guard !accepts .alone itemGone
+
+/-- The same under another name: `more = views; ann = made(); show(more);` -/
+def renamed : Stmt 5 := all [filled, .act (move 3 2), .act (make 0), .act (read 3)]
+
+#guard canFail renamed 0
+#guard !accepts .alone renamed
+
+/-- `last = views[0]; eat(views); ann = made(); count(last);` -/
+def itemOutlives : Stmt 5 :=
+  all [filled, .act (pick 4 2 0), .act (give 2), .act (make 0), .act (read 4)]
+
+#guard canFail itemOutlives 0
+#guard !accepts .alone itemOutlives
+
+/-- The items go on: `more.push(...views); consume(bob); show(more);` -/
+def spreadOver : Stmt 5 :=
+  all [filled, .act (make 3), .act (Act.spread 3 2), .act (give 2), .act (give 1), .act (read 3)]
+
+#guard canFail spreadOver 0
+#guard !accepts .alone spreadOver
+
+/-- A loop fills the array with what dies at the end of the pass. -/
+def filledInLoop : Stmt 5 :=
+  all [.act (make 2),
+    whileLoop .skip (.scope 0 (all [.act (make 0), .act (gather 2 0)])), .act (read 2)]
+
+#guard canFail filledInLoop 2
+#guard !accepts .alone filledInLoop
+
+/-- A loop that shows the array before its end is fine. -/
+def shownInLoop : Stmt 5 :=
+  whileLoop .skip (.scope 0 (all [.act (make 0), .scope 2 (all [.act (make 2),
+    .act (gather 2 0), .act (read 2)])]))
+
+#guard accepts .alone shownInLoop
+#guard !canFail shownInLoop 4
+
+/-- An array of arrays of looks: `more.push(views); consume(ann);` and reading two steps far. -/
+def nested : Stmt 5 :=
+  all [filled, .act (make 3), .act (gather 3 2), .act (give 0), .act (read 3 2)]
+
+#guard canFail nested 0
+#guard !accepts .alone nested
 
 end Tz.Examples
 

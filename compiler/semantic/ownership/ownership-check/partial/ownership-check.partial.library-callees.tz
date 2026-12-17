@@ -448,11 +448,16 @@ partial class OwnershipCheck {
   }
 
   private readonly writtenGive(ref: TypeRef | undefined): ResultMode {
-    if (ref == undefined) {
-      return ResultMode.Own;
+    const tree = this.values.types.program.tree;
+
+    const mode = this.resultModeOfRef(ref);
+    const inner = tree.typeRefsOf(ref?.argsList)[0];
+    const isList = tree.itemRefOf(inner) != undefined;
+    if (mode == ResultMode.Read && isList) {
+      return ResultMode.Looks;
     }
 
-    return this.resultModeOfRef(ref);
+    return mode;
   }
 
   private readonly calleeParams(written: Read<Param[]>): CalleeParam[] {

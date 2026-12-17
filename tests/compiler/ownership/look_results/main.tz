@@ -1,0 +1,56 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function pair(one: Lent<Doc>, two: Lent<Doc>): Read<Doc>[] {
+  return [one, two];
+}
+
+function show(views: Read<Read<Doc>[]>): void {
+  console.log(views.length);
+}
+
+// The array is put into a variable later, and what it looks at dies first.
+function assigned(ann: Read<Doc>): void {
+  let views: Read<Doc>[] = [];
+  {
+    const bob = new Doc("bob");
+    views = [ann, bob];
+  }
+  show(views);
+
+  views = [new Doc("new")];
+}
+
+// The array that a function gives is owned, so it moves.
+function moved(ann: Read<Doc>): void {
+  const views = pair(ann, ann);
+  const other = views;
+  show(views);
+  show(other);
+}
+
+// Its items are still owned by others.
+function stale(): void {
+  let docs = [new Doc("a")];
+  const views = docs.slice().reverse();
+  docs = [];
+  show(views);
+
+  const more = docs.slice();
+  more.push(new Doc("b"));
+}
+
+// It cannot be given where the items would be freed with it.
+function kept(docs: Doc[]): Doc[] {
+  return docs.slice();
+}
+
+assigned(new Doc("ann"));
+moved(new Doc("ann"));
+stale();
+console.log(kept([]).length);

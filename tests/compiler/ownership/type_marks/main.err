@@ -1,0 +1,108 @@
+main.tz:25:34: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inMap(docs: Map<string, Read<Doc>>): void {}
+                                 ^
+main.tz:27:26: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inSet(docs: Set<Read<Doc>>): void {}
+                         ^
+main.tz:29:32: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inRecord(card: { doc: Read<Doc>; count: int }): void {}
+                               ^
+main.tz:31:31: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inClass(shelf: Shelf<Read<Doc>>): void {}
+                              ^
+main.tz:33:29: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inResult(): Result<Read<Doc>, string> {
+                            ^
+main.tz:37:25: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inTuple(pair: [Read<Doc>, int]): void {}
+                        ^
+main.tz:39:36: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inIterable(docs: Iterable<Read<Doc>>): void {}
+                                   ^
+main.tz:41:27: error TZ4074: 'Own' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Own<Map<string, Doc>>'
+function inMark(doc: Read<Own<Doc>>): void {}
+                          ^
+main.tz:43:28: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+function inBound<T extends Read<Doc>>(doc: T): void {}
+                           ^
+main.tz:45:13: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+type Look = Read<Doc>;
+            ^
+main.tz:47:27: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+class Shown extends Shelf<Read<Doc>> {}
+                          ^
+main.tz:50:33: error TZ4074: 'Read' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: Read<Map<string, Doc>>'
+  const table = new Map<string, Read<Doc>>();
+                                ^
+main.tz:55:21: error TZ4075: only a part of this union is marked, so it is not known how the rest is taken; write one mark around the whole union, e.g. 'Read<Doc | Doc[]>'
+function mixed(doc: Read<Doc> | Own<Shelf<Doc>>): void {}
+                    ^
+main.tz:57:20: error TZ4075: only a part of this union is marked, so it is not known how the rest is taken; write one mark around the whole union, e.g. 'Read<Doc | Doc[]>'
+function half(doc: Read<Doc> | Doc[]): void {}
+                   ^
+main.tz:59:21: error TZ4075: only a part of this union is marked, so it is not known how the rest is taken; write one mark around the whole union, e.g. 'Read<Doc | Doc[]>'
+function kinds(doc: Read<Doc> | Kind): void {}
+                    ^
+main.tz:62:25: error TZ4076: 'Own' means nothing for the items of an array; write 'Own<Doc[]>' for the whole array, or 'Read<Doc>[]' for an array that only looks at its items
+function ownItems(docs: Own<Doc>[]): void {}
+                        ^
+main.tz:64:25: error TZ4076: 'Mut' means nothing for the items of an array; write 'Mut<Doc[]>' for the whole array, or 'Read<Doc>[]' for an array that only looks at its items
+function mutItems(docs: Mut<Doc>[]): void {}
+                        ^
+main.tz:66:39: error TZ4076: 'Mut' means nothing for the items of an array; write 'Mut<Doc[]>' for the whole array, or 'Read<Doc>[]' for an array that only looks at its items
+function mutGiven(docs: Lent<Doc[]>): Mut<Doc>[] {
+                                      ^
+main.tz:70:31: error TZ4076: 'Own' means nothing for the items of an array; write 'Own<Doc[]>' for the whole array, or 'Read<Doc>[]' for an array that only looks at its items
+function ownArray(docs: Array<Own<Doc>>): void {}
+                              ^
+main.tz:72:26: error TZ4076: 'Own' means nothing for the items of an array; write 'Own<Doc[]>' for the whole array, or 'Read<Doc>[]' for an array that only looks at its items
+function ownHoles(docs: (Own<Doc> | undefined)[]): void {}
+                         ^
+main.tz:75:37: error TZ4077: 'Lent' means nothing for a result: write 'Read<T>' or 'Mut<T>' to lend the value, or only its type to give it away
+function lentGiven(doc: Lent<Doc>): Lent<Doc> {
+                                    ^
+main.tz:79:23: error TZ4077: 'Once' means nothing for a result: write 'Read<T>' or 'Mut<T>' to lend the value, or only its type to give it away
+function onceGiven(): Once<() => void> {
+                      ^
+main.tz:85:15: error TZ4078: 'Own' means nothing for a variable: write only its type, or 'Read<T>' when nothing may be changed through it
+  const mine: Own<Doc> = doc;
+              ^
+main.tz:86:16: error TZ4078: 'Mut' means nothing for a variable: write only its type, or 'Read<T>' when nothing may be changed through it
+  const other: Mut<Doc> = new Doc("a");
+               ^
+main.tz:87:15: error TZ4078: 'Lent' means nothing for a variable: write only its type, or 'Read<T>' when nothing may be changed through it
+  const lent: Lent<Doc> = new Doc("b");
+              ^
+main.tz:67:10: error TZ4010: parameter 'docs' is only lent to the function; to keep it, write 'Own<T>' as its type
+  return docs;
+         ^
+main.tz:76:10: error TZ4010: parameter 'doc' is only lent to the function; to keep it, write 'Own<T>' as its type
+  return doc;
+         ^
+main.tz:94:9: error TZ4021: 'doc.title' is only lent for reading here, so it cannot be changed
+    doc.title = "x";
+        ^
+main.tz:100:9: error TZ4021: 'doc.title' is only lent for reading here, so it cannot be changed
+    doc.title = "x";
+        ^
+main.tz:114:9: error TZ4021: 'doc.title' is only lent for reading here, so it cannot be changed
+    doc.title = "x";
+        ^
+main.tz:121:9: error TZ4021: 'doc.title' is only lent for reading here, so it cannot be changed
+    doc.title = "x";
+        ^
+main.tz:132:19: error TZ4004: 'doc' was given away on line 131, so it cannot be used here
+  console.log(doc.title);
+                  ^
+main.tz:136:11: error TZ4021: 'one.title' is only lent for reading here, so it cannot be changed
+      one.title = "x";
+          ^
+main.tz:141:8: error TZ4021: 'look.title' is only lent for reading here, so it cannot be changed
+  look.title = "x";
+       ^
+main.tz:149:11: error TZ4021: 'found.title' is only lent for reading here, so it cannot be changed
+    found.title = "x";
+          ^
+main.tz:156:9: error TZ4021: 'shown.title' is only lent for reading here, so it cannot be changed
+  shown.title = "x";
+        ^

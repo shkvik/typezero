@@ -1,0 +1,156 @@
+import { AstTree } from "../ast-tree.tz";
+import { ParamKind } from "../../types/ast.types.functions.tz";
+import {
+  TupleTypeForm,
+  TypeMark,
+  TypeRef,
+  TypeRefKind,
+} from "../../types/ast.types.types.tz";
+import {
+  kArrayRefName,
+  kLentMark,
+  kMutMark,
+  kOnceMark,
+  kOwnMark,
+  kPlainRefNames,
+  kReadMark,
+} from "../const/ast-tree.const.marks.tz";
+
+partial class AstTree {
+  public readonly markOf(ref: TypeRef | undefined): TypeMark {
+    if (ref == undefined) {
+      return TypeMark.None;
+    }
+    if (ref.form.kind == TypeRefKind.Union) {
+      return this.unionMark(ref);
+    }
+    if (this.countOf(ref.argsList) != 1) {
+      return TypeMark.None;
+    }
+
+    switch (ref.name) {
+      case kMutMark:
+        return TypeMark.Mut;
+      case kReadMark:
+        return TypeMark.Read;
+      case kOwnMark:
+        return TypeMark.Own;
+      case kLentMark:
+        return TypeMark.Lent;
+      case kOnceMark:
+        return TypeMark.Once;
+      default:
+        return TypeMark.None;
+    }
+  }
+
+  public readonly paramMarkOf(
+    ref: TypeRef | undefined,
+    kind: ParamKind,
+  ): TypeMark {
+    const item = this.itemRefOf(ref);
+    if (kind == ParamKind.Rest && item != undefined) {
+      return this.markOf(item);
+    }
+
+    return this.markOf(ref);
+  }
+
+  public readonly itemRefOf(ref: TypeRef | undefined): TypeRef | undefined {
+    if (ref == undefined || this.countOf(ref.argsList) != 1) {
+      return undefined;
+    }
+
+    const isArray =
+      ref.form.kind == TypeRefKind.Array || ref.name == kArrayRefName;
+    if (!isArray) {
+      return undefined;
+    }
+
+    return this.typeRefsOf(ref.argsList)[0];
+  }
+
+  public readonly isLookRef(ref: TypeRef | undefined): boolean {
+    const mark = this.markOf(ref);
+
+    return mark == TypeMark.Read || mark == TypeMark.Lent;
+  }
+
+  public readonly isLookListRef(ref: TypeRef | undefined): boolean {
+    if (ref == undefined) {
+      return false;
+    }
+
+    const form = ref.form;
+
+    switch (form.kind) {
+      case TypeRefKind.Tuple:
+        return this.isLookTupleForm(form);
+      case TypeRefKind.Union:
+        return this.typeRefsOf(ref.argsList).some((part) =>
+          this.isLookListRef(part),
+        );
+      default: {
+        const item = this.itemRefOf(ref);
+
+        return this.isLookRef(item) || this.isLookListRef(item);
+      }
+    }
+  }
+
+  public readonly isLookTupleForm(form: TupleTypeForm): boolean {
+    const elements = this.tupleElementsOf(form.elementsList);
+    if (elements.length == 0) {
+      return false;
+    }
+
+    return elements.every(
+      (element) =>
+        !element.spread && this.isLookRef(this.typeRefOf(element.typeId)),
+    );
+  }
+
+  public readonly hasMarkedPart(ref: TypeRef): boolean {
+    return this.typeRefsOf(ref.argsList).some(
+      (part) =>
+        this.markOf(part) != TypeMark.None ||
+        (part.form.kind == TypeRefKind.Union && this.hasMarkedPart(part)),
+    );
+  }
+
+  private readonly unionMark(ref: TypeRef): TypeMark {
+    let whole: TypeMark = TypeMark.None;
+
+    for (const part of this.typeRefsOf(ref.argsList)) {
+      const mark = this.markOf(part);
+      if (mark == TypeMark.None && this.isPlainRef(part)) {
+        continue;
+      }
+
+      const isSame = whole == TypeMark.None || whole == mark;
+      if (mark == TypeMark.None || !isSame) {
+        return TypeMark.None;
+      }
+
+      whole = mark;
+    }
+
+    return whole;
+  }
+
+  private readonly isPlainRef(ref: TypeRef): boolean {
+    switch (ref.form.kind) {
+      case TypeRefKind.Literal:
+      case TypeRefKind.Template:
+        return true;
+      case TypeRefKind.Name:
+        return kPlainRefNames.includes(ref.name);
+      case TypeRefKind.Union:
+        return this.typeRefsOf(ref.argsList).every((part) =>
+          this.isPlainRef(part),
+        );
+      default:
+        return false;
+    }
+  }
+}

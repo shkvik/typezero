@@ -34,7 +34,7 @@ partial class OwnershipCheck {
       const item = tree.exprOf(element.exprId);
       const operand = this.evaluate(item);
 
-      this.checkLookedValue(item, operand, word);
+      this.checkLookedValue(item, operand, element.spread, word);
       this.hold(operand, item);
       loans.push(...this.valueLoans(operand, element.spread));
     }
@@ -78,7 +78,7 @@ partial class OwnershipCheck {
       const isSpread = args[index]?.spread == true;
       const loans = this.valueLoans(use.operand, isSpread);
 
-      this.checkLookedValue(use.expr, use.operand, word);
+      this.checkLookedValue(use.expr, use.operand, isSpread, word);
       this.addLoans(keeper, loans);
     }
   }
@@ -156,7 +156,7 @@ partial class OwnershipCheck {
     if (keeper == undefined) {
       this.errors.write(this.home, valueExpr.loc, Code.OwnLookAdded, { word });
     } else {
-      this.checkLookedValue(valueExpr, value, word);
+      this.checkLookedValue(valueExpr, value, false, word);
       this.addLoans(keeper, loans.slice());
     }
 

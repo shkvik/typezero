@@ -157,6 +157,7 @@ export enum PassKind {
 
 export enum GiveKind {
   Own,
+  Looks,
   Read,
   Mut,
 }

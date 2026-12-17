@@ -14,10 +14,7 @@ import {
   Stmt,
   StmtKind,
 } from "../../../../program/ast/types/ast.types.statements.tz";
-import {
-  TypeRef,
-  TypeRefKind,
-} from "../../../../program/ast/types/ast.types.types.tz";
+import { TypeMark } from "../../../../program/ast/types/ast.types.types.tz";
 import {
   Callee,
   Derived,
@@ -33,7 +30,6 @@ import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
   kForeignKeyBase,
   kForeignModuleSpan,
-  kMutName,
   kSuperName,
   kThisKey,
   kThisName,
@@ -286,8 +282,8 @@ partial class OwnershipCheck {
 
     const written = tree.typeRefAt(declarator.typeAnnId);
     const type = this.values.variableOf(frame.module, declarator.loc);
-    const isBorrowArray =
-      this.isBorrowArrayRef(written) || this.holdsLooks(type);
+    const isBorrowArray = tree.isLookListRef(written) || this.holdsLooks(type);
+    const isReadOnly = tree.markOf(written) == TypeMark.Read;
 
     const isPattern =
       declarator.form.kind != BindingKind.Plain &&
@@ -305,7 +301,7 @@ partial class OwnershipCheck {
       },
       holding: Holding.Own,
       loans: [],
-      isReadOnly: false,
+      isReadOnly,
       isConst,
       isUsing,
       declared,
@@ -345,27 +341,6 @@ partial class OwnershipCheck {
     }
 
     return this.exprText(init);
-  }
-
-  private readonly isBorrowArrayRef(ref: TypeRef | undefined): boolean {
-    return (
-      ref != undefined &&
-      (ref.form.kind == TypeRefKind.Array ||
-        ref.form.kind == TypeRefKind.Tuple) &&
-      this.isBorrowRef(ref) &&
-      !this.isMutItems(ref)
-    );
-  }
-
-  private readonly isMutItems(ref: TypeRef): boolean {
-    const tree = this.values.types.program.tree;
-
-    const item = tree.typeRefsOf(ref.argsList)[0];
-    if (item == undefined || ref.form.kind != TypeRefKind.Array) {
-      return false;
-    }
-
-    return item.name == kMutName || this.isMutItems(item);
   }
 
   private readonly noteLoop(

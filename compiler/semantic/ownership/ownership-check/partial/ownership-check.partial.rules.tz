@@ -167,8 +167,7 @@ partial class OwnershipCheck {
     uses: Read<ArgumentUse[]>,
     loc: int,
   ): Operand {
-    const isBorrow =
-      info.result == ResultMode.Read || info.result == ResultMode.Mut;
+    const isBorrow = this.isLendingMode(info.result);
     const hasLent = uses.some((use) => use.mode == ParamMode.Lent);
     let isLasting = uses.every(
       (use) => use.mode != ParamMode.Lent || this.isLastingSource(use.operand),

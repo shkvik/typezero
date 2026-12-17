@@ -1,0 +1,160 @@
+// A mark says how a whole parameter or result is taken. Where it cannot mean
+// that, it is an error: it would be dropped without a word otherwise.
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shelf<T> {
+  public item: T;
+
+  constructor(item: Own<T>) {
+    this.item = item;
+  }
+}
+
+enum Kind {
+  Short,
+  Long,
+}
+
+// Inside another type.
+function inMap(docs: Map<string, Read<Doc>>): void {}
+
+function inSet(docs: Set<Read<Doc>>): void {}
+
+function inRecord(card: { doc: Read<Doc>; count: int }): void {}
+
+function inClass(shelf: Shelf<Read<Doc>>): void {}
+
+function inResult(): Result<Read<Doc>, string> {
+  return err("none");
+}
+
+function inTuple(pair: [Read<Doc>, int]): void {}
+
+function inIterable(docs: Iterable<Read<Doc>>): void {}
+
+function inMark(doc: Read<Own<Doc>>): void {}
+
+function inBound<T extends Read<Doc>>(doc: T): void {}
+
+type Look = Read<Doc>;
+
+class Shown extends Shelf<Read<Doc>> {}
+
+function written(doc: Doc): void {
+  const table = new Map<string, Read<Doc>>();
+  console.log(table.size, doc.title);
+}
+
+// On a part of a union.
+function mixed(doc: Read<Doc> | Own<Shelf<Doc>>): void {}
+
+function half(doc: Read<Doc> | Doc[]): void {}
+
+function kinds(doc: Read<Doc> | Kind): void {}
+
+// On the items of an array.
+function ownItems(docs: Own<Doc>[]): void {}
+
+function mutItems(docs: Mut<Doc>[]): void {}
+
+function mutGiven(docs: Lent<Doc[]>): Mut<Doc>[] {
+  return docs;
+}
+
+function ownArray(docs: Array<Own<Doc>>): void {}
+
+function ownHoles(docs: (Own<Doc> | undefined)[]): void {}
+
+// On a result.
+function lentGiven(doc: Lent<Doc>): Lent<Doc> {
+  return doc;
+}
+
+function onceGiven(): Once<() => void> {
+  return () => console.log("once");
+}
+
+// On a variable.
+function variables(doc: Own<Doc>): void {
+  const mine: Own<Doc> = doc;
+  const other: Mut<Doc> = new Doc("a");
+  const lent: Lent<Doc> = new Doc("b");
+  console.log(mine.title, other.title, lent.title);
+}
+
+// Where a mark means something, with `undefined` or a plain type beside it too.
+function read(doc: Read<Doc> | undefined): void {
+  if (doc != undefined) {
+    doc.title = "x";
+  }
+}
+
+function readNumber(doc: int | Read<Doc>): void {
+  if (typeof doc != "int") {
+    doc.title = "x";
+  }
+}
+
+function taken(doc: Own<Doc> | undefined): Doc[] {
+  if (doc == undefined) {
+    return [];
+  }
+
+  return [doc];
+}
+
+function readItems(docs: Array<Read<Doc>>): void {
+  for (const doc of docs) {
+    doc.title = "x";
+  }
+}
+
+function readHoles(docs: (Read<Doc> | undefined)[]): void {
+  const doc = docs[0];
+  if (doc != undefined) {
+    doc.title = "x";
+  }
+}
+
+function jobs(job: (doc: Read<Doc> | undefined) => void): void {
+  job(undefined);
+}
+
+function run(): void {
+  const doc = new Doc("a");
+  console.log(taken(doc).length);
+  console.log(doc.title);
+
+  jobs((one) => {
+    if (one != undefined) {
+      one.title = "x";
+    }
+  });
+
+  const look: Read<Doc> = new Doc("b");
+  look.title = "x";
+
+  let found: Read<Doc> | undefined = undefined;
+  const docs = [new Doc("c")];
+  for (const one of docs) {
+    found = one;
+  }
+  if (found != undefined) {
+    found.title = "x";
+  }
+}
+
+const shown: Read<Doc> = new Doc("d");
+
+function change(): void {
+  shown.title = "x";
+}
+
+run();
+change();

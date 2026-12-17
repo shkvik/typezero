@@ -9,6 +9,5 @@ export const kSumSeparator = "+";
 export const kListName = "Array";
 export const kGrowingMethods = ["push", "unshift"];
 export const kSameLengthMethods = ["fill", "sort", "reverse"];
-export const kReadName = "Read";
 export const kElementPart = "[]";
 export const kPlainParams = ["int", "double", "decimal", "string", "boolean"];

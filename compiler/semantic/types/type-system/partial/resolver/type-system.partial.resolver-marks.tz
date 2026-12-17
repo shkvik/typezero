@@ -1,8 +1,8 @@
 import { TypeSystem } from "../../type-system.tz";
 import { ParamKind } from "../../../../../program/ast/types/ast.types.functions.tz";
 import {
+  TypeMark,
   TypeRef,
-  TypeRefKind,
 } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
   kLentMode,
@@ -32,36 +32,16 @@ partial class TypeSystem {
   }
 
   public readonly passOf(ref: TypeRef | undefined, kind: ParamKind): PassKind {
-    const tree = this.program.tree;
+    const mark = this.program.tree.paramMarkOf(ref, kind);
 
-    if (ref == undefined) {
-      return PassKind.Mut;
-    }
-    if (kind == ParamKind.Rest && ref.form.kind == TypeRefKind.Array) {
-      const item = tree.typeRefsOf(ref.argsList)[0];
-      if (item != undefined) {
-        return this.passOfRef(item);
-      }
-    }
-
-    return this.passOfRef(ref);
-  }
-
-  private readonly passOfRef(ref: TypeRef): PassKind {
-    const tree = this.program.tree;
-
-    if (tree.typeRefsOf(ref.argsList).length != 1) {
-      return PassKind.Mut;
-    }
-
-    switch (ref.name) {
-      case kReadMode:
+    switch (mark) {
+      case TypeMark.Read:
         return PassKind.Read;
-      case kOwnMode:
+      case TypeMark.Own:
         return PassKind.Own;
-      case kLentMode:
+      case TypeMark.Lent:
         return PassKind.Lent;
-      case kOnceMode:
+      case TypeMark.Once:
         return PassKind.Once;
       default:
         return PassKind.Mut;
@@ -71,33 +51,17 @@ partial class TypeSystem {
   public readonly giveOf(ref: TypeRef | undefined): GiveKind {
     const tree = this.program.tree;
 
-    if (ref == undefined) {
-      return GiveKind.Own;
+    switch (tree.markOf(ref)) {
+      case TypeMark.Read:
+        return GiveKind.Read;
+      case TypeMark.Mut:
+        return GiveKind.Mut;
+      default:
+        break;
     }
 
-    const args = tree.typeRefsOf(ref.argsList);
-    const item = args[0];
-    if (ref.form.kind == TypeRefKind.Array && item != undefined) {
-      return this.giveOf(item);
-    }
-    if (ref.form.kind == TypeRefKind.Union) {
-      for (const part of args) {
-        const give = this.giveOf(part);
-        if (give != GiveKind.Own) {
-          return give;
-        }
-      }
-
-      return GiveKind.Own;
-    }
-    if (args.length != 1) {
-      return GiveKind.Own;
-    }
-    if (ref.name == kReadMode) {
-      return GiveKind.Read;
-    }
-    if (ref.name == kMutMode) {
-      return GiveKind.Mut;
+    if (tree.isLookListRef(ref)) {
+      return GiveKind.Looks;
     }
 
     return GiveKind.Own;

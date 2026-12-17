@@ -29,6 +29,7 @@ structure Written (n : Nat) where
   isShared : Fin n → Bool
   disposer : Fin n → Option Nat := fun _ => none
   owns : Fin n → Bool
+  refs : Fin n → Bool
   looks : Fin n → Fin n → Bool
 
 /-- Where a statement stands. A function cannot take a constant away, it only looks. -/
@@ -38,7 +39,7 @@ inductive Home where
   deriving DecidableEq
 
 def chosen (code : Code n) (home : Home) (a : Facts n) (x y : Fin n) : Stmt n :=
-  if a.looksNowhere y && !(home == .function && code.isShared y) then .act (.move x y)
+  if !a.ref y && !(home == .function && code.isShared y) then .act (.move x y)
   else .act (.look x y)
 
 /-- Repeats a pass over a loop until it adds no fact. -/
@@ -89,8 +90,12 @@ def Act.reads : Act n → List (Fin n)
   | .make _ => []
   | .move _ y => [y]
   | .look _ y => [y]
-  | .read x => [x]
+  | .read x _ => [x]
   | .give x => [x]
+  | .gather x y => [x, y]
+  | .spread x y => [x, y]
+  | .pick _ y _ => [y]
+  | .clear _ => []
 
 def Stmt.reads : Stmt n → List (Fin n)
   | .act a => a.reads
@@ -139,7 +144,7 @@ def spread (calls : Array (List Nat)) (known : Array (List (Fin n))) : Array (Li
 /-- What is known about the functions before any of them is checked. -/
 def Written.code (w : Written n) : Code n :=
   let start : Code n := { isShared := w.isShared, disposer := w.disposer
-                          owns := w.owns, looks := w.looks }
+                          owns := w.owns, refs := w.refs, looks := w.looks }
   let bodies := (w.functions.map fun s => s.everywhere false start .function).toArray
   let calls := bodies.map (Stmt.calls w.disposer)
   let uses := spread calls (bodies.map fun s => s.reads.filter w.isShared)

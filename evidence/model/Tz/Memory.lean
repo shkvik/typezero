@@ -10,6 +10,8 @@ namespace Tz
 
 inductive Value where
   | empty
+  /-- `undefined`: there is nothing to free and nothing to look at. -/
+  | nothing
   | own (block : Nat)
   | ref (block : Nat)
   deriving Repr, DecidableEq
@@ -18,11 +20,13 @@ structure Memory (n : Nat) where
   value : Fin n → Value
   alive : Nat → Bool
   next : Nat
+  /-- What the items of the array in a block look at. Only an array of looks has any. -/
+  items : Nat → List Nat
 
 namespace Memory
 
 def initial : Memory n :=
-  { value := fun _ => .empty, alive := fun _ => false, next := 0 }
+  { value := fun _ => .empty, alive := fun _ => false, next := 0, items := fun _ => [] }
 
 def put (m : Memory n) (x : Fin n) (v : Value) : Memory n :=
   { m with value := fun z => if z = x then v else m.value z }
@@ -34,7 +38,8 @@ def free (m : Memory n) (block : Nat) : Option (Memory n) :=
   else
     none
 
-/-- Frees what `x` owns. A borrow and an empty variable own nothing. -/
+/-- Frees what `x` owns. A borrow and an empty variable own nothing. What the items of an
+array of looks look at stays. -/
 def drop (m : Memory n) (x : Fin n) : Option (Memory n) :=
   match m.value x with
   | .own block => m.free block
@@ -45,7 +50,26 @@ def store (m : Memory n) (x : Fin n) (v : Value) : Option (Memory n) :=
   (m.drop x).map fun rest => rest.put x v
 
 def allocate (m : Memory n) : Memory n :=
-  { m with alive := fun b => b == m.next || m.alive b, next := m.next + 1 }
+  { m with
+    alive := fun b => b == m.next || m.alive b
+    next := m.next + 1
+    items := fun b => if b = m.next then [] else m.items b }
+
+/-- The array in `block` gets new items. -/
+def gain (m : Memory n) (block : Nat) (new : List Nat) : Memory n :=
+  { m with items := fun b => if b = block then m.items b ++ new else m.items b }
+
+/-- Reads the block and what its items look at, `deep` steps far. `false` is a memory error:
+something there is not alive. -/
+def touch (m : Memory n) : Nat → Nat → Bool
+  | 0, block => m.alive block
+  | deep + 1, block => m.alive block && (m.items block).all (m.touch deep)
+
+/-- What a look gets from the item of an array of looks. -/
+def itemAt (m : Memory n) (block place : Nat) : Value :=
+  match (m.items block)[place]? with
+  | some item => .ref item
+  | none => .nothing
 
 /-- One simple statement. `none` is a memory error. -/
 def act (m : Memory n) : Act n → Option (Memory n)
@@ -53,21 +77,56 @@ def act (m : Memory n) : Act n → Option (Memory n)
   | .move x y =>
     match m.value y with
     | .own block => (m.put y .empty).store x (.own block)
+    | .nothing => (m.put y .empty).store x .nothing
     | _ => none
   | .look x y =>
     match m.value y with
     | .empty => none
+    | .nothing => m.store x .nothing
     | .own block => if m.alive block then m.store x (.ref block) else none
     | .ref block => if m.alive block then m.store x (.ref block) else none
-  | .read x =>
+  | .read x deep =>
     match m.value x with
     | .empty => none
-    | .own block => if m.alive block then some m else none
-    | .ref block => if m.alive block then some m else none
+    | .nothing => some m
+    | .own block => if m.touch deep block then some m else none
+    | .ref block => if m.touch deep block then some m else none
   | .give x =>
     match m.value x with
     | .own _ => m.store x .empty
+    | .nothing => m.store x .empty
     | _ => none
+  | .gather x y =>
+    match m.value x with
+    | .own block =>
+      if m.alive block then
+        match m.value y with
+        | .empty => none
+        | .nothing => some m
+        | .own item => if m.alive item then some (m.gain block [item]) else none
+        | .ref item => if m.alive item then some (m.gain block [item]) else none
+      else none
+    | .nothing => some m
+    | _ => none
+  | .spread x y =>
+    match m.value x with
+    | .own block =>
+      if m.alive block then
+        match m.value y with
+        | .empty => none
+        | .nothing => some m
+        | .own other => if m.alive other then some (m.gain block (m.items other)) else none
+        | .ref other => if m.alive other then some (m.gain block (m.items other)) else none
+      else none
+    | .nothing => some m
+    | _ => none
+  | .clear x => m.store x .nothing
+  | .pick x y place =>
+    match m.value y with
+    | .empty => none
+    | .nothing => m.store x .nothing
+    | .own block => if m.alive block then m.store x (m.itemAt block place) else none
+    | .ref block => if m.alive block then m.store x (m.itemAt block place) else none
 
 end Memory
 

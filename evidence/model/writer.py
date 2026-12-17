@@ -105,9 +105,13 @@ class Writer:
         inner = [f"  {line}" for line in (f"public {head}", *start, *body, "}")]
         return Written([f"class Inside{index} extends {parent} {{", *inner, "}", ""], used)
 
+    def head(self) -> str:
+        """What stands before the programs of a file."""
+        return kHead + (declarations() if self.has_ways else "")
+
     def file(self, programs: list, chosen: list[int], answers: int) -> tuple[str, dict[int, int]]:
         """One file with the chosen programs, and which program each line belongs to."""
-        lines = (kHead + (declarations() if self.has_ways else "")).split("\n")[:-1]
+        lines = self.head().split("\n")[:-1]
         owner = {}
         calls = {}
         for index in chosen:

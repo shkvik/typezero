@@ -388,7 +388,7 @@ partial class Lowering {
         kind: BodyKind.Function,
         result: shape.result,
         isClosure: true,
-        isLending: shape.give != GiveKind.Own,
+        isLending: this.isLendingGive(shape.give),
       },
       loops: [],
       scopes: [],
@@ -403,6 +403,10 @@ partial class Lowering {
     this.statements(inner, bodyItem);
     this.closeScope(inner);
     this.finished(made, result, shape.result);
+  }
+
+  private readonly isLendingGive(give: GiveKind): boolean {
+    return give == GiveKind.Read || give == GiveKind.Mut;
   }
 
   private closureCall(
@@ -459,7 +463,7 @@ partial class Lowering {
 
     const value = this.codeCalled(frame, closure.value, result, params, args);
     const answer: IrValue = { type: result, value, tz: shape.result };
-    const isLending = shape.give != GiveKind.Own;
+    const isLending = this.isLendingGive(shape.give);
     const made = this.givenResult(frame, answer, isLending, kept);
 
     this.droppedAll(frame, kept);
@@ -614,7 +618,7 @@ partial class Lowering {
     };
     let returned = answer;
 
-    if (shape.give == GiveKind.Own) {
+    if (!this.isLendingGive(shape.give)) {
       returned = this.owning(frame, answer);
     }
 

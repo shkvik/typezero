@@ -147,6 +147,8 @@ partial class OwnershipCheck {
 
   private readonly modeOfGive(give: GiveKind): ResultMode {
     switch (give) {
+      case GiveKind.Looks:
+        return ResultMode.Looks;
       case GiveKind.Read:
         return ResultMode.Read;
       case GiveKind.Mut:
@@ -156,13 +158,20 @@ partial class OwnershipCheck {
     }
   }
 
+  private readonly isLendingMode(mode: ResultMode): boolean {
+    return (
+      mode == ResultMode.Read ||
+      mode == ResultMode.Looks ||
+      mode == ResultMode.Mut
+    );
+  }
+
   private readonly isExpressionFunction(fn: FunctionDecl): boolean {
     return fn.place == FunctionPlace.Expression;
   }
 
   private readonly isTypedBorrow(info: Read<Callee>): boolean {
-    const isBorrow =
-      info.result == ResultMode.Read || info.result == ResultMode.Mut;
+    const isBorrow = this.isLendingMode(info.result);
 
     return info.kind == CalleeKind.Typed && isBorrow;
   }

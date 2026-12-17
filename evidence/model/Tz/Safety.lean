@@ -10,7 +10,7 @@ the conditions go, for any number of loop passes and for any depth of calls.
 namespace Tz
 
 /-- The outcome is not a memory error, and the facts at that way out are true. -/
-def Outcome.Good (kept : Nat → Prop) (ways : Ways n) : Outcome n → Prop
+def Outcome.Good (kept : Nat → List Nat → Prop) (ways : Ways n) : Outcome n → Prop
   | .error => False
   | .unfinished => True
   | .done .normal m _ => Fits kept ways.normal m
@@ -36,15 +36,10 @@ theorem settled_covers {pass : Pass n} : ∀ {passes : Nat} {start out : Facts n
       · rename_i stable
         simp only [Option.some.injEq] at h
         subst h
-        exact ⟨start, back, ⟨id, fun _ => id, fun _ => id, fun _ _ => id, fun _ => id⟩,
-          passed, stable⟩
+        exact ⟨start, back, .refl start, passed, stable⟩
       · obtain ⟨head, back', covers, passed', stable⟩ := again h
-        refine ⟨head, back', ?_, passed', stable⟩
-        have first := covers_join_left start back
         simp only [kept_eq] at covers
-        exact ⟨covers.reached ∘ first.reached, fun x => covers.empty x ∘ first.empty x,
-          fun x => covers.own x ∘ first.own x, fun x y => covers.look x y ∘ first.look x y,
-          fun x => covers.lost x ∘ first.lost x⟩
+        exact ⟨head, back', (covers_join_left start back).trans covers, passed', stable⟩
 
 /-- Facts that one more pass does not change settle at once. -/
 theorem settled_at_once {code : Code n} {body step : Stmt n} {head out back : Facts n}
@@ -77,14 +72,14 @@ theorem covers_called (a : Facts n) (code : Code n) (f : Nat) : Covers a (a.call
 
 /-- What a call of `f` leaves is true, when the check allows the call here. -/
 def Code.Calls (code : Code n) (steps : Nat) : Prop :=
-  ∀ {kept : Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (f : Nat)
+  ∀ {kept : Nat → List Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (f : Nat)
     (answers : List Bool), check code (.call f) a = some ways → Fits kept a m →
     (run code steps (.call f) m answers).Good kept ways
 
 /-- The value of `x` was freed: `before` is the memory with it, `after` without it. Either no
 code runs, or it runs as a call, and the facts of the check are true in the end. -/
 theorem disposed_good {code : Code n} {steps : Nat} (calls : code.Calls steps)
-    {kept : Nat → Prop} {a b c : Facts n} {before after : Memory n} {x : Fin n}
+    {kept : Nat → List Nat → Prop} {a b c : Facts n} {before after : Memory n} {x : Fin n}
     (fits : Fits kept a before) (left : Fits kept b after)
     (allowed : a.disposed b code x = some c) (answers : List Bool) :
     (before.disposed code x = none ∧ Fits kept c after) ∨
@@ -111,7 +106,7 @@ theorem disposed_good {code : Code n} {steps : Nat} (calls : code.Calls steps)
         simp only [check, left.reached, ready, ite_true]
         simp_all
       · simp at allowed
-    | empty | ref block =>
+    | empty | nothing | ref block =>
       refine .inl ⟨by simp [Memory.disposed, held], ?_⟩
       split at allowed
       · split at allowed <;> simp at allowed
@@ -127,13 +122,13 @@ def Ways.at (ways : Ways n) : Exit → Facts n
   | .stopped => ways.broken
   | .continued => ways.continued
 
-theorem good_done {kept : Nat → Prop} {ways : Ways n} {exit : Exit} {m : Memory n}
+theorem good_done {kept : Nat → List Nat → Prop} {ways : Ways n} {exit : Exit} {m : Memory n}
     {rest : List Bool} :
     (Outcome.done exit m rest).Good kept ways ↔ Fits kept (ways.at exit) m := by
   cases exit <;> rfl
 
 /-- The code that runs at the end of a block does not change the way out of it. -/
-theorem exit_kept {kept : Nat → Prop} {c : Facts n} {ways : Ways n} {outcome : Outcome n}
+theorem exit_kept {kept : Nat → List Nat → Prop} {c : Facts n} {ways : Ways n} {outcome : Outcome n}
     (exit : Exit) (same : ways.at exit = c)
     (good : outcome.Good kept { normal := c }) :
     (match outcome with
@@ -149,7 +144,7 @@ theorem exit_kept {kept : Nat → Prop} {c : Facts n} {ways : Ways n} {outcome :
     | continued => exact absurd good.reached (by simp [Facts.nowhere])
 
 theorem run_good {code : Code n} (fine : code.Fine) : ∀ (steps : Nat) (s : Stmt n)
-    {kept : Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (answers : List Bool),
+    {kept : Nat → List Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (answers : List Bool),
     check code s a = some ways → Fits kept a m →
     (run code steps s m answers).Good kept ways := by
   intro steps
@@ -194,7 +189,8 @@ theorem run_good {code : Code n} (fine : code.Fine) : ∀ (steps : Nat) (s : Stm
         subst accepted
         obtain ⟨inner, checked⟩ := fine.bodies f
         have good := again _ answers checked (entered_fits fits ready)
-        have near := run_near fine.words steps f _ (m.entered code) answers (fine.words f)
+        have near := run_near fine.words steps f _ (m.entered code) answers
+          fits.tidy.entered (fine.words f)
         simp only [run]
         cases ran : run code steps (code.body f) (m.entered code) answers with
         | error => simp [ran, Outcome.Good] at good
@@ -374,7 +370,7 @@ theorem accepted_is_safe (code : Code n) (s : Stmt n) (accepted : accepts code s
   | unfinished => simp
   | done exit m rest =>
     rw [ran] at good
-    have fits : ∃ a, Fits (fun _ => False) a m := by cases exit <;> exact ⟨_, good⟩
+    have fits : ∃ a, Fits (fun _ _ => False) a m := by cases exit <;> exact ⟨_, good⟩
     obtain ⟨a, fits⟩ := fits
     obtain ⟨b, closed, closes, closedFits⟩ := close_fits (List.finRange n) fits
     simp only [closes]
@@ -385,7 +381,7 @@ theorem accepted_is_safe (code : Code n) (s : Stmt n) (accepted : accepts code s
     cases living : closed.alive block with
     | false => rfl
     | true =>
-      rcases closedFits.held block living with none | ⟨x, owner⟩
+      rcases closedFits.held block living with ⟨_, none⟩ | ⟨x, owner⟩
       · exact none.elim
       · simp [close_value closes x] at owner
 

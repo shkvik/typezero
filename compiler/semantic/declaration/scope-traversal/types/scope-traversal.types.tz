@@ -6,6 +6,16 @@ export enum JumpKind {
   Block,
 }
 
+export enum MarkPlace {
+  Param,
+  Rest,
+  Result,
+  Field,
+  Local,
+  Item,
+  Inside,
+}
+
 export type ClassFrame = {
   readonly outer: int;
   place: CapturePlace;

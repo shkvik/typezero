@@ -1,0 +1,23 @@
+export const kMutMark = "Mut";
+export const kReadMark = "Read";
+export const kOwnMark = "Own";
+export const kLentMark = "Lent";
+export const kOnceMark = "Once";
+export const kArrayRefName = "Array";
+export const kPlainRefNames = [
+  "undefined",
+  "void",
+  "string",
+  "boolean",
+  "int",
+  "int8",
+  "int16",
+  "int32",
+  "uint8",
+  "uint16",
+  "uint32",
+  "uint64",
+  "double",
+  "number",
+  "decimal",
+];

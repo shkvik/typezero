@@ -17,8 +17,8 @@ import {
   StmtKind,
 } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
+  TypeMark,
   TypeRef,
-  TypeRefKind,
 } from "../../../../program/ast/types/ast.types.types.tz";
 import { Module } from "../../../../program/module/types/module.types.tz";
 import {
@@ -40,14 +40,7 @@ import {
   Variable,
   VariableKind,
 } from "../types/ownership-check.types.tz";
-import {
-  kLentName,
-  kMutName,
-  kOnceName,
-  kOwnName,
-  kReadName,
-  kThisKey,
-} from "../const/ownership-check.const.tz";
+import { kThisKey } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private checkTop(module: Read<Module>): void {
@@ -124,7 +117,7 @@ partial class OwnershipCheck {
 
     for (const field of tree.fieldsOf(decl.fieldsList)) {
       const ref = tree.typeRefAt(field.typeId);
-      if (ref != undefined && this.holdsBorrowRef(ref)) {
+      if (this.holdsBorrowRef(ref)) {
         this.errors.write(this.home, field.loc, Code.OwnBorrowField, {
           word: field.name,
         });
@@ -468,9 +461,8 @@ partial class OwnershipCheck {
       });
     }
 
-    const isMarkedMut =
-      tree.typeRefAt(param.typeId)?.name == kMutName &&
-      tree.typeRefsOf(tree.typeRefAt(param.typeId)?.argsList).length == 1;
+    const written = tree.typeRefAt(param.typeId);
+    const isMarkedMut = tree.markOf(written) == TypeMark.Mut;
     if (isMarkedMut && type != undefined && this.values.isCopy(type)) {
       this.errors.write(this.home, param.loc, Code.OwnMutCopy, {
         word: param.name,
@@ -521,129 +513,53 @@ partial class OwnershipCheck {
     return Holding.Lent;
   }
 
-  private readonly holdsBorrowRef(ref: TypeRef): boolean {
+  private readonly holdsBorrowRef(ref: TypeRef | undefined): boolean {
     const tree = this.values.types.program.tree;
 
-    if (this.isBorrowRef(ref)) {
+    const isMut = tree.markOf(ref) == TypeMark.Mut;
+
+    return isMut || tree.isLookRef(ref) || this.holdsLookListRef(ref);
+  }
+
+  private readonly holdsLookListRef(ref: TypeRef | undefined): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (tree.isLookListRef(ref)) {
       return true;
     }
 
     return tree
-      .typeRefsOf(ref.argsList)
-      .some((arg) => this.holdsBorrowRef(arg));
-  }
-
-  private readonly isBorrowRef(ref: TypeRef): boolean {
-    const tree = this.values.types.program.tree;
-
-    if (ref.form.kind == TypeRefKind.Array) {
-      const item = tree.typeRefsOf(ref.argsList)[0];
-
-      return item != undefined && this.isBorrowRef(item);
-    }
-    if (ref.form.kind == TypeRefKind.Tuple) {
-      const parts = tree.tupleElementsOf(ref.form.elementsList);
-
-      return (
-        parts.length > 0 &&
-        parts.every((part) => this.isBorrowRef(tree.typeRefOf(part.typeId)))
-      );
-    }
-    const args = tree.typeRefsOf(ref.argsList);
-    if (args.length != 1) {
-      return false;
-    }
-
-    return (
-      ref.name == kReadName || ref.name == kMutName || ref.name == kLentName
-    );
+      .typeRefsOf(ref?.argsList)
+      .some((arg) => this.holdsLookListRef(arg));
   }
 
   private readonly paramMode(param: Param): ParamMode {
     const tree = this.values.types.program.tree;
 
     const ref = tree.typeRefAt(param.typeId);
-    if (ref == undefined) {
-      return ParamMode.Mut;
-    }
-    if (
-      param.form.kind == ParamKind.Rest &&
-      ref.form.kind == TypeRefKind.Array
-    ) {
-      const item = tree.typeRefsOf(ref.argsList)[0];
-      if (item != undefined) {
-        return this.modeOfRef(item);
-      }
-    }
+    const pass = this.values.types.passOf(ref, param.form.kind);
 
-    return this.modeOfRef(ref);
+    return this.modeOfPass(pass);
   }
 
   private readonly modeOfRef(ref: TypeRef): ParamMode {
-    const tree = this.values.types.program.tree;
+    const pass = this.values.types.passOf(ref, ParamKind.Required);
 
-    const args = tree.typeRefsOf(ref.argsList);
-    if (args.length != 1) {
-      return ParamMode.Mut;
-    }
-
-    switch (ref.name) {
-      case kReadName:
-        return ParamMode.Read;
-      case kOwnName:
-        return ParamMode.Own;
-      case kLentName:
-        return ParamMode.Lent;
-      case kOnceName:
-        return ParamMode.Once;
-      default:
-        return ParamMode.Mut;
-    }
+    return this.modeOfPass(pass);
   }
 
   private readonly resultModeOf(fn: FunctionDecl | undefined): ResultMode {
     const tree = this.values.types.program.tree;
 
     const ref = tree.typeRefAt(fn?.returnTypeId);
-    if (ref == undefined) {
-      return ResultMode.Own;
-    }
 
     return this.resultModeOfRef(ref);
   }
 
-  private readonly resultModeOfRef(ref: TypeRef): ResultMode {
-    const tree = this.values.types.program.tree;
+  private readonly resultModeOfRef(ref: TypeRef | undefined): ResultMode {
+    const give = this.values.types.giveOf(ref);
 
-    const item = tree.typeRefsOf(ref.argsList)[0];
-    if (ref.form.kind == TypeRefKind.Array && item != undefined) {
-      return this.resultModeOfRef(item);
-    }
-    if (ref.form.kind == TypeRefKind.Tuple && this.isBorrowRef(ref)) {
-      return ResultMode.Read;
-    }
-    if (ref.form.kind == TypeRefKind.Union) {
-      for (const part of tree.typeRefsOf(ref.argsList)) {
-        const mode = this.resultModeOfRef(part);
-        if (mode != ResultMode.Own) {
-          return mode;
-        }
-      }
-
-      return ResultMode.Own;
-    }
-    const args = tree.typeRefsOf(ref.argsList);
-    if (args.length != 1) {
-      return ResultMode.Own;
-    }
-    if (ref.name == kReadName) {
-      return ResultMode.Read;
-    }
-    if (ref.name == kMutName) {
-      return ResultMode.Mut;
-    }
-
-    return ResultMode.Own;
+    return this.modeOfGive(give);
   }
 
   private readonly shapeOf(fn: FunctionDecl): FunctionShape | undefined {

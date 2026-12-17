@@ -51,8 +51,9 @@ partial class OwnershipCheck {
     const key = this.staticKey(field);
     const module = field.module;
     const loc = field.loc;
+    const name = field.word;
 
-    this.staticPlaces.set(key, { module, loc, name: field.word });
+    this.staticPlaces.set(key, { module, loc, name, isReadOnly: false });
     this.declareSteps.set(key, this.steps.length);
     this.addStep({ kind: StepKind.Declare, before: [this.state.at], key });
   }

@@ -12,7 +12,10 @@ import {
   Stmt,
   StmtKind,
 } from "../../../../program/ast/types/ast.types.statements.tz";
-import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  TypeMark,
+  TypeRef,
+} from "../../../../program/ast/types/ast.types.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { kEveryPath } from "../../../code/expression-types/const/expression-types.const.tz";
 import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
@@ -20,7 +23,6 @@ import {
   kElementPart,
   kLengthTerm,
   kPlainParams,
-  kReadName,
 } from "../../bound-rules/const/bound-rules.const.tz";
 
 partial class TypeSystem {
@@ -127,7 +129,9 @@ partial class TypeSystem {
       return false;
     }
 
-    return ref.name == kReadName || kPlainParams.includes(ref.name);
+    const isRead = this.program.tree.markOf(ref) == TypeMark.Read;
+
+    return isRead || kPlainParams.includes(ref.name);
   }
 
   public readonly factPaths(key: string): string[] {

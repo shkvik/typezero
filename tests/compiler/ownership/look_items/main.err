@@ -4,7 +4,7 @@ main.tz:44:13: error TZ4073: a look cannot go into 'docs' here: only the variabl
 main.tz:66:10: error TZ4071: 'docs' owns its items ('Doc[]'), and as 'Read<Doc>[]' nothing would free them; keep it in a variable and give its 'slice()', which only looks at them
   return docs;
          ^
-main.tz:70:15: error TZ4070: 'docs.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc[]>' where they are only read, or fill 'Doc[]' with values of its own
+main.tz:70:15: error TZ4070: 'docs.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
   return docs.filter((doc) => doc.title != "");
               ^
 main.tz:79:17: error TZ4006: 'views' cannot be changed here: 'one' still looks at it until line 82
@@ -28,10 +28,10 @@ main.tz:91:3: error TZ4021: 'views' is only lent for reading here, so it cannot 
 main.tz:94:3: error TZ4021: 'views' is only lent for reading here, so it cannot be changed
   views.sort((left, right) => {
   ^
-main.tz:106:7: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc[]>' where they are only read, or fill 'Doc[]' with values of its own
+main.tz:106:7: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
   cut(views);
       ^
-main.tz:107:21: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'T[]' they would be freed twice; write 'Read<T[]>' where they are only read, or fill 'T[]' with values of its own
+main.tz:107:21: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'T[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<T[]>' for a parameter that only reads them, or fill 'T[]' with values of its own
   console.log(first(views));
                     ^
 main.tz:108:16: error TZ4006: 'ann' cannot be changed here: 'views' still looks at it until line 113
@@ -43,13 +43,13 @@ main.tz:108:16: error TZ4011: 'ann' is passed to be changed and, in the same cal
 main.tz:109:9: error TZ4071: 'docs' owns its items ('Doc[]'), and as 'Read<Doc>[]' nothing would free them; keep it in a variable and give its 'slice()', which only looks at them
   grown(docs, made("y"));
         ^
-main.tz:110:16: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc[]>' where they are only read, or fill 'Doc[]' with values of its own
+main.tz:110:16: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
   docs.push(...views);
                ^
 main.tz:111:3: error TZ4064: 'seen' is given 'the value' to read, but it may change 'shelf' itself; change it before or after the call, or give a copy (structuredClone)
   seen([...shelf]);
   ^
-main.tz:113:22: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc[]>' where they are only read, or fill 'Doc[]' with values of its own
+main.tz:113:22: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
   const all: Doc[] = views;
                      ^
 main.tz:119:36: error TZ4072: a new value cannot go into 'Read<Doc>[]': it only looks at its items, so nothing would free the value; keep the value in a variable first
@@ -67,10 +67,10 @@ main.tz:125:20: error TZ4009: 'views' only looks at a value it does not own, and
 main.tz:126:18: error TZ4009: 'views' only looks at a value it does not own, and a borrow cannot be kept; keep the value itself or a copy
   const joined = views.concat([]);
                  ^
-main.tz:127:25: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'T' they would be freed twice; write 'Read<T>' where they are only read, or fill 'T' with values of its own
+main.tz:127:25: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'T' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<T>' for a parameter that only reads them, or fill 'T' with values of its own
   const boxed = new Box(views);
                         ^
-main.tz:135:19: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc[]>' where they are only read, or fill 'Doc[]' with values of its own
+main.tz:135:19: error TZ4070: 'views' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
   const all = [...views];
                   ^
 main.tz:150:16: error TZ4073: a look cannot go into 'views' here: only the variable that was made with the array keeps track of what it looks at; fill the array through that variable, or return the look
@@ -85,6 +85,6 @@ main.tz:161:15: error TZ4059: 'views' still looks at 'tmp', but the block where 
 main.tz:169:11: error TZ4021: 'pair[...].title' is only lent for reading here, so it cannot be changed
   pair[0].title = "n";
           ^
-main.tz:171:27: error TZ4070: 'pair' only looks at its items ('[Read<Doc>, Read<Doc>]'), and as '[Doc, Doc]' they would be freed twice; write 'Read<[Doc, Doc]>' where they are only read, or fill '[Doc, Doc]' with values of its own
+main.tz:171:27: error TZ4070: 'pair' only looks at its items ('[Read<Doc>, Read<Doc>]'), and as '[Doc, Doc]' they would be freed twice; write '[Read<Doc>, Read<Doc>]' for a variable or a result, 'Read<[Doc, Doc]>' for a parameter that only reads them, or fill '[Doc, Doc]' with values of its own
   const own: [Doc, Doc] = pair;
                           ^

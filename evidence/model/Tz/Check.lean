@@ -14,7 +14,9 @@ structure Facts (n : Nat) where
   empty : Fin n → Bool
   /-- The variable may own its value. -/
   own : Fin n → Bool
-  /-- `look x y`: `x` may look at what `y` owns. -/
+  /-- The variable may be a look itself. An array of looks is not: it owns the array. -/
+  ref : Fin n → Bool
+  /-- `look x y`: `x`, or an item of it, may look at what `y` owns. -/
   look : Fin n → Fin n → Bool
   /-- The variable may look at a value that was freed or moved. -/
   lost : Fin n → Bool
@@ -22,7 +24,7 @@ structure Facts (n : Nat) where
 namespace Facts
 
 def nowhere : Facts n :=
-  { reached := false, empty := fun _ => false, own := fun _ => false,
+  { reached := false, empty := fun _ => false, own := fun _ => false, ref := fun _ => false,
     look := fun _ _ => false, lost := fun _ => false }
 
 def initial : Facts n :=
@@ -32,6 +34,7 @@ def join (a b : Facts n) : Facts n :=
   { reached := a.reached || b.reached
     empty := fun x => a.empty x || b.empty x
     own := fun x => a.own x || b.own x
+    ref := fun x => a.ref x || b.ref x
     look := fun x y => a.look x y || b.look x y
     lost := fun x => a.lost x || b.lost x }
 
@@ -39,18 +42,21 @@ def join (a b : Facts n) : Facts n :=
 def within (a b : Facts n) : Bool :=
   (!a.reached || b.reached) &&
   (List.finRange n).all fun x =>
-    (!a.empty x || b.empty x) && (!a.own x || b.own x) && (!a.lost x || b.lost x) &&
+    (!a.empty x || b.empty x) && (!a.own x || b.own x) && (!a.ref x || b.ref x) &&
+    (!a.lost x || b.lost x) &&
     (List.finRange n).all fun y => !a.look x y || b.look x y
 
 /-- The same facts, computed once and kept in arrays. Only for speed. -/
 def kept (a : Facts n) : Facts n :=
   let empty := Vector.ofFn a.empty
   let own := Vector.ofFn a.own
+  let ref := Vector.ofFn a.ref
   let lost := Vector.ofFn a.lost
   let look := Vector.ofFn fun x => Vector.ofFn (a.look x)
   { reached := a.reached
     empty := fun x => empty[x]
     own := fun x => own[x]
+    ref := fun x => ref[x]
     look := fun x y => look[x][y]
     lost := fun x => lost[x] }
 
@@ -60,6 +66,7 @@ end Facts
 structure Given (n : Nat) where
   empty : Bool := false
   own : Bool := false
+  ref : Bool := false
   look : Fin n → Bool := fun _ => false
   lost : Bool := false
 
@@ -70,6 +77,7 @@ def put (a : Facts n) (x : Fin n) (v : Given n) : Facts n :=
   { reached := a.reached
     empty := fun z => if z = x then v.empty else a.empty z
     own := fun z => if z = x then v.own else a.own z
+    ref := fun z => if z = x then v.ref else a.ref z
     look := fun z y => decide (y ≠ x) && (if z = x then v.look y else a.look z y)
     lost := fun z => if z = x then v.lost || v.look x else a.lost z || a.look z x }
 
@@ -78,14 +86,23 @@ def taken (a : Facts n) (y : Fin n) : Facts n :=
   { reached := a.reached
     empty := fun z => if z = y then true else a.empty z
     own := fun z => if z = y then false else a.own z
+    ref := a.ref
     look := fun z w => decide (w ≠ y) && a.look z w
     lost := fun z => a.lost z || a.look z y }
 
 def usable (a : Facts n) (x : Fin n) : Bool :=
   !a.empty x && !a.lost x
 
-def looksNowhere (a : Facts n) (x : Fin n) : Bool :=
-  (List.finRange n).all fun y => !a.look x y
+/-- The array of looks `x` gets items that may look at what `new` says. Who looked at the array
+does not know them, so it is lost. So is an array that would look at itself. -/
+def gained (a : Facts n) (x : Fin n) (new : Fin n → Bool) : Facts n :=
+  { a with
+    look := fun z y => a.look z y || (z == x && new y)
+    lost := fun z => a.lost z || a.look z x || (z == x && new x) }
+
+/-- What a look at `y` may look at: what `y` owns, and everything that `y` may look at. -/
+def through (a : Facts n) (y : Fin n) (z : Fin n) : Bool :=
+  a.look y z || (a.own y && z == y)
 
 /-- A block is left: its variable is freed. -/
 def left (a : Facts n) (x : Fin n) : Facts n :=
@@ -95,24 +112,27 @@ def left (a : Facts n) (x : Fin n) : Facts n :=
 def act (a : Facts n) : Act n → Option (Facts n)
   | .make x => some (a.put x { own := true })
   | .move x y =>
-    if a.usable y && a.looksNowhere y && x != y then
-      some ((a.taken y).put x { own := true })
+    if a.usable y && !a.ref y && x != y then
+      some ((a.taken y).put x { own := true, look := a.look y, lost := a.look y y })
     else
       none
   | .look x y =>
-    if a.usable y then
-      some (a.put x { look := fun w => a.look y w || (a.own y && w == y) })
-    else
-      none
-  | .read x => if a.usable x then some a else none
-  | .give x =>
-    if a.usable x && a.looksNowhere x then some (a.put x { empty := true }) else none
+    if a.usable y then some (a.put x { ref := true, look := a.through y }) else none
+  | .read x _ => if a.usable x then some a else none
+  | .give x => if a.usable x && !a.ref x then some (a.put x { empty := true }) else none
+  | .gather x y =>
+    if a.usable x && !a.ref x && a.usable y then some (a.gained x (a.through y)) else none
+  | .spread x y =>
+    if a.usable x && !a.ref x && a.usable y then some (a.gained x (a.look y)) else none
+  | .clear x => some (a.put x {})
+  | .pick x y _ =>
+    if a.usable y then some (a.put x { ref := true, look := a.look y }) else none
 
 /-- Everything `f` may read is there, and it is what the code says it is. -/
 def ready (a : Facts n) (code : Code n) (f : Nat) : Bool :=
   (List.finRange n).all fun x =>
     !(code.isShared x && code.uses f x) ||
-    (a.usable x && (!a.own x || code.owns x) &&
+    (a.usable x && (!a.own x || code.owns x) && (!a.ref x || code.refs x) &&
       (List.finRange n).all fun y =>
         !a.look x y || (code.isShared y && code.looks x y))
 
@@ -121,6 +141,7 @@ def called (a : Facts n) (code : Code n) (f : Nat) : Facts n :=
   { reached := a.reached
     empty := a.empty
     own := fun x => a.own x || (code.isShared x && code.changes f x)
+    ref := a.ref
     look := a.look
     lost := fun x => a.lost x || (List.finRange n).any fun y =>
       code.isShared y && code.changes f y && a.look x y }
@@ -155,6 +176,7 @@ def entry (code : Code n) (f : Nat) : Facts n :=
   { reached := true
     empty := fun x => !code.isShared x || !code.uses f x
     own := fun x => code.isShared x && (!code.uses f x || code.owns x)
+    ref := fun x => code.isShared x && (!code.uses f x || code.refs x)
     look := fun x y => code.isShared x && (!code.uses f x || code.looks x y)
     lost := fun x => code.isShared x && !code.uses f x }
 
@@ -179,7 +201,7 @@ def settled (pass : Pass n) : Nat → Facts n → Option (Facts n)
       if back.within start then some out else settled pass passes (start.join back).kept
 
 /-- More passes than there are facts. -/
-def enoughPasses (n : Nat) : Nat := n * n + 3 * n + 2
+def enoughPasses (n : Nat) : Nat := n * n + 4 * n + 2
 
 /-- `none` is a refusal. -/
 def check (code : Code n) : Stmt n → Facts n → Option (Ways n)
@@ -264,8 +286,12 @@ def keeps (code : Code n) (f : Nat) : Stmt n → Bool
   | .act (.make x) => (!code.isShared x || code.changes f x) && freeing code f x
   | .act (.move x y) => !code.isShared x && !code.isShared y && freeing code f x
   | .act (.look x _) => !code.isShared x && freeing code f x
-  | .act (.read _) => true
+  | .act (.read _ _) => true
   | .act (.give x) => !code.isShared x && freeing code f x
+  | .act (.gather x _) => !code.isShared x
+  | .act (.spread x _) => !code.isShared x
+  | .act (.clear x) => !code.isShared x && freeing code f x
+  | .act (.pick x _ _) => !code.isShared x && freeing code f x
   | .seq s t => keeps code f s && keeps code f t
   | .ite s t => keeps code f s && keeps code f t
   | .scope x s => !code.isShared x && freeing code f x && keeps code f s

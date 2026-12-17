@@ -1,6 +1,7 @@
 /-!
-The core of tz that the model covers: variables that hold arrays with one owner, functions,
-and the constants of a module that every function sees.
+The core of tz that the model covers: variables that hold arrays with one owner, arrays of
+looks `Read<Doc>[]` that own only themselves, functions, and the constants of a module that
+every function sees.
 
 A condition is not modelled: which way an `if` goes comes from outside, as a list of
 answers. So a claim about every list of answers is a claim about every condition.
@@ -17,10 +18,20 @@ inductive Act (n : Nat) where
   /-- `x = same(y);` where `same` returns a borrow of its argument. Also `x = y;` when `y`
   looks at a value of somebody else, at least on some way. -/
   | look (x y : Fin n)
-  /-- `count(x);` -/
-  | read (x : Fin n)
+  /-- `show(x);` It reads the value, and when that is an array of looks, what its items look
+  at too, `deep` steps far: an array of looks may hold arrays of looks. -/
+  | read (x : Fin n) (deep : Nat := 1)
   /-- `consume(x);` where `consume` takes `Own`. -/
   | give (x : Fin n)
+  /-- `x.push(y);` where `x` is an array of looks: it looks at the value of `y` too. -/
+  | gather (x y : Fin n)
+  /-- `x.push(...y);` where both are arrays of looks. -/
+  | spread (x y : Fin n)
+  /-- `x = y[place];` where `y` is an array of looks: `x` looks where the item looks. Past the
+  end it gets `undefined`. -/
+  | pick (x y : Fin n) (place : Nat)
+  /-- `x = undefined;` -/
+  | clear (x : Fin n)
   deriving Repr, DecidableEq
 
 /-- The variable whose old value the statement frees. -/
@@ -28,8 +39,12 @@ def Act.frees : Act n → Option (Fin n)
   | .make x => some x
   | .move x _ => some x
   | .look x _ => some x
-  | .read _ => none
+  | .read _ _ => none
   | .give x => some x
+  | .gather _ _ => none
+  | .spread _ _ => none
+  | .pick x _ _ => some x
+  | .clear x => some x
 
 inductive Stmt (n : Nat) where
   | skip
@@ -97,7 +112,10 @@ structure Code (n : Nat) where
   changes : Nat → Fin n → Bool := fun _ _ => false
   /-- The constant may own its value. -/
   owns : Fin n → Bool := fun _ => false
-  /-- `looks x y`: the constant `x` may look at what the constant `y` owns. -/
+  /-- The constant may be a look itself. An array of looks is not: it owns the array. -/
+  refs : Fin n → Bool := fun _ => false
+  /-- `looks x y`: the constant `x`, or an item of it, may look at what the constant `y`
+  owns. -/
   looks : Fin n → Fin n → Bool := fun _ _ => false
 
 namespace Code

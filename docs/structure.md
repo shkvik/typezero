@@ -301,7 +301,9 @@ self/             компилятор на tz, пробный (порт compile
                   semantic/declaration/scope-traversal/ — ScopeTraversal: один обход дерева модуля со
                   стеком областей; части — partial/scope-traversal.partial.<часть>.tz:
                   declarations (объявить импорты, инструкции блока, параметры типа),
-                  statements, expressions, types, classes (классы и функции). Блок сначала
+                  statements, expressions, types, classes (классы и функции), marks (пометка
+                  `Read` / `Own` … там, где она ничего не значит, — TZ4074–TZ4078; саму пометку
+                  читает AstTree, часть marks, для всех слоёв одна). Блок сначала
                   объявляет все свои имена, потом обходится, поэтому функция видна до своей
                   строки; у значений и у типов свои пространства (class и enum — в обоих);
                   параметры и тело функции — одна область; тело цикла, ветка if, весь

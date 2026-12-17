@@ -8,6 +8,7 @@ import {
   ParamKind,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
+  TypeMark,
   TypeRef,
   TypeRefKind,
 } from "../../../../program/ast/types/ast.types.types.tz";
@@ -24,7 +25,6 @@ import {
   kBorrowNames,
   kIterableNames,
   kMaxParents,
-  kOwnName,
   kPlainTypeNames,
 } from "../const/ownership-check.const.tz";
 
@@ -176,10 +176,13 @@ partial class OwnershipCheck {
       case TypeRefKind.Union:
         return parts.some((part) => this.isOwnItems(part));
       case TypeRefKind.Array:
-        return parts[0]?.name == kOwnName;
+        return tree.markOf(parts[0]) == TypeMark.Own;
       case TypeRefKind.Name:
       case TypeRefKind.Generic:
-        return kIterableNames.includes(ref.name) && parts[0]?.name == kOwnName;
+        return (
+          kIterableNames.includes(ref.name) &&
+          tree.markOf(parts[0]) == TypeMark.Own
+        );
       default:
         return false;
     }

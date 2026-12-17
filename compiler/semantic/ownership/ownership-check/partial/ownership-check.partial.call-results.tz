@@ -18,7 +18,11 @@ import {
   ResultMode,
   VariableKind,
 } from "../types/ownership-check.types.tz";
-import { kElementStep, kViewName } from "../const/ownership-check.const.tz";
+import {
+  kElementStep,
+  kTakingListMethods,
+  kViewName,
+} from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private checkTwice(
@@ -206,9 +210,7 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
     if (receiver != undefined && this.isLookTaken(expr)) {
-      const taken = this.takenLooks(receiver);
-
-      return this.borrowedOperand(taken, expr.loc);
+      return this.takenResult(receiver, expr);
     }
 
     const isView = this.isViewCall(expr);
@@ -239,17 +241,28 @@ partial class OwnershipCheck {
       return this.stepInto(receiver, kElementStep, expr.loc, true);
     }
 
+    if (receiver != undefined && this.isListBack(info, type, receiver)) {
+      const looks = this.itemLooks(receiver);
+
+      return this.madeLooks(looks, expr.loc);
+    }
+
+    const isMadeList = this.isMadeLooks(info, type);
     const kind = this.resultLoanKind(info.result);
     const lasting = this.resultLoans(info, receiver, uses);
     const kept = this.keptLoans(expr, receiver, uses);
     const loans = lasting.concat(kept);
-    if (loans.length == 0) {
+    if (loans.length == 0 && !isMadeList) {
       return this.emptyResult(info, receiver, uses, expr.loc);
     }
 
     const kinded = loans.map((loan) =>
       this.loanInside(loan.place, kind, loan.frozen),
     );
+    if (isMadeList) {
+      return this.madeLooks(kinded, expr.loc);
+    }
+
     const isInferred = isElement && !this.isReadGiven(receiver);
     if (isInferred) {
       return {
@@ -262,6 +275,37 @@ partial class OwnershipCheck {
     }
 
     return this.borrowedOperand(kinded, expr.loc);
+  }
+
+  private takenResult(receiver: Read<Operand>, call: Expr): Operand {
+    const name = this.calleeMember(call)?.name ?? "";
+    const looks = this.takenLooks(receiver);
+    if (kTakingListMethods.includes(name)) {
+      return this.madeLooks(looks, call.loc);
+    }
+
+    return this.borrowedOperand(looks, call.loc);
+  }
+
+  private isMadeLooks(info: Read<Callee>, type: Type | undefined): boolean {
+    return info.result == ResultMode.Looks && this.isLookList(type);
+  }
+
+  private isListBack(
+    info: Read<Callee>,
+    type: Type | undefined,
+    receiver: Read<Operand>,
+  ): boolean {
+    const isSame = info.result == ResultMode.Mut;
+    const isMade = receiver.kind == OperandKind.Fresh;
+
+    return isSame && isMade && this.isLookList(type);
+  }
+
+  private readonly madeLooks(looks: Read<Loan[]>, loc: int): Operand {
+    const loans = this.sharedLoans(looks);
+
+    return { kind: OperandKind.Fresh, loans, loc };
   }
 
   private readonly isWholePlace(operand: Read<Operand>): boolean {

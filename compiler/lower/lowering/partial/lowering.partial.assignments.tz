@@ -174,7 +174,7 @@ partial class Lowering {
     const op = expr.op;
     if (op == undefined) {
       const valueExpr = tree.exprOf(expr.valueId);
-      const given = this.value(frame, valueExpr);
+      const given = this.wantedValue(frame, valueExpr, place.tz);
       if (given == undefined) {
         return undefined;
       }

@@ -206,7 +206,7 @@ partial class OwnershipCheck {
 
     const target = tree.exprOf(expr.targetId);
     const valueExpr = tree.exprOf(expr.valueId);
-    const wanted = this.values.answers.typeOf(target);
+    const wanted = this.ownTypeOf(target);
 
     this.widenFor(valueExpr, wanted);
 
@@ -306,7 +306,7 @@ partial class OwnershipCheck {
       return;
     }
 
-    const isLending = result == ResultMode.Read || result == ResultMode.Mut;
+    const isLending = this.isLendingMode(result);
     const wanted = this.wantedResult();
 
     this.checkLooks(value, wanted, ParamMode.Own);
@@ -340,7 +340,7 @@ partial class OwnershipCheck {
       return;
     }
     if (this.isKeptLook(operand, value)) {
-      return this.reportKeptLook(value);
+      return this.reportReturnLook(operand, value);
     }
     if (operand.kind != OperandKind.Place || place == undefined) {
       return;
@@ -383,6 +383,20 @@ partial class OwnershipCheck {
     });
   }
 
+  private reportReturnLook(operand: Read<Operand>, value: Expr): void {
+    const isKnown = this.clashed.has(value.id);
+    if (isKnown || operand.kind != OperandKind.Fresh) {
+      return this.reportKeptLook(value);
+    }
+    if (value.kind != ExprKind.Call) {
+      return this.reportKeptLook(value);
+    }
+
+    const root = this.firstLoanRoot(operand.loans);
+
+    this.reportReturnPart(value, root);
+  }
+
   private readonly firstLoanRoot(loans: Read<Loan[]>): int | undefined {
     const first = loans[0];
     if (first == undefined) {
@@ -413,10 +427,11 @@ partial class OwnershipCheck {
     this.noteLentGlobals(operand, value);
   }
 
-  private readonly returnBorrowProblem(
+  private returnBorrowProblem(
     operand: Read<Operand>,
     value: Expr,
   ): SourceError | undefined {
+    const isMade = this.isMadeList(value);
     const frame = this.frame();
     if (frame == undefined) {
       return undefined;
@@ -427,7 +442,7 @@ partial class OwnershipCheck {
       loc: value.loc,
       details: {},
     };
-    if (this.isTemporary(operand) && !this.isLookLiteral(value)) {
+    if (this.isTemporary(operand) && !isMade) {
       return fresh;
     }
 
@@ -456,10 +471,12 @@ partial class OwnershipCheck {
     return undefined;
   }
 
-  private readonly isLookLiteral(value: Expr): boolean {
-    const wanted = this.literalWanted.get(value.id);
+  private isMadeList(value: Expr): boolean {
+    if (value.kind == ExprKind.ArrayLit) {
+      return this.literalWanted.has(value.id);
+    }
 
-    return value.kind == ExprKind.ArrayLit && wanted != undefined;
+    return this.isLookSource(value);
   }
 
   private readonly returnedLoans(operand: Read<Operand>): Loan[] {

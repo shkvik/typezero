@@ -1,9 +1,7 @@
 import { TypeSystem } from "../../type-system.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
-import {
-  TypeAliasDecl,
-} from "../../../../../program/ast/types/ast.types.classes.tz";
+import { TypeAliasDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
 import {
   TypeRef,
   TypeRefKind,
@@ -98,6 +96,11 @@ partial class TypeSystem {
 
     switch (row.type) {
       case GenericBuiltin.Array:
+        const item = tree.itemRefOf(ref);
+        if (tree.isLookRef(item)) {
+          return this.store.lentArrayOf(first);
+        }
+
         return this.listOf(ref, first, false, context);
       case GenericBuiltin.Result:
         return this.store.resultOf(first, second);

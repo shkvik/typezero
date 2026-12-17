@@ -1,5 +1,6 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { VarDeclStmt } from "../../../../program/ast/types/ast.types.statements.tz";
+import { TypeMark } from "../../../../program/ast/types/ast.types.types.tz";
 import {
   FrameKind,
   FunctionFrame,
@@ -28,8 +29,11 @@ partial class OwnershipCheck {
       const loc = declarator.loc;
       const shift = module * kForeignModuleSpan;
       const key = kForeignKeyBase - shift - loc;
+      const name = declarator.name;
+      const written = tree.typeRefAt(declarator.typeAnnId);
+      const isReadOnly = tree.markOf(written) == TypeMark.Read;
 
-      this.constants.set(key, { module, loc, name: declarator.name });
+      this.constants.set(key, { module, loc, name, isReadOnly });
     }
   }
 
@@ -41,7 +45,8 @@ partial class OwnershipCheck {
     if (!this.isTopFrame() || !this.isConstantKey(key)) {
       return;
     }
-    if (this.isReadOnlySource(operand)) {
+    const isWrittenRead = this.variableOf(key)?.isReadOnly ?? false;
+    if (isWrittenRead || this.isReadOnlySource(operand)) {
       this.readOnlyLooks.add(this.universalKey(key));
     }
   }

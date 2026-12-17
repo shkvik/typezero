@@ -4595,7 +4595,7 @@ export const kMessages: Record<Code, Message> = {
     text: "{word}, and its '[Symbol.dispose]' may change '{other}', but '{first}' still looks into it until line {second}; read '{other}' again after that, or free the value before '{first}' looks",
   },
   [Code.OwnLooksAsOwn]: {
-    text: "'{word}' only looks at its items ('{first}'), and as '{second}' they would be freed twice; write 'Read<{second}>' where they are only read, or fill '{second}' with values of its own",
+    text: "'{word}' only looks at its items ('{first}'), and as '{second}' they would be freed twice; write '{first}' for a variable or a result, 'Read<{second}>' for a parameter that only reads them, or fill '{second}' with values of its own",
   },
   [Code.OwnListAsLooks]: {
     text: "'{word}' owns its items ('{first}'), and as '{second}' nothing would free them; keep it in a variable and give its 'slice()', which only looks at them",
@@ -4605,6 +4605,21 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.OwnLookAdded]: {
     text: "a look cannot go into '{word}' here: only the variable that was made with the array keeps track of what it looks at; fill the array through that variable, or return the look",
+  },
+  [Code.OwnMarkInside]: {
+    text: "'{word}' means nothing here: it says how a whole parameter or result is taken; write it there, around the whole type, e.g. 'items: {word}<Map<string, Doc>>'",
+  },
+  [Code.OwnMarkPart]: {
+    text: "only a part of this union is marked, so it is not known how the rest is taken; write one mark around the whole union, e.g. 'Read<Doc | Doc[]>'",
+  },
+  [Code.OwnMarkItem]: {
+    text: "'{word}' means nothing for the items of an array; write '{word}<Doc[]>' for the whole array, or 'Read<Doc>[]' for an array that only looks at its items",
+  },
+  [Code.OwnMarkResult]: {
+    text: "'{word}' means nothing for a result: write 'Read<T>' or 'Mut<T>' to lend the value, or only its type to give it away",
+  },
+  [Code.OwnMarkLocal]: {
+    text: "'{word}' means nothing for a variable: write only its type, or 'Read<T>' when nothing may be changed through it",
   },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",

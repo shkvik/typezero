@@ -6,6 +6,7 @@ import {
   Param,
   ParamKind,
 } from "../../../program/ast/types/ast.types.functions.tz";
+import { TypeMark } from "../../../program/ast/types/ast.types.types.tz";
 import {
   FunctionParameter,
   FunctionShape,
@@ -19,7 +20,6 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kBooleanType,
-  kGivenModes,
   kPointerType,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -263,10 +263,8 @@ partial class Lowering {
       param.pattern == undefined &&
       param.property == undefined;
     const ref = tree.typeRefAt(param.typeId);
-    const isGiven =
-      ref != undefined &&
-      tree.typeRefsOf(ref.argsList).length == 1 &&
-      kGivenModes.includes(ref.name);
+    const mark = tree.markOf(ref);
+    const isGiven = mark == TypeMark.Own || mark == TypeMark.Once;
 
     return isPlain && !isGiven;
   }

@@ -4,6 +4,7 @@ import "./partial/scope-traversal.partial.declarations.tz";
 import "./partial/scope-traversal.partial.statements.tz";
 import "./partial/scope-traversal.partial.expressions.tz";
 import "./partial/scope-traversal.partial.types.tz";
+import "./partial/scope-traversal.partial.marks.tz";
 import "./partial/scope-traversal.partial.classes.tz";
 import "./partial/scope-traversal.partial.missing.tz";
 import "./partial/scope-traversal.partial.jumps.tz";

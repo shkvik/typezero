@@ -1,6 +1,7 @@
 import "./partial/ast-tree.partial.lists.tz";
 import "./partial/ast-tree.partial.synthetic.tz";
 import "./partial/ast-tree.partial.search.tz";
+import "./partial/ast-tree.partial.marks.tz";
 import { AstTables } from "./types/ast-tree.types.tz";
 import {
   kMissingBlockStmt,

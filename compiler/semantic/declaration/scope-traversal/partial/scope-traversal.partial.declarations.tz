@@ -13,6 +13,7 @@ import {
   SymbolKind,
 } from "../../../../program/scopes/types/scopes.types.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
 
 partial class ScopeTraversal {
   private declareImports(program: Read<Program>): void {
@@ -234,10 +235,10 @@ partial class ScopeTraversal {
     for (const param of params) {
       const constraintRef = tree.typeRefAt(param.constraintId);
 
-      this.traverseOptionalType(program, constraintRef);
+      this.traverseOptionalType(program, constraintRef, MarkPlace.Inside);
       const defaultType = tree.typeRefAt(param.defaultTypeId);
 
-      this.traverseOptionalType(program, defaultType);
+      this.traverseOptionalType(program, defaultType, MarkPlace.Inside);
     }
   }
 }

@@ -18,6 +18,7 @@ import {
   OperandKind,
   Place,
   Variable,
+  VariableKind,
   WriteKind,
 } from "../types/ownership-check.types.tz";
 import {
@@ -194,6 +195,10 @@ partial class OwnershipCheck {
 
     const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
+      if (this.reportReadLocal(place, expr.loc)) {
+        return;
+      }
+
       this.checkHeld(place, expr.loc, write);
       this.changedPlace(place, expr.loc, place.root);
 
@@ -224,10 +229,37 @@ partial class OwnershipCheck {
   }
 
   private changePlace(place: Place, loc: int): void {
-    this.changePlaceExcept(place, loc, place.root);
+    this.changePlaceNow(place, loc, place.root);
   }
 
   private changePlaceExcept(place: Place, loc: int, except: int): void {
+    if (!this.reportReadLocal(place, loc)) {
+      this.changePlaceNow(place, loc, except);
+    }
+  }
+
+  private reportReadLocal(place: Place, loc: int): boolean {
+    const variable = this.variableOf(place.root);
+    if (variable == undefined || !this.isReadLocal(variable)) {
+      return false;
+    }
+
+    const word = this.placeText(place);
+
+    this.errors.write(this.home, loc, Code.OwnReadChanged, { word });
+
+    return true;
+  }
+
+  private readonly isReadLocal(variable: Read<Variable>): boolean {
+    const holding = variable.holding;
+    const isOwner = holding == Holding.Own || holding == Holding.Global;
+    const isKept = variable.origin.kind == VariableKind.Kept;
+
+    return variable.isReadOnly && isOwner && !isKept;
+  }
+
+  private changePlaceNow(place: Place, loc: int, except: int): void {
     this.noteInsideChange(place, loc);
     this.checkHeld(place, loc, WriteKind.Whole);
     this.changedPlace(place, loc, except);
@@ -472,7 +504,7 @@ partial class OwnershipCheck {
       return;
     }
 
-    const isChanged = variable.isChanged;
+    const isChanged = this.isChangedVariable(key);
     const isPattern = this.isPatternLocal(variable);
     if (root == undefined) {
       this.setHolding(key, Holding.Own);

@@ -1,41 +1,75 @@
 import { ScopeTraversal } from "../scope-traversal.tz";
 import {
+  FunctionTypeForm,
   ObjectTypeField,
   TypeRefKind,
   TypeRef,
 } from "../../../../program/ast/types/ast.types.types.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
 
 partial class ScopeTraversal {
   private traverseOptionalType(
     program: Read<Program>,
     ref: TypeRef | undefined,
+    place: MarkPlace,
   ): void {
     if (ref != undefined) {
-      this.traverseType(program, ref);
+      this.traverseType(program, ref, place);
     }
   }
 
   private traverseTypes(program: Read<Program>, refs: Read<TypeRef[]>): void {
+    this.traverseTypesAt(program, refs, MarkPlace.Inside);
+  }
+
+  private traverseTypesAt(
+    program: Read<Program>,
+    refs: Read<TypeRef[]>,
+    place: MarkPlace,
+  ): void {
     for (const ref of refs) {
-      this.traverseType(program, ref);
+      this.traverseType(program, ref, place);
     }
   }
 
-  private traverseType(program: Read<Program>, ref: TypeRef): void {
+  private traverseType(
+    program: Read<Program>,
+    ref: TypeRef,
+    place: MarkPlace,
+  ): void {
     const tree = program.tree;
 
     const form = ref.form;
+    const args = tree.typeRefsOf(ref.argsList);
+
+    this.markCheck(program, ref, place);
 
     switch (form.kind) {
       case TypeRefKind.Name:
-      case TypeRefKind.Generic:
+      case TypeRefKind.Generic: {
+        const inner = this.argumentPlace(program, ref, place);
+
         this.useType(ref.name, ref.loc);
 
-        const args = tree.typeRefsOf(ref.argsList);
+        return this.traverseTypesAt(program, args, inner);
+      }
+      case TypeRefKind.Array: {
+        const inner = this.itemPlace(place);
 
-        return this.traverseTypes(program, args);
+        return this.traverseTypesAt(program, args, inner);
+      }
+      case TypeRefKind.Union:
+        return this.traverseTypesAt(program, args, place);
+      case TypeRefKind.Tuple: {
+        const inner = this.partPlace(program, form);
+        const parts = this.childTypes(program, ref);
+
+        return this.traverseTypesAt(program, parts, inner);
+      }
+      case TypeRefKind.Function:
+        return this.traverseFunctionType(program, form);
       case TypeRefKind.TypeOf:
         return this.useValue(tree.textsOf(form.namesList)[0] ?? "", ref.loc);
       case TypeRefKind.Mapped:
@@ -52,6 +86,28 @@ partial class ScopeTraversal {
     }
   }
 
+  private traverseFunctionType(
+    program: Read<Program>,
+    form: FunctionTypeForm,
+  ): void {
+    const tree = program.tree;
+
+    const params = tree.functionTypeParamsOf(form.paramsList);
+    const last = params.length - 1;
+
+    for (let index: int = 0; index < params.length; index++) {
+      const ref = tree.typeRefOf(params[index]?.typeId ?? -1);
+      const isRest = form.rest && index == last;
+      const place = this.paramPlace(isRest);
+
+      this.traverseType(program, ref, place);
+    }
+
+    const result = tree.typeRefAt(form.resultId);
+
+    this.traverseOptionalType(program, result, MarkPlace.Result);
+  }
+
   private traverseObjectType(
     program: Read<Program>,
     fields: Read<ObjectTypeField[]>,
@@ -65,7 +121,7 @@ partial class ScopeTraversal {
       this.declareTypeParams(program, typeParams);
       const typeRef = tree.typeRefOf(field.typeId);
 
-      this.traverseType(program, typeRef);
+      this.traverseType(program, typeRef, MarkPlace.Inside);
       this.scopes.close();
     }
   }

@@ -238,9 +238,12 @@ partial class OwnershipCheck {
   private checkLookedValue(
     expr: Expr,
     operand: Read<Operand>,
+    isSpread: boolean,
     word: string,
   ): void {
-    if (operand.kind == OperandKind.Copy || this.isCopyExpr(expr)) {
+    const isLooks = isSpread && this.isLookSource(expr);
+    const isCopied = operand.kind == OperandKind.Copy;
+    if (isCopied || isLooks || this.isCopyExpr(expr)) {
       return;
     }
 

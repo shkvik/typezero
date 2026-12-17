@@ -1534,4 +1534,9 @@ export enum Code {
   OwnListAsLooks = "TZ4071",
   OwnLookMade = "TZ4072",
   OwnLookAdded = "TZ4073",
+  OwnMarkInside = "TZ4074",
+  OwnMarkPart = "TZ4075",
+  OwnMarkItem = "TZ4076",
+  OwnMarkResult = "TZ4077",
+  OwnMarkLocal = "TZ4078",
 }

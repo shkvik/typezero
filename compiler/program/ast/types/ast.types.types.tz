@@ -134,6 +134,15 @@ export type TypeRef = {
   readonly source?: Span;
 };
 
+export enum TypeMark {
+  None,
+  Mut,
+  Read,
+  Own,
+  Lent,
+  Once,
+}
+
 export type TypeParamDecl = {
   readonly name: string;
   readonly loc: int;
