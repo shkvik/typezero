@@ -10,6 +10,7 @@ import {
   kFindName,
   kIntType,
   kPointerType,
+  kRetainName,
   kVoidType,
 } from "../const/lowering.const.tz";
 import {
@@ -41,6 +42,11 @@ partial class Lowering {
   ): Type | undefined {
     if (name == "filter") {
       return this.filterResult(call, object);
+    }
+    if (name == kRetainName) {
+      const place = this.values.types.store.integer(64, false);
+
+      return this.values.types.store.arrayOf(place);
     }
 
     const answered = this.typeOf(call);
@@ -162,6 +168,18 @@ partial class Lowering {
     const value = frame.made.load(slotType, slot);
 
     frame.made.store(this.ir.zero(slotType), slot);
+
+    if (member.name == kRetainName) {
+      const places: IrValue = {
+        type: resultIr,
+        value,
+        tz: result,
+        owned: true,
+      };
+
+      return this.itemsKept(frame, array, places, object);
+    }
+
     this.dropping(frame, array);
 
     const answer: IrValue = {
@@ -198,6 +216,7 @@ partial class Lowering {
 
         return true;
       case "filter":
+      case kRetainName:
       case "map":
       case "flatMap": {
         const item = this.itemOf(result);
@@ -352,6 +371,13 @@ partial class Lowering {
         }
 
         this.pushed(frame, array, this.keptItem(step, place.tz), item);
+
+        return true;
+      }
+      case kRetainName: {
+        const places = frame.made.load(kPointerType, place.pointer);
+
+        this.pushed(frame, places, step.index, step.index.tz);
 
         return true;
       }

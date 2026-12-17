@@ -1,6 +1,5 @@
 import {
   CallExpr,
-  ExprKind,
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
@@ -15,9 +14,9 @@ import {
   kAppendTakenName,
   kArrayAppend,
   kArrayAppendTaken,
+  kArrayKeep,
   kArrayLengthField,
   kArrayModule,
-  kArraySetLength,
   kArraySlice,
   kArraySliceLent,
   kArraySplice,
@@ -35,7 +34,6 @@ import {
   IrValue,
   RuntimeTarget,
 } from "../types/lowering.types.tz";
-import { SyntheticNode } from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
 
 partial class Lowering {
   private arraySliced(
@@ -159,62 +157,26 @@ partial class Lowering {
     return frame.made.call(splicing, [array, zero, zero, none, zero, slots]);
   }
 
-  private retainedArray(
-    frame: Frame,
-    call: CallExpr,
-    member: MemberExpr,
+  private itemsKept(
+    frame: Read<Frame>,
+    array: IrValue,
+    places: IrValue,
     object: Type,
-  ): IrValue | undefined {
-    const tree = this.values.types.program.tree;
-
-    const id = tree.syntheticId(SyntheticNode.FilterMember, member.id);
-    const asFilter: MemberExpr = {
-      kind: ExprKind.Member,
-      id,
-      loc: member.loc,
-      objectId: member.objectId,
-      name: "filter",
-      known: member.known,
-      optional: member.optional,
-      typeArgsList: member.typeArgsList,
-    };
-    const kept = this.callbackMethod(frame, call, asFilter, object);
-    const objectExpr = tree.exprOf(member.objectId);
-    const array = this.value(frame, objectExpr);
-    if (kept == undefined || array == undefined) {
-      return undefined;
-    }
-
-    if (this.isLookingArray(object)) {
-      const value = this.itemsDrained(frame, array.value);
-
-      this.dropping(frame, {
-        type: kPointerType,
-        value,
-        tz: object,
-        owned: true,
-      });
-      this.appended(frame, kArrayAppendTaken, array.value, kept);
-      this.dropping(frame, array);
-
-      return this.nothing();
-    }
-
-    const cuttingName = this.countsHelper(kArraySetLength);
-
-    const cutting = this.ir.declare(cuttingName, kVoidType, [
-      kPointerType,
-      kIntType,
-    ]);
-    const appendingName = this.countsHelper(kArrayAppend);
-    const appending = this.ir.declare(appendingName, kVoidType, [
+  ): IrValue {
+    const name = this.countsHelper(kArrayKeep);
+    const keeping = this.ir.declare(name, kPointerType, [
       kPointerType,
       kPointerType,
     ]);
+    const value = frame.made.call(keeping, [array.value, places.value]);
 
-    frame.made.call(cutting, [array.value, this.ir.integer(kIntType, "0")]);
-    frame.made.call(appending, [array.value, kept.value]);
-    this.dropping(frame, kept);
+    this.dropping(frame, {
+      type: kPointerType,
+      value,
+      tz: object,
+      owned: true,
+    });
+    this.dropping(frame, places);
     this.dropping(frame, array);
 
     return this.nothing();

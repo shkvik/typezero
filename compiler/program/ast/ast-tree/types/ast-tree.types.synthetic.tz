@@ -1,6 +1,5 @@
 export enum SyntheticNode {
   CaseTest,
-  FilterMember,
   ReplaceAssign,
   SwapAssign,
   RestArguments,

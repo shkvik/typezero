@@ -96,6 +96,7 @@ partial class Lowering {
       case "map":
       case "flatMap":
       case "forEach":
+      case "retain":
         return this.callbackMethod(frame, call, member, object);
       case "includes":
       case "indexOf":
@@ -108,8 +109,6 @@ partial class Lowering {
         return this.arraySliced(frame, call, member, object);
       case "drain":
         return this.drainedArray(frame, member, object);
-      case "retain":
-        return this.retainedArray(frame, call, member, object);
       case "pop":
         return this.popped(frame, call, member, object);
       case "concat":

@@ -14,6 +14,7 @@ import {
   kArrayAppendLent,
   kArrayAppendTaken,
   kArrayCopy,
+  kArrayKeep,
   kArrayLengthField,
   kArrayRelease,
   kArrayRetain,
@@ -494,6 +495,8 @@ partial class Lowering {
         return "arrayLentAppended";
       case kArrayAppendTaken:
         return "arrayTakenAppended";
+      case kArrayKeep:
+        return "arrayKept";
       case kArraySetLength:
         return "arrayLengthSet";
       case kArrayUnshift:

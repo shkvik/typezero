@@ -1,0 +1,11 @@
+some 4: a-a c-c d-d new
+index 3: c-c new last
+all 3: c-c new last
+none 1: only
+call 1 3: a-a b-b c-c
+field 2: c-c new
+row 2: b-b c-c
+row 2: d-d e-e
+maybe 2 y more
+looks 1 2 2: a-a b-b more
+copies aaaaaaaaaaaaaaaaaaaa,c 2,4

@@ -1,0 +1,120 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shelf {
+  docs: Doc[];
+  asked: int;
+
+  constructor() {
+    this.docs = made(["a", "b", "c", "d"]);
+    this.asked = 0;
+  }
+
+  items(): Mut<Doc[]> {
+    this.asked += 1;
+
+    return this.docs;
+  }
+
+  keep(title: string): void {
+    this.docs.retain((doc) => doc.title == title);
+  }
+}
+
+function made(names: Read<string[]>): Doc[] {
+  const docs: Doc[] = [];
+
+  for (const name of names) {
+    docs.push(new Doc(`${name}-${name}`));
+  }
+
+  return docs;
+}
+
+function shown(docs: Read<Doc[]>): string {
+  let text = `${docs.length}:`;
+
+  for (const doc of docs) {
+    text += ` ${doc.title}`;
+  }
+
+  return text;
+}
+
+function objects(): void {
+  const docs = made(["a", "b", "c", "d"]);
+
+  docs.retain((doc) => doc.title != "b-b");
+  docs.push(new Doc("new"));
+  console.log("some", shown(docs));
+
+  docs.retain((doc, index) => index % 2 == 1);
+  docs.push(new Doc("last"));
+  console.log("index", shown(docs));
+
+  docs.retain((doc, index, all) => all.length > index);
+  console.log("all", shown(docs));
+
+  docs.retain((doc) => doc.title == "");
+  docs.push(new Doc("only"));
+  console.log("none", shown(docs));
+}
+
+function fields(): void {
+  const shelf = new Shelf();
+
+  shelf.items().retain((doc) => doc.title != "d-d");
+  console.log("call", shelf.asked, shown(shelf.docs));
+
+  shelf.keep("c-c");
+  shelf.docs.push(new Doc("new"));
+  console.log("field", shown(shelf.docs));
+}
+
+function holders(): void {
+  const rows = [made(["a"]), made(["b", "c"]), made(["d", "e"])];
+  const maybe: (Doc | undefined)[] = [new Doc("x"), undefined, new Doc("y")];
+
+  rows.retain((row) => row.length > 1);
+  maybe.retain((doc) => doc != undefined);
+
+  const more = new Doc("more");
+
+  for (const row of rows) {
+    console.log("row", shown(row));
+  }
+  console.log("maybe", maybe.length, maybe[1]?.title ?? "none", more.title);
+}
+
+function looks(): void {
+  const docs = made(["a", "b"]);
+  const views: Read<Doc>[] = [...docs];
+  const rows: Read<Doc>[][] = [[], [...docs], [...docs]];
+
+  views.retain((doc) => doc.title != "a-a");
+  rows.retain((row) => row.length > 0);
+
+  const more = new Doc("more");
+
+  console.log("looks", views.length, rows.length, shown(docs), more.title);
+}
+
+function copies(): void {
+  const texts = ["a".repeat(20), "b".repeat(20), "c"];
+  const numbers = [1, 2, 3, 4];
+
+  texts.retain((text) => !text.startsWith("b"));
+  numbers.retain((one) => one % 2 == 0);
+  console.log("copies", texts.join(","), numbers.join(","));
+}
+
+objects();
+fields();
+holders();
+looks();
+copies();

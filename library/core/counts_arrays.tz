@@ -407,6 +407,37 @@ export function arrayUnshifted(array: Raw<uint8>, count: int): Raw<uint8> {
 
 @Unsafe({
   uses: [UnsafeUse.Memory],
+  reason: "the items at the given places stay, the others move to a new array",
+})
+export function arrayKept(array: Raw<uint8>, places: Raw<uint8>): Raw<uint8> {
+  const head = viewAt<ArrayHead>(array, 0);
+  const wanted = viewAt<ArrayHead>(places, 0);
+  const length = head.length.toInt();
+  const count = wanted.length.toInt();
+  const removed = arrayMade(head.type, length - count, length - count);
+  const made = viewAt<ArrayHead>(removed, 0);
+  const size = sizeOf(head.type);
+  let kept = 0;
+
+  for (let index = 0; index < length; index++) {
+    const from = index * size;
+    if (kept < count && bitsAt(wanted.data, kept * 8).toInt() == index) {
+      copyCells(head.data, from, head.data, kept * size, size);
+      kept += 1;
+
+      continue;
+    }
+
+    copyCells(head.data, from, made.data, (index - kept) * size, size);
+  }
+
+  head.length = count.toUint32();
+
+  return removed;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
   reason: "the removed items move to a new array, the rest shifts in place",
 })
 export function arraySpliced(
