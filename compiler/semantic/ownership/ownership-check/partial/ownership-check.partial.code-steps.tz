@@ -1,0 +1,222 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  CallArgument,
+  Expr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Callee,
+  CodeStep,
+  FrameKind,
+  ParamMode,
+  Place,
+  StepKind,
+} from "../types/ownership-check.types.tz";
+import { kNoStep } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private addStep(step: Own<CodeStep>): void {
+    this.state.at = this.steps.length;
+    this.steps.push(step);
+  }
+
+  private joinedStep(first: int, second: int): int {
+    if (!this.isStepping || first == second) {
+      return first;
+    }
+
+    const joined = this.steps.length;
+
+    this.steps.push({ kind: StepKind.Join, before: [first, second] });
+
+    return joined;
+  }
+
+  private startStep(): int {
+    if (!this.isStepping) {
+      return kNoStep;
+    }
+
+    const started = this.steps.length;
+
+    this.steps.push({ kind: StepKind.Join, before: [] });
+
+    return started;
+  }
+
+  private loopStep(): int {
+    if (!this.isStepping) {
+      return kNoStep;
+    }
+
+    const at = this.state.at;
+
+    this.addStep({ kind: StepKind.Join, before: [at] });
+
+    return this.state.at;
+  }
+
+  private closeLoopStep(head: int): void {
+    const at = this.state.at;
+    const step = this.steps[head];
+    if (step != undefined && step.kind == StepKind.Join) {
+      step.before.push(at);
+    }
+  }
+
+  private noteDeclareStep(key: int): void {
+    if (!this.isTopFrame() || !this.isConstantKey(key)) {
+      return;
+    }
+
+    const shared = this.universalKey(key);
+    const at = this.state.at;
+
+    this.declareSteps.set(shared, this.steps.length);
+    this.addStep({ kind: StepKind.Declare, before: [at], key: shared });
+  }
+
+  private noteUseStep(key: int, loc: int): void {
+    if (!this.isStepping) {
+      return;
+    }
+
+    const at = this.state.at;
+
+    this.addStep({
+      kind: StepKind.Use,
+      before: [at],
+      home: this.home,
+      loc,
+      key,
+    });
+  }
+
+  private noteChangeStep(
+    place: Read<Place>,
+    targets: Read<Place[]>,
+    loc: int,
+    isMove: boolean,
+  ): void {
+    if (!this.isStepping) {
+      return;
+    }
+
+    const places: Place[] = [];
+
+    for (const target of targets) {
+      if (this.isSteppedRoot(target.root)) {
+        const root = this.universalKey(target.root);
+
+        places.push({ root, path: target.path, depth: target.depth });
+      }
+    }
+    if (places.length == 0) {
+      return;
+    }
+
+    const by = this.lookBehind(place);
+    const at = this.state.at;
+
+    this.addStep({
+      kind: StepKind.Change,
+      before: [at],
+      home: this.home,
+      loc,
+      places,
+      by,
+      isMove,
+    });
+  }
+
+  private readonly isSteppedRoot(root: int): boolean {
+    if (this.isSharedRoot(root)) {
+      return true;
+    }
+
+    const isTop = this.frame()?.code.kind == FrameKind.Module;
+
+    return isTop && this.isConstantKey(root);
+  }
+
+  private noteCallStep(
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+    callees: Read<int[]>,
+    isOpen: boolean,
+  ): void {
+    if (!this.isStepping) {
+      return;
+    }
+
+    const word = this.callText(callee);
+    const loc = expr.loc;
+    const home = this.home;
+    const at = this.state.at;
+    const isRepeated = this.isRepeating(callee, info, args);
+    const order = this.steps.length;
+
+    if (this.isTopFrame()) {
+      const now = this.calledNow(callee, info, args);
+
+      this.earlyCalls.push({ home, loc, callees: now, word, order });
+    }
+
+    this.addStep({
+      kind: StepKind.Call,
+      before: [at],
+      home,
+      loc,
+      callees: callees.slice(),
+      isOpen,
+      isRepeated,
+      word,
+    });
+  }
+
+  private readonly calledNow(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): int[] {
+    const tree = this.values.types.program.tree;
+    const ids = this.declaredIds(info).concat(this.arrowIds(callee));
+
+    for (let index: int = 0; index < args.length; index++) {
+      const arg = args[index];
+      const mode = this.paramAt(info, index).mode;
+      const isLater = mode == ParamMode.Own || mode == ParamMode.Once;
+      if (arg != undefined && !isLater) {
+        const value = tree.exprOf(arg.exprId);
+
+        ids.push(...this.argumentIds(value));
+      }
+    }
+
+    return ids;
+  }
+
+  private readonly isRepeating(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+    const isGiven = args.some((arg) => {
+      const value = tree.exprOf(arg.exprId);
+
+      return this.mayBeFunction(value);
+    });
+    if (!isGiven || this.paramOwner(callee) != undefined) {
+      return false;
+    }
+
+    const ids = this.declaredIds(info).concat(this.arrowIds(callee));
+    const isOwn = ids.every(
+      (id) => id < 0 || this.ownCode.has(id) || this.arrowCode.has(id),
+    );
+
+    return ids.length == 0 || !isOwn;
+  }
+}

@@ -57,6 +57,7 @@ export type Place = {
   readonly root: int;
   readonly path: string;
   readonly depth: int;
+  readonly by?: int;
 };
 
 export type Loan = {
@@ -130,6 +131,7 @@ export enum VariableKind {
   Global,
   Static,
   Kept,
+  Look,
 }
 
 export type LocalOrigin = {
@@ -147,7 +149,8 @@ export type OtherOrigin = {
     | VariableKind.Outer
     | VariableKind.Global
     | VariableKind.Static
-    | VariableKind.Kept;
+    | VariableKind.Kept
+    | VariableKind.Look;
 };
 
 export type VariableOrigin = LocalOrigin | OtherOrigin;
@@ -202,12 +205,14 @@ export type Held = {
 export type FlowState = {
   moved: Moved[];
   isDead: boolean;
+  at: int;
   held?: Map<int, Held>;
 };
 
 export type LoopEntry = {
   readonly state: FlowState;
   readonly links: int;
+  readonly head: int;
 };
 
 export type ClosureLinks = {
@@ -368,6 +373,7 @@ export type FunctionFrame = {
 
 export type LoopSpan = {
   readonly start: int;
+  readonly again: int;
   readonly bodyStart: int;
   readonly end: int;
 };
@@ -389,6 +395,7 @@ export type StaticCheck = {
   readonly callees: readonly int[];
   readonly isOpen: boolean;
   readonly key: int;
+  readonly borrower: int;
   readonly word: string;
   readonly other: string;
   readonly first: string;
@@ -432,6 +439,96 @@ export type LookCheck = {
   readonly key: int;
   readonly word: string;
   readonly other: string;
+};
+
+export type ConstantPlace = {
+  readonly module: int;
+  readonly loc: int;
+  readonly name: string;
+};
+
+export type LookRoot = {
+  readonly key: int;
+  readonly name: string;
+  readonly isStatic: boolean;
+};
+
+export type SharedLook = {
+  readonly key: int;
+  readonly name: string;
+  readonly roots: readonly LookRoot[];
+  readonly loans: readonly Loan[];
+  readonly isReadOnly: boolean;
+};
+
+export type EarlyLook = {
+  readonly home: int;
+  readonly loc: int;
+  readonly loans: int;
+};
+
+export enum StepKind {
+  Join,
+  Declare,
+  Change,
+  Use,
+  Call,
+}
+
+export type JoinStep = {
+  readonly kind: StepKind.Join;
+  readonly before: int[];
+};
+
+export type DeclareStep = {
+  readonly kind: StepKind.Declare;
+  readonly before: int[];
+  readonly key: int;
+};
+
+export type ChangeStep = {
+  readonly kind: StepKind.Change;
+  readonly before: int[];
+  readonly home: int;
+  readonly loc: int;
+  readonly places: readonly Place[];
+  readonly by: int;
+  readonly isMove: boolean;
+};
+
+export type UseStep = {
+  readonly kind: StepKind.Use;
+  readonly before: int[];
+  readonly home: int;
+  readonly loc: int;
+  readonly key: int;
+};
+
+export type CallStep = {
+  readonly kind: StepKind.Call;
+  readonly before: int[];
+  readonly home: int;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly isOpen: boolean;
+  readonly isRepeated: boolean;
+  readonly word: string;
+};
+
+export type CodeStep = JoinStep | DeclareStep | ChangeStep | UseStep | CallStep;
+
+export type StepPlace = {
+  readonly home: int;
+  readonly loc: int;
+  readonly word: string;
+};
+
+export type EarlyCall = {
+  readonly home: int;
+  readonly loc: int;
+  readonly callees: readonly int[];
+  readonly word: string;
+  readonly order: int;
 };
 
 export type LentGlobal = {

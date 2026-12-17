@@ -1,0 +1,20 @@
+export class Doc {
+  title: string;
+  tags: string[];
+
+  constructor(title: string) {
+    this.title = `${title}-${title}`;
+    this.tags = [];
+  }
+}
+
+export const pages: Doc[] = [new Doc("p"), new Doc("q")];
+export const cover = pages[0];
+
+export function tear(): void {
+  pages.drain();
+}
+
+export function showCover(): void {
+  console.log(cover?.title ?? "none", pages.length);
+}

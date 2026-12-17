@@ -1,0 +1,96 @@
+import { cover, Doc, pages, showCover, tear } from "./lib";
+
+class Router {
+  paths: string[];
+
+  constructor() {
+    this.paths = [];
+  }
+
+  add(path: string): void {
+    this.paths.push(`${path}/${this.paths.length}`);
+  }
+}
+
+class App {
+  name: string;
+  router: Router;
+  last: Doc | undefined;
+
+  constructor() {
+    this.name = "app";
+    this.router = new Router();
+    this.last = new Doc("last");
+  }
+
+  stop(): void {
+    this.router = new Router();
+    this.last = undefined;
+  }
+}
+
+class Store {
+  static docs: Doc[] = [new Doc("s")];
+}
+
+const app = new App();
+
+function prepare(): void {
+  app.stop();
+  app.router.add("start");
+  app.last = new Doc("again");
+}
+
+prepare();
+
+const router = app.router;
+const { last } = app;
+const either = app.last ?? new Doc("other");
+const stored = Store.docs[0];
+const picked = pages.filter((page) => page.title != "q-q");
+const views: Read<Doc>[] = [];
+
+for (const page of pages) {
+  views.push(page);
+}
+
+function add(path: string): void {
+  const paths = router.paths;
+
+  router.add(path);
+  console.log(router.paths.length);
+  router.paths.push(`${path}!`);
+}
+
+function show(): void {
+  console.log(router.paths.join(" "), last?.title ?? "none", either.title);
+  console.log(stored?.title ?? "none", picked.length, views.length);
+}
+
+function rename(): void {
+  if (last != undefined) {
+    last.title = `${last.title}+`;
+    last.tags.push(last.title);
+    console.log(last.tags.length);
+  }
+}
+
+function wipe(): void {
+  Store.docs.drain();
+  app.stop();
+  tear();
+}
+
+function main(): void {
+  add("a");
+  add("b");
+  show();
+  rename();
+  rename();
+  showCover();
+  console.log(cover?.title ?? "none");
+  wipe();
+}
+
+main();
+console.log(app.router.paths.length, pages.length, Store.docs.length);

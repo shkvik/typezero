@@ -44,4 +44,8 @@ kRules: dict[str, str] = {
     "TZ4061": "give a part of a module value to a function that looks at that value",
     "TZ4062": "read a variable before it has a value",
     "TZ4064": "give a module value to read to a function that changes it",
+    "TZ4065": "read a constant that looks into a value after that value has changed",
+    "TZ4066": "call a function that reads such a constant after the value has changed",
+    "TZ4067": "call a function before a constant it reads, in another file, has a value",
+    "TZ4068": "read such a constant in a function written before it",
 }

@@ -49,11 +49,12 @@ import {
 } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
-  private checkModule(module: Read<Module>): void {
+  private checkTop(module: Read<Module>): void {
     const tree = this.values.types.program.tree;
 
     this.module = module.id;
     this.home = module.id;
+    this.state = { moved: [], isDead: false, at: this.state.at };
 
     const frame = this.emptyFrame(
       { kind: FrameKind.Module },
@@ -67,6 +68,13 @@ partial class OwnershipCheck {
     const itemsItem = tree.stmtsOf(module.file.itemsList);
 
     this.runFrame(frame, itemsItem);
+  }
+
+  private checkModule(module: Read<Module>): void {
+    const tree = this.values.types.program.tree;
+
+    this.module = module.id;
+    this.home = module.id;
 
     for (const item of tree.stmtsOf(module.file.itemsList)) {
       this.checkDeclared(item, false);
@@ -167,7 +175,8 @@ partial class OwnershipCheck {
       this.copyOuter(frame);
     }
 
-    const saved = replace(this.state, { moved: [], isDead: false });
+    const at = this.startStep();
+    const saved = replace(this.state, { moved: [], isDead: false, at });
     const bodyItem = tree.stmtsOf(body.bodyList);
 
     this.runFrame(frame, bodyItem);
@@ -191,6 +200,7 @@ partial class OwnershipCheck {
 
     const done = this.frames.pop();
     if (done != undefined) {
+      this.settleLooks(done);
       this.noteFacts(done);
       this.noteHints(done);
     }
@@ -306,7 +316,7 @@ partial class OwnershipCheck {
     }
 
     for (const variable of outer.variables.values()) {
-      if (frame.variables.has(variable.key)) {
+      if (frame.variables.has(variable.key) || this.isLookedAgain(variable)) {
         continue;
       }
 
@@ -340,6 +350,14 @@ partial class OwnershipCheck {
       });
       frame.outer.add(variable.key);
     }
+  }
+
+  private readonly isLookedAgain(variable: Read<Variable>): boolean {
+    if (variable.origin.kind == VariableKind.Look) {
+      return true;
+    }
+
+    return this.isTopFrame() && this.isLookingConstant(variable);
   }
 
   private readonly capturedHolding(

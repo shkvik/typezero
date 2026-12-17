@@ -26,6 +26,7 @@ partial class OwnershipCheck {
     return (
       holding == Holding.Global ||
       holding == Holding.Static ||
+      this.isLook(root) ||
       this.isModuleRoot(root)
     );
   }
@@ -39,11 +40,11 @@ partial class OwnershipCheck {
 
     for (const caller of this.frameFunctions()) {
       this.lookedInFunctions.add(shared);
-      this.addLook(caller, shared);
+      this.addStaticLook(caller, shared);
     }
   }
 
-  private addLook(id: int, key: int): boolean {
+  private addStaticLook(id: int, key: int): boolean {
     const known = this.staticLooks.get(id);
     if (known == undefined) {
       const made = new Set<int>();
@@ -164,7 +165,13 @@ partial class OwnershipCheck {
       return true;
     }
 
-    const isLooked = this.lookedInFunctions.has(check.key);
+    return this.touching(check.key).some((key) =>
+      this.isKeyLookedBy(check, key),
+    );
+  }
+
+  private readonly isKeyLookedBy(check: Read<LookCheck>, key: int): boolean {
+    const isLooked = this.lookedInFunctions.has(key);
     if (check.isOpen) {
       return isLooked;
     }
@@ -175,7 +182,7 @@ partial class OwnershipCheck {
       }
 
       const looks = this.staticLooks.get(callee);
-      if (looks != undefined && looks.has(check.key)) {
+      if (looks != undefined && looks.has(key)) {
         return true;
       }
     }

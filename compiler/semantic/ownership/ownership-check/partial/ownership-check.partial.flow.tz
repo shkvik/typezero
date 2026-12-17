@@ -16,7 +16,12 @@ partial class OwnershipCheck {
   private readonly snapshot(): FlowState {
     const moved: Moved[] = this.state.moved.slice();
 
-    return { moved, isDead: this.state.isDead, held: this.heldNow() };
+    return {
+      moved,
+      isDead: this.state.isDead,
+      at: this.state.at,
+      held: this.heldNow(),
+    };
   }
 
   private enter(next: Own<FlowState>): void {

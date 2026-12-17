@@ -29,6 +29,8 @@ export const kBuiltinCallee = -1;
 export const kGivenCodeBase = -2;
 export const kDefaultsCodeBase = -3;
 export const kCodeStep = 2;
+export const kNobody = 0;
+export const kNoStep = -1;
 export const kLookMethods = [
   "slice",
   "substring",

@@ -71,6 +71,24 @@ def act (m : Memory n) : Act n → Option (Memory n)
 
 end Memory
 
+namespace Memory
+
+/-- The memory a called function starts with: it sees the constants, its own variables are
+empty. The variables of the caller wait, and nobody can reach them. -/
+def entered (m : Memory n) (code : Code n) : Memory n :=
+  { m with value := fun x => if code.isShared x then m.value x else .empty }
+
+/-- The memory after the call: the variables of the caller are back. -/
+def returned (m : Memory n) (code : Code n) (caller : Memory n) : Memory n :=
+  { m with value := fun x => if code.isShared x then m.value x else caller.value x }
+
+/-- Frees the variables one by one, as the end of a function does. -/
+def close (m : Memory n) : List (Fin n) → Option (Memory n)
+  | [] => some m
+  | x :: rest => (m.store x .empty).bind fun after => after.close rest
+
+end Memory
+
 /-- How a statement ended. -/
 inductive Exit where
   | normal
@@ -86,7 +104,7 @@ inductive Outcome (n : Nat) where
   | done (exit : Exit) (m : Memory n) (answers : List Bool)
 
 /-- Runs a statement for at most `steps` nested steps. -/
-def run : Nat → Stmt n → Memory n → List Bool → Outcome n
+def run (code : Code n) : Nat → Stmt n → Memory n → List Bool → Outcome n
   | 0, _, _, _ => .unfinished
   | steps + 1, s, m, answers =>
     match s with
@@ -98,42 +116,44 @@ def run : Nat → Stmt n → Memory n → List Bool → Outcome n
       | none => .error
       | some after => .done .normal after answers
     | .seq s t =>
-      match run steps s m answers with
-      | .done .normal after rest => run steps t after rest
+      match run code steps s m answers with
+      | .done .normal after rest => run code steps t after rest
       | other => other
     | .ite s t =>
       match answers with
       | [] => .unfinished
-      | true :: rest => run steps s m rest
-      | false :: rest => run steps t m rest
+      | true :: rest => run code steps s m rest
+      | false :: rest => run code steps t m rest
     | .scope x s =>
       match m.store x .empty with
       | none => .error
       | some opened =>
-        match run steps s opened answers with
+        match run code steps s opened answers with
         | .done exit after rest =>
           match after.store x .empty with
           | none => .error
           | some closed => .done exit closed rest
         | other => other
     | .loop body step =>
-      match run steps body m answers with
+      match run code steps body m answers with
       | .done .stopped after rest => .done .normal after rest
       | .done _ after rest =>
-        match run steps step after rest with
+        match run code steps step after rest with
         | .done .stopped last left => .done .normal last left
-        | .done _ last left => run steps (.loop body step) last left
+        | .done _ last left => run code steps (.loop body step) last left
         | other => other
       | other => other
-
-/-- Frees the variables one by one, as the end of a function does. -/
-def Memory.close (m : Memory n) : List (Fin n) → Option (Memory n)
-  | [] => some m
-  | x :: rest => (m.store x .empty).bind fun after => after.close rest
+    | .call f =>
+      match run code steps (code.body f) (m.entered code) answers with
+      | .done _ after rest =>
+        match after.close code.locals with
+        | none => .error
+        | some closed => .done .normal (closed.returned code m) rest
+      | other => other
 
 /-- Runs a whole program from the empty memory and frees its variables at the end. -/
-def runProgram (steps : Nat) (s : Stmt n) (answers : List Bool) : Outcome n :=
-  match run steps s .initial answers with
+def runProgram (code : Code n) (steps : Nat) (s : Stmt n) (answers : List Bool) : Outcome n :=
+  match run code steps s .initial answers with
   | .done exit m rest =>
     match m.close (List.finRange n) with
     | none => .error

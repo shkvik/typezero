@@ -4576,6 +4576,18 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnStaticReadGiven]: {
     text: "'{word}' is given '{first}' to read, but it may change '{other}' itself; change it before or after the call, or give a copy (structuredClone)",
   },
+  [Code.OwnLookStale]: {
+    text: "'{word}' looks into '{other}', and {first} changed '{other}', so what it looked at may be gone; read it from '{other}' again",
+  },
+  [Code.OwnLookStaleCall]: {
+    text: "'{second}' uses '{word}', which looks into '{other}', and {first} changed '{other}', so what it looked at may be gone; call '{second}' before that, or read '{other}' again inside it",
+  },
+  [Code.OwnConstantEarly]: {
+    text: "'{word}' uses '{other}', which has no value yet: {first}, where it gets one, runs later, because the files import each other; make the call inside a function, or move '{other}' to a file outside the cycle",
+  },
+  [Code.OwnLookEarly]: {
+    text: "'{word}' looks into '{other}', which changes, so a function that uses '{word}' is written after {first}, where '{word}' gets its value",
+  },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",
   },

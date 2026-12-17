@@ -150,7 +150,7 @@ partial class OwnershipCheck {
     const holding = this.holdingOf(key);
     const place = this.wholePlace(key);
 
-    this.noteSharedUse(key);
+    this.noteSharedUse(key, expr.loc);
     if (isChecked || holding == Holding.Copy) {
       this.checkUsable(place, expr.loc);
     }

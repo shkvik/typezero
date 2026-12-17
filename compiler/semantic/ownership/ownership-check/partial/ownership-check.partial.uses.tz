@@ -360,11 +360,22 @@ partial class OwnershipCheck {
     init: Stmt | undefined,
   ): void {
     const start = stmt.loc;
+    const again = this.repeatedFrom(stmt);
     const bodyStart = this.headEnd(init, start);
     const end = this.lastLocOf(stmt);
-    const span: LoopSpan = { start, bodyStart, end };
+    const span: LoopSpan = { start, again, bodyStart, end };
 
     frame.loops.push(span);
+  }
+
+  private readonly repeatedFrom(stmt: Stmt): int {
+    const tree = this.values.types.program.tree;
+
+    if (stmt.kind != StmtKind.ForOf) {
+      return stmt.loc;
+    }
+
+    return tree.stmtOf(stmt.bodyId).loc;
   }
 
   private readonly headEnd(init: Stmt | undefined, start: int): int {
@@ -594,10 +605,11 @@ partial class OwnershipCheck {
     let lastUse: int = variable.lastUse;
 
     for (const loop of frame.loops) {
-      const isInside = lastUse >= loop.start;
+      const after = loop.end + 1;
+      const isInside = lastUse >= loop.again;
       const isBefore = variable.declared < loop.bodyStart;
-      if (isInside && isBefore && lastUse <= loop.end) {
-        lastUse = loop.end;
+      if (isInside && isBefore && lastUse <= after) {
+        lastUse = after;
       }
     }
 

@@ -1,0 +1,12 @@
+main.tz:30:9: error TZ4006: 'box.docs' cannot be changed here: 'doc' still looks at it until line 30
+    box.docs = [];
+        ^
+main.tz:41:11: error TZ4006: 'box' cannot be changed here: 'doc' still looks at it until line 41
+    renew(box);
+          ^
+main.tz:50:11: error TZ4006: 'box' cannot be changed here: 'doc' still looks at it until line 50
+    renew(box);
+          ^
+main.tz:58:7: error TZ4006: 'box.docs' cannot be changed here: 'seen' still looks at it until line 59
+  box.docs = [];
+      ^

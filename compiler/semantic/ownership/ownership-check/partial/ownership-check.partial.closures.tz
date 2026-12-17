@@ -1,3 +1,4 @@
+import { replace } from "tz:mem";
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import {
@@ -14,6 +15,7 @@ import {
   Operand,
   OperandKind,
   Place,
+  VariableKind,
   WriteKind,
 } from "../types/ownership-check.types.tz";
 import { kThisKey } from "../const/ownership-check.const.tz";
@@ -208,6 +210,9 @@ partial class OwnershipCheck {
     if (variable == undefined || variable.holding == Holding.Global) {
       return;
     }
+    if (variable.origin.kind == VariableKind.Look) {
+      return;
+    }
 
     const word = variable.name;
     const holding = variable.holding;
@@ -263,9 +268,11 @@ partial class OwnershipCheck {
     }
 
     const place = this.wholePlace(key);
+    const isStepping = replace(this.isStepping, false);
 
     this.checkHeldBelow(place, loc, WriteKind.Whole, this.callFloor);
     this.changedPlace(place, loc, key);
+    this.isStepping = isStepping;
   }
 
   private readonly isChangedIn(key: int, exprs: Read<Expr[]>): boolean {

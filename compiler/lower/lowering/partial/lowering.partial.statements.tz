@@ -157,7 +157,8 @@ partial class Lowering {
 
     const zero = this.ir.zero(type);
     const pointer = this.ir.global(name, type, zero, false);
-    const place: Place = { pointer, type, tz, owner: kNoOwner };
+    const flag = this.globalFlag(key, name, tz);
+    const place: Place = { pointer, type, tz, owner: kNoOwner, flag };
 
     this.places.set(key, place);
 

@@ -389,14 +389,14 @@ partial class OwnershipCheck {
     for (const use of uses) {
       if (use.mode == ParamMode.Lent) {
         hasLent = true;
-        loans.push(...this.loansOf(use.operand));
+        loans.push(...this.seenLoansOf(use.operand));
       }
     }
     if (hasLent) {
       return loans;
     }
     if (receiver != undefined) {
-      return this.loansOf(receiver);
+      return this.seenLoansOf(receiver);
     }
 
     return [];

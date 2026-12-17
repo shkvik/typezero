@@ -195,6 +195,7 @@ partial class OwnershipCheck {
       const operand = this.evaluateFor(value, CallbackMode.Kept);
 
       this.take(operand, value);
+      this.noteStaticSet(known);
     }
   }
 }

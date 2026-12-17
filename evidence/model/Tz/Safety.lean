@@ -1,27 +1,28 @@
-import Tz.Steps
+import Tz.Calls
 
 /-!
 The claim of the model: a program that the check accepts never touches freed memory, never
 frees a block twice, never uses an empty variable, and leaves no block behind. It holds for
-programs of any length with any number of variables, for every way the conditions go and
-for any number of loop passes.
+programs of any length with any number of variables, constants and functions, for every way
+the conditions go, for any number of loop passes and for any depth of calls.
 -/
 
 namespace Tz
 
 /-- The outcome is not a memory error, and the facts at that way out are true. -/
-def Outcome.Good (ways : Ways n) : Outcome n → Prop
+def Outcome.Good (kept : Nat → Prop) (ways : Ways n) : Outcome n → Prop
   | .error => False
   | .unfinished => True
-  | .done .normal m _ => Fits ways.normal m
-  | .done .stopped m _ => Fits ways.broken m
-  | .done .continued m _ => Fits ways.continued m
+  | .done .normal m _ => Fits kept ways.normal m
+  | .done .stopped m _ => Fits kept ways.broken m
+  | .done .continued m _ => Fits kept ways.continued m
 
 /-- When the passes settle, there are facts at the start of the loop that cover the facts
 before it and the facts that one more pass brings back. -/
 theorem settled_covers {pass : Pass n} : ∀ {passes : Nat} {start out : Facts n},
     settled pass passes start = some out →
-    ∃ head back, Covers start head ∧ pass head = some (out, back) ∧ Covers back head := by
+    ∃ head back, Covers start head ∧ pass head = some (out, back) ∧
+      back.within head = true := by
   intro passes
   induction passes with
   | zero => intro start out h; simp [settled] at h
@@ -36,7 +37,7 @@ theorem settled_covers {pass : Pass n} : ∀ {passes : Nat} {start out : Facts n
         simp only [Option.some.injEq] at h
         subst h
         exact ⟨start, back, ⟨id, fun _ => id, fun _ => id, fun _ _ => id, fun _ => id⟩,
-          passed, covers_of_within stable⟩
+          passed, stable⟩
       · obtain ⟨head, back', covers, passed', stable⟩ := again h
         refine ⟨head, back', ?_, passed', stable⟩
         have first := covers_join_left start back
@@ -45,36 +46,77 @@ theorem settled_covers {pass : Pass n} : ∀ {passes : Nat} {start out : Facts n
           fun x => covers.own x ∘ first.own x, fun x y => covers.look x y ∘ first.look x y,
           fun x => covers.lost x ∘ first.lost x⟩
 
-theorem run_good (s : Stmt n) : ∀ {a : Facts n} {ways : Ways n}, check s a = some ways →
-    ∀ (steps : Nat) {m : Memory n} (answers : List Bool), Fits a m →
-    (run steps s m answers).Good ways := by
-  induction s with
-  | skip =>
-    intro a ways accepted steps m answers fits
-    cases steps <;> simp_all [check, run, Outcome.Good]
-    subst accepted; exact fits
-  | stop =>
-    intro a ways accepted steps m answers fits
-    cases steps <;> simp_all [check, run, Outcome.Good]
-    subst accepted; exact fits
-  | again =>
-    intro a ways accepted steps m answers fits
-    cases steps <;> simp_all [check, run, Outcome.Good]
-    subst accepted; exact fits
-  | act s =>
-    intro a ways accepted steps m answers fits
-    cases steps with
-    | zero => simp [run, Outcome.Good]
-    | succ steps =>
+/-- Facts that one more pass does not change settle at once. -/
+theorem settled_at_once {code : Code n} {body step : Stmt n} {head out back : Facts n}
+    (passed : passOver code body step head = some (out, back))
+    (stable : back.within head = true) :
+    check code (.loop body step) head = some { normal := out } := by
+  rw [check_loop, enoughPasses, settled]
+  simp [passed, stable]
+
+/-- The check has looked at every body. -/
+structure Code.Fine (code : Code n) : Prop where
+  words : ∀ f, keeps code f (code.body f) = true
+  bodies : ∀ f, ∃ ways, check code (code.body f) (.entry code f) = some ways
+
+theorem fine_of_isFine {code : Code n} (fine : code.isFine = true) : code.Fine := by
+  simp only [Code.isFine, List.all_eq_true, List.mem_range, Bool.and_eq_true,
+    Option.isSome_iff_exists] at fine
+  have beyond : ∀ f, ¬ f < code.functions.length → code.body f = .skip := by
+    intro f out
+    simp [Code.body, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt out)]
+  constructor <;> intro f <;> by_cases inside : f < code.functions.length
+  · exact (fine f inside).1
+  · simp [beyond f inside, keeps]
+  · exact (fine f inside).2
+  · exact ⟨_, by rw [beyond f inside, check]⟩
+
+theorem run_good {code : Code n} (fine : code.Fine) : ∀ (steps : Nat) (s : Stmt n)
+    {kept : Nat → Prop} {a : Facts n} {ways : Ways n} {m : Memory n} (answers : List Bool),
+    check code s a = some ways → Fits kept a m →
+    (run code steps s m answers).Good kept ways := by
+  intro steps
+  induction steps with
+  | zero => intro s kept a ways m answers _ _; simp [run, Outcome.Good]
+  | succ steps again =>
+    intro s kept a ways m answers accepted fits
+    cases s with
+    | skip =>
+      simp only [check, Option.some.injEq] at accepted
+      subst accepted; exact fits
+    | stop =>
+      simp only [check, Option.some.injEq] at accepted
+      subst accepted; exact fits
+    | again =>
+      simp only [check, Option.some.injEq] at accepted
+      subst accepted; exact fits
+    | act s =>
       simp only [check, fits.reached, ite_true, Option.map_eq_some_iff, kept_eq] at accepted
       obtain ⟨b, passed, rfl⟩ := accepted
       obtain ⟨after, ran, good⟩ := act_fits s fits passed
       simpa [run, ran, Outcome.Good] using good
-  | seq s t first second =>
-    intro a ways accepted steps m answers fits
-    cases steps with
-    | zero => simp [run, Outcome.Good]
-    | succ steps =>
+    | call f =>
+      simp only [check, fits.reached, ite_true] at accepted
+      split at accepted
+      · rename_i ready
+        simp only [Option.some.injEq, kept_eq] at accepted
+        subst accepted
+        obtain ⟨inner, checked⟩ := fine.bodies f
+        have good := again _ answers checked (entered_fits fits ready)
+        have near := run_near fine.words steps f _ (m.entered code) answers (fine.words f)
+        simp only [run]
+        cases ran : run code steps (code.body f) (m.entered code) answers with
+        | error => simp [ran, Outcome.Good] at good
+        | unfinished => simp [Outcome.Good]
+        | done exit after rest =>
+          rw [ran] at good near
+          have left : ∃ b, Fits (code.waiting kept m) b after := by
+            cases exit <;> exact ⟨_, good⟩
+          obtain ⟨b, left⟩ := left
+          obtain ⟨_, closed, closes, closedFits⟩ := close_fits code.locals left
+          simpa [closes, Outcome.Good] using returned_fits fits near closes closedFits
+      · simp at accepted
+    | seq s t =>
       simp only [check] at accepted
       split at accepted
       · simp at accepted
@@ -84,18 +126,18 @@ theorem run_good (s : Stmt n) : ∀ {a : Facts n} {ways : Ways n}, check s a = s
         · rename_i two checkedTwo
           simp only [Option.some.injEq, kept_eq] at accepted
           subst accepted
-          have good := first checkedOne steps answers fits
+          have good := again s answers checkedOne fits
           simp only [run]
-          cases ran : run steps s m answers with
+          cases ran : run code steps s m answers with
           | error => simp [ran, Outcome.Good] at good
           | unfinished => simp [Outcome.Good]
           | done exit after rest =>
             rw [ran] at good
             cases exit with
             | normal =>
-              have next := second checkedTwo steps rest good
+              have next := again t rest checkedTwo good
               simp only
-              cases ranTwo : run steps t after rest with
+              cases ranTwo : run code steps t after rest with
               | error => simp [ranTwo, Outcome.Good] at next
               | unfinished => simp [Outcome.Good]
               | done exit last left =>
@@ -106,11 +148,7 @@ theorem run_good (s : Stmt n) : ∀ {a : Facts n} {ways : Ways n}, check s a = s
                 | continued => exact next.join_right _
             | stopped => exact Fits.join_left good _
             | continued => exact Fits.join_left good _
-  | ite s t first second =>
-    intro a ways accepted steps m answers fits
-    cases steps with
-    | zero => simp [run, Outcome.Good]
-    | succ steps =>
+    | ite s t =>
       simp only [check] at accepted
       split at accepted
       · rename_i one two checkedOne checkedTwo
@@ -119,29 +157,25 @@ theorem run_good (s : Stmt n) : ∀ {a : Facts n} {ways : Ways n}, check s a = s
         match answers with
         | [] => simp [run, Outcome.Good]
         | true :: rest =>
-          have good := first checkedOne steps rest fits
+          have good := again s rest checkedOne fits
           simp only [run]
-          cases ran : run steps s m rest with
+          cases ran : run code steps s m rest with
           | error => simp [ran, Outcome.Good] at good
           | unfinished => simp [Outcome.Good]
           | done exit after left =>
             rw [ran] at good
             cases exit <;> exact Fits.join_left good _
         | false :: rest =>
-          have good := second checkedTwo steps rest fits
+          have good := again t rest checkedTwo fits
           simp only [run]
-          cases ran : run steps t m rest with
+          cases ran : run code steps t m rest with
           | error => simp [ran, Outcome.Good] at good
           | unfinished => simp [Outcome.Good]
           | done exit after left =>
             rw [ran] at good
             cases exit <;> exact Fits.join_right good _
       · simp at accepted
-  | scope x s inner =>
-    intro a ways accepted steps m answers fits
-    cases steps with
-    | zero => simp [run, Outcome.Good]
-    | succ steps =>
+    | scope x s =>
       simp only [check] at accepted
       split at accepted
       · simp at accepted
@@ -149,9 +183,9 @@ theorem run_good (s : Stmt n) : ∀ {a : Facts n} {ways : Ways n}, check s a = s
         simp only [Option.some.injEq] at accepted
         subst accepted
         obtain ⟨opened, opens, openedFits⟩ := left_fits fits x
-        have good := inner checkedOne steps answers openedFits
+        have good := again s answers checkedOne openedFits
         simp only [run, opens]
-        cases ran : run steps s opened answers with
+        cases ran : run code steps s opened answers with
         | error => simp [ran, Outcome.Good] at good
         | unfinished => simp [Outcome.Good]
         | done exit after rest =>
@@ -160,107 +194,71 @@ theorem run_good (s : Stmt n) : ∀ {a : Facts n} {ways : Ways n}, check s a = s
           all_goals
             obtain ⟨closed, closes, closedFits⟩ := left_fits good x
             simpa [closes, Outcome.Good] using closedFits
-  | loop body step bodyGood stepGood =>
-    intro a ways accepted steps m answers fits
-    simp only [check, Option.map_eq_some_iff] at accepted
-    obtain ⟨out, settles, rfl⟩ := accepted
-    obtain ⟨head, back, covers, passed, stable⟩ := settled_covers settles
-    split at passed
-    · simp at passed
-    · rename_i one checkedOne
+    | loop body step =>
+      rw [check_loop, Option.map_eq_some_iff] at accepted
+      obtain ⟨out, settles, rfl⟩ := accepted
+      obtain ⟨head, back, covers, passed, stable⟩ := settled_covers settles
+      have whole := settled_at_once passed stable
+      have headFits := fits.covered covers
+      have backCovers := covers_of_within stable
+      simp only [passOver] at passed
       split at passed
       · simp at passed
-      · rename_i two checkedTwo
-        simp only [Option.some.injEq, Prod.mk.injEq, kept_eq] at passed checkedTwo
-        obtain ⟨rfl, rfl⟩ := passed
-        have turns : ∀ (steps : Nat) {m : Memory n} (answers : List Bool), Fits head m →
-            (run steps (.loop body step) m answers).Good
-              { normal := one.broken.join two.broken } := by
-          intro steps
-          induction steps with
-          | zero => intro m answers _; simp [run, Outcome.Good]
-          | succ steps again =>
-            intro m answers fits
-            have good := bodyGood checkedOne steps answers fits
-            simp only [run]
-            cases ran : run steps body m answers with
-            | error => simp [ran, Outcome.Good] at good
-            | unfinished => simp [Outcome.Good]
-            | done exit after rest =>
-              rw [ran] at good
-              have onward : Fits (one.normal.join one.continued) after →
-                  (match run steps step after rest with
-                    | .done .stopped last left => Outcome.done .normal last left
-                    | .done _ last left => run steps (.loop body step) last left
-                    | other => other).Good { normal := one.broken.join two.broken } := by
-                intro joined
-                have next := stepGood checkedTwo steps rest joined
-                cases ranTwo : run steps step after rest with
-                | error => simp [ranTwo, Outcome.Good] at next
-                | unfinished => simp [Outcome.Good]
-                | done exit last left =>
-                  rw [ranTwo] at next
-                  cases exit with
-                  | stopped => exact Fits.join_right next _
-                  | normal => exact again left ((Fits.join_left next _).covered stable)
-                  | continued => exact again left ((Fits.join_right next _).covered stable)
-              cases exit with
-              | stopped => exact Fits.join_left good _
-              | normal => exact onward (Fits.join_left good _)
-              | continued => exact onward (Fits.join_right good _)
-        exact turns steps answers (fits.covered covers)
-
-/-- Freeing the variables one by one is safe, and what is freed stays freed. -/
-theorem close_fits : ∀ (xs : List (Fin n)) {a : Facts n} {m : Memory n}, Fits a m →
-    ∃ b closed, m.close xs = some closed ∧ Fits b closed ∧
-      (∀ x, m.value x = .empty → closed.value x = .empty) ∧
-      ∀ x ∈ xs, closed.value x = .empty := by
-  intro xs
-  induction xs with
-  | nil => intro a m fits; exact ⟨a, m, rfl, fits, fun _ h => h, by simp⟩
-  | cons x rest again =>
-    intro a m fits
-    obtain ⟨after, stores, afterFits⟩ := left_fits fits x
-    obtain ⟨b, closed, closes, closedFits, stays, done⟩ := again afterFits
-    have emptied : ∀ z, z = x ∨ m.value z = .empty → after.value z = .empty := by
-      intro z which
-      simp only [Memory.store, Option.map_eq_some_iff] at stores
-      obtain ⟨freed, frees, rfl⟩ := stores
-      have same : freed.value = m.value := by
-        simp only [Memory.drop, Memory.free] at frees
-        split at frees
-        · split at frees <;> simp at frees
-          rw [← frees]
-        · simp at frees; rw [← frees]
-      simp only [Memory.put, same]
-      grind
-    refine ⟨b, closed, by simp [Memory.close, stores, closes], closedFits, ?_, ?_⟩
-    · intro z held
-      exact stays z (emptied z (.inr held))
-    · intro z mem
-      rcases List.mem_cons.mp mem with rfl | inRest
-      · exact stays z (emptied z (.inl rfl))
-      · exact done z inRest
+      · rename_i one checkedOne
+        split at passed
+        · simp at passed
+        · rename_i two checkedTwo
+          simp only [Option.some.injEq, Prod.mk.injEq, kept_eq] at passed checkedTwo
+          obtain ⟨rfl, rfl⟩ := passed
+          have good := again body answers checkedOne headFits
+          simp only [run]
+          cases ran : run code steps body m answers with
+          | error => simp [ran, Outcome.Good] at good
+          | unfinished => simp [Outcome.Good]
+          | done exit after rest =>
+            rw [ran] at good
+            have onward : Fits kept (one.normal.join one.continued) after →
+                (match run code steps step after rest with
+                  | .done .stopped last left => Outcome.done .normal last left
+                  | .done _ last left => run code steps (.loop body step) last left
+                  | other => other).Good kept { normal := one.broken.join two.broken } := by
+              intro joined
+              have next := again step rest checkedTwo joined
+              cases ranTwo : run code steps step after rest with
+              | error => simp [ranTwo, Outcome.Good] at next
+              | unfinished => simp [Outcome.Good]
+              | done exit last left =>
+                rw [ranTwo] at next
+                cases exit with
+                | stopped => exact Fits.join_right next _
+                | normal =>
+                  exact again _ left whole ((Fits.join_left next _).covered backCovers)
+                | continued =>
+                  exact again _ left whole ((Fits.join_right next _).covered backCovers)
+            cases exit with
+            | stopped => exact Fits.join_left good _
+            | normal => exact onward (Fits.join_left good _)
+            | continued => exact onward (Fits.join_right good _)
 
 /-- **The main claim.** A program that the check accepts makes no memory error, and when it
 ends, every block is freed. -/
-theorem accepted_is_safe (s : Stmt n) (accepted : accepts s = true) (steps : Nat)
-    (answers : List Bool) :
-    runProgram steps s answers ≠ .error ∧
-    ∀ exit m rest, runProgram steps s answers = .done exit m rest →
+theorem accepted_is_safe (code : Code n) (s : Stmt n) (accepted : accepts code s = true)
+    (steps : Nat) (answers : List Bool) :
+    runProgram code steps s answers ≠ .error ∧
+    ∀ exit m rest, runProgram code steps s answers = .done exit m rest →
       ∀ block, m.alive block = false := by
-  simp only [accepts, Option.isSome_iff_exists] at accepted
-  obtain ⟨ways, checked⟩ := accepted
-  have good := run_good s checked steps answers initial_fits
+  simp only [accepts, Bool.and_eq_true, Option.isSome_iff_exists] at accepted
+  obtain ⟨fine, ways, checked⟩ := accepted
+  have good := run_good (fine_of_isFine fine) steps s answers checked initial_fits
   simp only [runProgram]
-  cases ran : run steps s .initial answers with
+  cases ran : run code steps s .initial answers with
   | error => simp [ran, Outcome.Good] at good
   | unfinished => simp
   | done exit m rest =>
     rw [ran] at good
-    have fits : ∃ a, Fits a m := by cases exit <;> exact ⟨_, good⟩
+    have fits : ∃ a, Fits (fun _ => False) a m := by cases exit <;> exact ⟨_, good⟩
     obtain ⟨a, fits⟩ := fits
-    obtain ⟨b, closed, closes, closedFits, _, done⟩ := close_fits (List.finRange n) fits
+    obtain ⟨b, closed, closes, closedFits⟩ := close_fits (List.finRange n) fits
     simp only [closes]
     refine ⟨by simp, ?_⟩
     intro exit' m' rest' same block
@@ -269,7 +267,8 @@ theorem accepted_is_safe (s : Stmt n) (accepted : accepts s = true) (steps : Nat
     cases living : closed.alive block with
     | false => rfl
     | true =>
-      obtain ⟨x, owner⟩ := closedFits.held block living
-      simp [done x (List.mem_finRange x)] at owner
+      rcases closedFits.held block living with none | ⟨x, owner⟩
+      · exact none.elim
+      · simp [close_value closes x] at owner
 
 end Tz

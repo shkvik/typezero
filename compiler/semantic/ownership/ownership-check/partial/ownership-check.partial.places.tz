@@ -28,26 +28,27 @@ partial class OwnershipCheck {
   private readonly extended(place: Place, step: string): Place {
     const depth = place.depth + 1;
     if (place.depth == 0) {
-      return { root: place.root, path: step, depth };
+      return { root: place.root, path: step, depth, by: place.by };
     }
 
     const path = `${place.path}${kStepJoin}${step}`;
 
-    return { root: place.root, path, depth };
+    return { root: place.root, path, depth, by: place.by };
   }
 
   private readonly joined(outer: Place, inner: Place): Place {
     const depth = outer.depth + inner.depth;
+    const by = outer.by;
     if (inner.depth == 0) {
-      return { root: outer.root, path: outer.path, depth };
+      return { root: outer.root, path: outer.path, depth, by };
     }
     if (outer.depth == 0) {
-      return { root: outer.root, path: inner.path, depth };
+      return { root: outer.root, path: inner.path, depth, by };
     }
 
     const path = `${outer.path}${kStepJoin}${inner.path}`;
 
-    return { root: outer.root, path, depth };
+    return { root: outer.root, path, depth, by };
   }
 
   private readonly stepsOf(place: Place): string[] {
@@ -159,7 +160,11 @@ partial class OwnershipCheck {
     isMove: boolean,
     except: int,
   ): void {
-    for (const target of this.underlying(place)) {
+    const targets = this.underlying(place);
+
+    this.noteChangeStep(place, targets, loc, isMove);
+
+    for (const target of targets) {
       const isReported = this.checkWriteOn(
         target,
         loc,
@@ -200,7 +205,9 @@ partial class OwnershipCheck {
     }
 
     for (const variable of frame.variables.values()) {
-      if (except.includes(variable.key) || !this.isLive(variable, loc)) {
+      const isPassed =
+        except.includes(variable.key) || variable.key == place.by;
+      if (isPassed || !this.isLive(variable, loc)) {
         continue;
       }
 
@@ -347,13 +354,15 @@ partial class OwnershipCheck {
   private readonly copyState(state: Read<FlowState>): FlowState {
     const moved: Moved[] = state.moved.slice();
 
-    return { moved, isDead: state.isDead, held: this.heldCopy(state.held) };
+    return {
+      moved,
+      isDead: state.isDead,
+      at: state.at,
+      held: this.heldCopy(state.held),
+    };
   }
 
-  private readonly merged(
-    first: Read<FlowState>,
-    second: Read<FlowState>,
-  ): FlowState {
+  private merged(first: Read<FlowState>, second: Read<FlowState>): FlowState {
     if (first.isDead) {
       return this.copyState(second);
     }
@@ -373,6 +382,7 @@ partial class OwnershipCheck {
     return {
       moved,
       isDead: false,
+      at: this.joinedStep(first.at, second.at),
       held: this.heldJoined(first.held, second.held),
     };
   }

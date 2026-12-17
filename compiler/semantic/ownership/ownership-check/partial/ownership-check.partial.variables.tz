@@ -177,6 +177,13 @@ partial class OwnershipCheck {
   }
 
   private checkCaptured(key: int, loc: int): void {
+    const isStepping = replace(this.isStepping, false);
+
+    this.checkCapturedNow(key, loc);
+    this.isStepping = isStepping;
+  }
+
+  private checkCapturedNow(key: int, loc: int): void {
     const used = this.capturedOf(key);
 
     for (const one of used) {
@@ -478,6 +485,13 @@ partial class OwnershipCheck {
   }
 
   private addGlobal(key: int, name: string): boolean {
+    const look = this.lookAt(key);
+    if (look != undefined) {
+      this.addLook(key, look);
+
+      return true;
+    }
+
     const frame = this.currentFrame();
     if (frame == undefined) {
       return false;

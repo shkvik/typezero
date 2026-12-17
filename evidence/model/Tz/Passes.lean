@@ -106,9 +106,9 @@ theorem settled_reason {pass : Pass n} : ∀ {passes : Nat} {start : Facts n},
 
 /-- A refused loop has a pass that is refused by itself: the limit on passes never is the
 reason. -/
-theorem loop_refused_for_a_reason {body step : Stmt n} {a : Facts n}
-    (refused : check (.loop body step) a = none) :
-    ∃ head, Covers a head ∧ passOver body step head = none := by
+theorem loop_refused_for_a_reason {code : Code n} {body step : Stmt n} {a : Facts n}
+    (refused : check code (.loop body step) a = none) :
+    ∃ head, Covers a head ∧ passOver code body step head = none := by
   rw [check_loop, Option.map_eq_none_iff] at refused
   have := questions_length n
   exact settled_reason (by omega) refused

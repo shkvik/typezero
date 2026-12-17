@@ -47,7 +47,7 @@ class Student extends Robot implements Aged {
 function hello(n: Named) {
   return `hello ${n.name}`
 }
-function older(a: Aged) {
+function older(a: Read<Aged>) {
   return `${a.age + 1} (born ${a.born})`
 }
 

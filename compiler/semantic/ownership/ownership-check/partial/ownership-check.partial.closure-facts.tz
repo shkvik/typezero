@@ -1,3 +1,4 @@
+import { replace } from "tz:mem";
 import { OwnershipCheck } from "../ownership-check.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
@@ -203,6 +204,7 @@ partial class OwnershipCheck {
 
     const looks = facts.looks.slice();
     const changes = facts.changes.slice();
+    const isStepping = replace(this.isStepping, false);
 
     for (const look of looks) {
       this.noteOuterLook(look.place, look.loc);
@@ -218,6 +220,8 @@ partial class OwnershipCheck {
         this.changedPlace(place, change.loc, place.root);
       }
     }
+
+    this.isStepping = isStepping;
   }
 
   private readonly closuresIn(operand: Read<Operand>): int[] {

@@ -155,15 +155,22 @@ partial class OwnershipCheck {
     if (body != undefined) {
       this.endScope(body);
     }
+    if (this.state.isDead) {
+      this.state.at = this.startStep();
+    }
 
     this.state.isDead = false;
   }
 
-  private readonly loopEntry(): LoopEntry {
-    return { state: this.snapshot(), links: this.linkCount() };
+  private loopEntry(): LoopEntry {
+    const head = this.loopStep();
+
+    return { state: this.snapshot(), links: this.linkCount(), head };
   }
 
   private joinEntry(entry: Own<LoopEntry>): boolean {
+    this.closeLoopStep(entry.head);
+
     const live = this.snapshot();
     const added = this.withoutCovered(entry.state, live);
     const joined = this.merged(entry.state, added);
@@ -206,7 +213,12 @@ partial class OwnershipCheck {
       });
     }
 
-    return { moved: live.moved.slice(), isDead: live.isDead, held };
+    return {
+      moved: live.moved.slice(),
+      isDead: live.isDead,
+      at: live.at,
+      held,
+    };
   }
 
   private readonly uncoveredLoans(

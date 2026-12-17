@@ -81,7 +81,7 @@ partial class OwnershipCheck {
 
     for (const one of lent) {
       const site = `${one.home} ${one.loc}`;
-      if (!this.writtenAnywhere.has(one.key) || reported.has(site)) {
+      if (!this.isEverWritten(one.key) || reported.has(site)) {
         continue;
       }
 

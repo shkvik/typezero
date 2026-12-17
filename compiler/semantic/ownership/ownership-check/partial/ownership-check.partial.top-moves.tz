@@ -13,17 +13,26 @@ partial class OwnershipCheck {
     return this.frame()?.code.kind == FrameKind.Module;
   }
 
-  private noteSharedUse(root: int): void {
-    if (this.isTopFrame() || !this.isSharedRoot(root)) {
+  private noteSharedUse(root: int, loc: int): void {
+    if (!this.isSharedRoot(root)) {
       return;
     }
 
     const key = this.universalKey(root);
+    const isLook = this.isLook(root);
+    if (isLook) {
+      this.noteUseStep(key, loc);
+    }
+    if (this.isTopFrame()) {
+      return;
+    }
+
+    this.noteEarlyLook(root, loc);
 
     for (const caller of this.frameFunctions()) {
       this.addUse(caller, key);
 
-      if (this.ownCode.has(caller)) {
+      if (this.ownCode.has(caller) || isLook) {
         this.usedInOwnCode.add(key);
       }
     }

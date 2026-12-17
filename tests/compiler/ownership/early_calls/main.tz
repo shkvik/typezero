@@ -1,0 +1,54 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function count(): int {
+  return docs.length;
+}
+
+function deep(): int {
+  return count() + 1;
+}
+
+function stored(): int {
+  return Store.docs.length;
+}
+
+function given(items: Read<Doc[]> = docs): int {
+  return items.length;
+}
+
+class Sized {
+  size: int;
+
+  constructor() {
+    this.size = count();
+  }
+}
+
+console.log(deep());
+console.log(stored());
+console.log(given());
+console.log(new Sized().size);
+
+const passes = [1, 2];
+
+passes.forEach(() => {
+  console.log(count());
+});
+
+const later = (): int => count() + stored();
+
+class Store {
+  static docs: Doc[] = [new Doc("s")];
+}
+
+console.log(stored());
+
+const docs: Doc[] = [new Doc("a")];
+
+console.log(deep(), stored(), given(), new Sized().size, later());

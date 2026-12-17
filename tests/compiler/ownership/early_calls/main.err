@@ -1,0 +1,15 @@
+main.tz:33:13: error TZ2823: 'deep' uses 'docs' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'docs' up
+console.log(deep());
+            ^
+main.tz:34:13: error TZ2823: 'stored' uses 'Store.docs' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'Store.docs' up
+console.log(stored());
+            ^
+main.tz:35:13: error TZ2823: 'given' uses 'docs' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'docs' up
+console.log(given());
+            ^
+main.tz:36:17: error TZ2823: 'new Sized' uses 'docs' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'docs' up
+console.log(new Sized().size);
+                ^
+main.tz:40:8: error TZ2823: 'passes.forEach' uses 'docs' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'docs' up
+passes.forEach(() => {
+       ^

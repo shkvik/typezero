@@ -9,6 +9,7 @@ import { StaticField } from "../../../code/expression-types/types/expression-typ
 import {
   Holding,
   Operand,
+  StepKind,
   VariableKind,
 } from "../types/ownership-check.types.tz";
 import {
@@ -29,6 +30,7 @@ partial class OwnershipCheck {
     const key = this.staticKey(field);
 
     this.addStatic(key, field.word);
+    this.noteSharedUse(key, expr.loc);
 
     if (isChecked && this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
@@ -39,6 +41,20 @@ partial class OwnershipCheck {
     this.lookedName(place, expr.loc, isChecked);
 
     return this.placeOperand(place, expr.loc);
+  }
+
+  private noteStaticSet(field: StaticField): void {
+    if (!this.isTopFrame()) {
+      return;
+    }
+
+    const key = this.staticKey(field);
+    const module = field.module;
+    const loc = field.loc;
+
+    this.staticPlaces.set(key, { module, loc, name: field.word });
+    this.declareSteps.set(key, this.steps.length);
+    this.addStep({ kind: StepKind.Declare, before: [this.state.at], key });
   }
 
   private readonly staticKey(field: StaticField): int {

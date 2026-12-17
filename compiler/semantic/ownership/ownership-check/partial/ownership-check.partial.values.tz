@@ -23,6 +23,7 @@ import {
 import {
   kElementStep,
   kLengthName,
+  kNobody,
   kThisKey,
 } from "../const/ownership-check.const.tz";
 
@@ -242,12 +243,7 @@ partial class OwnershipCheck {
 
       return;
     }
-    if (holding == Holding.Global || holding == Holding.Static) {
-      this.noteStaticWrite(place.root, holding);
-    }
-    if (holding == Holding.Lent && this.isModuleRoot(place.root)) {
-      this.noteStaticWrite(place.root, holding);
-    }
+    this.noteSharedWrite(place, holding);
     if (isTop && holding == Holding.Own) {
       this.noteTopWrite(place.root);
     }
@@ -261,6 +257,19 @@ partial class OwnershipCheck {
     }
 
     this.checkWriteExcept(place, loc, false, except);
+  }
+
+  private noteSharedWrite(place: Place, holding: Holding): void {
+    const behind = this.lookBehind(place);
+    if (behind != kNobody) {
+      return this.noteLookWrite(behind);
+    }
+    if (holding == Holding.Global || holding == Holding.Static) {
+      this.noteStaticWrite(place.root, holding);
+    }
+    if (holding == Holding.Lent && this.isModuleRoot(place.root)) {
+      this.noteStaticWrite(place.root, holding);
+    }
   }
 
   private readonly isSharedOnly(variable: Read<Variable>): boolean {
@@ -344,6 +353,8 @@ partial class OwnershipCheck {
   }
 
   private bind(key: int, operand: Read<Operand>, init: Expr): void {
+    this.noteLookKind(key, operand);
+
     if (this.isUndefinedSide(init)) {
       const declared = this.declaredOf(key);
       const holding = this.declaredHolding(declared);
@@ -509,8 +520,11 @@ partial class OwnershipCheck {
     frozen: boolean,
   ): Loan[] {
     const root = this.variableOf(place.root);
-    if (root == undefined || root.holding != Holding.Borrow) {
+    if (root == undefined) {
       return [this.loanOn(place, kind, frozen)];
+    }
+    if (root.holding != Holding.Borrow) {
+      return this.loansOfOwned(place, root, kind, frozen);
     }
 
     const loans: Loan[] = [];
@@ -519,6 +533,54 @@ partial class OwnershipCheck {
       const isFrozen = loan.frozen || frozen;
 
       loans.push(this.loanThrough(loan, place, kind, isFrozen));
+    }
+
+    return loans;
+  }
+
+  private readonly loansOfOwned(
+    place: Place,
+    root: Read<Variable>,
+    kind: LoanKind,
+    frozen: boolean,
+  ): Loan[] {
+    const loans: Loan[] = [this.loanOn(place, kind, frozen)];
+    if (place.depth > 0) {
+      loans.push(...this.itemLoans(root));
+    }
+
+    return loans;
+  }
+
+  private readonly itemLoans(root: Read<Variable>): Loan[] {
+    const loans: Loan[] = [];
+    if (!this.isBorrowLocal(root)) {
+      return loans;
+    }
+
+    const by = root.key;
+
+    for (const loan of root.loans) {
+      const path = loan.place.path;
+      const depth = loan.place.depth;
+      const place: Place = { root: loan.place.root, path, depth, by };
+
+      loans.push(this.loanInside(place, LoanKind.Shared, loan.frozen));
+    }
+
+    return loans;
+  }
+
+  private readonly seenLoansOf(operand: Read<Operand>): Loan[] {
+    const loans = this.loansOf(operand);
+    const place = this.placeIn(operand);
+    if (place == undefined || place.depth > 0) {
+      return loans;
+    }
+
+    const root = this.variableOf(place.root);
+    if (root != undefined) {
+      loans.push(...this.itemLoans(root));
     }
 
     return loans;

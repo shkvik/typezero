@@ -47,11 +47,16 @@ partial class OwnershipCheck {
   private readonly callText(callee: Expr): string {
     const tree = this.values.types.program.tree;
 
-    if (callee.kind != ExprKind.New || callee.form.kind != NewKind.Callee) {
+    if (callee.kind != ExprKind.New) {
       return this.exprText(callee);
     }
 
-    const made = tree.exprOf(callee.form.calleeId);
+    const form = callee.form;
+    if (form.kind == NewKind.Named) {
+      return `new ${form.name}`;
+    }
+
+    const made = tree.exprOf(form.calleeId);
     const name = this.exprText(made);
 
     return `new ${name}`;

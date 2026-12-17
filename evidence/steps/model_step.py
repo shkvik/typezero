@@ -5,22 +5,27 @@ answers for every program, so the refusals are checked too. First Lean checks th
 a program that the model accepts makes no memory error. Then random programs are given to
 the compiler and to the model. A program that the compiler accepts and that the model can
 make fail is a hole. A program that only the compiler refuses shows where it is stricter
-than it has to be. Every seed goes twice: with plain calls, and with the calls written in many
-ways (model/ways.py).
+than it has to be. Every seed goes four times: with plain calls, with the calls written in many
+ways (model/ways.py), and twice as pieces of a module, with functions and constants that all of
+them see (model/shared.py). The last kind is slow to run, so most of it is only checked.
 """
 
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 from model.build import kLean
-from model.compare import compared
-from model.meter import FileMeter
+from model.compare import Comparison, played, Report
+from model.meter import FileMeter, Meter
+from model.shared import SharedComparison
 from pipeline.outcome import Outcome, Status
 from pipeline.run import Run
 from pipeline.step import Step
 
 kAnswers = 6
+kSharedAnswers = 3
+kSharedRunPart = 20  # one program of so many is built and run when it is a piece of a module
 kBuild = Path(__file__).resolve().parent.parent / "model" / "build.py"
 
 
@@ -38,28 +43,25 @@ class ModelStep(Step):
         proved = subprocess.run([sys.executable, str(kBuild)], capture_output=True, text=True)
         if proved.returncode != 0:
             return Outcome(Status.FAILED, "the proof does not pass: " + proved.stdout[-200:])
-        kinds = [False, True]
+        run_part = self.programs // kSharedRunPart
         # the model, the compiler and the runs answer for every program
-        meter = FileMeter(3 * self.programs * self.seeds * len(kinds))
+        meter = FileMeter(self.seeds * (8 * self.programs + 3 * run_part))
         holes = 0
         looser = 0
         stricter = 0
         troubles = 0
         others = 0
         for seed in range(1, self.seeds + 1):
-            for has_ways in kinds:
-                report = compared(Path(run.compiler), seed, self.programs, kAnswers, True, has_ways,
-                                  meter)
+            for said, name, report in self.reports(Path(run.compiler), seed, run_part, meter):
                 holes += report.count("HOLE")
                 looser += report.count("looser")
                 stricter += report.count("stricter") + report.count("stricter because of the way")
                 troubles += len(report.troubles)
                 others += report.others()
-                said = "many ways to call" if has_ways else "plain calls"
-                run.say(f"seed {seed}, {said}: {self.programs} programs, {holes} holes so far")
-                self.keep(run, f"seed{seed}{'-ways' if has_ways else ''}",
-                          report.shown("HOLE", 20) + report.troubles)
-        count = self.programs * self.seeds * len(kinds)
+                run.say(f"seed {seed}, {said}: {len(report.programs)} programs, "
+                        f"{holes} holes so far")
+                self.keep(run, f"seed{seed}{name}", report.shown("HOLE", 20) + report.troubles)
+        count = self.seeds * (3 * self.programs + run_part)
         note = (
             f"proved; {count} programs, {holes} holes, "
             f"{troubles} fail when run, {looser} looser, {stricter} stricter"
@@ -68,6 +70,18 @@ class ModelStep(Step):
             note += f", {others} with other errors"
         is_fine = holes == 0 and troubles == 0 and others == 0
         return Outcome(Status.PASSED if is_fine else Status.FAILED, note)
+
+    def reports(self, tz: Path, seed: int, run_part: int,
+                meter: Meter) -> Iterator[tuple[str, str, Report]]:
+        """The comparisons of one seed: how the programs are written, the name, the answers."""
+        plain = Comparison(tz, seed, self.programs, kAnswers, False, meter)
+        yield "plain calls", "", played(plain, True)
+        ways = Comparison(tz, seed, self.programs, kAnswers, True, meter)
+        yield "many ways to call", "-ways", played(ways, True)
+        pieces = SharedComparison(tz, seed, self.programs, kSharedAnswers, False, meter)
+        yield "pieces of a module, checked", "-shared", played(pieces, False)
+        again = SharedComparison(tz, seed + self.seeds, run_part, kSharedAnswers, False, meter)
+        yield "pieces of a module, run", "-shared-run", played(again, True)
 
     def keep(self, run: Run, name: str, found: list[str]) -> None:
         """Writes what was found next to the other files of the run."""

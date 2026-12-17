@@ -16,6 +16,7 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kArrayForget,
+  kBooleanType,
   kFreshArrayMethods,
   kImmortalCount,
   kImmortalFloor,
@@ -248,6 +249,20 @@ partial class Lowering {
     const callee = this.runtimeHelperName(kRuntimeModule, name, name);
 
     return this.ir.declare(callee, kVoidType, []);
+  }
+
+  private globalFlag(
+    key: string,
+    name: string,
+    tz: Type,
+  ): LLVMValue | undefined {
+    if (!this.borrows.has(key) || !this.isManaged(tz)) {
+      return undefined;
+    }
+
+    const zero = this.ir.zero(kBooleanType);
+
+    return this.ir.global(`${name}.owned`, kBooleanType, zero, false);
   }
 
   private isImmortalGlobal(place: Read<Place>, key: string): boolean {

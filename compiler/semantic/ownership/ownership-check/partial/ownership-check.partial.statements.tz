@@ -32,7 +32,7 @@ import {
   OperandKind,
   Variable,
 } from "../types/ownership-check.types.tz";
-import { kElementStep } from "../const/ownership-check.const.tz";
+import { kElementStep, kNoStep } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private walkStatements(items: Read<Stmt[]>): void {
@@ -163,6 +163,7 @@ partial class OwnershipCheck {
 
     for (const declarator of tree.declaratorsOf(stmt.declsList)) {
       this.walkDeclarator(declarator);
+      this.noteDeclareStep(declarator.loc);
     }
   }
 
@@ -252,6 +253,7 @@ partial class OwnershipCheck {
     const loans = this.loansOfPlace(place);
 
     this.setHeld(key, Holding.Borrow, loans);
+    this.readOnlyLooks.add(this.universalKey(key));
   }
 
   private borrowsListed(key: int, init: ArrayLitExpr): void {
@@ -520,7 +522,7 @@ partial class OwnershipCheck {
     this.evaluate(discriminant);
 
     const before = this.snapshot();
-    let fallen: FlowState = { moved: [], isDead: true };
+    let fallen: FlowState = { moved: [], isDead: true, at: kNoStep };
 
     this.openJumps(JumpKind.Switch);
 

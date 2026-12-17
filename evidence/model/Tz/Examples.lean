@@ -1,5 +1,6 @@
 import Tz.Safety
 import Tz.Passes
+import Tz.Resolve
 
 /-!
 Programs that show the model means something: it accepts good programs, it refuses the bad
@@ -15,11 +16,11 @@ def Outcome.isError : Outcome n → Bool
   | _ => false
 
 /-- Some way the conditions may go, up to `length` answers, ends in a memory error. -/
-def canFail (s : Stmt n) (length : Nat) : Bool :=
+def canFail (s : Stmt n) (length : Nat) (code : Code n := .alone) : Bool :=
   let rec lists : Nat → List (List Bool)
     | 0 => [[]]
     | k + 1 => (lists k).flatMap fun rest => [true :: rest, false :: rest]
-  (lists length).any fun answers => Outcome.isError (runProgram 60 s answers)
+  (lists length).any fun answers => Outcome.isError (runProgram code 60 s answers)
 
 def all : List (Stmt n) → Stmt n
   | [] => .skip
@@ -48,13 +49,13 @@ def shift : Stmt 5 :=
   all [shiftStart, whileLoop .skip shiftBody, shiftEnd]
 
 #guard canFail shift 4
-#guard !accepts shift
+#guard !accepts .alone shift
 
 /-- With two passes the same program would be accepted. -/
 def shiftByTwoPasses : Option (Ways 5) := do
-  let before ← check shiftStart .initial
-  let after ← twoPasses (passOver (.seq .skip (.ite shiftBody .stop)) .skip) before.normal
-  check shiftEnd after
+  let before ← check .alone shiftStart .initial
+  let after ← twoPasses (passOver .alone (.seq .skip (.ite shiftBody .stop)) .skip) before.normal
+  check .alone shiftEnd after
 
 #guard shiftByTwoPasses.isSome
 
@@ -64,7 +65,7 @@ def condition : Stmt 1 :=
   all [.act (make 0), whileLoop (.act (give 0)) (.act (make 0)), .act (read 0)]
 
 #guard canFail condition 2
-#guard !accepts condition
+#guard !accepts .alone condition
 
 /-! H64: `break` leaves the block, so the variable of the block is freed. -/
 
@@ -76,7 +77,7 @@ def blockLeft : Stmt 3 :=
     .act (read 1)]
 
 #guard canFail blockLeft 2
-#guard !accepts blockLeft
+#guard !accepts .alone blockLeft
 
 /-! Good programs. -/
 
@@ -85,7 +86,7 @@ def refill : Stmt 2 :=
     whileLoop .skip (all [.act (look 1 0), .act (read 1), .act (give 0), .act (make 0)]),
     .act (give 0)]
 
-#guard accepts refill
+#guard accepts .alone refill
 #guard !canFail refill 6
 
 def ownShift : Stmt 3 :=
@@ -93,16 +94,73 @@ def ownShift : Stmt 3 :=
     whileLoop .skip (all [.act (move 0 1), .act (move 1 2), .act (make 2)]),
     .act (give 0), .act (give 1), .act (give 2)]
 
-#guard accepts ownShift
+#guard accepts .alone ownShift
 #guard !canFail ownShift 6
 
 def fillAfter : Stmt 1 :=
   all [.act (make 0), .act (give 0), doWhile (.act (make 0)) .skip, .act (read 0)]
 
-#guard accepts fillAfter
+#guard accepts .alone fillAfter
 #guard !canFail fillAfter 4
+
+/-! H94: a constant that looks into another one, `const first = shared[0]`.
+`0` is `shared`, `1` is `first`, `2` is a variable of a function. -/
+
+/-- The functions are `clear`, `rename`, and the body of a third one. -/
+def withFirst (third : Source 3) (main : Source 3) : Written 3 :=
+  { functions := [.plain (.act (make 0)), .plain (.act (read 1)), third]
+    main := .seq (.plain (all [.act (make 0), .act (look 1 0)])) main
+    isShared := fun x => x != 2
+    owns := fun x => x == 0
+    looks := fun x y => x == 1 && y == 0 }
+
+def calls (functions : List Nat) : Source 3 :=
+  .plain (all (functions.map Stmt.call))
+
+def failsWhenRun (w : Written 3) : Bool :=
+  let code := w.code
+  let bodies := w.functions.map fun s => s.everywhere false code .function
+  canFail (w.main.everywhere false code .top) 2 { code with functions := bodies }
+
+def isAccepted (w : Written 3) : Bool :=
+  (accepted w).isSome
+
+/-- `clear(); rename();` -/
+def clearedFirst : Written 3 := withFirst (calls []) (calls [0, 1])
+
+#guard failsWhenRun clearedFirst
+#guard !isAccepted clearedFirst
+
+/-- `rename(); clear();` -/
+def clearedLast : Written 3 := withFirst (calls []) (calls [1, 0])
+
+#guard !failsWhenRun clearedLast
+#guard isAccepted clearedLast
+
+/-- The same two calls in a function: once is fine, and the second time `first` is lost. -/
+def bothInside : Written 3 := withFirst (calls [1, 0]) (calls [2])
+def twiceInside : Written 3 := withFirst (calls [1, 0]) (calls [2, 2])
+
+#guard isAccepted bothInside
+#guard failsWhenRun twiceInside
+#guard !isAccepted twiceInside
+
+/-- TZ4054: a function looks at a constant and calls a function that changes it. -/
+def lookedOver : Written 3 :=
+  withFirst (.seq (.assign 2 0) (.plain (all [.call 0, .act (read 2)]))) (calls [2])
+
+#guard failsWhenRun lookedOver
+#guard !isAccepted lookedOver
+
+/-- The constant is given away at the top level, then a function reads it. -/
+def givenAway : Written 3 :=
+  withFirst (.plain (.act (read 0))) (.plain (all [.act (give 0), .call 2]))
+
+#guard failsWhenRun givenAway
+#guard !isAccepted givenAway
 
 end Tz.Examples
 
 #print axioms Tz.accepted_is_safe
+#print axioms Tz.written_is_safe
 #print axioms Tz.loop_refused_for_a_reason

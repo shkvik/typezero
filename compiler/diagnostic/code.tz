@@ -1524,4 +1524,8 @@ export enum Code {
   OwnNoValueYet = "TZ4062",
   OwnUnknownCallee = "TZ4063",
   OwnStaticReadGiven = "TZ4064",
+  OwnLookStale = "TZ4065",
+  OwnLookStaleCall = "TZ4066",
+  OwnConstantEarly = "TZ4067",
+  OwnLookEarly = "TZ4068",
 }

@@ -40,6 +40,9 @@ import "./partial/ownership-check.partial.defaults.tz";
 import "./partial/ownership-check.partial.unset.tz";
 import "./partial/ownership-check.partial.union-callees.tz";
 import "./partial/ownership-check.partial.move-uses.tz";
+import "./partial/ownership-check.partial.shared-looks.tz";
+import "./partial/ownership-check.partial.code-steps.tz";
+import "./partial/ownership-check.partial.stale-looks.tz";
 import { Code } from "../../../diagnostic/code.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import {
@@ -60,8 +63,13 @@ import { TypeStore } from "../../../program/type/type-store/type-store.tz";
 import { Type } from "../../../program/type/types/type.types.tz";
 import { ExpressionTypes } from "../../code/expression-types/expression-types.tz";
 import { kCheckedLibraries } from "../../declaration/module-questions/const/module-questions.const.tz";
+import { kNoStep } from "./const/ownership-check.const.tz";
 import {
   ClosureFacts,
+  CodeStep,
+  ConstantPlace,
+  EarlyCall,
+  EarlyLook,
   FlowState,
   FunctionFrame,
   GivenCheck,
@@ -72,6 +80,7 @@ import {
   LentGlobal,
   LookCheck,
   MovedCall,
+  SharedLook,
   StaticCheck,
   TopMove,
 } from "./types/ownership-check.types.tz";
@@ -152,6 +161,17 @@ export class OwnershipCheck {
   private readonly closureFacts: Map<int, ClosureFacts>;
   private readonly callbackChanged: Map<int, int[]>;
   private readonly closureCaptured: Map<int, int[]>;
+  private readonly constants: Map<int, ConstantPlace>;
+  private readonly sharedLooks: Map<int, SharedLook>;
+  private readonly nearKeys: Map<int, int[]>;
+  private readonly readOnlyLooks: Set<int>;
+  private readonly earlyLooks: Map<int, EarlyLook>;
+  private readonly lateLooks: int[];
+  private isStepping: boolean;
+  private readonly steps: CodeStep[];
+  private readonly earlyCalls: EarlyCall[];
+  private readonly declareSteps: Map<int, int>;
+  private readonly staticPlaces: Map<int, ConstantPlace>;
 
   public constructor(values: Own<ExpressionTypes>) {
     this.values = values;
@@ -164,7 +184,7 @@ export class OwnershipCheck {
     this.lines = new Map<int, SourceLines>();
     this.frames = [];
     this.hintTexts = [];
-    this.state = { moved: [], isDead: false };
+    this.state = { moved: [], isDead: false, at: kNoStep };
     this.jumpKinds = [];
     this.breakStates = [];
     this.continueStates = [];
@@ -229,6 +249,17 @@ export class OwnershipCheck {
     this.closureFacts = new Map<int, ClosureFacts>();
     this.callbackChanged = new Map<int, int[]>();
     this.closureCaptured = new Map<int, int[]>();
+    this.constants = new Map<int, ConstantPlace>();
+    this.sharedLooks = new Map<int, SharedLook>();
+    this.nearKeys = new Map<int, int[]>();
+    this.readOnlyLooks = new Set<int>();
+    this.earlyLooks = new Map<int, EarlyLook>();
+    this.lateLooks = [];
+    this.isStepping = false;
+    this.steps = [];
+    this.earlyCalls = [];
+    this.declareSteps = new Map<int, int>();
+    this.staticPlaces = new Map<int, ConstantPlace>();
   }
 
   public takeMoves(): Set<int> {
@@ -274,15 +305,28 @@ export class OwnershipCheck {
       }
     }
 
+    this.isStepping = true;
+
+    for (const id of this.values.types.program.order) {
+      const module = this.values.types.program.modules[id];
+      if (module != undefined && this.isChecked(module)) {
+        this.checkTop(module);
+      }
+    }
+
+    this.isStepping = this.sharedLooks.size > 0;
+
     for (const module of this.values.types.program.modules) {
       if (this.isChecked(module)) {
         this.checkModule(module);
       }
     }
 
+    this.settleNear();
     this.openGivenCode();
     this.reportHeld();
     this.reportStaticCalls();
+    this.noteChangedLooks();
   }
 
   public readonly problems(module: int): SourceError[] {
@@ -347,6 +391,7 @@ export class OwnershipCheck {
         this.notePromises(stmt);
         break;
       case StmtKind.VarDecl:
+        this.noteConstants(module, stmt);
         this.noteNamedArrows(module, stmt);
         break;
       default:
@@ -379,7 +424,11 @@ export class OwnershipCheck {
   }
 
   private lineOf(loc: int): string {
-    const lines = this.sourceLines();
+    return this.lineIn(this.home, loc);
+  }
+
+  private lineIn(home: int, loc: int): string {
+    const lines = this.linesIn(home);
     if (lines == undefined) {
       return "?";
     }
@@ -390,13 +439,17 @@ export class OwnershipCheck {
   }
 
   private sourceLines(): Read<SourceLines> | undefined {
-    const module = this.values.types.program.modules[this.home];
-    if (!this.lines.has(this.home) && module != undefined) {
+    return this.linesIn(this.home);
+  }
+
+  private linesIn(home: int): Read<SourceLines> | undefined {
+    const module = this.values.types.program.modules[home];
+    if (!this.lines.has(home) && module != undefined) {
       const made = new SourceLines(module.source.text);
 
-      this.lines.set(this.home, made);
+      this.lines.set(home, made);
     }
 
-    return this.lines.get(this.home);
+    return this.lines.get(home);
   }
 }

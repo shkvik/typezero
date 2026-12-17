@@ -1,0 +1,116 @@
+import { cover, Doc, late, showCover, tear } from "./lib";
+
+class Box {
+  main: Doc;
+  spare: Doc;
+
+  constructor() {
+    this.main = new Doc("m");
+    this.spare = new Doc("s");
+  }
+}
+
+const name = "early";
+
+export function early(): int {
+  return name.length;
+}
+
+function mainOf(box: Lent<Box>): Read<Doc> {
+  return box.main;
+}
+
+const docs: Doc[] = [new Doc("a"), new Doc("b")];
+const box = new Box();
+
+function clear(): void {
+  docs.drain();
+}
+
+clear();
+show();
+
+const first = docs[0];
+const main = box.main;
+const spare = box.spare;
+const read = mainOf(box);
+const views: Read<Doc>[] = [];
+
+for (const doc of docs) {
+  views.push(doc);
+}
+
+function show(): void {
+  console.log(first?.title ?? "none");
+}
+
+function rename(): void {
+  main.title = "n";
+}
+
+function renew(): void {
+  box.main = new Doc("r");
+}
+
+function both(): void {
+  show();
+  clear();
+}
+
+function wrong(): void {
+  clear();
+  console.log(first?.title ?? "none");
+}
+
+function held(): void {
+  const title = box.main;
+
+  rename();
+  console.log(title.title);
+}
+
+function given(doc: Read<Doc>): void {
+  renew();
+  console.log(doc.title);
+}
+
+function lent(): Read<Doc> {
+  return main;
+}
+
+function changed(): void {
+  read.title = "x";
+}
+
+function seen(): void {
+  console.log(views.length, views[0]?.title ?? "none");
+}
+
+function run(): void {
+  given(main);
+  console.log(lent().title);
+  changed();
+}
+
+show();
+both();
+both();
+seen();
+
+rename();
+rename();
+console.log(spare.title);
+
+for (let pass = 0; pass < 2; pass++) {
+  rename();
+  renew();
+}
+
+wrong();
+held();
+run();
+
+console.log(late, cover?.title ?? "none");
+tear();
+showCover();
+console.log(cover?.title ?? "none");

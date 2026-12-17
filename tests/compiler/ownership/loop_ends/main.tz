@@ -1,0 +1,78 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Box {
+  docs: Doc[];
+
+  constructor() {
+    this.docs = [new Doc("a")];
+  }
+}
+
+function renew(box: Box): void {
+  box.docs = [];
+}
+
+function first(box: Lent<Box>): Read<Doc> | undefined {
+  return box.docs[0];
+}
+
+function lastSet(box: Box): void {
+  const doc = first(box);
+
+  for (let pass = 0; pass < 2; pass++) {
+    console.log(doc?.title ?? "none");
+    box.docs = [];
+  }
+}
+
+function lastGiven(box: Box): void {
+  const doc = first(box);
+  let pass = 0;
+
+  while (pass < 2) {
+    pass += 1;
+    console.log(doc?.title ?? "none");
+    renew(box);
+  }
+}
+
+function inStep(box: Box): void {
+  const doc = first(box);
+
+  for (let pass = 0; pass < 2; console.log(doc?.title ?? "none")) {
+    pass += 1;
+    renew(box);
+  }
+}
+
+function fromViews(box: Box): void {
+  const views: Read<Doc[]>[] = [box.docs];
+  const seen = views[0]?.[0];
+
+  box.docs = [];
+  console.log(seen?.title ?? "none");
+}
+
+function readOnce(box: Box): void {
+  const docs = box.docs;
+
+  for (const doc of docs) {
+    doc.title = "b";
+  }
+
+  renew(box);
+}
+
+const box = new Box();
+
+lastSet(box);
+lastGiven(box);
+inStep(box);
+fromViews(box);
+readOnce(box);

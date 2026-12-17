@@ -42,6 +42,7 @@ kInFile = 100
 kForModel = 1000
 kWorkers = 8
 kTimeout = 120
+kEarly = "TZ2823"  # a function runs before a constant it uses has a value
 
 class Maker:
     """Makes random programs. A statement is a tuple: the kind and its parts."""
@@ -127,7 +128,8 @@ class Maker:
 
 
 def for_model(base: int, count: int, items: list) -> str:
-    words = [str(count)]
+    """A program without functions: no variable of it is a constant of the module."""
+    words = [str(count), *["-"] * count, "0"]
     start = [("make", name) for name in range(base)]
     words += sequence(start + items)
     return " ".join(words)
@@ -169,6 +171,8 @@ def one(item: tuple) -> list[str]:
             if name is None:
                 return loop
             return ["scope", str(name), "seq", *one(begun(name, start)), *loop]
+        case ("renew", x):
+            return sequence([("read", x), ("make", x)])
         case _:
             return [str(part) for part in item]
 
@@ -298,16 +302,25 @@ class Comparison:
         self.count = count
         self.answers = answers
         self.meter = meter or Meter()
-        self.writer = Writer(seed, has_ways)
-        maker = Maker(seed)
+        self.writer = self.new_writer(seed, has_ways)
+        maker = self.new_maker(seed)
         self.programs = [maker.program() for _ in range(count)]
         self.told: list[str] = []
         self.accepted: list[int] = []
         self.report = Report(self.writer, self.programs, collections.defaultdict(list),
                              collections.Counter(), [], collections.Counter())
 
+    def new_writer(self, seed: int, has_ways: bool) -> Writer:
+        return Writer(seed, has_ways)
+
+    def new_maker(self, seed: int) -> Maker:
+        return Maker(seed)
+
+    def line(self, program: tuple) -> str:
+        return for_model(*program)
+
     def ask_model(self) -> None:
-        lines = [for_model(*one) for one in self.programs]
+        lines = [self.line(one) for one in self.programs]
         parts = [lines[at:at + kForModel] for at in range(0, self.count, kForModel)]
         for found in self.each(lambda part: model_answers(part, self.answers), parts, self.count):
             self.told += found
@@ -334,10 +347,12 @@ class Comparison:
         """Builds and runs the accepted programs on the strict heap."""
         parts = cut([one for one in self.accepted if can_run(self.report, one)])
         for found in self.each(
-            lambda part: run_accepted(self.tz, folder_of(self.writer, "run", part), self.writer,
-                                      self.programs, part, self.answers),
-            parts, sum(len(part) for part in parts)):
+            lambda part: self.run_part(folder_of(self.writer, "run", part), part), parts,
+            sum(len(part) for part in parts)):
             self.report.troubles += found
+
+    def run_part(self, folder: Path, part: list[int]) -> list[str]:
+        return run_accepted(self.tz, folder, self.writer, self.programs, part, self.answers)
 
     def codes(self, writer: Writer, kind: str, part: list[int]) -> dict[int, list[str]]:
         folder = folder_of(self.writer, kind, part)
@@ -358,10 +373,14 @@ class Comparison:
 
 def compared(tz: Path, seed: int, count: int, answers: int, is_run: bool, has_ways: bool = False,
              meter: Meter | None = None) -> Report:
-    comparison = Comparison(tz, seed, count, answers, has_ways, meter)
+    return played(Comparison(tz, seed, count, answers, has_ways, meter), is_run)
+
+
+def played(comparison: Comparison, is_run: bool) -> Report:
+    """All the stages of a comparison, one after another."""
     comparison.ask_model()
     comparison.ask_compiler()
-    if has_ways:
+    if comparison.writer.has_ways:
         comparison.ask_plainly()
     if is_run:
         comparison.run_accepted()
@@ -383,7 +402,7 @@ def can_run(report: Report, index: int) -> bool:
 
 
 def folder_of(writer: Writer, kind: str, part: list[int]) -> Path:
-    name = f"seed{writer.seed}" + ("-ways" if writer.has_ways else "")
+    name = f"seed{writer.seed}{writer.ending}"
     return kWork / name / f"{kind}{part[0] if part else 0}"
 
 
@@ -399,7 +418,7 @@ def file_codes(tz: Path, folder: Path, writer: Writer, programs: list, chosen: l
 def sorted_out(report: Report, index: int, codes: list[str], told: str) -> bool:
     """Puts a program into its group. Returns whether the compiler accepts it."""
     verdict, fate = told.split()
-    strange = sorted({code for code in codes if not code.startswith("TZ40")})
+    strange = sorted({code for code in codes if not code.startswith("TZ40") and code != kEarly})
     if strange:
         report.groups["other errors " + " ".join(strange)].append(index)
         return False

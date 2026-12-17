@@ -108,6 +108,32 @@ def act (a : Facts n) : Act n → Option (Facts n)
   | .give x =>
     if a.usable x && a.looksNowhere x then some (a.put x { empty := true }) else none
 
+/-- Everything `f` may read is there, and it is what the code says it is. -/
+def ready (a : Facts n) (code : Code n) (f : Nat) : Bool :=
+  (List.finRange n).all fun x =>
+    !(code.isShared x && code.uses f x) ||
+    (a.usable x && (!a.own x || code.owns x) &&
+      (List.finRange n).all fun y =>
+        !a.look x y || (code.isShared y && code.looks x y))
+
+/-- After a call of `f`: who looked at something that `f` may have changed is lost. -/
+def called (a : Facts n) (code : Code n) (f : Nat) : Facts n :=
+  { reached := a.reached
+    empty := a.empty
+    own := fun x => a.own x || (code.isShared x && code.changes f x)
+    look := a.look
+    lost := fun x => a.lost x || (List.finRange n).any fun y =>
+      code.isShared y && code.changes f y && a.look x y }
+
+/-- What the body of `f` starts with. A constant that `f` does not say it reads may be
+anything, so reading it is refused. -/
+def entry (code : Code n) (f : Nat) : Facts n :=
+  { reached := true
+    empty := fun x => !code.isShared x || !code.uses f x
+    own := fun x => code.isShared x && (!code.uses f x || code.owns x)
+    look := fun x y => code.isShared x && (!code.uses f x || code.looks x y)
+    lost := fun x => code.isShared x && !code.uses f x }
+
 end Facts
 
 /-- What is known at each way out of a statement. -/
@@ -132,7 +158,7 @@ def settled (pass : Pass n) : Nat → Facts n → Option (Facts n)
 def enoughPasses (n : Nat) : Nat := n * n + 3 * n + 2
 
 /-- `none` is a refusal. -/
-def check : Stmt n → Facts n → Option (Ways n)
+def check (code : Code n) : Stmt n → Facts n → Option (Ways n)
   | .skip, a => some { normal := a }
   | .stop, a => some { broken := a }
   | .again, a => some { continued := a }
@@ -140,24 +166,24 @@ def check : Stmt n → Facts n → Option (Ways n)
     if a.reached then (a.act s).map fun after => { normal := after.kept }
     else some { normal := a }
   | .seq s t, a =>
-    match check s a with
+    match check code s a with
     | none => none
     | some first =>
-      match check t first.normal with
+      match check code t first.normal with
       | none => none
       | some second =>
         some { normal := second.normal
                broken := (first.broken.join second.broken).kept
                continued := (first.continued.join second.continued).kept }
   | .ite s t, a =>
-    match check s a, check t a with
+    match check code s a, check code t a with
     | some first, some second =>
       some { normal := (first.normal.join second.normal).kept
              broken := (first.broken.join second.broken).kept
              continued := (first.continued.join second.continued).kept }
     | _, _ => none
   | .scope x s, a =>
-    match check s (a.left x) with
+    match check code s (a.left x) with
     | none => none
     | some ways =>
       some { normal := ways.normal.left x
@@ -165,33 +191,61 @@ def check : Stmt n → Facts n → Option (Ways n)
              continued := ways.continued.left x }
   | .loop body step, a =>
     let pass : Pass n := fun start =>
-      match check body start with
+      match check code body start with
       | none => none
       | some first =>
-        match check step (first.normal.join first.continued).kept with
+        match check code step (first.normal.join first.continued).kept with
         | none => none
         | some second =>
           some ((first.broken.join second.broken).kept,
                 (second.normal.join second.continued).kept)
     (settled pass (enoughPasses n) a).map fun out => { normal := out }
+  | .call f, a =>
+    if a.reached then
+      if a.ready code f then some { normal := (a.called code f).kept } else none
+    else
+      some { normal := a }
 
 /-- One pass over a loop, the same that `check` makes. -/
-def passOver (body step : Stmt n) : Pass n := fun start =>
-  match check body start with
+def passOver (code : Code n) (body step : Stmt n) : Pass n := fun start =>
+  match check code body start with
   | none => none
   | some first =>
-    match check step (first.normal.join first.continued).kept with
+    match check code step (first.normal.join first.continued).kept with
     | none => none
     | some second =>
       some ((first.broken.join second.broken).kept,
             (second.normal.join second.continued).kept)
 
-theorem check_loop (body step : Stmt n) (a : Facts n) :
-    check (.loop body step) a =
-      (settled (passOver body step) (enoughPasses n) a).map fun out => { normal := out } :=
+theorem check_loop (code : Code n) (body step : Stmt n) (a : Facts n) :
+    check code (.loop body step) a =
+      (settled (passOver code body step) (enoughPasses n) a).map fun out => { normal := out } :=
   rfl
 
-def accepts (s : Stmt n) : Bool :=
-  (check s .initial).isSome
+/-- What the body of `f` may do to the constants: change the ones it says it changes. It
+cannot replace them, give them away or make them look elsewhere. -/
+def keeps (code : Code n) (f : Nat) : Stmt n → Bool
+  | .act (.make x) => !code.isShared x || code.changes f x
+  | .act (.move x y) => !code.isShared x && !code.isShared y
+  | .act (.look x _) => !code.isShared x
+  | .act (.read _) => true
+  | .act (.give x) => !code.isShared x
+  | .seq s t => keeps code f s && keeps code f t
+  | .ite s t => keeps code f s && keeps code f t
+  | .scope x s => !code.isShared x && keeps code f s
+  | .loop body step => keeps code f body && keeps code f step
+  | .call g => (List.finRange n).all fun x =>
+      !(code.isShared x && code.changes g x) || code.changes f x
+  | .skip => true
+  | .stop => true
+  | .again => true
+
+/-- Every body is checked once, by itself, with what is true before any call of it. -/
+def Code.isFine (code : Code n) : Bool :=
+  (List.range code.functions.length).all fun f =>
+    keeps code f (code.body f) && (check code (code.body f) (.entry code f)).isSome
+
+def accepts (code : Code n) (s : Stmt n) : Bool :=
+  code.isFine && (check code s .initial).isSome
 
 end Tz

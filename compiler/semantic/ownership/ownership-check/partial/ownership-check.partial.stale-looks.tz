@@ -1,0 +1,373 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CodeStep,
+  ConstantPlace,
+  EarlyCall,
+  Loan,
+  Place,
+  SharedLook,
+  StepKind,
+  StepPlace,
+} from "../types/ownership-check.types.tz";
+import { kNobody, kNoStep } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private noteEarlyLook(root: int, loc: int): void {
+    const first = this.frames[0];
+    if (first == undefined || !this.isModuleRoot(root)) {
+      return;
+    }
+
+    const key = this.universalKey(root);
+    const variable = first.variables.get(root);
+    if (variable == undefined || !this.constants.has(key)) {
+      return;
+    }
+    if (this.earlyLooks.has(key)) {
+      return;
+    }
+
+    const loans = variable.loans.length;
+
+    this.earlyLooks.set(key, { home: this.home, loc, loans });
+  }
+
+  private noteLateLook(look: Read<SharedLook>, loans: int): void {
+    const early = this.earlyLooks.get(look.key);
+    const isLate = early != undefined && early.loans < loans;
+    if (isLate) {
+      this.lateLooks.push(look.key);
+    }
+  }
+
+  private reportLateLooks(): void {
+    for (const key of this.lateLooks.splice(0, this.lateLooks.length)) {
+      const early = this.earlyLooks.get(key);
+      const declared = this.constants.get(key);
+      if (early == undefined || declared == undefined) {
+        continue;
+      }
+      if (!this.isEverWritten(key)) {
+        continue;
+      }
+
+      const first = this.lineText(early.home, declared.module, declared.loc);
+      const word = declared.name;
+      const other = this.sharedLooks.get(key)?.roots[0]?.name ?? "";
+
+      this.errors.write(early.home, early.loc, Code.OwnLookEarly, {
+        word,
+        other,
+        first,
+      });
+    }
+  }
+
+  private lineText(from: int, home: int, loc: int): string {
+    const module = this.values.types.program.modules[home];
+    if (module == undefined) {
+      return "a line";
+    }
+
+    const line = this.lineIn(home, loc);
+    if (from == home) {
+      return `line ${line}`;
+    }
+
+    return `line ${line} of ${module.source.path}`;
+  }
+
+  private reportStaleLooks(reported: Read<Set<string>>): void {
+    this.reportLateLooks();
+
+    for (const key of Array.from(this.sharedLooks.keys())) {
+      if (this.isLookAtRisk(key)) {
+        this.reportStaleLook(key, reported);
+      }
+    }
+  }
+
+  private readonly isLookAtRisk(key: int): boolean {
+    return this.touching(key).some((one) => {
+      const isOther = one != key;
+
+      return (
+        isOther && (this.writtenAnywhere.has(one) || this.movedStatics.has(one))
+      );
+    });
+  }
+
+  private reportStaleLook(key: int, reported: Read<Set<string>>): void {
+    const uses: int[] = [];
+    const changes = new Set<int>();
+
+    const declared = this.declareSteps.get(key) ?? kNoStep;
+
+    for (let index: int = 0; index < this.steps.length; index++) {
+      if (index > declared && this.usesLook(index, key)) {
+        uses.push(index);
+      }
+      if (this.changesLook(index, key)) {
+        changes.add(index);
+      }
+    }
+    if (uses.length == 0 || changes.size == 0) {
+      return;
+    }
+
+    const lost = this.lostSteps(key, changes);
+    const told = new Set<string>();
+
+    for (const index of uses) {
+      const by = this.lostBefore(index, lost, changes);
+      if (by != kNoStep) {
+        this.reportLost(key, index, by, reported, told);
+      }
+    }
+  }
+
+  private readonly lostBefore(
+    index: int,
+    lost: Read<int[]>,
+    changes: Read<Set<int>>,
+  ): int {
+    const step = this.steps[index];
+    if (step == undefined) {
+      return kNoStep;
+    }
+
+    const isRepeated = step.kind == StepKind.Call && step.isRepeated;
+    if (isRepeated && changes.has(index)) {
+      return index;
+    }
+
+    return this.lostAt(step, lost);
+  }
+
+  private readonly lostAt(step: Read<CodeStep>, lost: Read<int[]>): int {
+    for (const one of step.before) {
+      const by = lost[one] ?? kNoStep;
+      if (by != kNoStep) {
+        return by;
+      }
+    }
+
+    return kNoStep;
+  }
+
+  private readonly lostSteps(key: int, changes: Read<Set<int>>): int[] {
+    const lost: int[] = this.steps.map(() => kNoStep);
+    let isGrowing: boolean = true;
+
+    while (isGrowing) {
+      isGrowing = false;
+
+      for (let index: int = 0; index < lost.length; index++) {
+        const step = this.steps[index];
+        if (step == undefined || lost[index] != kNoStep) {
+          continue;
+        }
+        if (step.kind == StepKind.Declare && step.key == key) {
+          continue;
+        }
+
+        const by = changes.has(index) ? index : this.lostAt(step, lost);
+        if (by != kNoStep) {
+          lost[index] = by;
+          isGrowing = true;
+        }
+      }
+    }
+
+    return lost;
+  }
+
+  private readonly usesLook(index: int, key: int): boolean {
+    const step = this.steps[index];
+    if (step == undefined) {
+      return false;
+    }
+    if (step.kind == StepKind.Use) {
+      return step.key == key;
+    }
+    if (step.kind != StepKind.Call) {
+      return false;
+    }
+
+    return this.isUsedBy(step.callees, step.isOpen, key);
+  }
+
+  private readonly changesLook(index: int, key: int): boolean {
+    const step = this.steps[index];
+    if (step == undefined) {
+      return false;
+    }
+    if (step.kind == StepKind.Call) {
+      return this.isLookChangedBy(step.callees, step.isOpen, key);
+    }
+    if (step.kind != StepKind.Change || step.by == key) {
+      return false;
+    }
+
+    const loans = this.sharedLooks.get(key)?.loans ?? [];
+    const isMove = step.isMove;
+
+    return step.places.some((place) => this.breaksLoans(loans, place, isMove));
+  }
+
+  private readonly breaksLoans(
+    loans: Read<readonly Loan[]>,
+    place: Place,
+    isMove: boolean,
+  ): boolean {
+    return loans.some((loan) => {
+      const isAbove = place.depth < loan.place.depth;
+      const isKept = loan.frozen && isAbove && !isMove;
+
+      return !isKept && this.overlaps(loan.place, place);
+    });
+  }
+
+  private causeText(used: StepPlace, changed: StepPlace): string {
+    const line = this.lineText(used.home, changed.home, changed.loc);
+    const isLater = used.home == changed.home && changed.loc >= used.loc;
+    if (isLater) {
+      return `${line} on the pass before`;
+    }
+
+    return line;
+  }
+
+  private readonly placeOfStep(index: int): StepPlace | undefined {
+    const step = this.steps[index];
+    if (step == undefined) {
+      return undefined;
+    }
+
+    switch (step.kind) {
+      case StepKind.Call:
+        return { home: step.home, loc: step.loc, word: step.word };
+      case StepKind.Use:
+      case StepKind.Change:
+        return { home: step.home, loc: step.loc, word: "" };
+      default:
+        return undefined;
+    }
+  }
+
+  private reportLost(
+    key: int,
+    index: int,
+    by: int,
+    reported: Read<Set<string>>,
+    told: Set<string>,
+  ): void {
+    const used = this.placeOfStep(index);
+    const changed = this.placeOfStep(by);
+    const look = this.sharedLooks.get(key);
+    if (used == undefined || changed == undefined || look == undefined) {
+      return;
+    }
+
+    const site = `${used.home} ${used.loc}`;
+    const cause = `${changed.home} ${changed.loc}`;
+    if (reported.has(site) || reported.has(cause) || told.has(cause)) {
+      return;
+    }
+
+    const word = look.name;
+    const other = look.roots[0]?.name ?? "";
+    const first = this.causeText(used, changed);
+    const second = used.word;
+
+    told.add(cause);
+
+    if (second == "") {
+      this.errors.write(used.home, used.loc, Code.OwnLookStale, {
+        word,
+        other,
+        first,
+      });
+
+      return;
+    }
+
+    this.errors.write(used.home, used.loc, Code.OwnLookStaleCall, {
+      word,
+      other,
+      first,
+      second,
+    });
+  }
+
+  private reportEarlyCalls(): void {
+    let last = kNoStep;
+
+    for (const at of this.declareSteps.values()) {
+      if (at > last) {
+        last = at;
+      }
+    }
+
+    for (const call of this.earlyCalls.splice(0, this.earlyCalls.length)) {
+      if (call.order > last) {
+        continue;
+      }
+
+      const key = this.earlyConstant(call.callees, call.order);
+      const place = this.constants.get(key) ?? this.staticPlaces.get(key);
+      if (place == undefined) {
+        continue;
+      }
+
+      this.reportEarlyCall(call, place);
+    }
+  }
+
+  private reportEarlyCall(call: EarlyCall, place: ConstantPlace): void {
+    const word = call.word;
+    const name = place.name;
+    if (call.home == place.module) {
+      this.errors.write(call.home, call.loc, Code.UsedBeforeDeclared, {
+        word,
+        first: name,
+      });
+
+      return;
+    }
+
+    const first = this.lineText(call.home, place.module, place.loc);
+
+    this.errors.write(call.home, call.loc, Code.OwnConstantEarly, {
+      word,
+      other: name,
+      first,
+    });
+  }
+
+  private readonly earlyConstant(callees: Read<int[]>, order: int): int {
+    const waiting: int[] = callees.slice();
+    const seen = new Set<int>();
+
+    for (let index: int = 0; index < waiting.length; index++) {
+      const code = waiting[index] ?? kNobody;
+      if (seen.has(code)) {
+        continue;
+      }
+
+      seen.add(code);
+
+      for (const key of this.usesOf(code)) {
+        const at = this.declareSteps.get(key) ?? kNoStep;
+        if (at > order) {
+          return key;
+        }
+      }
+
+      waiting.push(...this.calleesOf(code));
+    }
+
+    return kNobody;
+  }
+}

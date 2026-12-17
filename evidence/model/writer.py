@@ -83,6 +83,7 @@ class Writer:
     def __init__(self, seed: int, has_ways: bool) -> None:
         self.seed = seed
         self.has_ways = has_ways
+        self.ending = "-ways" if has_ways else ""
 
     def written(self, index: int, base: int, items: list) -> Written:
         chance = random.Random(f"{self.seed} {index}")
@@ -153,18 +154,22 @@ class Text:
         text = way.calls[function].format(argument)
         return f"{text} ?? 0" if way.is_optional else text
 
+    def value(self, name: int) -> str:
+        """The array that a variable holds or looks at."""
+        return f"v{name}"
+
     def act_text(self, act: tuple) -> str:
         match act:
             case ("make", x):
                 return f"v{x} = {self.call('made', self.title(f'new v{x}'))}"
             case ("assign", x, y):
-                return f"v{x} = v{y}"
+                return f"v{x} = {self.value(y)}"
             case ("look", x, y):
-                return f"v{x} = {self.call('same', f'v{y}')}"
+                return f"v{x} = {self.call('same', self.value(y))}"
             case ("read", x):
-                return self.call("count", f"v{x}")
+                return self.call("count", self.value(x))
             case ("give", x):
-                return self.call("consume", f"v{x}")
+                return self.call("consume", self.value(x))
         raise ValueError(act)
 
     def condition_text(self, act: tuple | None) -> str:
@@ -172,13 +177,13 @@ class Text:
             return "flag(0)"
         if act[0] in ("read", "give"):
             function = "count" if act[0] == "read" else "consume"
-            return f"flag({self.number(function, f'v{act[1]}')})"
+            return f"flag({self.number(function, self.value(act[1]))})"
         return f"flag(count(({self.act_text(act)})))"
 
     def begun_text(self, name: int, start: int | None) -> str:
         if start is None:
             return f"let v{name} = {self.call('made', self.title(f'v{name}'))}"
-        return f"let v{name} = {self.call('same', f'v{start}')}"
+        return f"let v{name} = {self.call('same', self.value(start))}"
 
     def body_lines(self, items: list, indent: str) -> list[str]:
         """The body of a loop: a block that is all of it stays without braces of its own."""

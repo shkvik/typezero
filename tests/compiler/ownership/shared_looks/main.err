@@ -1,0 +1,39 @@
+main.tz:31:1: error TZ2823: 'show' uses 'first' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'first' up
+show();
+^
+main.tz:62:15: error TZ4065: 'first' looks into 'docs', and line 61 changed 'docs', so what it looked at may be gone; read it from 'docs' again
+  console.log(first?.title ?? "none");
+              ^
+main.tz:68:3: error TZ4054: 'rename' may change 'box', but 'title' still looks into it until line 69; read 'box' again after the call, or copy the value with structuredClone
+  rename();
+  ^
+main.tz:78:10: error TZ4055: the result is lent from the module constant 'box', which is changed elsewhere while the caller may still look at it; return a copy (structuredClone)
+  return main;
+         ^
+main.tz:82:8: error TZ4021: 'read.title' is only lent for reading here, so it cannot be changed
+  read.title = "x";
+       ^
+main.tz:90:3: error TZ4064: 'given' is given 'main' to read, but it may change 'box' itself; change it before or after the call, or give a copy (structuredClone)
+  given(main);
+  ^
+main.tz:97:1: error TZ4066: 'both' uses 'first', which looks into 'docs', and line 96 changed 'docs', so what it looked at may be gone; call 'both' before that, or read 'docs' again inside it
+both();
+^
+main.tz:98:1: error TZ4066: 'seen' uses 'views', which looks into 'docs', and line 97 changed 'docs', so what it looked at may be gone; call 'seen' before that, or read 'docs' again inside it
+seen();
+^
+main.tz:105:3: error TZ4066: 'rename' uses 'main', which looks into 'box', and line 106 on the pass before changed 'box', so what it looked at may be gone; call 'rename' before that, or read 'box' again inside it
+  rename();
+  ^
+main.tz:109:1: error TZ4066: 'wrong' uses 'first', which looks into 'docs', and line 97 changed 'docs', so what it looked at may be gone; call 'wrong' before that, or read 'docs' again inside it
+wrong();
+^
+main.tz:111:1: error TZ4066: 'run' uses 'read', which looks into 'box', and line 110 changed 'box', so what it looked at may be gone; call 'run' before that, or read 'box' again inside it
+run();
+^
+main.tz:115:1: error TZ4066: 'showCover' uses 'cover', which looks into 'pages', and line 114 changed 'pages', so what it looked at may be gone; call 'showCover' before that, or read 'pages' again inside it
+showCover();
+^
+lib.tz:11:21: error TZ4067: 'early' uses 'name', which has no value yet: line 13 of main.tz, where it gets one, runs later, because the files import each other; make the call inside a function, or move 'name' to a file outside the cycle
+export const late = early();
+                    ^
