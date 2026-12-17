@@ -22,6 +22,7 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kCountsModule,
+  kArrayAppendLent,
   kArrayCapacityField,
   kArrayClassName,
   kArrayDataField,
@@ -49,7 +50,8 @@ partial class Lowering {
     wanted: Type,
   ): IrValue | undefined {
     const known = this.typeOf(expr);
-    if (known == undefined && expr.kind == ExprKind.ArrayLit) {
+    const isOpen = known == undefined || this.isLookShell(wanted);
+    if (isOpen && expr.kind == ExprKind.ArrayLit) {
       return this.arrayLiteralOf(frame, expr, wanted);
     }
     if (known == undefined && expr.kind == ExprKind.ObjectLit) {
@@ -125,7 +127,7 @@ partial class Lowering {
       }
 
       const exprExpr = tree.exprOf(entry.exprId);
-      const given = this.value(frame, exprExpr);
+      const given = this.itemValue(frame, exprExpr, item);
       if (given == undefined) {
         return undefined;
       }
@@ -148,6 +150,14 @@ partial class Lowering {
     }
 
     return { type: kPointerType, value: array, tz: type, owned: true };
+  }
+
+  private itemValue(frame: Frame, expr: Expr, item: Type): IrValue | undefined {
+    if (this.isLookShell(item)) {
+      return this.wantedValue(frame, expr, item);
+    }
+
+    return this.value(frame, expr);
   }
 
   private spreadArray(
@@ -434,7 +444,7 @@ partial class Lowering {
     if (array.ownedFlag != undefined && isShared) {
       return this.owning(frame, loaded);
     }
-    if (array.owned != true) {
+    if (array.owned != true || this.isLookingArray(array.tz)) {
       return loaded;
     }
     if (!isShared) {
@@ -560,7 +570,11 @@ partial class Lowering {
       const element = this.values.types.store.itemOf(object);
       const isCopy = this.values.isCopy(element);
 
-      this.concatAppend(frame, array, other, isCopy);
+      if (this.isLookingArray(object)) {
+        this.appended(frame, kArrayAppendLent, array, other);
+      } else {
+        this.concatAppend(frame, array, other, isCopy);
+      }
 
       return true;
     }

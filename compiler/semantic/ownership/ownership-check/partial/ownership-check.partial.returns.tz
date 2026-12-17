@@ -14,6 +14,7 @@ import {
   Loan,
   Operand,
   OperandKind,
+  ParamMode,
   Place,
   ResultMode,
   WriteKind,
@@ -43,16 +44,19 @@ partial class OwnershipCheck {
     if (target.kind == ExprKind.Name) {
       const given = tree.exprOf(expr.valueId);
 
-      this.checkLookArray(this.ownTypeOf(target), given, target.name);
+      this.checkLooks(given, this.ownTypeOf(target), ParamMode.Own);
       this.assignName(target.name, expr);
 
       return this.assignedName(target, expr.loc);
+    }
+    if (target.kind == ExprKind.Index && this.isLookTarget(target)) {
+      return this.assignLook(expr, target);
     }
     if (target.kind == ExprKind.Member || target.kind == ExprKind.Index) {
       const valueItem = tree.exprOf(expr.valueId);
       const wanted = this.placeTypeOf(target);
 
-      this.checkLookArray(wanted, valueItem, this.exprText(target));
+      this.checkLooks(valueItem, wanted, ParamMode.Own);
       this.widenFor(valueItem, wanted);
 
       const mark = this.holdMark();
@@ -74,7 +78,7 @@ partial class OwnershipCheck {
       const base = this.changedBase(target, expr.loc);
 
       this.liveFrom = -1;
-      this.take(value, tree.exprOf(expr.valueId));
+      this.placeValue(base, value, tree.exprOf(expr.valueId));
 
       const result = this.assignedLook(target, base, expr.loc);
 
@@ -86,6 +90,22 @@ partial class OwnershipCheck {
     this.evaluate(tree.exprOf(expr.valueId));
 
     return this.copyOperand(expr.loc);
+  }
+
+  private placeValue(
+    base: Read<Operand>,
+    value: Read<Operand>,
+    expr: Expr,
+  ): void {
+    const keeper = this.lookKeeper(base);
+    if (keeper == undefined || !this.isKeptLook(value, expr)) {
+      return this.take(value, expr);
+    }
+
+    const loans = this.carriedLoans(value);
+
+    this.takeValue(value, expr);
+    this.addLoans(keeper, loans);
   }
 
   private changeNamed(target: Expr, loc: int): void {
@@ -287,10 +307,13 @@ partial class OwnershipCheck {
     }
 
     const isLending = result == ResultMode.Read || result == ResultMode.Mut;
-    if (!isLending) {
-      const wanted = this.wantedResult();
+    const wanted = this.wantedResult();
 
+    this.checkLooks(value, wanted, ParamMode.Own);
+    if (!isLending) {
       this.widenFor(value, wanted);
+    } else if (wanted != undefined && this.holdsLooks(wanted)) {
+      this.literalWanted.set(value.id, wanted);
     }
 
     const mark = this.looseValues.length;
@@ -315,6 +338,9 @@ partial class OwnershipCheck {
       this.reportReturnPart(value, firstRoot);
 
       return;
+    }
+    if (this.isKeptLook(operand, value)) {
+      return this.reportKeptLook(value);
     }
     if (operand.kind != OperandKind.Place || place == undefined) {
       return;
@@ -401,11 +427,11 @@ partial class OwnershipCheck {
       loc: value.loc,
       details: {},
     };
-    if (this.isTemporary(operand)) {
+    if (this.isTemporary(operand) && !this.isLookLiteral(value)) {
       return fresh;
     }
 
-    const loans = this.heldLoans(operand);
+    const loans = this.returnedLoans(operand);
 
     for (const loan of loans) {
       const root = loan.place.root;
@@ -428,6 +454,20 @@ partial class OwnershipCheck {
     }
 
     return undefined;
+  }
+
+  private readonly isLookLiteral(value: Expr): boolean {
+    const wanted = this.literalWanted.get(value.id);
+
+    return value.kind == ExprKind.ArrayLit && wanted != undefined;
+  }
+
+  private readonly returnedLoans(operand: Read<Operand>): Loan[] {
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
+    }
+
+    return this.heldLoans(operand);
   }
 
   private readonly sourceProblem(

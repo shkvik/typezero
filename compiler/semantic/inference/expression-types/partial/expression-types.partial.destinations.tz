@@ -5,7 +5,12 @@ import {
   MemberExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
-import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  FunctionParameter,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
 import {
   TypeContext,
   TypePlace,
@@ -270,7 +275,22 @@ partial class ExpressionTypes {
     const self = this.types.store.selfOf(shape);
     const params = this.types.directParams(shape.params, self);
 
-    return params[one.index]?.type;
+    return this.givenPlace(params[one.index]);
+  }
+
+  private givenPlace(param: FunctionParameter | undefined): Type | undefined {
+    if (param == undefined) {
+      return undefined;
+    }
+
+    const isRead = param.pass == PassKind.Read || param.pass == PassKind.Lent;
+    if (!isRead || !this.types.store.isLentArray(param.type)) {
+      return param.type;
+    }
+
+    const item = this.types.store.itemOf(param.type);
+
+    return this.types.store.arrayOf(item);
   }
 
   private memberDestination(

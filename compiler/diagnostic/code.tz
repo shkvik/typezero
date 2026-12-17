@@ -1530,4 +1530,8 @@ export enum Code {
   OwnConstantEarly = "TZ4067",
   OwnLookEarly = "TZ4068",
   OwnFreedChanges = "TZ4069",
+  OwnLooksAsOwn = "TZ4070",
+  OwnListAsLooks = "TZ4071",
+  OwnLookMade = "TZ4072",
+  OwnLookAdded = "TZ4073",
 }

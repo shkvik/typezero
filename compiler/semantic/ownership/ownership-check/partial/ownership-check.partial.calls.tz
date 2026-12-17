@@ -21,6 +21,7 @@ import {
   ArgumentUse,
   CallbackMode,
   Callee,
+  CalleeKind,
   CalleeParam,
   Holding,
   LoanKind,
@@ -33,10 +34,12 @@ import {
 } from "../types/ownership-check.types.tz";
 import {
   kMemModuleName,
+  kPushName,
   kReplaceName,
   kSwapName,
   kWeakRefName,
   kTakeName,
+  kUnshiftName,
 } from "../const/ownership-check.const.tz";
 import {
   kSymbolEqualsKey,
@@ -110,30 +113,14 @@ partial class OwnershipCheck {
   private readonly borrowKeeper(
     receiver: Read<Operand>,
     callee: MemberExpr,
+    isLooks: boolean,
   ): int | undefined {
-    const place = this.placeIn(receiver);
-    const isAdding = callee.name == "push" || callee.name == "unshift";
-    if (!isAdding || receiver.kind != OperandKind.Place || place == undefined) {
-      return undefined;
-    }
-    if (place.depth > 0) {
+    const isPushing = callee.name == kPushName || callee.name == kUnshiftName;
+    if (!isPushing && !isLooks) {
       return undefined;
     }
 
-    const variable = this.variableOf(place.root);
-    if (variable == undefined || !this.isBorrowLocal(variable)) {
-      return undefined;
-    }
-
-    return place.root;
-  }
-
-  private keepBorrows(keeper: int, uses: Read<ArgumentUse[]>): void {
-    for (const use of uses) {
-      const loans = this.heldLoans(use.operand);
-
-      this.addLoans(keeper, loans);
-    }
+    return this.lookKeeper(receiver);
   }
 
   private checkMemOwner(place: Expr): void {
@@ -313,11 +300,13 @@ partial class OwnershipCheck {
 
     this.checkRequires(info, callee.loc, callee.name);
 
-    const keeper = this.borrowKeeper(receiver, callee);
+    const isLooks = this.isLookAdding(expr);
+    const keeper = this.borrowKeeper(receiver, callee, isLooks);
     const args = tree.argumentsOf(expr.argsList);
     const types = this.argumentTypes(expr);
-    const isMoving = keeper == undefined;
-    const uses = this.argumentsOf(args, info, isMoving, types);
+    const isMoving = keeper == undefined && !isLooks;
+    const given = this.argumentsOf(args, info, isMoving, types);
+    const uses = this.usesSeen(given, isMoving);
 
     this.checkVariance(expr, uses);
     this.checkCopyShares(expr, uses);
@@ -328,11 +317,14 @@ partial class OwnershipCheck {
     this.noteOwnStatics(mark, expr, callee, info, isOpen);
     this.dropValueHolds(mark);
 
-    if (keeper == undefined) {
-      this.applyArguments(uses, info);
+    if (keeper != undefined) {
+      this.keepBorrows(keeper, object, uses, args);
+    } else if (isLooks) {
+      this.reportLookAdded(object, uses);
     } else {
-      this.keepBorrows(keeper, uses);
+      this.applyArguments(uses, info);
     }
+
     this.applyReceiver(receiver, kind, callee);
 
     const isItemsChanged =
@@ -355,6 +347,27 @@ partial class OwnershipCheck {
     this.callFloor = floor;
 
     return this.resultOf(info, expr, receiver, uses);
+  }
+
+  private readonly usesSeen(
+    given: Own<ArgumentUse[]>,
+    isMoving: boolean,
+  ): ArgumentUse[] {
+    if (isMoving) {
+      return given;
+    }
+
+    const uses: ArgumentUse[] = [];
+
+    for (const use of given.drain()) {
+      uses.push({
+        operand: use.operand,
+        mode: ParamMode.Read,
+        expr: use.expr,
+      });
+    }
+
+    return uses;
   }
 
   private evaluateNew(expr: NewExpr): Operand {
@@ -535,6 +548,12 @@ partial class OwnershipCheck {
       if (!isWidening && !arg.spread) {
         this.promiseFor(exprExpr, wanted);
       }
+      if (isMoving) {
+        this.checkGiven(arg, wanted, param.mode);
+      }
+      if (wanted != undefined && this.holdsLooks(wanted)) {
+        this.literalWanted.set(exprExpr.id, wanted);
+      }
 
       const operand = this.argumentOperand(exprExpr, callback, isMoving);
       if (arg.spread && this.isSpreadOfCopies(tree.exprOf(arg.exprId))) {
@@ -552,7 +571,10 @@ partial class OwnershipCheck {
 
       const expr = tree.exprOf(arg.exprId);
       const isGiven = isMoving && isTaken;
-      if (isGiven) {
+      const isDeclared = info.kind != CalleeKind.Rule;
+      if (isGiven && isDeclared && this.isLookList(wanted)) {
+        this.takeValue(operand, expr);
+      } else if (isGiven) {
         this.take(operand, expr);
       }
       if (!isGiven || operand.kind == OperandKind.Copy) {
@@ -572,7 +594,8 @@ partial class OwnershipCheck {
   ): Operand {
     const isLiteral =
       expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit;
-    if (!isMoving && isLiteral) {
+    const isLooks = this.isLookList(this.literalType(expr));
+    if (!isMoving && isLiteral && !isLooks) {
       return this.lookedLiteral(expr);
     }
 

@@ -1,67 +1,259 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import {
+  CallExpr,
   Expr,
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentUse,
+  Holding,
+  Loan,
+  LoanKind,
+  Operand,
+  OperandKind,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
+import {
+  kAddingMethods,
+  kTakingMethods,
+} from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
-  private isLookArray(type: Type | undefined): boolean {
-    if (type == undefined || type.kind != TypeKind.Array) {
+  private isLookList(type: Type | undefined): boolean {
+    if (type == undefined) {
       return false;
     }
 
-    const item = this.values.types.store.itemOf(type);
-    const isLent = this.values.types.store.isLentArray(type);
+    const parts = this.values.types.definedParts(type);
 
-    return isLent && !this.values.isCopy(item);
+    return parts.some((part) => this.isLookPart(part));
   }
 
-  private isOwnArray(type: Type | undefined): boolean {
-    if (type == undefined || type.kind != TypeKind.Array) {
+  private isLookPart(type: Type): boolean {
+    if (this.values.types.store.isLentArray(type)) {
+      return !this.values.isCopy(this.values.types.store.itemOf(type));
+    }
+    if (!this.values.types.store.isLentTuple(type)) {
       return false;
     }
 
-    const item = this.values.types.store.itemOf(type);
-    const isLent = this.values.types.store.isLentArray(type);
+    const items = this.values.types.store.itemsOf(type).slice();
 
-    return !isLent && !this.values.isCopy(item);
+    return items.some((item) => !this.values.isCopy(item));
   }
 
-  private readonly isEmptyList(value: Expr): boolean {
-    const tree = this.values.types.program.tree;
+  private readonly listText(type: Type | undefined): string {
+    if (type == undefined) {
+      return "this array";
+    }
 
-    return (
-      value.kind == ExprKind.ArrayLit &&
-      tree.elementsOf(value.elementsList).length == 0
-    );
+    return this.values.types.typeText(type);
   }
 
-  private checkLookArray(
-    wanted: Type | undefined,
-    value: Expr,
-    target: string,
-  ): void {
-    const given = this.values.answers.typeOf(value);
-    if (this.isEmptyList(value)) {
+  private isLookSource(expr: Expr): boolean {
+    const type = this.values.answers.typeOf(expr);
+
+    return this.isLookList(type);
+  }
+
+  private holdsLooks(type: Type | undefined): boolean {
+    if (type == undefined) {
+      return false;
+    }
+
+    const known = this.lookHolders.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    this.lookHolders.set(type.id, false);
+
+    const isHolder =
+      this.isLookPart(type) ||
+      this.heldTypes(type).some((part) => this.holdsLooks(part));
+
+    this.lookHolders.set(type.id, isHolder);
+
+    return isHolder;
+  }
+
+  private readonly heldTypes(type: Type): Type[] {
+    const store = this.values.types.store;
+
+    switch (type.kind) {
+      case TypeKind.Array:
+        return [store.itemOf(type)];
+      case TypeKind.Tuple:
+        return store.itemsOf(type).slice();
+      case TypeKind.Union:
+        return store.partsOf(type).slice();
+      case TypeKind.Object:
+        return store.fieldsOf(type).map((field) => field.type);
+      case TypeKind.Instance:
+        return store.argsOf(type).slice();
+      case TypeKind.Dict:
+        return [store.keyOf(type), store.valueOf(type)];
+      case TypeKind.Result:
+        return [store.valueOf(type), store.errorOf(type)];
+      case TypeKind.Promise:
+        return [store.valueOf(type)];
+      default:
+        return [];
+    }
+  }
+
+  private isKeptLook(operand: Read<Operand>, expr: Expr): boolean {
+    const isPlace = operand.kind == OperandKind.Place;
+    const isEmpty =
+      operand.kind != OperandKind.Fresh || operand.loans.length == 0;
+    if (!isPlace && isEmpty) {
+      return false;
+    }
+
+    const type = this.literalType(expr);
+
+    return this.holdsLooks(type);
+  }
+
+  private reportKeptLook(expr: Expr): void {
+    if (this.clashed.has(expr.id)) {
       return;
     }
-    if (this.isOwnArray(wanted) && this.isLookArray(given)) {
-      const word = this.exprText(value);
 
-      this.errors.write(this.home, value.loc, Code.OwnStoreBorrow, { word });
+    const word = this.exprText(expr);
+
+    this.errors.write(this.home, expr.loc, Code.OwnStoreBorrow, { word });
+  }
+
+  private checkMadeLooks(
+    expr: Expr,
+    type: Type | undefined,
+    uses: Read<ArgumentUse[]>,
+  ): void {
+    const isLooking = uses.some(
+      (use) => this.seenLoansOf(use.operand).length > 0,
+    );
+    const isKnown = uses.some((use) => this.clashed.has(use.expr.id));
+    if (isLooking && !isKnown && this.holdsLooks(type)) {
+      this.reportKeptLook(expr);
     }
-    if (this.isLookArray(wanted) && this.isOwnArray(given)) {
-      this.errors.write(this.home, value.loc, Code.OwnStoreBorrow, {
-        word: target,
-      });
+  }
+
+  private lookedItem(
+    object: Read<Operand>,
+    item: Own<Operand>,
+    expr: Expr,
+  ): Operand {
+    if (item.kind == OperandKind.Copy) {
+      return item;
+    }
+
+    const place = this.placeIn(item);
+    const isFrozen = this.isFrozenExpr(expr);
+    const isPartlyFresh = this.isPartly(item);
+    let loans = this.itemLooks(object);
+
+    if (place != undefined) {
+      loans = this.loansOfPlaceAs(place, LoanKind.Shared, isFrozen);
+    }
+
+    return {
+      kind: OperandKind.Borrowed,
+      loans,
+      loc: expr.loc,
+      isInferred: false,
+      isPartlyFresh,
+    };
+  }
+
+  private readonly sharedLoans(loans: Read<Loan[]>): Loan[] {
+    return loans.map((loan) => this.loanKinded(loan, LoanKind.Shared));
+  }
+
+  private readonly itemLooks(operand: Read<Operand>): Loan[] {
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
+    }
+
+    const place = this.placeIn(operand);
+    const root = this.variableOf(place?.root ?? -1);
+    const isLocal =
+      place != undefined &&
+      place.depth == 0 &&
+      root != undefined &&
+      root.holding == Holding.Own &&
+      this.isBorrowLocal(root);
+    if (isLocal && root != undefined) {
+      return this.itemLoans(root);
+    }
+
+    return this.sharedLoans(this.loansOf(operand));
+  }
+
+  private takenLooks(receiver: Read<Operand>): Loan[] {
+    const place = this.placeIn(receiver);
+    const root = this.variableOf(place?.root ?? -1);
+    const isParam =
+      place?.depth == 0 && root?.origin.kind == VariableKind.Parameter;
+    if (root == undefined || !isParam || root.loans.length > 0) {
+      return this.itemLooks(receiver);
+    }
+
+    const param = root.key;
+
+    return [this.outsideLoan(param)];
+  }
+
+  private isLookTaken(call: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    const member = this.calleeMember(call);
+    if (member == undefined || !kTakingMethods.includes(member.name)) {
+      return false;
+    }
+
+    return this.isLookSource(tree.exprOf(member.objectId));
+  }
+
+  private isLookReceiver(call: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprAt(this.calleeMember(call)?.objectId);
+
+    return object != undefined && this.isLookSource(object);
+  }
+
+  private isLookAdding(call: CallExpr): boolean {
+    const name = this.calleeMember(call)?.name ?? "";
+
+    return kAddingMethods.includes(name) && this.isLookReceiver(call);
+  }
+
+  private reportMadeLook(expr: Expr, word: string): void {
+    this.errors.write(this.home, expr.loc, Code.OwnLookMade, { word });
+  }
+
+  private checkLookedValue(
+    expr: Expr,
+    operand: Read<Operand>,
+    word: string,
+  ): void {
+    if (operand.kind == OperandKind.Copy || this.isCopyExpr(expr)) {
+      return;
+    }
+
+    const isLiteral =
+      expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit;
+    if (isLiteral || this.isTemporary(operand)) {
+      this.reportMadeLook(expr, word);
     }
   }
 
   private checkLentLook(value: Expr): void {
     const given = this.values.answers.typeOf(value);
-    if (!this.isLookArray(given)) {
+    if (!this.isLookList(given)) {
       return;
     }
 

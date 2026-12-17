@@ -586,6 +586,11 @@ export type BrokenPromise = {
   readonly wanted: Type;
 };
 
+export type LookClash = {
+  readonly given: Type;
+  readonly wanted: Type;
+};
+
 export type Derived = {
   readonly key: int;
   readonly source: Expr;

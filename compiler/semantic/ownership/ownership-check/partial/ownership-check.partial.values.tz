@@ -29,6 +29,16 @@ import {
 
 partial class OwnershipCheck {
   private take(operand: Read<Operand>, expr: Expr): void {
+    if (this.isKeptLook(operand, expr)) {
+      this.forgetLoose(expr);
+
+      return this.reportKeptLook(expr);
+    }
+
+    this.takeValue(operand, expr);
+  }
+
+  private takeValue(operand: Read<Operand>, expr: Expr): void {
     const place = this.placeIn(operand);
 
     this.forgetLoose(expr);
@@ -39,12 +49,8 @@ partial class OwnershipCheck {
     }
 
     switch (operand.kind) {
-      case OperandKind.Borrowed: {
-        const word = this.exprText(expr);
-
-        this.errors.write(this.home, expr.loc, Code.OwnStoreBorrow, { word });
-        return;
-      }
+      case OperandKind.Borrowed:
+        return this.reportKeptLook(expr);
       case OperandKind.Place:
         if (place != undefined) {
           this.takePlace(place, expr);
@@ -547,9 +553,8 @@ partial class OwnershipCheck {
     frozen: boolean,
   ): Loan[] {
     const loans: Loan[] = [this.loanOn(place, kind, frozen)];
-    if (place.depth > 0) {
-      loans.push(...this.itemLoans(root));
-    }
+
+    loans.push(...this.itemLoans(root));
 
     return loans;
   }
@@ -574,17 +579,10 @@ partial class OwnershipCheck {
   }
 
   private readonly seenLoansOf(operand: Read<Operand>): Loan[] {
-    const loans = this.loansOf(operand);
-    const place = this.placeIn(operand);
-    if (place == undefined || place.depth > 0) {
-      return loans;
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
     }
 
-    const root = this.variableOf(place.root);
-    if (root != undefined) {
-      loans.push(...this.itemLoans(root));
-    }
-
-    return loans;
+    return this.loansOf(operand);
   }
 }

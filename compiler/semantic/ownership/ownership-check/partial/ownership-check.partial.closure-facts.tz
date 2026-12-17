@@ -75,9 +75,11 @@ partial class OwnershipCheck {
 
     const place = this.placeIn(value);
     if (place != undefined) {
-      const root = this.holdingOf(place.root);
+      const root = this.variableOf(place.root);
+      const isOwn = root != undefined && root.holding == Holding.Own;
+      const isLooking = root != undefined && root.loans.length > 0;
 
-      return place.depth > 0 || root != Holding.Own;
+      return place.depth > 0 || !isOwn || isLooking;
     }
     if (value.kind == OperandKind.Fresh) {
       return value.loans.length > 0;

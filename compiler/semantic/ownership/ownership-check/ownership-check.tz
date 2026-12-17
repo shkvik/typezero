@@ -29,6 +29,8 @@ import "./partial/ownership-check.partial.rules.tz";
 import "./partial/ownership-check.partial.variables.tz";
 import "./partial/ownership-check.partial.statics.tz";
 import "./partial/ownership-check.partial.look-arrays.tz";
+import "./partial/ownership-check.partial.look-flows.tz";
+import "./partial/ownership-check.partial.look-lists.tz";
 import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
 import "./partial/ownership-check.partial.static-writes.tz";
@@ -149,6 +151,8 @@ export class OwnershipCheck {
   private readonly mutCallees: Set<int>;
   private heldOpen: Set<int>;
   private readonly keptPromises: Set<string>;
+  private readonly lookHolders: Map<int, boolean>;
+  private readonly clashed: Set<int>;
   private readonly staticLooks: Map<int, Set<int>>;
   private readonly lookedInFunctions: Set<int>;
   private readonly lookChecks: LookCheck[];
@@ -246,6 +250,8 @@ export class OwnershipCheck {
     this.mutCallees = new Set<int>();
     this.heldOpen = new Set<int>();
     this.keptPromises = new Set<string>();
+    this.lookHolders = new Map<int, boolean>();
+    this.clashed = new Set<int>();
     this.staticLooks = new Map<int, Set<int>>();
     this.lookedInFunctions = new Set<int>();
     this.lookChecks = [];

@@ -44,8 +44,11 @@ class Student extends Robot implements Aged {
   }
 }
 
-function hello(n: Named) {
+function hello(n: Read<Named>) {
   return `hello ${n.name}`
+}
+function talk(g: Greeter) {
+  return `${hello(g)} | ${g.greet("you")}`
 }
 function older(a: Read<Aged>) {
   return `${a.age + 1} (born ${a.born})`
@@ -85,8 +88,12 @@ function main(): void {
       return `${this.name} bows to ${other}`
     },
   }
+  console.log(talk(ann))
+  console.log(talk(r2))
+  console.log(talk(sam))
+  console.log(talk(lit))
+  console.log(talk(polite))
   const greeters: Read<Greeter>[] = [ann, r2, sam, lit, polite]
-  for (const g of greeters) console.log(hello(g), "|", g.greet("you"))
   const elder: Aged = { age: 70, born: 1956 }
   const aged: Read<Aged>[] = [ann, sam, elder]
   for (const a of aged) console.log(older(a))

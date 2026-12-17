@@ -66,7 +66,12 @@ partial class OwnershipCheck {
       return this.holdPlace(kind, place, expr);
     }
     if (operand.kind == OperandKind.Copy) {
-      this.holdSeen(kind, expr);
+      return this.holdSeen(kind, expr);
+    }
+    if (this.isKeptLook(operand, expr)) {
+      const loans = this.seenLoansOf(operand);
+
+      this.holds.push({ kind, loans, expr, loose: kAllLoose });
     }
   }
 

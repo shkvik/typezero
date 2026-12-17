@@ -562,6 +562,11 @@ partial class Lowering {
     const raw = this.loaded(frame, place);
     const seen = this.typeOf(expr) ?? raw.tz;
     const loaded: IrValue = { type: raw.type, value: raw.value, tz: seen };
+    if (this.isLookingTuple(object.tz) && this.isMovable(loaded)) {
+      this.dropping(frame, object);
+
+      return loaded;
+    }
     if (object.owned != true && this.isMovedField(frame, expr, place, loaded)) {
       return this.emptiedField(frame, place, loaded);
     }

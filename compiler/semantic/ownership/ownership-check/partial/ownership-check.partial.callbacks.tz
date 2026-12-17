@@ -123,13 +123,22 @@ partial class OwnershipCheck {
       return false;
     }
 
-    const item = this.stepInto(receiver, kElementStep, object.loc, false);
+    const item = this.changedItem(receiver, object);
 
     this.hadAccess = true;
     this.changeOperand(item, object, WriteKind.Whole);
     this.checkWholeItems(object, callee.name, args);
 
     return true;
+  }
+
+  private changedItem(receiver: Read<Operand>, object: Expr): Operand {
+    const item = this.stepInto(receiver, kElementStep, object.loc, false);
+    if (!this.isLookSource(object)) {
+      return item;
+    }
+
+    return this.lookedItem(receiver, item, object);
   }
 
   private changesResult(
@@ -384,12 +393,20 @@ partial class OwnershipCheck {
     const isLooked = kind == LoanKind.Shared;
     const isFrozen = isLooked && this.isFrozenExpr(expr);
 
-    return this.loansOf(operand).map((loan) => ({
+    return this.seenLoansOf(operand).map((loan) => ({
       place: loan.place,
-      kind,
+      kind: this.accessKind(loan, kind),
       frozen: isFrozen || (isLooked && loan.frozen),
       inside: loan.inside,
     }));
+  }
+
+  private readonly accessKind(loan: Read<Loan>, kind: LoanKind): LoanKind {
+    if (loan.place.by != undefined) {
+      return LoanKind.Shared;
+    }
+
+    return kind;
   }
 
   private checkFacts(

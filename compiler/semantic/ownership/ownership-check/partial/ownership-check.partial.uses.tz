@@ -33,6 +33,7 @@ import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
   kForeignKeyBase,
   kForeignModuleSpan,
+  kMutName,
   kSuperName,
   kThisKey,
   kThisName,
@@ -62,7 +63,7 @@ partial class OwnershipCheck {
     this.extendInLoops(frame);
   }
 
-  private readonly declareIn(
+  private declareIn(
     frame: FunctionFrame,
     stmt: Stmt,
     derived: Derived[],
@@ -144,7 +145,7 @@ partial class OwnershipCheck {
     }
   }
 
-  private readonly declareAll(
+  private declareAll(
     frame: FunctionFrame,
     items: Read<Stmt[]>,
     derived: Derived[],
@@ -154,7 +155,7 @@ partial class OwnershipCheck {
     }
   }
 
-  private readonly declareOptional(
+  private declareOptional(
     frame: FunctionFrame,
     stmt: Stmt | undefined,
     derived: Derived[],
@@ -273,7 +274,7 @@ partial class OwnershipCheck {
     return this.borrowRootOf(object);
   }
 
-  private readonly declareVariable(
+  private declareVariable(
     frame: FunctionFrame,
     declarator: VarDeclarator,
     isConst: boolean,
@@ -283,9 +284,10 @@ partial class OwnershipCheck {
   ): void {
     const tree = this.values.types.program.tree;
 
-    const isBorrowArray = this.isBorrowArrayRef(
-      tree.typeRefAt(declarator.typeAnnId),
-    );
+    const written = tree.typeRefAt(declarator.typeAnnId);
+    const type = this.values.variableOf(frame.module, declarator.loc);
+    const isBorrowArray =
+      this.isBorrowArrayRef(written) || this.holdsLooks(type);
 
     const isPattern =
       declarator.form.kind != BindingKind.Plain &&
@@ -350,8 +352,20 @@ partial class OwnershipCheck {
       ref != undefined &&
       (ref.form.kind == TypeRefKind.Array ||
         ref.form.kind == TypeRefKind.Tuple) &&
-      this.isBorrowRef(ref)
+      this.isBorrowRef(ref) &&
+      !this.isMutItems(ref)
     );
+  }
+
+  private readonly isMutItems(ref: TypeRef): boolean {
+    const tree = this.values.types.program.tree;
+
+    const item = tree.typeRefsOf(ref.argsList)[0];
+    if (item == undefined || ref.form.kind != TypeRefKind.Array) {
+      return false;
+    }
+
+    return item.name == kMutName || this.isMutItems(item);
   }
 
   private readonly noteLoop(

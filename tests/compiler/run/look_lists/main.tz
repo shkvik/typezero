@@ -1,0 +1,143 @@
+class Node {
+  name: string;
+  kids: Node[];
+
+  constructor(name: string, kids: Own<Node[]>) {
+    this.name = `${name}-${name}`;
+    this.kids = kids;
+  }
+}
+
+function leaf(name: string): Node {
+  return new Node(name, []);
+}
+
+function names(nodes: Read<Node[]>): string {
+  return nodes.map((node) => node.name).join();
+}
+
+function pair(one: Lent<Node>, two: Lent<Node>): Read<Node>[] {
+  return [one, two];
+}
+
+function both(one: Lent<Node>, two: Lent<Node>): [Read<Node>, Read<Node>] {
+  return [one, two];
+}
+
+function short(nodes: Lent<Node[]>): Read<Node>[] {
+  if (nodes.length > 5) {
+    return [];
+  }
+
+  return [...nodes];
+}
+
+function walked(root: Read<Node>): string[] {
+  const stack: Read<Node>[] = [root];
+  const seen: string[] = [];
+
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node == undefined) {
+      break;
+    }
+
+    seen.push(node.name);
+
+    for (const kid of node.kids) {
+      stack.push(kid);
+    }
+  }
+
+  return seen;
+}
+
+function emptied(views: Read<Node>[]): void {
+  let last = views.pop();
+
+  while (last != undefined) {
+    console.log("pop", last.name);
+    last = views.pop();
+  }
+}
+
+function taken(nodes: Read<Node[]>): void {
+  const views: Read<Node>[] = [...nodes];
+  const some = views.splice(0, 1);
+
+  console.log("splice", names(some), names(views));
+  views.push(...some, ...nodes.filter((node) => node.name != "x-x"));
+  views.retain((node) => node.name != "y-y");
+  console.log("retain", names(views));
+
+  for (const node of views.drain()) {
+    console.log("drain", node.name);
+  }
+
+  console.log("empty", views.length);
+}
+
+function placed(): void {
+  const ann = leaf("a");
+  const bob = leaf("b");
+  const views: Read<Node>[] = [ann];
+
+  views[0] = bob;
+  views.unshift(ann);
+  views.splice(1, 0, ann, bob);
+  views.reverse();
+  console.log("placed", names(views));
+
+  const more = views;
+  emptied(more);
+  console.log("kept", ann.name, bob.name);
+}
+
+function grouped(): void {
+  const ann = leaf("a");
+  const bob = leaf("b");
+  const rows: Read<Node>[][] = [[ann, bob], [bob]];
+  const row: Read<Node>[] = [ann];
+
+  rows.push(row);
+  rows[1]?.push(ann);
+
+  for (const one of rows) {
+    console.log("row", names(one));
+  }
+
+  rows.pop();
+
+  const pairs: [Read<Node>, Read<Node>][] = [
+    [ann, bob],
+    [bob, ann],
+  ];
+
+  for (const [one, two] of pairs) {
+    console.log("pair", one.name, two.name);
+  }
+
+  console.log(
+    "rows",
+    rows.length,
+    names(pair(ann, bob)),
+    both(bob, ann)[0].name,
+  );
+}
+
+function run(): void {
+  const nodes = [leaf("x"), leaf("y"), leaf("z")];
+  const root = new Node("r", [leaf("a"), new Node("b", [leaf("c")])]);
+
+  console.log("walk", walked(root).join());
+  console.log("first", nodes.filter((node) => node.name != "x-x")[0]?.name);
+  console.log("second", nodes.slice(1)[0]?.name);
+  console.log("short", names(short(nodes)));
+  taken(nodes);
+  placed();
+  grouped();
+  console.log("whole", names(nodes), names(root.kids));
+}
+
+run();
+console.log("end");

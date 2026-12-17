@@ -25,6 +25,7 @@ import {
   kFilterName,
   kGeneratorShape,
   kLentArrayMethods,
+  kLookListMethods,
   kMathConstants,
   kMathName,
   kNumberLaterMethods,
@@ -262,7 +263,10 @@ partial class ExpressionTypes {
   }
 
   private lentResult(member: MemberExpr, object: Type, result: Type): Type {
-    const isLooked = kLentArrayMethods.includes(member.name);
+    const isSame =
+      this.types.store.isLentArray(object) &&
+      kLookListMethods.includes(member.name);
+    const isLooked = isSame || kLentArrayMethods.includes(member.name);
     if (!isLooked || object.kind != TypeKind.Array) {
       return result;
     }

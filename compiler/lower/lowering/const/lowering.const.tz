@@ -87,6 +87,7 @@ export const kArrayGrow = "tz_arr_grow";
 export const kArraySlice = "tz_arr_slice";
 export const kArraySliceLent = "tz_arr_slice_lent";
 export const kArrayAppend = "tz_arr_append";
+export const kArrayAppendLent = "tz_arr_append_lent";
 export const kArrayAppendTaken = "tz_arr_append_taken";
 export const kArraySetLength = "tz_arr_set_length";
 export const kArrayCopy = "tz_arr_copy";

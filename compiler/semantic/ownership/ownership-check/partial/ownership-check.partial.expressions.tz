@@ -23,6 +23,7 @@ import {
   Loan,
   Operand,
   OperandKind,
+  ParamMode,
   Place,
   Variable,
 } from "../types/ownership-check.types.tz";
@@ -243,7 +244,12 @@ partial class OwnershipCheck {
       return this.copyOperand(expr.loc);
     }
 
-    return this.lookedAt(inner, isChecked, expr.loc);
+    const seen = this.lookedAt(inner, isChecked, expr.loc);
+    if (!this.isLookSource(objectExpr)) {
+      return seen;
+    }
+
+    return this.lookedItem(object, seen, expr);
   }
 
   private keptBase(object: Own<Operand>, base: Expr, part: Expr): Operand {
@@ -455,7 +461,12 @@ partial class OwnershipCheck {
   private evaluateArray(expr: ArrayLitExpr): Operand {
     const tree = this.values.types.program.tree;
 
+    if (this.isLookList(this.literalType(expr))) {
+      return this.lookedList(expr);
+    }
+
     const elements = tree.elementsOf(expr.elementsList);
+    const loans: Loan[] = [];
 
     for (let index: int = 0; index < elements.length; index++) {
       const element = elements[index];
@@ -467,6 +478,7 @@ partial class OwnershipCheck {
       const wanted = this.elementWanted(expr, index, element.spread);
 
       this.widenFor(item, wanted);
+      this.checkLooks(item, wanted, ParamMode.Own);
 
       const operand = this.evaluateFor(item, CallbackMode.Kept);
       if (
@@ -477,11 +489,17 @@ partial class OwnershipCheck {
       }
 
       const exprExpr = tree.exprOf(element.exprId);
+      if (!this.isKeptLook(operand, exprExpr)) {
+        this.take(operand, exprExpr);
 
-      this.take(operand, exprExpr);
+        continue;
+      }
+
+      loans.push(...this.carriedLoans(operand));
+      this.takeValue(operand, exprExpr);
     }
 
-    return this.freshOperand(expr.loc);
+    return { kind: OperandKind.Fresh, loans, loc: expr.loc };
   }
 
   private isSpreadOfCopies(expr: Expr): boolean {
@@ -509,6 +527,7 @@ partial class OwnershipCheck {
         const wanted = this.propertyWanted(expr, property.name);
 
         this.widenFor(valueExpr, wanted);
+        this.checkLooks(valueExpr, wanted, ParamMode.Own);
       }
 
       const operand = this.evaluateFor(

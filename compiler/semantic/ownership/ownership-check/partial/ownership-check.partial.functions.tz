@@ -619,6 +619,9 @@ partial class OwnershipCheck {
     if (ref.form.kind == TypeRefKind.Array && item != undefined) {
       return this.resultModeOfRef(item);
     }
+    if (ref.form.kind == TypeRefKind.Tuple && this.isBorrowRef(ref)) {
+      return ResultMode.Read;
+    }
     if (ref.form.kind == TypeRefKind.Union) {
       for (const part of tree.typeRefsOf(ref.argsList)) {
         const mode = this.resultModeOfRef(part);

@@ -77,6 +77,8 @@ partial class OwnershipCheck {
     mode: ParamMode,
   ): void {
     const isTaken = mode == ParamMode.Own || mode == ParamMode.Once;
+
+    this.checkLooks(value, type, mode);
     if (isTaken) {
       this.widenFor(value, type);
     } else {
@@ -191,6 +193,7 @@ partial class OwnershipCheck {
       }
 
       this.widenFor(value, known.type);
+      this.checkLooks(value, known.type, ParamMode.Own);
 
       const operand = this.evaluateFor(value, CallbackMode.Kept);
 

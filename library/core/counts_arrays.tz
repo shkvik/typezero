@@ -276,6 +276,12 @@ export function arrayAppended(into: Raw<uint8>, from: Raw<uint8>): void {
   itemsRetained(into, first, arrayLength(into));
 }
 
+export function arrayLentAppended(into: Raw<uint8>, from: Raw<uint8>): void {
+  if (arrayLength(from) > 0) {
+    itemsAdded(into, from);
+  }
+}
+
 @Unsafe({
   uses: [UnsafeUse.Memory],
   reason: "the items move: the other array is left empty",

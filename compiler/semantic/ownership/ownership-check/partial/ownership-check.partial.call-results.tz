@@ -114,8 +114,9 @@ partial class OwnershipCheck {
     exprs: Expr[],
     isFrozen: boolean,
   ): void {
-    for (const loan of this.loansOf(operand)) {
+    for (const loan of this.seenLoansOf(operand)) {
       const frozen = loan.frozen || isFrozen;
+      const isItem = loan.place.by != undefined;
 
       loans.push({
         place: loan.place,
@@ -123,7 +124,7 @@ partial class OwnershipCheck {
         frozen,
         inside: loan.inside,
       });
-      exclusive.push(isExclusive);
+      exclusive.push(isExclusive && !isItem);
       exprs.push(expr);
     }
   }
@@ -204,6 +205,12 @@ partial class OwnershipCheck {
     if (info.result == ResultMode.Copy || this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
     }
+    if (receiver != undefined && this.isLookTaken(expr)) {
+      const taken = this.takenLooks(receiver);
+
+      return this.borrowedOperand(taken, expr.loc);
+    }
+
     const isView = this.isViewCall(expr);
     const isRule =
       info.kind == CalleeKind.Rule || info.kind == CalleeKind.Unknown;
@@ -217,10 +224,17 @@ partial class OwnershipCheck {
       isMade &&
       (info.result == ResultMode.Passed || this.isTableBack(info, expr));
     if (info.result == ResultMode.Own || isCopied || isPassed) {
+      this.checkMadeLooks(expr, type, uses);
+
       return this.freshOperand(expr.loc);
     }
 
     const isElement = info.result == ResultMode.Element;
+    if (isElement && receiver != undefined && this.isLookReceiver(expr)) {
+      const item = this.stepInto(receiver, kElementStep, expr.loc, true);
+
+      return this.lookedItem(receiver, item, expr);
+    }
     if (isElement && receiver != undefined && this.isWholePlace(receiver)) {
       return this.stepInto(receiver, kElementStep, expr.loc, true);
     }
@@ -312,35 +326,51 @@ partial class OwnershipCheck {
 
   private keptLoan(source: Expr): Loan {
     const key = source.loc;
-    const frame = this.currentFrame();
-    if (frame != undefined && !frame.variables.has(key)) {
-      frame.variables.set(key, {
-        key,
-        name: this.exprText(source),
-        origin: { kind: VariableKind.Kept },
-        holding: Holding.Own,
-        loans: [],
-        isReadOnly: true,
-        isConst: true,
-        isUsing: false,
-        declared: key,
-        lastUse: key,
-        lastName: -1,
-        earlierName: -1,
-        isChanged: false,
-        isCaptured: false,
-        isGone: false,
-        isEmpty: false,
-        captured: [],
-        changed: [],
-        closures: [],
-      });
-    }
+    const name = this.exprText(source);
 
+    this.addHidden(key, name, key);
     this.arrive(key);
     this.keptValues.add(source.id);
 
     return this.loanOn(this.wholePlace(key), LoanKind.Shared, false);
+  }
+
+  private outsideLoan(param: int): Loan {
+    const key = param - 1;
+    const name = this.rootName(param);
+
+    this.addHidden(key, name, param);
+
+    return this.loanOn(this.wholePlace(key), LoanKind.Shared, false);
+  }
+
+  private addHidden(key: int, name: string, declared: int): void {
+    const frame = this.currentFrame();
+    if (frame == undefined || frame.variables.has(key)) {
+      return;
+    }
+
+    frame.variables.set(key, {
+      key,
+      name,
+      origin: { kind: VariableKind.Kept },
+      holding: Holding.Own,
+      loans: [],
+      isReadOnly: true,
+      isConst: true,
+      isUsing: false,
+      declared,
+      lastUse: declared,
+      lastName: -1,
+      earlierName: -1,
+      isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
+      closures: [],
+    });
   }
 
   private readonly isTableBack(info: Read<Callee>, call: Expr): boolean {

@@ -4594,6 +4594,18 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnFreedChanges]: {
     text: "{word}, and its '[Symbol.dispose]' may change '{other}', but '{first}' still looks into it until line {second}; read '{other}' again after that, or free the value before '{first}' looks",
   },
+  [Code.OwnLooksAsOwn]: {
+    text: "'{word}' only looks at its items ('{first}'), and as '{second}' they would be freed twice; write 'Read<{second}>' where they are only read, or fill '{second}' with values of its own",
+  },
+  [Code.OwnListAsLooks]: {
+    text: "'{word}' owns its items ('{first}'), and as '{second}' nothing would free them; keep it in a variable and give its 'slice()', which only looks at them",
+  },
+  [Code.OwnLookMade]: {
+    text: "a new value cannot go into '{word}': it only looks at its items, so nothing would free the value; keep the value in a variable first",
+  },
+  [Code.OwnLookAdded]: {
+    text: "a look cannot go into '{word}' here: only the variable that was made with the array keeps track of what it looks at; fill the array through that variable, or return the look",
+  },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",
   },

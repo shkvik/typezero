@@ -1,0 +1,181 @@
+class Tag {
+  word: string;
+
+  constructor(word: string) {
+    this.word = word;
+  }
+}
+
+class Doc {
+  title: string;
+  tags: Tag[];
+
+  constructor(title: string) {
+    this.title = title;
+    this.tags = [new Tag(title)];
+  }
+
+  public rename(): void {
+    this.title = "n";
+  }
+}
+
+class Box<T> {
+  value: T;
+
+  constructor(value: Own<T>) {
+    this.value = value;
+  }
+}
+
+function made(title: string): Doc {
+  return new Doc(title);
+}
+
+function rename(doc: Doc): void {
+  doc.title = "n";
+}
+
+function cut(docs: Doc[]): void {
+  docs.pop();
+}
+
+function grown(docs: Read<Doc>[], doc: Own<Doc>): void {
+  docs.push(doc);
+}
+
+function first<T>(items: T[]): int {
+  return items.length;
+}
+
+function clean(views: Read<Doc>[], doc: Doc): void {
+  const tag = views[0]?.tags[0];
+
+  doc.tags = [];
+  console.log(tag?.word ?? "none");
+}
+
+const shelf: Doc[] = [made("s")];
+
+function seen(views: Read<Read<Doc>[]>): void {
+  shelf.drain();
+  console.log(views[0]?.title ?? "none");
+}
+
+function lent(docs: Lent<Doc[]>): Read<Doc>[] {
+  return docs;
+}
+
+function listed(docs: Lent<Doc[]>): Read<Doc[]> {
+  return docs.filter((doc) => doc.title != "");
+}
+
+function changed(): void {
+  const ann = made("a");
+  const bob = made("b");
+  const views: Read<Doc>[] = [ann, bob];
+  const last = views.pop();
+  const one = views[0];
+  const [two] = views;
+
+  if (one != undefined && two != undefined && last != undefined) {
+    one.title = "n";
+    two.rename();
+    rename(last);
+  }
+
+  for (const view of views) {
+    view.tags.push(new Tag("t"));
+  }
+
+  views.forEach((view) => {
+    view.title = "n";
+  });
+  views.sort((left, right) => {
+    left.title = right.title;
+
+    return 0;
+  });
+}
+
+function given(): void {
+  const ann = made("a");
+  const docs: Doc[] = [made("x")];
+  const views: Read<Doc>[] = [ann];
+
+  cut(views);
+  console.log(first(views));
+  clean(views, ann);
+  grown(docs, made("y"));
+  docs.push(...views);
+  seen([...shelf]);
+
+  const all: Doc[] = views;
+  console.log(all.length);
+}
+
+function kept(): void {
+  const ann = made("a");
+  const views: Read<Doc>[] = [ann, made("x")];
+
+  views.push(made("y"));
+  views[0] = made("z");
+  console.log(views.length);
+
+  const record = { views };
+  const joined = views.concat([]);
+  const boxed = new Box(views);
+
+  console.log(record.views.length, boxed.value.length, joined.length);
+}
+
+function spread(): void {
+  const ann = made("a");
+  const views: Read<Doc>[] = [ann];
+  const all = [...views];
+
+  console.log(all.length);
+}
+
+function outlived(): void {
+  let ann = made("a");
+  const views: Read<Doc>[] = [];
+  const more: Read<Doc>[] = [ann];
+  const moved = more;
+  const one = moved[0];
+
+  const add = (): void => {
+    const tmp = made("t");
+
+    views.push(tmp);
+  };
+
+  add();
+  {
+    const tmp = made("t");
+
+    views.splice(0, 0, tmp);
+  }
+
+  ann = made("b");
+  console.log(views.length, one?.title ?? "none", ann.title);
+}
+
+function paired(): void {
+  const ann = made("a");
+  const bob = made("b");
+  const pair: [Read<Doc>, Read<Doc>] = [ann, bob];
+
+  pair[0].title = "n";
+
+  const own: [Doc, Doc] = pair;
+  console.log(own[1].title);
+}
+
+changed();
+given();
+kept();
+spread();
+outlived();
+paired();
+console.log(lent([made("l")]).length, listed([made("l")]).length);

@@ -1,7 +1,6 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import {
-  ArrayLitExpr,
   BinaryOp,
   Expr,
   ExprKind,
@@ -19,6 +18,7 @@ import {
 import { VarDeclarator } from "../../../../program/ast/types/ast.types.patterns.tz";
 import {
   DictKind,
+  Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
 import {
@@ -30,6 +30,7 @@ import {
   LoanKind,
   Operand,
   OperandKind,
+  ParamMode,
   Variable,
 } from "../types/ownership-check.types.tz";
 import { kElementStep, kNoStep } from "../const/ownership-check.const.tz";
@@ -182,8 +183,6 @@ partial class OwnershipCheck {
       return;
     }
 
-    const isBorrowArray = this.isBorrowLocal(variable);
-
     this.revive(key);
     this.arrive(key);
     if (init == undefined) {
@@ -194,9 +193,6 @@ partial class OwnershipCheck {
       this.noteUnset(key, key);
 
       return;
-    }
-    if (isBorrowArray && init.kind == ExprKind.ArrayLit) {
-      return this.borrowsListed(key, init);
     }
     if (this.isRecordCopy(key, init)) {
       this.evaluate(init);
@@ -215,8 +211,21 @@ partial class OwnershipCheck {
 
     const operand = this.evaluateFor(init, CallbackMode.Local);
 
+    this.checkBound(init, operand, wanted);
     this.bind(key, operand, init);
     this.noteBorrowDecl(key, key);
+  }
+
+  private checkBound(
+    init: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    if (operand.kind == OperandKind.Borrowed && !this.isLookList(wanted)) {
+      return;
+    }
+
+    this.checkLooks(init, wanted, ParamMode.Own);
   }
 
   private readonly isRecordCopy(loc: int, init: Expr): boolean {
@@ -260,25 +269,6 @@ partial class OwnershipCheck {
 
     this.setHeld(key, Holding.Borrow, loans);
     this.readOnlyLooks.add(this.universalKey(key));
-  }
-
-  private borrowsListed(key: int, init: ArrayLitExpr): void {
-    const tree = this.values.types.program.tree;
-
-    let loans: Loan[] = [];
-
-    for (const element of tree.elementsOf(init.elementsList)) {
-      if (element.hole) {
-        continue;
-      }
-
-      const expr = tree.exprOf(element.exprId);
-      const operand = this.evaluate(expr);
-
-      loans = loans.concat(this.loansOf(operand));
-    }
-
-    this.setHeld(key, Holding.Own, loans);
   }
 
   private lookedLiteral(expr: Expr): Operand {
@@ -459,6 +449,9 @@ partial class OwnershipCheck {
     if (operand.kind == OperandKind.Borrowed) {
       return operand.loans.slice();
     }
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
+    }
 
     return [];
   }
@@ -477,6 +470,15 @@ partial class OwnershipCheck {
       const loans = this.loopSourceLoans(operand, iterableExpr);
 
       this.setHeld(key, Holding.Copy, loans);
+
+      return;
+    }
+
+    const iterated = tree.exprOf(stmt.iterableId);
+    if (this.isLookSource(iterated)) {
+      const loans = this.sharedLoans(this.loopSourceLoans(operand, iterated));
+
+      this.setHeld(key, Holding.Borrow, loans);
 
       return;
     }

@@ -1,0 +1,171 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ArrayLitExpr,
+  AssignExpr,
+  CallArgument,
+  Expr,
+  ExprKind,
+  IndexExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ArgumentUse,
+  CallbackMode,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private lookedList(expr: ArrayLitExpr): Operand {
+    const tree = this.values.types.program.tree;
+
+    const type = this.literalType(expr);
+    const word = this.listText(type);
+    const loans: Loan[] = [];
+    const mark = this.holdMark();
+
+    for (const element of tree.elementsOf(expr.elementsList)) {
+      if (element.hole) {
+        continue;
+      }
+
+      const item = tree.exprOf(element.exprId);
+      const operand = this.evaluate(item);
+
+      this.checkLookedValue(item, operand, word);
+      this.hold(operand, item);
+      loans.push(...this.valueLoans(operand, element.spread));
+    }
+
+    this.dropHolds(mark);
+
+    return { kind: OperandKind.Fresh, loans, loc: expr.loc };
+  }
+
+  private readonly valueLoans(
+    operand: Read<Operand>,
+    isSpread: boolean,
+  ): Loan[] {
+    if (isSpread) {
+      return this.itemLooks(operand);
+    }
+
+    return this.loansOf(operand);
+  }
+
+  private keepBorrows(
+    keeper: int,
+    object: Expr,
+    uses: Read<ArgumentUse[]>,
+    args: Read<CallArgument[]>,
+  ): void {
+    const isLooks = this.isLookSource(object);
+    const word = this.exprText(object);
+
+    for (let index = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use == undefined) {
+        continue;
+      }
+      if (!isLooks) {
+        this.keepList(keeper, use);
+
+        continue;
+      }
+
+      const isSpread = args[index]?.spread == true;
+      const loans = this.valueLoans(use.operand, isSpread);
+
+      this.checkLookedValue(use.expr, use.operand, word);
+      this.addLoans(keeper, loans);
+    }
+  }
+
+  private keepList(keeper: int, use: Read<ArgumentUse>): void {
+    const operand = use.operand;
+    const loans = this.carriedLoans(operand);
+
+    this.takeValue(operand, use.expr);
+    this.addLoans(keeper, loans);
+  }
+
+  private readonly carriedLoans(operand: Read<Operand>): Loan[] {
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
+    }
+
+    const place = this.placeIn(operand);
+    if (place == undefined || place.depth > 0) {
+      return [];
+    }
+
+    return this.variableOf(place.root)?.loans.slice() ?? [];
+  }
+
+  private reportLookAdded(object: Expr, uses: Read<ArgumentUse[]>): void {
+    const word = this.exprText(object);
+
+    for (const use of uses) {
+      if (this.isCopyExpr(use.expr)) {
+        continue;
+      }
+
+      const loc = use.expr.loc;
+
+      return this.errors.write(this.home, loc, Code.OwnLookAdded, { word });
+    }
+  }
+
+  private readonly lookKeeper(operand: Read<Operand>): int | undefined {
+    const place = this.placeIn(operand);
+    const variable = this.variableOf(place?.root ?? -1);
+    if (place == undefined || variable == undefined) {
+      return undefined;
+    }
+    if (variable.holding != Holding.Own || !this.isBorrowLocal(variable)) {
+      return undefined;
+    }
+
+    return place.root;
+  }
+
+  private assignLook(expr: AssignExpr, target: IndexExpr): Operand {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(target.objectId);
+    const valueExpr = tree.exprOf(expr.valueId);
+    const mark = this.holdMark();
+
+    this.holdTarget(target);
+
+    const value = this.evaluateFor(valueExpr, CallbackMode.Local);
+
+    this.dropHolds(mark);
+    this.evaluate(tree.exprOf(target.indexId));
+
+    const base = this.changedBase(object, expr.loc);
+    const place = this.placeIn(base);
+    const keeper = this.lookKeeper(base);
+    const loans = this.loansOf(value);
+    const word = this.exprText(object);
+    if (place != undefined) {
+      this.checkUsable(place, expr.loc);
+    }
+    if (keeper == undefined) {
+      this.errors.write(this.home, valueExpr.loc, Code.OwnLookAdded, { word });
+    } else {
+      this.checkLookedValue(valueExpr, value, word);
+      this.addLoans(keeper, loans.slice());
+    }
+
+    return this.borrowedOperand(loans, expr.loc);
+  }
+
+  private isLookTarget(target: IndexExpr): boolean {
+    const tree = this.values.types.program.tree;
+
+    return this.isLookSource(tree.exprOf(target.objectId));
+  }
+}

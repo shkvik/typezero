@@ -282,6 +282,23 @@ partial class Lowering {
     return this.isManaged(this.values.types.store.itemOf(type));
   }
 
+  private readonly isLookingTuple(type: Type): boolean {
+    return this.values.types
+      .definedParts(type)
+      .some((part) => this.values.types.store.isLentTuple(part));
+  }
+
+  private isLookShell(type: Type): boolean {
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    return (
+      this.isLookingArray(type) ||
+      this.isLookShell(this.values.types.store.itemOf(type))
+    );
+  }
+
   private isLookingArray(type: Type): boolean {
     if (!this.values.types.store.isLentArray(type)) {
       return false;

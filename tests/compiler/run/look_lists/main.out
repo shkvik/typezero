@@ -1,0 +1,24 @@
+walk r-r,b-b,c-c,a-a
+first y-y
+second y-y
+short x-x,y-y,z-z
+splice x-x y-y,z-z
+retain z-z,x-x,z-z
+drain z-z
+drain x-x
+drain z-z
+empty 0
+placed b-b,b-b,a-a,a-a
+pop a-a
+pop a-a
+pop b-b
+pop b-b
+kept a-a b-b
+row a-a,b-b
+row b-b,a-a
+row a-a
+pair a-a b-b
+pair b-b a-a
+rows 2 a-a,b-b b-b
+whole x-x,y-y,z-z a-a,b-b
+end

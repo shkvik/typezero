@@ -394,3 +394,11 @@ export const kUnsafeUsesName = "uses";
 export const kUnsafeMemory = "Memory";
 export const kUnsafeUses = ["Memory", "Foreign"];
 export const kLentArrayMethods = ["slice", "filter", "view"];
+export const kLookListMethods = [
+  "splice",
+  "drain",
+  "fill",
+  "sort",
+  "reverse",
+  "concat",
+];

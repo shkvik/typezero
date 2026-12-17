@@ -63,7 +63,7 @@ partial class Lowering {
     const owned = this.owning(frame, value);
     const position = this.toLong(frame, index).value;
 
-    this.elementPlaced(frame, array.value, position, owned, item);
+    this.elementPlaced(frame, array, position, owned, item);
     this.dropping(frame, array);
 
     return { type: owned.type, value: owned.value, tz: owned.tz };
@@ -111,11 +111,12 @@ partial class Lowering {
 
   private elementPlaced(
     frame: Read<Frame>,
-    array: LLVMValue,
+    holder: Read<IrValue>,
     position: LLVMValue,
     value: IrValue,
     item: Type,
   ): void {
+    const array = holder.value;
     const element = value.type;
     const length = this.arrayLength(frame, array);
     const isInside = frame.made.integerCompare(
@@ -134,7 +135,12 @@ partial class Lowering {
     const pointer = frame.made.element(element, data, position);
     const place: Place = { pointer, type: element, tz: item, owner: frame.id };
 
-    this.stored(frame, place, value);
+    if (this.isLookingArray(holder.tz)) {
+      frame.made.store(value.value, pointer);
+    } else {
+      this.stored(frame, place, value);
+    }
+
     frame.made.branch(end);
     frame.made.open(append);
     this.pushed(frame, array, value, item);
