@@ -72,7 +72,7 @@ partial class Lowering {
 
     const made = new IrFunction(this.ir, name, result, params);
 
-    this.functionSigned(name, module, fn, shape, LedgerSelf.None);
+    this.functionSigned(made.callee.fn, module, fn, shape, LedgerSelf.None);
     const inner: Frame = {
       made,
       id: this.frameId(),

@@ -9,7 +9,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -69,7 +69,12 @@ partial class Lowering {
     }
 
     const name = this.ir.uniqueName(`tz.init.${decl.name ?? ""}.`);
-    const made = new IrFunction(this.ir, name, kVoidType, [kPointerType]);
+    const made = this.roleFunction(
+      name,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Plain,
+    );
     const object = made.param(0);
     const pointer = made.slot(kPointerType, "this");
     const self: Place = { pointer, type: kPointerType, tz: type, owner: 0 };

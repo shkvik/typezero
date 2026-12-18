@@ -1,4 +1,5 @@
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import {
   IrCallee,
@@ -98,7 +99,12 @@ partial class Lowering {
       return undefined;
     }
 
-    const made = new IrFunction(this.ir, name, kPointerType, [kPointerType]);
+    const made = this.roleFunction(
+      name,
+      kPointerType,
+      [kPointerType],
+      CalleeKind.Unique,
+    );
     const frame = this.makerFrame(made);
     const object = made.param(0);
     const counted = made.block("counted");
@@ -140,7 +146,12 @@ partial class Lowering {
       return undefined;
     }
 
-    const made = new IrFunction(this.ir, name, kPointerType, [kPointerType]);
+    const made = this.roleFunction(
+      name,
+      kPointerType,
+      [kPointerType],
+      CalleeKind.Copy,
+    );
     const frame = this.makerFrame(made);
     const source = made.param(0);
     const object = this.allocated(frame, layout);

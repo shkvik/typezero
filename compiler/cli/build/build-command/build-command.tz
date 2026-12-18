@@ -33,6 +33,7 @@ import {
   kSystemLibraries,
   kTemporaryPrefix,
   kLedgerNote,
+  kLedgerStranger,
   kLedgerUnfinished,
   kLedgerWord,
 } from "./const/build-command.const.tz";
@@ -146,12 +147,29 @@ export class BuildCommand {
 
   private isMemorySafe(lowering: Lowering): boolean {
     const reader = new LedgerReader(lowering.takeLedger());
-    const check = new LedgerCheck(reader.listing(lowering.ir));
+    const listing = reader.listing(lowering.ir);
+    if (listing.strangers.length > 0) {
+      this.strangersReport(listing.strangers);
+
+      return false;
+    }
+
+    const check = new LedgerCheck(listing);
     const mistakes = check.run();
 
     this.ledgerReport(lowering.sourceProgram(), mistakes);
 
     return mistakes.length == 0;
+  }
+
+  private strangersReport(strangers: Read<string[]>): void {
+    for (const name of strangers) {
+      const text = `${kLedgerStranger} '${name}'`;
+
+      this.report.failure(`${kProgramName}: ${kLedgerWord}: ${text}`);
+    }
+
+    this.report.failure(`${kProgramName}: ${kLedgerUnfinished}`);
   }
 
   private ledgerReport(

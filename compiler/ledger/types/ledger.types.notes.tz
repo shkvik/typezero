@@ -26,6 +26,7 @@ export enum LedgerSelf {
   None,
   Receiver,
   ReadReceiver,
+  Maker,
   Closure,
 }
 
@@ -56,7 +57,9 @@ export enum NoteKind {
 
 export type VirtualNote = {
   readonly kind: NoteKind.Virtual;
-  readonly target: string;
+  readonly target: int;
+  readonly root: int;
+  readonly slot: int;
 };
 
 export type ClosureNote = {
@@ -76,6 +79,43 @@ export type DropNote = {
 };
 
 export type LedgerNote = VirtualNote | ClosureNote | ArrayNote | DropNote;
+
+export type SlotNote = {
+  readonly root: int;
+  readonly slot: int;
+  readonly fn: LLVMValue;
+};
+
+export enum CalleeKind {
+  Plain,
+  Signed,
+  Ignored,
+  Start,
+  Thunk,
+  Lasting,
+  Retain,
+  Release,
+  Drop,
+  ObjectDrop,
+  SealedDrop,
+  Copy,
+  Unique,
+  Seen,
+  TextAppended,
+  ArrayMade,
+  ObjectMade,
+  ArrayGrown,
+  ArrayLentSliced,
+  ArrayAppended,
+  ArrayLentAppended,
+  ArrayTakenAppended,
+  ArrayLengthSet,
+  ArrayUnshifted,
+  ArraySpliced,
+  ArrayKept,
+  Freed,
+  LastTaken,
+}
 
 export type LedgerMark = {
   readonly module: int;

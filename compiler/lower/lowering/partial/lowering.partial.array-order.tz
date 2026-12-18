@@ -4,6 +4,7 @@ import {
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import {
   IrIntPredicate,
@@ -107,7 +108,7 @@ partial class Lowering {
 
     const name = this.ir.uniqueName("tz.compare.");
     const params = [kPointerType, kPointerType, kPointerType];
-    const made = new IrFunction(this.ir, name, kFlagType, params);
+    const made = this.roleFunction(name, kFlagType, params, CalleeKind.Plain);
     const self = this.comparatorSelf(made, frame.self);
     const inner: Frame = {
       made,

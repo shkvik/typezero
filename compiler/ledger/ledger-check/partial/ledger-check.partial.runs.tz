@@ -5,17 +5,12 @@ import {
   kFreeObject,
   kFreeShell,
   kNoKey,
-  kObjectDrop,
   kUnknown,
 } from "../../const/ledger.const.tz";
 import { LedgerState } from "../../ledger-state/ledger-state.tz";
-import {
-  CalleeKind,
-  LentValue,
-  MistakeKind,
-} from "../../types/ledger.types.check.tz";
+import { LentValue, MistakeKind } from "../../types/ledger.types.check.tz";
 import { ActKind, CallAct, LedgerCode } from "../../types/ledger.types.code.tz";
-import { LedgerSelf } from "../../types/ledger.types.notes.tz";
+import { CalleeKind, LedgerSelf } from "../../types/ledger.types.notes.tz";
 import {
   BaseKind,
   ChangeKind,
@@ -396,10 +391,10 @@ partial class LedgerCheck {
     if (kind == CalleeKind.Freed) {
       return kFreeShell;
     }
-    if (this.callees[callee]?.name == kObjectDrop) {
+    if (kind == CalleeKind.ObjectDrop) {
       return kFreeObject;
     }
-    if (kind == CalleeKind.Drop && callee >= 0) {
+    if (this.isDrop(callee) && callee >= 0) {
       return callee;
     }
 
@@ -437,7 +432,7 @@ partial class LedgerCheck {
   private readonly isFreeing(act: Read<CallAct>): boolean {
     const kind = this.callees[act.callee]?.kind ?? CalleeKind.Plain;
 
-    return kind == CalleeKind.Drop || kind == CalleeKind.Release;
+    return this.isDrop(act.callee) || kind == CalleeKind.Release;
   }
 
   private told(

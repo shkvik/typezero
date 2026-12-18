@@ -1,4 +1,4 @@
-import { kAllFields, kMakerTitle } from "../../const/ledger.const.tz";
+import { kAllFields } from "../../const/ledger.const.tz";
 import {
   ActKind,
   LedgerAct,
@@ -11,9 +11,7 @@ partial class LedgerCheck {
   private readonly isMaker(callee: int): boolean {
     const signature = this.signatures[this.callees[callee]?.signature ?? -1];
 
-    return (
-      signature?.self == LedgerSelf.Receiver && signature.title == kMakerTitle
-    );
+    return signature?.self == LedgerSelf.Maker;
   }
 
   private readonly selfRegisters(code: Read<LedgerCode>): Set<int> {

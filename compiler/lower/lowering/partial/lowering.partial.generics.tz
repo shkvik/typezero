@@ -13,6 +13,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
@@ -166,6 +167,8 @@ partial class Lowering {
 
       return undefined;
     }
+
+    this.helperNoted(fn, target.helper ?? CalleeKind.Signed);
 
     const declared = this.values.functionOf(homeId, fn.loc);
     if (declared.kind != TypeKind.Function) {

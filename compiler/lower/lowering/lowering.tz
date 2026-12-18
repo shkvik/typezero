@@ -77,6 +77,7 @@ import "./partial/lowering.partial.json-calls.tz";
 import "./partial/lowering.partial.json-writes.tz";
 import "./partial/lowering.partial.cells.tz";
 import "./partial/lowering.partial.ledger.tz";
+import "./partial/lowering.partial.runtime-helpers.tz";
 import { Module, Program } from "../../program/module/types/module.types.tz";
 import { TypeStore } from "../../program/type/type-store/type-store.tz";
 import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
@@ -84,6 +85,7 @@ import { TypeSystem } from "../../semantic/types/type-system/type-system.tz";
 import { IrFunction } from "../ir-function/ir-function.tz";
 import { IrCallee } from "../ir-function/types/ir-function.types.tz";
 import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+import { CalleeKind } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
 import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
 import { Expr } from "../../program/ast/types/ast.types.expressions.tz";
@@ -288,7 +290,7 @@ export class Lowering {
 
     this.arrayModuleNoted();
 
-    const main = new IrFunction(this.ir, kMainName, kFlagType, []);
+    const main = this.roleFunction(kMainName, kFlagType, [], CalleeKind.Start);
     const modules = this.values.types.program.order.filter((module) =>
       this.isProgramModule(module),
     );

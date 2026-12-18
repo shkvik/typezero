@@ -153,7 +153,7 @@ partial class Lowering {
   ): IrValue {
     const sign = this.pick(this.isUnsigned(target), "u", "s");
     const name = `llvm.fpto${sign}i.sat.${type}.f64`;
-    const callee = this.ir.declare(name, type, [kDoubleType]);
+    const callee = this.intrinsic(name, type, [kDoubleType]);
     const made = frame.made.call(callee, [value.value]);
 
     return { type, value: made, tz: target };

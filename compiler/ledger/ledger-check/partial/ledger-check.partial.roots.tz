@@ -8,7 +8,7 @@ import {
   kStepKinds,
   kStepSome,
 } from "../../const/ledger.const.tz";
-import { CalleeKind } from "../../types/ledger.types.check.tz";
+import { CalleeKind } from "../../types/ledger.types.notes.tz";
 import {
   ActKind,
   CallAct,

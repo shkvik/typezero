@@ -3,6 +3,7 @@ import {
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   IrIntPredicate,
   IrOpcode,
@@ -265,7 +266,11 @@ partial class Lowering {
     }
 
     const seen = `${name}${kSeenSuffix}`;
-    const target: RuntimeTarget = { module: kTextModule, name: seen };
+    const target: RuntimeTarget = {
+      module: kTextModule,
+      name: seen,
+      helper: CalleeKind.Seen,
+    };
     const found = this.runtimeFunctionCall(frame, target, [], args, call.loc);
     if (found == undefined) {
       return undefined;

@@ -11,6 +11,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -374,10 +375,11 @@ partial class Lowering {
       return known;
     }
 
-    const freeName = this.runtimeHelperName(
+    const freeName = this.knownHelperName(
       kCountsModule,
       kObjectFreed,
       kObjectFree,
+      CalleeKind.Freed,
     );
     const freeing = this.ir.declare(freeName, kVoidType, [kPointerType]);
     const none = this.ir.zero(kPointerType);

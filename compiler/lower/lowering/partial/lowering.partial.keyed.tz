@@ -1,6 +1,6 @@
 import { IndexExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -107,7 +107,12 @@ partial class Lowering {
 
     const name = this.ir.uniqueName("tz.keyed.");
     const params = [kPointerType, kPointerType, kIntType];
-    const made = new IrFunction(this.ir, name, kPointerType, params);
+    const made = this.roleFunction(
+      name,
+      kPointerType,
+      params,
+      CalleeKind.Plain,
+    );
     const object = made.param(0);
     const text = made.param(1);
     const meta = made.param(2);

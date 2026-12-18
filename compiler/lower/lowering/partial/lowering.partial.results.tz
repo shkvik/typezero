@@ -11,7 +11,7 @@ import {
 } from "../../../program/module/const/module.const.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   IrCallee,
   IrOpcode,
@@ -565,6 +565,14 @@ partial class Lowering {
     return { type: ir, value: half, tz: type, owned: true };
   }
 
+  private readonly resultCountRole(isRetain: boolean): CalleeKind {
+    if (isRetain) {
+      return CalleeKind.Plain;
+    }
+
+    return CalleeKind.SealedDrop;
+  }
+
   private resultCounter(type: Type, isRetain: boolean): IrCallee | undefined {
     const layout = this.resultLayout(type);
     if (layout == undefined || type.kind != TypeKind.Result) {
@@ -578,7 +586,8 @@ partial class Lowering {
       return known;
     }
 
-    const made = new IrFunction(this.ir, name, kVoidType, [layout.struct]);
+    const role = this.resultCountRole(isRetain);
+    const made = this.roleFunction(name, kVoidType, [layout.struct], role);
     const frame: Frame = {
       made,
       id: this.frameId(),

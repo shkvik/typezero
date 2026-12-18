@@ -2,28 +2,17 @@ import { replace } from "tz:mem";
 import { IrModule } from "../../../lower/ir-module/ir-module.tz";
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
 import {
+  LLVMGetFirstBasicBlock,
   LLVMGetInitializer,
   LLVMGetNumOperands,
   LLVMGetOperand,
 } from "../../../lower/llvm-api/llvm-read.tz";
-import {
-  kHelperPrefixes,
-  kLibraryHelpers,
-  kSeenEnding,
-} from "../../const/ledger.const.helpers.tz";
-import {
-  kDropPrefix,
-  kOwnDropPrefix,
-  kProgramStart,
-  kSlotsOfLayout,
-  kThunkEnding,
-} from "../../const/ledger.const.tz";
+import { kSlotsOfLayout } from "../../const/ledger.const.tz";
 import { LedgerValues } from "../../ledger-values/ledger-values.tz";
 import {
-  CalleeKind,
   LedgerCallee,
   LedgerListing,
-  LedgerNotes,
+  LedgerSlot,
 } from "../../types/ledger.types.check.tz";
 import {
   LedgerCode,
@@ -31,7 +20,12 @@ import {
   LedgerLayout,
   SlotKind,
 } from "../../types/ledger.types.code.tz";
-import { LedgerOrigin, TypeHold } from "../../types/ledger.types.notes.tz";
+import {
+  CalleeKind,
+  LedgerOrigin,
+  LedgerSignature,
+  TypeHold,
+} from "../../types/ledger.types.notes.tz";
 import { LedgerReader } from "../ledger-reader.tz";
 
 partial class LedgerReader {
@@ -39,45 +33,65 @@ partial class LedgerReader {
     const globals = this.globalsListed();
 
     const notes = this.ledger.taken();
-    const signed = new Map<string, int>();
-
-    for (const one of notes.names) {
-      signed.set(one.name, one.signature);
-    }
-
-    const names = ir.functionNames();
+    const made: LLVMValue[] = [];
     const callees: LedgerCallee[] = [];
+    const strangers: string[] = [];
 
-    for (const name of names) {
+    for (const name of ir.functionNames()) {
       const callee = ir.callee(name);
-      const signature = signed.get(name) ?? -1;
-      const kind = this.kindOf(name, signature, notes);
-      let type: int = -1;
-
-      if (callee != undefined) {
-        type = this.functionType(callee.type);
+      if (callee == undefined) {
+        continue;
       }
 
-      callees.push({ name, kind, signature, type });
-    }
-    for (let index = 0; index < names.length; index++) {
-      const callee = ir.callee(names[index] ?? "");
-      if (callee != undefined) {
-        this.functions.set(callee.fn, index);
+      const signature = this.ledger.signatureAt(callee.fn);
+      const kind = this.kindOf(callee.fn, notes.signatures[signature]);
+      const type = this.functionType(callee.type);
+
+      if (kind == undefined) {
+        strangers.push(name);
       }
+
+      this.functions.set(callee.fn, callees.length);
+      made.push(callee.fn);
+      callees.push({ kind: kind ?? CalleeKind.Plain, signature, type });
     }
 
     const codes: (LedgerCode | undefined)[] = [];
 
-    for (const callee of callees) {
-      codes.push(this.codeOf(ir, callee, notes));
+    for (let index = 0; index < callees.length; index++) {
+      const callee = callees[index];
+      const fn = made[index];
+      const signature = notes.signatures[callee?.signature ?? -1];
+      const isWanted = callee != undefined && this.isRead(callee, signature);
+      if (isWanted && fn != undefined) {
+        codes.push(this.read(fn));
+      } else {
+        codes.push(undefined);
+      }
     }
 
+    const targets = this.ledger.targets.map((fn) => this.functionAt(fn));
+    const slots = this.ledger.slots.map((one): LedgerSlot => {
+      const callee = this.functionAt(one.fn);
+
+      return { root: one.root, slot: one.slot, callee };
+    });
     const layouts = this.layouts.map((layout) => this.layoutRead(layout));
     const values = replace(this.values, new LedgerValues());
     const shapes = this.shapes.taken();
 
-    return { ...notes, callees, codes, layouts, globals, shapes, values };
+    return {
+      ...notes,
+      callees,
+      targets,
+      slots,
+      strangers,
+      codes,
+      layouts,
+      globals,
+      shapes,
+      values,
+    };
   }
 
   private globalsListed(): LedgerHome[] {
@@ -106,50 +120,42 @@ partial class LedgerReader {
     return listed;
   }
 
-  private codeOf(
-    ir: Read<IrModule>,
-    callee: LedgerCallee,
-    notes: Read<LedgerNotes>,
-  ): LedgerCode | undefined {
-    const signature = notes.signatures[callee.signature];
-    const name = callee.name;
-    const isWanted =
-      signature?.origin == LedgerOrigin.Program ||
-      name == kProgramStart ||
-      name.endsWith(kThunkEnding) ||
-      name.startsWith(kDropPrefix) ||
-      name.startsWith(kOwnDropPrefix);
-    const made = ir.callee(name);
-    if (!isWanted || made == undefined) {
-      return undefined;
+  private readonly isRead(
+    callee: Read<LedgerCallee>,
+    signature: Read<LedgerSignature> | undefined,
+  ): boolean {
+    if (signature?.origin == LedgerOrigin.Program) {
+      return true;
     }
 
-    return this.read(made.fn);
+    switch (callee.kind) {
+      case CalleeKind.Start:
+      case CalleeKind.Thunk:
+      case CalleeKind.Drop:
+      case CalleeKind.ObjectDrop:
+        return true;
+      default:
+        return false;
+    }
   }
 
   private readonly kindOf(
-    name: string,
-    signature: int,
-    notes: Read<LedgerNotes>,
-  ): CalleeKind {
-    const signed = notes.signatures[signature];
-    if (signed == undefined) {
-      const helper = kHelperPrefixes.find((one) => name.startsWith(one.name));
+    fn: LLVMValue,
+    signature: Read<LedgerSignature> | undefined,
+  ): CalleeKind | undefined {
+    if (signature == undefined) {
+      const role = this.ledger.roleOf(fn);
+      if (role == undefined && LLVMGetFirstBasicBlock(fn) == undefined) {
+        return CalleeKind.Plain;
+      }
 
-      return helper?.kind ?? CalleeKind.Plain;
+      return role;
     }
-    if (signed.origin == LedgerOrigin.Program) {
+    if (signature.origin == LedgerOrigin.Program) {
       return CalleeKind.Signed;
     }
 
-    const title = signed.title;
-    if (title.endsWith(kSeenEnding)) {
-      return CalleeKind.Seen;
-    }
-
-    const known = kLibraryHelpers.find((one) => one.name == title);
-
-    return known?.kind ?? CalleeKind.Signed;
+    return this.ledger.helperOf(signature.decl) ?? CalleeKind.Signed;
   }
 
   private readonly layoutRead(global: LLVMValue): LedgerLayout {

@@ -7,13 +7,13 @@ import {
 import {
   kAnyClosure,
   kAnyDrop,
-  kObjectDrop,
+  kSlotsOfRoot,
   kStepAny,
   kStepInto,
   kStepSome,
 } from "../../const/ledger.const.tz";
 import { LedgerEffect } from "../../ledger-effect/ledger-effect.tz";
-import { CalleeKind, LedgerEdge } from "../../types/ledger.types.check.tz";
+import { LedgerEdge } from "../../types/ledger.types.check.tz";
 import {
   ActKind,
   CallAct,
@@ -21,6 +21,7 @@ import {
   StoreAct,
 } from "../../types/ledger.types.code.tz";
 import {
+  CalleeKind,
   LedgerSelf,
   LedgerSignature,
   NoteKind,
@@ -186,7 +187,9 @@ partial class LedgerCheck {
       return note.signature;
     }
     if (note != undefined && note.kind == NoteKind.Virtual) {
-      return this.signatureIds.get(note.target) ?? -1;
+      const target = this.targets[note.target] ?? -1;
+
+      return this.callees[target]?.signature ?? -1;
     }
 
     return this.callees[act.callee]?.signature ?? -1;
@@ -264,7 +267,8 @@ partial class LedgerCheck {
 
     const callee = this.callees[act.callee];
     const isAny =
-      callee?.kind == CalleeKind.Release || callee?.name == kObjectDrop;
+      callee?.kind == CalleeKind.Release ||
+      callee?.kind == CalleeKind.ObjectDrop;
     if (isAny) {
       return [kAnyDrop];
     }
@@ -278,13 +282,15 @@ partial class LedgerCheck {
     return [];
   }
 
-  private runsOf(act: Read<CallAct>): int[] {
+  private readonly runsOf(act: Read<CallAct>): int[] {
     const note = this.notes[act.note];
     if (note != undefined && note.kind == NoteKind.Closure) {
       return [kAnyClosure - 1 - act.type];
     }
     if (note != undefined && note.kind == NoteKind.Virtual) {
-      return this.overriders(note.target);
+      const key = note.root * kSlotsOfRoot + note.slot;
+
+      return this.families.get(key)?.slice() ?? [];
     }
     if (this.isProgram(act.callee)) {
       return [act.callee];
@@ -298,36 +304,6 @@ partial class LedgerCheck {
     return [];
   }
 
-  private overriders(target: string): int[] {
-    const known = this.overridden.get(target);
-    if (known != undefined) {
-      return known.slice();
-    }
-
-    const own = this.signatureIds.get(target) ?? -1;
-    const title = this.signatures[own]?.title ?? "";
-    const indexes: int[] = [];
-
-    for (let index = 0; index < this.callees.length; index++) {
-      const callee = this.callees[index];
-      if (callee == undefined) {
-        continue;
-      }
-
-      const signature = this.signatures[callee.signature];
-      const self = signature?.self ?? LedgerSelf.None;
-      const isMethod =
-        self == LedgerSelf.Receiver || self == LedgerSelf.ReadReceiver;
-      if (isMethod && signature?.title == title) {
-        indexes.push(index);
-      }
-    }
-
-    this.overridden.set(target, indexes.slice());
-
-    return indexes;
-  }
-
   private signedEffect(
     signature: Read<LedgerSignature>,
     given: Read<int[][]>,
@@ -335,7 +311,8 @@ partial class LedgerCheck {
   ): void {
     const offset = this.offsetOf(signature);
 
-    if (signature.self == LedgerSelf.Receiver) {
+    const self = signature.self;
+    if (self == LedgerSelf.Receiver || self == LedgerSelf.Maker) {
       this.allChanged(given[0] ?? [], effect);
     }
 

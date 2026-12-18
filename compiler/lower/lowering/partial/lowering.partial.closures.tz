@@ -15,7 +15,10 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
-import { LedgerSelf } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  CalleeKind,
+  LedgerSelf,
+} from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -352,7 +355,7 @@ partial class Lowering {
     const env = made.param(0);
 
     this.functionSigned(
-      pending.name,
+      made.callee.fn,
       pending.module,
       fn,
       shape,
@@ -574,10 +577,13 @@ partial class Lowering {
       return undefined;
     }
 
-    const made = new IrFunction(this.ir, `${name}.thunk`, result, [
-      kPointerType,
-      ...params,
-    ]);
+    const all = [kPointerType].concat(params);
+    const made = this.roleFunction(
+      `${name}.thunk`,
+      result,
+      all,
+      CalleeKind.Thunk,
+    );
     const frame: Frame = {
       made,
       id: this.frameId(),

@@ -7,7 +7,7 @@ import {
   NewExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   IrCallee,
   IrIntPredicate,
@@ -194,7 +194,12 @@ partial class Lowering {
       return known;
     }
 
-    const made = new IrFunction(this.ir, name, kVoidType, [kPointerType]);
+    const made = this.roleFunction(
+      name,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Lasting,
+    );
     const frame: Frame = {
       made,
       id: this.frameId(),
@@ -458,9 +463,12 @@ partial class Lowering {
       return known;
     }
 
-    const made = new IrFunction(this.ir, kImmortalName, kVoidType, [
-      kPointerType,
-    ]);
+    const made = this.roleFunction(
+      kImmortalName,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Lasting,
+    );
     const object = made.param(0);
     const kept = made.block("kept");
     const done = made.block("done");

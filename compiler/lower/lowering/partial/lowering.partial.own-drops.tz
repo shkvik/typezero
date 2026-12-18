@@ -1,5 +1,5 @@
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   IrCallee,
   IrIntPredicate,
@@ -222,6 +222,14 @@ partial class Lowering {
     this.dropNoted(call, value.tz);
   }
 
+  private readonly ownDropRole(isArray: boolean): CalleeKind {
+    if (isArray) {
+      return CalleeKind.Drop;
+    }
+
+    return CalleeKind.ObjectDrop;
+  }
+
   private ownDropHelper(type: Type): IrCallee {
     const isArray = type.kind == TypeKind.Array;
     const key = this.choose(isArray, type.id, 0);
@@ -231,7 +239,8 @@ partial class Lowering {
       return known;
     }
 
-    const made = new IrFunction(this.ir, name, kVoidType, [kPointerType]);
+    const role = this.ownDropRole(isArray);
+    const made = this.roleFunction(name, kVoidType, [kPointerType], role);
     const frame: Frame = {
       made,
       id: this.frameId(),

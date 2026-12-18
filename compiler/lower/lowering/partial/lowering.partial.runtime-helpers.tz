@@ -1,0 +1,125 @@
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kArrayAppend,
+  kArrayAppendLent,
+  kArrayAppendTaken,
+  kArrayCopy,
+  kArrayFree,
+  kArrayFreed,
+  kArrayKeep,
+  kArraySetLength,
+  kArraySlice,
+  kArraySliceLent,
+  kArraySplice,
+  kArrayUnshift,
+  kCountsModule,
+  kDecimalFree,
+  kDecimalFreed,
+  kDecimalsModule,
+  kStringFree,
+  kTextFreed,
+  kTextModule,
+} from "../const/lowering.const.tz";
+import { CountForm, KnownHelper } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private runtimeHelperName(
+    module: string,
+    freeing: string,
+    fallback: string,
+  ): string {
+    return this.knownHelperName(module, freeing, fallback, CalleeKind.Signed);
+  }
+
+  private knownHelperName(
+    module: string,
+    freeing: string,
+    fallback: string,
+    kind: CalleeKind,
+  ): string {
+    const tree = this.values.types.program.tree;
+
+    const homeId = this.moduleIdNamed(module);
+    const fn = this.functionNamed(homeId, freeing);
+    if (homeId == undefined || fn == undefined) {
+      return fallback;
+    }
+
+    this.helperNoted(fn, kind);
+
+    const name = this.instanceName(homeId, fn, []);
+    const params = this.values.types.parameterTypes(
+      homeId,
+      tree.typeParamsOf(fn.typeParamsList),
+    );
+
+    this.instanceWanted({ module: homeId, fn, name, params, args: [] });
+
+    return name;
+  }
+
+  private countsHelper(name: string): string {
+    const helper = this.countsHelperOf(name);
+    if (helper == undefined) {
+      return name;
+    }
+
+    const { title, kind } = helper;
+
+    return this.knownHelperName(kCountsModule, title, name, kind);
+  }
+
+  private readonly countsHelperOf(name: string): KnownHelper | undefined {
+    switch (name) {
+      case kArraySlice:
+        return { title: "arraySliced", kind: CalleeKind.Copy };
+      case kArraySliceLent:
+        return { title: "arrayLentSliced", kind: CalleeKind.ArrayLentSliced };
+      case kArrayCopy:
+        return { title: "arrayCopied", kind: CalleeKind.Copy };
+      case kArrayAppend:
+        return { title: "arrayAppended", kind: CalleeKind.ArrayAppended };
+      case kArrayAppendLent:
+        return {
+          title: "arrayLentAppended",
+          kind: CalleeKind.ArrayLentAppended,
+        };
+      case kArrayAppendTaken:
+        return {
+          title: "arrayTakenAppended",
+          kind: CalleeKind.ArrayTakenAppended,
+        };
+      case kArrayKeep:
+        return { title: "arrayKept", kind: CalleeKind.ArrayKept };
+      case kArraySetLength:
+        return { title: "arrayLengthSet", kind: CalleeKind.ArrayLengthSet };
+      case kArrayUnshift:
+        return { title: "arrayUnshifted", kind: CalleeKind.ArrayUnshifted };
+      case kArraySplice:
+        return { title: "arraySpliced", kind: CalleeKind.ArraySpliced };
+      default:
+        return undefined;
+    }
+  }
+
+  private freeName(form: CountForm): string {
+    switch (form) {
+      case CountForm.Text:
+        return this.runtimeHelperName(kTextModule, kTextFreed, kStringFree);
+      case CountForm.Decimal:
+        return this.runtimeHelperName(
+          kDecimalsModule,
+          kDecimalFreed,
+          kDecimalFree,
+        );
+      default:
+        return this.knownHelperName(
+          kCountsModule,
+          kArrayFreed,
+          kArrayFree,
+          CalleeKind.Freed,
+        );
+    }
+  }
+}

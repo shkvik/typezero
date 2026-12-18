@@ -5,6 +5,7 @@ import {
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
@@ -178,10 +179,11 @@ partial class Lowering {
     const tz = this.values.types.store.integer(64, false);
     const size = this.ir.integer(kIntType, `${layout.size}`);
     const sizeValue: IrValue = { type: kIntType, value: size, tz };
-    const making = this.runtimeHelperName(
+    const making = this.knownHelperName(
       kCountsModule,
       kObjectMade,
       kObjectAllocate,
+      CalleeKind.ObjectMade,
     );
     const object = this.runtimeValue(frame, making, kPointerType, [sizeValue]);
     const count = frame.made.field(kObjectHeader, object, 0);

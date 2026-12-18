@@ -266,7 +266,7 @@ partial class Lowering {
     const bits = this.bitsOf(result);
     const amount = this.resizedBits(frame, count, this.bitsOf(count.tz), bits);
     const params = [type, type, type];
-    const callee = this.ir.declare(`llvm.${name}.${type}`, type, params);
+    const callee = this.intrinsic(`llvm.${name}.${type}`, type, params);
     const value = frame.made.call(callee, [first.value, first.value, amount]);
 
     return { type, value, tz: result };
@@ -293,7 +293,7 @@ partial class Lowering {
       args.push(this.ir.integer(kBooleanType, "0"));
     }
 
-    const callee = this.ir.declare(`llvm.${name}.${type}`, type, params);
+    const callee = this.intrinsic(`llvm.${name}.${type}`, type, params);
     const counted = frame.made.call(callee, args);
     const bits = this.bitsOf(given.tz);
     const value = this.resizedBits(

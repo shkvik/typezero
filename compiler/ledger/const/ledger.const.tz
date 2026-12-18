@@ -36,7 +36,6 @@ export const kFreeNothing = -5;
 
 export const kAnyClosure = -2;
 export const kAllFields = -1;
-export const kMakerTitle = "constructor";
 export const kAnyDrop = 1099511627776;
 export const kRootBits = 20;
 export const kManyStates = 8;
@@ -49,11 +48,8 @@ export const kTracePart = 3;
 export const kBigState = 48;
 export const kManyWays = 32;
 export const kMostWays = 200;
-export const kProgramStart = "main";
 export const kTangledText =
   "this function has too many ways to check; make it smaller";
-export const kObjectDrop = "tz.own.drop.0";
-export const kThunkEnding = ".thunk";
 export const kWordBits = 62;
 export const kNoRank = 4611686018427387903;
 export const kPlaceRank = 268435456;
@@ -61,6 +57,5 @@ export const kHashMask = 1073741823;
 export const kHashSize = 1073741824;
 export const kHashFactor = 1103515245;
 export const kHashShift = 15;
-export const kDropPrefix = "tz.drop.";
-export const kOwnDropPrefix = "tz.own.drop";
 export const kSlotsOfLayout = 2;
+export const kSlotsOfRoot = 65536;

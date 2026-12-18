@@ -5,7 +5,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
@@ -476,7 +476,12 @@ partial class Lowering {
     disposers: Read<MethodTarget[]>,
   ): LLVMValue {
     const dropName = this.ir.uniqueName(`tz.drop.${name}.`);
-    const made = new IrFunction(this.ir, dropName, kVoidType, [kPointerType]);
+    const made = this.roleFunction(
+      dropName,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Drop,
+    );
     const object = made.param(0);
 
     for (const disposer of disposers) {
@@ -509,10 +514,11 @@ partial class Lowering {
       held.push({ type: field.ir, value, tz: field.type, owned: true });
     }
 
-    const freeName = this.runtimeHelperName(
+    const freeName = this.knownHelperName(
       kCountsModule,
       kObjectFreed,
       kObjectFree,
+      CalleeKind.Freed,
     );
     const freeing = this.ir.declare(freeName, kVoidType, [kPointerType]);
 

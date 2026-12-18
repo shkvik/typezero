@@ -14,6 +14,7 @@ import {
   TypePlace,
 } from "../../../semantic/types/type-resolver/types/type-resolver.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   IrIntPredicate,
   IrOpcode,
@@ -330,7 +331,12 @@ partial class Lowering {
   }
 
   private arrayMaking(): string {
-    return this.runtimeHelperName(kCountsModule, kArrayMade, kArrayNew);
+    return this.knownHelperName(
+      kCountsModule,
+      kArrayMade,
+      kArrayNew,
+      CalleeKind.ArrayMade,
+    );
   }
 
   private readonly arrayField(
@@ -645,10 +651,11 @@ partial class Lowering {
     frame.made.open(grow);
 
     const wanted = frame.made.cast(IrOpcode.ZExt, next, kIntType);
-    const growName = this.runtimeHelperName(
+    const growName = this.knownHelperName(
       kCountsModule,
       kArrayGrown,
       kArrayGrow,
+      CalleeKind.ArrayGrown,
     );
     const growing = this.ir.declare(growName, kVoidType, [
       kPointerType,

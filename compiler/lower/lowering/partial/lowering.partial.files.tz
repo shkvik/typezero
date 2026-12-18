@@ -5,7 +5,7 @@ import {
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrFunction } from "../../ir-function/ir-function.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -354,7 +354,12 @@ partial class Lowering {
 
     const struct = `{ ${elements.join(", ")} }`;
     const name = this.ir.uniqueName("tz.make.");
-    const made = new IrFunction(this.ir, name, kPointerType, [kPointerType]);
+    const made = this.roleFunction(
+      name,
+      kPointerType,
+      [kPointerType],
+      CalleeKind.Plain,
+    );
     const frame: Frame = {
       made,
       id: this.frameId(),

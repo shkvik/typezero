@@ -1,0 +1,142 @@
+import { replace } from "tz:mem";
+
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Animal {
+  public readonly speak(): string {
+    return "...";
+  }
+
+  public feed(food: Own<Doc>): int {
+    return food.name.length;
+  }
+}
+
+class Dog extends Animal {
+  public eaten: Doc[];
+
+  public constructor() {
+    super();
+    this.eaten = [];
+  }
+
+  public override readonly speak(): string {
+    return "woof";
+  }
+
+  public override feed(food: Own<Doc>): int {
+    this.eaten.push(food);
+
+    return this.eaten.length;
+  }
+}
+
+class Puppy extends Dog {
+  public last: Doc | undefined;
+
+  public constructor() {
+    super();
+    this.last = undefined;
+  }
+
+  public override feed(food: Own<Doc>): int {
+    this.last = food;
+
+    return 0;
+  }
+}
+
+class Tool {
+  public used: int;
+  public held: Doc;
+
+  public constructor() {
+    this.used = 0;
+    this.held = new Doc("nothing");
+  }
+
+  public readonly speak(): string {
+    return "click";
+  }
+
+  public feed(food: Own<Doc>): int {
+    this.held = food;
+    this.used += 1;
+
+    return this.used;
+  }
+
+  public pick(): Mut<Doc> {
+    return this.held;
+  }
+
+  public swap(other: Own<Doc>): Doc {
+    return replace(this.held, other);
+  }
+}
+
+class Drill extends Tool {
+  public spare: Doc;
+
+  public constructor() {
+    super();
+    this.spare = new Doc("spare");
+  }
+
+  public override readonly speak(): string {
+    return "whirr";
+  }
+
+  public override feed(food: Own<Doc>): int {
+    this.used += food.name.length;
+
+    return this.used;
+  }
+
+  public override pick(): Mut<Doc> {
+    return this.spare;
+  }
+
+  public override swap(other: Own<Doc>): Doc {
+    return replace(this.spare, other);
+  }
+}
+
+function fed(animal: Animal, name: string): int {
+  animal.feed(new Doc(name));
+
+  return animal.feed(new Doc(`${name} again`));
+}
+
+function renamed(tool: Tool, name: string): string {
+  const doc = tool.pick();
+
+  doc.name = name;
+
+  const old = tool.swap(new Doc("new"));
+
+  return old.name;
+}
+
+function run(): void {
+  const animals: Animal[] = [new Animal(), new Dog(), new Puppy()];
+  const tools: Tool[] = [new Tool(), new Drill()];
+
+  for (const animal of animals) {
+    console.log(`${animal.speak()} ${fed(animal, "bone")}`);
+  }
+
+  for (const tool of tools) {
+    console.log(`${tool.speak()} ${tool.feed(new Doc("oil"))}`);
+    console.log(renamed(tool, "renamed"));
+    console.log(`${tool.held.name} ${tool.pick().name}`);
+  }
+}
+
+run();

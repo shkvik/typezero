@@ -295,7 +295,9 @@ partial class Lowering {
     const all = [kPointerType].concat(params.slice());
     const made = new IrFunction(this.ir, name, result, all);
 
-    this.functionSigned(name, module, fn, shape, this.receiverOf(fn));
+    const receiver = this.receiverOf(fn);
+
+    this.functionSigned(made.callee.fn, module, fn, shape, receiver);
     const selfPlace: Place = {
       pointer: made.slot(kPointerType, "this"),
       type: kPointerType,

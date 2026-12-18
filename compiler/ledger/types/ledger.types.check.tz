@@ -7,40 +7,13 @@ import {
   LedgerShape,
 } from "./ledger.types.code.tz";
 import {
+  CalleeKind,
   LedgerMark,
   LedgerNote,
   LedgerSignature,
 } from "./ledger.types.notes.tz";
 
-export enum CalleeKind {
-  Plain,
-  Signed,
-  Ignored,
-  Lasting,
-  Retain,
-  Release,
-  Drop,
-  Copy,
-  Unique,
-  Seen,
-  TextAppended,
-  ArrayMade,
-  ObjectMade,
-  ArrayGrown,
-  ArrayLentSliced,
-  ArrayAppended,
-  ArrayLentAppended,
-  ArrayTakenAppended,
-  ArrayLengthSet,
-  ArrayUnshifted,
-  ArraySpliced,
-  ArrayKept,
-  Freed,
-  LastTaken,
-}
-
 export type LedgerCallee = {
-  readonly name: string;
   readonly kind: CalleeKind;
   readonly signature: int;
   readonly type: int;
@@ -49,9 +22,11 @@ export type LedgerCallee = {
 export type LedgerListing = {
   readonly notes: readonly LedgerNote[];
   readonly signatures: readonly LedgerSignature[];
-  readonly names: readonly LedgerName[];
   readonly marks: readonly LedgerMark[];
   readonly callees: readonly LedgerCallee[];
+  readonly targets: readonly int[];
+  readonly slots: readonly LedgerSlot[];
+  readonly strangers: readonly string[];
   readonly codes: readonly (LedgerCode | undefined)[];
   readonly layouts: readonly LedgerLayout[];
   readonly globals: readonly LedgerHome[];
@@ -62,15 +37,15 @@ export type LedgerListing = {
 
 export type LedgerNotes = {
   readonly signatures: LedgerSignature[];
-  readonly names: LedgerName[];
   readonly notes: LedgerNote[];
   readonly marks: LedgerMark[];
   readonly arrayModules: int[];
 };
 
-export type LedgerName = {
-  readonly name: string;
-  readonly signature: int;
+export type LedgerSlot = {
+  readonly root: int;
+  readonly slot: int;
+  readonly callee: int;
 };
 
 export type LedgerFrame = {

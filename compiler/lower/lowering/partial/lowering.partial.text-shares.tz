@@ -1,5 +1,6 @@
 import { NameExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
@@ -181,9 +182,12 @@ partial class Lowering {
       return known;
     }
 
-    const made = new IrFunction(this.ir, kStringOwn, kStringType, [
+    const made = this.roleFunction(
+      kStringOwn,
       kStringType,
-    ]);
+      [kStringType],
+      CalleeKind.Copy,
+    );
     const frame: Frame = {
       made,
       id: this.frameId(),
@@ -256,7 +260,11 @@ partial class Lowering {
     first: IrValue,
     second: IrValue,
   ): IrValue {
-    const target: RuntimeTarget = { module: kTextModule, name: kTextAppended };
+    const target: RuntimeTarget = {
+      module: kTextModule,
+      name: kTextAppended,
+      helper: CalleeKind.TextAppended,
+    };
     const loc = this.statementLoc;
     const found = this.runtimeFunctionCall(
       frame,

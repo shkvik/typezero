@@ -7,6 +7,7 @@ import {
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Param } from "../../../program/ast/types/ast.types.functions.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
@@ -623,10 +624,11 @@ partial class Lowering {
     const tz = this.values.types.store.integer(64, false);
     const size = this.ir.integer(kIntType, `${layout.size}`);
     const sizeValue: IrValue = { type: kIntType, value: size, tz };
-    const making = this.runtimeHelperName(
+    const making = this.knownHelperName(
       kCountsModule,
       kObjectMade,
       kObjectAllocate,
+      CalleeKind.ObjectMade,
     );
     const object = this.runtimeValue(frame, making, kPointerType, [sizeValue]);
     const count = frame.made.field(kObjectHeader, object, 0);

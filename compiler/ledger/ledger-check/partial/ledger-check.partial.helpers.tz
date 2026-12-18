@@ -12,9 +12,9 @@ import {
 } from "../../const/ledger.const.tz";
 import { LedgerEffect } from "../../ledger-effect/ledger-effect.tz";
 import { LedgerState } from "../../ledger-state/ledger-state.tz";
-import { CalleeKind } from "../../types/ledger.types.check.tz";
 import { CallAct } from "../../types/ledger.types.code.tz";
 import {
+  CalleeKind,
   LedgerType,
   NoteKind,
   TypeHold,
@@ -49,6 +49,8 @@ partial class LedgerCheck {
 
         return this.released(state, first);
       case CalleeKind.Drop:
+      case CalleeKind.ObjectDrop:
+      case CalleeKind.SealedDrop:
         return this.dropped(state, act, this.depthOf(act.callee));
       case CalleeKind.Freed:
         return this.dropped(state, act, kFreeShell);

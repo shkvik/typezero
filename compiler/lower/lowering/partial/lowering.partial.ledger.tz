@@ -1,4 +1,5 @@
 import {
+  CalleeKind,
   LedgerMark,
   LedgerOrigin,
   LedgerParam,
@@ -9,6 +10,7 @@ import {
   TypeHold,
 } from "../../../ledger/types/ledger.types.notes.tz";
 import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import { MethodKind } from "../../../program/ast/types/ast.types.classes.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import {
   FunctionShape,
@@ -16,6 +18,8 @@ import {
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
 import { HiddenKind } from "../../../semantic/ownership/hidden-code/types/hidden-code.types.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { kArrayModule, kPointerType } from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
@@ -44,8 +48,39 @@ partial class Lowering {
     }
   }
 
-  private functionSigned(
+  private roleFunction(
     name: string,
+    result: string,
+    params: Read<string[]>,
+    role: CalleeKind,
+  ): IrFunction {
+    const made = new IrFunction(this.ir, name, result, params);
+
+    this.ledger.roleSet(made.callee.fn, role);
+
+    return made;
+  }
+
+  private intrinsic(
+    name: string,
+    result: string,
+    params: Read<string[]>,
+  ): IrCallee {
+    const callee = this.ir.declare(name, result, params);
+
+    this.ledger.roleSet(callee.fn, CalleeKind.Ignored);
+
+    return callee;
+  }
+
+  private helperNoted(fn: FunctionDecl, kind: CalleeKind): void {
+    if (kind != CalleeKind.Signed) {
+      this.ledger.helperNoted(fn.id, kind);
+    }
+  }
+
+  private functionSigned(
+    made: LLVMValue,
     module: int,
     fn: FunctionDecl,
     shape: Read<FunctionShape>,
@@ -82,7 +117,7 @@ partial class Lowering {
     const takesFunction = this.takesFunction(shape);
     const result = this.ledgerType(shape.result);
 
-    this.ledger.signed(name, {
+    this.ledger.signed(made, {
       title: fn.name,
       module,
       loc: fn.loc,
@@ -99,6 +134,9 @@ partial class Lowering {
   private readonly receiverOf(fn: FunctionDecl): LedgerSelf {
     if (fn.role?.isReadonly == true) {
       return LedgerSelf.ReadReceiver;
+    }
+    if (fn.role?.method == MethodKind.Constructor) {
+      return LedgerSelf.Maker;
     }
 
     return LedgerSelf.Receiver;
@@ -156,8 +194,16 @@ partial class Lowering {
     this.handleNoted(value);
   }
 
-  private virtualNoted(call: LLVMValue, target: string): void {
-    this.ledger.noted(call, { kind: NoteKind.Virtual, target });
+  private readonly slotRoot(type: Type): int {
+    let root = type;
+    let parent = this.classParent(type);
+
+    while (parent != undefined) {
+      root = parent;
+      parent = this.classParent(parent);
+    }
+
+    return this.values.classDeclOf(root)?.id ?? kNoDecl;
   }
 
   private arrayNoted(array: LLVMValue, type: Type): void {

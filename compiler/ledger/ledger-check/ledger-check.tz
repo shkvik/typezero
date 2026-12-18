@@ -28,13 +28,11 @@ import {
   kAnyDrop,
   kNoDecl,
   kNoKey,
-  kProgramStart,
-  kThunkEnding,
+  kSlotsOfRoot,
 } from "../const/ledger.const.tz";
 import { LedgerEffect } from "../ledger-effect/ledger-effect.tz";
 import { LedgerValues } from "../ledger-values/ledger-values.tz";
 import {
-  CalleeKind,
   LedgerCallee,
   LedgerEdge,
   LedgerListing,
@@ -46,6 +44,7 @@ import {
   LedgerShape,
 } from "../types/ledger.types.code.tz";
 import {
+  CalleeKind,
   LedgerMark,
   LedgerMistake,
   LedgerNote,
@@ -58,7 +57,8 @@ import { LedgerStory } from "../types/ledger.types.values.tz";
 export class LedgerCheck {
   private readonly notes: readonly LedgerNote[];
   private readonly signatures: readonly LedgerSignature[];
-  private readonly signatureIds: Map<string, int>;
+  private readonly targets: readonly int[];
+  private readonly families: Map<int, int[]>;
   private readonly declared: Map<int, int[]>;
   private readonly marks: readonly LedgerMark[];
   private readonly callees: readonly LedgerCallee[];
@@ -69,7 +69,6 @@ export class LedgerCheck {
   private readonly arrayModules: readonly int[];
   private readonly values: LedgerValues;
   private readonly effects: Map<int, LedgerEffect>;
-  private readonly overridden: Map<string, int[]>;
   private readonly returned: Map<int, int[]>;
   private readonly freed: Map<int, Map<int, int>>;
   private readonly itemDepths: Map<int, int>;
@@ -87,16 +86,23 @@ export class LedgerCheck {
   private isTangled: boolean;
 
   public constructor(listing: Own<LedgerListing>) {
-    const { values, names } = listing;
-    const signatureIds = new Map<string, int>();
+    const { values, slots } = listing;
+    const families = new Map<int, int[]>();
 
-    for (const one of names) {
-      signatureIds.set(one.name, one.signature);
+    for (const one of slots) {
+      const key = one.root * kSlotsOfRoot + one.slot;
+      const known = families.get(key);
+      if (known == undefined) {
+        families.set(key, [one.callee]);
+      } else if (!known.includes(one.callee)) {
+        known.push(one.callee);
+      }
     }
 
     this.notes = listing.notes;
     this.signatures = listing.signatures;
-    this.signatureIds = signatureIds;
+    this.targets = listing.targets;
+    this.families = families;
     this.declared = new Map<int, int[]>();
     this.marks = listing.marks;
     this.callees = listing.callees;
@@ -108,7 +114,6 @@ export class LedgerCheck {
     this.layoutKey = values.step(kNoKey, kLayoutStep);
     this.values = listing.values;
     this.effects = new Map<int, LedgerEffect>();
-    this.overridden = new Map<string, int[]>();
     this.returned = new Map<int, int[]>();
     this.freed = new Map<int, Map<int, int>>();
     this.itemDepths = new Map<int, int>();
@@ -167,12 +172,24 @@ export class LedgerCheck {
     const signature = this.signatures[callee?.signature ?? -1];
 
     return (
-      signature?.origin == LedgerOrigin.Program || callee?.name == kProgramStart
+      signature?.origin == LedgerOrigin.Program ||
+      callee?.kind == CalleeKind.Start
     );
   }
 
   private readonly isThunk(index: int): boolean {
-    return this.callees[index]?.name.endsWith(kThunkEnding) == true;
+    return this.callees[index]?.kind == CalleeKind.Thunk;
+  }
+
+  private readonly isDrop(index: int): boolean {
+    switch (this.callees[index]?.kind) {
+      case CalleeKind.Drop:
+      case CalleeKind.ObjectDrop:
+      case CalleeKind.SealedDrop:
+        return true;
+      default:
+        return false;
+    }
   }
 
   private readonly isProgram(index: int): boolean {
@@ -185,8 +202,8 @@ export class LedgerCheck {
 
     for (let index = 0; index < this.callees.length; index++) {
       const code = this.codes[index];
-      const isDrop = this.callees[index]?.kind == CalleeKind.Drop;
-      if (code == undefined || (!this.isProgram(index) && !isDrop)) {
+      const isRead = this.isProgram(index) || this.isDrop(index);
+      if (code == undefined || !isRead) {
         continue;
       }
 

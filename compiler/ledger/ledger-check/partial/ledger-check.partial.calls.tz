@@ -11,9 +11,10 @@ import {
   kTracePart,
 } from "../../const/ledger.const.tz";
 import { LedgerState } from "../../ledger-state/ledger-state.tz";
-import { CalleeKind, LentValue } from "../../types/ledger.types.check.tz";
+import { LentValue } from "../../types/ledger.types.check.tz";
 import { CallAct } from "../../types/ledger.types.code.tz";
 import {
+  CalleeKind,
   LedgerOrigin,
   LedgerSelf,
   LedgerSignature,
@@ -216,16 +217,24 @@ partial class LedgerCheck {
       lent.push({ value, isMutable, isLook });
     }
 
-    const isReceiver =
-      signature.self == LedgerSelf.Receiver ||
-      signature.self == LedgerSelf.ReadReceiver;
-    if (isReceiver) {
-      const isMutable = signature.self == LedgerSelf.Receiver;
+    if (this.isMethod(signature)) {
+      const isMutable = signature.self != LedgerSelf.ReadReceiver;
 
       lent.push({ value: args[0] ?? kUnknown, isMutable, isLook: false });
     }
 
     return lent;
+  }
+
+  private readonly isMethod(signature: Read<LedgerSignature>): boolean {
+    switch (signature.self) {
+      case LedgerSelf.Receiver:
+      case LedgerSelf.ReadReceiver:
+      case LedgerSelf.Maker:
+        return true;
+      default:
+        return false;
+    }
   }
 
   private readonly titleOf(signature: Read<LedgerSignature>): string {
@@ -327,10 +336,7 @@ partial class LedgerCheck {
       return this.answered(state, act, value);
     }
 
-    const isMethod =
-      signature.self == LedgerSelf.Receiver ||
-      signature.self == LedgerSelf.ReadReceiver;
-    const sources = this.lentSources(lent, isMethod);
+    const sources = this.lentSources(lent, this.isMethod(signature));
 
     this.answered(state, act, this.lentResult(state, act, sources));
   }

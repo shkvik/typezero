@@ -19,6 +19,7 @@ export const kLinkerArguments = [
 ];
 export const kSystemLibraries = ["/defaultlib:libcmt", "/defaultlib:kernel32"];
 export const kLedgerWord = "memory ledger";
+export const kLedgerStranger = "the compiler gave no role to the function";
 export const kLedgerUnfinished =
   "the memory ledger could not check the program to the end: " +
   "the program is not built";

@@ -3,6 +3,7 @@ import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import { FunctionShape, Type } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 
@@ -200,6 +201,12 @@ export type PendingClosure = {
 export type RuntimeTarget = {
   readonly module: string;
   readonly name: string;
+  readonly helper?: CalleeKind;
+};
+
+export type KnownHelper = {
+  readonly title: string;
+  readonly kind: CalleeKind;
 };
 
 export type OwnedMethod = {

@@ -154,6 +154,7 @@ partial class Lowering {
 
   private slotTable(type: Type): LLVMValue[] {
     const table: LLVMValue[] = [];
+    const root = this.slotRoot(type);
 
     for (const name of this.slotNames(type)) {
       const found = this.ownedMethod(type, name);
@@ -181,6 +182,7 @@ partial class Lowering {
       const all = [kPointerType].concat(params);
       const callee = this.ir.declare(target.name, result, all);
 
+      this.ledger.slotFilled(root, table.length, callee.fn);
       table.push(callee.fn);
     }
 
@@ -222,8 +224,11 @@ partial class Lowering {
 
     const given = [self.value].concat(args);
     const value = frame.made.indirectCall(signature, fn, given);
+    const all = [kPointerType].concat(params);
+    const known = this.ir.declare(target.name, result, all);
+    const root = this.slotRoot(object);
 
-    this.virtualNoted(value, target.name);
+    this.ledger.virtualNoted(value, known.fn, root, index);
 
     return value;
   }

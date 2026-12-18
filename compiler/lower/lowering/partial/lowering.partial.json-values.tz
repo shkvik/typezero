@@ -4,6 +4,7 @@ import {
   MemberExpr,
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
@@ -81,6 +82,21 @@ partial class Lowering {
     loc: int,
   ): IrValue | undefined {
     const target: RuntimeTarget = { module: kJsonsModule, name };
+
+    return this.runtimeFunctionCall(frame, target, [], given, loc);
+  }
+
+  private jsonTaking(
+    frame: Read<Frame>,
+    name: string,
+    given: Read<IrValue[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const target: RuntimeTarget = {
+      module: kJsonsModule,
+      name,
+      helper: CalleeKind.LastTaken,
+    };
 
     return this.runtimeFunctionCall(frame, target, [], given, loc);
   }
@@ -298,7 +314,7 @@ partial class Lowering {
     } else if (this.isArray(source)) {
       const array = this.jsonRaw(this.owning(frame, value));
 
-      made = this.jsonCall(frame, "jsonOfArray", [layout, array], loc);
+      made = this.jsonTaking(frame, "jsonOfArray", [layout, array], loc);
     } else {
       const kind = this.kindName(source);
 

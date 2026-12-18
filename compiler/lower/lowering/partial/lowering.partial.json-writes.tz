@@ -81,7 +81,7 @@ partial class Lowering {
 
       const given = [made, this.stringValue(key), this.jsonRaw(value)];
 
-      this.jsonCall(frame, "jsonSet", given, property.loc);
+      this.jsonTaking(frame, "jsonSet", given, property.loc);
     }
 
     return this.jsonOwned(made, json);
@@ -118,7 +118,7 @@ partial class Lowering {
 
       const item = [made, this.jsonRaw(value)];
 
-      this.jsonCall(frame, "jsonPushed", item, expr.loc);
+      this.jsonTaking(frame, "jsonPushed", item, expr.loc);
     }
 
     return this.jsonOwned(made, json);
@@ -169,9 +169,9 @@ partial class Lowering {
     const given = [this.jsonRaw(object), key, this.jsonRaw(value)];
 
     if (isNumbered) {
-      this.jsonCall(frame, "jsonSetIndex", given, expr.loc);
+      this.jsonTaking(frame, "jsonSetIndex", given, expr.loc);
     } else {
-      this.jsonCall(frame, "jsonSet", given, expr.loc);
+      this.jsonTaking(frame, "jsonSet", given, expr.loc);
       this.dropping(frame, key);
     }
 
