@@ -264,6 +264,9 @@ partial class LedgerCheck {
 
       return found;
     }
+    if (note?.kind == NoteKind.LayoutDrop) {
+      return [kAnyDrop];
+    }
 
     const callee = this.callees[act.callee];
     const isAny =

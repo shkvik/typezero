@@ -48,6 +48,9 @@ export const kTracePart = 3;
 export const kBigState = 48;
 export const kManyWays = 32;
 export const kMostWays = 200;
+export const kNoRoleText = "the compiler gave no role to the function";
+export const kNoNoteText =
+  "the compiler did not say what a call through an address does in";
 export const kTangledText =
   "this function has too many ways to check; make it smaller";
 export const kWordBits = 62;

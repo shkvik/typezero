@@ -33,7 +33,6 @@ import {
   kSystemLibraries,
   kTemporaryPrefix,
   kLedgerNote,
-  kLedgerStranger,
   kLedgerUnfinished,
   kLedgerWord,
 } from "./const/build-command.const.tz";
@@ -163,9 +162,7 @@ export class BuildCommand {
   }
 
   private strangersReport(strangers: Read<string[]>): void {
-    for (const name of strangers) {
-      const text = `${kLedgerStranger} '${name}'`;
-
+    for (const text of strangers) {
       this.report.failure(`${kProgramName}: ${kLedgerWord}: ${text}`);
     }
 

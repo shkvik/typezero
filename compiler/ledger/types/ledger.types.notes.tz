@@ -53,6 +53,7 @@ export enum NoteKind {
   Closure,
   Array,
   Drop,
+  LayoutDrop,
 }
 
 export type VirtualNote = {
@@ -78,7 +79,12 @@ export type DropNote = {
   readonly runs: readonly int[];
 };
 
-export type LedgerNote = VirtualNote | ClosureNote | ArrayNote | DropNote;
+export type LayoutDropNote = {
+  readonly kind: NoteKind.LayoutDrop;
+};
+
+export type LedgerNote =
+  VirtualNote | ClosureNote | ArrayNote | DropNote | LayoutDropNote;
 
 export type SlotNote = {
   readonly root: int;

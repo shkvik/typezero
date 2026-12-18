@@ -206,6 +206,10 @@ partial class Lowering {
     return this.values.classDeclOf(root)?.id ?? kNoDecl;
   }
 
+  private layoutDropNoted(call: LLVMValue): void {
+    this.ledger.noted(call, { kind: NoteKind.LayoutDrop });
+  }
+
   private arrayNoted(array: LLVMValue, type: Type): void {
     const noted = this.ledgerType(type);
 

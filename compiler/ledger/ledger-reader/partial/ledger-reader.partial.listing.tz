@@ -7,7 +7,11 @@ import {
   LLVMGetNumOperands,
   LLVMGetOperand,
 } from "../../../lower/llvm-api/llvm-read.tz";
-import { kSlotsOfLayout } from "../../const/ledger.const.tz";
+import {
+  kNoNoteText,
+  kNoRoleText,
+  kSlotsOfLayout,
+} from "../../const/ledger.const.tz";
 import { LedgerValues } from "../../ledger-values/ledger-values.tz";
 import {
   LedgerCallee,
@@ -15,6 +19,7 @@ import {
   LedgerSlot,
 } from "../../types/ledger.types.check.tz";
 import {
+  ActKind,
   LedgerCode,
   LedgerHome,
   LedgerLayout,
@@ -22,8 +27,10 @@ import {
 } from "../../types/ledger.types.code.tz";
 import {
   CalleeKind,
+  LedgerNote,
   LedgerOrigin,
   LedgerSignature,
+  NoteKind,
   TypeHold,
 } from "../../types/ledger.types.notes.tz";
 import { LedgerReader } from "../ledger-reader.tz";
@@ -34,6 +41,7 @@ partial class LedgerReader {
 
     const notes = this.ledger.taken();
     const made: LLVMValue[] = [];
+    const titles: string[] = [];
     const callees: LedgerCallee[] = [];
     const strangers: string[] = [];
 
@@ -48,11 +56,12 @@ partial class LedgerReader {
       const type = this.functionType(callee.type);
 
       if (kind == undefined) {
-        strangers.push(name);
+        strangers.push(`${kNoRoleText} '${name}'`);
       }
 
       this.functions.set(callee.fn, callees.length);
       made.push(callee.fn);
+      titles.push(name);
       callees.push({ kind: kind ?? CalleeKind.Plain, signature, type });
     }
 
@@ -71,6 +80,20 @@ partial class LedgerReader {
     }
 
     const targets = this.ledger.targets.map((fn) => this.functionAt(fn));
+    const signed = targets.map((target) => {
+      return (callees[target]?.signature ?? -1) >= 0;
+    });
+
+    for (let index = 0; index < codes.length; index++) {
+      const code = codes[index];
+      const home = callees[index]?.kind ?? CalleeKind.Plain;
+      const isBlind =
+        code != undefined && this.hasBlindCall(code, home, notes.notes, signed);
+      if (isBlind) {
+        strangers.push(`${kNoNoteText} '${titles[index] ?? ""}'`);
+      }
+    }
+
     const slots = this.ledger.slots.map((one): LedgerSlot => {
       const callee = this.functionAt(one.fn);
 
@@ -118,6 +141,44 @@ partial class LedgerReader {
     }
 
     return listed;
+  }
+
+  private readonly hasBlindCall(
+    code: Read<LedgerCode>,
+    home: CalleeKind,
+    notes: Read<LedgerNote[]>,
+    signed: Read<boolean[]>,
+  ): boolean {
+    for (const block of code.blocks) {
+      for (const act of block.acts) {
+        if (act.kind != ActKind.Call || act.callee >= 0) {
+          continue;
+        }
+        if (!this.isExplained(notes[act.note], home, signed)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  private readonly isExplained(
+    note: Read<LedgerNote> | undefined,
+    home: CalleeKind,
+    signed: Read<boolean[]>,
+  ): boolean {
+    if (note == undefined) {
+      return false;
+    }
+    if (note.kind == NoteKind.Closure) {
+      return true;
+    }
+    if (note.kind == NoteKind.Virtual) {
+      return signed[note.target] == true;
+    }
+
+    return note.kind == NoteKind.LayoutDrop && home == CalleeKind.ObjectDrop;
   }
 
   private readonly isRead(

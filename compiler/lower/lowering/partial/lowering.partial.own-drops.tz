@@ -284,7 +284,9 @@ partial class Lowering {
     const dropper = made.load(kPointerType, layout);
     const dropType = this.ir.signature(kVoidType, [kPointerType]);
 
-    made.indirectCall(dropType, dropper, [object]);
+    const call = made.indirectCall(dropType, dropper, [object]);
+
+    this.layoutDropNoted(call);
   }
 
   private isManagedItems(type: Type): boolean {
