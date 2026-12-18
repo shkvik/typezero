@@ -1,2 +1,0 @@
-main.tz:17:1: error: memory ledger: the value is freed, but it is gone already: the call of 'eaten' takes it
-tz: the ownership check accepted the program, but its machine code would break memory: this is a mistake of the compiler, the program is not built

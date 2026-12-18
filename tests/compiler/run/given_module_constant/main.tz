@@ -1,0 +1,115 @@
+class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Shelf {
+  docs: Doc[];
+
+  constructor(docs: Own<Doc[]>) {
+    this.docs = docs;
+  }
+
+  put(more: Own<Doc[]>): void {
+    for (const doc of more) {
+      this.docs.push(new Doc(doc.title));
+    }
+  }
+}
+
+function made(name: string): Doc {
+  return new Doc(`${name}-${name}-long-enough-to-be-on-the-heap`);
+}
+
+function eat(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+function take(doc: Own<Doc>): int {
+  return doc.title.length;
+}
+
+function count(seen: Own<Set<string>>): int {
+  return seen.size;
+}
+
+function size(known: Own<Map<string, Doc>>): int {
+  return known.size;
+}
+
+function find(wanted: int): Doc[] | undefined {
+  if (wanted == 0) {
+    return undefined;
+  }
+
+  return [made("found")];
+}
+
+const eaten: Doc[] = [];
+const kept: Doc[] = [];
+const put: Doc[] = [];
+const pushed: Doc[] = [];
+const renamed: Doc[] = [];
+const chosen: Doc[] = [];
+const single = made("single");
+const seen = new Set<string>();
+const known = new Map<string, Doc>();
+const maybe: Doc[] | undefined = find(2);
+const all: Doc[][] = [];
+
+function fill(name: string): void {
+  eaten.push(made(name));
+  kept.push(made(name));
+  put.push(made(name));
+  pushed.push(made(name));
+  renamed.push(made(name));
+  chosen.push(made(name));
+  single.title = `${name}-${single.title}`;
+  seen.add(`${name}-${name}-long-enough-to-be-on-the-heap`);
+  known.set(name, made(name));
+  maybe?.push(made(name));
+}
+
+fill("a");
+fill("b");
+
+console.log(eat(eaten));
+
+const shelf = new Shelf(kept);
+
+function grow(): void {
+  shelf.docs.push(made("grown"));
+}
+
+grow();
+shelf.put(put);
+console.log(shelf.docs.length);
+
+all.push(pushed);
+console.log(all.length);
+
+const other: Doc[] = renamed;
+
+function more(): void {
+  other.push(made("more"));
+}
+
+more();
+console.log(other.length);
+
+if (chosen.length > 1) {
+  console.log(eat(chosen));
+}
+
+console.log(take(single));
+console.log(count(seen));
+console.log(size(known));
+
+if (maybe != undefined) {
+  console.log(eat(maybe));
+}
+
+console.log("end");

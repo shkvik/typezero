@@ -210,8 +210,7 @@ partial class Lowering {
       return this.selfValue(frame, self);
     }
     if (this.moves.has(expr.id) && !this.isInlineFrame(frame)) {
-      const moved =
-        this.movedLocal(frame, expr) ?? this.movedChecked(frame, expr);
+      const moved = this.movedPlace(frame, expr);
       if (moved != undefined) {
         return this.jsonMoved(frame, moved, expr);
       }

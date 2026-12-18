@@ -3,6 +3,7 @@ import {
   Expr,
   ExprKind,
   MemberExpr,
+  NameExpr,
   NewExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
@@ -283,6 +284,40 @@ partial class Lowering {
 
     this.immortalized(frame, kept);
     this.immortalGlobals.add(key);
+  }
+
+  private movedPlace(frame: Read<Frame>, given: NameExpr): IrValue | undefined {
+    const local =
+      this.movedLocal(frame, given) ?? this.movedChecked(frame, given);
+    if (local != undefined) {
+      return local;
+    }
+
+    return this.movedGlobal(frame, given);
+  }
+
+  private movedGlobal(
+    frame: Read<Frame>,
+    given: NameExpr,
+  ): IrValue | undefined {
+    const target = this.values.valueTargetOf(given, frame.module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.placeKey(target.module, target.loc);
+    const place = this.places.get(key);
+    if (place == undefined || place.owner != kNoOwner) {
+      return undefined;
+    }
+    if (place.view != undefined || !this.isManaged(place.tz)) {
+      return undefined;
+    }
+    if (this.immortalGlobals.has(key) || this.staticTables.has(key)) {
+      return undefined;
+    }
+
+    return this.takenOut(frame, place);
   }
 
   private immortalChildren(frame: Frame, object: LLVMValue, type: Type): void {
