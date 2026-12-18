@@ -602,7 +602,11 @@ partial class Lowering {
       [givenEnd, missing],
     );
 
-    return { type, value: merged, tz: target, owned: placed.owned };
+    const blocks = [givenEnd, missing];
+    const ownedFlag = this.flagJoined(frame, placed.ownedFlag, blocks);
+    const owned = placed.owned;
+
+    return { type, value: merged, tz: target, owned, ownedFlag };
   }
 
   private recordBoxed(

@@ -1,0 +1,239 @@
+import "./partial/ledger-check.partial.acts.tz";
+import "./partial/ledger-check.partial.blocks.tz";
+import "./partial/ledger-check.partial.calls.tz";
+import "./partial/ledger-check.partial.effects.tz";
+import "./partial/ledger-check.partial.empties.tz";
+import "./partial/ledger-check.partial.endings.tz";
+import "./partial/ledger-check.partial.flow.tz";
+import "./partial/ledger-check.partial.folding.tz";
+import "./partial/ledger-check.partial.freeing.tz";
+import "./partial/ledger-check.partial.helpers.tz";
+import "./partial/ledger-check.partial.items.tz";
+import "./partial/ledger-check.partial.joining.tz";
+import "./partial/ledger-check.partial.liveness.tz";
+import "./partial/ledger-check.partial.makers.tz";
+import "./partial/ledger-check.partial.meetings.tz";
+import "./partial/ledger-check.partial.options.tz";
+import "./partial/ledger-check.partial.places.tz";
+import "./partial/ledger-check.partial.reached.tz";
+import "./partial/ledger-check.partial.returned.tz";
+import "./partial/ledger-check.partial.roots.tz";
+import "./partial/ledger-check.partial.runs.tz";
+import "./partial/ledger-check.partial.shapes.tz";
+import "./partial/ledger-check.partial.ties.tz";
+import { replace } from "tz:mem";
+import { kLayoutStep } from "../const/ledger.const.llvm.tz";
+import {
+  kAnyClosure,
+  kAnyDrop,
+  kNoDecl,
+  kNoKey,
+  kProgramStart,
+  kThunkEnding,
+} from "../const/ledger.const.tz";
+import { LedgerEffect } from "../ledger-effect/ledger-effect.tz";
+import { LedgerValues } from "../ledger-values/ledger-values.tz";
+import {
+  CalleeKind,
+  LedgerCallee,
+  LedgerEdge,
+  LedgerListing,
+} from "../types/ledger.types.check.tz";
+import {
+  LedgerCode,
+  LedgerHome,
+  LedgerLayout,
+  LedgerShape,
+} from "../types/ledger.types.code.tz";
+import {
+  LedgerMark,
+  LedgerMistake,
+  LedgerNote,
+  LedgerOrigin,
+  LedgerSelf,
+  LedgerSignature,
+} from "../types/ledger.types.notes.tz";
+import { LedgerStory } from "../types/ledger.types.values.tz";
+
+export class LedgerCheck {
+  private readonly notes: readonly LedgerNote[];
+  private readonly signatures: readonly LedgerSignature[];
+  private readonly signatureIds: Map<string, int>;
+  private readonly declared: Map<int, int[]>;
+  private readonly marks: readonly LedgerMark[];
+  private readonly callees: readonly LedgerCallee[];
+  private readonly codes: readonly (LedgerCode | undefined)[];
+  private readonly layouts: readonly LedgerLayout[];
+  private readonly globals: readonly LedgerHome[];
+  private readonly shapes: readonly LedgerShape[];
+  private readonly arrayModules: readonly int[];
+  private readonly values: LedgerValues;
+  private readonly effects: Map<int, LedgerEffect>;
+  private readonly overridden: Map<string, int[]>;
+  private readonly returned: Map<int, int[]>;
+  private readonly freed: Map<int, Map<int, int>>;
+  private readonly itemDepths: Map<int, int>;
+  private readonly immortals: Set<int>;
+  private readonly seenSites: Set<int>;
+  private readonly closureLayouts: Set<int>;
+  private readonly sites: Map<int, LedgerStory>;
+  private readonly toldKeys: Set<string>;
+  private readonly marksLive: Map<int, int[]>;
+  private readonly layoutKey: int;
+  private mistakes: LedgerMistake[];
+  private live: int[][];
+  private current: int;
+  private isCrowded: boolean;
+  private isTangled: boolean;
+
+  public constructor(listing: Own<LedgerListing>) {
+    const { values, names } = listing;
+    const signatureIds = new Map<string, int>();
+
+    for (const one of names) {
+      signatureIds.set(one.name, one.signature);
+    }
+
+    this.notes = listing.notes;
+    this.signatures = listing.signatures;
+    this.signatureIds = signatureIds;
+    this.declared = new Map<int, int[]>();
+    this.marks = listing.marks;
+    this.callees = listing.callees;
+    this.codes = listing.codes;
+    this.layouts = listing.layouts;
+    this.globals = listing.globals;
+    this.shapes = listing.shapes;
+    this.arrayModules = listing.arrayModules;
+    this.layoutKey = values.step(kNoKey, kLayoutStep);
+    this.values = listing.values;
+    this.effects = new Map<int, LedgerEffect>();
+    this.overridden = new Map<string, int[]>();
+    this.returned = new Map<int, int[]>();
+    this.freed = new Map<int, Map<int, int>>();
+    this.itemDepths = new Map<int, int>();
+    this.immortals = new Set<int>();
+    this.seenSites = new Set<int>();
+    this.closureLayouts = new Set<int>();
+    this.sites = new Map<int, LedgerStory>();
+    this.toldKeys = new Set<string>();
+    this.marksLive = new Map<int, int[]>();
+    this.mistakes = [];
+    this.live = [];
+    this.current = 0;
+    this.isCrowded = false;
+    this.isTangled = false;
+  }
+
+  private declaredListed(): void {
+    for (let index = 0; index < this.callees.length; index++) {
+      const signature = this.signatures[this.callees[index]?.signature ?? -1];
+      const decl = signature?.decl ?? kNoDecl;
+      if (decl == kNoDecl) {
+        continue;
+      }
+
+      const known = this.declared.get(decl);
+      if (known == undefined) {
+        this.declared.set(decl, [index]);
+      } else {
+        known.push(index);
+      }
+    }
+  }
+
+  public run(): LedgerMistake[] {
+    this.declaredListed();
+    this.effectsMade();
+
+    for (let index = 0; index < this.callees.length; index++) {
+      if (!this.isChecked(index)) {
+        continue;
+      }
+
+      const code = this.codes[index];
+      if (code != undefined) {
+        this.current = index;
+        this.live = this.liveOf(code);
+        this.functionChecked();
+      }
+    }
+
+    return replace(this.mistakes, []);
+  }
+
+  private readonly isChecked(index: int): boolean {
+    const callee = this.callees[index];
+    const signature = this.signatures[callee?.signature ?? -1];
+
+    return (
+      signature?.origin == LedgerOrigin.Program || callee?.name == kProgramStart
+    );
+  }
+
+  private readonly isThunk(index: int): boolean {
+    return this.callees[index]?.name.endsWith(kThunkEnding) == true;
+  }
+
+  private readonly isProgram(index: int): boolean {
+    return this.isChecked(index) || this.isThunk(index);
+  }
+
+  private effectsMade(): void {
+    const edges: LedgerEdge[] = [];
+    const types = new Set<int>();
+
+    for (let index = 0; index < this.callees.length; index++) {
+      const code = this.codes[index];
+      const isDrop = this.callees[index]?.kind == CalleeKind.Drop;
+      if (code == undefined || (!this.isProgram(index) && !isDrop)) {
+        continue;
+      }
+
+      const effect = this.effectOf(code, index, edges);
+
+      this.effects.set(index, effect);
+
+      const type = this.callees[index]?.type ?? -1;
+      if (!this.isClosure(index)) {
+        continue;
+      }
+
+      types.add(type);
+      edges.push(this.closureEdge(kAnyClosure, index));
+      edges.push(this.closureEdge(kAnyClosure - 1 - type, index));
+    }
+
+    this.effects.set(kAnyClosure, new LedgerEffect());
+    this.effects.set(kAnyDrop, new LedgerEffect());
+
+    for (const layout of this.layouts) {
+      if (this.effects.has(layout.drop)) {
+        edges.push({
+          caller: kAnyDrop,
+          callee: layout.drop,
+          args: [],
+          changed: 0,
+          reads: 0,
+        });
+      }
+    }
+
+    for (const type of types) {
+      this.effects.set(kAnyClosure - 1 - type, new LedgerEffect());
+    }
+
+    this.effectsSpread(edges);
+  }
+
+  private readonly closureEdge(caller: int, callee: int): LedgerEdge {
+    return { caller, callee, args: [], changed: 0, reads: 0 };
+  }
+
+  private readonly isClosure(index: int): boolean {
+    const signature = this.callees[index]?.signature ?? -1;
+    const self = this.signatures[signature]?.self;
+
+    return self == LedgerSelf.Closure || this.isThunk(index);
+  }
+}

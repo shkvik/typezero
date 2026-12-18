@@ -1,0 +1,396 @@
+import {
+  kNo,
+  kNoKey,
+  kNoTag,
+  kNull,
+  kUnknown,
+  kYes,
+} from "../../const/ledger.const.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { LedgerTie, TieSide } from "../../types/ledger.types.check.tz";
+import {
+  BaseKind,
+  BlockForm,
+  BlockHold,
+  ValueKind,
+} from "../../types/ledger.types.values.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private joined(
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+    isRough: boolean,
+  ): LedgerState | undefined {
+    const ties: LedgerTie[] = [];
+    const made = first.copy();
+    const isFine =
+      this.blocksJoined(made, first, second, isRough) &&
+      this.flagsJoined(made, first, second, ties) &&
+      this.cellsJoined(made, first, second, ties, isRough) &&
+      this.registersJoined(made, first, second, ties, isRough);
+    if (!isFine) {
+      return undefined;
+    }
+
+    return made;
+  }
+
+  private readonly blocksJoined(
+    made: LedgerState,
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+    isRough: boolean,
+  ): boolean {
+    for (let index = 0; index < first.blocks.length; index++) {
+      const base = first.blocks[index] ?? 0;
+      const at = second.blockAt(base);
+      if (at < 0) {
+        if (!this.isLentHold(first.holds[index])) {
+          return false;
+        }
+
+        made.maybeNull(base);
+
+        continue;
+      }
+
+      const isSame =
+        first.holds[index] == second.holds[at] &&
+        first.sources[index] == second.sources[at];
+      if (!isSame) {
+        return false;
+      }
+      if (first.forms[index] != second.forms[at]) {
+        if (!isRough || !this.isOpenForm(first, second, base)) {
+          return false;
+        }
+
+        made.formKept(base, BlockForm.Whole);
+      }
+      if (second.nullables[at] == true) {
+        made.maybeNull(base);
+      }
+    }
+
+    return this.blocksAdded(made, first, second);
+  }
+
+  private readonly blocksAdded(
+    made: LedgerState,
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+  ): boolean {
+    for (let index = 0; index < second.blocks.length; index++) {
+      const base = second.blocks[index] ?? 0;
+      const hold = second.holds[index];
+      if (first.hasBlock(base)) {
+        continue;
+      }
+      if (hold == undefined || !this.isLentHold(hold)) {
+        return false;
+      }
+
+      made.keepBlock(base, hold, second.forms[index] ?? BlockForm.Whole, true);
+    }
+
+    return true;
+  }
+
+  private readonly isLentHold(hold: BlockHold | undefined): boolean {
+    return hold == BlockHold.Lent || hold == BlockHold.LentForRead;
+  }
+
+  private readonly isOpenForm(
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+    base: int,
+  ): boolean {
+    return !this.isLooking(first, base) && !this.isLooking(second, base);
+  }
+
+  private cellsJoined(
+    made: LedgerState,
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+    ties: Read<LedgerTie[]>,
+    isRough: boolean,
+  ): boolean {
+    for (let index = 0; index < first.homes.length; index++) {
+      const home = first.homes[index] ?? 0;
+      const key = first.keys[index] ?? kNoKey;
+      const one = first.values[index] ?? kUnknown;
+      if (this.isFlagSlot(home)) {
+        continue;
+      }
+
+      const there = second.cell(home, key);
+      if (there == one) {
+        continue;
+      }
+      if (there == undefined && this.isOneSided(ties, home, key)) {
+        continue;
+      }
+
+      if (there == undefined && this.isMissing(second, home)) {
+        continue;
+      }
+
+      const other = there ?? this.missingCell(second, home, key, one);
+      const isOwning =
+        this.isOwningPlace(first, home, key) &&
+        this.isOwningPlace(second, home, key);
+      const value = this.valuesJoined(one, other, ties, isRough);
+      if (isOwning && this.isOwnOrNull(home, key, one, other)) {
+        made.keepCell(home, key, this.values.some([one, other]));
+      } else if (value == undefined) {
+        return false;
+      } else {
+        made.keepCell(home, key, value);
+      }
+    }
+
+    return this.cellsAdded(made, first, second, ties, isRough);
+  }
+
+  private cellsAdded(
+    made: LedgerState,
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+    ties: Read<LedgerTie[]>,
+    isRough: boolean,
+  ): boolean {
+    for (let index = 0; index < second.homes.length; index++) {
+      const home = second.homes[index] ?? 0;
+      const key = second.keys[index] ?? kNoKey;
+      const other = second.values[index] ?? kUnknown;
+      if (this.isFlagSlot(home) || first.cell(home, key) != undefined) {
+        continue;
+      }
+      if (this.isOneSided(ties, home, key)) {
+        made.keepCell(home, key, other);
+
+        continue;
+      }
+
+      if (this.isMissing(first, home)) {
+        made.keepCell(home, key, other);
+
+        continue;
+      }
+
+      const one = this.missingCell(first, home, key, other);
+      const value = this.valuesJoined(one, other, ties, isRough);
+      const isOwning =
+        this.isOwningPlace(first, home, key) &&
+        this.isOwningPlace(second, home, key);
+      if (isOwning && this.isOwnOrNull(home, key, one, other)) {
+        made.keepCell(home, key, this.values.some([one, other]));
+      } else if (value == undefined) {
+        return false;
+      } else {
+        made.keepCell(home, key, value);
+      }
+    }
+
+    return true;
+  }
+
+  private isOwnOrNull(home: int, key: int, one: int, other: int): boolean {
+    const own = this.values.own(home, key);
+
+    return this.isOnlyOwn(one, own) && this.isOnlyOwn(other, own);
+  }
+
+  private readonly isOnlyOwn(value: int, own: int): boolean {
+    return this.values
+      .itemsOf(value)
+      .every(
+        (item) => item == own || this.values.kindOf(item) == ValueKind.Null,
+      );
+  }
+
+  private missingCell(
+    state: Read<LedgerState>,
+    home: int,
+    key: int,
+    other: int,
+  ): int {
+    switch (this.values.kindOf(other)) {
+      case ValueKind.Unknown:
+      case ValueKind.Bit:
+      case ValueKind.Choice:
+        return kUnknown;
+      default:
+        return this.contentOf(state, home, key);
+    }
+  }
+
+  private readonly isOneSided(
+    ties: Read<LedgerTie[]>,
+    home: int,
+    key: int,
+  ): boolean {
+    return ties.some((tie) => {
+      const isSplit = tie.first == TieSide.No || tie.second == TieSide.No;
+      const base = this.values.firstOf(tie.pointer);
+      const isHere = this.values.rootOf(base) == home;
+
+      return (
+        isSplit &&
+        isHere &&
+        key != this.values.innerKey(base) &&
+        this.values.startsWith(key, this.values.innerKey(base))
+      );
+    });
+  }
+
+  private registersJoined(
+    made: LedgerState,
+    first: Read<LedgerState>,
+    second: Read<LedgerState>,
+    ties: Read<LedgerTie[]>,
+    isRough: boolean,
+  ): boolean {
+    for (const name of [...first.names, ...second.names]) {
+      const one = first.register(name);
+      const other = second.register(name);
+      const value = this.valuesJoined(one, other, ties, isRough);
+      const isSplit = this.isBitKnown(one) != this.isBitKnown(other);
+      const isOpposite = one != other && this.isBitKnown(one);
+      if (value == undefined || isSplit || isOpposite) {
+        return false;
+      }
+
+      made.keepRegister(name, value);
+    }
+
+    return true;
+  }
+
+  private valuesJoined(
+    first: int,
+    second: int,
+    ties: Read<LedgerTie[]>,
+    isRough: boolean,
+  ): int | undefined {
+    if (first == second) {
+      return first;
+    }
+
+    const one = this.tagUnder(first, ties);
+    const other = this.tagUnder(second, ties);
+    if (one != kNoTag || other != kNoTag) {
+      return this.tiesJoined(first, second, ties, isRough);
+    }
+
+    const parts = this.partsJoined(first, second, ties, isRough);
+    if (parts != undefined) {
+      return parts;
+    }
+    if (this.isFaint(first) && this.isFaint(second)) {
+      return kUnknown;
+    }
+    if (this.isNullOf(first, second)) {
+      return second;
+    }
+    if (this.isNullOf(second, first)) {
+      return first;
+    }
+    if (ties.length > 0 && this.isPresence(first, second)) {
+      return kUnknown;
+    }
+    if (this.isPlainValue(first) || this.isPlainValue(second)) {
+      return this.unknownIf(isRough);
+    }
+    if (!isRough || this.isOwner(first) || this.isOwner(second)) {
+      return undefined;
+    }
+
+    return this.values.some([first, second]);
+  }
+
+  private readonly isOwner(value: int): boolean {
+    return this.values.itemsOf(value).some((item) => {
+      const base = this.values.firstOf(item);
+
+      return this.values.isPointer(item) && this.isFresh(base);
+    });
+  }
+
+  private readonly isPresence(first: int, second: int): boolean {
+    const isFirst = this.values.kindOf(first) == ValueKind.Choice;
+    const isSecond = this.values.kindOf(second) == ValueKind.Choice;
+
+    return (isFirst || first == kYes) && (isSecond || second == kYes);
+  }
+
+  private readonly isNullOf(empty: int, pointer: int): boolean {
+    if (empty != kNull || !this.values.isPointer(pointer)) {
+      return false;
+    }
+    if (this.values.secondOf(pointer) != kNoKey) {
+      return false;
+    }
+
+    const kind = this.values.baseKind(this.values.firstOf(pointer));
+
+    return kind == BaseKind.Param || kind == BaseKind.Place;
+  }
+
+  private readonly isBitKnown(value: int): boolean {
+    return value == kYes || value == kNo;
+  }
+
+  private readonly unknownIf(isRough: boolean): int | undefined {
+    if (isRough) {
+      return kUnknown;
+    }
+
+    return undefined;
+  }
+
+  private readonly isFaint(value: int): boolean {
+    switch (this.values.kindOf(value)) {
+      case ValueKind.Unknown:
+      case ValueKind.Length:
+      case ValueKind.Count:
+      case ValueKind.Fixed:
+      case ValueKind.Layout:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private partsJoined(
+    first: int,
+    second: int,
+    ties: Read<LedgerTie[]>,
+    isRough: boolean,
+  ): int | undefined {
+    const isParted =
+      this.values.kindOf(first) == ValueKind.Parts &&
+      this.values.kindOf(second) == ValueKind.Parts;
+    const ones = this.values.itemsOf(first);
+    const others = this.values.itemsOf(second);
+    if (!isParted || ones.length != others.length) {
+      return undefined;
+    }
+
+    const parts: int[] = [];
+
+    for (let index = 0; index < ones.length; index++) {
+      const one = ones[index] ?? kUnknown;
+      const other = others[index] ?? kUnknown;
+      const part = this.valuesJoined(one, other, ties, isRough);
+      if (part == undefined) {
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    return this.values.parts(parts);
+  }
+}

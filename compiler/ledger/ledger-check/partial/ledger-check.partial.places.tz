@@ -1,0 +1,600 @@
+import { cellPut } from "../../cell-put/cell-put.tz";
+import {
+  kFieldStep,
+  kFixed,
+  kIndexStep,
+  kNo,
+  kNoKey,
+  kNoList,
+  kNoTag,
+  kNull,
+  kSameSite,
+  kStepAny,
+  kStepInto,
+  kStepKinds,
+  kTracePart,
+  kUnknown,
+} from "../../const/ledger.const.tz";
+import {
+  kArrayDataStep,
+  kArrayLengthStep,
+  kBitShape,
+  kPointerShape,
+} from "../../const/ledger.const.llvm.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { TypeHold } from "../../types/ledger.types.notes.tz";
+import { ShapeKind, SlotKind } from "../../types/ledger.types.code.tz";
+import {
+  BaseKind,
+  BlockForm,
+  ChangeKind,
+  ValueKind,
+} from "../../types/ledger.types.values.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private readonly isHeap(home: int): boolean {
+    const kind = this.values.baseKind(home);
+
+    return kind == BaseKind.Fresh || kind == BaseKind.Param;
+  }
+
+  private readonly isMissing(state: Read<LedgerState>, home: int): boolean {
+    return this.isHeap(home) && !state.hasBlock(home);
+  }
+
+  private readonly isLooking(state: Read<LedgerState>, home: int): boolean {
+    const form = state.formOf(home);
+
+    return form == BlockForm.Looks || form == BlockForm.LookTuple;
+  }
+
+  private readonly isLocal(home: int, key: int): boolean {
+    const isSlot = this.values.baseKind(home) == BaseKind.Slot;
+
+    return isSlot && !this.values.stepsOf(key).includes(kStepInto);
+  }
+
+  private contentOf(state: Read<LedgerState>, home: int, key: int): int {
+    if (this.isLocal(home, key)) {
+      return kNull;
+    }
+    if (key == kNoKey && this.immortals.has(home)) {
+      return kFixed;
+    }
+    if (this.isLooked(state, home, key)) {
+      return kUnknown;
+    }
+    if (this.values.baseKind(home) == BaseKind.Global) {
+      const isInside = this.values.stepsOf(key).includes(kStepInto);
+      if (isInside && this.isListOfLooks(home)) {
+        return kUnknown;
+      }
+
+      return this.values.own(home, key);
+    }
+
+    const form = state.formOf(home);
+    const isData =
+      this.values.lastStep(key) == kArrayDataStep &&
+      this.values.before(key) == kNoKey;
+    if (form == undefined || form == BlockForm.Whole || isData) {
+      return this.values.own(home, key);
+    }
+
+    return kNull;
+  }
+
+  private readonly isListOfLooks(home: int): boolean {
+    const hold = this.globals[this.values.baseFirst(home)]?.hold;
+
+    return hold == TypeHold.Looks || hold == TypeHold.LookTuple;
+  }
+
+  private isLooked(state: Read<LedgerState>, home: int, key: int): boolean {
+    if (this.slotKindOf(home) != SlotKind.Flagged) {
+      return false;
+    }
+
+    const flag = state.cell(this.flagHome(home), kNoKey);
+
+    return flag == kNo && !this.values.stepsOf(key).includes(kStepInto);
+  }
+
+  private shapeRead(
+    state: Read<LedgerState>,
+    home: int,
+    key: int,
+    shape: int,
+  ): int {
+    switch (this.shapeKind(shape)) {
+      case ShapeKind.Pointer:
+        return this.pointerRead(state, home, key);
+      case ShapeKind.Bit:
+        return state.cell(home, key) ?? kUnknown;
+      case ShapeKind.Struct:
+        if (!this.holdsPointer(shape)) {
+          return kUnknown;
+        }
+
+        return this.structRead(state, home, key, shape);
+      default:
+        return kUnknown;
+    }
+  }
+
+  private structRead(
+    state: Read<LedgerState>,
+    home: int,
+    key: int,
+    shape: int,
+  ): int {
+    const parts: int[] = [];
+
+    const shapes = this.partsOfShape(shape);
+
+    const isResult = this.isResultShape(shape);
+
+    for (let index = 0; index < shapes.length; index++) {
+      const part = shapes[index] ?? 0;
+      const place = this.values.field(key, index);
+
+      if (isResult && index == kTracePart) {
+        parts.push(kFixed);
+      } else {
+        parts.push(this.shapeRead(state, home, place, part));
+      }
+    }
+
+    return this.completed(parts, shape);
+  }
+
+  private completed(parts: Own<int[]>, shape: int): int {
+    const first = parts[0] ?? kUnknown;
+
+    if (this.isTextShape(shape)) {
+      return this.values.parts([first, this.lengthOf(first)]);
+    }
+    if (this.isOptionalShape(shape) && parts[1] == kUnknown) {
+      cellPut(parts, 1, this.fullChoice(first));
+    }
+    if (this.isResultShape(shape) && parts[2] == kUnknown) {
+      cellPut(parts, 2, this.halvesChoice(this.values.parts(parts)));
+      cellPut(parts, 3, kFixed);
+    }
+
+    return this.values.parts(parts);
+  }
+
+  private fullChoice(value: int): int {
+    const held = this.solePointersIn(value);
+
+    return this.values.choice(this.values.list(held), kNoList);
+  }
+
+  private halvesChoice(result: int): int {
+    const first = this.solePointersIn(this.partOf(result, 0));
+    const second = this.solePointersIn(this.partOf(result, 1));
+
+    return this.values.choice(
+      this.values.list(first),
+      this.values.list(second),
+    );
+  }
+
+  private lengthOf(pointer: int): int {
+    const tag = this.values.tagOf(pointer);
+    if (tag != kNoTag) {
+      return this.values.length(tag);
+    }
+    if (!this.values.isPointer(pointer)) {
+      return kUnknown;
+    }
+
+    return this.values.length(pointer);
+  }
+
+  private readonly solePointersIn(value: int): int[] {
+    if (this.values.kindOf(value) == ValueKind.Parts) {
+      return this.values
+        .itemsOf(value)
+        .flatMap((part) => this.solePointersIn(part));
+    }
+    if (this.values.isPointer(value)) {
+      return [value];
+    }
+
+    return [];
+  }
+
+  private readonly pointersIn(value: int): int[] {
+    const kind = this.values.kindOf(value);
+    if (kind == ValueKind.Parts || kind == ValueKind.Some) {
+      return this.values
+        .itemsOf(value)
+        .flatMap((part) => this.pointersIn(part));
+    }
+    if (this.values.isPointer(value)) {
+      return [value];
+    }
+
+    return [];
+  }
+
+  private pointerRead(state: Read<LedgerState>, home: int, key: int): int {
+    if (this.isMissing(state, home)) {
+      return kUnknown;
+    }
+
+    const exact = state.cell(home, key);
+    if (exact != undefined) {
+      return this.stripped(state, exact);
+    }
+
+    const isLook = this.isLooking(state, home);
+    const found: int[] = [];
+
+    for (let index = 0; index < state.homes.length; index++) {
+      const other = state.keys[index] ?? kNoKey;
+      const isDynamic =
+        !this.values.isExactKey(other) || !this.values.isExactKey(key);
+      if (state.homes[index] != home || !isDynamic) {
+        continue;
+      }
+      if (this.values.isAlias(other, key)) {
+        const value = state.values[index] ?? kUnknown;
+
+        found.push(this.ownRenamed(value, home, other, key));
+      }
+    }
+
+    if (!isLook) {
+      found.push(this.contentOf(state, home, key));
+    }
+    if (found.length == 0) {
+      return kUnknown;
+    }
+
+    return this.stripped(state, this.values.some(found));
+  }
+
+  private ownRenamed(value: int, home: int, from: int, into: int): int {
+    const before = this.values.own(home, from);
+
+    return this.replaced(value, before, this.values.own(home, into));
+  }
+
+  private replaced(value: int, before: int, after: int): int {
+    if (!this.values.itemsOf(value).includes(before)) {
+      return value;
+    }
+
+    const items = this.values.itemsOf(value).filter((item) => item != before);
+
+    return this.values.some([...items, after]);
+  }
+
+  private stripped(state: Read<LedgerState>, value: int): int {
+    const isLoose =
+      this.values.kindOf(value) == ValueKind.Some &&
+      this.values.tagOf(value) == kNoTag;
+    if (!isLoose) {
+      return value;
+    }
+
+    const items = this.values.itemsOf(value);
+    const rest = items.filter((item) => item != kNull);
+    const isOpen = rest.some(
+      (item) => this.values.isPointer(item) && this.mayBeNull(state, item),
+    );
+    if (!isOpen) {
+      return value;
+    }
+
+    return this.values.some(rest);
+  }
+
+  private bitWritten(
+    state: LedgerState,
+    home: int,
+    key: int,
+    value: int,
+  ): void {
+    if (!this.values.isAnyItem(key)) {
+      return state.keepCell(home, key, value);
+    }
+
+    const before = state.cell(home, key) ?? kUnknown;
+
+    state.keepCell(home, key, this.blended([before, value], -1));
+  }
+
+  private shapeWritten(
+    state: LedgerState,
+    home: int,
+    key: int,
+    shape: int,
+    value: int,
+  ): void {
+    if (this.isMissing(state, home)) {
+      return;
+    }
+    if (shape == kPointerShape) {
+      return this.pointerWritten(state, home, key, value);
+    }
+    if (shape == kBitShape) {
+      return this.bitWritten(state, home, key, value);
+    }
+
+    if (!this.holdsPointer(shape)) {
+      return;
+    }
+
+    const shapes = this.partsOfShape(shape);
+
+    for (let index = 0; index < shapes.length; index++) {
+      const part = shapes[index] ?? 0;
+      const place = this.values.field(key, index);
+
+      const isTrace = index == kTracePart && this.isResultShape(shape);
+      if (isTrace) {
+        continue;
+      }
+      if (this.holdsPointer(part) || part == kBitShape) {
+        const given = this.partOf(value, index);
+
+        this.shapeWritten(state, home, place, part, given);
+      }
+    }
+  }
+
+  private readonly partOf(value: int, index: int): int {
+    if (this.values.kindOf(value) != ValueKind.Parts) {
+      return kUnknown;
+    }
+
+    return this.values.itemsOf(value)[index] ?? kUnknown;
+  }
+
+  private pointerWritten(
+    state: LedgerState,
+    home: int,
+    key: int,
+    value: int,
+  ): void {
+    const form = state.formOf(home);
+    if (form == BlockForm.Looks) {
+      return this.lookAdded(state, home, value);
+    }
+    if (form != BlockForm.LookTuple && !this.isAdding(state, home, key)) {
+      this.leftAlone(state, home, key, value);
+    }
+
+    if (this.values.isAnyItem(key)) {
+      const before = state.cell(home, key) ?? value;
+
+      return state.keepCell(home, key, this.values.some([before, value]));
+    }
+
+    state.keepCell(home, key, value);
+  }
+
+  private isAdding(state: Read<LedgerState>, home: int, key: int): boolean {
+    let at = key;
+
+    while (this.values.lastStep(at) % kStepKinds == kFieldStep) {
+      if (at == kNoKey) {
+        return false;
+      }
+
+      at = this.values.before(at);
+    }
+
+    const step = this.values.lastStep(at);
+    if (step % kStepKinds != kIndexStep) {
+      return false;
+    }
+
+    const origin = this.registerAt(step / kStepKinds)?.origin ?? -1;
+    const array = this.values.before(
+      this.values.before(this.values.before(at)),
+    );
+    const length = this.values.step(array, kArrayLengthStep);
+    const count = this.values.count(this.values.place(home, length));
+
+    return origin >= 0 && state.register(origin) == count;
+  }
+
+  private itemsKey(): int {
+    const data = this.values.step(kNoKey, kArrayDataStep);
+
+    return this.values.step(this.values.step(data, kStepInto), kStepAny);
+  }
+
+  private lookAdded(state: LedgerState, home: int, value: int): void {
+    const key = this.itemsKey();
+    const before = state.cell(home, key) ?? value;
+
+    state.keepCell(home, key, this.values.some([before, value]));
+  }
+
+  private leftAlone(state: LedgerState, home: int, key: int, value: int): void {
+    const own = this.values.own(home, key);
+    const there = state.cell(home, key);
+    const content = there ?? this.contentOf(state, home, key);
+    if (!this.isWithin(content, own) || value == own) {
+      return;
+    }
+    if (this.values.baseKind(home) == BaseKind.Outside) {
+      return;
+    }
+
+    if (this.isNamed(state, own, home, key)) {
+      this.takenOut(state, home, key);
+    } else {
+      this.lookersGone(state, home, key, "its place got another value");
+    }
+  }
+
+  private readonly isNamed(
+    state: Read<LedgerState>,
+    value: int,
+    home: int,
+    key: int,
+  ): boolean {
+    if (state.held.some((held) => this.isWithin(held, value))) {
+      return true;
+    }
+
+    return state.values.some((held, index) => {
+      const isSelf = state.homes[index] == home && state.keys[index] == key;
+
+      return !isSelf && this.isWithin(held, value);
+    });
+  }
+
+  private readonly isWithin(holder: int, value: int): boolean {
+    if (holder == value) {
+      return true;
+    }
+
+    const kind = this.values.kindOf(holder);
+    if (kind != ValueKind.Parts && kind != ValueKind.Some) {
+      return false;
+    }
+
+    return this.values
+      .itemsOf(holder)
+      .some((part) => this.isWithin(part, value));
+  }
+
+  private freshBase(state: LedgerState, site: int): int {
+    for (let number = 0; number < kSameSite; number++) {
+      const base = this.values.fresh(site, number);
+      if (!state.hasBlock(base)) {
+        return base;
+      }
+    }
+
+    const last = this.values.fresh(site, kSameSite - 1);
+
+    this.crowded(state, last, this.values.fresh(site, kSameSite));
+
+    return last;
+  }
+
+  private takenOut(state: LedgerState, home: int, key: int): int {
+    const site = this.values.place(home, key) * 2 + 1;
+    const base = this.freshBase(state, site);
+
+    this.sites.set(site, { why: "", mark: state.mark });
+    this.blockMade(state, base, true);
+    this.lifted(state, home, key, base);
+
+    return base;
+  }
+
+  private lifted(state: LedgerState, home: int, key: int, base: int): void {
+    const inner = this.values.step(key, kStepInto);
+
+    state.changed(this.values, { kind: ChangeKind.Lifted, home, key, base });
+
+    for (const held of state.keysOf(home)) {
+      if (held == key || !this.values.startsWith(held, inner)) {
+        continue;
+      }
+
+      const value = state.cell(home, held) ?? kUnknown;
+
+      state.dropCell(home, held);
+      state.keepCell(base, this.values.restOf(held, inner), value);
+    }
+  }
+
+  private shortened(
+    state: LedgerState,
+    home: int,
+    key: int,
+    length: int,
+  ): void {
+    const data = this.values.step(this.values.before(key), kArrayDataStep);
+    const items = this.values.step(data, kStepInto);
+
+    const registers = this.registersNow();
+
+    for (let index = 0; index < registers.length; index++) {
+      const register = registers[index];
+      if (register?.origin != length || register?.isIndex != true) {
+        continue;
+      }
+
+      const place = this.values.step(items, index * kStepKinds + kIndexStep);
+
+      for (const leaf of this.leavesNamed(state, home, place)) {
+        this.takenOut(state, home, leaf);
+      }
+      for (const key of state.keysOf(home)) {
+        if (this.values.startsWith(key, place)) {
+          state.dropCell(home, key);
+        }
+      }
+    }
+  }
+
+  private readonly leavesNamed(
+    state: Read<LedgerState>,
+    home: int,
+    place: int,
+  ): int[] {
+    const found: int[] = [];
+
+    for (const value of state.held) {
+      this.leavesIn(value, home, place, found);
+    }
+    for (const value of state.values) {
+      this.leavesIn(value, home, place, found);
+    }
+
+    return found;
+  }
+
+  private readonly leavesIn(
+    value: int,
+    home: int,
+    place: int,
+    found: int[],
+  ): void {
+    const kind = this.values.kindOf(value);
+    if (kind == ValueKind.Parts || kind == ValueKind.Some) {
+      for (const part of this.values.itemsOf(value)) {
+        this.leavesIn(part, home, place, found);
+      }
+    }
+    if (kind != ValueKind.Pointer) {
+      return;
+    }
+
+    const base = this.values.firstOf(value);
+    let key = this.values.innerKey(base);
+    if (this.values.rootOf(base) != home || base == home) {
+      return;
+    }
+    if (!this.values.startsWith(key, place)) {
+      return;
+    }
+
+    let leaf = key;
+
+    while (key != place) {
+      if (this.values.lastStep(key) == kStepInto) {
+        leaf = this.values.before(key);
+      }
+
+      key = this.values.before(key);
+    }
+
+    if (!found.includes(leaf)) {
+      found.push(leaf);
+    }
+  }
+}

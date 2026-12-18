@@ -1,0 +1,130 @@
+import { LedgerState } from "../ledger-state/ledger-state.tz";
+import { LedgerValues } from "../ledger-values/ledger-values.tz";
+import {
+  LedgerCode,
+  LedgerHome,
+  LedgerLayout,
+  LedgerShape,
+} from "./ledger.types.code.tz";
+import {
+  LedgerMark,
+  LedgerNote,
+  LedgerSignature,
+} from "./ledger.types.notes.tz";
+
+export enum CalleeKind {
+  Plain,
+  Signed,
+  Ignored,
+  Lasting,
+  Retain,
+  Release,
+  Drop,
+  Copy,
+  Unique,
+  Seen,
+  TextAppended,
+  ArrayMade,
+  ObjectMade,
+  ArrayGrown,
+  ArrayLentSliced,
+  ArrayAppended,
+  ArrayLentAppended,
+  ArrayTakenAppended,
+  ArrayLengthSet,
+  ArrayUnshifted,
+  ArraySpliced,
+  ArrayKept,
+  Freed,
+  LastTaken,
+}
+
+export type LedgerCallee = {
+  readonly name: string;
+  readonly kind: CalleeKind;
+  readonly signature: int;
+  readonly type: int;
+};
+
+export type LedgerListing = {
+  readonly notes: readonly LedgerNote[];
+  readonly signatures: readonly LedgerSignature[];
+  readonly names: readonly LedgerName[];
+  readonly marks: readonly LedgerMark[];
+  readonly callees: readonly LedgerCallee[];
+  readonly codes: readonly (LedgerCode | undefined)[];
+  readonly layouts: readonly LedgerLayout[];
+  readonly globals: readonly LedgerHome[];
+  readonly shapes: readonly LedgerShape[];
+  readonly arrayModules: readonly int[];
+  readonly values: LedgerValues;
+};
+
+export type LedgerNotes = {
+  readonly signatures: LedgerSignature[];
+  readonly names: LedgerName[];
+  readonly notes: LedgerNote[];
+  readonly marks: LedgerMark[];
+  readonly arrayModules: int[];
+};
+
+export type LedgerName = {
+  readonly name: string;
+  readonly signature: int;
+};
+
+export type LedgerFrame = {
+  readonly code: int;
+  readonly live: readonly (readonly int[])[];
+};
+
+export type LedgerExit = {
+  readonly next: int;
+  readonly state: LedgerState;
+};
+
+export enum MistakeKind {
+  Twice,
+  Gone,
+  Lent,
+  Part,
+  Leak,
+  Seen,
+}
+
+export type LedgerTouch = {
+  readonly value: int;
+  readonly path: int;
+};
+
+export type LentValue = {
+  readonly value: int;
+  readonly isMutable: boolean;
+  readonly isLook: boolean;
+};
+
+export enum TieSide {
+  No,
+  Yes,
+  Maybe,
+}
+
+export type LedgerTie = {
+  readonly pointer: int;
+  readonly first: TieSide;
+  readonly second: TieSide;
+};
+
+export type LedgerPost = {
+  readonly states: LedgerState[];
+  readonly keys: Set<int>;
+  turns: int;
+};
+
+export type LedgerEdge = {
+  readonly caller: int;
+  readonly callee: int;
+  readonly args: int[][];
+  changed: int;
+  reads: int;
+};

@@ -15,6 +15,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
+import { LedgerSelf } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -349,6 +350,14 @@ partial class Lowering {
       ...params,
     ]);
     const env = made.param(0);
+
+    this.functionSigned(
+      pending.name,
+      pending.module,
+      fn,
+      shape,
+      LedgerSelf.Closure,
+    );
     const id = this.frameId();
     let self: Place | undefined = undefined;
 
@@ -462,6 +471,9 @@ partial class Lowering {
     }
 
     const value = this.codeCalled(frame, closure.value, result, params, args);
+
+    this.closureNoted(value, shape);
+
     const answer: IrValue = { type: result, value, tz: shape.result };
     const isLending = this.isLendingGive(shape.give);
     const made = this.givenResult(frame, answer, isLending, kept);

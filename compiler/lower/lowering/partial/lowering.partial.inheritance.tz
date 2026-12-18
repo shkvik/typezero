@@ -220,7 +220,12 @@ partial class Lowering {
     const fn = frame.made.load(kPointerType, address);
     const signature = this.ir.signature(result, [kPointerType].concat(params));
 
-    return frame.made.indirectCall(signature, fn, [self.value].concat(args));
+    const given = [self.value].concat(args);
+    const value = frame.made.indirectCall(signature, fn, given);
+
+    this.virtualNoted(value, target.name);
+
+    return value;
   }
 
   private disposeChain(type: Type): MethodTarget[] {

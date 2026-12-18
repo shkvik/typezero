@@ -124,6 +124,9 @@ partial class Lowering {
 
     const made = frame.made;
     const ok = made.extract(value.value, layout.ok);
+
+    this.okNoted(ok, layout);
+
     const isOk = made.block("shared.ok");
     const isError = made.block("shared.error");
     const done = made.block("shared.done");

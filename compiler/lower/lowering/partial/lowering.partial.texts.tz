@@ -147,7 +147,11 @@ partial class Lowering {
       [presentEnd, absent],
     );
 
-    return { type: kStringType, value, tz: part.tz, owned: part.owned };
+    const { tz, owned } = part;
+    const blocks = [presentEnd, absent];
+    const ownedFlag = this.flagJoined(frame, part.ownedFlag, blocks);
+
+    return { type: kStringType, value, tz, owned, ownedFlag };
   }
 
   private textPart(

@@ -280,8 +280,10 @@ partial class Lowering {
     );
 
     const isStatic = converted.isStatic;
+    const blocks = [valueEnd, missing];
+    const ownedFlag = this.flagJoined(frame, converted.ownedFlag, blocks);
 
-    return { type, value, tz: result, owned: !isLent, isStatic };
+    return { type, value, tz: result, owned: !isLent, ownedFlag, isStatic };
   }
 
   private readonly emptyChain(

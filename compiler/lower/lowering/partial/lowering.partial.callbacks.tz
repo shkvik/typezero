@@ -227,7 +227,7 @@ partial class Lowering {
       frame.made.entryStore(this.ir.zero(type), pointer);
       this.places.set(key, place);
       this.keepPlace(frame, place);
-      this.initialized(frame, place, value);
+      this.flaggedInitialized(frame, place, value, value.ownedFlag);
     }
 
     return true;

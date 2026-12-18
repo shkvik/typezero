@@ -1,0 +1,87 @@
+import { ActKind, CallAct, LedgerCode } from "../../types/ledger.types.code.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private returnedRoots(
+    act: Read<CallAct>,
+    roots: Read<Map<int, Set<int>>>,
+  ): int[] | undefined {
+    const found: int[] = [];
+    const callees = this.runsOf(act);
+    if (callees.length == 0) {
+      return undefined;
+    }
+
+    for (const callee of callees) {
+      const given = this.returnedOf(callee);
+      if (given.length == 0) {
+        return undefined;
+      }
+
+      for (const root of given) {
+        found.push(...this.rootGiven(act, root, roots));
+      }
+    }
+
+    return found;
+  }
+
+  private rootGiven(
+    act: Read<CallAct>,
+    root: int,
+    roots: Read<Map<int, Set<int>>>,
+  ): int[] {
+    if (this.values.isGlobalRoot(root)) {
+      return [root];
+    }
+
+    const key = this.values.keyOfRoot(root);
+    const arg = act.args[this.values.ownerOfRoot(root)];
+    if (arg == undefined) {
+      return [];
+    }
+
+    return this.rootsOf(arg, roots).map((given) => {
+      return this.values.rootAdded(given, key);
+    });
+  }
+
+  private returnedOf(callee: int): int[] {
+    const known = this.returned.get(callee);
+    if (known != undefined) {
+      return known.slice();
+    }
+
+    const code = this.codes[callee];
+    if (code == undefined || !this.isProgram(callee)) {
+      return [];
+    }
+
+    this.returned.set(callee, []);
+
+    const found = this.returnedIn(code);
+
+    this.returned.set(callee, found.slice());
+
+    return found;
+  }
+
+  private returnedIn(code: Read<LedgerCode>): int[] {
+    const roots = this.rootsIn(code);
+    const found = new Set<int>();
+
+    for (const block of code.blocks) {
+      for (const act of block.acts) {
+        if (act.kind != ActKind.Return) {
+          continue;
+        }
+
+        for (const root of this.rootsOf(act.value, roots)) {
+          found.add(root);
+        }
+      }
+    }
+
+    return [...found];
+  }
+}

@@ -121,6 +121,9 @@ partial class Lowering {
 
     const count = tree.elementsOf(expr.elementsList).length;
     const array = this.newArray(frame, descriptor, count);
+
+    this.arrayNoted(array, type);
+
     const data = this.arrayData(frame, array);
 
     for (let index = 0; index < count; index++) {
@@ -183,6 +186,8 @@ partial class Lowering {
     }
 
     const array = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(array, type);
 
     for (const element of tree.elementsOf(expr.elementsList)) {
       const argument: CallArgument = {

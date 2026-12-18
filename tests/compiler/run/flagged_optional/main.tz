@@ -1,0 +1,68 @@
+type Note = { readonly word?: string; readonly size?: int };
+type Kept = { readonly code: int; readonly note: Note };
+
+class Doc {
+  public constructor(public title: string) {}
+}
+
+function problem(code: int, note: Note): Kept {
+  return { code, note };
+}
+
+function told(shown: string, cut: int): Kept {
+  const word = shown.slice(cut, shown.length);
+
+  return problem(1, { word });
+}
+
+function chained(doc: Read<Doc> | undefined, cut: int): int {
+  const tail = doc?.title.slice(cut);
+
+  return tail?.length ?? 0;
+}
+
+function framed(doc: Read<Doc> | undefined, cut: int): string {
+  const tail = doc?.title.slice(cut);
+
+  return `<${tail}>`;
+}
+
+function unique(shown: string, count: int): int {
+  const seen = new Set<string>();
+
+  for (let index = 0; index < count; index++) {
+    seen.add(shown.slice(index + 6, index + 40));
+  }
+
+  return seen.size;
+}
+
+function lengths(shown: string, count: int): int {
+  const cuts: int[] = [];
+
+  for (let index = 0; index < count; index++) {
+    cuts.push(index + 6);
+  }
+
+  const sizes = cuts.map((at) => shown.slice(at, at + 30).length);
+
+  return sizes.length;
+}
+
+function main(): void {
+  const narrow = "a fairly long text that must live on the heap ".repeat(4);
+  const wide = `привет${narrow}`;
+  const doc = new Doc(wide);
+  let sum = 0;
+
+  for (let index = 0; index < 200; index++) {
+    sum += told(wide, 6).note.word?.length ?? 0;
+    sum += told(narrow, 6).note.word?.length ?? 0;
+    sum += chained(doc, 7) + chained(undefined, 7);
+    sum += framed(doc, 8).length + framed(undefined, 8).length;
+  }
+
+  console.log(sum, unique(wide, 20), lengths(wide, 20));
+}
+
+main();

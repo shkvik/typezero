@@ -274,6 +274,7 @@ partial class Lowering {
       owned: isGiven,
     };
 
+    this.lookNoted(item, isGiven);
     frame.made.store(last, lengthField);
 
     const placed = this.converted(frame, item, result, call.loc);

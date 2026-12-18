@@ -1,0 +1,242 @@
+import {
+  kManyStates,
+  kBigState,
+  kManyWays,
+  kNoKey,
+  kSpotBits,
+  kTangledText,
+} from "../../const/ledger.const.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { LedgerPost } from "../../types/ledger.types.check.tz";
+import {
+  ActKind,
+  LedgerAct,
+  LedgerBlock,
+  LedgerCode,
+} from "../../types/ledger.types.code.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private arrived(post: LedgerPost, given: Own<LedgerState>): void {
+    const key = this.stateKey(given);
+    if (post.keys.has(key)) {
+      return;
+    }
+
+    post.keys.add(key);
+
+    const isRough = post.turns > kManyStates;
+
+    this.addedTo(post.states, given, isRough);
+  }
+
+  private crowdMerged(post: LedgerPost): void {
+    const fresh = post.states.filter((state) => !state.isPassed);
+    if (fresh.length <= kManyStates) {
+      return;
+    }
+
+    const kept: LedgerState[] = [];
+
+    for (const state of post.states) {
+      if (state.isPassed) {
+        kept.push(state.passedCopy());
+      }
+    }
+    for (const state of fresh) {
+      this.addedTo(kept, state.copy(), true);
+    }
+
+    post.states.splice(0);
+
+    for (const state of kept) {
+      post.states.push(state.sameCopy());
+    }
+  }
+
+  private addedTo(
+    states: LedgerState[],
+    given: Own<LedgerState>,
+    isRough: boolean,
+  ): void {
+    let state = given;
+    let index: int = 0;
+
+    while (index < states.length) {
+      const made = this.joinedAt(states, index, state, isRough);
+      if (made == undefined) {
+        index += 1;
+
+        continue;
+      }
+      if (this.stateKey(made) == this.keyAt(states, index)) {
+        return;
+      }
+
+      states.splice(index, 1);
+      state = made;
+      index = 0;
+    }
+
+    states.push(state);
+  }
+
+  private joinedAt(
+    states: Read<LedgerState[]>,
+    index: int,
+    state: Read<LedgerState>,
+    isRough: boolean,
+  ): LedgerState | undefined {
+    const other = states[index];
+    if (other == undefined) {
+      return undefined;
+    }
+
+    return this.joined(other, state, isRough);
+  }
+
+  private keyAt(states: Read<LedgerState[]>, index: int): int {
+    const state = states[index];
+    if (state == undefined) {
+      return -1;
+    }
+
+    return this.stateKey(state);
+  }
+
+  private readonly isMeetingAt(
+    act: Read<LedgerAct>,
+    states: Read<LedgerState[]>,
+  ): boolean {
+    if (states.length > kManyWays) {
+      return true;
+    }
+    if (act.kind != ActKind.Mark) {
+      return false;
+    }
+
+    const first = states[0];
+    const size = (first?.names.length ?? 0) + (first?.homes.length ?? 0);
+
+    return states.length > 1 || size > kBigState;
+  }
+
+  private mergedAt(
+    index: int,
+    at: int,
+    states: Own<LedgerState[]>,
+  ): LedgerState[] {
+    const live = this.liveBefore(index, at);
+    const isRough = states.length > kManyWays;
+    const made: LedgerState[] = [];
+
+    for (const state of states) {
+      if (state.isOver) {
+        continue;
+      }
+
+      const way = state.copy();
+
+      this.trimmed(way, live);
+      this.addedTo(made, way, isRough);
+    }
+
+    return made;
+  }
+
+  private liveBefore(index: int, at: int): int[] {
+    const code = this.codes[this.current];
+    const block = code?.blocks[index];
+    const spot = this.spotOf(index, at);
+    const known = this.marksLive.get(spot);
+    if (known != undefined) {
+      return known.slice();
+    }
+    if (code == undefined || block == undefined) {
+      return [];
+    }
+
+    this.liveMarked(code, block, index, at);
+
+    return this.marksLive.get(spot)?.slice() ?? [];
+  }
+
+  private readonly spotOf(index: int, at: int): int {
+    return (index << kSpotBits) | at;
+  }
+
+  private liveMarked(
+    code: Read<LedgerCode>,
+    block: Read<LedgerBlock>,
+    index: int,
+    at: int,
+  ): void {
+    const live = this.live[index]?.map(() => 0) ?? [];
+
+    for (const next of block.nexts) {
+      const after = this.liveAfter(code, this.live, index, next);
+
+      for (let word = 0; word < after.length; word++) {
+        this.wordAdded(live, word, after[word] ?? 0);
+      }
+    }
+
+    for (let place = block.acts.length - 1; place >= 0; place--) {
+      const act = block.acts[place];
+      if (act == undefined) {
+        continue;
+      }
+
+      this.actLive(code, act, live);
+
+      if (act.kind == ActKind.Mark || place == at) {
+        this.marksLive.set(this.spotOf(index, place), live.slice());
+      }
+    }
+  }
+
+  private readonly actLive(
+    code: Read<LedgerCode>,
+    act: Read<LedgerAct>,
+    live: int[],
+  ): void {
+    if (act.kind == ActKind.Store) {
+      const slot = this.slotOf(act.into);
+      if (slot >= 0 && code.registers[slot]?.shape == act.shape) {
+        this.bitCleared(live, slot);
+      } else {
+        this.useLive(act.into, live);
+      }
+
+      return this.useLive(act.value, live);
+    }
+    if (act.kind == ActKind.Load) {
+      this.useLive(act.from, live);
+    }
+
+    for (const operand of this.operandsOf(act)) {
+      this.useLive(operand, live);
+      this.useLive(code.registers[operand]?.origin ?? -1, live);
+    }
+  }
+
+  private readonly useLive(operand: int, live: int[]): void {
+    const slot = this.slotOf(operand);
+    if (slot >= 0) {
+      this.bitSet(live, slot);
+    }
+    if (operand >= 0) {
+      this.bitSet(live, operand);
+    }
+  }
+
+  private tangledTold(): void {
+    const signature = this.signatures[this.signatureNow()];
+    const text = kTangledText;
+    const module = signature?.module ?? 0;
+    const loc = signature?.loc ?? 0;
+
+    this.isTangled = false;
+    this.mistakes.push({ module, loc, text, other: kNoKey });
+  }
+}

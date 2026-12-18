@@ -5,6 +5,10 @@ import { basename, dirname, extname, join } from "node:path";
 import { kSourceExtension } from "../../../program/module/const/module.const.tz";
 import { Program } from "../../../program/module/types/module.types.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
+import { kTangledText } from "../../../ledger/const/ledger.const.tz";
+import { LedgerCheck } from "../../../ledger/ledger-check/ledger-check.tz";
+import { LedgerReader } from "../../../ledger/ledger-reader/ledger-reader.tz";
+import { LedgerMistake } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../../../lower/ir-module/ir-module.tz";
 import { Lowering } from "../../../lower/lowering/lowering.tz";
 import { Unlowered } from "../../../lower/lowering/types/lowering.types.tz";
@@ -28,6 +32,9 @@ import {
   kOutputOption,
   kSystemLibraries,
   kTemporaryPrefix,
+  kLedgerNote,
+  kLedgerUnfinished,
+  kLedgerWord,
 } from "./const/build-command.const.tz";
 import { BuildOptions } from "./types/build-command.types.tz";
 import { NativeLibraries } from "../native-libraries/native-libraries.tz";
@@ -109,18 +116,23 @@ export class BuildCommand {
       return this.unloweredReport(lowering.sourceProgram(), lowered.unlowered);
     }
 
-    const ir = lowering.ir;
-    if (!ir.isValid()) {
+    if (!lowering.ir.isValid()) {
       return this.report.failure(
         `${kProgramName}: LLVM rejected the lowered program`,
       );
     }
 
     const output = options.output;
-
     if (options.isEmittingIr) {
-      return this.irWritten(ir, output);
+      this.irWritten(lowering.ir, output);
     }
+
+    const isSafe = this.isMemorySafe(lowering);
+    if (options.isEmittingIr || !isSafe) {
+      return;
+    }
+
+    const ir = lowering.ir;
 
     const natives = new NativeLibraries();
     const program = lowering.sourceProgram();
@@ -130,6 +142,40 @@ export class BuildCommand {
     }
 
     this.executableMade(ir, output, links, options);
+  }
+
+  private isMemorySafe(lowering: Lowering): boolean {
+    const reader = new LedgerReader(lowering.takeLedger());
+    const check = new LedgerCheck(reader.listing(lowering.ir));
+    const mistakes = check.run();
+
+    this.ledgerReport(lowering.sourceProgram(), mistakes);
+
+    return mistakes.length == 0;
+  }
+
+  private ledgerReport(
+    program: Read<Program>,
+    mistakes: Read<LedgerMistake[]>,
+  ): void {
+    for (const one of mistakes) {
+      const module = program.modules[one.module];
+      if (module == undefined) {
+        continue;
+      }
+
+      const lines = new SourceLines(module.source.text);
+      const place = lines.placeOf(one.loc);
+      const where = `${module.source.path}:${place.line}:${place.column}`;
+
+      this.report.failure(`${where}: error: ${kLedgerWord}: ${one.text}`);
+    }
+
+    if (mistakes.some((one) => one.text != kTangledText)) {
+      this.report.failure(`${kProgramName}: ${kLedgerNote}`);
+    } else if (mistakes.length > 0) {
+      this.report.failure(`${kProgramName}: ${kLedgerUnfinished}`);
+    }
   }
 
   private nativeFailed(errors: Read<string[]>): void {

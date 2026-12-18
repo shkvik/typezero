@@ -1,0 +1,49 @@
+import { CalleeKind } from "../types/ledger.types.check.tz";
+
+export type HelperName = {
+  readonly name: string;
+  readonly kind: CalleeKind;
+};
+
+export const kHelperPrefixes: readonly HelperName[] = [
+  { name: "llvm.", kind: CalleeKind.Ignored },
+  { name: "tz.immortal", kind: CalleeKind.Lasting },
+  { name: "tz.arr.retain", kind: CalleeKind.Retain },
+  { name: "tz.dec.retain", kind: CalleeKind.Retain },
+  { name: "tz.instance.release", kind: CalleeKind.Release },
+  { name: "tz.arr.release", kind: CalleeKind.Release },
+  { name: "tz.own.drop", kind: CalleeKind.Drop },
+  { name: "tz.drop.", kind: CalleeKind.Drop },
+  { name: "tz.str.release", kind: CalleeKind.Drop },
+  { name: "tz.dec.release", kind: CalleeKind.Drop },
+  { name: "tz.result.release", kind: CalleeKind.Drop },
+  { name: "tz.str.own", kind: CalleeKind.Copy },
+  { name: "tz.own.clone", kind: CalleeKind.Copy },
+  { name: "tz.own.unique", kind: CalleeKind.Unique },
+];
+
+export const kLibraryHelpers: readonly HelperName[] = [
+  { name: "textAppended", kind: CalleeKind.TextAppended },
+  { name: "arrayMade", kind: CalleeKind.ArrayMade },
+  { name: "objectMade", kind: CalleeKind.ObjectMade },
+  { name: "arrayGrown", kind: CalleeKind.ArrayGrown },
+  { name: "arraySliced", kind: CalleeKind.Copy },
+  { name: "arrayCopied", kind: CalleeKind.Copy },
+  { name: "arrayLentSliced", kind: CalleeKind.ArrayLentSliced },
+  { name: "arrayAppended", kind: CalleeKind.ArrayAppended },
+  { name: "arrayLentAppended", kind: CalleeKind.ArrayLentAppended },
+  { name: "arrayTakenAppended", kind: CalleeKind.ArrayTakenAppended },
+  { name: "arrayLengthSet", kind: CalleeKind.ArrayLengthSet },
+  { name: "arrayUnshifted", kind: CalleeKind.ArrayUnshifted },
+  { name: "arraySpliced", kind: CalleeKind.ArraySpliced },
+  { name: "arrayKept", kind: CalleeKind.ArrayKept },
+  { name: "arrayFreed", kind: CalleeKind.Freed },
+  { name: "objectFreed", kind: CalleeKind.Freed },
+  { name: "jsonOfArray", kind: CalleeKind.LastTaken },
+  { name: "jsonSet", kind: CalleeKind.LastTaken },
+  { name: "jsonSetIndex", kind: CalleeKind.LastTaken },
+  { name: "jsonPut", kind: CalleeKind.LastTaken },
+  { name: "jsonPushed", kind: CalleeKind.LastTaken },
+];
+
+export const kSeenEnding = "Seen";

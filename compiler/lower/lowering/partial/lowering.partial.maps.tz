@@ -318,6 +318,7 @@ partial class Lowering {
       value: map.value,
       tz: type,
       owned: map.owned,
+      ownedFlag: map.ownedFlag,
     };
 
     return this.owning(frame, moved);

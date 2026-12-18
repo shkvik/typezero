@@ -1,0 +1,89 @@
+import { kNoTag, kNull } from "../../const/ledger.const.tz";
+import { ValueKind } from "../../types/ledger.types.values.tz";
+import { LedgerValues } from "../ledger-values.tz";
+
+partial class LedgerValues {
+  public tied(tag: int, rest: Read<int[]>): int {
+    const others = this.distinctOf(rest).filter((one) => one != tag);
+    if (others.length == 0) {
+      return tag;
+    }
+
+    const all = this.distinctOf([tag, ...others]);
+
+    return this.made(ValueKind.Some, this.list(all), tag);
+  }
+
+  public readonly tagOf(value: int): int {
+    if (this.kindOf(value) != ValueKind.Some) {
+      return kNoTag;
+    }
+
+    return this.secondOf(value);
+  }
+
+  public readonly restOfTied(value: int): int[] {
+    const tag = this.tagOf(value);
+
+    return this.itemsOf(value).filter((one) => one != tag);
+  }
+
+  public readonly isTagInside(tag: int, pointer: int): boolean {
+    return (
+      tag != kNoTag &&
+      this.isPointer(tag) &&
+      this.isInsideOf(this.firstOf(tag), this.firstOf(pointer))
+    );
+  }
+
+  public existence(pointers: Read<int[]>): int {
+    const empty = this.list(pointers);
+    const full = this.list([this.parts(pointers)]);
+
+    return this.choice(empty, full);
+  }
+
+  public turnedChoice(value: int): int {
+    return this.choice(this.secondOf(value), this.firstOf(value));
+  }
+
+  private readonly distinctOf(values: Read<int[]>): int[] {
+    const flat: int[] = [];
+
+    for (const value of values) {
+      for (const item of this.optionsOf(value)) {
+        flat.push(item);
+      }
+    }
+
+    flat.sort((left, right) => left - right);
+
+    return flat.filter(
+      (value, index) => index == 0 || flat[index - 1] != value,
+    );
+  }
+
+  private readonly optionsOf(value: int): int[] {
+    if (this.kindOf(value) != ValueKind.Some) {
+      return [value];
+    }
+
+    return this.itemsOf(value);
+  }
+
+  private tiedAgain(tag: int, values: Read<int[]>): int {
+    if (this.isPointer(tag)) {
+      return this.tied(tag, values);
+    }
+    if (tag != kNull) {
+      return this.some(values);
+    }
+
+    const rest = values.filter((value) => value != kNull);
+    if (rest.length == 0) {
+      return kNull;
+    }
+
+    return this.some(rest);
+  }
+}

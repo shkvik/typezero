@@ -1,0 +1,468 @@
+import { cellPut } from "../../cell-put/cell-put.tz";
+import {
+  kArrayLengthStep,
+  kBitShape,
+  kLengthShape,
+} from "../../const/ledger.const.llvm.tz";
+import {
+  kNo,
+  kNoKey,
+  kNoList,
+  kNull,
+  kUnknown,
+  kYes,
+} from "../../const/ledger.const.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { MistakeKind } from "../../types/ledger.types.check.tz";
+import {
+  ActKind,
+  CompareAct,
+  JoinAct,
+  LedgerAct,
+  LoadAct,
+  LogicAct,
+  LogicKind,
+  PickAct,
+  StepAct,
+  StoreAct,
+} from "../../types/ledger.types.code.tz";
+import {
+  BaseKind,
+  BlockHold,
+  ChangeKind,
+  ValueKind,
+} from "../../types/ledger.types.values.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private acted(state: LedgerState, act: Read<LedgerAct>): LedgerState[] {
+    switch (act.kind) {
+      case ActKind.Mark:
+        state.mark = act.mark;
+
+        return [];
+      case ActKind.Load:
+        return this.loaded(state, act);
+      case ActKind.Store: {
+        const into = this.valueOf(state, act.into);
+        if (this.values.kindOf(into) == ValueKind.Some) {
+          return this.optionsStored(state, act, into);
+        }
+
+        this.stored(state, act);
+
+        return [];
+      }
+      case ActKind.Step:
+        state.keepRegister(act.into, this.stepped(state, act));
+
+        return [];
+      case ActKind.Part: {
+        const value = this.valueOf(state, act.from);
+        const part = this.partOf(value, act.index);
+
+        if (act.isTurned && part == this.halvesChoice(value)) {
+          state.keepRegister(act.into, this.turned(part, kYes));
+        } else {
+          state.keepRegister(act.into, part);
+        }
+
+        return [];
+      }
+      case ActKind.Join:
+        state.keepRegister(act.into, this.joinedPart(state, act));
+
+        return [];
+      case ActKind.Compare:
+        state.keepRegister(act.into, this.compared(state, act));
+
+        return [];
+      case ActKind.Logic:
+        state.keepRegister(act.into, this.logicOf(state, act));
+
+        return [];
+      case ActKind.Pick:
+        return this.picked(state, act);
+      case ActKind.Call:
+        return this.called(state, act);
+      default:
+        return [];
+    }
+  }
+
+  private loaded(state: LedgerState, act: LoadAct): LedgerState[] {
+    const pointer = this.valueOf(state, act.from);
+    if (this.values.kindOf(pointer) == ValueKind.Some) {
+      return this.optionsLoaded(state, act, pointer);
+    }
+    if (this.values.kindOf(pointer) == ValueKind.Gone) {
+      this.goneRead(state, pointer, "this");
+      state.keepRegister(act.into, kUnknown);
+
+      return [];
+    }
+    if (!this.values.isPointer(pointer)) {
+      state.isOver = pointer == kNull;
+      state.keepRegister(act.into, kUnknown);
+
+      return [];
+    }
+
+    const place = this.values.placeOf(pointer);
+
+    state.neverNull(place.home);
+
+    if (act.shape == kLengthShape) {
+      const count = this.values.count(this.values.place(place.home, place.key));
+
+      state.keepRegister(act.into, count);
+    }
+
+    const isSeen = act.shape == kBitShape || this.holdsPointer(act.shape);
+    if (!isSeen) {
+      return [];
+    }
+
+    const ways = this.itemSplit(state, place, act.shape);
+    const more: LedgerState[] = [];
+
+    for (const way of ways) {
+      more.push(...this.placeSpread(way, act, place));
+    }
+
+    more.push(...this.placeSpread(state, act, place));
+    ways.push(...more);
+
+    return ways;
+  }
+
+  private goneRead(state: LedgerState, gone: int, what: string): void {
+    const story = this.values.storyOf(gone);
+    const text = `${what} reads a value that is gone: ${story.why}`;
+
+    this.told(state, MistakeKind.Gone, text, story.mark);
+    state.changed(this.values, { kind: ChangeKind.Healed, gone });
+  }
+
+  private stored(state: LedgerState, act: StoreAct): void {
+    const pointer = this.valueOf(state, act.into);
+    if (this.values.kindOf(pointer) == ValueKind.Gone) {
+      return this.goneRead(state, pointer, "this change");
+    }
+    if (!this.values.isPointer(pointer)) {
+      state.isOver = pointer == kNull;
+
+      return;
+    }
+
+    const place = this.values.placeOf(pointer);
+
+    state.neverNull(place.home);
+
+    if (act.shape == kLengthShape) {
+      const isLength = this.values.lastStep(place.key) == kArrayLengthStep;
+      if (isLength && !this.isLocal(place.home, place.key)) {
+        this.shortened(state, place.home, place.key, act.value);
+        this.countsForgotten(state);
+      }
+
+      return;
+    }
+
+    const isFlag = act.shape == kBitShape && this.isFlagSlot(place.home);
+    if (!isFlag && !this.holdsPointer(act.shape)) {
+      return;
+    }
+
+    const value = this.valueOf(state, act.value);
+    if (isFlag && value == kYes && this.isNothingOwned(state, place.home)) {
+      return state.keepCell(place.home, place.key, kNo);
+    }
+
+    this.shapeWritten(state, place.home, place.key, act.shape, value);
+  }
+
+  private readonly countsForgotten(state: LedgerState): void {
+    for (const name of state.names.slice()) {
+      if (this.values.kindOf(state.register(name)) == ValueKind.Count) {
+        state.keepRegister(name, kUnknown);
+      }
+    }
+  }
+
+  private stepped(state: Read<LedgerState>, act: Read<StepAct>): int {
+    const pointer = this.valueOf(state, act.from);
+    if (this.values.kindOf(pointer) == ValueKind.Some) {
+      return this.optionsStepped(pointer, act);
+    }
+
+    return this.steppedFrom(pointer, act);
+  }
+
+  private joinedPart(state: Read<LedgerState>, act: JoinAct): int {
+    const whole = this.valueOf(state, act.from);
+    const given = this.valueOf(state, act.value);
+    const parts = this.partsOfShape(act.shape).map((_, index) =>
+      this.partOf(whole, index),
+    );
+    const isFlagged =
+      act.index == 0 &&
+      this.isOptionalShape(act.shape) &&
+      parts[1] == this.fullChoice(parts[0] ?? kUnknown);
+
+    cellPut(parts, act.index, given);
+
+    if (isFlagged) {
+      cellPut(parts, 1, this.fullChoice(given));
+    }
+
+    if (this.isTextShape(act.shape)) {
+      const length = this.lengthOf(parts[0] ?? kUnknown);
+
+      cellPut(parts, 1, length);
+    }
+
+    return this.values.parts(parts);
+  }
+
+  private compared(state: Read<LedgerState>, act: CompareAct): int {
+    let left = this.valueOf(state, act.left);
+    let right = this.valueOf(state, act.right);
+    if (this.values.kindOf(left) == ValueKind.Length) {
+      const pointer = this.values.firstOf(left);
+
+      return this.values.choice(this.values.list([pointer]), kNoList);
+    }
+
+    const tied = this.eitherCompared(left, right, act.isEqual);
+    if (tied != kUnknown) {
+      return tied;
+    }
+    if (left == kNull) {
+      left = right;
+      right = kNull;
+    }
+    if (right != kNull) {
+      return this.sameValue(state, left, right, act.isEqual);
+    }
+    if (left == kNull) {
+      return this.bitOf(act.isEqual);
+    }
+
+    const kind = this.values.kindOf(left);
+    if (kind == ValueKind.Fixed || kind == ValueKind.Layout) {
+      return this.bitOf(!act.isEqual);
+    }
+    if (kind == ValueKind.Some && this.isNeverNull(state, left)) {
+      return this.bitOf(!act.isEqual);
+    }
+    if (kind != ValueKind.Pointer) {
+      return kUnknown;
+    }
+    if (!this.mayBeNull(state, left)) {
+      return this.bitOf(!act.isEqual);
+    }
+
+    const exists = this.values.existence([left]);
+    if (act.isEqual) {
+      return this.values.turnedChoice(exists);
+    }
+
+    return exists;
+  }
+
+  private readonly mayBeNull(state: Read<LedgerState>, pointer: int): boolean {
+    if (this.values.secondOf(pointer) != kNoKey) {
+      return false;
+    }
+
+    const base = this.values.firstOf(pointer);
+
+    switch (this.values.baseKind(base)) {
+      case BaseKind.Slot:
+      case BaseKind.Global:
+        return false;
+      case BaseKind.Place:
+      case BaseKind.Outside:
+        return true;
+      default:
+        return state.nullables[state.blockAt(base)] ?? true;
+    }
+  }
+
+  private readonly sameValue(
+    state: Read<LedgerState>,
+    left: int,
+    right: int,
+    isEqual: boolean,
+  ): int {
+    if (left == right && this.values.isPointer(left)) {
+      return this.bitOf(isEqual);
+    }
+
+    const isDistinct =
+      this.isAlone(state, left, right) || this.isAlone(state, right, left);
+    if (isDistinct) {
+      return this.bitOf(!isEqual);
+    }
+
+    return kUnknown;
+  }
+
+  private readonly isAlone(
+    state: Read<LedgerState>,
+    value: int,
+    other: int,
+  ): boolean {
+    const base = this.values.firstOf(value);
+    const isOwn =
+      this.values.isPointer(value) &&
+      this.isFresh(base) &&
+      state.holdOf(base) == BlockHold.Own;
+    if (!isOwn) {
+      return false;
+    }
+
+    switch (this.values.kindOf(other)) {
+      case ValueKind.Fixed:
+      case ValueKind.Layout:
+        return true;
+      default:
+        return this.isOther(base, other);
+    }
+  }
+
+  private readonly isOther(base: int, other: int): boolean {
+    return (
+      this.values.isPointer(other) &&
+      this.values.rootOf(this.values.firstOf(other)) != base
+    );
+  }
+
+  private readonly bitOf(isYes: boolean): int {
+    if (isYes) {
+      return kYes;
+    }
+
+    return kNo;
+  }
+
+  private logicOf(state: Read<LedgerState>, act: LogicAct): int {
+    const left = this.valueOf(state, act.left);
+    const right = this.valueOf(state, act.right);
+    if (act.logic == LogicKind.Xor) {
+      return this.turned(left, right);
+    }
+
+    const strong = this.bitOf(act.logic == LogicKind.Or);
+    const weak = this.bitOf(act.logic != LogicKind.Or);
+    if (left == strong || right == strong) {
+      return strong;
+    }
+    if (left == weak) {
+      return right;
+    }
+    if (right == weak) {
+      return left;
+    }
+
+    const isBoth = act.logic == LogicKind.And;
+    const all = this.values.list([
+      ...this.nullsOf(left, isBoth),
+      ...this.nullsOf(right, isBoth),
+    ]);
+    const others = this.nullsOf(right, !isBoth);
+    const shared = this.values.list(
+      this.nullsOf(left, !isBoth).filter((one) => others.includes(one)),
+    );
+    if (isBoth) {
+      return this.values.choice(shared, all);
+    }
+
+    return this.values.choice(all, shared);
+  }
+
+  private turned(left: int, right: int): int {
+    if (right != kYes) {
+      return kUnknown;
+    }
+    if (left == kYes) {
+      return kNo;
+    }
+    if (left == kNo) {
+      return kYes;
+    }
+    if (this.values.kindOf(left) != ValueKind.Choice) {
+      return kUnknown;
+    }
+
+    return this.values.turnedChoice(left);
+  }
+
+  private readonly nullsOf(bit: int, isYes: boolean): int[] {
+    if (this.values.kindOf(bit) != ValueKind.Choice) {
+      return [];
+    }
+    if (isYes) {
+      return this.values.listed(this.values.secondOf(bit));
+    }
+
+    return this.values.listed(this.values.firstOf(bit));
+  }
+
+  private picked(state: LedgerState, act: PickAct): LedgerState[] {
+    const test = this.valueOf(state, act.test);
+    const yes = this.valueOf(state, act.yes);
+    const no = this.valueOf(state, act.no);
+    if (test == kYes || yes == no) {
+      state.keepRegister(act.into, yes);
+
+      return [];
+    }
+    if (test == kNo) {
+      state.keepRegister(act.into, no);
+
+      return [];
+    }
+
+    if (this.isCrowded) {
+      state.keepRegister(act.into, this.blended([yes, no], -1));
+
+      return [];
+    }
+
+    const other = state.copy();
+
+    this.decided(state, act.test, true);
+    this.decided(other, act.test, false);
+    state.keepRegister(act.into, this.valueOf(state, act.yes));
+    other.keepRegister(act.into, this.valueOf(other, act.no));
+
+    return [other];
+  }
+
+  private filledIn(state: LedgerState, fact: int): void {
+    for (const pointer of this.values.itemsOf(fact)) {
+      if (this.values.isPointer(pointer)) {
+        state.neverNull(this.values.firstOf(pointer));
+        state.changed(this.values, { kind: ChangeKind.Filled, pointer });
+      }
+    }
+  }
+
+  private decided(state: LedgerState, operand: int, isYes: boolean): void {
+    const test = this.valueOf(state, operand);
+
+    for (const fact of this.nullsOf(test, isYes)) {
+      if (this.values.kindOf(fact) == ValueKind.Parts) {
+        this.filledIn(state, fact);
+      } else {
+        this.nullified(state, fact);
+      }
+    }
+
+    if (operand >= 0) {
+      state.keepRegister(operand, this.bitOf(isYes));
+    }
+  }
+}

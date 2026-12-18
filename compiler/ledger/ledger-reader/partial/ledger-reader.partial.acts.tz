@@ -1,0 +1,409 @@
+import {
+  LLVMBlock,
+  LLVMType,
+  LLVMValue,
+} from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMConstIntGetZExtValue,
+  LLVMCountIncoming,
+  LLVMGetCalledFunctionType,
+  LLVMGetCalledValue,
+  LLVMGetCondition,
+  LLVMGetFirstInstruction,
+  LLVMGetGEPSourceElementType,
+  LLVMGetICmpPredicate,
+  LLVMGetIncomingBlock,
+  LLVMGetIncomingValue,
+  LLVMGetIndices,
+  LLVMGetInstructionOpcode,
+  LLVMGetNextInstruction,
+  LLVMGetNumArgOperands,
+  LLVMGetNumOperands,
+  LLVMGetOperand,
+  LLVMGetSuccessor,
+  LLVMGetTypeKind,
+  LLVMGetValueKind,
+  LLVMTypeOf,
+  memmove,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  kAndCode,
+  kBitShape,
+  kBranchCode,
+  kCallCode,
+  kCompareCode,
+  kDifferentCompare,
+  kEqualCompare,
+  kExtractCode,
+  kIndexBytes,
+  kInsertCode,
+  kIntegerKind,
+  kIntegerValue,
+  kJumpCode,
+  kLoadCode,
+  kOrCode,
+  kPhiCode,
+  kPointerKind,
+  kReturnCode,
+  kSelectCode,
+  kSignedLessCompare,
+  kStepCode,
+  kStoreCode,
+  kXorCode,
+  kZeroExtendCode,
+} from "../../const/ledger.const.llvm.tz";
+import {
+  kFieldStep,
+  kIndexStep,
+  kOffsetStep,
+  kStepAny,
+  kStepKinds,
+  kUnknown,
+} from "../../const/ledger.const.tz";
+import {
+  ActKind,
+  LedgerAct,
+  LedgerBlock,
+  LedgerPhi,
+  LogicKind,
+} from "../../types/ledger.types.code.tz";
+import { LedgerReader } from "../ledger-reader.tz";
+
+partial class LedgerReader {
+  private blockRead(block: LLVMBlock): LedgerBlock {
+    const acts: LedgerAct[] = [];
+    const phis: LedgerPhi[] = [];
+    const nexts: int[] = [];
+
+    this.marked(acts, this.ledger.markAt(block));
+
+    let instruction = LLVMGetFirstInstruction(block);
+
+    while (instruction != undefined) {
+      if (LLVMGetInstructionOpcode(instruction) == kPhiCode) {
+        this.phiRead(instruction, phis);
+      } else {
+        this.actRead(instruction, acts, nexts);
+      }
+
+      this.marked(acts, this.ledger.markAfter(instruction));
+      instruction = LLVMGetNextInstruction(instruction);
+    }
+
+    return { acts, phis, nexts };
+  }
+
+  private readonly marked(acts: LedgerAct[], mark: int): void {
+    if (mark > 0) {
+      acts.push({ kind: ActKind.Mark, id: 0, mark });
+    }
+  }
+
+  private phiRead(phi: LLVMValue, phis: LedgerPhi[]): void {
+    const shape = this.shapes.of(LLVMTypeOf(phi));
+    if (!this.isSeen(shape)) {
+      return;
+    }
+
+    const given: int[] = [];
+    const blocks: int[] = [];
+    const count = LLVMCountIncoming(phi);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      given.push(this.operand(LLVMGetIncomingValue(phi, index)));
+      blocks.push(this.blockOf(LLVMGetIncomingBlock(phi, index)));
+    }
+
+    phis.push({ into: this.registerOf(phi), values: given, blocks });
+  }
+
+  private readonly blockOf(block: LLVMBlock): int {
+    return this.places.get(block) ?? 0;
+  }
+
+  private readonly isSeen(shape: int): boolean {
+    return shape == kBitShape || this.shapes.holdsPointer(shape);
+  }
+
+  private readonly isSkipped(value: LLVMValue): boolean {
+    const register = this.registers.get(value);
+
+    return register != undefined && this.skipped.has(register);
+  }
+
+  private actRead(
+    instruction: LLVMValue,
+    acts: LedgerAct[],
+    nexts: int[],
+  ): void {
+    const id = this.actId();
+
+    switch (LLVMGetInstructionOpcode(instruction)) {
+      case kLoadCode:
+        return this.loadRead(instruction, acts);
+      case kStoreCode:
+        return this.storeRead(instruction, acts);
+      case kStepCode:
+        return this.stepRead(instruction, acts);
+      case kExtractCode:
+      case kInsertCode:
+        return this.partRead(instruction, acts);
+      case kCompareCode:
+        return this.compareRead(instruction, acts);
+      case kAndCode:
+      case kOrCode:
+      case kXorCode:
+        return this.logicRead(instruction, acts);
+      case kSelectCode:
+        return this.pickRead(instruction, acts);
+      case kZeroExtendCode: {
+        const from = this.registerOf(LLVMGetOperand(instruction, 0));
+
+        this.origins.set(this.registerOf(instruction), from);
+
+        return;
+      }
+      case kCallCode:
+        return this.callRead(instruction, acts);
+      case kJumpCode: {
+        const next = this.blockOf(LLVMGetSuccessor(instruction, 0));
+
+        acts.push({ kind: ActKind.Jump, id, next });
+        nexts.push(next);
+
+        return;
+      }
+      case kBranchCode: {
+        const test = this.operand(LLVMGetCondition(instruction));
+        const yes = this.blockOf(LLVMGetSuccessor(instruction, 0));
+        const no = this.blockOf(LLVMGetSuccessor(instruction, 1));
+
+        acts.push({ kind: ActKind.Branch, id, test, yes, no });
+        nexts.push(yes, no);
+
+        return;
+      }
+      case kReturnCode: {
+        let value = this.constant(kUnknown);
+        if (LLVMGetNumOperands(instruction) > 0) {
+          value = this.operand(LLVMGetOperand(instruction, 0));
+        }
+
+        acts.push({ kind: ActKind.Return, id, value });
+
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  private loadRead(load: LLVMValue, acts: LedgerAct[]): void {
+    const pointer = LLVMGetOperand(load, 0);
+    if (this.isSkipped(pointer)) {
+      return;
+    }
+
+    const from = this.operand(pointer);
+    const shape = this.shapes.of(LLVMTypeOf(load));
+    const into = this.registerOf(load);
+
+    acts.push({ kind: ActKind.Load, id: this.actId(), into, shape, from });
+  }
+
+  private storeRead(store: LLVMValue, acts: LedgerAct[]): void {
+    const given = LLVMGetOperand(store, 0);
+    const pointer = LLVMGetOperand(store, 1);
+    if (this.isSkipped(pointer)) {
+      return;
+    }
+
+    const into = this.operand(pointer);
+    const shape = this.shapes.of(LLVMTypeOf(given));
+    const value = this.operand(given);
+
+    acts.push({ kind: ActKind.Store, id: this.actId(), value, shape, into });
+  }
+
+  private stepRead(step: LLVMValue, acts: LedgerAct[]): void {
+    const pointer = LLVMGetOperand(step, 0);
+    const into = this.registerOf(step);
+    if (this.isSkipped(pointer)) {
+      this.skipped.add(into);
+
+      return;
+    }
+
+    const steps: int[] = [];
+    const count = LLVMGetNumOperands(step).toUint32();
+    const source = LLVMGetTypeKind(LLVMGetGEPSourceElementType(step));
+    const isBytes = source == kIntegerKind;
+
+    for (let index: uint32 = 1; index < count; index++) {
+      const value = LLVMGetOperand(step, index);
+      const made = this.stepOf(value, isBytes);
+      if (index == 1 && count > 2 && made == kFieldStep) {
+        continue;
+      }
+
+      steps.push(made);
+    }
+
+    const from = this.operand(pointer);
+
+    acts.push({ kind: ActKind.Step, id: this.actId(), into, from, steps });
+  }
+
+  private stepOf(index: LLVMValue, isBytes: boolean): int {
+    if (LLVMGetValueKind(index) == kIntegerValue) {
+      const number = LLVMConstIntGetZExtValue(index).toInt();
+      if (isBytes) {
+        return number * kStepKinds + kOffsetStep;
+      }
+
+      return number * kStepKinds + kFieldStep;
+    }
+
+    const register = this.registerOf(index);
+    if (register < 0 || isBytes) {
+      return kStepAny;
+    }
+
+    this.indexes.add(register);
+
+    return register * kStepKinds + kIndexStep;
+  }
+
+  private partRead(instruction: LLVMValue, acts: LedgerAct[]): void {
+    const whole = LLVMGetOperand(instruction, 0);
+    const shape = this.shapes.of(LLVMTypeOf(whole));
+    const into = this.registerOf(instruction);
+    const from = this.operand(whole);
+    const index = this.partIndex(instruction);
+    const id = this.actId();
+    if (LLVMGetInstructionOpcode(instruction) == kExtractCode) {
+      const isTurned = this.ledger.isTurned(instruction);
+
+      acts.push({
+        kind: ActKind.Part,
+        id,
+        into,
+        from,
+        shape,
+        index,
+        isTurned,
+      });
+
+      return;
+    }
+
+    const value = this.operand(LLVMGetOperand(instruction, 1));
+
+    acts.push({ kind: ActKind.Join, id, into, from, shape, value, index });
+  }
+
+  private readonly partIndex(instruction: LLVMValue): int {
+    const cells: uint32[] = [0];
+
+    memmove(cells, LLVMGetIndices(instruction), kIndexBytes);
+
+    return cells[0]?.toInt() ?? 0;
+  }
+
+  private compareRead(compare: LLVMValue, acts: LedgerAct[]): void {
+    const predicate = LLVMGetICmpPredicate(compare);
+    const first = LLVMGetOperand(compare, 0);
+    const second = LLVMGetOperand(compare, 1);
+    const isSame = predicate == kEqualCompare;
+    const isPointer =
+      LLVMGetTypeKind(LLVMTypeOf(first)) == kPointerKind &&
+      (isSame || predicate == kDifferentCompare);
+    if (!isPointer && predicate != kSignedLessCompare) {
+      return;
+    }
+
+    acts.push({
+      kind: ActKind.Compare,
+      id: this.actId(),
+      into: this.registerOf(compare),
+      left: this.operand(first),
+      right: this.operand(second),
+      isEqual: isSame,
+    });
+  }
+
+  private logicRead(instruction: LLVMValue, acts: LedgerAct[]): void {
+    if (this.shapes.of(LLVMTypeOf(instruction)) != kBitShape) {
+      return;
+    }
+
+    const code = LLVMGetInstructionOpcode(instruction);
+    let logic = LogicKind.Xor;
+    if (code == kAndCode) {
+      logic = LogicKind.And;
+    } else if (code == kOrCode) {
+      logic = LogicKind.Or;
+    }
+
+    acts.push({
+      kind: ActKind.Logic,
+      id: this.actId(),
+      into: this.registerOf(instruction),
+      logic,
+      left: this.operand(LLVMGetOperand(instruction, 0)),
+      right: this.operand(LLVMGetOperand(instruction, 1)),
+    });
+  }
+
+  private pickRead(pick: LLVMValue, acts: LedgerAct[]): void {
+    if (!this.isSeen(this.shapes.of(LLVMTypeOf(pick)))) {
+      return;
+    }
+
+    acts.push({
+      kind: ActKind.Pick,
+      id: this.actId(),
+      into: this.registerOf(pick),
+      test: this.operand(LLVMGetOperand(pick, 0)),
+      yes: this.operand(LLVMGetOperand(pick, 1)),
+      no: this.operand(LLVMGetOperand(pick, 2)),
+    });
+  }
+
+  private functionType(type: LLVMType): int {
+    const known = this.types.get(type);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.types.size;
+
+    this.types.set(type, made);
+
+    return made;
+  }
+
+  private callRead(call: LLVMValue, acts: LedgerAct[]): void {
+    if (this.ledger.isCountCheck(call)) {
+      return;
+    }
+
+    const args: int[] = [];
+    const count = LLVMGetNumArgOperands(call);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      args.push(this.operand(LLVMGetOperand(call, index)));
+    }
+
+    acts.push({
+      kind: ActKind.Call,
+      id: this.actId(),
+      into: this.registerOf(call),
+      shape: this.shapes.of(LLVMTypeOf(call)),
+      callee: this.functionAt(LLVMGetCalledValue(call)),
+      type: this.functionType(LLVMGetCalledFunctionType(call)),
+      note: this.ledger.noteOf(call),
+      args,
+    });
+  }
+}

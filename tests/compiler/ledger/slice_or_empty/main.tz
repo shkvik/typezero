@@ -1,0 +1,19 @@
+class Doc {
+  public constructor(public title: string) {}
+}
+
+function shown(shelves: Read<Map<int, Doc[]>>, shelf: int): void {
+  for (const doc of shelves.get(shelf)?.slice() ?? []) {
+    console.log(doc.title);
+  }
+}
+
+function main(): void {
+  const shelves = new Map<int, Doc[]>();
+
+  shelves.set(1, [new Doc("ann"), new Doc("bob")]);
+  shown(shelves, 1);
+  shown(shelves, 1);
+}
+
+main();

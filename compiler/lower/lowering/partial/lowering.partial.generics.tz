@@ -207,9 +207,9 @@ partial class Lowering {
       const isLent = param != undefined && this.isBorrowedParam(param);
       const isMoved = one.owned == true;
       if (!isLent && !isMoved && this.isManaged(one.tz)) {
-        const shared = this.sharedValue(frame, one);
+        const own = this.owning(frame, one);
 
-        values.push(shared);
+        values.push(own.value);
 
         continue;
       }

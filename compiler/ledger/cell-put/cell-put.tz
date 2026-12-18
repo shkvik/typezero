@@ -1,0 +1,15 @@
+export function cellPut<T>(list: T[], at: int, value: Own<T>): void {
+  if (at >= 0 && at < list.length) {
+    list[at] = value;
+  }
+}
+
+export function filled(count: int, value: int): int[] {
+  const made: int[] = [];
+
+  while (made.length < count) {
+    made.push(value);
+  }
+
+  return made;
+}

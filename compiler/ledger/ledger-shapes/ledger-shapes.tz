@@ -1,0 +1,129 @@
+import { replace } from "tz:mem";
+import { LLVMType } from "../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMCountStructElementTypes,
+  LLVMGetArrayLength2,
+  LLVMGetElementType,
+  LLVMGetIntTypeWidth,
+  LLVMGetTypeKind,
+  LLVMStructGetTypeAtIndex,
+} from "../../lower/llvm-api/llvm-read.tz";
+import {
+  kArrayKind,
+  kBitShape,
+  kIntegerKind,
+  kLengthBits,
+  kLengthShape,
+  kLongestArray,
+  kNumberShape,
+  kPointerKind,
+  kPointerShape,
+  kStructKind,
+} from "../const/ledger.const.llvm.tz";
+import { LedgerShape, ShapeKind } from "../types/ledger.types.code.tz";
+
+export class LedgerShapes {
+  private shapes: LedgerShape[];
+  private readonly known: Map<LLVMType, int>;
+
+  public constructor() {
+    this.shapes = [
+      { kind: ShapeKind.Number, parts: [], holdsPointer: false },
+      { kind: ShapeKind.Bit, parts: [], holdsPointer: false },
+      { kind: ShapeKind.Pointer, parts: [], holdsPointer: true },
+      { kind: ShapeKind.Number, parts: [], holdsPointer: false },
+    ];
+    this.known = new Map<LLVMType, int>();
+  }
+
+  public taken(): LedgerShape[] {
+    return replace(this.shapes, []);
+  }
+
+  public of(type: LLVMType): int {
+    const known = this.known.get(type);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.made(type);
+
+    this.known.set(type, made);
+
+    return made;
+  }
+
+  private made(type: LLVMType): int {
+    switch (LLVMGetTypeKind(type)) {
+      case kPointerKind:
+        return kPointerShape;
+      case kIntegerKind:
+        return this.integerShape(type);
+      case kStructKind:
+        return this.structMade(type);
+      case kArrayKind:
+        return this.arrayMade(type);
+      default:
+        return kNumberShape;
+    }
+  }
+
+  private readonly integerShape(type: LLVMType): int {
+    const width = LLVMGetIntTypeWidth(type).toInt();
+    if (width == 1) {
+      return kBitShape;
+    }
+    if (width == kLengthBits) {
+      return kLengthShape;
+    }
+
+    return kNumberShape;
+  }
+
+  private structMade(type: LLVMType): int {
+    const count = LLVMCountStructElementTypes(type);
+    const parts: int[] = [];
+
+    for (let index: uint32 = 0; index < count; index++) {
+      parts.push(this.of(LLVMStructGetTypeAtIndex(type, index)));
+    }
+
+    return this.added(parts);
+  }
+
+  private arrayMade(type: LLVMType): int {
+    const length = LLVMGetArrayLength2(type).toInt();
+    const item = this.of(LLVMGetElementType(type));
+    const parts: int[] = [];
+
+    for (let index = 0; index < Math.min(length, kLongestArray); index++) {
+      parts.push(item);
+    }
+
+    return this.added(parts);
+  }
+
+  private added(parts: Own<int[]>): int {
+    const holdsPointer = parts.some((part) => this.holdsPointer(part));
+
+    this.shapes.push({ kind: ShapeKind.Struct, parts, holdsPointer });
+
+    return this.shapes.length - 1;
+  }
+
+  public readonly kindOf(shape: int): ShapeKind {
+    return this.shapes[shape]?.kind ?? ShapeKind.Number;
+  }
+
+  public readonly holdsPointer(shape: int): boolean {
+    return this.shapes[shape]?.holdsPointer ?? false;
+  }
+
+  public readonly partsOf(shape: int): int[] {
+    return this.shapes[shape]?.parts.slice() ?? [];
+  }
+
+  public readonly partOf(shape: int, index: int): int {
+    return this.shapes[shape]?.parts[index] ?? kNumberShape;
+  }
+}

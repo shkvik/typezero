@@ -43,6 +43,7 @@ partial class Lowering {
 
     if (frame.scopes.length == 0) {
       this.managedGlobals.push(place);
+      this.ledger.ownerMade(pointer, flag);
     } else {
       this.keepPlace(frame, place);
     }
@@ -204,8 +205,9 @@ partial class Lowering {
   ): void {
     if (isRetain && this.isCheckingCounts) {
       const counting = this.countHelper(kArrayRetain, true, CountForm.Pointer);
+      const call = frame.made.call(counting, [value.value]);
 
-      frame.made.call(counting, [value.value]);
+      this.ledger.countChecked(call);
 
       return;
     }
@@ -215,7 +217,9 @@ partial class Lowering {
 
     const helper = this.ownDropHelper(value.tz);
 
-    frame.made.call(helper, [value.value]);
+    const call = frame.made.call(helper, [value.value]);
+
+    this.dropNoted(call, value.tz);
   }
 
   private ownDropHelper(type: Type): IrCallee {

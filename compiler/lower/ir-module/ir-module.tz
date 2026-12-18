@@ -104,6 +104,10 @@ export class IrModule {
     return this.callees.get(name);
   }
 
+  public readonly functionNames(): string[] {
+    return [...this.callees.keys()];
+  }
+
   public signature(result: string, params: Read<string[]>): LLVMType {
     const elements = params.map((param) => this.type(param));
     const returned = this.type(result);
@@ -329,4 +333,3 @@ export class IrModule {
     return failed == 0;
   }
 }
-

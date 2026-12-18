@@ -18,3 +18,10 @@ export const kLinkerArguments = [
   "/machine:x64",
 ];
 export const kSystemLibraries = ["/defaultlib:libcmt", "/defaultlib:kernel32"];
+export const kLedgerWord = "memory ledger";
+export const kLedgerUnfinished =
+  "the memory ledger could not check the program to the end: " +
+  "the program is not built";
+export const kLedgerNote =
+  "the ownership check accepted the program, but its machine code would " +
+  "break memory: this is a mistake of the compiler, the program is not built";

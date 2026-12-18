@@ -1,0 +1,445 @@
+class Doc {
+  public constructor(public words: Own<string[]>) {}
+}
+
+class Name {
+  public constructor(public text: string) {}
+}
+
+function cut(text: string): int {
+  const part0 = text.slice(0, 20);
+  const part1 = text.slice(1, 21);
+  const part2 = text.slice(2, 22);
+  const part3 = text.slice(3, 23);
+  const part4 = text.slice(4, 24);
+  const part5 = text.slice(5, 25);
+  const part6 = text.slice(6, 26);
+  const part7 = text.slice(7, 27);
+  const part8 = text.slice(8, 28);
+  const part9 = text.slice(9, 29);
+  let sum = 0;
+
+  for (let index = 0; index < 3; index++) {
+    sum += index;
+  }
+
+  return (
+    sum +
+    part0.length +
+    part1.length +
+    part2.length +
+    part3.length +
+    part4.length +
+    part5.length +
+    part6.length +
+    part7.length +
+    part8.length +
+    part9.length
+  );
+}
+
+function filled(
+  doc0: Doc | undefined,
+  doc1: Doc | undefined,
+  doc2: Doc | undefined,
+  doc3: Doc | undefined,
+  doc4: Doc | undefined,
+  doc5: Doc | undefined,
+  doc6: Doc | undefined,
+  doc7: Doc | undefined,
+  doc8: Doc | undefined,
+  doc9: Doc | undefined,
+): int {
+  const own0 = doc0 ?? new Doc([]);
+  const own1 = doc1 ?? new Doc([]);
+  const own2 = doc2 ?? new Doc([]);
+  const own3 = doc3 ?? new Doc([]);
+  const own4 = doc4 ?? new Doc([]);
+  const own5 = doc5 ?? new Doc([]);
+  const own6 = doc6 ?? new Doc([]);
+  const own7 = doc7 ?? new Doc([]);
+  const own8 = doc8 ?? new Doc([]);
+  const own9 = doc9 ?? new Doc([]);
+
+  return (
+    own0.words.length +
+    own1.words.length +
+    own2.words.length +
+    own3.words.length +
+    own4.words.length +
+    own5.words.length +
+    own6.words.length +
+    own7.words.length +
+    own8.words.length +
+    own9.words.length
+  );
+}
+
+function maybe(count: int): int {
+  let own0: Doc | undefined = undefined;
+
+  if (count > 0) {
+    own0 = new Doc([`${count}`]);
+  }
+
+  let own1: Doc | undefined = undefined;
+
+  if (count > 1) {
+    own1 = new Doc([`${count}`]);
+  }
+
+  let own2: Doc | undefined = undefined;
+
+  if (count > 2) {
+    own2 = new Doc([`${count}`]);
+  }
+
+  let own3: Doc | undefined = undefined;
+
+  if (count > 3) {
+    own3 = new Doc([`${count}`]);
+  }
+
+  let own4: Doc | undefined = undefined;
+
+  if (count > 4) {
+    own4 = new Doc([`${count}`]);
+  }
+
+  let own5: Doc | undefined = undefined;
+
+  if (count > 5) {
+    own5 = new Doc([`${count}`]);
+  }
+
+  let own6: Doc | undefined = undefined;
+
+  if (count > 6) {
+    own6 = new Doc([`${count}`]);
+  }
+
+  let own7: Doc | undefined = undefined;
+
+  if (count > 7) {
+    own7 = new Doc([`${count}`]);
+  }
+
+  let own8: Doc | undefined = undefined;
+
+  if (count > 8) {
+    own8 = new Doc([`${count}`]);
+  }
+
+  let own9: Doc | undefined = undefined;
+
+  if (count > 9) {
+    own9 = new Doc([`${count}`]);
+  }
+
+  return (
+    (own0?.words.length ?? 0) +
+    (own1?.words.length ?? 0) +
+    (own2?.words.length ?? 0) +
+    (own3?.words.length ?? 0) +
+    (own4?.words.length ?? 0) +
+    (own5?.words.length ?? 0) +
+    (own6?.words.length ?? 0) +
+    (own7?.words.length ?? 0) +
+    (own8?.words.length ?? 0) +
+    (own9?.words.length ?? 0)
+  );
+}
+
+function picked(first: Read<Name>, second: Read<Name>, count: int): int {
+  let look0 = first;
+
+  if (count % 2 == 0) {
+    look0 = second;
+  }
+
+  let look1 = first;
+
+  if (count % 3 == 0) {
+    look1 = second;
+  }
+
+  let look2 = first;
+
+  if (count % 4 == 0) {
+    look2 = second;
+  }
+
+  let look3 = first;
+
+  if (count % 5 == 0) {
+    look3 = second;
+  }
+
+  let look4 = first;
+
+  if (count % 6 == 0) {
+    look4 = second;
+  }
+
+  let look5 = first;
+
+  if (count % 7 == 0) {
+    look5 = second;
+  }
+
+  let look6 = first;
+
+  if (count % 8 == 0) {
+    look6 = second;
+  }
+
+  let look7 = first;
+
+  if (count % 9 == 0) {
+    look7 = second;
+  }
+
+  let look8 = first;
+
+  if (count % 10 == 0) {
+    look8 = second;
+  }
+
+  let look9 = first;
+
+  if (count % 11 == 0) {
+    look9 = second;
+  }
+
+  return (
+    look0.text.length +
+    look1.text.length +
+    look2.text.length +
+    look3.text.length +
+    look4.text.length +
+    look5.text.length +
+    look6.text.length +
+    look7.text.length +
+    look8.text.length +
+    look9.text.length
+  );
+}
+
+function left(count: int): int {
+  const own0 = new Doc([`${count + 0}`]);
+
+  if (count == 0) {
+    return own0.words.length;
+  }
+
+  const own1 = new Doc([`${count + 1}`]);
+
+  if (count == 1) {
+    return own1.words.length;
+  }
+
+  const own2 = new Doc([`${count + 2}`]);
+
+  if (count == 2) {
+    return own2.words.length;
+  }
+
+  const own3 = new Doc([`${count + 3}`]);
+
+  if (count == 3) {
+    return own3.words.length;
+  }
+
+  const own4 = new Doc([`${count + 4}`]);
+
+  if (count == 4) {
+    return own4.words.length;
+  }
+
+  const own5 = new Doc([`${count + 5}`]);
+
+  if (count == 5) {
+    return own5.words.length;
+  }
+
+  const own6 = new Doc([`${count + 6}`]);
+
+  if (count == 6) {
+    return own6.words.length;
+  }
+
+  const own7 = new Doc([`${count + 7}`]);
+
+  if (count == 7) {
+    return own7.words.length;
+  }
+
+  const own8 = new Doc([`${count + 8}`]);
+
+  if (count == 8) {
+    return own8.words.length;
+  }
+
+  const own9 = new Doc([`${count + 9}`]);
+
+  if (count == 9) {
+    return own9.words.length;
+  }
+
+  return (
+    own0.words.length +
+    own1.words.length +
+    own2.words.length +
+    own3.words.length +
+    own4.words.length +
+    own5.words.length +
+    own6.words.length +
+    own7.words.length +
+    own8.words.length +
+    own9.words.length
+  );
+}
+
+function noted(text: string, count: int): int {
+  const isOdd0 = count % 2 == 1;
+  let part0: string | undefined = undefined;
+
+  if (isOdd0) {
+    part0 = text.slice(0, 9);
+  }
+
+  const isOdd1 = count % 3 == 1;
+  let part1: string | undefined = undefined;
+
+  if (isOdd1) {
+    part1 = text.slice(1, 10);
+  }
+
+  const isOdd2 = count % 4 == 1;
+  let part2: string | undefined = undefined;
+
+  if (isOdd2) {
+    part2 = text.slice(2, 11);
+  }
+
+  const isOdd3 = count % 5 == 1;
+  let part3: string | undefined = undefined;
+
+  if (isOdd3) {
+    part3 = text.slice(3, 12);
+  }
+
+  const isOdd4 = count % 6 == 1;
+  let part4: string | undefined = undefined;
+
+  if (isOdd4) {
+    part4 = text.slice(4, 13);
+  }
+
+  const isOdd5 = count % 7 == 1;
+  let part5: string | undefined = undefined;
+
+  if (isOdd5) {
+    part5 = text.slice(5, 14);
+  }
+
+  const isOdd6 = count % 8 == 1;
+  let part6: string | undefined = undefined;
+
+  if (isOdd6) {
+    part6 = text.slice(6, 15);
+  }
+
+  const isOdd7 = count % 9 == 1;
+  let part7: string | undefined = undefined;
+
+  if (isOdd7) {
+    part7 = text.slice(7, 16);
+  }
+
+  const isOdd8 = count % 10 == 1;
+  let part8: string | undefined = undefined;
+
+  if (isOdd8) {
+    part8 = text.slice(8, 17);
+  }
+
+  const isOdd9 = count % 11 == 1;
+  let part9: string | undefined = undefined;
+
+  if (isOdd9) {
+    part9 = text.slice(9, 18);
+  }
+
+  let total = 0;
+
+  if (isOdd0) {
+    total += part0?.length ?? 0;
+  }
+
+  if (isOdd1) {
+    total += part1?.length ?? 0;
+  }
+
+  if (isOdd2) {
+    total += part2?.length ?? 0;
+  }
+
+  if (isOdd3) {
+    total += part3?.length ?? 0;
+  }
+
+  if (isOdd4) {
+    total += part4?.length ?? 0;
+  }
+
+  if (isOdd5) {
+    total += part5?.length ?? 0;
+  }
+
+  if (isOdd6) {
+    total += part6?.length ?? 0;
+  }
+
+  if (isOdd7) {
+    total += part7?.length ?? 0;
+  }
+
+  if (isOdd8) {
+    total += part8?.length ?? 0;
+  }
+
+  if (isOdd9) {
+    total += part9?.length ?? 0;
+  }
+
+  return total;
+}
+
+function main(): void {
+  const text = "some long text that is cut into many many parts of it";
+  const wide = `привет, ${text}`;
+
+  console.log("cut", cut(text), cut(wide));
+  console.log(
+    "filled",
+    filled(
+      new Doc(["a", "b"]),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ),
+  );
+  console.log("maybe", maybe(0), maybe(4), maybe(40));
+  console.log("picked", picked(new Name("a"), new Name("bb"), 6));
+  console.log("left", left(3), left(99));
+  console.log("noted", noted(text, 7), noted(wide, 31));
+}
+
+main();

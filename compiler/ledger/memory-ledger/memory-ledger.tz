@@ -1,0 +1,156 @@
+import { replace } from "tz:mem";
+import { LLVMBlock, LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import {
+  LedgerGlobal,
+  LedgerMark,
+  LedgerNote,
+  LedgerSignature,
+  NoteKind,
+  TypeHold,
+} from "../types/ledger.types.notes.tz";
+import { LedgerName, LedgerNotes } from "../types/ledger.types.check.tz";
+
+export class MemoryLedger {
+  private signatures: LedgerSignature[];
+  private names: LedgerName[];
+  private notes: LedgerNote[];
+  private marks: LedgerMark[];
+  private arrayModules: int[];
+  public readonly globals: LedgerGlobal[];
+  private readonly notesOf: Map<LLVMValue, int>;
+  private readonly marksAfter: Map<LLVMValue, int>;
+  private readonly marksAt: Map<LLVMBlock, int>;
+  private readonly owners: Set<LLVMValue>;
+  private readonly flagged: Map<LLVMValue, LLVMValue>;
+  private readonly flags: Set<LLVMValue>;
+  private readonly turned: Set<LLVMValue>;
+  private readonly handles: Set<LLVMValue>;
+  private readonly counts: Set<LLVMValue>;
+
+  public constructor() {
+    this.signatures = [];
+    this.names = [];
+    this.notes = [];
+    this.marks = [{ module: 0, loc: 0 }];
+    this.globals = [];
+    this.arrayModules = [];
+    this.notesOf = new Map<LLVMValue, int>();
+    this.marksAfter = new Map<LLVMValue, int>();
+    this.marksAt = new Map<LLVMBlock, int>();
+    this.owners = new Set<LLVMValue>();
+    this.flagged = new Map<LLVMValue, LLVMValue>();
+    this.flags = new Set<LLVMValue>();
+    this.turned = new Set<LLVMValue>();
+    this.handles = new Set<LLVMValue>();
+    this.counts = new Set<LLVMValue>();
+  }
+
+  public signed(name: string, signature: Own<LedgerSignature>): void {
+    this.names.push({ name, signature: this.signatures.length });
+    this.signatures.push(signature);
+  }
+
+  public arrayModuleAdded(module: int): void {
+    this.arrayModules.push(module);
+  }
+
+  public closureNoted(call: LLVMValue, signature: Own<LedgerSignature>): void {
+    const index = this.signatures.length;
+
+    this.signatures.push(signature);
+    this.noted(call, { kind: NoteKind.Closure, signature: index });
+  }
+
+  public taken(): LedgerNotes {
+    return {
+      signatures: replace(this.signatures, []),
+      names: replace(this.names, []),
+      notes: replace(this.notes, []),
+      marks: replace(this.marks, []),
+      arrayModules: replace(this.arrayModules, []),
+    };
+  }
+
+  public noted(call: LLVMValue, note: Own<LedgerNote>): void {
+    this.notesOf.set(call, this.notes.length);
+    this.notes.push(note);
+  }
+
+  public markedAt(block: LLVMBlock, mark: Own<LedgerMark>): void {
+    this.marksAt.set(block, this.marks.length);
+    this.marks.push(mark);
+  }
+
+  public markedAfter(last: LLVMValue, mark: Own<LedgerMark>): void {
+    this.marksAfter.set(last, this.marks.length);
+    this.marks.push(mark);
+  }
+
+  public globalMade(
+    value: LLVMValue,
+    hold: TypeHold,
+    flag: LLVMValue | undefined,
+  ): void {
+    this.globals.push({ value, hold, flag });
+  }
+
+  public ownerMade(slot: LLVMValue, flag: LLVMValue | undefined): void {
+    if (flag == undefined) {
+      this.owners.add(slot);
+    } else {
+      this.flagged.set(slot, flag);
+    }
+  }
+
+  public resultTurned(ok: LLVMValue): void {
+    this.turned.add(ok);
+  }
+
+  public countChecked(call: LLVMValue): void {
+    this.counts.add(call);
+  }
+
+  public handleMade(value: LLVMValue): void {
+    this.handles.add(value);
+  }
+
+  public flagMade(flag: LLVMValue): void {
+    this.flags.add(flag);
+  }
+
+  public readonly noteOf(call: LLVMValue): int {
+    return this.notesOf.get(call) ?? -1;
+  }
+
+  public readonly markAt(block: LLVMBlock): int {
+    return this.marksAt.get(block) ?? 0;
+  }
+
+  public readonly markAfter(instruction: LLVMValue): int {
+    return this.marksAfter.get(instruction) ?? 0;
+  }
+
+  public readonly isOwner(slot: LLVMValue): boolean {
+    return this.owners.has(slot);
+  }
+
+  public readonly flagOf(slot: LLVMValue): LLVMValue | undefined {
+    return this.flagged.get(slot);
+  }
+
+  public readonly isTurned(ok: LLVMValue): boolean {
+    return this.turned.has(ok);
+  }
+
+  public readonly isCountCheck(call: LLVMValue): boolean {
+    return this.counts.has(call);
+  }
+
+  public readonly isHandle(value: LLVMValue): boolean {
+    return this.handles.has(value);
+  }
+
+  public readonly isFlag(slot: LLVMValue): boolean {
+    return this.flags.has(slot);
+  }
+}

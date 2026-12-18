@@ -33,6 +33,7 @@ import {
   LLVMType,
   LLVMValue,
 } from "../llvm-api/llvm-api.tz";
+import { LLVMGetLastInstruction } from "../llvm-api/llvm-read.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
 import { IrTypes } from "../ir-types/ir-types.tz";
 import {
@@ -122,6 +123,10 @@ export class IrFunction {
 
   public readonly currentBlock(): LLVMBlock {
     return LLVMGetInsertBlock(this.builder);
+  }
+
+  public readonly lastInstruction(): LLVMValue | undefined {
+    return LLVMGetLastInstruction(this.currentBlock());
   }
 
   public readonly isClosed(): boolean {
@@ -381,4 +386,3 @@ export class IrFunction {
     }
   }
 }
-

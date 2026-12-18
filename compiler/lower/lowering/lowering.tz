@@ -76,12 +76,14 @@ import "./partial/lowering.partial.json-values.tz";
 import "./partial/lowering.partial.json-calls.tz";
 import "./partial/lowering.partial.json-writes.tz";
 import "./partial/lowering.partial.cells.tz";
+import "./partial/lowering.partial.ledger.tz";
 import { Module, Program } from "../../program/module/types/module.types.tz";
 import { TypeStore } from "../../program/type/type-store/type-store.tz";
 import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
 import { TypeSystem } from "../../semantic/types/type-system/type-system.tz";
 import { IrFunction } from "../ir-function/ir-function.tz";
 import { IrCallee } from "../ir-function/types/ir-function.types.tz";
+import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
 import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
 import { Expr } from "../../program/ast/types/ast.types.expressions.tz";
@@ -118,6 +120,7 @@ import {
 export class Lowering {
   private readonly values: ExpressionTypes;
   public readonly ir: IrModule;
+  private ledger: MemoryLedger;
   private unlowered: Unlowered[];
   private readonly places: Map<string, Place>;
   private managedGlobals: Place[];
@@ -185,6 +188,7 @@ export class Lowering {
 
     this.values = values;
     this.ir = new IrModule(name);
+    this.ledger = new MemoryLedger();
     this.unlowered = [];
     this.places = new Map<string, Place>();
     this.managedGlobals = [];
@@ -271,12 +275,18 @@ export class Lowering {
     return this.values.types.program;
   }
 
+  public takeLedger(): MemoryLedger {
+    return replace(this.ledger, new MemoryLedger());
+  }
+
   public auditedCounts(): string[] {
     return replace(this.audited, []);
   }
 
   public run(): LoweredProgram {
     const tree = this.values.types.program.tree;
+
+    this.arrayModuleNoted();
 
     const main = new IrFunction(this.ir, kMainName, kFlagType, []);
     const modules = this.values.types.program.order.filter((module) =>

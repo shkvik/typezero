@@ -1,0 +1,493 @@
+import {
+  kAnyClosure,
+  kFreeAll,
+  kFreeNothing,
+  kFreeObject,
+  kFreeShell,
+  kNoKey,
+  kObjectDrop,
+  kUnknown,
+} from "../../const/ledger.const.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import {
+  CalleeKind,
+  LentValue,
+  MistakeKind,
+} from "../../types/ledger.types.check.tz";
+import { ActKind, CallAct, LedgerCode } from "../../types/ledger.types.code.tz";
+import { LedgerSelf } from "../../types/ledger.types.notes.tz";
+import {
+  BaseKind,
+  ChangeKind,
+  ValueKind,
+} from "../../types/ledger.types.values.tz";
+import { BlockForm, BlockHold } from "../../types/ledger.types.values.tz";
+import { LedgerTouch } from "../../types/ledger.types.check.tz";
+import { kStepSome } from "../../const/ledger.const.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private globalsTouched(
+    state: LedgerState,
+    title: string,
+    callees: Read<int[]>,
+    lent: Read<LentValue[]>,
+  ): void {
+    for (const global of this.globalsRead(callees)) {
+      const home = this.values.global(global);
+
+      for (const key of state.keysOf(home)) {
+        const value = state.cell(home, key) ?? kUnknown;
+
+        this.used(state, value, `${title}, through a module variable,`);
+      }
+    }
+
+    const why = `${title} changes the module variable`;
+
+    for (const root of this.globalsChanged(callees)) {
+      const home = this.values.global(this.values.ownerOfRoot(root));
+      const path = this.values.keyOfRoot(root);
+      const isMet = lent.some((one) =>
+        this.isTouching(one.value, home, kNoKey, path),
+      );
+      if (isMet && !this.immortals.has(home)) {
+        this.told(
+          state,
+          MistakeKind.Seen,
+          `${title} looks at a module variable that it changes too`,
+          state.mark,
+        );
+      }
+
+      this.placesChanged(state, home, kNoKey, [path], why);
+    }
+  }
+
+  private readonly globalsRead(callees: Read<int[]>): int[] {
+    const found = new Set<int>();
+
+    for (const callee of callees) {
+      for (const global of this.effects.get(callee)?.reads ?? []) {
+        found.add(global);
+      }
+    }
+
+    return [...found];
+  }
+
+  private readonly globalsChanged(callees: Read<int[]>): int[] {
+    const found = new Set<int>();
+
+    for (const callee of callees) {
+      for (const root of this.effects.get(callee)?.changed ?? []) {
+        if (this.values.isGlobalRoot(root)) {
+          found.add(root);
+        }
+      }
+    }
+
+    return [...found];
+  }
+
+  private readonly isTouching(
+    value: int,
+    home: int,
+    key: int,
+    path: int,
+  ): boolean {
+    if (!this.values.isPointer(value)) {
+      return false;
+    }
+
+    const base = this.values.firstOf(value);
+    if (this.values.rootOf(base) != home) {
+      return false;
+    }
+
+    return this.values.isMeeting(key, path, this.values.innerKey(base));
+  }
+
+  private capturesChanged(
+    state: LedgerState,
+    title: string,
+    args: Read<int[]>,
+    lent: Read<LentValue[]>,
+  ): void {
+    const touches: LedgerTouch[] = [];
+
+    for (const arg of args) {
+      touches.push(...this.capturedChanges(state, arg));
+    }
+
+    for (const touch of touches) {
+      const place = this.values.placeOf(touch.value);
+      const isMet = lent.some((one) =>
+        this.isTouching(one.value, place.home, place.key, touch.path),
+      );
+      if (isMet) {
+        this.told(
+          state,
+          MistakeKind.Seen,
+          `${title} gets a value and a function that changes it`,
+          state.mark,
+        );
+      }
+    }
+
+    for (const touch of touches) {
+      const why = `${title} may call a function that changes it`;
+
+      this.pathsChanged(state, touch.value, [touch.path], why);
+    }
+  }
+
+  private capturedChanges(state: Read<LedgerState>, value: int): LedgerTouch[] {
+    if (this.values.kindOf(value) == ValueKind.Some) {
+      const options = this.values.itemsOf(value);
+
+      return options.flatMap((one) => this.capturedChanges(state, one));
+    }
+
+    const found: LedgerTouch[] = [];
+    if (!this.values.isPointer(value)) {
+      return found;
+    }
+
+    const base = this.values.firstOf(value);
+    const code = this.closureCode(this.layoutOf(state, base));
+    if (code < 0) {
+      return found;
+    }
+
+    for (const path of this.pathsOf(code, 0)) {
+      const steps = this.values.stepsOf(path);
+      const field = this.values.step(kNoKey, steps[0] ?? kStepSome);
+      const held = state.cell(base, field) ?? kUnknown;
+      if (this.values.isPointer(held) && steps.length > 2) {
+        const rest = this.values.keyOf(steps.slice(2));
+
+        found.push({ value: held, path: rest });
+      }
+    }
+
+    return found;
+  }
+
+  private readonly pathsOf(callee: int, param: int): int[] {
+    const found: int[] = [];
+
+    for (const root of this.effects.get(callee)?.changed ?? []) {
+      const isHere =
+        !this.values.isGlobalRoot(root) &&
+        this.values.ownerOfRoot(root) == param;
+      if (isHere) {
+        found.push(this.values.keyOfRoot(root));
+      }
+    }
+
+    return found;
+  }
+
+  private readonly changedPaths(
+    callees: Read<int[]>,
+    args: Read<int[]>,
+    value: int,
+  ): int[] | undefined {
+    const at = args.indexOf(value);
+    const found = new Set<int>();
+    if (callees.length == 0) {
+      return undefined;
+    }
+
+    for (const callee of callees) {
+      if (callee <= kAnyClosure || !this.effects.has(callee)) {
+        return undefined;
+      }
+
+      for (const path of this.pathsOf(callee, at)) {
+        found.add(path);
+      }
+    }
+
+    return [...found];
+  }
+
+  private pathsChanged(
+    state: LedgerState,
+    value: int,
+    paths: Read<int[]>,
+    why: string,
+  ): void {
+    if (paths.length == 0) {
+      return;
+    }
+    if (this.values.kindOf(value) == ValueKind.Some) {
+      for (const option of this.values.itemsOf(value)) {
+        this.pathsChanged(state, option, paths, why);
+      }
+
+      return;
+    }
+    if (!this.values.isPointer(value)) {
+      return this.insideChanged(state, value, why, []);
+    }
+
+    const place = this.values.placeOf(value);
+    const hold = state.holdOf(place.home);
+    if (hold == BlockHold.LentForRead) {
+      const what = this.shown(state, value);
+      const text = `${why}, but ${what} is lent only for reading`;
+
+      this.told(state, MistakeKind.Lent, text, state.mark);
+    }
+
+    this.placesChanged(state, place.home, place.key, paths, why);
+  }
+
+  private placesChanged(
+    state: LedgerState,
+    home: int,
+    key: int,
+    paths: Read<int[]>,
+    why: string,
+  ): void {
+    if (this.isMissing(state, home)) {
+      return;
+    }
+    if (this.isLooking(state, home)) {
+      return this.looksWidened(state, home, []);
+    }
+
+    for (const held of state.keysOf(home)) {
+      if (this.isReached(key, paths, held)) {
+        this.cellChanged(state, home, held, why);
+      }
+    }
+
+    if (state.formOf(home) == BlockForm.Exact) {
+      state.formKept(home, BlockForm.Whole);
+    }
+
+    const gone = this.values.gone(why, state.mark);
+
+    for (const inside of this.namesIn(state, home)) {
+      if (this.isReached(key, paths, inside)) {
+        state.changed(this.values, {
+          kind: ChangeKind.Named,
+          home,
+          key: inside,
+          gone,
+        });
+      }
+    }
+  }
+
+  private readonly isReached(
+    key: int,
+    paths: Read<int[]>,
+    inside: int,
+  ): boolean {
+    return paths.some((path) => this.values.mayReachFrom(key, path, inside));
+  }
+
+  private readonly namesIn(state: Read<LedgerState>, home: int): int[] {
+    const found: int[] = [];
+
+    for (const value of state.held) {
+      this.namesInValue(value, home, found);
+    }
+    for (const value of state.values) {
+      this.namesInValue(value, home, found);
+    }
+
+    return found;
+  }
+
+  private readonly namesInValue(value: int, home: int, found: int[]): void {
+    const kind = this.values.kindOf(value);
+    if (kind == ValueKind.Parts || kind == ValueKind.Some) {
+      for (const part of this.values.itemsOf(value)) {
+        this.namesInValue(part, home, found);
+      }
+    }
+    if (kind != ValueKind.Pointer) {
+      return;
+    }
+
+    const base = this.values.firstOf(value);
+    const key = this.values.innerKey(base);
+    const isHere = base != home && this.values.rootOf(base) == home;
+    if (isHere && !found.includes(key)) {
+      found.push(key);
+    }
+  }
+
+  private readonly closureCode(layout: int): int {
+    const code = this.layouts[layout]?.code ?? -1;
+    const signature = this.callees[code]?.signature ?? -1;
+    if (this.signatures[signature]?.self != LedgerSelf.Closure) {
+      return -1;
+    }
+
+    return code;
+  }
+
+  private freedField(layout: int, step: int): int | undefined {
+    if (!this.freed.has(layout)) {
+      this.freed.set(layout, this.freedRead(layout));
+    }
+
+    return this.freed.get(layout)?.get(step);
+  }
+
+  private readonly isFreeKnown(layout: int): boolean {
+    return this.codes[this.layouts[layout]?.drop ?? -1] != undefined;
+  }
+
+  private readonly freedRead(layout: int): Map<int, int> {
+    const code = this.codes[this.layouts[layout]?.drop ?? -1];
+    if (code == undefined) {
+      return new Map<int, int>();
+    }
+
+    return this.freedIn(code);
+  }
+
+  private readonly freedIn(code: Read<LedgerCode>): Map<int, int> {
+    const origins = new Map<int, int>();
+    const found = new Map<int, int>();
+
+    for (const block of code.blocks) {
+      for (const act of block.acts) {
+        if (act.kind == ActKind.Step && act.from == 0) {
+          origins.set(act.into, act.steps[0] ?? 0);
+        }
+        if (
+          act.kind == ActKind.Step ||
+          act.kind == ActKind.Load ||
+          act.kind == ActKind.Part
+        ) {
+          const before = origins.get(act.from);
+          if (before != undefined) {
+            origins.set(act.into, before);
+          }
+        }
+        if (act.kind != ActKind.Call) {
+          continue;
+        }
+
+        const depth = this.depthOf(act.callee);
+
+        for (const arg of act.args) {
+          const field = origins.get(arg);
+          if (field != undefined) {
+            found.set(field, depth);
+          }
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private readonly depthOf(callee: int): int {
+    const kind = this.callees[callee]?.kind ?? CalleeKind.Plain;
+    if (kind == CalleeKind.Freed) {
+      return kFreeShell;
+    }
+    if (this.callees[callee]?.name == kObjectDrop) {
+      return kFreeObject;
+    }
+    if (kind == CalleeKind.Drop && callee >= 0) {
+      return callee;
+    }
+
+    return kFreeAll;
+  }
+
+  private itemDepth(callee: int): int {
+    const known = this.itemDepths.get(callee);
+    if (known != undefined) {
+      return known;
+    }
+
+    this.itemDepths.set(callee, kFreeAll);
+
+    const code = this.codes[callee];
+    if (code == undefined) {
+      return kFreeAll;
+    }
+
+    let found: int = kFreeNothing;
+
+    for (const block of code.blocks) {
+      for (const act of block.acts) {
+        if (act.kind == ActKind.Call && this.isFreeing(act)) {
+          found = this.depthOf(act.callee);
+        }
+      }
+    }
+
+    this.itemDepths.set(callee, found);
+
+    return found;
+  }
+
+  private readonly isFreeing(act: Read<CallAct>): boolean {
+    const kind = this.callees[act.callee]?.kind ?? CalleeKind.Plain;
+
+    return kind == CalleeKind.Drop || kind == CalleeKind.Release;
+  }
+
+  private told(
+    state: Read<LedgerState>,
+    kind: MistakeKind,
+    text: string,
+    other: int,
+  ): void {
+    const code: int = kind;
+    const key = `${this.current} ${state.mark} ${code}`;
+    if (this.toldKeys.has(key)) {
+      return;
+    }
+
+    const mark = this.marks[state.mark];
+    const module = mark?.module ?? 0;
+    const loc = mark?.loc ?? 0;
+
+    this.toldKeys.add(key);
+    this.mistakes.push({ module, loc, text, other });
+  }
+
+  private shown(state: Read<LedgerState>, value: int): string {
+    if (this.values.kindOf(value) != ValueKind.Pointer) {
+      return "a value";
+    }
+
+    const base = this.values.firstOf(value);
+
+    switch (this.values.baseKind(base)) {
+      case BaseKind.Place: {
+        const home = this.values.baseFirst(base);
+        const holder = this.values.pointer(home, kNoKey);
+
+        return `a part of ${this.shown(state, holder)}`;
+      }
+      case BaseKind.Slot:
+        return "a variable";
+      case BaseKind.Param:
+        return "a parameter";
+      case BaseKind.Global:
+        return "a module variable";
+      default: {
+        const story = this.sites.get(this.values.baseFirst(base));
+        if (story == undefined || story.why == "") {
+          return "a value";
+        }
+
+        return `a value (${story.why})`;
+      }
+    }
+  }
+}

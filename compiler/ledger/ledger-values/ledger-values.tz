@@ -1,0 +1,579 @@
+import "./partial/ledger-values.partial.changes.tz";
+import "./partial/ledger-values.partial.roots.tz";
+import "./partial/ledger-values.partial.ties.tz";
+import { cellPut } from "../cell-put/cell-put.tz";
+import {
+  kFieldStep,
+  kIndexStep,
+  kKeyLimit,
+  kKindBits,
+  kNoKey,
+  kNoList,
+  kNoTag,
+  kNull,
+  kPackBits,
+  kPackLimit,
+  kSomeStep,
+  kStepAny,
+  kStepInto,
+  kStepKinds,
+  kStepSome,
+  kUnknown,
+  kOffsetStep,
+} from "../const/ledger.const.tz";
+import {
+  BaseKind,
+  LedgerPlace,
+  LedgerStory,
+  ValueKind,
+} from "../types/ledger.types.values.tz";
+
+export class LedgerValues {
+  private readonly kinds: ValueKind[];
+  private readonly firsts: int[];
+  private readonly seconds: int[];
+  private readonly known: Map<int, int>;
+  private readonly plains: int[];
+  private readonly baseKinds: BaseKind[];
+  private readonly baseFirsts: int[];
+  private readonly baseSeconds: int[];
+  private readonly knownBases: Map<int, int>;
+  private readonly keyPrefixes: int[];
+  private readonly keySteps: int[];
+  private readonly keyLengths: int[];
+  private readonly keyLists: int[][];
+  private readonly knownKeys: Map<int, int>;
+  private readonly heads: int[];
+  private readonly tails: int[];
+  private readonly knownLists: Map<int, int>;
+  private readonly stories: LedgerStory[];
+
+  public constructor() {
+    this.kinds = [];
+    this.firsts = [];
+    this.seconds = [];
+    this.known = new Map<int, int>();
+    this.plains = [];
+    this.baseKinds = [BaseKind.Outside];
+    this.baseFirsts = [0];
+    this.baseSeconds = [0];
+    this.knownBases = new Map<int, int>();
+    this.keyPrefixes = [kNoKey];
+    this.keySteps = [0];
+    this.keyLengths = [0];
+    this.keyLists = [[]];
+    this.knownKeys = new Map<int, int>();
+    this.heads = [0];
+    this.tails = [0];
+    this.knownLists = new Map<int, int>();
+    this.stories = [{ why: "", mark: 0 }];
+
+    this.made(ValueKind.Unknown, 0, 0);
+    this.made(ValueKind.Null, 0, 0);
+    this.made(ValueKind.Fixed, 0, 0);
+    this.made(ValueKind.Bit, 0, 0);
+    this.made(ValueKind.Bit, 1, 0);
+  }
+
+  private made(kind: ValueKind, first: int, second: int): int {
+    const key = this.packed(kind, first, second);
+    const known = this.known.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.kinds.length;
+
+    this.kinds.push(kind);
+    this.firsts.push(first);
+    this.seconds.push(second);
+    this.plains.push(-1);
+    this.known.set(key, id);
+
+    return id;
+  }
+
+  private readonly packed(kind: int, first: int, second: int): int {
+    return (((first << kPackBits) | second) << kKindBits) | kind;
+  }
+
+  public readonly isFull(): boolean {
+    const most = Math.max(this.kinds.length, this.baseKinds.length);
+
+    return Math.max(most, this.heads.length) > kPackLimit;
+  }
+
+  public readonly kindOf(value: int): ValueKind {
+    return this.kinds[value] ?? ValueKind.Unknown;
+  }
+
+  public readonly firstOf(value: int): int {
+    return this.firsts[value] ?? 0;
+  }
+
+  public readonly secondOf(value: int): int {
+    return this.seconds[value] ?? 0;
+  }
+
+  public readonly isPointer(value: int): boolean {
+    return this.kindOf(value) == ValueKind.Pointer;
+  }
+
+  public pointer(base: int, path: int): int {
+    return this.made(ValueKind.Pointer, base, path);
+  }
+
+  public own(home: int, key: int): int {
+    return this.pointer(this.place(home, key), kNoKey);
+  }
+
+  public length(value: int): int {
+    return this.made(ValueKind.Length, value, 0);
+  }
+
+  public choice(nullIfNo: int, nullIfYes: int): int {
+    if (nullIfNo == kNoList && nullIfYes == kNoList) {
+      return kUnknown;
+    }
+
+    return this.made(ValueKind.Choice, nullIfNo, nullIfYes);
+  }
+
+  public parts(values: Read<int[]>): int {
+    return this.made(ValueKind.Parts, this.list(values), 0);
+  }
+
+  public count(array: int): int {
+    return this.made(ValueKind.Count, array, 0);
+  }
+
+  public layout(global: int): int {
+    return this.made(ValueKind.Layout, global, 0);
+  }
+
+  public gone(why: string, mark: int): int {
+    const last = this.stories.length - 1;
+    const before = this.stories[last];
+    if (before != undefined && before.mark == mark && before.why == why) {
+      return this.made(ValueKind.Gone, last, 0);
+    }
+
+    this.stories.push({ why, mark });
+
+    return this.made(ValueKind.Gone, last + 1, 0);
+  }
+
+  public readonly storyOf(value: int): LedgerStory {
+    const story = this.stories[this.firstOf(value)];
+    if (story == undefined) {
+      return { why: "", mark: 0 };
+    }
+
+    return { why: story.why, mark: story.mark };
+  }
+
+  public some(values: Read<int[]>): int {
+    const distinct = this.distinctOf(values);
+    const only = distinct[0];
+    if (only == undefined) {
+      return kNull;
+    }
+    if (distinct.length == 1) {
+      return only;
+    }
+
+    return this.made(ValueKind.Some, this.list(distinct), kNoTag);
+  }
+
+  public readonly itemsOf(value: int): int[] {
+    const kind = this.kindOf(value);
+    if (kind != ValueKind.Parts && kind != ValueKind.Some) {
+      return [value];
+    }
+
+    return this.listed(this.firstOf(value));
+  }
+
+  public list(values: Read<int[]>): int {
+    let made: int = kNoList;
+
+    for (let index = values.length - 1; index >= 0; index--) {
+      made = this.linked(values[index] ?? kUnknown, made);
+    }
+
+    return made;
+  }
+
+  private linked(head: int, tail: int): int {
+    const key = this.packed(0, head, tail);
+    const known = this.knownLists.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.heads.length;
+
+    this.heads.push(head);
+    this.tails.push(tail);
+    this.knownLists.set(key, id);
+
+    return id;
+  }
+
+  public readonly listed(list: int): int[] {
+    const values: int[] = [];
+    let at = list;
+
+    while (at != kNoList) {
+      values.push(this.heads[at] ?? kUnknown);
+      at = this.tails[at] ?? kNoList;
+    }
+
+    return values;
+  }
+
+  private base(kind: BaseKind, first: int, second: int): int {
+    const key = this.packed(kind, first, second);
+    const known = this.knownBases.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.baseKinds.length;
+
+    this.baseKinds.push(kind);
+    this.baseFirsts.push(first);
+    this.baseSeconds.push(second);
+    this.knownBases.set(key, id);
+
+    return id;
+  }
+
+  public slot(register: int): int {
+    return this.base(BaseKind.Slot, register, 0);
+  }
+
+  public param(index: int): int {
+    return this.base(BaseKind.Param, index, 0);
+  }
+
+  public global(index: int): int {
+    return this.base(BaseKind.Global, index, 0);
+  }
+
+  public outside(index: int): int {
+    return this.base(BaseKind.Outside, index, 1);
+  }
+
+  public fresh(site: int, number: int): int {
+    return this.base(BaseKind.Fresh, site, number);
+  }
+
+  public place(home: int, key: int): int {
+    return this.base(BaseKind.Place, home, key);
+  }
+
+  public readonly baseKind(base: int): BaseKind {
+    return this.baseKinds[base] ?? BaseKind.Outside;
+  }
+
+  public readonly baseFirst(base: int): int {
+    return this.baseFirsts[base] ?? 0;
+  }
+
+  public readonly baseSecond(base: int): int {
+    return this.baseSeconds[base] ?? 0;
+  }
+
+  public readonly rootOf(base: int): int {
+    if (this.baseKind(base) == BaseKind.Place) {
+      return this.baseFirst(base);
+    }
+
+    return base;
+  }
+
+  public readonly innerKey(base: int): int {
+    if (this.baseKind(base) == BaseKind.Place) {
+      return this.baseSecond(base);
+    }
+
+    return kNoKey;
+  }
+
+  public placeOf(pointer: int): LedgerPlace {
+    const base = this.firstOf(pointer);
+    const path = this.secondOf(pointer);
+    if (this.baseKind(base) != BaseKind.Place) {
+      return { home: base, key: path };
+    }
+
+    const inside = this.baseSecond(base);
+
+    return { home: this.baseFirst(base), key: this.joined(inside, path) };
+  }
+
+  public step(key: int, step: int): int {
+    const packed = this.packed(0, key, step);
+    const known = this.knownKeys.get(packed);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.keyPrefixes.length;
+
+    this.keyPrefixes.push(key);
+    this.keySteps.push(step);
+    this.keyLengths.push(this.keyLength(key) + 1);
+
+    const steps = this.stepsOf(key);
+
+    steps.push(step);
+    this.keyLists.push(steps);
+    this.knownKeys.set(packed, id);
+
+    return id;
+  }
+
+  public field(key: int, index: int): int {
+    return this.step(key, index * kStepKinds + kFieldStep);
+  }
+
+  public readonly keyLength(key: int): int {
+    return this.keyLengths[key] ?? 0;
+  }
+
+  public readonly lastStep(key: int): int {
+    return this.keySteps[key] ?? 0;
+  }
+
+  public readonly before(key: int): int {
+    return this.keyPrefixes[key] ?? kNoKey;
+  }
+
+  public readonly stepsOf(key: int): int[] {
+    return this.keyLists[key]?.slice() ?? [];
+  }
+
+  private readonly stepAt(key: int, index: int): int {
+    return this.keyLists[key]?.[index] ?? -1;
+  }
+
+  public keyOf(steps: Read<int[]>): int {
+    let key: int = kNoKey;
+
+    for (const step of steps) {
+      key = this.step(key, step);
+    }
+
+    return key;
+  }
+
+  public joined(key: int, path: int): int {
+    return this.extended(this.step(key, kStepInto), path);
+  }
+
+  public added(key: int, path: int): int {
+    let made = key;
+
+    for (const step of this.stepsOf(path)) {
+      made = this.step(made, step);
+    }
+
+    return made;
+  }
+
+  public readonly cut(key: int, length: int): int {
+    let at = key;
+
+    while (this.keyLength(at) > length) {
+      at = this.before(at);
+    }
+
+    return at;
+  }
+
+  public extended(key: int, path: int): int {
+    let made = this.added(key, path);
+
+    while (this.keyLength(made) >= kKeyLimit) {
+      made = this.step(this.before(this.before(made)), kStepSome);
+    }
+
+    return made;
+  }
+
+  public readonly startsWith(key: int, prefix: int): boolean {
+    let at = key;
+
+    while (this.keyLength(at) > this.keyLength(prefix)) {
+      at = this.before(at);
+    }
+
+    return at == prefix;
+  }
+
+  public restOf(key: int, prefix: int): int {
+    const steps = this.stepsOf(key).slice(this.keyLength(prefix));
+
+    return this.keyOf(steps);
+  }
+
+  public readonly isItemStep(step: int): boolean {
+    return step == kStepAny || step % kStepKinds == kIndexStep;
+  }
+
+  public readonly isSomeStep(step: int): boolean {
+    return step % kStepKinds == kSomeStep && step >= kStepSome;
+  }
+
+  public readonly isUnknownKey(key: int): boolean {
+    return this.stepsOf(key).some((step) => this.isSomeStep(step));
+  }
+
+  public readonly someStep(site: int): int {
+    return kStepSome + (site + 1) * kStepKinds;
+  }
+
+  private readonly isSameStep(left: int, right: int): boolean {
+    if (left == right || this.isSomeStep(left) || this.isSomeStep(right)) {
+      return true;
+    }
+    if (left == kStepInto || right == kStepInto) {
+      return false;
+    }
+    if (left % kStepKinds == kOffsetStep || right % kStepKinds == kOffsetStep) {
+      return true;
+    }
+
+    return this.isItemStep(left) || this.isItemStep(right);
+  }
+
+  public readonly isAlias(left: int, right: int): boolean {
+    if (left == right) {
+      return true;
+    }
+    if (this.keyLength(left) != this.keyLength(right)) {
+      return false;
+    }
+
+    return this.mayReach(left, right);
+  }
+
+  public readonly mayReach(short: int, long: int): boolean {
+    return this.mayReachFrom(short, kNoKey, long);
+  }
+
+  public readonly mayReachFrom(key: int, path: int, inside: int): boolean {
+    const first = this.keyLength(key);
+    const length = first + this.keyLength(path);
+
+    for (let index = 0; index < length; index++) {
+      let step = this.stepAt(key, index);
+
+      if (index >= first) {
+        step = this.stepAt(path, index - first);
+      }
+
+      const other = this.stepAt(inside, index);
+      if (other < 0) {
+        return false;
+      }
+      if (step == other && step != kStepSome) {
+        continue;
+      }
+      if (this.isSomeStep(step) || this.isSomeStep(other)) {
+        return true;
+      }
+      if (!this.isSameStep(step, other)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly isMeeting(key: int, path: int, inside: int): boolean {
+    const first = this.keyLength(key);
+    const length = first + this.keyLength(path);
+    const least = Math.min(length, this.keyLength(inside));
+
+    for (let index = 0; index < least; index++) {
+      let step = this.stepAt(key, index);
+
+      if (index >= first) {
+        step = this.stepAt(path, index - first);
+      }
+
+      const other = this.stepAt(inside, index);
+      if (step == other && step != kStepSome) {
+        continue;
+      }
+      if (this.isSomeStep(step) || this.isSomeStep(other)) {
+        return true;
+      }
+      if (!this.isSameStep(step, other)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly isAnyItem(key: int): boolean {
+    return this.stepsOf(key).includes(kStepAny);
+  }
+
+  public readonly isExactKey(key: int): boolean {
+    let at = key;
+
+    while (at != kNoKey) {
+      const step = this.lastStep(at);
+      if (this.isItemStep(step) || this.isSomeStep(step)) {
+        return false;
+      }
+
+      at = this.before(at);
+    }
+
+    return true;
+  }
+
+  public plain(value: int): int {
+    const known = this.plains[value];
+    if (known != undefined && known >= 0) {
+      return known;
+    }
+
+    const made = this.plainMade(value);
+
+    cellPut(this.plains, value, made);
+
+    return made;
+  }
+
+  private plainMade(value: int): int {
+    switch (this.kindOf(value)) {
+      case ValueKind.Gone:
+        return this.made(ValueKind.Gone, 0, 0);
+      case ValueKind.Fixed:
+        return kUnknown;
+      case ValueKind.Parts: {
+        const parts = this.itemsOf(value).map((part) => this.plain(part));
+
+        return this.parts(parts);
+      }
+      case ValueKind.Some: {
+        const tag = this.tagOf(value);
+        const parts = this.itemsOf(value).map((part) => this.plain(part));
+        if (tag != kNoTag) {
+          return this.tied(tag, parts);
+        }
+
+        return this.some(parts);
+      }
+      default:
+        return value;
+    }
+  }
+}

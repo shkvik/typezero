@@ -163,7 +163,9 @@ partial class OwnershipCheck {
       this.endScope(body);
     }
     if (this.state.isDead) {
-      this.state.at = this.startStep();
+      const at = this.startStep();
+
+      this.state.at = at;
     }
 
     this.state.isDead = false;

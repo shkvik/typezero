@@ -1,0 +1,31 @@
+export class LedgerEffect {
+  public readonly changed: int[];
+  public readonly reads: int[];
+  private readonly known: Set<int>;
+  private readonly seen: Set<int>;
+
+  public constructor() {
+    this.changed = [];
+    this.reads = [];
+    this.known = new Set<int>();
+    this.seen = new Set<int>();
+  }
+
+  public readonly isKnown(root: int): boolean {
+    return this.known.has(root);
+  }
+
+  public rootChanged(root: int): void {
+    if (!this.known.has(root)) {
+      this.known.add(root);
+      this.changed.push(root);
+    }
+  }
+
+  public globalRead(global: int): void {
+    if (!this.seen.has(global)) {
+      this.seen.add(global);
+      this.reads.push(global);
+    }
+  }
+}

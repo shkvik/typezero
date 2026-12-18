@@ -1,0 +1,447 @@
+import {
+  kArrayDataStep,
+  kPointerShape,
+} from "../../const/ledger.const.llvm.tz";
+import {
+  kFixed,
+  kFreeAll,
+  kFreeShell,
+  kNull,
+  kSitesOfAct,
+  kUnknown,
+} from "../../const/ledger.const.tz";
+import { LedgerEffect } from "../../ledger-effect/ledger-effect.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { CalleeKind } from "../../types/ledger.types.check.tz";
+import { CallAct } from "../../types/ledger.types.code.tz";
+import {
+  LedgerType,
+  NoteKind,
+  TypeHold,
+} from "../../types/ledger.types.notes.tz";
+import {
+  BaseKind,
+  BlockForm,
+  BlockHold,
+  ChangeKind,
+} from "../../types/ledger.types.values.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private helperCall(
+    state: LedgerState,
+    act: Read<CallAct>,
+    kind: CalleeKind,
+    args: Read<int[]>,
+  ): void {
+    const first = args[0] ?? kUnknown;
+    const second = args[1] ?? kUnknown;
+
+    switch (kind) {
+      case CalleeKind.Ignored:
+        return;
+      case CalleeKind.Lasting:
+        return this.madeLasting(state, first);
+      case CalleeKind.Retain:
+        return this.retained(state, act);
+      case CalleeKind.Release:
+        this.hiddenRun(state, act);
+
+        return this.released(state, first);
+      case CalleeKind.Drop:
+        return this.dropped(state, act, this.depthOf(act.callee));
+      case CalleeKind.Freed:
+        return this.dropped(state, act, kFreeShell);
+      case CalleeKind.LastTaken:
+        return this.lastTaken(state, act, args);
+      case CalleeKind.Copy:
+        return this.copied(state, act, first);
+      case CalleeKind.Unique:
+        this.consumed(state, first, "the value is made unique", kFreeAll);
+
+        return this.copied(state, act, first);
+      case CalleeKind.TextAppended:
+        this.used(state, second, "a text sum");
+        this.consumed(state, first, "the text sum takes its left", kFreeAll);
+
+        return this.singleMade(state, act, "a text");
+      case CalleeKind.ObjectMade:
+        return this.exactMade(state, act, BlockForm.Exact, "an object");
+      case CalleeKind.ArrayMade:
+        return this.exactMade(state, act, this.arrayForm(act), "an array");
+      default:
+        return this.arrayCall(state, act, kind, args);
+    }
+  }
+
+  private arrayCall(
+    state: LedgerState,
+    act: Read<CallAct>,
+    kind: CalleeKind,
+    args: Read<int[]>,
+  ): void {
+    const array = args[0] ?? kUnknown;
+    const other = args[1] ?? kUnknown;
+
+    switch (kind) {
+      case CalleeKind.ArrayGrown:
+        return this.arrayGrown(state, array);
+      case CalleeKind.ArrayLentSliced:
+        return this.lentSliced(state, act, array);
+      case CalleeKind.ArrayAppended:
+        this.used(state, other, "the adding of items");
+
+        return this.arrayGrown(state, array);
+      case CalleeKind.ArrayLentAppended:
+        return this.lentAppended(state, array, other);
+      case CalleeKind.ArrayTakenAppended:
+        return this.takenAppended(state, array, other);
+      case CalleeKind.ArrayLengthSet:
+        return this.insideChanged(state, array, "the new length frees it", []);
+      case CalleeKind.ArrayUnshifted:
+        this.arrayGrown(state, array);
+
+        return this.answered(state, act, this.dataOf(array));
+      case CalleeKind.ArraySpliced:
+      case CalleeKind.ArrayKept:
+        return this.spliced(state, act, array);
+      default:
+        for (const arg of args) {
+          this.used(state, arg, "a call");
+        }
+
+        return this.answered(state, act, kUnknown);
+    }
+  }
+
+  private madeLasting(state: LedgerState, value: int): void {
+    if (!this.values.isPointer(value)) {
+      return this.takenHealed(state, value);
+    }
+
+    const base = this.values.firstOf(value);
+    const home = this.values.rootOf(base);
+    if (this.values.baseKind(home) == BaseKind.Global) {
+      this.immortals.add(home);
+    }
+
+    for (let index = 0; index < state.values.length; index++) {
+      const held = state.values[index] ?? 0;
+      const holder = state.homes[index] ?? 0;
+      const isGlobal = this.values.baseKind(holder) == BaseKind.Global;
+      if (held == value && isGlobal) {
+        this.immortals.add(holder);
+      }
+    }
+
+    this.takenHealed(state, value);
+    this.lasted(state, base);
+  }
+
+  private takenHealed(state: LedgerState, value: int): void {
+    for (let index = 0; index < state.takers.length; index++) {
+      const taker = state.takers[index] ?? kUnknown;
+      if (taker == value || this.isImmortal(taker)) {
+        const gone = state.taken[index] ?? kUnknown;
+
+        state.changed(this.values, { kind: ChangeKind.Healed, gone });
+      }
+    }
+  }
+
+  private readonly isImmortal(value: int): boolean {
+    if (!this.values.isPointer(value)) {
+      return false;
+    }
+
+    return this.immortals.has(this.values.rootOf(this.values.firstOf(value)));
+  }
+
+  private lasted(state: LedgerState, base: int): void {
+    if (!this.isFresh(base) || !state.hasBlock(base)) {
+      return;
+    }
+
+    const held = this.heldIn(state, base);
+
+    for (const key of state.keysOf(base)) {
+      state.dropCell(base, key);
+    }
+
+    state.dropBlock(base);
+    state.changed(this.values, { kind: ChangeKind.Settled, base });
+
+    for (const value of held) {
+      if (this.values.isPointer(value)) {
+        this.lasted(state, this.values.firstOf(value));
+      }
+    }
+  }
+
+  private readonly retained(state: LedgerState, act: Read<CallAct>): void {
+    const operand = act.args[0] ?? 0;
+    if (operand >= 0) {
+      state.keepRegister(operand, kFixed);
+    }
+  }
+
+  private released(state: LedgerState, value: int): void {
+    if (!this.values.isPointer(value)) {
+      return;
+    }
+
+    const base = this.values.firstOf(value);
+    if (state.holdOf(base) == BlockHold.Own) {
+      this.consumed(state, value, "the value is freed", kFreeAll);
+    }
+  }
+
+  private dropped(state: LedgerState, act: Read<CallAct>, depth: int): void {
+    this.hiddenRun(state, act);
+
+    for (const arg of act.args) {
+      const value = this.valueOf(state, arg);
+
+      this.consumed(state, value, "the value is freed", depth);
+    }
+  }
+
+  private hiddenRun(state: LedgerState, act: Read<CallAct>): void {
+    const isEmpty = act.args.every((arg) => {
+      return this.valueOf(state, arg) == kNull;
+    });
+    if (isEmpty) {
+      return;
+    }
+
+    const runs = this.dropRuns(act);
+    const isBusy = runs.some((callee) => {
+      const effect = this.effects.get(callee);
+
+      return effect != undefined && this.isTouchingGlobals(effect);
+    });
+    if (isBusy) {
+      this.globalsTouched(state, "the freeing", runs, []);
+    }
+  }
+
+  private readonly isTouchingGlobals(effect: Read<LedgerEffect>): boolean {
+    const isChanging = effect.changed.some((root) => {
+      return this.values.isGlobalRoot(root);
+    });
+
+    return isChanging || effect.reads.length > 0;
+  }
+
+  private lastTaken(
+    state: LedgerState,
+    act: Read<CallAct>,
+    args: Read<int[]>,
+  ): void {
+    for (const arg of args) {
+      this.used(state, arg, "a call");
+    }
+
+    const last = args[args.length - 1] ?? kUnknown;
+
+    this.consumed(state, last, "the call takes it", kFreeAll);
+    this.answered(state, act, kUnknown);
+  }
+
+  private copied(state: LedgerState, act: Read<CallAct>, value: int): void {
+    if (!this.used(state, value, "a copy")) {
+      return this.answered(state, act, kUnknown);
+    }
+
+    const pointers = this.pointersIn(value);
+    const only = pointers[0];
+    if (only == undefined) {
+      return this.answered(state, act, value);
+    }
+
+    this.singleMade(state, act, "a copy");
+
+    if (!this.isLooking(state, this.values.firstOf(only))) {
+      return;
+    }
+
+    const made = state.register(act.into);
+    const base = this.values.firstOf(made);
+    const looks = this.heldIn(state, this.values.firstOf(only));
+
+    state.keepBlock(base, BlockHold.Own, BlockForm.Looks, false);
+
+    if (looks.length > 0) {
+      state.keepCell(base, this.itemsKey(), this.values.some(looks));
+    }
+  }
+
+  private singleMade(
+    state: LedgerState,
+    act: Read<CallAct>,
+    what: string,
+  ): void {
+    const type: LedgerType = { id: 0, hold: TypeHold.Single, isNullable: true };
+    const value = this.freshValue(state, act, act.shape, type, what);
+
+    this.answered(state, act, value);
+  }
+
+  private exactMade(
+    state: LedgerState,
+    act: Read<CallAct>,
+    form: BlockForm,
+    what: string,
+  ): void {
+    if (act.shape != kPointerShape) {
+      return;
+    }
+
+    const site = act.id * kSitesOfAct;
+    const made = this.fresh(state, site, form, false, what);
+
+    this.answered(state, act, made);
+  }
+
+  private readonly arrayForm(act: Read<CallAct>): BlockForm {
+    const note = this.notes[act.note];
+    if (note == undefined || note.kind != NoteKind.Array) {
+      return BlockForm.Exact;
+    }
+
+    switch (note.type.hold) {
+      case TypeHold.Looks:
+        return BlockForm.Looks;
+      case TypeHold.LookTuple:
+        return BlockForm.LookTuple;
+      default:
+        return BlockForm.Exact;
+    }
+  }
+
+  private dataOf(array: int): int {
+    if (!this.values.isPointer(array)) {
+      return kUnknown;
+    }
+
+    const place = this.values.placeOf(array);
+    const key = this.values.step(place.key, kArrayDataStep);
+
+    return this.values.own(place.home, key);
+  }
+
+  private lentSliced(state: LedgerState, act: Read<CallAct>, array: int): void {
+    this.used(state, array, "a slice");
+
+    const looks = this.looksOf(state, array).filter((look) => look != array);
+
+    this.exactMade(state, act, BlockForm.Looks, "an array of looks");
+
+    if (looks.length == 0) {
+      return;
+    }
+
+    const base = this.values.firstOf(state.register(act.into));
+
+    state.keepCell(base, this.itemsKey(), this.values.some(looks));
+  }
+
+  private lentAppended(state: LedgerState, array: int, other: int): void {
+    this.used(state, other, "the adding of items");
+
+    const base = this.values.firstOf(array);
+    const at = state.blockAt(base);
+    if (!this.values.isPointer(array) || at < 0) {
+      return;
+    }
+
+    state.formKept(base, BlockForm.Looks);
+
+    for (const look of this.looksOf(state, other)) {
+      if (look != other) {
+        this.lookAdded(state, base, look);
+      }
+    }
+  }
+
+  private takenAppended(state: LedgerState, array: int, other: int): void {
+    this.used(state, other, "the adding of items");
+    this.arrayGrown(state, array);
+
+    if (!this.values.isPointer(other) || !this.values.isPointer(array)) {
+      return;
+    }
+
+    const from = this.values.placeOf(other);
+    const into = this.values.placeOf(array);
+    const key = this.values.extended(into.key, this.itemsKey());
+    const items: int[] = [];
+
+    for (const held of state.keysOf(from.home)) {
+      const isItem =
+        this.values.startsWith(held, from.key) &&
+        this.values.keyLength(held) > this.values.keyLength(from.key) + 1;
+      if (!isItem) {
+        continue;
+      }
+
+      const item = state.cell(from.home, held) ?? kUnknown;
+      const before = this.values.own(from.home, held);
+      const after = this.values.own(into.home, key);
+
+      state.dropCell(from.home, held);
+      items.push(this.replaced(item, before, after));
+    }
+
+    this.innerGone(state, from.home, from.key, "the items moved to another");
+
+    if (items.length == 0 || this.isMissing(state, into.home)) {
+      return;
+    }
+
+    const there = state.cell(into.home, key);
+    if (there != undefined) {
+      items.push(there);
+    }
+
+    state.keepCell(into.home, key, this.values.some(items));
+  }
+
+  private spliced(state: LedgerState, act: Read<CallAct>, array: int): void {
+    this.arrayGrown(state, array);
+
+    const base = this.values.firstOf(array);
+    const at = state.blockAt(base);
+    if (!this.values.isPointer(array) || at < 0) {
+      this.insideChanged(state, array, "the items moved", []);
+
+      return this.singleMade(state, act, "an array");
+    }
+
+    if (this.isLooking(state, base)) {
+      return this.looksSpliced(state, act, base);
+    }
+
+    this.folded(state);
+    state.formKept(base, BlockForm.Whole);
+    this.exactMade(state, act, BlockForm.Whole, "an array");
+
+    const made = this.values.firstOf(state.register(act.into));
+    state.sourceKept(made, base);
+  }
+
+  private looksSpliced(
+    state: LedgerState,
+    act: Read<CallAct>,
+    base: int,
+  ): void {
+    const looks = this.heldIn(state, base);
+
+    this.exactMade(state, act, BlockForm.Looks, "an array of looks");
+
+    const made = this.values.firstOf(state.register(act.into));
+    if (looks.length > 0) {
+      state.keepCell(made, this.itemsKey(), this.values.some(looks));
+    }
+  }
+}

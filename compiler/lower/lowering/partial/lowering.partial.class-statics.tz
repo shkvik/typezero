@@ -37,6 +37,9 @@ partial class Lowering {
       const place: Place = { pointer, type, tz: field.type, owner: kNoOwner };
 
       this.places.set(key, place);
+      const hold = this.ledgerType(field.type).hold;
+
+      this.ledger.globalMade(pointer, hold, undefined);
 
       if (this.isManaged(field.type)) {
         this.managedGlobals.push(place);

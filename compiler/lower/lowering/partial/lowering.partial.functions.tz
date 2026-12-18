@@ -15,6 +15,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
+import { LedgerSelf } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -70,6 +71,8 @@ partial class Lowering {
     }
 
     const made = new IrFunction(this.ir, name, result, params);
+
+    this.functionSigned(name, module, fn, shape, LedgerSelf.None);
     const inner: Frame = {
       made,
       id: this.frameId(),
@@ -296,6 +299,7 @@ partial class Lowering {
     const flag = frame.made.slot(kBooleanType, "param.owned");
 
     frame.made.entryStore(this.ir.zero(kBooleanType), flag);
+    this.ledger.flagMade(flag);
 
     return flag;
   }

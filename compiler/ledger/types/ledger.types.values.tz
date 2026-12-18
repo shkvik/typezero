@@ -1,0 +1,143 @@
+export enum ValueKind {
+  Unknown,
+  Null,
+  Fixed,
+  Bit,
+  Pointer,
+  Gone,
+  Parts,
+  Some,
+  Length,
+  Choice,
+  Layout,
+  Count,
+}
+
+export enum BaseKind {
+  Slot,
+  Param,
+  Global,
+  Fresh,
+  Outside,
+  Place,
+}
+
+export enum BlockHold {
+  Own,
+  Lent,
+  LentForRead,
+  Record,
+  Lasting,
+  Many,
+}
+
+export enum BlockForm {
+  Whole,
+  Exact,
+  Looks,
+  LookTuple,
+}
+
+export type LedgerPlace = {
+  readonly home: int;
+  readonly key: int;
+};
+
+export type LedgerStory = {
+  readonly why: string;
+  readonly mark: int;
+};
+
+export enum ChangeKind {
+  Lifted,
+  Placed,
+  Rebased,
+  Emptied,
+  Filled,
+  Killed,
+  Overwritten,
+  Named,
+  Healed,
+  Settled,
+  Reindexed,
+}
+
+export type LiftedChange = {
+  readonly kind: ChangeKind.Lifted;
+  readonly home: int;
+  readonly key: int;
+  readonly base: int;
+};
+
+export type PlacedChange = {
+  readonly kind: ChangeKind.Placed;
+  readonly base: int;
+  readonly home: int;
+  readonly key: int;
+};
+
+export type RebasedChange = {
+  readonly kind: ChangeKind.Rebased;
+  readonly from: int;
+  readonly into: int;
+};
+
+export type EmptiedChange = {
+  readonly kind: ChangeKind.Emptied;
+  readonly pointer: int;
+};
+
+export type FilledChange = {
+  readonly kind: ChangeKind.Filled;
+  readonly pointer: int;
+};
+
+export type KilledChange = {
+  readonly kind: ChangeKind.Killed;
+  readonly home: int;
+  readonly key: int;
+  readonly isWhole: boolean;
+  readonly gone: int;
+};
+
+export type OverwrittenChange = {
+  readonly kind: ChangeKind.Overwritten;
+  readonly home: int;
+  readonly key: int;
+  readonly gone: int;
+};
+
+export type NamedChange = {
+  readonly kind: ChangeKind.Named;
+  readonly home: int;
+  readonly key: int;
+  readonly gone: int;
+};
+
+export type HealedChange = {
+  readonly kind: ChangeKind.Healed;
+  readonly gone: int;
+};
+
+export type SettledChange = {
+  readonly kind: ChangeKind.Settled;
+  readonly base: int;
+};
+
+export type ReindexedChange = {
+  readonly kind: ChangeKind.Reindexed;
+  readonly step: int;
+};
+
+export type LedgerChange =
+  | LiftedChange
+  | PlacedChange
+  | RebasedChange
+  | EmptiedChange
+  | FilledChange
+  | KilledChange
+  | OverwrittenChange
+  | NamedChange
+  | HealedChange
+  | SettledChange
+  | ReindexedChange;

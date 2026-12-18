@@ -227,6 +227,8 @@ partial class Lowering {
 
         const array = this.emptyArray(frame, descriptor);
 
+        this.arrayNoted(array, result);
+
         frame.made.store(array, place.pointer);
 
         return true;

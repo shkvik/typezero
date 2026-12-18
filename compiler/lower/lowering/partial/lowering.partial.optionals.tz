@@ -75,7 +75,9 @@ partial class Lowering {
     const yes = this.ir.integer(kBooleanType, "1");
     const placed = frame.made.insert(first, yes, 1);
 
-    return { type, value: placed, tz: target, owned: value.owned };
+    const { owned, ownedFlag } = value;
+
+    return { type, value: placed, tz: target, owned, ownedFlag };
   }
 
   private insideValue(
@@ -90,9 +92,9 @@ partial class Lowering {
 
     const made = frame.made.extract(value.value, 0);
 
-    const { owned, isStatic } = value;
+    const { owned, ownedFlag, isStatic } = value;
 
-    return { type, value: made, tz: inner, owned, isStatic };
+    return { type, value: made, tz: inner, owned, ownedFlag, isStatic };
   }
 
   private proven(frame: Read<Frame>, value: IrValue): IrValue {
@@ -445,6 +447,20 @@ partial class Lowering {
     }
 
     return this.keptValue(frame, given);
+  }
+
+  private flagJoined(
+    frame: Read<Frame>,
+    ownedFlag: LLVMValue | undefined,
+    blocks: Read<LLVMBlock[]>,
+  ): LLVMValue | undefined {
+    if (ownedFlag == undefined) {
+      return undefined;
+    }
+
+    const no = this.ir.zero(kBooleanType);
+
+    return frame.made.phi(kBooleanType, [ownedFlag, no], blocks);
   }
 
   private readonly withOwnedFlag(

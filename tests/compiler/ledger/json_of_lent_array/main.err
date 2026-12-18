@@ -1,0 +1,2 @@
+main.tz:2:3: error: memory ledger: the call takes it, but a parameter is only lent
+tz: the ownership check accepted the program, but its machine code would break memory: this is a mistake of the compiler, the program is not built

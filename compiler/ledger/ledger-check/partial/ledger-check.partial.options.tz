@@ -1,0 +1,366 @@
+import { kLengthShape, kPointerShape } from "../../const/ledger.const.llvm.tz";
+import {
+  kMostOptions,
+  kNoKey,
+  kNoTag,
+  kStepInto,
+  kUnknown,
+} from "../../const/ledger.const.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { LoadAct, StepAct, StoreAct } from "../../types/ledger.types.code.tz";
+import {
+  BaseKind,
+  ChangeKind,
+  LedgerPlace,
+  ValueKind,
+} from "../../types/ledger.types.values.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private optionsLoaded(
+    state: LedgerState,
+    act: LoadAct,
+    pointer: int,
+  ): LedgerState[] {
+    const tag = this.values.tagOf(pointer);
+    const found: int[] = [];
+    let tagged: int = -1;
+
+    for (const option of this.values.itemsOf(pointer)) {
+      if (this.values.kindOf(option) == ValueKind.Gone) {
+        this.goneRead(state, option, "this");
+      }
+      if (!this.values.isPointer(option)) {
+        continue;
+      }
+      if (option == tag) {
+        tagged = found.length;
+      }
+
+      const place = this.values.placeOf(option);
+
+      found.push(this.shapeRead(state, place.home, place.key, act.shape));
+    }
+
+    if (found.length == 0 || act.shape == kLengthShape) {
+      state.keepRegister(act.into, kUnknown);
+
+      return [];
+    }
+
+    return this.spread(state, act.into, this.blended(found, tagged));
+  }
+
+  private blended(values: Read<int[]>, tagged: int): int {
+    const first = values[0] ?? kUnknown;
+    if (values.every((value) => value == first)) {
+      return first;
+    }
+
+    const count = this.values.itemsOf(first).length;
+    const isParted = values.every(
+      (value) =>
+        this.values.kindOf(value) == ValueKind.Parts &&
+        this.values.itemsOf(value).length == count,
+    );
+    if (isParted) {
+      const parts: int[] = [];
+
+      for (let index = 0; index < count; index++) {
+        const inner = values.map((value) => this.partOf(value, index));
+
+        parts.push(this.blended(inner, tagged));
+      }
+
+      return this.values.parts(parts);
+    }
+    if (values.some((value) => this.isPlainValue(value))) {
+      return kUnknown;
+    }
+
+    const own = values[tagged] ?? kUnknown;
+    if (this.values.isPointer(own)) {
+      return this.values.tied(own, values);
+    }
+
+    return this.values.some(values);
+  }
+
+  private readonly isPlainValue(value: int): boolean {
+    switch (this.values.kindOf(value)) {
+      case ValueKind.Bit:
+      case ValueKind.Length:
+      case ValueKind.Choice:
+      case ValueKind.Count:
+      case ValueKind.Parts:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private optionsStepped(pointer: int, act: Read<StepAct>): int {
+    const tag = this.values.tagOf(pointer);
+    const found: int[] = [];
+
+    for (const option of this.values.itemsOf(pointer)) {
+      found.push(this.steppedFrom(option, act));
+    }
+
+    if (tag == kNoTag) {
+      return this.values.some(found);
+    }
+
+    return this.values.tied(this.steppedFrom(tag, act), found);
+  }
+
+  private optionsStored(
+    state: LedgerState,
+    act: StoreAct,
+    pointer: int,
+  ): LedgerState[] {
+    const options = this.values.itemsOf(pointer);
+    const ways: LedgerState[] = [];
+
+    for (const option of options.slice(1)) {
+      const way = state.copy();
+
+      this.optionTaken(way, act.into, pointer, option);
+      this.stored(way, act);
+      ways.push(way);
+    }
+
+    this.optionTaken(state, act.into, pointer, options[0] ?? kUnknown);
+    this.stored(state, act);
+
+    return ways;
+  }
+
+  private optionTaken(
+    state: LedgerState,
+    register: int,
+    value: int,
+    option: int,
+  ): void {
+    const tag = this.values.tagOf(value);
+    if (tag != kNoTag) {
+      const pointer = this.directOf(tag);
+
+      if (option == tag) {
+        state.changed(this.values, { kind: ChangeKind.Filled, pointer });
+      } else {
+        this.nullified(state, pointer);
+      }
+    }
+
+    state.keepRegister(register, option);
+  }
+
+  private directOf(pointer: int): int {
+    const base = this.values.firstOf(pointer);
+    if (this.values.baseKind(base) != BaseKind.Place) {
+      return this.values.pointer(base, kNoKey);
+    }
+
+    const steps = this.values.stepsOf(this.values.baseSecond(base));
+    const at = steps.indexOf(kStepInto);
+    if (at < 0) {
+      return this.values.pointer(base, kNoKey);
+    }
+
+    const key = this.values.keyOf(steps.slice(0, at));
+
+    return this.values.own(this.values.baseFirst(base), key);
+  }
+
+  private readonly isDirect(pointer: int): boolean {
+    if (this.values.secondOf(pointer) != kNoKey) {
+      return false;
+    }
+
+    const base = this.values.firstOf(pointer);
+    if (this.values.baseKind(base) != BaseKind.Place) {
+      return true;
+    }
+
+    const key = this.values.baseSecond(base);
+
+    return !this.values.stepsOf(key).includes(kStepInto);
+  }
+
+  private spread(state: LedgerState, into: int, value: int): LedgerState[] {
+    const tag = this.values.tagOf(value);
+    if (this.isCrowded || (tag != kNoTag && !this.isDirect(tag))) {
+      state.keepRegister(into, value);
+
+      return [];
+    }
+
+    const options = this.alternatives(value);
+    const ways: LedgerState[] = [];
+    if (options.length > kMostOptions) {
+      state.keepRegister(into, value);
+
+      return ways;
+    }
+
+    for (const option of options.slice(1)) {
+      const way = state.copy();
+
+      this.optionTaken(way, into, value, option);
+      ways.push(way);
+    }
+
+    this.optionTaken(state, into, value, options[0] ?? kUnknown);
+
+    return ways;
+  }
+
+  private placeSpread(
+    state: LedgerState,
+    act: LoadAct,
+    place: LedgerPlace,
+  ): LedgerState[] {
+    const { home, key } = place;
+    const value = this.shapeRead(state, home, key, act.shape);
+    const ways = this.spread(state, act.into, value);
+    if (ways.length == 0 || act.into < 0) {
+      return ways;
+    }
+
+    for (const way of ways) {
+      const taken = way.register(act.into);
+
+      this.narrowed(way, home, key, act.shape, taken);
+    }
+
+    this.narrowed(state, home, key, act.shape, state.register(act.into));
+
+    return ways;
+  }
+
+  private narrowed(
+    state: LedgerState,
+    home: int,
+    key: int,
+    shape: int,
+    value: int,
+  ): void {
+    if (shape == kPointerShape) {
+      const there = state.cell(home, key) ?? kUnknown;
+      const isLoose =
+        this.values.kindOf(there) == ValueKind.Some &&
+        this.values.tagOf(there) == kNoTag;
+      const isOne =
+        !this.values.isAnyItem(key) && !this.values.isUnknownKey(key);
+      if (isLoose && isOne) {
+        state.keepCell(home, key, value);
+      }
+
+      return;
+    }
+
+    const parts = this.partsOfShape(shape);
+
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index] ?? 0;
+      if (this.holdsPointer(part)) {
+        const inner = this.partOf(value, index);
+
+        this.narrowed(state, home, this.values.field(key, index), part, inner);
+      }
+    }
+  }
+
+  private alternatives(value: int): int[] {
+    const kind = this.values.kindOf(value);
+    if (kind == ValueKind.Some) {
+      return this.values.itemsOf(value);
+    }
+    if (kind != ValueKind.Parts) {
+      return [value];
+    }
+
+    let made: int[][] = [[]];
+
+    for (const part of this.values.itemsOf(value)) {
+      const next: int[][] = [];
+      let options: int[] = [part];
+
+      if (this.values.tagOf(part) == kNoTag) {
+        options = this.alternatives(part);
+      }
+
+      for (const option of options) {
+        for (const before of made) {
+          next.push([...before, option]);
+        }
+      }
+
+      made = next;
+    }
+
+    return made.map((one) => this.values.parts(one));
+  }
+
+  private eitherCompared(left: int, right: int, isEqual: boolean): int {
+    const first = this.tiedCompared(left, right, isEqual);
+    if (first != kUnknown) {
+      return first;
+    }
+
+    return this.tiedCompared(right, left, isEqual);
+  }
+
+  private tiedCompared(left: int, right: int, isEqual: boolean): int {
+    const tag = this.values.tagOf(left);
+    if (tag == kNoTag) {
+      return kUnknown;
+    }
+
+    const rest = this.values.restOfTied(left);
+    const others = this.values.itemsOf(right);
+    const isSame =
+      rest.length == others.length && rest.every((one) => others.includes(one));
+    const site = this.values.baseFirst(this.values.firstOf(tag));
+    const isCertain = rest.length == 1 || this.seenSites.has(site);
+    if (!isSame || !isCertain) {
+      return kUnknown;
+    }
+
+    const exists = this.values.existence([tag]);
+    if (isEqual) {
+      return this.values.turnedChoice(exists);
+    }
+
+    return exists;
+  }
+
+  private readonly isNeverNull(state: Read<LedgerState>, value: int): boolean {
+    return this.values.itemsOf(value).every((option) => {
+      switch (this.values.kindOf(option)) {
+        case ValueKind.Fixed:
+        case ValueKind.Layout:
+          return true;
+        case ValueKind.Pointer:
+          return !this.mayBeNull(state, option);
+        default:
+          return false;
+      }
+    });
+  }
+
+  private steppedFrom(pointer: int, act: Read<StepAct>): int {
+    if (!this.values.isPointer(pointer)) {
+      return pointer;
+    }
+
+    let path = this.values.secondOf(pointer);
+
+    for (const step of act.steps) {
+      path = this.values.step(path, step);
+    }
+
+    return this.values.pointer(this.values.firstOf(pointer), path);
+  }
+}

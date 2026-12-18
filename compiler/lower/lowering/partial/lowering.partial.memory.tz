@@ -176,8 +176,11 @@ partial class Lowering {
     }
 
     const helper = this.countHelperOf(value.tz, isRetain);
+    const call = frame.made.call(helper, [value.value]);
 
-    frame.made.call(helper, [value.value]);
+    if (!isRetain) {
+      this.dropNoted(call, value.tz);
+    }
   }
 
   private countHelperOf(type: Type, isRetain: boolean): IrCallee {
@@ -355,6 +358,7 @@ partial class Lowering {
     const scope = frame.scopes[frame.scopes.length - 1];
     if (scope != undefined && this.isManaged(place.tz)) {
       scope.push(place);
+      this.ledger.ownerMade(place.pointer, place.flag);
     }
   }
 

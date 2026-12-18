@@ -1,0 +1,78 @@
+import { LLVMBlock, LLVMModule, LLVMType, LLVMValue } from "./llvm-api.tz";
+
+export declare class LLVMIndexes {}
+
+export declare function memmove(
+  into: uint32[],
+  from: LLVMIndexes,
+  bytes: uint64,
+): LLVMIndexes;
+
+export declare function LLVMGetFirstFunction(
+  module: LLVMModule,
+): LLVMValue | undefined;
+export declare function LLVMGetNextFunction(
+  fn: LLVMValue,
+): LLVMValue | undefined;
+export declare function LLVMCountParams(fn: LLVMValue): uint32;
+export declare function LLVMGetFirstBasicBlock(
+  fn: LLVMValue,
+): LLVMBlock | undefined;
+export declare function LLVMGetNextBasicBlock(
+  block: LLVMBlock,
+): LLVMBlock | undefined;
+export declare function LLVMGetFirstInstruction(
+  block: LLVMBlock,
+): LLVMValue | undefined;
+export declare function LLVMGetLastInstruction(
+  block: LLVMBlock,
+): LLVMValue | undefined;
+export declare function LLVMGetNextInstruction(
+  instruction: LLVMValue,
+): LLVMValue | undefined;
+
+export declare function LLVMGetInstructionOpcode(instruction: LLVMValue): int32;
+export declare function LLVMGetNumOperands(value: LLVMValue): int32;
+export declare function LLVMGetOperand(
+  value: LLVMValue,
+  index: uint32,
+): LLVMValue;
+export declare function LLVMGetValueKind(value: LLVMValue): int32;
+export declare function LLVMConstIntGetZExtValue(value: LLVMValue): uint64;
+export declare function LLVMGetInitializer(
+  global: LLVMValue,
+): LLVMValue | undefined;
+
+export declare function LLVMGetAllocatedType(slot: LLVMValue): LLVMType;
+export declare function LLVMGetGEPSourceElementType(step: LLVMValue): LLVMType;
+export declare function LLVMGetICmpPredicate(compare: LLVMValue): int32;
+export declare function LLVMGetIndices(value: LLVMValue): LLVMIndexes;
+export declare function LLVMGetCalledValue(call: LLVMValue): LLVMValue;
+export declare function LLVMGetCalledFunctionType(call: LLVMValue): LLVMType;
+export declare function LLVMGetNumArgOperands(call: LLVMValue): uint32;
+export declare function LLVMGetNumSuccessors(ending: LLVMValue): uint32;
+export declare function LLVMGetSuccessor(
+  ending: LLVMValue,
+  index: uint32,
+): LLVMBlock;
+export declare function LLVMGetCondition(branch: LLVMValue): LLVMValue;
+export declare function LLVMCountIncoming(phi: LLVMValue): uint32;
+export declare function LLVMGetIncomingValue(
+  phi: LLVMValue,
+  index: uint32,
+): LLVMValue;
+export declare function LLVMGetIncomingBlock(
+  phi: LLVMValue,
+  index: uint32,
+): LLVMBlock;
+
+export declare function LLVMTypeOf(value: LLVMValue): LLVMType;
+export declare function LLVMGetTypeKind(type: LLVMType): int32;
+export declare function LLVMGetIntTypeWidth(type: LLVMType): uint32;
+export declare function LLVMCountStructElementTypes(type: LLVMType): uint32;
+export declare function LLVMStructGetTypeAtIndex(
+  type: LLVMType,
+  index: uint32,
+): LLVMType;
+export declare function LLVMGetElementType(type: LLVMType): LLVMType;
+export declare function LLVMGetArrayLength2(type: LLVMType): uint64;

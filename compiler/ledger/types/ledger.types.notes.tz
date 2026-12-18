@@ -1,0 +1,96 @@
+import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { PassKind } from "../../program/type/types/type.types.tz";
+
+export enum TypeHold {
+  Plain,
+  Shared,
+  Single,
+  Record,
+  Looks,
+  LookTuple,
+}
+
+export type LedgerType = {
+  readonly id: int;
+  readonly hold: TypeHold;
+  readonly isNullable: boolean;
+};
+
+export type LedgerParam = {
+  readonly type: LedgerType;
+  readonly pass: PassKind;
+  readonly isLent: boolean;
+};
+
+export enum LedgerSelf {
+  None,
+  Receiver,
+  ReadReceiver,
+  Closure,
+}
+
+export enum LedgerOrigin {
+  Program,
+  Library,
+}
+
+export type LedgerSignature = {
+  readonly title: string;
+  readonly module: int;
+  readonly loc: int;
+  readonly decl: int;
+  readonly origin: LedgerOrigin;
+  readonly self: LedgerSelf;
+  readonly isLending: boolean;
+  readonly takesFunction: boolean;
+  readonly result: LedgerType;
+  readonly params: readonly LedgerParam[];
+};
+
+export enum NoteKind {
+  Virtual,
+  Closure,
+  Array,
+  Drop,
+}
+
+export type VirtualNote = {
+  readonly kind: NoteKind.Virtual;
+  readonly target: string;
+};
+
+export type ClosureNote = {
+  readonly kind: NoteKind.Closure;
+  readonly signature: int;
+};
+
+export type ArrayNote = {
+  readonly kind: NoteKind.Array;
+  readonly type: LedgerType;
+};
+
+export type DropNote = {
+  readonly kind: NoteKind.Drop;
+  readonly type: LedgerType;
+  readonly runs: readonly int[];
+};
+
+export type LedgerNote = VirtualNote | ClosureNote | ArrayNote | DropNote;
+
+export type LedgerMark = {
+  readonly module: int;
+  readonly loc: int;
+};
+
+export type LedgerGlobal = {
+  readonly value: LLVMValue;
+  readonly hold: TypeHold;
+  readonly flag?: LLVMValue;
+};
+
+export type LedgerMistake = {
+  readonly module: int;
+  readonly loc: int;
+  readonly text: string;
+  readonly other: int;
+};

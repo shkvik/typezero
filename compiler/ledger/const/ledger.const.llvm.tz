@@ -1,0 +1,46 @@
+export const kIntegerKind: int32 = 8;
+export const kStructKind: int32 = 10;
+export const kArrayKind: int32 = 11;
+export const kPointerKind: int32 = 12;
+
+export const kNumberShape = 0;
+export const kBitShape = 1;
+export const kPointerShape = 2;
+export const kLengthShape = 3;
+export const kLengthBits = 32;
+export const kLongestArray = 64;
+export const kArrayDataStep = 8;
+export const kArrayLengthStep = 12;
+export const kLayoutStep = 4;
+
+export const kFunctionValue: int32 = 5;
+export const kGlobalValue: int32 = 8;
+export const kArrayValue: int32 = 11;
+export const kStructValue: int32 = 12;
+export const kZeroValue: int32 = 15;
+export const kIntegerValue: int32 = 18;
+export const kNullValue: int32 = 21;
+
+export const kReturnCode: int32 = 1;
+export const kAndCode: int32 = 23;
+export const kOrCode: int32 = 24;
+export const kXorCode: int32 = 25;
+export const kSlotCode: int32 = 26;
+export const kLoadCode: int32 = 27;
+export const kStoreCode: int32 = 28;
+export const kStepCode: int32 = 29;
+export const kZeroExtendCode: int32 = 31;
+export const kCompareCode: int32 = 42;
+export const kPhiCode: int32 = 44;
+export const kCallCode: int32 = 45;
+export const kSelectCode: int32 = 46;
+export const kExtractCode: int32 = 53;
+export const kInsertCode: int32 = 54;
+export const kJumpCode: int32 = 70;
+export const kBranchCode: int32 = 71;
+
+export const kEqualCompare: int32 = 32;
+export const kDifferentCompare: int32 = 33;
+export const kSignedLessCompare: int32 = 40;
+
+export const kIndexBytes: uint64 = 4;

@@ -1,0 +1,157 @@
+import { kPointerShape } from "../../const/ledger.const.llvm.tz";
+import { kTracePart, kUnknown } from "../../const/ledger.const.tz";
+import { LedgerState } from "../../ledger-state/ledger-state.tz";
+import { LedgerPlace } from "../../types/ledger.types.values.tz";
+import { LedgerCheck } from "../ledger-check.tz";
+
+partial class LedgerCheck {
+  private itemSplit(
+    state: LedgerState,
+    place: LedgerPlace,
+    shape: int,
+  ): LedgerState[] {
+    const { home, key } = place;
+    const ways: LedgerState[] = [];
+    const isOne = !this.values.isExactKey(key) && !this.values.isAnyItem(key);
+    if (this.isLooking(state, home) || !isOne) {
+      return ways;
+    }
+
+    const isKnown = state
+      .keysOf(home)
+      .some((held) => this.values.startsWith(held, key));
+    if (isKnown) {
+      return ways;
+    }
+
+    for (const item of this.itemsLike(state, home, key)) {
+      if (this.values.isAnyItem(item)) {
+        ways.push(...this.looseItemMoved(state, home, item, key));
+      } else {
+        ways.push(this.itemMoved(state, home, item, key));
+      }
+    }
+
+    if (ways.length == 0) {
+      return ways;
+    }
+
+    for (const leaf of this.leavesOf(shape, key)) {
+      state.keepCell(home, leaf, this.contentOf(state, home, leaf));
+    }
+
+    return ways;
+  }
+
+  private itemsLike(state: Read<LedgerState>, home: int, key: int): int[] {
+    const found: int[] = [];
+
+    for (let index = 0; index < state.homes.length; index++) {
+      const held = state.keys[index] ?? 0;
+      const value = state.values[index] ?? kUnknown;
+      const own = this.values.own(home, held);
+      if (state.homes[index] != home || value == own) {
+        continue;
+      }
+      if (value == kUnknown || this.isPlainValue(value)) {
+        continue;
+      }
+
+      const item = this.values.cut(held, this.values.keyLength(key));
+      const isLike = this.values.isAlias(item, key);
+      if (isLike && !found.includes(item)) {
+        found.push(item);
+      }
+    }
+
+    return found;
+  }
+
+  private itemMoved(
+    state: Read<LedgerState>,
+    home: int,
+    from: int,
+    into: int,
+  ): LedgerState {
+    const way = state.copy();
+
+    for (const held of state.keysOf(home)) {
+      if (!this.values.startsWith(held, from)) {
+        continue;
+      }
+
+      const value = state.cell(home, held) ?? kUnknown;
+      const rest = this.values.restOf(held, from);
+
+      way.dropCell(home, held);
+      way.keepCell(home, this.values.added(into, rest), value);
+    }
+
+    return way;
+  }
+
+  private looseItemMoved(
+    state: Read<LedgerState>,
+    home: int,
+    from: int,
+    into: int,
+  ): LedgerState[] {
+    const ways: LedgerState[] = [];
+
+    for (const held of state.keysOf(home)) {
+      if (!this.values.startsWith(held, from)) {
+        continue;
+      }
+
+      const own = this.values.own(home, held);
+      const values = this.values.itemsOf(state.cell(home, held) ?? kUnknown);
+      const place = this.values.added(into, this.values.restOf(held, from));
+
+      for (const value of values) {
+        if (value == own) {
+          continue;
+        }
+
+        const way = state.copy();
+        const others = values.filter((other) => other != value);
+
+        if (others.length == 0) {
+          way.dropCell(home, held);
+        } else {
+          way.keepCell(home, held, this.values.some(others));
+        }
+
+        way.keepCell(home, place, value);
+        ways.push(way);
+      }
+    }
+
+    return ways;
+  }
+
+  private leavesOf(shape: int, key: int): int[] {
+    if (shape == kPointerShape) {
+      return [key];
+    }
+    if (!this.holdsPointer(shape)) {
+      return [];
+    }
+
+    const found: int[] = [];
+    const parts = this.partsOfShape(shape);
+
+    const isResult = this.isResultShape(shape);
+
+    for (let index = 0; index < parts.length; index++) {
+      if (isResult && index == kTracePart) {
+        continue;
+      }
+
+      const inner = this.values.field(key, index);
+
+      found.push(...this.leavesOf(parts[index] ?? 0, inner));
+    }
+
+    return found;
+  }
+}

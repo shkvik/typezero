@@ -1,0 +1,205 @@
+import {
+  LedgerMark,
+  LedgerOrigin,
+  LedgerParam,
+  LedgerSelf,
+  LedgerSignature,
+  LedgerType,
+  NoteKind,
+  TypeHold,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { HiddenKind } from "../../../semantic/ownership/hidden-code/types/hidden-code.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kArrayModule, kPointerType } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, ResultLayout } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private arrayModuleNoted(): void {
+    const module = this.moduleIdNamed(kArrayModule);
+    if (module != undefined) {
+      this.ledger.arrayModuleAdded(module);
+    }
+  }
+
+  private statementNoted(frame: Read<Frame>, loc: int): void {
+    const module = this.values.types.program.modules[frame.module];
+    if (module == undefined || module.source.isLibrary) {
+      return;
+    }
+
+    const mark: LedgerMark = { module: frame.module, loc };
+    const last = frame.made.lastInstruction();
+    if (last == undefined) {
+      this.ledger.markedAt(frame.made.currentBlock(), mark);
+    } else {
+      this.ledger.markedAfter(last, mark);
+    }
+  }
+
+  private functionSigned(
+    name: string,
+    module: int,
+    fn: FunctionDecl,
+    shape: Read<FunctionShape>,
+    self: LedgerSelf,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const home = this.values.types.program.modules[module];
+    let origin = LedgerOrigin.Program;
+    if (home?.source.isLibrary == true) {
+      origin = LedgerOrigin.Library;
+    }
+
+    let isLending = this.isLending(fn);
+    if (self == LedgerSelf.Closure) {
+      isLending = this.isLendingGive(shape.give);
+    }
+
+    const declared = tree.paramsOf(fn.paramsList);
+    const params: LedgerParam[] = [];
+
+    for (const param of shape.params) {
+      const one = declared[params.length];
+      let isLent = !this.isGivenPass(param.pass);
+      if (self != LedgerSelf.Closure && one != undefined) {
+        isLent = this.isBorrowedParam(one);
+      }
+
+      const type = this.ledgerType(this.passedType(param));
+
+      params.push({ type, pass: param.pass, isLent });
+    }
+
+    const takesFunction = this.takesFunction(shape);
+    const result = this.ledgerType(shape.result);
+
+    this.ledger.signed(name, {
+      title: fn.name,
+      module,
+      loc: fn.loc,
+      decl: fn.id,
+      origin,
+      self,
+      isLending,
+      takesFunction,
+      result,
+      params,
+    });
+  }
+
+  private readonly receiverOf(fn: FunctionDecl): LedgerSelf {
+    if (fn.role?.isReadonly == true) {
+      return LedgerSelf.ReadReceiver;
+    }
+
+    return LedgerSelf.Receiver;
+  }
+
+  private takesFunction(shape: Read<FunctionShape>): boolean {
+    return shape.params.some((param) => {
+      const inner = this.optionalInner(param.type) ?? param.type;
+
+      return inner.kind == TypeKind.Function;
+    });
+  }
+
+  private closureNoted(call: LLVMValue, shape: Read<FunctionShape>): void {
+    const params = shape.params.map((param): LedgerParam => {
+      return {
+        type: this.ledgerType(this.passedType(param)),
+        pass: param.pass,
+        isLent: !this.isGivenPass(param.pass),
+      };
+    });
+    const signature: LedgerSignature = {
+      title: "",
+      module: 0,
+      loc: 0,
+      decl: kNoDecl,
+      origin: LedgerOrigin.Program,
+      self: LedgerSelf.Closure,
+      isLending: this.isLendingGive(shape.give),
+      takesFunction: this.takesFunction(shape),
+      result: this.ledgerType(shape.result),
+      params,
+    };
+
+    this.ledger.closureNoted(call, signature);
+  }
+
+  private okNoted(ok: LLVMValue, layout: ResultLayout): void {
+    if (layout.value != 0) {
+      this.ledger.resultTurned(ok);
+    }
+  }
+
+  private handleNoted(value: Read<IrValue>): void {
+    if (value.type == kPointerType && !this.isManaged(value.tz)) {
+      this.ledger.handleMade(value.value);
+    }
+  }
+
+  private lookNoted(value: Read<IrValue>, isGiven: boolean): void {
+    if (!isGiven) {
+      return this.ledger.handleMade(value.value);
+    }
+
+    this.handleNoted(value);
+  }
+
+  private virtualNoted(call: LLVMValue, target: string): void {
+    this.ledger.noted(call, { kind: NoteKind.Virtual, target });
+  }
+
+  private arrayNoted(array: LLVMValue, type: Type): void {
+    const noted = this.ledgerType(type);
+
+    this.ledger.noted(array, { kind: NoteKind.Array, type: noted });
+  }
+
+  private dropNoted(call: LLVMValue, type: Type): void {
+    const noted = this.ledgerType(type);
+    const runs = this.values.hiddenCode(type, HiddenKind.Freed);
+
+    this.ledger.noted(call, { kind: NoteKind.Drop, type: noted, runs });
+  }
+
+  private ledgerType(type: Type): LedgerType {
+    const inner = this.optionalInner(type);
+
+    return {
+      id: type.id,
+      hold: this.ledgerHold(inner ?? type),
+      isNullable: inner != undefined,
+    };
+  }
+
+  private ledgerHold(type: Type): TypeHold {
+    if (!this.isManaged(type)) {
+      return TypeHold.Plain;
+    }
+    if (this.values.types.store.isLentTuple(type)) {
+      return TypeHold.LookTuple;
+    }
+    if (this.isLookingArray(type)) {
+      return TypeHold.Looks;
+    }
+    if (this.values.isCopy(type)) {
+      return TypeHold.Shared;
+    }
+    if (this.isMovedRecord(type)) {
+      return TypeHold.Record;
+    }
+
+    return TypeHold.Single;
+  }
+}

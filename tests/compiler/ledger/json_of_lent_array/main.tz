@@ -1,0 +1,19 @@
+function shown(values: Read<Json[]>): void {
+  const array: Json = values;
+
+  console.log(array);
+}
+
+function main(): void {
+  const values: Json[] = [
+    1,
+    "a",
+    "a text that is long enough to live on the heap",
+  ];
+
+  shown(values);
+  shown(values);
+  console.log(values.length);
+}
+
+main();

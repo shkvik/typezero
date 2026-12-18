@@ -40,6 +40,7 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     this.statementLoc = statement.loc;
+    this.statementNoted(frame, statement.loc);
 
     switch (statement.kind) {
       case StmtKind.Expr:
@@ -158,6 +159,11 @@ partial class Lowering {
     const zero = this.ir.zero(type);
     const pointer = this.ir.global(name, type, zero, false);
     const flag = this.globalFlag(key, name, tz);
+
+    const hold = this.ledgerType(tz).hold;
+
+    this.ledger.globalMade(pointer, hold, flag);
+
     const place: Place = { pointer, type, tz, owner: kNoOwner, flag };
 
     this.places.set(key, place);
