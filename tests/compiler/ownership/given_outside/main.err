@@ -1,0 +1,36 @@
+seen.tz:92:17: error TZ4024: 'shown' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(shown));
+                ^
+seen.tz:93:17: error TZ4024: 'counted' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(counted));
+                ^
+seen.tz:94:17: error TZ4024: 'reached' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(reached));
+                ^
+seen.tz:95:17: error TZ4024: 'listed' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(listed));
+                ^
+seen.tz:96:17: error TZ4024: 'held' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(held));
+                ^
+seen.tz:97:17: error TZ4024: 'fixed' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(fixed));
+                ^
+seen.tz:98:17: error TZ4024: 'made' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(made));
+                ^
+seen.tz:99:17: error TZ4024: 'extra' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(extra));
+                ^
+seen.tz:100:17: error TZ4024: 'named' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(named));
+                ^
+seen.tz:101:17: error TZ4024: 'later' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(later));
+                ^
+seen.tz:102:17: error TZ4024: 'arrowed' is a module constant, so it cannot be given away; give a copy (structuredClone)
+console.log(eat(arrowed));
+                ^
+seen.tz:105:14: error TZ4024: 'moved' is a module constant, so it cannot be given away; give a copy (structuredClone)
+const mine = moved;
+             ^

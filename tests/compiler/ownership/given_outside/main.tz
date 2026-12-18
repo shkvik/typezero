@@ -1,0 +1,20 @@
+import {
+  Fixed,
+  Made,
+  arrow,
+  count,
+  holder,
+  late,
+  list,
+  more,
+  move,
+  other,
+  reach,
+  shown,
+} from "./seen.tz";
+
+const built = new Made();
+
+console.log(shown.length + other.length + built.size + Fixed.size());
+console.log(count() + reach() + list() + holder.size() + more() + late());
+console.log(arrow() + move());

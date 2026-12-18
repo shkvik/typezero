@@ -1,0 +1,21 @@
+import { Doc, hello } from "./kept.tz";
+
+function eat(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+function add(name: string): void {
+  parts.push(new Doc(`${name} that is long enough to be on the heap`));
+}
+
+export const parts: Doc[] = [];
+
+export function size(): int {
+  return parts.length;
+}
+
+add("a");
+add("b");
+console.log(hello());
+console.log(size());
+console.log(eat(parts));

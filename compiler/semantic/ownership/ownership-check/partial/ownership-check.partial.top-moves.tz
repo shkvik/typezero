@@ -1,5 +1,13 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { ExportForm } from "../../../../program/ast/types/ast.types.modules.tz";
+import { BindingKind } from "../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  StmtKind,
+  VarDeclStmt,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { Module } from "../../../../program/module/types/module.types.tz";
 import {
   FrameKind,
   GoneKind,
@@ -7,6 +15,11 @@ import {
   TopMove,
 } from "../types/ownership-check.types.tz";
 import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+import {
+  kCodeStep,
+  kEntryModule,
+  kGivenCodeBase,
+} from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private readonly isTopFrame(): boolean {
@@ -152,7 +165,7 @@ partial class OwnershipCheck {
     const moves = this.topMoves.splice(0, this.topMoves.length);
 
     for (const move of moves) {
-      if (!this.isUsedLater(move)) {
+      if (!this.isUsedLater(move) && !this.isSeenOutside(move)) {
         continue;
       }
 
@@ -169,5 +182,105 @@ partial class OwnershipCheck {
       .filter((id) => id != move.by);
 
     return this.isUsedBy(later, false, move.key);
+  }
+
+  private readonly isSeenOutside(move: Read<TopMove>): boolean {
+    const constant = this.constants.get(move.key);
+    if (constant == undefined || constant.module == kEntryModule) {
+      return false;
+    }
+
+    const module = this.values.types.program.modules[constant.module];
+    if (module == undefined) {
+      return false;
+    }
+
+    const exported = this.exportedNames(module);
+    if (exported.includes(constant.name)) {
+      return true;
+    }
+
+    const inner = this.innerCode(module, exported);
+
+    for (const [id, keys] of this.staticUses) {
+      const isOther = id != move.by && !inner.has(id);
+      if (isOther && keys.has(move.key) && !this.isPassingCode(id)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly isPassingCode(id: int): boolean {
+    if (id >= 0) {
+      return this.lentClosures.has(id) && !this.arrowCode.has(id);
+    }
+
+    return (kGivenCodeBase - id) % kCodeStep == 0;
+  }
+
+  private readonly exportedNames(module: Read<Module>): string[] {
+    const tree = this.values.types.program.tree;
+    const names: string[] = [];
+
+    for (const decl of tree.exportsOf(module.file.exportsList)) {
+      if (decl.form != ExportForm.Local || decl.from != undefined) {
+        continue;
+      }
+
+      for (const name of tree.namesOf(decl.namesList)) {
+        names.push(name.name);
+      }
+    }
+
+    return names;
+  }
+
+  private readonly innerCode(
+    module: Read<Module>,
+    exported: Read<string[]>,
+  ): Set<int> {
+    const tree = this.values.types.program.tree;
+    const inner = new Set<int>();
+
+    for (const item of tree.stmtsOf(module.file.itemsList)) {
+      if (item.kind == StmtKind.VarDecl) {
+        this.innerArrows(item, exported, inner);
+      }
+      if (item.kind != StmtKind.Function || exported.includes(item.name)) {
+        continue;
+      }
+
+      for (const id of this.codeIds(item)) {
+        inner.add(id);
+      }
+    }
+
+    return inner;
+  }
+
+  private readonly innerArrows(
+    stmt: VarDeclStmt,
+    exported: Read<string[]>,
+    inner: Set<int>,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    for (const declarator of tree.declaratorsOf(stmt.declsList)) {
+      const init = tree.exprAt(declarator.initId);
+      const isInner =
+        declarator.form.kind == BindingKind.Plain &&
+        !exported.includes(declarator.name);
+      if (!isInner || init == undefined || init.kind != ExprKind.Function) {
+        continue;
+      }
+
+      const fn = tree.functionOf(init.fnId);
+
+      for (const id of this.codeIds(fn)) {
+        inner.add(id);
+      }
+    }
   }
 }

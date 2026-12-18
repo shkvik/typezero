@@ -1,0 +1,109 @@
+export class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function eat(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+function filled(items: Doc[]): void {
+  items.push(new Doc("one"));
+}
+
+export const shown: Doc[] = [];
+const counted: Doc[] = [];
+const reached: Doc[] = [];
+const listed: Doc[] = [];
+const held: Doc[] = [];
+const fixed: Doc[] = [];
+const made: Doc[] = [];
+const extra: Doc[] = [];
+const named: Doc[] = [];
+const later: Doc[] = [];
+const arrowed: Doc[] = [];
+const moved: Doc[] = [];
+const quiet: Doc[] = [];
+
+export function count(): int {
+  return counted.length;
+}
+
+function inner(): int {
+  return reached.length;
+}
+
+export function reach(): int {
+  return inner() + 1;
+}
+
+const lister = (): int => listed.length;
+
+export function list(): int {
+  return lister();
+}
+
+class Holder {
+  readonly size(): int {
+    return held.length;
+  }
+}
+
+export const holder = new Holder();
+
+export class Fixed {
+  static size(): int {
+    return fixed.length;
+  }
+}
+
+export class Made {
+  size: int;
+
+  constructor() {
+    this.size = made.length;
+  }
+}
+
+export function more(value: int = extra.length): int {
+  return value + 1;
+}
+
+function late(): int {
+  return later.length;
+}
+
+export const arrow = (): int => arrowed.length;
+
+export function move(): int {
+  return moved.length;
+}
+
+function hidden(): int {
+  return quiet.length;
+}
+
+filled(shown);
+filled(quiet);
+console.log(hidden());
+console.log(eat(shown));
+console.log(eat(counted));
+console.log(eat(reached));
+console.log(eat(listed));
+console.log(eat(held));
+console.log(eat(fixed));
+console.log(eat(made));
+console.log(eat(extra));
+console.log(eat(named));
+console.log(eat(later));
+console.log(eat(arrowed));
+console.log(eat(quiet));
+
+const mine = moved;
+
+console.log(mine.length);
+
+export { named as other, late };

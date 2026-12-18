@@ -1,0 +1,64 @@
+export class Doc {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+}
+
+function eat(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+const filled: Doc[] = [];
+const walked: Doc[] = [];
+const drawn: Doc[] = [];
+const twiced: Doc[] = [];
+const counted: Doc[] = [];
+const alone: Doc[] = [new Doc("alone")];
+const names = ["x", "y"];
+
+function fill(name: string): void {
+  filled.push(new Doc(name));
+  walked.push(new Doc(name));
+  twiced.push(new Doc(name));
+  counted.push(new Doc(name));
+}
+
+const draw = (name: string): void => {
+  drawn.push(new Doc(name));
+};
+
+function twice(action: () => void): void {
+  action();
+  action();
+}
+
+function count(): int {
+  return counted.length;
+}
+
+function shown(): void {
+  console.log(count());
+}
+
+export function hello(): string {
+  return "hello";
+}
+
+fill("a");
+fill("b");
+draw("c");
+names.forEach((name) => {
+  console.log(`${name} ${walked.length}`);
+});
+twice(() => {
+  console.log(twiced.length);
+});
+shown();
+console.log(eat(filled));
+console.log(eat(walked));
+console.log(eat(drawn));
+console.log(eat(twiced));
+console.log(eat(counted));
+console.log(eat(alone));
