@@ -356,6 +356,8 @@ partial class OwnershipCheck {
     const rhs = this.evaluate(exprRhs);
 
     this.joinWith(before);
+    this.checkEither(expr, exprLhs);
+    this.checkEither(expr, exprRhs);
 
     if (this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
@@ -426,6 +428,8 @@ partial class OwnershipCheck {
     const second = this.evaluate(elseExpr);
 
     this.joinWith(afterThen);
+    this.checkEither(expr, thenExpr);
+    this.checkEither(expr, elseExpr);
 
     if (this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);

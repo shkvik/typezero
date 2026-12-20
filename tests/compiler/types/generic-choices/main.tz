@@ -1,0 +1,133 @@
+class User {
+  public age: int;
+
+  public constructor(age: int) {
+    this.age = age;
+  }
+
+  public readonly matches(where: Read<Partial<User>>): boolean {
+    return where.age == undefined || where.age == this.age;
+  }
+
+  public readonly older(other: Read<User>): boolean {
+    return this.age > other.age;
+  }
+}
+
+interface Options<T> {
+  where?: Partial<T>;
+}
+
+interface Row<T> {
+  readonly matches(where: Read<Partial<T>>): boolean;
+  readonly older(other: Read<T>): boolean;
+}
+
+class Repo<T extends Row<T>> {
+  private readonly rows: T[];
+
+  public constructor() {
+    this.rows = [];
+  }
+
+  public save(row: Own<T>): void {
+    this.rows.push(row);
+  }
+
+  public readonly found(options: Read<Options<T>>): int {
+    const where = options.where ?? {};
+    let total = 0;
+
+    for (const row of this.rows) {
+      if (row.matches(where)) {
+        total += 1;
+      }
+    }
+
+    return total;
+  }
+
+  public readonly given(options: Read<Options<T>>): int {
+    let total = 0;
+
+    for (const row of this.rows) {
+      if (row.matches(options.where)) {
+        total += 1;
+      }
+    }
+
+    return total;
+  }
+
+  public readonly counted(options: Read<Options<T>>): int {
+    const anyRow: Partial<T> = {};
+    const where = options.where ?? anyRow;
+    let total = 0;
+
+    for (const row of this.rows) {
+      if (row.matches(where)) {
+        total += 1;
+      }
+    }
+
+    return total;
+  }
+
+  public readonly eldest(): boolean {
+    const first = this.rows[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    return first.older(this.rows[1]);
+  }
+
+  public readonly wrong(): boolean {
+    const first = this.rows[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    return first.older(5);
+  }
+}
+
+class Box<T> {
+  public readonly picked(
+    given: Read<Partial<T>> | undefined,
+    seen: (where: Read<Partial<T>>) => int,
+  ): int {
+    return seen(given);
+  }
+
+  public readonly either(
+    isSet: boolean,
+    given: Read<Partial<T>>,
+    seen: (where: Read<Partial<T>>) => int,
+  ): int {
+    const where = isSet ? given : {};
+
+    return seen(where);
+  }
+
+  public readonly checked(
+    given: Read<Partial<T>> | undefined,
+    seen: (where: Read<Partial<T>>) => int,
+  ): int {
+    if (given == undefined) {
+      return 0;
+    }
+
+    return seen(given);
+  }
+}
+
+const repo = new Repo<User>();
+const box = new Box<User>();
+
+repo.save(new User(3));
+console.log(repo.found({}), repo.given({}), repo.counted({}));
+console.log(repo.eldest(), repo.wrong());
+console.log(box.picked(undefined, (where) => where.age ?? 0));
+console.log(box.either(true, {}, (where) => where.age ?? 0));
+console.log(box.checked(undefined, (where) => where.age ?? 0));

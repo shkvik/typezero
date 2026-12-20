@@ -1,0 +1,5 @@
+main.tz
+  17:11 type Options<T> = { where?: { [K in keyof T]?: T[K] } }
+  21:11 type Row<T> = { readonly matches: (Read<{ [K in keyof T]?: T[K] }>) => boolean; readonly older: (Read<T>) => boolean }
+  125:7 repo: Repo<User>
+  126:7 box: Box<User>

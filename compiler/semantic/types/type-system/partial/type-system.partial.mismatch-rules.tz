@@ -20,9 +20,7 @@ import {
   kWiderMiddle,
   kWiderStart,
 } from "../../mismatch-rules/const/mismatch-rules.const.tz";
-import {
-  MismatchTexts,
-} from "../../mismatch-rules/types/mismatch-rules.types.tz";
+import { MismatchTexts } from "../../mismatch-rules/types/mismatch-rules.types.tz";
 
 partial class TypeSystem {
   public answerOf(
@@ -75,10 +73,29 @@ partial class TypeSystem {
     return { code, details };
   }
 
-  public isUndecided(wanted: Type): boolean {
+  public isUndecided(given: Type, wanted: Type): boolean {
     const goal = this.definedType(wanted);
+    if (goal.kind != TypeKind.Operation) {
+      return false;
+    }
 
-    return goal.kind == TypeKind.Operation;
+    return !this.isUnfitChoice(given, wanted);
+  }
+
+  private isUnfitChoice(given: Type, wanted: Type): boolean {
+    if (given.kind != TypeKind.Union) {
+      return false;
+    }
+
+    const parts = this.definedParts(given);
+    const isMaybe = parts.length < this.store.partsOf(given).length;
+    if (isMaybe && !this.isOptional(wanted)) {
+      return true;
+    }
+
+    const isShaped = parts.some((part) => part.kind == TypeKind.Object);
+
+    return parts.length > 1 && isShaped;
   }
 
   public isIteratorFromClass(given: Type, wanted: Type): boolean {

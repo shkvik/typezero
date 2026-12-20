@@ -339,6 +339,8 @@ export const kWideName = "wstring";
 export const kWideCells = "cells";
 export const kImmortalName = "tz.immortal";
 export const kImmortalCount = "1152921504606846976";
+
+export const kLackingFieldText = "an object without the field";
 export const kImmortalFloor = "576460752303423488";
 export const kObjectForget = "objectForgotten";
 export const kArrayForget = "arrayForgotten";

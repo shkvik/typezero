@@ -1,0 +1,160 @@
+type Direction = "asc" | "desc";
+
+type OrderBy<T> = { [K in keyof T]?: Direction };
+
+interface FindOptions<T> {
+  where?: Partial<T>;
+  order?: OrderBy<T>;
+  take?: int;
+}
+
+interface Row<T> {
+  id: int;
+  readonly matches(where: Read<Partial<T>>): boolean;
+  patch(change: Read<Partial<T>>): void;
+  readonly before(other: Read<T>, order: Read<OrderBy<T>>): boolean;
+}
+
+class Repository<T extends Row<T>> {
+  private readonly table: string;
+  private readonly rows: T[];
+
+  public constructor(table: string) {
+    this.table = table;
+    this.rows = [];
+  }
+
+  public save(row: Own<T>): void {
+    this.rows.push(row);
+  }
+
+  public findOneBy(where: Partial<T>): Read<T> | undefined {
+    for (const row of this.rows) {
+      if (row.matches(where)) {
+        return row;
+      }
+    }
+
+    return undefined;
+  }
+
+  public find(options: Read<FindOptions<T>>): Read<T>[] {
+    const found: Read<T>[] = [];
+    const anyRow: Partial<T> = {};
+    const noOrder: OrderBy<T> = {};
+    const where = options.where ?? anyRow;
+    const order = options.order ?? noOrder;
+
+    for (const row of this.rows) {
+      if (row.matches(where)) {
+        let place = found.length;
+
+        while (place > 0 && row.before(found[place - 1], order)) {
+          place -= 1;
+        }
+
+        found.splice(place, 0, row);
+      }
+    }
+
+    const take = options.take ?? found.length;
+
+    while (found.length > take) {
+      found.pop();
+    }
+
+    return found;
+  }
+
+  public update(id: int, change: Partial<T>): boolean {
+    for (const row of this.rows) {
+      if (row.id == id) {
+        row.patch(change);
+
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public count(): int {
+    return this.rows.length;
+  }
+
+  public name(): string {
+    return this.table;
+  }
+}
+
+class User {
+  public id: int;
+  public name: string;
+  public age: int;
+
+  public constructor(id: int, name: string, age: int) {
+    this.id = id;
+    this.name = name;
+    this.age = age;
+  }
+
+  public matches(where: Partial<User>): boolean {
+    const isId = where.id == undefined || where.id == this.id;
+    const isName = where.name == undefined || where.name == this.name;
+    const isAge = where.age == undefined || where.age == this.age;
+
+    return isId && isName && isAge;
+  }
+
+  public patch(change: Partial<User>): void {
+    this.name = change.name ?? this.name;
+    this.age = change.age ?? this.age;
+  }
+
+  public readonly before(
+    other: Read<User>,
+    order: Read<OrderBy<User>>,
+  ): boolean {
+    if (order.age != undefined && this.age != other.age) {
+      const isLess = this.age < other.age;
+
+      return order.age == "asc" ? isLess : !isLess;
+    }
+
+    if (order.name != undefined && this.name != other.name) {
+      const isLess = this.name < other.name;
+
+      return order.name == "asc" ? isLess : !isLess;
+    }
+
+    return false;
+  }
+}
+
+const users = new Repository<User>("users");
+
+users.save(new User(1, "ann", 30));
+users.save(new User(2, "bob", 17));
+users.save(new User(3, "cy", 42));
+users.save(new User(4, "dee", 30));
+
+const bob = users.findOneBy({ name: "bob" });
+
+console.log(bob == undefined ? "nobody" : `${bob.id} ${bob.name}`);
+
+const adults = users.find({ where: { age: 30 }, order: { name: "desc" } });
+
+for (const user of adults) {
+  console.log(`age 30: ${user.name}`);
+}
+
+const oldest = users.find({ order: { age: "desc" }, take: 2 });
+
+for (const user of oldest) {
+  console.log(`oldest: ${user.name} ${user.age}`);
+}
+
+const isChanged = users.update(2, { age: 18 });
+const grown = users.findOneBy({ id: 2 });
+
+console.log(isChanged, grown == undefined ? 0 : grown.age, users.count());

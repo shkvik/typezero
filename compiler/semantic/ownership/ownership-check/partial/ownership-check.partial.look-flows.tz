@@ -31,6 +31,12 @@ partial class OwnershipCheck {
     this.reportClash(expr, clash);
   }
 
+  private checkEither(whole: Expr, part: Expr): void {
+    const wanted = this.values.answers.typeOf(whole);
+
+    this.checkLooks(part, wanted, ParamMode.Own);
+  }
+
   private checkGiven(
     arg: CallArgument,
     wanted: Type | undefined,

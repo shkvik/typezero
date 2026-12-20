@@ -1,6 +1,4 @@
-import {
-  MemberExpr,
-} from "../../../program/ast/types/ast.types.expressions.tz";
+import { MemberExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
@@ -9,6 +7,7 @@ import {
   kFlagType,
   kImmortalCount,
   kIntType,
+  kLackingFieldText,
   kObjectHeader,
   kPointerType,
 } from "../const/lowering.const.tz";
@@ -137,6 +136,29 @@ partial class Lowering {
     return !this.fieldsOf(to).every((field) => this.isSameSpot(from, field));
   }
 
+  private lacksField(
+    frame: Frame,
+    from: Read<ClassLayout>,
+    to: Read<ClassLayout>,
+    loc: int,
+  ): boolean {
+    for (const field of this.fieldsOf(to)) {
+      const isGiven = this.layoutField(from, field.name) != undefined;
+      const isFree =
+        field.type.kind == TypeKind.Undefined ||
+        this.optionalInner(field.type) != undefined;
+      if (!isGiven && !isFree) {
+        const text = `${kLackingFieldText} '${field.name}'`;
+
+        this.notLowered(frame.module, loc, text);
+
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   private readonly isSameSpot(
     layout: Read<ClassLayout>,
     field: LayoutField,
@@ -158,6 +180,9 @@ partial class Lowering {
     const from = this.layoutOf(value.tz);
     const to = this.layoutOf(target);
     if (from == undefined || to == undefined) {
+      return undefined;
+    }
+    if (this.lacksField(frame, from, to, loc)) {
       return undefined;
     }
 

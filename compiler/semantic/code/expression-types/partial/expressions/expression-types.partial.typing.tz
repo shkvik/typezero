@@ -195,7 +195,7 @@ partial class ExpressionTypes {
     if (this.types.isFunctionAdapting(expr, given, wanted, module)) {
       return;
     }
-    if (this.types.isUndecided(wanted)) {
+    if (this.types.isUndecided(given, wanted)) {
       return;
     }
     if (this.types.isIteratorFromClass(given, wanted)) {

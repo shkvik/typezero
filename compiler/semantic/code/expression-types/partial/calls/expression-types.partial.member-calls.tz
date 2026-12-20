@@ -506,10 +506,6 @@ partial class ExpressionTypes {
     if (isLibrary && type.kind == TypeKind.Function) {
       return this.libraryMethodCall(expr, member, type, wanted, module);
     }
-    if (this.types.mentionsParameter(type)) {
-      return this.types.store.plain(TypeKind.Error);
-    }
-
     const kind = this.types.libraryKind(isLibrary);
 
     return this.fieldValueCall(expr, member, type, kind, module);

@@ -1,0 +1,90 @@
+class Doc {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(): Doc[] {
+  const items: Doc[] = [];
+
+  items.push(new Doc("first"));
+  items.push(new Doc("second"));
+
+  return items;
+}
+
+function count(items: Read<Doc[]>): int {
+  return items.length;
+}
+
+function consume(items: Own<Doc[]>): int {
+  return items.length;
+}
+
+function kept(docs: Read<Doc[]>, isOwn: boolean): int {
+  const looks = docs.filter((item) => item.name.length > 0);
+  const either = isOwn ? made() : looks;
+
+  return either.length;
+}
+
+function taken(docs: Read<Doc[]>, isOwn: boolean): int {
+  const looks = docs.filter((item) => item.name.length > 0);
+  const either = isOwn ? looks : made();
+
+  return either.length;
+}
+
+function given(docs: Read<Doc[]>, isOwn: boolean): int {
+  const looks = docs.filter((item) => item.name.length > 0);
+
+  return consume(isOwn ? looks : made());
+}
+
+function read(docs: Read<Doc[]>, isOwn: boolean): int {
+  const looks = docs.filter((item) => item.name.length > 0);
+
+  return count(isOwn ? looks : made());
+}
+
+function measured(docs: Read<Doc[]>, isOwn: boolean): int {
+  return (isOwn ? docs.slice() : made()).length;
+}
+
+function defaulted(docs: Read<Doc[]>, isOwn: boolean): int {
+  const named = docs.filter((item) => item.name.length > 0);
+  const looks: Read<Doc>[] | undefined = isOwn ? named : undefined;
+  const either = looks ?? made();
+
+  return either.length;
+}
+
+function nested(docs: Read<Doc[]>, isOwn: boolean, isOdd: boolean): int {
+  const looks = docs.filter((item) => item.name.length > 0);
+  const either = isOwn ? looks : isOdd ? made() : looks;
+
+  return either.length;
+}
+
+function returned(docs: Lent<Doc[]>, isOwn: boolean) {
+  return isOwn ? docs.filter((item) => item.name.length > 0) : made();
+}
+
+function allowed(docs: Read<Doc[]>, isOwn: boolean): int {
+  const looks = docs.filter((item) => item.name.length > 0);
+  const either = isOwn ? looks : docs.slice();
+  const own = isOwn ? made() : made();
+
+  return either.length + own.length;
+}
+
+const docs = made();
+
+console.log(kept(docs, true), taken(docs, true), given(docs, true));
+console.log(read(docs, true), measured(docs, true), defaulted(docs, true));
+console.log(nested(docs, true, true), returned(docs, true).length);
+console.log(allowed(docs, true));

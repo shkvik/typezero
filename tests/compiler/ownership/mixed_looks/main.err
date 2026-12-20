@@ -1,0 +1,24 @@
+main.tz:30:26: error TZ4071: 'made(...)' owns its items ('Doc[]'), and as 'Read<Doc>[]' nothing would free them; keep it in a variable and give its 'slice()', which only looks at them
+  const either = isOwn ? made() : looks;
+                         ^
+main.tz:37:26: error TZ4070: 'looks' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  const either = isOwn ? looks : made();
+                         ^
+main.tz:45:26: error TZ4070: 'looks' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  return consume(isOwn ? looks : made());
+                         ^
+main.tz:51:24: error TZ4070: 'looks' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  return count(isOwn ? looks : made());
+                       ^
+main.tz:55:24: error TZ4070: 'docs.slice(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  return (isOwn ? docs.slice() : made()).length;
+                       ^
+main.tz:61:18: error TZ4070: 'looks' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  const either = looks ?? made();
+                 ^
+main.tz:68:42: error TZ4071: 'made(...)' owns its items ('Doc[]'), and as 'Read<Doc>[]' nothing would free them; keep it in a variable and give its 'slice()', which only looks at them
+  const either = isOwn ? looks : isOdd ? made() : looks;
+                                         ^
+main.tz:74:23: error TZ4070: 'docs.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  return isOwn ? docs.filter((item) => item.name.length > 0) : made();
+                      ^

@@ -1,2 +1,3 @@
-main.tz:6:3: error: memory ledger: the value is freed with its items, but it only looks at them
-tz: the ownership check accepted the program, but its machine code would break memory: this is a mistake of the compiler, the program is not built
+main.tz:6:41: error TZ4070: 'shelves.get(...).slice(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  for (const doc of shelves.get(shelf)?.slice() ?? []) {
+                                        ^
