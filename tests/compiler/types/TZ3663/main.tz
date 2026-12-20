@@ -1,0 +1,51 @@
+class User {
+  public id: int;
+
+  public constructor(id: int) {
+    this.id = id;
+  }
+}
+
+interface Options<T> {
+  where?: Partial<T>;
+}
+
+// Nothing is known about T here, so no value of a type computed from it can be made.
+function empty<T>(): Partial<T> {
+  return {};
+}
+
+function wrapped<T>(): int {
+  const options: Options<T> = { where: {} };
+
+  return options.where == undefined ? 0 : 1;
+}
+
+function defaulted<T>(options: Read<Options<T>>): int {
+  const where = options.where ?? {};
+  const kept: Partial<T> = where;
+
+  return 1;
+}
+
+// A value that comes from outside, or no value at all, is fine.
+function given<T>(options: Read<Options<T>>): int {
+  const where = options.where;
+  if (where == undefined) {
+    return 0;
+  }
+
+  const kept: Read<Partial<T>> = where;
+
+  return 1;
+}
+
+function none<T>(): int {
+  const options: Options<T> = {};
+  const list: Partial<T>[] = [];
+
+  return list.length;
+}
+
+console.log(empty<User>().id ?? 0, wrapped<User>(), defaulted<User>({}));
+console.log(given<User>({ where: { id: 1 } }), none<User>());

@@ -2986,6 +2986,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.UnionMethodOpen]: {
     text: "method '{word}' of '{first}' has overloads or type parameters, so it cannot be called on '{other}'; narrow it first",
   },
+  [Code.ComputedTypeMade]: {
+    text: "type '{first}' cannot become '{second}': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'",
+  },
   [Code.UnionFieldNotFunction]: {
     text: "'{word}' may be a '{first}', whose '{other}' is not a function; narrow it first",
   },

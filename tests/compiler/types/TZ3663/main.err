@@ -1,0 +1,9 @@
+main.tz:15:10: error TZ3663: type '{}' cannot become '{ [K in keyof T]?: T[K] }': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'
+  return {};
+         ^
+main.tz:19:40: error TZ3663: type '{}' cannot become '{ [K in keyof T]?: T[K] } | undefined': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'
+  const options: Options<T> = { where: {} };
+                                       ^
+main.tz:26:28: error TZ3663: type '{ [K in keyof T]?: T[K] } | {}' cannot become '{ [K in keyof T]?: T[K] }': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'
+  const kept: Partial<T> = where;
+                           ^

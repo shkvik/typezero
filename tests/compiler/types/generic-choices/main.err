@@ -1,9 +1,12 @@
-main.tz:42:23: error TZ2501: type '{ [K in keyof T]?: T[K] } | {}' is not assignable to type '{ [K in keyof T]?: T[K] }'
+main.tz:42:23: error TZ3663: type '{ [K in keyof T]?: T[K] } | {}' cannot become '{ [K in keyof T]?: T[K] }': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'
       if (row.matches(where)) {
                       ^
 main.tz:54:31: error TZ2673: type '{ [K in keyof T]?: T[K] } | undefined' is not assignable to type '{ [K in keyof T]?: T[K] }'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
       if (row.matches(options.where)) {
                               ^
+main.tz:63:32: error TZ3663: type '{}' cannot become '{ [K in keyof T]?: T[K] }': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'
+    const anyRow: Partial<T> = {};
+                               ^
 main.tz:82:33: error TZ2673: type 'T | undefined' is not assignable to type 'T'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
     return first.older(this.rows[1]);
                                 ^
@@ -13,6 +16,6 @@ main.tz:91:24: error TZ2501: type 'int' is not assignable to type 'T'
 main.tz:100:17: error TZ2673: type '{ [K in keyof T]?: T[K] } | undefined' is not assignable to type '{ [K in keyof T]?: T[K] }'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
     return seen(given);
                 ^
-main.tz:110:17: error TZ2501: type '{ [K in keyof T]?: T[K] } | {}' is not assignable to type '{ [K in keyof T]?: T[K] }'
+main.tz:110:17: error TZ3663: type '{ [K in keyof T]?: T[K] } | {}' cannot become '{ [K in keyof T]?: T[K] }': that type is computed from a type parameter, so its values only come from outside; take the value as a parameter or a field, or keep it optional and check for 'undefined'
     return seen(where);
                 ^

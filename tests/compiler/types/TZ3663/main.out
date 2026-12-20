@@ -1,0 +1,14 @@
+main.tz
+  9:11 type Options<T> = { where?: { [K in keyof T]?: T[K] } }
+  14:10 empty: () => { [K in keyof T]?: T[K] }
+  18:10 wrapped: () => int
+  19:9 options: Options<T>
+  24:10 defaulted: (Read<Options<T>>) => int
+  25:9 where: { [K in keyof T]?: T[K] } | {}
+  26:9 kept: { [K in keyof T]?: T[K] }
+  32:10 given: (Read<Options<T>>) => int
+  33:9 where: { [K in keyof T]?: T[K] } | undefined
+  38:9 kept: { [K in keyof T]?: T[K] }
+  43:10 none: () => int
+  44:9 options: Options<T>
+  45:9 list: { [K in keyof T]?: T[K] }[]

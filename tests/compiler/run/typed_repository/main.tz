@@ -40,21 +40,25 @@ class Repository<T extends Row<T>> {
 
   public find(options: Read<FindOptions<T>>): Read<T>[] {
     const found: Read<T>[] = [];
-    const anyRow: Partial<T> = {};
-    const noOrder: OrderBy<T> = {};
-    const where = options.where ?? anyRow;
-    const order = options.order ?? noOrder;
+    const where = options.where;
+    const order = options.order;
 
     for (const row of this.rows) {
-      if (row.matches(where)) {
-        let place = found.length;
+      if (where != undefined && !row.matches(where)) {
+        continue;
+      }
 
-        while (place > 0 && row.before(found[place - 1], order)) {
-          place -= 1;
+      let place = found.length;
+
+      while (order != undefined && place > 0) {
+        if (!row.before(found[place - 1], order)) {
+          break;
         }
 
-        found.splice(place, 0, row);
+        place -= 1;
       }
+
+      found.splice(place, 0, row);
     }
 
     const take = options.take ?? found.length;

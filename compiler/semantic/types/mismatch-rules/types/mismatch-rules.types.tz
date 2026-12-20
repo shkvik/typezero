@@ -6,3 +6,10 @@ export type MismatchTexts = {
   readonly place: string;
   readonly both: string;
 };
+
+export enum UndecidedFit {
+  Decided,
+  Taken,
+  Made,
+  Unfit,
+}

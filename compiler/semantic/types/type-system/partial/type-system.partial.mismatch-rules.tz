@@ -20,7 +20,10 @@ import {
   kWiderMiddle,
   kWiderStart,
 } from "../../mismatch-rules/const/mismatch-rules.const.tz";
-import { MismatchTexts } from "../../mismatch-rules/types/mismatch-rules.types.tz";
+import {
+  MismatchTexts,
+  UndecidedFit,
+} from "../../mismatch-rules/types/mismatch-rules.types.tz";
 
 partial class TypeSystem {
   public answerOf(
@@ -73,29 +76,37 @@ partial class TypeSystem {
     return { code, details };
   }
 
-  public isUndecided(given: Type, wanted: Type): boolean {
+  public undecidedFit(given: Type, wanted: Type): UndecidedFit {
     const goal = this.definedType(wanted);
     if (goal.kind != TypeKind.Operation) {
-      return false;
+      return UndecidedFit.Decided;
     }
-
-    return !this.isUnfitChoice(given, wanted);
-  }
-
-  private isUnfitChoice(given: Type, wanted: Type): boolean {
-    if (given.kind != TypeKind.Union) {
-      return false;
+    if (this.isOptional(given) && !this.isOptional(wanted)) {
+      return UndecidedFit.Unfit;
     }
 
     const parts = this.definedParts(given);
-    const isMaybe = parts.length < this.store.partsOf(given).length;
-    if (isMaybe && !this.isOptional(wanted)) {
-      return true;
+    const isTaken = parts.every((part) => this.isFromParameters(part));
+    if (!isTaken) {
+      return UndecidedFit.Made;
+    }
+    if (parts.length != 1) {
+      return UndecidedFit.Unfit;
     }
 
-    const isShaped = parts.some((part) => part.kind == TypeKind.Object);
+    return UndecidedFit.Taken;
+  }
 
-    return parts.length > 1 && isShaped;
+  private readonly isFromParameters(part: Type): boolean {
+    switch (part.kind) {
+      case TypeKind.Operation:
+      case TypeKind.TypeParameter:
+      case TypeKind.Error:
+      case TypeKind.Never:
+        return true;
+      default:
+        return false;
+    }
   }
 
   public isIteratorFromClass(given: Type, wanted: Type): boolean {

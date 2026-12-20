@@ -7,6 +7,8 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { UndecidedFit } from "../../../../types/mismatch-rules/types/mismatch-rules.types.tz";
 
 partial class ExpressionTypes {
   private typed(expr: Expr, wanted: Type | undefined, module: int): Type {
@@ -195,8 +197,12 @@ partial class ExpressionTypes {
     if (this.types.isFunctionAdapting(expr, given, wanted, module)) {
       return;
     }
-    if (this.types.isUndecided(given, wanted)) {
+    const fit = this.types.undecidedFit(given, wanted);
+    if (fit == UndecidedFit.Taken) {
       return;
+    }
+    if (fit == UndecidedFit.Made) {
+      return this.madeUndecided(expr, given, wanted, module);
     }
     if (this.types.isIteratorFromClass(given, wanted)) {
       return;
@@ -211,5 +217,20 @@ partial class ExpressionTypes {
     }
 
     this.mismatch(expr, given, wanted, module, place);
+  }
+
+  private madeUndecided(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): void {
+    const first = this.types.typeText(given);
+    const second = this.types.typeText(wanted);
+
+    this.errors.write(module, expr.loc, Code.ComputedTypeMade, {
+      first,
+      second,
+    });
   }
 }
