@@ -1,0 +1,66 @@
+// An object with a readonly field is read through a Read parameter of a type
+// whose field may be written, and copied into such a type by a spread.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed ${this.text}`);
+  }
+}
+
+type Open = {
+  label: Label;
+};
+
+type Shut = {
+  readonly label: Label;
+};
+
+function size(box: Read<Open>): int {
+  return box.label.text.length;
+}
+
+class Shop {
+  private readonly box: Shut;
+  private sold: int;
+
+  public constructor() {
+    this.box = { label: new Label("apple") };
+    this.sold = 0;
+  }
+
+  public readonly view(): Read<Open> {
+    return this.box;
+  }
+
+  private sell(label: Read<Label>): int {
+    this.sold += 1;
+
+    return label.text.length + this.sold;
+  }
+
+  public run(): int {
+    const viewed = this.view().label.text.length;
+    const label = this.box.label;
+
+    return this.sell(label) + size(this.box) + viewed;
+  }
+
+  public copied(): int {
+    const shut: Shut = { label: new Label("plum") };
+    const open: Open = { ...shut };
+
+    open.label = new Label("fig");
+
+    return open.label.text.length;
+  }
+}
+
+const shop = new Shop();
+
+console.log(shop.run());
+console.log(shop.copied());

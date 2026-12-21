@@ -233,7 +233,7 @@ partial class Lowering {
   }
 
   private arrayNoted(array: LLVMValue, type: Type): void {
-    const noted = this.ledgerType(type);
+    const noted = this.ledgerType(this.openArrayType(type));
 
     this.ledger.noted(array, { kind: NoteKind.Array, type: noted });
   }

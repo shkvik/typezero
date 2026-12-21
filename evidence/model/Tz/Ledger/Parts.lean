@@ -23,7 +23,8 @@ def fSize : Function :=
 def fEat : Function :=
   { sig := { params := [⟨.own, .leaf, false, [], false⟩], gives := .nothing }, body := free 0, out := 1 }
 
-/-- `function poke(doc: Doc)`: the item is lent for a change. -/
+/-- `function poke(doc: Doc)`: the item is lent for a change. A `Doc` has no parts, so there
+is nothing in it the callee could change: such a parameter is passed to be read. -/
 def fPoke : Function :=
   { sig := { params := [⟨.lent, .leaf, false, [], false⟩], gives := .nothing }, body := read 0, out := 1 }
 
@@ -97,7 +98,8 @@ def pItem : Function :=
 def pItemGiven : Function :=
   plain [make 0 true, make 1 false, push 0 1, item 2 0, .call 1 [2] 3, drop 0]
 
-/-- `poke(items[0])`: an item is lent for a change. -/
+/-- `poke(items[0])`: an item is lent for a change. A block in which nothing can be changed
+is not lent out of a value for a change: the check asks that it be passed to be read. -/
 def pItemLent : Function :=
   plain [make 0 true, make 1 false, push 0 1, item 2 0, .call 2 [2] 3, drop 0]
 
@@ -164,7 +166,7 @@ example : judged pItem = true := by native_decide
 example : broken pItem = false := by native_decide
 example : judged pItemGiven = false := by native_decide
 example : broken pItemGiven = true := by native_decide
-example : judged pItemLent = true := by native_decide
+example : judged pItemLent = false := by native_decide
 example : broken pItemLent = false := by native_decide
 example : judged pItemTwice = true := by native_decide
 example : broken pItemTwice = false := by native_decide
@@ -314,5 +316,139 @@ example : pItemAndListLent.passes (Program.of (parts ++ [fTrim, pItemAndListLent
     false := by native_decide
 example : breaksProgram (parts ++ [fTrim, pItemAndListLent]) 12 = true := by native_decide
 example : fHide.passes (Program.of (parts ++ [fHide])).sigs = false := by native_decide
+
+/-! A block that is only read inside a value that is lent for a change. The callee holds the
+two for two values, so it may free under the first what it reads through the second. The
+check lets such a call pass only when nothing in the block can be changed: every part of
+it is fixed, all the way down, and it was read through fixed parts only. -/
+
+/-- `class Box { readonly label: Label }`: every part is fixed. -/
+def labelled : Shape := .fix .leaf .leaf
+
+/-- `class Shop { readonly box: Box; items: Doc[] }` -/
+def shop : Shape := .fix labelled (.own .leaf .leaf)
+
+/-- `class Store { readonly crate: Doc[] }`: the part is fixed, the list in it is not. -/
+def store : Shape := .fix docs .leaf
+
+/-- `Shop.sell(box: Read<Box>)`: frees an item of the shop and reads the label of the box. -/
+def fSell : Function :=
+  { sig := { params := [⟨.lent, shop, false, [], false⟩, ⟨.read, labelled, false, [], false⟩]
+             gives := .nothing }
+    body := .all [Act.take 2 0 1, free 2, Act.item 3 1 0, read 3], out := 4 }
+
+/-- `const box = this.box; this.sell(box); box.label;`: the box lies inside the shop that is
+lent, and nothing in the box can be changed. -/
+def pSold : Function :=
+  plain [Act.make 0 shop, Act.make 1 labelled, Act.make 2 .leaf, Act.push 1 0 2,
+    Act.push 0 0 1, Act.make 3 .leaf, Act.push 0 1 3, Act.item 4 0 0, .call 11 [0, 4] 6,
+    Act.item 5 4 0, read 5, Act.drop 0 shop]
+
+/-- `Store.shrink(crate: Read<Doc[]>)`: looks at an item of the crate, takes an item out of
+its own crate, frees it and reads the first. For the callee the two are two values. -/
+def fShrinkCrate : Function :=
+  { sig := { params := [⟨.lent, store, false, [], false⟩, ⟨.read, docs, false, [], false⟩]
+             gives := .nothing }
+    body := .all [Act.item 2 1 0, Act.item 3 0 0, Act.take 4 3 0, free 4, read 2], out := 5 }
+
+/-- `const crate = this.crate; this.shrink(crate);`: the crate was read through a fixed part,
+but an item can be taken out of it. -/
+def pShrunk : Function :=
+  plain [Act.make 0 store, Act.make 1 docs, Act.make 2 .leaf, Act.push 1 0 2, Act.push 0 0 1,
+    Act.item 4 0 0, .call 11 [0, 4] 6, Act.drop 0 store]
+
+/-- `Shelf.drop(box: Read<Box>)` of `class Shelf { boxes: Box[] }`: takes a box out of the
+shelf, frees it and reads the label of its parameter. -/
+def fDropBox : Function :=
+  { sig := { params := [⟨.lent, .list labelled, false, [], false⟩,
+               ⟨.read, labelled, false, [], false⟩]
+             gives := .nothing }
+    body := .all [Act.take 2 0 0, Act.drop 2 labelled, Act.item 3 1 0, read 3], out := 4 }
+
+/-- `const box = this.boxes[0]; this.drop(box);`: nothing in the box can be changed, but the
+box itself can be taken out of the shelf: it was not read through fixed parts only. -/
+def pDropped : Function :=
+  plain [Act.make 0 (.list labelled), Act.make 1 labelled, Act.make 2 .leaf, Act.push 1 0 2,
+    Act.push 0 0 1, Act.item 4 0 0, .call 11 [0, 4] 6, Act.drop 0 (.list labelled)]
+
+example : fSell.passes (Program.of (parts ++ [fSell, pSold])).sigs = true := by native_decide
+example : pSold.passes (Program.of (parts ++ [fSell, pSold])).sigs = true := by native_decide
+example : breaksProgram (parts ++ [fSell, pSold]) 12 = false := by native_decide
+example : fShrinkCrate.passes (Program.of (parts ++ [fShrinkCrate, pShrunk])).sigs =
+    true := by native_decide
+example : pShrunk.passes (Program.of (parts ++ [fShrinkCrate, pShrunk])).sigs =
+    false := by native_decide
+example : breaksProgram (parts ++ [fShrinkCrate, pShrunk]) 12 = true := by native_decide
+example : fDropBox.passes (Program.of (parts ++ [fDropBox, pDropped])).sigs =
+    true := by native_decide
+example : pDropped.passes (Program.of (parts ++ [fDropBox, pDropped])).sigs =
+    false := by native_decide
+example : breaksProgram (parts ++ [fDropBox, pDropped]) 12 = true := by native_decide
+
+/-! A list that is filled and then locked. From the lock on nothing is taken out of the list
+and nothing is added to it, so an item of the list is read through fixed parts only, as a
+field that is written once is. `shop` is the shape of
+`class Shop { readonly labels: readonly Label[]; items: Doc[] }` too: the locked list of
+labels is of the shape `labelled`. -/
+
+/-- `Shop.sell(label: Read<Label>)`: frees an item of the shop and reads the label. -/
+def fSellLabel : Function :=
+  { sig := { params := [⟨.lent, shop, false, [], false⟩, ⟨.read, .leaf, false, [], false⟩]
+             gives := .nothing }
+    body := .all [Act.take 2 0 1, free 2, read 1], out := 3 }
+
+/-- The constructor fills a list with two labels, locks it and puts it into the shop. Then
+`const label = this.labels[0]; this.sell(label); label.text;`: the label lies in the list
+of the shop that is lent, and neither the list nor the label can be changed. -/
+def pListSold : Function :=
+  plain [Act.make 0 shop, Act.make 1 (.list .leaf), Act.make 2 .leaf, Act.push 1 0 2,
+    Act.make 3 .leaf, Act.push 1 0 3, Act.lock 1 labelled, Act.push 0 0 1, Act.make 4 .leaf,
+    Act.push 0 1 4, Act.item 5 0 0, Act.item 6 5 0, .call 11 [0, 6] 7, read 6,
+    Act.drop 0 shop]
+
+/-- The list is put into the shop without the lock: it is not of the shape the field
+holds. -/
+def pListOpen : Function :=
+  plain [Act.make 0 shop, Act.make 1 (.list .leaf), Act.make 2 .leaf, Act.push 1 0 2,
+    Act.push 0 0 1, Act.drop 0 shop]
+
+/-- An item is added to a list after the lock. -/
+def pLockedGrown : Function :=
+  plain [Act.make 1 (.list .leaf), Act.make 2 .leaf, Act.push 1 0 2, Act.lock 1 labelled,
+    Act.make 3 .leaf, Act.push 1 0 3, Act.drop 1 labelled]
+
+/-- A look at an item that was taken before the lock is not known after it. -/
+def pLockedLooked : Function :=
+  plain [Act.make 1 (.list .leaf), Act.make 2 .leaf, Act.push 1 0 2, Act.item 3 1 0,
+    Act.lock 1 labelled, read 3, Act.drop 1 labelled]
+
+/-- A list is filled, locked, read and freed as a list that is locked. -/
+def pLocked : Function :=
+  plain [Act.make 1 (.list .leaf), Act.make 2 .leaf, Act.push 1 0 2, Act.lock 1 labelled,
+    Act.item 3 1 0, read 3, Act.drop 1 labelled]
+
+/-- `function seal(items: Doc[])`: a list that is only lent is not locked: the caller holds
+it for a list that may be changed. -/
+def fLockLent : Function :=
+  { sig := { params := [⟨.lent, docs, false, [], false⟩], gives := .nothing }
+    body := Act.lock 0 labelled, out := 1 }
+
+example : fSellLabel.passes (Program.of (parts ++ [fSellLabel, pListSold])).sigs =
+    true := by native_decide
+example : pListSold.passes (Program.of (parts ++ [fSellLabel, pListSold])).sigs =
+    true := by native_decide
+example : breaksProgram (parts ++ [fSellLabel, pListSold]) 12 = false := by native_decide
+example : judged pListOpen = false := by native_decide
+example : judged pLockedGrown = false := by native_decide
+example : judged pLockedLooked = false := by native_decide
+example : judged pLocked = true := by native_decide
+example : broken pLocked = false := by native_decide
+example : fLockLent.passes (Program.of (parts ++ [fLockLent])).sigs = false := by native_decide
+
+/-- The compiler says the locked list is of a shape it is not of. -/
+def pLockedWrong : Function :=
+  plain [Act.make 1 (.list .leaf), Act.lock 1 docs, Act.drop 1 docs]
+
+example : judged pLockedWrong = false := by native_decide
 
 end Tz.Ledger.Parts

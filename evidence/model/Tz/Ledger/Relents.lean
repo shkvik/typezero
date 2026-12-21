@@ -211,6 +211,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     (among_r : r ∈ args) (seen : c.seen r = .item [n] tb.shape)
     (known_n : c.root n = some top) (alive_n : top.alive = true) (soft : top.frozen = false)
     (given : notGiven params args r = true) (plain : tb.shape.hasLooks = false)
+    (unfixed : tb.shape.still = false)
     (known_b : tag b = some tb) (top_b : tb.top = place n)
     {moved : Nat → Blk} {marks : Blk → Option Tag} {judged : Check} {machine : Machine}
     {result : Val}
@@ -238,6 +239,8 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     rw [List.mem_singleton.mp among, known_n] at found
     cases found
     exact soft
+  have outer : Kept frame guest m machine :=
+    kept₂.unfocused_lent fits known_n alive_n soft known_b top_b unfixed
   have frame_cells : ∀ x, frame x → machine.cells x = m.cells x :=
     fun x framed => kept₂.cells x (Or.inl framed)
   have frame_alive : ∀ x, frame x → machine.alive x = m.alive x :=
@@ -247,7 +250,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   have on_b : ∃ k ∈ [n], tb.top = place k := ⟨n, self_top, top_b⟩
   have apart : ∀ {k : Nat} {root : Root}, c.root k = some root → k ≠ n → place k ≠ b :=
     fun known other => fits.off_part living soft_all known_b on_b known
-      (fun among => other (List.mem_singleton.mp among))
+      (fun among => other (List.mem_singleton.mp among)) (Or.inl unfixed)
   have below : ∀ {u : Shape} {x : Blk}, Under m.cells tb.shape b u x →
       ∃ t, tag x = some t ∧ t.shape = u ∧ t.top = tb.top ∧ tb.level ≤ t.level ∧
         (t.level = tb.level → x = b) :=
@@ -511,9 +514,12 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     | true =>
       obtain ⟨_, _, old, found_old, frozen_old, _, at_place⟩ :=
         frozen_was known (same_frozen.trans frozen)
-      have framed := (fits.view_top found_old frozen_old).1
-      rw [← at_place, off_top differ, ← same] at framed
-      exact (fits.tops _ _ top_tag).2.1 framed
+      rcases fits.view_kind found_old frozen_old with framed | ⟨_, ty, known_y, _, deep⟩
+      · rw [← at_place, off_top differ, ← same] at framed
+        exact (fits.tops _ _ top_tag).2.1 framed
+      · rw [← at_place, off_top differ, ← same, top_tag] at known_y
+        cases known_y
+        exact deep rfl
     | false =>
       have alive_now : now.alive = true := by
         rw [← fits₂.alive k now found, ← same]
@@ -548,7 +554,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       · rw [frozen_fin, frozen_now]
         exact frozen_v
       · rw [shape_fin, shape_now, off_top differ, placed]
-        exact (fits.view_same frame_cells known_t frozen_v).mpr under
+        exact fits.under_kept outer known_t frozen_v under
   -- What the caller knew of a block inside values that are calm, it knows after the call.
   have inside_back : ∀ {names : List Nat} {u : Shape} {y : Blk},
       (∀ t ∈ names, c.calm args t = true) → Inside place tag c m.cells names u y →
@@ -1190,26 +1196,23 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       · rw [shape]
         exact fits₂.sized x inner marked
     case empties =>
-      intro k root known alive e among_e
+      intro k root known alive soft_k e among_e
       show machine.cells (unfocusPlace place [n] moved k) e = []
       rcases relent_root known with ⟨_, _, _, _, _, _, _, _, hollow, _⟩ |
-        ⟨differ, still, found⟩ | ⟨differ, _, _, now, found, same_alive, _, _, _, _, same_empty, _⟩
+        ⟨differ, still, found⟩ |
+        ⟨differ, _, _, now, found, same_alive, _, _, same_frozen, _, same_empty, _⟩
       · rw [hollow] at among_e
         cases among_e
       · obtain ⟨old, _, found_old, _, _, _, placed, values⟩ := calm_root (kept_iff.mp still).1
         rw [found] at found_old
         cases found_old
         rw [off_top differ, placed]
-        cases frozen : root.frozen with
-        | false =>
-          have old_tag := fits.roots k root found alive frozen
-          rw [((values _ _ rfl).1 old_tag).2]
-          exact fits.empties k root found alive e among_e
-        | true =>
-          rw [frame_cells _ (fits.view_top found frozen).1]
-          exact fits.empties k root found alive e among_e
+        have old_tag := fits.roots k root found alive soft_k
+        rw [((values _ _ rfl).1 old_tag).2]
+        exact fits.empties k root found alive soft_k e among_e
       · rw [off_top differ]
-        exact fits₂.empties k now found (same_alive ▸ alive) e (same_empty ▸ among_e)
+        exact fits₂.empties k now found (same_alive ▸ alive) (same_frozen.symm.trans soft_k) e
+          (same_empty ▸ among_e)
     case outside =>
       intro x framed
       exact fits₂.outside x (Or.inl framed)
@@ -1288,14 +1291,10 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       intro k root known frozen
       obtain ⟨_, lent, old, found_old, frozen_old, shape_old, at_place⟩ :=
         frozen_was known frozen
-      obtain ⟨_, all⟩ :=
-        fits.view_moved frame_cells frame_alive frame_sizes found_old frozen_old
+      obtain ⟨_, kinds⟩ := fits.view_kept outer found_old frozen_old
       refine ⟨lent, ?_⟩
-      intro u y under
-      have under_old : Under machine.cells old.shape (place k) u y := by
-        rw [shape_old, ← at_place]
-        exact under
-      exact (all u y under_old).2
+      rw [← shape_old, at_place]
+      exact kinds
     case gazes =>
       intro k root u y i s known frozen sound under look z inside
       have inside_now : z ∈ machine.cells y i := inside
@@ -1311,8 +1310,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
           rw [← at_place]
           exact under
         exact inside_back all_calm
-          (fits.gaze_moved frame_cells frame_alive frame_sizes found frozen sound under_old
-            look z inside_now)
+          (fits.gaze_kept outer found frozen sound under_old look z inside_now)
       · obtain ⟨stale_off, apart_n⟩ := clean sound
         have under_now : Under machine.cells now.shape (moved k) u y := by
           rw [← same_shape, ← off_top differ]
@@ -1451,8 +1449,11 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
             rw [((values z tz top_z).1 known_z).2]
             exact inside
           · have frozen : root_t.frozen = true := by simpa using soft_t
-            rw [frame_cells z (fits.firm_frame found_t frozen above)]
-            exact inside
+            rcases (fits.views t root_t found_t frozen).2 with framed | pinned
+            · rw [frame_cells z (framed _ _ above.under).1]
+              exact inside
+            · rw [outer.still v z (pinned.under above.under)]
+              exact inside
       dsimp only [Check.relent] at firm seen
       rw [if_no other] at firm seen
       cases was : c.seen x with

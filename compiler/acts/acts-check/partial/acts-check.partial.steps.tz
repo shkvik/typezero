@@ -47,6 +47,8 @@ partial class ActsCheck {
         return this.taken(state, piece.first, piece.second, piece.third);
       case PieceKind.DropIf:
         return this.droppedIf(state, piece.first, piece.shape);
+      case PieceKind.Lock:
+        return this.locked(state, piece.first, piece.shape);
       default:
         return false;
     }
@@ -365,6 +367,34 @@ partial class ActsCheck {
 
     state.seenPut(into, this.seen(SeenKind.Root, number, 0));
     state.firmPut(into, false);
+
+    return true;
+  }
+
+  private locked(state: ActsState, register: int, shape: int): boolean {
+    const mine = this.mineOf(state, register);
+    const root = state.rootOf(mine);
+    if (root == undefined || !this.isLockOf(shape, root.shape)) {
+      return false;
+    }
+
+    this.changed(state, mine, shape, false);
+
+    const after = state.rootOf(mine);
+    if (after == undefined) {
+      return false;
+    }
+
+    state.rootPut(mine, {
+      isAlive: true,
+      shape,
+      srcs: after.srcs,
+      isStale: after.isStale,
+      isLent: false,
+      isFrozen: false,
+      param: -1,
+      empty: 0,
+    });
 
     return true;
   }

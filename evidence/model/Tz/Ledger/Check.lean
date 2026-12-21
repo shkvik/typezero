@@ -240,6 +240,15 @@ def changed (c : Check) (n : Nat) (keep : Nat → Bool := fun _ => false) : Chec
       (c.root j).map fun root =>
         if j = n then { root.marked n with empty := [] } else root.marked n }
 
+/-- The value of the root `n`, which is the function's own, is locked: every owning part of
+its block is fixed from now on. The block is of another shape now, so what pointed into the
+value is not known any more, and the looks into it that other values hold are not to be
+read. -/
+def locked (c : Check) (n : Nat) (root : Root) : Check :=
+  (c.changed n).put n
+    { alive := true, shape := root.shape.locked, srcs := root.srcs
+      stale := root.stale || root.srcs.contains n }
+
 /-- The look the register holds is at a block of another shape than `s`, and of a shape
 that cannot be under a block of the shape `s`: the block is not a block of the shape `s`
 taken out of a value, and is not under one. -/
@@ -366,6 +375,10 @@ def step (c : Check) : Act → Option Check
   | .change a =>
     match c.soft a with
     | some (n, root) => if root.shape == .list .leaf then some (c.changed n) else none
+    | none => none
+  | .lock a shape =>
+    match c.mine a with
+    | some (n, root) => if root.shape.locked == shape then some (c.locked n root) else none
     | none => none
 
 def run (c : Check) : List Act → Option Check

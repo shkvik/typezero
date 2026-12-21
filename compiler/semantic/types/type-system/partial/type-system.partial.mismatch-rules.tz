@@ -35,6 +35,14 @@ partial class TypeSystem {
     const target = this.innerObject(wanted, given);
     const first = this.typeText(given);
     const second = this.typeText(wanted);
+    const shut = this.shutFieldOf(given, wanted, 3);
+    if (shut != "") {
+      const place = texts.place;
+      const details: Details = { first, second, word: shut, place };
+
+      return { code: Code.ReadonlyNotField, details };
+    }
+
     const widened = this.widenedDetail(source, target);
     if (widened != "") {
       const place = texts.place + widened;
@@ -197,6 +205,9 @@ partial class TypeSystem {
     }
     if (source.kind == TypeKind.Tuple && target.kind == TypeKind.Array) {
       return Code.TupleNotArray;
+    }
+    if (this.hasShutPair(given, wanted, 3)) {
+      return Code.ReadonlyNotArray;
     }
     if (this.isOtherClass(source, target)) {
       return this.classCode(target);
@@ -364,6 +375,7 @@ partial class TypeSystem {
     switch (code) {
       case Code.LiteralNotInstance:
       case Code.TupleNotArray:
+      case Code.ReadonlyNotArray:
       case Code.JsonUnchecked:
       case Code.NotAnObject:
       case Code.ObjectIntoJson:

@@ -127,8 +127,9 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
   have kept : Kept frame guest m (m.changed (place n) goes count) := by
     refine fits.kept (Nat.le_succ _) ?_ ?_ (fun z low => by
       dsimp only [Machine.changed]
-      rw [if_no (old low)]) (fun j rj fj aj _ _ u y way =>
-        fits.firm_moved tag_b rfl (fun z e low differ => other_cells e low differ) fj aj way)
+      rw [if_no (old low)]) (fun j rj fj aj _ _ u y e above fixed z inside =>
+        fits.fixed_moved tag_b rfl (fun z e low differ => other_cells e low differ) fj aj above
+          fixed z inside)
     · intro z differ low
       have thrown : z ∈ (m.cells (place n) 0).filter goes := by
         apply Classical.byContradiction
@@ -142,7 +143,8 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
         apply differ
         funext j
         exact other_cells j low fun both => other both.1
-      exact ⟨⟨place n, .list .leaf, 0⟩, n, root, by rw [here]; exact tag_b, known, rfl, soft⟩
+      exact ⟨⟨place n, .list .leaf, 0⟩, n, root, by rw [here]; exact tag_b, known, rfl, soft,
+        Or.inl rfl⟩
   have inside_new : ∀ {tops : List Nat} {u : Shape} {y : Blk}, n ∉ tops →
       Inside place tag c m.cells tops u y →
       Inside place (changedTag tag m (place n) goes count) (c.changed n)
@@ -159,7 +161,7 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
         changed_known (n := n) found
       refine Or.inr ⟨now, found_now, same_frozen.trans frozen, ?_⟩
       rw [same_shape]
-      exact (fits.view_same kept.cells found frozen).mpr under
+      exact fits.under_kept kept found frozen under
   have fits_after : Fits frame guest origin place (changedTag tag m (place n) goes count)
       (c.changed n) (m.changed (place n) goes count) := by
     constructor
@@ -225,9 +227,12 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
         | true =>
           have live : was.alive = true := (fits.alive j was old_root).symm.trans value
           have is := gone_tag thrown
-          rw [fits.roots j was old_root live (fits.tagged_soft is old_root rfl)] at is
-          have level := congrArg Tag.level (Option.some.inj is)
-          simp at level
+          rcases fits.tagged_kind is old_root rfl with soft_j | ⟨_, _, _, pinned⟩
+          · rw [fits.roots j was old_root live soft_j] at is
+            have level := congrArg Tag.level (Option.some.inj is)
+            simp at level
+          · have fixed := fits.pin_fixed pinned tag_b part_b (List.mem_filter.mp thrown).1
+            simp [Shape.list, Shape.fixed, Shape.flat, Shape.fixedIn] at fixed
       · exact changed_alive_old (old low) thrown
     case roots =>
       intro j now found live soft_j
@@ -403,12 +408,13 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
         rw [same]
         exact fits.sized z t was
     case empties =>
-      intro j now found live e among
-      obtain ⟨was, old_root, same_alive, _, _, _, _, _, _, empty⟩ := changed_root found
+      intro j now found live soft_j e among
+      obtain ⟨was, old_root, same_alive, _, _, same_frozen, _, _, _, empty⟩ := changed_root found
       obtain ⟨other, was_empty⟩ := empty e among
       rw [other_cells e (fits.low j was old_root)
         (fun both => fits.apart old_root known other soft both.1)]
-      exact fits.empties j was old_root (same_alive ▸ live) e was_empty
+      exact fits.empties j was old_root (same_alive ▸ live) (same_frozen.symm.trans soft_j) e
+        was_empty
     case outside =>
       intro z framed
       exact Nat.lt_succ_of_lt (fits.outside z framed)
@@ -431,11 +437,10 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
     case views =>
       intro j now found frozen
       obtain ⟨was, old_root, _, same_shape, same_lent, same_frozen, _⟩ := changed_root found
-      obtain ⟨lent, all⟩ := fits.view_kept kept old_root (same_frozen.symm.trans frozen)
+      obtain ⟨lent, kinds⟩ := fits.view_kept kept old_root (same_frozen.symm.trans frozen)
       refine ⟨same_lent.trans lent, ?_⟩
-      intro t y under
-      rw [same_shape] at under
-      exact (all t y under).2
+      rw [same_shape]
+      exact kinds
     case gazes =>
       intro j now t y e u found frozen sound under look z among
       obtain ⟨was, old_root, _, same_shape, _, same_frozen, _, same_srcs, calm, _⟩ :=

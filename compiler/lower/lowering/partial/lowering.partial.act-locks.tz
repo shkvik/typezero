@@ -1,0 +1,62 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private openArrayType(type: Type): Type {
+    if (type.kind != TypeKind.Array) {
+      return type;
+    }
+
+    const item = this.values.types.store.itemOf(type);
+    const open = this.values.types.store.arrayOf(item);
+    const locked = this.actShapeOf(type);
+    const loose = this.actShapeOf(open);
+    if (!this.ledger.isLockedList(locked, loose)) {
+      return type;
+    }
+
+    return open;
+  }
+
+  private arrayMade(frame: Read<Frame>, array: LLVMValue, type: Type): IrValue {
+    const made = this.openArrayType(type);
+    if (made.id != type.id) {
+      const locked = this.actShapeOf(type);
+
+      this.lockPlaced(frame, array, locked);
+    }
+
+    return { type: kPointerType, value: array, tz: type, owned: true };
+  }
+
+  private lockNoted(
+    frame: Read<Frame>,
+    value: Read<IrValue>,
+    target: Type,
+  ): void {
+    const source = value.tz;
+    const areArrays =
+      source.kind == TypeKind.Array && target.kind == TypeKind.Array;
+    if (!areArrays || value.owned != true || source.id == target.id) {
+      return;
+    }
+
+    const locked = this.actShapeOf(target);
+    const loose = this.actShapeOf(source);
+    if (this.ledger.isLockedList(locked, loose)) {
+      this.lockPlaced(frame, value.value, locked);
+    }
+  }
+
+  private lockPlaced(frame: Read<Frame>, value: LLVMValue, shape: int): void {
+    const last = frame.made.lastInstruction();
+    if (last == undefined) {
+      this.ledger.lockedAt(frame.made.currentBlock(), value, shape);
+    } else {
+      this.ledger.lockedAfter(last, value, shape);
+    }
+  }
+}

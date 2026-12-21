@@ -91,7 +91,11 @@ partial class ActsReader {
       return;
     }
 
+    const isMade = self == LedgerSelf.Maker;
     if (self == LedgerSelf.ReadReceiver) {
+      pass = ActsPass.Read;
+    }
+    if (!isMade && this.ledger.isStillShape(shape)) {
       pass = ActsPass.Read;
     }
     if (this.ledger.soundShape(shape) == kNoShape) {
@@ -103,7 +107,7 @@ partial class ActsReader {
       pass,
       shape,
       isNullable: false,
-      isFresh: self == LedgerSelf.Maker,
+      isFresh: isMade,
       into: [],
     });
   }
@@ -113,6 +117,9 @@ partial class ActsReader {
       return ActsPass.Own;
     }
     if (param.pass == PassKind.Read || param.pass == PassKind.Lent) {
+      return ActsPass.Read;
+    }
+    if (this.ledger.isStillShape(param.type.shape)) {
       return ActsPass.Read;
     }
 

@@ -82,8 +82,8 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
     rw [if_no (below known)]
     exact known
   have kept : Kept frame guest m (m.grown r count width) := by
-    refine fits.kept (Nat.le_succ _) ?_ ?_ ?_ (fun j rj fj aj _ _ u y way =>
-      fits.firm_same fj aj way (fun z e low => same_cells e low))
+    refine fits.kept (Nat.le_succ _) ?_ ?_ ?_ (fun j rj fj aj _ _ u y e above _ z inside =>
+      fits.fixed_same fj aj (fun z e low => same_cells e low) above z inside)
     · intro x differ low
       exfalso
       apply differ
@@ -102,14 +102,14 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         root'.shape = root.shape ∧
         (if t = c.next then ((m.next, 0) : Blk) else place t) = place t ∧
         ∀ u y, Under m.cells root.shape (place t) u y →
-          (m.grown r count width).cells y = m.cells y := by
+          Under (m.grown r count width).cells root.shape (place t) u y := by
     intro t root known frozen
     refine ⟨root, ?_, frozen, rfl, same_place (below known), ?_⟩
     · dsimp only [Check.grown]
       rw [if_no (below known)]
       exact known
     · intro u y under
-      exact kept.cells y ((fits.views t root known frozen).2 u y under).1
+      exact fits.under_kept kept known frozen under
   have inside_new : ∀ tops s x, (∀ t ∈ tops, t < c.next) →
       Inside place tag c m.cells tops s x →
       Inside (fun k => if k = c.next then (m.next, 0) else place k)
@@ -402,7 +402,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         rw [same]
         exact fits.sized x t was
     case empties =>
-      intro n root known alive i among
+      intro n root known alive soft i among
       dsimp only [Check.grown] at known ⊢
       by_cases same : n = c.next
       · rw [if_yes same] at known
@@ -414,7 +414,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
           simp [newKids]
       · rw [if_no same] at known
         rw [if_no same, same_cells i (fits.low n root known)]
-        exact fits.empties n root known alive i among
+        exact fits.empties n root known alive soft i among
     case outside =>
       intro x framed
       exact Nat.lt_succ_of_lt (fits.outside x framed)
@@ -456,12 +456,11 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         cases known
         cases frozen
       · rw [if_no same] at known
-        obtain ⟨lent, all⟩ := fits.view_kept kept known frozen
+        obtain ⟨lent, kinds⟩ := fits.view_kept kept known frozen
         refine ⟨lent, ?_⟩
-        intro t y under
-        try dsimp only at under
-        rw [same_place same] at under
-        exact (all t y under).2
+        try dsimp only
+        rw [same_place same]
+        exact kinds
     case gazes =>
       intro n root t y i s known frozen sound under part z inside
       dsimp only [Check.grown] at known

@@ -108,6 +108,37 @@ partial class ActsCheck {
     return undefined;
   }
 
+  private readonly isLockOf(target: int, source: int): boolean {
+    let at = this.bodyOf(source);
+    let to = target;
+
+    while (at > 0) {
+      const one = this.shapes[at];
+      if (one == undefined || this.isEnd(one)) {
+        break;
+      }
+
+      const other = this.shapes[to];
+      if (to <= 0 || other == undefined || !this.isLockedPart(one, other)) {
+        return false;
+      }
+
+      at = one.rest;
+      to = other.rest;
+    }
+
+    return to == 0;
+  }
+
+  private readonly isLockedPart(one: ActShape, other: ActShape): boolean {
+    let kind = ActShapeKind.Fix;
+    if (one.kind == ActShapeKind.Look) {
+      kind = ActShapeKind.Look;
+    }
+
+    return other.kind == kind && other.item == one.item;
+  }
+
   private readonly widthOf(shape: int): int {
     let at = this.bodyOf(shape);
     let count = 0;
@@ -141,6 +172,21 @@ partial class ActsCheck {
     }
 
     return false;
+  }
+
+  private readonly isStill(shape: int): boolean {
+    const one = this.shapes[shape];
+    if (one == undefined) {
+      return false;
+    }
+    if (one.kind == ActShapeKind.Leaf) {
+      return true;
+    }
+    if (one.kind != ActShapeKind.Fix) {
+      return false;
+    }
+
+    return this.isStill(one.item) && this.isStill(one.rest);
   }
 
   private hasLooks(shape: int): boolean {

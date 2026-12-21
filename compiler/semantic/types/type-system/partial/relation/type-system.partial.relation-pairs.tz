@@ -1,5 +1,7 @@
 import { TypeSystem } from "../../type-system.tz";
 import {
+  ArrayForm,
+  ObjectField,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -30,6 +32,83 @@ partial class TypeSystem {
     }
 
     return this.argumentPairs(source, target);
+  }
+
+  public readonly isShutToOpen(source: Type, target: Type): boolean {
+    const isShut =
+      source.kind == TypeKind.Array && source.form == ArrayForm.Readonly;
+    const isOpen =
+      target.kind == TypeKind.Array && target.form == ArrayForm.Plain;
+
+    return !this.isReading && isShut && isOpen;
+  }
+
+  public readonly isShutField(own: ObjectField, wide: ObjectField): boolean {
+    return !this.isReading && own.readonly && !wide.readonly;
+  }
+
+  public readFits(given: Type, wanted: Type): boolean {
+    this.isReading = true;
+
+    const fits = this.converts(given, wanted);
+
+    this.isReading = false;
+
+    return fits;
+  }
+
+  public shutFieldOf(given: Type, wanted: Type, depth: int): string {
+    const source = this.definedType(given);
+    const target = this.definedType(wanted);
+    const direct = this.shutFieldIn(source, target);
+    if (direct != "" || depth <= 0) {
+      return direct;
+    }
+
+    for (const pair of this.innerPairs(source, target)) {
+      const inner = this.shutFieldOf(pair.given, pair.wanted, depth - 1);
+      if (inner != "") {
+        return inner;
+      }
+    }
+
+    return "";
+  }
+
+  private readonly shutFieldIn(source: Type, target: Type): string {
+    if (source.kind != TypeKind.Object || target.kind != TypeKind.Object) {
+      return "";
+    }
+
+    const own = this.store.fieldsOf(source).slice();
+
+    for (const field of this.store.fieldsOf(target)) {
+      const mine = own.find((one) => one.name == field.name);
+      if (mine != undefined && this.isShutField(mine, field)) {
+        return field.name;
+      }
+    }
+
+    return "";
+  }
+
+  public hasShutPair(given: Type, wanted: Type, depth: int): boolean {
+    const source = this.definedType(given);
+    const target = this.definedType(wanted);
+    if (this.isShutToOpen(source, target)) {
+      return true;
+    }
+    if (depth <= 0) {
+      return false;
+    }
+
+    for (const pair of this.innerPairs(source, target)) {
+      if (this.hasShutPair(pair.given, pair.wanted, depth - 1)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private entryPairs(source: Type, target: Type): TypePair[] {

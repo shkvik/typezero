@@ -59,6 +59,8 @@ partial class Lowering {
       const kept = this.keptLent(value.tz, target);
       const retyped = this.retyped(value, type, kept);
 
+      this.lockNoted(frame, value, kept);
+
       return this.uniqueOwned(frame, value, retyped);
     }
     if (this.isInteger(value.tz) && this.isInteger(target)) {

@@ -191,6 +191,10 @@ partial class TypeSystem {
 
   private plainConverts(from: Type, to: Type): boolean {
     if (from.kind == TypeKind.Array && to.kind == TypeKind.Array) {
+      if (this.isShutToOpen(from, to)) {
+        return false;
+      }
+
       return this.sameReference(this.store.itemOf(from), this.store.itemOf(to));
     }
     if (from.kind == TypeKind.Iterator && to.kind == TypeKind.Iterator) {
@@ -216,6 +220,10 @@ partial class TypeSystem {
       return this.classConverts(from, to);
     }
     if (from.kind == TypeKind.Object && to.kind == TypeKind.Object) {
+      if (this.shutFieldIn(from, to) != "") {
+        return false;
+      }
+
       const isClassLike = this.store
         .fieldsOf(from)
         .some((field) => field.form == FieldForm.LiteralMethod);
@@ -301,7 +309,7 @@ partial class TypeSystem {
         other != undefined &&
         other.type.id == field.type.id &&
         other.optional == field.optional;
-      if (!same) {
+      if (!same || other == undefined || this.isShutField(field, other)) {
         return false;
       }
     }

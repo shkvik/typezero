@@ -526,21 +526,73 @@ theorem wholes_at {args : List Nat} {e s : Nat} (at_e : (c.wholes args)[e]? = so
     | loose names u => simp [seen] at at_e
     | gone => simp [seen] at at_e
 
-/-- A root some argument that is only read is inside is not passed to be changed or
-taken. -/
-theorem aside_at {roots : List (Option Nat)} {sights : List (Option (List Nat))}
-    {params : List Param} (apart : aside roots sights = true) {e : Nat} {tops : List Nat}
-    (at_e : sights[e]? = some (some tops)) : ∀ t ∈ tops, passed roots params t = none := by
-  intro t among
-  unfold Check.aside at apart
-  have one := List.all_eq_true.mp apart (some tops) (List.mem_of_getElem? at_e)
-  have free : (!roots.contains (some t)) = true := List.all_eq_true.mp one t among
-  cases role : passed roots params t with
-  | none => rfl
-  | some param =>
-    obtain ⟨i, at_roots, _⟩ := passed_some role
-    have inside : some t ∈ roots := List.mem_of_getElem? at_roots
-    simp [inside] at free
+/-- What the check found of a block that is passed to be read while the root it is inside is
+passed to be changed. -/
+theorem pinned_some {roots : List (Option Nat)} {params : List Param} {param : Param}
+    {r t : Nat} (pin : c.pinned roots params param r t = true) :
+    c.firm r = true ∧ param.shape.still = true ∧ (∃ s, c.seen r = .item [t] s) ∧
+      ∃ lent, passed roots params t = some lent ∧ lent.pass = .lent ∧
+        lent.shape ≠ param.shape := by
+  unfold Check.pinned at pin
+  simp only [Bool.and_eq_true] at pin
+  obtain ⟨⟨⟨firm, still⟩, seen⟩, role⟩ := pin
+  refine ⟨firm, still, ?_, ?_⟩
+  · cases seen_r : c.seen r with
+    | item names s =>
+      rw [seen_r] at seen
+      cases names with
+      | nil => simp at seen
+      | cons k rest =>
+        cases rest with
+        | nil =>
+          have same : k = t := by simpa using seen
+          exact ⟨s, by rw [same]⟩
+        | cons _ _ => simp at seen
+    | null => simp [seen_r] at seen
+    | plain => simp [seen_r] at seen
+    | root k => simp [seen_r] at seen
+    | loose names s => simp [seen_r] at seen
+    | gone => simp [seen_r] at seen
+  · cases passed_t : passed roots params t with
+    | none => simp [passed_t] at role
+    | some lent =>
+      simp only [passed_t, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at role
+      exact ⟨lent, rfl, role.1, role.2⟩
+
+/-- A root some argument that is only read is inside is not passed to be changed or taken,
+or the argument is a block in which nothing can be changed, inside a value that is lent. -/
+theorem aside_at {roots : List (Option Nat)} {whole : List Param} :
+    ∀ {params : List Param} {args : List Nat} {e : Nat} {param : Param} {r : Nat}
+      {tops : List Nat}, c.aside roots whole params args = true → params[e]? = some param →
+      args[e]? = some r → c.sightOf param r = some tops →
+      ∀ t ∈ tops, passed roots whole t = none ∨ c.pinned roots whole param r t = true
+  | [], _, _, _, _, _, _, at_params, _, _ => by simp at at_params
+  | _ :: _, [], _, _, _, _, _, _, at_args, _ => by simp at at_args
+  | first :: params, a :: rest, 0, param, r, tops, apart, at_params, at_args, sight => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at at_params at_args
+    subst at_params
+    subst at_args
+    unfold Check.aside at apart
+    simp only [Bool.and_eq_true] at apart
+    intro t among
+    have one := apart.1
+    rw [sight] at one
+    have either := List.all_eq_true.mp one t among
+    simp only [Bool.or_eq_true] at either
+    rcases either with free | pin
+    · left
+      cases role : passed roots whole t with
+      | none => rfl
+      | some lent =>
+        obtain ⟨i, at_roots, _⟩ := passed_some role
+        have inside : some t ∈ roots := List.mem_of_getElem? at_roots
+        simp [inside] at free
+    · exact Or.inr pin
+  | first :: params, a :: rest, e + 1, param, r, tops, apart, at_params, at_args, sight => by
+    simp only [List.getElem?_cons_succ] at at_params at_args
+    unfold Check.aside at apart
+    simp only [Bool.and_eq_true] at apart
+    exact aside_at apart.2 at_params at_args sight
 
 theorem sourcedBy_some {whole : List (Option Nat)} {into : List Nat} {n : Nat}
     (tested : c.sourcedBy whole into n = true) :

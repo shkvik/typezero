@@ -1,0 +1,24 @@
+main.tz:57:10: error TZ2018: type 'Shut' is not assignable to type 'Open'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+  return box;
+         ^
+main.tz:65:6: error TZ2018: type 'Shut' is not assignable to type 'Open'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+swap(shut);
+     ^
+main.tz:66:7: error TZ2018: type 'Shut' is not assignable to type 'Open | undefined'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+maybe(shut);
+      ^
+main.tz:67:6: error TZ2018: type 'Keeper<Label>' is not assignable to type 'Holder<Label>'; field 'value' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+held(keeper);
+     ^
+main.tz:71:6: error TZ2018: type 'Shut' is not assignable to type 'Open'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+swap(sealed);
+     ^
+main.tz:73:18: error TZ2018: type 'Shut' is not assignable to type 'Open'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+const a1: Open = shut;
+                 ^
+main.tz:74:20: error TZ2018: type 'Shut[]' is not assignable to type 'Open[]'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+const a2: Open[] = shuts;
+                   ^
+main.tz:75:28: error TZ2018: type 'Shut' is not assignable to type 'Open' of field 'inner'; field 'label' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy
+const a3: Crate = { inner: shut };
+                           ^

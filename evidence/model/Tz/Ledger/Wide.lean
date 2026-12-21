@@ -103,7 +103,7 @@ theorem zoomed_good {calls : Calls} {f : Nat} {sig : Signature} {args : List Nat
       rw [zoomed_lent seen may]
       obtain ⟨judged, inner_called, same⟩ := Option.map_eq_some_iff.mp called
       subst same
-      obtain ⟨one, ⟨top, known_n, alive_n, loose⟩, plain, given⟩ := lendable_some may
+      obtain ⟨one, ⟨top, known_n, alive_n, loose⟩, plain, unfixed, given⟩ := lendable_some may
       subst one
       have living : ∀ t ∈ [n], c.Live t := by
         intro t among_t
@@ -123,21 +123,21 @@ theorem zoomed_good {calls : Calls} {f : Nat} {sig : Signature} {args : List Nat
       subst shape_b
       have inner := zoomed_good flat left among_left _ _ _ _ _ _ judged m
         (fits.focused (r := r) living soft_all value known_b
-          ⟨n, List.mem_singleton.mpr rfl, top_b⟩) inner_called
+          ⟨n, List.mem_singleton.mpr rfl, top_b⟩ unfixed) inner_called
       generalize calls f (args.map m.reg) luck m = ended at inner
       cases ended with
       | error => exact inner
       | stopped => trivial
       | back machine result rest =>
         obtain ⟨either, kept⟩ := inner
-        refine ⟨?_, kept.unfocused_lent fits known_n alive_n loose known_b top_b⟩
+        refine ⟨?_, kept.unfocused_lent fits known_n alive_n loose known_b top_b unfixed⟩
         rcases either with ⟨moved, marks, fits_inner, stays⟩ |
           ⟨hollow, moved, marks, is, fits_inner, stays⟩
-        · have both := fits.relent among_r seen known_n alive_n loose given plain known_b top_b
-            fits_inner stays kept
+        · have both := fits.relent among_r seen known_n alive_n loose given plain unfixed
+            known_b top_b fits_inner stays kept
           exact Or.inl ⟨_, _, both.1, both.2⟩
-        · have both := fits.relent among_r seen known_n alive_n loose given plain known_b top_b
-            fits_inner stays kept
+        · have both := fits.relent among_r seen known_n alive_n loose given plain unfixed
+            known_b top_b fits_inner stays kept
           exact Or.inr ⟨_, _, _, by rw [is]; rfl, both.1, both.2⟩
     · have plain : ∀ tops s, c.seen r = .item tops s →
           c.lendable sig.params args r tops s = none := by

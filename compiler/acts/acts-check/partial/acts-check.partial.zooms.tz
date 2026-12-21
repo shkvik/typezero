@@ -41,6 +41,9 @@ partial class ActsCheck {
     if (this.lists.sizeOf(seen.first) != 1 || this.hasLooks(seen.shape)) {
       return -1;
     }
+    if (this.isStill(seen.shape)) {
+      return -1;
+    }
 
     const top = this.lists.listOf(seen.first)[0] ?? -1;
     const root = state.rootOf(top);

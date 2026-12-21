@@ -242,13 +242,75 @@ partial class ActsCheck {
     return true;
   }
 
-  private readonly isAside(roots: Read<int[]>, sights: Read<int[]>): boolean {
-    return sights.every((sight) => {
+  private readonly isUnpassed(roots: Read<int[]>, sight: int): boolean {
+    return this.lists.listOf(sight).every((top) => !roots.includes(top));
+  }
+
+  private readonly isAside(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+    params: Read<CheckParam[]>,
+  ): boolean {
+    for (let index = 0; index < sights.length; index++) {
+      const sight = sights[index] ?? -1;
       if (sight < 0) {
-        return true;
+        continue;
       }
 
-      return this.lists.listOf(sight).every((top) => !roots.includes(top));
+      for (const top of this.lists.listOf(sight)) {
+        if (!roots.includes(top)) {
+          continue;
+        }
+        if (!this.isPinned(state, call, roots, params, index, top)) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isPinned(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+    index: int,
+    top: int,
+  ): boolean {
+    const param = params[index];
+    const register = call.args[index];
+    if (param == undefined || register == undefined) {
+      return false;
+    }
+    if (!state.isFirm(register) || !this.isStill(param.shape)) {
+      return false;
+    }
+
+    const seen = state.seenOf(register);
+    const isAlone =
+      seen.kind == SeenKind.Item &&
+      this.lists.sizeOf(seen.first) == 1 &&
+      this.lists.has(seen.first, top);
+    const lent = this.passedAt(roots, params, top);
+    if (!isAlone || lent == undefined) {
+      return false;
+    }
+
+    return lent.pass == ActsPass.Lent && lent.shape != param.shape;
+  }
+
+  private readonly isResultApart(
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+    into: int,
+  ): boolean {
+    return this.lists.listOf(into).every((name) => {
+      const sight = sights[name] ?? -1;
+
+      return sight < 0 || this.isUnpassed(roots, sight);
     });
   }
 
@@ -427,16 +489,19 @@ partial class ActsCheck {
       if (root >= 0) {
         return this.seen(SeenKind.Root, root, 0);
       }
-      if (sight >= 0 && register != undefined) {
-        return state.seenOf(register);
+      if (sight < 0 || register == undefined) {
+        return undefined;
+      }
+      if (!this.isUnpassed(roots, sight)) {
+        return undefined;
       }
 
-      return undefined;
+      return state.seenOf(register);
     }
     if (root >= 0) {
       return this.seen(SeenKind.Item, this.lists.one(root), gives.shape);
     }
-    if (sight >= 0) {
+    if (sight >= 0 && this.isUnpassed(roots, sight)) {
       return this.seen(SeenKind.Item, sight, gives.shape);
     }
 
@@ -468,7 +533,7 @@ partial class ActsCheck {
 
       return undefined;
     }
-    if (!this.isAside(roots, sights)) {
+    if (!this.isAside(state, call, roots, sights, params)) {
       this.note = "a value is read while the value it is in is changed";
 
       return undefined;
@@ -508,6 +573,8 @@ partial class ActsCheck {
     if (isLook) {
       const answer = this.answerOf(state, call, gives, roots, sights);
       if (answer == undefined) {
+        this.note = "the result looks at a value that is not passed whole";
+
         return undefined;
       }
 
@@ -521,6 +588,12 @@ partial class ActsCheck {
       made.seenPut(call.into, gone);
 
       return made;
+    }
+
+    if (!this.isResultApart(roots, sights, gives.into)) {
+      this.note = "the result looks into a value that is being changed";
+
+      return undefined;
     }
 
     const srcs = this.sourcesOf(roots, sights, gives.into);

@@ -1,0 +1,23 @@
+main.tz
+  12:6 type Open = { label: Label }
+  16:6 type Shut = { readonly label: Label }
+  20:6 type Crate = { inner: Open }
+  24:11 type Sealed = { readonly label: Label }
+  28:6 type Holder<T> = { value: T }
+  32:6 type Keeper<T> = { readonly value: T }
+  36:10 swap: (Open) => void
+  40:10 maybe: (Open | undefined) => int
+  44:10 held: (Holder<Label>) => int
+  48:10 size: (Read<Open>) => int
+  52:10 view: (Shut) => int
+  56:10 opened: (Shut) => Open
+  60:7 shut: Shut
+  61:7 open: Open
+  62:7 keeper: Keeper<Label>
+  63:7 shuts: Shut[]
+  69:7 sealed: Shut
+  73:7 a1: Open
+  74:7 a2: Open[]
+  75:7 a3: Crate
+  82:7 b1: Shut
+  83:7 b2: Open

@@ -1,0 +1,24 @@
+main.tz:36:10: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+  return labels;
+         ^
+main.tz:43:8: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+shrink(frozen);
+       ^
+main.tz:44:6: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+size(frozen);
+     ^
+main.tz:45:7: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[] | undefined'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+maybe(frozen);
+      ^
+main.tz:47:21: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+const a1: Label[] = frozen;
+                    ^
+main.tz:48:24: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+const a2: Label[][] = [frozen];
+                       ^
+main.tz:49:28: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]' of field 'items'; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+const a3: Shelf = { items: frozen };
+                           ^
+main.tz:50:29: error TZ2017: type 'readonly Label[]' is not assignable to type 'Label[]' of element 0; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy
+const a4: [Label[], int] = [frozen, 1];
+                            ^

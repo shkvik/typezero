@@ -132,7 +132,7 @@ theorem Fits.dead (fits : Fits frame guest origin place tag c m) {n : Nat} {root
       exact (freed z).mpr ⟨value, fun ⟨tz, known_z, top⟩ => apart tz known_z top⟩
   have kept : Kept frame guest m { m with alive := after } := by
     refine fits.kept (Nat.le_refl _) ?_ (fun z differ _ => absurd rfl differ) (fun _ _ => rfl)
-      (fun _ _ _ _ _ _ _ _ way => way)
+      (fun _ _ _ _ _ _ _ _ _ _ _ _ inside => inside)
     intro z differ _
     apply Classical.byContradiction
     intro absent
@@ -205,11 +205,21 @@ theorem Fits.dead (fits : Fits frame guest origin place tag c m) {n : Nat} {root
         have live : now.alive = true := by
           rw [← fits.alive j now was]
           exact (fits.tops _ tz known_z).1
-        have soft_j := fits.tagged_soft known_z was rfl
-        have tag_j := fits.roots j now was live soft_j
-        rw [known_z] at tag_j
-        cases tag_j
-        exact other (fits.one j n now root was known top soft_j)
+        rcases fits.tagged_kind known_z was rfl with soft_j | ⟨_, _, _, pinned⟩
+        · have tag_j := fits.roots j now was live soft_j
+          rw [known_z] at tag_j
+          cases tag_j
+          exact other (fits.one j n now root was known top soft_j)
+        · obtain ⟨ty, k, rk, known_y, _, _, found_k, _, soft_k, lent_k, here_k, _⟩ :=
+            fits.pin_tag pinned
+          rw [known_z] at known_y
+          cases known_y
+          have same := fits.one k n rk root found_k known (here_k.trans top) soft_k
+          subst same
+          rw [known] at found_k
+          cases found_k
+          rw [mine] at lent_k
+          cases lent_k
     case roots =>
       intro j now found live soft_j
       rcases after_root found with ⟨_, shape⟩ | ⟨other, was⟩
@@ -265,9 +275,10 @@ theorem Fits.dead (fits : Fits frame guest origin place tag c m) {n : Nat} {root
       intro z t known_z
       exact fits.sized z t (deadTag_some.mp known_z).1
     case empties =>
-      intro j now found live e among
-      obtain ⟨was, old, _, _, _, _, _, _, same_empty, was_live⟩ := old_root found
-      exact fits.empties j was old (was_live live) e (same_empty ▸ among)
+      intro j now found live soft_j e among
+      obtain ⟨was, old, _, _, same_frozen, _, _, _, same_empty, was_live⟩ := old_root found
+      exact fits.empties j was old (was_live live) (same_frozen.symm.trans soft_j) e
+        (same_empty ▸ among)
     case outside => exact fits.outside
     case lents =>
       intro j now found lent soft_j
@@ -296,8 +307,7 @@ theorem Fits.dead (fits : Fits frame guest origin place tag c m) {n : Nat} {root
         have wrong : root.frozen = true := frozen
         rw [soft] at wrong
         cases wrong
-      · obtain ⟨lent, all⟩ := fits.view_kept kept was frozen
-        exact ⟨lent, fun t y under => (all t y under).2⟩
+      · exact fits.view_kept kept was frozen
     case gazes =>
       intro j now t y e u found frozen sound under look z among
       rcases after_root found with ⟨_, shape⟩ | ⟨_, was⟩
@@ -351,10 +361,11 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
       exact among
   have kept : Kept frame guest m (m.write b i items) := by
     refine fits.kept (Nat.le_refl _) (fun z differ _ => absurd rfl differ) ?_ (fun _ _ => rfl)
-      (fun j rj fj aj _ _ u y way => fits.firm_write known_b (fun fixed => by
-        obtain ⟨own, is_own⟩ := Shape.fixed_own fixed
-        rw [part] at is_own
-        cases is_own) fj aj way)
+      (fun j rj fj aj _ _ u y e above fixed_e z inside =>
+        fits.fixed_write known_b (fun fixed => by
+          obtain ⟨own, is_own⟩ := Shape.fixed_own fixed
+          rw [part] at is_own
+          cases is_own) fj aj above fixed_e z inside)
     intro z differ _
     have here : z = b := by
       apply Classical.byContradiction
@@ -362,7 +373,8 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
       apply differ
       funext j
       rw [cells_at, if_no (fun both => other both.1)]
-    exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
+    exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft,
+      Or.inr (Or.inl ⟨i, _, part, Shape.look_loose part⟩)⟩
   have fits_after : Fits frame guest origin place tag c (m.write b i items) := by
     constructor
     case unseen => exact fits.unseen
@@ -373,7 +385,7 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
     case regs =>
       intro r
       exact (fits.regs r).mono (Nat.le_refl _) (fun _ _ => rfl)
-        fun tops u y _ inside => fits.inside_same kept.cells inside
+        fun tops u y _ inside => fits.inside_kept kept inside
     case alive => exact fits.alive
     case roots => exact fits.roots
     case tops => exact fits.tops
@@ -396,12 +408,12 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
     case srcs => exact fits.srcs
     case looks =>
       intro z t j u j' root known look found here sound y among
-      exact fits.inside_same kept.cells
+      exact fits.inside_kept kept
         (fits.looks z t j u j' root known look found here sound y (less among))
     case sized => exact fits.sized
     case empties =>
-      intro j root found alive e among
-      have was := fits.empties j root found alive e among
+      intro j root found alive soft_j e among
+      have was := fits.empties j root found alive soft_j e among
       cases now : (m.write b i items).cells (place j) e with
       | nil => rfl
       | cons y rest =>
@@ -414,11 +426,10 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
     case named => exact fits.named
     case views =>
       intro j root found frozen
-      obtain ⟨lent, all⟩ := fits.view_kept kept found frozen
-      exact ⟨lent, fun t y under => (all t y under).2⟩
+      exact fits.view_kept kept found frozen
     case gazes =>
       intro j root t y e u found frozen sound under look z among
-      exact fits.inside_same kept.cells
+      exact fits.inside_kept kept
         (fits.gaze_kept kept found frozen sound under look z among)
     case firms =>
       refine fits.firms_after ?_

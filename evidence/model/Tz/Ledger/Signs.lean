@@ -143,12 +143,7 @@ def distinct : List (Option Nat) → Bool
   | none :: rest => distinct rest
   | some n :: rest => !rest.contains (some n) && distinct rest
 
-/-- Nothing that is only read is inside a value that is passed to be changed or taken. -/
-def aside (roots : List (Option Nat)) (sights : List (Option (List Nat))) : Bool :=
-  sights.all fun slot =>
-    match slot with
-    | some tops => tops.all fun t => !roots.contains (some t)
-    | none => true
+
 
 /-- The looks the value of the root holds look only into roots that are passed whole for
 the parameters of the list. -/
@@ -195,6 +190,33 @@ def shaken (roots : List (Option Nat)) (params : List Param) (k : Nat) : Bool :=
 empty in it may be filled. -/
 def handed (roots : List (Option Nat)) (params : List Param) (k : Nat) : Bool :=
   (passed roots params k).isSome
+
+/-- The register holds a look that may be passed to be read while the root `t` it looks
+into is passed to be changed. The look was read through fixed parts only, from the whole
+value of `t` alone. Every part of the block it points at is fixed, and so on all the way
+down: the callee can change nothing in it and can take it out of nowhere. The block is not
+the value itself, and the value is lent, not given. -/
+def pinned (c : Check) (roots : List (Option Nat)) (params : List Param) (param : Param)
+    (r t : Nat) : Bool :=
+  c.firm r && param.shape.still &&
+    (match c.seen r with
+      | .item [k] _ => k == t
+      | _ => false) &&
+    match passed roots params t with
+    | some lent => lent.pass == .lent && lent.shape != param.shape
+    | none => false
+
+/-- Nothing that is only read is inside a value that is passed to be changed or taken, but
+a block in which nothing can be changed, inside a value that is lent. `whole` are all the
+parameters of the call. -/
+def aside (c : Check) (roots : List (Option Nat)) (whole : List Param) :
+    List Param → List Nat → Bool
+  | param :: params, r :: rest =>
+    (match c.sightOf param r with
+      | some tops =>
+        tops.all fun t => !roots.contains (some t) || c.pinned roots whole param r t
+      | none => true) && aside c roots whole params rest
+  | _, _ => true
 
 /-- The state after a call, but for the result. A root that was given away is not known
 any more, and what pointed at it points at something that may be freed. What pointed into
@@ -245,15 +267,27 @@ def answered (c : Check) (into : Nat) (gives : Option (Shape × List Nat)) : Che
     next := c.next + 1
     firm := fun x => if x = into then false else c.firm x }
 
+/-- None of the roots is passed to be changed or taken. -/
+def unpassed (roots : List (Option Nat)) (tops : List Nat) : Bool :=
+  tops.all fun t => !roots.contains (some t)
+
+/-- No root the argument `i` is inside, when it is only read, is passed to be changed or
+taken. -/
+def apartAt (roots : List (Option Nat)) (sights : List (Option (List Nat))) (i : Nat) : Bool :=
+  match sights[i]? with
+  | some (some tops) => unpassed roots tops
+  | _ => true
+
 /-- What the result register holds when the callee gives back a look at a parameter: what
-the register of the argument held, or the root that was passed. -/
+the register of the argument held, or the root that was passed. Nothing is given back of an
+argument that is only read and lies inside a value that is passed to be changed. -/
 def lookAt (c : Check) (roots : List (Option Nat)) (sights : List (Option (List Nat)))
     (args : List Nat) (i : Nat) : Option Seen :=
   match roots[i]? with
   | some (some n) => some (.root n)
   | _ =>
     match sights[i]?, args[i]? with
-    | some (some _), some r => some (c.seen r)
+    | some (some tops), some r => if unpassed roots tops then some (c.seen r) else none
     | _, _ => none
 
 /-- The roots the value passed for a parameter is inside. -/
@@ -263,7 +297,7 @@ def topsAt (roots : List (Option Nat)) (sights : List (Option (List Nat))) (i : 
   | some (some n) => some [n]
   | _ =>
     match sights[i]? with
-    | some (some tops) => some tops
+    | some (some tops) => if unpassed roots tops then some tops else none
     | _ => none
 
 /-- The state after a call with its result. When the callee gives back a look, the
@@ -277,13 +311,15 @@ def replied (c : Check) (roots : List (Option Nat)) (sights : List (Option (List
     (topsAt roots sights i).map fun tops =>
       ((c.called roots params).answered into none).set into (.item tops shape)
   | .fresh shape names =>
-    some ((c.called roots params).answered into (some (shape, sources roots sights names)))
+    if names.all (apartAt roots sights) then
+      some ((c.called roots params).answered into (some (shape, sources roots sights names)))
+    else none
   | .nothing => some ((c.called roots params).answered into none)
 
 /-- The call may be made with these arguments. -/
 def fine (c : Check) (params : List Param) (args : List Nat) (roots : List (Option Nat)) :
     Bool :=
-  distinct roots && aside roots (c.sights params args) &&
+  distinct roots && c.aside roots params params args &&
     c.sourced (c.wholes args) roots (c.sights params args) params
 
 /-- A call by the signature, when every argument the callee may change or take is a whole
@@ -447,15 +483,16 @@ def notGiven (params : List Param) (args : List Nat) (r : Nat) : Bool :=
   (params.zip args).all fun pair => pair.2 != r || pair.1.pass != .own
 
 /-- The root whose value the block of the register is inside, when the block is lent for a
-change: the root is one, alive and not frozen, the block holds no looks, and the register
-is passed to be changed and never to be taken. -/
+change: the root is one, alive and not frozen, the block holds no looks, some part of it or
+of what it owns is not fixed, and the register is passed to be changed and never to be
+taken. A block in which nothing can be changed is not lent for a change. -/
 def lendable (c : Check) (params : List Param) (args : List Nat) (r : Nat) (tops : List Nat)
     (s : Shape) : Option Nat :=
   match tops with
   | [n] =>
     if (match c.root n with
         | some root => root.alive && !root.frozen
-        | none => false) && !s.hasLooks && notGiven params args r &&
+        | none => false) && !s.hasLooks && !s.still && notGiven params args r &&
         !readOnly params args r then some n
     else none
   | _ => none

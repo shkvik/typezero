@@ -23,6 +23,7 @@ import "./partial/lowering.partial.optionals.tz";
 import "./partial/lowering.partial.classes.tz";
 import "./partial/lowering.partial.class-objects.tz";
 import "./partial/lowering.partial.act-shapes.tz";
+import "./partial/lowering.partial.act-locks.tz";
 import "./partial/lowering.partial.layouts.tz";
 import "./partial/lowering.partial.objects.tz";
 import "./partial/lowering.partial.mixed-fields.tz";

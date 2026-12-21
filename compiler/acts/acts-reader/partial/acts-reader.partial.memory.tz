@@ -197,15 +197,37 @@ partial class ActsReader {
       this.now = this.blockOf(block);
       this.home = this.now;
       this.isPure = true;
+      this.locksEmitted(this.ledger.lockAt(block));
 
       let instruction = LLVMGetFirstInstruction(block);
 
       while (instruction != undefined) {
         this.instructionEmitted(instruction);
+        this.locksEmitted(this.ledger.lockAfter(instruction));
         instruction = LLVMGetNextInstruction(instruction);
       }
 
       block = LLVMGetNextBasicBlock(block);
+    }
+  }
+
+  private locksEmitted(first: int): void {
+    let index = first;
+
+    while (index >= 0) {
+      const lock = this.ledger.lockOf(index);
+      if (lock == undefined) {
+        return;
+      }
+      if (this.isTracked(lock.value)) {
+        const register = this.registerOf(lock.value);
+
+        this.added(this.piece(PieceKind.Lock, register, 0, 0, lock.shape));
+      } else {
+        this.gap("a value the model does not see is locked");
+      }
+
+      index = lock.next;
     }
   }
 

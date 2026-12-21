@@ -88,6 +88,7 @@ partial class ActsCheck {
         return [piece.second];
       case PieceKind.Read:
       case PieceKind.DropIf:
+      case PieceKind.Lock:
         return [piece.first];
       case PieceKind.Put:
       case PieceKind.Store:

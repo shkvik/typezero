@@ -84,6 +84,10 @@ partial class TypeSystem {
 
     switch (target.kind) {
       case TypeKind.Array:
+        if (this.isShutToOpen(source, target)) {
+          return false;
+        }
+
         return this.arrayFits(source, this.store.itemOf(target));
       case TypeKind.Tuple:
         return source.kind == TypeKind.Tuple && this.tupleFits(source, target);
@@ -276,6 +280,9 @@ partial class TypeSystem {
         }
 
         continue;
+      }
+      if (this.isShutField(own, field)) {
+        return false;
       }
       if (!this.extends(own.type, field.type)) {
         return false;

@@ -1,4 +1,5 @@
 import Tz.Ledger.Takes
+import Tz.Ledger.Locks
 
 /-!
 The proof: a function the check lets pass makes no memory error and leaves no block alive,
@@ -164,10 +165,45 @@ theorem added_fits (fits : Fits frame guest origin place tag c m) {a i v : Nat}
     obtain ⟨n, list, shape⟩ := triple
     simp only [inner] at passed
     obtain ⟨known_n, alive_n, soft, node⟩ := inner_some inner
-    obtain ⟨b, _, target, ⟨t0, among0, within⟩, _⟩ := fits.node node
+    obtain ⟨b, value_b, target, ⟨t0, among0, within⟩, _⟩ := fits.node node
     have is_n : t0 = n := by simpa using among0
     subst is_n
     obtain ⟨tb, known_b, shape_b, top0⟩ := within.soft known_n soft
+    -- A fixed part is filled only in a whole value: the block is the top of its value.
+    have top_fill : c.fills a list shape i = true → tb.shape.fixed i = true →
+        tb.level = 0 := by
+      intro filled fixed
+      unfold Check.fills at filled
+      rw [shape_b] at fixed
+      simp only [fixed, Bool.not_true, Bool.false_or] at filled
+      cases seen_a : c.seen a with
+      | root k =>
+        have same : k = t0 := by
+          unfold Check.inner at inner
+          rw [seen_a] at inner
+          dsimp only at inner
+          cases found' : c.root k with
+          | none => simp [found'] at inner
+          | some other =>
+            rw [found'] at inner
+            dsimp only at inner
+            split at inner
+            · exact congrArg Prod.fst (Option.some.inj inner)
+            · cases inner
+        subst same
+        have agree := fits.regs a
+        rw [seen_a] at agree
+        have here : Val.ptr (place k) = Val.ptr b := agree.2.symm.trans value_b
+        cases here
+        have top_tag := fits.roots k list known_n alive_n soft
+        rw [known_b] at top_tag
+        cases top_tag
+        rfl
+      | null => simp [seen_a] at filled
+      | plain => simp [seen_a] at filled
+      | item tops u => simp [seen_a] at filled
+      | loose tops u => simp [seen_a] at filled
+      | gone => simp [seen_a] at filled
     cases part : shape.part i with
     | none => simp [part] at passed
     | some kind =>
@@ -186,7 +222,7 @@ theorem added_fits (fits : Fits frame guest origin place tag c m) {a i v : Nat}
             obtain ⟨found, own⟩ := mine_some mine
             obtain ⟨_, known_k, alive_k⟩ := owner_some found
             obtain ⟨both, kept⟩ := fits.pushed (i := i) known_n alive_n soft known_b top0
-              (shape_b ▸ part) known_k alive_k own fine.1.2 fine.1.1
+              (shape_b ▸ part) known_k alive_k own fine.1.2 fine.1.1 (top_fill fine.2)
             exact ⟨b, place k, target, part_of_target target (fits.room known_b (shape_b ▸ part)),
               (fits.target found).1, ⟨_, _, both⟩, kept⟩
           · rw [if_no fine] at passed
@@ -253,13 +289,15 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
   have calm : ∀ {r : Nat} {s : Seen} {v : Val}, Agrees place tag c m.cells s v →
       (Step.next (m.set r v)).Fits frame guest origin (c.set r s) m :=
     fun agree => ⟨⟨_, _, fits.set _ agree⟩,
-      ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ _ way => way⟩⟩
+      ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+        fun _ _ _ _ _ _ _ _ _ inside => inside, fun _ _ _ => rfl⟩⟩
   have calmed : ∀ {r : Nat} {s : Seen} {v : Val} (bit : Bool),
       Agrees place tag c m.cells s v →
       (bit = true → FirmAt place (c.set r s) (m.set r v) r) →
       (Step.next (m.set r v)).Fits frame guest origin ((c.set r s).noted r bit) m :=
     fun bit agree firm => ⟨⟨_, _, (fits.set _ agree).noted _ bit firm⟩,
-      ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ _ way => way⟩⟩
+      ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+        fun _ _ _ _ _ _ _ _ _ inside => inside, fun _ _ _ => rfl⟩⟩
   have still : (Step.next m).Fits frame guest origin c m :=
     ⟨⟨_, _, fits⟩, Kept.same frame guest m⟩
   cases a with
@@ -415,7 +453,8 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
           decide_eq_true_eq] at empty
         obtain ⟨_, known, alive⟩ := owner_some owner
         have target := (fits.target owner).2
-        have hollow : m.cells (place n) i = [] := fits.empties n root known alive i empty.1.2
+        have hollow : m.cells (place n) i = [] :=
+          fits.empties n root known alive empty.1.1 i empty.1.2
         obtain ⟨kind, is_part⟩ := Option.isSome_iff_exists.mp empty.2
         have part := part_of_target target
           (fits.room (fits.roots n root known alive empty.1.1) is_part)
@@ -465,7 +504,8 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
           decide_eq_true_eq] at fine
         obtain ⟨_, known, alive⟩ := owner_some owner
         have target := (fits.target owner).2
-        have hollow : m.cells (place n) i = [] := fits.empties n root known alive i fine.1.2
+        have hollow : m.cells (place n) i = [] :=
+          fits.empties n root known alive fine.1.1 i fine.1.2
         obtain ⟨kind, is_part⟩ := Option.isSome_iff_exists.mp fine.2
         have part := part_of_target target
           (fits.room (fits.roots n root known alive fine.1.1) is_part)
@@ -550,7 +590,7 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
               simp [Check.reach, node, part]
             have kept_set : ∀ (v : Val), Kept frame guest m
                 ((m.write b i ((m.cells b i).erase x)).set r v) :=
-              fun _ => ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩
+              fun _ => ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.fixed, kept.still⟩
             cases views : c.views [t0] with
             | none =>
               simp only [views, Option.some.injEq] at passed
@@ -564,7 +604,7 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
               rw [room] at part'
               cases part'
               exact ⟨⟨_, _, both.set r (s := .item srcs s)
-                ⟨low, x, rfl, fits.inside_same kept.cells (items x inside_x).2⟩⟩, kept_set _⟩
+                ⟨low, x, rfl, fits.inside_kept kept (items x inside_x).2⟩⟩, kept_set _⟩
   | drop a shape =>
     unfold Check.step at passed
     cases mine : c.mine a with
@@ -648,6 +688,21 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
         obtain ⟨both, kept⟩ := fits.changed known alive soft shape luck.goes luck.count
         simp only [Machine.step, (fits.target found).2, freed]
         exact ⟨⟨_, _, both⟩, kept⟩
+      · rw [if_no fine] at passed
+        cases passed
+  | lock a shape =>
+    unfold Check.step at passed
+    cases mine : c.mine a with
+    | none => simp [mine] at passed
+    | some pair =>
+      obtain ⟨n, root⟩ := pair
+      simp only [mine] at passed
+      by_cases fine : (root.shape.locked == shape) = true
+      · rw [if_yes fine] at passed
+        cases passed
+        obtain ⟨found, own⟩ := mine_some mine
+        obtain ⟨_, known, alive⟩ := owner_some found
+        exact ⟨⟨_, _, fits.locked known alive own⟩, Kept.same frame guest m⟩
       · rw [if_no fine] at passed
         cases passed
 

@@ -58,6 +58,7 @@ partial class TypeSystem {
     return this.optional(type);
   }
 
+
   public readonly callFixedCount(target: Read<CallTarget>): int {
     if (target.rest) {
       return target.params.length - 1;
@@ -138,11 +139,11 @@ partial class TypeSystem {
   }
 
   public readonly directParams(
-    params: Own<FunctionParameter[]>,
+    params: Read<FunctionParameter[]>,
     self: Type | undefined,
   ): FunctionParameter[] {
     if (self == undefined) {
-      return params;
+      return params.slice();
     }
 
     const first: FunctionParameter = this.store.unmarked(self);

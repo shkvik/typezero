@@ -209,6 +209,10 @@ partial class TypeSystem {
       case TypeKind.String:
         return element.kind == TypeKind.String;
       case TypeKind.Array:
+        if (this.store.itemOf(type).id == element.id) {
+          return true;
+        }
+
         return this.fitsObjectArray(this.store.itemOf(type), element);
       case TypeKind.Tuple:
         return this.store

@@ -11,6 +11,7 @@ import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz"
 import {
   FunctionParameter,
   ParameterKind,
+  PassKind,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -272,6 +273,7 @@ partial class ExpressionTypes {
     module: int,
   ): void {
     const wanted = this.types.parameterWanted(param);
+    const isRead = param.pass == PassKind.Read;
     const kind = target.checks?.kind ?? CallKind.Own;
     const isPlain = slot.element == undefined && !slot.spread;
     if (
@@ -281,7 +283,7 @@ partial class ExpressionTypes {
       return;
     }
     if (kind == CallKind.Own || !isPlain) {
-      return this.argumentCheck(slot, wanted, module);
+      return this.argumentCheck(slot, wanted, module, isRead);
     }
     if (this.isEncodingParam(param.type)) {
       return this.encodingArgumentCheck(slot.expr, module);
@@ -290,7 +292,7 @@ partial class ExpressionTypes {
       slot.expr.kind == ExprKind.Undefined &&
       param.kind == ParameterKind.Optional
     ) {
-      return this.argumentCheck(slot, wanted, module);
+      return this.argumentCheck(slot, wanted, module, isRead);
     }
 
     const to = param.type;
@@ -306,7 +308,7 @@ partial class ExpressionTypes {
       return this.mathArgumentCheck(slot, to, method, module);
     }
 
-    this.argumentCheck(slot, to, module);
+    this.argumentCheck(slot, to, module, isRead);
   }
 
   private positionCheck(
@@ -375,7 +377,12 @@ partial class ExpressionTypes {
     });
   }
 
-  private argumentCheck(slot: ArgumentSlot, to: Type, module: int): void {
+  private argumentCheck(
+    slot: ArgumentSlot,
+    to: Type,
+    module: int,
+    isRead: boolean,
+  ): void {
     const element = slot.element;
     if (element != undefined) {
       return this.coerce(slot.expr, element, to, module, kNoPlace);
@@ -385,8 +392,24 @@ partial class ExpressionTypes {
 
       return;
     }
+    if (!isRead) {
+      this.checked(slot.expr, to, module, kNoPlace);
 
-    this.checked(slot.expr, to, module, kNoPlace);
+      return;
+    }
+
+    const given = this.typed(slot.expr, to, module);
+
+    this.readCoerce(slot.expr, given, to, module);
+  }
+
+  private readCoerce(expr: Expr, given: Type, wanted: Type, module: int): void {
+    const isPlain = this.types.converts(given, wanted);
+    if (!isPlain && this.types.readFits(given, wanted)) {
+      return this.acceptedCheck(expr, given, wanted, module, kNoPlace);
+    }
+
+    this.coerce(expr, given, wanted, module, kNoPlace);
   }
 
   private listArgumentsCheck(
@@ -540,7 +563,7 @@ partial class ExpressionTypes {
       if (slot.spread) {
         this.checked(slot.expr, to, module, kNoPlace);
       } else {
-        this.argumentCheck(slot, item, module);
+        this.argumentCheck(slot, item, module, false);
       }
     }
   }

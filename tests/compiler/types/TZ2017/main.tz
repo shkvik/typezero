@@ -1,0 +1,59 @@
+// A readonly array does not turn into an array that may be changed: through
+// the other type its items could be thrown away while somebody reads them.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+type Shelf = {
+  items: Label[];
+};
+
+function shrink(labels: Label[]): void {
+  labels.pop();
+}
+
+function count(labels: Read<Label[]>): int {
+  return labels.length;
+}
+
+function view(labels: readonly Label[]): int {
+  return labels.length;
+}
+
+function size<T>(items: T[]): int {
+  return items.length;
+}
+
+function maybe(labels: Label[] | undefined): int {
+  return labels?.length ?? 0;
+}
+
+function opened(labels: readonly Label[]): Label[] {
+  return labels;
+}
+
+const frozen: readonly Label[] = [new Label("a")];
+const open: Label[] = [new Label("b")];
+const sizes: readonly int[] = [1, 2];
+
+shrink(frozen);
+size(frozen);
+maybe(frozen);
+
+const a1: Label[] = frozen;
+const a2: Label[][] = [frozen];
+const a3: Shelf = { items: frozen };
+const a4: [Label[], int] = [frozen, 1];
+
+view(open);
+view(frozen);
+count(open);
+count(frozen);
+
+const b1: readonly Label[] = open;
+const b2: int[] = [...sizes];
+const b3: readonly int[] = sizes;

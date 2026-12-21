@@ -90,6 +90,72 @@ theorem Firm.trans {cells : Blk → Nat → List Blk} {s t u : Shape} {b x y : B
   | self => exact first
   | down _ fixed part inside ih => exact .down ih fixed part inside
 
+/-- Every part of a shape that is fixed all the way down is fixed, and owns a value of
+such a shape. -/
+theorem Shape.still_partIn : ∀ {s : Shape} {i : Nat} {p : Part}, s.still = true →
+    s.partIn i = some p → s.fixedIn i = true ∧ ∃ u, p = .own u ∧ u.still = true
+  | .leaf, _, _, _, part => by simp [Shape.partIn] at part
+  | .knot _ _, _, _, still, _ => by simp [Shape.still] at still
+  | .var _, _, _, still, _ => by simp [Shape.still] at still
+  | .own _ _, _, _, still, _ => by simp [Shape.still] at still
+  | .look _ _, _, _, still, _ => by simp [Shape.still] at still
+  | .fix item rest, 0, p, still, part => by
+    simp only [Shape.still, Bool.and_eq_true] at still
+    have same : Part.own item = p := by simpa [Shape.partIn] using part
+    exact ⟨rfl, item, same.symm, still.1⟩
+  | .fix item rest, i + 1, p, still, part => by
+    simp only [Shape.still, Bool.and_eq_true] at still
+    have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
+    have below := Shape.still_partIn (s := rest) still.2 deeper
+    simpa [Shape.fixedIn] using below
+
+theorem Shape.still_flat : ∀ {s : Shape}, s.still = true → s.flat = s
+  | .leaf, _ => rfl
+  | .own _ _, _ => rfl
+  | .look _ _, _ => rfl
+  | .fix _ _, _ => rfl
+  | .var _, _ => rfl
+  | .knot _ _, still => by simp [Shape.still] at still
+
+theorem Shape.still_part {s : Shape} {i : Nat} {p : Part} (still : s.still = true)
+    (part : s.part i = some p) : s.fixed i = true ∧ ∃ u, p = .own u ∧ u.still = true := by
+  unfold Shape.part at part
+  unfold Shape.fixed
+  rw [Shape.still_flat still] at part ⊢
+  exact Shape.still_partIn still part
+
+/-- What is under a value of a shape that is fixed all the way down is reached through
+fixed parts only, and is of such a shape. -/
+theorem Under.firm_of_still {cells : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
+    (under : Under cells s b t y) (still : s.still = true) :
+    Firm cells s b t y ∧ t.still = true := by
+  induction under with
+  | self => exact ⟨.self, still⟩
+  | down _ part inside ih =>
+    obtain ⟨way, fixed_all⟩ := ih
+    obtain ⟨fixed, u, same, deeper⟩ := Shape.still_part fixed_all part
+    cases same
+    exact ⟨.down way fixed part inside, deeper⟩
+
+/-- The block `y` of the shape `s` sits in a fixed part inside a value the function was
+lent for a change, at the end of a way through fixed parts only, and every part of it is
+fixed all the way down. The function takes nothing out of a fixed part of what is not its
+own, so the block and all that is under it stay where they are for as long as the function
+runs, though the function may change the value around them. -/
+def Pinned (guest : Blk → Option Shape) (cells : Blk → Nat → List Blk) (s : Shape)
+    (y : Blk) : Prop :=
+  s.still = true ∧ ∃ g form t x i, guest g = some form ∧ Firm cells form g t x ∧
+    t.fixed i = true ∧ t.part i = some (.own s) ∧ y ∈ cells x i
+
+/-- A way through fixed parts is no way at all, or ends with a step out of a fixed part. -/
+theorem Firm.split {cells : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
+    (firm : Firm cells s b t y) :
+    (t = s ∧ y = b) ∨ ∃ u x i, Firm cells s b u x ∧ u.fixed i = true ∧
+      u.part i = some (.own t) ∧ y ∈ cells x i := by
+  cases firm with
+  | self => exact Or.inl ⟨rfl, rfl⟩
+  | down above fixed part inside => exact Or.inr ⟨_, _, _, above, fixed, part, inside⟩
+
 /-- The block is of this shape and is a part of the value of the root. Of a value the
 function may change or free the proof holds a tag for every part. Of a value the function
 may only read it holds no tag: the part is what is reached from the block of the root the
@@ -169,8 +235,8 @@ structure Fits (frame : Blk → Prop) (guest : Blk → Option Shape)
     ∀ y ∈ m.cells x i, Inside place tag c m.cells root.srcs s y
   /-- A part of a value has room for the parts its shape names. -/
   sized : ∀ x t, tag x = some t → t.shape.width ≤ m.size x
-  /-- A part the check holds for empty has no cells. -/
-  empties : ∀ n root, c.root n = some root → root.alive = true →
+  /-- A part the check holds for empty has no cells, in a root the function may change. -/
+  empties : ∀ n root, c.root n = some root → root.alive = true → root.frozen = false →
     ∀ i ∈ root.empty, m.cells (place n) i = []
   /-- The frame is old. -/
   outside : ∀ x, frame x → x.1 < m.next
@@ -186,11 +252,14 @@ structure Fits (frame : Blk → Prop) (guest : Blk → Option Shape)
   the shape the value was passed with. -/
   named : ∀ n root i, c.root n = some root → root.param = some i →
     origin i = some (place n, root.shape)
-  /-- A root that may only be read is lent, and what is under it is of the frame: alive
-  blocks with room for their parts. -/
+  /-- A root that may only be read is lent. What is under it is of the frame: alive blocks
+  with room for their parts. Or its block sits in a fixed part inside a value the function
+  was lent for a change, and every part of it is fixed all the way down. -/
   views : ∀ n root, c.root n = some root → root.frozen = true →
-    root.lent = true ∧ ∀ t y, Under m.cells root.shape (place n) t y →
-      frame y ∧ m.alive y = true ∧ t.width ≤ m.size y
+    root.lent = true ∧
+      ((∀ t y, Under m.cells root.shape (place n) t y →
+          frame y ∧ m.alive y = true ∧ t.width ≤ m.size y) ∨
+        Pinned guest m.cells root.shape (place n))
   /-- What a cell of a looking part under such a root points at is a part of a value the
   root looks into, while those roots are alive and were not changed. -/
   gazes : ∀ n root t y i s, c.root n = some root → root.frozen = true →
@@ -212,10 +281,22 @@ structure Kept (frame : Blk → Prop) (guest : Blk → Option Shape)
   cells : ∀ x, frame x → after.cells x = m.cells x
   /-- No old block gets another size. -/
   sizes : ∀ x, x.1 < m.next → after.size x = m.size x
-  /-- What is reached through fixed parts from a block the function was lent is reached so
-  after: the function takes nothing out of a fixed part of what is not its own. -/
-  firm : ∀ x form, guest x = some form → ∀ s y, Firm m.cells form x s y →
-    Firm after.cells form x s y
+  /-- A fixed part of a block that is reached through fixed parts from a block the function
+  was lent loses nothing: the function takes nothing out of a fixed part of what is not its
+  own. -/
+  fixed : ∀ x form, guest x = some form → ∀ s y i, Firm m.cells form x s y →
+    s.fixed i = true → ∀ z ∈ m.cells y i, z ∈ after.cells y i
+  /-- A block that sits in a fixed part inside a value the function was lent, and every part
+  of which is fixed all the way down, keeps its cells: the function can change nothing in
+  it. -/
+  still : ∀ s z, Pinned guest m.cells s z → after.cells z = m.cells z
+
+/-- What is reached through fixed parts from a block the function was lent is reached so
+after. -/
+theorem Kept.firm {frame : Blk → Prop} {guest : Blk → Option Shape} {m after : Machine}
+    (kept : Kept frame guest m after) (x : Blk) (form : Shape) (lent : guest x = some form)
+    (s : Shape) (y : Blk) (way : Firm m.cells form x s y) : Firm after.cells form x s y :=
+  way.keep fun u z i above fixed w inside => kept.fixed x form lent u z i above fixed w inside
 
 /-- Where the cells of the parts of a value are the same, the parts are the same. -/
 theorem Under.same {cells other : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
@@ -230,7 +311,8 @@ theorem Under.same {cells other : Blk → Nat → List Blk} {s t : Shape} {b y :
 
 theorem Kept.same (frame : Blk → Prop) (guest : Blk → Option Shape) (m : Machine) :
     Kept frame guest m m :=
-  ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ _ way => way⟩
+  ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ _ _ _ _ _ _ _ inside => inside, fun _ _ _ => rfl⟩
 
 theorem Kept.then {frame : Blk → Prop} {guest : Blk → Option Shape}
     {m middle after : Machine} (first : Kept frame guest m middle)
@@ -240,8 +322,16 @@ theorem Kept.then {frame : Blk → Prop} {guest : Blk → Option Shape}
   cells := fun x quiet => (second.cells x quiet).trans (first.cells x quiet)
   sizes := fun x low =>
     (second.sizes x (Nat.lt_of_lt_of_le low first.next)).trans (first.sizes x low)
-  firm := fun x form lent s y way =>
-    second.firm x form lent s y (first.firm x form lent s y way)
+  fixed := fun x form lent s y i way fixed z inside =>
+    second.fixed x form lent s y i (first.firm x form lent s y way) fixed z
+      (first.fixed x form lent s y i way fixed z inside)
+  still := fun s z pinned => by
+    obtain ⟨fixed_all, g, form, t, x, i, lent, way, fixed, part, inside⟩ := pinned
+    have later : Pinned guest middle.cells s z :=
+      ⟨fixed_all, g, form, t, x, i, lent, first.firm g form lent t x way, fixed, part,
+        first.fixed g form lent t x i way fixed z inside⟩
+    exact (second.still s z later).trans
+      (first.still s z ⟨fixed_all, g, form, t, x, i, lent, way, fixed, part, inside⟩)
 
 /-- A value seen from one of its parts: what is under the part is under the value. -/
 theorem Under.trans {cells : Blk → Nat → List Blk} {s t u : Shape} {b x y : Blk}

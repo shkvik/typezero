@@ -438,11 +438,11 @@ export class Loader {
   }
 
   private readonly mergedByPlace(
-    syntactic: Own<SourceError[]>,
+    syntactic: Read<SourceError[]>,
     problems: Read<SourceError[]>,
   ): SourceError[] {
     if (problems.length == 0) {
-      return syntactic;
+      return syntactic.slice();
     }
 
     const merged: SourceError[] = [];

@@ -77,6 +77,7 @@ def Act.registers : Act → List Nat
   | .drop a _ => [a]
   | .dropIf a _ => [a]
   | .change a => [a]
+  | .lock a _ => [a]
 
 /-- The registers an act writes. -/
 def Act.written : Act → List Nat
@@ -692,11 +693,11 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
           obtain ⟨either, kept⟩ := answer
           rcases either with ⟨moved, marks, fits_after⟩ | ⟨empty, moved, marks, nothing, fits_after⟩
           · exact ⟨moved, marks, after, fits_after, passed.1,
-              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
+              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.fixed, kept.still⟩⟩
           · have rest_empty := passed.2
             rw [nothing] at rest_empty
             exact ⟨moved, marks, empty, fits_after, rest_empty,
-              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
+              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.fixed, kept.still⟩⟩
   | .callAny among args into, width, done, rest, place, tag, c, m, luck, fits, passed => by
     unfold Check.passes at passed
     cases one : oneSignature sigs among with
@@ -727,11 +728,11 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
             rcases either with ⟨moved, marks, fits_after⟩ |
               ⟨empty, moved, marks, nothing, fits_after⟩
             · exact ⟨moved, marks, after, fits_after, passed.1,
-                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
+                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.fixed, kept.still⟩⟩
             · have rest_empty := passed.2
               rw [nothing] at rest_empty
               exact ⟨moved, marks, empty, fits_after, rest_empty,
-                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
+                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.fixed, kept.still⟩⟩
 
   | .test r empty full, width, done, rest, place, tag, c, m, luck, fits, passed => by
     unfold Check.passes at passed

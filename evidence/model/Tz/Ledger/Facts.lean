@@ -129,6 +129,15 @@ theorem Shape.fixed_own {s : Shape} {i : Nat} (fixed : s.fixed i = true) :
     ∃ u, s.part i = some (.own u) :=
   Shape.fixedIn_own fixed
 
+theorem Shape.look_loose {s : Shape} {i : Nat} {u : Shape} (part : s.part i = some (.look u)) :
+    s.fixed i = false := by
+  cases fixed : s.fixed i with
+  | false => rfl
+  | true =>
+    obtain ⟨own, is_own⟩ := Shape.fixed_own fixed
+    rw [part] at is_own
+    cases is_own
+
 theorem Shape.partIn_own_owns : ∀ {s : Shape} {i : Nat} {u : Shape},
     s.partIn i = some (.own u) → s.ownsIn = true
   | .leaf, _, _, part => by simp [Shape.partIn] at part
@@ -205,12 +214,121 @@ theorem Fits.known_lt (fits : Fits frame guest origin place tag c m) {n : Nat} {
   rw [fits.unseen n far] at known
   cases known
 
-/-- A root that may only be read is an alive block of the frame. -/
+/-- What is under an alive root the function may change is a part of its value. -/
+theorem Fits.under_root (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
+    (known : c.root n = some root) (alive : root.alive = true) (soft : root.frozen = false)
+    {t : Shape} {y : Blk} (under : Under m.cells root.shape (place n) t y) :
+    ∃ ty, tag y = some ty ∧ ty.shape = t ∧ ty.top = place n := by
+  obtain ⟨ty, known_y, shape, top, _⟩ :=
+    fits.forest.under (fits.roots n root known alive soft) under
+  exact ⟨ty, known_y, shape, top⟩
+
+/-- A block that sits in a fixed part inside a value the function was lent, told by the root
+of that value. -/
+theorem Fits.pin_root (fits : Fits frame guest origin place tag c m) {s : Shape} {y : Blk}
+    (pinned : Pinned guest m.cells s y) :
+    ∃ n root t x i, c.root n = some root ∧ root.alive = true ∧ root.frozen = false ∧
+      root.lent = true ∧ guest (place n) = some root.shape ∧
+      Firm m.cells root.shape (place n) t x ∧ t.fixed i = true ∧ t.part i = some (.own s) ∧
+      y ∈ m.cells x i := by
+  obtain ⟨_, g, form, t, x, i, lent, way, fixed, part, inside⟩ := pinned
+  obtain ⟨n, root, found, here, alive, is_lent, shape, soft⟩ := fits.guests g form lent
+  rw [← here, ← shape] at way lent
+  exact ⟨n, root, t, x, i, found, alive, soft, is_lent, lent, way, fixed, part, inside⟩
+
+/-- A block that sits in a fixed part inside a value the function was lent is a part of that
+value, deeper than its top, and the value has an alive root that is lent for a change. -/
+theorem Fits.pin_tag (fits : Fits frame guest origin place tag c m) {s : Shape} {y : Blk}
+    (pinned : Pinned guest m.cells s y) :
+    ∃ ty n root, tag y = some ty ∧ ty.shape = s ∧ ty.level ≠ 0 ∧ c.root n = some root ∧
+      root.alive = true ∧ root.frozen = false ∧ root.lent = true ∧ place n = ty.top ∧
+      Firm m.cells root.shape (place n) s y := by
+  obtain ⟨_, g, form, t, x, i, lent, way, fixed, part, inside⟩ := pinned
+  obtain ⟨n, root, found, here, alive, is_lent, shape, soft⟩ := fits.guests g form lent
+  rw [← here, ← shape] at way
+  obtain ⟨tx, known_x, shape_x, top_x⟩ := fits.under_root found alive soft way.under
+  have kid := (fits.down x tx i s known_x (shape_x ▸ part)).2 y inside
+  exact ⟨_, n, root, kid, rfl, Nat.succ_ne_zero _, found, alive, soft, is_lent, top_x.symm,
+    .down way fixed part inside⟩
+
+/-- What is under such a block is a part of the same value, deeper than its top, and every
+part of it is fixed all the way down. -/
+theorem Fits.pin_part (fits : Fits frame guest origin place tag c m) {s : Shape} {y : Blk}
+    (pinned : Pinned guest m.cells s y) {t : Shape} {z : Blk}
+    (under : Under m.cells s y t z) :
+    ∃ tz k rk, tag z = some tz ∧ tz.shape = t ∧ tz.level ≠ 0 ∧ t.still = true ∧
+      c.root k = some rk ∧ rk.alive = true ∧ rk.frozen = false ∧ rk.lent = true ∧
+      place k = tz.top := by
+  obtain ⟨ty, k, rk, known_y, shape_y, deep, found, alive, soft, lent, here, _⟩ :=
+    fits.pin_tag pinned
+  subst shape_y
+  obtain ⟨tz, known_z, shape_z, top_z, deeper, _⟩ := fits.forest.under known_y under
+  refine ⟨tz, k, rk, known_z, shape_z, ?_, (under.firm_of_still pinned.1).2, found, alive, soft,
+    lent, here.trans top_z.symm⟩
+  intro flat
+  exact deep (Nat.le_antisymm (flat ▸ deeper) (Nat.zero_le _))
+
+/-- A block that sits in a fixed part inside a value the function was lent is pointed at by
+no cell of an owning part that is not fixed. -/
+theorem Fits.pin_fixed (fits : Fits frame guest origin place tag c m) {s : Shape} {y : Blk}
+    (pinned : Pinned guest m.cells s y) {x : Blk} {tx : Tag} {i : Nat} {u : Shape}
+    (known : tag x = some tx) (part : tx.shape.part i = some (.own u))
+    (inside : y ∈ m.cells x i) : tx.shape.fixed i = true := by
+  obtain ⟨_, g, form, t, x0, i0, lent, way, fixed, part0, inside0⟩ := pinned
+  obtain ⟨n, root, found, here, alive, _, shape, soft⟩ := fits.guests g form lent
+  rw [← here, ← shape] at way
+  obtain ⟨tx0, known0, shape0, _⟩ := fits.under_root found alive soft way.under
+  obtain ⟨same_x, same_i⟩ :=
+    fits.sole _ _ tx0 tx _ _ _ _ _ known0 known (shape0 ▸ part0) part inside0 inside
+  subst same_x
+  subst same_i
+  rw [known0] at known
+  cases known
+  rw [shape0]
+  exact fixed
+
+/-- What is under such a block is such a block, or the block itself. -/
+theorem Pinned.under {cells : Blk → Nat → List Blk} {s : Shape} {y : Blk}
+    (pinned : Pinned guest cells s y) {t : Shape} {z : Blk} (under : Under cells s y t z) :
+    Pinned guest cells t z := by
+  obtain ⟨still, g, form, t0, x, i, lent, way, fixed, part, inside⟩ := pinned
+  have top : Firm cells form g s y := .down way fixed part inside
+  induction under with
+  | self => exact ⟨still, g, form, t0, x, i, lent, way, fixed, part, inside⟩
+  | @down t1 u1 x1 y1 i1 above part1 inside1 ih =>
+    obtain ⟨still1, _⟩ := ih
+    obtain ⟨way1, _⟩ := above.firm_of_still still
+    obtain ⟨fixed1, u, same, deeper⟩ := Shape.still_part still1 part1
+    cases same
+    exact ⟨deeper, g, form, t1, x1, i1, lent, top.trans way1, fixed1, part1, inside1⟩
+
+/-- What is under a root that may only be read is alive and has room for its parts. -/
+theorem Fits.view_all (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
+    (known : c.root n = some root) (frozen : root.frozen = true) {t : Shape} {y : Blk}
+    (under : Under m.cells root.shape (place n) t y) :
+    m.alive y = true ∧ t.width ≤ m.size y := by
+  rcases (fits.views n root known frozen).2 with framed | pinned
+  · exact (framed t y under).2
+  · obtain ⟨ty, _, _, known_y, shape_y, _⟩ := fits.pin_part pinned under
+    exact ⟨(fits.tops y ty known_y).1, shape_y ▸ fits.sized y ty known_y⟩
+
+/-- A root that may only be read is an alive block. -/
 theorem Fits.view_top (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
     (known : c.root n = some root) (frozen : root.frozen = true) :
-    frame (place n) ∧ m.alive (place n) = true := by
-  obtain ⟨framed, alive, _⟩ := (fits.views n root known frozen).2 _ _ .self
-  exact ⟨framed, alive⟩
+    m.alive (place n) = true :=
+  (fits.view_all known frozen .self).1
+
+/-- The block of a root that may only be read is of the frame, or it is a part of a value
+the function was lent, deeper than the top of that value. -/
+theorem Fits.view_kind (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
+    (known : c.root n = some root) (frozen : root.frozen = true) :
+    frame (place n) ∨
+      (Pinned guest m.cells root.shape (place n) ∧
+        ∃ ty, tag (place n) = some ty ∧ ty.shape = root.shape ∧ ty.level ≠ 0) := by
+  rcases (fits.views n root known frozen).2 with framed | pinned
+  · exact Or.inl (framed _ _ .self).1
+  · obtain ⟨ty, _, _, known_y, shape_y, deep, _⟩ := fits.pin_tag pinned
+    exact Or.inr ⟨pinned, ty, known_y, shape_y, deep⟩
 
 /-- A root of the function's own is no root that may only be read. -/
 theorem Fits.soft_of_own (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
@@ -228,13 +346,17 @@ theorem Fits.one (fits : Fits frame guest origin place tag c m) (n k : Nat) (rn 
   cases frozen : rk.frozen with
   | false => exact fits.twin n k rn rk known_n known_k soft frozen same
   | true =>
-    obtain ⟨framed, alive⟩ := fits.view_top known_k frozen
+    have alive := fits.view_top known_k frozen
     have live : rn.alive = true := by
       rw [← fits.alive n rn known_n, same]
       exact alive
     have tagged := fits.roots n rn known_n live soft
     rw [same] at tagged
-    exact absurd framed (fits.tops _ _ tagged).2.1
+    rcases fits.view_kind known_k frozen with framed | ⟨_, ty, known_y, _, deep⟩
+    · exact absurd framed (fits.tops _ _ tagged).2.1
+    · rw [tagged] at known_y
+      cases known_y
+      exact absurd rfl deep
 
 /-- Two known roots with two numbers are two blocks, when one of them may be changed. -/
 theorem Fits.other (fits : Fits frame guest origin place tag c m) {j n : Nat} {rj rn : Root}
@@ -247,17 +369,38 @@ theorem Fits.apart (fits : Fits frame guest origin place tag c m) {j n : Nat} {r
     (soft : rn.frozen = false) : place j ≠ place n :=
   fun same => differ (fits.one n j rn rj known_n known_j same.symm soft).symm
 
-/-- A root whose block is a part of a value may be changed: what may only be read has no
-tags. -/
+/-- A root whose block is the top of a value may be changed: what may only be read is of
+the frame, or is deeper than the top of a value. -/
 theorem Fits.tagged_soft (fits : Fits frame guest origin place tag c m) {x : Blk} {t : Tag}
-    (known : tag x = some t) {n : Nat} {root : Root} (found : c.root n = some root)
-    (here : place n = x) : root.frozen = false := by
+    (known : tag x = some t) (flat : t.level = 0) {n : Nat} {root : Root}
+    (found : c.root n = some root) (here : place n = x) : root.frozen = false := by
   cases frozen : root.frozen with
   | false => rfl
   | true =>
-    have framed := (fits.view_top found frozen).1
-    rw [here] at framed
-    exact absurd framed (fits.tops x t known).2.1
+    rcases fits.view_kind found frozen with framed | ⟨_, ty, known_y, _, deep⟩
+    · rw [here] at framed
+      exact absurd framed (fits.tops x t known).2.1
+    · rw [here, known] at known_y
+      cases known_y
+      exact absurd flat deep
+
+/-- A root whose block is a part of a value may be changed, or the block is deeper than the
+top of a value the function was lent, and every part of it is fixed all the way down. -/
+theorem Fits.tagged_kind (fits : Fits frame guest origin place tag c m) {x : Blk} {t : Tag}
+    (known : tag x = some t) {n : Nat} {root : Root} (found : c.root n = some root)
+    (here : place n = x) :
+    root.frozen = false ∨
+      (root.frozen = true ∧ t.level ≠ 0 ∧ t.shape = root.shape ∧
+        Pinned guest m.cells root.shape x) := by
+  cases frozen : root.frozen with
+  | false => exact Or.inl rfl
+  | true =>
+    rcases fits.view_kind found frozen with framed | ⟨pinned, ty, known_y, shape_y, deep⟩
+    · rw [here] at framed
+      exact absurd framed (fits.tops x t known).2.1
+    · rw [here, known] at known_y
+      cases known_y
+      exact Or.inr ⟨rfl, deep, shape_y, here ▸ pinned⟩
 
 /-- The root of the value a block is a part of. -/
 theorem Fits.top (fits : Fits frame guest origin place tag c m) {x : Blk} {t : Tag}
@@ -269,29 +412,24 @@ theorem Fits.top (fits : Fits frame guest origin place tag c m) {x : Blk} {t : T
 /-- The top of the value a block is a part of is a part of that value. -/
 theorem Fits.top_tagged (fits : Fits frame guest origin place tag c m) :
     ∀ (level : Nat) {y : Blk} {t : Tag}, tag y = some t → t.level = level →
-      ∃ tt, tag t.top = some tt
+      ∃ tt, tag t.top = some tt ∧ tt.level = 0
   | 0, y, t, known, level => by
     obtain ⟨_, _, at_top, _⟩ := fits.tops y t known
     rw [← at_top level]
-    exact ⟨t, known⟩
+    exact ⟨t, known, level⟩
   | level + 1, y, t, known, deep => by
     obtain ⟨x, tx, i, known_x, same_top, above, _, _⟩ := fits.up y t known (by omega)
-    obtain ⟨tt, found⟩ := fits.top_tagged level known_x (by omega)
+    obtain ⟨tt, found, flat⟩ := fits.top_tagged level known_x (by omega)
     rw [← same_top]
-    exact ⟨tt, found⟩
+    exact ⟨tt, found, flat⟩
 
 /-- A root whose block is the top of a value may be changed: what may only be read has no
 tags. -/
 theorem Fits.top_soft (fits : Fits frame guest origin place tag c m) {x : Blk} {t : Tag}
     (known : tag x = some t) {n : Nat} {root : Root} (found : c.root n = some root)
     (here : place n = t.top) : root.frozen = false := by
-  cases frozen : root.frozen with
-  | false => rfl
-  | true =>
-    obtain ⟨tt, tagged⟩ := fits.top_tagged t.level known rfl
-    have framed := (fits.view_top found frozen).1
-    rw [here] at framed
-    exact absurd framed (fits.tops _ _ tagged).2.1
+  obtain ⟨tt, tagged, flat⟩ := fits.top_tagged t.level known rfl
+  exact fits.tagged_soft tagged flat found here
 
 /-- A root whose block is the top of a value is alive and is the root of that value. -/
 theorem Fits.top_is (fits : Fits frame guest origin place tag c m) {x : Blk} {t : Tag}
@@ -327,15 +465,6 @@ theorem Fits.tag_under (fits : Fits frame guest origin place tag c m) :
       fits.tag_under level known_x (by omega)
     exact ⟨n, root, found, alive, here.trans same_top, .down under part inside⟩
 
-/-- What is under an alive root the function may change is a part of its value. -/
-theorem Fits.under_root (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
-    (known : c.root n = some root) (alive : root.alive = true) (soft : root.frozen = false)
-    {t : Shape} {y : Blk} (under : Under m.cells root.shape (place n) t y) :
-    ∃ ty, tag y = some ty ∧ ty.shape = t ∧ ty.top = place n := by
-  obtain ⟨ty, known_y, shape, top, _⟩ :=
-    fits.forest.under (fits.roots n root known alive soft) under
-  exact ⟨ty, known_y, shape, top⟩
-
 /-- A part of a value is alive and has room for the parts its shape names. -/
 theorem Fits.within_alive (fits : Fits frame guest origin place tag c m) {t : Nat} {s : Shape}
     {x : Blk} (within : Within place tag c m.cells t s x) :
@@ -344,8 +473,7 @@ theorem Fits.within_alive (fits : Fits frame guest origin place tag c m) {t : Na
   · refine ⟨(fits.tops x tg known).1, ?_⟩
     rw [← shape]
     exact fits.sized x tg known
-  · obtain ⟨_, alive, room⟩ := (fits.views t root found frozen).2 _ _ under
-    exact ⟨alive, room⟩
+  · exact fits.view_all found frozen under
 
 /-- What a cell of an owning part of a part of a value points at is a part of the value. -/
 theorem Fits.within_down (fits : Fits frame guest origin place tag c m) {t : Nat} {s : Shape}
@@ -386,14 +514,15 @@ theorem Within.soft {cells : Blk → Nat → List Blk} {t : Nat} {s : Shape} {x 
     rw [soft] at frozen
     cases frozen
 
-/-- The value of a root that may only be read is reached the same way through cells that
-are the same in the frame. -/
-theorem Fits.view_same (fits : Fits frame guest origin place tag c m)
+/-- The value of a root that may only be read and is of the frame is reached the same way
+through cells that are the same in the frame. -/
+theorem Fits.view_same (_ : Fits frame guest origin place tag c m)
     {cells : Blk → Nat → List Blk} (same : ∀ x, frame x → cells x = m.cells x) {n : Nat}
-    {root : Root} (known : c.root n = some root) (frozen : root.frozen = true) {t : Shape}
+    {root : Root}
+    (framed : ∀ t y, Under m.cells root.shape (place n) t y → frame y) {t : Shape}
     {y : Blk} : Under cells root.shape (place n) t y ↔ Under m.cells root.shape (place n) t y := by
   have inner : ∀ u x, Under m.cells root.shape (place n) u x → cells x = m.cells x :=
-    fun u x above => same x ((fits.views n root known frozen).2 u x above).1
+    fun u x above => same x (framed u x above)
   exact ⟨fun under => under.back inner, fun under => under.same inner⟩
 
 theorem mine_some {c : Check} {r n : Nat} {root : Root} (found : c.mine r = some (n, root)) :
@@ -597,7 +726,8 @@ theorem Inside.keep {place' : Nat → Blk} {tag' : Blk → Option Tag} {c' : Che
       ∃ tg', tag' x = some tg' ∧ tg'.shape = tg.shape ∧ ∃ t ∈ tops, tg'.top = place' t)
     (views : ∀ t ∈ tops, ∀ root, c.root t = some root → root.frozen = true →
       ∃ root', c'.root t = some root' ∧ root'.frozen = true ∧ root'.shape = root.shape ∧
-        place' t = place t ∧ ∀ u y, Under cells root.shape (place t) u y → cells' y = cells y) :
+        place' t = place t ∧ ∀ u y, Under cells root.shape (place t) u y →
+          Under cells' root.shape (place t) u y) :
     Inside place' tag' c' cells' tops shape x := by
   refine inside.mono live ?_
   intro t among within
@@ -608,7 +738,7 @@ theorem Inside.keep {place' : Nat → Blk} {tag' : Blk → Option Tag} {c' : Che
       views t among root found frozen
     refine ⟨t, among, Or.inr ⟨root', found', frozen', ?_⟩⟩
     rw [same_shape, same_place]
-    exact under.same same_cells
+    exact same_cells _ _ under
 
 theorem Inside.wider {cells : Blk → Nat → List Blk} {tops bigger : List Nat} {shape : Shape}
     {x : Blk} (inside : Inside place tag c cells tops shape x) (sub : ∀ t ∈ tops, t ∈ bigger) :
@@ -753,61 +883,89 @@ theorem Fits.within_under (fits : Fits frame guest origin place tag c m) {t : Na
   | self => exact within
   | down above part inside ih => exact fits.within_down ih part inside
 
-/-- What is under a root that may only be read is the same in a machine whose frame is the
-same. -/
+/-- What is under a root that may only be read and is of the frame is the same in a machine
+whose frame is the same. -/
 theorem Fits.view_moved (fits : Fits frame guest origin place tag c m) {after : Machine}
     (cells : ∀ x, frame x → after.cells x = m.cells x)
     (alive : ∀ x, frame x → after.alive x = m.alive x)
     (sizes : ∀ x, frame x → after.size x = m.size x) {n : Nat} {root : Root}
-    (known : c.root n = some root) (frozen : root.frozen = true) :
-    root.lent = true ∧ ∀ t y, Under after.cells root.shape (place n) t y →
+    (framed : ∀ t y, Under m.cells root.shape (place n) t y →
+      frame y ∧ m.alive y = true ∧ t.width ≤ m.size y) :
+    ∀ t y, Under after.cells root.shape (place n) t y →
       Under m.cells root.shape (place n) t y ∧ frame y ∧ after.alive y = true ∧
         t.width ≤ after.size y := by
-  obtain ⟨lent, all⟩ := fits.views n root known frozen
-  refine ⟨lent, ?_⟩
   intro t y under
-  have before := (fits.view_same cells known frozen).mp under
-  obtain ⟨framed, live, room⟩ := all t y before
-  refine ⟨before, framed, ?_, ?_⟩
-  · rw [alive y framed]
+  have before := (fits.view_same cells fun u x above => (framed u x above).1).mp under
+  obtain ⟨in_frame, live, room⟩ := framed t y before
+  refine ⟨before, in_frame, ?_, ?_⟩
+  · rw [alive y in_frame]
     exact live
-  · rw [sizes y framed]
+  · rw [sizes y in_frame]
     exact room
 
-/-- What the looks under a root that may only be read point at is the same in such a
-machine. -/
+/-- What the looks under such a root point at is the same in such a machine. -/
 theorem Fits.gaze_moved (fits : Fits frame guest origin place tag c m) {after : Machine}
     (cells : ∀ x, frame x → after.cells x = m.cells x)
     (alive : ∀ x, frame x → after.alive x = m.alive x)
     (sizes : ∀ x, frame x → after.size x = m.size x) {n : Nat} {root : Root}
     (known : c.root n = some root) (frozen : root.frozen = true) (sound : root.stale = false)
+    (framed : ∀ t y, Under m.cells root.shape (place n) t y →
+      frame y ∧ m.alive y = true ∧ t.width ≤ m.size y)
     {t : Shape} {y : Blk} {i : Nat} {s : Shape}
     (under : Under after.cells root.shape (place n) t y) (part : t.part i = some (.look s)) :
     ∀ z ∈ after.cells y i, Inside place tag c m.cells root.srcs s z := by
-  obtain ⟨before, framed, _⟩ := (fits.view_moved cells alive sizes known frozen).2 t y under
-  rw [cells y framed]
+  obtain ⟨before, in_frame, _⟩ := fits.view_moved cells alive sizes framed t y under
+  rw [cells y in_frame]
   exact fits.gazes n root t y i s known frozen sound before part
 
-/-- What is under a root that may only be read is the same after a step that keeps what the
+/-- A block that sits in a fixed part inside a value the function was lent sits there after
+a step that keeps what the function may not change. -/
+theorem Pinned.kept {m after : Machine} (kept : Kept frame guest m after) {s : Shape} {y : Blk}
+    (pinned : Pinned guest m.cells s y) : Pinned guest after.cells s y := by
+  obtain ⟨still, g, form, t, x, i, lent, way, fixed, part, inside⟩ := pinned
+  exact ⟨still, g, form, t, x, i, lent, kept.firm g form lent t x way, fixed, part,
+    kept.fixed g form lent t x i way fixed y inside⟩
+
+/-- What is under a root that may only be read is under it after a step that keeps what the
 function may not change. -/
+theorem Fits.under_kept (fits : Fits frame guest origin place tag c m) {after : Machine}
+    (kept : Kept frame guest m after) {n : Nat} {root : Root} (known : c.root n = some root)
+    (frozen : root.frozen = true) {t : Shape} {y : Blk}
+    (under : Under m.cells root.shape (place n) t y) :
+    Under after.cells root.shape (place n) t y := by
+  rcases (fits.views n root known frozen).2 with framed | pinned
+  · exact under.same fun u x above => kept.cells x (framed u x above).1
+  · obtain ⟨still, g, form, t0, x, i, lent, way, fixed, part, inside⟩ := pinned
+    have top : Firm m.cells form g root.shape (place n) := .down way fixed part inside
+    exact ((under.firm_of_still still).1.keep fun u w j above fixed_j v among =>
+      kept.fixed g form lent u w j (top.trans above) fixed_j v among).under
+
+/-- A root that may only be read is one after a step that keeps what the function may not
+change. -/
 theorem Fits.view_kept (fits : Fits frame guest origin place tag c m) {after : Machine}
     (kept : Kept frame guest m after) {n : Nat} {root : Root} (known : c.root n = some root)
     (frozen : root.frozen = true) :
-    root.lent = true ∧ ∀ t y, Under after.cells root.shape (place n) t y →
-      Under m.cells root.shape (place n) t y ∧ frame y ∧ after.alive y = true ∧
-        t.width ≤ after.size y :=
-  fits.view_moved kept.cells (fun x framed => kept.alive x (Or.inl framed))
-    (fun x framed => kept.sizes x (fits.outside x framed)) known frozen
+    root.lent = true ∧
+      ((∀ t y, Under after.cells root.shape (place n) t y →
+          frame y ∧ after.alive y = true ∧ t.width ≤ after.size y) ∨
+        Pinned guest after.cells root.shape (place n)) := by
+  obtain ⟨lent, kinds⟩ := fits.views n root known frozen
+  refine ⟨lent, ?_⟩
+  rcases kinds with framed | pinned
+  · refine Or.inl fun t y under => ?_
+    exact (fits.view_moved kept.cells (fun x in_frame => kept.alive x (Or.inl in_frame))
+      (fun x in_frame => kept.sizes x (fits.outside x in_frame)) framed t y under).2
+  · exact Or.inr (pinned.kept kept)
 
-/-- A part of a value stays one through cells that are the same in the frame. -/
-theorem Fits.inside_same (fits : Fits frame guest origin place tag c m)
-    {cells : Blk → Nat → List Blk} (same : ∀ x, frame x → cells x = m.cells x)
+/-- A part of a value stays one after a step that keeps what the function may not
+change, when the tags stay. -/
+theorem Fits.inside_kept (fits : Fits frame guest origin place tag c m) {after : Machine}
+    (kept : Kept frame guest m after)
     {tops : List Nat} {u : Shape} {y : Blk} (inside : Inside place tag c m.cells tops u y) :
-    Inside place tag c cells tops u y := by
+    Inside place tag c after.cells tops u y := by
   refine inside.keep (fun _ _ live => live) (fun tg known top => ⟨tg, known, rfl, top⟩) ?_
   intro t _ root found frozen
-  exact ⟨root, found, frozen, rfl, rfl,
-    fun u y under => same y ((fits.views t root found frozen).2 u y under).1⟩
+  exact ⟨root, found, frozen, rfl, rfl, fun u y under => fits.under_kept kept found frozen under⟩
 
 /-- What the looks under a root that may only be read point at is the same after such a
 step. -/
@@ -817,9 +975,12 @@ theorem Fits.gaze_kept (fits : Fits frame guest origin place tag c m) {after : M
     {s : Shape} (under : Under after.cells root.shape (place n) t y)
     (part : t.part i = some (.look s)) :
     ∀ z ∈ after.cells y i, Inside place tag c m.cells root.srcs s z := by
-  obtain ⟨before, framed, _⟩ := (fits.view_kept kept known frozen).2 t y under
-  rw [kept.cells y framed]
-  exact fits.gazes n root t y i s known frozen sound before part
+  rcases (fits.views n root known frozen).2 with framed | pinned
+  · exact fits.gaze_moved kept.cells (fun x in_frame => kept.alive x (Or.inl in_frame))
+      (fun x in_frame => kept.sizes x (fits.outside x in_frame)) known frozen sound framed
+      under part
+  · obtain ⟨_, u, same, _⟩ := Shape.still_part (under.firm_of_still pinned.1).2 part
+    cases same
 
 /-- What the function may not touch is an old block. -/
 theorem Fits.quiet_low (fits : Fits frame guest origin place tag c m) {x : Blk}
@@ -840,18 +1001,39 @@ theorem Fits.kept (fits : Fits frame guest origin place tag c m) {after : Machin
         (root.lent = false ∨ (root.frozen = false ∧ t.level ≠ 0)))
     (cells : ∀ x, after.cells x ≠ m.cells x → x.1 < m.next →
       ∃ t n root, tag x = some t ∧ c.root n = some root ∧ place n = t.top ∧
-        root.frozen = false)
+        root.frozen = false ∧
+        (t.level = 0 ∨ (∃ i u, t.shape.part i = some u ∧ t.shape.fixed i = false) ∨
+          root.lent = false))
     (sizes : ∀ x, x.1 < m.next → after.size x = m.size x)
-    (firm : ∀ n root, c.root n = some root → root.alive = true → root.lent = true →
-      root.frozen = false → ∀ s y, Firm m.cells root.shape (place n) s y →
-        Firm after.cells root.shape (place n) s y) :
+    (fixed : ∀ n root, c.root n = some root → root.alive = true → root.lent = true →
+      root.frozen = false → ∀ s y i, Firm m.cells root.shape (place n) s y →
+        s.fixed i = true → ∀ z ∈ m.cells y i, z ∈ after.cells y i) :
     Kept frame guest m after where
   next := next
   sizes := sizes
-  firm := fun x form lent s y way => by
+  fixed := fun x form lent s y i way fixed_i z inside => by
     obtain ⟨n, root, found, here, alive, is_lent, shape, soft⟩ := fits.guests x form lent
-    rw [← here, ← shape]
-    exact firm n root found alive is_lent soft s y (by rw [here, shape]; exact way)
+    exact fixed n root found alive is_lent soft s y i (by rw [here, shape]; exact way) fixed_i
+      z inside
+  still := fun s z pinned => by
+    apply Classical.byContradiction
+    intro differ
+    obtain ⟨tz, k, rk, known_z, shape_z, deep, found_k, _, soft_k, lent_k, here_k, _⟩ :=
+      fits.pin_tag pinned
+    obtain ⟨t, n, root, known, found, here, _, kinds⟩ := cells z differ (fits.tag_low known_z)
+    rw [known_z] at known
+    cases known
+    rcases kinds with flat | ⟨i, u, part, loose⟩ | mine
+    · exact deep flat
+    · obtain ⟨fixed_i, _⟩ := Shape.still_part (shape_z ▸ pinned.1) part
+      rw [fixed_i] at loose
+      cases loose
+    · have same := fits.one k n rk root found_k found (here_k.trans here.symm) soft_k
+      subst same
+      rw [found] at found_k
+      cases found_k
+      rw [mine] at lent_k
+      cases lent_k
   alive := fun x quiet => by
     apply Classical.byContradiction
     intro differ
@@ -885,11 +1067,18 @@ theorem Fits.firm_tag (fits : Fits frame guest origin place tag c m) {n : Nat} {
   fits.under_root known alive soft firm.under
 
 /-- A way through fixed parts from the block of a root that may only be read goes through
-blocks of the frame. -/
-theorem Fits.firm_frame (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
+blocks of the frame, or through parts of a value the function was lent that are deeper than
+its top and fixed all the way down. -/
+theorem Fits.firm_kind (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
     (known : c.root n = some root) (frozen : root.frozen = true) {s : Shape} {x : Blk}
-    (firm : Firm m.cells root.shape (place n) s x) : frame x :=
-  ((fits.views n root known frozen).2 _ _ firm.under).1
+    (firm : Firm m.cells root.shape (place n) s x) :
+    frame x ∨
+      ∃ tx k rk, tag x = some tx ∧ tx.shape = s ∧ tx.level ≠ 0 ∧ s.still = true ∧
+        c.root k = some rk ∧ rk.alive = true ∧ rk.frozen = false ∧ rk.lent = true ∧
+        place k = tx.top := by
+  rcases (fits.views n root known frozen).2 with framed | pinned
+  · exact Or.inl (framed _ _ firm.under).1
+  · exact Or.inr (fits.pin_part pinned firm.under)
 
 /-- A block reached through fixed parts from the block of an alive root is old. -/
 theorem Fits.firm_low (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
@@ -899,29 +1088,39 @@ theorem Fits.firm_low (fits : Fits frame guest origin place tag c m) {n : Nat} {
   · obtain ⟨tx, known_x, _, _⟩ := fits.firm_tag known alive soft firm
     exact fits.tag_low known_x
   · have frozen : root.frozen = true := by simpa using soft
-    exact fits.outside x (fits.firm_frame known frozen firm)
+    rcases fits.firm_kind known frozen firm with framed | ⟨tx, _, _, known_x, _⟩
+    · exact fits.outside x framed
+    · exact fits.tag_low known_x
+
+/-- A fixed part on a way through fixed parts keeps its cells when the old blocks keep
+theirs. -/
+theorem Fits.fixed_same (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
+    (known : c.root n = some root) (alive : root.alive = true)
+    {cells : Blk → Nat → List Blk}
+    (same : ∀ y i, y.1 < m.next → cells y i = m.cells y i) {u : Shape} {y : Blk} {j : Nat}
+    (above : Firm m.cells root.shape (place n) u y) :
+    ∀ z ∈ m.cells y j, z ∈ cells y j := by
+  intro z inside
+  rw [same y j (fits.firm_low known alive above)]
+  exact inside
 
 /-- The way through fixed parts stays when the old blocks keep their cells. -/
 theorem Fits.firm_same (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
     (known : c.root n = some root) (alive : root.alive = true) {s : Shape} {x : Blk}
     (firm : Firm m.cells root.shape (place n) s x) {cells : Blk → Nat → List Blk}
     (same : ∀ y i, y.1 < m.next → cells y i = m.cells y i) :
-    Firm cells root.shape (place n) s x := by
-  refine firm.keep ?_
-  intro u y i above _ z inside
-  rw [same y i (fits.firm_low known alive above)]
-  exact inside
+    Firm cells root.shape (place n) s x :=
+  firm.keep fun _ _ _ above _ z inside => fits.fixed_same known alive same above z inside
 
-/-- The way through fixed parts stays when the cells of one part of one block of a value
-are rewritten, and the part is not fixed or loses nothing. -/
-theorem Fits.firm_write (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
+/-- A fixed part on a way through fixed parts loses nothing when the cells of one part of
+one block of a value are rewritten, and the part is not fixed or loses nothing. -/
+theorem Fits.fixed_write (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
     {items : List Blk} {tb : Tag} (known_b : tag b = some tb)
     (safe : tb.shape.fixed i = true → ∀ z ∈ m.cells b i, z ∈ items) {n : Nat} {root : Root}
-    (known : c.root n = some root) (alive : root.alive = true) {s : Shape} {x : Blk}
-    (firm : Firm m.cells root.shape (place n) s x) :
-    Firm (m.write b i items).cells root.shape (place n) s x := by
-  refine firm.keep ?_
-  intro u y j above fixed z inside
+    (known : c.root n = some root) (alive : root.alive = true) {u : Shape} {y : Blk} {j : Nat}
+    (above : Firm m.cells root.shape (place n) u y) (fixed : u.fixed j = true) :
+    ∀ z ∈ m.cells y j, z ∈ (m.write b i items).cells y j := by
+  intro z inside
   dsimp only [Machine.write]
   by_cases here : y = b ∧ j = i
   · rw [if_yes here]
@@ -934,9 +1133,24 @@ theorem Fits.firm_write (fits : Fits frame guest origin place tag c m) {b : Blk}
       cases known_y
       exact safe (shape_y ▸ fixed) z inside
     · have frozen : root.frozen = true := by simpa using soft
-      exact absurd (fits.firm_frame known frozen above) (fits.tops y tb known_b).2.1
+      rcases fits.firm_kind known frozen above with framed | ⟨ty, _, _, known_y, shape_y, _⟩
+      · exact absurd framed (fits.tops y tb known_b).2.1
+      · rw [known_b] at known_y
+        cases known_y
+        exact safe (shape_y ▸ fixed) z inside
   · rw [if_no here]
     exact inside
+
+/-- The way through fixed parts stays when the cells of one part of one block of a value
+are rewritten, and the part is not fixed or loses nothing. -/
+theorem Fits.firm_write (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
+    {items : List Blk} {tb : Tag} (known_b : tag b = some tb)
+    (safe : tb.shape.fixed i = true → ∀ z ∈ m.cells b i, z ∈ items) {n : Nat} {root : Root}
+    (known : c.root n = some root) (alive : root.alive = true) {s : Shape} {x : Blk}
+    (firm : Firm m.cells root.shape (place n) s x) :
+    Firm (m.write b i items).cells root.shape (place n) s x :=
+  firm.keep fun _ _ _ above fixed z inside =>
+    fits.fixed_write known_b safe known alive above fixed z inside
 
 /-- The registers held for firm stay so after an act that keeps what they say, their values
 and the ways through fixed parts from their roots. -/
@@ -970,17 +1184,16 @@ theorem Fits.firms_after (fits : Fits frame guest origin place tag c m) {place' 
   rw [← shape, here]
   exact ways x way
 
-/-- The way through fixed parts stays when the cells of the old blocks stay, but those of
-one part of one block of a value, and that part is not fixed. -/
-theorem Fits.firm_moved (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
+/-- A fixed part on a way through fixed parts keeps its cells when the cells of the old
+blocks stay, but those of one part of one block of a value, and that part is not fixed. -/
+theorem Fits.fixed_moved (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
     {tb : Tag} (known_b : tag b = some tb) (loose : tb.shape.fixed i = false)
     {cells : Blk → Nat → List Blk}
     (same : ∀ y j, y.1 < m.next → ¬(y = b ∧ j = i) → cells y j = m.cells y j) {n : Nat}
-    {root : Root} (known : c.root n = some root) (alive : root.alive = true) {s : Shape}
-    {x : Blk} (firm : Firm m.cells root.shape (place n) s x) :
-    Firm cells root.shape (place n) s x := by
-  refine firm.keep ?_
-  intro u y j above fixed z inside
+    {root : Root} (known : c.root n = some root) (alive : root.alive = true) {u : Shape}
+    {y : Blk} {j : Nat} (above : Firm m.cells root.shape (place n) u y)
+    (fixed : u.fixed j = true) : ∀ z ∈ m.cells y j, z ∈ cells y j := by
+  intro z inside
   by_cases here : y = b ∧ j = i
   · exfalso
     obtain ⟨at_b, at_i⟩ := here
@@ -993,32 +1206,78 @@ theorem Fits.firm_moved (fits : Fits frame guest origin place tag c m) {b : Blk}
       rw [shape_y, fixed] at loose
       cases loose
     · have frozen : root.frozen = true := by simpa using soft
-      exact (fits.tops y tb known_b).2.1 (fits.firm_frame known frozen above)
+      rcases fits.firm_kind known frozen above with framed | ⟨ty, _, _, known_y, shape_y, _⟩
+      · exact (fits.tops y tb known_b).2.1 framed
+      · rw [known_b] at known_y
+        cases known_y
+        rw [shape_y, fixed] at loose
+        cases loose
   · rw [same y j (fits.firm_low known alive above) here]
     exact inside
 
-/-- The way through fixed parts from one root stays when only the cells of a block of
-another value change. -/
-theorem Fits.firm_other (fits : Fits frame guest origin place tag c m) {b : Blk} {tb : Tag}
-    (known_b : tag b = some tb) {cells : Blk → Nat → List Blk}
-    (same : ∀ y j, y.1 < m.next → y ≠ b → cells y j = m.cells y j) {n : Nat} {root : Root}
-    (known : c.root n = some root) (alive : root.alive = true) (apart : tb.top ≠ place n)
-    {s : Shape} {x : Blk} (firm : Firm m.cells root.shape (place n) s x) :
-    Firm cells root.shape (place n) s x := by
-  refine firm.keep ?_
-  intro u y j above _ z inside
-  have other : y ≠ b := by
-    intro here
-    subst here
+/-- The way through fixed parts stays when the cells of the old blocks stay, but those of
+one part of one block of a value, and that part is not fixed. -/
+theorem Fits.firm_moved (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
+    {tb : Tag} (known_b : tag b = some tb) (loose : tb.shape.fixed i = false)
+    {cells : Blk → Nat → List Blk}
+    (same : ∀ y j, y.1 < m.next → ¬(y = b ∧ j = i) → cells y j = m.cells y j) {n : Nat}
+    {root : Root} (known : c.root n = some root) (alive : root.alive = true) {s : Shape}
+    {x : Blk} (firm : Firm m.cells root.shape (place n) s x) :
+    Firm cells root.shape (place n) s x :=
+  firm.keep fun _ _ _ above fixed z inside =>
+    fits.fixed_moved known_b loose same known alive above fixed z inside
+
+/-- A fixed part on a way through fixed parts from one root keeps its cells when only the
+cells of one part of a block of another value change. When the root may only be read, its
+block may sit inside a value the function was lent: then the part that changes is not
+fixed, or the value it is in is the function's own. -/
+theorem Fits.fixed_other (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
+    {tb : Tag} (known_b : tag b = some tb) {cells : Blk → Nat → List Blk}
+    (same : ∀ y j, y.1 < m.next → ¬(y = b ∧ j = i) → cells y j = m.cells y j) {n : Nat}
+    {root : Root} (known : c.root n = some root) (alive : root.alive = true)
+    (apart : tb.top ≠ place n)
+    (loose : root.frozen = true → tb.shape.fixed i = false ∨
+      ∀ k rk, c.root k = some rk → place k = tb.top → rk.lent = false)
+    {u : Shape} {y : Blk} {j : Nat} (above : Firm m.cells root.shape (place n) u y)
+    (fixed : u.fixed j = true) : ∀ z ∈ m.cells y j, z ∈ cells y j := by
+  intro z inside
+  by_cases here : y = b ∧ j = i
+  · exfalso
+    obtain ⟨at_b, at_i⟩ := here
+    subst at_b
+    subst at_i
     by_cases soft : root.frozen = false
     · obtain ⟨ty, known_y, _, top_y⟩ := fits.firm_tag known alive soft above
       rw [known_b] at known_y
       cases known_y
       exact apart top_y
     · have frozen : root.frozen = true := by simpa using soft
-      exact (fits.tops y tb known_b).2.1 (fits.firm_frame known frozen above)
-  rw [same y j (fits.firm_low known alive above) other]
-  exact inside
+      rcases fits.firm_kind known frozen above with
+        framed | ⟨ty, k, rk, known_y, shape_y, _, _, found_k, _, _, lent_k, here_k⟩
+      · exact (fits.tops y tb known_b).2.1 framed
+      · rw [known_b] at known_y
+        cases known_y
+        rcases loose frozen with free | mine
+        · rw [shape_y, fixed] at free
+          cases free
+        · rw [mine k rk found_k here_k] at lent_k
+          cases lent_k
+  · rw [same y j (fits.firm_low known alive above) here]
+    exact inside
+
+/-- The way through fixed parts from one root stays when only the cells of one part of a
+block of another value change. -/
+theorem Fits.firm_other (fits : Fits frame guest origin place tag c m) {b : Blk} {i : Nat}
+    {tb : Tag} (known_b : tag b = some tb) {cells : Blk → Nat → List Blk}
+    (same : ∀ y j, y.1 < m.next → ¬(y = b ∧ j = i) → cells y j = m.cells y j) {n : Nat}
+    {root : Root} (known : c.root n = some root) (alive : root.alive = true)
+    (apart : tb.top ≠ place n)
+    (loose : root.frozen = true → tb.shape.fixed i = false ∨
+      ∀ k rk, c.root k = some rk → place k = tb.top → rk.lent = false)
+    {s : Shape} {x : Blk} (firm : Firm m.cells root.shape (place n) s x) :
+    Firm cells root.shape (place n) s x :=
+  firm.keep fun _ _ _ above fixed z inside =>
+    fits.fixed_other known_b same known alive apart loose above fixed z inside
 
 theorem Shape.partIn_holds : ∀ {s : Shape} {i : Nat} {u : Shape},
     s.partIn i = some (.own u) → s.holds u = true

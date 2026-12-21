@@ -172,6 +172,9 @@ partial class TypeSystem {
     if (!this.isObjectLike(from) || !this.isObjectLike(to)) {
       return false;
     }
+    if (this.shutFieldIn(from, to) != "") {
+      return false;
+    }
 
     return this.descends(from, to) || this.plainConverts(from, to);
   }

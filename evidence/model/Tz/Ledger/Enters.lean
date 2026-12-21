@@ -78,7 +78,7 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
           (param.pass = .read ∧ ∃ tops x, (c.sights params args)[i]? = some (some tops) ∧
             m.reg r = .ptr x ∧ entryPlace m args params i = x ∧ m.alive x = true ∧
             (∃ t ∈ tops, Within place tag c m.cells t param.shape x) ∧
-            (∀ t ∈ tops, c.Live t ∧ passed roots params t = none) ∧
+            ((∀ t ∈ tops, c.Live t) ∧ Quiet place tag m roots params param.shape x) ∧
             (param.shape.hasLooks = true → ∀ t ∈ tops, c.clear t = true))) := by
     intro i eroot known
     obtain ⟨param, r, at_i, at_args, full, shape⟩ := entry_root known
@@ -95,13 +95,43 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
       refine Or.inl ⟨not_read, n, root, at_roots, known_n, alive, same_shape, soft, role, value,
         ?_⟩
       simp [entryPlace, argOrigin_at at_i at_args value]
-    · obtain ⟨x, value, alive_x, held, living, looks, _⟩ := arg_seen fits sight
+    · obtain ⟨x, value, alive_x, held, living, looks, node⟩ := arg_seen fits sight
       have at_sight : (c.sights params args)[i]? = some (some tops) := by
         rw [sights_at at_i at_args, sightOf_of full read sight]
-      refine Or.inr ⟨read, tops, x, at_sight, value, ?_, alive_x, held, ?_, looks⟩
+      refine Or.inr ⟨read, tops, x, at_sight, value, ?_, alive_x, held, ⟨living, ?_⟩, looks⟩
       · simp [entryPlace, argOrigin_at at_i at_args value]
-      · intro t among
-        exact ⟨living t among, aside_at away at_sight t among⟩
+      · obtain ⟨t, among, within⟩ := held
+        obtain ⟨root_t, found_t, alive_t⟩ := living t among
+        rcases aside_at away at_i at_args (sightOf_of full read sight) t among with
+          unpassed | pin
+        · exact sight_quiet fits passing within found_t unpassed
+        · -- The block was read through fixed parts only from a value that is lent on.
+          obtain ⟨firm, still, ⟨s, seen⟩, lent, role, pass, differ⟩ := pinned_some pin
+          have same_node : (tops, param.shape) = ([t], s) := by
+            unfold Check.node at node
+            rw [seen] at node
+            dsimp only at node
+            split at node
+            · exact (Option.some.inj node).symm
+            · cases node
+          cases same_node
+          obtain ⟨t', among', root', found', way⟩ :=
+            fits.firms r [t] param.shape x firm (Or.inl seen) value living
+          have here : t' = t := by simpa using among'
+          subst here
+          obtain ⟨root0, found0, _, same_shape, _⟩ := passing t' lent role
+          rw [found'] at found0
+          cases found0
+          rw [same_shape] at way
+          have not_own : lent.pass ≠ .own := by
+            rw [pass]
+            exact fun wrong => nomatch wrong
+          rcases way.split with ⟨same, _⟩ | ⟨u, y, e, above, fixed, part, inside⟩
+          · exact absurd same.symm differ
+          · exact Or.inr ⟨still, place t', lent.shape, u, y, e,
+              lentAs_of role not_own
+                (fun n other role_n same => passing.single fits n other role_n role same),
+              above, fixed, part, inside⟩
   have frozen_of : ∀ {param : Param} {i : Nat}, param.pass = .read →
       (arrived params (c.present args) param i).frozen = true := by
     intro param i read
@@ -317,20 +347,23 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
       have here_x : x0 = t.top := by
         rw [← at_place]
         exact here
-      obtain ⟨live1, unpassed1⟩ := seeing t1 among1
-      obtain ⟨root1, found1, _⟩ := live1
-      have framed := sight_framed fits passing within1 found1 unpassed1
       have top_tag := fits.roots k root_k found_k alive_k soft_k
       obtain ⟨root_0, found_0, _⟩ := passing k0 param0 role0
       have same := fits.one k k0 root_k root_0 found_k found_0 (there.trans top0) soft_k
       subst same
-      rw [here_x, ← there] at framed
-      exact part_out top_tag rfl role0 framed
+      rcases seeing.2 with framed | pinned
+      · have at_top := framed _ _ .self
+        rw [here_x, ← there] at at_top
+        exact part_out top_tag rfl role0 at_top
+      · obtain ⟨ty, _, _, known_y, _, deep, _⟩ := lent_pin_tag fits passing pinned
+        rw [here_x, ← there, top_tag] at known_y
+        cases known_y
+        exact deep rfl
   case sized =>
     intro x t known
     exact fits.sized x t (entryTag_some.mp known).2
   case empties =>
-    intro i eroot known alive e among
+    intro i eroot known alive _ e among
     obtain ⟨param, r, at_i, _, shape, kinds⟩ := facts known
     rw [shape] at among
     by_cases new : (param.fresh && param.pass != .read) = true
@@ -339,13 +372,14 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
       cases among
     simp only [arrived, if_yes new, List.mem_range] at among
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at new
-    rcases kinds with ⟨_, n, root, at_roots, known_n, alive_n, _, _, _, _, at_place⟩ | ⟨read, _⟩
+    rcases kinds with
+      ⟨_, n, root, at_roots, known_n, alive_n, _, soft_n, _, _, at_place⟩ | ⟨read, _⟩
     · obtain ⟨root', known', empty⟩ := arg_hollow found at_i at_roots new.1
       rw [known_n] at known'
       cases known'
       show m.cells (entryPlace m args params i) e = []
       rw [at_place]
-      exact fits.empties n root known_n alive_n e (empty e among)
+      exact fits.empties n root known_n alive_n soft_n e (empty e among)
     · exact absurd read new.2
   case outside =>
     intro x framed
@@ -397,15 +431,19 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
       cases frozen
     · rw [shape]
       refine ⟨by simp [arrived, read], ?_⟩
-      intro u y under
-      have under0 : Under m.cells param.shape x u y := by
-        rw [← at_place]
-        exact under
-      obtain ⟨live0, unpassed0⟩ := seeing t0 among0
-      obtain ⟨root0, found0, _⟩ := live0
-      have held := fits.within_under within0 under0
-      obtain ⟨alive_y, room⟩ := fits.within_alive held
-      exact ⟨sight_framed fits passing held found0 unpassed0, alive_y, room⟩
+      rcases seeing.2 with framed | pinned
+      · refine Or.inl fun u y under => ?_
+        have under0 : Under m.cells param.shape x u y := by
+          rw [← at_place]
+          exact under
+        have held := fits.within_under within0 under0
+        obtain ⟨alive_y, room⟩ := fits.within_alive held
+        exact ⟨framed u y under0, alive_y, room⟩
+      · refine Or.inr ?_
+        show Pinned (lentAs place roots params) m.cells param.shape
+          (entryPlace m args params i)
+        rw [at_place]
+        exact pinned
   case gazes =>
     intro i eroot u y e s known frozen sound under look z inside
     obtain ⟨param, r, at_i, _, shape, kinds⟩ := facts known
@@ -436,61 +474,5 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
     simp [Check.entry] at firm
 
 variable {place1 : Nat → Blk} {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
-
-/-- What the caller may not touch, the callee did not touch. -/
-theorem Back.outer (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c whole roots params)
-    (back : Back place tag m args roots params place1 tag1 c1 m1) : Kept frame guest m m1 := by
-  constructor
-  case next => exact back.kept.next
-  case alive =>
-    intro x quiet
-    rcases quiet with framed | ⟨shape, lent⟩
-    · exact back.kept.alive x (Or.inl (frame_in fits framed))
-    · obtain ⟨k, root, known, here, alive, is_lent, _, soft⟩ := fits.guests x shape lent
-      rw [← here]
-      cases role : passed roots params k with
-      | none =>
-        exact back.kept.alive _ (Or.inl (part_in fits passing
-          (fits.roots k root known alive soft) known rfl role))
-      | some param =>
-        have not_own : param.pass ≠ .own := by
-          intro own
-          obtain ⟨root0, known0, _, _, mine, _⟩ := passing k param role
-          rw [known] at known0
-          cases known0
-          rw [mine own] at is_lent
-          cases is_lent
-        exact back.kept.alive _ (Or.inr ⟨_, lentAs_of role not_own
-          fun n other role_n same => passing.single fits n other role_n role same⟩)
-  case cells =>
-    intro x framed
-    exact back.kept.cells x (frame_in fits framed)
-  case sizes => exact back.kept.sizes
-  case firm =>
-    intro x form lent s y way
-    obtain ⟨k, root, known, here, alive, is_lent, shape, soft⟩ := fits.guests x form lent
-    rw [← here, ← shape] at way ⊢
-    cases role : passed roots params k with
-    | none =>
-      refine way.keep ?_
-      intro u z i above _ w inside
-      obtain ⟨tz, known_z, _, top_z⟩ := fits.firm_tag known alive soft above
-      rw [back.kept.cells z (part_in fits passing known_z known top_z.symm role)]
-      exact inside
-    | some param =>
-      have not_own : param.pass ≠ .own := by
-        intro own
-        obtain ⟨root0, known0, _, _, mine, _⟩ := passing k param role
-        rw [known] at known0
-        cases known0
-        rw [mine own] at is_lent
-        cases is_lent
-      obtain ⟨root0, known0, _, same_shape, _⟩ := passing k param role
-      rw [known] at known0
-      cases known0
-      rw [same_shape] at way ⊢
-      exact back.kept.firm _ _ (lentAs_of role not_own
-        fun n other role_n same => passing.single fits n other role_n role same) s y way
 
 end Tz.Ledger

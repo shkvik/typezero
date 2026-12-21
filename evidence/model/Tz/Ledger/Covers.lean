@@ -321,9 +321,9 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
       (fits.looks x t i s _ other known look found_other here sound_other y inside)
   case sized => exact fits.sized
   case empties =>
-    intro a root known alive e among
-    obtain ⟨_, _, other, found, alive_other, _, _, _, _, _, empty⟩ := rooted known
-    exact fits.empties _ other found alive_other e (empty e among)
+    intro a root known alive soft_a e among
+    obtain ⟨_, _, other, found, alive_other, _, _, _, same_frozen, _, empty⟩ := rooted known
+    exact fits.empties _ other found alive_other (same_frozen.trans soft_a) e (empty e among)
   case outside => exact fits.outside
   case lents =>
     intro a root known lent soft
@@ -350,11 +350,10 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
   case views =>
     intro a root known frozen
     obtain ⟨_, _, other, found, _, same_shape, _, same_lent, same_frozen, _⟩ := rooted known
-    obtain ⟨lent, all⟩ := fits.views _ other found (same_frozen.trans frozen)
+    obtain ⟨lent, kinds⟩ := fits.views _ other found (same_frozen.trans frozen)
     refine ⟨same_lent.symm.trans lent, ?_⟩
-    intro t y under
-    rw [← same_shape] at under
-    exact all t y under
+    rw [← same_shape]
+    exact kinds
   case gazes =>
     intro a root t y i s known frozen sound under look z inside
     obtain ⟨_, _, other, found, _, same_shape, more, _, same_frozen, _⟩ := rooted known

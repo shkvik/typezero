@@ -75,16 +75,6 @@ theorem Back.kept_tag (fits : Fits frame guest origin place tag c m)
       rw [at_top.1, shape0]
       exact shape1
 
-/-- What is passed only to be read is of the frame of the callee: a part of the value of a
-root that is not passed to be changed or taken. -/
-theorem sight_framed (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c whole roots params) {t : Nat} {s : Shape} {x : Blk} {root : Root}
-    (within : Within place tag c m.cells t s x) (found : c.root t = some root)
-    (unpassed : passed roots params t = none) : calleeFrame place tag m roots params x := by
-  rcases within with ⟨tg, known, _, top⟩ | ⟨view, found_v, frozen, under⟩
-  · exact part_in fits passing known found top.symm unpassed
-  · exact frame_in fits ((fits.views t view found_v frozen).2 _ _ under).1
-
 theorem getD_slot {α : Type} {list : List (Option α)} {e : Nat} {value : α}
     (slot : list.getD e none = some value) : list[e]? = some (some value) := by
   rw [List.getD_eq_getElem?_getD] at slot
@@ -106,7 +96,7 @@ theorem Back.given_part (fits : Fits frame guest origin place tag c m)
     (back : Back place tag m args roots params place1 tag1 c1 m1)
     {s1 e n : Nat} {root_s : Root} {param : Param} {u : Shape} {y : Blk}
     (found_s : c1.root s1 = some root_s) (param_s : root_s.param = some e)
-    (role : passed roots params n = some param)
+    (role : passed roots params n = some param) (lent : param.pass ≠ .own)
     (at_place : ∀ g s, argOrigin m args params e = some (g, s) → g = place n)
     (within1 : Within place1 tag1 c1 m1.cells s1 u y) :
     ∃ ty, tag1 y = some ty ∧ ty.shape = u ∧ ty.top = place n := by
@@ -117,45 +107,41 @@ theorem Back.given_part (fits : Fits frame guest origin place tag c m)
     | false => rfl
     | true =>
       obtain ⟨root_n, found_n, alive_n, _, _, soft_n, _⟩ := passing n param role
-      have framed_s := (back.exit.view_top found_s frozen).1
-      rw [same] at framed_s
-      exact absurd framed_s (part_out (fits.roots n root_n found_n alive_n soft_n) rfl role)
+      rcases back.exit.view_kind found_s frozen with framed_s | ⟨_, ty, known_y, _, deep⟩
+      · rw [same] at framed_s
+        exact absurd framed_s (part_out (fits.roots n root_n found_n alive_n soft_n) rfl role)
+      · obtain ⟨j, root1, known1, here1, alive1, _, _, soft1⟩ :=
+          back.link fits passing role lent
+        have top_tag := back.exit.roots j root1 known1 alive1 soft1
+        rw [here1, ← same, known_y] at top_tag
+        cases top_tag
+        exact absurd rfl deep
   obtain ⟨ty, known_y, shape_y, top1⟩ := within1.soft found_s soft_s
   exact ⟨ty, known_y, shape_y, top1.trans same⟩
 
 /-- A part of the value of a root of the callee that is a parameter passed only to be read
-was a part of the value of one of the roots the argument was inside. -/
+was a part of the value of the root the argument was inside. -/
 theorem Back.seen_part (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c whole roots params)
     (back : Back place tag m args roots params place1 tag1 c1 m1)
-    (seeing : ∀ (e : Nat) (tops : List Nat), sights[e]? = some (some tops) →
-      ∀ t ∈ tops, c.Live t ∧ passed roots params t = none)
-    (viewed : ∀ (e : Nat) (g : Blk) (s : Shape), argOrigin m args params e = some (g, s) →
-      roots.getD e none = none →
-      ∃ tops, sights[e]? = some (some tops) ∧ ∃ t ∈ tops, Within place tag c m.cells t s g)
-    {s1 e : Nat} {root_s : Root} {u : Shape} {y : Blk}
-    (found_s : c1.root s1 = some root_s) (param_s : root_s.param = some e)
-    (slot : roots.getD e none = none) (within1 : Within place1 tag1 c1 m1.cells s1 u y) :
-    ∃ tops t root_t, sights[e]? = some (some tops) ∧ t ∈ tops ∧ c.root t = some root_t ∧
-      passed roots params t = none ∧ Within place tag c m.cells t u y := by
-  have named := back.exit.named s1 root_s e found_s param_s
-  obtain ⟨tops, sight, t0, among0, within0⟩ := viewed e _ _ named slot
-  obtain ⟨live0, unpassed0⟩ := seeing e tops sight t0 among0
-  obtain ⟨root0, found0, _⟩ := id live0
-  have framed_g : calleeFrame place tag m roots params (place1 s1) :=
-    sight_framed fits passing within0 found0 unpassed0
-  refine ⟨tops, t0, root0, sight, among0, found0, unpassed0, ?_⟩
+    {s1 t0 : Nat} {root_s : Root} {u : Shape} {y : Blk}
+    (found_s : c1.root s1 = some root_s)
+    (quiet : Quiet place tag m roots params root_s.shape (place1 s1))
+    (within0 : Within place tag c m.cells t0 root_s.shape (place1 s1))
+    (within1 : Within place1 tag1 c1 m1.cells s1 u y) :
+    Within place tag c m.cells t0 u y := by
   rcases within1 with ⟨ty, known_y, _, top1⟩ | ⟨view, found_v, frozen_v, under_y⟩
   · exfalso
-    obtain ⟨tt, tagged⟩ := back.exit.top_tagged ty.level known_y rfl
+    obtain ⟨tt, tagged, flat⟩ := back.exit.top_tagged ty.level known_y rfl
     rw [top1] at tagged
-    exact (back.exit.tops _ _ tagged).2.1 framed_g
+    rcases quiet with framed | pinned
+    · exact (back.exit.tops _ _ tagged).2.1 (framed _ _ .self)
+    · obtain ⟨ty', _, _, known', _, deep, _⟩ := back.exit.pin_tag (pinned.kept back.kept)
+      rw [tagged] at known'
+      cases known'
+      exact deep flat
   · rw [found_s] at found_v
     cases found_v
-    have before : Under m.cells root_s.shape (place1 s1) u y :=
-      under_y.back fun w z above => back.kept.cells z
-        (sight_framed fits passing (fits.within_under within0 above) found0 unpassed0)
-    exact fits.within_under within0 before
+    exact fits.within_under within0 ((quiet.same back).mp under_y)
 
 end Parts
 
@@ -171,9 +157,11 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
       n < c.next ∧ (∃ param, passed roots params n = some param) ∧
         ∀ g s, argOrigin m args params i = some (g, s) → g = place n)
     (seeing : ∀ (e : Nat) (tops : List Nat), sights[e]? = some (some tops) →
-      ∀ t ∈ tops, c.Live t ∧ passed roots params t = none)
+      ∀ t ∈ tops, c.Live t)
+    (clear : ∀ shape names, gives = some (shape, names) → ∀ e ∈ names, ∀ tops,
+      sights[e]? = some (some tops) → ∀ t ∈ tops, passed roots params t = none)
     (viewed : ∀ (e : Nat) (g : Blk) (s : Shape), argOrigin m args params e = some (g, s) →
-      roots.getD e none = none →
+      roots.getD e none = none → (∀ shape names, gives = some (shape, names) → e ∈ names) →
       ∃ tops, sights[e]? = some (some tops) ∧ ∃ t ∈ tops, Within place tag c m.cells t s g) :
     Fits frame guest origin (fun k => if k = c.next then prize m1 out else place k)
         (backTag (calleeFrame place tag m roots params) tag tag1)
@@ -246,6 +234,7 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     intro shape names is_given
     rw [answered_root, called_next, if_yes rfl, is_given]
     rfl
+  have outer : Kept frame guest m m1 := back.outer fits passing
   have exit_out : ∀ {x : Blk} {t1 : Tag}, tag1 x = some t1 →
       ¬calleeFrame place tag m roots params x :=
     fun known1 => (back.exit.tops _ _ known1).2.1
@@ -257,15 +246,15 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     fun x framed => back.kept.sizes x (fits.outside x framed)
   -- The block of a root the caller still holds, when the root was not passed, is in the
   -- frame of the callee.
-  have root_framed : ∀ {k : Nat} {root : Root}, c.root k = some root →
+  have root_framed : ∀ {k : Nat} {root : Root}, c.root k = some root → root.frozen = false →
       passed roots params k = none → calleeFrame place tag m roots params (place k) := by
-    intro k root known role
+    intro k root known soft_k role
     refine ⟨fits.low k root known, ?_⟩
     intro t known_t n param role_n
     have live : root.alive = true := by
       rw [← fits.alive k root known]
       exact (fits.tops _ t known_t).1
-    have first := fits.roots k root known live (fits.tagged_soft known_t known rfl)
+    have first := fits.roots k root known live soft_k
     rw [known_t] at first
     cases first
     obtain ⟨other_root, found_n, _, _, _, soft_n, _⟩ := passing n param role_n
@@ -285,7 +274,17 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     cases role : passed roots params k with
     | none =>
       intro same
-      exact exit_out top_tag (same ▸ root_framed known role)
+      cases frozen : root.frozen with
+      | false => exact exit_out top_tag (same ▸ root_framed known frozen role)
+      | true =>
+        rcases sight_quiet fits passing (Or.inr ⟨root, known, frozen, .self⟩) known role with
+          framed | pinned
+        · exact exit_out top_tag (same ▸ framed _ _ .self)
+        · obtain ⟨ty, _, _, known_y, _, deep, _⟩ :=
+            back.exit.pin_tag (pinned.kept back.kept)
+          rw [← same, top_tag] at known_y
+          cases known_y
+          exact deep rfl
     | some param =>
       obtain ⟨other, root1, known1, same, _, lent1, _⟩ :=
         back.link fits passing role (kept_role role kept)
@@ -330,7 +329,7 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
       refine Or.inr ⟨after, found_after, same_frozen.trans frozen, ?_⟩
       try dsimp only
       rw [same_shape, same_place (old found)]
-      exact (fits.view_same frame_cells found frozen).mpr under
+      exact fits.under_kept outer found frozen under
   -- A block inside values the callee could not change is inside them after the call.
   have inside_kept : ∀ (tops : List Nat) (s : Shape) (x : Blk), (∀ t ∈ tops, t < c.next) →
       (∀ t ∈ tops, shaken roots params t = false) → Inside place tag c m.cells tops s x →
@@ -395,8 +394,11 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
         rw [back.kept.cells z (part_in fits passing known_z found_t top_z.symm role)]
         exact inside
       · have frozen : root_t.frozen = true := by simpa using soft_t
-        rw [frame_cells z (fits.firm_frame found_t frozen above)]
-        exact inside
+        rcases (fits.views t root_t found_t frozen).2 with framed | pinned
+        · rw [frame_cells z (framed _ _ above.under).1]
+          exact inside
+        · rw [outer.still u z (pinned.under above.under)]
+          exact inside
     | some param =>
       obtain ⟨root0, found0, _, same_shape, _⟩ := passing t param role
       rw [found_t] at found0
@@ -585,7 +587,17 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     · obtain ⟨kept, root, was, same_alive, _⟩ := called_root found
       rw [if_no other, same_alive, ← fits.alive k root was]
       cases role : passed roots params k with
-      | none => exact back.kept.alive _ (Or.inl (root_framed was role))
+      | none =>
+        cases frozen : root.frozen with
+        | false => exact back.kept.alive _ (Or.inl (root_framed was frozen role))
+        | true =>
+          have live := fits.view_top was frozen
+          rcases sight_quiet fits passing (Or.inr ⟨root, was, frozen, .self⟩) was role with
+            framed | pinned
+          · exact back.kept.alive _ (Or.inl (framed _ _ .self))
+          · obtain ⟨ty, _, _, known_y, _⟩ := back.exit.pin_tag (pinned.kept back.kept)
+            rw [live]
+            exact (back.exit.tops _ ty known_y).1
       | some param =>
         exact back.kept.alive _ (Or.inr ⟨_, lentAs_of role (kept_role role kept)
           fun n other role_n same => passing.single fits n other role_n role same⟩)
@@ -604,7 +616,7 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
       rw [if_no other, same_shape]
       cases role : passed roots params k with
       | none =>
-        rw [backTag_in (root_framed was role)]
+        rw [backTag_in (root_framed was (same_frozen.symm.trans soft) role)]
         exact top_tag
       | some param =>
         obtain ⟨j, root1, known1, same, alive1, _, shape1, soft1⟩ :=
@@ -748,7 +760,7 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
         | some tops =>
           rw [sight] at picked
           have among_tops : s ∈ tops := by simpa using picked
-          obtain ⟨⟨root, found_s, _⟩, _⟩ := seeing i tops (getD_slot sight) s among_tops
+          obtain ⟨root, found_s, _⟩ := seeing i tops (getD_slot sight) s among_tops
           exact Nat.lt_succ_of_lt (fits.known_lt found_s)
     · obtain ⟨_, root, was, _, _, _, _, _, same_srcs, _⟩ := called_root found
       rw [same_srcs] at among
@@ -835,16 +847,27 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
         cases slot : roots.getD e none with
         | some n =>
           obtain ⟨low, ⟨param, role⟩, at_place⟩ := listed e n (getD_slot slot)
+          have live_n := (live_old (Nat.ne_of_lt low)
+            (living n (List.mem_flatMap.mpr ⟨e, at_e, by rw [slot]; simp⟩))).2
           obtain ⟨ty, known_y, shape_y, top⟩ :=
-            back.given_part fits passing found_s param_s role at_place within1
+            back.given_part fits passing found_s param_s role (kept_role role live_n) at_place
+              within1
           refine ⟨n, List.mem_flatMap.mpr ⟨e, at_e, by rw [slot]; simp⟩,
             Or.inl ⟨ty, by rw [backTag_out (exit_out known_y)]; exact known_y, shape_y, ?_⟩⟩
           try dsimp only
           rw [same_place (Nat.ne_of_lt low)]
           exact top
         | none =>
-          obtain ⟨tops, t0, root0, sight, among0, found0, unpassed0, held⟩ :=
-            back.seen_part fits passing seeing viewed found_s param_s slot within1
+          have named := back.exit.named s1 root_s e found_s param_s
+          obtain ⟨tops, sight, t0, among0, within0⟩ :=
+            viewed e _ _ named slot fun shape' names' same => by
+              rw [is_given] at same
+              cases same
+              exact at_e
+          have unpassed0 := clear shape names is_given e at_e tops sight t0 among0
+          obtain ⟨root0, found0, _⟩ := seeing e tops sight t0 among0
+          have held := back.seen_part fits found_s
+            (sight_quiet fits passing within0 found0 unpassed0) within0 within1
           exact ⟨t0, List.mem_flatMap.mpr ⟨e, at_e, by
               rw [slot, List.getD_eq_getElem?_getD, sight]
               simpa using among0⟩,
@@ -860,20 +883,22 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     · rw [backTag_out framed] at known
       exact back.exit.sized x t known
   case empties =>
-    intro k after known alive e among
+    intro k after known alive soft_k e among
     try dsimp only
     rcases after_root known with ⟨_, shape, names, _, is⟩ | ⟨other, found⟩
     · rw [is] at among
       cases among
-    · obtain ⟨kept, root, was, same_alive, _, _, _, _, _, _, empty⟩ := called_root found
+    · obtain ⟨kept, root, was, same_alive, _, _, same_frozen, _, _, _, empty⟩ :=
+        called_root found
       obtain ⟨was_empty, calm⟩ := empty e among
       have live : root.alive = true := same_alive ▸ alive
-      have hollow := fits.empties k root was live e was_empty
+      have soft_was : root.frozen = false := same_frozen.symm.trans soft_k
+      have hollow := fits.empties k root was live soft_was e was_empty
       rw [if_no other]
       cases role : passed roots params k with
       | none =>
         have cells : m1.cells (place k) = m.cells (place k) :=
-          back.kept.cells _ (root_framed was role)
+          back.kept.cells _ (root_framed was soft_was role)
         rw [cells]
         exact hollow
       | some param =>
@@ -927,13 +952,11 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     · rw [is] at frozen
       cases frozen
     · obtain ⟨_, root, was, _, same_shape, same_lent, same_frozen, _⟩ := called_root found
-      obtain ⟨lent, all⟩ := fits.view_moved frame_cells frame_alive frame_sizes was
-        (same_frozen.symm.trans frozen)
+      obtain ⟨lent, kinds⟩ := fits.view_kept outer was (same_frozen.symm.trans frozen)
       refine ⟨same_lent.trans lent, ?_⟩
-      intro u y under
-      try dsimp only at under
-      rw [if_no other, same_shape] at under
-      exact (all u y under).2
+      try dsimp only
+      rw [if_no other, same_shape]
+      exact kinds
   case gazes =>
     intro k after u y i s known frozen sound under look z inside
     rcases after_root known with ⟨_, shape, names, _, is⟩ | ⟨other, found⟩
@@ -946,8 +969,8 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
       rw [if_no other, same_shape] at under
       rw [same_srcs]
       exact inside_kept root.srcs s z (fits.srcs k root was) quiet
-        (fits.gaze_moved frame_cells frame_alive frame_sizes was
-          (same_frozen.symm.trans frozen) sound_root under look z inside)
+        (fits.gaze_kept outer was (same_frozen.symm.trans frozen) sound_root under look z
+          inside)
   case firms =>
     intro r tops s x firm seen value living
     have other : r ≠ into := by

@@ -1,0 +1,42 @@
+// A class with a readonly field does not implement an interface whose field
+// may be written: through the interface the value in the field could be
+// replaced.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+interface Labelled {
+  label: Label;
+}
+
+interface Shown {
+  readonly label: Label;
+}
+
+class Crate implements Labelled {
+  public readonly label: Label;
+
+  public constructor() {
+    this.label = new Label("a");
+  }
+}
+
+class Shelf implements Shown {
+  public readonly label: Label;
+
+  public constructor() {
+    this.label = new Label("b");
+  }
+}
+
+class Basket implements Labelled, Shown {
+  public label: Label;
+
+  public constructor() {
+    this.label = new Label("c");
+  }
+}

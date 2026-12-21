@@ -172,6 +172,87 @@ theorem part_out {x : Blk} {t : Tag} {k : Nat} {param : Param} (known : tag x = 
     ¬calleeFrame place tag m roots params x :=
   fun framed => framed.2 t known k param role here.symm
 
+/-- What is passed only to be read is out of the callee's reach. Every block under it is of
+the frame of the callee. Or the block sits in a fixed part inside a value that is lent to
+the callee, and every part of it is fixed all the way down: the callee can change nothing
+in it. -/
+def Quiet (place : Nat → Blk) (tag : Blk → Option Tag) (m : Machine)
+    (roots : List (Option Nat)) (params : List Param) (s : Shape) (x : Blk) : Prop :=
+  (∀ u z, Under m.cells s x u z → calleeFrame place tag m roots params z) ∨
+    Pinned (lentAs place roots params) m.cells s x
+
+/-- A root the function was lent is not given on: it is lent on, if it is passed at all. -/
+theorem Passing.lent_on (passing : Passing c whole roots params) {k : Nat} {root : Root}
+    {param : Param} (known : c.root k = some root) (lent : root.lent = true)
+    (role : passed roots params k = some param) : param.pass ≠ .own := by
+  intro own
+  obtain ⟨root0, known0, _, _, mine, _⟩ := passing k param role
+  rw [known] at known0
+  cases known0
+  rw [mine own] at lent
+  cases lent
+
+/-- A block that sits in a fixed part inside a value the caller was lent, when the caller
+lends the value on: it sits so inside a value the callee is lent. -/
+theorem pinned_on (fits : Fits frame guest origin place tag c m)
+    (passing : Passing c whole roots params) {s : Shape} {y : Blk}
+    (pinned : Pinned guest m.cells s y) :
+    (∃ k root ty, c.root k = some root ∧ passed roots params k = none ∧ tag y = some ty ∧
+        ty.top = place k ∧ ty.shape = s) ∨
+      Pinned (lentAs place roots params) m.cells s y := by
+  obtain ⟨k, root, t, x, i, found, alive, soft, lent, _, way, fixed, part, inside⟩ :=
+    fits.pin_root pinned
+  cases role : passed roots params k with
+  | none =>
+    obtain ⟨tx, known_x, shape_x, top_x⟩ := fits.under_root found alive soft way.under
+    have kid := (fits.down x tx i s known_x (shape_x ▸ part)).2 y inside
+    exact Or.inl ⟨k, root, _, found, role, kid, top_x, rfl⟩
+  | some param =>
+    obtain ⟨root0, found0, _, same_shape, _⟩ := passing k param role
+    rw [found] at found0
+    cases found0
+    rw [same_shape] at way
+    exact Or.inr ⟨pinned.1, place k, param.shape, t, x, i,
+      lentAs_of role (passing.lent_on found lent role)
+        (fun n other role_n same => passing.single fits n other role_n role same),
+      way, fixed, part, inside⟩
+
+/-- A block that sits in a fixed part inside a value that is lent to the callee is, for the
+caller, a part of that value, deeper than its top. -/
+theorem lent_pin_tag (fits : Fits frame guest origin place tag c m)
+    (passing : Passing c whole roots params) {s : Shape} {y : Blk}
+    (pinned : Pinned (lentAs place roots params) m.cells s y) :
+    ∃ ty k param, tag y = some ty ∧ ty.shape = s ∧ ty.level ≠ 0 ∧
+      passed roots params k = some param ∧ ty.top = place k := by
+  obtain ⟨_, g, form, t, x, i, lent, way, fixed, part, inside⟩ := pinned
+  obtain ⟨k, param, role, here, _, shape⟩ := lentAs_some lent
+  obtain ⟨root, found, alive, same_shape, _, soft, _⟩ := passing k param role
+  rw [here, shape, ← same_shape] at way
+  obtain ⟨tx, known_x, shape_x, top_x⟩ := fits.under_root found alive soft way.under
+  have kid := (fits.down x tx i s known_x (shape_x ▸ part)).2 y inside
+  exact ⟨_, k, param, kid, rfl, Nat.succ_ne_zero _, role, top_x⟩
+
+/-- A part of the value of a root that is not passed to be changed or taken is out of the
+callee's reach. -/
+theorem sight_quiet (fits : Fits frame guest origin place tag c m)
+    (passing : Passing c whole roots params) {t : Nat} {s : Shape} {x : Blk} {root : Root}
+    (within : Within place tag c m.cells t s x) (found : c.root t = some root)
+    (unpassed : passed roots params t = none) : Quiet place tag m roots params s x := by
+  rcases within with ⟨tg, known, shape, top⟩ | ⟨view, found_v, frozen, under⟩
+  · refine Or.inl fun u z below => ?_
+    subst shape
+    obtain ⟨tz, known_z, _, top_z, _⟩ := fits.forest.under known below
+    exact part_in fits passing known_z found (top.symm.trans top_z.symm) unpassed
+  · rcases (fits.views t view found_v frozen).2 with framed | pinned
+    · exact Or.inl fun u z below => frame_in fits (framed u z (under.trans below)).1
+    · rcases pinned_on fits passing (pinned.under under) with
+        ⟨k, root_k, ty, found_k, role, known_x, top_x, shape_x⟩ | lent_on
+      · refine Or.inl fun u z below => ?_
+        subst shape_x
+        obtain ⟨tz, known_z, _, top_z, _⟩ := fits.forest.under known_x below
+        exact part_in fits passing known_z found_k (top_x.symm.trans top_z.symm) role
+      · exact Or.inr lent_on
+
 /-- The block each parameter of the callee is: what the register of the argument holds,
 with the shape the signature says. -/
 def argOrigin (m : Machine) (args : List Nat) (params : List Param) (i : Nat) :
@@ -214,6 +295,69 @@ theorem Back.source (back : Back place tag m args roots params place1 tag1 c1 m1
   obtain ⟨form, is_guest⟩ := back.exit.lents j root1 known lent soft
   obtain ⟨k, param, role, same, not_own, _⟩ := lentAs_some is_guest
   exact ⟨k, param, role, same, not_own⟩
+
+/-- What the caller may not touch, the callee did not touch. -/
+theorem Back.outer (fits : Fits frame guest origin place tag c m)
+    (passing : Passing c whole roots params)
+    (back : Back place tag m args roots params place1 tag1 c1 m1) : Kept frame guest m m1 := by
+  constructor
+  case next => exact back.kept.next
+  case alive =>
+    intro x quiet
+    rcases quiet with framed | ⟨shape, lent⟩
+    · exact back.kept.alive x (Or.inl (frame_in fits framed))
+    · obtain ⟨k, root, known, here, alive, is_lent, _, soft⟩ := fits.guests x shape lent
+      rw [← here]
+      cases role : passed roots params k with
+      | none =>
+        exact back.kept.alive _ (Or.inl (part_in fits passing
+          (fits.roots k root known alive soft) known rfl role))
+      | some param =>
+        exact back.kept.alive _ (Or.inr ⟨_, lentAs_of role (passing.lent_on known is_lent role)
+          fun n other role_n same => passing.single fits n other role_n role same⟩)
+  case cells =>
+    intro x framed
+    exact back.kept.cells x (frame_in fits framed)
+  case sizes => exact back.kept.sizes
+  case fixed =>
+    intro x form lent s y i way fixed_i z inside
+    obtain ⟨k, root, known, here, alive, is_lent, shape, soft⟩ := fits.guests x form lent
+    rw [← here, ← shape] at way
+    cases role : passed roots params k with
+    | none =>
+      obtain ⟨ty, known_y, _, top_y⟩ := fits.firm_tag known alive soft way
+      rw [back.kept.cells y (part_in fits passing known_y known top_y.symm role)]
+      exact inside
+    | some param =>
+      obtain ⟨root0, known0, _, same_shape, _⟩ := passing k param role
+      rw [known] at known0
+      cases known0
+      rw [same_shape] at way
+      exact back.kept.fixed _ _ (lentAs_of role (passing.lent_on known is_lent role)
+        fun n other role_n same => passing.single fits n other role_n role same) s y i way
+        fixed_i z inside
+  case still =>
+    intro s z pinned
+    rcases pinned_on fits passing pinned with
+      ⟨k, root, ty, found, role, known_z, top, _⟩ | lent_on
+    · exact back.kept.cells z (part_in fits passing known_z found top.symm role)
+    · exact back.kept.still s z lent_on
+
+/-- The cells of what is passed only to be read are what they were when the callee comes
+back. -/
+theorem Quiet.cells (back : Back place tag m args roots params place1 tag1 c1 m1) {s : Shape}
+    {x : Blk} (quiet : Quiet place tag m roots params s x) {u : Shape} {z : Blk}
+    (under : Under m.cells s x u z) : m1.cells z = m.cells z := by
+  rcases quiet with framed | pinned
+  · exact back.kept.cells z (framed u z under)
+  · exact back.kept.still u z (pinned.under under)
+
+/-- What is under what is passed only to be read is the same when the callee comes back. -/
+theorem Quiet.same (back : Back place tag m args roots params place1 tag1 c1 m1) {s : Shape}
+    {x : Blk} (quiet : Quiet place tag m roots params s x) {u : Shape} {z : Blk} :
+    Under m1.cells s x u z ↔ Under m.cells s x u z :=
+  ⟨fun under => under.back fun _ _ above => quiet.cells back above,
+    fun under => under.same fun _ _ above => quiet.cells back above⟩
 
 /-- The block the callee gives back. -/
 def prize (m1 : Machine) (out : Nat) : Blk :=

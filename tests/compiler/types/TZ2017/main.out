@@ -1,0 +1,18 @@
+main.tz
+  11:6 type Shelf = { items: Label[] }
+  15:10 shrink: (Label[]) => void
+  19:10 count: (Read<Label[]>) => int
+  23:10 view: (readonly Label[]) => int
+  27:10 size: (T[]) => int
+  31:10 maybe: (Label[] | undefined) => int
+  35:10 opened: (readonly Label[]) => Label[]
+  39:7 frozen: readonly Label[]
+  40:7 open: Label[]
+  41:7 sizes: readonly int[]
+  47:7 a1: Label[]
+  48:7 a2: Label[][]
+  49:7 a3: Shelf
+  50:7 a4: [Label[], int]
+  57:7 b1: readonly Label[]
+  58:7 b2: int[]
+  59:7 b3: readonly int[]

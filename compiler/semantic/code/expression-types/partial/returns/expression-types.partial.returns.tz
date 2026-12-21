@@ -7,6 +7,7 @@ import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import { ReturnStmt } from "../../../../../program/ast/types/ast.types.statements.tz";
 import {
+  GiveKind,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -79,8 +80,13 @@ partial class ExpressionTypes {
     }
 
     const given = this.returnedType(value, result, frame, module);
+    const ref = this.types.program.tree.typeRefAt(fn.returnTypeId);
+    if (this.types.giveOf(ref) == GiveKind.Read) {
+      this.readCoerce(value, given, result, module);
+    } else {
+      this.coerce(value, given, result, module, kNoPlace);
+    }
 
-    this.coerce(value, given, result, module, kNoPlace);
     this.predicateReturnCheck(fn, value, module);
   }
 

@@ -8,6 +8,7 @@ import {
   CalleeKind,
   HeapName,
   LedgerGlobal,
+  LedgerLock,
   LedgerMark,
   LedgerNote,
   LedgerSignature,
@@ -31,6 +32,9 @@ export class MemoryLedger {
   private readonly notesOf: Map<LLVMValue, int>;
   private readonly marksAfter: Map<LLVMValue, int>;
   private readonly marksAt: Map<LLVMBlock, int>;
+  private readonly locks: LedgerLock[];
+  private readonly locksAfter: Map<LLVMValue, int>;
+  private readonly locksAt: Map<LLVMBlock, int>;
   private readonly owners: Set<LLVMValue>;
   private readonly flagged: Map<LLVMValue, LLVMValue>;
   private readonly flags: Set<LLVMValue>;
@@ -60,6 +64,9 @@ export class MemoryLedger {
     this.notesOf = new Map<LLVMValue, int>();
     this.marksAfter = new Map<LLVMValue, int>();
     this.marksAt = new Map<LLVMBlock, int>();
+    this.locks = [];
+    this.locksAfter = new Map<LLVMValue, int>();
+    this.locksAt = new Map<LLVMBlock, int>();
     this.owners = new Set<LLVMValue>();
     this.flagged = new Map<LLVMValue, LLVMValue>();
     this.flags = new Set<LLVMValue>();
@@ -152,6 +159,33 @@ export class MemoryLedger {
     }
 
     return shape;
+  }
+
+  public readonly isStillShape(shape: int): boolean {
+    if (shape == kLeafShape) {
+      return true;
+    }
+
+    const one = this.actShapes[shape];
+    if (one == undefined || one.kind != ActShapeKind.Fix) {
+      return false;
+    }
+
+    return this.isStillShape(one.item) && this.isStillShape(one.rest);
+  }
+
+  public readonly isLockedList(locked: int, open: int): boolean {
+    const first = this.actShapes[open];
+    const second = this.actShapes[locked];
+    if (first == undefined || second == undefined) {
+      return false;
+    }
+
+    const isOpen = first.kind == ActShapeKind.Own && first.rest == kLeafShape;
+    const isLocked =
+      second.kind == ActShapeKind.Fix && second.rest == kLeafShape;
+
+    return isOpen && isLocked && first.item == second.item;
   }
 
   public readonly areKnotsLooking(): boolean {
@@ -364,6 +398,32 @@ export class MemoryLedger {
   public markedAfter(last: LLVMValue, mark: Own<LedgerMark>): void {
     this.marksAfter.set(last, this.marks.length);
     this.marks.push(mark);
+  }
+
+  public lockedAt(block: LLVMBlock, value: LLVMValue, shape: int): void {
+    const next = this.locksAt.get(block) ?? -1;
+
+    this.locksAt.set(block, this.locks.length);
+    this.locks.push({ value, shape, next });
+  }
+
+  public lockedAfter(last: LLVMValue, value: LLVMValue, shape: int): void {
+    const next = this.locksAfter.get(last) ?? -1;
+
+    this.locksAfter.set(last, this.locks.length);
+    this.locks.push({ value, shape, next });
+  }
+
+  public readonly lockAt(block: LLVMBlock): int {
+    return this.locksAt.get(block) ?? -1;
+  }
+
+  public readonly lockAfter(instruction: LLVMValue): int {
+    return this.locksAfter.get(instruction) ?? -1;
+  }
+
+  public readonly lockOf(index: int): LedgerLock | undefined {
+    return this.locks[index];
   }
 
   public globalMade(global: Own<LedgerGlobal>): void {

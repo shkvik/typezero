@@ -309,6 +309,15 @@ partial class ExpressionTypes {
     if (own == undefined || field.type.kind == TypeKind.Function) {
       return;
     }
+    if (own.readonly && !field.readonly) {
+      this.errors.write(module, own.loc, Code.ImplementsReadonlyField, {
+        word: field.name,
+        first,
+        second: iface,
+      });
+
+      return;
+    }
 
     const type = this.fieldTypeOf(entry, own);
     const isPlain =

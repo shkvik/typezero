@@ -1,0 +1,3 @@
+main.tz
+  12:11 type Labelled = { label: Label }
+  16:11 type Shown = { readonly label: Label }

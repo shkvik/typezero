@@ -160,6 +160,31 @@ def holds : Shape → Shape → Bool
   | .knot _ _, _ => true
   | .var _, _ => false
 
+/-- Every part of a block of the shape is fixed, and so is every part of what the parts
+own, all the way down: nothing can be taken out of such a value and nothing can be added to
+it once it is filled. Of a type of a group the answer is cautious: no. -/
+def still : Shape → Bool
+  | .leaf => true
+  | .fix item rest => item.still && rest.still
+  | .own _ _ => false
+  | .look _ _ => false
+  | .knot _ _ => false
+  | .var _ => false
+
+/-- The parts written out, with every owning part fixed. -/
+def lockIn : Shape → Shape
+  | .own item rest => .fix item rest.lockIn
+  | .look item rest => .look item rest.lockIn
+  | .fix item rest => .fix item rest.lockIn
+  | .leaf => .leaf
+  | .knot _ _ => .leaf
+  | .var _ => .leaf
+
+/-- The shape of a block of this shape after it is locked: the same parts, and every part
+that owns is fixed. What the parts own is of the shapes it was. So a list that was filled
+and will not be changed any more is told from a list that may be. -/
+def locked (s : Shape) : Shape := s.flat.lockIn
+
 end Shape
 
 /-- What happens outside the function and is not written in its code. -/
@@ -219,6 +244,10 @@ inductive Act where
   /-- A call that may change a list of blocks without parts: it throws some items away
   and makes new ones. -/
   | change (a : Nat)
+  /-- From here on the compiler holds the value for locked: nothing will be taken out of
+  the parts of its block and nothing will be added to them. `shape` is the note of the
+  compiler: what the block is from here on. The machine does nothing. -/
+  | lock (a : Nat) (shape : Shape)
   deriving Repr
 
 /-- Frees a block alone. -/
@@ -427,6 +456,7 @@ def Machine.step (m : Machine) (luck : Luck) : Act → Step
             next := m.next + 1 }
       | _ => .error
     | none => .error
+  | .lock _ _ => .next m
 
 inductive Outcome where
   /-- The program touched a block that is not alive, or freed one twice. -/

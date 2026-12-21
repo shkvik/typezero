@@ -9,7 +9,11 @@ import {
   kNoTrack,
 } from "../../../ledger/const/ledger.const.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
-import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  ArrayForm,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import {
@@ -46,6 +50,12 @@ partial class Lowering {
     }
     if (this.isLookingArray(type)) {
       return this.ledger.shapeMade(ActShapeKind.Look, inside, kLeafShape);
+    }
+
+    const isReadonly =
+      type.kind == TypeKind.Array && type.form == ArrayForm.Readonly;
+    if (isReadonly && this.ledger.isStillShape(inside)) {
+      return this.ledger.shapeMade(ActShapeKind.Fix, inside, kLeafShape);
     }
 
     return this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);

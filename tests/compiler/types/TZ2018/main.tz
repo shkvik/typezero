@@ -1,0 +1,83 @@
+// An object with a readonly field does not turn into an object whose field
+// may be written: through the other type the value in the field could be
+// replaced while somebody reads it.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+type Open = {
+  label: Label;
+};
+
+type Shut = {
+  readonly label: Label;
+};
+
+type Crate = {
+  inner: Open;
+};
+
+interface Sealed extends Open {
+  readonly label: Label;
+}
+
+type Holder<T> = {
+  value: T;
+};
+
+type Keeper<T> = {
+  readonly value: T;
+};
+
+function swap(box: Open): void {
+  box.label = new Label("new");
+}
+
+function maybe(box: Open | undefined): int {
+  return box?.label.text.length ?? 0;
+}
+
+function held(box: Holder<Label>): int {
+  return box.value.text.length;
+}
+
+function size(box: Read<Open>): int {
+  return box.label.text.length;
+}
+
+function view(box: Shut): int {
+  return box.label.text.length;
+}
+
+function opened(box: Shut): Open {
+  return box;
+}
+
+const shut: Shut = { label: new Label("a") };
+const open: Open = { label: new Label("b") };
+const keeper: Keeper<Label> = { value: new Label("c") };
+const shuts: Shut[] = [];
+
+swap(shut);
+maybe(shut);
+held(keeper);
+
+const sealed: Sealed = { label: new Label("d") };
+
+swap(sealed);
+
+const a1: Open = shut;
+const a2: Open[] = shuts;
+const a3: Crate = { inner: shut };
+
+view(open);
+view(shut);
+size(open);
+size(shut);
+
+const b1: Shut = open;
+const b2: Open = { ...shut };

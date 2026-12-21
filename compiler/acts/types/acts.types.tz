@@ -11,6 +11,7 @@ export enum PieceKind {
   Call,
   Field,
   Store,
+  Lock,
 }
 
 export type ActsPiece = {

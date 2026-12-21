@@ -69,6 +69,8 @@ partial def pieces (shapes : Array Shape) (found : List Code) : List String → 
   | "cp" :: r :: s :: rest => pieces shapes (.act (.copy (number r) (number s)) :: found) rest
   | "cl" :: r :: rest => pieces shapes (.act (.clear (number r)) :: found) rest
   | "mr" :: r :: rest => pieces shapes (.act (.mark (number r)) :: found) rest
+  | "lo" :: a :: shape :: rest =>
+    pieces shapes (.act (.lock (number a) (shapeOf shapes shape)) :: found) rest
   | "rd" :: r :: rest => pieces shapes (.act (.read (number r)) :: found) rest
   | "it" :: r :: a :: i :: rest =>
     pieces shapes (.act (.item (number r) (number a) (number i)) :: found) rest

@@ -204,6 +204,8 @@ export class ActsWriter {
         return `fd ${piece.first} ${piece.second} ${piece.third}`;
       case PieceKind.Store:
         return `st ${piece.first} ${piece.second} ${piece.third}`;
+      case PieceKind.Lock:
+        return `lo ${piece.first} ${piece.shape}`;
       default: {
         const args = this.listWords(piece.args);
 

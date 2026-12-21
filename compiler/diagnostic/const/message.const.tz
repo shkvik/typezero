@@ -1054,6 +1054,15 @@ export const kMessages: Record<Code, Message> = {
   [Code.TupleNotArray]: {
     text: "type '{first}' is not assignable to type '{second}'{place}; a tuple is not an array, though it is written like one: copy it into an array with '[...t]'",
   },
+  [Code.ReadonlyNotArray]: {
+    text: "type '{first}' is not assignable to type '{second}'{place}; a readonly array does not turn into an array that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or give a copy",
+  },
+  [Code.ReadonlyNotField]: {
+    text: "type '{first}' is not assignable to type '{second}'{place}; field '{word}' is readonly in the value and may be written through the other type: write 'readonly' on it where the value is received ('Read<...>' for a parameter that only reads), or give a copy",
+  },
+  [Code.ImplementsReadonlyField]: {
+    text: "class '{first}' implements '{second}', whose field '{word}' may be written, but in '{first}' it is readonly: through '{second}' the value in it could be replaced; write 'readonly' on the field in '{second}' too",
+  },
   [Code.JsonUnchecked]: {
     text: "type '{first}' is not assignable to type '{second}'{place}; a Json may hold any JSON value: check what it holds first (e.g. 'typeof x == \"string\"' or 'Array.isArray(x)')",
   },

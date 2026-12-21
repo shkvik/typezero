@@ -156,7 +156,7 @@ partial class Lowering {
       frame.made.store(owned.value, at);
     }
 
-    return { type: kPointerType, value: array, tz: type, owned: true };
+    return this.arrayMade(frame, array, type);
   }
 
   private itemValue(frame: Frame, expr: Expr, item: Type): IrValue | undefined {
@@ -202,7 +202,7 @@ partial class Lowering {
       }
     }
 
-    return { type: kPointerType, value: array, tz: type, owned: true };
+    return this.arrayMade(frame, array, type);
   }
 
   private arrayOfLength(

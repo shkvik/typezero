@@ -92,7 +92,7 @@ partial class OwnershipCheck {
     }
   }
 
-  private setLoans(key: int, loans: Own<Loan[]>): void {
+  private setLoans(key: int, loans: Own<readonly Loan[]>): void {
     const variable = this.currentVariable(key);
     if (variable != undefined) {
       variable.loans = loans;
@@ -226,7 +226,7 @@ partial class OwnershipCheck {
     }
   }
 
-  private takeLoans(key: int): Loan[] {
+  private takeLoans(key: int): readonly Loan[] {
     const variable = this.currentVariable(key);
     if (variable == undefined) {
       return [];

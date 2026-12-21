@@ -115,6 +115,7 @@ export class TypeSystem {
   private readonly integers: IntegerMath;
   private readonly tables: LibraryTables;
   private assumed: Set<string>;
+  private isReading: boolean;
   private inferHoles: Map<int, InferHole>;
   private captured: Map<int, Type>;
   private scopes: Map<int, ModuleScopes>;
@@ -155,6 +156,7 @@ export class TypeSystem {
     this.integers = new IntegerMath();
     this.tables = new LibraryTables();
     this.assumed = new Set<string>();
+    this.isReading = false;
     this.inferHoles = new Map<int, InferHole>();
     this.captured = new Map<int, Type>();
     this.scopes = new Map<int, ModuleScopes>();

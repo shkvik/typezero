@@ -1,0 +1,73 @@
+// A readonly list is read through a Read parameter, copied by a spread and
+// added to another list; a label taken from it outlives a change of its shop.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed ${this.text}`);
+  }
+}
+
+function count(labels: Read<Label[]>): int {
+  return labels.length;
+}
+
+function total(sizes: readonly int[]): int {
+  let sum = 0;
+
+  for (const size of sizes) {
+    sum += size;
+  }
+
+  return sum;
+}
+
+class Shop {
+  private readonly labels: readonly Label[];
+  private readonly sizes: readonly int[];
+  private sold: int;
+
+  public constructor() {
+    this.labels = [new Label("apple"), new Label("plum")];
+    this.sizes = [3, 5];
+    this.sold = 0;
+  }
+
+  private sell(label: Read<Label>): int {
+    this.sold += 1;
+
+    return label.text.length + this.sold;
+  }
+
+  public run(): int {
+    const label = this.labels[0];
+    if (label == undefined) {
+      return 0;
+    }
+
+    return this.sell(label) + count(this.labels);
+  }
+
+  public sizesCopied(): int[] {
+    const copy: int[] = [...this.sizes];
+
+    copy.push(...this.sizes);
+    copy.push(8);
+
+    return copy;
+  }
+
+  public sum(): int {
+    return total(this.sizes);
+  }
+}
+
+const shop = new Shop();
+
+console.log(shop.run());
+console.log(shop.sizesCopied().length);
+console.log(shop.sum());
