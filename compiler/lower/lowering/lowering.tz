@@ -22,6 +22,7 @@ import "./partial/lowering.partial.array-loops.tz";
 import "./partial/lowering.partial.optionals.tz";
 import "./partial/lowering.partial.classes.tz";
 import "./partial/lowering.partial.class-objects.tz";
+import "./partial/lowering.partial.act-shapes.tz";
 import "./partial/lowering.partial.layouts.tz";
 import "./partial/lowering.partial.objects.tz";
 import "./partial/lowering.partial.mixed-fields.tz";
@@ -89,6 +90,7 @@ import { CalleeKind } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
 import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
 import { Expr } from "../../program/ast/types/ast.types.expressions.tz";
+import { InstanceField } from "../../program/expression-answers/types/expression-answers.types.tz";
 import { StmtKind } from "../../program/ast/types/ast.types.statements.tz";
 import { Type } from "../../program/type/types/type.types.tz";
 import { SourceLines } from "../../program/source-lines/source-lines.tz";
@@ -106,6 +108,7 @@ import {
 } from "./const/lowering.const.tz";
 import {
   BodyKind,
+  ActPart,
   ClassLayout,
   DictLayout,
   Frame,
@@ -175,6 +178,15 @@ export class Lowering {
   private readonly initFunctions: Map<int, IrCallee>;
   private readonly noInits: Set<int>;
   private readonly inPlaceTypes: Map<int, boolean>;
+  private readonly actShapes: Map<int, int>;
+  private readonly actShapesBusy: Set<int>;
+  private readonly actKnots: Map<int, int>;
+  private readonly actParts: Map<int, ActPart[]>;
+  private readonly actPartless: Set<int>;
+  private readonly familyRoots: Map<int, int>;
+  private readonly familyLists: Map<int, int[]>;
+  private readonly layoutHomes: Map<int, int>;
+  private areFamiliesScanned: boolean;
   private readonly unionParts: Set<int>;
   private readonly recordBoxes: Map<int, ClassLayout>;
   private readonly staticTables: Set<string>;
@@ -243,6 +255,15 @@ export class Lowering {
     this.initFunctions = new Map<int, IrCallee>();
     this.noInits = new Set<int>();
     this.inPlaceTypes = new Map<int, boolean>();
+    this.actShapes = new Map<int, int>();
+    this.actShapesBusy = new Set<int>();
+    this.actKnots = new Map<int, int>();
+    this.actParts = new Map<int, ActPart[]>();
+    this.actPartless = new Set<int>();
+    this.familyRoots = new Map<int, int>();
+    this.familyLists = new Map<int, int[]>();
+    this.layoutHomes = new Map<int, int>();
+    this.areFamiliesScanned = false;
     this.unionParts = new Set<int>();
     this.recordBoxes = new Map<int, ClassLayout>();
     this.staticTables = new Set<string>();

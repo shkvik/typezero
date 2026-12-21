@@ -9,6 +9,8 @@ export enum PieceKind {
   Put,
   DropIf,
   Call,
+  Field,
+  Store,
 }
 
 export type ActsPiece = {
@@ -46,6 +48,7 @@ export type ActsParam = {
   readonly pass: ActsPass;
   readonly shape: int;
   readonly isNullable: boolean;
+  readonly isFresh: boolean;
   readonly into: readonly int[];
 };
 
@@ -74,6 +77,7 @@ export type ActsSignature = {
 export type ActsBlock = {
   readonly pieces: readonly ActsPiece[];
   readonly exit: ActsExit;
+  readonly rank: int;
 };
 
 export type ActsFunction = {
@@ -88,9 +92,39 @@ export type ActsFunction = {
   readonly gaps: readonly string[];
 };
 
+export type ActsField = {
+  readonly holder: int;
+  readonly part: int;
+  readonly isTracked: boolean;
+  readonly isNullable: boolean;
+  readonly isSeen: boolean;
+};
+
 export type ActsTest = {
   readonly register: int;
   readonly isFullWhenYes: boolean;
+  readonly slot: int;
+  readonly home: int;
+};
+
+export enum WayKind {
+  Unknown,
+  Yes,
+  No,
+  Test,
+}
+
+export type ActsJoin = {
+  readonly block: int;
+  readonly froms: readonly int[];
+  readonly kinds: readonly WayKind[];
+  readonly tests: readonly ActsTest[];
+};
+
+export type ActsLoad = {
+  readonly slot: int;
+  readonly turn: int;
+  readonly home: int;
 };
 
 export type ActsPhi = {

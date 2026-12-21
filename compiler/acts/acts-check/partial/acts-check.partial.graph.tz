@@ -1,0 +1,351 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import { kMostLabels, kMostWork } from "../../const/acts.const.tz";
+import { CheckCall, SeenKind } from "../../types/acts.types.check.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFunction,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private tidied(state: Read<ActsState>): ActsState {
+    const made = state.clone();
+    const width = state.width();
+    const next = state.next();
+    const gone = this.seen(SeenKind.Gone, 0, 0);
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+      if (seen.kind == SeenKind.Root && !state.isLive(seen.first)) {
+        made.seenPut(register, gone);
+      } else if (isList && !this.allLive(state, seen.first)) {
+        made.seenPut(register, gone);
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (root != undefined && !root.isAlive) {
+        made.rootLost(number);
+      }
+    }
+
+    return made;
+  }
+
+  private isReached(
+    labels: Read<ActsState[][]>,
+    next: int,
+    state: Read<ActsState>,
+  ): boolean {
+    const list = labels[next];
+    if (list == undefined) {
+      return false;
+    }
+
+    for (const label of list) {
+      if (this.covers(label, state)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private noted(
+    labels: ActsState[][],
+    lives: Read<boolean[][]>,
+    next: int,
+    state: Read<ActsState>,
+  ): void {
+    if (this.isReached(labels, next, state)) {
+      return;
+    }
+
+    const label = this.tidied(state);
+    const list = labels[next];
+
+    this.dimmed(label, lives[next]);
+
+    if (list == undefined) {
+      return;
+    }
+    if (list.length >= kMostLabels) {
+      this.isSpent = true;
+
+      return;
+    }
+
+    list.push(label);
+    this.isGrowing = true;
+  }
+
+  private readonly labelAt(
+    labels: Read<ActsState[][]>,
+    block: int,
+    index: int,
+  ): ActsState | undefined {
+    const list = labels[block];
+    if (list == undefined) {
+      return undefined;
+    }
+
+    const label = list[index];
+    if (label == undefined) {
+      return undefined;
+    }
+
+    return label.clone();
+  }
+
+  private readonly callOf(piece: Read<ActsPiece>, isNothing: boolean): CheckCall {
+    return {
+      target: piece.callee,
+      args: piece.args.slice(),
+      into: piece.first,
+      isNothing,
+    };
+  }
+
+  private endsOf(block: Read<ActsBlock>, start: Own<ActsState>): ActsState[] {
+    let states: ActsState[] = [start];
+
+    for (const piece of block.pieces) {
+      const next: ActsState[] = [];
+
+      states.reverse();
+
+      while (states.length > 0) {
+        const state = states.pop();
+        if (state == undefined || this.work > kMostWork) {
+          this.isSpent = this.isSpent || this.work > kMostWork;
+
+          continue;
+        }
+        if (piece.kind != PieceKind.Call) {
+          if (this.stepped(state, piece)) {
+            next.push(state);
+          }
+
+          continue;
+        }
+
+        this.work += 1;
+
+        const after = this.zoomed(state, this.callOf(piece, false), 0);
+        if (after == undefined) {
+          continue;
+        }
+
+        const nothing = this.zoomed(state, this.callOf(piece, true), 0);
+
+        next.push(after);
+
+        if (nothing != undefined) {
+          next.push(nothing);
+        }
+      }
+
+      states = next;
+    }
+
+    return states;
+  }
+
+  private emptyWay(state: Read<ActsState>, register: int): ActsState | undefined {
+    const seen = state.seenOf(register);
+    const made = state.clone();
+    if (seen.kind == SeenKind.Null) {
+      return made;
+    }
+    if (seen.kind != SeenKind.Gone && seen.kind != SeenKind.Loose) {
+      return undefined;
+    }
+
+    made.seenPut(register, this.seen(SeenKind.Null, 0, 0));
+    made.firmPut(register, false);
+
+    return made;
+  }
+
+  private fullWay(state: Read<ActsState>, register: int): ActsState | undefined {
+    const seen = state.seenOf(register);
+    const made = state.clone();
+    if (seen.kind == SeenKind.Null) {
+      return undefined;
+    }
+    if (seen.kind == SeenKind.Loose) {
+      made.seenPut(register, this.seen(SeenKind.Item, seen.first, seen.shape));
+      made.firmPut(register, false);
+    }
+
+    return made;
+  }
+
+  private sent(
+    labels: ActsState[][],
+    lives: Read<boolean[][]>,
+    state: Read<ActsState>,
+    exit: ActsExit,
+  ): void {
+    if (exit.kind == ExitKind.Jump) {
+      return this.noted(labels, lives, exit.first, state);
+    }
+    if (exit.kind == ExitKind.Branch) {
+      this.noted(labels, lives, exit.first, state);
+
+      return this.noted(labels, lives, exit.second, state);
+    }
+    if (exit.kind != ExitKind.Test) {
+      return;
+    }
+
+    const empty = this.emptyWay(state, exit.first);
+    const full = this.fullWay(state, exit.first);
+    if (empty != undefined) {
+      this.noted(labels, lives, exit.second, empty);
+    }
+    if (full != undefined) {
+      this.noted(labels, lives, exit.third, full);
+    }
+  }
+
+  private spread(
+    blocks: Read<readonly ActsBlock[]>,
+    labels: ActsState[][],
+    lives: Read<boolean[][]>,
+  ): void {
+    for (let here = 0; here < blocks.length; here++) {
+      const block = blocks[here];
+      const count = labels[here]?.length ?? 0;
+      if (block == undefined) {
+        continue;
+      }
+
+      for (let index = 0; index < count; index++) {
+        const label = this.labelAt(labels, here, index);
+        if (label == undefined) {
+          continue;
+        }
+
+        for (const end of this.endsOf(block, label)) {
+          this.sent(labels, lives, end, block.exit);
+        }
+      }
+    }
+  }
+
+  private exits(
+    labels: Read<ActsState[][]>,
+    state: Read<ActsState>,
+    exit: ActsExit,
+    target: int,
+    out: int,
+  ): boolean {
+    switch (exit.kind) {
+      case ExitKind.Jump:
+        return this.isReached(labels, exit.first, state);
+      case ExitKind.Branch:
+        return (
+          this.isReached(labels, exit.first, state) &&
+          this.isReached(labels, exit.second, state)
+        );
+      case ExitKind.Test: {
+        const empty = this.emptyWay(state, exit.first);
+        const full = this.fullWay(state, exit.first);
+        if (empty != undefined && !this.isReached(labels, exit.second, empty)) {
+          return false;
+        }
+
+        return full == undefined || this.isReached(labels, exit.third, full);
+      }
+      case ExitKind.Leave:
+        return this.returnsOf(state, target, out);
+      default:
+        return true;
+    }
+  }
+
+  private walks(
+    labels: Read<ActsState[][]>,
+    one: Read<ActsFunction>,
+    here: int,
+    at: int,
+    start: Own<ActsState>,
+  ): boolean {
+    const block = one.blocks[here];
+    let state = start;
+    if (block == undefined) {
+      return true;
+    }
+
+    for (let index = at; index < block.pieces.length; index++) {
+      const piece = block.pieces[index];
+      if (piece == undefined) {
+        continue;
+      }
+      if (this.work > kMostWork) {
+        this.why = "  too many ways";
+
+        return false;
+      }
+      if (piece.kind != PieceKind.Call) {
+        if (!this.stepped(state, piece)) {
+          this.why = `  block ${here}: piece ${index} is refused`;
+
+          return false;
+        }
+
+        continue;
+      }
+
+      this.work += 1;
+
+      this.note = "";
+
+      const after = this.zoomed(state, this.callOf(piece, false), 0);
+      if (after == undefined) {
+        this.why = `  block ${here}: piece ${index} is refused: ${this.note}`;
+
+        return false;
+      }
+
+      const nothing = this.zoomed(state, this.callOf(piece, true), 0);
+      if (nothing != undefined) {
+        if (!this.walks(labels, one, here, index + 1, nothing)) {
+          return false;
+        }
+      }
+
+      state = after;
+    }
+
+    if (this.exits(labels, state, block.exit, one.index, one.out)) {
+      return true;
+    }
+
+    this.why = `  block ${here}: the exit is refused`;
+
+    return false;
+  }
+
+  private allPass(one: Read<ActsFunction>, labels: Read<ActsState[][]>): boolean {
+    for (let here = 0; here < one.blocks.length; here++) {
+      const count = labels[here]?.length ?? 0;
+
+      for (let index = 0; index < count; index++) {
+        const label = this.labelAt(labels, here, index);
+        if (label != undefined && !this.walks(labels, one, here, 0, label)) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+}

@@ -1,0 +1,75 @@
+import { ActsPass, GivesKind } from "./acts.types.tz";
+
+export enum SeenKind {
+  Null,
+  Plain,
+  Root,
+  Item,
+  Loose,
+  Gone,
+}
+
+export type ActsSeen = {
+  readonly kind: SeenKind;
+  readonly first: int;
+  readonly shape: int;
+};
+
+export type ActsRoot = {
+  readonly isAlive: boolean;
+  readonly shape: int;
+  readonly srcs: int;
+  readonly isStale: boolean;
+  readonly isLent: boolean;
+  readonly isFrozen: boolean;
+  readonly param: int;
+  readonly empty: int;
+};
+
+export type ActsNode = {
+  readonly tops: int;
+  readonly shape: int;
+};
+
+export type ActsInner = {
+  readonly top: int;
+  readonly shape: int;
+};
+
+export type ActsPart = {
+  readonly isOwn: boolean;
+  readonly isFixed: boolean;
+  readonly item: int;
+};
+
+export type ActsArgs = {
+  readonly roots: readonly int[];
+  readonly sights: readonly int[];
+};
+
+export type ActsSent = {
+  readonly next: int;
+  readonly state: int;
+};
+
+export type CheckParam = {
+  readonly pass: ActsPass;
+  readonly shape: int;
+  readonly isNullable: boolean;
+  readonly isFresh: boolean;
+  readonly into: int;
+};
+
+export type CheckGives = {
+  readonly kind: GivesKind;
+  readonly param: int;
+  readonly shape: int;
+  readonly into: int;
+};
+
+export type CheckCall = {
+  readonly target: int;
+  readonly args: readonly int[];
+  readonly into: int;
+  readonly isNothing: boolean;
+};

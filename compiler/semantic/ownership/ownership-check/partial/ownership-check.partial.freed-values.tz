@@ -6,7 +6,6 @@ import {
   Expr,
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { Module } from "../../../../program/module/types/module.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   FreedValue,
@@ -40,8 +39,8 @@ partial class OwnershipCheck {
     this.hasComparedCode = compared.length > 0;
   }
 
-  private openHidden(module: Read<Module>): void {
-    this.isFreeing = this.hasFreedCode && !module.source.isLibrary;
+  private openHidden(isLibrary: boolean): void {
+    this.isFreeing = this.hasFreedCode && !isLibrary;
   }
 
   private freedBy(type: Type | undefined): int {

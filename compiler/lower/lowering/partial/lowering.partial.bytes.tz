@@ -342,6 +342,8 @@ partial class Lowering {
     const length = frame.made.load(kFlagType, lengthAt);
     const offset = frame.made.load(kFlagType, offsetAt);
 
+    this.innerNamed(data, bytes.value);
+
     frame.made.store(frame.made.element(kByteType, data, count), dataAt);
     frame.made.store(frame.made.binary(IrOpcode.Sub, length, count), lengthAt);
     frame.made.store(frame.made.binary(IrOpcode.Add, offset, count), offsetAt);

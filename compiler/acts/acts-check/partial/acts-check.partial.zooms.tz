@@ -1,0 +1,347 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsRoot,
+  ActsSeen,
+  CheckCall,
+  CheckParam,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsPass } from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly isReadOnly(
+    params: Read<CheckParam[]>,
+    args: Read<readonly int[]>,
+    register: int,
+  ): boolean {
+    return params.every((param, index) => {
+      return args[index] != register || param.pass == ActsPass.Read;
+    });
+  }
+
+  private readonly isNotGiven(
+    params: Read<CheckParam[]>,
+    args: Read<readonly int[]>,
+    register: int,
+  ): boolean {
+    return params.every((param, index) => {
+      return args[index] != register || param.pass != ActsPass.Own;
+    });
+  }
+
+  private lendable(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    register: int,
+    seen: ActsSeen,
+  ): int {
+    const params = this.params[call.target]?.slice() ?? [];
+    const zipped = params.slice(0, call.args.length);
+    if (this.lists.sizeOf(seen.first) != 1 || this.hasLooks(seen.shape)) {
+      return -1;
+    }
+
+    const top = this.lists.listOf(seen.first)[0] ?? -1;
+    const root = state.rootOf(top);
+    if (root == undefined || !root.isAlive || root.isFrozen) {
+      return -1;
+    }
+    if (!this.isNotGiven(zipped, call.args, register)) {
+      return -1;
+    }
+    if (this.isReadOnly(zipped, call.args, register)) {
+      return -1;
+    }
+
+    return top;
+  }
+
+  private readonly points(seen: ActsSeen, number: int): boolean {
+    if (seen.kind == SeenKind.Root) {
+      return seen.first == number;
+    }
+    if (seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose) {
+      return this.lists.has(seen.first, number);
+    }
+
+    return false;
+  }
+
+  private readonly isCalm(
+    state: Read<ActsState>,
+    args: Read<readonly int[]>,
+    number: int,
+  ): boolean {
+    if (!state.isLive(number)) {
+      return false;
+    }
+
+    return !args.some((arg) => this.points(state.seenOf(arg), number));
+  }
+
+  private readonly isKept(
+    state: Read<ActsState>,
+    args: Read<readonly int[]>,
+    number: int,
+  ): boolean {
+    const root = state.rootOf(number);
+    if (root == undefined || !this.isCalm(state, args, number)) {
+      return false;
+    }
+
+    return this.lists
+      .listOf(root.srcs)
+      .every((source) => this.isCalm(state, args, source));
+  }
+
+  private focused(
+    state: Read<ActsState>,
+    register: int,
+    top: int,
+    shape: int,
+  ): ActsState {
+    const made = state.clone();
+    const width = state.width();
+    const next = state.next();
+    const gone = this.seen(SeenKind.Gone, 0, 0);
+    const held = state.rootOf(top);
+
+    for (let at = 0; at < width; at++) {
+      const seen = state.seenOf(at);
+      if (at != register && this.points(seen, top)) {
+        made.seenPut(at, gone);
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (number == top) {
+        made.rootLost(number);
+      } else if (root != undefined && this.lists.has(root.srcs, top)) {
+        made.rootPut(
+          number,
+          this.changedRoot(root, root.srcs, true, root.empty),
+        );
+      }
+    }
+
+    let srcs = 0;
+    let isStale = true;
+    if (held != undefined) {
+      srcs = held.srcs;
+      isStale = held.isStale || this.lists.has(held.srcs, top);
+    }
+
+    const block: ActsRoot = {
+      isAlive: true,
+      shape,
+      srcs,
+      isStale,
+      isLent: true,
+      isFrozen: false,
+      param: -1,
+      empty: 0,
+    };
+    const number = made.rootAdded(block);
+
+    made.seenPut(register, this.seen(SeenKind.Root, number, 0));
+    made.firmPut(register, false);
+
+    return made;
+  }
+
+  private retold(
+    seen: ActsSeen,
+    fresh: int,
+    top: int,
+    shape: int,
+  ): ActsSeen {
+    const gone = this.seen(SeenKind.Gone, 0, 0);
+    if (seen.kind == SeenKind.Root) {
+      if (seen.first == fresh) {
+        return this.seen(SeenKind.Item, this.lists.one(top), shape);
+      }
+      if (seen.first == top) {
+        return gone;
+      }
+
+      return seen;
+    }
+    if (seen.kind != SeenKind.Item && seen.kind != SeenKind.Loose) {
+      return seen;
+    }
+    if (this.lists.has(seen.first, top)) {
+      return gone;
+    }
+
+    const names = this.renamed(seen.first, fresh, top);
+
+    return this.seen(seen.kind, names, seen.shape);
+  }
+
+  private keptSeen(
+    before: Read<ActsState>,
+    args: Read<readonly int[]>,
+    seen: ActsSeen,
+    top: int,
+    shape: int,
+    isFirm: boolean,
+  ): ActsSeen {
+    const isCalm = this.lists.listOf(seen.first).every((name) => {
+      return name == top || this.isCalm(before, args, name);
+    });
+    if (!isCalm) {
+      return this.seen(SeenKind.Gone, 0, 0);
+    }
+    if (isFirm || !this.holds(shape, seen.shape)) {
+      return seen;
+    }
+
+    return this.seen(SeenKind.Gone, 0, 0);
+  }
+
+  private relentSeen(
+    before: Read<ActsState>,
+    after: Read<ActsState>,
+    call: Read<CheckCall>,
+    at: int,
+    top: int,
+    shape: int,
+  ): ActsSeen {
+    const fresh = before.next();
+    const told = this.retold(after.seenOf(at), fresh, top, shape);
+    const seen = before.seenOf(at);
+    const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+    if (at == call.into) {
+      return told;
+    }
+    if (seen.kind == SeenKind.Root && seen.first == top) {
+      return seen;
+    }
+    if (isList && this.lists.has(seen.first, top)) {
+      const isFirm = before.isFirm(at);
+
+      return this.keptSeen(before, call.args, seen, top, shape, isFirm);
+    }
+
+    return told;
+  }
+
+  private readonly relentFirm(
+    before: Read<ActsState>,
+    after: Read<ActsState>,
+    call: Read<CheckCall>,
+    at: int,
+    top: int,
+  ): boolean {
+    const seen = before.seenOf(at);
+    const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+    const fresh = before.next();
+    if (at == call.into) {
+      return false;
+    }
+    if (seen.kind == SeenKind.Root && seen.first == top) {
+      return false;
+    }
+    if (isList && this.lists.has(seen.first, top)) {
+      return before.isFirm(at);
+    }
+
+    return after.isFirm(at) && !this.points(after.seenOf(at), fresh);
+  }
+
+  private relentRoot(
+    before: Read<ActsState>,
+    after: Read<ActsState>,
+    call: Read<CheckCall>,
+    number: int,
+    top: int,
+  ): ActsRoot | undefined {
+    if (number == top) {
+      const root = before.rootOf(top);
+      if (root == undefined) {
+        return undefined;
+      }
+
+      const isCalm = this.lists
+        .listOf(root.srcs)
+        .every((source) => this.isCalm(before, call.args, source));
+
+      return this.changedRoot(root, root.srcs, root.isStale || !isCalm, 0);
+    }
+    if (this.isKept(before, call.args, number)) {
+      return before.rootOf(number);
+    }
+    if (number == before.next()) {
+      return undefined;
+    }
+
+    const root = after.rootOf(number);
+    if (root == undefined) {
+      return undefined;
+    }
+
+    const srcs = this.renamed(root.srcs, before.next(), top);
+    const isStale = root.isStale || this.lists.has(root.srcs, top);
+
+    return this.changedRoot(root, srcs, isStale, root.empty);
+  }
+
+  private relent(
+    before: Read<ActsState>,
+    after: Read<ActsState>,
+    call: Read<CheckCall>,
+    top: int,
+    shape: int,
+  ): ActsState {
+    const made = after.clone();
+    const width = after.width();
+    const next = after.next();
+
+    for (let at = 0; at < width; at++) {
+      made.seenPut(at, this.relentSeen(before, after, call, at, top, shape));
+      made.firmPut(at, this.relentFirm(before, after, call, at, top));
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = this.relentRoot(before, after, call, number, top);
+      if (root == undefined) {
+        made.rootLost(number);
+      } else {
+        made.rootPut(number, root);
+      }
+    }
+
+    return made;
+  }
+
+  private zoomed(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    at: int,
+  ): ActsState | undefined {
+    const register = call.args[at];
+    if (register == undefined) {
+      return this.flat(state, call);
+    }
+
+    const seen = state.seenOf(register);
+    if (seen.kind != SeenKind.Item) {
+      return this.zoomed(state, call, at + 1);
+    }
+
+    const top = this.lendable(state, call, register, seen);
+    if (top < 0) {
+      return this.zoomed(state, call, at + 1);
+    }
+
+    const inner = this.focused(state, register, top, seen.shape);
+    const after = this.zoomed(inner, call, at + 1);
+    if (after == undefined) {
+      return undefined;
+    }
+
+    return this.relent(state, after, call, top, seen.shape);
+  }
+}

@@ -1,0 +1,173 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsInner,
+  ActsNode,
+  ActsRoot,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly allLive(state: Read<ActsState>, tops: int): boolean {
+    return this.lists.listOf(tops).every((top) => state.isLive(top));
+  }
+
+  private readonly ownerOf(state: Read<ActsState>, register: int): int {
+    const seen = state.seenOf(register);
+    if (seen.kind != SeenKind.Root || !state.isLive(seen.first)) {
+      return -1;
+    }
+
+    return seen.first;
+  }
+
+  private readonly mineOf(state: Read<ActsState>, register: int): int {
+    const owner = this.ownerOf(state, register);
+    const root = state.rootOf(owner);
+    if (root == undefined || root.isLent) {
+      return -1;
+    }
+
+    return owner;
+  }
+
+  private nodeOf(state: Read<ActsState>, register: int): ActsNode | undefined {
+    const seen = state.seenOf(register);
+    if (seen.kind == SeenKind.Root) {
+      const root = state.rootOf(seen.first);
+      if (root == undefined || !root.isAlive) {
+        return undefined;
+      }
+
+      return { tops: this.lists.one(seen.first), shape: root.shape };
+    }
+    if (seen.kind == SeenKind.Item && this.allLive(state, seen.first)) {
+      return { tops: seen.first, shape: seen.shape };
+    }
+
+    return undefined;
+  }
+
+  private readonly innerOf(
+    state: Read<ActsState>,
+    register: int,
+  ): ActsInner | undefined {
+    const seen = state.seenOf(register);
+    if (seen.kind == SeenKind.Root) {
+      const root = state.rootOf(seen.first);
+      if (root == undefined || !root.isAlive || root.isFrozen) {
+        return undefined;
+      }
+
+      return { top: seen.first, shape: root.shape };
+    }
+    if (seen.kind != SeenKind.Item || this.lists.sizeOf(seen.first) != 1) {
+      return undefined;
+    }
+
+    const top = this.lists.listOf(seen.first)[0] ?? -1;
+    const root = state.rootOf(top);
+    if (root == undefined || !root.isAlive || root.isFrozen) {
+      return undefined;
+    }
+
+    return { top, shape: seen.shape };
+  }
+
+  private readonly isClear(state: Read<ActsState>, top: int): boolean {
+    const root = state.rootOf(top);
+    if (root == undefined || !root.isAlive || root.isStale) {
+      return false;
+    }
+
+    return this.allLive(state, root.srcs);
+  }
+
+  private readonly allClear(state: Read<ActsState>, tops: int): boolean {
+    return this.lists.listOf(tops).every((top) => this.isClear(state, top));
+  }
+
+  private readonly srcsOf(state: Read<ActsState>, tops: int): int[] {
+    const found: int[] = [];
+
+    for (const top of this.lists.listOf(tops)) {
+      const root = state.rootOf(top);
+      if (root == undefined) {
+        continue;
+      }
+
+      for (const source of this.lists.listOf(root.srcs)) {
+        found.push(source);
+      }
+    }
+
+    return found;
+  }
+
+  private viewsOf(state: Read<ActsState>, tops: int): int {
+    if (!this.allClear(state, tops)) {
+      return -1;
+    }
+
+    const found = this.srcsOf(state, tops);
+
+    return this.lists.idOf(found);
+  }
+
+  private reachOf(
+    state: Read<ActsState>,
+    register: int,
+    index: int,
+  ): ActsNode | undefined {
+    const node = this.nodeOf(state, register);
+    if (node == undefined) {
+      return undefined;
+    }
+
+    const part = this.partOf(node.shape, index);
+    if (part == undefined) {
+      return undefined;
+    }
+    if (part.isOwn) {
+      return { tops: node.tops, shape: part.item };
+    }
+
+    const views = this.viewsOf(state, node.tops);
+    if (views < 0) {
+      return undefined;
+    }
+
+    return { tops: views, shape: part.item };
+  }
+
+  private readonly bare(shape: int, srcs: int): ActsRoot {
+    return {
+      isAlive: true,
+      shape,
+      srcs,
+      isStale: false,
+      isLent: false,
+      isFrozen: false,
+      param: -1,
+      empty: 0,
+    };
+  }
+
+  private readonly changedRoot(
+    root: ActsRoot,
+    srcs: int,
+    isStale: boolean,
+    empty: int,
+  ): ActsRoot {
+    return {
+      isAlive: root.isAlive,
+      shape: root.shape,
+      srcs,
+      isStale,
+      isLent: root.isLent,
+      isFrozen: root.isFrozen,
+      param: root.param,
+      empty,
+    };
+  }
+}

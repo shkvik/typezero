@@ -84,7 +84,7 @@ partial class Lowering {
       frame.made.conditionalBranch(test, here, next);
       frame.made.open(here);
 
-      const pointer = frame.made.field(layout.struct, object.value, spot.index);
+      const pointer = this.namedField(frame.made, object.value, layout, spot);
       const loaded: IrValue = {
         type: spot.ir,
         value: frame.made.load(spot.ir, pointer),

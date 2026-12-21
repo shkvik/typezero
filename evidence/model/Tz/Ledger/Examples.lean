@@ -241,24 +241,24 @@ def fMade : Function :=
 
 /-- `function consume(items: Own<Doc[]>)` -/
 def fConsume : Function :=
-  { sig := { params := [⟨.own, docs, false, []⟩], gives := .nothing }, body := drop 0, out := 0 }
+  { sig := { params := [⟨.own, docs, false, [], false⟩], gives := .nothing }, body := drop 0, out := 0 }
 
 /-- `function count(items: Read<Doc[]>)` -/
 def fCount : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }, body := readAll 0, out := 0 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }, body := readAll 0, out := 0 }
 
 /-- `function grow(items: Doc[])`: pushes a new item into the list it was lent. -/
 def fGrow : Function :=
-  { sig := { params := [⟨.lent, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, docs, false, [], false⟩], gives := .nothing }
     body := .all [make 1 false, push 0 1, clear 1], out := 1 }
 
 /-- `function pass(items: Own<Doc[]>): Doc[]`: gives back what it was given. -/
 def fPass : Function :=
-  { sig := { params := [⟨.own, docs, false, []⟩], gives := .fresh docs [] }, body := .skip, out := 0 }
+  { sig := { params := [⟨.own, docs, false, [], false⟩], gives := .fresh docs [] }, body := .skip, out := 0 }
 
 /-- `function twice(items: Read<Doc[]>)`: calls `count` two times, and itself once. -/
 def fTwice : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }
     body := .all [.call 2 [0] 1, .call 2 [0] 1, .either (.call 5 [0] 1) .skip], out := 1 }
 
 /-- `const docs = made(); count(docs); grow(docs); twice(docs); consume(pass(docs));` -/
@@ -291,11 +291,11 @@ example : breaksProgram (good ++ [fUseAfterGive]) 7 = true := by native_decide
 
 /-- `function count(items: Read<Doc[]>)` that frees the list it may only read. -/
 def fCountFrees : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }, body := drop 0, out := 0 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }, body := drop 0, out := 0 }
 
 /-- `function grow(items: Read<Doc[]>)`: changes a list it may only read. -/
 def fReadChanges : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }, body := change 0, out := 0 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }, body := change 0, out := 0 }
 
 /-- `function made(): Doc[]` that gives nothing back and frees nothing. -/
 def fMadeLeaks : Function :=
@@ -323,15 +323,15 @@ example : fLookAfterCount.passes (Program.of good).sigs = true := by decide
 
 /-- `function same(items: Read<Doc[]>): Read<Doc[]> { return items; }` -/
 def fSame : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .look 0 }, body := .skip, out := 0 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .look 0 }, body := .skip, out := 0 }
 
 /-- `function first(items: Read<Doc[]>): Read<Doc> { return items[0]; }` -/
 def fFirst : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .item 0 .leaf }, body := item 1 0, out := 1 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .item 0 .leaf }, body := item 1 0, out := 1 }
 
 /-- A second function with the signature of `count`. -/
 def fCountAgain : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }
     body := .all [readAll 0, readAll 0], out := 0 }
 
 def lookers : List Function := good ++ [fSame, fFirst, fCountAgain]
@@ -352,7 +352,7 @@ def fLookOutlives : Function :=
 
 /-- A `same` that gives back a list of its own where its signature promises a look. -/
 def fSameLies : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .look 0 }, body := made 1, out := 1 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .look 0 }, body := made 1, out := 1 }
 
 /-- A call through an address where the two functions have two signatures: one takes the
 list, the other only reads it. -/
@@ -371,12 +371,12 @@ example : fMixedAddress.passes (Program.of lookers).sigs = false := by decide
 
 /-- `function size(item: Read<Doc> | undefined) { if (item == undefined) return; item.name }` -/
 def fSize : Function :=
-  { sig := { params := [⟨.read, .leaf, true, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, .leaf, true, [], false⟩], gives := .nothing }
     body := .test 0 .skip (read 0), out := 0 }
 
 /-- The same without the test: it reads through nothing when nothing is passed. -/
 def fSizeBlind : Function :=
-  { sig := { params := [⟨.read, .leaf, true, []⟩], gives := .nothing }, body := read 0, out := 0 }
+  { sig := { params := [⟨.read, .leaf, true, [], false⟩], gives := .nothing }, body := read 0, out := 0 }
 
 /-- `const one = new Doc(); size(one); size(undefined);` -/
 def fSizeMain : Function :=

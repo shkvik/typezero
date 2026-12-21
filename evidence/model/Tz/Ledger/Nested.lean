@@ -133,14 +133,14 @@ example : breaks viewTake = false := by decide
 /-- `function filter(items: Read<Doc[]>): Read<Doc>[]`: the looks of the result look into
 the parameter. -/
 def fFilter : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .fresh views [0] }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .fresh views [0] }
     body := .all [looks 1, item 2 0, push 1 2], out := 1 }
 
 /-- `function tally(view: Read<Doc>[], from: Read<Doc[]>)`: the looks of the first
 parameter look into the second. -/
 def fTally : Function :=
   { sig :=
-      { params := [⟨.read, views, false, [1]⟩, ⟨.read, docs, false, []⟩], gives := .nothing }
+      { params := [⟨.read, views, false, [1], false⟩, ⟨.read, docs, false, [], false⟩], gives := .nothing }
     body := .all [item 2 0, read 2, readAll 0], out := 2 }
 
 /-- `const docs = made(); const some = filter(docs); tally(some, docs); consume(docs);` -/

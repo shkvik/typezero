@@ -28,13 +28,13 @@ namespace Tz.Ledger.Examples
 
 /-- `ArrayAppended`: `items.push(value)`. -/
 def hAppended : Function :=
-  { sig := { params := [⟨.lent, docs, false, []⟩, ⟨.own, .leaf, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, docs, false, [], false⟩, ⟨.own, .leaf, false, [], false⟩], gives := .nothing }
     body := Act.push 0 0 1, out := 2 }
 
 /-- `ArrayTakenAppended`: `items.push(...more)`, where `more` is taken: its items move into
 `items`, and what is left of it is freed. -/
 def hTakenAppended : Function :=
-  { sig := { params := [⟨.lent, docs, false, []⟩, ⟨.own, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, docs, false, [], false⟩, ⟨.own, docs, false, [], false⟩], gives := .nothing }
     body := .all [.loop (.all [Act.field 3 1 0,
         .test 3 .skip (.all [Act.take 2 1 0, Act.push 0 0 2, Act.clear 3])]),
       Act.drop 1 docs]
@@ -42,59 +42,59 @@ def hTakenAppended : Function :=
 
 /-- `ArrayLengthSet`, `ArraySpliced`, `ArrayKept`: some items are thrown away and freed. -/
 def hShortened : Function :=
-  { sig := { params := [⟨.lent, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, docs, false, [], false⟩], gives := .nothing }
     body := .loop (.all [Act.field 3 0 0,
       .test 3 .skip (.all [Act.take 2 0 0, Act.drop 2 .leaf, Act.clear 3])])
     out := 4 }
 
 /-- `ArrayGrown`: room is made for more items; no owner and no look changes. -/
 def hGrown : Function :=
-  { sig := { params := [⟨.lent, docs, false, []⟩], gives := .nothing }, body := .skip, out := 4 }
+  { sig := { params := [⟨.lent, docs, false, [], false⟩], gives := .nothing }, body := .skip, out := 4 }
 
 /-- `ArrayLentSliced`: a list of looks at items of the list. -/
 def hLentSliced : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .fresh views [0] }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .fresh views [0] }
     body := .all [Act.make 1 views, .loop (.all [Act.item 2 0 0, Act.push 1 0 2])], out := 1 }
 
 /-- `Copy`: a new list with new items. -/
 def hCopied : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .fresh docs [] }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .fresh docs [] }
     body := .all [Act.make 1 docs, .loop (.all [Act.make 2 .leaf, Act.push 1 0 2])], out := 1 }
 
 /-- `Unique`: the value itself comes back, to the one owner. -/
 def hUnique : Function :=
-  { sig := { params := [⟨.own, docs, false, []⟩], gives := .fresh docs [] }, body := .skip, out := 0 }
+  { sig := { params := [⟨.own, docs, false, [], false⟩], gives := .fresh docs [] }, body := .skip, out := 0 }
 
 /-- `LastTaken`: `items.pop()`. The last item becomes a value of the caller's own, or
 nothing comes back when the list is empty. -/
 def hLastTaken : Function :=
-  { sig := { params := [⟨.lent, docs, false, []⟩], gives := .fresh .leaf [], orNothing := true }
+  { sig := { params := [⟨.lent, docs, false, [], false⟩], gives := .fresh .leaf [], orNothing := true }
     body := .all [Act.field 2 0 0, .test 2 (Act.clear 1) (Act.take 1 0 0)], out := 1 }
 
 /-- `Freed`: a block without parts is freed. -/
 def hFreed : Function :=
-  { sig := { params := [⟨.own, .leaf, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.own, .leaf, false, [], false⟩], gives := .nothing }
     body := Act.drop 0 .leaf, out := 1 }
 
 /-- `Drop`: a list is freed with its items. -/
 def hDropped : Function :=
-  { sig := { params := [⟨.own, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.own, docs, false, [], false⟩], gives := .nothing }
     body := Act.drop 0 docs, out := 1 }
 
 /-- `TextAppended`: the first text is taken, the second is read, a new text comes back. -/
 def hTextAppended : Function :=
   { sig :=
-      { params := [⟨.own, .leaf, false, []⟩, ⟨.read, .leaf, false, []⟩], gives := .fresh .leaf [] }
+      { params := [⟨.own, .leaf, false, [], false⟩, ⟨.read, .leaf, false, [], false⟩], gives := .fresh .leaf [] }
     body := .all [Act.read 1, Act.drop 0 .leaf, Act.make 2 .leaf], out := 2 }
 
 /-- `Seen`: a text is read. -/
 def hSeen : Function :=
-  { sig := { params := [⟨.read, .leaf, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, .leaf, false, [], false⟩], gives := .nothing }
     body := Act.read 0, out := 1 }
 
 /-- `Retain`: one more holder of a value with a count. For the check it is a new owner. -/
 def hRetained : Function :=
-  { sig := { params := [⟨.read, .leaf, false, []⟩], gives := .fresh .leaf [] }
+  { sig := { params := [⟨.read, .leaf, false, [], false⟩], gives := .fresh .leaf [] }
     body := .all [Act.read 0, Act.make 1 .leaf], out := 1 }
 
 def helpers : List Function :=

@@ -44,7 +44,7 @@ partial def params (shapes : Array Shape) : Nat → List String → List Param �
     let (into, after) := numbers (number many) rest
     let (found, left) := params shapes count after
     ({ pass := passOf pass, shape := shapeOf shapes shape, nullable := nullable == "1",
-       into := into } :: found, left)
+       into := into, fresh := pass == "m" } :: found, left)
   | _, words => ([], words)
 
 def gives (shapes : Array Shape) : List String → Gives × List String
@@ -72,6 +72,10 @@ partial def pieces (shapes : Array Shape) (found : List Code) : List String → 
   | "rd" :: r :: rest => pieces shapes (.act (.read (number r)) :: found) rest
   | "it" :: r :: a :: i :: rest =>
     pieces shapes (.act (.item (number r) (number a) (number i)) :: found) rest
+  | "fd" :: r :: a :: i :: rest =>
+    pieces shapes (.act (.field (number r) (number a) (number i)) :: found) rest
+  | "st" :: a :: i :: v :: rest =>
+    pieces shapes (.act (.store (number a) (number i) (number v)) :: found) rest
   | "tk" :: r :: a :: i :: rest =>
     pieces shapes (.act (.take (number r) (number a) (number i)) :: found) rest
   | "pu" :: a :: i :: v :: rest =>
@@ -134,10 +138,15 @@ def shape (shapes : Array Shape) (line : String) : Shape :=
   match (line.splitOn " ").filter (· ≠ "") with
   | "s" :: "O" :: item :: rest :: _ => .own (shapeOf shapes item) (shapeOf shapes rest)
   | "s" :: "K" :: item :: rest :: _ => .look (shapeOf shapes item) (shapeOf shapes rest)
+  | "s" :: "F" :: item :: rest :: _ => .fix (shapeOf shapes item) (shapeOf shapes rest)
+  | "s" :: "V" :: member :: _ => .var (number member)
   | _ => .leaf
 
-def program (found : List Read) : Program := fun f =>
-  (found.find? fun one => one.index == f).bind (·.function)
+def program (found : List Read) : Program :=
+  let most := found.foldl (fun top one => max top (one.index + 1)) 0
+  let table := found.foldl (fun known one => known.set! one.index one.function)
+    (Array.replicate most (none : Option Function))
+  fun f => (table[f]?).join
 
 /-- What may happen outside, for a run: the branches go every way six in a row can, and
 every function may walk sixty blocks. -/
@@ -188,35 +197,74 @@ def why (sigs : Nat → Option Signature) (one : Read) : List String :=
                 if ends.all fun after => after.exits sigs labels g.width done way then []
                 else [s!"  block {here}: the exit is refused"]
 
-def judged (text : String) (wanted : Option String) : List String :=
+/-- The functions the text of the compiler describes. -/
+def listed (text : String) : List Read :=
   let lines := (text.splitOn "\n").map fun line => (line.replace "\r" "")
   match lines with
   | head :: rest =>
-    let count := number (((head.splitOn " ").filter (· ≠ "")).getD 1 "0")
-    let shapes := (rest.take count).foldl (fun known line => known.push (shape known line)) #[]
-    let found := functions shapes [] ((rest.drop count).drop 1)
-    let p := program found
-    let checks := (found.filter (·.described)).flatMap fun one =>
-      match one.function with
-      | some made =>
-        if made.passes p.sigs then [s!"{one.index} {one.title} accepted"]
-        else s!"{one.index} {one.title} refused" :: (why p.sigs one).eraseDups
-      | none => [s!"{one.index} {one.title} unsigned"]
-    let runs :=
-      match wanted with
-      | some title =>
-        (found.filter fun one => one.title == title && one.described).map fun one =>
-          s!"run {one.index} {one.title} {if broken p one.index then "breaks" else "clean"}"
-      | none => []
-    checks ++ runs
+    let words := (head.splitOn " ").filter (· ≠ "")
+    let count := number (words.getD 1 "0")
+    let inner := (rest.take count).foldl (fun known line => known.push (shape known line)) #[]
+    let bodies := (words.drop 4).map fun word => inner.getD (number word) .leaf
+    let defs := bodies.foldr (fun body after => Shape.own body after) .leaf
+    let shapes := inner.map (Shape.tied defs)
+    functions shapes [] ((rest.drop count).drop 1)
   | [] => []
+
+/-- What the check says of one function. -/
+def verdict (p : Program) (one : Read) : List String :=
+  match one.function with
+  | some made =>
+    if made.passes p.sigs then [s!"{one.index} {one.title} accepted"]
+    else s!"{one.index} {one.title} refused" :: (why p.sigs one).eraseDups
+  | none => [s!"{one.index} {one.title} unsigned"]
+
+def judged (text : String) (wanted : Option String) : List String :=
+  let found := listed text
+  let p := program found
+  let checks := (found.filter (·.described)).flatMap (verdict p)
+  let runs :=
+    match wanted with
+    | some title =>
+      (found.filter fun one => one.title == title && one.described).map fun one =>
+        s!"run {one.index} {one.title} {if broken p one.index then "breaks" else "clean"}"
+    | none => []
+  checks ++ runs
+
+/-- `--part a/b`: only the functions whose number leaves `a` when divided by `b`. -/
+def part : List String → Nat × Nat
+  | "--part" :: word :: _ =>
+    match word.splitOn "/" with
+    | [a, b] => (number a, max 1 (number b))
+    | _ => (0, 1)
+  | _ :: rest => part rest
+  | [] => (0, 1)
+
+def title : List String → Option String
+  | "--part" :: _ :: rest => title rest
+  | word :: _ => some word
+  | [] => none
 
 end Tz.Ledger.Judge
 
+open Tz.Ledger.Judge in
 def main (args : List String) : IO Unit := do
   match args with
   | path :: rest =>
     let text ← IO.FS.readFile path
-    for line in Tz.Ledger.Judge.judged text rest.head? do
-      IO.println line
+    let found := listed text
+    let p := program found
+    let (a, b) := part rest
+    let out ← IO.getStdout
+    for one in found do
+      if one.described && one.index % b == a then
+        for line in verdict p one do
+          IO.println line
+        out.flush
+    match title rest with
+    | some wanted =>
+      for one in found do
+        if one.title == wanted && one.described then
+          IO.println s!"run {one.index} {one.title} {if broken p one.index then "breaks" else "clean"}"
+    | none => pure ()
   | [] => IO.println "usage: Judge.lean <acts file> [title]"

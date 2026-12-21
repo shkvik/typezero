@@ -1,6 +1,7 @@
 import { replace } from "tz:mem";
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
 import {
+  LLVMConstIntGetZExtValue,
   LLVMCountIncoming,
   LLVMGetCondition,
   LLVMGetIncomingBlock,
@@ -8,13 +9,18 @@ import {
   LLVMGetNumOperands,
   LLVMGetOperand,
   LLVMGetSuccessor,
+  LLVMGetValueKind,
 } from "../../../lower/llvm-api/llvm-read.tz";
+import { kIntegerValue } from "../../../ledger/const/ledger.const.llvm.tz";
 import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
 import { kNoTrackedResult, kNothingResult } from "../../const/acts.const.tz";
 import {
   ActsExit,
   ActsPhi,
+  ActsJoin,
   ActsPiece,
+  ActsTest,
+  WayKind,
   ExitKind,
   GivesKind,
   PieceKind,
@@ -38,13 +44,146 @@ partial class ActsReader {
     const no = this.blockOf(LLVMGetSuccessor(branch, 1));
     const test = this.tests.get(condition);
     if (test != undefined && test.isFullWhenYes) {
-      return this.tested(test.register, no, yes);
+      return this.testEmitted(test, no, yes);
     }
     if (test != undefined) {
-      return this.tested(test.register, yes, no);
+      return this.testEmitted(test, yes, no);
     }
 
     this.exitKept({ kind: ExitKind.Branch, first: yes, second: no, third: 0 });
+    this.joinNoted(branch);
+  }
+
+  private testEmitted(test: ActsTest, empty: int, full: int): void {
+    const tested = this.testedOf(test);
+    if (tested == test.register || empty == full) {
+      return this.tested(tested, empty, full);
+    }
+
+    const from = this.now;
+    const emptyWay = this.wayAdded(test.register, tested, empty);
+    const fullWay = this.wayAdded(test.register, tested, full);
+
+    this.now = from;
+    this.tested(tested, emptyWay, fullWay);
+  }
+
+  private wayAdded(into: int, slot: int, next: int): int {
+    const from = this.now;
+    const way = this.blockAdded();
+
+    this.now = way;
+    this.act(PieceKind.Copy, into, slot, 0);
+    this.exitKept({ kind: ExitKind.Jump, first: next, second: 0, third: 0 });
+    this.ways.set(`${from}>${next}`, way);
+    this.now = from;
+
+    return way;
+  }
+
+  private readonly testedOf(test: ActsTest): int {
+    if (test.slot >= 0 && test.home == this.home) {
+      return test.slot;
+    }
+
+    return test.register;
+  }
+
+  private joinNoted(branch: LLVMValue): void {
+    const condition = LLVMGetCondition(branch);
+    const register = this.registerOf(condition);
+    if (!this.isPure || this.phiHomes.get(register) != this.home) {
+      return;
+    }
+
+    const froms: int[] = [];
+    const kinds: WayKind[] = [];
+    const tests: ActsTest[] = [];
+    const count = LLVMCountIncoming(condition);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const value = LLVMGetIncomingValue(condition, index);
+      const from = this.blockOf(LLVMGetIncomingBlock(condition, index));
+      const test = this.tests.get(this.registerOf(value));
+
+      froms.push(from);
+      kinds.push(this.wayOf(value, test, from));
+      tests.push(
+        test ?? { register: 0, isFullWhenYes: true, slot: -1, home: -1 },
+      );
+    }
+
+    this.joins.push({ block: this.home, froms, kinds, tests });
+  }
+
+  private readonly wayOf(
+    value: LLVMValue,
+    test: ActsTest | undefined,
+    from: int,
+  ): WayKind {
+    if (LLVMGetValueKind(value) == kIntegerValue) {
+      if (LLVMConstIntGetZExtValue(value) == 0) {
+        return WayKind.No;
+      }
+
+      return WayKind.Yes;
+    }
+    if (test != undefined && test.home == from) {
+      return WayKind.Test;
+    }
+
+    return WayKind.Unknown;
+  }
+
+  private joinsThreaded(edges: Map<string, int>): void {
+    const joins = replace(this.joins, []);
+
+    joins.reverse();
+
+    for (const join of joins) {
+      for (let index = 0; index < join.froms.length; index++) {
+        const first = join.froms[index] ?? 0;
+        const from = this.ends.get(first) ?? first;
+        const edge = this.edgeOf(edges, from, join.block);
+        const exit = this.exits[join.block];
+        const kind = join.kinds[index] ?? WayKind.Unknown;
+        const test = join.tests[index];
+        if (exit == undefined || exit.kind != ExitKind.Branch) {
+          continue;
+        }
+
+        cellPut(this.exits, edge, this.threaded(exit, kind, test));
+      }
+    }
+  }
+
+  private readonly threaded(
+    exit: ActsExit,
+    kind: WayKind,
+    test: ActsTest | undefined,
+  ): ActsExit {
+    if (kind == WayKind.Yes) {
+      return { kind: ExitKind.Jump, first: exit.first, second: 0, third: 0 };
+    }
+    if (kind == WayKind.No) {
+      return { kind: ExitKind.Jump, first: exit.second, second: 0, third: 0 };
+    }
+    if (kind != WayKind.Test || test == undefined) {
+      return exit;
+    }
+
+    let register = test.register;
+    let empty = exit.first;
+    let full = exit.second;
+    if (test.slot >= 0) {
+      register = test.slot;
+    }
+    if (test.isFullWhenYes) {
+      empty = exit.second;
+      full = exit.first;
+    }
+
+    return { kind: ExitKind.Test, first: register, second: empty, third: full };
   }
 
   private tested(register: int, empty: int, full: int): void {
@@ -76,6 +215,13 @@ partial class ActsReader {
 
   private phiNoted(phi: LLVMValue): void {
     const into = this.registerOf(phi);
+    const name = this.ledger.heapNameOf(phi);
+
+    this.phiHomes.set(into, this.home);
+
+    if (name != undefined && this.isFieldKind(name.kind)) {
+      return this.fieldStepped(phi, name);
+    }
     if (!this.tracked.has(into)) {
       return;
     }
@@ -107,7 +253,8 @@ partial class ActsReader {
 
     for (const phi of phis) {
       for (let index = 0; index < phi.values.length; index++) {
-        const from = phi.froms[index] ?? 0;
+        const first = phi.froms[index] ?? 0;
+        const from = this.ends.get(first) ?? first;
         const value = phi.values[index] ?? kNoTrackedResult;
 
         this.now = phi.block;
@@ -118,6 +265,8 @@ partial class ActsReader {
         this.pieces[edge]?.push(piece);
       }
     }
+
+    this.joinsThreaded(edges);
   }
 
   private phiPiece(
@@ -142,6 +291,11 @@ partial class ActsReader {
   }
 
   private edgeOf(edges: Map<string, int>, from: int, block: int): int {
+    const way = this.ways.get(`${from}>${block}`);
+    if (way != undefined) {
+      return way;
+    }
+
     const exit = this.exits[from];
     if (exit == undefined || exit.kind == ExitKind.Jump) {
       return from;

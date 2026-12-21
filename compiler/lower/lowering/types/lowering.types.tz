@@ -260,6 +260,12 @@ export type LayoutField = {
   readonly ir: string;
 };
 
+export type ActPart = {
+  readonly name: string;
+  readonly type: Type;
+  readonly isFixed: boolean;
+};
+
 export type ClassLayout = {
   readonly struct: string;
   readonly size: int;

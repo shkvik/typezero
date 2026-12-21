@@ -1,5 +1,6 @@
 import { replace } from "tz:mem";
 import { LLVMBlock, LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { cellPut } from "../cell-put/cell-put.tz";
 import { kLeafShape, kNoShape } from "../const/ledger.const.tz";
 import {
   ActShape,
@@ -37,9 +38,13 @@ export class MemoryLedger {
   private readonly handles: Set<LLVMValue>;
   private readonly counts: Set<LLVMValue>;
   private actShapes: ActShape[];
+  private knots: int[];
+  private brokenKnots: boolean[];
+  private areKnotsJudged: boolean;
   private readonly heapNames: Map<LLVMValue, HeapName>;
   private readonly madeShapes: Map<LLVMValue, int>;
   private readonly selfShapes: Map<LLVMValue, int>;
+  private readonly misses: Set<string>;
 
   public constructor() {
     this.signatures = [];
@@ -62,9 +67,27 @@ export class MemoryLedger {
     this.handles = new Set<LLVMValue>();
     this.counts = new Set<LLVMValue>();
     this.actShapes = [{ kind: ActShapeKind.Leaf, item: 0, rest: 0 }];
+    this.knots = [];
+    this.brokenKnots = [];
+    this.areKnotsJudged = false;
     this.heapNames = new Map<LLVMValue, HeapName>();
     this.madeShapes = new Map<LLVMValue, int>();
     this.selfShapes = new Map<LLVMValue, int>();
+    this.misses = new Set<string>();
+  }
+
+  public shapeMissed(text: string): void {
+    this.misses.add(text);
+  }
+
+  public readonly missesListed(): string[] {
+    const found: string[] = [];
+
+    for (const text of this.misses) {
+      found.push(text);
+    }
+
+    return found;
   }
 
   public shapeMade(kind: ActShapeKind, item: int, rest: int): int {
@@ -94,6 +117,122 @@ export class MemoryLedger {
 
   public readonly shapesListed(): ActShape[] {
     return this.actShapes.slice();
+  }
+
+  public knotMade(): int {
+    const number = this.knots.length;
+
+    this.knots.push(kNoShape);
+    this.actShapes.push({ kind: ActShapeKind.Knot, item: number, rest: 0 });
+    this.areKnotsJudged = false;
+
+    return this.actShapes.length - 1;
+  }
+
+  public knotClosed(shape: int, body: int): void {
+    const one = this.actShapes[shape];
+    if (one == undefined || one.kind != ActShapeKind.Knot) {
+      return;
+    }
+
+    cellPut(this.knots, one.item, body);
+    this.areKnotsJudged = false;
+  }
+
+  public readonly knotsListed(): int[] {
+    return this.knots.slice();
+  }
+
+  public readonly soundShape(shape: int): int {
+    if (shape <= kLeafShape) {
+      return shape;
+    }
+    if (this.isBrokenShape(shape)) {
+      return kNoShape;
+    }
+
+    return shape;
+  }
+
+  public readonly areKnotsLooking(): boolean {
+    for (const body of this.knots) {
+      if (this.looksInside(body)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly looksInside(shape: int): boolean {
+    let at = shape;
+
+    while (at > kLeafShape) {
+      const one = this.actShapes[at];
+      if (one == undefined || one.kind == ActShapeKind.Knot) {
+        return false;
+      }
+      if (one.kind == ActShapeKind.Look || this.looksInside(one.item)) {
+        return true;
+      }
+
+      at = one.rest;
+    }
+
+    return false;
+  }
+
+  public knotsJudged(): void {
+    if (this.areKnotsJudged) {
+      return;
+    }
+
+    this.areKnotsJudged = true;
+    this.brokenKnots = this.knots.map((body) => {
+      return body == kNoShape;
+    });
+
+    let isMoving = true;
+
+    while (isMoving) {
+      isMoving = this.knotsSpread();
+    }
+  }
+
+  private knotsSpread(): boolean {
+    let isMoving = false;
+
+    for (let index = 0; index < this.knots.length; index++) {
+      const body = this.knots[index] ?? kNoShape;
+      const isBroken = this.brokenKnots[index] ?? true;
+      if (!isBroken && this.isBrokenShape(body)) {
+        cellPut(this.brokenKnots, index, true);
+        isMoving = true;
+      }
+    }
+
+    return isMoving;
+  }
+
+  private readonly isBrokenShape(shape: int): boolean {
+    let at = shape;
+
+    while (at > kLeafShape) {
+      const one = this.actShapes[at];
+      if (one == undefined) {
+        return true;
+      }
+      if (one.kind == ActShapeKind.Knot) {
+        return this.brokenKnots[one.item] ?? true;
+      }
+      if (this.isBrokenShape(one.item)) {
+        return true;
+      }
+
+      at = one.rest;
+    }
+
+    return at < kLeafShape;
   }
 
   public heapNamed(instruction: LLVMValue, name: Own<HeapName>): void {
@@ -227,12 +366,8 @@ export class MemoryLedger {
     this.marks.push(mark);
   }
 
-  public globalMade(
-    value: LLVMValue,
-    hold: TypeHold,
-    flag: LLVMValue | undefined,
-  ): void {
-    this.globals.push({ value, hold, flag });
+  public globalMade(global: Own<LedgerGlobal>): void {
+    this.globals.push(global);
   }
 
   public ownerMade(slot: LLVMValue, flag: LLVMValue | undefined): void {

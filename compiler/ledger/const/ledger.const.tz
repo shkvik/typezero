@@ -8,6 +8,7 @@ export const kNoList = 0;
 export const kNoShape = -1;
 export const kLeafShape = 0;
 export const kNoReceiver = -2;
+export const kNoTrack = -3;
 export const kNoKey = 0;
 export const kNoSite = 0;
 export const kNoDecl = -1;

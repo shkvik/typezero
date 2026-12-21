@@ -59,43 +59,90 @@ inductive Under (cells : Blk → Nat → List Blk) (s : Shape) (b : Blk) : Shape
   | down {t u : Shape} {x y : Blk} {i : Nat} : Under cells s b t x →
       t.part i = some (.own u) → y ∈ cells x i → Under cells s b u y
 
+/-- The block `y` of the shape `t` is reached from the block `b` of the shape `s` through
+fixed parts only. Nothing is taken out of a fixed part while its block lives, so such a
+block stays where it is for as long as `b` lives. -/
+inductive Firm (cells : Blk → Nat → List Blk) (s : Shape) (b : Blk) : Shape → Blk → Prop
+  | self : Firm cells s b s b
+  | down {t u : Shape} {x y : Blk} {i : Nat} : Firm cells s b t x → t.fixed i = true →
+      t.part i = some (.own u) → y ∈ cells x i → Firm cells s b u y
+
+/-- What is reached through fixed parts is a part of the value. -/
+theorem Firm.under {cells : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
+    (firm : Firm cells s b t y) : Under cells s b t y := by
+  induction firm with
+  | self => exact .self
+  | down _ _ part inside ih => exact .down ih part inside
+
+/-- Where the fixed parts on the way keep their cells, the way is still there. -/
+theorem Firm.keep {cells other : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
+    (firm : Firm cells s b t y)
+    (more : ∀ u x i, Firm cells s b u x → u.fixed i = true → ∀ z ∈ cells x i, z ∈ other x i) :
+    Firm other s b t y := by
+  induction firm with
+  | self => exact .self
+  | down above fixed part inside ih => exact .down ih fixed part (more _ _ _ above fixed _ inside)
+
+/-- A way through fixed parts, seen from a block on it. -/
+theorem Firm.trans {cells : Blk → Nat → List Blk} {s t u : Shape} {b x y : Blk}
+    (first : Firm cells s b t x) (second : Firm cells t x u y) : Firm cells s b u y := by
+  induction second with
+  | self => exact first
+  | down _ fixed part inside ih => exact .down ih fixed part inside
+
+/-- The block is of this shape and is a part of the value of the root. Of a value the
+function may change or free the proof holds a tag for every part. Of a value the function
+may only read it holds no tag: the part is what is reached from the block of the root the
+way the shape of the root says. So two values that are only read may share blocks. -/
+def Within (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check)
+    (cells : Blk → Nat → List Blk) (t : Nat) (shape : Shape) (x : Blk) : Prop :=
+  (∃ tg, tag x = some tg ∧ tg.shape = shape ∧ tg.top = place t) ∨
+    ∃ root, c.root t = some root ∧ root.frozen = true ∧
+      Under cells root.shape (place t) shape x
+
 /-- The block is of this shape and is a part of the value of one of the roots, as long as
 all of them are alive. -/
-def Inside (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check) (tops : List Nat)
-    (shape : Shape) (x : Blk) : Prop :=
-  (∀ t ∈ tops, c.Live t) →
-    ∃ tg, tag x = some tg ∧ tg.shape = shape ∧ ∃ t ∈ tops, tg.top = place t
+def Inside (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check)
+    (cells : Blk → Nat → List Blk) (tops : List Nat) (shape : Shape) (x : Blk) : Prop :=
+  (∀ t ∈ tops, c.Live t) → ∃ t ∈ tops, Within place tag c cells t shape x
 
 /-- What the check says of a register is true of the value in it. `place` says which block
 of the machine a root of the check is, `tag` what part of which value a block is. -/
-def Agrees (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check) : Seen → Val → Prop
+def Agrees (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check)
+    (cells : Blk → Nat → List Blk) : Seen → Val → Prop
   | .null, v => v = .null
   | .plain, v => v = .plain
   | .root n, v => n < c.next ∧ v = .ptr (place n)
-  | .item tops s, v => (∀ t ∈ tops, t < c.next) ∧ ∃ x, v = .ptr x ∧ Inside place tag c tops s x
+  | .item tops s, v =>
+    (∀ t ∈ tops, t < c.next) ∧ ∃ x, v = .ptr x ∧ Inside place tag c cells tops s x
   | .loose tops s, v =>
-    (∀ t ∈ tops, t < c.next) ∧ (v = .null ∨ ∃ x, v = .ptr x ∧ Inside place tag c tops s x)
+    (∀ t ∈ tops, t < c.next) ∧
+      (v = .null ∨ ∃ x, v = .ptr x ∧ Inside place tag c cells tops s x)
   | .gone, _ => True
 
 /-- The check describes the machine, when its roots are the blocks `place` names and the
 blocks are the parts of values `tag` says.
 
-`frame` are the blocks of somebody else, which the function never touches. `guest` are the
-blocks the function was lent: of each it says what shape its value has and whether it may
-only be read. `origin` says which block the value of each parameter is. -/
-structure Fits (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool))
-    (origin : Nat → Option Blk) (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check)
+`frame` are the blocks of somebody else, which the function never changes and never frees.
+`guest` are the blocks the function was lent for a change: of each it says what shape its
+value has. `origin` says which block the value of each parameter is, and of what shape.
+
+A root that may only be read is a block of the frame, and so is everything under it. Such
+roots may be one block, or one may be under another: nothing is known of how they lie. -/
+structure Fits (frame : Blk → Prop) (guest : Blk → Option Shape)
+    (origin : Nat → Option (Blk × Shape)) (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check)
     (m : Machine) : Prop where
   unseen : ∀ n, c.next ≤ n → c.root n = none
   fresh : ∀ x : Blk, m.next ≤ x.1 → m.alive x = false
   far : ∀ x i y, y ∈ m.cells x i → y.1 < m.next
   low : ∀ n root, c.root n = some root → (place n).1 < m.next
-  /-- Two roots are two blocks. -/
-  one : ∀ n k rn rk, c.root n = some rn → c.root k = some rk → place n = place k → n = k
-  regs : ∀ r, Agrees place tag c (c.seen r) (m.reg r)
+  /-- Two roots the function may change are two blocks. -/
+  twin : ∀ n k rn rk, c.root n = some rn → c.root k = some rk → rn.frozen = false →
+    rk.frozen = false → place n = place k → n = k
+  regs : ∀ r, Agrees place tag c m.cells (c.seen r) (m.reg r)
   alive : ∀ n root, c.root n = some root → m.alive (place n) = root.alive
-  /-- An alive root is the top of its value. -/
-  roots : ∀ n root, c.root n = some root → root.alive = true →
+  /-- An alive root the function may change is the top of its value. -/
+  roots : ∀ n root, c.root n = some root → root.alive = true → root.frozen = false →
     tag (place n) = some ⟨place n, root.shape, 0⟩
   /-- A part of a value is alive, is not of the frame, and its value has an alive root. -/
   tops : ∀ x t, tag x = some t → m.alive x = true ∧ ¬frame x ∧ (t.level = 0 → x = t.top) ∧
@@ -119,7 +166,7 @@ structure Fits (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool))
   is so while those roots are alive and were not changed. -/
   looks : ∀ x t i s n root, tag x = some t → t.shape.part i = some (.look s) →
     c.root n = some root → place n = t.top → root.stale = false →
-    ∀ y ∈ m.cells x i, Inside place tag c root.srcs s y
+    ∀ y ∈ m.cells x i, Inside place tag c m.cells root.srcs s y
   /-- A part of a value has room for the parts its shape names. -/
   sized : ∀ x t, tag x = some t → t.shape.width ≤ m.size x
   /-- A part the check holds for empty has no cells. -/
@@ -127,28 +174,48 @@ structure Fits (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool))
     ∀ i ∈ root.empty, m.cells (place n) i = []
   /-- The frame is old. -/
   outside : ∀ x, frame x → x.1 < m.next
-  /-- A root that is lent is one of the blocks the function was lent. -/
-  lents : ∀ n root, c.root n = some root → root.lent = true →
-    ∃ form, guest (place n) = some form
-  /-- What the function was lent is an alive root for as long as the function runs. -/
-  guests : ∀ x shape frozen, guest x = some (shape, frozen) →
+  /-- A root that is lent for a change is one of the blocks the function was lent. -/
+  lents : ∀ n root, c.root n = some root → root.lent = true → root.frozen = false →
+    ∃ shape, guest (place n) = some shape
+  /-- What the function was lent for a change is an alive root for as long as the function
+  runs. -/
+  guests : ∀ x shape, guest x = some shape →
     ∃ n root, c.root n = some root ∧ place n = x ∧ root.alive = true ∧ root.lent = true ∧
-      root.shape = shape ∧ root.frozen = frozen
-  /-- A root that is the value of a parameter is the block that was passed for it. -/
+      root.shape = shape ∧ root.frozen = false
+  /-- A root that is the value of a parameter is the block that was passed for it, and has
+  the shape the value was passed with. -/
   named : ∀ n root i, c.root n = some root → root.param = some i →
-    origin i = some (place n)
+    origin i = some (place n, root.shape)
+  /-- A root that may only be read is lent, and what is under it is of the frame: alive
+  blocks with room for their parts. -/
+  views : ∀ n root, c.root n = some root → root.frozen = true →
+    root.lent = true ∧ ∀ t y, Under m.cells root.shape (place n) t y →
+      frame y ∧ m.alive y = true ∧ t.width ≤ m.size y
+  /-- What a cell of a looking part under such a root points at is a part of a value the
+  root looks into, while those roots are alive and were not changed. -/
+  gazes : ∀ n root t y i s, c.root n = some root → root.frozen = true →
+    root.stale = false → Under m.cells root.shape (place n) t y →
+    t.part i = some (.look s) → ∀ z ∈ m.cells y i, Inside place tag c m.cells root.srcs s z
+  /-- A register the check holds for firm points at a block reached through fixed parts
+  only from the block of one of its roots, while those roots are alive. -/
+  firms : ∀ r tops s x, c.firm r = true →
+    (c.seen r = .item tops s ∨ c.seen r = .loose tops s) → m.reg r = .ptr x →
+    (∀ t ∈ tops, c.Live t) →
+    ∃ t ∈ tops, ∃ root, c.root t = some root ∧ Firm m.cells root.shape (place t) s x
 
-/-- What the function may not change stays as it was: the frame, the aliveness of what it
-was lent, and the whole value of what it may only read. -/
-structure Kept (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool))
+/-- What the function may not change stays as it was: the frame, and the aliveness of what
+it was lent. What the function may only read is of the frame. -/
+structure Kept (frame : Blk → Prop) (guest : Blk → Option Shape)
     (m after : Machine) : Prop where
   next : m.next ≤ after.next
   alive : ∀ x, (frame x ∨ ∃ form, guest x = some form) → after.alive x = m.alive x
   cells : ∀ x, frame x → after.cells x = m.cells x
   /-- No old block gets another size. -/
   sizes : ∀ x, x.1 < m.next → after.size x = m.size x
-  still : ∀ g s, guest g = some (s, true) → ∀ t y, Under m.cells s g t y →
-    after.cells y = m.cells y ∧ after.alive y = m.alive y
+  /-- What is reached through fixed parts from a block the function was lent is reached so
+  after: the function takes nothing out of a fixed part of what is not its own. -/
+  firm : ∀ x form, guest x = some form → ∀ s y, Firm m.cells form x s y →
+    Firm after.cells form x s y
 
 /-- Where the cells of the parts of a value are the same, the parts are the same. -/
 theorem Under.same {cells other : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
@@ -161,12 +228,11 @@ theorem Under.same {cells other : Blk → Nat → List Blk} {s t : Shape} {b y :
     rw [same _ _ above]
     exact inside
 
-theorem Kept.same (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool)) (m : Machine) :
+theorem Kept.same (frame : Blk → Prop) (guest : Blk → Option Shape) (m : Machine) :
     Kept frame guest m m :=
-  ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ _ _ _ _ => ⟨rfl, rfl⟩⟩
+  ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ _ way => way⟩
 
-theorem Kept.then {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)}
+theorem Kept.then {frame : Blk → Prop} {guest : Blk → Option Shape}
     {m middle after : Machine} (first : Kept frame guest m middle)
     (second : Kept frame guest middle after) : Kept frame guest m after where
   next := Nat.le_trans first.next second.next
@@ -174,12 +240,8 @@ theorem Kept.then {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)
   cells := fun x quiet => (second.cells x quiet).trans (first.cells x quiet)
   sizes := fun x low =>
     (second.sizes x (Nat.lt_of_lt_of_le low first.next)).trans (first.sizes x low)
-  still := fun g s lent t y under => by
-    have moved : Under middle.cells s g t y :=
-      under.same fun u x above => (first.still g s lent u x above).1
-    have one := first.still g s lent t y under
-    have two := second.still g s lent t y moved
-    exact ⟨two.1.trans one.1, two.2.trans one.2⟩
+  firm := fun x form lent s y way =>
+    second.firm x form lent s y (first.firm x form lent s y way)
 
 /-- A value seen from one of its parts: what is under the part is under the value. -/
 theorem Under.trans {cells : Blk → Nat → List Blk} {s t u : Shape} {b x y : Blk}
@@ -210,19 +272,29 @@ theorem under_iff {cells : Blk → Nat → List Blk} {s t : Shape} {b y : Blk} :
       exact .self
     · exact Under.trans (.down .self first among) below
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
 
-theorem Shape.part_lt : ∀ {s : Shape} {i : Nat} {p : Part}, s.part i = some p →
-    i < s.width
-  | .leaf, _, _, part => by simp [Shape.part] at part
+theorem Shape.partIn_lt : ∀ {s : Shape} {i : Nat} {p : Part}, s.partIn i = some p →
+    i < s.widthIn
+  | .leaf, _, _, part => by simp [Shape.partIn] at part
+  | .knot _ _, _, _, part => by simp [Shape.partIn] at part
+  | .var _, _, _, part => by simp [Shape.partIn] at part
   | .own _ rest, 0, _, _ => Nat.succ_pos _
   | .look _ rest, 0, _, _ => Nat.succ_pos _
+  | .fix _ rest, 0, _, _ => Nat.succ_pos _
   | .own _ rest, i + 1, p, part => by
-    have deeper : rest.part i = some p := by simpa [Shape.part] using part
-    exact Nat.succ_lt_succ (Shape.part_lt deeper)
+    have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
+    exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
   | .look _ rest, i + 1, p, part => by
-    have deeper : rest.part i = some p := by simpa [Shape.part] using part
-    exact Nat.succ_lt_succ (Shape.part_lt deeper)
+    have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
+    exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
+  | .fix _ rest, i + 1, p, part => by
+    have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
+    exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
+
+theorem Shape.part_lt {s : Shape} {i : Nat} {p : Part} (part : s.part i = some p) :
+    i < s.width :=
+  Shape.partIn_lt part
 
 /-- The part of the facts that speaks of the cells alone. -/
 structure Forest (tag : Blk → Option Tag) (cells : Blk → Nat → List Blk)
@@ -285,55 +357,37 @@ theorem Forest.under_one {tag : Blk → Option Tag} {cells : Blk → Nat → Lis
       subst same
       exact ih above'
 
-/-- What the owning parts of a block own, from the part `i` on, when `s` is the shape of
-those parts. -/
+/-- What the owning parts of a block of the shape `s` own, from the part `i` on. -/
 def Sub (cells : Blk → Nat → List Blk) (s : Shape) (i : Nat) (b z : Blk) : Prop :=
-  ∃ j u k t, s.part j = some (.own u) ∧ k ∈ cells b (i + j) ∧ Under cells u k t z
+  ∃ j u k t, s.part (i + j) = some (.own u) ∧ k ∈ cells b (i + j) ∧ Under cells u k t z
 
-theorem sub_leaf {cells : Blk → Nat → List Blk} {i : Nat} {b z : Blk} :
-    ¬Sub cells .leaf i b z := by
-  intro ⟨j, u, k, t, part, _⟩
-  simp [Shape.part] at part
-
-theorem sub_own {cells : Blk → Nat → List Blk} {item rest : Shape} {i : Nat} {b z : Blk} :
-    Sub cells (.own item rest) i b z ↔
-      (∃ k ∈ cells b i, ∃ t, Under cells item k t z) ∨ Sub cells rest (i + 1) b z := by
+/-- What the parts from `i` on own is what the part `i` owns and what the parts after it
+own. -/
+theorem sub_step {cells : Blk → Nat → List Blk} {s : Shape} {i : Nat} {b z : Blk} :
+    Sub cells s i b z ↔
+      (∃ u, s.part i = some (.own u) ∧ ∃ k ∈ cells b i, ∃ t, Under cells u k t z) ∨
+        Sub cells s (i + 1) b z := by
   constructor
   · intro ⟨j, u, k, t, part, among, under⟩
     cases j with
-    | zero =>
-      simp only [Shape.part, Option.some.injEq, Part.own.injEq] at part
-      subst part
-      exact Or.inl ⟨k, by simpa using among, t, under⟩
+    | zero => exact Or.inl ⟨u, part, k, among, t, under⟩
     | succ j =>
-      refine Or.inr ⟨j, u, k, t, by simpa [Shape.part] using part, ?_, under⟩
       have same : i + (j + 1) = i + 1 + j := by omega
-      rw [← same]
-      exact among
+      rw [same] at part among
+      exact Or.inr ⟨j, u, k, t, part, among, under⟩
   · intro either
-    rcases either with ⟨k, among, t, under⟩ | ⟨j, u, k, t, part, among, under⟩
-    · exact ⟨0, item, k, t, rfl, by simpa using among, under⟩
-    · refine ⟨j + 1, u, k, t, by simpa [Shape.part] using part, ?_, under⟩
-      have same : i + (j + 1) = i + 1 + j := by omega
-      rw [same]
-      exact among
+    rcases either with ⟨u, part, k, among, t, under⟩ | ⟨j, u, k, t, part, among, under⟩
+    · exact ⟨0, u, k, t, part, among, under⟩
+    · have same : i + 1 + j = i + (j + 1) := by omega
+      rw [same] at part among
+      exact ⟨j + 1, u, k, t, part, among, under⟩
 
-theorem sub_look {cells : Blk → Nat → List Blk} {item rest : Shape} {i : Nat} {b z : Blk} :
-    Sub cells (.look item rest) i b z ↔ Sub cells rest (i + 1) b z := by
-  constructor
-  · intro ⟨j, u, k, t, part, among, under⟩
-    cases j with
-    | zero => simp [Shape.part] at part
-    | succ j =>
-      refine ⟨j, u, k, t, by simpa [Shape.part] using part, ?_, under⟩
-      have same : i + (j + 1) = i + 1 + j := by omega
-      rw [← same]
-      exact among
-  · intro ⟨j, u, k, t, part, among, under⟩
-    refine ⟨j + 1, u, k, t, by simpa [Shape.part] using part, ?_, under⟩
-    have same : i + (j + 1) = i + 1 + j := by omega
-    rw [same]
-    exact among
+/-- Past the last part nothing is owned. -/
+theorem sub_end {cells : Blk → Nat → List Blk} {s : Shape} {i : Nat} {b z : Blk}
+    (past : s.width ≤ i) : ¬Sub cells s i b z := by
+  intro ⟨j, u, k, t, part, _⟩
+  have low := Shape.part_lt part
+  omega
 
 /-- What is under a block is the block or what its owning parts own. -/
 theorem under_some {cells : Blk → Nat → List Blk} {u : Shape} {k z : Blk} :
@@ -342,27 +396,32 @@ theorem under_some {cells : Blk → Nat → List Blk} {u : Shape} {k z : Blk} :
   · intro ⟨t, under⟩
     rcases under_iff.mp under with ⟨_, here⟩ | ⟨i, v, kid, part, among, below⟩
     · exact Or.inl here
-    · exact Or.inr ⟨i, v, kid, t, part, by simpa using among, below⟩
+    · exact Or.inr ⟨i, v, kid, t, by simpa using part, by simpa using among, below⟩
   · intro either
     rcases either with here | ⟨i, v, kid, t, part, among, below⟩
     · subst here
       exact ⟨u, .self⟩
-    · exact ⟨t, under_iff.mpr (Or.inr ⟨i, v, kid, part, by simpa using among, below⟩)⟩
+    · exact ⟨t, under_iff.mpr
+        (Or.inr ⟨i, v, kid, by simpa using part, by simpa using among, below⟩)⟩
+
+/-- Freeing went no deeper than the machine can go and freed just the blocks `lost`, or it
+was too deep. It was not a memory error. -/
+def Freed.Good (found : Freed) (alive : Blk → Bool) (lost : Blk → Prop) : Prop :=
+  found = .deep ∨ ∃ after, found = .ok after ∧ ∀ z, after z = true ↔ alive z = true ∧ ¬lost z
 
 /-- Freeing the blocks of a list, each with all it owns, frees just what is under them:
 when they are parts of values at one depth, all different, and all of it is alive. -/
 theorem free_all_of {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk}
     {size : Blk → Nat} (forest : Forest tag cells size) (u : Shape) (depth : Nat)
+    (inner : Blk → (Blk → Bool) → Freed)
     (parts : ∀ b tb alive, tag b = some tb → tb.shape = u →
       (∀ z, Sub cells u 0 b z → alive z = true) →
-      ∃ after, freeParts cells size u 0 b alive = some after ∧
-        ∀ z, after z = true ↔ alive z = true ∧ ¬Sub cells u 0 b z) :
+      (inner b alive).Good alive (Sub cells u 0 b)) :
     ∀ (blocks : List Blk) (alive : Blk → Bool), blocks.Nodup →
       (∀ k ∈ blocks, ∃ tk, tag k = some tk ∧ tk.shape = u ∧ tk.level = depth) →
       (∀ k ∈ blocks, ∀ t z, Under cells u k t z → alive z = true) →
-      ∃ after, freeAll (freeParts cells size u 0) blocks alive = some after ∧
-        ∀ z, after z = true ↔ alive z = true ∧ ¬∃ k ∈ blocks, ∃ t, Under cells u k t z
-  | [], alive, _, _, _ => ⟨alive, rfl, fun z => by simp⟩
+      (freeAll inner blocks alive).Good alive fun z => ∃ k ∈ blocks, ∃ t, Under cells u k t z
+  | [], alive, _, _, _ => Or.inr ⟨alive, rfl, fun z => by simp⟩
   | k :: rest, alive, nodup, tagged, living => by
     obtain ⟨tk, known_k, shape_k, level_k⟩ := tagged k (by simp)
     have here : alive k = true := living k (by simp) u k .self
@@ -370,7 +429,8 @@ theorem free_all_of {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk
       intro z sub
       obtain ⟨t, under⟩ := under_some.mpr (Or.inr sub)
       exact living k (by simp) t z under
-    obtain ⟨first, freed, first_is⟩ := parts k tk alive known_k shape_k below
+    rcases parts k tk alive known_k shape_k below with deep | ⟨first, freed, first_is⟩
+    · exact Or.inl (by simp only [freeAll, here, ite_true, deep])
     have parts_nodup := List.nodup_cons.mp nodup
     have second_is : ∀ z, (z != k && first z) = true ↔
         alive z = true ∧ ¬∃ t, Under cells u k t z := by
@@ -396,120 +456,170 @@ theorem free_all_of {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk
         forest.under_one known_k known_k' (level_k.trans level_k'.symm) (shape_k ▸ under')
           (shape_k' ▸ under)
       exact parts_nodup.1 (same ▸ among)
-    obtain ⟨after, done, after_is⟩ := free_all_of forest u depth parts rest
+    have step : freeAll inner (k :: rest) alive =
+        freeAll inner rest (fun z => z != k && first z) := by
+      simp only [freeAll, here, ite_true, freed]
+    rw [step]
+    rcases free_all_of forest u depth inner parts rest
       (fun z => z != k && first z) parts_nodup.2
-      (fun k' among => tagged k' (by simp [among])) rest_living
-    refine ⟨after, ?_, ?_⟩
-    · simp only [freeAll, here, ite_true, freed, Option.bind]
-      exact done
-    · intro z
-      rw [after_is z, second_is z]
-      constructor
-      · intro ⟨⟨was, not_first⟩, not_rest⟩
-        refine ⟨was, ?_⟩
-        rintro ⟨k', among, found⟩
-        rcases List.mem_cons.mp among with same | later
-        · exact not_first (same ▸ found)
-        · exact not_rest ⟨k', later, found⟩
-      · intro ⟨was, absent⟩
-        exact ⟨⟨was, fun found => absent ⟨k, by simp, found⟩⟩,
-          fun ⟨k', among, found⟩ => absent ⟨k', by simp [among], found⟩⟩
-
-/-- Freeing what the parts of a block own frees just that: when the block is a part of a
-value and all it owns is alive. -/
-theorem free_parts {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk}
-    {size : Blk → Nat} (forest : Forest tag cells size) :
-    ∀ (s : Shape) (i : Nat) (b : Blk) (tb : Tag) (alive : Blk → Bool), tag b = some tb →
-      (∀ j, s.part j = tb.shape.part (i + j)) →
-      (∀ z, Sub cells s i b z → alive z = true) →
-      ∃ after, freeParts cells size s i b alive = some after ∧
-        ∀ z, after z = true ↔ alive z = true ∧ ¬Sub cells s i b z
-  | .leaf, i, b, tb, alive, _, _, _ =>
-    ⟨alive, rfl, fun z => ⟨fun was => ⟨was, sub_leaf⟩, fun both => both.1⟩⟩
-  | .look item rest, i, b, tb, alive, known, fitting, living => by
-    have fitting_rest : ∀ j, rest.part j = tb.shape.part (i + 1 + j) := by
-      intro j
-      have one := fitting (j + 1)
-      have same : i + (j + 1) = i + 1 + j := by omega
-      rw [same] at one
-      simpa [Shape.part] using one
-    obtain ⟨after, done, after_is⟩ := free_parts forest rest (i + 1) b tb alive known
-      fitting_rest (fun z sub => living z (sub_look.mpr sub))
-    refine ⟨after, by simpa [freeParts] using done, ?_⟩
+      (fun k' among => tagged k' (by simp [among])) rest_living with deep | ⟨after, done, after_is⟩
+    · exact Or.inl deep
+    refine Or.inr ⟨after, done, ?_⟩
     intro z
-    rw [after_is z, sub_look]
-  | .own item rest, i, b, tb, alive, known, fitting, living => by
-    have fitting_rest : ∀ j, rest.part j = tb.shape.part (i + 1 + j) := by
-      intro j
-      have one := fitting (j + 1)
-      have same : i + (j + 1) = i + 1 + j := by omega
-      rw [same] at one
-      simpa [Shape.part] using one
-    have part_here : tb.shape.part i = some (.own item) := by
-      have one := fitting 0
-      simpa [Shape.part] using one.symm
-    obtain ⟨nodup, kids⟩ := forest.down b tb i item known part_here
-    have inner : ∀ k tk live, tag k = some tk → tk.shape = item →
-        (∀ z, Sub cells item 0 k z → live z = true) →
-        ∃ after, freeParts cells size item 0 k live = some after ∧
-          ∀ z, after z = true ↔ live z = true ∧ ¬Sub cells item 0 k z := by
-      intro k tk live known_k shape_k below
-      exact free_parts forest item 0 k tk live known_k
-        (fun j => by rw [shape_k, Nat.zero_add]) below
-    obtain ⟨first, freed, first_is⟩ := free_all_of forest item (tb.level + 1) inner
-      (cells b i) alive nodup (fun k among => ⟨_, kids k among, rfl, rfl⟩)
-      (fun k among t z under => living z (sub_own.mpr (Or.inl ⟨k, among, t, under⟩)))
-    have rest_living : ∀ z, Sub cells rest (i + 1) b z → first z = true := by
-      intro z sub
-      refine (first_is z).mpr ⟨living z (sub_own.mpr (Or.inr sub)), ?_⟩
-      intro ⟨k, among, t, under⟩
-      obtain ⟨j, v, k', t', part', among', under'⟩ := sub
-      have part_there : tb.shape.part (i + 1 + j) = some (.own v) :=
-        (fitting_rest j).symm.trans part'
-      have known_k := kids k among
-      have known_k' := (forest.down b tb (i + 1 + j) v known part_there).2 k' among'
-      have same : k = k' := forest.under_one known_k known_k' rfl under under'
-      have index := (forest.sole b b tb tb i (i + 1 + j) item v k known known part_here
-        part_there among (same ▸ among')).2
-      omega
-    obtain ⟨after, done, after_is⟩ := free_parts forest rest (i + 1) b tb first known
-      fitting_rest rest_living
-    refine ⟨after, ?_, ?_⟩
-    · have room : i < size b :=
-        Nat.lt_of_lt_of_le (Shape.part_lt part_here) (forest.sized b tb known)
-      simp only [freeParts, room, ite_true, freed, Option.bind]
-      exact done
-    · intro z
-      rw [after_is z, first_is z, sub_own]
-      constructor
-      · intro ⟨⟨was, not_kid⟩, not_rest⟩
-        exact ⟨was, fun either => either.elim not_kid not_rest⟩
-      · intro ⟨was, neither⟩
-        exact ⟨⟨was, fun found => neither (Or.inl found)⟩, fun sub => neither (Or.inr sub)⟩
+    rw [after_is z, second_is z]
+    constructor
+    · intro ⟨⟨was, not_first⟩, not_rest⟩
+      refine ⟨was, ?_⟩
+      rintro ⟨k', among, found⟩
+      rcases List.mem_cons.mp among with same | later
+      · exact not_first (same ▸ found)
+      · exact not_rest ⟨k', later, found⟩
+    · intro ⟨was, absent⟩
+      exact ⟨⟨was, fun found => absent ⟨k, by simp, found⟩⟩,
+        fun ⟨k', among, found⟩ => absent ⟨k', by simp [among], found⟩⟩
 
-/-- Freeing a value frees just the blocks under it, when it is a part of a value and all
-of it is alive. -/
+/-- Freeing what the parts of a block own, from the part `i` on, frees just that: when the
+block is a part of a value, all it owns is alive, and `inner` frees just what a block of
+any shape owns. -/
+theorem free_parts {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk}
+    {size : Blk → Nat} (forest : Forest tag cells size)
+    (inner : Shape → Blk → (Blk → Bool) → Freed)
+    (deeper : ∀ u b tb alive, tag b = some tb → tb.shape = u →
+      (∀ z, Sub cells u 0 b z → alive z = true) →
+      (inner u b alive).Good alive (Sub cells u 0 b))
+    {b : Blk} {tb : Tag} (known : tag b = some tb) :
+    ∀ (left i : Nat) (alive : Blk → Bool), i + left = tb.shape.width →
+      (∀ z, Sub cells tb.shape i b z → alive z = true) →
+      (freeParts cells size inner tb.shape b left i alive).Good alive (Sub cells tb.shape i b)
+  | 0, i, alive, full, _ =>
+    Or.inr ⟨alive, rfl, fun z =>
+      ⟨fun was => ⟨was, sub_end (by omega)⟩, fun both => both.1⟩⟩
+  | left + 1, i, alive, full, living => by
+    have later : ∀ (now : Blk → Bool), (∀ z, Sub cells tb.shape (i + 1) b z → now z = true) →
+        (freeParts cells size inner tb.shape b left (i + 1) now).Good now
+          (Sub cells tb.shape (i + 1) b) :=
+      fun now alive_now => free_parts forest inner deeper known left (i + 1) now (by omega)
+        alive_now
+    cases part_here : tb.shape.part i with
+    | none =>
+      have same : freeParts cells size inner tb.shape b (left + 1) i alive =
+          freeParts cells size inner tb.shape b left (i + 1) alive := by
+        simp only [freeParts, part_here]
+      rw [same]
+      rcases later alive (fun z sub => living z (sub_step.mpr (Or.inr sub))) with
+        deep | ⟨after, done, after_is⟩
+      · exact Or.inl deep
+      refine Or.inr ⟨after, done, fun z => ?_⟩
+      rw [after_is z, sub_step (i := i)]
+      constructor
+      · intro ⟨was, not_rest⟩
+        refine ⟨was, ?_⟩
+        rintro (⟨u, part, _⟩ | sub)
+        · rw [part_here] at part
+          cases part
+        · exact not_rest sub
+      · intro ⟨was, neither⟩
+        exact ⟨was, fun sub => neither (Or.inr sub)⟩
+    | some found =>
+      cases found with
+      | look item =>
+        have same : freeParts cells size inner tb.shape b (left + 1) i alive =
+            freeParts cells size inner tb.shape b left (i + 1) alive := by
+          simp only [freeParts, part_here]
+        rw [same]
+        rcases later alive (fun z sub => living z (sub_step.mpr (Or.inr sub))) with
+          deep | ⟨after, done, after_is⟩
+        · exact Or.inl deep
+        refine Or.inr ⟨after, done, fun z => ?_⟩
+        rw [after_is z, sub_step (i := i)]
+        constructor
+        · intro ⟨was, not_rest⟩
+          refine ⟨was, ?_⟩
+          rintro (⟨u, part, _⟩ | sub)
+          · rw [part_here] at part
+            cases part
+          · exact not_rest sub
+        · intro ⟨was, neither⟩
+          exact ⟨was, fun sub => neither (Or.inr sub)⟩
+      | own item =>
+        obtain ⟨nodup, kids⟩ := forest.down b tb i item known part_here
+        have room : i < size b :=
+          Nat.lt_of_lt_of_le (Shape.part_lt part_here) (forest.sized b tb known)
+        have here_is : ∀ z, (∃ u, tb.shape.part i = some (.own u) ∧
+            ∃ k ∈ cells b i, ∃ t, Under cells u k t z) ↔
+            ∃ k ∈ cells b i, ∃ t, Under cells item k t z := by
+          intro z
+          constructor
+          · rintro ⟨u, part, found⟩
+            rw [part_here] at part
+            cases part
+            exact found
+          · intro found
+            exact ⟨item, part_here, found⟩
+        rcases free_all_of forest item (tb.level + 1) (inner item)
+          (fun k tk live known_k shape_k below => deeper item k tk live known_k shape_k below)
+          (cells b i) alive nodup (fun k among => ⟨_, kids k among, rfl, rfl⟩)
+          (fun k among t z under =>
+            living z (sub_step.mpr (Or.inl ⟨item, part_here, k, among, t, under⟩))) with
+          deep | ⟨first, freed, first_is⟩
+        · exact Or.inl (by simp only [freeParts, part_here, room, ite_true, deep])
+        have same : freeParts cells size inner tb.shape b (left + 1) i alive =
+            freeParts cells size inner tb.shape b left (i + 1) first := by
+          simp only [freeParts, part_here, room, ite_true, freed]
+        rw [same]
+        have rest_living : ∀ z, Sub cells tb.shape (i + 1) b z → first z = true := by
+          intro z sub
+          refine (first_is z).mpr ⟨living z (sub_step.mpr (Or.inr sub)), ?_⟩
+          intro ⟨k, among, t, under⟩
+          obtain ⟨j, v, k', t', part', among', under'⟩ := sub
+          have known_k := kids k among
+          have known_k' := (forest.down b tb (i + 1 + j) v known part').2 k' among'
+          have one : k = k' := forest.under_one known_k known_k' rfl under under'
+          have index := (forest.sole b b tb tb i (i + 1 + j) item v k known known part_here
+            part' among (one ▸ among')).2
+          omega
+        rcases later first rest_living with deep | ⟨after, done, after_is⟩
+        · exact Or.inl deep
+        refine Or.inr ⟨after, done, fun z => ?_⟩
+        rw [after_is z, first_is z, sub_step (i := i), here_is z]
+        constructor
+        · intro ⟨⟨was, not_kid⟩, not_rest⟩
+          exact ⟨was, fun either => either.elim not_kid not_rest⟩
+        · intro ⟨was, neither⟩
+          exact ⟨⟨was, fun found => neither (Or.inl found)⟩, fun sub => neither (Or.inr sub)⟩
+
+/-- Freeing what a block owns frees just that, or is too deep: when the block is a part of
+a value and all it owns is alive. -/
+theorem free_block {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk}
+    {size : Blk → Nat} (forest : Forest tag cells size) :
+    ∀ (fuel : Nat) (u : Shape) (b : Blk) (tb : Tag) (alive : Blk → Bool), tag b = some tb →
+      tb.shape = u → (∀ z, Sub cells u 0 b z → alive z = true) →
+      (freeBlock cells size fuel u b alive).Good alive (Sub cells u 0 b)
+  | 0, _, _, _, _, _, _, _ => Or.inl rfl
+  | fuel + 1, u, b, tb, alive, known, shape, living => by
+    subst shape
+    exact free_parts forest (freeBlock cells size fuel) (free_block forest fuel) known
+      tb.shape.width 0 alive (by omega) living
+
+/-- Freeing a value frees just the blocks under it, or is too deep: when it is a part of a
+value and all of it is alive. -/
 theorem free_tree {tag : Blk → Option Tag} {cells : Blk → Nat → List Blk}
-    {size : Blk → Nat} (forest : Forest tag cells size) {b : Blk} {tb : Tag} (alive : Blk → Bool)
-    (known : tag b = some tb)
+    {size : Blk → Nat} (forest : Forest tag cells size) {b : Blk} {tb : Tag} (fuel : Nat)
+    (alive : Blk → Bool) (known : tag b = some tb)
     (living : ∀ t z, Under cells tb.shape b t z → alive z = true) :
-    ∃ after, freeTree cells size tb.shape b alive = some after ∧
-      ∀ z, after z = true ↔ alive z = true ∧ ¬∃ t, Under cells tb.shape b t z := by
-  have inner : ∀ k tk live, tag k = some tk → tk.shape = tb.shape →
-      (∀ z, Sub cells tb.shape 0 k z → live z = true) →
-      ∃ after, freeParts cells size tb.shape 0 k live = some after ∧
-        ∀ z, after z = true ↔ live z = true ∧ ¬Sub cells tb.shape 0 k z := by
-    intro k tk live known_k shape_k below
-    exact free_parts forest tb.shape 0 k tk live known_k
-      (fun j => by rw [shape_k, Nat.zero_add]) below
-  obtain ⟨after, done, after_is⟩ := free_all_of forest tb.shape tb.level inner [b] alive
+    (freeTree cells size fuel tb.shape b alive).Good alive
+      fun z => ∃ t, Under cells tb.shape b t z := by
+  rcases free_all_of forest tb.shape tb.level (freeBlock cells size fuel tb.shape)
+    (fun k tk live known_k shape_k below =>
+      free_block forest fuel tb.shape k tk live known_k shape_k below) [b] alive
     (by simp) (fun k among => by
       have here : k = b := by simpa using among
       exact ⟨tb, here ▸ known, rfl, rfl⟩)
     (fun k among t z under => by
       have here : k = b := by simpa using among
-      exact living t z (here ▸ under))
-  refine ⟨after, done, ?_⟩
+      exact living t z (here ▸ under)) with deep | ⟨after, done, after_is⟩
+  · exact Or.inl deep
+  refine Or.inr ⟨after, done, ?_⟩
   intro z
   rw [after_is z]
   simp

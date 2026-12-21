@@ -31,17 +31,17 @@ def world : Shape := .own docs (.own .leaf .leaf)
 
 /-- `function remember(doc: Own<Doc>) { registry.push(doc); }` -/
 def gRemember : Function :=
-  { sig := { params := [⟨.lent, world, false, []⟩, ⟨.own, .leaf, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, world, false, [], false⟩, ⟨.own, .leaf, false, [], false⟩], gives := .nothing }
     body := .all [Act.item 2 0 0, Act.push 2 0 1], out := 3 }
 
 /-- `function report() { count(registry); }` -/
 def gReport : Function :=
-  { sig := { params := [⟨.read, world, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, world, false, [], false⟩], gives := .nothing }
     body := .all [Act.item 2 0 0, Act.readAll 2 0], out := 3 }
 
 /-- `function forget() { registry.pop(); }` -/
 def gForget : Function :=
-  { sig := { params := [⟨.lent, world, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, world, false, [], false⟩], gives := .nothing }
     body := .all [Act.item 2 0 0, Act.field 4 2 0,
       .test 4 .skip (.all [Act.take 3 2 0, Act.drop 3 .leaf])]
     out := 5 }
@@ -87,12 +87,12 @@ example : breaksProgram (globals ++ [gLookAcrossReport]) 3 = false := by native_
 /-- The program itself: it is lent the lasting values to read. It keeps a look at one of
 them across a call that is passed them too. -/
 def lProgram : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }
     body := .all [Act.item 1 0 0, Act.read 1, .call 0 [0] 9, Act.read 1], out := 9 }
 
 /-- A function that reads the lasting values. -/
 def lReader : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }
     body := Act.readAll 0 0, out := 9 }
 
 /-- The start code: it makes the lasting values, runs the program, and the run ends. -/
@@ -103,7 +103,7 @@ def lStart : Function :=
 
 /-- A program that frees a lasting value it was lent to read. -/
 def lFrees : Function :=
-  { sig := { params := [⟨.read, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .nothing }
     body := Act.drop 0 docs, out := 9 }
 
 example : Program.allPass [lReader, lProgram, lStart] = true := by native_decide
@@ -119,7 +119,7 @@ def cell : Shape := .own .leaf .leaf
 /-- `function produce(out: Doc)`: writes a new block into the variable it was passed the
 address of, and frees what the variable held. -/
 def sProduce : Function :=
-  { sig := { params := [⟨.lent, cell, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.lent, cell, false, [], false⟩], gives := .nothing }
     body := .all [Act.make 1 .leaf, Act.field 2 0 0,
       .test 2 (Act.push 0 0 1)
         (.all [Act.take 3 0 0, Act.push 0 0 1, Act.drop 3 .leaf])]

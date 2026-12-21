@@ -133,6 +133,7 @@ partial class Lowering {
     ]);
     const data = frame.made.load(kPointerType, slots);
 
+    this.copyNoted(removed, object);
     this.itemsPlaced(frame, data, items, element);
     this.dropping(frame, array);
 

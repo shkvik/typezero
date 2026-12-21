@@ -349,13 +349,13 @@ partial class Lowering {
     return true;
   }
 
-  private readonly fieldPlaceOf(
+  private fieldPlaceOf(
     frame: Read<Frame>,
     object: LLVMValue,
     layout: Read<ClassLayout>,
     field: LayoutField,
   ): Place {
-    const pointer = frame.made.field(layout.struct, object, field.index);
+    const pointer = this.namedField(frame.made, object, layout, field);
 
     return { pointer, type: field.ir, tz: field.type, owner: -1 };
   }
@@ -387,7 +387,7 @@ partial class Lowering {
         continue;
       }
 
-      const address = frame.made.field(from.struct, base, field.index);
+      const address = this.namedField(frame.made, base, from, field);
       const given = this.spreadField(frame, address, field);
       const value = this.converted(frame, given, target.type, expr.loc);
       if (value == undefined) {
@@ -469,10 +469,14 @@ partial class Lowering {
       const offset = this.ir.integer(kIntType, `${first.offset}`);
       const pointer = frame.made.element(kByteType, object, offset);
 
+      this.chosenNamed(pointer, object, layouts, spots);
+
       return { pointer, type: first.ir, tz, owner: -1 };
     }
 
     const pointer = this.chosenField(frame, object, layouts, spots);
+
+    this.chosenNamed(pointer, object, layouts, spots);
 
     return { pointer, type: first.ir, tz, owner: -1 };
   }
@@ -507,7 +511,7 @@ partial class Lowering {
 
         frame.made.conditionalBranch(test, here, next);
         frame.made.open(here);
-        pointers.push(frame.made.field(layout.struct, object, spot.index));
+        pointers.push(this.namedField(frame.made, object, layout, spot));
         blocks.push(frame.made.currentBlock());
         frame.made.branch(end);
         frame.made.open(next);
@@ -515,7 +519,7 @@ partial class Lowering {
         continue;
       }
 
-      pointers.push(frame.made.field(layout.struct, object, spot.index));
+      pointers.push(this.namedField(frame.made, object, layout, spot));
       blocks.push(frame.made.currentBlock());
       frame.made.branch(end);
     }
@@ -525,12 +529,8 @@ partial class Lowering {
     return frame.made.phi(kPointerType, pointers, blocks);
   }
 
-  private readonly objectClassId(
-    frame: Read<Frame>,
-    object: LLVMValue,
-  ): LLVMValue {
-    const kind = frame.made.field(kObjectHeader, object, 1);
-    const layout = frame.made.load(kPointerType, kind);
+  private objectClassId(frame: Read<Frame>, object: LLVMValue): LLVMValue {
+    const layout = this.descriptorOf(frame.made, object);
     const id = frame.made.field(kLayoutHead, layout, kClassIdIndex);
 
     return frame.made.load(kFlagType, id);
@@ -643,7 +643,7 @@ partial class Lowering {
       }
 
       const owned = this.owning(frame, value);
-      const address = frame.made.field(layout.struct, object, field.index);
+      const address = this.namedField(frame.made, object, layout, field);
 
       frame.made.store(owned.value, address);
     }

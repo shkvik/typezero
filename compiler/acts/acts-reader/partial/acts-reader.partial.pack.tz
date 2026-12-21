@@ -1,0 +1,133 @@
+import {
+  ActsBlock,
+  ActsExit,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly hasSecond(kind: PieceKind): boolean {
+    return (
+      kind == PieceKind.Copy ||
+      kind == PieceKind.Item ||
+      kind == PieceKind.Field ||
+      kind == PieceKind.Take
+    );
+  }
+
+  private readonly hasThird(kind: PieceKind): boolean {
+    return kind == PieceKind.Put || kind == PieceKind.Store;
+  }
+
+  private readonly namedIn(blocks: Read<ActsBlock[]>): Set<int> {
+    const used = new Set<int>();
+
+    for (const block of blocks) {
+      for (const piece of block.pieces) {
+        used.add(piece.first);
+
+        if (this.hasSecond(piece.kind)) {
+          used.add(piece.second);
+        }
+        if (this.hasThird(piece.kind)) {
+          used.add(piece.third);
+        }
+
+        for (const arg of piece.args) {
+          used.add(arg);
+        }
+      }
+
+      if (block.exit.kind == ExitKind.Test) {
+        used.add(block.exit.first);
+      }
+    }
+
+    return used;
+  }
+
+  private readonly slotsOf(
+    blocks: Read<ActsBlock[]>,
+    params: int,
+    out: int,
+  ): Map<int, int> {
+    const used = this.namedIn(blocks);
+    const slots = new Map<int, int>();
+    const names: int[] = [];
+
+    used.add(out);
+
+    for (const name of used) {
+      if (name >= params) {
+        names.push(name);
+      }
+    }
+
+    names.sort((first, second) => first - second);
+
+    for (let param = 0; param < params; param++) {
+      slots.set(param, param);
+    }
+
+    for (const name of names) {
+      slots.set(name, slots.size);
+    }
+
+    return slots;
+  }
+
+  private readonly packedPiece(
+    piece: Read<ActsPiece>,
+    slots: Read<Map<int, int>>,
+  ): ActsPiece {
+    let second = piece.second;
+    let third = piece.third;
+    if (this.hasSecond(piece.kind)) {
+      second = slots.get(second) ?? second;
+    }
+    if (this.hasThird(piece.kind)) {
+      third = slots.get(third) ?? third;
+    }
+
+    return {
+      kind: piece.kind,
+      first: slots.get(piece.first) ?? piece.first,
+      second,
+      third,
+      shape: piece.shape,
+      callee: piece.callee,
+      args: piece.args.map((arg) => slots.get(arg) ?? arg),
+    };
+  }
+
+  private readonly packedExit(
+    exit: ActsExit,
+    slots: Read<Map<int, int>>,
+  ): ActsExit {
+    if (exit.kind != ExitKind.Test) {
+      return exit;
+    }
+
+    return {
+      kind: exit.kind,
+      first: slots.get(exit.first) ?? exit.first,
+      second: exit.second,
+      third: exit.third,
+    };
+  }
+
+  private readonly packed(
+    blocks: Read<ActsBlock[]>,
+    slots: Read<Map<int, int>>,
+  ): ActsBlock[] {
+    return blocks.map((block): ActsBlock => {
+      return {
+        pieces: block.pieces.map((piece) => this.packedPiece(piece, slots)),
+        exit: this.packedExit(block.exit, slots),
+        rank: block.rank,
+      };
+    });
+  }
+}

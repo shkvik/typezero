@@ -1,0 +1,187 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { ActsState } from "../../acts-state/acts-state.tz";
+import { SeenKind } from "../../types/acts.types.check.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly allOf(isLive: boolean): boolean[] {
+    const made: boolean[] = [];
+
+    while (made.length < this.width) {
+      made.push(isLive);
+    }
+
+    return made;
+  }
+
+  private readonly liveAt(
+    lives: Read<boolean[][]>,
+    block: int,
+  ): boolean[] {
+    return lives[block]?.slice() ?? this.allOf(true);
+  }
+
+  private readonly liveOut(lives: Read<boolean[][]>, exit: ActsExit): boolean[] {
+    switch (exit.kind) {
+      case ExitKind.Jump:
+        return this.liveAt(lives, exit.first);
+      case ExitKind.Branch:
+        return this.either(lives, exit.first, exit.second);
+      case ExitKind.Test: {
+        const made = this.either(lives, exit.second, exit.third);
+
+        cellPut(made, exit.first, true);
+
+        return made;
+      }
+      default:
+        return this.allOf(false);
+    }
+  }
+
+  private readonly either(
+    lives: Read<boolean[][]>,
+    first: int,
+    second: int,
+  ): boolean[] {
+    const made = this.liveAt(lives, first);
+    const other = this.liveAt(lives, second);
+
+    for (let register = 0; register < made.length; register++) {
+      if (other[register] == true) {
+        cellPut(made, register, true);
+      }
+    }
+
+    return made;
+  }
+
+  private readonly isWriting(kind: PieceKind): boolean {
+    switch (kind) {
+      case PieceKind.Make:
+      case PieceKind.Copy:
+      case PieceKind.Clear:
+      case PieceKind.Mark:
+      case PieceKind.Item:
+      case PieceKind.Field:
+      case PieceKind.Take:
+      case PieceKind.Call:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly readsOf(piece: Read<ActsPiece>): int[] {
+    switch (piece.kind) {
+      case PieceKind.Copy:
+      case PieceKind.Item:
+      case PieceKind.Field:
+      case PieceKind.Take:
+        return [piece.second];
+      case PieceKind.Read:
+      case PieceKind.DropIf:
+        return [piece.first];
+      case PieceKind.Put:
+      case PieceKind.Store:
+        return [piece.first, piece.third];
+      case PieceKind.Call:
+        return piece.args.slice();
+      default:
+        return [];
+    }
+  }
+
+  private readonly liveIn(
+    lives: Read<boolean[][]>,
+    block: Read<ActsBlock>,
+  ): boolean[] {
+    const made = this.liveOut(lives, block.exit);
+
+    for (let index = block.pieces.length - 1; index >= 0; index--) {
+      const piece = block.pieces[index];
+      if (piece == undefined) {
+        continue;
+      }
+      if (this.isWriting(piece.kind)) {
+        cellPut(made, piece.first, false);
+      }
+
+      for (const register of this.readsOf(piece)) {
+        cellPut(made, register, true);
+      }
+    }
+
+    return made;
+  }
+
+  private readonly isSameLife(
+    first: Read<boolean[]>,
+    second: Read<boolean[]> | undefined,
+  ): boolean {
+    if (second == undefined) {
+      return false;
+    }
+
+    for (let index = 0; index < first.length; index++) {
+      if (first[index] != second[index]) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly livesOf(blocks: Read<readonly ActsBlock[]>): boolean[][] {
+    let lives: boolean[][] = [];
+    let isChanging = true;
+
+    while (lives.length < blocks.length) {
+      lives.push(this.allOf(false));
+    }
+
+    while (isChanging) {
+      const next: boolean[][] = [];
+
+      isChanging = false;
+
+      for (let here = 0; here < blocks.length; here++) {
+        const block = blocks[here];
+        if (block == undefined) {
+          continue;
+        }
+
+        const made = this.liveIn(lives, block);
+        if (!this.isSameLife(made, lives[here])) {
+          isChanging = true;
+        }
+
+        next.push(made);
+      }
+
+      lives = next;
+    }
+
+    return lives;
+  }
+
+  private dimmed(state: ActsState, alive: Read<boolean[]> | undefined): void {
+    const width = state.width();
+    if (alive == undefined) {
+      return;
+    }
+
+    for (let register = 0; register < width; register++) {
+      if (alive[register] == false) {
+        state.seenPut(register, { kind: SeenKind.Gone, first: 0, shape: 0 });
+      }
+    }
+  }
+}

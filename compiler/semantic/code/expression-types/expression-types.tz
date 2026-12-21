@@ -186,7 +186,7 @@ import {
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
-import { Module, Program } from "../../../program/module/types/module.types.tz";
+import { Program } from "../../../program/module/types/module.types.tz";
 import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
 import { ModuleScopes } from "../../../program/scopes/types/scopes.types.tz";
 import { TypeStore } from "../../../program/type/type-store/type-store.tz";
@@ -453,7 +453,7 @@ export class ExpressionTypes {
   public finish(): void {
     for (const module of this.types.program.modules) {
       if (module.isDeclarationOnly) {
-        this.declaredFunctionsTyped(module);
+        this.declaredFunctionsTyped(module.id);
       } else {
         this.checkModule(module.id);
       }
@@ -466,8 +466,13 @@ export class ExpressionTypes {
     this.isFinished = true;
   }
 
-  private declaredFunctionsTyped(module: Read<Module>): void {
+  private declaredFunctionsTyped(id: int): void {
     const tree = this.types.program.tree;
+
+    const module = this.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
 
     for (const item of tree.stmtsOf(module.file.itemsList)) {
       if (item.kind == StmtKind.Function) {

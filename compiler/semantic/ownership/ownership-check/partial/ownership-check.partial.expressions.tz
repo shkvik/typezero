@@ -203,7 +203,8 @@ partial class OwnershipCheck {
     const objectExpr = tree.exprOf(expr.objectId);
     const base = this.evaluateBase(objectExpr);
     const object = this.keptBase(base, objectExpr, expr);
-    const inner = this.stepInto(object, expr.name, expr.loc, isChecked);
+    const stepped = this.stepInto(object, expr.name, expr.loc, isChecked);
+    const inner = this.thawed(stepped, expr);
     if (isChecked && this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
     }
@@ -239,7 +240,8 @@ partial class OwnershipCheck {
     this.dropHolds(mark);
 
     const step = this.indexStep(expr);
-    const inner = this.stepInto(object, step, expr.loc, isChecked);
+    const stepped = this.stepInto(object, step, expr.loc, isChecked);
+    const inner = this.thawed(stepped, expr);
     if (isChecked && this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
     }

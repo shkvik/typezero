@@ -1,0 +1,266 @@
+class Item {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed ${this.name}`);
+  }
+}
+
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed label ${this.text}`);
+  }
+}
+
+class Box {
+  public readonly label: Label;
+  public items: Item[];
+
+  public constructor(text: string) {
+    this.label = new Label(text);
+    this.items = [new Item(text)];
+  }
+
+  public readonly first(): Read<Item> | undefined {
+    return this.items[0];
+  }
+
+  public readonly audit(shop: Shop): int {
+    const first = this.items[0];
+    if (first == undefined) {
+      return 0;
+    }
+
+    shop.shrink();
+
+    return first.name.length;
+  }
+}
+
+class Shop {
+  private readonly boxes: readonly Box[];
+  private spare: Box;
+  private sold: int;
+
+  public constructor() {
+    this.boxes = [new Box("apple"), new Box("plum")];
+    this.spare = new Box("pear");
+    this.sold = 0;
+  }
+
+  public shrink(): void {
+    const mine = this.boxes[0];
+    if (mine == undefined) {
+      return;
+    }
+
+    mine.items.pop();
+    this.sold += 1;
+  }
+
+  public swap(): void {
+    this.spare = new Box("fig");
+  }
+
+  public sell(box: Read<Box>): int {
+    const first = box.items[0];
+    if (first == undefined) {
+      return 0;
+    }
+
+    this.shrink();
+
+    return first.name.length;
+  }
+
+  public note(label: Read<Label>): int {
+    this.sold += label.text.length;
+
+    return this.sold;
+  }
+
+  public passed(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    return this.sell(box);
+  }
+
+  public looped(): int {
+    let total: int = 0;
+
+    for (const box of this.boxes) {
+      total += this.sell(box);
+    }
+
+    return total;
+  }
+
+  public received(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    return box.audit(this);
+  }
+
+  public calledBack(): int {
+    let total: int = 0;
+
+    this.boxes.forEach((box) => {
+      total += this.sell(box);
+    });
+
+    return total;
+  }
+
+  public deeper(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const first = box.items[0];
+    if (first == undefined) {
+      return 0;
+    }
+
+    this.shrink();
+
+    return first.name.length;
+  }
+
+  public popped(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const first = box.items[0];
+    if (first == undefined) {
+      return 0;
+    }
+
+    box.items.pop();
+
+    return first.name.length;
+  }
+
+  public given(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const first = box.first();
+    if (first == undefined) {
+      return 0;
+    }
+
+    this.shrink();
+
+    return first.name.length;
+  }
+
+  public found(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const first = box.items.find((one) => one.name.length > 0);
+    if (first == undefined) {
+      return 0;
+    }
+
+    this.shrink();
+
+    return first.name.length;
+  }
+
+  public walked(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    let total: int = 0;
+
+    for (const item of box.items) {
+      this.shrink();
+
+      total += item.name.length;
+    }
+
+    return total;
+  }
+
+  public collected(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const looks: Read<Item>[] = [];
+
+    for (const item of box.items) {
+      looks.push(item);
+    }
+
+    this.shrink();
+
+    return looks[0]?.name.length ?? 0;
+  }
+
+  public swapped(): int {
+    const box = this.spare;
+    const label = box.label;
+
+    this.swap();
+
+    return label.text.length;
+  }
+
+  public kept(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const label = box.label;
+
+    this.shrink();
+
+    const count = this.note(label);
+
+    return count + box.items.length + label.text.length;
+  }
+}
+
+const shop = new Shop();
+
+console.log(shop.passed());
+console.log(shop.looped());
+console.log(shop.received());
+console.log(shop.calledBack());
+console.log(shop.deeper());
+console.log(shop.popped());
+console.log(shop.given());
+console.log(shop.found());
+console.log(shop.walked());
+console.log(shop.collected());
+console.log(shop.swapped());
+console.log(shop.kept());

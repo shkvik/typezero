@@ -23,7 +23,7 @@ the machine from outside (`Calls`), and the proof asks of it only what the signa
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
 
 inductive Code where
   | act (a : Act)
@@ -397,7 +397,7 @@ def allows (code : Code) : Bool :=
 /-- What an end of a piece of code must be: no memory error; the check still describes the
 machine; what follows passes, or the function may return; and what the function may not
 touch is as it was at `start`. -/
-def Ended.Good (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool)) (origin : Nat → Option Blk)
+def Ended.Good (frame : Blk → Prop) (guest : Blk → Option Shape) (origin : Nat → Option (Blk × Shape))
     (start : Machine) (done rest : Check → Bool) : Ended → Prop
   | .error => False
   | .stopped => True
@@ -424,7 +424,7 @@ call by the signature, the callee makes no memory error, the state the check hol
 the call describes the machine the callee came back with, and what the caller may not
 touch stayed. -/
 def CallsGood (sigs : Nat → Option Signature) (calls : Calls) : Prop :=
-  ∀ (frame : Blk → Prop) (guest : Blk → Option (Shape × Bool)) (origin : Nat → Option Blk) (place : Nat → Blk)
+  ∀ (frame : Blk → Prop) (guest : Blk → Option Shape) (origin : Nat → Option (Blk × Shape)) (place : Nat → Blk)
     (tag : Blk → Option Tag) (c after : Check) (m : Machine) (f : Nat) (sig : Signature) (args : List Nat) (into : Nat)
     (luck : Nat → Luck),
     Fits frame guest origin place tag c m → sigs f = some sig → c.call sig args into = some after →
@@ -692,11 +692,11 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
           obtain ⟨either, kept⟩ := answer
           rcases either with ⟨moved, marks, fits_after⟩ | ⟨empty, moved, marks, nothing, fits_after⟩
           · exact ⟨moved, marks, after, fits_after, passed.1,
-              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.still⟩⟩
+              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
           · have rest_empty := passed.2
             rw [nothing] at rest_empty
             exact ⟨moved, marks, empty, fits_after, rest_empty,
-              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.still⟩⟩
+              ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
   | .callAny among args into, width, done, rest, place, tag, c, m, luck, fits, passed => by
     unfold Check.passes at passed
     cases one : oneSignature sigs among with
@@ -727,11 +727,11 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
             rcases either with ⟨moved, marks, fits_after⟩ |
               ⟨empty, moved, marks, nothing, fits_after⟩
             · exact ⟨moved, marks, after, fits_after, passed.1,
-                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.still⟩⟩
+                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
             · have rest_empty := passed.2
               rw [nothing] at rest_empty
               exact ⟨moved, marks, empty, fits_after, rest_empty,
-                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.still⟩⟩
+                ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
 
   | .test r empty full, width, done, rest, place, tag, c, m, luck, fits, passed => by
     unfold Check.passes at passed

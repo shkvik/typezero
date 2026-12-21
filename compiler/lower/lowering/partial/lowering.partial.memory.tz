@@ -107,7 +107,7 @@ partial class Lowering {
       return;
     }
 
-    const lines = this.linesOf(frame.module, module.source.text);
+    const lines = this.linesOf(frame.module);
     const line = lines?.placeOf(this.statementLoc).line ?? 0;
     const kind = this.kindName(inner);
 

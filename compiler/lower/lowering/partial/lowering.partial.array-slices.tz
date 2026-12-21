@@ -101,6 +101,7 @@ partial class Lowering {
       hasEnd,
     ]);
 
+    this.copyNoted(value, result);
     this.dropping(frame, array);
 
     return { type: kPointerType, value, tz: result, owned: true };
@@ -135,6 +136,7 @@ partial class Lowering {
 
     const removed = this.itemsDrained(frame, array.value);
 
+    this.copyNoted(removed, object);
     this.dropping(frame, array);
 
     return { type: kPointerType, value: removed, tz: object, owned: true };
@@ -459,6 +461,8 @@ partial class Lowering {
     const zero = this.ir.zero(kIntType);
     const none = this.ir.zero(kFlagType);
     const copy = frame.made.call(copying, [array.value, zero, zero, none]);
+
+    this.copyNoted(copy, array.tz);
 
     this.dropping(frame, array);
 

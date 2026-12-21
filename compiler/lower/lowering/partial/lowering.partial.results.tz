@@ -281,7 +281,7 @@ partial class Lowering {
       return this.ir.zero(kPointerType);
     }
 
-    const lines = this.linesOf(frame.module, module.source.text);
+    const lines = this.linesOf(frame.module);
     const line = lines?.placeOf(loc).line ?? 0;
     const file = this.siteFile(module.source.path);
     const where = `${file}:${line}`;
@@ -319,12 +319,10 @@ partial class Lowering {
     return native.replaceAll(kWindowsSeparator, kPathSeparator);
   }
 
-  private linesOf(
-    module: int,
-    text: Read<Buffer>,
-  ): Read<SourceLines> | undefined {
-    if (!this.lines.has(module)) {
-      const made = new SourceLines(text);
+  private linesOf(module: int): Read<SourceLines> | undefined {
+    const found = this.values.types.program.modules[module];
+    if (found != undefined && !this.lines.has(module)) {
+      const made = new SourceLines(found.source.text);
 
       this.lines.set(module, made);
     }

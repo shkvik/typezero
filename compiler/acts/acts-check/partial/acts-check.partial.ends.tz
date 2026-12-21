@@ -1,0 +1,171 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsRoot,
+  CheckGives,
+  CheckParam,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsPass, GivesKind } from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly variantsOf(params: Read<CheckParam[]>): boolean[][] {
+    let found: boolean[][] = [[]];
+
+    for (const param of params) {
+      const next: boolean[][] = [];
+
+      for (const mask of found) {
+        next.push(mask.concat([true]));
+
+        if (param.isNullable) {
+          next.push(mask.concat([false]));
+        }
+      }
+
+      found = next;
+    }
+
+    return found;
+  }
+
+  private entryOf(
+    params: Read<CheckParam[]>,
+    present: Read<boolean[]>,
+  ): ActsState {
+    const state = new ActsState(this.width);
+
+    for (let number = 0; number < params.length; number++) {
+      const param = params[number];
+      if (param == undefined || present[number] != true) {
+        state.rootAdded(undefined);
+
+        continue;
+      }
+
+      const into = this.lists
+        .listOf(param.into)
+        .filter((name) => name < params.length && present[name] == true);
+      const parts: int[] = [];
+      const width = this.widthOf(param.shape);
+
+      while (param.isFresh && parts.length < width) {
+        parts.push(parts.length);
+      }
+
+      const root: ActsRoot = {
+        isAlive: true,
+        shape: param.shape,
+        srcs: this.lists.idOf(into),
+        isStale: false,
+        isLent: param.pass != ActsPass.Own,
+        isFrozen: param.pass == ActsPass.Read,
+        param: number,
+        empty: this.lists.idOf(parts),
+      };
+
+      state.rootAdded(root);
+      state.seenPut(number, this.seen(SeenKind.Root, number, 0));
+    }
+
+    return state;
+  }
+
+  private readonly isSettled(state: Read<ActsState>, but: int): boolean {
+    const next = state.next();
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      const isHeld = root != undefined && root.isAlive && !root.isLent;
+      if (isHeld && number != but) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isParam(
+    state: Read<ActsState>,
+    number: int,
+    param: int,
+  ): boolean {
+    const root = state.rootOf(number);
+
+    return root != undefined && root.param == param;
+  }
+
+  private isFinished(
+    state: Read<ActsState>,
+    gives: CheckGives,
+    out: int,
+  ): boolean {
+    if (gives.kind != GivesKind.Fresh) {
+      return this.isSettled(state, -1);
+    }
+
+    const mine = this.mineOf(state, out);
+    const root = state.rootOf(mine);
+    if (root == undefined || root.shape != gives.shape) {
+      return false;
+    }
+    if (this.hasLooks(gives.shape)) {
+      const names = this.lists.listOf(gives.into);
+      const isSourced = this.lists.listOf(root.srcs).every((source) => {
+        const isNamed = names.some((name) => {
+          return this.isParam(state, source, name);
+        });
+
+        return state.isLive(source) && isNamed;
+      });
+      if (root.isStale || !isSourced) {
+        return false;
+      }
+    }
+
+    return this.isSettled(state, mine);
+  }
+
+  private readonly isLookBack(
+    state: Read<ActsState>,
+    gives: CheckGives,
+    out: int,
+  ): boolean {
+    const seen = state.seenOf(out);
+    if (gives.kind == GivesKind.Look) {
+      const isRoot = seen.kind == SeenKind.Root;
+
+      return isRoot && this.isParam(state, seen.first, gives.param);
+    }
+    if (gives.kind != GivesKind.Item) {
+      return true;
+    }
+    if (seen.kind != SeenKind.Item || seen.shape != gives.shape) {
+      return false;
+    }
+
+    return this.lists.listOf(seen.first).every((top) => {
+      return state.isLive(top) && this.isParam(state, top, gives.param);
+    });
+  }
+
+  private returnsOf(state: Read<ActsState>, target: int, out: int): boolean {
+    const gives = this.gives[target];
+    if (gives == undefined) {
+      return false;
+    }
+
+    const isGiven =
+      this.isFinished(state, gives, out) && this.isLookBack(state, gives, out);
+    if (isGiven) {
+      return true;
+    }
+    if (this.orNothing[target] != true) {
+      return false;
+    }
+
+    const isNothing = state.seenOf(out).kind == SeenKind.Null;
+
+    return isNothing && this.isSettled(state, -1);
+  }
+}

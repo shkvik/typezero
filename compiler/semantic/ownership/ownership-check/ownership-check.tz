@@ -330,7 +330,7 @@ export class OwnershipCheck {
   public run(): void {
     for (const module of this.values.types.program.modules) {
       if (this.isChecked(module)) {
-        this.indexModule(module);
+        this.indexModule(module.id);
       }
     }
 
@@ -340,7 +340,7 @@ export class OwnershipCheck {
     for (const id of this.values.types.program.order) {
       const module = this.values.types.program.modules[id];
       if (module != undefined && this.isChecked(module)) {
-        this.checkTop(module);
+        this.checkTop(id);
       }
     }
 
@@ -348,7 +348,7 @@ export class OwnershipCheck {
 
     for (const module of this.values.types.program.modules) {
       if (this.isChecked(module)) {
-        this.checkModule(module);
+        this.checkModule(module.id);
       }
     }
 
@@ -393,8 +393,13 @@ export class OwnershipCheck {
     return !module.source.isLibrary || kCheckedLibraries.includes(module.name);
   }
 
-  private indexModule(module: Read<Module>): void {
+  private indexModule(id: int): void {
     const tree = this.values.types.program.tree;
+
+    const module = this.values.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
 
     for (const item of tree.stmtsOf(module.file.itemsList)) {
       this.indexStatement(module.id, item);
@@ -405,7 +410,7 @@ export class OwnershipCheck {
       }
     }
     if (!module.source.isLibrary) {
-      this.noteOwnCode(module);
+      this.noteOwnCode(id);
     }
   }
 

@@ -45,7 +45,7 @@ partial class ActsReader {
 
         continue;
       }
-      if (param.type.shape == kNoShape) {
+      if (this.ledger.soundShape(param.type.shape) == kNoShape) {
         gaps.push("a parameter has a shape the model does not know");
       }
 
@@ -54,6 +54,7 @@ partial class ActsReader {
         pass: this.passOf(param),
         shape: param.type.shape,
         isNullable: param.type.isNullable,
+        isFresh: false,
         into: [],
       });
     }
@@ -93,19 +94,25 @@ partial class ActsReader {
     if (self == LedgerSelf.ReadReceiver) {
       pass = ActsPass.Read;
     }
-    if (shape == kNoShape) {
+    if (this.ledger.soundShape(shape) == kNoShape) {
       gaps.push("the receiver has a shape the model does not know");
     }
 
     places.push(params.length);
-    params.push({ pass, shape, isNullable: false, into: [] });
+    params.push({
+      pass,
+      shape,
+      isNullable: false,
+      isFresh: self == LedgerSelf.Maker,
+      into: [],
+    });
   }
 
   private readonly passOf(param: Read<LedgerParam>): ActsPass {
     if (!param.isLent) {
       return ActsPass.Own;
     }
-    if (param.pass == PassKind.Read) {
+    if (param.pass == PassKind.Read || param.pass == PassKind.Lent) {
       return ActsPass.Read;
     }
 
@@ -128,7 +135,7 @@ partial class ActsReader {
     if (!this.isTrackedHold(result.hold)) {
       return nothing;
     }
-    if (result.shape == kNoShape) {
+    if (this.ledger.soundShape(result.shape) == kNoShape) {
       gaps.push("the result has a shape the model does not know");
     }
     if (!signature.isLending) {
@@ -205,6 +212,9 @@ partial class ActsReader {
       const one = shapes[at];
       if (one == undefined) {
         return false;
+      }
+      if (one.kind == ActShapeKind.Knot) {
+        return this.ledger.areKnotsLooking();
       }
       if (one.kind == ActShapeKind.Look || this.hasLooks(one.item)) {
         return true;

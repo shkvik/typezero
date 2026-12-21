@@ -149,7 +149,7 @@ partial class OwnershipCheck {
     const isChanged = this.isChangedIn(key, exprs);
     const kind = this.loanKindOf(isChanged);
     const whole = this.wholePlace(key);
-    const looked = this.loansOfPlaceAs(whole, kind, false);
+    const looked = this.loansOfPlaceAs(whole, kind, false, true);
 
     for (const loan of looked) {
       loans.push(loan);

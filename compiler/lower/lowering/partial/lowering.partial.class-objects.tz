@@ -187,7 +187,7 @@ partial class Lowering {
     );
     const object = this.runtimeValue(frame, making, kPointerType, [sizeValue]);
 
-    const madeShape = this.layoutActShape(layout);
+    const madeShape = this.madeActShape(layout);
 
     this.ledger.madeNoted(object, madeShape);
 
@@ -207,7 +207,7 @@ partial class Lowering {
     layout: Read<ClassLayout>,
   ): void {
     for (const field of this.fieldsOf(layout)) {
-      const address = frame.made.field(layout.struct, object, field.index);
+      const address = this.namedField(frame.made, object, layout, field);
 
       frame.made.store(this.ir.zero(field.ir), address);
     }
@@ -257,7 +257,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const pointer = frame.made.field(layout.struct, object, field.index);
+    const pointer = this.namedField(frame.made, object, layout, field);
 
     return { pointer, type: field.ir, tz: field.type, owner: -1 };
   }

@@ -28,6 +28,9 @@ structure Param where
   nullable : Bool := false
   /-- The parameters the looks held in the value look into. -/
   into : List Nat := []
+  /-- The value is passed with every part of its block empty: an object that was just made
+  and is given to the function that fills it. -/
+  fresh : Bool := false
   deriving DecidableEq, Repr
 
 /-- What a function gives back. -/
@@ -69,22 +72,39 @@ looks can be read. -/
 def viewable (root : Root) (param : Param) : Bool :=
   !param.shape.hasLooks || (param.pass != .lent && !root.stale)
 
+/-- A value that is passed as just made has every part of its block empty. -/
+def hollow (root : Root) (param : Param) : Bool :=
+  !param.fresh || (List.range param.shape.width).all root.empty.contains
+
 /-- The alive root a register points at, when the root is of the shape the parameter wants
 and the function may pass it so. -/
 def held (c : Check) (param : Param) (r : Nat) : Option (Option Nat) :=
   match c.owner r with
   | some (n, root) =>
     if root.shape == param.shape && passable root param.pass && viewable root param then
-      some (some n)
+      if hollow root param then some (some n) else none
     else none
   | none => none
 
-/-- What an argument is: the alive root it points at (`some (some n)`); nothing, when the
-register holds nothing and the parameter may be nothing (`some none`). `none`: refused. -/
+/-- What an argument that is only read is: a block of the shape the parameter wants inside
+the value of one of these roots, all of them alive. A whole value is such a block too. When
+the block holds looks, they can be read. The callee changes nothing under the block, so
+two such arguments may be one block, or one may lie inside the other. -/
+def sight (c : Check) (param : Param) (r : Nat) : Option (List Nat) :=
+  match c.node r with
+  | some (tops, s) =>
+    if s == param.shape && (!s.hasLooks || tops.all c.clear) then some tops else none
+  | none => none
+
+/-- What an argument is, when the callee may change or take it: the alive root it points at
+(`some (some n)`). Nothing is noted (`some none`) when the register holds nothing and the
+parameter may be nothing, and when the argument is only read. `none`: refused. -/
 def argument (c : Check) (param : Param) (r : Nat) : Option (Option Nat) :=
   match c.seen r with
   | .null => if param.nullable then some none else none
-  | _ => c.held param r
+  | _ =>
+    if param.pass == .read then (c.sight param r).map fun _ => none
+    else c.held param r
 
 def arguments (c : Check) : List Param → List Nat → Option (List (Option Nat))
   | [], [] => some []
@@ -94,24 +114,64 @@ def arguments (c : Check) : List Param → List Nat → Option (List (Option Nat
     | _, _ => none
   | _, _ => none
 
-/-- No root is passed twice. -/
+/-- What is noted of one argument when it is only read: the roots its block is inside the
+value of. -/
+def sightOf (c : Check) (param : Param) (r : Nat) : Option (List Nat) :=
+  match c.seen r with
+  | .null => none
+  | _ => if param.pass == .read then c.sight param r else none
+
+/-- What is passed for the parameters that are only read: for each the roots its block is
+inside the value of. -/
+def sights (c : Check) : List Param → List Nat → List (Option (List Nat))
+  | param :: params, r :: rest => c.sightOf param r :: sights c params rest
+  | _, _ => []
+
+/-- The root the register points at, when it points at a whole value. -/
+def wholeOf (c : Check) (r : Nat) : Option Nat :=
+  match c.seen r with
+  | .root n => some n
+  | _ => none
+
+/-- The roots that are passed whole, by argument: to be read, changed or taken. -/
+def wholes (c : Check) (args : List Nat) : List (Option Nat) :=
+  args.map c.wholeOf
+
+/-- No root is passed twice to be changed or taken. -/
 def distinct : List (Option Nat) → Bool
   | [] => true
   | none :: rest => distinct rest
   | some n :: rest => !rest.contains (some n) && distinct rest
 
-/-- The looks held in a value that is passed look only into what is passed for the
-parameters the signature names. -/
-def sourced (c : Check) (all : List (Option Nat)) : List (Option Nat) → List Param → Bool
-  | some n :: roots, param :: params =>
-    (!param.shape.hasLooks ||
-      match c.root n with
-      | some root => root.srcs.all fun s => param.into.any fun i => all[i]? == some (some s)
-      | none => false) && sourced c all roots params
-  | none :: roots, _ :: params => sourced c all roots params
-  | _, _ => true
+/-- Nothing that is only read is inside a value that is passed to be changed or taken. -/
+def aside (roots : List (Option Nat)) (sights : List (Option (List Nat))) : Bool :=
+  sights.all fun slot =>
+    match slot with
+    | some tops => tops.all fun t => !roots.contains (some t)
+    | none => true
 
-/-- How a root is passed in the call, if it is passed. -/
+/-- The looks the value of the root holds look only into roots that are passed whole for
+the parameters of the list. -/
+def sourcedBy (c : Check) (whole : List (Option Nat)) (into : List Nat) (n : Nat) : Bool :=
+  match c.root n with
+  | some root => root.srcs.all fun s => into.any fun i => whole[i]? == some (some s)
+  | none => false
+
+/-- The looks held in a value that is passed look only into what is passed whole for the
+parameters the signature names. -/
+def sourced (c : Check) (whole : List (Option Nat)) :
+    List (Option Nat) → List (Option (List Nat)) → List Param → Bool
+  | slot :: roots, sight :: sights, param :: params =>
+    (!param.shape.hasLooks ||
+      ((match slot with
+        | some n => c.sourcedBy whole param.into n
+        | none => true) &&
+        match sight with
+        | some tops => tops.all (c.sourcedBy whole param.into)
+        | none => true)) && sourced c whole roots sights params
+  | _, _, _ => true
+
+/-- How a root is passed in the call, if it is passed to be changed or taken. -/
 def passed : List (Option Nat) → List Param → Nat → Option Param
   | some n :: roots, param :: params, k =>
     if n = k then some param else passed roots params k
@@ -134,21 +194,25 @@ def shaken (roots : List (Option Nat)) (params : List Param) (k : Nat) : Bool :=
 /-- The root is handed to the callee to change or to keep: what the caller knew to be
 empty in it may be filled. -/
 def handed (roots : List (Option Nat)) (params : List Param) (k : Nat) : Bool :=
-  match passed roots params k with
-  | some param => param.pass != .read
-  | none => false
+  (passed roots params k).isSome
 
 /-- The state after a call, but for the result. A root that was given away is not known
 any more, and what pointed at it points at something that may be freed. What pointed into
 a value the callee may have changed does so too, and the looks into such a value are not to
-be read. -/
+be read. What was only read is as it was. -/
 def called (c : Check) (roots : List (Option Nat)) (params : List Param) : Check :=
   { c with
     seen := fun r =>
       match c.seen r with
       | .root k => if given roots params k then .gone else .root k
-      | .item tops s => if tops.any (shaken roots params) then .gone else .item tops s
-      | .loose tops s => if tops.any (shaken roots params) then .gone else .loose tops s
+      | .item tops s =>
+        if tops.any (given roots params) || (tops.any (shaken roots params) && !c.firm r) then
+          .gone
+        else .item tops s
+      | .loose tops s =>
+        if tops.any (given roots params) || (tops.any (shaken roots params) && !c.firm r) then
+          .gone
+        else .loose tops s
       | other => other
     root := fun k =>
       if given roots params k then none
@@ -157,9 +221,13 @@ def called (c : Check) (roots : List (Option Nat)) (params : List Param) : Check
           stale := root.stale || root.srcs.any (shaken roots params)
           empty := if handed roots params k then [] else root.empty } }
 
-/-- The roots that are passed for the parameters of the list. -/
-def sources (roots : List (Option Nat)) (into : List Nat) : List Nat :=
-  into.filterMap fun i => roots.getD i none
+/-- The roots the values that are passed for the parameters of the list are inside. -/
+def sources (roots : List (Option Nat)) (sights : List (Option (List Nat)))
+    (into : List Nat) : List Nat :=
+  into.flatMap fun i =>
+    match roots.getD i none with
+    | some n => [n]
+    | none => (sights.getD i none).getD []
 
 /-- The result of a call goes into a register: a new root of the caller's own when the
 callee gives a value back, and something not to be used when it gives nothing. -/
@@ -174,51 +242,84 @@ def answered (c : Check) (into : Nat) (gives : Option (Shape × List Nat)) : Che
       if k = c.next then
         gives.map fun form => { alive := true, shape := form.1, srcs := form.2 }
       else c.root k
-    next := c.next + 1 }
+    next := c.next + 1
+    firm := fun x => if x = into then false else c.firm x }
+
+/-- What the result register holds when the callee gives back a look at a parameter: what
+the register of the argument held, or the root that was passed. -/
+def lookAt (c : Check) (roots : List (Option Nat)) (sights : List (Option (List Nat)))
+    (args : List Nat) (i : Nat) : Option Seen :=
+  match roots[i]? with
+  | some (some n) => some (.root n)
+  | _ =>
+    match sights[i]?, args[i]? with
+    | some (some _), some r => some (c.seen r)
+    | _, _ => none
+
+/-- The roots the value passed for a parameter is inside. -/
+def topsAt (roots : List (Option Nat)) (sights : List (Option (List Nat))) (i : Nat) :
+    Option (List Nat) :=
+  match roots[i]? with
+  | some (some n) => some [n]
+  | _ =>
+    match sights[i]? with
+    | some (some tops) => some tops
+    | _ => none
 
 /-- The state after a call with its result. When the callee gives back a look, the
-register points at the root that was passed, or into its value. -/
-def replied (c : Check) (roots : List (Option Nat)) (params : List Param) (into : Nat) :
-    Gives → Option Check
+register points at what was passed, or into its value. -/
+def replied (c : Check) (roots : List (Option Nat)) (sights : List (Option (List Nat)))
+    (args : List Nat) (params : List Param) (into : Nat) : Gives → Option Check
   | .look i =>
-    match roots[i]? with
-    | some (some n) => some (((c.called roots params).answered into none).set into (.root n))
-    | _ => none
+    (c.lookAt roots sights args i).map fun seen =>
+      ((c.called roots params).answered into none).set into seen
   | .item i shape =>
-    match roots[i]? with
-    | some (some n) =>
-      some (((c.called roots params).answered into none).set into (.item [n] shape))
-    | _ => none
+    (topsAt roots sights i).map fun tops =>
+      ((c.called roots params).answered into none).set into (.item tops shape)
   | .fresh shape names =>
-    some ((c.called roots params).answered into (some (shape, sources roots names)))
+    some ((c.called roots params).answered into (some (shape, sources roots sights names)))
   | .nothing => some ((c.called roots params).answered into none)
 
-/-- A call by the signature, when every argument is a whole value. `none`: the ledger
-refuses the function. -/
+/-- The call may be made with these arguments. -/
+def fine (c : Check) (params : List Param) (args : List Nat) (roots : List (Option Nat)) :
+    Bool :=
+  distinct roots && aside roots (c.sights params args) &&
+    c.sourced (c.wholes args) roots (c.sights params args) params
+
+/-- A call by the signature, when every argument the callee may change or take is a whole
+value. `none`: the ledger refuses the function. -/
 def callFlat (c : Check) (sig : Signature) (args : List Nat) (into : Nat) : Option Check :=
   match c.arguments sig.params args with
   | some roots =>
-    if distinct roots && c.sourced roots roots sig.params then
-      c.replied roots sig.params into sig.gives
+    if c.fine sig.params args roots then
+      c.replied roots (c.sights sig.params args) args sig.params into sig.gives
     else none
   | none => none
 
 /-- The state after a call that gave back nothing where the signature lets it: the result
 register holds nothing. -/
-def callNothingFlat (c : Check) (sig : Signature) (args : List Nat) (into : Nat) : Option Check :=
+def callNothingFlat (c : Check) (sig : Signature) (args : List Nat) (into : Nat) :
+    Option Check :=
   if sig.orNothing then
     match c.arguments sig.params args with
     | some roots =>
-      if distinct roots && c.sourced roots roots sig.params then
+      if c.fine sig.params args roots then
         some (((c.called roots sig.params).answered into none).set into .null)
       else none
     | none => none
   else none
 
-/-- The root is alive and no argument of the call is it: the callee cannot reach its
-value, which is after the call what it was before. -/
+/-- The register points at the root or into its value. -/
+def _root_.Tz.Ledger.Seen.points : Seen → Nat → Bool
+  | .root j, k => j == k
+  | .item names _, k => names.contains k
+  | .loose names _, k => names.contains k
+  | _, _ => false
+
+/-- The root is alive and no argument of the call points at it or into its value: the
+callee cannot change the value, which is after the call what it was before. -/
 def calm (c : Check) (args : List Nat) (k : Nat) : Bool :=
-  c.live k && !args.any fun a => c.seen a == .root k
+  c.live k && !args.any fun a => (c.seen a).points k
 
 /-- What the looks held in the values of these roots look into. -/
 def lookedBy (c : Check) (tops : List Nat) : List Nat :=
@@ -236,9 +337,9 @@ def dim (c : Check) (tops : List Nat) : Bool :=
     | none => true
 
 /-- The register `r` points at a block of the shape `s` inside the value of one of the
-roots `tops`, and the block is passed to a callee to be read. While the call is judged the
-check holds the block for a root of its own, lent to it to be read, and knows nothing of
-the values the block may be a part of: nothing can be done with them in the call. -/
+roots `tops`, and the block is lent to a callee for a change. While the call is judged the
+check holds the block for a root of its own that it was lent, and knows nothing of the
+values the block may be a part of: nothing can be done with them in the call. -/
 def focused (c : Check) (r : Nat) (tops : List Nat) (s : Shape) : Check :=
   { seen := fun x =>
       if x = r then .root c.next
@@ -251,26 +352,14 @@ def focused (c : Check) (r : Nat) (tops : List Nat) (s : Shape) : Check :=
     root := fun k =>
       if k = c.next then
         some
-          { alive := true, shape := s, lent := true, frozen := true
+          { alive := true, shape := s, lent := true
             srcs := c.lookedBy tops, stale := c.dim tops }
       else if tops.contains k then none
       else
         (c.root k).map fun root =>
           if root.srcs.any tops.contains then { root with stale := true } else root
-    next := c.next + 1 }
-
-/-- The root is one of `tops`, or it is calm in the call. -/
-def still (c : Check) (tops args : List Nat) (k : Nat) : Bool :=
-  tops.contains k || c.calm args k
-
-/-- The root is known after the call as it was known before it: it is one of `tops`, or
-it is calm and the looks its value holds look into what is still. -/
-def restored (c : Check) (tops args : List Nat) (k : Nat) : Bool :=
-  tops.contains k ||
-    (c.calm args k &&
-      match c.root k with
-      | some root => root.srcs.all (c.still tops args)
-      | none => false)
+    next := c.next + 1
+    firm := fun x => if x = r then false else c.firm x }
 
 /-- The roots that stand for a root of the state the call was judged in: the roots `tops`
 for the root the block was held for. -/
@@ -287,58 +376,109 @@ def retold (c : Check) (tops : List Nat) (s : Shape) : Seen → Seen
     if names.any tops.contains then .gone else .loose (names.flatMap (c.unnamed tops)) u
   | other => other
 
-/-- The state of the caller after a call that was judged with a block held for a root:
-the roots `tops` and what looks into them are what they were before the call, and the rest
+/-- What the state the call was judged in holds for a look through fixed parts is one for
+the caller too, unless it points into the block that was held for a root. -/
+def told (c : Check) (after : Check) (x : Nat) : Bool :=
+  after.firm x && !(after.seen x).points c.next
+
+/-- The root is calm in the call, and so is everything the looks held in its value look
+into. -/
+def kept (c : Check) (args : List Nat) (k : Nat) : Bool :=
+  c.calm args k &&
+    match c.root k with
+    | some root => root.srcs.all (c.calm args)
+    | none => false
+
+/-- The state of the caller after a call that was judged with a block inside the value of
+the root `n` held for a root that is lent for a change. The callee may have changed what
+is under the block: every look into the value of `n` is gone, and the value holds what the
+judged call left under the block. What the callee could free is under the block, deeper
+than the block: a look into the value at a block of a shape that cannot be there is still
+good. So is a look through fixed parts only, wherever it points: the callee takes nothing
+out of a fixed part of what it was lent. Every other look into the value is gone. Calm roots are what they were, and the rest
 is what the judged call left. `c` is the state before the call. -/
-def unfocused (c : Check) (tops : List Nat) (s : Shape) (args : List Nat) (into : Nat)
-    (after : Check) : Check :=
+def relent (c : Check) (n : Nat) (s : Shape) (args : List Nat) (into : Nat) (after : Check) :
+    Check :=
   { seen := fun x =>
-      if x = into then c.retold tops s (after.seen x)
+      if x = into then c.retold [n] s (after.seen x)
       else
         match c.seen x with
-        | .root k => if tops.contains k then .root k else c.retold tops s (after.seen x)
+        | .root k => if k = n then .root n else c.retold [n] s (after.seen x)
         | .item names u =>
-          if names.any tops.contains then
-            if names.all (c.still tops args) then .item names u else .gone
-          else c.retold tops s (after.seen x)
+          if names.any [n].contains then
+            if names.all (fun j => j == n || c.calm args j) && (!s.holds u || c.firm x) then
+              .item names u
+            else .gone
+          else c.retold [n] s (after.seen x)
         | .loose names u =>
-          if names.any tops.contains then
-            if names.all (c.still tops args) then .loose names u else .gone
-          else c.retold tops s (after.seen x)
-        | _ => c.retold tops s (after.seen x)
+          if names.any [n].contains then
+            if names.all (fun j => j == n || c.calm args j) && (!s.holds u || c.firm x) then
+              .loose names u
+            else .gone
+          else c.retold [n] s (after.seen x)
+        | _ => c.retold [n] s (after.seen x)
     root := fun k =>
-      if c.restored tops args k then
-        (c.root k).map fun root =>
-          { root with stale := root.stale || !root.srcs.all (c.still tops args) }
+      if k = n then
+        (c.root n).map fun root =>
+          { root with stale := root.stale || !root.srcs.all (c.calm args), empty := [] }
+      else if c.kept args k then c.root k
       else if k = c.next then none
       else
         (after.root k).map fun root =>
           { root with
-            srcs := root.srcs.flatMap (c.unnamed tops)
-            stale := root.stale || root.srcs.any tops.contains }
-    next := after.next }
+            srcs := root.srcs.flatMap (c.unnamed [n])
+            stale := root.stale || root.srcs.any [n].contains }
+    next := after.next
+    firm := fun x =>
+      if x = into then false
+      else
+        match c.seen x with
+        | .root k => if k = n then false else c.told after x
+        | .item names _ => if names.any [n].contains then c.firm x else c.told after x
+        | .loose names _ => if names.any [n].contains then c.firm x else c.told after x
+        | _ => c.told after x }
 
 /-- The register is passed only to be read. -/
 def readOnly (params : List Param) (args : List Nat) (r : Nat) : Bool :=
   (params.zip args).all fun pair => pair.2 != r || pair.1.pass == .read
 
-/-- A call judged with every argument that is a block inside a value held for a root: the
-registers of `left` are looked at one by one, and `flat` judges the call when all of them
-are whole values. -/
+/-- The register is never passed to be taken. -/
+def notGiven (params : List Param) (args : List Nat) (r : Nat) : Bool :=
+  (params.zip args).all fun pair => pair.2 != r || pair.1.pass != .own
+
+/-- The root whose value the block of the register is inside, when the block is lent for a
+change: the root is one, alive and not frozen, the block holds no looks, and the register
+is passed to be changed and never to be taken. -/
+def lendable (c : Check) (params : List Param) (args : List Nat) (r : Nat) (tops : List Nat)
+    (s : Shape) : Option Nat :=
+  match tops with
+  | [n] =>
+    if (match c.root n with
+        | some root => root.alive && !root.frozen
+        | none => false) && !s.hasLooks && notGiven params args r &&
+        !readOnly params args r then some n
+    else none
+  | _ => none
+
+/-- A call judged with every argument that is a block inside a value and is lent for a
+change held for a root: the registers of `left` are looked at one by one, and `flat` judges
+the call when all such arguments are whole values. -/
 def zoomed (params : List Param) (args : List Nat) (into : Nat) (flat : Check → Option Check) :
     List Nat → Check → Option Check
   | [], c => flat c
   | r :: left, c =>
     match c.seen r with
     | .item tops s =>
-      if tops.all c.live && readOnly params args r then
-        (zoomed params args into flat left (c.focused r tops s)).map
-          (c.unfocused tops s args into)
-      else zoomed params args into flat left c
+      match c.lendable params args r tops s with
+      | some n =>
+        (zoomed params args into flat left (c.focused r [n] s)).map (c.relent n s args into)
+      | none => zoomed params args into flat left c
     | _ => zoomed params args into flat left c
 
-/-- A call by the signature. An argument is a whole value, or a block inside a value that
-is passed to be read. `none`: the ledger refuses the function. -/
+/-- A call by the signature. An argument that is only read is a whole value or a block
+inside a value, and such arguments may lie one inside another. An argument that is lent
+for a change is a whole value or a block inside a value. An argument that is taken is a
+whole value. `none`: the ledger refuses the function. -/
 def call (c : Check) (sig : Signature) (args : List Nat) (into : Nat) : Option Check :=
   zoomed sig.params args into (fun inner => inner.callFlat sig args into) args c
 

@@ -1,0 +1,33 @@
+main.tz:98:22: error TZ4011: 'box' is passed to be changed and, in the same call, once more
+    return this.sell(box);
+                     ^
+main.tz:105:26: error TZ4011: 'box' is passed to be changed and, in the same call, once more
+      total += this.sell(box);
+                         ^
+main.tz:117:22: error TZ4011: 'this' is passed to be changed and, in the same call, once more
+    return box.audit(this);
+                     ^
+main.tz:124:16: error TZ4011: 'this' is passed to be changed and, in the same call, once more
+      total += this.sell(box);
+               ^
+main.tz:141:5: error TZ4006: 'this' cannot be changed here: 'first' still looks at it until line 143
+    this.shrink();
+    ^
+main.tz:157:9: error TZ4006: 'this.boxes[...].items' cannot be changed here: 'first' still looks at it until line 159
+    box.items.pop();
+        ^
+main.tz:173:5: error TZ4006: 'this' cannot be changed here: 'first' still looks at it until line 175
+    this.shrink();
+    ^
+main.tz:189:5: error TZ4006: 'this' cannot be changed here: 'first' still looks at it until line 191
+    this.shrink();
+    ^
+main.tz:203:7: error TZ4022: 'this' cannot be changed while 'for...of' goes over it (line 202)
+      this.shrink();
+      ^
+main.tz:223:5: error TZ4006: 'this' cannot be changed here: 'looks' still looks at it until line 225
+    this.shrink();
+    ^
+main.tz:232:5: error TZ4006: 'this' cannot be changed here: 'label' still looks at it until line 234
+    this.swap();
+    ^

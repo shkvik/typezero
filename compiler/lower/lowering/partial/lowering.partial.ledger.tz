@@ -27,7 +27,11 @@ import { HiddenKind } from "../../../semantic/ownership/hidden-code/types/hidden
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
-import { kArrayModule, kPointerType } from "../const/lowering.const.tz";
+import {
+  kArrayModule,
+  kObjectHeader,
+  kPointerType,
+} from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
 import {
   ClassLayout,
@@ -142,6 +146,13 @@ partial class Lowering {
     });
   }
 
+  private copyNoted(value: LLVMValue, type: Type): void {
+    const noted = this.ledgerType(type);
+    if (this.isTrackedHold(noted.hold)) {
+      this.ledger.madeNoted(value, noted.shape);
+    }
+  }
+
   private readonly receiverOf(fn: FunctionDecl): LedgerSelf {
     if (fn.role?.isReadonly == true) {
       return LedgerSelf.ReadReceiver;
@@ -249,66 +260,6 @@ partial class Lowering {
     return hold != TypeHold.Plain && hold != TypeHold.Shared;
   }
 
-  private actShapeOf(type: Type): int {
-    const inner = this.optionalInner(type) ?? type;
-    if (!this.isTrackedHold(this.ledgerHold(inner))) {
-      return kLeafShape;
-    }
-    if (inner.kind == TypeKind.Array) {
-      return this.arrayActShape(inner);
-    }
-    if (inner.kind != TypeKind.Instance) {
-      return kNoShape;
-    }
-
-    return this.objectActShape(inner);
-  }
-
-  private arrayActShape(type: Type): int {
-    const item = this.values.types.store.itemOf(type);
-    const inside = this.actShapeOf(item);
-    const hold = this.ledgerHold(this.optionalInner(item) ?? item);
-    if (!this.isTrackedHold(hold)) {
-      return kLeafShape;
-    }
-    if (this.isLookingArray(type)) {
-      return this.ledger.shapeMade(ActShapeKind.Look, inside, kLeafShape);
-    }
-
-    return this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);
-  }
-
-  private layoutActShape(layout: Read<ClassLayout>): int {
-    const isPlain = this.fieldsOf(layout).every((field) => {
-      const inner = this.optionalInner(field.type) ?? field.type;
-
-      return !this.isTrackedHold(this.ledgerHold(inner));
-    });
-    if (isPlain) {
-      return kLeafShape;
-    }
-
-    return kNoShape;
-  }
-
-  private objectActShape(type: Type): int {
-    const fields = this.values.instanceFields(type);
-    if (fields == undefined || this.classParent(type) != undefined) {
-      return kNoShape;
-    }
-
-    const isPlain = fields.every((field) => {
-      const inner = this.optionalInner(field.type) ?? field.type;
-
-      return !this.isTrackedHold(this.ledgerHold(inner));
-    });
-    if (isPlain) {
-      return kLeafShape;
-    }
-
-    return kNoShape;
-  }
-
   private ledgerHold(type: Type): TypeHold {
     if (!this.isManaged(type)) {
       return TypeHold.Plain;
@@ -375,5 +326,14 @@ partial class Lowering {
 
   private innerNamed(load: LLVMValue, holder: LLVMValue): void {
     this.heapNamed(load, HeapKind.Inner, holder, undefined);
+  }
+
+  private descriptorOf(made: IrFunction, object: LLVMValue): LLVMValue {
+    const kind = made.field(kObjectHeader, object, 1);
+    const layout = made.load(kPointerType, kind);
+
+    this.innerNamed(layout, object);
+
+    return layout;
   }
 }

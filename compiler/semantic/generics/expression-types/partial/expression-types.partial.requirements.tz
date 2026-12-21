@@ -182,7 +182,7 @@ partial class ExpressionTypes {
       return;
     }
 
-    const params = call.params;
+    const params = call.params.slice();
 
     for (const param of params) {
       if (param.kind != TypeKind.TypeParameter) {

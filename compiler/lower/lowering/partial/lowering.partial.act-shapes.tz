@@ -1,0 +1,532 @@
+import {
+  ActShapeKind,
+  HeapKind,
+  TypeHold,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  kLeafShape,
+  kNoShape,
+  kNoTrack,
+} from "../../../ledger/const/ledger.const.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kLateFamily,
+  kNoFamily,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  ActPart,
+  ClassLayout,
+  LayoutField,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private actShapeOf(type: Type): int {
+    const inner = this.optionalInner(type) ?? type;
+    if (!this.isTrackedHold(this.ledgerHold(inner))) {
+      return kLeafShape;
+    }
+    if (inner.kind == TypeKind.Array) {
+      return this.arrayActShape(inner);
+    }
+
+    return this.objectActShape(inner);
+  }
+
+  private arrayActShape(type: Type): int {
+    const item = this.values.types.store.itemOf(type);
+    const inside = this.actShapeOf(item);
+    const hold = this.ledgerHold(this.optionalInner(item) ?? item);
+    if (!this.isTrackedHold(hold)) {
+      return kLeafShape;
+    }
+    if (this.isLookingArray(type)) {
+      return this.ledger.shapeMade(ActShapeKind.Look, inside, kLeafShape);
+    }
+
+    return this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);
+  }
+
+  private madeActShape(layout: Read<ClassLayout>): int {
+    const home = this.layoutHomes.get(layout.classId);
+    if (home == undefined) {
+      const fields = this.shapeFieldsOf(layout);
+      const parts = this.partsAmong(undefined, fields);
+
+      return this.partsActShape(parts);
+    }
+
+    const type = this.values.types.store.typeOf(home);
+    if (!this.isTrackedHold(this.ledgerHold(type))) {
+      return kNoTrack;
+    }
+
+    return this.objectActShape(type);
+  }
+
+  private shapedType(type: Type): Type {
+    if (!this.isTzMap(type)) {
+      return type;
+    }
+
+    return this.mapInstance(type) ?? type;
+  }
+
+  private objectActShape(type: Type): int {
+    const seen = this.shapedType(type);
+    const key = this.shapeKeyOf(seen);
+    if (key == kLateFamily) {
+      return this.shapeMissed(type, "a union the scan did not see");
+    }
+
+    const known = this.actShapes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+    if (this.actShapesBusy.has(key)) {
+      return this.knotOf(key);
+    }
+
+    this.actShapesBusy.add(key);
+
+    const body = this.keyActShape(seen, key);
+
+    this.actShapesBusy.delete(key);
+
+    const made = this.knotTied(key, body);
+
+    this.actShapes.set(key, made);
+
+    return made;
+  }
+
+  private knotOf(key: int): int {
+    const known = this.actKnots.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.ledger.knotMade();
+
+    this.actKnots.set(key, made);
+
+    return made;
+  }
+
+  private knotTied(key: int, body: int): int {
+    const knot = this.actKnots.get(key);
+    if (knot == undefined) {
+      return body;
+    }
+
+    this.ledger.knotClosed(knot, body);
+
+    if (body == kNoShape) {
+      return kNoShape;
+    }
+
+    return knot;
+  }
+
+  private keyActShape(type: Type, key: int): int {
+    const parts = this.partsOfKey(key);
+    if (parts == undefined) {
+      this.shapeMissed(type, "it has a part the model does not know");
+
+      return kNoShape;
+    }
+
+    const made = this.partsActShape(parts);
+    if (made == kNoShape) {
+      const what = this.values.types.typeText(type);
+
+      this.ledger.shapeMissed(`+ ${what}`);
+    }
+
+    return made;
+  }
+
+  private shapeMissed(type: Type, why: string): int {
+    const what = this.values.types.typeText(type);
+
+    this.ledger.shapeMissed(`${what}: ${why}`);
+
+    return kNoShape;
+  }
+
+  private shapeKeyOf(type: Type): int {
+    this.familiesScanned();
+
+    if (type.kind != TypeKind.Union) {
+      return this.familyRoots.get(type.id) ?? type.id;
+    }
+
+    let root: int = kLateFamily;
+
+    for (const part of this.values.types.store.partsOf(type)) {
+      if (part.kind == TypeKind.Undefined) {
+        continue;
+      }
+
+      const one = this.familyRoots.get(part.id) ?? kNoFamily;
+      const isOther = root != kLateFamily && one != root;
+      if (one == kNoFamily || isOther) {
+        return kLateFamily;
+      }
+
+      root = one;
+    }
+
+    return root;
+  }
+
+  private partsOfKey(key: int): ActPart[] | undefined {
+    const known = this.actParts.get(key);
+    if (known != undefined) {
+      return known.slice();
+    }
+    if (this.actPartless.has(key)) {
+      return undefined;
+    }
+
+    const members = this.familyLists.get(key)?.slice() ?? [key];
+    const made = this.partsOfMembers(members);
+    if (made == undefined) {
+      this.actPartless.add(key);
+
+      return undefined;
+    }
+
+    this.actParts.set(key, made.slice());
+
+    return made;
+  }
+
+  private partsOfMembers(members: Read<int[]>): ActPart[] | undefined {
+    const parts: ActPart[] = [];
+
+    for (const id of members) {
+      const member = this.values.types.store.typeOf(id);
+      const fields = this.memberFields(member);
+      if (fields == undefined) {
+        return undefined;
+      }
+
+      for (const field of this.partsAmong(member, fields)) {
+        const isKnown = parts.some((part) => this.isSamePart(part, field));
+        if (!isKnown) {
+          parts.push(field);
+        }
+      }
+    }
+
+    return parts;
+  }
+
+  private readonly isSamePart(first: ActPart, second: ActPart): boolean {
+    return (
+      first.name == second.name &&
+      first.type.id == second.type.id &&
+      first.isFixed == second.isFixed
+    );
+  }
+
+  private isFixedField(type: Type | undefined, field: InstanceField): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (type == undefined) {
+      return false;
+    }
+    if (type.kind == TypeKind.Object) {
+      const written = this.values.types.store
+        .fieldsOf(type)
+        .find((one) => one.name == field.name);
+
+      return written?.readonly == true;
+    }
+
+    const decl = this.values.classDeclOf(type);
+    if (decl == undefined) {
+      return false;
+    }
+
+    const declared = tree
+      .fieldsOf(decl.fieldsList)
+      .find((one) => one.name == field.name && one.loc == field.loc);
+
+    return declared?.readonly == true;
+  }
+
+  private memberFields(type: Type): InstanceField[] | undefined {
+    const isObject =
+      type.kind == TypeKind.Instance ||
+      type.kind == TypeKind.Object ||
+      type.kind == TypeKind.Tuple;
+    if (!isObject) {
+      const kind = this.kindName(type);
+
+      this.shapeMissed(type, `a ${kind}`);
+
+      return undefined;
+    }
+    if (this.isInPlace(type) || this.values.types.store.isLentTuple(type)) {
+      this.shapeMissed(type, "it lies in place or holds looks");
+
+      return undefined;
+    }
+    if (this.classParent(type) != undefined) {
+      this.shapeMissed(type, "its class has a parent");
+
+      return undefined;
+    }
+
+    const shape = this.layoutShape(type);
+    if (shape == undefined) {
+      this.shapeMissed(type, "it has no layout");
+
+      return undefined;
+    }
+
+    return shape.fields.slice();
+  }
+
+  private partsAmong(
+    type: Type | undefined,
+    fields: Read<InstanceField[]>,
+  ): ActPart[] {
+    const parts: ActPart[] = [];
+
+    for (const field of fields) {
+      if (this.heldByField(field.type) != undefined) {
+        const isFixed = this.isFixedField(type, field);
+
+        parts.push({ name: field.name, type: field.type, isFixed });
+      }
+    }
+
+    return parts;
+  }
+
+  private partsActShape(parts: Read<ActPart[]>): int {
+    let rest: int = kLeafShape;
+
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const part = parts[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      const held = this.heldByField(part.type);
+      if (held == undefined) {
+        continue;
+      }
+      if (this.irType(part.type) != kPointerType) {
+        return this.shapeMissed(part.type, "a field that is no address");
+      }
+
+      const item = this.actShapeOf(held);
+      let kind = ActShapeKind.Own;
+      if (part.isFixed) {
+        kind = ActShapeKind.Fix;
+      }
+
+      rest = this.ledger.shapeMade(kind, item, rest);
+    }
+
+    return rest;
+  }
+
+  private heldByField(type: Type): Type | undefined {
+    if (this.isTrackedItem(type)) {
+      return type;
+    }
+    if (!this.isRawCells(type)) {
+      return undefined;
+    }
+
+    const cell = this.values.types.store.argsOf(type)[0];
+    if (cell == undefined || !this.isTrackedItem(cell)) {
+      return undefined;
+    }
+
+    return cell;
+  }
+
+  private partOf(layout: Read<ClassLayout>, name: string): int {
+    const field = this.shapeFieldsOf(layout).find((one) => one.name == name);
+    if (field == undefined || this.heldByField(field.type) == undefined) {
+      return -1;
+    }
+
+    const home = this.layoutHomes.get(layout.classId);
+    let parts = this.partsAmong(undefined, this.shapeFieldsOf(layout));
+    let mine: ActPart = { name: field.name, type: field.type, isFixed: false };
+    if (home != undefined) {
+      this.familiesScanned();
+
+      const key = this.familyRoots.get(home) ?? home;
+      const type = this.values.types.store.typeOf(home);
+      const isFixed = this.isFixedField(type, field);
+
+      parts = this.partsOfKey(key) ?? [];
+      mine = { name: field.name, type: field.type, isFixed };
+    }
+
+    return parts.findIndex((part) => this.isSamePart(part, mine));
+  }
+
+  private namedField(
+    made: IrFunction,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): LLVMValue {
+    const address = made.field(layout.struct, object, field.index);
+
+    this.addressNamed(address, object, layout, field);
+
+    return address;
+  }
+
+  private addressNamed(
+    address: LLVMValue,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    const part = this.partOf(layout, field.name);
+    const isTracked = part >= 0 && this.isTrackedItem(field.type);
+    let kind = HeapKind.Field;
+    let known = part;
+    if (this.optionalInner(field.type) != undefined) {
+      kind = HeapKind.Maybe;
+    }
+    if (part < 0) {
+      known = 0;
+    }
+
+    this.ledger.heapNamed(address, {
+      kind,
+      holder: object,
+      part: known,
+      isTracked,
+    });
+  }
+
+  private chosenNamed(
+    address: LLVMValue,
+    object: LLVMValue,
+    layouts: Read<ClassLayout[]>,
+    spots: Read<LayoutField[]>,
+  ): void {
+    const layout = layouts[0];
+    const spot = spots[0];
+    if (layout == undefined || spot == undefined) {
+      return;
+    }
+
+    const part = this.partOf(layout, spot.name);
+    const isNullable = this.optionalInner(spot.type) != undefined;
+    const isSame = spots.every((other, index) => {
+      const home = layouts[index];
+      if (home == undefined) {
+        return false;
+      }
+
+      const isMaybe = this.optionalInner(other.type) != undefined;
+
+      return this.partOf(home, other.name) == part && isMaybe == isNullable;
+    });
+    if (isSame) {
+      this.addressNamed(address, object, layout, spot);
+    }
+  }
+
+  private familiesScanned(): void {
+    if (this.areFamiliesScanned) {
+      return;
+    }
+
+    this.areFamiliesScanned = true;
+
+    const count = this.values.types.store.typeCount();
+    const members: int[] = [];
+
+    for (let id = 0; id < count; id++) {
+      const union = this.values.types.store.typeOf(id);
+      if (union.kind != TypeKind.Union) {
+        continue;
+      }
+
+      const parts = this.boxedParts(union);
+
+      this.familyJoined(parts, members);
+    }
+
+    members.sort((first, second) => first - second);
+
+    for (const id of members) {
+      const root = this.familyTop(id);
+      const list = this.familyLists.get(root)?.slice() ?? [];
+
+      this.familyRoots.set(id, root);
+
+      if (!list.includes(id)) {
+        list.push(id);
+        this.familyLists.set(root, list);
+      }
+    }
+  }
+
+  private boxedParts(union: Type): Type[] {
+    const parts = this.values.types.store
+      .partsOf(union)
+      .filter((part) => part.kind != TypeKind.Undefined);
+    const isBoxed = parts.every(
+      (part) =>
+        part.kind == TypeKind.Instance ||
+        part.kind == TypeKind.Object ||
+        part.kind == TypeKind.Tuple,
+    );
+    if (parts.length < 2 || !isBoxed) {
+      return [];
+    }
+
+    return parts;
+  }
+
+  private familyJoined(parts: Read<Type[]>, members: int[]): void {
+    let least = -1;
+
+    for (const part of parts) {
+      const root = this.familyTop(part.id);
+      if (least < 0 || root < least) {
+        least = root;
+      }
+    }
+
+    for (const part of parts) {
+      const root = this.familyTop(part.id);
+
+      this.familyRoots.set(root, least);
+      this.familyRoots.set(part.id, least);
+      members.push(part.id);
+    }
+  }
+
+  private readonly familyTop(id: int): int {
+    let at = id;
+    let next = this.familyRoots.get(at);
+
+    while (next != undefined && next != at) {
+      at = next;
+      next = this.familyRoots.get(at);
+    }
+
+    return at;
+  }
+}

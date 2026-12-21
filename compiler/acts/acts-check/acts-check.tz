@@ -1,0 +1,242 @@
+import "./partial/acts-check.partial.calls.tz";
+import "./partial/acts-check.partial.covers.tz";
+import "./partial/acts-check.partial.ends.tz";
+import "./partial/acts-check.partial.graph.tz";
+import "./partial/acts-check.partial.lives.tz";
+import "./partial/acts-check.partial.shapes.tz";
+import "./partial/acts-check.partial.steps.tz";
+import "./partial/acts-check.partial.views.tz";
+import "./partial/acts-check.partial.zooms.tz";
+import { filled } from "../../ledger/cell-put/cell-put.tz";
+import { ActShape } from "../../ledger/types/ledger.types.notes.tz";
+import { ActsLists } from "../acts-lists/acts-lists.tz";
+import { ActsState } from "../acts-state/acts-state.tz";
+import { kCheckRounds } from "../const/acts.const.tz";
+import { CheckGives, CheckParam } from "../types/acts.types.check.tz";
+import {
+  ActsBlock,
+  ActsFunction,
+  ActsPiece,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+} from "../types/acts.types.tz";
+
+export class ActsCheck {
+  private readonly shapes: ActShape[];
+  private readonly knots: int[];
+  private knotsLook: int;
+  private lists: ActsLists;
+  private looking: int[];
+  private holding: Map<int, boolean>;
+  private params: CheckParam[][];
+  private gives: CheckGives[];
+  private orNothing: boolean[];
+  private signed: boolean[];
+  private width: int;
+  private work: int;
+  private isGrowing: boolean;
+  private isSpent: boolean;
+  private why: string;
+  private note: string;
+
+  public constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
+    this.looking = filled(shapes.length, 0);
+    this.shapes = shapes;
+    this.knots = knots;
+    this.knotsLook = 0;
+    this.lists = new ActsLists();
+    this.holding = new Map<int, boolean>();
+    this.params = [];
+    this.gives = [];
+    this.orNothing = [];
+    this.signed = [];
+    this.width = 0;
+    this.work = 0;
+    this.isGrowing = false;
+    this.isSpent = false;
+    this.why = "";
+    this.note = "";
+  }
+
+  public verdicts(functions: Read<ActsFunction[]>): string[] {
+    const lines: string[] = [];
+    const isPlain = this.areShapesPlain();
+
+    for (const one of functions) {
+      this.signatureKept(one);
+    }
+
+    for (const one of functions) {
+      if (!one.isRead || one.gaps.length > 0) {
+        continue;
+      }
+
+      let title = one.title;
+      if (title == "") {
+        title = "-";
+      }
+      if (one.signature == undefined) {
+        lines.push(`${one.index} ${title} unsigned`);
+
+        continue;
+      }
+
+      this.why = "";
+      this.work = 0;
+      this.isSpent = false;
+
+      if (!isPlain) {
+        this.why = "  the shapes are not told apart by their numbers";
+      }
+      if (isPlain && this.passes(one)) {
+        lines.push(`${one.index} ${title} accepted`);
+
+        continue;
+      }
+
+      lines.push(`${one.index} ${title} refused`);
+
+      if (this.why != "") {
+        lines.push(this.why);
+      }
+    }
+
+    return lines;
+  }
+
+  private signatureKept(one: Read<ActsFunction>): void {
+    const signature = one.signature;
+    const params: CheckParam[] = [];
+    let gives: CheckGives = {
+      kind: GivesKind.Nothing,
+      param: 0,
+      shape: 0,
+      into: 0,
+    };
+
+    if (signature != undefined) {
+      for (const param of signature.params) {
+        params.push({
+          pass: param.pass,
+          shape: param.shape,
+          isNullable: param.isNullable,
+          isFresh: param.isFresh,
+          into: this.lists.idOf(param.into),
+        });
+      }
+
+      gives = {
+        kind: signature.gives.kind,
+        param: signature.gives.param,
+        shape: signature.gives.shape,
+        into: this.lists.idOf(signature.gives.into),
+      };
+    }
+
+    this.params.push(params);
+    this.gives.push(gives);
+    this.orNothing.push(signature?.isOrNothing == true);
+    this.signed.push(signature != undefined);
+  }
+
+  private readonly pieceWidth(piece: Read<ActsPiece>): int {
+    let most = piece.first + 1;
+    const hasSecond =
+      piece.kind == PieceKind.Copy ||
+      piece.kind == PieceKind.Item ||
+      piece.kind == PieceKind.Field ||
+      piece.kind == PieceKind.Take;
+    const hasThird =
+      piece.kind == PieceKind.Put || piece.kind == PieceKind.Store;
+    if (hasSecond && piece.second >= most) {
+      most = piece.second + 1;
+    }
+    if (hasThird && piece.third >= most) {
+      most = piece.third + 1;
+    }
+
+    for (const arg of piece.args) {
+      if (arg >= most) {
+        most = arg + 1;
+      }
+    }
+
+    return most;
+  }
+
+  private readonly graphWidth(blocks: Read<readonly ActsBlock[]>): int {
+    let most = 0;
+
+    for (const block of blocks) {
+      for (const piece of block.pieces) {
+        const width = this.pieceWidth(piece);
+        if (width > most) {
+          most = width;
+        }
+      }
+
+      const isTest = block.exit.kind == ExitKind.Test;
+      if (isTest && block.exit.first >= most) {
+        most = block.exit.first + 1;
+      }
+    }
+
+    return most;
+  }
+
+  private passes(one: Read<ActsFunction>): boolean {
+    const params = this.params[one.index]?.slice() ?? [];
+
+    this.width = this.graphWidth(one.blocks);
+
+    for (const present of this.variantsOf(params)) {
+      if (!this.passesFrom(one, params, present)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private passesFrom(
+    one: Read<ActsFunction>,
+    params: Read<CheckParam[]>,
+    present: Read<boolean[]>,
+  ): boolean {
+    const entry = this.entryOf(params, present);
+    const labels: ActsState[][] = [];
+
+    while (labels.length < one.blocks.length) {
+      labels.push([]);
+    }
+
+    const lives = this.livesOf(one.blocks);
+    const first = labels[0];
+    if (first != undefined) {
+      first.push(this.tidied(entry));
+    }
+
+    this.isGrowing = true;
+
+    for (let round = 0; round < kCheckRounds && this.isGrowing; round++) {
+      this.isGrowing = false;
+      this.spread(one.blocks, labels, lives);
+    }
+
+    if (this.isSpent) {
+      const counts = labels.map((list) => `${list.length}`);
+
+      this.why = `  too many ways: work ${this.work}, labels ${counts.join(" ")}`;
+
+      return false;
+    }
+    if (!this.isReached(labels, 0, entry)) {
+      this.why = "  the first block has no label";
+
+      return false;
+    }
+
+    return this.allPass(one, labels);
+  }
+}

@@ -160,9 +160,17 @@ partial class Lowering {
     const pointer = this.ir.global(name, type, zero, false);
     const flag = this.globalFlag(key, name, tz);
 
-    const hold = this.ledgerType(tz).hold;
+    const noted = this.ledgerType(tz);
+    const isNullable = this.optionalInner(tz) != undefined;
 
-    this.ledger.globalMade(pointer, hold, flag);
+    this.ledger.globalMade({
+      value: pointer,
+      hold: noted.hold,
+      flag,
+      shape: noted.shape,
+      isFixed: isConst,
+      isNullable,
+    });
 
     const place: Place = { pointer, type, tz, owner: kNoOwner, flag };
 

@@ -1,0 +1,335 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  kCallCode,
+  kLoadCode,
+  kReturnCode,
+  kStoreCode,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import {
+  ActShapeKind,
+  CalleeKind,
+  HeapKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetCalledValue,
+  LLVMGetFirstBasicBlock,
+  LLVMGetFirstInstruction,
+  LLVMGetInstructionOpcode,
+  LLVMGetNextBasicBlock,
+  LLVMGetNextInstruction,
+  LLVMGetNumArgOperands,
+  LLVMGetNumOperands,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  ActsParam,
+  ActsPass,
+  ActsSignature,
+  GivesKind,
+} from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private worldsFound(): void {
+    const inners: int[] = [];
+    const fixed: boolean[] = [];
+
+    for (const global of this.ledger.globals) {
+      const inner = this.ledger.soundShape(global.shape);
+      const isPlain = global.flag == undefined && inner >= 0;
+      if (isPlain && this.isTrackedHold(global.hold)) {
+        this.worlds.set(global.value, inners.length);
+        this.worldValues.push(global.value);
+        this.worldMaybe.push(global.isNullable);
+        inners.push(inner);
+        fixed.push(global.isFixed);
+      }
+    }
+
+    this.worldShape = this.worldShaped(inners, fixed);
+
+    for (let index = 0; index < this.fns.length; index++) {
+      this.needs.push(false);
+      this.changes.push(false);
+      this.worldGiven.push(false);
+      this.calls.push([]);
+    }
+
+    for (let index = 0; index < this.fns.length; index++) {
+      this.worldsScanned(index);
+    }
+
+    let isMoving = true;
+
+    while (isMoving) {
+      isMoving = this.needsSpread();
+    }
+
+    for (let index = 0; index < this.fns.length; index++) {
+      this.worldSigned(index);
+    }
+  }
+
+  private worldShaped(inners: Read<int[]>, fixed: Read<boolean[]>): int {
+    let shape = kLeafShape;
+
+    for (let at = inners.length - 1; at >= 0; at--) {
+      let kind = ActShapeKind.Own;
+      if (fixed[at] == true) {
+        kind = ActShapeKind.Fix;
+      }
+
+      shape = this.ledger.shapeMade(kind, inners[at] ?? kLeafShape, shape);
+    }
+
+    return shape;
+  }
+
+  private readonly isWorldRead(index: int): boolean {
+    const fn = this.fns[index];
+    const isWanted =
+      this.programs[index] == true || this.kinds[index] == CalleeKind.Start;
+
+    return fn != undefined && isWanted;
+  }
+
+  private worldsScanned(index: int): void {
+    const fn = this.fns[index];
+    if (fn == undefined || !this.isWorldRead(index)) {
+      return;
+    }
+
+    this.worldLoads = new Set<LLVMValue>();
+    this.worldWalked(index, fn, true);
+    this.worldWalked(index, fn, false);
+  }
+
+  private worldWalked(index: int, fn: LLVMValue, isFirst: boolean): void {
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        if (isFirst) {
+          this.worldLoaded(instruction);
+        } else {
+          this.worldSeen(index, instruction);
+        }
+
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+  }
+
+  private worldLoaded(instruction: LLVMValue): void {
+    if (LLVMGetInstructionOpcode(instruction) != kLoadCode) {
+      return;
+    }
+    if (this.worlds.has(LLVMGetOperand(instruction, 0))) {
+      this.worldLoads.add(instruction);
+    }
+  }
+
+  private worldSeen(index: int, instruction: LLVMValue): void {
+    const code = LLVMGetInstructionOpcode(instruction);
+    const name = this.ledger.heapNameOf(instruction);
+    const isChanging =
+      name != undefined &&
+      (name.kind == HeapKind.Put || name.kind == HeapKind.Take);
+    if (name != undefined && isChanging && this.isWorldLoad(name.holder)) {
+      cellPut(this.changes, index, true);
+    }
+    if (code == kLoadCode) {
+      if (this.worlds.has(LLVMGetOperand(instruction, 0))) {
+        cellPut(this.needs, index, true);
+      }
+
+      return;
+    }
+    if (code == kStoreCode) {
+      if (this.worlds.has(LLVMGetOperand(instruction, 1))) {
+        cellPut(this.needs, index, true);
+        cellPut(this.changes, index, true);
+      }
+
+      return;
+    }
+    if (code == kCallCode) {
+      return this.worldCall(index, instruction);
+    }
+    if (code != kReturnCode || LLVMGetNumOperands(instruction) == 0) {
+      return;
+    }
+    if (this.isWorldLoad(LLVMGetOperand(instruction, 0))) {
+      cellPut(this.worldGiven, index, true);
+    }
+  }
+
+  private worldCall(index: int, call: LLVMValue): void {
+    const target = this.indexes.get(LLVMGetCalledValue(call));
+    const known = this.calls[index];
+    if (target == undefined || known == undefined) {
+      return;
+    }
+
+    known.push(target);
+
+    const signature = this.signatures[target];
+    const count = LLVMGetNumArgOperands(call).toInt();
+    if (signature == undefined) {
+      return;
+    }
+
+    for (let at = 0; at < count; at++) {
+      const place = signature.places[at] ?? -1;
+      const pass = signature.params[place]?.pass ?? ActsPass.Read;
+      const value = LLVMGetOperand(call, at.toUint32());
+      if (pass != ActsPass.Read && this.isWorldLoad(value)) {
+        cellPut(this.changes, index, true);
+      }
+    }
+  }
+
+  private readonly isWorldLoad(value: LLVMValue): boolean {
+    return this.worldLoads.has(value);
+  }
+
+  private needsSpread(): boolean {
+    let isMoving = false;
+
+    for (let index = 0; index < this.needs.length; index++) {
+      if (this.needsGrown(index)) {
+        isMoving = true;
+      }
+    }
+
+    return isMoving;
+  }
+
+  private needsGrown(index: int): boolean {
+    let isNeeding = this.needs[index] ?? false;
+    let isChanging = this.changes[index] ?? false;
+    const before = isNeeding;
+    const changed = isChanging;
+
+    for (const target of this.calls[index] ?? []) {
+      if (!this.isWorldRead(target)) {
+        continue;
+      }
+      if (this.needs[target] == true) {
+        isNeeding = true;
+      }
+      if (this.changes[target] == true) {
+        isChanging = true;
+      }
+    }
+
+    cellPut(this.needs, index, isNeeding);
+    cellPut(this.changes, index, isChanging);
+
+    return isNeeding != before || isChanging != changed;
+  }
+
+  private worldSigned(index: int): void {
+    const one = this.signatures[index];
+    if (one == undefined || this.needs[index] != true) {
+      return;
+    }
+
+    const params: ActsParam[] = one.params.map((param) => {
+      return {
+        pass: param.pass,
+        shape: param.shape,
+        isNullable: param.isNullable,
+        isFresh: param.isFresh,
+        into: param.into.slice(),
+      };
+    });
+    let pass = ActsPass.Read;
+    if (this.changes[index] == true) {
+      pass = ActsPass.Lent;
+    }
+
+    params.push({
+      pass,
+      shape: this.worldShape,
+      isNullable: false,
+      isFresh: false,
+      into: [],
+    });
+
+    let source = one.gives.param;
+    const isLooking =
+      one.gives.kind == GivesKind.Item || one.gives.kind == GivesKind.Look;
+    if (isLooking && this.worldGiven[index] == true) {
+      source = one.params.length;
+    }
+
+    const made: ActsSignature = {
+      params,
+      gives: {
+        kind: one.gives.kind,
+        param: source,
+        shape: one.gives.shape,
+        into: one.gives.into.slice(),
+      },
+      isOrNothing: one.isOrNothing,
+      places: one.places.slice(),
+      gaps: one.gaps.slice(),
+    };
+
+    cellPut(this.signatures, index, made);
+  }
+
+  private worldPlaced(index: int): void {
+    this.worldHome = -1;
+
+    if (this.needs[index] != true) {
+      return;
+    }
+
+    const home = this.scratch();
+
+    this.worldHome = home;
+    this.tracked.add(home);
+
+    for (let part = 0; part < this.worldValues.length; part++) {
+      const value = this.worldValues[part];
+      const at = this.scratch();
+      if (value == undefined) {
+        continue;
+      }
+
+      this.registers.set(value, at);
+      this.fields.set(at, {
+        holder: home,
+        part,
+        isTracked: true,
+        isNullable: this.worldMaybe[part] ?? false,
+        isSeen: true,
+      });
+    }
+  }
+
+  private worldPassed(target: int, args: int[]): void {
+    if (this.needs[target] != true || !this.isWorldRead(target)) {
+      return;
+    }
+    if (this.signatures[target] == undefined) {
+      return;
+    }
+    if (this.worldHome < 0) {
+      this.gap("the globals are passed on and the function does not have them");
+      args.push(0);
+
+      return;
+    }
+
+    args.push(this.worldHome);
+  }
+}

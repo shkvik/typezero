@@ -541,7 +541,8 @@ partial class OwnershipCheck {
 
     const kind = this.loanKindOf(isChanged);
     const frozen = this.isFrozenExpr(init);
-    const loans = this.loansOfPlaceAs(place, kind, frozen);
+    const isSteady = this.isReadonlyChain(init);
+    const loans = this.loansOfPlaceAs(place, kind, frozen, isSteady);
 
     this.setHeld(key, Holding.Borrow, loans);
 
@@ -551,13 +552,51 @@ partial class OwnershipCheck {
   }
 
   private readonly loansOfPlace(place: Place): Loan[] {
-    return this.loansOfPlaceAs(place, LoanKind.Shared, false);
+    const isSteady = place.depth == 0;
+
+    return this.loansOfPlaceAs(place, LoanKind.Shared, false, isSteady);
+  }
+
+  private exprLoans(operand: Read<Operand>, expr: Expr): Loan[] {
+    const place = this.placeIn(operand);
+    if (operand.kind != OperandKind.Place || place == undefined) {
+      return this.seenLoansOf(operand);
+    }
+
+    const isSteady = this.isReadonlyChain(expr);
+
+    return this.loansOfPlaceAs(place, LoanKind.Shared, false, isSteady);
+  }
+
+  private thawed(operand: Own<Operand>, expr: Expr): Operand {
+    if (operand.kind != OperandKind.Borrowed || this.isSteadyStep(expr)) {
+      return operand;
+    }
+
+    const loans = operand.loans.map((loan) => this.loanThawed(loan));
+
+    return {
+      kind: OperandKind.Borrowed,
+      loans,
+      loc: operand.loc,
+      isInferred: operand.isInferred,
+      isPartlyFresh: operand.isPartlyFresh,
+    };
+  }
+
+  private readonly loanThawed(loan: Read<Loan>): Loan {
+    if (loan.inside == true) {
+      return this.loanInside(loan.place, loan.kind, false);
+    }
+
+    return this.loanOn(loan.place, loan.kind, false);
   }
 
   private readonly loansOfPlaceAs(
     place: Place,
     kind: LoanKind,
     frozen: boolean,
+    isSteady: boolean,
   ): Loan[] {
     const root = this.variableOf(place.root);
     if (root == undefined) {
@@ -570,7 +609,7 @@ partial class OwnershipCheck {
     const loans: Loan[] = [];
 
     for (const loan of root.loans) {
-      const isFrozen = loan.frozen || frozen;
+      const isFrozen = loan.frozen && isSteady;
 
       loans.push(this.loanThrough(loan, place, kind, isFrozen));
     }

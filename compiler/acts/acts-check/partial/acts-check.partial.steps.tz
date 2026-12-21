@@ -1,0 +1,396 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsRoot,
+  ActsSeen,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsPiece, PieceKind } from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly seen(kind: SeenKind, first: int, shape: int): ActsSeen {
+    return { kind, first, shape };
+  }
+
+  private stepped(state: ActsState, piece: Read<ActsPiece>): boolean {
+    this.work += 1;
+
+    switch (piece.kind) {
+      case PieceKind.Make:
+        return this.made(state, piece.first, piece.shape);
+      case PieceKind.Copy:
+        state.seenPut(piece.first, state.seenOf(piece.second));
+        state.firmPut(piece.first, state.isFirm(piece.second));
+
+        return true;
+      case PieceKind.Clear:
+        state.seenPut(piece.first, this.seen(SeenKind.Null, 0, 0));
+        state.firmPut(piece.first, false);
+
+        return true;
+      case PieceKind.Mark:
+        state.seenPut(piece.first, this.seen(SeenKind.Plain, 0, 0));
+        state.firmPut(piece.first, false);
+
+        return true;
+      case PieceKind.Read:
+        return this.nodeOf(state, piece.first) != undefined;
+      case PieceKind.Item:
+        return this.reached(state, piece, SeenKind.Item);
+      case PieceKind.Field:
+        return this.reached(state, piece, SeenKind.Loose);
+      case PieceKind.Put:
+        return this.added(state, piece.first, piece.second, piece.third);
+      case PieceKind.Store:
+        return this.stored(state, piece.first, piece.second, piece.third);
+      case PieceKind.Take:
+        return this.taken(state, piece.first, piece.second, piece.third);
+      case PieceKind.DropIf:
+        return this.droppedIf(state, piece.first, piece.shape);
+      default:
+        return false;
+    }
+  }
+
+  private made(state: ActsState, register: int, shape: int): boolean {
+    const parts: int[] = [];
+    const width = this.widthOf(shape);
+
+    while (parts.length < width) {
+      parts.push(parts.length);
+    }
+
+    const empty = this.lists.idOf(parts);
+    const root: ActsRoot = {
+      isAlive: true,
+      shape,
+      srcs: 0,
+      isStale: false,
+      isLent: false,
+      isFrozen: false,
+      param: -1,
+      empty,
+    };
+    const number = state.rootAdded(root);
+
+    state.seenPut(register, this.seen(SeenKind.Root, number, 0));
+    state.firmPut(register, false);
+
+    return true;
+  }
+
+  private readonly isEmptyPart(
+    state: Read<ActsState>,
+    holder: int,
+    index: int,
+  ): boolean {
+    const root = state.rootOf(this.ownerOf(state, holder));
+    if (root == undefined || this.partOf(root.shape, index) == undefined) {
+      return false;
+    }
+
+    return !root.isFrozen && this.lists.has(root.empty, index);
+  }
+
+  private readonly isFirmStep(
+    state: Read<ActsState>,
+    holder: int,
+    index: int,
+  ): boolean {
+    const seen = state.seenOf(holder);
+    let shape = seen.shape;
+    if (seen.kind == SeenKind.Root) {
+      shape = state.rootOf(seen.first)?.shape ?? 0;
+    } else if (seen.kind != SeenKind.Item || !state.isFirm(holder)) {
+      return false;
+    }
+
+    return this.partOf(shape, index)?.isFixed == true;
+  }
+
+  private reached(
+    state: ActsState,
+    piece: Read<ActsPiece>,
+    kind: SeenKind,
+  ): boolean {
+    const isMaybe = kind == SeenKind.Loose;
+    if (isMaybe && this.isEmptyPart(state, piece.second, piece.third)) {
+      state.seenPut(piece.first, this.seen(SeenKind.Null, 0, 0));
+      state.firmPut(piece.first, false);
+
+      return true;
+    }
+
+    const found = this.reachOf(state, piece.second, piece.third);
+    const isFirm = this.isFirmStep(state, piece.second, piece.third);
+    if (found == undefined) {
+      return false;
+    }
+
+    state.seenPut(piece.first, this.seen(kind, found.tops, found.shape));
+    state.firmPut(piece.first, isFirm);
+
+    return true;
+  }
+
+  private added(state: ActsState, holder: int, index: int, value: int): boolean {
+    const inner = this.innerOf(state, holder);
+    if (inner == undefined) {
+      return false;
+    }
+
+    const part = this.partOf(inner.shape, index);
+    const list = state.rootOf(inner.top);
+    if (part == undefined || list == undefined) {
+      return false;
+    }
+    if (part.isOwn) {
+      const given = this.mineOf(state, value);
+      const one = state.rootOf(given);
+      const isFit = one != undefined && one.shape == part.item;
+      const isWhole = state.seenOf(holder).kind == SeenKind.Root;
+      const isFree = isWhole && this.lists.has(list.empty, index);
+      if (one == undefined || !isFit || given == inner.top) {
+        return false;
+      }
+      if (part.isFixed && !isFree) {
+        return false;
+      }
+
+      this.pushed(state, inner.top, given, index, part.item, one);
+
+      return true;
+    }
+
+    const node = this.nodeOf(state, value);
+    if (node == undefined || node.shape != part.item) {
+      return false;
+    }
+
+    const tops = this.lists.listOf(node.tops);
+    const srcs = tops.concat(this.lists.listOf(list.srcs));
+    const empty = this.without(list.empty, index);
+    const made = this.changedRoot(
+      list,
+      this.lists.idOf(srcs),
+      list.isStale,
+      empty,
+    );
+
+    state.rootPut(inner.top, made);
+
+    return true;
+  }
+
+  private without(list: int, value: int): int {
+    if (!this.lists.has(list, value)) {
+      return list;
+    }
+
+    const left = this.lists.listOf(list).filter((one) => one != value);
+
+    return this.lists.idOf(left);
+  }
+
+  private renamed(list: int, from: int, into: int): int {
+    if (!this.lists.has(list, from)) {
+      return list;
+    }
+
+    const made = this.lists.listOf(list).map((one): int => {
+      if (one == from) {
+        return into;
+      }
+
+      return one;
+    });
+
+    return this.lists.idOf(made);
+  }
+
+  private pushed(
+    state: ActsState,
+    holder: int,
+    given: int,
+    index: int,
+    shape: int,
+    one: ActsRoot,
+  ): void {
+    const width = state.width();
+    const next = state.next();
+    const single = this.lists.one(holder);
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+      if (seen.kind == SeenKind.Root && seen.first == given) {
+        state.seenPut(register, this.seen(SeenKind.Item, single, shape));
+        state.firmPut(register, false);
+      } else if (isList) {
+        const tops = this.renamed(seen.first, given, holder);
+        if (tops != seen.first) {
+          state.firmPut(register, false);
+        }
+
+        state.seenPut(register, this.seen(seen.kind, tops, seen.shape));
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (number == given) {
+        state.rootLost(number);
+      } else if (root != undefined && number == holder) {
+        const joined = this.lists
+          .listOf(root.srcs)
+          .concat(this.lists.listOf(one.srcs));
+        const all = this.lists.idOf(joined);
+        const srcs = this.renamed(all, given, holder);
+        const isStale = root.isStale || one.isStale;
+        const empty = this.without(root.empty, index);
+
+        state.rootPut(number, this.changedRoot(root, srcs, isStale, empty));
+      } else if (root != undefined) {
+        const srcs = this.renamed(root.srcs, given, holder);
+
+        state.rootPut(
+          number,
+          this.changedRoot(root, srcs, root.isStale, root.empty),
+        );
+      }
+    }
+  }
+
+  private stored(state: ActsState, holder: int, index: int, value: int): boolean {
+    const owner = this.ownerOf(state, holder);
+    const root = state.rootOf(owner);
+    if (root == undefined || root.isFrozen) {
+      return false;
+    }
+
+    const isEmpty = this.lists.has(root.empty, index);
+    if (!isEmpty || this.partOf(root.shape, index) == undefined) {
+      return false;
+    }
+    if (state.seenOf(value).kind == SeenKind.Null) {
+      return true;
+    }
+
+    return this.added(state, holder, index, value);
+  }
+
+  private isApart(taken: int, shape: int): boolean {
+    return shape != taken && !this.holds(taken, shape);
+  }
+
+  private changed(
+    state: ActsState,
+    top: int,
+    taken: int,
+    isSparing: boolean,
+  ): void {
+    const width = state.width();
+    const next = state.next();
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+      const isLost = isList && this.lists.has(seen.first, top);
+      const isApart = this.isApart(taken, seen.shape);
+      const isKept = isSparing && (state.isFirm(register) || isApart);
+      if (isLost && !isKept) {
+        state.seenPut(register, this.seen(SeenKind.Gone, 0, 0));
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (root == undefined) {
+        continue;
+      }
+
+      const isStale = root.isStale || this.lists.has(root.srcs, top);
+      let empty = root.empty;
+      if (number == top) {
+        empty = 0;
+      }
+
+      state.rootPut(
+        number,
+        this.changedRoot(root, root.srcs, isStale, empty),
+      );
+    }
+  }
+
+  private taken(state: ActsState, into: int, holder: int, index: int): boolean {
+    const inner = this.innerOf(state, holder);
+    if (inner == undefined) {
+      return false;
+    }
+
+    const part = this.partOf(inner.shape, index);
+    const list = state.rootOf(inner.top);
+    if (part == undefined || list == undefined) {
+      return false;
+    }
+    if (!part.isOwn) {
+      const views = this.viewsOf(state, this.lists.one(inner.top));
+      let seen = this.seen(SeenKind.Gone, 0, 0);
+      if (views >= 0) {
+        seen = this.seen(SeenKind.Item, views, part.item);
+      }
+
+      state.seenPut(into, seen);
+      state.firmPut(into, false);
+
+      return true;
+    }
+    if (part.isFixed && this.mineOf(state, holder) != inner.top) {
+      return false;
+    }
+    this.changed(state, inner.top, part.item, !part.isFixed);
+
+    const isStale = list.isStale || this.lists.has(list.srcs, inner.top);
+    const root: ActsRoot = {
+      isAlive: true,
+      shape: part.item,
+      srcs: list.srcs,
+      isStale,
+      isLent: false,
+      isFrozen: false,
+      param: -1,
+      empty: 0,
+    };
+    const number = state.rootAdded(root);
+
+    state.seenPut(into, this.seen(SeenKind.Root, number, 0));
+    state.firmPut(into, false);
+
+    return true;
+  }
+
+  private droppedIf(state: ActsState, register: int, shape: int): boolean {
+    if (state.seenOf(register).kind == SeenKind.Null) {
+      return true;
+    }
+
+    const mine = this.mineOf(state, register);
+    const root = state.rootOf(mine);
+    if (root == undefined || root.shape != shape) {
+      return false;
+    }
+
+    state.rootPut(mine, {
+      isAlive: false,
+      shape: root.shape,
+      srcs: root.srcs,
+      isStale: root.isStale,
+      isLent: root.isLent,
+      isFrozen: root.isFrozen,
+      param: root.param,
+      empty: root.empty,
+    });
+
+    return true;
+  }
+}

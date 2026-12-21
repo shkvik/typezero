@@ -1,0 +1,152 @@
+import { cellPut } from "../../ledger/cell-put/cell-put.tz";
+import { ActsRoot, ActsSeen, SeenKind } from "../types/acts.types.check.tz";
+
+export class ActsState {
+  private kinds: SeenKind[];
+  private firms: boolean[];
+  private firsts: int[];
+  private shapes: int[];
+  private known: boolean[];
+  private alive: boolean[];
+  private forms: int[];
+  private srcs: int[];
+  private stale: boolean[];
+  private lent: boolean[];
+  private frozen: boolean[];
+  private params: int[];
+  private empties: int[];
+
+  public constructor(width: int) {
+    this.kinds = [];
+    this.firms = [];
+    this.firsts = [];
+    this.shapes = [];
+    this.known = [];
+    this.alive = [];
+    this.forms = [];
+    this.srcs = [];
+    this.stale = [];
+    this.lent = [];
+    this.frozen = [];
+    this.params = [];
+    this.empties = [];
+
+    while (this.kinds.length < width) {
+      this.kinds.push(SeenKind.Null);
+      this.firms.push(false);
+      this.firsts.push(0);
+      this.shapes.push(0);
+    }
+  }
+
+  public readonly clone(): ActsState {
+    const made = new ActsState(0);
+
+    made.kinds = this.kinds.slice();
+    made.firms = this.firms.slice();
+    made.firsts = this.firsts.slice();
+    made.shapes = this.shapes.slice();
+    made.known = this.known.slice();
+    made.alive = this.alive.slice();
+    made.forms = this.forms.slice();
+    made.srcs = this.srcs.slice();
+    made.stale = this.stale.slice();
+    made.lent = this.lent.slice();
+    made.frozen = this.frozen.slice();
+    made.params = this.params.slice();
+    made.empties = this.empties.slice();
+
+    return made;
+  }
+
+  public readonly width(): int {
+    return this.kinds.length;
+  }
+
+  public readonly next(): int {
+    return this.known.length;
+  }
+
+  public readonly seenOf(register: int): ActsSeen {
+    const kind = this.kinds[register];
+    if (kind == undefined) {
+      return { kind: SeenKind.Gone, first: 0, shape: 0 };
+    }
+
+    const first = this.firsts[register] ?? 0;
+    const shape = this.shapes[register] ?? 0;
+
+    return { kind, first, shape };
+  }
+
+  public seenPut(register: int, seen: ActsSeen): void {
+    cellPut(this.kinds, register, seen.kind);
+    cellPut(this.firsts, register, seen.first);
+    cellPut(this.shapes, register, seen.shape);
+  }
+
+  public readonly isFirm(register: int): boolean {
+    return this.firms[register] == true;
+  }
+
+  public firmPut(register: int, isFirm: boolean): void {
+    cellPut(this.firms, register, isFirm);
+  }
+
+  public readonly rootOf(number: int): ActsRoot | undefined {
+    if (this.known[number] != true) {
+      return undefined;
+    }
+
+    return {
+      isAlive: this.alive[number] == true,
+      shape: this.forms[number] ?? 0,
+      srcs: this.srcs[number] ?? 0,
+      isStale: this.stale[number] == true,
+      isLent: this.lent[number] == true,
+      isFrozen: this.frozen[number] == true,
+      param: this.params[number] ?? -1,
+      empty: this.empties[number] ?? 0,
+    };
+  }
+
+  public readonly isLive(number: int): boolean {
+    return this.known[number] == true && this.alive[number] == true;
+  }
+
+  public rootPut(number: int, root: ActsRoot): void {
+    cellPut(this.known, number, true);
+    cellPut(this.alive, number, root.isAlive);
+    cellPut(this.forms, number, root.shape);
+    cellPut(this.srcs, number, root.srcs);
+    cellPut(this.stale, number, root.isStale);
+    cellPut(this.lent, number, root.isLent);
+    cellPut(this.frozen, number, root.isFrozen);
+    cellPut(this.params, number, root.param);
+    cellPut(this.empties, number, root.empty);
+  }
+
+  public rootLost(number: int): void {
+    cellPut(this.known, number, false);
+  }
+
+  public rootAdded(root: ActsRoot | undefined): int {
+    const number = this.known.length;
+
+    this.known.push(false);
+    this.alive.push(false);
+    this.forms.push(0);
+    this.srcs.push(0);
+    this.stale.push(false);
+    this.lent.push(false);
+    this.frozen.push(false);
+    this.params.push(-1);
+    this.empties.push(0);
+
+    if (root != undefined) {
+      this.rootPut(number, root);
+    }
+
+    return number;
+  }
+}

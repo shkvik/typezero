@@ -1,0 +1,50 @@
+export class ActsLists {
+  private readonly lists: int[][];
+  private readonly ids: Map<string, int>;
+
+  public constructor() {
+    this.lists = [[]];
+    this.ids = new Map<string, int>();
+    this.ids.set("", 0);
+  }
+
+  public idOf(list: Read<int[]>): int {
+    if (list.length == 0) {
+      return 0;
+    }
+
+    let key = "";
+
+    for (const value of list) {
+      key = `${key}${value},`;
+    }
+
+    const known = this.ids.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lists.length;
+
+    this.lists.push(list.slice());
+    this.ids.set(key, made);
+
+    return made;
+  }
+
+  public one(value: int): int {
+    return this.idOf([value]);
+  }
+
+  public readonly listOf(id: int): int[] {
+    return this.lists[id]?.slice() ?? [];
+  }
+
+  public readonly has(id: int, value: int): boolean {
+    return this.lists[id]?.includes(value) ?? false;
+  }
+
+  public readonly sizeOf(id: int): int {
+    return this.lists[id]?.length ?? 0;
+  }
+}

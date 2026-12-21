@@ -3,40 +3,43 @@ import Tz.Ledger.Paths
 /-!
 A call, seen from both sides.
 
-The callee runs in a world cut out of the world of the caller: the roots that are passed
-become its own roots or the blocks it was lent, with all that is under them, and every
-other old block is its frame, which it never touches. When it comes back, what it was lent
-is alive, what it was given is freed or kept by somebody the caller knows, and the frame is
-as it was. From that the state the caller holds after the call describes the machine again.
+The callee runs in a world cut out of the world of the caller: the roots that are passed to
+be changed or taken become its own roots or the blocks it was lent, with all that is under
+them, and every other old block is its frame, which it never changes. What is passed only
+to be read is of that frame: the callee gets the address of a block and reads what is under
+it. When the callee comes back, what it was lent is alive, what it was given is freed or
+kept by somebody the caller knows, and the frame is as it was. From that the state the
+caller holds after the call describes the machine again.
 -/
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)}
-  {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape}
+  {origin : Nat → Option (Blk × Shape)}
 
 open Check
 
-/-- What the callee was lent, by block: the shape of the value and whether it may only be
-read. A block that is given away is not lent. -/
-def lentAs (place : Nat → Blk) : List (Option Nat) → List Param → Blk → Option (Shape × Bool)
+/-- What the callee was lent for a change, by block: the shape of the value. A block that
+is given away is not lent. -/
+def lentAs (place : Nat → Blk) : List (Option Nat) → List Param → Blk → Option Shape
   | some n :: roots, param :: params, x =>
     if x = place n then
-      if param.pass = .own then none else some (param.shape, param.pass == .read)
+      if param.pass = .own then none else some param.shape
     else lentAs place roots params x
   | none :: roots, _ :: params, x => lentAs place roots params x
   | _, _, _ => none
 
-/-- The frame of the callee: every old block that is no part of a value that is passed. -/
+/-- The frame of the callee: every old block that is no part of a value that is passed to
+be changed or taken. -/
 def calleeFrame (place : Nat → Blk) (tag : Blk → Option Tag) (m : Machine)
     (roots : List (Option Nat)) (params : List Param) (x : Blk) : Prop :=
   x.1 < m.next ∧ ∀ t, tag x = some t → ∀ k param, passed roots params k = some param →
     t.top ≠ place k
 
 theorem lentAs_some {place : Nat → Blk} : ∀ {roots : List (Option Nat)} {params : List Param}
-    {x : Blk} {form : Shape × Bool}, lentAs place roots params x = some form →
+    {x : Blk} {form : Shape}, lentAs place roots params x = some form →
     ∃ k param, passed roots params k = some param ∧ x = place k ∧ param.pass ≠ .own ∧
-      form = (param.shape, param.pass == .read)
+      form = param.shape
   | [], _, _, _, found => by simp [lentAs] at found
   | none :: _, [], _, _, found => by simp [lentAs] at found
   | some _ :: _, [], _, _, found => by simp [lentAs] at found
@@ -63,7 +66,7 @@ theorem lentAs_some {place : Nat → Blk} : ∀ {roots : List (Option Nat)} {par
 theorem lentAs_of {place : Nat → Blk} : ∀ {roots : List (Option Nat)} {params : List Param}
     {k : Nat} {param : Param}, passed roots params k = some param → param.pass ≠ .own →
     (∀ n other, passed roots params n = some other → place n = place k → n = k) →
-    lentAs place roots params (place k) = some (param.shape, param.pass == .read)
+    lentAs place roots params (place k) = some param.shape
   | [], _, _, _, role, _, _ => by simp [passed] at role
   | none :: _, [], _, _, role, _, _ => by simp [passed] at role
   | some _ :: _, [], _, _, role, _, _ => by simp [passed] at role
@@ -109,35 +112,35 @@ theorem shaken_true {roots : List (Option Nat)} {params : List Param} {k : Nat} 
   | some param => simp
 
 theorem handed_true {roots : List (Option Nat)} {params : List Param} {k : Nat} :
-    handed roots params k = true ↔ ∃ param, passed roots params k = some param ∧
-      param.pass ≠ .read := by
+    handed roots params k = true ↔ ∃ param, passed roots params k = some param := by
   unfold handed
   cases role : passed roots params k with
   | none => simp
   | some param => simp
 
-/-- What the check asks of the roots that are passed. -/
-def Passing (c : Check) (roots : List (Option Nat)) (params : List Param) : Prop :=
+/-- What the check asks of the roots that are passed to be changed or taken. `whole` are
+the roots that are passed whole, by argument. -/
+def Passing (c : Check) (whole roots : List (Option Nat)) (params : List Param) : Prop :=
   ∀ k param, passed roots params k = some param →
     ∃ root, c.root k = some root ∧ root.alive = true ∧ root.shape = param.shape ∧
-      (param.pass = .own → root.lent = false) ∧ (param.pass = .lent → root.frozen = false) ∧
+      (param.pass = .own → root.lent = false) ∧ root.frozen = false ∧ param.pass ≠ .read ∧
       (param.shape.hasLooks = true → param.pass ≠ .lent ∧ root.stale = false ∧
-        ∀ s ∈ root.srcs, ∃ i ∈ param.into, roots[i]? = some (some s))
+        ∀ s ∈ root.srcs, ∃ i ∈ param.into, whole[i]? = some (some s))
 
 section Sides
 
 variable {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} {m : Machine}
-  {roots : List (Option Nat)} {params : List Param}
+  {whole roots : List (Option Nat)} {params : List Param} {args : List Nat}
 
 /-- Two roots that are passed and are one block are one root. -/
 theorem Passing.single (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c roots params) :
+    (passing : Passing c whole roots params) :
     ∀ n other, passed roots params n = some other → ∀ {k : Nat} {param : Param},
       passed roots params k = some param → place n = place k → n = k := by
   intro n other role_n k param role_k same
-  obtain ⟨root_n, known_n, _⟩ := passing n other role_n
+  obtain ⟨root_n, known_n, _, _, _, soft_n, _⟩ := passing n other role_n
   obtain ⟨root_k, known_k, _⟩ := passing k param role_k
-  exact fits.one n k root_n root_k known_n known_k same
+  exact fits.one n k root_n root_k known_n known_k same soft_n
 
 /-- The frame of the caller is in the frame of the callee. -/
 theorem frame_in (fits : Fits frame guest origin place tag c m) {x : Blk} (framed : frame x) :
@@ -147,7 +150,7 @@ theorem frame_in (fits : Fits frame guest origin place tag c m) {x : Blk} (frame
   exact absurd framed (fits.tops x t known).2.1
 
 /-- A part of the value of a root that is not passed is in the frame of the callee. -/
-theorem part_in (fits : Fits frame guest origin place tag c m) (passing : Passing c roots params)
+theorem part_in (fits : Fits frame guest origin place tag c m) (passing : Passing c whole roots params)
     {x : Blk} {t : Tag} {k : Nat} {root : Root} (known : tag x = some t)
     (found : c.root k = some root) (here : place k = t.top)
     (apart : passed roots params k = none) : calleeFrame place tag m roots params x := by
@@ -155,13 +158,13 @@ theorem part_in (fits : Fits frame guest origin place tag c m) (passing : Passin
   intro t' known' n param role
   rw [known] at known'
   cases known'
-  obtain ⟨other, found_n, _⟩ := passing n param role
+  obtain ⟨other, found_n, _, _, _, soft_n, _⟩ := passing n param role
   have differ : k ≠ n := by
     intro same
     rw [same, role] at apart
     cases apart
   rw [← here]
-  exact fits.other found found_n differ
+  exact fits.apart found found_n differ soft_n
 
 /-- A part of the value of a root that is passed is not in the frame of the callee. -/
 theorem part_out {x : Blk} {t : Tag} {k : Nat} {param : Param} (known : tag x = some t)
@@ -169,12 +172,23 @@ theorem part_out {x : Blk} {t : Tag} {k : Nat} {param : Param} (known : tag x = 
     ¬calleeFrame place tag m roots params x :=
   fun framed => framed.2 t known k param role here.symm
 
+/-- The block each parameter of the callee is: what the register of the argument holds,
+with the shape the signature says. -/
+def argOrigin (m : Machine) (args : List Nat) (params : List Param) (i : Nat) :
+    Option (Blk × Shape) :=
+  match args[i]?, params[i]? with
+  | some r, some param =>
+    match m.reg r with
+    | .ptr b => some (b, param.shape)
+    | _ => none
+  | _, _ => none
+
 /-- What the callee came back with. -/
-structure Back (place : Nat → Blk) (tag : Blk → Option Tag) (m : Machine)
+structure Back (place : Nat → Blk) (tag : Blk → Option Tag) (m : Machine) (args : List Nat)
     (roots : List (Option Nat)) (params : List Param) (place1 : Nat → Blk)
     (tag1 : Blk → Option Tag) (c1 : Check) (m1 : Machine) : Prop where
   exit : Fits (calleeFrame place tag m roots params) (lentAs place roots params)
-    (fun i => (roots.getD i none).map place) place1 tag1 c1 m1
+    (argOrigin m args params) place1 tag1 c1 m1
   kept : Kept (calleeFrame place tag m roots params) (lentAs place roots params) m m1
 
 variable {place1 : Nat → Blk} {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
@@ -182,83 +196,24 @@ variable {place1 : Nat → Blk} {tag1 : Blk → Option Tag} {c1 : Check} {m1 : M
 /-- A root that was lent is a root of the callee at its return, alive and of the same
 shape. -/
 theorem Back.link (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c roots params)
-    (back : Back place tag m roots params place1 tag1 c1 m1) {k : Nat} {param : Param}
+    (passing : Passing c whole roots params)
+    (back : Back place tag m args roots params place1 tag1 c1 m1) {k : Nat} {param : Param}
     (role : passed roots params k = some param) (lent : param.pass ≠ .own) :
     ∃ j root1, c1.root j = some root1 ∧ place1 j = place k ∧ root1.alive = true ∧
-      root1.lent = true ∧ root1.shape = param.shape ∧
-      root1.frozen = (param.pass == .read) :=
-  back.exit.guests (place k) param.shape (param.pass == .read)
+      root1.lent = true ∧ root1.shape = param.shape ∧ root1.frozen = false :=
+  back.exit.guests (place k) param.shape
     (lentAs_of role lent fun n other role_n same => passing.single fits n other role_n role same)
 
-/-- A root the callee holds as lent is a root the caller passed, and not as a gift. -/
-theorem Back.source (back : Back place tag m roots params place1 tag1 c1 m1) {j : Nat}
-    {root1 : Root} (known : c1.root j = some root1) (lent : root1.lent = true) :
+/-- A root the callee holds as lent for a change is a root the caller passed, and not as a
+gift. -/
+theorem Back.source (back : Back place tag m args roots params place1 tag1 c1 m1) {j : Nat}
+    {root1 : Root} (known : c1.root j = some root1) (lent : root1.lent = true)
+    (soft : root1.frozen = false) :
     ∃ k param, passed roots params k = some param ∧ place1 j = place k ∧
       param.pass ≠ .own := by
-  obtain ⟨form, is_guest⟩ := back.exit.lents j root1 known lent
+  obtain ⟨form, is_guest⟩ := back.exit.lents j root1 known lent soft
   obtain ⟨k, param, role, same, not_own, _⟩ := lentAs_some is_guest
   exact ⟨k, param, role, same, not_own⟩
-
-/-- The value of a root that was passed to be read is as it was, part by part. -/
-theorem Back.read_tree (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c roots params)
-    (back : Back place tag m roots params place1 tag1 c1 m1) {k : Nat} {param : Param}
-    (role : passed roots params k = some param) (read : param.pass = .read) {x : Blk}
-    {t : Tag} (known : tag x = some t) (top : t.top = place k) :
-    m1.cells x = m.cells x ∧ m1.alive x = m.alive x ∧
-      ∃ t1, tag1 x = some t1 ∧ t1.shape = t.shape ∧ t1.top = place k := by
-  have not_own : param.pass ≠ .own := by
-    rw [read]
-    exact fun wrong => nomatch wrong
-  obtain ⟨root, found, alive, shape, _⟩ := passing k param role
-  have lent := lentAs_of (place := place) role not_own
-    fun n other role_n same => passing.single fits n other role_n role same
-  rw [read] at lent
-  obtain ⟨n, root_n, found_n, _, here, under⟩ := fits.tag_under t.level known rfl
-  have same := fits.one n k root_n root found_n found (here.trans top)
-  subst same
-  rw [found] at found_n
-  cases found_n
-  rw [shape] at under
-  obtain ⟨cells, living⟩ := back.kept.still (place n) param.shape lent t.shape x under
-  refine ⟨cells, living, ?_⟩
-  have moved : Under m1.cells param.shape (place n) t.shape x :=
-    under.same fun u y above => (back.kept.still (place n) param.shape lent u y above).1
-  obtain ⟨j, root1, found1, there, alive1, _, shape1, _⟩ := back.link fits passing role not_own
-  rw [← there, ← shape1] at moved
-  obtain ⟨t1, known1, same_shape, same_top⟩ := back.exit.under_root found1 alive1 moved
-  exact ⟨t1, known1, same_shape, same_top.trans there⟩
-
-/-- What the callee holds as a part of a value it was passed to read was a part of that
-value before the call. -/
-theorem Back.read_back (fits : Fits frame guest origin place tag c m)
-    (passing : Passing c roots params)
-    (back : Back place tag m roots params place1 tag1 c1 m1) {k : Nat} {param : Param}
-    (role : passed roots params k = some param) (read : param.pass = .read) {x : Blk}
-    {t1 : Tag} (known1 : tag1 x = some t1) (top : t1.top = place k) :
-    m1.cells x = m.cells x ∧ ∃ t, tag x = some t ∧ t.shape = t1.shape ∧ t.top = place k := by
-  have not_own : param.pass ≠ .own := by
-    rw [read]
-    exact fun wrong => nomatch wrong
-  obtain ⟨root, found, alive, shape, _⟩ := passing k param role
-  have lent := lentAs_of (place := place) role not_own
-    fun n other role_n same => passing.single fits n other role_n role same
-  rw [read] at lent
-  obtain ⟨j, root1, found1, there, alive1, _, shape1, _⟩ := back.link fits passing role not_own
-  obtain ⟨j', root', found', _, here', under⟩ := back.exit.tag_under t1.level known1 rfl
-  have same := back.exit.one j' j root' root1 found' found1 (here'.trans (top.trans there.symm))
-  subst same
-  rw [found1] at found'
-  cases found'
-  rw [there, shape1] at under
-  have before : Under m.cells param.shape (place k) t1.shape x :=
-    under.back fun u y above => (back.kept.still (place k) param.shape lent u y above).1
-  rw [← shape] at before
-  obtain ⟨t, known, same_shape, same_top⟩ := fits.under_root found alive before
-  rw [shape] at before
-  exact ⟨(back.kept.still (place k) param.shape lent t1.shape x before).1, t, known, same_shape,
-    same_top⟩
 
 /-- The block the callee gives back. -/
 def prize (m1 : Machine) (out : Nat) : Blk :=
@@ -269,8 +224,8 @@ def prize (m1 : Machine) (out : Nat) : Blk :=
 /-- What the test of the return says: what is given back is an alive root of the callee's
 own, of the shape the signature says, whose looks look into parameters the signature names;
 and every other alive root of the callee is lent. -/
-theorem finished_parts {inner : Blk → Prop} {lent : Blk → Option (Shape × Bool)}
-    {source : Nat → Option Blk} {gives : Option (Shape × List Nat)} {out : Nat}
+theorem finished_parts {inner : Blk → Prop} {lent : Blk → Option Shape}
+    {source : Nat → Option (Blk × Shape)} {gives : Option (Shape × List Nat)} {out : Nat}
     (exit : Fits inner lent source place1 tag1 c1 m1)
     (finished : c1.finished gives out = true) :
     (∀ shape names, gives = some (shape, names) → ∃ jr rootr, c1.root jr = some rootr ∧

@@ -391,12 +391,13 @@ partial class OwnershipCheck {
     kind: LoanKind,
   ): Loan[] {
     const isLooked = kind == LoanKind.Shared;
-    const isFrozen = isLooked && this.isFrozenExpr(expr);
+    const isDeep = isLooked && this.isDeepExpr(expr);
+    const isFrozen = isDeep && this.isFrozenExpr(expr);
 
-    return this.seenLoansOf(operand).map((loan) => ({
+    return this.exprLoans(operand, expr).map((loan) => ({
       place: loan.place,
       kind: this.accessKind(loan, kind),
-      frozen: isFrozen || (isLooked && loan.frozen),
+      frozen: isFrozen || (isDeep && loan.frozen),
       inside: loan.inside,
     }));
   }

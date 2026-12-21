@@ -494,8 +494,7 @@ partial class Lowering {
     params: Read<string[]>,
     args: Read<LLVMValue[]>,
   ): LLVMValue {
-    const kind = frame.made.field(kObjectHeader, closure, 1);
-    const layout = frame.made.load(kPointerType, kind);
+    const layout = this.descriptorOf(frame.made, closure);
     const slots = frame.made.field(kDescriptorWithSlots, layout, 2);
     const code = frame.made.load(kPointerType, slots);
     const signature = this.ir.signature(result, [kPointerType, ...params]);

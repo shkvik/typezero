@@ -109,10 +109,13 @@ partial class Lowering {
     );
   }
 
-  private readonly bytesData(frame: Read<Frame>, bytes: LLVMValue): LLVMValue {
+  private bytesData(frame: Read<Frame>, bytes: LLVMValue): LLVMValue {
     const field = frame.made.field(kBytesStruct, bytes, kBytesDataField);
+    const data = frame.made.load(kPointerType, field);
 
-    return frame.made.load(kPointerType, field);
+    this.innerNamed(data, bytes);
+
+    return data;
   }
 
   private readonly declaredFunction(

@@ -442,9 +442,15 @@ partial class OwnershipCheck {
     const place = this.placeIn(operand);
     if (operand.kind == OperandKind.Place && place != undefined) {
       const element = this.extended(place, kElementStep);
-      const isFrozen = this.isFrozenExpr(iterable);
+      const isSteady = this.isSteadyItems(iterable);
+      const isFrozen = isSteady && this.isFrozenExpr(iterable);
 
-      return this.loansOfPlaceAs(element, LoanKind.Shared, isFrozen);
+      return this.loansOfPlaceAs(
+        element,
+        LoanKind.Shared,
+        isFrozen,
+        isSteady,
+      );
     }
     if (operand.kind == OperandKind.Borrowed) {
       return operand.loans.slice();
@@ -494,8 +500,9 @@ partial class OwnershipCheck {
 
       const iterable = tree.exprOf(stmt.iterableId);
       const isShared = kind == LoanKind.Shared;
-      const isFrozen = isShared && this.isFrozenExpr(iterable);
-      const loans = this.loansOfPlaceAs(element, kind, isFrozen);
+      const isSteady = isShared && this.isSteadyItems(iterable);
+      const isFrozen = isSteady && this.isFrozenExpr(iterable);
+      const loans = this.loansOfPlaceAs(element, kind, isFrozen, isSteady);
 
       this.setHeld(key, Holding.Borrow, loans);
 

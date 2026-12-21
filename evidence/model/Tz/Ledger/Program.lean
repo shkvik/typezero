@@ -9,8 +9,8 @@ memory error and leaves no block alive, however deep its calls go.
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)}
-  {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape}
+  {origin : Nat → Option (Blk × Shape)}
 
 open Check
 
@@ -29,113 +29,293 @@ variable {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} {m : Machi
   {params : List Param} {args : List Nat} {roots : List (Option Nat)} {place1 : Nat → Blk}
   {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
 
+/-- What the test of a call says, part by part. -/
+theorem fine_parts (fine : c.fine params args roots = true) :
+    distinct roots = true ∧ aside roots (c.sights params args) = true ∧
+      c.sourced (c.wholes args) roots (c.sights params args) params = true := by
+  unfold Check.fine at fine
+  simp only [Bool.and_eq_true] at fine
+  exact ⟨fine.1.1, fine.1.2, fine.2⟩
+
+/-- The roots an argument that is only read is inside are alive, and none of them is passed
+to be changed or taken. -/
+theorem seeing_of (fits : Fits frame guest origin place tag c m)
+    (away : aside roots (c.sights params args) = true) :
+    ∀ (e : Nat) (tops : List Nat), (c.sights params args)[e]? = some (some tops) →
+      ∀ t ∈ tops, c.Live t ∧ passed roots params t = none := by
+  intro e tops at_e t among
+  obtain ⟨param, r, _, _, sight_of⟩ := sights_some at_e
+  obtain ⟨_, _, sight⟩ := sightOf_some sight_of
+  obtain ⟨_, _, _, _, living, _⟩ := arg_seen fits sight
+  exact ⟨living t among, aside_at away at_e t among⟩
+
+/-- The block of a parameter that is only read is inside the value of one of the roots the
+check noted for it. -/
+theorem viewed_of (fits : Fits frame guest origin place tag c m)
+    (found : c.arguments params args = some roots) :
+    ∀ (e : Nat) (g : Blk) (s : Shape), argOrigin m args params e = some (g, s) →
+      roots.getD e none = none →
+      ∃ tops, (c.sights params args)[e]? = some (some tops) ∧
+        ∃ t ∈ tops, Within place tag c m.cells t s g := by
+  intro e g s origin_is slot
+  obtain ⟨r, param, at_args, at_params, value, shape⟩ := argOrigin_some origin_is
+  obtain ⟨r', at_args', kinds⟩ := arg_cases found at_params
+  rw [at_args] at at_args'
+  cases at_args'
+  rcases kinds with ⟨null, _⟩ | ⟨_, _, n, at_roots⟩ | ⟨full, read, _, tops, sight⟩
+  · have agree := fits.regs r
+    rw [null] at agree
+    have hollow : m.reg r = .null := agree
+    rw [hollow] at value
+    cases value
+  · rw [getD_some at_roots] at slot
+    cases slot
+  · obtain ⟨x, value_x, _, held, _⟩ := arg_seen fits sight
+    rw [value] at value_x
+    cases value_x
+    refine ⟨tops, ?_, ?_⟩
+    · rw [sights_at at_params at_args, sightOf_of full read sight]
+    · rw [shape]
+      exact held
+
+/-- The call leaves what the check says of a register that is passed only to be read. -/
+theorem called_seen {r : Nat} {param : Param} {tops : List Nat}
+    (sight : c.sight param r = some tops)
+    (unpassed : ∀ t ∈ tops, passed roots params t = none) :
+    (c.called roots params).seen r = c.seen r := by
+  obtain ⟨node, _⟩ := sight_some sight
+  dsimp only [Check.called]
+  unfold Check.node at node
+  cases seen : c.seen r with
+  | root k =>
+    rw [seen] at node
+    dsimp only at node
+    have among : k ∈ tops := by
+      cases known : c.root k with
+      | none => simp [known] at node
+      | some root =>
+        rw [known] at node
+        dsimp only at node
+        by_cases alive : root.alive = true
+        · rw [if_yes alive] at node
+          simp only [Option.some.injEq, Prod.mk.injEq] at node
+          rw [← node.1]
+          simp
+        · rw [if_no alive] at node
+          cases node
+    dsimp only
+    rw [if_no (by rw [(calm_of_none (unpassed k among)).1]; exact Bool.false_ne_true)]
+  | item names s =>
+    rw [seen] at node
+    dsimp only at node
+    by_cases all : names.all c.live = true
+    · rw [if_yes all] at node
+      simp only [Option.some.injEq, Prod.mk.injEq] at node
+      dsimp only
+      have still : ¬(names.any (given roots params) ||
+          (names.any (shaken roots params) && !c.firm r)) = true := by
+        intro moved
+        simp only [Bool.or_eq_true, Bool.and_eq_true] at moved
+        rcases moved with gone | ⟨shook, _⟩
+        · obtain ⟨t, among, value⟩ := List.any_eq_true.mp gone
+          rw [(calm_of_none (unpassed t (node.1 ▸ among))).1] at value
+          cases value
+        · obtain ⟨t, among, value⟩ := List.any_eq_true.mp shook
+          rw [(calm_of_none (unpassed t (node.1 ▸ among))).2] at value
+          cases value
+      rw [if_no still]
+    · rw [if_no all] at node
+      cases node
+  | null => rfl
+  | plain => rfl
+  | loose names s =>
+    rw [seen] at node
+    simp at node
+  | gone => rfl
+
+theorem isParam_some {j i : Nat} (role : c1.isParam j i = true) :
+    ∃ root, c1.root j = some root ∧ root.param = some i := by
+  unfold Check.isParam at role
+  cases known : c1.root j with
+  | none => simp [known] at role
+  | some root => exact ⟨root, rfl, by simpa [known] using role⟩
+
+theorem lookAt_some {sights : List (Option (List Nat))} {i : Nat} {said : Seen}
+    (found : c.lookAt roots sights args i = some said) :
+    (∃ n, roots[i]? = some (some n) ∧ said = .root n) ∨
+      (roots.getD i none = none ∧
+        ∃ tops r, sights[i]? = some (some tops) ∧ args[i]? = some r ∧ said = c.seen r) := by
+  unfold Check.lookAt at found
+  have rest : (match sights[i]?, args[i]? with
+      | some (some _), some r => some (c.seen r)
+      | _, _ => none) = some said →
+      ∃ tops r, sights[i]? = some (some tops) ∧ args[i]? = some r ∧ said = c.seen r := by
+    intro more
+    cases at_sight : sights[i]? with
+    | none => simp [at_sight] at more
+    | some slot =>
+      cases slot with
+      | none => simp [at_sight] at more
+      | some tops =>
+        cases at_args : args[i]? with
+        | none => simp [at_sight, at_args] at more
+        | some r =>
+          simp only [at_sight, at_args, Option.some.injEq] at more
+          exact ⟨tops, r, rfl, rfl, more.symm⟩
+  cases at_slot : roots[i]? with
+  | none =>
+    rw [at_slot] at found
+    exact Or.inr ⟨by simp [List.getD, at_slot], rest found⟩
+  | some slot =>
+    cases slot with
+    | none =>
+      rw [at_slot] at found
+      exact Or.inr ⟨by simp [List.getD, at_slot], rest found⟩
+    | some n =>
+      rw [at_slot] at found
+      exact Or.inl ⟨n, rfl, (Option.some.inj found).symm⟩
+
+theorem topsAt_some {sights : List (Option (List Nat))} {i : Nat} {tops : List Nat}
+    (found : topsAt roots sights i = some tops) :
+    (∃ n, roots[i]? = some (some n) ∧ tops = [n]) ∨
+      (roots.getD i none = none ∧ sights[i]? = some (some tops)) := by
+  unfold Check.topsAt at found
+  have rest : (match sights[i]? with
+      | some (some tops) => some tops
+      | _ => none) = some tops → sights[i]? = some (some tops) := by
+    intro more
+    cases at_sight : sights[i]? with
+    | none => simp [at_sight] at more
+    | some slot =>
+      cases slot with
+      | none => simp [at_sight] at more
+      | some names =>
+        simp only [at_sight, Option.some.injEq] at more
+        rw [more]
+  cases at_slot : roots[i]? with
+  | none =>
+    rw [at_slot] at found
+    exact Or.inr ⟨by simp [List.getD, at_slot], rest found⟩
+  | some slot =>
+    cases slot with
+    | none =>
+      rw [at_slot] at found
+      exact Or.inr ⟨by simp [List.getD, at_slot], rest found⟩
+    | some n =>
+      rw [at_slot] at found
+      exact Or.inl ⟨n, rfl, (Option.some.inj found).symm⟩
+
 /-- The callee is back: whatever it gives, the state the check holds after the call
 describes the machine. -/
 theorem Back.answer (fits : Fits frame guest origin place tag c m)
-    (found : c.arguments params args = some roots) (apart : distinct roots = true)
-    (tested : c.sourced roots roots params = true)
-    (back : Back place tag m roots params place1 tag1 c1 m1) (gives : Gives) (out into : Nat)
+    (found : c.arguments params args = some roots) (fine : c.fine params args roots = true)
+    (back : Back place tag m args roots params place1 tag1 c1 m1) (gives : Gives) (out into : Nat)
     (done : c1.returns gives out = true) {after : Check}
-    (called : c.replied roots params into gives = some after) :
+    (called : c.replied roots (c.sights params args) args params into gives = some after) :
     Fits frame guest origin (fun k => if k = c.next then prize m1 out else place k)
       (backTag (calleeFrame place tag m roots params) tag tag1) after
       { m1 with reg := fun x => if x = into then m1.reg out else m.reg x } := by
+  obtain ⟨apart, away, tested⟩ := fine_parts fine
   have passing := passing_of fits found apart tested
-  have listed := listed_of fits found apart
+  have listed := listed_of (m := m) fits found apart
+  have seeing := seeing_of (roots := roots) fits away
+  have viewed := viewed_of fits found
   unfold Check.returns at done
   simp only [Bool.and_eq_true] at done
   obtain ⟨finished, extra⟩ := done
-  have is_param : ∀ {j i n : Nat}, c1.isParam j i = true → roots[i]? = some (some n) →
-      place1 j = place n := by
-    intro j i n role at_i
-    unfold Check.isParam at role
-    cases known : c1.root j with
-    | none => simp [known] at role
-    | some root1 =>
-      simp only [known, beq_iff_eq] at role
-      have named := back.exit.named j root1 i known role
-      rw [getD_some at_i] at named
-      exact (Option.some.inj named).symm
   cases gives with
   | nothing =>
     cases called
-    exact back.fits fits passing none out into finished listed
+    exact (back.fits fits passing none out into finished listed seeing viewed).1
   | fresh shape names =>
     cases called
-    exact back.fits fits passing (some (shape, names)) out into finished listed
+    exact (back.fits fits passing (some (shape, names)) out into finished listed seeing
+      viewed).1
   | look i =>
-    have base := back.fits fits passing none out into finished listed
+    obtain ⟨base, old_regs, _⟩ :=
+      back.fits fits passing none out into finished listed seeing viewed
     unfold Check.replied at called
-    dsimp only at called
-    cases at_slot : roots[i]? with
-    | none =>
-      rw [at_slot] at called
-      cases called
-    | some slot =>
-      cases slot with
-      | none =>
-        rw [at_slot] at called
-        cases called
-      | some n =>
-        have at_i : roots[i]? = some (some n) := at_slot
-        rw [at_slot] at called
-        cases called
-        have low := listed i n at_i
-        cases seen : c1.seen out with
-        | root j =>
-          simp only [seen] at extra
-          have agree := back.exit.regs out
-          rw [seen] at agree
-          have value : m1.reg out = .ptr (place n) := by
-            rw [agree.2, is_param extra at_i]
-          rw [← set_same m1 m.reg into (m1.reg out)]
-          refine base.set into ⟨Nat.lt_succ_of_lt low, ?_⟩
-          try dsimp only
-          rw [if_no (Nat.ne_of_lt low)]
-          exact value
-        | _ => simp [seen] at extra
+    obtain ⟨said, at_look, same⟩ := Option.map_eq_some_iff.mp called
+    subst same
+    cases seen : c1.seen out with
+    | root j =>
+      simp only [seen] at extra
+      have agree := back.exit.regs out
+      rw [seen] at agree
+      obtain ⟨root1, known1, role1⟩ := isParam_some extra
+      have named := back.exit.named j root1 i known1 role1
+      obtain ⟨r, param, at_args, at_params, value_r, _⟩ := argOrigin_some named
+      rw [← set_same m1 m.reg into (m1.reg out)]
+      refine base.set into ?_
+      rcases lookAt_some at_look with ⟨n, at_i, is⟩ | ⟨_, tops, r', at_sight, at_args', is⟩
+      · subst is
+        obtain ⟨low, _, at_place⟩ := listed i n at_i
+        refine ⟨Nat.lt_succ_of_lt low, ?_⟩
+        try dsimp only
+        rw [if_no (Nat.ne_of_lt low), agree.2, at_place _ _ named]
+      · subst is
+        rw [at_args] at at_args'
+        cases at_args'
+        obtain ⟨param', r'', at_params', at_args'', sight_of⟩ := sights_some at_sight
+        rw [at_args] at at_args''
+        cases at_args''
+        obtain ⟨_, _, sight⟩ := sightOf_some sight_of
+        have kept := old_regs r
+        rw [called_seen sight fun t among => (seeing i tops at_sight t among).2] at kept
+        have value : m1.reg out = m.reg r := by rw [agree.2, value_r]
+        rw [value]
+        exact kept
+    | null => simp [seen] at extra
+    | plain => simp [seen] at extra
+    | item tops s => simp [seen] at extra
+    | loose tops s => simp [seen] at extra
+    | gone => simp [seen] at extra
   | item i shape =>
-    have base := back.fits fits passing none out into finished listed
+    obtain ⟨base, _, within_kept⟩ :=
+      back.fits fits passing none out into finished listed seeing viewed
     unfold Check.replied at called
-    dsimp only at called
-    cases at_slot : roots[i]? with
-    | none =>
-      rw [at_slot] at called
-      cases called
-    | some slot =>
-      cases slot with
-      | none =>
-        rw [at_slot] at called
-        cases called
-      | some n =>
-        have at_i : roots[i]? = some (some n) := at_slot
-        rw [at_slot] at called
-        cases called
-        have low := listed i n at_i
-        cases seen : c1.seen out with
-        | item tops s =>
-          simp only [seen, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at extra
-          obtain ⟨same_shape, each⟩ := extra
-          have agree := back.exit.regs out
-          rw [seen] at agree
-          obtain ⟨_, x, value, inside⟩ := agree
-          obtain ⟨t1, known1, shape1, t0, among0, top0⟩ :=
-            inside fun t among => live_iff.mp (each t among).1
-          have out_x : ¬calleeFrame place tag m roots params x :=
-            (back.exit.tops x t1 known1).2.1
-          rw [← set_same m1 m.reg into (m1.reg out)]
-          refine base.set into ⟨fun t among => ?_, x, value, fun _ => ⟨t1, ?_, ?_, n, ?_, ?_⟩⟩
-          · have here : t = n := by simpa using among
-            rw [here]
-            exact Nat.lt_succ_of_lt low
-          · rw [backTag_out out_x]
-            exact known1
-          · exact shape1.trans same_shape
-          · simp
-          · try dsimp only
-            rw [if_no (Nat.ne_of_lt low), top0]
-            exact is_param (each t0 among0).2 at_i
-        | _ => simp [seen] at extra
+    obtain ⟨tops, at_tops, same⟩ := Option.map_eq_some_iff.mp called
+    subst same
+    cases seen : c1.seen out with
+    | item tops1 s =>
+      simp only [seen, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at extra
+      obtain ⟨same_shape, each⟩ := extra
+      have agree := back.exit.regs out
+      rw [seen] at agree
+      obtain ⟨_, x, value, inside⟩ := agree
+      obtain ⟨t0, among0, within1⟩ := inside fun t among => live_iff.mp (each t among).1
+      obtain ⟨root0, known0, role0⟩ := isParam_some (each t0 among0).2
+      rw [← set_same m1 m.reg into (m1.reg out)]
+      rcases topsAt_some at_tops with ⟨n, at_i, is⟩ | ⟨slot, at_sight⟩
+      · subst is
+        obtain ⟨low, ⟨param, role⟩, at_place⟩ := listed i n at_i
+        obtain ⟨ty, known_y, shape_y, top⟩ :=
+          back.given_part fits passing known0 role0 role at_place within1
+        refine base.set into ⟨fun t among => ?_, x, value, fun _ =>
+          ⟨n, by simp, Or.inl ⟨ty, ?_, shape_y.trans same_shape, ?_⟩⟩⟩
+        · have here : t = n := by simpa using among
+          rw [here]
+          exact Nat.lt_succ_of_lt low
+        · rw [backTag_out (back.exit.tops x ty known_y).2.1]
+          exact known_y
+        · try dsimp only
+          rw [if_no (Nat.ne_of_lt low)]
+          exact top
+      · obtain ⟨tops', t, root_t, sight, among_t, found_t, unpassed, held⟩ :=
+          back.seen_part fits passing seeing viewed known0 role0 slot within1
+        rw [at_sight] at sight
+        cases sight
+        refine base.set into ⟨fun t' among' => ?_, x, value, fun _ => ⟨t, among_t, ?_⟩⟩
+        · obtain ⟨⟨root', found', _⟩, _⟩ := seeing i tops at_sight t' among'
+          exact Nat.lt_succ_of_lt (fits.known_lt found')
+        · have moved := within_kept found_t (calm_of_none unpassed).2 held
+          rw [← same_shape]
+          exact moved
+    | null => simp [seen] at extra
+    | plain => simp [seen] at extra
+    | root j => simp [seen] at extra
+    | loose tops1 s => simp [seen] at extra
+    | gone => simp [seen] at extra
 
 end Results
 
@@ -144,83 +324,77 @@ theorem Back.nothing {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check
     {params : List Param} {args : List Nat} {roots : List (Option Nat)} {place1 : Nat → Blk}
     {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
     (fits : Fits frame guest origin place tag c m)
-    (found : c.arguments params args = some roots) (apart : distinct roots = true)
-    (tested : c.sourced roots roots params = true)
-    (back : Back place tag m roots params place1 tag1 c1 m1) (out into : Nat)
+    (found : c.arguments params args = some roots) (fine : c.fine params args roots = true)
+    (back : Back place tag m args roots params place1 tag1 c1 m1) (out into : Nat)
     (hollow : c1.seen out = .null) (settled : c1.settled = true) :
     Fits frame guest origin (fun k => if k = c.next then prize m1 out else place k)
       (backTag (calleeFrame place tag m roots params) tag tag1)
       (((c.called roots params).answered into none).set into .null)
       { m1 with reg := fun x => if x = into then m1.reg out else m.reg x } := by
+  obtain ⟨apart, away, tested⟩ := fine_parts fine
   have passing := passing_of fits found apart tested
-  have base := back.fits fits passing none out into settled (listed_of fits found apart)
+  have base := (back.fits fits passing none out into settled (listed_of fits found apart)
+    (seeing_of (roots := roots) fits away) (viewed_of fits found)).1
   have agree := back.exit.regs out
   rw [hollow] at agree
   have value : m1.reg out = .null := agree
   rw [← set_same m1 m.reg into (m1.reg out)]
   exact base.set into (s := .null) value
 
-/-- The roots a call by the signature leaves are the roots `called` says. -/
-theorem replied_root {c : Check} {roots : List (Option Nat)} {params : List Param} {into : Nat}
-    {gives : Gives} {after : Check} (called : c.replied roots params into gives = some after)
-    {k : Nat} (other : k ≠ c.next) : after.root k = (c.called roots params).root k := by
-  have base : ∀ form, ((c.called roots params).answered into form).root k =
+/-- The roots a call by the signature leaves are the roots `called` says, and the new root
+is no root that may only be read. -/
+theorem replied_root {c : Check} {roots : List (Option Nat)}
+    {sights : List (Option (List Nat))} {args : List Nat} {params : List Param} {into : Nat}
+    {gives : Gives} {after : Check}
+    (called : c.replied roots sights args params into gives = some after) :
+    (∀ k, k ≠ c.next → after.root k = (c.called roots params).root k) ∧
+      ∀ now, after.root c.next = some now → now.frozen = false := by
+  have base : ∀ form k, k ≠ c.next → ((c.called roots params).answered into form).root k =
       (c.called roots params).root k := by
-    intro form
+    intro form k other
     rw [answered_root, called_next, if_no other]
+  have new : ∀ form now, ((c.called roots params).answered into form).root c.next = some now →
+      now.frozen = false := by
+    intro form now known
+    rw [answered_root, called_next, if_yes rfl] at known
+    cases form with
+    | none => cases known
+    | some pair =>
+      have is := Option.some.inj known
+      rw [← is]
   cases gives with
   | nothing =>
     cases called
-    exact base none
+    exact ⟨base none, new none⟩
   | fresh shape names =>
     cases called
-    exact base _
+    exact ⟨base _, new _⟩
   | look i =>
     unfold Check.replied at called
-    dsimp only at called
-    cases at_slot : roots[i]? with
-    | none =>
-      rw [at_slot] at called
-      cases called
-    | some slot =>
-      cases slot with
-      | none =>
-        rw [at_slot] at called
-        cases called
-      | some n =>
-        rw [at_slot] at called
-        cases called
-        exact base none
+    obtain ⟨_, _, same⟩ := Option.map_eq_some_iff.mp called
+    subst same
+    exact ⟨base none, new none⟩
   | item i shape =>
     unfold Check.replied at called
-    dsimp only at called
-    cases at_slot : roots[i]? with
-    | none =>
-      rw [at_slot] at called
-      cases called
-    | some slot =>
-      cases slot with
-      | none =>
-        rw [at_slot] at called
-        cases called
-      | some n =>
-        rw [at_slot] at called
-        cases called
-        exact base none
+    obtain ⟨_, _, same⟩ := Option.map_eq_some_iff.mp called
+    subst same
+    exact ⟨base none, new none⟩
 
-/-- What a call with whole values leaves as it was: a root that is not given away stays a
-root at its block, and the value of a root that is not passed is in the frame of the
-callee. -/
+/-- What a call without blocks lent out of values leaves as it was: a root that is not
+given away stays a root at its block, and the value of a root that is not passed to be
+changed or taken is in the frame of the callee. -/
 theorem Back.stays {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} {m : Machine}
     {params : List Param} {args : List Nat} {roots : List (Option Nat)} {place1 : Nat → Blk}
     {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
     (fits : Fits frame guest origin place tag c m)
-    (found : c.arguments params args = some roots) (apart : distinct roots = true)
-    (tested : c.sourced roots roots params = true)
-    (back : Back place tag m roots params place1 tag1 c1 m1) (out : Nat) {after : Check}
-    (same : ∀ k, k ≠ c.next → after.root k = (c.called roots params).root k) :
+    (found : c.arguments params args = some roots) (fine : c.fine params args roots = true)
+    (back : Back place tag m args roots params place1 tag1 c1 m1) (out : Nat) {after : Check}
+    (same : (∀ k, k ≠ c.next → after.root k = (c.called roots params).root k) ∧
+      ∀ now, after.root c.next = some now → now.frozen = false) :
     Stays place tag c m params args (fun k => if k = c.next then prize m1 out else place k)
       (backTag (calleeFrame place tag m roots params) tag tag1) after m1 := by
+  obtain ⟨apart, away, tested⟩ := fine_parts fine
+  obtain ⟨same, fresh⟩ := same
   have passing := passing_of fits found apart tested
   -- A root that is passed is pointed at by the argument it is passed with.
   have pointed : ∀ {k : Nat} {param : Param}, passed roots params k = some param →
@@ -231,7 +405,7 @@ theorem Back.stays {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} 
     obtain ⟨slot, a, at_slot, at_args, one⟩ := each i param at_params
     rw [at_roots] at at_slot
     cases at_slot
-    obtain ⟨root, owner, _⟩ := argument_some one
+    obtain ⟨_, _, root, owner, _⟩ := argument_some one
     exact ⟨i, a, at_args, at_params, (owner_some owner).1⟩
   constructor
   case roots =>
@@ -244,8 +418,9 @@ theorem Back.stays {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} 
         obtain ⟨param, role, own⟩ := given_true.mp value
         obtain ⟨i, a, at_args, at_params, seen⟩ := pointed role
         exact absurd own (not_given i a param at_args at_params seen)
-    obtain ⟨now, found_now, same_alive, _⟩ := called_known known kept
-    refine ⟨⟨now, (same k other).trans found_now, same_alive.trans alive⟩, ?_⟩
+    obtain ⟨now, found_now, same_alive, same_shape, _, same_frozen⟩ := called_known known kept
+    refine ⟨⟨now, (same k other).trans found_now, same_alive.trans alive, same_shape,
+      same_frozen⟩, ?_⟩
     rw [if_no other]
   case values =>
     intro k root known alive untouched x t top
@@ -254,7 +429,9 @@ theorem Back.stays {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} 
       | none => rfl
       | some param =>
         obtain ⟨i, a, at_args, _, seen⟩ := pointed value
-        exact absurd seen (untouched a (List.mem_of_getElem? at_args))
+        have none := untouched a (List.mem_of_getElem? at_args)
+        rw [seen] at none
+        simp [Seen.points] at none
     constructor
     · intro tagged
       have framed := part_in fits passing tagged known top.symm role
@@ -268,10 +445,13 @@ theorem Back.stays {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} 
       · rw [backTag_out framed] at marked
         obtain ⟨_, _, _, j, ⟨root_j, found_j, alive_j⟩, here_j⟩ := back.exit.tops x t marked
         have top_tag := back.exit.roots j root_j found_j alive_j
+          (back.exit.top_soft marked found_j here_j)
         rw [here_j, top] at top_tag
         have out_k := (back.exit.tops _ _ top_tag).2.1
-        have in_k : calleeFrame place tag m roots params (place k) :=
-          part_in fits passing (fits.roots k root known alive) known rfl role
+        have in_k : calleeFrame place tag m roots params (place k) := by
+          cases frozen : root.frozen with
+          | false => exact part_in fits passing (fits.roots k root known alive frozen) known rfl role
+          | true => exact frame_in fits (fits.view_top known frozen).1
         exact absurd in_k out_k
   case absent =>
     intro k low empty
@@ -281,6 +461,16 @@ theorem Back.stays {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} 
     · rw [if_yes gone]
     · rw [if_no gone, empty]
       rfl
+  case views =>
+    intro k now known frozen
+    have other : k ≠ c.next := by
+      intro new
+      rw [new] at known
+      rw [fresh now known] at frozen
+      cases frozen
+    rw [same k other] at known
+    obtain ⟨_, root, was, _, same_shape, _, same_frozen, _⟩ := called_root known
+    exact ⟨root, was, same_frozen.symm.trans frozen, same_shape.symm, if_no other⟩
 
 /-- The callee is back: with what its signature says, or with nothing where the signature
 lets it give nothing. -/
@@ -288,35 +478,45 @@ theorem Back.either {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check}
     {sig : Signature} {args : List Nat} {roots : List (Option Nat)} {place1 : Nat → Blk}
     {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
     (fits : Fits frame guest origin place tag c m)
-    (found : c.arguments sig.params args = some roots) (apart : distinct roots = true)
-    (tested : c.sourced roots roots sig.params = true)
-    (back : Back place tag m roots sig.params place1 tag1 c1 m1) (out into : Nat)
+    (found : c.arguments sig.params args = some roots)
+    (fine : c.fine sig.params args roots = true)
+    (back : Back place tag m args roots sig.params place1 tag1 c1 m1) (out into : Nat)
     (done : c1.returnsOf sig out = true) {after : Check}
-    (called : c.replied roots sig.params into sig.gives = some after) :
+    (called : c.replied roots (c.sights sig.params args) args sig.params into sig.gives =
+      some after) :
     Fits frame guest origin (fun k => if k = c.next then prize m1 out else place k)
         (backTag (calleeFrame place tag m roots sig.params) tag tag1) after
         { m1 with reg := fun x => if x = into then m1.reg out else m.reg x } ∨
       ∃ empty, c.callNothingFlat sig args into = some empty ∧
-        (∀ k, k ≠ c.next → empty.root k = (c.called roots sig.params).root k) ∧
+        ((∀ k, k ≠ c.next → empty.root k = (c.called roots sig.params).root k) ∧
+          ∀ now, empty.root c.next = some now → now.frozen = false) ∧
         Fits frame guest origin (fun k => if k = c.next then prize m1 out else place k)
           (backTag (calleeFrame place tag m roots sig.params) tag tag1) empty
           { m1 with reg := fun x => if x = into then m1.reg out else m.reg x } := by
   unfold Check.returnsOf at done
   rcases Bool.or_eq_true_iff.mp done with usual | nothing
-  · exact Or.inl (back.answer fits found apart tested sig.gives out into usual called)
+  · exact Or.inl (back.answer fits found fine sig.gives out into usual called)
   · simp only [Bool.and_eq_true, beq_iff_eq] at nothing
     obtain ⟨⟨may, hollow⟩, settled⟩ := nothing
-    refine Or.inr ⟨((c.called roots sig.params).answered into none).set into .null, ?_, ?_,
-      back.nothing fits found apart tested out into hollow settled⟩
-    · simp [Check.callNothingFlat, may, found, apart, tested]
+    refine Or.inr ⟨((c.called roots sig.params).answered into none).set into .null, ?_, ⟨?_, ?_⟩,
+      back.nothing fits found fine out into hollow settled⟩
+    · simp [Check.callNothingFlat, may, found, fine]
     · intro k other
       show ((c.called roots sig.params).answered into none).root k = _
       rw [answered_root, called_next, if_no other]
+    · intro now known
+      have empty : ((c.called roots sig.params).answered into none).root c.next = none := by
+        rw [answered_root, called_next, if_yes rfl]
+        rfl
+      have known' : ((c.called roots sig.params).answered into none).root c.next = some now :=
+        known
+      rw [empty] at known'
+      cases known'
 
 /-- The code of a function that passes from a state ends well when it is run with a
 machine that state describes, whether the function is nested code or a graph of blocks. -/
-theorem Function.good {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)}
-    {origin : Nat → Option Blk} {sigs : Nat → Option Signature} {calls : Calls}
+theorem Function.good {frame : Blk → Prop} {guest : Blk → Option Shape}
+    {origin : Nat → Option (Blk × Shape)} {sigs : Nat → Option Signature} {calls : Calls}
     (good : CallsGood sigs calls) (function : Function) {present : List Bool}
     {place : Nat → Blk} {tag : Blk → Option Tag} {m : Machine} {luck : Nat → Luck}
     (fits : Fits frame guest origin place tag (Check.entry function.sig.params present) m)
@@ -351,8 +551,8 @@ theorem Function.good {frame : Blk → Prop} {guest : Blk → Option (Shape × B
       obtain ⟨_, _, _, _, never, _⟩ := walked
       cases never
 
-/-- Every call with whole values of a program whose functions pass is what its signature
-says, when the calls one level deeper are. -/
+/-- Every call without blocks lent out of values, of a program whose functions pass, is
+what its signature says, when the calls one level deeper are. -/
 theorem program_flat (p : Program) (passes : p.Passes) (fuel : Nat)
     (good : CallsGood p.sigs (p.run fuel)) : CallsFlat p.sigs (p.run (fuel + 1)) := by
   intro frame guest origin place tag c after m f sig args into luck fits known called
@@ -369,16 +569,13 @@ theorem program_flat (p : Program) (passes : p.Passes) (fuel : Nat)
     | none => simp [found] at called
     | some roots =>
       simp only [found] at called
-      by_cases fine : (Check.distinct roots &&
-          c.sourced roots roots function.sig.params) = true
+      by_cases fine : c.fine function.sig.params args roots = true
       · rw [if_yes fine] at called
-        simp only [Bool.and_eq_true] at fine
-        obtain ⟨apart, tested⟩ := fine
+        obtain ⟨apart, away, tested⟩ := fine_parts fine
         have passing := passing_of fits found apart tested
         have variant := List.all_eq_true.mp (passes f function is_function) _
           (arguments_variant found)
-        have body := function.good good (luck := luck)
-          (fits.entered found apart tested) variant
+        have body := function.good good (luck := luck) (fits.entered found fine) variant
         simp only [Program.run, is_function]
         cases result : function.run (p.run fuel) luck
           { m with reg := fun r => (args.map m.reg).getD r .null } with
@@ -389,27 +586,27 @@ theorem program_flat (p : Program) (passes : p.Passes) (fuel : Nat)
         | left machine left =>
           rw [result] at body
           obtain ⟨place1, tag1, c1, exit, done, kept⟩ := body
-          have back : Back place tag m roots function.sig.params place1 tag1 c1 machine :=
-            ⟨exit, ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.still⟩⟩
+          have back : Back place tag m args roots function.sig.params place1 tag1 c1 machine :=
+            ⟨exit, ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
           refine ⟨?_, back.outer fits passing⟩
-          rcases back.either fits found apart tested function.out into done called with
+          rcases back.either fits found fine function.out into done called with
             fits_after | ⟨empty, is, same, fits_empty⟩
-          · exact Or.inl ⟨_, _, fits_after, back.stays fits found apart tested function.out
-              fun k other => replied_root called other⟩
+          · exact Or.inl ⟨_, _, fits_after, back.stays fits found fine function.out
+              (replied_root called)⟩
           · exact Or.inr ⟨empty, _, _, is, fits_empty,
-              back.stays fits found apart tested function.out same⟩
+              back.stays fits found fine function.out same⟩
         | fell machine left =>
           rw [result] at body
           obtain ⟨place1, tag1, c1, exit, done, kept⟩ := body
-          have back : Back place tag m roots function.sig.params place1 tag1 c1 machine :=
-            ⟨exit, ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.still⟩⟩
+          have back : Back place tag m args roots function.sig.params place1 tag1 c1 machine :=
+            ⟨exit, ⟨kept.next, kept.alive, kept.cells, kept.sizes, kept.firm⟩⟩
           refine ⟨?_, back.outer fits passing⟩
-          rcases back.either fits found apart tested function.out into done called with
+          rcases back.either fits found fine function.out into done called with
             fits_after | ⟨empty, is, same, fits_empty⟩
-          · exact Or.inl ⟨_, _, fits_after, back.stays fits found apart tested function.out
-              fun k other => replied_root called other⟩
+          · exact Or.inl ⟨_, _, fits_after, back.stays fits found fine function.out
+              (replied_root called)⟩
           · exact Or.inr ⟨empty, _, _, is, fits_empty,
-              back.stays fits found apart tested function.out same⟩
+              back.stays fits found fine function.out same⟩
       · rw [if_no fine] at called
         cases called
 

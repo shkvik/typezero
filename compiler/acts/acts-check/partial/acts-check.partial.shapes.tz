@@ -1,0 +1,245 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import {
+  ActShape,
+  ActShapeKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { ActsPart } from "../../types/acts.types.check.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly areShapesPlain(): boolean {
+    for (let index = 1; index < this.shapes.length; index++) {
+      if (!this.isShapePlain(index)) {
+        return false;
+      }
+    }
+
+    return this.shapes[0]?.kind == ActShapeKind.Leaf;
+  }
+
+  private readonly isShapePlain(index: int): boolean {
+    const one = this.shapes[index];
+    if (one == undefined || one.kind == ActShapeKind.Leaf) {
+      return false;
+    }
+    if (one.kind == ActShapeKind.Knot) {
+      return this.isKnotPlain(index, one.item);
+    }
+    if (one.item < 0 || one.item >= index) {
+      return false;
+    }
+    if (one.rest < 0 || one.rest >= index) {
+      return false;
+    }
+
+    for (let before = 1; before < index; before++) {
+      const other = this.shapes[before];
+      const isSame =
+        other != undefined &&
+        other.kind == one.kind &&
+        other.item == one.item &&
+        other.rest == one.rest;
+      if (isSame) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isKnotPlain(index: int, number: int): boolean {
+    const body = this.knots[number];
+    if (body == undefined || body < 0 || body >= this.shapes.length) {
+      return false;
+    }
+
+    for (let before = 1; before < index; before++) {
+      const other = this.shapes[before];
+      const isSame =
+        other != undefined &&
+        other.kind == ActShapeKind.Knot &&
+        other.item == number;
+      if (isSame) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly bodyOf(shape: int): int {
+    const one = this.shapes[shape];
+    if (one != undefined && one.kind == ActShapeKind.Knot) {
+      return this.knots[one.item] ?? 0;
+    }
+
+    return shape;
+  }
+
+  private readonly isEnd(one: ActShape | undefined): boolean {
+    if (one == undefined) {
+      return true;
+    }
+
+    return one.kind == ActShapeKind.Leaf || one.kind == ActShapeKind.Knot;
+  }
+
+  private readonly partOf(shape: int, index: int): ActsPart | undefined {
+    let at = this.bodyOf(shape);
+    let left = index;
+
+    while (at > 0) {
+      const one = this.shapes[at];
+      if (one == undefined || this.isEnd(one)) {
+        return undefined;
+      }
+      if (left == 0) {
+        return {
+          isOwn: one.kind != ActShapeKind.Look,
+          isFixed: one.kind == ActShapeKind.Fix,
+          item: one.item,
+        };
+      }
+
+      left -= 1;
+      at = one.rest;
+    }
+
+    return undefined;
+  }
+
+  private readonly widthOf(shape: int): int {
+    let at = this.bodyOf(shape);
+    let count = 0;
+
+    while (at > 0) {
+      const one = this.shapes[at];
+      if (one == undefined || this.isEnd(one)) {
+        return count;
+      }
+
+      count += 1;
+      at = one.rest;
+    }
+
+    return count;
+  }
+
+  private readonly owns(shape: int): boolean {
+    let at = this.bodyOf(shape);
+
+    while (at > 0) {
+      const one = this.shapes[at];
+      if (one == undefined || this.isEnd(one)) {
+        return false;
+      }
+      if (one.kind != ActShapeKind.Look) {
+        return true;
+      }
+
+      at = one.rest;
+    }
+
+    return false;
+  }
+
+  private hasLooks(shape: int): boolean {
+    const known = this.looking[shape] ?? 0;
+    if (known != 0) {
+      return known == 1;
+    }
+
+    const found = this.looksFound(shape);
+    let mark = 2;
+    if (found) {
+      mark = 1;
+    }
+
+    cellPut(this.looking, shape, mark);
+
+    return found;
+  }
+
+  private looksFound(shape: int): boolean {
+    const one = this.shapes[shape];
+    if (one == undefined || one.kind == ActShapeKind.Leaf) {
+      return false;
+    }
+    if (one.kind == ActShapeKind.Knot) {
+      return this.areKnotsLooking();
+    }
+    if (one.kind == ActShapeKind.Look) {
+      return true;
+    }
+
+    return this.hasLooks(one.item) || this.hasLooks(one.rest);
+  }
+
+  private areKnotsLooking(): boolean {
+    if (this.knotsLook != 0) {
+      return this.knotsLook == 1;
+    }
+
+    let mark = 2;
+
+    for (const body of this.knots) {
+      if (this.looksInside(body)) {
+        mark = 1;
+      }
+    }
+
+    this.knotsLook = mark;
+
+    return mark == 1;
+  }
+
+  private readonly looksInside(shape: int): boolean {
+    let at = shape;
+
+    while (at > 0) {
+      const one = this.shapes[at];
+      if (one == undefined || this.isEnd(one)) {
+        return false;
+      }
+      if (one.kind == ActShapeKind.Look || this.looksInside(one.item)) {
+        return true;
+      }
+
+      at = one.rest;
+    }
+
+    return false;
+  }
+
+  private holds(shape: int, inner: int): boolean {
+    const key = shape * this.shapes.length + inner;
+    const known = this.holding.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const found = this.holdsFound(shape, inner);
+
+    this.holding.set(key, found);
+
+    return found;
+  }
+
+  private holdsFound(shape: int, inner: int): boolean {
+    const one = this.shapes[shape];
+    if (one == undefined || one.kind == ActShapeKind.Leaf) {
+      return false;
+    }
+    if (one.kind == ActShapeKind.Knot) {
+      return true;
+    }
+    if (one.kind == ActShapeKind.Look) {
+      return this.holds(one.rest, inner);
+    }
+    if (one.item == inner) {
+      return true;
+    }
+
+    return this.holds(one.item, inner) || this.holds(one.rest, inner);
+  }
+}

@@ -41,6 +41,16 @@ inductive Shape where
   | leaf
   | own (item rest : Shape)
   | look (item rest : Shape)
+  /-- A part that owns as `own` does, and that is fixed: once it holds a block, nothing is
+  taken out of it and nothing is added to it for as long as its block lives. So a field that
+  is written once, when its object is made, is. -/
+  | fix (item rest : Shape)
+  /-- The type number `k` of a group of types that hold themselves or one another. `defs`
+  lists the types of the group as the items of owning parts, one after another; in it
+  `.var j` stands for the type number `j` of the group. -/
+  | knot (defs : Shape) (k : Nat)
+  /-- In the list of a group: the type number `j` of the group. -/
+  | var (j : Nat)
   deriving DecidableEq, Repr
 
 inductive Part where
@@ -50,17 +60,68 @@ inductive Part where
 
 namespace Shape
 
-def part : Shape → Nat → Option Part
-  | .leaf, _ => none
+/-- The type number `k` of the list of a group. -/
+def nth : Shape → Nat → Shape
+  | .own item _, 0 => item
+  | .own _ rest, k + 1 => rest.nth k
+  | .leaf, _ => .leaf
+  | .look _ _, _ => .leaf
+  | .fix _ _, _ => .leaf
+  | .knot _ _, _ => .leaf
+  | .var _, _ => .leaf
+
+/-- The shape with every `.var j` turned into the type number `j` of the group `defs`. -/
+def tied (defs : Shape) : Shape → Shape
+  | .leaf => .leaf
+  | .own item rest => .own (tied defs item) (tied defs rest)
+  | .look item rest => .look (tied defs item) (tied defs rest)
+  | .fix item rest => .fix (tied defs item) (tied defs rest)
+  | .knot other k => .knot other k
+  | .var j => .knot defs j
+
+/-- The parts of a block of the shape, written out one after another: a type of a group is
+what its group says it is. -/
+def flat : Shape → Shape
+  | .knot defs k => tied defs (defs.nth k)
+  | s => s
+
+/-- The part `i` of the parts written out. -/
+def partIn : Shape → Nat → Option Part
   | .own item _, 0 => some (.own item)
   | .look item _, 0 => some (.look item)
-  | .own _ rest, i + 1 => rest.part i
-  | .look _ rest, i + 1 => rest.part i
+  | .fix item _, 0 => some (.own item)
+  | .own _ rest, i + 1 => rest.partIn i
+  | .look _ rest, i + 1 => rest.partIn i
+  | .fix _ rest, i + 1 => rest.partIn i
+  | .leaf, _ => none
+  | .knot _ _, _ => none
+  | .var _, _ => none
 
-def width : Shape → Nat
+def widthIn : Shape → Nat
+  | .own _ rest => rest.widthIn + 1
+  | .look _ rest => rest.widthIn + 1
+  | .fix _ rest => rest.widthIn + 1
   | .leaf => 0
-  | .own _ rest => rest.width + 1
-  | .look _ rest => rest.width + 1
+  | .knot _ _ => 0
+  | .var _ => 0
+
+def fixedIn : Shape → Nat → Bool
+  | .fix _ _, 0 => true
+  | .own _ _, 0 => false
+  | .look _ _, 0 => false
+  | .own _ rest, i + 1 => rest.fixedIn i
+  | .look _ rest, i + 1 => rest.fixedIn i
+  | .fix _ rest, i + 1 => rest.fixedIn i
+  | .leaf, _ => false
+  | .knot _ _, _ => false
+  | .var _, _ => false
+
+def part (s : Shape) (i : Nat) : Option Part := s.flat.partIn i
+
+def width (s : Shape) : Nat := s.flat.widthIn
+
+/-- The part is fixed. -/
+def fixed (s : Shape) (i : Nat) : Bool := s.flat.fixedIn i
 
 /-- A list that owns its items. -/
 def list (item : Shape) : Shape := .own item .leaf
@@ -68,17 +129,36 @@ def list (item : Shape) : Shape := .own item .leaf
 /-- A list of looks at blocks of somebody else. -/
 def looks (item : Shape) : Shape := .look item .leaf
 
-/-- Some part of the block owns what its cells point at. -/
-def owns : Shape → Bool
-  | .leaf => false
+def ownsIn : Shape → Bool
   | .own _ _ => true
-  | .look _ rest => rest.owns
+  | .look _ rest => rest.ownsIn
+  | .fix _ _ => true
+  | .leaf => false
+  | .knot _ _ => false
+  | .var _ => false
 
-/-- A look is held somewhere in a value of this shape. -/
+/-- Some part of the block owns what its cells point at. -/
+def owns (s : Shape) : Bool := s.flat.ownsIn
+
+/-- A look is held somewhere in a value of this shape. Of a type of a group the answer is
+cautious: a look is held somewhere in the types of the group. -/
 def hasLooks : Shape → Bool
   | .leaf => false
   | .own item rest => item.hasLooks || rest.hasLooks
   | .look _ _ => true
+  | .fix item rest => item.hasLooks || rest.hasLooks
+  | .knot defs _ => defs.hasLooks
+  | .var _ => false
+
+/-- A value of the shape `u` is owned somewhere inside a value of this shape, deeper than
+the value itself. Of a type of a group the answer is cautious: anything may be inside. -/
+def holds : Shape → Shape → Bool
+  | .leaf, _ => false
+  | .own item rest, u => item == u || item.holds u || rest.holds u
+  | .look _ rest, u => rest.holds u
+  | .fix item rest, u => item == u || item.holds u || rest.holds u
+  | .knot _ _, _ => true
+  | .var _, _ => false
 
 end Shape
 
@@ -92,6 +172,9 @@ structure Luck where
   goes : Blk → Bool
   /-- Which way a branch goes. -/
   yes : Bool := true
+  /-- How deep the machine can go into a value while it frees it. A value that is deeper
+  stops the program, as a stack that has run out does. -/
+  deep : Nat := 64
 
 inductive Act where
   /-- A new block with nothing in its cells. `shape` is the note of the compiler: what the
@@ -186,32 +269,54 @@ def newKids (n : Nat) : Nat → List Blk
   | 0 => []
   | count + 1 => (n, count + 1) :: newKids n count
 
-/-- Frees the blocks one by one, each with what `inner` frees of it first. `none` is a
-memory error: a block is not alive. -/
-def freeAll (inner : Blk → (Blk → Bool) → Option (Blk → Bool)) :
-    List Blk → (Blk → Bool) → Option (Blk → Bool)
-  | [], alive => some alive
+/-- What freeing came to. -/
+inductive Freed where
+  /-- The blocks that are alive after it. -/
+  | ok (alive : Blk → Bool)
+  /-- A memory error: a block is not alive, or a part is past the end of its block. -/
+  | bad
+  /-- The value is deeper than the machine can go. -/
+  | deep
+
+/-- Frees the blocks one by one, each with what `inner` frees of it first. -/
+def freeAll (inner : Blk → (Blk → Bool) → Freed) : List Blk → (Blk → Bool) → Freed
+  | [], alive => .ok alive
   | x :: rest, alive =>
     if alive x then
-      (inner x alive).bind fun after => freeAll inner rest (fun y => y != x && after y)
-    else none
+      match inner x alive with
+      | .ok after => freeAll inner rest (fun y => y != x && after y)
+      | .bad => .bad
+      | .deep => .deep
+    else .bad
 
-/-- Frees what the parts of the block own, from the part `i` on. Reading a part past the
-end of the block is a memory error. -/
-def freeParts (cells : Blk → Nat → List Blk) (size : Blk → Nat) :
-    Shape → Nat → Blk → (Blk → Bool) → Option (Blk → Bool)
-  | .leaf, _, _, alive => some alive
-  | .own item rest, i, b, alive =>
-    if i < size b then
-      (freeAll (freeParts cells size item 0) (cells b i) alive).bind
-        (freeParts cells size rest (i + 1) b)
-    else none
-  | .look _ rest, i, b, alive => freeParts cells size rest (i + 1) b alive
+/-- Frees what `left` parts of the block own, from the part `i` on; `inner` frees what a
+block of a shape owns. Reading a part past the end of the block is a memory error. -/
+def freeParts (cells : Blk → Nat → List Blk) (size : Blk → Nat)
+    (inner : Shape → Blk → (Blk → Bool) → Freed) (shape : Shape) (b : Blk) :
+    Nat → Nat → (Blk → Bool) → Freed
+  | 0, _, alive => .ok alive
+  | left + 1, i, alive =>
+    match shape.part i with
+    | some (.own item) =>
+      if i < size b then
+        match freeAll (inner item) (cells b i) alive with
+        | .ok after => freeParts cells size inner shape b left (i + 1) after
+        | .bad => .bad
+        | .deep => .deep
+      else .bad
+    | _ => freeParts cells size inner shape b left (i + 1) alive
+
+/-- Frees what a block of the shape owns, going no deeper than `fuel` blocks. -/
+def freeBlock (cells : Blk → Nat → List Blk) (size : Blk → Nat) :
+    Nat → Shape → Blk → (Blk → Bool) → Freed
+  | 0, _, _, _ => .deep
+  | fuel + 1, shape, b, alive =>
+    freeParts cells size (freeBlock cells size fuel) shape b shape.width 0 alive
 
 /-- Frees a value of the shape: the block and all it owns. -/
-def freeTree (cells : Blk → Nat → List Blk) (size : Blk → Nat) (shape : Shape) (b : Blk)
-    (alive : Blk → Bool) : Option (Blk → Bool) :=
-  freeAll (freeParts cells size shape 0) [b] alive
+def freeTree (cells : Blk → Nat → List Blk) (size : Blk → Nat) (fuel : Nat) (shape : Shape)
+    (b : Blk) (alive : Blk → Bool) : Freed :=
+  freeAll (freeBlock cells size fuel shape) [b] alive
 
 /-- A new block with room for `width` parts and with `count` new items in its first part;
 the register gets its address. The cells of new memory hold nothing, and the new items
@@ -291,23 +396,25 @@ def Machine.step (m : Machine) (luck : Luck) : Act → Step
   | .drop a shape =>
     match m.target a with
     | some b =>
-      match freeTree m.cells m.size shape b m.alive with
-      | some alive => .next { m with alive := alive }
-      | none => .error
+      match freeTree m.cells m.size luck.deep shape b m.alive with
+      | .ok alive => .next { m with alive := alive }
+      | .bad => .error
+      | .deep => .stop
     | none => .error
   | .dropIf a shape =>
     match m.reg a with
     | .null => .next m
     | .plain => .error
     | .ptr b =>
-      match freeTree m.cells m.size shape b m.alive with
-      | some alive => .next { m with alive := alive }
-      | none => .error
+      match freeTree m.cells m.size luck.deep shape b m.alive with
+      | .ok alive => .next { m with alive := alive }
+      | .bad => .error
+      | .deep => .stop
   | .change a =>
     match m.target a with
     | some b =>
-      match freeAll (fun _ alive => some alive) ((m.cells b 0).filter luck.goes) m.alive with
-      | some alive =>
+      match freeAll (fun _ alive => .ok alive) ((m.cells b 0).filter luck.goes) m.alive with
+      | .ok alive =>
         .next
           { m with
             alive := fun x => decide (x ∈ newKids m.next luck.count) || alive x
@@ -318,7 +425,7 @@ def Machine.step (m : Machine) (luck : Luck) : Act → Step
               else m.cells y j
             size := fun y => if y ∈ newKids m.next luck.count then 0 else m.size y
             next := m.next + 1 }
-      | none => .error
+      | _ => .error
     | none => .error
 
 inductive Outcome where

@@ -156,7 +156,9 @@ partial class OwnershipCheck {
     let loans = this.itemLooks(object);
 
     if (place != undefined) {
-      loans = this.loansOfPlaceAs(place, LoanKind.Shared, isFrozen);
+      const isSteady = this.isReadonlyChain(expr);
+
+      loans = this.loansOfPlaceAs(place, LoanKind.Shared, isFrozen, isSteady);
     }
 
     return {

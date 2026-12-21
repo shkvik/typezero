@@ -304,7 +304,8 @@ partial class Lowering {
     this.functionSigned(made.callee.fn, module, fn, shape, receiver);
 
     let selfShape = this.actShapeOf(self);
-    if (fn.role?.method == MethodKind.Static) {
+    const isStatic = fn.role?.method == MethodKind.Static;
+    if (isStatic || !this.isTrackedHold(this.ledgerHold(self))) {
       selfShape = kNoReceiver;
     }
 

@@ -14,7 +14,7 @@ that nobody has to believe: a wrong label is only refused.
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
 
 /-- How a block ends. -/
 inductive Exit where
@@ -229,34 +229,100 @@ def Check.sent (c : Check) (sigs : Nat → Option Signature) (width : Nat) :
       (Check.ends sigs width (.test r .stop .skip) c).map (fun after => (full, after))
   | _ => []
 
-/-- One more label for a block, unless one of its labels covers the state already. -/
-def Graph.noted (labels : List (List Check)) (width : Nat) (next : Nat) (c : Check) :
-    List (List Check) :=
+/-- The registers an act reads. -/
+def Act.reads : Act → List Nat
+  | .copy _ s => [s]
+  | .read r => [r]
+  | .peek r => [r]
+  | .readAll a _ => [a]
+  | .item _ a _ => [a]
+  | .field _ a _ => [a]
+  | .push a _ v => [a, v]
+  | .store a _ v => [a, v]
+  | .take _ a _ => [a]
+  | .drop a _ => [a]
+  | .dropIf a _ => [a]
+  | .change a => [a]
+  | _ => []
+
+/-- The registers that may be read before they are written, from the start of the code on,
+given those that may be read after it. Code that branches inside counts every register. -/
+def Code.live (width : Nat) : Code → Array Bool → Array Bool
+  | .act a, after =>
+    a.reads.foldl (fun known r => known.setIfInBounds r true)
+      (a.written.foldl (fun known r => known.setIfInBounds r false) after)
+  | .skip, after => after
+  | .seq first second, after => first.live width (second.live width after)
+  | .call _ args into, after =>
+    args.foldl (fun known r => known.setIfInBounds r true) (after.setIfInBounds into false)
+  | .callAny _ args into, after =>
+    args.foldl (fun known r => known.setIfInBounds r true) (after.setIfInBounds into false)
+  | _, _ => Array.replicate width true
+
+/-- The registers that may be read after a block, by what is read from the start of the
+blocks its exit names. A block that returns is taken to read nothing after it: the result
+register is written in the block itself. A wrong guess here costs a refusal and nothing
+else, as any label does. -/
+def Graph.liveOut (width : Nat) (lives : Array (Array Bool)) : Exit → Array Bool
+  | .jump next => lives.getD next (Array.replicate width true)
+  | .branch yes no =>
+    Array.zipWith (· || ·) (lives.getD yes (Array.replicate width true))
+      (lives.getD no (Array.replicate width true))
+  | .test r empty full =>
+    (Array.zipWith (· || ·) (lives.getD empty (Array.replicate width true))
+      (lives.getD full (Array.replicate width true))).setIfInBounds r true
+  | .leave => Array.replicate width false
+  | .stop => Array.replicate width false
+
+/-- For every block the registers that may be read from its start on, before they are
+written. It is found in rounds, one more than there are blocks: a read is carried one block
+back in a round. -/
+def Graph.lives (g : Graph) (width : Nat) : Array (Array Bool) :=
+  (List.range (g.length + 1)).foldl (fun lives _ =>
+    g.toArray.map fun block => block.body.live width (Graph.liveOut width lives block.exit))
+    (Array.replicate g.length (Array.replicate width false))
+
+/-- The state with the registers nothing reads any more forgotten: such a register holds
+something that may be freed. A label that knows less covers more states. -/
+def Check.dimmed (c : Check) (alive : Array Bool) : Check :=
+  { c with seen := fun r => if alive.getD r true then c.seen r else .gone }
+
+/-- One more label for a block, unless one of its labels covers the state already. The
+label forgets the registers that are not read from the block on. -/
+def Graph.noted (labels : List (List Check)) (width : Nat) (lives : Array (Array Bool))
+    (next : Nat) (c : Check) : List (List Check) :=
   if Graph.reached labels width next c then labels
   else
     (List.range (max labels.length (next + 1))).map fun here =>
-      if here = next then labels.getD here [] ++ [c.tidy.narrowed width]
+      if here = next then
+        labels.getD here [] ++ [(c.tidy.narrowed width).dimmed (lives.getD next #[])]
       else labels.getD here []
 
 /-- One round of the search: every block is walked from every label it has, and the states
 it sends on become labels where no label covers them. -/
 def Graph.spread (g : Graph) (sigs : Nat → Option Signature) (width : Nat)
-    (labels : List (List Check)) : List (List Check) :=
+    (lives : Array (Array Bool)) (labels : List (List Check)) : List (List Check) :=
   (List.range g.length).foldl (fun found here =>
     match g[here]? with
     | some block =>
       (Graph.labelsAt found width here).foldl (fun known label =>
         ((Check.ends sigs width block.body label).flatMap fun after =>
           after.sent sigs width block.exit).foldl
-          (fun now (next, c) => Graph.noted now width next c) known) found
+          (fun now (next, c) => Graph.noted now width lives next c) known) found
     | none => found) labels
 
 /-- The labels the search finds in so many rounds, from the state the first block is
-entered with. -/
-def Graph.search (g : Graph) (sigs : Nat → Option Signature) (width : Nat) (entry : Check) :
-    Nat → List (List Check)
+entered with, when it is known which registers are read from each block on. -/
+def Graph.searchWith (g : Graph) (sigs : Nat → Option Signature) (width : Nat)
+    (lives : Array (Array Bool)) (entry : Check) : Nat → List (List Check)
   | 0 => [[entry.tidy.narrowed width]]
-  | rounds + 1 => g.spread sigs width (g.search sigs width entry rounds)
+  | rounds + 1 => g.spread sigs width lives (g.searchWith sigs width lives entry rounds)
+
+/-- The labels the search finds in so many rounds, from the state the first block is
+entered with. The labels are guesses: every one is tested by `Graph.passes`. -/
+def Graph.search (g : Graph) (sigs : Nat → Option Signature) (width : Nat) (entry : Check)
+    (rounds : Nat) : List (List Check) :=
+  g.searchWith sigs width (g.lives width) entry rounds
 
 /-- The ledger lets a function that is a graph and calls nothing pass: a label of the first
 block covers the state the function starts in, and every block passes. -/
@@ -350,19 +416,19 @@ def unflagged : Graph :=
 def leakOnOneWay : Graph :=
   [⟨.skip, .branch 1 2⟩, ⟨one 0, .jump 2⟩, ⟨.skip, .leave⟩]
 
-example : localInLoop.allows 4 = true := by decide
+example : localInLoop.allows 4 = true := by native_decide
 example : breaksSome localInLoop = false := by decide
-example : givenInLoop.allows 4 = false := by decide
+example : givenInLoop.allows 4 = false := by native_decide
 example : breaksSome givenInLoop = true := by decide
-example : brokenOut.allows 4 = true := by decide
+example : brokenOut.allows 4 = true := by native_decide
 example : breaksSome brokenOut = false := by decide
-example : brokenOutTwice.allows 4 = false := by decide
+example : brokenOutTwice.allows 4 = false := by native_decide
 example : breaksSome brokenOutTwice = true := by decide
-example : flagged.allows 4 = true := by decide
+example : flagged.allows 4 = true := by native_decide
 example : breaksSome flagged = false := by decide
-example : unflagged.allows 4 = false := by decide
+example : unflagged.allows 4 = false := by native_decide
 example : breaksSome unflagged = true := by decide
-example : leakOnOneWay.allows 4 = false := by decide
+example : leakOnOneWay.allows 4 = false := by native_decide
 example : breaksSome leakOnOneWay = true := by decide
 
 end Tz.Ledger.Graphs

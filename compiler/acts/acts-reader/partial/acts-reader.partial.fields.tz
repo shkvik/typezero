@@ -1,0 +1,186 @@
+import {
+  kBranchCode,
+  kCallCode,
+  kJumpCode,
+  kLoadCode,
+  kReturnCode,
+  kStoreCode,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import {
+  HeapKind,
+  HeapName,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetInstructionOpcode,
+  LLVMGetNextInstruction,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsField, ExitKind, PieceKind } from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly isFieldKind(kind: HeapKind): boolean {
+    return kind == HeapKind.Field || kind == HeapKind.Maybe;
+  }
+
+  private fieldStepped(step: LLVMValue, name: Read<HeapName>): void {
+    const into = this.registerOf(step);
+    const holder = this.registerOf(name.holder);
+    if (this.foreign.has(holder)) {
+      return this.strange(into, holder);
+    }
+
+    this.fields.set(into, {
+      holder,
+      part: name.part,
+      isTracked: name.isTracked,
+      isNullable: name.kind == HeapKind.Maybe,
+      isSeen: this.tracked.has(holder),
+    });
+  }
+
+  private fieldLoaded(load: LLVMValue, field: ActsField): void {
+    const into = this.registerOf(load);
+    if (!field.isSeen) {
+      if (field.isTracked) {
+        this.gap("an item of a value the model does not see is read");
+      }
+
+      return;
+    }
+    if (!field.isTracked) {
+      return this.act(PieceKind.Read, field.holder, 0, 0);
+    }
+    if (this.isReplaced(load)) {
+      const isOpen = this.mades.has(field.holder) || this.selves.has(field.holder);
+
+      this.pending.add(this.registerOf(LLVMGetOperand(load, 0)));
+
+      if (field.isNullable || isOpen) {
+        return this.takenIfAny(into, field);
+      }
+
+      return this.act(PieceKind.Take, into, field.holder, field.part);
+    }
+    if (field.isNullable) {
+      return this.act(PieceKind.Field, into, field.holder, field.part);
+    }
+
+    this.act(PieceKind.Item, into, field.holder, field.part);
+  }
+
+  private readonly isReplaced(load: LLVMValue): boolean {
+    const address = LLVMGetOperand(load, 0);
+    let next = LLVMGetNextInstruction(load);
+
+    while (next != undefined) {
+      const code = LLVMGetInstructionOpcode(next);
+      if (code == kStoreCode) {
+        return LLVMGetOperand(next, 1) == address;
+      }
+      if (this.isSeenCode(code)) {
+        return false;
+      }
+
+      next = LLVMGetNextInstruction(next);
+    }
+
+    return false;
+  }
+
+  private readonly isSeenCode(code: int32): boolean {
+    return (
+      code == kLoadCode ||
+      code == kCallCode ||
+      code == kJumpCode ||
+      code == kBranchCode ||
+      code == kReturnCode
+    );
+  }
+
+  private blockAdded(): int {
+    this.pieces.push([]);
+    this.exits.push({ kind: ExitKind.Stop, first: 0, second: 0, third: 0 });
+
+    return this.exits.length - 1;
+  }
+
+  private takenIfAny(into: int, field: ActsField): void {
+    const seen = this.scratch();
+    const full = this.blockAdded();
+    const empty = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.act(PieceKind.Field, seen, field.holder, field.part);
+    this.tested(seen, empty, full);
+    this.now = full;
+    this.act(PieceKind.Take, into, field.holder, field.part);
+    this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
+    this.now = empty;
+    this.act(PieceKind.Clear, into, 0, 0);
+    this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private fieldStored(store: LLVMValue, field: ActsField): void {
+    const value = LLVMGetOperand(store, 0);
+    const address = this.registerOf(LLVMGetOperand(store, 1));
+    const isFilling = this.pending.has(address);
+
+    this.pending.delete(address);
+
+    if (!field.isSeen) {
+      if (field.isTracked) {
+        this.gap("an item is put into a value the model does not see");
+      }
+
+      return;
+    }
+    if (!field.isTracked) {
+      return this.act(PieceKind.Read, field.holder, 0, 0);
+    }
+    if (this.isNull(value)) {
+      if (!isFilling) {
+        this.emptyStored(field);
+      }
+
+      return;
+    }
+    if (!this.isTracked(value)) {
+      return this.gap("an unknown pointer is put into a field");
+    }
+
+    const given = this.registerOf(value);
+    if (isFilling && field.isNullable) {
+      return this.putIfAny(field, given);
+    }
+    if (isFilling) {
+      return this.act(PieceKind.Put, field.holder, field.part, given);
+    }
+
+    this.act(PieceKind.Store, field.holder, field.part, given);
+  }
+
+  private putIfAny(field: ActsField, given: int): void {
+    const full = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.tested(given, after, full);
+    this.now = full;
+    this.act(PieceKind.Put, field.holder, field.part, given);
+    this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private emptyStored(field: ActsField): void {
+    if (this.nil < 0) {
+      this.nil = this.scratch();
+    }
+
+    this.act(PieceKind.Clear, this.nil, 0, 0);
+    this.act(PieceKind.Store, field.holder, field.part, this.nil);
+  }
+}

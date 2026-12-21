@@ -29,7 +29,7 @@ def gMainGiven : Function :=
 /-- `function drained(items: Own<Doc[]>)` as blocks: a drop flag in register 1 says whether
 the list is still the function's own at the end. -/
 def gDrained : Function :=
-  { sig := { params := [⟨.own, docs, false, []⟩], gives := .nothing }
+  { sig := { params := [⟨.own, docs, false, [], false⟩], gives := .nothing }
     body := .skip
     out := 2
     graph := some

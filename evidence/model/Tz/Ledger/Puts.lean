@@ -7,7 +7,7 @@ a look. After each the check still describes the machine.
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
   {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} {m : Machine}
 
 /-- The parts of values after the value with the top `old` became a part of the value with
@@ -123,8 +123,9 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
     Fits frame guest origin place (pushedTag tag (place k) (place n) (tb.level + 1))
       (c.pushed n k i s one) (m.write b i (place k :: m.cells b i)) ∧
       Kept frame guest m (m.write b i (place k :: m.cells b i)) := by
-  have apart : place k ≠ place n := fits.other known_k known_n differ
-  have tag_k := fits.roots k one known_k alive_k
+  have soft_k : one.frozen = false := fits.soft_of_own known_k mine
+  have apart : place k ≠ place n := fits.other known_k known_n differ soft_k
+  have tag_k := fits.roots k one known_k alive_k soft_k
   have stays_b : tb.top ≠ place k := fun same => apart (same.symm.trans top_b)
   have cells_at : ∀ (x : Blk) (j : Nat), (m.write b i (place k :: m.cells b i)).cells x j =
       if x = b ∧ j = i then place k :: m.cells b i else m.cells x j := fun _ _ => rfl
@@ -169,10 +170,22 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
     obtain ⟨after, found, same_alive, _⟩ := pushed_known (n := n) (i := i) (s := s) (one := one)
       known other
     exact ⟨after, found, same_alive.trans alive⟩
+  have kept : Kept frame guest m (m.write b i (place k :: m.cells b i)) := by
+    refine fits.kept (Nat.le_refl _) (fun x differ _ => absurd rfl differ) ?_ (fun _ _ => rfl)
+      (fun j rj fj aj _ _ u y way =>
+        fits.firm_write known_b (fun _ z inside => List.mem_cons_of_mem _ inside) fj aj way)
+    intro x differ _
+    have here : x = b := by
+      apply Classical.byContradiction
+      intro other
+      apply differ
+      funext j
+      rw [cells_at, if_no (fun both => other both.1)]
+    exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
   have inside_new : ∀ {tops bigger : List Nat} {u : Shape} {y : Blk},
-      Inside place tag c tops u y → (∀ t ∈ tops, t ∈ bigger) →
+      Inside place tag c m.cells tops u y → (∀ t ∈ tops, t ∈ bigger) →
       Inside place (pushedTag tag (place k) (place n) (tb.level + 1)) (c.pushed n k i s one)
-        (bigger.map (rename k n)) u y := by
+        (m.write b i (place k :: m.cells b i)).cells (bigger.map (rename k n)) u y := by
     intro tops bigger u y inside sub living
     have was_living : ∀ t ∈ tops, c.Live t := by
       intro t among
@@ -183,18 +196,33 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
         have same : rename k n t = t := if_no is_k
         rw [same] at turned
         exact (live_old (living t turned)).2
-    obtain ⟨tg, known, shape, t, among, top⟩ := inside was_living
+    obtain ⟨t, among, within⟩ := inside was_living
     obtain ⟨root_t, known_t, _⟩ := was_living t among
-    by_cases is_k : t = k
-    · refine ⟨_, pushedTag_moved known (top.trans (is_k ▸ rfl)), shape, rename k n t,
-        List.mem_map.mpr ⟨t, sub t among, rfl⟩, ?_⟩
-      simp [rename, is_k]
-    · have stays : tg.top ≠ place k := by
-        rw [top]
-        exact fits.other known_t known_k is_k
-      refine ⟨tg, pushedTag_kept known stays, shape, rename k n t,
-        List.mem_map.mpr ⟨t, sub t among, rfl⟩, ?_⟩
-      simp [rename, is_k, top]
+    have turned : rename k n t ∈ bigger.map (rename k n) :=
+      List.mem_map.mpr ⟨t, sub t among, rfl⟩
+    rcases within with ⟨tg, known, shape, top⟩ | ⟨root, found, frozen, under⟩
+    · by_cases is_k : t = k
+      · refine ⟨rename k n t, turned,
+          Or.inl ⟨_, pushedTag_moved known (top.trans (is_k ▸ rfl)), shape, ?_⟩⟩
+        simp [rename, is_k]
+      · have stays : tg.top ≠ place k := by
+          rw [top]
+          exact fits.apart known_t known_k is_k soft_k
+        refine ⟨rename k n t, turned, Or.inl ⟨tg, pushedTag_kept known stays, shape, ?_⟩⟩
+        simp [rename, is_k, top]
+    · have other : t ≠ k := by
+        intro is_k
+        rw [is_k, known_k] at found
+        cases found
+        rw [soft_k] at frozen
+        cases frozen
+      obtain ⟨after, found', _, same_shape, _, same_frozen, _⟩ :=
+        pushed_known (n := n) (i := i) (s := s) (one := one) found other
+      have same : rename k n t = t := if_no other
+      rw [same] at turned
+      refine ⟨t, turned, Or.inr ⟨after, found', same_frozen.trans frozen, ?_⟩⟩
+      rw [same_shape]
+      exact (fits.view_same kept.cells found frozen).mpr under
   have fits_after : Fits frame guest origin place
       (pushedTag tag (place k) (place n) (tb.level + 1)) (c.pushed n k i s one)
       (m.write b i (place k :: m.cells b i)) := by
@@ -217,11 +245,12 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
       intro j after known
       obtain ⟨_, root, was, _⟩ := pushed_root known
       exact fits.low j root was
-    case one =>
-      intro j j' ra rb known_a known_b same
-      obtain ⟨_, root_a, was_a, _⟩ := pushed_root known_a
-      obtain ⟨_, root_b, was_b, _⟩ := pushed_root known_b
-      exact fits.one j j' root_a root_b was_a was_b same
+    case twin =>
+      intro j j' ra rb known_a known_b soft_a soft_b same
+      obtain ⟨_, root_a, was_a, _, _, _, frozen_a, _⟩ := pushed_root known_a
+      obtain ⟨_, root_b, was_b, _, _, _, frozen_b, _⟩ := pushed_root known_b
+      exact fits.twin j j' root_a root_b was_a was_b (frozen_a.symm.trans soft_a)
+        (frozen_b.symm.trans soft_b) same
     case regs =>
       intro r
       have agree := fits.regs r
@@ -242,7 +271,7 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
             rw [here]
             exact fits.known_lt known_n
           · intro _
-            refine ⟨_, pushedTag_moved tag_k rfl, shape_k, n, by simp, rfl⟩
+            exact ⟨n, by simp, Or.inl ⟨_, pushedTag_moved tag_k rfl, shape_k, rfl⟩⟩
         · rw [if_no is_k]
           exact agree
       | item tops u =>
@@ -276,11 +305,12 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
       rw [same_alive]
       exact fits.alive j root was
     case roots =>
-      intro j after known alive
-      obtain ⟨other, root, was, same_alive, same_shape, _⟩ := pushed_root known
+      intro j after known alive soft_j
+      obtain ⟨other, root, was, same_alive, same_shape, _, same_frozen, _⟩ := pushed_root known
       rw [same_shape]
-      exact pushedTag_kept (fits.roots j root was (same_alive ▸ alive))
-        (fits.other was known_k other)
+      exact pushedTag_kept
+        (fits.roots j root was (same_alive ▸ alive) (same_frozen.symm.trans soft_j))
+        (fits.apart was known_k other soft_k)
     case tops =>
       intro x after known
       obtain ⟨t, was, _, either⟩ := pushedTag_some known
@@ -411,7 +441,8 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
         · exact old
       rw [srcs_are]
       rcases either with ⟨moved, top, _⟩ | ⟨stays, same⟩
-      · have is_n : j' = n := fits.one j' n root list was_root known_n (here.trans top)
+      · have is_n : j' = n :=
+          (fits.one n j' list root known_n was_root (here.trans top).symm soft).symm
         refine inside_new (fits.looks x t j u k one was look known_k moved.symm
           ((calm sound).2 is_n) y old_cells) (one_in is_n)
       · rw [same] at here
@@ -429,22 +460,24 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
       rw [cells_at]
       by_cases here : place j = b ∧ e = i
       · exfalso
-        have tag_j := fits.roots j root was (same_alive ▸ alive)
+        have soft_j := fits.tagged_soft known_b was here.1
+        have tag_j := fits.roots j root was (same_alive ▸ alive) soft_j
         rw [here.1, known_b] at tag_j
         cases tag_j
-        have same : j = n := fits.one j n root list was known_n (by rw [here.1]; exact top_b)
+        have same : j = n :=
+          fits.one j n root list was known_n (by rw [here.1]; exact top_b) soft_j
         exact not_i same here.2
       · rw [if_no here]
         exact fits.empties j root was (same_alive ▸ alive) e was_empty
     case outside => exact fits.outside
     case lents =>
-      intro j after known lent
-      obtain ⟨_, root, was, _, _, same_lent, _⟩ := pushed_root known
-      exact fits.lents j root was (same_lent ▸ lent)
+      intro j after known lent soft_j
+      obtain ⟨_, root, was, _, _, same_lent, same_frozen, _⟩ := pushed_root known
+      exact fits.lents j root was (same_lent ▸ lent) (same_frozen.symm.trans soft_j)
     case guests =>
-      intro x shape frozen lent
+      intro x shape lent
       obtain ⟨j, root, known, here, alive, is_lent, same_shape, same_frozen⟩ :=
-        fits.guests x shape frozen lent
+        fits.guests x shape lent
       have other : j ≠ k := by
         intro same
         rw [same, known_k] at known
@@ -457,18 +490,75 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
         shape'.trans same_shape, frozen'.trans same_frozen⟩
     case named =>
       intro j after e known role
-      obtain ⟨_, root, was, _, _, _, _, same_param, _⟩ := pushed_root known
+      obtain ⟨_, root, was, _, same_shape, _, _, same_param, _⟩ := pushed_root known
+      rw [same_shape]
       exact fits.named j root e was (same_param ▸ role)
-  refine ⟨fits_after, fits.kept (Nat.le_refl _) (fun x differ _ => absurd rfl differ) ?_
-    (fun _ _ => rfl)⟩
-  intro x differ _
-  have here : x = b := by
-    apply Classical.byContradiction
-    intro other
-    apply differ
-    funext j
-    rw [cells_at, if_no (fun both => other both.1)]
-  exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
+    case views =>
+      intro j after known frozen
+      obtain ⟨_, root, was, _, same_shape, same_lent, same_frozen, _⟩ := pushed_root known
+      obtain ⟨lent, all⟩ := fits.view_kept kept was (same_frozen.symm.trans frozen)
+      refine ⟨same_lent.trans lent, ?_⟩
+      intro t y under
+      rw [same_shape] at under
+      exact (all t y under).2
+    case gazes =>
+      intro j after t y e u known frozen sound under look z inside
+      obtain ⟨_, root, was, _, same_shape, _, same_frozen, _, _, calm, bigger, srcs_are, old_in,
+        _, _⟩ := pushed_root known
+      rw [same_shape] at under
+      rw [srcs_are]
+      exact inside_new (fits.gaze_kept kept was (same_frozen.symm.trans frozen) (calm sound).1
+        under look z inside) old_in
+    case firms =>
+      refine fits.firms_after ?_
+      intro x tops u firm seen
+      have rename_same : ∀ {names : List Nat}, k ∉ names → names.map (rename k n) = names := by
+        intro names absent
+        induction names with
+        | nil => rfl
+        | cons head rest ih =>
+          have other : head ≠ k := fun same => absent (by simp [same])
+          have rest_out : k ∉ rest := fun inside => absent (List.mem_cons_of_mem _ inside)
+          simp [rename, other, ih rest_out]
+      have roots_of : ∀ t ∈ tops, ∀ root', (c.pushed n k i s one).root t = some root' →
+          root'.alive = true →
+          ∃ root, c.root t = some root ∧ root.alive = true ∧ root.shape = root'.shape ∧
+            place t = place t ∧
+            ∀ y, Firm m.cells root.shape (place t) u y →
+              Firm (m.write b i (place k :: m.cells b i)).cells root.shape (place t) u y := by
+        intro t _ root' found' alive'
+        obtain ⟨_, root, was_root, same_alive, same_shape, _⟩ := pushed_root found'
+        have alive_root : root.alive = true := same_alive ▸ alive'
+        exact ⟨root, was_root, alive_root, same_shape.symm, rfl, fun y way =>
+          fits.firm_write known_b (fun _ z inside => List.mem_cons_of_mem _ inside) was_root
+            alive_root way⟩
+      dsimp only [Check.pushed] at firm seen
+      cases was : c.seen x with
+      | null => simp [was] at seen
+      | plain => simp [was] at seen
+      | gone => simp [was] at seen
+      | root j =>
+        simp only [was] at firm seen
+        by_cases gone : j = k
+        · simp [gone] at firm
+        · simp [gone] at seen
+      | item names t =>
+        simp only [was] at firm seen
+        by_cases inside : k ∈ names
+        · simp [inside] at firm
+        · rw [if_no inside] at firm
+          rw [rename_same inside] at seen
+          refine ⟨firm, ?_, rfl, roots_of⟩
+          simp only [Check.pushed, was, rename_same inside]
+      | loose names t =>
+        simp only [was] at firm seen
+        by_cases inside : k ∈ names
+        · simp [inside] at firm
+        · rw [if_no inside] at firm
+          rw [rename_same inside] at seen
+          refine ⟨firm, ?_, rfl, roots_of⟩
+          simp only [Check.pushed, was, rename_same inside]
+  exact ⟨fits_after, kept⟩
 
 /-- A look is put into a looking part of a block inside the value of a root: the root
 looks into more roots from then on. -/
@@ -476,7 +566,7 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
     {s : Shape} {b x : Blk} {tb : Tag} {tops : List Nat} (known_n : c.root n = some list)
     (alive_n : list.alive = true) (soft : list.frozen = false) (known_b : tag b = some tb)
     (top_b : tb.top = place n) (part : tb.shape.part i = some (.look s))
-    (inside : Inside place tag c tops s x) (low : ∀ t ∈ tops, t < c.next)
+    (inside : Inside place tag c m.cells tops s x) (low : ∀ t ∈ tops, t < c.next)
     (old_x : x.1 < m.next) :
     Fits frame guest origin place tag
       (c.put n (list.looking tops i))
@@ -537,11 +627,28 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
     intro j ⟨root, known, alive⟩
     obtain ⟨after, found, same_alive, _⟩ := new_root known
     exact ⟨after, found, same_alive.trans alive⟩
+  have kept : Kept frame guest m (m.write b i (x :: m.cells b i)) := by
+    refine fits.kept (Nat.le_refl _) (fun z differ _ => absurd rfl differ) ?_ (fun _ _ => rfl)
+      (fun j rj fj aj _ _ u y way =>
+        fits.firm_write known_b (fun _ z inside => List.mem_cons_of_mem _ inside) fj aj way)
+    intro z differ _
+    have here : z = b := by
+      apply Classical.byContradiction
+      intro other
+      apply differ
+      funext j
+      rw [cells_at, if_no (fun both => other both.1)]
+    exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
   have inside_new : ∀ {names : List Nat} {u : Shape} {y : Blk},
-      Inside place tag c names u y →
-      Inside place tag (c.put n (list.looking tops i)) names u y := by
+      Inside place tag c m.cells names u y →
+      Inside place tag (c.put n (list.looking tops i)) (m.write b i (x :: m.cells b i)).cells
+        names u y := by
     intro names u y was
-    exact was.mono (fun t _ => live_old) fun tg known top => ⟨tg, known, rfl, top⟩
+    refine was.keep (fun t _ => live_old) (fun tg known top => ⟨tg, known, rfl, top⟩) ?_
+    intro t _ root found frozen
+    obtain ⟨after, found', _, same_shape, _, same_frozen⟩ := new_root found
+    exact ⟨after, found', same_frozen.trans frozen, same_shape, rfl,
+      fun u y under => kept.cells y ((fits.views t root found frozen).2 u y under).1⟩
   have fits_after : Fits frame guest origin place tag
       (c.put n (list.looking tops i))
       (m.write b i (x :: m.cells b i)) := by
@@ -572,11 +679,12 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
       intro j after known
       obtain ⟨root, was, _⟩ := old_root known
       exact fits.low j root was
-    case one =>
-      intro j j' ra rb known_a known_b same
-      obtain ⟨root_a, was_a, _⟩ := old_root known_a
-      obtain ⟨root_b, was_b, _⟩ := old_root known_b
-      exact fits.one j j' root_a root_b was_a was_b same
+    case twin =>
+      intro j j' ra rb known_a known_b soft_a soft_b same
+      obtain ⟨root_a, was_a, _, _, _, frozen_a, _⟩ := old_root known_a
+      obtain ⟨root_b, was_b, _, _, _, frozen_b, _⟩ := old_root known_b
+      exact fits.twin j j' root_a root_b was_a was_b (frozen_a.symm.trans soft_a)
+        (frozen_b.symm.trans soft_b) same
     case regs =>
       intro r
       exact (fits.regs r).mono (Nat.le_refl _) (fun _ _ => rfl)
@@ -587,10 +695,10 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
       rw [same_alive]
       exact fits.alive j root was
     case roots =>
-      intro j after known alive
-      obtain ⟨root, was, same_alive, same_shape, _⟩ := old_root known
+      intro j after known alive soft_j
+      obtain ⟨root, was, same_alive, same_shape, _, same_frozen, _⟩ := old_root known
       rw [same_shape]
-      exact fits.roots j root was (same_alive ▸ alive)
+      exact fits.roots j root was (same_alive ▸ alive) (same_frozen.symm.trans soft_j)
     case tops =>
       intro z t known
       obtain ⟨alive, unframed, at_top, j, live, here⟩ := fits.tops z t known
@@ -626,7 +734,8 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
       · rw [shape] at sound ⊢
         try dsimp only at sound ⊢
         have old_case : y ∈ m.cells z j →
-            Inside place tag (c.put n (list.looking tops i)) (tops ++ list.srcs) u y := by
+            Inside place tag (c.put n (list.looking tops i))
+              (m.write b i (x :: m.cells b i)).cells (tops ++ list.srcs) u y := by
           intro old
           exact inside_new ((fits.looks z t j u n list known look known_n (is_n ▸ here) sound y
             old).wider fun k at_k => List.mem_append.mpr (Or.inr at_k))
@@ -647,7 +756,8 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
           · exfalso
             rw [at_b.1, known_b] at known
             cases known
-            exact other (fits.one j' n root' list was known_n (here.trans top_b))
+            exact other
+              (fits.one n j' list root' known_n was (here.trans top_b).symm soft).symm
           · rw [if_no at_b] at among
             exact among
         exact inside_new (fits.looks z t j u j' root' known look was here sound y old)
@@ -663,37 +773,68 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
         exact fits.empties n list known_n alive_n e parts.1
       · have differ : ¬(place j = b ∧ e = i) := by
           intro both
-          have tag_j := fits.roots j after was alive
+          have soft_j := fits.tagged_soft known_b was both.1
+          have tag_j := fits.roots j after was alive soft_j
           rw [both.1, known_b] at tag_j
           cases tag_j
-          exact other (fits.one j n after list was known_n (by rw [both.1]; exact top_b))
+          exact other
+            (fits.one j n after list was known_n (by rw [both.1]; exact top_b) soft_j)
         rw [if_no differ]
         exact fits.empties j after was alive e among
     case outside => exact fits.outside
     case lents =>
-      intro j after known lent
-      obtain ⟨root, was, _, _, same_lent, _⟩ := old_root known
-      exact fits.lents j root was (same_lent ▸ lent)
+      intro j after known lent soft_j
+      obtain ⟨root, was, _, _, same_lent, same_frozen, _⟩ := old_root known
+      exact fits.lents j root was (same_lent ▸ lent) (same_frozen.symm.trans soft_j)
     case guests =>
-      intro z shape frozen lent
+      intro z shape lent
       obtain ⟨j, root, known, here, alive, is_lent, same_shape, same_frozen⟩ :=
-        fits.guests z shape frozen lent
+        fits.guests z shape lent
       obtain ⟨after, found, alive', shape', lent', frozen'⟩ := new_root known
       exact ⟨j, after, found, here, alive'.trans alive, lent'.trans is_lent,
         shape'.trans same_shape, frozen'.trans same_frozen⟩
     case named =>
       intro j after e known role
-      obtain ⟨root, was, _, _, _, _, same_param, _⟩ := old_root known
+      obtain ⟨root, was, _, same_shape, _, _, same_param, _⟩ := old_root known
+      rw [same_shape]
       exact fits.named j root e was (same_param ▸ role)
-  refine ⟨fits_after, fits.kept (Nat.le_refl _) (fun z differ _ => absurd rfl differ) ?_
-    (fun _ _ => rfl)⟩
-  intro z differ _
-  have here : z = b := by
-    apply Classical.byContradiction
-    intro other
-    apply differ
-    funext j
-    rw [cells_at, if_no (fun both => other both.1)]
-  exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
+    case views =>
+      intro j after known frozen
+      rcases after_root known with ⟨_, shape⟩ | ⟨_, was⟩
+      · exfalso
+        rw [shape] at frozen
+        have wrong : list.frozen = true := frozen
+        rw [soft] at wrong
+        cases wrong
+      · obtain ⟨lent, all⟩ := fits.view_kept kept was frozen
+        exact ⟨lent, fun t y under => (all t y under).2⟩
+    case gazes =>
+      intro j after t y e u known frozen sound under look z among
+      rcases after_root known with ⟨_, shape⟩ | ⟨_, was⟩
+      · exfalso
+        rw [shape] at frozen
+        have wrong : list.frozen = true := frozen
+        rw [soft] at wrong
+        cases wrong
+      · exact inside_new (fits.gaze_kept kept was frozen sound under look z among)
+    case firms =>
+      refine fits.firms_after ?_
+      intro r names u firm seen
+      refine ⟨firm, rfl, rfl, ?_⟩
+      intro t _ root' found' alive'
+      have grows : ∀ {root : Root}, c.root t = some root → root.alive = true →
+          ∀ y, Firm m.cells root.shape (place t) u y →
+            Firm (m.write b i (x :: m.cells b i)).cells root.shape (place t) u y :=
+        fun found alive y way =>
+          fits.firm_write known_b (fun _ z inside => List.mem_cons_of_mem _ inside) found alive
+            way
+      rcases after_root found' with ⟨here, shape⟩ | ⟨_, was⟩
+      · subst here
+        rw [shape] at alive'
+        refine ⟨list, known_n, alive_n, ?_, rfl, grows known_n alive_n⟩
+        rw [shape]
+        rfl
+      · exact ⟨root', was, alive', rfl, rfl, grows was alive'⟩
+  exact ⟨fits_after, kept⟩
 
 end Tz.Ledger

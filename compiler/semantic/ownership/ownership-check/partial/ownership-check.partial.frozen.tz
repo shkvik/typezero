@@ -23,6 +23,38 @@ partial class OwnershipCheck {
     return this.isUnderReadonlyArray(expr);
   }
 
+  private isDeepExpr(expr: Expr): boolean {
+    const type = this.values.answers.typeOf(expr);
+
+    return type != undefined && this.values.isDeepImmutable(type);
+  }
+
+  private isSteadyItems(iterable: Expr): boolean {
+    const isFixed =
+      this.isReadonlyArrayExpr(iterable) || this.isDeepExpr(iterable);
+
+    return isFixed && this.isReadonlyChain(iterable);
+  }
+
+  private isSteadyStep(expr: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member: {
+        const object = tree.exprOf(expr.objectId);
+
+        return this.isReadonlyMember(object, expr.name);
+      }
+      case ExprKind.Index: {
+        const object = tree.exprOf(expr.objectId);
+
+        return this.isReadonlyArrayExpr(object);
+      }
+      default:
+        return false;
+    }
+  }
+
   private readonly isUnderReadonlyArray(expr: Expr): boolean {
     const tree = this.values.types.program.tree;
 

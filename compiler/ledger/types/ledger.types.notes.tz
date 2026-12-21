@@ -21,6 +21,8 @@ export enum ActShapeKind {
   Leaf,
   Own,
   Look,
+  Fix,
+  Knot,
 }
 
 export type ActShape = {
@@ -34,6 +36,8 @@ export enum HeapKind {
   Put,
   Take,
   Inner,
+  Field,
+  Maybe,
 }
 
 export type HeapName = {
@@ -159,6 +163,9 @@ export type LedgerGlobal = {
   readonly value: LLVMValue;
   readonly hold: TypeHold;
   readonly flag?: LLVMValue;
+  readonly shape: int;
+  readonly isFixed: boolean;
+  readonly isNullable: boolean;
 };
 
 export type LedgerMistake = {

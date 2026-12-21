@@ -13,7 +13,7 @@ looks a value of `head` holds look into no fewer roots. Then whatever `after` de
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
 
 /-- Which root of the second list stands at the place of the root `a` in the first. -/
 def paired (a : Nat) : List Nat → List Nat → Option Nat
@@ -71,18 +71,28 @@ def Check.coversApart (head : Check) (turn : Nat → Nat) (a : Nat) : Bool :=
   (List.range head.next).all fun k =>
     !(head.live a && head.live k && turn a == turn k) || a == k
 
+/-- A look the head holds for firm is held for firm. -/
+def Check.coversFirm (head after : Check) (r : Nat) : Bool :=
+  !head.firm r || after.firm r ||
+    match head.seen r with
+    | .item _ _ => false
+    | .loose _ _ => false
+    | _ => true
+
 def Check.covers (head after : Check) (width : Nat) : Bool :=
   (List.range width).all (head.coversSeen after (head.turned after width)) &&
     (List.range head.next).all (head.coversRoot after (head.turned after width)) &&
     (List.range after.next).all (head.coversBack after (head.turned after width)) &&
-    (List.range head.next).all (head.coversApart (head.turned after width))
+    (List.range head.next).all (head.coversApart (head.turned after width)) &&
+    (List.range width).all (head.coversFirm after)
 
 /-- The state cut to what can be tested: the registers from `width` on hold something that
 may be freed, and no root has a number the check did not give yet. -/
 def Check.narrowed (c : Check) (width : Nat) : Check :=
   { seen := fun r => if r < width then c.seen r else .gone
     root := fun n => if n < c.next then c.root n else none
-    next := c.next }
+    next := c.next
+    firm := c.firm }
 
 theorem coversTops_some {turn : Nat → Nat} {next : Nat} {as bs : List Nat}
     (covered : coversTops turn next as bs = true) :
@@ -131,7 +141,7 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     Fits frame guest origin (fun a => place (head.turned after width a)) tag head m := by
   unfold Check.covers at covers
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at covers
-  obtain ⟨⟨⟨seen_ok, root_ok⟩, back_ok⟩, apart_ok⟩ := covers
+  obtain ⟨⟨⟨⟨seen_ok, root_ok⟩, back_ok⟩, apart_ok⟩, firm_ok⟩ := covers
   have low_of : ∀ {a : Nat} {root : Root}, head.root a = some root → a < head.next := by
     intro a root known
     apply Nat.lt_of_not_le
@@ -178,16 +188,28 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
   -- A block inside the value of roots of `after` is inside the value of the roots of
   -- `head` that stand for them.
   have inside_on : ∀ {as bs : List Nat} {s : Shape} {x : Blk},
-      (∀ b ∈ bs, ∃ a ∈ as, head.turned after width a = b) → Inside place tag after bs s x →
-      Inside (fun a => place (head.turned after width a)) tag head as s x := by
+      (∀ b ∈ bs, ∃ a ∈ as, head.turned after width a = b) →
+      Inside place tag after m.cells bs s x →
+      Inside (fun a => place (head.turned after width a)) tag head m.cells as s x := by
     intro as bs s x mapped inside living
-    obtain ⟨tg, known, shape, b, among, top⟩ := inside (by
+    obtain ⟨b, among, within⟩ := inside (by
       intro b among
       obtain ⟨a, at_a, same⟩ := mapped b among
       rw [← same]
       exact live_on (living a at_a))
     obtain ⟨a, at_a, same⟩ := mapped b among
-    exact ⟨tg, known, shape, a, at_a, by rw [top, ← same]⟩
+    refine ⟨a, at_a, ?_⟩
+    rcases within with ⟨tg, known, shape, top⟩ | ⟨other, found, frozen, under⟩
+    · exact Or.inl ⟨tg, known, shape, by rw [top, ← same]⟩
+    · obtain ⟨root, known_a, _⟩ := living a at_a
+      obtain ⟨_, _, other', found', _, same_shape, _, _, same_frozen, _⟩ := rooted known_a
+      rw [same, found] at found'
+      cases found'
+      refine Or.inr ⟨root, known_a, same_frozen.symm.trans frozen, ?_⟩
+      rw [← same_shape]
+      try dsimp only
+      rw [same]
+      exact under
   constructor
   case unseen => exact trimmed
   case fresh => exact fits.fresh
@@ -196,12 +218,13 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     intro a root known
     obtain ⟨_, _, other, found, _⟩ := rooted known
     exact fits.low _ other found
-  case one =>
-    intro a k ra rk known_a known_k same
-    obtain ⟨_, _, other_a, found_a, _⟩ := rooted known_a
-    obtain ⟨_, _, other_k, found_k, _⟩ := rooted known_k
+  case twin =>
+    intro a k ra rk known_a known_k soft_a soft_k same
+    obtain ⟨_, _, other_a, found_a, _, _, _, _, frozen_a, _⟩ := rooted known_a
+    obtain ⟨_, _, other_k, found_k, _, _, _, _, frozen_k, _⟩ := rooted known_k
     exact single (live_of_root known_a) (live_of_root known_k)
-      (fits.one _ _ other_a other_k found_a found_k same)
+      (fits.twin _ _ other_a other_k found_a found_k (frozen_a.trans soft_a)
+        (frozen_k.trans soft_k) same)
   case regs =>
     intro r
     by_cases inside : r < width
@@ -274,10 +297,10 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     rw [fits.alive _ other found]
     exact alive_other
   case roots =>
-    intro a root known alive
-    obtain ⟨_, _, other, found, alive_other, same_shape, _⟩ := rooted known
+    intro a root known alive soft
+    obtain ⟨_, _, other, found, alive_other, same_shape, _, _, same_frozen, _⟩ := rooted known
     rw [← same_shape]
-    exact fits.roots _ other found alive_other
+    exact fits.roots _ other found alive_other (same_frozen.trans soft)
   case tops =>
     intro x t known
     obtain ⟨alive, unframed, at_top, b, live, here⟩ := fits.tops x t known
@@ -303,13 +326,13 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     exact fits.empties _ other found alive_other e (empty e among)
   case outside => exact fits.outside
   case lents =>
-    intro a root known lent
-    obtain ⟨_, _, other, found, _, _, _, same_lent, _⟩ := rooted known
-    exact fits.lents _ other found (same_lent.trans lent)
+    intro a root known lent soft
+    obtain ⟨_, _, other, found, _, _, _, same_lent, same_frozen, _⟩ := rooted known
+    exact fits.lents _ other found (same_lent.trans lent) (same_frozen.trans soft)
   case guests =>
-    intro x shape frozen lent
+    intro x shape lent
     obtain ⟨b, other, found, here, alive, is_lent, same_shape, same_frozen⟩ :=
-      fits.guests x shape frozen lent
+      fits.guests x shape lent
     obtain ⟨a, ⟨root, known, live⟩, same⟩ := back ⟨other, found, alive⟩
     obtain ⟨_, _, other', found', _, shape', _, lent', frozen', _⟩ := rooted known
     rw [same, found] at found'
@@ -321,7 +344,81 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     exact here
   case named =>
     intro a root i known role
-    obtain ⟨_, _, other, found, _, _, _, _, _, same_param, _⟩ := rooted known
+    obtain ⟨_, _, other, found, _, same_shape, _, _, _, same_param, _⟩ := rooted known
+    rw [← same_shape]
     exact fits.named _ other i found (same_param.trans role)
+  case views =>
+    intro a root known frozen
+    obtain ⟨_, _, other, found, _, same_shape, _, same_lent, same_frozen, _⟩ := rooted known
+    obtain ⟨lent, all⟩ := fits.views _ other found (same_frozen.trans frozen)
+    refine ⟨same_lent.symm.trans lent, ?_⟩
+    intro t y under
+    rw [← same_shape] at under
+    exact all t y under
+  case gazes =>
+    intro a root t y i s known frozen sound under look z inside
+    obtain ⟨_, _, other, found, _, same_shape, more, _, same_frozen, _⟩ := rooted known
+    obtain ⟨sound_other, mapped⟩ := more sound
+    rw [← same_shape] at under
+    exact inside_on mapped
+      (fits.gazes _ other t y i s found (same_frozen.trans frozen) sound_other under look z
+        inside)
+  case firms =>
+    intro r tops s x firm seen value live
+    have inside : r < width := by
+      apply Nat.lt_of_not_le
+      intro far
+      rw [wide r far] at seen
+      rcases seen with wrong | wrong <;> cases wrong
+    have firm_after : after.firm r = true := by
+      have test := firm_ok r inside
+      unfold Check.coversFirm at test
+      rcases seen with item | loose
+      · simpa [firm, item] using test
+      · simpa [firm, loose] using test
+    have test := seen_ok r inside
+    have agree := fits.regs r
+    unfold Check.coversSeen at test
+    have found_after : ∃ bs, (after.seen r = .item bs s ∨ after.seen r = .loose bs s) ∧
+        ∀ b ∈ bs, ∃ a ∈ tops, head.turned after width a = b := by
+      rcases seen with item | loose
+      · cases after_seen : after.seen r with
+        | item bs t =>
+          simp only [item, after_seen, Bool.and_eq_true, beq_iff_eq] at test
+          obtain ⟨_, mapped⟩ := coversTops_some test.2
+          exact ⟨bs, Or.inl (by rw [test.1]), mapped⟩
+        | _ => simp [item, after_seen] at test
+      · cases after_seen : after.seen r with
+        | loose bs t =>
+          simp only [loose, after_seen, Bool.and_eq_true, beq_iff_eq] at test
+          obtain ⟨_, mapped⟩ := coversTops_some test.2
+          exact ⟨bs, Or.inr (by rw [test.1]), mapped⟩
+        | item bs t =>
+          simp only [loose, after_seen, Bool.and_eq_true, beq_iff_eq] at test
+          obtain ⟨_, mapped⟩ := coversTops_some test.2
+          exact ⟨bs, Or.inl (by rw [test.1]), mapped⟩
+        | null =>
+          rw [after_seen] at agree
+          rw [value] at agree
+          cases agree
+        | _ => simp [loose, after_seen] at test
+    obtain ⟨bs, seen_after, mapped⟩ := found_after
+    have live_after : ∀ b ∈ bs, after.Live b := by
+      intro b among
+      obtain ⟨a, at_a, same⟩ := mapped b among
+      rw [← same]
+      exact live_on (live a at_a)
+    obtain ⟨b, among, other, found, way⟩ :=
+      fits.firms r bs s x firm_after seen_after value live_after
+    obtain ⟨a, at_a, same⟩ := mapped b among
+    obtain ⟨root, known_a, _⟩ := live a at_a
+    obtain ⟨_, _, other', found', _, same_shape, _⟩ := rooted known_a
+    rw [same, found] at found'
+    cases found'
+    refine ⟨a, at_a, root, known_a, ?_⟩
+    rw [← same_shape]
+    try dsimp only
+    rw [same]
+    exact way
 
 end Tz.Ledger

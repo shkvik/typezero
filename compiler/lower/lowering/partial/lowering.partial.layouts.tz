@@ -39,6 +39,7 @@ partial class Lowering {
     const made = this.madeLayout(type);
     if (made != undefined) {
       this.layouts.set(type.id, made);
+      this.layoutHomes.set(made.classId, type.id);
     }
 
     return made;

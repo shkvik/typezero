@@ -1,4 +1,9 @@
-import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import {
+  kLeafShape,
+  kNoShape,
+  kNoTrack,
+} from "../../../ledger/const/ledger.const.tz";
 import {
   CalleeKind,
   LedgerType,
@@ -10,7 +15,7 @@ import {
   LLVMGetNumArgOperands,
   LLVMGetOperand,
 } from "../../../lower/llvm-api/llvm-read.tz";
-import { GivesKind, PieceKind } from "../../types/acts.types.tz";
+import { ExitKind, GivesKind, PieceKind } from "../../types/acts.types.tz";
 import { ActsReader } from "../acts-reader.tz";
 
 partial class ActsReader {
@@ -21,13 +26,59 @@ partial class ActsReader {
     }
 
     const kind = this.kinds[target];
-    if (kind == CalleeKind.ObjectMade || kind == CalleeKind.ArrayMade) {
+    if (kind == CalleeKind.ObjectMade) {
+      return this.ledger.madeShapeOf(call) != kNoTrack;
+    }
+    if (kind == CalleeKind.ArrayMade) {
+      return true;
+    }
+    if (kind != undefined && this.isPlainCopy(call, kind)) {
       return true;
     }
 
     const gives = this.signatures[target]?.gives.kind ?? GivesKind.Nothing;
 
-    return kind == CalleeKind.Signed && gives != GivesKind.Nothing;
+    return this.isBySignature(kind) && gives != GivesKind.Nothing;
+  }
+
+  private readonly isPlainCopy(call: LLVMValue, kind: CalleeKind): boolean {
+    const isCopying =
+      kind == CalleeKind.Copy || kind == CalleeKind.ArraySpliced;
+
+    return isCopying && this.ledger.madeShapeOf(call) == kLeafShape;
+  }
+
+  private copyCalled(call: LLVMValue, into: int): void {
+    const count = LLVMGetNumArgOperands(call).toInt();
+
+    for (let index = 0; index < count; index++) {
+      const value = LLVMGetOperand(call, index.toUint32());
+      if (this.isTracked(value)) {
+        this.act(PieceKind.Read, this.registerOf(value), 0, 0);
+      }
+    }
+
+    this.made(into, kLeafShape);
+  }
+
+  private readonly isBySignature(kind: CalleeKind | undefined): boolean {
+    switch (kind) {
+      case CalleeKind.Signed:
+      case CalleeKind.Copy:
+      case CalleeKind.Unique:
+      case CalleeKind.ArrayLentSliced:
+      case CalleeKind.ArrayAppended:
+      case CalleeKind.ArrayLentAppended:
+      case CalleeKind.ArrayTakenAppended:
+      case CalleeKind.ArrayLengthSet:
+      case CalleeKind.ArrayUnshifted:
+      case CalleeKind.ArraySpliced:
+      case CalleeKind.ArrayKept:
+      case CalleeKind.LastTaken:
+        return true;
+      default:
+        return false;
+    }
   }
 
   private callEmitted(call: LLVMValue): void {
@@ -43,7 +94,10 @@ partial class ActsReader {
 
     const kind = this.kinds[target] ?? CalleeKind.Plain;
     const isSigned = this.signatures[target] != undefined;
-    if (isSigned && kind == CalleeKind.Signed) {
+    if (this.isPlainCopy(call, kind)) {
+      return this.copyCalled(call, into);
+    }
+    if (isSigned && this.isBySignature(kind)) {
       return this.signedCalled(call, target, into);
     }
 
@@ -61,16 +115,37 @@ partial class ActsReader {
       this.gap(`the function '${title}' has a signature out of the model`);
     }
 
+    let maybe = -1;
+
     for (let index = 0; index < count; index++) {
       const value = LLVMGetOperand(call, index.toUint32());
       const place = places[index] ?? -1;
+      const isTracked = this.isTracked(value);
+      const isFirst = place >= 0 && isTracked && maybe < 0;
+      if (isFirst && this.isMaybe(target, place)) {
+        maybe = args.length;
+      }
       if (place >= 0) {
         args.push(this.argumentOf(value));
-      } else if (this.isTracked(value)) {
-        this.gap("a tracked value is passed where the signature has none");
+      } else if (isTracked) {
+        this.shown(target, this.registerOf(value));
       }
     }
 
+    this.worldPassed(target, args);
+
+    if (maybe >= 0) {
+      return this.calledEither(into, target, args, maybe);
+    }
+
+    this.callAdded(into, target, args);
+  }
+
+  private readonly isMaybe(target: int, place: int): boolean {
+    return this.signatures[target]?.params[place]?.isNullable ?? false;
+  }
+
+  private callAdded(into: int, target: int, args: Own<int[]>): void {
     this.added({
       kind: PieceKind.Call,
       first: into,
@@ -80,6 +155,42 @@ partial class ActsReader {
       callee: target,
       args,
     });
+  }
+
+  private calledEither(
+    into: int,
+    target: int,
+    args: Own<int[]>,
+    at: int,
+  ): void {
+    const tested = args[at] ?? 0;
+    const full = this.blockAdded();
+    const empty = this.blockAdded();
+    const after = this.blockAdded();
+    const none = this.scratch();
+    const bare = args.slice();
+
+    cellPut(bare, at, none);
+    this.tested(tested, empty, full);
+    this.now = full;
+    this.callAdded(into, target, args);
+    this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
+    this.now = empty;
+    this.act(PieceKind.Clear, none, 0, 0);
+    this.callAdded(into, target, bare);
+    this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private shown(target: int, register: int): void {
+    if (this.programs[target] == true) {
+      const title = this.titles[target] ?? "";
+
+      return this.gap(`a tracked value is passed to '${title}' unseen`);
+    }
+
+    this.act(PieceKind.Read, register, 0, 0);
   }
 
   private argumentOf(value: LLVMValue): int {
@@ -118,7 +229,12 @@ partial class ActsReader {
   }
 
   private made(into: int, shape: int): void {
-    if (shape == kNoShape) {
+    this.mades.add(into);
+
+    if (shape == kNoTrack) {
+      return;
+    }
+    if (this.ledger.soundShape(shape) == kNoShape) {
       this.gap("a value of a shape the model does not know is made");
 
       return this.added(this.piece(PieceKind.Make, into, 0, 0, 0));
@@ -152,7 +268,7 @@ partial class ActsReader {
     if (!this.isTracked(value)) {
       return this.gap("an unknown pointer is freed as a tracked value");
     }
-    if (type.shape == kNoShape) {
+    if (this.ledger.soundShape(type.shape) == kNoShape) {
       return this.gap("a value of a shape the model does not know is freed");
     }
 
@@ -185,10 +301,13 @@ partial class ActsReader {
   private plainCalled(call: LLVMValue, kind: CalleeKind): void {
     const count = LLVMGetNumArgOperands(call).toInt();
     const code: int = kind;
+    const target = this.indexes.get(LLVMGetCalledValue(call)) ?? -1;
+    const name = this.names[target] ?? "";
+    const text = `a helper of kind ${code} gets a tracked value: '${name}'`;
 
     for (let index = 0; index < count; index++) {
       if (this.isTracked(LLVMGetOperand(call, index.toUint32()))) {
-        return this.gap(`a helper of kind ${code} gets a tracked value`);
+        return this.gap(text);
       }
     }
   }

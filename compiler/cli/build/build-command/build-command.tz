@@ -11,6 +11,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { kSourceExtension } from "../../../program/module/const/module.const.tz";
 import { Program } from "../../../program/module/types/module.types.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
+import { ActsCheck } from "../../../acts/acts-check/acts-check.tz";
 import { kActsOption } from "../../../acts/const/acts.const.tz";
 import { ActsReader } from "../../../acts/acts-reader/acts-reader.tz";
 import { ActsWriter } from "../../../acts/acts-writer/acts-writer.tz";
@@ -163,9 +164,13 @@ export class BuildCommand {
     const functions = reader.listing(ir);
     const shapes = reader.shapes();
     const writer = new ActsWriter();
-    const text = writer.text(functions, shapes);
+    const misses = reader.misses();
+    const text = writer.text(functions, shapes, reader.knots(), misses);
+    const check = new ActsCheck(reader.shapes(), reader.knots());
+    const verdicts = check.verdicts(functions);
 
     writeFileSync(path, text);
+    writeFileSync(`${path}.checked`, verdicts.join("\n") + "\n");
 
     return reader.takeLedger();
   }

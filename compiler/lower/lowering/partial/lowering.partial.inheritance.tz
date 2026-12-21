@@ -214,8 +214,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const kind = frame.made.field(kObjectHeader, self.value, 1);
-    const layout = frame.made.load(kPointerType, kind);
+    const layout = this.descriptorOf(frame.made, self.value);
     const slots = frame.made.field(kDescriptorWithSlots, layout, 2);
     const at = this.ir.integer(kIntType, `${index}`);
     const address = frame.made.element(kPointerType, slots, at);

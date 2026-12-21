@@ -1,7 +1,11 @@
 import "./partial/acts-reader.partial.calls.tz";
 import "./partial/acts-reader.partial.edges.tz";
+import "./partial/acts-reader.partial.fields.tz";
 import "./partial/acts-reader.partial.memory.tz";
+import "./partial/acts-reader.partial.order.tz";
+import "./partial/acts-reader.partial.pack.tz";
 import "./partial/acts-reader.partial.signs.tz";
+import "./partial/acts-reader.partial.worlds.tz";
 import { replace } from "tz:mem";
 import {
   kIntegerKind,
@@ -14,6 +18,7 @@ import {
   ActShape,
   CalleeKind,
   LedgerOrigin,
+  LedgerSelf,
   LedgerSignature,
 } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../../lower/ir-module/ir-module.tz";
@@ -38,8 +43,11 @@ import {
 import {
   ActsBlock,
   ActsExit,
+  ActsField,
   ActsFunction,
   ActsGives,
+  ActsJoin,
+  ActsLoad,
   ActsParam,
   ActsPhi,
   ActsPiece,
@@ -57,13 +65,25 @@ export class ActsReader {
   private readonly kinds: CalleeKind[];
   private readonly titles: string[];
   private readonly programs: boolean[];
+  private readonly makers: boolean[];
   private readonly signatures: (ActsSignature | undefined)[];
+  private readonly worlds: Map<LLVMValue, int>;
+  private readonly worldMaybe: boolean[];
+  private readonly worldValues: LLVMValue[];
+  private readonly needs: boolean[];
+  private readonly changes: boolean[];
+  private readonly worldGiven: boolean[];
+  private readonly calls: int[][];
+  private worldLoads: Set<LLVMValue>;
+  private worldShape: int;
+  private worldHome: int;
   private registers: Map<LLVMValue, int>;
   private places: Map<LLVMBlock, int>;
   private slots: Set<int>;
   private flags: Set<int>;
   private tracked: Set<int>;
   private foreign: Set<int>;
+  private whys: Map<int, int>;
   private bases: Map<int, int>;
   private flagLoads: Map<int, int>;
   private tests: Map<int, ActsTest>;
@@ -71,8 +91,22 @@ export class ActsReader {
   private exits: ActsExit[];
   private phis: ActsPhi[];
   private gaps: string[];
+  private fields: Map<int, ActsField>;
+  private pending: Set<int>;
+  private loads: Map<int, ActsLoad>;
+  private turns: Map<int, int>;
+  private ends: Map<int, int>;
+  private mades: Set<int>;
+  private selves: Set<int>;
+  private joins: ActsJoin[];
+  private slotTests: Map<int, int[]>;
+  private ways: Map<string, int>;
+  private phiHomes: Map<int, int>;
+  private isPure: boolean;
   private next: int;
   private now: int;
+  private home: int;
+  private nil: int;
   private current: int;
 
   public constructor(ledger: Own<MemoryLedger>) {
@@ -83,13 +117,25 @@ export class ActsReader {
     this.kinds = [];
     this.titles = [];
     this.programs = [];
+    this.makers = [];
     this.signatures = [];
+    this.worlds = new Map<LLVMValue, int>();
+    this.worldMaybe = [];
+    this.worldValues = [];
+    this.needs = [];
+    this.changes = [];
+    this.worldGiven = [];
+    this.calls = [];
+    this.worldLoads = new Set<LLVMValue>();
+    this.worldShape = 0;
+    this.worldHome = -1;
     this.registers = new Map<LLVMValue, int>();
     this.places = new Map<LLVMBlock, int>();
     this.slots = new Set<int>();
     this.flags = new Set<int>();
     this.tracked = new Set<int>();
     this.foreign = new Set<int>();
+    this.whys = new Map<int, int>();
     this.bases = new Map<int, int>();
     this.flagLoads = new Map<int, int>();
     this.tests = new Map<int, ActsTest>();
@@ -97,8 +143,22 @@ export class ActsReader {
     this.exits = [];
     this.phis = [];
     this.gaps = [];
+    this.fields = new Map<int, ActsField>();
+    this.pending = new Set<int>();
+    this.loads = new Map<int, ActsLoad>();
+    this.turns = new Map<int, int>();
+    this.ends = new Map<int, int>();
+    this.mades = new Set<int>();
+    this.selves = new Set<int>();
+    this.joins = [];
+    this.slotTests = new Map<int, int[]>();
+    this.ways = new Map<string, int>();
+    this.phiHomes = new Map<int, int>();
+    this.isPure = true;
     this.next = 0;
     this.now = 0;
+    this.home = 0;
+    this.nil = -1;
     this.current = 0;
   }
 
@@ -106,12 +166,22 @@ export class ActsReader {
     return this.ledger.shapesListed();
   }
 
+  public readonly knots(): int[] {
+    return this.ledger.knotsListed();
+  }
+
+  public readonly misses(): string[] {
+    return this.ledger.missesListed();
+  }
+
   public takeLedger(): MemoryLedger {
     return replace(this.ledger, new MemoryLedger());
   }
 
   public listing(ir: Read<IrModule>): ActsFunction[] {
+    this.ledger.knotsJudged();
     this.listed(ir);
+    this.worldsFound();
 
     const found: ActsFunction[] = [];
 
@@ -141,6 +211,7 @@ export class ActsReader {
       this.kinds.push(kind);
       this.titles.push(signature?.title ?? "");
       this.programs.push(signature?.origin == LedgerOrigin.Program);
+      this.makers.push(signature?.self == LedgerSelf.Maker);
       this.signatures.push(made);
     }
   }
@@ -183,13 +254,21 @@ export class ActsReader {
 
     this.started();
     this.current = index;
+
+    if (this.makers[index] == true) {
+      this.selves.add(0);
+    }
+
     this.numbered(fn, this.placesOf(index));
     this.spread(fn);
+    this.flagsKept(fn);
     this.emitted(fn);
     this.phisPlaced();
 
     const out = this.scratch();
-    const blocks = this.blocksMade(out);
+    const wide = this.blocksMade(out);
+    const slots = this.slotsOf(wide, signature?.params.length ?? 0, out);
+    const blocks = this.packed(wide, slots);
     const gaps = replace(this.gaps, []);
 
     for (const gap of signature?.gaps ?? []) {
@@ -202,8 +281,8 @@ export class ActsReader {
       title,
       signature,
       isRead: true,
-      out,
-      width: this.next,
+      out: slots.get(out) ?? 0,
+      width: slots.size,
       blocks,
       gaps,
     };
@@ -216,6 +295,7 @@ export class ActsReader {
     this.flags = new Set<int>();
     this.tracked = new Set<int>();
     this.foreign = new Set<int>();
+    this.whys = new Map<int, int>();
     this.bases = new Map<int, int>();
     this.flagLoads = new Map<int, int>();
     this.tests = new Map<int, ActsTest>();
@@ -223,8 +303,22 @@ export class ActsReader {
     this.exits = [];
     this.phis = [];
     this.gaps = [];
+    this.fields = new Map<int, ActsField>();
+    this.pending = new Set<int>();
+    this.loads = new Map<int, ActsLoad>();
+    this.turns = new Map<int, int>();
+    this.ends = new Map<int, int>();
+    this.mades = new Set<int>();
+    this.selves = new Set<int>();
+    this.joins = [];
+    this.slotTests = new Map<int, int[]>();
+    this.ways = new Map<string, int>();
+    this.phiHomes = new Map<int, int>();
+    this.isPure = true;
     this.next = 0;
     this.now = 0;
+    this.home = 0;
+    this.nil = -1;
   }
 
   private scratch(): int {
@@ -250,6 +344,7 @@ export class ActsReader {
         pass: param.pass,
         shape: param.shape,
         isNullable: param.isNullable,
+        isFresh: param.isFresh,
         into: param.into.slice(),
       };
     });
@@ -273,6 +368,7 @@ export class ActsReader {
     const count = LLVMCountParams(fn).toInt();
 
     this.next = places.filter((place) => place >= 0).length;
+    this.worldPlaced(this.current);
 
     for (let index = 0; index < count; index++) {
       const param = LLVMGetParam(fn, index.toUint32());
@@ -376,6 +472,7 @@ export class ActsReader {
 
   private blocksMade(out: int): ActsBlock[] {
     const blocks: ActsBlock[] = [];
+    const ranks = this.ranked();
     const lists = replace(this.pieces, []);
     let index = 0;
 
@@ -390,10 +487,13 @@ export class ActsReader {
       };
       const pieces = lists.pop() ?? [];
       const whole = this.returned(pieces, exit, out);
+      const rank = ranks[index] ?? index;
 
-      blocks.push({ pieces: whole, exit });
+      blocks.push({ pieces: whole, exit: this.moved(exit, ranks), rank });
       index += 1;
     }
+
+    blocks.sort((first, second) => first.rank - second.rank);
 
     return blocks;
   }

@@ -6,7 +6,7 @@ The act that makes a new block. After it the check still describes the machine.
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
   {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} {m : Machine}
 
 /-- The parts of values after a new block is made: the new block is the top of a new
@@ -81,11 +81,43 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
     dsimp only [Check.grown]
     rw [if_no (below known)]
     exact known
-  have inside_new : ∀ tops s x, (∀ t ∈ tops, t < c.next) → Inside place tag c tops s x →
+  have kept : Kept frame guest m (m.grown r count width) := by
+    refine fits.kept (Nat.le_succ _) ?_ ?_ ?_ (fun j rj fj aj _ _ u y way =>
+      fits.firm_same fj aj way (fun z e low => same_cells e low))
+    · intro x differ low
+      exfalso
+      apply differ
+      dsimp only [Machine.grown]
+      simp [(old low).1, (old low).2]
+    · intro x differ low
+      exfalso
+      apply differ
+      funext i
+      exact same_cells i low
+    · intro x low
+      dsimp only [Machine.grown]
+      rw [if_no (old low).1, if_no (old low).2]
+  have view_new : ∀ t root, c.root t = some root → root.frozen = true →
+      ∃ root', (c.grown r shape empty).root t = some root' ∧ root'.frozen = true ∧
+        root'.shape = root.shape ∧
+        (if t = c.next then ((m.next, 0) : Blk) else place t) = place t ∧
+        ∀ u y, Under m.cells root.shape (place t) u y →
+          (m.grown r count width).cells y = m.cells y := by
+    intro t root known frozen
+    refine ⟨root, ?_, frozen, rfl, same_place (below known), ?_⟩
+    · dsimp only [Check.grown]
+      rw [if_no (below known)]
+      exact known
+    · intro u y under
+      exact kept.cells y ((fits.views t root known frozen).2 u y under).1
+  have inside_new : ∀ tops s x, (∀ t ∈ tops, t < c.next) →
+      Inside place tag c m.cells tops s x →
       Inside (fun k => if k = c.next then (m.next, 0) else place k)
-        (grownTag tag m shape count) (c.grown r shape empty) tops s x := by
+        (grownTag tag m shape count) (c.grown r shape empty) (m.grown r count width).cells
+        tops s x := by
     intro tops s x low inside
-    refine inside.mono (fun t among => live_old (Nat.ne_of_lt (low t among))) ?_
+    refine inside.keep (fun t among => live_old (Nat.ne_of_lt (low t among))) ?_
+      (fun t _ => view_new t)
     intro tg known ⟨t, among, top⟩
     refine ⟨tg, ?_, rfl, t, among, ?_⟩
     · rw [same_tag (fits.tag_low known)]
@@ -155,8 +187,8 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
       · rw [if_no same] at known
         rw [if_no same]
         exact Nat.lt_succ_of_lt (fits.low n root known)
-    case one =>
-      intro n k rn rk known_n known_k same
+    case twin =>
+      intro n k rn rk known_n known_k soft_n soft_k same
       dsimp only [Check.grown] at known_n known_k same
       by_cases new_n : n = c.next
       · by_cases new_k : k = c.next
@@ -170,7 +202,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
           exact absurd same (old (fits.low n rn known_n)).1
         · rw [if_no new_k] at known_k
           rw [if_no new_n, if_no new_k] at same
-          exact fits.one n k rn rk known_n known_k same
+          exact fits.twin n k rn rk known_n known_k soft_n soft_k same
     case regs =>
       intro x
       dsimp only [Check.grown, Machine.grown]
@@ -192,7 +224,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         rw [if_no same]
         simp [place_old.1, place_old.2, fits.alive n root known]
     case roots =>
-      intro n root known alive
+      intro n root known alive soft
       dsimp only [Check.grown] at known ⊢
       by_cases same : n = c.next
       · rw [if_yes same] at known
@@ -201,7 +233,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         exact root_tag
       · rw [if_no same] at known
         rw [if_no same, same_tag (fits.low n root known)]
-        exact fits.roots n root known alive
+        exact fits.roots n root known alive soft
     case tops =>
       intro x t known
       rcases cases_of known with ⟨new, shape_is⟩ | ⟨kid, shape_is⟩ | ⟨low, was⟩
@@ -239,12 +271,12 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
           rw [kid_tag inside]
           try dsimp only at part
           rw [list, first] at part
-          simp only [Shape.list, Shape.part, Option.some.injEq, Part.own.injEq] at part
+          simp only [Shape.list, Shape.part, Shape.flat, Shape.partIn, Option.some.injEq, Part.own.injEq] at part
           rw [← part]
         · rw [if_no first]
           exact ⟨List.nodup_nil, fun y inside => by cases inside⟩
       · subst shape_is
-        simp [Shape.part] at part
+        simp [Shape.part, Shape.flat, Shape.partIn] at part
       · obtain ⟨nodup, kids⟩ := fits.down x t i s was part
         rw [same_cells i low]
         refine ⟨nodup, fun y inside => ?_⟩
@@ -268,13 +300,13 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         · rw [new'] at inside'
           exact ⟨new.trans new'.symm, first.trans (new_cells (z := x) inside').1.symm⟩
         · subst shape_is'
-          simp [Shape.part] at part'
+          simp [Shape.part, Shape.flat, Shape.partIn] at part'
         · rw [same_cells i' low'] at inside'
           have old_y := fits.far x' i' y inside'
           have at_next := (mem_newKids.mp among).1
           omega
       · subst shape_is
-        simp [Shape.part] at part
+        simp [Shape.part, Shape.flat, Shape.partIn] at part
       · rw [same_cells i low] at inside
         rcases cases_of known' with ⟨new', _⟩ | ⟨kid', shape_is'⟩ | ⟨low', was'⟩
         · rw [new'] at inside'
@@ -283,7 +315,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
           have at_next := (mem_newKids.mp among).1
           omega
         · subst shape_is'
-          simp [Shape.part] at part'
+          simp [Shape.part, Shape.flat, Shape.partIn] at part'
         · rw [same_cells i' low'] at inside'
           exact fits.sole x x' t t' i i' s s' y was was' part part' inside inside'
     case up =>
@@ -334,11 +366,11 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
           have list := kinds (kid_count inside)
           try dsimp only at part
           rw [list, first] at part
-          simp [Shape.list, Shape.part] at part
+          simp [Shape.list, Shape.part, Shape.flat, Shape.partIn] at part
         · rw [if_no first] at inside
           cases inside
       · subst shape_is
-        simp [Shape.part] at part
+        simp [Shape.part, Shape.flat, Shape.partIn] at part
       · rw [same_cells i low] at inside
         obtain ⟨k, other, found_k, _, there⟩ := fits.top was
         have old_n : n ≠ c.next := by
@@ -387,7 +419,7 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
       intro x framed
       exact Nat.lt_succ_of_lt (fits.outside x framed)
     case lents =>
-      intro n root known lent
+      intro n root known lent soft
       dsimp only [Check.grown] at known ⊢
       by_cases same : n = c.next
       · rw [if_yes same] at known
@@ -395,10 +427,10 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
         cases lent
       · rw [if_no same] at known
         rw [if_no same]
-        exact fits.lents n root known lent
+        exact fits.lents n root known lent soft
     case guests =>
-      intro x form frozen lent
-      obtain ⟨n, root, known, rest⟩ := fits.guests x form frozen lent
+      intro x form lent
+      obtain ⟨n, root, known, rest⟩ := fits.guests x form lent
       refine ⟨n, root, ?_, ?_⟩
       · dsimp only [Check.grown]
         rw [if_no (below known)]
@@ -416,19 +448,59 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
       · rw [if_no same] at known
         rw [if_no same]
         exact fits.named n root i known role
-  refine ⟨fits_after, fits.kept (Nat.le_succ _) ?_ ?_ ?_⟩
-  · intro x differ low
-    exfalso
-    apply differ
-    dsimp only [Machine.grown]
-    simp [(old low).1, (old low).2]
-  · intro x differ low
-    exfalso
-    apply differ
-    funext i
-    exact same_cells i low
-  · intro x low
-    dsimp only [Machine.grown]
-    rw [if_no (old low).1, if_no (old low).2]
+    case views =>
+      intro n root known frozen
+      dsimp only [Check.grown] at known
+      by_cases same : n = c.next
+      · rw [if_yes same] at known
+        cases known
+        cases frozen
+      · rw [if_no same] at known
+        obtain ⟨lent, all⟩ := fits.view_kept kept known frozen
+        refine ⟨lent, ?_⟩
+        intro t y under
+        try dsimp only at under
+        rw [same_place same] at under
+        exact (all t y under).2
+    case gazes =>
+      intro n root t y i s known frozen sound under part z inside
+      dsimp only [Check.grown] at known
+      by_cases same : n = c.next
+      · rw [if_yes same] at known
+        cases known
+        cases frozen
+      · rw [if_no same] at known
+        try dsimp only at under
+        rw [same_place same] at under
+        exact inside_new root.srcs s z (fits.srcs n root known)
+          (fits.gaze_kept kept known frozen sound under part z inside)
+    case firms =>
+      refine fits.firms_after ?_
+      intro x tops s firm seen
+      have other : x ≠ r := by
+        intro same
+        simp [Check.grown, same] at firm
+      have was_firm : c.firm x = true := by simpa [Check.grown, other] using firm
+      have same_seen : c.seen x = (c.grown r shape empty).seen x := by
+        simp [Check.grown, other]
+      have same_value : (m.grown r count width).reg x = m.reg x := by
+        simp [Machine.grown, other]
+      refine ⟨was_firm, same_seen, same_value, ?_⟩
+      intro t among root' found' alive'
+      have low : t < c.next := by
+        have agree := fits.regs x
+        rw [same_seen] at agree
+        rcases seen with item | loose
+        · rw [item] at agree
+          exact agree.1 t among
+        · rw [loose] at agree
+          exact agree.1 t among
+      have old_t : t ≠ c.next := Nat.ne_of_lt low
+      have found : c.root t = some root' := by
+        simpa [Check.grown, old_t] using found'
+      refine ⟨root', found, alive', rfl, same_place old_t, ?_⟩
+      intro y way
+      exact fits.firm_same found alive' way (fun z i low_z => same_cells i low_z)
+  exact ⟨fits_after, kept⟩
 
 end Tz.Ledger

@@ -25,8 +25,19 @@ export class ActsWriter {
   public text(
     functions: Read<ActsFunction[]>,
     shapes: Read<ActShape[]>,
+    knots: Read<int[]>,
+    misses: Read<string[]>,
   ): string {
-    this.lines = [`shapes ${shapes.length}`];
+    const known = knots.map((body) => {
+      if (body < 0) {
+        return 0;
+      }
+
+      return body;
+    });
+    const bodies = known.join(" ");
+
+    this.lines = [`shapes ${shapes.length} knots ${knots.length} ${bodies}`];
 
     for (const shape of shapes) {
       this.lines.push(this.shapeLine(shape));
@@ -36,6 +47,9 @@ export class ActsWriter {
 
     for (const one of functions) {
       this.functionWritten(one);
+    }
+    for (const miss of misses) {
+      this.lines.push(`miss ${miss}`);
     }
 
     return this.lines.join("\n") + "\n";
@@ -47,6 +61,10 @@ export class ActsWriter {
         return `s O ${shape.item} ${shape.rest}`;
       case ActShapeKind.Look:
         return `s K ${shape.item} ${shape.rest}`;
+      case ActShapeKind.Fix:
+        return `s F ${shape.item} ${shape.rest}`;
+      case ActShapeKind.Knot:
+        return `s V ${shape.item} 0`;
       default:
         return "s L 0 0";
     }
@@ -91,7 +109,7 @@ export class ActsWriter {
     const words: string[] = ["sig", "1", `${signature.params.length}`];
 
     for (const param of signature.params) {
-      words.push(this.passWord(param.pass));
+      words.push(this.passWord(param.pass, param.isFresh));
       words.push(`${param.shape}`);
       words.push(this.bitWord(param.isNullable));
       words.push(this.listWords(param.into));
@@ -103,13 +121,17 @@ export class ActsWriter {
     return words.join(" ");
   }
 
-  private readonly passWord(pass: ActsPass): string {
+  private readonly passWord(pass: ActsPass, isFresh: boolean): string {
     switch (pass) {
       case ActsPass.Own:
         return "o";
       case ActsPass.Read:
         return "r";
       default:
+        if (isFresh) {
+          return "m";
+        }
+
         return "l";
     }
   }
@@ -178,6 +200,10 @@ export class ActsWriter {
         return `pu ${piece.first} ${piece.second} ${piece.third}`;
       case PieceKind.DropIf:
         return `di ${piece.first} ${piece.shape}`;
+      case PieceKind.Field:
+        return `fd ${piece.first} ${piece.second} ${piece.third}`;
+      case PieceKind.Store:
+        return `st ${piece.first} ${piece.second} ${piece.third}`;
       default: {
         const args = this.listWords(piece.args);
 

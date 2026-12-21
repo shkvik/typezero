@@ -153,15 +153,22 @@ partial class Lowering {
     }
 
     const owned = this.owning(frame, converted);
+    if (current.type != target.type) {
+      frame.made.store(owned.value, target.pointer);
+
+      return {
+        type: current.type,
+        value: current.value,
+        tz: current.tz,
+        owned: true,
+      };
+    }
+
+    const before = frame.made.load(target.type, target.pointer);
 
     frame.made.store(owned.value, target.pointer);
 
-    return {
-      type: current.type,
-      value: current.value,
-      tz: current.tz,
-      owned: true,
-    };
+    return { type: target.type, value: before, tz: current.tz, owned: true };
   }
 
   private stringCalled(frame: Frame, call: CallExpr): IrValue | undefined {
@@ -239,6 +246,7 @@ partial class Lowering {
     const copying = this.ir.declare(copyingName, kPointerType, [kPointerType]);
     const value = frame.made.call(copying, [given.value]);
 
+    this.copyNoted(value, type);
     this.dropping(frame, given);
 
     return { type: kPointerType, value, tz: type, owned: true };

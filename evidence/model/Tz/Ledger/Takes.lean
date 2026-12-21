@@ -7,7 +7,7 @@ owns, is a value of its own from then on. After that the check still describes t
 
 namespace Tz.Ledger
 
-variable {frame : Blk → Prop} {guest : Blk → Option (Shape × Bool)} {origin : Nat → Option Blk}
+variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
   {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check} {m : Machine}
 
 open Classical in
@@ -52,13 +52,13 @@ theorem takenTag_out {tag : Blk → Option Tag} {cells : Blk → Nat → List Bl
   unfold takenTag
   rw [if_no apart]
 
-theorem taken_root {c : Check} {r n j : Nat} {list now : Root} {s : Shape}
-    (found : ((c.changed n).taken r n list s).root j = some now) :
+theorem taken_root {c : Check} {r n j : Nat} {keep : Nat → Bool} {list now : Root} {s : Shape}
+    (found : ((c.changed n keep).taken r n list s).root j = some now) :
     (j = c.next ∧ now = { alive := true, shape := s, srcs := list.srcs
                           stale := list.stale || list.srcs.contains n }) ∨
-      (j ≠ c.next ∧ (c.changed n).root j = some now) := by
+      (j ≠ c.next ∧ (c.changed n keep).root j = some now) := by
   dsimp only [Check.taken] at found
-  have same : (c.changed n).next = c.next := rfl
+  have same : (c.changed n keep).next = c.next := rfl
   rw [same] at found
   by_cases here : j = c.next
   · rw [if_yes here] at found
@@ -72,9 +72,12 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
     {list : Root} {s : Shape} {b x : Blk} {tb : Tag} (known_n : c.root n = some list)
     (soft : list.frozen = false) (known_b : tag b = some tb)
     (top_b : tb.top = place n) (part : tb.shape.part i = some (.own s))
-    (inside_x : x ∈ m.cells b i) :
+    (inside_x : x ∈ m.cells b i) (keep : Nat → Bool)
+    (sure : ∀ q, keep q = true →
+      tb.shape.fixed i = false ∧ (c.firm q = true ∨ c.apart s q = true))
+    (safe : list.lent = true → tb.shape.fixed i = false) :
     Fits frame guest origin (fun k => if k = c.next then x else place k)
-      (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n).taken r n list s)
+      (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n keep).taken r n list s)
       ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)) ∧
       Kept frame guest m ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)) := by
   obtain ⟨nodup_b, kids_b⟩ := fits.down b tb i s known_b part
@@ -148,7 +151,7 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
       rw [← same, x_alive, live] at dead
       cases dead
     | true =>
-      have top_tag := fits.roots j root found live
+      have top_tag := fits.roots j root found live (fits.tagged_soft known_x found same.symm)
       rw [← same, known_x] at top_tag
       have level := congrArg Tag.level (Option.some.inj top_tag)
       simp at level
@@ -159,7 +162,7 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
   have same_place : ∀ {j : Nat}, j ≠ c.next →
       (if j = c.next then x else place j) = place j := fun other => if_no other
   have old_root : ∀ {j : Nat} {now : Root},
-      ((c.changed n).taken r n list s).root j = some now → j ≠ c.next →
+      ((c.changed n keep).taken r n list s).root j = some now → j ≠ c.next →
       ∃ was, c.root j = some was ∧ now.alive = was.alive ∧ now.shape = was.shape ∧
         now.lent = was.lent ∧ now.frozen = was.frozen ∧ now.param = was.param ∧
         now.srcs = was.srcs ∧ (now.stale = false → was.stale = false ∧ n ∉ was.srcs) ∧
@@ -169,54 +172,198 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
     · exact absurd here other
     · exact changed_root was
   have keep_root : ∀ {j : Nat} {was : Root}, c.root j = some was →
-      ∃ now, ((c.changed n).taken r n list s).root j = some now ∧ now.alive = was.alive ∧
+      ∃ now, ((c.changed n keep).taken r n list s).root j = some now ∧ now.alive = was.alive ∧
         now.shape = was.shape ∧ now.lent = was.lent ∧ now.frozen = was.frozen ∧
         now.param = was.param := by
     intro j was found
     obtain ⟨now, found_now, rest⟩ := changed_known (n := n) found
     refine ⟨now, ?_, rest⟩
     dsimp only [Check.taken]
-    have same : (c.changed n).next = c.next := rfl
+    have same : (c.changed n keep).next = c.next := rfl
     rw [same, if_no (below found)]
     exact found_now
-  have new_root : ((c.changed n).taken r n list s).root c.next =
+  have new_root : ((c.changed n keep).taken r n list s).root c.next =
       some { alive := true, shape := s, srcs := list.srcs
              stale := list.stale || list.srcs.contains n } := by
     dsimp only [Check.taken]
-    have same : (c.changed n).next = c.next := rfl
+    have same : (c.changed n keep).next = c.next := rfl
     rw [same, if_yes rfl]
-  have live_old : ∀ {j : Nat}, j ≠ c.next → ((c.changed n).taken r n list s).Live j →
+  have live_old : ∀ {j : Nat}, j ≠ c.next → ((c.changed n keep).taken r n list s).Live j →
       c.Live j := by
     intro j other ⟨now, found, live⟩
     obtain ⟨was, old, same_alive, _⟩ := old_root found other
     exact ⟨was, old, same_alive ▸ live⟩
-  have live_new : ∀ {j : Nat}, c.Live j → ((c.changed n).taken r n list s).Live j := by
+  have live_new : ∀ {j : Nat}, c.Live j → ((c.changed n keep).taken r n list s).Live j := by
     intro j ⟨was, found, live⟩
     obtain ⟨now, found_now, same_alive, _⟩ := keep_root found
     exact ⟨now, found_now, same_alive.trans live⟩
+  have kept : Kept frame guest m ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)) := by
+    refine fits.kept (Nat.le_refl _) (fun z differ _ => absurd rfl differ) ?_ (fun _ _ => rfl)
+      (fun j rj fj aj lent_j _ u y way => by
+        by_cases here : j = n
+        · subst here
+          rw [known_n] at fj
+          cases fj
+          exact fits.firm_moved known_b (safe lent_j)
+            (fun z e _ differ => by rw [cells_at, if_no differ]) known_n aj way
+        · have apart : tb.top ≠ place j := by
+            rw [top_b]
+            exact fits.other known_n fj (fun same => here same.symm) soft
+          exact fits.firm_other known_b
+            (fun z e _ differ => by rw [cells_at, if_no (fun both => differ both.1)]) fj aj
+            apart way)
+    intro z differ _
+    have here : z = b := by
+      apply Classical.byContradiction
+      intro other
+      apply differ
+      funext j
+      rw [cells_at, if_no (fun both => other both.1)]
+    exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
   have inside_new : ∀ (tops : List Nat) (u : Shape) (y : Blk), (∀ t ∈ tops, t < c.next) →
-      n ∉ tops → Inside place tag c tops u y →
+      n ∉ tops → Inside place tag c m.cells tops u y →
       Inside (fun k => if k = c.next then x else place k)
-        (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n).taken r n list s) tops u y := by
+        (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n keep).taken r n list s)
+        ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)).cells tops u y := by
     intro tops u y low apart inside living
-    obtain ⟨tg, known_y, shape_y, t, among, top⟩ :=
+    obtain ⟨t, among, within⟩ :=
       inside fun t among => live_old (Nat.ne_of_lt (low t among)) (living t among)
     obtain ⟨root_t, found_t, _⟩ := live_old (Nat.ne_of_lt (low t among)) (living t among)
-    have out : ¬∃ t', Under m.cells s x t' y := by
-      intro ⟨t', under⟩
+    refine ⟨t, among, ?_⟩
+    rcases within with ⟨tg, known_y, shape_y, top⟩ | ⟨view, found, frozen, under⟩
+    · have out : ¬∃ t', Under m.cells s x t' y := by
+        intro ⟨t', under⟩
+        obtain ⟨tz, found, _, top_z, _⟩ := sub_tag under
+        rw [known_y] at found
+        cases found
+        have same :=
+          (fits.one n t list root_t known_n found_t (top.symm.trans top_z).symm soft).symm
+        exact apart (same ▸ among)
+      refine Or.inl ⟨tg, ?_, shape_y, ?_⟩
+      · rw [takenTag_out out]
+        exact known_y
+      · try dsimp only
+        rw [same_place (Nat.ne_of_lt (low t among))]
+        exact top
+    · obtain ⟨now, found_now, _, same_shape, _, same_frozen, _⟩ := keep_root found
+      refine Or.inr ⟨now, found_now, same_frozen.trans frozen, ?_⟩
+      try dsimp only
+      rw [same_shape, same_place (Nat.ne_of_lt (low t among))]
+      exact (fits.view_same kept.cells found frozen).mpr under
+  -- A block reached through fixed parts is not under the block that is taken.
+  have firm_apart : ∀ {t : Nat} {root_t : Root} {u : Shape} {y : Blk},
+      c.root t = some root_t → root_t.alive = true → root_t.frozen = false →
+      tb.shape.fixed i = false → Firm m.cells root_t.shape (place t) u y →
+      ¬∃ t', Under m.cells s x t' y := by
+    intro t root_t u y found_t alive_t soft_t loose way
+    by_cases same : t = n
+    · subst same
+      rw [known_n] at found_t
+      cases found_t
+      induction way with
+      | self =>
+        intro ⟨t', under⟩
+        obtain ⟨tz, found, _, _, deeper, _⟩ := sub_tag under
+        rw [fits.roots t list known_n alive_t soft] at found
+        cases found
+        exact Nat.not_succ_le_zero _ deeper
+      | down above fixed own inside ih =>
+        intro ⟨t', under⟩
+        obtain ⟨tx', known_x', shape_x', _⟩ := fits.firm_tag known_n alive_t soft above
+        cases under with
+        | self =>
+          have both := fits.sole _ _ tx' tb _ _ _ _ _ known_x' known_b (shape_x' ▸ own) part
+            inside inside_x
+          obtain ⟨at_b, at_i⟩ := both
+          subst at_b
+          subst at_i
+          rw [known_b] at known_x'
+          cases known_x'
+          rw [shape_x', fixed] at loose
+          cases loose
+        | down above' own' inside' =>
+          obtain ⟨tz, known_z, shape_z, _⟩ := sub_tag above'
+          have both := fits.sole _ _ tx' tz _ _ _ _ _ known_x' known_z (shape_x' ▸ own)
+            (shape_z ▸ own') inside inside'
+          rw [both.1] at ih
+          exact ih ⟨_, above'⟩
+    · intro ⟨t', under⟩
+      obtain ⟨ty, known_y, _, top_y⟩ := fits.firm_tag found_t alive_t soft_t way
       obtain ⟨tz, found, _, top_z, _⟩ := sub_tag under
       rw [known_y] at found
       cases found
-      have same := fits.one t n root_t list found_t known_n (top.symm.trans top_z)
-      exact apart (same ▸ among)
-    refine ⟨tg, ?_, shape_y, t, among, ?_⟩
-    · rw [takenTag_out out]
-      exact known_y
-    · try dsimp only
-      rw [same_place (Nat.ne_of_lt (low t among))]
-      exact top
+      exact same (fits.one t n root_t list found_t known_n (top_y.symm.trans top_z) soft_t)
+  -- A register that holds a look through fixed parts still points into its value.
+  have firm_inside : ∀ {q : Nat} {tops : List Nat} {u : Shape} {y : Blk}, c.firm q = true →
+      tb.shape.fixed i = false → (c.seen q = .item tops u ∨ c.seen q = .loose tops u) →
+      m.reg q = .ptr y → (∀ t ∈ tops, t < c.next) →
+      Inside (fun k => if k = c.next then x else place k)
+        (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n keep).taken r n list s)
+        ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)).cells tops u y := by
+    intro q tops u y firm loose seen value low living
+    have living_c : ∀ t ∈ tops, c.Live t := fun t among =>
+      live_old (Nat.ne_of_lt (low t among)) (living t among)
+    obtain ⟨t, among, root_t, found_t, way⟩ := fits.firms q tops u y firm seen value living_c
+    obtain ⟨root_t', found_t', alive_t⟩ := living_c t among
+    rw [found_t] at found_t'
+    cases found_t'
+    refine ⟨t, among, ?_⟩
+    by_cases soft_t : root_t.frozen = false
+    · obtain ⟨ty, known_y, shape_y, top_y⟩ := fits.firm_tag found_t alive_t soft_t way
+      refine Or.inl ⟨ty, ?_, shape_y, ?_⟩
+      · rw [takenTag_out (firm_apart found_t alive_t soft_t loose way)]
+        exact known_y
+      · try dsimp only
+        rw [same_place (Nat.ne_of_lt (low t among))]
+        exact top_y
+    · have frozen : root_t.frozen = true := by simpa using soft_t
+      obtain ⟨now, found_now, _, same_shape, _, same_frozen, _⟩ := keep_root found_t
+      refine Or.inr ⟨now, found_now, same_frozen.trans frozen, ?_⟩
+      try dsimp only
+      rw [same_shape, same_place (Nat.ne_of_lt (low t among))]
+      exact (fits.view_same kept.cells found_t frozen).mpr way.under
+  -- A register that holds a look at a block of a shape that cannot be the block taken nor
+  -- under it still points into its value.
+  have apart_inside : ∀ {q : Nat} {tops : List Nat} {u : Shape} {y : Blk},
+      c.apart s q = true → (c.seen q = .item tops u ∨ c.seen q = .loose tops u) →
+      (∀ t ∈ tops, t < c.next) → Inside place tag c m.cells tops u y →
+      Inside (fun k => if k = c.next then x else place k)
+        (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n keep).taken r n list s)
+        ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)).cells tops u y := by
+    intro q tops u y far seen low inside living
+    have shallow : u ≠ s ∧ s.holds u = false := by
+      unfold Check.apart at far
+      rcases seen with item | loose
+      · rw [item] at far
+        simpa using far
+      · rw [loose] at far
+        simpa using far
+    obtain ⟨t, among, within⟩ :=
+      inside fun t among => live_old (Nat.ne_of_lt (low t among)) (living t among)
+    refine ⟨t, among, ?_⟩
+    rcases within with ⟨tg, known_y, shape_y, top⟩ | ⟨view, found, frozen, under⟩
+    · have out : ¬∃ t', Under m.cells s x t' y := by
+        intro ⟨t', under⟩
+        obtain ⟨tz, found, shape_z, _⟩ := sub_tag under
+        rw [known_y] at found
+        cases found
+        rcases under_holds under with ⟨same, _⟩ | deeper
+        · exact shallow.1 (shape_y.symm.trans (shape_z.trans same))
+        · rw [← shape_z, shape_y, shallow.2] at deeper
+          cases deeper
+      refine Or.inl ⟨tg, ?_, shape_y, ?_⟩
+      · rw [takenTag_out out]
+        exact known_y
+      · try dsimp only
+        rw [same_place (Nat.ne_of_lt (low t among))]
+        exact top
+    · obtain ⟨now, found_now, _, same_shape, _, same_frozen, _⟩ := keep_root found
+      refine Or.inr ⟨now, found_now, same_frozen.trans frozen, ?_⟩
+      try dsimp only
+      rw [same_shape, same_place (Nat.ne_of_lt (low t among))]
+      exact (fits.view_same kept.cells found frozen).mpr under
   have fits_after : Fits frame guest origin (fun k => if k = c.next then x else place k)
-      (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n).taken r n list s)
+      (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n keep).taken r n list s)
       ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)) := by
     constructor
     case unseen =>
@@ -236,8 +383,8 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
       · obtain ⟨was, old, _⟩ := old_root found other
         rw [if_no other]
         exact fits.low j was old
-    case one =>
-      intro j j' ra rb found_a found_b same
+    case twin =>
+      intro j j' ra rb found_a found_b soft_a soft_b same
       try dsimp only at same
       by_cases new_a : j = c.next
       · by_cases new_b : j' = c.next
@@ -245,17 +392,18 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
         · obtain ⟨was, old, _⟩ := old_root found_b new_b
           rw [if_yes new_a, if_no new_b] at same
           exact absurd same (x_not_root old)
-      · obtain ⟨was_a, old_a, _⟩ := old_root found_a new_a
+      · obtain ⟨was_a, old_a, _, _, _, frozen_a, _⟩ := old_root found_a new_a
         by_cases new_b : j' = c.next
         · rw [if_no new_a, if_yes new_b] at same
           exact absurd same.symm (x_not_root old_a)
-        · obtain ⟨was_b, old_b, _⟩ := old_root found_b new_b
+        · obtain ⟨was_b, old_b, _, _, _, frozen_b, _⟩ := old_root found_b new_b
           rw [if_no new_a, if_no new_b] at same
-          exact fits.one j j' was_a was_b old_a old_b same
+          exact fits.twin j j' was_a was_b old_a old_b (frozen_a.symm.trans soft_a)
+            (frozen_b.symm.trans soft_b) same
     case regs =>
       intro q
       by_cases here : q = r
-      · have seen : ((c.changed n).taken r n list s).seen q = .root c.next := by
+      · have seen : ((c.changed n keep).taken r n list s).seen q = .root c.next := by
           dsimp only [Check.taken]
           rw [if_yes here]
           rfl
@@ -264,7 +412,7 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
           rw [if_yes here]
         rw [seen, value]
         exact ⟨Nat.lt_succ_self _, by simp⟩
-      · have seen : ((c.changed n).taken r n list s).seen q = (c.changed n).seen q := by
+      · have seen : ((c.changed n keep).taken r n list s).seen q = (c.changed n keep).seen q := by
           dsimp only [Check.taken]
           rw [if_no here]
         have value : ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)).reg q = m.reg q := by
@@ -272,7 +420,12 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
           rw [if_no here]
         rw [seen, value]
         exact (fits.regs q).changed (Nat.le_succ _)
-          (fun j low => same_place (Nat.ne_of_lt low)) inside_new
+          (fun j low => same_place (Nat.ne_of_lt low))
+          fun tops u y low why inside =>
+            why.elim (fun apart => inside_new tops u y low apart inside) fun kept =>
+              (sure q kept.1).2.elim
+                (fun firm => firm_inside firm (sure q kept.1).1 kept.2.2 kept.2.1 low)
+                (fun far => apart_inside far kept.2.2 low inside)
     case alive =>
       intro j now found
       try dsimp only
@@ -283,13 +436,14 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
         rw [if_no other, same_alive]
         exact fits.alive j was old
     case roots =>
-      intro j now found live
+      intro j now found live soft_j
       try dsimp only
       rcases taken_root found with ⟨here, is⟩ | ⟨other, _⟩
       · rw [if_yes here, takenTag_in ⟨s, .self⟩ known_x, is]
         simp
-      · obtain ⟨was, old, same_alive, same_shape, _⟩ := old_root found other
+      · obtain ⟨was, old, same_alive, same_shape, _, same_frozen, _⟩ := old_root found other
         have top_tag := fits.roots j was old (same_alive ▸ live)
+          (same_frozen.symm.trans soft_j)
         have out : ¬∃ t, Under m.cells s x t (place j) := by
           intro ⟨t, under⟩
           obtain ⟨tz, found_z, _, _, deeper, _⟩ := sub_tag under
@@ -483,18 +637,18 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
           exact was_empty
     case outside => exact fits.outside
     case lents =>
-      intro j now found lent
+      intro j now found lent soft_j
       try dsimp only
       rcases taken_root found with ⟨_, is⟩ | ⟨other, _⟩
       · rw [is] at lent
         cases lent
-      · obtain ⟨was, old, _, _, same_lent, _⟩ := old_root found other
+      · obtain ⟨was, old, _, _, same_lent, same_frozen, _⟩ := old_root found other
         rw [if_no other]
-        exact fits.lents j was old (same_lent ▸ lent)
+        exact fits.lents j was old (same_lent ▸ lent) (same_frozen.symm.trans soft_j)
     case guests =>
-      intro z shape frozen lent
+      intro z shape lent
       obtain ⟨j, was, found, here, live, is_lent, same_shape, same_frozen⟩ :=
-        fits.guests z shape frozen lent
+        fits.guests z shape lent
       obtain ⟨now, found_now, alive', shape', lent', frozen', _⟩ := keep_root found
       refine ⟨j, now, found_now, ?_, alive'.trans live, lent'.trans is_lent,
         shape'.trans same_shape, frozen'.trans same_frozen⟩
@@ -507,18 +661,114 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
       rcases taken_root found with ⟨_, is⟩ | ⟨other, _⟩
       · rw [is] at role
         cases role
-      · obtain ⟨was, old, _, _, _, _, same_param, _⟩ := old_root found other
-        rw [if_no other]
+      · obtain ⟨was, old, _, same_shape, _, _, same_param, _⟩ := old_root found other
+        rw [if_no other, same_shape]
         exact fits.named j was e old (same_param ▸ role)
-  refine ⟨fits_after, fits.kept (Nat.le_refl _) (fun z differ _ => absurd rfl differ) ?_
-    (fun _ _ => rfl)⟩
-  intro z differ _
-  have here : z = b := by
-    apply Classical.byContradiction
-    intro other
-    apply differ
-    funext j
-    rw [cells_at, if_no (fun both => other both.1)]
-  exact ⟨tb, n, list, here ▸ known_b, known_n, top_b.symm, soft⟩
+    case views =>
+      intro j now found frozen
+      rcases taken_root found with ⟨_, is⟩ | ⟨other, _⟩
+      · rw [is] at frozen
+        cases frozen
+      · obtain ⟨was, old, _, same_shape, same_lent, same_frozen, _⟩ := old_root found other
+        obtain ⟨lent, all⟩ := fits.view_kept kept old (same_frozen.symm.trans frozen)
+        refine ⟨same_lent.trans lent, ?_⟩
+        intro t y under
+        try dsimp only at under
+        rw [same_shape, same_place other] at under
+        exact (all t y under).2
+    case gazes =>
+      intro j now t y e u found frozen sound under look z among
+      rcases taken_root found with ⟨_, is⟩ | ⟨other, _⟩
+      · rw [is] at frozen
+        cases frozen
+      · obtain ⟨was, old, _, same_shape, _, same_frozen, _, same_srcs, calm, _⟩ :=
+          old_root found other
+        try dsimp only at under
+        rw [same_shape, same_place other] at under
+        rw [same_srcs]
+        exact inside_new was.srcs u z (fits.srcs j was old) (calm sound).2
+          (fits.gaze_kept kept old (same_frozen.symm.trans frozen) (calm sound).1 under look z
+            among)
+    case firms =>
+      intro q tops u y firm seen value living
+      have other : q ≠ r := by
+        intro here
+        simp [Check.taken, here] at firm
+      have was_firm : c.firm q = true := by
+        simpa [Check.taken, Check.changed, other] using firm
+      have seen_c : ((c.changed n keep).taken r n list s).seen q = (c.changed n keep).seen q := by
+        dsimp only [Check.taken]
+        rw [if_no other]
+      have value_c : m.reg q = .ptr y := by
+        have same : ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)).reg q = m.reg q := by
+          dsimp only [Machine.set, Machine.write]
+          rw [if_no other]
+        rw [← same]
+        exact value
+      rw [seen_c] at seen
+      have old : (c.seen q = .item tops u ∨ c.seen q = .loose tops u) ∧
+          (n ∈ tops → keep q = true) := by
+        dsimp only [Check.changed] at seen
+        cases was : c.seen q with
+        | null => simp [was] at seen
+        | plain => simp [was] at seen
+        | gone => simp [was] at seen
+        | root j => simp [was] at seen
+        | item names t =>
+          simp only [was] at seen
+          by_cases lost : n ∈ names ∧ keep q = false
+          · simp only [if_yes lost] at seen
+            rcases seen with wrong | wrong <;> cases wrong
+          · simp only [if_no lost] at seen
+            rcases seen with same | wrong
+            · cases same
+              refine ⟨Or.inl rfl, fun among => ?_⟩
+              cases kept_q : keep q with
+              | true => rfl
+              | false => exact absurd ⟨among, kept_q⟩ lost
+            · cases wrong
+        | loose names t =>
+          simp only [was] at seen
+          by_cases lost : n ∈ names ∧ keep q = false
+          · simp only [if_yes lost] at seen
+            rcases seen with wrong | wrong <;> cases wrong
+          · simp only [if_no lost] at seen
+            rcases seen with wrong | same
+            · cases wrong
+            · cases same
+              refine ⟨Or.inr rfl, fun among => ?_⟩
+              cases kept_q : keep q with
+              | true => rfl
+              | false => exact absurd ⟨among, kept_q⟩ lost
+      have low : ∀ t ∈ tops, t < c.next := by
+        have agree := fits.regs q
+        rcases old.1 with item | loose
+        · rw [item] at agree
+          exact agree.1
+        · rw [loose] at agree
+          exact agree.1
+      have living_c : ∀ t ∈ tops, c.Live t := fun t among =>
+        live_old (Nat.ne_of_lt (low t among)) (living t among)
+      obtain ⟨t, among, root_t, found_t, way⟩ :=
+        fits.firms q tops u y was_firm old.1 value_c living_c
+      obtain ⟨root_t', found_t', alive_t⟩ := living_c t among
+      rw [found_t] at found_t'
+      cases found_t'
+      obtain ⟨now, found_now, _, same_shape, _⟩ := keep_root found_t
+      refine ⟨t, among, now, found_now, ?_⟩
+      try dsimp only
+      rw [same_shape, same_place (Nat.ne_of_lt (low t among))]
+      by_cases here : t = n
+      · subst here
+        have loose := (sure q (old.2 among)).1
+        exact fits.firm_moved known_b loose
+          (fun z j _ differ => by rw [cells_at, if_no differ]) found_t alive_t way
+      · have apart : tb.top ≠ place t := by
+          rw [top_b]
+          exact fits.other known_n found_t (fun same => here same.symm) soft
+        exact fits.firm_other known_b
+          (fun z j _ differ => by rw [cells_at, if_no (fun both => differ both.1)]) found_t
+          alive_t apart way
+  exact ⟨fits_after, kept⟩
 
 end Tz.Ledger

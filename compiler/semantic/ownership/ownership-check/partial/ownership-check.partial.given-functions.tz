@@ -15,7 +15,6 @@ import {
   StmtKind,
   VarDeclStmt,
 } from "../../../../program/ast/types/ast.types.statements.tz";
-import { Module } from "../../../../program/module/types/module.types.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { Callee } from "../types/ownership-check.types.tz";
@@ -206,8 +205,13 @@ partial class OwnershipCheck {
       );
   }
 
-  private noteOwnCode(module: Read<Module>): void {
+  private noteOwnCode(id: int): void {
     const tree = this.values.types.program.tree;
+
+    const module = this.values.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
 
     for (const item of tree.stmtsOf(module.file.itemsList)) {
       if (item.kind == StmtKind.Function) {

@@ -109,7 +109,7 @@ partial class OwnershipCheck {
     }
   }
 
-  private readonly notePlaces(
+  private notePlaces(
     operand: Read<Operand>,
     isExclusive: boolean,
     expr: Expr,
@@ -118,8 +118,10 @@ partial class OwnershipCheck {
     exprs: Expr[],
     isFrozen: boolean,
   ): void {
-    for (const loan of this.seenLoansOf(operand)) {
-      const frozen = loan.frozen || isFrozen;
+    const isDeep = this.isDeepExpr(expr);
+
+    for (const loan of this.exprLoans(operand, expr)) {
+      const frozen = isDeep && (loan.frozen || isFrozen);
       const isItem = loan.place.by != undefined;
 
       loans.push({
@@ -256,8 +258,9 @@ partial class OwnershipCheck {
       return this.emptyResult(info, receiver, uses, expr.loc);
     }
 
+    const isDeep = this.isDeepSource(expr, uses);
     const kinded = loans.map((loan) =>
-      this.loanInside(loan.place, kind, loan.frozen),
+      this.loanInside(loan.place, kind, isDeep && loan.frozen),
     );
     if (isMadeList) {
       return this.madeLooks(kinded, expr.loc);
@@ -275,6 +278,32 @@ partial class OwnershipCheck {
     }
 
     return this.borrowedOperand(kinded, expr.loc);
+  }
+
+  private isDeepSource(call: Expr, uses: Read<ArgumentUse[]>): boolean {
+    const tree = this.values.types.program.tree;
+
+    let hasLent = false;
+
+    for (const use of uses) {
+      if (use.mode != ParamMode.Lent) {
+        continue;
+      }
+      if (!this.isDeepExpr(use.expr)) {
+        return false;
+      }
+
+      hasLent = true;
+    }
+
+    if (hasLent) {
+      return true;
+    }
+
+    const member = this.calleeMember(call);
+    const object = tree.exprAt(member?.objectId);
+
+    return object != undefined && this.isDeepExpr(object);
   }
 
   private takenResult(receiver: Read<Operand>, call: Expr): Operand {

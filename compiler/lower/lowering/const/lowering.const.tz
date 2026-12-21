@@ -433,5 +433,8 @@ export const kZeroCode = 48;
 export const kNineCode = 57;
 export const kDescriptorWithSlots = `{ ${kLayoutHead}, ptr, [0 x ptr] }`;
 
+export const kNoFamily = -1;
+export const kLateFamily = -2;
+
 export const kSharedDropText =
   "an own value is freed while something else still counts it";
