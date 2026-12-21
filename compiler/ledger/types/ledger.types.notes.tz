@@ -14,6 +14,33 @@ export type LedgerType = {
   readonly id: int;
   readonly hold: TypeHold;
   readonly isNullable: boolean;
+  readonly shape: int;
+};
+
+export enum ActShapeKind {
+  Leaf,
+  Own,
+  Look,
+}
+
+export type ActShape = {
+  readonly kind: ActShapeKind;
+  readonly item: int;
+  readonly rest: int;
+};
+
+export enum HeapKind {
+  Item,
+  Put,
+  Take,
+  Inner,
+}
+
+export type HeapName = {
+  readonly kind: HeapKind;
+  readonly holder: LLVMValue;
+  readonly part: int;
+  readonly isTracked: boolean;
 };
 
 export type LedgerParam = {

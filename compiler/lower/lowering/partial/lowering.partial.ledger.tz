@@ -1,5 +1,7 @@
 import {
+  ActShapeKind,
   CalleeKind,
+  HeapKind,
   LedgerMark,
   LedgerOrigin,
   LedgerParam,
@@ -9,7 +11,11 @@ import {
   NoteKind,
   TypeHold,
 } from "../../../ledger/types/ledger.types.notes.tz";
-import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import {
+  kLeafShape,
+  kNoDecl,
+  kNoShape,
+} from "../../../ledger/const/ledger.const.tz";
 import { MethodKind } from "../../../program/ast/types/ast.types.classes.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import {
@@ -23,7 +29,12 @@ import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { kArrayModule, kPointerType } from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
-import { Frame, IrValue, ResultLayout } from "../types/lowering.types.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  ResultLayout,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
   private arrayModuleNoted(): void {
@@ -230,7 +241,72 @@ partial class Lowering {
       id: type.id,
       hold: this.ledgerHold(inner ?? type),
       isNullable: inner != undefined,
+      shape: this.actShapeOf(inner ?? type),
     };
+  }
+
+  private isTrackedHold(hold: TypeHold): boolean {
+    return hold != TypeHold.Plain && hold != TypeHold.Shared;
+  }
+
+  private actShapeOf(type: Type): int {
+    const inner = this.optionalInner(type) ?? type;
+    if (!this.isTrackedHold(this.ledgerHold(inner))) {
+      return kLeafShape;
+    }
+    if (inner.kind == TypeKind.Array) {
+      return this.arrayActShape(inner);
+    }
+    if (inner.kind != TypeKind.Instance) {
+      return kNoShape;
+    }
+
+    return this.objectActShape(inner);
+  }
+
+  private arrayActShape(type: Type): int {
+    const item = this.values.types.store.itemOf(type);
+    const inside = this.actShapeOf(item);
+    const hold = this.ledgerHold(this.optionalInner(item) ?? item);
+    if (!this.isTrackedHold(hold)) {
+      return kLeafShape;
+    }
+    if (this.isLookingArray(type)) {
+      return this.ledger.shapeMade(ActShapeKind.Look, inside, kLeafShape);
+    }
+
+    return this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);
+  }
+
+  private layoutActShape(layout: Read<ClassLayout>): int {
+    const isPlain = this.fieldsOf(layout).every((field) => {
+      const inner = this.optionalInner(field.type) ?? field.type;
+
+      return !this.isTrackedHold(this.ledgerHold(inner));
+    });
+    if (isPlain) {
+      return kLeafShape;
+    }
+
+    return kNoShape;
+  }
+
+  private objectActShape(type: Type): int {
+    const fields = this.values.instanceFields(type);
+    if (fields == undefined || this.classParent(type) != undefined) {
+      return kNoShape;
+    }
+
+    const isPlain = fields.every((field) => {
+      const inner = this.optionalInner(field.type) ?? field.type;
+
+      return !this.isTrackedHold(this.ledgerHold(inner));
+    });
+    if (isPlain) {
+      return kLeafShape;
+    }
+
+    return kNoShape;
   }
 
   private ledgerHold(type: Type): TypeHold {
@@ -251,5 +327,53 @@ partial class Lowering {
     }
 
     return TypeHold.Single;
+  }
+
+  private isTrackedItem(item: Type): boolean {
+    const inner = this.optionalInner(item) ?? item;
+
+    return this.isTrackedHold(this.ledgerHold(inner));
+  }
+
+  private heapNamed(
+    instruction: LLVMValue,
+    kind: HeapKind,
+    holder: LLVMValue,
+    item: Type | undefined,
+  ): void {
+    let isTracked = false;
+    if (item != undefined) {
+      isTracked = this.isTrackedItem(item);
+    }
+
+    this.ledger.heapNamed(instruction, { kind, holder, part: 0, isTracked });
+  }
+
+  private itemNamed(load: LLVMValue, holder: LLVMValue, item: Type): void {
+    this.heapNamed(load, HeapKind.Item, holder, item);
+  }
+
+  private itemPut(frame: Read<Frame>, holder: LLVMValue, item: Type): void {
+    const store = frame.made.lastInstruction();
+    if (store != undefined) {
+      this.heapNamed(store, HeapKind.Put, holder, item);
+    }
+  }
+
+  private popNamed(
+    load: LLVMValue,
+    holder: LLVMValue,
+    item: Type,
+    isGiven: boolean,
+  ): void {
+    if (isGiven) {
+      return this.heapNamed(load, HeapKind.Take, holder, item);
+    }
+
+    this.heapNamed(load, HeapKind.Item, holder, item);
+  }
+
+  private innerNamed(load: LLVMValue, holder: LLVMValue): void {
+    this.heapNamed(load, HeapKind.Inner, holder, undefined);
   }
 }

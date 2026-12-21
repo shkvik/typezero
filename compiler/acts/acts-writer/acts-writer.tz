@@ -1,0 +1,203 @@
+import {
+  ActShape,
+  ActShapeKind,
+} from "../../ledger/types/ledger.types.notes.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFunction,
+  ActsGives,
+  ActsPass,
+  ActsPiece,
+  ActsSignature,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+} from "../types/acts.types.tz";
+
+export class ActsWriter {
+  private lines: string[];
+
+  public constructor() {
+    this.lines = [];
+  }
+
+  public text(
+    functions: Read<ActsFunction[]>,
+    shapes: Read<ActShape[]>,
+  ): string {
+    this.lines = [`shapes ${shapes.length}`];
+
+    for (const shape of shapes) {
+      this.lines.push(this.shapeLine(shape));
+    }
+
+    this.lines.push(`functions ${functions.length}`);
+
+    for (const one of functions) {
+      this.functionWritten(one);
+    }
+
+    return this.lines.join("\n") + "\n";
+  }
+
+  private readonly shapeLine(shape: Read<ActShape>): string {
+    switch (shape.kind) {
+      case ActShapeKind.Own:
+        return `s O ${shape.item} ${shape.rest}`;
+      case ActShapeKind.Look:
+        return `s K ${shape.item} ${shape.rest}`;
+      default:
+        return "s L 0 0";
+    }
+  }
+
+  private functionWritten(one: Read<ActsFunction>): void {
+    let title = one.title;
+    if (title == "") {
+      title = "-";
+    }
+
+    this.lines.push(`fn ${one.index} ${one.name} ${title}`);
+    this.lines.push(this.signatureLine(one.signature));
+
+    let isDescribed = 0;
+    if (one.isRead && one.gaps.length == 0) {
+      isDescribed = 1;
+    }
+
+    const count = one.blocks.length;
+    const head = `body ${isDescribed} out ${one.out} width ${one.width}`;
+
+    this.lines.push(`${head} blocks ${count}`);
+
+    for (const block of one.blocks) {
+      this.lines.push(this.blockLine(block));
+    }
+    for (const gap of one.gaps) {
+      this.lines.push(`gap ${gap}`);
+    }
+
+    this.lines.push("end");
+  }
+
+  private readonly signatureLine(
+    signature: Read<ActsSignature> | undefined,
+  ): string {
+    if (signature == undefined) {
+      return "sig 0";
+    }
+
+    const words: string[] = ["sig", "1", `${signature.params.length}`];
+
+    for (const param of signature.params) {
+      words.push(this.passWord(param.pass));
+      words.push(`${param.shape}`);
+      words.push(this.bitWord(param.isNullable));
+      words.push(this.listWords(param.into));
+    }
+
+    words.push(this.givesWords(signature.gives));
+    words.push(this.bitWord(signature.isOrNothing));
+
+    return words.join(" ");
+  }
+
+  private readonly passWord(pass: ActsPass): string {
+    switch (pass) {
+      case ActsPass.Own:
+        return "o";
+      case ActsPass.Read:
+        return "r";
+      default:
+        return "l";
+    }
+  }
+
+  private readonly bitWord(isSet: boolean): string {
+    if (isSet) {
+      return "1";
+    }
+
+    return "0";
+  }
+
+  private readonly listWords(values: Read<readonly int[]>): string {
+    const words: string[] = [`${values.length}`];
+
+    for (const value of values) {
+      words.push(`${value}`);
+    }
+
+    return words.join(" ");
+  }
+
+  private readonly givesWords(gives: Read<ActsGives>): string {
+    switch (gives.kind) {
+      case GivesKind.Fresh:
+        return `f ${gives.shape} ${this.listWords(gives.into)}`;
+      case GivesKind.Look:
+        return `l ${gives.param}`;
+      case GivesKind.Item:
+        return `i ${gives.param} ${gives.shape}`;
+      default:
+        return "n";
+    }
+  }
+
+  private readonly blockLine(block: Read<ActsBlock>): string {
+    const words: string[] = ["b"];
+
+    for (const piece of block.pieces) {
+      words.push(this.pieceWords(piece));
+    }
+
+    words.push(";");
+    words.push(this.exitWords(block.exit));
+
+    return words.join(" ");
+  }
+
+  private readonly pieceWords(piece: Read<ActsPiece>): string {
+    switch (piece.kind) {
+      case PieceKind.Make:
+        return `mk ${piece.first} ${piece.shape}`;
+      case PieceKind.Copy:
+        return `cp ${piece.first} ${piece.second}`;
+      case PieceKind.Clear:
+        return `cl ${piece.first}`;
+      case PieceKind.Mark:
+        return `mr ${piece.first}`;
+      case PieceKind.Read:
+        return `rd ${piece.first}`;
+      case PieceKind.Item:
+        return `it ${piece.first} ${piece.second} ${piece.third}`;
+      case PieceKind.Take:
+        return `tk ${piece.first} ${piece.second} ${piece.third}`;
+      case PieceKind.Put:
+        return `pu ${piece.first} ${piece.second} ${piece.third}`;
+      case PieceKind.DropIf:
+        return `di ${piece.first} ${piece.shape}`;
+      default: {
+        const args = this.listWords(piece.args);
+
+        return `ca ${piece.callee} ${piece.first} ${args}`;
+      }
+    }
+  }
+
+  private readonly exitWords(exit: ActsExit): string {
+    switch (exit.kind) {
+      case ExitKind.Jump:
+        return `j ${exit.first}`;
+      case ExitKind.Branch:
+        return `br ${exit.first} ${exit.second}`;
+      case ExitKind.Test:
+        return `tn ${exit.first} ${exit.second} ${exit.third}`;
+      case ExitKind.Leave:
+        return "lv";
+      default:
+        return "sp";
+    }
+  }
+}

@@ -275,6 +275,7 @@ partial class Lowering {
     };
 
     this.lookNoted(item, isGiven);
+    this.popNamed(item.value, array.value, item.tz, isGiven);
     frame.made.store(last, lengthField);
 
     const placed = this.converted(frame, item, result, call.loc);

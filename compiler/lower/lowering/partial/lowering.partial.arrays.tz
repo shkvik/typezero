@@ -347,10 +347,13 @@ partial class Lowering {
     return frame.made.field(kArrayLayout, array, field);
   }
 
-  private readonly arrayData(frame: Read<Frame>, array: LLVMValue): LLVMValue {
+  private arrayData(frame: Read<Frame>, array: LLVMValue): LLVMValue {
     const field = this.arrayField(frame, array, kArrayDataField);
+    const data = frame.made.load(kPointerType, field);
 
-    return frame.made.load(kPointerType, field);
+    this.innerNamed(data, array);
+
+    return data;
   }
 
   private readonly arrayLength(
@@ -450,6 +453,9 @@ partial class Lowering {
     const address = frame.made.element(element, data, at);
     const value = frame.made.load(element, address);
     const loaded: IrValue = { type: element, value, tz: item };
+
+    this.itemNamed(value, array.value, item);
+
     if (array.owned != true && array.isStatic == true) {
       return this.staticValue(loaded);
     }
@@ -670,6 +676,7 @@ partial class Lowering {
     const address = frame.made.element(element, data, at);
 
     frame.made.store(owned.value, address);
+    this.itemPut(frame, array, item);
     frame.made.store(next, lengthField);
 
     return frame.made.cast(IrOpcode.ZExt, next, kIntType);

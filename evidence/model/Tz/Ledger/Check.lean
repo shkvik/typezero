@@ -1,0 +1,326 @@
+import Tz.Ledger.Machine
+
+/-!
+The check of the ledger: what it must know of every register and of every block to be sure
+that the machine makes no memory error.
+
+It knows a block by a number only if the function made it or got it as its own or for a
+time: such a block is a root, and the value of the root is the block with all it owns, down
+to the depth its shape says. The check numbers its roots as it likes; the numbers are not
+the names of the machine. The blocks inside a value are not known one by one. Of a register
+the check knows one of these: it holds nothing, it holds a number, it points at a root, it
+points at a block inside the value of one of some roots, or it points at something that may
+be freed already.
+
+A part that looks holds addresses of blocks of somebody else. Of a root the check knows
+which roots the looks held anywhere in its value look into. Whatever the check does not
+know, it refuses.
+-/
+
+namespace Tz.Ledger
+
+inductive Seen where
+  | null
+  /-- A number that is not nothing. -/
+  | plain
+  | root (n : Nat)
+  /-- A block of this shape inside the value of one of the roots: the root itself or
+  something it owns. It lives while the roots live and are not changed. -/
+  | item (tops : List Nat) (shape : Shape)
+  /-- Nothing, or such a block: what a field that may be nothing was read as. -/
+  | loose (tops : List Nat) (shape : Shape)
+  /-- An address of something that may be freed. Nothing may be done through it. -/
+  | gone
+  deriving DecidableEq, Repr
+
+structure Root where
+  alive : Bool
+  shape : Shape
+  /-- The roots the looks held in the value look into. -/
+  srcs : List Nat := []
+  /-- One of those roots was changed: the looks held in the value may point at freed
+  memory. -/
+  stale : Bool := false
+  /-- The block belongs to the caller: the function may not free it or give it away. -/
+  lent : Bool := false
+  /-- The value may only be read: the function may not change it. -/
+  frozen : Bool := false
+  /-- The block is the value of this parameter of the function. -/
+  param : Option Nat := none
+  /-- The parts of the block that hold nothing for sure: it was just made. -/
+  empty : List Nat := []
+  deriving Repr
+
+/-- The looks held in the value look into the root `n`, which was changed: they are not to
+be read any more. -/
+def Root.marked (root : Root) (n : Nat) : Root :=
+  if n ∈ root.srcs then { root with stale := true } else root
+
+/-- The value holds one more look, into the roots `tops`, in its part `i`. -/
+def Root.looking (root : Root) (tops : List Nat) (i : Nat) : Root :=
+  { root with srcs := tops ++ root.srcs, empty := root.empty.filter (· != i) }
+
+/-- The root `k` became a part of the root `n`. -/
+def rename (k n j : Nat) : Nat :=
+  if j = k then n else j
+
+structure Check where
+  seen : Nat → Seen
+  /-- `none`: no block with this number is known, or the block became a part of another
+  value. -/
+  root : Nat → Option Root
+  next : Nat
+
+namespace Check
+
+def initial : Check :=
+  { seen := fun _ => .null, root := fun _ => none, next := 0 }
+
+def set (c : Check) (r : Nat) (s : Seen) : Check :=
+  { c with seen := fun x => if x = r then s else c.seen x }
+
+def put (c : Check) (n : Nat) (root : Root) : Check :=
+  { c with root := fun k => if k = n then some root else c.root k }
+
+/-- The alive root a register points at. -/
+def owner (c : Check) (r : Nat) : Option (Nat × Root) :=
+  match c.seen r with
+  | .root n =>
+    match c.root n with
+    | some root => if root.alive then some (n, root) else none
+    | none => none
+  | _ => none
+
+/-- The alive root a register points at, when it is the function's own to free or give. -/
+def mine (c : Check) (r : Nat) : Option (Nat × Root) :=
+  match c.owner r with
+  | some (n, root) => if root.lent then none else some (n, root)
+  | none => none
+
+/-- The alive root a register points at, when the function may change it. -/
+def soft (c : Check) (r : Nat) : Option (Nat × Root) :=
+  match c.owner r with
+  | some (n, root) => if root.frozen then none else some (n, root)
+  | none => none
+
+/-- The root is known and alive. -/
+def live (c : Check) (n : Nat) : Bool :=
+  match c.root n with
+  | some root => root.alive
+  | none => false
+
+/-- What a register points at that may be read: a block of this shape inside the value of
+one of these roots, all of them alive. -/
+def node (c : Check) (r : Nat) : Option (List Nat × Shape) :=
+  match c.seen r with
+  | .root n =>
+    match c.root n with
+    | some root => if root.alive then some ([n], root.shape) else none
+    | none => none
+  | .item tops shape => if tops.all c.live then some (tops, shape) else none
+  | _ => none
+
+/-- What a register points at that may be changed: a block of this shape inside the value
+of one alive root that is not frozen. -/
+def inner (c : Check) (r : Nat) : Option (Nat × Root × Shape) :=
+  match c.seen r with
+  | .root n =>
+    match c.root n with
+    | some root => if root.alive && !root.frozen then some (n, root, root.shape) else none
+    | none => none
+  | .item [n] shape =>
+    match c.root n with
+    | some root => if root.alive && !root.frozen then some (n, root, shape) else none
+    | none => none
+  | _ => none
+
+/-- The looks held in the value of the root can be read: the root is alive, none of the
+roots they look into was changed, and all of those are alive. -/
+def clear (c : Check) (t : Nat) : Bool :=
+  match c.root t with
+  | some root => root.alive && !root.stale && root.srcs.all c.live
+  | none => false
+
+/-- What the looks held in the values of these roots look into, when they can be read. -/
+def views (c : Check) (tops : List Nat) : Option (List Nat) :=
+  if tops.all c.clear then
+    some (tops.flatMap fun t =>
+      match c.root t with
+      | some root => root.srcs
+      | none => [])
+  else none
+
+/-- What a cell of the part `i` of the block the register points at points at. -/
+def reach (c : Check) (a i : Nat) : Option (List Nat × Shape) :=
+  match c.node a with
+  | some (tops, shape) =>
+    match shape.part i with
+    | some (.own s) => some (tops, s)
+    | some (.look s) => (c.views tops).map fun srcs => (srcs, s)
+    | none => none
+  | none => none
+
+/-- A new alive root; the register points at it. -/
+def grown (c : Check) (r : Nat) (shape : Shape) (empty : List Nat) : Check :=
+  { seen := fun x => if x = r then .root c.next else c.seen x
+    root := fun k =>
+      if k = c.next then some { alive := true, shape := shape, empty := empty } else c.root k
+    next := c.next + 1 }
+
+/-- The root `k`, a value of the shape `s`, becomes a part of the value of the root `n`: it
+is not known alone any more. What pointed at it or into it points into the value of `n`
+now, and the looks it holds are held by `n`. -/
+def pushed (c : Check) (n k i : Nat) (s : Shape) (one : Root) : Check :=
+  { c with
+    seen := fun x =>
+      match c.seen x with
+      | .root j => if j = k then .item [n] s else .root j
+      | .item tops t => .item (tops.map (rename k n)) t
+      | .loose tops t => .loose (tops.map (rename k n)) t
+      | other => other
+    root := fun j =>
+      if j = k then none
+      else
+        (c.root j).map fun root =>
+          if j = n then
+            { root with
+              srcs := (root.srcs ++ one.srcs).map (rename k n)
+              stale := root.stale || one.stale
+              empty := root.empty.filter (· != i) }
+          else { root with srcs := root.srcs.map (rename k n) } }
+
+/-- The value of the root `n` may have lost blocks: what pointed into it may point at
+freed memory, and so may the looks into it that other values hold. -/
+def changed (c : Check) (n : Nat) : Check :=
+  { c with
+    seen := fun x =>
+      match c.seen x with
+      | .item tops t => if n ∈ tops then .gone else .item tops t
+      | .loose tops t => if n ∈ tops then .gone else .loose tops t
+      | other => other
+    root := fun j =>
+      (c.root j).map fun root =>
+        if j = n then { root.marked n with empty := [] } else root.marked n }
+
+/-- A block taken out of the value of the root `n` is a root of its own: a value of the
+shape `s` that holds the looks the value of `n` held. -/
+def taken (c : Check) (r n : Nat) (list : Root) (s : Shape) : Check :=
+  { seen := fun x => if x = r then .root c.next else c.seen x
+    root := fun k =>
+      if k = c.next then
+        some
+          { alive := true, shape := s, srcs := list.srcs
+            stale := list.stale || list.srcs.contains n }
+      else c.root k
+    next := c.next + 1 }
+
+/-- An address is added to the part `i` of the block `a` points at: a root of the
+function's own that becomes a part of the value, or a look. -/
+def added (c : Check) (a i v : Nat) : Option Check :=
+  match c.inner a with
+  | some (n, list, shape) =>
+    match shape.part i with
+    | some (.own s) =>
+      match c.mine v with
+      | some (k, one) =>
+        if k != n && one.shape == s then some (c.pushed n k i s one) else none
+      | none => none
+    | some (.look s) =>
+      match c.node v with
+      | some (tops, t) =>
+        if t == s then some (c.put n (list.looking tops i)) else none
+      | none => none
+    | none => none
+  | none => none
+
+/-- One act. `none`: the ledger refuses the function. -/
+def step (c : Check) : Act → Option Check
+  | .make r shape => some (c.grown r shape (List.range shape.width))
+  | .made r => some (c.grown r (.list .leaf) [])
+  | .copy r s => some (c.set r (c.seen s))
+  | .clear r => some (c.set r .null)
+  | .mark r => some (c.set r .plain)
+  | .read r =>
+    match c.node r with
+    | some _ => some c
+    | none => none
+  | .peek r =>
+    match c.seen r with
+    | .null => some c
+    | .plain => some c
+    | .loose tops _ => if tops.all c.live then some c else none
+    | _ =>
+      match c.node r with
+      | some _ => some c
+      | none => none
+  | .readAll a i =>
+    match c.reach a i with
+    | some _ => some c
+    | none => none
+  | .item r a i =>
+    match c.reach a i with
+    | some (tops, s) => some (c.set r (.item tops s))
+    | none => none
+  | .field r a i =>
+    match c.reach a i with
+    | some (tops, s) => some (c.set r (.loose tops s))
+    | none => none
+  | .push a i v => c.added a i v
+  | .store a i v =>
+    match c.owner a with
+    | some (_, root) =>
+      if !root.frozen && root.empty.contains i && (root.shape.part i).isSome then
+        match c.seen v with
+        | .null => some c
+        | _ => c.added a i v
+      else none
+    | none => none
+  | .take r a i =>
+    match c.inner a with
+    | some (n, list, shape) =>
+      match shape.part i with
+      | some (.own s) => some ((c.changed n).taken r n list s)
+      | some (.look s) =>
+        match c.views [n] with
+        | some srcs => some (c.set r (.item srcs s))
+        | none => some (c.set r .gone)
+      | none => none
+    | none => none
+  | .drop a shape =>
+    match c.mine a with
+    | some (n, root) =>
+      if root.shape == shape then some (c.put n { root with alive := false }) else none
+    | none => none
+  | .dropIf a shape =>
+    match c.seen a with
+    | .null => some c
+    | _ =>
+      match c.mine a with
+      | some (n, root) =>
+        if root.shape == shape then some (c.put n { root with alive := false }) else none
+      | none => none
+  | .change a =>
+    match c.soft a with
+    | some (n, root) => if root.shape == .list .leaf then some (c.changed n) else none
+    | none => none
+
+def run (c : Check) : List Act → Option Check
+  | [] => some c
+  | a :: rest => (c.step a).bind fun after => after.run rest
+
+/-- Every block the function knew is freed or given away, but what it was lent. -/
+def settled (c : Check) : Bool :=
+  (List.range c.next).all fun n =>
+    match c.root n with
+    | some root => !root.alive || root.lent
+    | none => true
+
+end Check
+
+/-- The ledger lets the function pass. -/
+def accepts (acts : List Act) : Bool :=
+  match Check.initial.run acts with
+  | some c => c.settled
+  | none => false
+
+end Tz.Ledger

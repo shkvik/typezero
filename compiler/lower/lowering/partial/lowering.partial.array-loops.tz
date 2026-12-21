@@ -111,6 +111,8 @@ partial class Lowering {
     const address = frame.made.element(element, data, index);
     const item = frame.made.load(element, address);
     const one = this.ir.integer(kIntType, "1");
+
+    this.itemNamed(item, array, itemType);
     const next = frame.made.binary(IrOpcode.Add, index, one);
 
     frame.made.store(next, counter);

@@ -186,6 +186,11 @@ partial class Lowering {
       CalleeKind.ObjectMade,
     );
     const object = this.runtimeValue(frame, making, kPointerType, [sizeValue]);
+
+    const madeShape = this.layoutActShape(layout);
+
+    this.ledger.madeNoted(object, madeShape);
+
     const count = frame.made.field(kObjectHeader, object, 0);
     const kind = frame.made.field(kObjectHeader, object, 1);
 

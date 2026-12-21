@@ -1,7 +1,11 @@
 import { replace } from "tz:mem";
 import { LLVMBlock, LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { kLeafShape, kNoShape } from "../const/ledger.const.tz";
 import {
+  ActShape,
+  ActShapeKind,
   CalleeKind,
+  HeapName,
   LedgerGlobal,
   LedgerMark,
   LedgerNote,
@@ -32,6 +36,10 @@ export class MemoryLedger {
   private readonly turned: Set<LLVMValue>;
   private readonly handles: Set<LLVMValue>;
   private readonly counts: Set<LLVMValue>;
+  private actShapes: ActShape[];
+  private readonly heapNames: Map<LLVMValue, HeapName>;
+  private readonly madeShapes: Map<LLVMValue, int>;
+  private readonly selfShapes: Map<LLVMValue, int>;
 
   public constructor() {
     this.signatures = [];
@@ -53,6 +61,106 @@ export class MemoryLedger {
     this.turned = new Set<LLVMValue>();
     this.handles = new Set<LLVMValue>();
     this.counts = new Set<LLVMValue>();
+    this.actShapes = [{ kind: ActShapeKind.Leaf, item: 0, rest: 0 }];
+    this.heapNames = new Map<LLVMValue, HeapName>();
+    this.madeShapes = new Map<LLVMValue, int>();
+    this.selfShapes = new Map<LLVMValue, int>();
+  }
+
+  public shapeMade(kind: ActShapeKind, item: int, rest: int): int {
+    if (item == kNoShape || rest == kNoShape) {
+      return kNoShape;
+    }
+    if (kind == ActShapeKind.Leaf) {
+      return kLeafShape;
+    }
+
+    for (let index = 0; index < this.actShapes.length; index++) {
+      const known = this.actShapes[index];
+      const isSame =
+        known != undefined &&
+        known.kind == kind &&
+        known.item == item &&
+        known.rest == rest;
+      if (isSame) {
+        return index;
+      }
+    }
+
+    this.actShapes.push({ kind, item, rest });
+
+    return this.actShapes.length - 1;
+  }
+
+  public readonly shapesListed(): ActShape[] {
+    return this.actShapes.slice();
+  }
+
+  public heapNamed(instruction: LLVMValue, name: Own<HeapName>): void {
+    this.heapNames.set(instruction, name);
+  }
+
+  public readonly heapNameOf(instruction: LLVMValue): HeapName | undefined {
+    const name = this.heapNames.get(instruction);
+    if (name == undefined) {
+      return undefined;
+    }
+
+    return {
+      kind: name.kind,
+      holder: name.holder,
+      part: name.part,
+      isTracked: name.isTracked,
+    };
+  }
+
+  public madeNoted(call: LLVMValue, shape: int): void {
+    this.madeShapes.set(call, shape);
+  }
+
+  public readonly madeShapeOf(call: LLVMValue): int {
+    return this.madeShapes.get(call) ?? kNoShape;
+  }
+
+  public selfShaped(fn: LLVMValue, shape: int): void {
+    this.selfShapes.set(fn, shape);
+  }
+
+  public readonly selfShapeOf(fn: LLVMValue): int {
+    return this.selfShapes.get(fn) ?? kNoShape;
+  }
+
+  public readonly signatureOf(index: int): LedgerSignature | undefined {
+    const one = this.signatures[index];
+    if (one == undefined) {
+      return undefined;
+    }
+
+    return {
+      title: one.title,
+      module: one.module,
+      loc: one.loc,
+      decl: one.decl,
+      origin: one.origin,
+      self: one.self,
+      isLending: one.isLending,
+      takesFunction: one.takesFunction,
+      result: one.result,
+      params: one.params.slice(),
+    };
+  }
+
+  public readonly noteAt(index: int): Read<LedgerNote> | undefined {
+    return this.notes[index];
+  }
+
+  public readonly markOf(index: int): LedgerMark {
+    const mark = this.marks[index];
+    if (mark == undefined) {
+      return { module: 0, loc: 0 };
+    }
+
+    return { module: mark.module, loc: mark.loc };
   }
 
   public signed(fn: LLVMValue, signature: Own<LedgerSignature>): void {

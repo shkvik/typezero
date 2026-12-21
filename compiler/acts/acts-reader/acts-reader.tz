@@ -1,0 +1,417 @@
+import "./partial/acts-reader.partial.calls.tz";
+import "./partial/acts-reader.partial.edges.tz";
+import "./partial/acts-reader.partial.memory.tz";
+import "./partial/acts-reader.partial.signs.tz";
+import { replace } from "tz:mem";
+import {
+  kIntegerKind,
+  kNullValue,
+  kPointerKind,
+  kSlotCode,
+} from "../../ledger/const/ledger.const.llvm.tz";
+import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+import {
+  ActShape,
+  CalleeKind,
+  LedgerOrigin,
+  LedgerSignature,
+} from "../../ledger/types/ledger.types.notes.tz";
+import { IrModule } from "../../lower/ir-module/ir-module.tz";
+import {
+  LLVMBlock,
+  LLVMGetParam,
+  LLVMValue,
+} from "../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMCountParams,
+  LLVMGetAllocatedType,
+  LLVMGetFirstBasicBlock,
+  LLVMGetFirstInstruction,
+  LLVMGetInstructionOpcode,
+  LLVMGetIntTypeWidth,
+  LLVMGetNextBasicBlock,
+  LLVMGetNextInstruction,
+  LLVMGetTypeKind,
+  LLVMGetValueKind,
+  LLVMTypeOf,
+} from "../../lower/llvm-api/llvm-read.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFunction,
+  ActsGives,
+  ActsParam,
+  ActsPhi,
+  ActsPiece,
+  ActsSignature,
+  ActsTest,
+  ExitKind,
+  PieceKind,
+} from "../types/acts.types.tz";
+
+export class ActsReader {
+  private ledger: MemoryLedger;
+  private readonly indexes: Map<LLVMValue, int>;
+  private readonly names: string[];
+  private readonly fns: LLVMValue[];
+  private readonly kinds: CalleeKind[];
+  private readonly titles: string[];
+  private readonly programs: boolean[];
+  private readonly signatures: (ActsSignature | undefined)[];
+  private registers: Map<LLVMValue, int>;
+  private places: Map<LLVMBlock, int>;
+  private slots: Set<int>;
+  private flags: Set<int>;
+  private tracked: Set<int>;
+  private foreign: Set<int>;
+  private bases: Map<int, int>;
+  private flagLoads: Map<int, int>;
+  private tests: Map<int, ActsTest>;
+  private pieces: ActsPiece[][];
+  private exits: ActsExit[];
+  private phis: ActsPhi[];
+  private gaps: string[];
+  private next: int;
+  private now: int;
+  private current: int;
+
+  public constructor(ledger: Own<MemoryLedger>) {
+    this.ledger = ledger;
+    this.indexes = new Map<LLVMValue, int>();
+    this.names = [];
+    this.fns = [];
+    this.kinds = [];
+    this.titles = [];
+    this.programs = [];
+    this.signatures = [];
+    this.registers = new Map<LLVMValue, int>();
+    this.places = new Map<LLVMBlock, int>();
+    this.slots = new Set<int>();
+    this.flags = new Set<int>();
+    this.tracked = new Set<int>();
+    this.foreign = new Set<int>();
+    this.bases = new Map<int, int>();
+    this.flagLoads = new Map<int, int>();
+    this.tests = new Map<int, ActsTest>();
+    this.pieces = [];
+    this.exits = [];
+    this.phis = [];
+    this.gaps = [];
+    this.next = 0;
+    this.now = 0;
+    this.current = 0;
+  }
+
+  public readonly shapes(): ActShape[] {
+    return this.ledger.shapesListed();
+  }
+
+  public takeLedger(): MemoryLedger {
+    return replace(this.ledger, new MemoryLedger());
+  }
+
+  public listing(ir: Read<IrModule>): ActsFunction[] {
+    this.listed(ir);
+
+    const found: ActsFunction[] = [];
+
+    for (let index = 0; index < this.fns.length; index++) {
+      found.push(this.functionRead(index));
+    }
+
+    return found;
+  }
+
+  private listed(ir: Read<IrModule>): void {
+    for (const name of ir.functionNames()) {
+      const callee = ir.callee(name);
+      if (callee == undefined) {
+        continue;
+      }
+
+      const fn = callee.fn;
+      const at = this.ledger.signatureAt(fn);
+      const signature = this.ledger.signatureOf(at);
+      const kind = this.kindOf(fn, signature);
+      const made = this.signatureMade(fn, signature);
+
+      this.indexes.set(fn, this.fns.length);
+      this.names.push(name);
+      this.fns.push(fn);
+      this.kinds.push(kind);
+      this.titles.push(signature?.title ?? "");
+      this.programs.push(signature?.origin == LedgerOrigin.Program);
+      this.signatures.push(made);
+    }
+  }
+
+  private readonly kindOf(
+    fn: LLVMValue,
+    signature: Read<LedgerSignature> | undefined,
+  ): CalleeKind {
+    if (signature == undefined) {
+      return this.ledger.roleOf(fn) ?? CalleeKind.Plain;
+    }
+    if (signature.origin == LedgerOrigin.Program) {
+      return CalleeKind.Signed;
+    }
+
+    return this.ledger.helperOf(signature.decl) ?? CalleeKind.Signed;
+  }
+
+  private functionRead(index: int): ActsFunction {
+    const fn = this.fns[index];
+    const name = this.names[index] ?? "";
+    const title = this.titles[index] ?? "";
+    const signature = this.signatureAt(index);
+    const isWanted =
+      this.programs[index] == true || this.kinds[index] == CalleeKind.Start;
+    const hasBody = fn != undefined && LLVMGetFirstBasicBlock(fn) != undefined;
+    if (fn == undefined || !isWanted || !hasBody) {
+      return {
+        index,
+        name,
+        title,
+        signature,
+        isRead: false,
+        out: 0,
+        width: 0,
+        blocks: [],
+        gaps: [],
+      };
+    }
+
+    this.started();
+    this.current = index;
+    this.numbered(fn, this.placesOf(index));
+    this.spread(fn);
+    this.emitted(fn);
+    this.phisPlaced();
+
+    const out = this.scratch();
+    const blocks = this.blocksMade(out);
+    const gaps = replace(this.gaps, []);
+
+    for (const gap of signature?.gaps ?? []) {
+      gaps.push(gap);
+    }
+
+    return {
+      index,
+      name,
+      title,
+      signature,
+      isRead: true,
+      out,
+      width: this.next,
+      blocks,
+      gaps,
+    };
+  }
+
+  private started(): void {
+    this.registers = new Map<LLVMValue, int>();
+    this.places = new Map<LLVMBlock, int>();
+    this.slots = new Set<int>();
+    this.flags = new Set<int>();
+    this.tracked = new Set<int>();
+    this.foreign = new Set<int>();
+    this.bases = new Map<int, int>();
+    this.flagLoads = new Map<int, int>();
+    this.tests = new Map<int, ActsTest>();
+    this.pieces = [];
+    this.exits = [];
+    this.phis = [];
+    this.gaps = [];
+    this.next = 0;
+    this.now = 0;
+  }
+
+  private scratch(): int {
+    const made = this.next;
+
+    this.next += 1;
+
+    return made;
+  }
+
+  private readonly placesOf(index: int): int[] {
+    return this.signatures[index]?.places.slice() ?? [];
+  }
+
+  private readonly signatureAt(index: int): ActsSignature | undefined {
+    const one = this.signatures[index];
+    if (one == undefined) {
+      return undefined;
+    }
+
+    const params = one.params.map((param): ActsParam => {
+      return {
+        pass: param.pass,
+        shape: param.shape,
+        isNullable: param.isNullable,
+        into: param.into.slice(),
+      };
+    });
+    const gives: ActsGives = {
+      kind: one.gives.kind,
+      param: one.gives.param,
+      shape: one.gives.shape,
+      into: one.gives.into.slice(),
+    };
+
+    return {
+      params,
+      gives,
+      isOrNothing: one.isOrNothing,
+      places: one.places.slice(),
+      gaps: one.gaps.slice(),
+    };
+  }
+
+  private numbered(fn: LLVMValue, places: Read<int[]>): void {
+    const count = LLVMCountParams(fn).toInt();
+
+    this.next = places.filter((place) => place >= 0).length;
+
+    for (let index = 0; index < count; index++) {
+      const param = LLVMGetParam(fn, index.toUint32());
+      const place = places[index] ?? -1;
+      if (place >= 0) {
+        this.registers.set(param, place);
+        this.tracked.add(place);
+      } else {
+        const spare = this.scratch();
+
+        this.registers.set(param, spare);
+      }
+    }
+
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      this.places.set(block, this.places.size);
+
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        this.instructionNumbered(instruction);
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+  }
+
+  private instructionNumbered(instruction: LLVMValue): void {
+    const register = this.scratch();
+
+    this.registers.set(instruction, register);
+
+    if (LLVMGetInstructionOpcode(instruction) != kSlotCode) {
+      return;
+    }
+
+    const type = LLVMGetAllocatedType(instruction);
+    const kind = LLVMGetTypeKind(type);
+    if (kind == kPointerKind) {
+      this.slots.add(register);
+
+      return;
+    }
+
+    const isBit = kind == kIntegerKind && LLVMGetIntTypeWidth(type) == 1;
+    if (isBit && this.ledger.isFlag(instruction)) {
+      this.flags.add(register);
+    }
+  }
+
+  private readonly registerOf(value: LLVMValue): int {
+    return this.registers.get(value) ?? -1;
+  }
+
+  private readonly blockOf(block: LLVMBlock): int {
+    return this.places.get(block) ?? 0;
+  }
+
+  private readonly isNull(value: LLVMValue): boolean {
+    return LLVMGetValueKind(value) == kNullValue;
+  }
+
+  private readonly isPointer(value: LLVMValue): boolean {
+    return LLVMGetTypeKind(LLVMTypeOf(value)) == kPointerKind;
+  }
+
+  private readonly isTracked(value: LLVMValue): boolean {
+    return this.tracked.has(this.registerOf(value));
+  }
+
+  private gap(text: string): void {
+    const known = `block ${this.now}: ${text}`;
+    if (!this.gaps.includes(known)) {
+      this.gaps.push(known);
+    }
+  }
+
+  private added(piece: Own<ActsPiece>): void {
+    const list = this.pieces[this.now];
+    if (list != undefined) {
+      list.push(piece);
+    }
+  }
+
+  private readonly piece(
+    kind: PieceKind,
+    first: int,
+    second: int,
+    third: int,
+    shape: int,
+  ): ActsPiece {
+    return { kind, first, second, third, shape, callee: -1, args: [] };
+  }
+
+  private act(kind: PieceKind, first: int, second: int, third: int): void {
+    this.added(this.piece(kind, first, second, third, 0));
+  }
+
+  private blocksMade(out: int): ActsBlock[] {
+    const blocks: ActsBlock[] = [];
+    const lists = replace(this.pieces, []);
+    let index = 0;
+
+    lists.reverse();
+
+    while (lists.length > 0) {
+      const exit: ActsExit = this.exits[index] ?? {
+        kind: ExitKind.Stop,
+        first: 0,
+        second: 0,
+        third: 0,
+      };
+      const pieces = lists.pop() ?? [];
+      const whole = this.returned(pieces, exit, out);
+
+      blocks.push({ pieces: whole, exit });
+      index += 1;
+    }
+
+    return blocks;
+  }
+
+  private readonly returned(
+    pieces: Own<ActsPiece[]>,
+    exit: ActsExit,
+    out: int,
+  ): ActsPiece[] {
+    if (exit.kind != ExitKind.Leave) {
+      return pieces;
+    }
+    if (exit.first == -1) {
+      pieces.push(this.piece(PieceKind.Clear, out, 0, 0, 0));
+    } else if (exit.first >= 0) {
+      pieces.push(this.piece(PieceKind.Copy, out, exit.first, 0, 0));
+    }
+
+    return pieces;
+  }
+}

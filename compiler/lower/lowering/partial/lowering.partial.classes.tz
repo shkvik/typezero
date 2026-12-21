@@ -1,4 +1,8 @@
-import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { kNoReceiver } from "../../../ledger/const/ledger.const.tz";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
 import {
   CallExpr,
   MemberExpr,
@@ -298,6 +302,14 @@ partial class Lowering {
     const receiver = this.receiverOf(fn);
 
     this.functionSigned(made.callee.fn, module, fn, shape, receiver);
+
+    let selfShape = this.actShapeOf(self);
+    if (fn.role?.method == MethodKind.Static) {
+      selfShape = kNoReceiver;
+    }
+
+    this.ledger.selfShaped(made.callee.fn, selfShape);
+
     const selfPlace: Place = {
       pointer: made.slot(kPointerType, "this"),
       type: kPointerType,

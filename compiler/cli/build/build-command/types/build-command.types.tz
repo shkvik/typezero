@@ -2,6 +2,7 @@ export type BuildOptions = {
   readonly entry: string;
   readonly output: string;
   readonly map?: string;
+  readonly acts?: string;
   readonly isEmittingIr: boolean;
   readonly isAuditing: boolean;
   readonly isCheckingCounts: boolean;

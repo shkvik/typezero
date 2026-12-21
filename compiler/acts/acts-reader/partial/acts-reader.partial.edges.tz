@@ -1,0 +1,187 @@
+import { replace } from "tz:mem";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMCountIncoming,
+  LLVMGetCondition,
+  LLVMGetIncomingBlock,
+  LLVMGetIncomingValue,
+  LLVMGetNumOperands,
+  LLVMGetOperand,
+  LLVMGetSuccessor,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kNoTrackedResult, kNothingResult } from "../../const/acts.const.tz";
+import {
+  ActsExit,
+  ActsPhi,
+  ActsPiece,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private exitKept(exit: Own<ActsExit>): void {
+    cellPut(this.exits, this.now, exit);
+  }
+
+  private jumpEmitted(jump: LLVMValue): void {
+    const next = this.blockOf(LLVMGetSuccessor(jump, 0));
+
+    this.exitKept({ kind: ExitKind.Jump, first: next, second: 0, third: 0 });
+  }
+
+  private branchEmitted(branch: LLVMValue): void {
+    const condition = this.registerOf(LLVMGetCondition(branch));
+    const yes = this.blockOf(LLVMGetSuccessor(branch, 0));
+    const no = this.blockOf(LLVMGetSuccessor(branch, 1));
+    const test = this.tests.get(condition);
+    if (test != undefined && test.isFullWhenYes) {
+      return this.tested(test.register, no, yes);
+    }
+    if (test != undefined) {
+      return this.tested(test.register, yes, no);
+    }
+
+    this.exitKept({ kind: ExitKind.Branch, first: yes, second: no, third: 0 });
+  }
+
+  private tested(register: int, empty: int, full: int): void {
+    this.exitKept({
+      kind: ExitKind.Test,
+      first: register,
+      second: empty,
+      third: full,
+    });
+  }
+
+  private returnEmitted(instruction: LLVMValue): void {
+    let given: int = kNoTrackedResult;
+    const gives = this.signatures[this.current]?.gives.kind;
+    const isGiving = gives != undefined && gives != GivesKind.Nothing;
+    if (isGiving && LLVMGetNumOperands(instruction) > 0) {
+      const value = LLVMGetOperand(instruction, 0);
+      if (this.isTracked(value)) {
+        given = this.registerOf(value);
+      } else if (this.isNull(value)) {
+        given = kNothingResult;
+      } else {
+        this.gap("an unknown pointer is given back as a tracked value");
+      }
+    }
+
+    this.exitKept({ kind: ExitKind.Leave, first: given, second: 0, third: 0 });
+  }
+
+  private phiNoted(phi: LLVMValue): void {
+    const into = this.registerOf(phi);
+    if (!this.tracked.has(into)) {
+      return;
+    }
+
+    const values: int[] = [];
+    const froms: int[] = [];
+    const count = LLVMCountIncoming(phi);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const value = LLVMGetIncomingValue(phi, index);
+
+      froms.push(this.blockOf(LLVMGetIncomingBlock(phi, index)));
+
+      if (this.isTracked(value)) {
+        values.push(this.registerOf(value));
+      } else if (this.isNull(value)) {
+        values.push(kNothingResult);
+      } else {
+        values.push(kNoTrackedResult);
+      }
+    }
+
+    this.phis.push({ into, block: this.now, values, froms });
+  }
+
+  private phisPlaced(): void {
+    const edges = new Map<string, int>();
+    const phis = replace(this.phis, []);
+
+    for (const phi of phis) {
+      for (let index = 0; index < phi.values.length; index++) {
+        const from = phi.froms[index] ?? 0;
+        const value = phi.values[index] ?? kNoTrackedResult;
+
+        this.now = phi.block;
+
+        const piece = this.phiPiece(phi, value, phis);
+        const edge = this.edgeOf(edges, from, phi.block);
+
+        this.pieces[edge]?.push(piece);
+      }
+    }
+  }
+
+  private phiPiece(
+    phi: Read<ActsPhi>,
+    value: int,
+    phis: Read<ActsPhi[]>,
+  ): ActsPiece {
+    const isSwapped = phis.some((other) => {
+      return other.block == phi.block && other.into == value;
+    });
+    if (isSwapped) {
+      this.gap("two joined values feed each other");
+    }
+    if (value == kNoTrackedResult) {
+      this.gap("an unknown pointer joins a tracked value");
+    }
+    if (value < 0) {
+      return this.piece(PieceKind.Clear, phi.into, 0, 0, 0);
+    }
+
+    return this.piece(PieceKind.Copy, phi.into, value, 0, 0);
+  }
+
+  private edgeOf(edges: Map<string, int>, from: int, block: int): int {
+    const exit = this.exits[from];
+    if (exit == undefined || exit.kind == ExitKind.Jump) {
+      return from;
+    }
+
+    const key = `${from}>${block}`;
+    const known = edges.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.exits.length;
+
+    this.pieces.push([]);
+    this.exits.push({ kind: ExitKind.Jump, first: block, second: 0, third: 0 });
+    cellPut(this.exits, from, this.redirected(exit, block, made));
+    edges.set(key, made);
+
+    return made;
+  }
+
+  private readonly redirected(
+    exit: ActsExit,
+    block: int,
+    edge: int,
+  ): ActsExit {
+    let first = exit.first;
+    let second = exit.second;
+    let third = exit.third;
+
+    if (exit.kind == ExitKind.Branch && first == block) {
+      first = edge;
+    }
+    if (second == block) {
+      second = edge;
+    }
+    if (exit.kind == ExitKind.Test && third == block) {
+      third = edge;
+    }
+
+    return { kind: exit.kind, first, second, third };
+  }
+}

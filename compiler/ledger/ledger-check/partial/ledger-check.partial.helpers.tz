@@ -6,6 +6,7 @@ import {
   kFixed,
   kFreeAll,
   kFreeShell,
+  kNoShape,
   kNull,
   kSitesOfAct,
   kUnknown,
@@ -283,7 +284,12 @@ partial class LedgerCheck {
     act: Read<CallAct>,
     what: string,
   ): void {
-    const type: LedgerType = { id: 0, hold: TypeHold.Single, isNullable: true };
+    const type: LedgerType = {
+      id: 0,
+      hold: TypeHold.Single,
+      isNullable: true,
+      shape: kNoShape,
+    };
     const value = this.freshValue(state, act, act.shape, type, what);
 
     this.answered(state, act, value);

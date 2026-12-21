@@ -1,0 +1,101 @@
+export enum PieceKind {
+  Make,
+  Copy,
+  Clear,
+  Mark,
+  Read,
+  Item,
+  Take,
+  Put,
+  DropIf,
+  Call,
+}
+
+export type ActsPiece = {
+  readonly kind: PieceKind;
+  readonly first: int;
+  readonly second: int;
+  readonly third: int;
+  readonly shape: int;
+  readonly callee: int;
+  readonly args: readonly int[];
+};
+
+export enum ExitKind {
+  Jump,
+  Branch,
+  Test,
+  Leave,
+  Stop,
+}
+
+export type ActsExit = {
+  readonly kind: ExitKind;
+  readonly first: int;
+  readonly second: int;
+  readonly third: int;
+};
+
+export enum ActsPass {
+  Own,
+  Lent,
+  Read,
+}
+
+export type ActsParam = {
+  readonly pass: ActsPass;
+  readonly shape: int;
+  readonly isNullable: boolean;
+  readonly into: readonly int[];
+};
+
+export enum GivesKind {
+  Nothing,
+  Fresh,
+  Look,
+  Item,
+}
+
+export type ActsGives = {
+  readonly kind: GivesKind;
+  readonly param: int;
+  readonly shape: int;
+  readonly into: readonly int[];
+};
+
+export type ActsSignature = {
+  readonly params: readonly ActsParam[];
+  readonly gives: ActsGives;
+  readonly isOrNothing: boolean;
+  readonly places: readonly int[];
+  readonly gaps: readonly string[];
+};
+
+export type ActsBlock = {
+  readonly pieces: readonly ActsPiece[];
+  readonly exit: ActsExit;
+};
+
+export type ActsFunction = {
+  readonly index: int;
+  readonly name: string;
+  readonly title: string;
+  readonly signature: ActsSignature | undefined;
+  readonly isRead: boolean;
+  readonly out: int;
+  readonly width: int;
+  readonly blocks: readonly ActsBlock[];
+  readonly gaps: readonly string[];
+};
+
+export type ActsTest = {
+  readonly register: int;
+  readonly isFullWhenYes: boolean;
+};
+
+export type ActsPhi = {
+  readonly into: int;
+  readonly block: int;
+  readonly values: readonly int[];
+  readonly froms: readonly int[];
+};

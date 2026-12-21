@@ -1,13 +1,23 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { kSourceExtension } from "../../../program/module/const/module.const.tz";
 import { Program } from "../../../program/module/types/module.types.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
+import { kActsOption } from "../../../acts/const/acts.const.tz";
+import { ActsReader } from "../../../acts/acts-reader/acts-reader.tz";
+import { ActsWriter } from "../../../acts/acts-writer/acts-writer.tz";
 import { kTangledText } from "../../../ledger/const/ledger.const.tz";
 import { LedgerCheck } from "../../../ledger/ledger-check/ledger-check.tz";
 import { LedgerReader } from "../../../ledger/ledger-reader/ledger-reader.tz";
+import { MemoryLedger } from "../../../ledger/memory-ledger/memory-ledger.tz";
 import { LedgerMistake } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../../../lower/ir-module/ir-module.tz";
 import { Lowering } from "../../../lower/lowering/lowering.tz";
@@ -127,7 +137,7 @@ export class BuildCommand {
       this.irWritten(lowering.ir, output);
     }
 
-    const isSafe = this.isMemorySafe(lowering);
+    const isSafe = this.isMemorySafe(lowering, options.acts);
     if (options.isEmittingIr || !isSafe) {
       return;
     }
@@ -144,8 +154,29 @@ export class BuildCommand {
     this.executableMade(ir, output, links, options);
   }
 
-  private isMemorySafe(lowering: Lowering): boolean {
-    const reader = new LedgerReader(lowering.takeLedger());
+  private actsWritten(
+    ledger: Own<MemoryLedger>,
+    ir: Read<IrModule>,
+    path: string,
+  ): MemoryLedger {
+    const reader = new ActsReader(ledger);
+    const functions = reader.listing(ir);
+    const shapes = reader.shapes();
+    const writer = new ActsWriter();
+    const text = writer.text(functions, shapes);
+
+    writeFileSync(path, text);
+
+    return reader.takeLedger();
+  }
+
+  private isMemorySafe(lowering: Lowering, acts: string | undefined): boolean {
+    let ledger = lowering.takeLedger();
+    if (acts != undefined) {
+      ledger = this.actsWritten(ledger, lowering.ir, acts);
+    }
+
+    const reader = new LedgerReader(ledger);
     const listing = reader.listing(lowering.ir);
     if (listing.strangers.length > 0) {
       this.strangersReport(listing.strangers);
@@ -203,6 +234,7 @@ export class BuildCommand {
     let entry: string | undefined = undefined;
     let given: string | undefined = undefined;
     let map: string | undefined = undefined;
+    let acts: string | undefined = undefined;
     let isEmittingIr = false;
     let isAuditing = false;
     let isCheckingCounts = false;
@@ -219,6 +251,10 @@ export class BuildCommand {
         index += 1;
         map = this.args[index];
         isWrong = isWrong || map == undefined;
+      } else if (arg == kActsOption) {
+        index += 1;
+        acts = this.args[index];
+        isWrong = isWrong || acts == undefined;
       } else if (arg == kEmitIrOption) {
         isEmittingIr = true;
       } else if (arg == kAuditOption) {
@@ -244,6 +280,7 @@ export class BuildCommand {
       entry,
       output,
       map,
+      acts,
       isEmittingIr,
       isAuditing,
       isCheckingCounts,

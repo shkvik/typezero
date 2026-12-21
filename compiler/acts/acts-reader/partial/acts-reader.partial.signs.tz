@@ -1,0 +1,218 @@
+import {
+  kNoReceiver,
+  kNoShape,
+} from "../../../ledger/const/ledger.const.tz";
+import {
+  ActShapeKind,
+  LedgerParam,
+  LedgerSelf,
+  LedgerSignature,
+  TypeHold,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { PassKind } from "../../../program/type/types/type.types.tz";
+import {
+  ActsGives,
+  ActsParam,
+  ActsPass,
+  ActsSignature,
+  GivesKind,
+} from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly isTrackedHold(hold: TypeHold): boolean {
+    return hold != TypeHold.Plain && hold != TypeHold.Shared;
+  }
+
+  private signatureMade(
+    fn: LLVMValue,
+    signature: Read<LedgerSignature> | undefined,
+  ): ActsSignature | undefined {
+    if (signature == undefined) {
+      return undefined;
+    }
+
+    const params: ActsParam[] = [];
+    const places: int[] = [];
+    const gaps: string[] = [];
+
+    this.selfPlaced(fn, signature.self, params, places, gaps);
+
+    for (const param of signature.params) {
+      if (!this.isTrackedHold(param.type.hold)) {
+        places.push(-1);
+
+        continue;
+      }
+      if (param.type.shape == kNoShape) {
+        gaps.push("a parameter has a shape the model does not know");
+      }
+
+      places.push(params.length);
+      params.push({
+        pass: this.passOf(param),
+        shape: param.type.shape,
+        isNullable: param.type.isNullable,
+        into: [],
+      });
+    }
+
+    const gives = this.givesMade(signature, params, places, gaps);
+    const isOrNothing =
+      gives.kind != GivesKind.Nothing && signature.result.isNullable;
+
+    return { params, gives, isOrNothing, places, gaps };
+  }
+
+  private readonly selfPlaced(
+    fn: LLVMValue,
+    self: LedgerSelf,
+    params: ActsParam[],
+    places: int[],
+    gaps: string[],
+  ): void {
+    if (self == LedgerSelf.None) {
+      return;
+    }
+    if (self == LedgerSelf.Closure) {
+      gaps.push("a function value is not in the model yet");
+      places.push(-1);
+
+      return;
+    }
+
+    const shape = this.ledger.selfShapeOf(fn);
+    let pass = ActsPass.Lent;
+    if (shape == kNoReceiver) {
+      places.push(-1);
+
+      return;
+    }
+
+    if (self == LedgerSelf.ReadReceiver) {
+      pass = ActsPass.Read;
+    }
+    if (shape == kNoShape) {
+      gaps.push("the receiver has a shape the model does not know");
+    }
+
+    places.push(params.length);
+    params.push({ pass, shape, isNullable: false, into: [] });
+  }
+
+  private readonly passOf(param: Read<LedgerParam>): ActsPass {
+    if (!param.isLent) {
+      return ActsPass.Own;
+    }
+    if (param.pass == PassKind.Read) {
+      return ActsPass.Read;
+    }
+
+    return ActsPass.Lent;
+  }
+
+  private readonly givesMade(
+    signature: Read<LedgerSignature>,
+    params: Read<ActsParam[]>,
+    places: Read<int[]>,
+    gaps: string[],
+  ): ActsGives {
+    const result = signature.result;
+    const nothing: ActsGives = {
+      kind: GivesKind.Nothing,
+      param: 0,
+      shape: 0,
+      into: [],
+    };
+    if (!this.isTrackedHold(result.hold)) {
+      return nothing;
+    }
+    if (result.shape == kNoShape) {
+      gaps.push("the result has a shape the model does not know");
+    }
+    if (!signature.isLending) {
+      const into = this.lookedInto(result.shape, params);
+
+      return { kind: GivesKind.Fresh, param: 0, shape: result.shape, into };
+    }
+
+    const sources = this.sourcesOf(signature, places);
+    const source = sources[0];
+    if (source == undefined || sources.length != 1) {
+      gaps.push("a look is given back and its source is not one parameter");
+
+      return nothing;
+    }
+    if (params[source]?.shape == result.shape) {
+      return { kind: GivesKind.Look, param: source, shape: 0, into: [] };
+    }
+
+    return {
+      kind: GivesKind.Item,
+      param: source,
+      shape: result.shape,
+      into: [],
+    };
+  }
+
+  private readonly sourcesOf(
+    signature: Read<LedgerSignature>,
+    places: Read<int[]>,
+  ): int[] {
+    const found: int[] = [];
+    let offset = 1;
+
+    if (signature.self == LedgerSelf.None) {
+      offset = 0;
+    }
+
+    for (let index = 0; index < signature.params.length; index++) {
+      const place = places[index + offset] ?? -1;
+      if (signature.params[index]?.pass == PassKind.Lent && place >= 0) {
+        found.push(place);
+      }
+    }
+
+    const self = places[0] ?? -1;
+    if (found.length == 0 && offset == 1 && self >= 0) {
+      found.push(self);
+    }
+
+    return found;
+  }
+
+  private readonly lookedInto(shape: int, params: Read<ActsParam[]>): int[] {
+    const found: int[] = [];
+    if (!this.hasLooks(shape)) {
+      return found;
+    }
+
+    for (let index = 0; index < params.length; index++) {
+      if (params[index]?.pass != ActsPass.Own) {
+        found.push(index);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly hasLooks(shape: int): boolean {
+    const shapes = this.ledger.shapesListed();
+    let at = shape;
+
+    while (at > 0) {
+      const one = shapes[at];
+      if (one == undefined) {
+        return false;
+      }
+      if (one.kind == ActShapeKind.Look || this.hasLooks(one.item)) {
+        return true;
+      }
+
+      at = one.rest;
+    }
+
+    return false;
+  }
+}

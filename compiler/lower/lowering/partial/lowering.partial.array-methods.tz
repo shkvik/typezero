@@ -171,6 +171,8 @@ partial class Lowering {
     };
     const position: IrValue = { type: kIntType, value: index, tz };
 
+    this.itemNamed(value.value, array, item);
+
     return { item: value, index: position, counter, cond, step, done };
   }
 

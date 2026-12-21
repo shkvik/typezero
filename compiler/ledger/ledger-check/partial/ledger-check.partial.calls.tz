@@ -4,6 +4,7 @@ import {
   kFixed,
   kFreeAll,
   kNoKey,
+  kNoShape,
   kFreeItems,
   kPartsOfSite,
   kSitesOfAct,
@@ -501,7 +502,12 @@ partial class LedgerCheck {
     }
 
     const site = act.id * kSitesOfAct;
-    const type: LedgerType = { id: 0, hold: TypeHold.Single, isNullable: true };
+    const type: LedgerType = {
+      id: 0,
+      hold: TypeHold.Single,
+      isNullable: true,
+      shape: kNoShape,
+    };
     const made = this.freshValue(state, act, act.shape, type, "a text");
     const fresh = this.partOf(made, 0);
     const seen = this.partOf(args[0] ?? kUnknown, 0);
