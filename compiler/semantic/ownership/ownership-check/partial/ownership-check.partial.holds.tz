@@ -93,11 +93,11 @@ partial class OwnershipCheck {
     if (one != undefined) {
       return this.holdPlace(kind, one, expr);
     }
-    if (!this.isEitherExpr(expr)) {
-      return;
-    }
 
     const loans = this.seenLoans(expr);
+
+    this.addCallLooks(expr, loans);
+
     if (loans.length > 0) {
       this.holds.push({ kind, loans, expr, loose: kAllLoose });
     }
@@ -418,6 +418,8 @@ partial class OwnershipCheck {
     if (loans.length == 0) {
       return false;
     }
+
+    this.addCallLooks(init, loans);
 
     const loose = this.lookLoose(init, loans);
     const kind = HoldKind.Copy;

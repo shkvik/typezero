@@ -209,6 +209,8 @@ partial class OwnershipCheck {
   ): Operand {
     const type = this.values.answers.typeOf(expr);
     if (info.result == ResultMode.Copy || this.isCopyExpr(expr)) {
+      this.noteCallText(info, expr, receiver, uses);
+
       return this.copyOperand(expr.loc);
     }
     if (receiver != undefined && this.isLookTaken(expr)) {

@@ -206,6 +206,8 @@ partial class OwnershipCheck {
     const stepped = this.stepInto(object, expr.name, expr.loc, isChecked);
     const inner = this.thawed(stepped, expr);
     if (isChecked && this.isCopyExpr(expr)) {
+      this.noteCallLook(expr, objectExpr, inner);
+
       return this.copyOperand(expr.loc);
     }
 
@@ -243,6 +245,8 @@ partial class OwnershipCheck {
     const stepped = this.stepInto(object, step, expr.loc, isChecked);
     const inner = this.thawed(stepped, expr);
     if (isChecked && this.isCopyExpr(expr)) {
+      this.noteCallLook(expr, objectExpr, inner);
+
       return this.copyOperand(expr.loc);
     }
 

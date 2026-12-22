@@ -1,0 +1,145 @@
+type Point = { readonly name: string; readonly at: int };
+
+class Doc {
+  public title: string;
+  public point: Point;
+
+  public constructor(title: string) {
+    this.title = title.padEnd(20, ".");
+    this.point = { name: title.padEnd(20, "-"), at: title.length };
+  }
+}
+
+class History {
+  public now: Doc;
+  public words: string[];
+  public readonly docs: Doc[];
+  public readonly points: Point[];
+  public readonly names: Map<string, Doc>;
+
+  public constructor() {
+    this.now = new Doc("now");
+    this.words = ["word one".padEnd(20, "."), "word two".padEnd(20, ".")];
+    this.docs = [new Doc("one"), new Doc("two")];
+    this.points = [{ name: "first".padEnd(20, "-"), at: 1 }];
+    this.names = new Map<string, Doc>();
+    this.names.set("a", new Doc("named"));
+  }
+
+  public readonly current(): Read<Doc> {
+    return this.now;
+  }
+
+  public readonly found(name: string): Read<Doc> | undefined {
+    return this.names.get(name);
+  }
+
+  public readonly list(): Read<string[]> {
+    return this.words;
+  }
+
+  public undo(): int {
+    this.now = new Doc("new");
+    this.words = [];
+    this.docs.pop();
+    this.points.pop();
+    this.names.clear();
+
+    return 1;
+  }
+
+  public renamed(title: string): string {
+    this.undo();
+
+    return `${title}!`;
+  }
+}
+
+function renamed(history: History, title: string): string {
+  history.undo();
+
+  return `${title}!`;
+}
+
+function printed(): void {
+  const first = new History();
+  const second = new History();
+  const third = new History();
+  const fourth = new History();
+
+  console.log(first.current().title, first.undo());
+  console.log(second.found("a")?.title, second.undo());
+  console.log(third.list()[0], third.undo());
+  console.log(fourth.current().title.slice(1, 15), fourth.undo());
+}
+
+function joined(): void {
+  const first = new History();
+  const second = new History();
+  const third = new History();
+
+  console.log(`${first.current().title} ${first.undo()}`);
+  console.log(second.current().title + second.undo().toString());
+  console.log(third.current().title == third.renamed("now"));
+}
+
+function items(): void {
+  const first = new History();
+  const second = new History();
+  const third = new History();
+  const names = new Map<string, string>();
+
+  names.set("a", "text a".padEnd(20, "."));
+
+  console.log(first.words.at(-1), first.words.pop(), first.words.at(-1));
+  console.log(second.docs.at(-1)?.title, second.undo());
+  console.log(third.points.at(0)?.name, third.undo());
+  console.log(names.get("a"), names.delete("a"), names.get("a"));
+}
+
+function given(): void {
+  const first = new History();
+  const second = new History();
+  const third = new History();
+  const fourth = new History();
+  const change = (title: string): string => fourth.renamed(title);
+
+  console.log(first.renamed(first.current().title));
+  console.log(renamed(second, second.current().title));
+  console.log(third.renamed(third.words.at(-1) ?? "none"));
+  console.log(change(fourth.found("a")?.title ?? "none"));
+}
+
+function chosen(isNow: boolean): void {
+  const first = new History();
+  const second = new History();
+  const third = new History();
+  const title = isNow ? first.now.title : first.current().title;
+  const word = isNow ? second.now.title : second.words.at(-1);
+
+  first.undo();
+  second.undo();
+
+  console.log(title, word);
+  console.log(
+    (isNow ? third.now.point : third.current().point).name,
+    third.undo(),
+  );
+}
+
+function closed(): void {
+  const history = new History();
+  const change = (): int => history.undo();
+
+  for (let round = 0; round < 2; round += 1) {
+    console.log(history.current().title, change());
+  }
+}
+
+printed();
+joined();
+items();
+given();
+chosen(true);
+chosen(false);
+closed();

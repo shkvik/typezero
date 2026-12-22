@@ -1,5 +1,6 @@
 import "./partial/ownership-check.partial.functions.tz";
 import "./partial/ownership-check.partial.holds.tz";
+import "./partial/ownership-check.partial.call-looks.tz";
 import "./partial/ownership-check.partial.held-writes.tz";
 import "./partial/ownership-check.partial.held-calls.tz";
 import "./partial/ownership-check.partial.texts.tz";
@@ -87,6 +88,7 @@ import {
   HeldCheck,
   HeldWrite,
   Hold,
+  Loan,
   JumpScope,
   LentGlobal,
   LookCheck,
@@ -151,6 +153,7 @@ export class OwnershipCheck {
   private readonly callersOf: Map<int, int[]>;
   private readonly familyCalls: Map<int, Set<int>>;
   private textLooks: Map<int, Hold>;
+  private readonly callLooks: Map<int, Loan[]>;
   private readonly methodIds: Map<string, int[]>;
   private readonly walked: Set<int>;
   private readonly mutCallees: Set<int>;
@@ -252,6 +255,7 @@ export class OwnershipCheck {
     this.callersOf = new Map<int, int[]>();
     this.familyCalls = new Map<int, Set<int>>();
     this.textLooks = new Map<int, Hold>();
+    this.callLooks = new Map<int, Loan[]>();
     this.methodIds = new Map<string, int[]>();
     this.walked = new Set<int>();
     this.mutCallees = new Set<int>();

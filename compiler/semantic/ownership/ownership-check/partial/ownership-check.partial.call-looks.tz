@@ -1,0 +1,136 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentUse,
+  Callee,
+  Loan,
+  LoanKind,
+  Operand,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+import { kLookMethods } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private noteCallLook(expr: Expr, object: Expr, inner: Read<Operand>): void {
+    this.callLooks.delete(expr.id);
+
+    if (this.seenPlace(expr) != undefined) {
+      return;
+    }
+
+    const loans = this.loansOf(inner);
+    const seen = this.seenLoans(object);
+
+    loans.push(...seen);
+    this.addCallLooks(object, loans);
+
+    if (loans.length > 0) {
+      this.callLooks.set(expr.id, loans);
+    }
+  }
+
+  private noteCallText(
+    info: Read<Callee>,
+    expr: Expr,
+    receiver: Read<Operand | undefined>,
+    uses: Read<ArgumentUse[]>,
+  ): void {
+    this.callLooks.delete(expr.id);
+
+    if (this.isMadeResult(info.result)) {
+      return;
+    }
+
+    const lasting = this.resultLoans(info, receiver, uses);
+    const loans = lasting.map((loan) =>
+      this.loanInside(loan.place, LoanKind.Shared, false),
+    );
+    if (loans.length > 0) {
+      this.callLooks.set(expr.id, loans);
+    }
+  }
+
+  private readonly isMadeResult(result: ResultMode): boolean {
+    switch (result) {
+      case ResultMode.Copy:
+      case ResultMode.Own:
+      case ResultMode.Passed:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly addCallLooks(expr: Expr, loans: Loan[]): void {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member:
+      case ExprKind.Index: {
+        const found = this.callLooks.get(expr.id);
+        if (found != undefined) {
+          loans.push(...found);
+        }
+
+        return;
+      }
+      case ExprKind.Conditional: {
+        this.addCallLooks(tree.exprOf(expr.thenExprId), loans);
+
+        return this.addCallLooks(tree.exprOf(expr.elseExprId), loans);
+      }
+      case ExprKind.Binary: {
+        if (this.isEitherExpr(expr)) {
+          this.addCallLooks(tree.exprOf(expr.lhsId), loans);
+          this.addCallLooks(tree.exprOf(expr.rhsId), loans);
+        }
+
+        return;
+      }
+      case ExprKind.Cast:
+        return this.addCallLooks(tree.exprOf(expr.operandId), loans);
+      case ExprKind.OptionalChain:
+        return this.addCallLooks(tree.exprOf(expr.chainId), loans);
+      case ExprKind.Unary: {
+        if (expr.op == UnaryOp.NonNull) {
+          this.addCallLooks(tree.exprOf(expr.operandId), loans);
+        }
+
+        return;
+      }
+      case ExprKind.Call: {
+        const found = this.callLooks.get(expr.id);
+        if (found != undefined) {
+          loans.push(...found);
+        }
+
+        return this.addPartLooks(expr, loans);
+      }
+      default:
+        return;
+    }
+  }
+
+  private readonly addPartLooks(call: CallExpr, loans: Loan[]): void {
+    const tree = this.values.types.program.tree;
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+    if (!kLookMethods.includes(callee.name)) {
+      return;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const type = this.receiverTypeOf(object);
+    if (type != undefined && type.kind == TypeKind.String) {
+      this.addCallLooks(object, loans);
+    }
+  }
+}
