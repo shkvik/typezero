@@ -1,0 +1,158 @@
+import { Program } from "../../program/module/types/module.types.tz";
+import { SourceLines } from "../../program/source-lines/source-lines.tz";
+import {
+  kDoubtsOption,
+  kModelGoesOn,
+  kModelUnsaid,
+  kModelUnsigned,
+  kModelWord,
+  kTopLevelTitle,
+} from "../const/acts.const.tz";
+import { ActsVerdict, VerdictKind } from "../types/acts.types.check.tz";
+import { ActsFunction } from "../types/acts.types.tz";
+
+export class ActsWarnings {
+  private readonly entry: string;
+  private unproved: int;
+  private undescribed: int;
+  private unprovedOutside: int;
+  private undescribedOutside: int;
+
+  public constructor(entry: string) {
+    this.entry = entry;
+    this.unproved = 0;
+    this.undescribed = 0;
+    this.unprovedOutside = 0;
+    this.undescribedOutside = 0;
+  }
+
+  public lines(
+    program: Read<Program>,
+    functions: Read<ActsFunction[]>,
+    verdicts: Read<ActsVerdict[]>,
+    isListing: boolean,
+  ): string[] {
+    const refused = new Map<int, string>();
+    const unsigned = new Set<int>();
+    const lines: string[] = [];
+
+    for (const verdict of verdicts) {
+      if (verdict.kind == VerdictKind.Refused) {
+        refused.set(verdict.index, verdict.why.trim());
+      } else if (verdict.kind == VerdictKind.Unsigned) {
+        unsigned.add(verdict.index);
+      }
+    }
+
+    for (const one of functions) {
+      let gap = one.gaps[0];
+      if (gap == undefined && unsigned.has(one.index)) {
+        gap = kModelUnsigned;
+      }
+
+      const why = refused.get(one.index);
+      if (!one.isRead || (gap == undefined && why == undefined)) {
+        continue;
+      }
+
+      const isOutside = this.isOutside(program, one);
+
+      this.counted(gap != undefined, isOutside);
+
+      if (isListing && !isOutside) {
+        const where = this.placeOf(program, one);
+        const title = this.titleOf(one);
+
+        lines.push(this.lineOf(where, title, gap, why));
+      }
+    }
+
+    return lines;
+  }
+
+  public readonly summary(isListing: boolean): string {
+    if (this.unproved + this.undescribed == 0) {
+      return "";
+    }
+
+    const first = `${this.unproved} function(s) are not proved safe`;
+    const second = `${this.undescribed} are not described`;
+    const outside = this.unprovedOutside + this.undescribedOutside;
+    let text = `${kModelWord}: ${first}, ${second}`;
+    if (outside > 0) {
+      const inside = `${this.unprovedOutside} and ${this.undescribedOutside}`;
+
+      text = `${text} (${inside} of them in the library)`;
+    }
+
+    text = `${text}; ${kModelGoesOn}`;
+
+    if (isListing || outside == this.unproved + this.undescribed) {
+      return text;
+    }
+
+    return `${text}, '${kDoubtsOption}' lists them`;
+  }
+
+  private counted(isGap: boolean, isOutside: boolean): void {
+    if (isGap) {
+      this.undescribed += 1;
+    } else {
+      this.unproved += 1;
+    }
+    if (isGap && isOutside) {
+      this.undescribedOutside += 1;
+    } else if (isOutside) {
+      this.unprovedOutside += 1;
+    }
+  }
+
+  private readonly isOutside(
+    program: Read<Program>,
+    one: Read<ActsFunction>,
+  ): boolean {
+    return program.modules[one.module]?.source.isLibrary ?? false;
+  }
+
+  private readonly titleOf(one: Read<ActsFunction>): string {
+    if (one.module < 0) {
+      return kTopLevelTitle;
+    }
+
+    return `'${one.title}'`;
+  }
+
+  private readonly lineOf(
+    where: string,
+    title: string,
+    gap: string | undefined,
+    why: string | undefined,
+  ): string {
+    const head = `${where}: warning: ${kModelWord}: ${title}`;
+    if (gap != undefined) {
+      return `${head} is not described: ${gap}`;
+    }
+
+    let reason = why ?? "";
+    if (reason == "") {
+      reason = kModelUnsaid;
+    }
+
+    return `${head} is not proved safe: ${reason}`;
+  }
+
+  private readonly placeOf(
+    program: Read<Program>,
+    one: Read<ActsFunction>,
+  ): string {
+    const module = program.modules[one.module];
+    if (module == undefined) {
+      return this.entry;
+    }
+
+    const lines = new SourceLines(module.source.text);
+    const place = lines.placeOf(one.loc);
+
+    return `${module.source.path}:${place.line}:${place.column}`;
+  }
+}

@@ -17,11 +17,8 @@ import { Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private loopArrayType(iterated: Type | undefined, item: Type): Type {
-    if (
-      iterated != undefined &&
-      this.values.types.store.isLentArray(iterated)
-    ) {
-      return this.values.types.store.lentArrayOf(item);
+    if (iterated != undefined && iterated.kind == TypeKind.Array) {
+      return this.values.types.store.sameArrayOf(iterated, item);
     }
 
     return this.values.types.store.arrayOf(item);
@@ -112,7 +109,6 @@ partial class Lowering {
     const item = frame.made.load(element, address);
     const one = this.ir.integer(kIntType, "1");
 
-    this.itemNamed(item, array, itemType);
     const next = frame.made.binary(IrOpcode.Add, index, one);
 
     frame.made.store(next, counter);
@@ -124,6 +120,9 @@ partial class Lowering {
       itemType,
       this.isOwnBinding(frame, statement),
     );
+
+    this.popNamed(item, array, itemType, isTaken);
+
     if (isTaken) {
       frame.made.store(this.ir.zero(element), address);
     }

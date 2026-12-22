@@ -472,6 +472,16 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
   case firms =>
     intro r tops s x firm
     simp [Check.entry] at firm
+  case notes =>
+    exact {
+      low_way := fun _ _ _ found => nomatch found
+      low_came := fun _ _ _ found => nomatch found
+      ways := fun _ _ _ _ _ found => nomatch found
+      cames := fun _ _ _ _ found => nomatch found
+      fulls := fun i eroot j known _ inside => by
+        obtain ⟨param, r, _, _, is, _⟩ := facts known
+        rw [is] at inside
+        cases inside }
 
 variable {place1 : Nat → Blk} {tag1 : Blk → Option Tag} {c1 : Check} {m1 : Machine}
 

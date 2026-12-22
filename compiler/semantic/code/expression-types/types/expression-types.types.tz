@@ -269,6 +269,11 @@ export type ClassMemberEntry = {
   readonly isStatic: boolean;
 };
 
+export type ContractPair = {
+  readonly own: FunctionType;
+  readonly wanted: FunctionType;
+};
+
 export type ClassLookup = {
   readonly isKnown: boolean;
   readonly entry?: ClassMemberEntry;

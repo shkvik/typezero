@@ -360,11 +360,9 @@ partial class Lowering {
     );
     const firstFlag = this.branchBit(first);
     const secondFlag = this.branchBit(second);
-    const ownedFlag = frame.made.phi(
-      kBooleanType,
-      [firstFlag, secondFlag],
-      [firstBlock, secondBlock],
-    );
+    const flags = [firstFlag, secondFlag];
+    const blocks = [firstBlock, secondBlock];
+    const ownedFlag = this.flagsMet(frame, flags, blocks, result);
 
     return { type, value, tz: result, owned: false, ownedFlag };
   }
@@ -399,10 +397,25 @@ partial class Lowering {
     }
 
     const flags = [this.branchBit(first), this.branchBit(second)];
-    const ownedFlag = frame.made.phi(kBooleanType, flags, blocks);
     const { type, value, tz } = joined;
+    const ownedFlag = this.flagsMet(frame, flags, blocks, tz);
 
     return { type, value, tz, owned: false, ownedFlag };
+  }
+
+  private flagsMet(
+    frame: Read<Frame>,
+    flags: Read<LLVMValue[]>,
+    blocks: Read<LLVMBlock[]>,
+    type: Type,
+  ): LLVMValue {
+    const flag = frame.made.phi(kBooleanType, flags, blocks);
+    const hold = this.ledgerHold(this.optionalInner(type) ?? type);
+    if (this.isTrackedHold(hold)) {
+      this.ledger.flagJoined(flag);
+    }
+
+    return flag;
   }
 
   private readonly isOwnedBranch(value: Read<IrValue>): boolean {
@@ -453,6 +466,7 @@ partial class Lowering {
     frame: Read<Frame>,
     ownedFlag: LLVMValue | undefined,
     blocks: Read<LLVMBlock[]>,
+    type: Type,
   ): LLVMValue | undefined {
     if (ownedFlag == undefined) {
       return undefined;
@@ -460,7 +474,7 @@ partial class Lowering {
 
     const no = this.ir.zero(kBooleanType);
 
-    return frame.made.phi(kBooleanType, [ownedFlag, no], blocks);
+    return this.flagsMet(frame, [ownedFlag, no], blocks, type);
   }
 
   private readonly withOwnedFlag(

@@ -108,14 +108,14 @@ export class Loader {
     const parts = new PartialClasses(opened, this.order.slice());
 
     parts.join();
-    this.opened = parts.takeModules();
 
+    const joined = parts.takeModules();
     const joins = parts.takeJoins();
     const visited = new Set<int>(this.order);
     const modules: Module[] = [];
     const items = new Map<int, int[]>();
 
-    for (const module of this.opened.drain()) {
+    for (const module of joined.drain()) {
       if (visited.has(module.id)) {
         const ids = this.flattener.itemIds(module.parsed.file.items);
         const finished = this.finished(module, ids);

@@ -1,0 +1,97 @@
+// A record that stays with its owner is not named by a copied type: a reader
+// would share a record the owner changes and frees. An own record may be looked
+// at that way, but the look goes nowhere a copied record is expected.
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+const points: Point[] = [];
+
+function keep(point: Point): void {
+  points.push(point);
+}
+
+function show(point: Read<Point>): void {
+  console.log(point.x);
+}
+
+function same<T>(point: Lent<T>): Read<T> {
+  return point;
+}
+
+function lent(point: Lent<Loose>): Read<Point> {
+  return point;
+}
+
+class Holder {
+  private list: Loose[];
+  private one: Loose;
+
+  public constructor() {
+    this.list = [{ x: 1 }];
+    this.one = { x: 1 };
+  }
+
+  public readonly named(): void {
+    const item: Point | undefined = this.list[0];
+    const point: Point = this.one;
+    const { x }: Point = this.one;
+
+    console.log(item?.x ?? 0, point.x, x);
+  }
+
+  public readonly assigned(): void {
+    let point: Point = { x: 0 };
+
+    point = this.one;
+    console.log(point.x);
+  }
+
+  public readonly chosen(spare: Point): void {
+    const first: Point = this.list[0] ?? spare;
+    const second: Point = spare.x == 0 ? this.one : spare;
+
+    console.log(first.x, second.x);
+  }
+
+  public passed(): void {
+    const item = this.list[0];
+    if (item != undefined) {
+      keep(item);
+      show(item);
+      keep(same<Point>(item));
+      keep({ x: item.x });
+    }
+  }
+}
+
+function looked(): void {
+  const loose: Loose = { x: 1 };
+  const point: Point = loose;
+
+  console.log(point.x, loose.x);
+  keep(point);
+  show(point);
+
+  const again: Point = point;
+
+  console.log(again.x);
+}
+
+function given(): void {
+  const loose: Loose = { x: 1 };
+  let point: Point = { x: 0 };
+
+  point = loose;
+  keep(point);
+  console.log(loose.x);
+}
+
+const holder = new Holder();
+
+holder.named();
+holder.assigned();
+holder.chosen({ x: 2 });
+holder.passed();
+looked();
+given();
+console.log(lent({ x: 1 }).x);

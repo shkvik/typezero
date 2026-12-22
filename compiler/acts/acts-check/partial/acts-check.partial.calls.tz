@@ -431,6 +431,8 @@ partial class ActsCheck {
       }
     }
 
+    this.notesWithout(state, roots);
+
     for (let number = 0; number < next; number++) {
       const root = state.rootOf(number);
       if (root == undefined) {
@@ -445,15 +447,17 @@ partial class ActsCheck {
       const isLost = this.lists
         .listOf(root.srcs)
         .some((source) => this.isShaken(roots, params, source));
+      const isStale = root.isStale || isLost;
       let empty = root.empty;
+      let full = root.full;
       if (this.passedAt(roots, params, number) != undefined) {
         empty = 0;
+        full = 0;
       }
 
-      state.rootPut(
-        number,
-        this.changedRoot(root, root.srcs, root.isStale || isLost, empty),
-      );
+      const made = this.changedRoot(root, root.srcs, isStale, empty);
+
+      state.rootPut(number, this.refilled(made, full));
     }
   }
 
@@ -475,6 +479,29 @@ partial class ActsCheck {
     return this.lists.idOf(found);
   }
 
+  private topsOf(roots: Read<int[]>, sights: Read<int[]>, into: int): int {
+    const found: int[] = [];
+
+    for (const name of this.lists.listOf(into)) {
+      const root = roots[name] ?? -1;
+      const sight = sights[name] ?? -1;
+      let tops = sight;
+      if (root >= 0) {
+        tops = this.lists.one(root);
+      } else if (sight < 0 || !this.isUnpassed(roots, sight)) {
+        return -1;
+      }
+
+      for (const top of this.lists.listOf(tops)) {
+        if (!found.includes(top)) {
+          found.push(top);
+        }
+      }
+    }
+
+    return this.lists.idOf(found);
+  }
+
   private answerOf(
     state: Read<ActsState>,
     call: Read<CheckCall>,
@@ -482,30 +509,25 @@ partial class ActsCheck {
     roots: Read<int[]>,
     sights: Read<int[]>,
   ): ActsSeen | undefined {
-    const root = roots[gives.param] ?? -1;
-    const sight = sights[gives.param] ?? -1;
-    const register = call.args[gives.param];
-    if (gives.kind == GivesKind.Look) {
-      if (root >= 0) {
-        return this.seen(SeenKind.Root, root, 0);
-      }
-      if (sight < 0 || register == undefined) {
-        return undefined;
-      }
-      if (!this.isUnpassed(roots, sight)) {
-        return undefined;
-      }
-
-      return state.seenOf(register);
+    const tops = this.topsOf(roots, sights, gives.into);
+    if (tops < 0) {
+      return undefined;
     }
+    if (gives.kind == GivesKind.Item) {
+      return this.seen(SeenKind.Item, tops, gives.shape);
+    }
+
+    const place = this.lists.listOf(gives.into)[0] ?? -1;
+    const root = roots[place] ?? -1;
+    const register = call.args[place];
     if (root >= 0) {
-      return this.seen(SeenKind.Item, this.lists.one(root), gives.shape);
+      return this.seen(SeenKind.Root, root, 0);
     }
-    if (sight >= 0 && this.isUnpassed(roots, sight)) {
-      return this.seen(SeenKind.Item, sight, gives.shape);
+    if (register == undefined) {
+      return undefined;
     }
 
-    return undefined;
+    return state.seenOf(register);
   }
 
   private flat(
@@ -562,11 +584,9 @@ partial class ActsCheck {
 
     this.called(made, roots, params);
 
-    made.firmPut(call.into, false);
-
     if (call.isNothing) {
       made.rootAdded(undefined);
-      made.seenPut(call.into, this.seen(SeenKind.Null, 0, 0));
+      made.registerPut(call.into, this.seen(SeenKind.Null, 0, 0));
 
       return made;
     }
@@ -578,14 +598,17 @@ partial class ActsCheck {
         return undefined;
       }
 
+      const way = this.answerWay(state, call, gives, roots, params);
+
       made.rootAdded(undefined);
-      made.seenPut(call.into, answer);
+      made.registerPut(call.into, answer);
+      made.notePut(call.into, way, this.noSpot());
 
       return made;
     }
     if (gives.kind == GivesKind.Nothing) {
       made.rootAdded(undefined);
-      made.seenPut(call.into, gone);
+      made.registerPut(call.into, gone);
 
       return made;
     }
@@ -599,7 +622,7 @@ partial class ActsCheck {
     const srcs = this.sourcesOf(roots, sights, gives.into);
     const number = made.rootAdded(this.bare(gives.shape, srcs));
 
-    made.seenPut(call.into, this.seen(SeenKind.Root, number, 0));
+    made.registerPut(call.into, this.seen(SeenKind.Root, number, 0));
 
     return made;
   }

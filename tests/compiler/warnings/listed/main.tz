@@ -1,0 +1,130 @@
+class Item {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed ${this.name}`);
+  }
+}
+
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed label ${this.text}`);
+  }
+}
+
+class Lid {
+  public turns: int;
+
+  public constructor() {
+    this.turns = 0;
+  }
+}
+
+class Box {
+  public readonly label: Label;
+  public readonly lid: Lid;
+  public items: Item[];
+
+  public constructor(text: string) {
+    this.label = new Label(text);
+    this.lid = new Lid();
+    this.items = [new Item(text)];
+  }
+}
+
+class Shop {
+  private readonly boxes: readonly Box[];
+  private sold: int;
+
+  public constructor() {
+    this.boxes = [new Box("apple"), new Box("plum")];
+    this.sold = 0;
+  }
+
+  public shrink(): void {
+    const mine = this.boxes[0];
+    if (mine == undefined) {
+      return;
+    }
+
+    mine.items.pop();
+    mine.lid.turns += 1;
+    this.sold += 1;
+  }
+
+  public note(label: Read<Label>): int {
+    this.sold += label.text.length;
+
+    return this.sold;
+  }
+
+  public held(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    this.shrink();
+
+    return box.items.length;
+  }
+
+  public labelled(): int {
+    const box = this.boxes[1];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const label = box.label;
+
+    this.shrink();
+
+    const count = this.note(label);
+
+    return count + label.text.length;
+  }
+
+  public lidded(): int {
+    const box = this.boxes[0];
+    if (box == undefined) {
+      return 0;
+    }
+
+    const lid = box.lid;
+
+    this.shrink();
+
+    return lid.turns;
+  }
+
+  public walked(): int {
+    let total: int = 0;
+
+    for (const box of this.boxes) {
+      total += this.note(box.label);
+
+      this.shrink();
+
+      total += box.items.length;
+    }
+
+    return total;
+  }
+}
+
+const shop = new Shop();
+
+console.log(shop.held());
+console.log(shop.labelled());
+console.log(shop.lidded());
+console.log(shop.walked());

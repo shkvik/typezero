@@ -1,0 +1,9 @@
+main.tz:20:28: error TZ2020: field 'label' is readonly in 'Crate', but 'Labelled', which it extends, may write it: through 'Labelled' the value in it could be replaced; write 'readonly' on the field in 'Labelled' too, or leave it out in 'Crate'
+  public override readonly label: Label;
+                           ^
+main.tz:33:38: error TZ2020: field 'label' is readonly in 'Box', but 'Labelled', which it extends, may write it: through 'Labelled' the value in it could be replaced; write 'readonly' on the field in 'Labelled' too, or leave it out in 'Box'
+  public constructor(public readonly label: Own<Label>) {
+                                     ^
+main.tz:47:28: error TZ2020: field 'value' is readonly in 'Shut', but 'Holder', which it extends, may write it: through 'Holder' the value in it could be replaced; write 'readonly' on the field in 'Holder' too, or leave it out in 'Shut'
+  public override readonly value: T;
+                           ^

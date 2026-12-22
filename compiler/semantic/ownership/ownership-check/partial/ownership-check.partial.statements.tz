@@ -213,6 +213,7 @@ partial class OwnershipCheck {
 
     this.checkBound(init, operand, wanted);
     this.bind(key, operand, init);
+    this.checkLentLocal(key, init, operand, wanted);
     this.noteBorrowDecl(key, key);
   }
 
@@ -249,26 +250,40 @@ partial class OwnershipCheck {
       given.kind == TypeKind.Object &&
       target.id != given.id;
 
-    return isObjects && target != undefined && this.values.isCopy(target);
+    if (!isObjects || target == undefined || !this.values.isCopy(target)) {
+      return false;
+    }
+
+    return this.isCopyExpr(init) || this.isOwnName(init);
+  }
+
+  private readonly isOwnName(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const key = this.keyOfName(expr);
+
+    return key != undefined && this.holdingOf(key) == Holding.Own;
   }
 
   private fieldsLooked(key: int, init: Expr): void {
+    const isCopied = this.isCopyExpr(init);
     const operand = this.evaluate(init);
     const place = this.placeIn(operand);
-    if (
-      operand.kind != OperandKind.Place ||
-      place == undefined ||
-      this.isCopyExpr(init)
-    ) {
+    if (isCopied || place == undefined) {
       this.setHeld(key, Holding.Own, []);
 
       return;
     }
 
     const loans = this.loansOfPlace(place);
+    const shared = this.universalKey(key);
+    const source = this.exprText(init);
 
     this.setHeld(key, Holding.Borrow, loans);
-    this.readOnlyLooks.add(this.universalKey(key));
+    this.readOnlyLooks.add(shared);
+    this.copyLooks.set(shared, source);
   }
 
   private lookedLiteral(expr: Expr): Operand {

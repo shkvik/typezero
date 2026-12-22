@@ -49,7 +49,7 @@ theorem zoomed_lent {tops : List Nat} {s : Shape} {n : Nat} (seen : c.seen r = .
     (may : c.lendable params args r tops s = some n) :
     zoomed params args into flat (r :: left) c =
       (zoomed params args into flat left (c.focused r [n] s)).map
-        (c.relent n s args into) := by
+        (c.relent r n s args into) := by
   rw [Check.zoomed]
   simp only [seen, may]
 
@@ -134,10 +134,10 @@ theorem zoomed_good {calls : Calls} {f : Nat} {sig : Signature} {args : List Nat
         rcases either with ⟨moved, marks, fits_inner, stays⟩ |
           ⟨hollow, moved, marks, is, fits_inner, stays⟩
         · have both := fits.relent among_r seen known_n alive_n loose given plain unfixed
-            known_b top_b fits_inner stays kept
+            known_b top_b value fits_inner stays kept
           exact Or.inl ⟨_, _, both.1, both.2⟩
         · have both := fits.relent among_r seen known_n alive_n loose given plain unfixed
-            known_b top_b fits_inner stays kept
+            known_b top_b value fits_inner stays kept
           exact Or.inr ⟨_, _, _, by rw [is]; rfl, both.1, both.2⟩
     · have plain : ∀ tops s, c.seen r = .item tops s →
           c.lendable sig.params args r tops s = none := by

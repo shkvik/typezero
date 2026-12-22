@@ -344,6 +344,7 @@ partial class Lowering {
     if (scope != undefined && this.isManaged(place.tz)) {
       scope.push(place);
       this.ledger.ownerMade(place.pointer, place.flag);
+      this.resultPlaced(place);
     }
   }
 
@@ -367,9 +368,17 @@ partial class Lowering {
       owned: true,
     };
     const flag = place.flag;
+    const holder = place.holder;
+
+    if (holder != undefined) {
+      this.popNamed(before, holder, place.tz, true);
+    }
 
     frame.made.store(owned.value, place.pointer);
 
+    if (holder != undefined) {
+      this.itemPut(frame, holder, place.tz);
+    }
     if (flag == undefined) {
       return this.dropping(frame, old);
     }

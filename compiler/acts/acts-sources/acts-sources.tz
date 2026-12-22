@@ -1,0 +1,380 @@
+import { cellPut } from "../../ledger/cell-put/cell-put.tz";
+import { kMostSources } from "../const/acts.const.tz";
+import {
+  ActsFunction,
+  ActsGives,
+  ActsParam,
+  ActsPass,
+  ActsPiece,
+  ActsSignature,
+  GivesKind,
+  PieceKind,
+} from "../types/acts.types.tz";
+
+export class ActsSources {
+  private readonly looks: readonly boolean[];
+  private readonly worlds: readonly boolean[];
+  private readonly masks: int[];
+  private readonly insides: boolean[];
+  private readonly makers: boolean[];
+  private readonly changes: boolean[];
+  private readonly passes: ActsPass[][];
+  private marks: int[];
+  private holds: int[];
+  private deeps: boolean[];
+  private isMoving: boolean;
+
+  public constructor(looks: Own<boolean[]>, worlds: Own<boolean[]>) {
+    this.looks = looks;
+    this.worlds = worlds;
+    this.masks = [];
+    this.insides = [];
+    this.makers = [];
+    this.changes = [];
+    this.passes = [];
+    this.marks = [];
+    this.holds = [];
+    this.deeps = [];
+    this.isMoving = false;
+  }
+
+  public settled(functions: ActsFunction[]): void {
+    let isGrowing = true;
+
+    for (const one of functions) {
+      this.declared(one);
+    }
+
+    while (isGrowing) {
+      isGrowing = false;
+
+      for (const one of functions) {
+        if (this.isFollowed(one) && this.isGrown(one)) {
+          isGrowing = true;
+        }
+      }
+    }
+
+    for (const one of functions) {
+      this.signed(one);
+    }
+  }
+
+  private readonly isLooking(gives: Read<ActsGives>): boolean {
+    if (gives.kind == GivesKind.Fresh) {
+      return this.looks[gives.shape] == true;
+    }
+
+    return gives.kind != GivesKind.Nothing;
+  }
+
+  private readonly isNarrow(one: Read<ActsFunction>): boolean {
+    const count = one.signature?.params.length ?? kMostSources;
+
+    return one.isRead && count < kMostSources;
+  }
+
+  private readonly isSourced(one: Read<ActsFunction>): boolean {
+    const signature = one.signature;
+
+    return (
+      signature != undefined &&
+      this.isNarrow(one) &&
+      this.isLooking(signature.gives)
+    );
+  }
+
+  private readonly isFollowed(one: Read<ActsFunction>): boolean {
+    const isWorldly = this.isNarrow(one) && this.worlds[one.index] == true;
+
+    return isWorldly || this.isSourced(one);
+  }
+
+  private declared(one: Read<ActsFunction>): void {
+    const isDeclared = !this.isSourced(one);
+    const kind = one.signature?.gives.kind ?? GivesKind.Nothing;
+    let mask = 0;
+    if (isDeclared) {
+      for (const place of one.signature?.gives.into ?? []) {
+        if (place < kMostSources) {
+          mask = mask | (1 << place);
+        }
+      }
+    }
+
+    const params = one.signature?.params ?? [];
+
+    this.passes.push(params.map((param) => param.pass));
+    this.masks.push(mask);
+    this.insides.push(kind == GivesKind.Item && isDeclared);
+    this.makers.push(kind == GivesKind.Fresh);
+    this.changes.push(!this.isNarrow(one));
+  }
+
+  private isGrown(one: Read<ActsFunction>): boolean {
+    this.started(one);
+    this.isMoving = true;
+
+    while (this.isMoving) {
+      this.isMoving = false;
+
+      for (const block of one.blocks) {
+        for (const piece of block.pieces) {
+          this.followed(piece);
+        }
+      }
+    }
+
+    const isChanging = this.isWorldChanged(one);
+    const wasChanging = this.changes[one.index] == true;
+
+    cellPut(this.changes, one.index, isChanging);
+
+    if (!this.isSourced(one)) {
+      return isChanging != wasChanging;
+    }
+
+    let mask = this.marks[one.out] ?? 0;
+    const isInside = this.deeps[one.out] == true;
+    if (this.makers[one.index] == true) {
+      mask = this.holds[one.out] ?? 0;
+    }
+
+    const isSame =
+      mask == this.masks[one.index] &&
+      isInside == this.insides[one.index] &&
+      isChanging == wasChanging;
+
+    cellPut(this.masks, one.index, mask);
+    cellPut(this.insides, one.index, isInside);
+
+    return !isSame;
+  }
+
+  private readonly isWorldChanged(one: Read<ActsFunction>): boolean {
+    const count = one.signature?.params.length ?? 0;
+    const world = 1 << (count - 1);
+    if (this.worlds[one.index] != true) {
+      return false;
+    }
+
+    return one.blocks.some((block) => {
+      return block.pieces.some((piece) => this.isChange(piece, world));
+    });
+  }
+
+  private readonly isChange(piece: Read<ActsPiece>, world: int): boolean {
+    switch (piece.kind) {
+      case PieceKind.Put:
+      case PieceKind.Store:
+        return this.isMarked(piece.first, world);
+      case PieceKind.Take:
+        return this.isMarked(piece.second, world);
+      case PieceKind.Call:
+        return this.isGivenAway(piece, world);
+      default:
+        return false;
+    }
+  }
+
+  private readonly isMarked(register: int, world: int): boolean {
+    return ((this.marks[register] ?? 0) & world) != 0;
+  }
+
+  private readonly isGivenAway(call: Read<ActsPiece>, world: int): boolean {
+    const passes = this.passes[call.callee] ?? [];
+
+    for (let at = 0; at < call.args.length; at++) {
+      const isLast = at + 1 == passes.length;
+      let isChanging = (passes[at] ?? ActsPass.Read) != ActsPass.Read;
+      if (isLast && this.worlds[call.callee] == true) {
+        isChanging = this.changes[call.callee] == true;
+      }
+      if (isChanging && this.isMarked(call.args[at] ?? -1, world)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private started(one: Read<ActsFunction>): void {
+    this.marks = [];
+    this.holds = [];
+    this.deeps = [];
+
+    for (const param of one.signature?.params ?? []) {
+      let mark = 0;
+      if (param.pass != ActsPass.Own) {
+        mark = 1 << this.marks.length;
+      }
+
+      this.marks.push(mark);
+      this.holds.push(0);
+      this.deeps.push(false);
+    }
+
+    while (this.marks.length < one.width) {
+      this.marks.push(0);
+      this.holds.push(0);
+      this.deeps.push(false);
+    }
+  }
+
+  private followed(piece: Read<ActsPiece>): void {
+    switch (piece.kind) {
+      case PieceKind.Copy:
+        this.pointed(piece.first, this.marks[piece.second] ?? 0);
+        this.deepened(piece.first, this.deeps[piece.second] == true);
+
+        return this.shared(piece.first, piece.second);
+      case PieceKind.Item:
+      case PieceKind.Field:
+        this.pointed(piece.first, this.seenIn(piece.second));
+        this.deepened(piece.first, true);
+
+        return this.shared(piece.first, piece.second);
+      case PieceKind.Take:
+        this.pointed(piece.first, this.holds[piece.second] ?? 0);
+        this.deepened(piece.first, true);
+
+        return this.filled(piece.first, this.holds[piece.second] ?? 0);
+      case PieceKind.Put:
+      case PieceKind.Store:
+        return this.filled(piece.first, this.seenIn(piece.third));
+      case PieceKind.Call:
+        return this.answered(piece);
+      default:
+        return;
+    }
+  }
+
+  private readonly seenIn(register: int): int {
+    return (this.marks[register] ?? 0) | (this.holds[register] ?? 0);
+  }
+
+  private pointed(register: int, mask: int): void {
+    const before = this.marks[register] ?? 0;
+    if ((before | mask) != before) {
+      this.isMoving = true;
+
+      cellPut(this.marks, register, before | mask);
+    }
+  }
+
+  private filled(register: int, mask: int): void {
+    const before = this.holds[register] ?? 0;
+    if ((before | mask) != before) {
+      this.isMoving = true;
+
+      cellPut(this.holds, register, before | mask);
+    }
+  }
+
+  private shared(first: int, second: int): void {
+    this.filled(first, this.holds[second] ?? 0);
+    this.filled(second, this.holds[first] ?? 0);
+  }
+
+  private deepened(register: int, isInside: boolean): void {
+    if (isInside && this.deeps[register] != true) {
+      this.isMoving = true;
+
+      cellPut(this.deeps, register, true);
+    }
+  }
+
+  private answered(call: Read<ActsPiece>): void {
+    const mask = this.masks[call.callee] ?? 0;
+    let seen = 0;
+
+    for (let at = 0; at < call.args.length; at++) {
+      const isNamed = at < kMostSources && (mask & (1 << at)) != 0;
+      const arg = call.args[at] ?? -1;
+      if (isNamed) {
+        seen = seen | this.seenIn(arg);
+
+        this.deepened(call.first, this.deeps[arg] == true);
+      }
+    }
+
+    if (this.makers[call.callee] == true) {
+      return this.filled(call.first, seen);
+    }
+
+    this.pointed(call.first, seen);
+    this.deepened(call.first, this.insides[call.callee] == true);
+  }
+
+  private signed(one: ActsFunction): void {
+    const signature = one.signature;
+    const isWorldly = this.worlds[one.index] == true;
+    if (signature == undefined || !(isWorldly || this.isFollowed(one))) {
+      return;
+    }
+
+    const last = signature.params.length - 1;
+    const isChanging = isWorldly && this.changes[one.index] == true;
+    const params = signature.params.map((param, at): ActsParam => {
+      let pass = param.pass;
+      if (at == last && isChanging) {
+        pass = ActsPass.Lent;
+      }
+
+      return {
+        pass,
+        shape: param.shape,
+        isNullable: param.isNullable,
+        isFresh: param.isFresh,
+        into: param.into.slice(),
+      };
+    });
+    const made: ActsSignature = {
+      params,
+      gives: this.givesOf(signature, one),
+      isOrNothing: signature.isOrNothing,
+      places: signature.places.slice(),
+      gaps: signature.gaps.slice(),
+    };
+
+    one.signature = made;
+  }
+
+  private readonly givesOf(
+    signature: Read<ActsSignature>,
+    one: Read<ActsFunction>,
+  ): ActsGives {
+    const mask = this.masks[one.index] ?? 0;
+    const shape = signature.gives.shape;
+    const isFresh = signature.gives.kind == GivesKind.Fresh;
+    const into: int[] = [];
+    if (!this.isSourced(one) || (mask == 0 && !isFresh)) {
+      return {
+        kind: signature.gives.kind,
+        shape,
+        into: signature.gives.into.slice(),
+      };
+    }
+
+    for (let at = 0; at < signature.params.length; at++) {
+      if ((mask & (1 << at)) != 0) {
+        into.push(at);
+      }
+    }
+
+    if (isFresh) {
+      return { kind: GivesKind.Fresh, shape, into };
+    }
+
+    const only = into[0] ?? -1;
+    const isWhole =
+      into.length == 1 &&
+      this.insides[one.index] != true &&
+      signature.params[only]?.shape == shape;
+    if (isWhole) {
+      return { kind: GivesKind.Look, shape, into };
+    }
+
+    return { kind: GivesKind.Item, shape, into };
+  }
+}

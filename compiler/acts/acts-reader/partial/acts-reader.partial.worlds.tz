@@ -3,13 +3,11 @@ import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
 import {
   kCallCode,
   kLoadCode,
-  kReturnCode,
   kStoreCode,
 } from "../../../ledger/const/ledger.const.llvm.tz";
 import {
   ActShapeKind,
   CalleeKind,
-  HeapKind,
 } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
 import {
@@ -19,11 +17,10 @@ import {
   LLVMGetInstructionOpcode,
   LLVMGetNextBasicBlock,
   LLVMGetNextInstruction,
-  LLVMGetNumArgOperands,
-  LLVMGetNumOperands,
   LLVMGetOperand,
 } from "../../../lower/llvm-api/llvm-read.tz";
 import {
+  ActsGives,
   ActsParam,
   ActsPass,
   ActsSignature,
@@ -52,8 +49,6 @@ partial class ActsReader {
 
     for (let index = 0; index < this.fns.length; index++) {
       this.needs.push(false);
-      this.changes.push(false);
-      this.worldGiven.push(false);
       this.calls.push([]);
     }
 
@@ -101,23 +96,13 @@ partial class ActsReader {
       return;
     }
 
-    this.worldLoads = new Set<LLVMValue>();
-    this.worldWalked(index, fn, true);
-    this.worldWalked(index, fn, false);
-  }
-
-  private worldWalked(index: int, fn: LLVMValue, isFirst: boolean): void {
     let block = LLVMGetFirstBasicBlock(fn);
 
     while (block != undefined) {
       let instruction = LLVMGetFirstInstruction(block);
 
       while (instruction != undefined) {
-        if (isFirst) {
-          this.worldLoaded(instruction);
-        } else {
-          this.worldSeen(index, instruction);
-        }
+        this.worldSeen(index, instruction);
 
         instruction = LLVMGetNextInstruction(instruction);
       }
@@ -126,77 +111,30 @@ partial class ActsReader {
     }
   }
 
-  private worldLoaded(instruction: LLVMValue): void {
-    if (LLVMGetInstructionOpcode(instruction) != kLoadCode) {
-      return;
-    }
-    if (this.worlds.has(LLVMGetOperand(instruction, 0))) {
-      this.worldLoads.add(instruction);
-    }
-  }
-
   private worldSeen(index: int, instruction: LLVMValue): void {
     const code = LLVMGetInstructionOpcode(instruction);
-    const name = this.ledger.heapNameOf(instruction);
-    const isChanging =
-      name != undefined &&
-      (name.kind == HeapKind.Put || name.kind == HeapKind.Take);
-    if (name != undefined && isChanging && this.isWorldLoad(name.holder)) {
-      cellPut(this.changes, index, true);
-    }
-    if (code == kLoadCode) {
-      if (this.worlds.has(LLVMGetOperand(instruction, 0))) {
-        cellPut(this.needs, index, true);
-      }
-
-      return;
-    }
-    if (code == kStoreCode) {
-      if (this.worlds.has(LLVMGetOperand(instruction, 1))) {
-        cellPut(this.needs, index, true);
-        cellPut(this.changes, index, true);
-      }
-
-      return;
-    }
     if (code == kCallCode) {
-      return this.worldCall(index, instruction);
-    }
-    if (code != kReturnCode || LLVMGetNumOperands(instruction) == 0) {
-      return;
-    }
-    if (this.isWorldLoad(LLVMGetOperand(instruction, 0))) {
-      cellPut(this.worldGiven, index, true);
-    }
-  }
-
-  private worldCall(index: int, call: LLVMValue): void {
-    const target = this.indexes.get(LLVMGetCalledValue(call));
-    const known = this.calls[index];
-    if (target == undefined || known == undefined) {
-      return;
-    }
-
-    known.push(target);
-
-    const signature = this.signatures[target];
-    const count = LLVMGetNumArgOperands(call).toInt();
-    if (signature == undefined) {
-      return;
-    }
-
-    for (let at = 0; at < count; at++) {
-      const place = signature.places[at] ?? -1;
-      const pass = signature.params[place]?.pass ?? ActsPass.Read;
-      const value = LLVMGetOperand(call, at.toUint32());
-      if (pass != ActsPass.Read && this.isWorldLoad(value)) {
-        cellPut(this.changes, index, true);
+      const target = this.indexes.get(LLVMGetCalledValue(instruction));
+      const known = this.calls[index];
+      if (target != undefined && known != undefined) {
+        known.push(target);
       }
-    }
-  }
 
-  private readonly isWorldLoad(value: LLVMValue): boolean {
-    return this.worldLoads.has(value);
+      return;
+    }
+
+    const isLoad = code == kLoadCode;
+    if (!isLoad && code != kStoreCode) {
+      return;
+    }
+
+    let place = 1;
+    if (isLoad) {
+      place = 0;
+    }
+    if (this.worlds.has(LLVMGetOperand(instruction, place.toUint32()))) {
+      cellPut(this.needs, index, true);
+    }
   }
 
   private needsSpread(): boolean {
@@ -212,32 +150,51 @@ partial class ActsReader {
   }
 
   private needsGrown(index: int): boolean {
-    let isNeeding = this.needs[index] ?? false;
-    let isChanging = this.changes[index] ?? false;
-    const before = isNeeding;
-    const changed = isChanging;
+    const wasNeeding = this.needs[index] ?? false;
+    const targets = this.calls[index] ?? [];
+    const isNeeding = targets.some((target) => {
+      return this.isWorldRead(target) && this.needs[target] == true;
+    });
 
-    for (const target of this.calls[index] ?? []) {
-      if (!this.isWorldRead(target)) {
-        continue;
-      }
-      if (this.needs[target] == true) {
-        isNeeding = true;
-      }
-      if (this.changes[target] == true) {
-        isChanging = true;
-      }
+    cellPut(this.needs, index, wasNeeding || isNeeding);
+
+    return isNeeding && !wasNeeding;
+  }
+
+  private readonly isUnsourced(gives: Read<ActsGives>): boolean {
+    const isLook = gives.kind == GivesKind.Look || gives.kind == GivesKind.Item;
+
+    return isLook && gives.into.length == 0;
+  }
+
+  private sourceMissed(index: int): void {
+    const one = this.signatureAt(index);
+    if (one == undefined || !this.isUnsourced(one.gives)) {
+      return;
     }
 
-    cellPut(this.needs, index, isNeeding);
-    cellPut(this.changes, index, isChanging);
+    const gaps = one.gaps.slice();
 
-    return isNeeding != before || isChanging != changed;
+    gaps.push("a look is given back and the function has no source for it");
+
+    const made: ActsSignature = {
+      params: one.params,
+      gives: { kind: GivesKind.Nothing, shape: 0, into: [] },
+      isOrNothing: false,
+      places: one.places,
+      gaps,
+    };
+
+    cellPut(this.signatures, index, made);
   }
 
   private worldSigned(index: int): void {
+    if (this.needs[index] != true) {
+      return this.sourceMissed(index);
+    }
+
     const one = this.signatures[index];
-    if (one == undefined || this.needs[index] != true) {
+    if (one == undefined) {
       return;
     }
 
@@ -250,33 +207,26 @@ partial class ActsReader {
         into: param.into.slice(),
       };
     });
-    let pass = ActsPass.Read;
-    if (this.changes[index] == true) {
-      pass = ActsPass.Lent;
-    }
 
     params.push({
-      pass,
+      pass: ActsPass.Read,
       shape: this.worldShape,
       isNullable: false,
       isFresh: false,
       into: [],
     });
 
-    let source = one.gives.param;
-    const isLooking =
-      one.gives.kind == GivesKind.Item || one.gives.kind == GivesKind.Look;
-    if (isLooking && this.worldGiven[index] == true) {
-      source = one.params.length;
+    const into = one.gives.into.slice();
+    if (this.isUnsourced(one.gives)) {
+      into.push(one.params.length);
     }
 
     const made: ActsSignature = {
       params,
       gives: {
         kind: one.gives.kind,
-        param: source,
         shape: one.gives.shape,
-        into: one.gives.into.slice(),
+        into,
       },
       isOrNothing: one.isOrNothing,
       places: one.places.slice(),

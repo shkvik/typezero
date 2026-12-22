@@ -8,6 +8,7 @@ import {
   ExprKind,
   IndexExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
 import {
   ArgumentUse,
   CallbackMode,
@@ -22,6 +23,7 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const type = this.literalType(expr);
+    const wanted = this.itemWanted(type);
     const word = this.listText(type);
     const loans: Loan[] = [];
     const mark = this.holdMark();
@@ -36,12 +38,25 @@ partial class OwnershipCheck {
 
       this.checkLookedValue(item, operand, element.spread, word);
       this.hold(operand, item);
+
+      if (!element.spread) {
+        this.checkLentShare(item, operand, wanted);
+      }
+
       loans.push(...this.valueLoans(operand, element.spread));
     }
 
     this.dropHolds(mark);
 
     return { kind: OperandKind.Fresh, loans, loc: expr.loc };
+  }
+
+  private itemWanted(type: Type | undefined): Type | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.values.iteratedItem(type);
   }
 
   private readonly valueLoans(
@@ -157,6 +172,7 @@ partial class OwnershipCheck {
       this.errors.write(this.home, valueExpr.loc, Code.OwnLookAdded, { word });
     } else {
       this.checkLookedValue(valueExpr, value, false, word);
+      this.checkLentShare(valueExpr, value, this.placeTypeOf(target));
       this.addLoans(keeper, loans.slice());
     }
 

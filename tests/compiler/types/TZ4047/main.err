@@ -43,3 +43,6 @@ const box = new Box(made("a"));
 main.tz:75:18: error TZ4047: 'made("c")' has a changeable type and is passed as the copy type 'Problem', so both would share one value; give 'made("c")' the type 'Problem' where it is made
 console.log(seen(made("c")), changed([], "d").length, arrow("e").code);
                  ^
+main.tz:100:18: error TZ4047: 'one' has a changeable type and is passed as the copy type 'Point[]', so both would share one value; give 'one' the type 'Point[]' where it is made
+  lists.forEach((one: Read<Point[]>) => console.log(one.length));
+                 ^

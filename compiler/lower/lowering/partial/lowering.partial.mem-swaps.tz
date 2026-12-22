@@ -41,6 +41,8 @@ partial class Lowering {
     const held = frame.made.load(left.type, left.pointer);
     const other = frame.made.load(right.type, right.pointer);
 
+    this.ledger.moveNoted(held);
+    this.ledger.moveNoted(other);
     frame.made.store(other, left.pointer);
     frame.made.store(held, right.pointer);
 

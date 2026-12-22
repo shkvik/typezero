@@ -22,6 +22,26 @@ partial class ExpressionTypes {
     return this.placeFit(given, wanted) == PlaceFit.Split;
   }
 
+  public isLentSplit(given: Type, wanted: Type): boolean {
+    return this.isSplitAt(given, wanted, true, 0);
+  }
+
+  public readonly lentWantedOf(expr: Expr, wanted: Type): Type | undefined {
+    if (this.types.mentionsParameter(wanted)) {
+      return this.lentWanted.get(expr.id);
+    }
+
+    return wanted;
+  }
+
+  private noteLent(expr: Expr, given: Type, wanted: Type): void {
+    if (this.isLentSplit(given, wanted)) {
+      this.lentWanted.set(expr.id, wanted);
+    } else {
+      this.lentWanted.delete(expr.id);
+    }
+  }
+
   private placeFit(given: Type, wanted: Type): PlaceFit {
     if (given.id == wanted.id || !this.isHolder(given)) {
       return PlaceFit.Whole;
@@ -72,6 +92,8 @@ partial class ExpressionTypes {
     module: int,
     place: string,
   ): void {
+    this.noteLent(expr, given, wanted);
+
     const fit = this.placeFit(given, wanted);
     if (fit == PlaceFit.Torn) {
       const detail = this.types.tornDetail(given, wanted);

@@ -301,6 +301,7 @@ partial class Lowering {
       args,
     });
 
+    this.answerNoted(value, bytes.tz);
     this.dropping(frame, bytes);
 
     return { type: kPointerType, value, tz: bytes.tz, owned: true };
@@ -399,6 +400,8 @@ partial class Lowering {
         args: [size, zeroed],
       });
 
+      this.answerNoted(value, result);
+
       return { type: kPointerType, value, tz: result, owned: true };
     }
     if (member.name == "from" && this.isString(given.tz)) {
@@ -407,6 +410,8 @@ partial class Lowering {
         tree.exprAt(tree.argumentsOf(call.argsList)[1]?.exprId),
       );
       const value = this.bufferOfTextMade(frame, given, encoding);
+
+      this.answerNoted(value, result);
 
       this.dropping(frame, given);
 
@@ -420,6 +425,7 @@ partial class Lowering {
         args: [kind, given.value],
       });
 
+      this.answerNoted(value, result);
       this.dropping(frame, given);
 
       return { type: kPointerType, value, tz: result, owned: true };

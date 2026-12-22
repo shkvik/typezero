@@ -1,3 +1,7 @@
 main.tz
   2:11 type Shape = { readonly area: () => double }
   6:11 type Named = { name: string }
+  22:6 type Point = { readonly x: int }
+  23:6 type Loose = { x: int }
+  25:11 type Source = { readonly all: () => Read<Point[]>; readonly top: () => Read<Point>; readonly made: () => Point[] }
+  31:11 type Wide = { readonly all: () => Read<Loose[]>; readonly top: () => Read<Point>; readonly made: () => Point[] }

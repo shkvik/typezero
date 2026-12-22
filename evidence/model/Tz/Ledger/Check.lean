@@ -49,7 +49,30 @@ structure Root where
   param : Option Nat := none
   /-- The parts of the block that hold nothing for sure: it was just made. -/
   empty : List Nat := []
+  /-- The parts of the block that hold something for sure: the code has tested it. -/
+  full : List Nat := []
   deriving Repr
+
+/-- What else the check knows of the value in a register. -/
+structure Note where
+  /-- `(n, i)`: the block the register points at is what the part `i` of the block of the
+  root `n` owns, or is under it. -/
+  way : Option (Nat × Nat) := none
+  /-- `(n, i)`: the register was read from the part `i` of the block of the root `n`, and
+  holds nothing only when that part holds nothing. -/
+  came : Option (Nat × Nat) := none
+  deriving DecidableEq, Repr
+
+/-- The note without what it says of the roots `lost` names. -/
+def Note.without (note : Note) (lost : Nat → Nat → Bool) : Note :=
+  { way :=
+      match note.way with
+      | some (n, i) => if lost n i then none else some (n, i)
+      | none => none
+    came :=
+      match note.came with
+      | some (n, i) => if lost n i then none else some (n, i)
+      | none => none }
 
 /-- The looks held in the value look into the root `n`, which was changed: they are not to
 be read any more. -/
@@ -64,6 +87,16 @@ def Root.looking (root : Root) (tops : List Nat) (i : Nat) : Root :=
 def rename (k n j : Nat) : Nat :=
   if j = k then n else j
 
+/-- The two are ways into the value of the root `n` through two parts of its block. -/
+def parted (n : Nat) : Option (Nat × Nat) → Option (Nat × Nat) → Bool
+  | some (k, i), some (l, j) => k == n && l == n && i != j
+  | _, _ => false
+
+/-- The pair speaks of the root `n`. -/
+def within (n : Nat) : Option (Nat × Nat) → Bool
+  | some (k, _) => k == n
+  | none => false
+
 structure Check where
   seen : Nat → Seen
   /-- `none`: no block with this number is known, or the block became a part of another
@@ -73,6 +106,7 @@ structure Check where
   /-- The register holds a look that was read through fixed parts only, from a whole
   value: the block it points at stays where it is for as long as that value lives. -/
   firm : Nat → Bool := fun _ => false
+  note : Nat → Note := fun _ => {}
 
 namespace Check
 
@@ -82,11 +116,16 @@ def initial : Check :=
 def set (c : Check) (r : Nat) (s : Seen) : Check :=
   { c with
     seen := fun x => if x = r then s else c.seen x
-    firm := fun x => if x = r then false else c.firm x }
+    firm := fun x => if x = r then false else c.firm x
+    note := fun x => if x = r then {} else c.note x }
 
 /-- The register is noted as holding a look read through fixed parts only, or not. -/
 def noted (c : Check) (r : Nat) (firm : Bool) : Check :=
   { c with firm := fun x => if x = r then firm else c.firm x }
+
+/-- What else is known of the value in the register. -/
+def remarked (c : Check) (r : Nat) (note : Note) : Check :=
+  { c with note := fun x => if x = r then note else c.note x }
 
 def put (c : Check) (n : Nat) (root : Root) : Check :=
   { c with root := fun k => if k = n then some root else c.root k }
@@ -189,13 +228,61 @@ def steady (c : Check) (a i : Nat) : Bool :=
   | .item _ shape => c.firm a && shape.fixed i
   | _ => false
 
+/-- The way, when it is into the value of a root the function may change. -/
+def softWay (c : Check) : Option (Nat × Nat) → Option (Nat × Nat)
+  | some (n, i) =>
+    match c.root n with
+    | some root => if root.frozen then none else some (n, i)
+    | none => none
+  | none => none
+
+/-- What the part `i` of the block the register points at owns is what this part of the
+block of a root owns, or is under it. It is noted only of roots the function may change:
+what may only be read is not changed anyway. -/
+def wayAt (c : Check) (a i : Nat) : Option (Nat × Nat) :=
+  match c.seen a with
+  | .root n =>
+    match c.root n with
+    | some root =>
+      match root.shape.part i with
+      | some (.own _) => if root.frozen then none else some (n, i)
+      | _ => none
+    | none => none
+  | .item _ shape =>
+    match shape.part i with
+    | some (.own _) => c.softWay (c.note a).way
+    | _ => none
+  | _ => none
+
+/-- The part `i` of the block the register points at is this part of the block of a root:
+the register points at a whole value. -/
+def cameAt (c : Check) (a i : Nat) : Option (Nat × Nat) :=
+  match c.owner a with
+  | some (n, _) => some (n, i)
+  | none => none
+
+/-- The part `i` of the block the register points at holds something for sure. -/
+def brims (c : Check) (a i : Nat) : Bool :=
+  match c.owner a with
+  | some (_, root) => root.full.contains i
+  | none => false
+
+/-- When something is taken out of the part `i` of the block the register points at, inside
+the value of the root `n`, the part `j` of the block of the root keeps what it holds. -/
+def spared (c : Check) (n a i j : Nat) : Bool :=
+  match c.seen a with
+  | .root _ => i != j
+  | .item _ _ => within n (c.note a).way
+  | _ => false
+
 /-- A new alive root; the register points at it. -/
 def grown (c : Check) (r : Nat) (shape : Shape) (empty : List Nat) : Check :=
   { seen := fun x => if x = r then .root c.next else c.seen x
     root := fun k =>
       if k = c.next then some { alive := true, shape := shape, empty := empty } else c.root k
     next := c.next + 1
-    firm := fun x => if x = r then false else c.firm x }
+    firm := fun x => if x = r then false else c.firm x
+    note := fun x => if x = r then {} else c.note x }
 
 /-- The root `k`, a value of the shape `s`, becomes a part of the value of the root `n`: it
 is not known alone any more. What pointed at it or into it points into the value of `n`
@@ -223,13 +310,17 @@ def pushed (c : Check) (n k i : Nat) (s : Shape) (one : Root) : Check :=
       | .root j => if j = k then false else c.firm x
       | .item tops _ => if k ∈ tops then false else c.firm x
       | .loose tops _ => if k ∈ tops then false else c.firm x
-      | _ => c.firm x }
+      | _ => c.firm x
+    note := fun x => (c.note x).without fun j _ => j == k }
 
 /-- The value of the root `n` may have lost blocks: what pointed into it may point at
 freed memory, and so may the looks into it that other values hold. The registers `keep`
 names are left as they are: those that hold a look through fixed parts only, when the
-block that is lost was not in a fixed part. -/
-def changed (c : Check) (n : Nat) (keep : Nat → Bool := fun _ => false) : Check :=
+block that is lost was not in a fixed part. The parts `spares` names of the block of the
+root hold what they held, and the ways the registers `sides` names go are the ways they
+went. -/
+def changed (c : Check) (n : Nat) (keep : Nat → Bool := fun _ => false)
+    (spares sides : Nat → Bool := fun _ => false) : Check :=
   { c with
     seen := fun x =>
       match c.seen x with
@@ -238,15 +329,45 @@ def changed (c : Check) (n : Nat) (keep : Nat → Bool := fun _ => false) : Chec
       | other => other
     root := fun j =>
       (c.root j).map fun root =>
-        if j = n then { root.marked n with empty := [] } else root.marked n }
+        if j = n then { root.marked n with empty := [], full := root.full.filter spares }
+        else root.marked n
+    note := fun x =>
+      { way := if sides x then (c.note x).way else ((c.note x).without fun j _ => j == n).way
+        came := ((c.note x).without fun j i => j == n && !spares i).came } }
+
+/-- A look was taken out of the value of the root `n`: only the parts `spares` names of its
+block hold something still for sure. -/
+def drained (c : Check) (n : Nat) (spares : Nat → Bool) : Check :=
+  { c with
+    root := fun j =>
+      (c.root j).map fun root =>
+        if j = n then { root with full := root.full.filter spares } else root
+    note := fun x =>
+      { way := (c.note x).way
+        came := ((c.note x).without fun j i => j == n && !spares i).came } }
+
+/-- Other parts are known to hold something, and other things are noted. -/
+def refilled (c : Check) (full : Nat → List Nat → List Nat) (note : Nat → Note) : Check :=
+  { c with
+    root := fun j => (c.root j).map fun root => { root with full := full j root.full }
+    note := note }
+
+/-- The register holds an address for sure: the part it was read from holds something. -/
+def filled (c : Check) (r : Nat) (tops : List Nat) (s : Shape) : Check :=
+  (((c.set r (.item tops s)).noted r (c.firm r)).remarked r (c.note r)).refilled
+    (fun n full =>
+      match (c.note r).came with
+      | some (k, i) => if n = k then i :: full else full
+      | none => full)
+    (((c.set r (.item tops s)).noted r (c.firm r)).remarked r (c.note r)).note
 
 /-- The value of the root `n`, which is the function's own, is locked: every owning part of
 its block is fixed from now on. The block is of another shape now, so what pointed into the
 value is not known any more, and the looks into it that other values hold are not to be
 read. -/
-def locked (c : Check) (n : Nat) (root : Root) : Check :=
+def locked (c : Check) (n : Nat) (root : Root) (shape : Shape) : Check :=
   (c.changed n).put n
-    { alive := true, shape := root.shape.locked, srcs := root.srcs
+    { alive := true, shape := shape, srcs := root.srcs
       stale := root.stale || root.srcs.contains n }
 
 /-- The look the register holds is at a block of another shape than `s`, and of a shape
@@ -269,7 +390,8 @@ def taken (c : Check) (r n : Nat) (list : Root) (s : Shape) : Check :=
             stale := list.stale || list.srcs.contains n }
       else c.root k
     next := c.next + 1
-    firm := fun x => if x = r then false else c.firm x }
+    firm := fun x => if x = r then false else c.firm x
+    note := fun x => if x = r then {} else c.note x }
 
 /-- A part that is fixed gets a block only while the check holds it for empty, and only in
 a whole value: so a field that is written once is filled when its object is made. -/
@@ -305,7 +427,7 @@ def added (c : Check) (a i v : Nat) : Option Check :=
 def step (c : Check) : Act → Option Check
   | .make r shape => some (c.grown r shape (List.range shape.width))
   | .made r => some (c.grown r (.list .leaf) [])
-  | .copy r s => some ((c.set r (c.seen s)).noted r (c.firm s))
+  | .copy r s => some (((c.set r (c.seen s)).noted r (c.firm s)).remarked r (c.note s))
   | .clear r => some (c.set r .null)
   | .mark r => some (c.set r .plain)
   | .read r =>
@@ -327,13 +449,17 @@ def step (c : Check) : Act → Option Check
     | none => none
   | .item r a i =>
     match c.reach a i with
-    | some (tops, s) => some ((c.set r (.item tops s)).noted r (c.steady a i))
+    | some (tops, s) =>
+      some (((c.set r (.item tops s)).noted r (c.steady a i)).remarked r
+        { way := c.wayAt a i })
     | none => none
   | .field r a i =>
     if c.bare a i then some (c.set r .null)
     else
       match c.reach a i with
-      | some (tops, s) => some ((c.set r (.loose tops s)).noted r (c.steady a i))
+      | some (tops, s) =>
+        some (((c.set r (if c.brims a i then .item tops s else .loose tops s)).noted r
+          (c.steady a i)).remarked r { way := c.wayAt a i, came := c.cameAt a i })
       | none => none
   | .push a i v => c.added a i v
   | .store a i v =>
@@ -351,12 +477,17 @@ def step (c : Check) : Act → Option Check
       match shape.part i with
       | some (.own s) =>
         if shape.fixed i then
-          if (c.mine a).isSome then some ((c.changed n).taken r n list s) else none
-        else some ((c.changed n fun q => c.firm q || c.apart s q).taken r n list s)
+          if list.lent then none
+          else
+            some ((c.changed n (fun q => parted n (c.wayAt a i) (c.note q).way)
+              (c.spared n a i) fun q => parted n (c.wayAt a i) (c.note q).way).taken r n list s)
+        else
+          some ((c.changed n (fun q => c.firm q || c.apart s q || parted n (c.wayAt a i) (c.note q).way)
+            (c.spared n a i) fun q => parted n (c.wayAt a i) (c.note q).way).taken r n list s)
       | some (.look s) =>
         match c.views [n] with
-        | some srcs => some (c.set r (.item srcs s))
-        | none => some (c.set r .gone)
+        | some srcs => some ((c.drained n (c.spared n a i)).set r (.item srcs s))
+        | none => some ((c.drained n (c.spared n a i)).set r .gone)
       | none => none
     | none => none
   | .drop a shape =>
@@ -378,7 +509,8 @@ def step (c : Check) : Act → Option Check
     | none => none
   | .lock a shape =>
     match c.mine a with
-    | some (n, root) => if root.shape.locked == shape then some (c.locked n root) else none
+    | some (n, root) =>
+      if shape.flat == root.shape.locked then some (c.locked n root shape) else none
     | none => none
 
 def run (c : Check) : List Act → Option Check

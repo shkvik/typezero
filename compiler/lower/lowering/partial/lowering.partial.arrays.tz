@@ -154,6 +154,7 @@ partial class Lowering {
       const at = frame.made.element(element, data, position);
 
       frame.made.store(owned.value, at);
+      this.itemPut(frame, array, item);
     }
 
     return this.arrayMade(frame, array, type);
@@ -453,18 +454,18 @@ partial class Lowering {
     const address = frame.made.element(element, data, at);
     const value = frame.made.load(element, address);
     const loaded: IrValue = { type: element, value, tz: item };
+    const isShared = !this.isMovable(loaded);
+    const isOwned = array.owned == true && !this.isLookingArray(array.tz);
 
-    this.itemNamed(value, array.value, item);
+    this.popNamed(value, array.value, item, isOwned && !isShared);
 
     if (array.owned != true && array.isStatic == true) {
       return this.staticValue(loaded);
     }
-
-    const isShared = !this.isMovable(loaded);
     if (array.ownedFlag != undefined && isShared) {
       return this.owning(frame, loaded);
     }
-    if (array.owned != true || this.isLookingArray(array.tz)) {
+    if (!isOwned) {
       return loaded;
     }
     if (!isShared) {

@@ -37,6 +37,7 @@ import {
   ClosureCapture,
   Frame,
   IrValue,
+  LayoutShape,
   PassRule,
   PendingClosure,
   Place,
@@ -200,7 +201,7 @@ partial class Lowering {
     captures: Read<ClosureCapture[]>,
     code: LLVMValue,
   ): ClassLayout {
-    const fields: InstanceField[] = captures.map((one) => ({
+    const fields = captures.map((one): InstanceField => ({
       name: one.field,
       loc: 0,
       type: this.capturedType(one),
@@ -212,7 +213,7 @@ partial class Lowering {
     const size = this.structSize(placed);
     const classId = this.nextClassId();
     const drop = this.dropFunction(name, struct, placed, []);
-    const shape = { name: "", fields, flags: 0 };
+    const shape: LayoutShape = { name: "", fields, flags: 0 };
     const descriptor = this.layoutDescriptor(shape, drop, placed, classId, [
       code,
     ]);

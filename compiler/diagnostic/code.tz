@@ -351,6 +351,7 @@ export enum Code {
   ReadonlyNotArray = "TZ2017",
   ReadonlyNotField = "TZ2018",
   ImplementsReadonlyField = "TZ2019",
+  ExtendsReadonlyField = "TZ2020",
   JsonUnchecked = "TZ2517",
   NotAnObject = "TZ2518",
   ObjectIntoJson = "TZ2519",

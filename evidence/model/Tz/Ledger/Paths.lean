@@ -227,7 +227,7 @@ def Check.tidy (c : Check) : Check :=
 /-- The registers of the list hold something that may be freed; with `kept`, those that
 point at an alive root stay. -/
 def Check.blurred (c : Check) (written : List Nat) (kept : Bool) : Check :=
-  { c with
+  { c.bald with
     seen := fun r =>
       if r ∈ written then
         match c.seen r with
@@ -237,8 +237,9 @@ def Check.blurred (c : Check) (written : List Nat) (kept : Bool) : Check :=
 
 /-- Makes the head of a loop know less, until it covers the state the loop is entered with
 and the states its body ends with: a register that says more than one of them holds
-"something that may be freed" from then on, and a list of looks that one of them does not
-bear out is not to be read. `ends` gives the states the body ends with. -/
+"something that may be freed" from then on, a list of looks that one of them does not
+bear out is not to be read, and the notes and full parts one of them does not bear out are
+forgotten. `ends` gives the states the body ends with. -/
 def Check.widened (ends : Check → List Check) (width : Nat) (entry : Check) :
     Nat → Check → Check
   | 0, head => head
@@ -246,16 +247,17 @@ def Check.widened (ends : Check → List Check) (width : Nat) (entry : Check) :
     let others := entry :: ends head
     let more := (List.range width).filter fun r =>
       others.any fun other => !head.coversSeen other (head.turned other width) r
+    let thin := others.foldl (fun known other => known.meet other width) head
     let lost := (List.range head.next).filter fun a =>
-      others.any fun other => !head.coversRoot other (head.turned other width) a
-    if more.isEmpty && lost.isEmpty then head
+      others.any fun other => !thin.coversRoot other (thin.turned other width) a
+    if more.isEmpty && lost.isEmpty && others.all fun other => head.borne other width then head
     else
       Check.widened ends width entry tries
-        { head with
+        { thin with
           seen := fun r => if r ∈ more then .gone else head.seen r
           root := fun a =>
-            if a ∈ lost then (head.root a).map fun root => { root with stale := true }
-            else head.root a }
+            if a ∈ lost then (thin.root a).map fun root => { root with stale := true }
+            else thin.root a }
 
 /-- Adds heads to a loop until every state the body ends with is covered by one of them,
 or the tries run out. With several heads a loop may come back in one of several shapes: a
@@ -268,7 +270,7 @@ def Check.grownHeads (ends : Check → List Check) (width : Nat) : Nat → List 
     | [] => heads
     | first :: _ =>
       if heads.length < 6 then
-        Check.grownHeads ends width tries (heads ++ [first.tidy.narrowed width])
+        Check.grownHeads ends width tries (heads ++ [first.bald.tidy.narrowed width])
       else heads
 
 /-- The states the code may fall out with, as far as the check can tell without proof. It
@@ -286,7 +288,7 @@ def Check.ends (sigs : Nat → Option Signature) (width : Nat) : Code → Check 
   | .leave, _ => []
   | .loop body, c =>
     match (Check.widened (Check.ends sigs width body) width c 4 (c.tidy.narrowed width) ::
-        Check.grownHeads (Check.ends sigs width body) width 4 [c.tidy.narrowed width]).filter
+        Check.grownHeads (Check.ends sigs width body) width 4 [c.bald.tidy.narrowed width]).filter
         fun head => !(Check.ends sigs width body head).isEmpty with
     | [] => [c.tidy.narrowed width]
     | found => found
@@ -310,13 +312,13 @@ def Check.ends (sigs : Nat → Option Signature) (width : Nat) : Code → Check 
     | .gone => Check.ends sigs width empty (c.set r .null) ++ Check.ends sigs width full c
     | .loose tops s =>
       Check.ends sigs width empty (c.set r .null) ++
-        Check.ends sigs width full (c.set r (.item tops s))
+        Check.ends sigs width full (c.filled r tops s)
     | _ => Check.ends sigs width full c
 
 /-- The heads the check tries for a loop that comes back in several shapes. -/
 def Check.heads (c : Check) (sigs : Nat → Option Signature) (width : Nat) (body : Code) :
     List Check :=
-  (Check.grownHeads (Check.ends sigs width body) width 4 [c.tidy.narrowed width]).map
+  (Check.grownHeads (Check.ends sigs width body) width 4 [c.bald.tidy.narrowed width]).map
     fun head => head.narrowed width
 
 /-- The states the check tries at the head of a loop. They are guesses: each is tested,
@@ -387,7 +389,7 @@ def Check.passes (c : Check) (sigs : Nat → Option Signature) (width : Nat)
       (c.set r .null).passes sigs width done empty rest && c.passes sigs width done full rest
     | .loose tops s =>
       (c.set r .null).passes sigs width done empty rest &&
-        (c.set r (.item tops s)).passes sigs width done full rest
+        (c.filled r tops s).passes sigs width done full rest
     | _ => c.passes sigs width done full rest
 
 /-- The ledger lets a function that calls nothing pass: every path of it ends with
@@ -449,6 +451,7 @@ stands for it after any number of rounds. -/
 theorem rounds_good {head : Check} {width : Nat} {done rest : Check → Bool}
     (body : (Nat → Luck) → Machine → Ended)
     (wide : ∀ r, width ≤ r → head.seen r = .gone)
+    (bare : ∀ r, width ≤ r → head.note r = {})
     (trimmed : ∀ n, head.next ≤ n → head.root n = none)
     (again : ∀ (place : Nat → Blk) (tag : Blk → Option Tag) (m : Machine) (luck : Nat → Luck),
       Fits frame guest origin place tag head m →
@@ -472,14 +475,15 @@ theorem rounds_good {head : Check} {width : Nat} {done rest : Check → Bool}
       rw [result] at once
       obtain ⟨moved, marks, after, fits_after, covered, kept⟩ := once
       exact Ended.Good.since kept
-        (rounds_good body wide trimmed again passed count _ _ machine left
-          (fits_after.covered wide trimmed covered))
+        (rounds_good body wide bare trimmed again passed count _ _ machine left
+          (fits_after.covered wide bare trimmed covered))
 
 /-- A loop with several heads: when each round leaves a state that one of the heads
 covers, some head stands for the machine after any number of rounds. -/
 theorem rounds_many {heads : List Check} {width : Nat} {done rest : Check → Bool}
     (body : (Nat → Luck) → Machine → Ended)
     (wide : ∀ head ∈ heads, ∀ r, width ≤ r → head.seen r = .gone)
+    (bare : ∀ head ∈ heads, ∀ r, width ≤ r → head.note r = {})
     (trimmed : ∀ head ∈ heads, ∀ n, head.next ≤ n → head.root n = none)
     (again : ∀ head ∈ heads, ∀ (place : Nat → Blk) (tag : Blk → Option Tag) (m : Machine) (luck : Nat → Luck),
       Fits frame guest origin place tag head m →
@@ -507,8 +511,8 @@ theorem rounds_many {heads : List Check} {width : Nat} {done rest : Check → Bo
       obtain ⟨moved, marks, after, fits_after, covered, kept⟩ := once
       obtain ⟨other, among, covers⟩ := List.any_eq_true.mp covered
       exact Ended.Good.since kept
-        (rounds_many body wide trimmed again passed count other among _ _ machine left
-          (fits_after.covered (wide other among) (trimmed other among) covers))
+        (rounds_many body wide bare trimmed again passed count other among _ _ machine left
+          (fits_after.covered (wide other among) (bare other among) (trimmed other among) covers))
 
 /-- Writing into a register what it holds changes nothing. -/
 theorem Machine.set_held (m : Machine) (r : Nat) : m.set r (m.reg r) = m := by
@@ -598,11 +602,15 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
         intro n far
         dsimp only [Check.narrowed] at far ⊢
         rw [if_no (Nat.not_lt.mpr far)]
-      exact rounds_good (exec calls body) wide trimmed
+      have bare : ∀ r, width ≤ r → (guess.narrowed width).note r = {} := by
+        intro r far
+        dsimp only [Check.narrowed]
+        rw [if_no (Nat.not_lt.mpr far)]
+      exact rounds_good (exec calls body) wide bare trimmed
         (fun again marks' machine' left' fits_head =>
           passes_good good body width done _ again marks' (guess.narrowed width) machine' left'
             fits_head passes_body)
-        rest_ok count _ _ machine left (fits_start.covered wide trimmed covers_entry)
+        rest_ok count _ _ machine left (fits_start.covered wide bare trimmed covers_entry)
     unfold Check.passes at passed
     unfold exec
     rcases Bool.or_eq_true_iff.mp passed with single | many
@@ -628,7 +636,13 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
         rw [same] at far ⊢
         dsimp only [Check.narrowed] at far ⊢
         rw [if_no (Nat.not_lt.mpr far)]
-      exact rounds_many (exec calls body) wide trimmed
+      have bare : ∀ head ∈ c.heads sigs width body, ∀ r, width ≤ r → head.note r = {} := by
+        intro head inside r far
+        obtain ⟨raw, same⟩ := shape head inside
+        rw [same]
+        dsimp only [Check.narrowed]
+        rw [if_no (Nat.not_lt.mpr far)]
+      exact rounds_many (exec calls body) wide bare trimmed
         (fun head inside moved marks machine left fits_head => by
           have good_body := passes_good good body width done _ moved marks head machine left
             fits_head (each head inside).1
@@ -645,7 +659,8 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
             obtain ⟨there, marks', state, fits_state, found, kept⟩ := good_body
             exact ⟨there, marks', state, fits_state, by simpa using found, kept⟩)
         (fun head inside => (each head inside).2) _ first among _ _ m _
-        (fits.covered (wide first among) (trimmed first among) covers_entry)
+        (fits.covered (wide first among) (bare first among) (trimmed first among)
+          covers_entry)
     rcases Bool.or_eq_true_iff.mp single with whole | apart
     · exact enter c place tag m _ _ fits whole
     · simp only [Bool.and_eq_true] at apart
@@ -790,9 +805,19 @@ theorem passes_good {sigs : Nat → Option Signature} {calls : Calls}
           have moved := fits.set r (s := .item tops s) (v := .ptr x) ⟨low, x, rfl, inside⟩
           rw [← value, Machine.set_held] at moved
           exact moved
+        have fits_firm : Fits frame guest origin place tag
+            ((c.set r (.item tops s)).noted r (c.firm r)) m := by
+          refine fits_full.noted r (c.firm r) fun firm tops' s' x' seen' value' live => ?_
+          have same : Seen.item tops s = .item tops' s' := by
+            simpa [Check.set] using seen'
+          cases same
+          exact fits.firms r tops s x' firm (Or.inr seen) value' live
+        have fits_filled := fits_firm.filling (at_r := fits.note_at r) (by
+          intro n i root came known alive
+          exact fits.notes.cames r n i root came (by rw [value]; nofun) known alive)
         rw [value]
-        exact passes_good good full width done rest place tag (c.set r (.item tops s)) m luck
-          fits_full passed.2
+        exact passes_good good full width done rest place tag (c.filled r tops s) m luck
+          fits_filled passed.2
     | gone =>
       simp only [seen, Bool.and_eq_true] at passed
       have either : m.reg r = .null ∨ (∃ x, m.reg r = .ptr x) ∨ m.reg r = .plain := by

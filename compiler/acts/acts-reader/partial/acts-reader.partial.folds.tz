@@ -1,0 +1,153 @@
+import {
+  kAndCode,
+  kCompareCode,
+  kDifferentCompare,
+  kEqualCompare,
+  kExtractCode,
+  kIntegerValue,
+  kOrCode,
+  kXorCode,
+  kZeroValue,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMConstIntGetZExtValue,
+  LLVMCountIncoming,
+  LLVMGetICmpPredicate,
+  LLVMGetIncomingBlock,
+  LLVMGetIncomingValue,
+  LLVMGetInstructionOpcode,
+  LLVMGetOperand,
+  LLVMGetValueKind,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsTest, WayKind } from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private foldNoted(condition: LLVMValue): void {
+    const phi = this.foldedPhi(condition);
+    const isSilent = this.now == this.home && this.pieces[this.now]?.length == 0;
+    if (phi == undefined || !isSilent) {
+      return;
+    }
+
+    const froms: int[] = [];
+    const kinds: WayKind[] = [];
+    const tests: ActsTest[] = [];
+    const count = LLVMCountIncoming(phi);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const given = LLVMGetIncomingValue(phi, index);
+      const from = this.blockOf(LLVMGetIncomingBlock(phi, index));
+
+      froms.push(from);
+      kinds.push(this.foldedWay(this.folded(condition, phi, given)));
+      tests.push({ register: 0, isFullWhenYes: true, slot: -1, home: -1 });
+    }
+
+    this.joins.push({ block: this.home, froms, kinds, tests });
+  }
+
+  private readonly foldedWay(bits: uint64 | undefined): WayKind {
+    if (bits == undefined) {
+      return WayKind.Unknown;
+    }
+    if (bits == 0) {
+      return WayKind.No;
+    }
+
+    return WayKind.Yes;
+  }
+
+  private readonly isFoldCode(code: int32): boolean {
+    return (
+      code == kExtractCode ||
+      code == kCompareCode ||
+      code == kAndCode ||
+      code == kOrCode ||
+      code == kXorCode
+    );
+  }
+
+  private readonly foldedPhi(value: LLVMValue): LLVMValue | undefined {
+    if (this.phiHomes.get(this.registerOf(value)) == this.home) {
+      return value;
+    }
+
+    const code = LLVMGetInstructionOpcode(value);
+    if (!this.isFoldCode(code)) {
+      return undefined;
+    }
+
+    const first = this.foldedPhi(LLVMGetOperand(value, 0));
+    if (first != undefined || code == kExtractCode) {
+      return first;
+    }
+
+    return this.foldedPhi(LLVMGetOperand(value, 1));
+  }
+
+  private readonly folded(
+    value: LLVMValue,
+    phi: LLVMValue,
+    given: LLVMValue,
+  ): uint64 | undefined {
+    if (value == phi) {
+      return this.foldedBits(given);
+    }
+
+    const code = LLVMGetInstructionOpcode(value);
+    if (!this.isFoldCode(code)) {
+      return this.foldedBits(value);
+    }
+
+    const from = LLVMGetOperand(value, 0);
+    if (code == kExtractCode) {
+      if (from == phi && LLVMGetValueKind(given) == kZeroValue) {
+        return 0;
+      }
+
+      return undefined;
+    }
+
+    const first = this.folded(from, phi, given);
+    const second = this.folded(LLVMGetOperand(value, 1), phi, given);
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    switch (code) {
+      case kAndCode:
+        return first & second;
+      case kOrCode:
+        return first | second;
+      case kXorCode:
+        return first ^ second;
+      default:
+        return this.foldedCompare(value, first == second);
+    }
+  }
+
+  private readonly foldedBits(value: LLVMValue): uint64 | undefined {
+    if (LLVMGetValueKind(value) != kIntegerValue) {
+      return undefined;
+    }
+
+    return LLVMConstIntGetZExtValue(value);
+  }
+
+  private readonly foldedCompare(
+    compare: LLVMValue,
+    isSame: boolean,
+  ): uint64 | undefined {
+    const predicate = LLVMGetICmpPredicate(compare);
+    if (predicate != kEqualCompare && predicate != kDifferentCompare) {
+      return undefined;
+    }
+    if ((predicate == kEqualCompare) == isSame) {
+      return 1;
+    }
+
+    return 0;
+  }
+}

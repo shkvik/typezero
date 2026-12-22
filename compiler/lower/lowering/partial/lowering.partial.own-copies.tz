@@ -57,6 +57,9 @@ partial class Lowering {
     }
 
     const made = frame.made.call(helper, [value.value]);
+    if (this.optionalInner(source.tz) == undefined) {
+      this.copyNoted(made, value.tz);
+    }
 
     return { type: value.type, value: made, tz: value.tz, owned: true };
   }

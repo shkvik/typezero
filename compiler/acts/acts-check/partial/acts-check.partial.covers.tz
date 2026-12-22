@@ -177,6 +177,18 @@ partial class ActsCheck {
 
   private covers(head: Read<ActsState>, after: Read<ActsState>): boolean {
     const turns = this.turnsOf(head, after);
+
+    return (
+      this.coversPlain(head, after, turns) &&
+      this.coversNotes(head, after, turns)
+    );
+  }
+
+  private coversPlain(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): boolean {
     const width = this.width;
     const next = head.next();
 

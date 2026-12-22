@@ -94,6 +94,20 @@ partial class Lowering {
     return type;
   }
 
+  private finderRole(
+    layout: Read<ClassLayout>,
+    names: Read<string[]>,
+  ): CalleeKind {
+    for (const name of names) {
+      const field = this.layoutField(layout, name);
+      if (field != undefined && this.heldByField(field.type) != undefined) {
+        return CalleeKind.Plain;
+      }
+    }
+
+    return CalleeKind.FieldFound;
+  }
+
   private keyedFinder(
     module: int,
     layout: Read<ClassLayout>,
@@ -107,12 +121,8 @@ partial class Lowering {
 
     const name = this.ir.uniqueName("tz.keyed.");
     const params = [kPointerType, kPointerType, kIntType];
-    const made = this.roleFunction(
-      name,
-      kPointerType,
-      params,
-      CalleeKind.Plain,
-    );
+    const role = this.finderRole(layout, names);
+    const made = this.roleFunction(name, kPointerType, params, role);
     const object = made.param(0);
     const text = made.param(1);
     const meta = made.param(2);

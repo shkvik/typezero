@@ -12,25 +12,36 @@ import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functio
 import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
 import {
   FieldForm,
+  GiveKind,
   InstanceType,
   ObjectField,
+  ObjectType,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
-import { TypePlace } from "../../../../types/type-resolver/types/type-resolver.types.tz";
-import { ClassMemberEntry } from "../../types/expression-types.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  ClassMemberEntry,
+  ContractPair,
+} from "../../types/expression-types.types.tz";
 
 partial class ExpressionTypes {
   private contractChecks(decl: ClassDecl, module: int): void {
     const tree = this.types.program.tree;
 
-    const typeParams = tree.typeParamsOf(decl.typeParamsList);
-    if (typeParams.length > 0) {
+    const instance = this.declaredClassType(module, decl);
+    if (instance.kind != TypeKind.Instance) {
       return;
     }
 
-    const instance = this.types.classInstance(module, decl, []);
-    if (instance.kind != TypeKind.Instance) {
+    for (const ref of tree.typeRefsOf(decl.interfacesList)) {
+      this.implementsCheck(decl, instance, ref, module);
+    }
+
+    if (tree.typeParamsOf(decl.typeParamsList).length > 0) {
       return;
     }
 
@@ -39,10 +50,6 @@ partial class ExpressionTypes {
 
     this.errors.writeAll(module, abstractMethodsErrors);
     this.abstractParentsCheck(decl, instance, module);
-
-    for (const ref of tree.typeRefsOf(decl.interfacesList)) {
-      this.implementsCheck(decl, instance, ref, module);
-    }
   }
 
   private extendsCheck(decl: ClassDecl, module: int): void {
@@ -177,9 +184,16 @@ partial class ExpressionTypes {
     ref: TypeRef,
     module: int,
   ): void {
-    const context = this.types.contextOf(module, TypePlace.Base);
+    const tree = this.types.program.tree;
+
+    const params = tree.typeParamsOf(decl.typeParamsList);
+    const inside = this.types.classContext(instance, params, module);
+    const context: TypeContext = {
+      module,
+      bindings: inside.bindings,
+      place: TypePlace.Base,
+    };
     const type = this.types.resolve(ref, context);
-    const word = ref.name;
 
     if (
       type.kind == TypeKind.Instance &&
@@ -189,10 +203,18 @@ partial class ExpressionTypes {
 
       return this.errors.writeFound(module, implementsClassError);
     }
-    if (type.kind != TypeKind.Object) {
-      return;
+    if (type.kind == TypeKind.Object) {
+      this.contractCheck(decl, instance, type, ref.name, module);
     }
+  }
 
+  private contractCheck(
+    decl: ClassDecl,
+    instance: InstanceType,
+    type: ObjectType,
+    word: string,
+    module: int,
+  ): void {
     const done = new Set<string>();
 
     for (const field of this.types.store.fieldsOf(type)) {
@@ -205,6 +227,14 @@ partial class ExpressionTypes {
       if (same.length > 1 && !done.has(field.name)) {
         done.add(field.name);
         this.contractSignatures(decl, instance, word, same, module);
+      }
+    }
+
+    for (const parent of this.types.store.parentsOf(type)) {
+      if (parent.kind == TypeKind.Object) {
+        const name = this.types.typeText(parent);
+
+        this.contractCheck(decl, instance, parent, name, module);
       }
     }
   }
@@ -306,10 +336,12 @@ partial class ExpressionTypes {
     module: int,
   ): void {
     const own = entry.field;
-    if (own == undefined || field.type.kind == TypeKind.Function) {
+    if (own == undefined) {
       return;
     }
-    if (own.readonly && !field.readonly) {
+
+    const isCallable = field.type.kind == TypeKind.Function;
+    if (own.readonly && !field.readonly && !isCallable) {
       this.errors.write(module, own.loc, Code.ImplementsReadonlyField, {
         word: field.name,
         first,
@@ -320,9 +352,8 @@ partial class ExpressionTypes {
     }
 
     const type = this.fieldTypeOf(entry, own);
-    const isPlain =
-      this.types.isScalarField(type) && this.types.isScalarField(field.type);
-    if (type.id == field.type.id || !isPlain) {
+    const wanted = this.types.fieldWanted(field);
+    if (this.isHeldFitting(type, wanted)) {
       return;
     }
 
@@ -330,8 +361,51 @@ partial class ExpressionTypes {
       word: field.name,
       first,
       second: iface,
-      other: this.types.typeText(field.type),
+      other: this.types.typeText(wanted),
       place: this.types.typeText(type),
+    });
+  }
+
+  private isHeldFitting(own: Type, wanted: Type): boolean {
+    const isOpen = own.kind == TypeKind.Error || wanted.kind == TypeKind.Error;
+    if (isOpen || own.id == wanted.id) {
+      return true;
+    }
+
+    return this.types.converts(own, wanted) && !this.isLentSplit(own, wanted);
+  }
+
+  private contractResultCheck(
+    method: FunctionDecl,
+    pair: ContractPair,
+    iface: string,
+    first: string,
+    module: int,
+  ): void {
+    const error = this.types.contractResultError(
+      method,
+      pair.own,
+      pair.wanted,
+      iface,
+      first,
+    );
+    if (error != undefined) {
+      return this.errors.writeFound(module, error);
+    }
+
+    const mine = this.types.store.returnTypeOf(pair.own);
+    const theirs = this.types.store.returnTypeOf(pair.wanted);
+    const isGiven = this.types.store.giveOfType(pair.own) == GiveKind.Own;
+    if (isGiven || !this.isLentSplit(mine, theirs)) {
+      return;
+    }
+
+    this.errors.write(module, method.loc, Code.ImplementsReturns, {
+      word: method.name,
+      first: this.types.typeText(mine),
+      second: iface,
+      other: first,
+      place: this.types.typeText(theirs),
     });
   }
 
@@ -360,15 +434,13 @@ partial class ExpressionTypes {
       return;
     }
 
-    const contractResultError = this.types.contractResultError(
+    this.contractResultCheck(
       method,
-      type,
-      wanted,
+      { own: type, wanted },
       iface,
       first,
+      module,
     );
-
-    this.errors.writeFound(module, contractResultError);
   }
 
   private superMethodCall(

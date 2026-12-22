@@ -476,6 +476,64 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
       intro y way
       exact fits.firm_moved tag_b rfl (fun z j low differ => other_cells j low differ) old_root
         (same_alive ▸ alive') way
+    case notes =>
+      -- A root that is still noted is another root: its value keeps its cells.
+      have grows : ∀ {j : Nat} {now : Root}, j ≠ n → c.root j = some now → now.alive = true →
+          ∀ u y e, Under m.cells now.shape (place j) u y → ∀ z ∈ m.cells y e,
+            z ∈ (m.changed (place n) goes count).cells y e := by
+        intro j now other found live u y e under z inside
+        have differ : y ≠ place n := by
+          intro same
+          cases frozen : now.frozen with
+          | false =>
+            obtain ⟨ty, known_y, _, top_y⟩ := fits.under_root found live frozen under
+            rw [same, tag_b] at known_y
+            cases known_y
+            exact other (fits.one n j root now known found top_y soft).symm
+          | true =>
+            rcases (fits.views j now found frozen).2 with framed | pinned
+            · have in_frame := (framed u y under).1
+              rw [same] at in_frame
+              exact (fits.tops _ _ tag_b).2.1 in_frame
+            · obtain ⟨ty, _, _, known_y, _, deep, _⟩ := fits.pin_part pinned under
+              rw [same, tag_b] at known_y
+              cases known_y
+              exact deep rfl
+        rw [other_cells e (fits.under_low found live under) fun both => differ both.1]
+        exact inside
+      have low_n := fits.known_lt known
+      refine fits.notes.after (Nat.le_refl _) ?_ ?_ ?_ ?_ ?_ ?_
+      · intro r j e found
+        exact ⟨(Note.way_left found).1, rfl⟩
+      · intro r j e found
+        exact ⟨(Note.came_left found).1, rfl⟩
+      · intro j now _ found live
+        obtain ⟨was, old_root, same_alive, same_shape, _⟩ := changed_root found
+        exact ⟨was, old_root, same_alive ▸ live, same_shape.symm, rfl,
+          fun e inside => (changed_full found old_root e inside).1⟩
+      · intro j now far found
+        obtain ⟨was, old_root, _⟩ := changed_root found
+        exact (fits.no_far old_root far).elim
+      · intro r j e x now found value known_j live _ below
+        have other : j ≠ n := by simpa using (Note.way_left found).2
+        exact below.along fun u y k _ w _ above _ inside _ =>
+          grows other known_j live u y k above w inside
+      · intro j now e known_j live still some_cell
+        have other : j ≠ n := by
+          intro same
+          obtain ⟨root', found', either⟩ := still
+          rcases either with inside | ⟨r, came⟩
+          · have never := (changed_full found' known_j e inside).2 same
+            cases never
+          · have never := (Note.came_left came).2
+            simp [same] at never
+        cases items : m.cells (place j) e with
+        | nil => exact absurd items some_cell
+        | cons z rest =>
+          intro none_left
+          have inside := grows other known_j live _ _ e .self z (by rw [items]; simp)
+          rw [none_left] at inside
+          cases inside
   exact ⟨fits_after, kept⟩
 
 end Tz.Ledger

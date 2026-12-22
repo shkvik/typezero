@@ -186,6 +186,25 @@ def Agrees (place : Nat → Blk) (tag : Blk → Option Tag) (c : Check)
       (v = .null ∨ ∃ x, v = .ptr x ∧ Inside place tag c cells tops s x)
   | .gone, _ => True
 
+/-- The block `x` is what the part `i` of the block `b` owns, or is under it. -/
+def Below (cells : Blk → Nat → List Blk) (shape : Shape) (b : Blk) (i : Nat) (x : Blk) :
+    Prop :=
+  ∃ u z s, shape.part i = some (.own u) ∧ z ∈ cells b i ∧ Under cells u z s x
+
+/-- What the check notes besides what a register holds is true of the machine. -/
+structure Notes (place : Nat → Blk) (c : Check) (m : Machine) : Prop where
+  low_way : ∀ r n i, (c.note r).way = some (n, i) → n < c.next
+  low_came : ∀ r n i, (c.note r).came = some (n, i) → n < c.next
+  /-- The block the register points at is owned by the part of the block of the root. -/
+  ways : ∀ r n i x root, (c.note r).way = some (n, i) → m.reg r = .ptr x →
+    c.root n = some root → root.alive = true → Below m.cells root.shape (place n) i x
+  /-- The part the register was read from holds something, when the register does. -/
+  cames : ∀ r n i root, (c.note r).came = some (n, i) → m.reg r ≠ .null →
+    c.root n = some root → root.alive = true → m.cells (place n) i ≠ []
+  /-- A part the check holds for full has cells. -/
+  fulls : ∀ n root i, c.root n = some root → root.alive = true → i ∈ root.full →
+    m.cells (place n) i ≠ []
+
 /-- The check describes the machine, when its roots are the blocks `place` names and the
 blocks are the parts of values `tag` says.
 
@@ -271,6 +290,7 @@ structure Fits (frame : Blk → Prop) (guest : Blk → Option Shape)
     (c.seen r = .item tops s ∨ c.seen r = .loose tops s) → m.reg r = .ptr x →
     (∀ t ∈ tops, c.Live t) →
     ∃ t ∈ tops, ∃ root, c.root t = some root ∧ Firm m.cells root.shape (place t) s x
+  notes : Notes place c m
 
 /-- What the function may not change stays as it was: the frame, and the aliveness of what
 it was lent. What the function may only read is of the frame. -/
@@ -361,6 +381,179 @@ theorem under_iff {cells : Blk → Nat → List Blk} {s t : Shape} {b y : Blk} :
       subst here
       exact .self
     · exact Under.trans (.down .self first among) below
+
+/-- The way to a block stays when the cells on the way keep what the way goes through. -/
+theorem Under.along {cells other : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
+    (under : Under cells s b t y)
+    (more : ∀ u x i v w, Under cells s b u x → u.part i = some (.own v) → w ∈ cells x i →
+      Under cells v w t y → w ∈ other x i) : Under other s b t y := by
+  induction under with
+  | self => exact .self
+  | down above part inside ih =>
+    refine .down (ih fun u x i v w up own among below => ?_) part
+      (more _ _ _ _ _ above part inside .self)
+    exact more u x i v w up own among (.down below part inside)
+
+theorem Firm.along {cells other : Blk → Nat → List Blk} {s t : Shape} {b y : Blk}
+    (firm : Firm cells s b t y)
+    (more : ∀ u x i v w, Under cells s b u x → u.part i = some (.own v) → w ∈ cells x i →
+      Under cells v w t y → w ∈ other x i) : Firm other s b t y := by
+  induction firm with
+  | self => exact .self
+  | down above fixed part inside ih =>
+    refine .down (ih fun u x i v w up own among below => ?_) fixed part
+      (more _ _ _ _ _ above.under part inside .self)
+    exact more u x i v w up own among (.down below part inside)
+
+/-- What a part of a block owns stays owned by it when the cells on the way keep what the
+way goes through. -/
+theorem Below.along {cells other : Blk → Nat → List Blk} {shape : Shape} {b x : Blk}
+    {i : Nat} (below : Below cells shape b i x)
+    (more : ∀ u y j v w t, Under cells shape b u y → u.part j = some (.own v) →
+      w ∈ cells y j → Under cells v w t x → w ∈ other y j) : Below other shape b i x := by
+  obtain ⟨u, z, s, part, inside, under⟩ := below
+  refine ⟨u, z, s, part, more _ _ _ _ _ _ .self part inside under, ?_⟩
+  exact under.along fun u' y j v w up own among later =>
+    more u' y j v w s (Under.trans (.down .self part inside) up) own among later
+
+theorem Below.under {cells : Blk → Nat → List Blk} {shape : Shape} {b x : Blk} {i : Nat}
+    (below : Below cells shape b i x) : ∃ t, Under cells shape b t x := by
+  obtain ⟨u, z, s, part, inside, under⟩ := below
+  exact ⟨s, Under.trans (.down .self part inside) under⟩
+
+theorem Below.further {cells : Blk → Nat → List Blk} {shape s t : Shape} {b x y : Blk}
+    {i : Nat} {u : Shape} {z : Blk} (part : shape.part i = some (.own u)) (inside : z ∈ cells b i)
+    (above : Under cells u z s x) (under : Under cells s x t y) : Below cells shape b i y :=
+  ⟨u, z, t, part, inside, above.trans under⟩
+
+theorem Note.way_left {note : Note} {lost : Nat → Nat → Bool} {n i : Nat}
+    (found : (note.without lost).way = some (n, i)) :
+    note.way = some (n, i) ∧ lost n i = false := by
+  unfold Note.without at found
+  dsimp only at found
+  cases way : note.way with
+  | none => simp [way] at found
+  | some pair =>
+    obtain ⟨k, j⟩ := pair
+    simp only [way] at found
+    by_cases gone : lost k j = true
+    · rw [if_yes gone] at found
+      cases found
+    · rw [if_no gone] at found
+      cases found
+      exact ⟨rfl, by simpa using gone⟩
+
+theorem Note.came_left {note : Note} {lost : Nat → Nat → Bool} {n i : Nat}
+    (found : (note.without lost).came = some (n, i)) :
+    note.came = some (n, i) ∧ lost n i = false := by
+  unfold Note.without at found
+  dsimp only at found
+  cases came : note.came with
+  | none => simp [came] at found
+  | some pair =>
+    obtain ⟨k, j⟩ := pair
+    simp only [came] at found
+    by_cases gone : lost k j = true
+    · rw [if_yes gone] at found
+      cases found
+    · rw [if_no gone] at found
+      cases found
+      exact ⟨rfl, by simpa using gone⟩
+
+/-- One register is written and nothing is noted of it; the rest is noted as it was. -/
+theorem marks_cleared {c c' : Check} {m m' : Machine} {r : Nat} (none_at : c'.note r = {})
+    (there : ∀ x, x ≠ r → c'.note x = c.note x ∧ m'.reg x = m.reg x) :
+    (∀ x n i, (c'.note x).way = some (n, i) →
+        (c.note x).way = some (n, i) ∧ m'.reg x = m.reg x) ∧
+      ∀ x n i, (c'.note x).came = some (n, i) →
+        (c.note x).came = some (n, i) ∧ m'.reg x = m.reg x := by
+  constructor <;> intro x n i found
+  · by_cases same : x = r
+    · rw [same, none_at] at found
+      cases found
+    · rw [(there x same).1] at found
+      exact ⟨found, (there x same).2⟩
+  · by_cases same : x = r
+    · rw [same, none_at] at found
+      cases found
+    · rw [(there x same).1] at found
+      exact ⟨found, (there x same).2⟩
+
+/-- What is noted stays true after an act, when the act keeps the ways and the parts that
+are still noted. -/
+theorem Notes.after {place place' : Nat → Blk} {c c' : Check} {m m' : Machine}
+    (notes : Notes place c m) (next : c.next ≤ c'.next)
+    (marks_way : ∀ r n i, (c'.note r).way = some (n, i) →
+      (c.note r).way = some (n, i) ∧ m'.reg r = m.reg r)
+    (marks_came : ∀ r n i, (c'.note r).came = some (n, i) →
+      (c.note r).came = some (n, i) ∧ m'.reg r = m.reg r)
+    (roots : ∀ n root', n < c.next → c'.root n = some root' → root'.alive = true →
+      ∃ root, c.root n = some root ∧ root.alive = true ∧ root.shape = root'.shape ∧
+        place' n = place n ∧ ∀ i ∈ root'.full, i ∈ root.full)
+    (fresh : ∀ n root', c.next ≤ n → c'.root n = some root' → root'.full = [])
+    (ways : ∀ r n i x root, (c'.note r).way = some (n, i) → m.reg r = .ptr x →
+      c.root n = some root → root.alive = true → (∃ root', c'.root n = some root') →
+      Below m.cells root.shape (place n) i x → Below m'.cells root.shape (place n) i x)
+    (parts : ∀ n root i, c.root n = some root → root.alive = true →
+      (∃ root', c'.root n = some root' ∧
+        (i ∈ root'.full ∨ ∃ r, (c'.note r).came = some (n, i))) →
+      m.cells (place n) i ≠ [] → m'.cells (place n) i ≠ []) : Notes place' c' m' where
+  low_way := fun r n i found =>
+    Nat.lt_of_lt_of_le (notes.low_way r n i (marks_way r n i found).1) next
+  low_came := fun r n i found =>
+    Nat.lt_of_lt_of_le (notes.low_came r n i (marks_came r n i found).1) next
+  ways := fun r n i x root' found value known alive => by
+    obtain ⟨was, same⟩ := marks_way r n i found
+    obtain ⟨root, old, live, shape, here, _⟩ :=
+      roots n root' (notes.low_way r n i was) known alive
+    rw [here, ← shape]
+    rw [same] at value
+    exact ways r n i x root found value old live ⟨root', known⟩
+      (notes.ways r n i x root was value old live)
+  cames := fun r n i root' found value known alive => by
+    obtain ⟨was, same⟩ := marks_came r n i found
+    obtain ⟨root, old, live, _, here, _⟩ :=
+      roots n root' (notes.low_came r n i was) known alive
+    rw [here]
+    rw [same] at value
+    exact parts n root i old live ⟨root', known, Or.inr ⟨r, found⟩⟩
+      (notes.cames r n i root was value old live)
+  fulls := fun n root' i known alive inside => by
+    by_cases low : n < c.next
+    · obtain ⟨root, old, live, _, here, all⟩ := roots n root' low known alive
+      rw [here]
+      exact parts n root i old live ⟨root', known, Or.inl inside⟩
+        (notes.fulls n root i old live (all i inside))
+    · rw [fresh n root' (Nat.le_of_not_lt low) known] at inside
+      cases inside
+
+/-- What is noted stays true after an act that takes nothing out of what is under the
+roots. -/
+theorem Notes.grown {place place' : Nat → Blk} {c c' : Check} {m m' : Machine}
+    (notes : Notes place c m) (next : c.next ≤ c'.next)
+    (marks_way : ∀ r n i, (c'.note r).way = some (n, i) →
+      (c.note r).way = some (n, i) ∧ m'.reg r = m.reg r)
+    (marks_came : ∀ r n i, (c'.note r).came = some (n, i) →
+      (c.note r).came = some (n, i) ∧ m'.reg r = m.reg r)
+    (roots : ∀ n root', n < c.next → c'.root n = some root' → root'.alive = true →
+      ∃ root, c.root n = some root ∧ root.alive = true ∧ root.shape = root'.shape ∧
+        place' n = place n ∧ ∀ i ∈ root'.full, i ∈ root.full)
+    (fresh : ∀ n root', c.next ≤ n → c'.root n = some root' → root'.full = [])
+    (cells : ∀ n root, c.root n = some root → root.alive = true → (∃ root', c'.root n = some root') →
+      ∀ u x i, Under m.cells root.shape (place n) u x → ∀ z ∈ m.cells x i, z ∈ m'.cells x i) :
+    Notes place' c' m' :=
+  notes.after next marks_way marks_came roots fresh
+    (fun _ n _ _ root _ _ known alive still below =>
+      below.along fun u y j _ w _ above _ among _ =>
+        cells n root known alive still u y j above w among)
+    (fun n root i known alive still some_cell none_left => by
+      obtain ⟨root', found, _⟩ := still
+      cases items : m.cells (place n) i with
+      | nil => exact some_cell items
+      | cons z rest =>
+        have inside := cells n root known alive ⟨root', found⟩ _ _ i .self z (by rw [items]; simp)
+        rw [none_left] at inside
+        cases inside)
 
 variable {frame : Blk → Prop} {guest : Blk → Option Shape} {origin : Nat → Option (Blk × Shape)}
 

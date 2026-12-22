@@ -149,7 +149,7 @@ partial class Lowering {
 
     const { tz, owned } = part;
     const blocks = [presentEnd, absent];
-    const ownedFlag = this.flagJoined(frame, part.ownedFlag, blocks);
+    const ownedFlag = this.flagJoined(frame, part.ownedFlag, blocks, tz);
 
     return { type: kStringType, value, tz, owned, ownedFlag };
   }

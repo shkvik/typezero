@@ -21,7 +21,7 @@ import {
 } from "./types/package-graph.types.tz";
 
 export class PackageGraph {
-  public readonly packages: PackageInfo[];
+  public packages: PackageInfo[];
   private readonly reader: ManifestReader;
   private readonly names: Set<string>;
 

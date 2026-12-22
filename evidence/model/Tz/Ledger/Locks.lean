@@ -43,33 +43,52 @@ theorem Shape.locked_width (s : Shape) : s.locked.width = s.width := by
   unfold Shape.width Shape.locked
   rw [Shape.lockIn_flat, Shape.lockIn_widthIn]
 
+/-- A shape that is the locked shape written out, as a type that holds itself is, has the
+parts of the block that was locked. -/
+theorem Shape.lock_part {s shape : Shape} (same : shape.flat = s.locked) (i : Nat) :
+    shape.part i = s.part i := by
+  rw [← Shape.locked_part s i]
+  unfold Shape.part
+  rw [same]
+  unfold Shape.locked
+  rw [Shape.lockIn_flat]
+
+theorem Shape.lock_width {s shape : Shape} (same : shape.flat = s.locked) :
+    shape.width = s.width := by
+  rw [← Shape.locked_width s]
+  unfold Shape.width
+  rw [same]
+  unfold Shape.locked
+  rw [Shape.lockIn_flat]
+
 /-- The parts of values after the block `b` is locked. -/
 def lockedTag (tag : Blk → Option Tag) (b : Blk) (s : Shape) (z : Blk) : Option Tag :=
   if z = b then some ⟨b, s, 0⟩ else tag z
 
 /-- A value of the function's own is locked: the check describes the machine after. -/
 theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
-    (known : c.root n = some root) (alive : root.alive = true) (mine : root.lent = false) :
-    Fits frame guest origin place (lockedTag tag (place n) root.shape.locked)
-      (c.locked n root) m := by
+    (known : c.root n = some root) (alive : root.alive = true) (mine : root.lent = false)
+    {shape : Shape} (same_flat : shape.flat = root.shape.locked) :
+    Fits frame guest origin place (lockedTag tag (place n) shape)
+      (c.locked n root shape) m := by
   have soft : root.frozen = false := fits.soft_of_own known mine
   have tag_b : tag (place n) = some ⟨place n, root.shape, 0⟩ :=
     fits.roots n root known alive soft
-  have root_n : (c.locked n root).root n = some
-      { alive := true, shape := root.shape.locked, srcs := root.srcs
+  have root_n : (c.locked n root shape).root n = some
+      { alive := true, shape := shape, srcs := root.srcs
         stale := root.stale || root.srcs.contains n } := by
     simp [Check.locked, Check.put]
-  have root_other : ∀ {j : Nat}, j ≠ n → (c.locked n root).root j = (c.changed n).root j := by
+  have root_other : ∀ {j : Nat}, j ≠ n → (c.locked n root shape).root j = (c.changed n).root j := by
     intro j other
     simp [Check.locked, Check.put, other]
   -- What the check says of a root after, said of what it said before.
-  have root_was : ∀ {j : Nat} {now : Root}, (c.locked n root).root j = some now →
+  have root_was : ∀ {j : Nat} {now : Root}, (c.locked n root shape).root j = some now →
       ∃ was, c.root j = some was ∧ now.alive = was.alive ∧ now.lent = was.lent ∧
         now.frozen = was.frozen ∧ now.srcs = was.srcs ∧
         (now.stale = false → was.stale = false ∧ n ∉ was.srcs) ∧
         (j ≠ n → now.shape = was.shape ∧ now.param = was.param ∧
           ∀ e ∈ now.empty, e ∈ was.empty) ∧
-        (j = n → now.shape = root.shape.locked ∧ now.param = none ∧ now.empty = []) := by
+        (j = n → now.shape = shape ∧ now.param = none ∧ now.empty = []) := by
     intro j now found
     by_cases here : j = n
     · subst here
@@ -87,18 +106,18 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
         fun _ => ⟨same_shape, same_param, fun e among => (empty e among).2⟩,
         fun same => absurd same here⟩
   have root_now : ∀ {j : Nat} {was : Root}, c.root j = some was → j ≠ n →
-      ∃ now, (c.locked n root).root j = some now ∧ now.alive = was.alive ∧
+      ∃ now, (c.locked n root shape).root j = some now ∧ now.alive = was.alive ∧
         now.shape = was.shape ∧ now.lent = was.lent ∧ now.frozen = was.frozen := by
     intro j was found other
     obtain ⟨now, found_now, same_alive, same_shape, same_lent, same_frozen, _⟩ :=
       changed_known (n := n) found
     exact ⟨now, (root_other other).trans found_now, same_alive, same_shape, same_lent,
       same_frozen⟩
-  have live_was : ∀ {j : Nat}, (c.locked n root).Live j → c.Live j := by
+  have live_was : ∀ {j : Nat}, (c.locked n root shape).Live j → c.Live j := by
     intro j ⟨now, found, live⟩
     obtain ⟨was, old_root, same_alive, _⟩ := root_was found
     exact ⟨was, old_root, same_alive ▸ live⟩
-  have live_now : ∀ {j : Nat}, c.Live j → (c.locked n root).Live j := by
+  have live_now : ∀ {j : Nat}, c.Live j → (c.locked n root shape).Live j := by
     intro j ⟨was, found, live⟩
     by_cases here : j = n
     · subst here
@@ -106,26 +125,26 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
     · obtain ⟨now, found_now, same_alive, _⟩ := root_now found here
       exact ⟨now, found_now, same_alive.trans live⟩
   have same_tag : ∀ {z : Blk} {t : Tag}, tag z = some t → z ≠ place n →
-      lockedTag tag (place n) root.shape.locked z = some t := by
+      lockedTag tag (place n) shape z = some t := by
     intro z t found other
     unfold lockedTag
     rw [if_no other]
     exact found
   have deep_tag : ∀ {z : Blk} {t : Tag}, tag z = some t → t.level ≠ 0 →
-      lockedTag tag (place n) root.shape.locked z = some t := by
+      lockedTag tag (place n) shape z = some t := by
     intro z t found deep
     refine same_tag found ?_
     intro here
     rw [here, tag_b] at found
     cases found
     exact deep rfl
-  have top_tag : lockedTag tag (place n) root.shape.locked (place n) =
-      some ⟨place n, root.shape.locked, 0⟩ := by
+  have top_tag : lockedTag tag (place n) shape (place n) =
+      some ⟨place n, shape, 0⟩ := by
     unfold lockedTag
     rw [if_yes rfl]
   -- A tag after is the tag before, but for the shape of the locked block, which has the
   -- parts it had.
-  have tag_was : ∀ {z : Blk} {t : Tag}, lockedTag tag (place n) root.shape.locked z = some t →
+  have tag_was : ∀ {z : Blk} {t : Tag}, lockedTag tag (place n) shape z = some t →
       ∃ t0, tag z = some t0 ∧ t0.top = t.top ∧ t0.level = t.level ∧
         (∀ i, t0.shape.part i = t.shape.part i) ∧ t0.shape.width = t.shape.width := by
     intro z t found
@@ -134,26 +153,26 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
     · rw [if_yes here] at found
       cases found
       refine ⟨⟨place n, root.shape, 0⟩, ?_, rfl, rfl,
-        fun i => (Shape.locked_part root.shape i).symm, (Shape.locked_width root.shape).symm⟩
+        fun i => (Shape.lock_part same_flat i).symm, (Shape.lock_width same_flat).symm⟩
       rw [here]
       exact tag_b
     · rw [if_no here] at found
       exact ⟨t, found, rfl, rfl, fun _ => rfl, rfl⟩
   have tag_now : ∀ {z : Blk} {t0 : Tag}, tag z = some t0 →
-      ∃ t, lockedTag tag (place n) root.shape.locked z = some t ∧ t0.top = t.top ∧
+      ∃ t, lockedTag tag (place n) shape z = some t ∧ t0.top = t.top ∧
         t0.level = t.level ∧ ∀ i, t0.shape.part i = t.shape.part i := by
     intro z t0 found
     by_cases here : z = place n
     · rw [here, tag_b] at found
       cases found
-      refine ⟨⟨place n, root.shape.locked, 0⟩, ?_, rfl, rfl,
-        fun i => (Shape.locked_part root.shape i).symm⟩
+      refine ⟨⟨place n, shape, 0⟩, ?_, rfl, rfl,
+        fun i => (Shape.lock_part same_flat i).symm⟩
       rw [here]
       exact top_tag
     · exact ⟨t0, same_tag found here, rfl, rfl, fun _ => rfl⟩
   have inside_new : ∀ {tops : List Nat} {u : Shape} {y : Blk}, n ∉ tops →
       Inside place tag c m.cells tops u y →
-      Inside place (lockedTag tag (place n) root.shape.locked) (c.locked n root) m.cells
+      Inside place (lockedTag tag (place n) shape) (c.locked n root shape) m.cells
         tops u y := by
     intro tops u y apart inside living
     obtain ⟨t, among, within⟩ := inside fun t among => live_was (living t among)
@@ -196,9 +215,10 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
       (frozen_b.symm.trans soft_b) same
   case regs =>
     intro r
-    have agree := (fits.regs r).changed (c' := c.locked n root) (n := n)
-      (keep := fun _ => false) (place' := place)
-      (tag' := lockedTag tag (place n) root.shape.locked) (cells' := m.cells) (Nat.le_refl _)
+    have agree := (fits.regs r).changed (c' := c.locked n root shape) (n := n)
+      (keep := fun _ => false) (spares := fun _ => false) (sides := fun _ => false)
+      (place' := place)
+      (tag' := lockedTag tag (place n) shape) (cells' := m.cells) (Nat.le_refl _)
       (fun _ _ => rfl) fun tops u y _ apart inside =>
         inside_new (apart.elim id fun kept => Bool.noConfusion kept.1) inside
     exact agree
@@ -359,5 +379,40 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
     have other : t ≠ n := fun same => old_seen.2 (same ▸ among)
     obtain ⟨was, old_root, same_alive, _, _, _, _, shapes, _⟩ := root_was found'
     exact ⟨was, old_root, same_alive ▸ alive', (shapes other).1.symm, rfl, fun _ way => way⟩
+  case notes =>
+    -- Nothing is noted any more of the root that is locked.
+    have way_was : ∀ {r j e : Nat}, ((c.locked n root shape).note r).way = some (j, e) →
+        (c.note r).way = some (j, e) ∧ j ≠ n := by
+      intro r j e found
+      have both := Note.way_left found
+      exact ⟨both.1, by simpa using both.2⟩
+    have came_was : ∀ {r j e : Nat}, ((c.locked n root shape).note r).came = some (j, e) →
+        (c.note r).came = some (j, e) ∧ j ≠ n := by
+      intro r j e found
+      have both := Note.came_left found
+      exact ⟨both.1, by simpa using both.2⟩
+    constructor
+    · intro r j e found
+      exact fits.notes.low_way r j e (way_was found).1
+    · intro r j e found
+      exact fits.notes.low_came r j e (came_was found).1
+    · intro r j e x now found value known_j live
+      obtain ⟨was, other⟩ := way_was found
+      obtain ⟨old, old_root, same_alive, _, _, _, _, shapes, _⟩ := root_was known_j
+      rw [(shapes other).1]
+      exact fits.notes.ways r j e x old was value old_root (same_alive ▸ live)
+    · intro r j e now found value known_j live
+      obtain ⟨was, other⟩ := came_was found
+      obtain ⟨old, old_root, same_alive, _⟩ := root_was known_j
+      exact fits.notes.cames r j e old was value old_root (same_alive ▸ live)
+    · intro j now e known_j live inside
+      by_cases here : j = n
+      · rw [here, root_n] at known_j
+        cases known_j
+        cases inside
+      · rw [root_other here] at known_j
+        obtain ⟨old, old_root, same_alive, _⟩ := changed_root known_j
+        exact fits.notes.fulls j old e old_root (same_alive ▸ live)
+          (changed_full known_j old_root e inside).1
 
 end Tz.Ledger

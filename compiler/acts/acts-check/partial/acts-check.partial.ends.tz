@@ -62,6 +62,7 @@ partial class ActsCheck {
         isFrozen: param.pass == ActsPass.Read,
         param: number,
         empty: this.lists.idOf(parts),
+        full: 0,
       };
 
       state.rootAdded(root);
@@ -85,14 +86,17 @@ partial class ActsCheck {
     return true;
   }
 
-  private readonly isParam(
+  private readonly isNamed(
     state: Read<ActsState>,
     number: int,
-    param: int,
+    into: int,
   ): boolean {
     const root = state.rootOf(number);
+    if (root == undefined || root.param < 0) {
+      return false;
+    }
 
-    return root != undefined && root.param == param;
+    return this.lists.has(into, root.param);
   }
 
   private isFinished(
@@ -110,13 +114,8 @@ partial class ActsCheck {
       return false;
     }
     if (this.hasLooks(gives.shape)) {
-      const names = this.lists.listOf(gives.into);
       const isSourced = this.lists.listOf(root.srcs).every((source) => {
-        const isNamed = names.some((name) => {
-          return this.isParam(state, source, name);
-        });
-
-        return state.isLive(source) && isNamed;
+        return state.isLive(source) && this.isNamed(state, source, gives.into);
       });
       if (root.isStale || !isSourced) {
         return false;
@@ -126,26 +125,28 @@ partial class ActsCheck {
     return this.isSettled(state, mine);
   }
 
-  private readonly isLookBack(
+  private isLookBack(
     state: Read<ActsState>,
     gives: CheckGives,
     out: int,
   ): boolean {
-    const seen = state.seenOf(out);
     if (gives.kind == GivesKind.Look) {
+      const seen = state.seenOf(out);
       const isRoot = seen.kind == SeenKind.Root;
 
-      return isRoot && this.isParam(state, seen.first, gives.param);
+      return isRoot && this.isNamed(state, seen.first, gives.into);
     }
     if (gives.kind != GivesKind.Item) {
       return true;
     }
-    if (seen.kind != SeenKind.Item || seen.shape != gives.shape) {
+
+    const node = this.nodeOf(state, out);
+    if (node == undefined || node.shape != gives.shape) {
       return false;
     }
 
-    return this.lists.listOf(seen.first).every((top) => {
-      return state.isLive(top) && this.isParam(state, top, gives.param);
+    return this.lists.listOf(node.tops).every((top) => {
+      return this.isNamed(state, top, gives.into);
     });
   }
 

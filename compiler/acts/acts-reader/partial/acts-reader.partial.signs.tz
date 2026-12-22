@@ -59,7 +59,8 @@ partial class ActsReader {
       });
     }
 
-    const gives = this.givesMade(signature, params, places, gaps);
+    const answer = this.ledger.answerShapeOf(fn);
+    const gives = this.givesMade(signature, answer, params, places, gaps);
     const isOrNothing =
       gives.kind != GivesKind.Nothing && signature.result.isNullable;
 
@@ -128,46 +129,38 @@ partial class ActsReader {
 
   private readonly givesMade(
     signature: Read<LedgerSignature>,
+    answer: int | undefined,
     params: Read<ActsParam[]>,
     places: Read<int[]>,
     gaps: string[],
   ): ActsGives {
     const result = signature.result;
+    const shape = answer ?? result.shape;
     const nothing: ActsGives = {
       kind: GivesKind.Nothing,
-      param: 0,
       shape: 0,
       into: [],
     };
-    if (!this.isTrackedHold(result.hold)) {
+    if (answer == undefined && !this.isTrackedHold(result.hold)) {
       return nothing;
     }
-    if (this.ledger.soundShape(result.shape) == kNoShape) {
+    if (this.ledger.soundShape(shape) == kNoShape) {
       gaps.push("the result has a shape the model does not know");
     }
-    if (!signature.isLending) {
-      const into = this.lookedInto(result.shape, params);
+    if (answer != undefined || !signature.isLending) {
+      const into = this.lookedInto(shape, params);
 
-      return { kind: GivesKind.Fresh, param: 0, shape: result.shape, into };
+      return { kind: GivesKind.Fresh, shape, into };
     }
 
-    const sources = this.sourcesOf(signature, places);
-    const source = sources[0];
-    if (source == undefined || sources.length != 1) {
-      gaps.push("a look is given back and its source is not one parameter");
-
-      return nothing;
-    }
-    if (params[source]?.shape == result.shape) {
-      return { kind: GivesKind.Look, param: source, shape: 0, into: [] };
+    const into = this.sourcesOf(signature, places);
+    const only = into[0] ?? -1;
+    let kind = GivesKind.Item;
+    if (into.length == 1 && params[only]?.shape == result.shape) {
+      kind = GivesKind.Look;
     }
 
-    return {
-      kind: GivesKind.Item,
-      param: source,
-      shape: result.shape,
-      into: [],
-    };
+    return { kind, shape: result.shape, into };
   }
 
   private readonly sourcesOf(
@@ -205,6 +198,23 @@ partial class ActsReader {
     for (let index = 0; index < params.length; index++) {
       if (params[index]?.pass != ActsPass.Own) {
         found.push(index);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly looksListed(): boolean[] {
+    const found: boolean[] = [];
+
+    for (const shape of this.ledger.shapesListed()) {
+      if (shape.kind == ActShapeKind.Knot) {
+        found.push(this.ledger.areKnotsLooking());
+      } else {
+        const isLook = shape.kind == ActShapeKind.Look;
+        const isInside = found[shape.item] == true || found[shape.rest] == true;
+
+        found.push(isLook || isInside);
       }
     }
 

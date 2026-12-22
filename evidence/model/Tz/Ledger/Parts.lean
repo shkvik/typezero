@@ -39,7 +39,7 @@ def fTotal : Function :=
 
 /-- `function first(items: Read<Doc[]>): Read<Doc>`: a look at an item of the parameter. -/
 def fFirst : Function :=
-  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .item 0 .leaf }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .item [0] .leaf }
     body := item 1 0, out := 1 }
 
 /-- `function self(doc: Read<Doc>): Read<Doc>`: the very value of the parameter. -/

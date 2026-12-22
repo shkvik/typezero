@@ -255,7 +255,28 @@ partial class ExpressionTypes {
 
     this.errors.writeFound(module, checked.error);
 
+    if (checked.error == undefined && given != undefined) {
+      this.lentParameterCheck(param, type, given, module);
+    }
+
     return checked.value;
+  }
+
+  private lentParameterCheck(
+    param: Param,
+    type: Type,
+    given: FunctionParameter,
+    module: int,
+  ): void {
+    const isTaken = given.pass == PassKind.Own || given.pass == PassKind.Once;
+    if (isTaken || !this.isLentSplit(given.type, type)) {
+      return;
+    }
+
+    const word = param.name;
+    const first = this.types.typeText(type);
+
+    this.errors.write(module, param.loc, Code.OwnCopyShared, { word, first });
   }
 
   private closureResult(

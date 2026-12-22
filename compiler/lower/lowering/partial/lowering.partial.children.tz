@@ -196,6 +196,8 @@ partial class Lowering {
     const value = this.emptyArray(frame, descriptor);
     const tz = this.values.types.store.arrayOf(string);
 
+    this.arrayNoted(value, tz);
+
     return { type: kPointerType, value, tz, owned: true };
   }
 }

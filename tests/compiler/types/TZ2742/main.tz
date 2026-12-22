@@ -14,3 +14,63 @@ class Counted implements Named {
     this.name = 1;
   }
 }
+
+// A list or a record behind the interface keeps its kind too: records the class
+// changes are not handed out as copied ones.
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+interface Source {
+  readonly list: readonly Point[];
+  readonly one?: Point;
+  readonly sizes: int[];
+  readonly pick: () => int;
+}
+
+interface Wide extends Source {
+  readonly name: string;
+}
+
+class Changing implements Source {
+  public readonly list: Loose[];
+  public readonly one?: Loose;
+  public readonly sizes: string[];
+  public readonly pick: () => string;
+
+  public constructor() {
+    this.list = [];
+    this.sizes = [];
+    this.pick = () => "a";
+  }
+}
+
+class Generic<T> implements Wide {
+  public readonly name: string;
+  public readonly list: Loose[];
+  public readonly one: Point;
+  public readonly sizes: int[];
+  public readonly pick: () => int;
+  public spare?: T;
+
+  public constructor() {
+    this.name = "generic";
+    this.list = [];
+    this.one = { x: 1 };
+    this.sizes = [];
+    this.pick = () => 1;
+  }
+}
+
+class Fitting implements Source {
+  public readonly list: Point[];
+  public readonly one: Point;
+  public readonly sizes: int[];
+  public readonly pick: () => int;
+
+  public constructor() {
+    this.list = [];
+    this.one = { x: 1 };
+    this.sizes = [];
+    this.pick = () => 1;
+  }
+}

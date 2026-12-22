@@ -114,6 +114,14 @@ partial class ExpressionTypes {
     );
 
     this.errors.writeFound(module, fieldAccessError);
+    const fieldReadonlyError = this.types.fieldReadonlyCheck(
+      decl,
+      field,
+      inherited,
+      owner,
+    );
+
+    this.errors.writeFound(module, fieldReadonlyError);
     const redeclaredValueError = this.types.redeclaredValueCheck(
       decl,
       field,

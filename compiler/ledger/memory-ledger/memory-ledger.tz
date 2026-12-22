@@ -11,6 +11,7 @@ import {
   LedgerLock,
   LedgerMark,
   LedgerNote,
+  LedgerSame,
   LedgerSignature,
   NoteKind,
   SlotNote,
@@ -38,6 +39,8 @@ export class MemoryLedger {
   private readonly owners: Set<LLVMValue>;
   private readonly flagged: Map<LLVMValue, LLVMValue>;
   private readonly flags: Set<LLVMValue>;
+  private readonly joinedFlags: Set<LLVMValue>;
+  private readonly movedLoads: Set<LLVMValue>;
   private readonly turned: Set<LLVMValue>;
   private readonly handles: Set<LLVMValue>;
   private readonly counts: Set<LLVMValue>;
@@ -47,6 +50,8 @@ export class MemoryLedger {
   private areKnotsJudged: boolean;
   private readonly heapNames: Map<LLVMValue, HeapName>;
   private readonly madeShapes: Map<LLVMValue, int>;
+  private readonly sames: Map<LLVMValue, LedgerSame>;
+  private readonly answerShapes: Map<LLVMValue, int>;
   private readonly selfShapes: Map<LLVMValue, int>;
   private readonly misses: Set<string>;
 
@@ -70,6 +75,8 @@ export class MemoryLedger {
     this.owners = new Set<LLVMValue>();
     this.flagged = new Map<LLVMValue, LLVMValue>();
     this.flags = new Set<LLVMValue>();
+    this.joinedFlags = new Set<LLVMValue>();
+    this.movedLoads = new Set<LLVMValue>();
     this.turned = new Set<LLVMValue>();
     this.handles = new Set<LLVMValue>();
     this.counts = new Set<LLVMValue>();
@@ -79,6 +86,8 @@ export class MemoryLedger {
     this.areKnotsJudged = false;
     this.heapNames = new Map<LLVMValue, HeapName>();
     this.madeShapes = new Map<LLVMValue, int>();
+    this.sames = new Map<LLVMValue, LedgerSame>();
+    this.answerShapes = new Map<LLVMValue, int>();
     this.selfShapes = new Map<LLVMValue, int>();
     this.misses = new Set<string>();
   }
@@ -174,18 +183,42 @@ export class MemoryLedger {
     return this.isStillShape(one.item) && this.isStillShape(one.rest);
   }
 
-  public readonly isLockedList(locked: int, open: int): boolean {
-    const first = this.actShapes[open];
-    const second = this.actShapes[locked];
-    if (first == undefined || second == undefined) {
+  public readonly isLockOf(locked: int, open: int): boolean {
+    let at = this.bodyOf(open);
+    let to = this.bodyOf(locked);
+    if (at == to) {
       return false;
     }
 
-    const isOpen = first.kind == ActShapeKind.Own && first.rest == kLeafShape;
-    const isLocked =
-      second.kind == ActShapeKind.Fix && second.rest == kLeafShape;
+    while (at > kLeafShape && to > kLeafShape) {
+      const first = this.actShapes[at];
+      const second = this.actShapes[to];
+      if (first == undefined || second == undefined) {
+        return false;
+      }
 
-    return isOpen && isLocked && first.item == second.item;
+      let kind = ActShapeKind.Fix;
+      if (first.kind == ActShapeKind.Look) {
+        kind = ActShapeKind.Look;
+      }
+      if (second.kind != kind || first.item != second.item) {
+        return false;
+      }
+
+      at = first.rest;
+      to = second.rest;
+    }
+
+    return at == kLeafShape && to == kLeafShape;
+  }
+
+  private readonly bodyOf(shape: int): int {
+    const one = this.actShapes[shape];
+    if (one == undefined || one.kind != ActShapeKind.Knot) {
+      return shape;
+    }
+
+    return this.knots[one.item] ?? kNoShape;
   }
 
   public readonly areKnotsLooking(): boolean {
@@ -295,6 +328,38 @@ export class MemoryLedger {
     return this.madeShapes.get(call) ?? kNoShape;
   }
 
+  public sameNoted(value: LLVMValue, same: Own<LedgerSame>): void {
+    this.sames.set(value, same);
+  }
+
+  public readonly sameOf(value: LLVMValue): LedgerSame | undefined {
+    const same = this.sames.get(value);
+    if (same == undefined) {
+      return undefined;
+    }
+
+    return {
+      kind: same.kind,
+      source: same.source,
+      from: same.from,
+      shape: same.shape,
+      parts: same.parts.slice(),
+    };
+  }
+
+  public answerShaped(fn: LLVMValue, shape: int): void {
+    const known = this.answerShapes.get(fn) ?? shape;
+    if (known == shape) {
+      this.answerShapes.set(fn, shape);
+    } else {
+      this.answerShapes.set(fn, kNoShape);
+    }
+  }
+
+  public readonly answerShapeOf(fn: LLVMValue): int | undefined {
+    return this.answerShapes.get(fn);
+  }
+
   public selfShaped(fn: LLVMValue, shape: int): void {
     this.selfShapes.set(fn, shape);
   }
@@ -400,18 +465,28 @@ export class MemoryLedger {
     this.marks.push(mark);
   }
 
-  public lockedAt(block: LLVMBlock, value: LLVMValue, shape: int): void {
+  public lockedAt(
+    block: LLVMBlock,
+    value: LLVMValue,
+    shape: int,
+    isLeaving: boolean,
+  ): void {
     const next = this.locksAt.get(block) ?? -1;
 
     this.locksAt.set(block, this.locks.length);
-    this.locks.push({ value, shape, next });
+    this.locks.push({ value, shape, isLeaving, next });
   }
 
-  public lockedAfter(last: LLVMValue, value: LLVMValue, shape: int): void {
+  public lockedAfter(
+    last: LLVMValue,
+    value: LLVMValue,
+    shape: int,
+    isLeaving: boolean,
+  ): void {
     const next = this.locksAfter.get(last) ?? -1;
 
     this.locksAfter.set(last, this.locks.length);
-    this.locks.push({ value, shape, next });
+    this.locks.push({ value, shape, isLeaving, next });
   }
 
   public readonly lockAt(block: LLVMBlock): int {
@@ -496,6 +571,22 @@ export class MemoryLedger {
 
   public readonly isHandle(value: LLVMValue): boolean {
     return this.handles.has(value);
+  }
+
+  public moveNoted(load: LLVMValue): void {
+    this.movedLoads.add(load);
+  }
+
+  public readonly isMovedLoad(load: LLVMValue): boolean {
+    return this.movedLoads.has(load);
+  }
+
+  public flagJoined(phi: LLVMValue): void {
+    this.joinedFlags.add(phi);
+  }
+
+  public readonly isJoinedFlag(value: LLVMValue): boolean {
+    return this.joinedFlags.has(value);
   }
 
   public readonly isFlag(slot: LLVMValue): boolean {

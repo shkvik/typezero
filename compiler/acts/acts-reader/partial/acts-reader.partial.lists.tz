@@ -1,0 +1,100 @@
+import { kLeafShape, kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetOperand } from "../../../lower/llvm-api/llvm-read.tz";
+import { ExitKind, PieceKind } from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly isListMaking(kind: CalleeKind): boolean {
+    return (
+      kind == CalleeKind.ArraySpliced ||
+      kind == CalleeKind.ArrayKept ||
+      kind == CalleeKind.ArrayLentSliced
+    );
+  }
+
+  private readonly isListFilling(kind: CalleeKind): boolean {
+    return (
+      kind == CalleeKind.ArrayAppended ||
+      kind == CalleeKind.ArrayLentAppended ||
+      kind == CalleeKind.ArrayTakenAppended
+    );
+  }
+
+  private listMade(call: LLVMValue, kind: CalleeKind, into: int): void {
+    const source = LLVMGetOperand(call, 0);
+    if (!this.isTracked(source)) {
+      return this.gap("items of a list the model does not see are moved");
+    }
+
+    this.made(into, this.ledger.madeShapeOf(call));
+
+    let kindOfStep = PieceKind.Take;
+    if (kind == CalleeKind.ArrayLentSliced) {
+      kindOfStep = PieceKind.Item;
+    }
+
+    this.itemsCarried(kindOfStep, this.registerOf(source), into);
+  }
+
+  private listFilled(call: LLVMValue, kind: CalleeKind): void {
+    const into = LLVMGetOperand(call, 0);
+    const from = LLVMGetOperand(call, 1);
+    const shape = this.ledger.madeShapeOf(call);
+
+    this.listRead(into);
+    this.listRead(from);
+
+    if (shape == kLeafShape || shape == kNoShape) {
+      return;
+    }
+    if (!this.isTracked(into) || !this.isTracked(from)) {
+      return this.gap("items of a list the model does not see are moved");
+    }
+    if (kind == CalleeKind.ArrayAppended) {
+      return this.gap("items that have one owner are copied into a list");
+    }
+
+    let kindOfStep = PieceKind.Take;
+    if (kind == CalleeKind.ArrayLentAppended) {
+      kindOfStep = PieceKind.Item;
+    }
+
+    this.itemsCarried(
+      kindOfStep,
+      this.registerOf(from),
+      this.registerOf(into),
+    );
+  }
+
+  private listRead(list: LLVMValue): void {
+    if (this.isTracked(list)) {
+      this.act(PieceKind.Read, this.registerOf(list), 0, 0);
+    }
+  }
+
+  private itemsCarried(kind: PieceKind, from: int, into: int): void {
+    const item = this.scratch();
+    const loop = this.blockAdded();
+    const body = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.act(PieceKind.Clear, item, 0, 0);
+    this.exitKept({ kind: ExitKind.Jump, first: loop, second: 0, third: 0 });
+    this.now = loop;
+    this.exitKept({
+      kind: ExitKind.Branch,
+      first: body,
+      second: after,
+      third: 0,
+    });
+    this.now = body;
+    this.act(kind, item, from, 0);
+    this.act(PieceKind.Put, into, 0, item);
+    this.act(PieceKind.Clear, item, 0, 0);
+    this.exitKept({ kind: ExitKind.Jump, first: loop, second: 0, third: 0 });
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+}

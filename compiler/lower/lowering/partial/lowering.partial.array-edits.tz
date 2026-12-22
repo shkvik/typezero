@@ -60,10 +60,17 @@ partial class Lowering {
 
   private itemsPlaced(
     frame: Read<Frame>,
+    array: LLVMValue,
     slots: LLVMValue,
     items: Read<IrValue[]>,
-    element: string,
+    object: Type,
   ): void {
+    const type = this.itemOf(object);
+    const element = this.typeOrNone(type);
+    if (type == undefined || element == undefined) {
+      return;
+    }
+
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
       if (item == undefined) {
@@ -74,6 +81,7 @@ partial class Lowering {
       const address = frame.made.element(element, slots, position);
 
       frame.made.store(item.value, address);
+      this.itemPut(frame, array, type);
     }
   }
 
@@ -134,7 +142,7 @@ partial class Lowering {
     const data = frame.made.load(kPointerType, slots);
 
     this.copyNoted(removed, object);
-    this.itemsPlaced(frame, data, items, element);
+    this.itemsPlaced(frame, array.value, data, items, object);
     this.dropping(frame, array);
 
     return { type: kPointerType, value: removed, tz: object, owned: true };
@@ -174,7 +182,7 @@ partial class Lowering {
     const count = this.ir.integer(kIntType, `${items.length}`);
     const data = frame.made.call(opening, [array.value, count]);
 
-    this.itemsPlaced(frame, data, items, element);
+    this.itemsPlaced(frame, array.value, data, items, object);
 
     const lengthField = this.arrayField(frame, array.value, kArrayLengthField);
     const length = frame.made.load(kFlagType, lengthField);

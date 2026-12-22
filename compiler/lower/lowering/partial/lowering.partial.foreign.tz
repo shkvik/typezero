@@ -11,6 +11,7 @@ import {
   Type,
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
@@ -159,6 +160,7 @@ partial class Lowering {
     const global = this.ir.global(name, struct, value, false);
 
     this.cstrings.set(text, global);
+    this.ledger.madeNoted(global, kLeafShape);
 
     return { type: kPointerType, value: global, tz };
   }

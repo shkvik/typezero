@@ -1,5 +1,6 @@
 import { ActsState } from "../../acts-state/acts-state.tz";
 import {
+  ActsLent,
   ActsRoot,
   ActsSeen,
   CheckCall,
@@ -145,11 +146,13 @@ partial class ActsCheck {
       isFrozen: false,
       param: -1,
       empty: 0,
+      full: 0,
     };
     const number = made.rootAdded(block);
 
-    made.seenPut(register, this.seen(SeenKind.Root, number, 0));
-    made.firmPut(register, false);
+    this.notesWithout(made, [top]);
+
+    made.registerPut(register, this.seen(SeenKind.Root, number, 0));
 
     return made;
   }
@@ -189,7 +192,7 @@ partial class ActsCheck {
     seen: ActsSeen,
     top: int,
     shape: int,
-    isFirm: boolean,
+    isSafe: boolean,
   ): ActsSeen {
     const isCalm = this.lists.listOf(seen.first).every((name) => {
       return name == top || this.isCalm(before, args, name);
@@ -197,7 +200,7 @@ partial class ActsCheck {
     if (!isCalm) {
       return this.seen(SeenKind.Gone, 0, 0);
     }
-    if (isFirm || !this.holds(shape, seen.shape)) {
+    if (isSafe || !this.holds(shape, seen.shape)) {
       return seen;
     }
 
@@ -209,9 +212,10 @@ partial class ActsCheck {
     after: Read<ActsState>,
     call: Read<CheckCall>,
     at: int,
-    top: int,
-    shape: int,
+    lent: ActsLent,
   ): ActsSeen {
+    const top = lent.top;
+    const shape = lent.shape;
     const fresh = before.next();
     const told = this.retold(after.seenOf(at), fresh, top, shape);
     const seen = before.seenOf(at);
@@ -223,12 +227,65 @@ partial class ActsCheck {
       return seen;
     }
     if (isList && this.lists.has(seen.first, top)) {
-      const isFirm = before.isFirm(at);
+      const isSide = this.isParted(top, lent.way, before.wayOf(at));
+      const isSafe = before.isFirm(at) || isSide;
 
-      return this.keptSeen(before, call.args, seen, top, shape, isFirm);
+      return this.keptSeen(before, call.args, seen, top, shape, isSafe);
     }
 
     return told;
+  }
+
+  private isOutside(
+    before: Read<ActsState>,
+    args: Read<readonly int[]>,
+    seen: ActsSeen,
+    lent: ActsLent,
+  ): boolean {
+    if (seen.kind != SeenKind.Item && seen.kind != SeenKind.Loose) {
+      return false;
+    }
+    if (this.holds(lent.shape, seen.shape)) {
+      return false;
+    }
+
+    return this.lists.listOf(seen.first).every((name) => {
+      return name == lent.top || this.isCalm(before, args, name);
+    });
+  }
+
+  private noteRelent(
+    made: ActsState,
+    before: Read<ActsState>,
+    call: Read<CheckCall>,
+    at: int,
+    lent: ActsLent,
+  ): void {
+    const top = lent.top;
+    const seen = before.seenOf(at);
+    const mine = before.wayOf(at);
+    const read = before.cameOf(at);
+    let way = made.wayOf(at);
+    let came = made.cameOf(at);
+    if (at == call.into) {
+      return made.noteLost(at);
+    }
+
+    const isSide = this.isParted(top, lent.way, mine);
+    const isOver =
+      mine.top == top && this.isOutside(before, call.args, seen, lent);
+    if (isSide || isOver) {
+      way = mine;
+    } else if (way.top == top || way.top == before.next()) {
+      way = this.noSpot();
+    }
+    if (lent.way.top == top && read.top == top) {
+      came = read;
+    } else if (came.top == top || came.top == before.next()) {
+      came = this.noSpot();
+    }
+
+    made.notePut(at, way, came);
   }
 
   private readonly relentFirm(
@@ -259,8 +316,9 @@ partial class ActsCheck {
     after: Read<ActsState>,
     call: Read<CheckCall>,
     number: int,
-    top: int,
+    lent: ActsLent,
   ): ActsRoot | undefined {
+    const top = lent.top;
     if (number == top) {
       const root = before.rootOf(top);
       if (root == undefined) {
@@ -270,8 +328,13 @@ partial class ActsCheck {
       const isCalm = this.lists
         .listOf(root.srcs)
         .every((source) => this.isCalm(before, call.args, source));
+      const isStale = root.isStale || !isCalm;
+      const made = this.changedRoot(root, root.srcs, isStale, 0);
+      if (lent.way.top == top) {
+        return made;
+      }
 
-      return this.changedRoot(root, root.srcs, root.isStale || !isCalm, 0);
+      return this.refilled(made, 0);
     }
     if (this.isKept(before, call.args, number)) {
       return before.rootOf(number);
@@ -295,20 +358,20 @@ partial class ActsCheck {
     before: Read<ActsState>,
     after: Read<ActsState>,
     call: Read<CheckCall>,
-    top: int,
-    shape: int,
+    lent: ActsLent,
   ): ActsState {
     const made = after.clone();
     const width = after.width();
     const next = after.next();
 
     for (let at = 0; at < width; at++) {
-      made.seenPut(at, this.relentSeen(before, after, call, at, top, shape));
-      made.firmPut(at, this.relentFirm(before, after, call, at, top));
+      made.seenPut(at, this.relentSeen(before, after, call, at, lent));
+      made.firmPut(at, this.relentFirm(before, after, call, at, lent.top));
+      this.noteRelent(made, before, call, at, lent);
     }
 
     for (let number = 0; number < next; number++) {
-      const root = this.relentRoot(before, after, call, number, top);
+      const root = this.relentRoot(before, after, call, number, lent);
       if (root == undefined) {
         made.rootLost(number);
       } else {
@@ -345,6 +408,8 @@ partial class ActsCheck {
       return undefined;
     }
 
-    return this.relent(state, after, call, top, seen.shape);
+    const way = state.wayOf(register);
+
+    return this.relent(state, after, call, { top, shape: seen.shape, way });
   }
 }

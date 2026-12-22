@@ -1,3 +1,12 @@
 main.tz:15:10: error TZ2743: 'area' returns 'string', and 'Shape', which 'Texty' implements, says it returns 'double'
   public area(): string {
          ^
+main.tz:44:19: error TZ2743: 'all' returns 'Loose[]', and 'Source', which 'Changing' implements, says it returns 'Point[]'
+  public readonly all(): Read<Loose[]> {
+                  ^
+main.tz:48:19: error TZ2743: 'top' returns 'Loose', and 'Source', which 'Changing' implements, says it returns 'Point'
+  public readonly top(): Read<Loose> {
+                  ^
+main.tz:69:19: error TZ2743: 'all' returns 'Loose[]', and 'Source', which 'Through' implements, says it returns 'Point[]'
+  public readonly all(): Read<Loose[]> {
+                  ^

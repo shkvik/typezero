@@ -73,6 +73,9 @@ partial class ActsReader {
   private readonly isReplaced(load: LLVMValue): boolean {
     const address = LLVMGetOperand(load, 0);
     let next = LLVMGetNextInstruction(load);
+    if (this.ledger.isMovedLoad(load)) {
+      return true;
+    }
 
     while (next != undefined) {
       const code = LLVMGetInstructionOpcode(next);

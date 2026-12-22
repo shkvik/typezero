@@ -1,3 +1,4 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
 import { ActsState } from "../../acts-state/acts-state.tz";
 import { kMostLabels, kMostWork } from "../../const/acts.const.tz";
 import { CheckCall, SeenKind } from "../../types/acts.types.check.tz";
@@ -57,22 +58,103 @@ partial class ActsCheck {
     return false;
   }
 
+  private nearOf(list: Read<ActsState[]>, state: Read<ActsState>): int {
+    let near = list.length;
+
+    for (let index = 0; index < list.length; index++) {
+      const known = list[index];
+      if (known == undefined) {
+        continue;
+      }
+
+      const turns = this.turnsOf(known, state);
+      if (!this.coversPlain(known, state, turns)) {
+        continue;
+      }
+      if (this.coversNotes(known, state, turns)) {
+        return -1;
+      }
+      if (near == list.length) {
+        near = index;
+      }
+    }
+
+    return near;
+  }
+
+  private metAt(
+    list: ActsState[],
+    index: int,
+    state: Read<ActsState>,
+  ): void {
+    const label = list[index];
+    if (label == undefined) {
+      return;
+    }
+
+    const turns = this.turnsOf(label, state);
+
+    this.met(label, state, turns);
+  }
+
+  private underOf(list: Read<ActsState[]>, label: Read<ActsState>): int {
+    for (let index = 0; index < list.length; index++) {
+      const known = list[index];
+      if (known == undefined) {
+        continue;
+      }
+
+      const turns = this.turnsOf(label, known);
+      if (this.coversPlain(label, known, turns)) {
+        return index;
+      }
+    }
+
+    return -1;
+  }
+
+  private widened(list: ActsState[], index: int, label: Own<ActsState>): void {
+    const known = list[index];
+    if (known != undefined) {
+      const turns = this.turnsOf(label, known);
+
+      this.met(label, known, turns);
+    }
+
+    cellPut(list, index, label);
+  }
+
   private noted(
     labels: ActsState[][],
     lives: Read<boolean[][]>,
     next: int,
     state: Read<ActsState>,
   ): void {
-    if (this.isReached(labels, next, state)) {
+    const list = labels[next];
+    if (list == undefined) {
+      return;
+    }
+
+    const near = this.nearOf(list, state);
+    if (near < 0) {
+      return;
+    }
+    if (near < list.length) {
+      this.metAt(list, near, state);
+      this.isGrowing = true;
+
       return;
     }
 
     const label = this.tidied(state);
-    const list = labels[next];
 
     this.dimmed(label, lives[next]);
 
-    if (list == undefined) {
+    const under = this.underOf(list, label);
+    if (under >= 0) {
+      this.widened(list, under, label);
+      this.isGrowing = true;
+
       return;
     }
     if (list.length >= kMostLabels) {
@@ -157,7 +239,10 @@ partial class ActsCheck {
     return states;
   }
 
-  private emptyWay(state: Read<ActsState>, register: int): ActsState | undefined {
+  private emptyWay(
+    state: Read<ActsState>,
+    register: int,
+  ): ActsState | undefined {
     const seen = state.seenOf(register);
     const made = state.clone();
     if (seen.kind == SeenKind.Null) {
@@ -167,13 +252,15 @@ partial class ActsCheck {
       return undefined;
     }
 
-    made.seenPut(register, this.seen(SeenKind.Null, 0, 0));
-    made.firmPut(register, false);
+    made.registerPut(register, this.seen(SeenKind.Null, 0, 0));
 
     return made;
   }
 
-  private fullWay(state: Read<ActsState>, register: int): ActsState | undefined {
+  private fullWay(
+    state: Read<ActsState>,
+    register: int,
+  ): ActsState | undefined {
     const seen = state.seenOf(register);
     const made = state.clone();
     if (seen.kind == SeenKind.Null) {
@@ -181,7 +268,7 @@ partial class ActsCheck {
     }
     if (seen.kind == SeenKind.Loose) {
       made.seenPut(register, this.seen(SeenKind.Item, seen.first, seen.shape));
-      made.firmPut(register, false);
+      this.filled(made, state.cameOf(register));
     }
 
     return made;

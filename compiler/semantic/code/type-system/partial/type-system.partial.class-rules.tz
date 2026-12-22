@@ -8,6 +8,7 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
+  ArrayForm,
   FunctionType,
   InstanceType,
   Type,
@@ -171,6 +172,11 @@ partial class TypeSystem {
       return true;
     }
     if (own.kind == TypeKind.Array && theirs.kind == TypeKind.Array) {
+      const isShut = own.form == ArrayForm.Readonly;
+      if (isShut && theirs.form != ArrayForm.Readonly) {
+        return false;
+      }
+
       return this.isClassSameLayout(
         this.store.itemOf(own),
         this.store.itemOf(theirs),
@@ -357,6 +363,27 @@ partial class TypeSystem {
         first: owner,
         second: this.accessWord(field.access),
         place: decl.name ?? "",
+      },
+    };
+  }
+
+  public readonly fieldReadonlyCheck(
+    decl: ClassDecl,
+    field: ClassField,
+    inherited: ClassField,
+    owner: string,
+  ): SourceError | undefined {
+    if (!field.readonly || inherited.readonly) {
+      return undefined;
+    }
+
+    return {
+      code: Code.ExtendsReadonlyField,
+      loc: field.loc,
+      details: {
+        word: field.name,
+        first: decl.name ?? "",
+        second: owner,
       },
     };
   }

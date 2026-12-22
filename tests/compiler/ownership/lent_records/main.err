@@ -1,0 +1,39 @@
+main.tz:22:10: error TZ4047: 'point' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'point' the type 'Point' where it is made
+  return point;
+         ^
+main.tz:35:46: error TZ4047: 'this.list[...]' has a changeable type and is passed as the copy type 'Point | undefined', so both would share one value; give 'this.list[...]' the type 'Point | undefined' where it is made
+    const item: Point | undefined = this.list[0];
+                                             ^
+main.tz:36:31: error TZ4047: 'this.one' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'this.one' the type 'Point' where it is made
+    const point: Point = this.one;
+                              ^
+main.tz:45:18: error TZ4047: 'this.one' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'this.one' the type 'Point' where it is made
+    point = this.one;
+                 ^
+main.tz:50:35: error TZ4047: 'this.list[...]' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'this.list[...]' the type 'Point' where it is made
+    const first: Point = this.list[0] ?? spare;
+                                  ^
+main.tz:51:47: error TZ4047: 'this.one' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'this.one' the type 'Point' where it is made
+    const second: Point = spare.x == 0 ? this.one : spare;
+                                              ^
+main.tz:59:12: error TZ4047: 'item' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'item' the type 'Point' where it is made
+      keep(item);
+           ^
+main.tz:60:12: error TZ4047: 'item' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'item' the type 'Point' where it is made
+      show(item);
+           ^
+main.tz:61:24: error TZ4047: 'item' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'item' the type 'Point' where it is made
+      keep(same<Point>(item));
+                       ^
+main.tz:72:8: error TZ4047: 'loose' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'loose' the type 'Point' where it is made
+  keep(point);
+       ^
+main.tz:73:8: error TZ4047: 'loose' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'loose' the type 'Point' where it is made
+  show(point);
+       ^
+main.tz:75:24: error TZ4047: 'loose' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'loose' the type 'Point' where it is made
+  const again: Point = point;
+                       ^
+main.tz:86:21: error TZ4004: 'loose' was given away on line 84, so it cannot be used here
+  console.log(loose.x);
+                    ^

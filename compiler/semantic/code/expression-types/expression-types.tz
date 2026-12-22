@@ -254,6 +254,7 @@ export class ExpressionTypes {
   private constKeys: Set<string>;
   private selves: Type[];
   private literalOwners: Map<int, Type>;
+  private lentWanted: Map<int, Type>;
   private ownerClasses: StaticOwner[];
   public readonly answers: ExpressionAnswers;
   private thisPlaces: ThisPlace[];
@@ -370,6 +371,7 @@ export class ExpressionTypes {
     this.constKeys = new Set<string>();
     this.selves = [];
     this.literalOwners = new Map<int, Type>();
+    this.lentWanted = new Map<int, Type>();
     this.ownerClasses = [];
     this.answers = new ExpressionAnswers();
     this.thisPlaces = [];

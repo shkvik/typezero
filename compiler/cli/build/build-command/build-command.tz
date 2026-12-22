@@ -12,8 +12,12 @@ import { kSourceExtension } from "../../../program/module/const/module.const.tz"
 import { Program } from "../../../program/module/types/module.types.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
 import { ActsCheck } from "../../../acts/acts-check/acts-check.tz";
-import { kActsOption } from "../../../acts/const/acts.const.tz";
+import {
+  kActsOption,
+  kDoubtsOption,
+} from "../../../acts/const/acts.const.tz";
 import { ActsReader } from "../../../acts/acts-reader/acts-reader.tz";
+import { ActsWarnings } from "../../../acts/acts-warnings/acts-warnings.tz";
 import { ActsWriter } from "../../../acts/acts-writer/acts-writer.tz";
 import { kTangledText } from "../../../ledger/const/ledger.const.tz";
 import { LedgerCheck } from "../../../ledger/ledger-check/ledger-check.tz";
@@ -55,10 +59,12 @@ import { ModuleProblems } from "../../../pipeline/front-end/types/front-end.type
 export class BuildCommand {
   private readonly args: string[];
   private readonly report: ProgramReport;
+  private doubts: string[];
 
   public constructor(args: Own<string[]>) {
     this.args = args;
     this.report = new ProgramReport();
+    this.doubts = [];
   }
 
   public run(): void {
@@ -138,9 +144,13 @@ export class BuildCommand {
       this.irWritten(lowering.ir, output);
     }
 
-    const isSafe = this.isMemorySafe(lowering, options.acts);
+    const isSafe = this.isMemorySafe(lowering, options);
     if (options.isEmittingIr || !isSafe) {
       return;
+    }
+
+    for (const doubt of this.doubts) {
+      this.report.note(doubt);
     }
 
     const ir = lowering.ir;
@@ -155,30 +165,49 @@ export class BuildCommand {
     this.executableMade(ir, output, links, options);
   }
 
-  private actsWritten(
+  private modelJudged(
     ledger: Own<MemoryLedger>,
-    ir: Read<IrModule>,
-    path: string,
+    lowering: Read<Lowering>,
+    options: Read<BuildOptions>,
   ): MemoryLedger {
+    const path = options.acts;
     const reader = new ActsReader(ledger);
-    const functions = reader.listing(ir);
-    const shapes = reader.shapes();
-    const writer = new ActsWriter();
-    const misses = reader.misses();
-    const text = writer.text(functions, shapes, reader.knots(), misses);
+    const functions = reader.listing(lowering.ir);
     const check = new ActsCheck(reader.shapes(), reader.knots());
-    const verdicts = check.verdicts(functions);
+    const verdicts = check.judged(functions);
+    if (path != undefined) {
+      const shapes = reader.shapes();
+      const writer = new ActsWriter();
+      const misses = reader.misses();
+      const text = writer.text(functions, shapes, reader.knots(), misses);
+      const checked = check.lines(verdicts);
 
-    writeFileSync(path, text);
-    writeFileSync(`${path}.checked`, verdicts.join("\n") + "\n");
+      writeFileSync(path, text);
+      writeFileSync(`${path}.checked`, checked.join("\n") + "\n");
+    }
+
+    const warnings = new ActsWarnings(options.entry);
+    const program = lowering.sourceProgram();
+
+    const isListing = options.isListingDoubts;
+
+    this.doubts = warnings.lines(program, functions, verdicts, isListing);
+
+    const summary = warnings.summary(isListing);
+    if (summary != "") {
+      this.doubts.push(`${kProgramName}: ${summary}`);
+    }
 
     return reader.takeLedger();
   }
 
-  private isMemorySafe(lowering: Lowering, acts: string | undefined): boolean {
+  private isMemorySafe(
+    lowering: Lowering,
+    options: Read<BuildOptions>,
+  ): boolean {
     let ledger = lowering.takeLedger();
-    if (acts != undefined) {
-      ledger = this.actsWritten(ledger, lowering.ir, acts);
+    if (!options.isEmittingIr || options.acts != undefined) {
+      ledger = this.modelJudged(ledger, lowering, options);
     }
 
     const reader = new LedgerReader(ledger);
@@ -244,6 +273,7 @@ export class BuildCommand {
     let isAuditing = false;
     let isCheckingCounts = false;
     let isOptimizing = false;
+    let isListingDoubts = false;
     let isWrong = false;
 
     for (let index = 3; index < this.args.length; index++) {
@@ -268,6 +298,8 @@ export class BuildCommand {
         isCheckingCounts = true;
       } else if (arg == kOptimizeOption) {
         isOptimizing = true;
+      } else if (arg == kDoubtsOption) {
+        isListingDoubts = true;
       } else if (entry == undefined) {
         entry = arg;
       } else {
@@ -290,6 +322,7 @@ export class BuildCommand {
       isAuditing,
       isCheckingCounts,
       isOptimizing,
+      isListingDoubts,
     };
   }
 

@@ -1,8 +1,10 @@
 import { ActsState } from "../../acts-state/acts-state.tz";
 import {
+  ActsChange,
   ActsRoot,
   ActsSeen,
   SeenKind,
+  SpareKind,
 } from "../../types/acts.types.check.tz";
 import { ActsPiece, PieceKind } from "../../types/acts.types.tz";
 import { ActsCheck } from "../acts-check.tz";
@@ -19,18 +21,15 @@ partial class ActsCheck {
       case PieceKind.Make:
         return this.made(state, piece.first, piece.shape);
       case PieceKind.Copy:
-        state.seenPut(piece.first, state.seenOf(piece.second));
-        state.firmPut(piece.first, state.isFirm(piece.second));
+        this.copied(state, piece.first, piece.second);
 
         return true;
       case PieceKind.Clear:
-        state.seenPut(piece.first, this.seen(SeenKind.Null, 0, 0));
-        state.firmPut(piece.first, false);
+        state.registerPut(piece.first, this.seen(SeenKind.Null, 0, 0));
 
         return true;
       case PieceKind.Mark:
-        state.seenPut(piece.first, this.seen(SeenKind.Plain, 0, 0));
-        state.firmPut(piece.first, false);
+        state.registerPut(piece.first, this.seen(SeenKind.Plain, 0, 0));
 
         return true;
       case PieceKind.Read:
@@ -54,6 +53,15 @@ partial class ActsCheck {
     }
   }
 
+  private readonly copied(state: ActsState, into: int, from: int): void {
+    const way = state.wayOf(from);
+    const came = state.cameOf(from);
+
+    state.seenPut(into, state.seenOf(from));
+    state.firmPut(into, state.isFirm(from));
+    state.notePut(into, way, came);
+  }
+
   private made(state: ActsState, register: int, shape: int): boolean {
     const parts: int[] = [];
     const width = this.widthOf(shape);
@@ -72,11 +80,11 @@ partial class ActsCheck {
       isFrozen: false,
       param: -1,
       empty,
+      full: 0,
     };
     const number = state.rootAdded(root);
 
-    state.seenPut(register, this.seen(SeenKind.Root, number, 0));
-    state.firmPut(register, false);
+    state.registerPut(register, this.seen(SeenKind.Root, number, 0));
 
     return true;
   }
@@ -115,22 +123,33 @@ partial class ActsCheck {
     piece: Read<ActsPiece>,
     kind: SeenKind,
   ): boolean {
+    const holder = piece.second;
+    const index = piece.third;
     const isMaybe = kind == SeenKind.Loose;
-    if (isMaybe && this.isEmptyPart(state, piece.second, piece.third)) {
-      state.seenPut(piece.first, this.seen(SeenKind.Null, 0, 0));
-      state.firmPut(piece.first, false);
+    if (isMaybe && this.isEmptyPart(state, holder, index)) {
+      state.registerPut(piece.first, this.seen(SeenKind.Null, 0, 0));
 
       return true;
     }
 
-    const found = this.reachOf(state, piece.second, piece.third);
-    const isFirm = this.isFirmStep(state, piece.second, piece.third);
+    const found = this.reachOf(state, holder, index);
+    const isFirm = this.isFirmStep(state, holder, index);
+    const way = this.wayAt(state, holder, index);
+    let came = this.noSpot();
+    let read = kind;
     if (found == undefined) {
       return false;
     }
+    if (isMaybe) {
+      came = this.cameAt(state, holder, index);
+    }
+    if (isMaybe && this.isFullPart(state, holder, index)) {
+      read = SeenKind.Item;
+    }
 
-    state.seenPut(piece.first, this.seen(kind, found.tops, found.shape));
+    state.seenPut(piece.first, this.seen(read, found.tops, found.shape));
     state.firmPut(piece.first, isFirm);
+    state.notePut(piece.first, way, came);
 
     return true;
   }
@@ -238,6 +257,8 @@ partial class ActsCheck {
       }
     }
 
+    this.notesWithout(state, [given]);
+
     for (let number = 0; number < next; number++) {
       const root = state.rootOf(number);
       if (number == given) {
@@ -285,25 +306,24 @@ partial class ActsCheck {
     return shape != taken && !this.holds(taken, shape);
   }
 
-  private changed(
-    state: ActsState,
-    top: int,
-    taken: int,
-    isSparing: boolean,
-  ): void {
+  private changed(state: ActsState, change: ActsChange): void {
     const width = state.width();
     const next = state.next();
+    const top = change.top;
 
     for (let register = 0; register < width; register++) {
       const seen = state.seenOf(register);
       const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
       const isLost = isList && this.lists.has(seen.first, top);
-      const isApart = this.isApart(taken, seen.shape);
-      const isKept = isSparing && (state.isFirm(register) || isApart);
-      if (isLost && !isKept) {
+      const isSide = this.isParted(top, change.side, state.wayOf(register));
+      const isApart = this.isApart(change.shape, seen.shape);
+      const isKept = change.isLoose && (state.isFirm(register) || isApart);
+      if (isLost && !isKept && !isSide) {
         state.seenPut(register, this.seen(SeenKind.Gone, 0, 0));
       }
     }
+
+    this.notesChanged(state, change);
 
     for (let number = 0; number < next; number++) {
       const root = state.rootOf(number);
@@ -313,14 +333,15 @@ partial class ActsCheck {
 
       const isStale = root.isStale || this.lists.has(root.srcs, top);
       let empty = root.empty;
+      let full = root.full;
       if (number == top) {
         empty = 0;
+        full = this.sparedParts(change, full);
       }
 
-      state.rootPut(
-        number,
-        this.changedRoot(root, root.srcs, isStale, empty),
-      );
+      const made = this.changedRoot(root, root.srcs, isStale, empty);
+
+      state.rootPut(number, this.refilled(made, full));
     }
   }
 
@@ -335,6 +356,15 @@ partial class ActsCheck {
     if (part == undefined || list == undefined) {
       return false;
     }
+
+    const change: ActsChange = {
+      top: inner.top,
+      shape: part.item,
+      isLoose: !part.isFixed,
+      side: this.wayAt(state, holder, index),
+      spares: this.sparesOf(state, holder, inner.top),
+      part: index,
+    };
     if (!part.isOwn) {
       const views = this.viewsOf(state, this.lists.one(inner.top));
       let seen = this.seen(SeenKind.Gone, 0, 0);
@@ -342,15 +372,17 @@ partial class ActsCheck {
         seen = this.seen(SeenKind.Item, views, part.item);
       }
 
-      state.seenPut(into, seen);
-      state.firmPut(into, false);
+      this.drained(state, change);
+
+      state.registerPut(into, seen);
 
       return true;
     }
-    if (part.isFixed && this.mineOf(state, holder) != inner.top) {
+    if (part.isFixed && list.isLent) {
       return false;
     }
-    this.changed(state, inner.top, part.item, !part.isFixed);
+
+    this.changed(state, change);
 
     const isStale = list.isStale || this.lists.has(list.srcs, inner.top);
     const root: ActsRoot = {
@@ -362,11 +394,11 @@ partial class ActsCheck {
       isFrozen: false,
       param: -1,
       empty: 0,
+      full: 0,
     };
     const number = state.rootAdded(root);
 
-    state.seenPut(into, this.seen(SeenKind.Root, number, 0));
-    state.firmPut(into, false);
+    state.registerPut(into, this.seen(SeenKind.Root, number, 0));
 
     return true;
   }
@@ -378,7 +410,14 @@ partial class ActsCheck {
       return false;
     }
 
-    this.changed(state, mine, shape, false);
+    this.changed(state, {
+      top: mine,
+      shape,
+      isLoose: false,
+      side: this.noSpot(),
+      spares: SpareKind.None,
+      part: 0,
+    });
 
     const after = state.rootOf(mine);
     if (after == undefined) {
@@ -394,6 +433,7 @@ partial class ActsCheck {
       isFrozen: false,
       param: -1,
       empty: 0,
+      full: 0,
     });
 
     return true;
@@ -419,6 +459,7 @@ partial class ActsCheck {
       isFrozen: root.isFrozen,
       param: root.param,
       empty: root.empty,
+      full: root.full,
     });
 
     return true;

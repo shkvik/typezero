@@ -150,6 +150,7 @@ partial class ActsCheck {
       isFrozen: false,
       param: -1,
       empty: 0,
+      full: 0,
     };
   }
 
@@ -168,6 +169,7 @@ partial class ActsCheck {
       isFrozen: root.isFrozen,
       param: root.param,
       empty,
+      full: root.full,
     };
   }
 }

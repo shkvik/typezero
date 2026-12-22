@@ -580,8 +580,13 @@ partial class OwnershipCheck {
       if (!isGiven || operand.kind == OperandKind.Copy) {
         this.hold(operand, expr);
       }
+      if (!isGiven && !arg.spread) {
+        this.checkLentArgument(expr, operand, wanted, param.mode);
+      }
 
-      uses.push({ operand, mode: param.mode, expr });
+      const mode = this.modeFor(expr, param.mode);
+
+      uses.push({ operand, mode, expr });
     }
 
     return uses;

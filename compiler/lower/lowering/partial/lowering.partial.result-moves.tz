@@ -40,6 +40,12 @@ partial class Lowering {
       layout.value,
       this.values.types.store.valueOf(from),
     );
+
+    if (isTaken) {
+      this.halfNamed(half, result, layout.value, true);
+      this.resultLeft(frame, result);
+    }
+
     const first = this.halfUnwrapped(frame, half, type, call.loc, isTaken);
     const firstEnd = frame.made.currentBlock();
 

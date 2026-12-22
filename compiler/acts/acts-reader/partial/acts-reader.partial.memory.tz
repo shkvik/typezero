@@ -4,6 +4,7 @@ import {
   kCompareCode,
   kDifferentCompare,
   kEqualCompare,
+  kExtractCode,
   kGlobalValue,
   kInsertCode,
   kIntegerValue,
@@ -42,7 +43,7 @@ import {
   kOtherWhy,
   kWhyTexts,
 } from "../../const/acts.const.tz";
-import { ActsTest, ExitKind, PieceKind } from "../../types/acts.types.tz";
+import { ActsTest, PieceKind } from "../../types/acts.types.tz";
 import { ActsReader } from "../acts-reader.tz";
 
 partial class ActsReader {
@@ -131,6 +132,10 @@ partial class ActsReader {
         return this.tracks(register, this.isTrackedPhi(instruction));
       case kCallCode:
         return this.tracks(register, this.isTrackedCall(instruction));
+      case kInsertCode:
+        return this.tracks(register, this.isTrackedInsert(instruction));
+      case kExtractCode:
+        return this.tracks(register, this.isTrackedExtract(instruction));
       default:
         return false;
     }
@@ -167,11 +172,18 @@ partial class ActsReader {
       return false;
     }
 
-    return name.kind == HeapKind.Item || name.kind == HeapKind.Take;
+    return this.isItemKind(name.kind);
+  }
+
+  private readonly isItemKind(kind: HeapKind): boolean {
+    const isRead = kind == HeapKind.Item || kind == HeapKind.Maybe;
+    const isTaken = kind == HeapKind.Take || kind == HeapKind.TakeMaybe;
+
+    return isRead || isTaken;
   }
 
   private readonly isTrackedPhi(phi: LLVMValue): boolean {
-    if (!this.isPointer(phi)) {
+    if (!this.isJoinable(phi)) {
       return false;
     }
 
@@ -221,8 +233,12 @@ partial class ActsReader {
       }
       if (this.isTracked(lock.value)) {
         const register = this.registerOf(lock.value);
+        let kind = PieceKind.Lock;
+        if (lock.isLeaving) {
+          kind = PieceKind.DropIf;
+        }
 
-        this.added(this.piece(PieceKind.Lock, register, 0, 0, lock.shape));
+        this.added(this.piece(kind, register, 0, 0, lock.shape));
       } else {
         this.gap("a value the model does not see is locked");
       }
@@ -260,8 +276,11 @@ partial class ActsReader {
         return this.returnEmitted(instruction);
       case kXorCode:
         return this.xorEmitted(instruction);
-      case kSelectCode:
       case kInsertCode:
+        return this.insertEmitted(instruction);
+      case kExtractCode:
+        return this.extractEmitted(instruction);
+      case kSelectCode:
         return this.mixed(instruction, "a tracked value is mixed into another");
       default:
         if (kCastCodes.includes(code)) {
@@ -365,11 +384,8 @@ partial class ActsReader {
     if (!name.isTracked) {
       return this.act(PieceKind.Read, holder, 0, 0);
     }
-    if (name.kind == HeapKind.Take) {
-      return this.act(PieceKind.Take, into, holder, name.part);
-    }
 
-    this.act(PieceKind.Item, into, holder, name.part);
+    this.partRead(into, holder, name);
   }
 
   private readonly baseOf(register: int): int {
@@ -400,14 +416,14 @@ partial class ActsReader {
     const pointer = LLVMGetOperand(store, 1);
     const into = this.registerOf(pointer);
     if (this.slots.has(into)) {
-      return this.slotStored(into, value);
+      return this.slotStored(pointer, value);
     }
     if (this.flags.has(into)) {
       return this.flagStored(into, value);
     }
 
     const name = this.ledger.heapNameOf(store);
-    if (name != undefined && name.kind == HeapKind.Put) {
+    if (name != undefined && this.isPutKind(name.kind)) {
       return this.namedPut(name, value);
     }
 
@@ -422,7 +438,8 @@ partial class ActsReader {
     this.touched(pointer);
   }
 
-  private slotStored(slot: int, value: LLVMValue): void {
+  private slotStored(pointer: LLVMValue, value: LLVMValue): void {
+    const slot = this.registerOf(pointer);
     if (!this.tracked.has(slot)) {
       return;
     }
@@ -446,6 +463,9 @@ partial class ActsReader {
 
       return this.act(PieceKind.Copy, slot, given, 0);
     }
+    if (this.isBare(value)) {
+      return this.bareStored(pointer, value);
+    }
 
     this.gap("an unknown pointer goes into a tracked variable");
   }
@@ -467,6 +487,10 @@ partial class ActsReader {
     this.gap("a flag gets a computed value");
   }
 
+  private readonly isPutKind(kind: HeapKind): boolean {
+    return kind == HeapKind.Put || kind == HeapKind.PutMaybe;
+  }
+
   private namedPut(name: Read<HeapName>, value: LLVMValue): void {
     const holder = this.registerOf(name.holder);
     if (!this.tracked.has(holder)) {
@@ -476,11 +500,15 @@ partial class ActsReader {
 
       return;
     }
-    if (!name.isTracked) {
+    const isMaybe = name.kind == HeapKind.PutMaybe;
+    if (!name.isTracked || (isMaybe && this.isNull(value))) {
       return this.act(PieceKind.Read, holder, 0, 0);
     }
     if (this.isTracked(value)) {
       const given = this.registerOf(value);
+      if (isMaybe) {
+        return this.putIfAny(this.halfOf(holder, name.part, true), given);
+      }
 
       return this.act(PieceKind.Put, holder, name.part, given);
     }

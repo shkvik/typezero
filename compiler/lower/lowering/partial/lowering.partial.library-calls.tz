@@ -43,7 +43,12 @@ import {
   kPathStyle,
   kPointerType,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
 import { SyntheticNode } from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
 
 partial class Lowering {
@@ -153,6 +158,16 @@ partial class Lowering {
     }
 
     const owned = this.owning(frame, converted);
+
+    return this.handedFrom(frame, target, current, owned);
+  }
+
+  private readonly handedFrom(
+    frame: Read<Frame>,
+    target: Place,
+    current: Read<IrValue>,
+    owned: Read<IrValue>,
+  ): IrValue {
     if (current.type != target.type) {
       frame.made.store(owned.value, target.pointer);
 
@@ -294,14 +309,7 @@ partial class Lowering {
     if (isHanded) {
       const owned = this.owning(frame, empty);
 
-      frame.made.store(owned.value, target.pointer);
-
-      return {
-        type: current.type,
-        value: current.value,
-        tz: current.tz,
-        owned: true,
-      };
+      return this.handedFrom(frame, target, current, owned);
     }
 
     const old = this.owning(frame, current);
@@ -323,6 +331,8 @@ partial class Lowering {
       const descriptor = this.descriptor(this.values.types.store.itemOf(type));
       if (descriptor != undefined) {
         const value = this.emptyArray(frame, descriptor);
+
+        this.arrayNoted(value, type);
 
         return { type: kPointerType, value, tz: type, owned: true };
       }
@@ -559,7 +569,10 @@ partial class Lowering {
     }
 
     const array = this.newArray(frame, descriptor, texts.length);
+    const tz = this.values.types.store.arrayOf(string);
     const data = this.arrayData(frame, array);
+
+    this.arrayNoted(array, tz);
 
     for (let index = 0; index < texts.length; index++) {
       const text = texts[index];
@@ -577,7 +590,7 @@ partial class Lowering {
     const list: IrValue = {
       type: kPointerType,
       value: array,
-      tz: this.values.types.store.arrayOf(string),
+      tz,
       owned: true,
     };
     if (name == "join" || name == "resolve") {

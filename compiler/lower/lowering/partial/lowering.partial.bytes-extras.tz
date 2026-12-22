@@ -124,6 +124,7 @@ partial class Lowering {
       args: [list.value, total.value, hasTotal],
     });
 
+    this.answerNoted(value, result);
     this.dropping(frame, list);
 
     return { type: kPointerType, value, tz: result, owned: true };

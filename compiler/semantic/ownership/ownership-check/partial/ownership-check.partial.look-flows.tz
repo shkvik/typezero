@@ -6,7 +6,11 @@ import {
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
-import { LookClash, ParamMode } from "../types/ownership-check.types.tz";
+import {
+  LookClash,
+  Operand,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
   private checkLooks(
@@ -31,10 +35,15 @@ partial class OwnershipCheck {
     this.reportClash(expr, clash);
   }
 
-  private checkEither(whole: Expr, part: Expr): void {
+  private checkEither(
+    whole: Expr,
+    part: Expr,
+    operand: Read<Operand>,
+  ): void {
     const wanted = this.values.answers.typeOf(whole);
 
     this.checkLooks(part, wanted, ParamMode.Own);
+    this.checkLentShare(part, operand, wanted);
   }
 
   private checkGiven(

@@ -110,7 +110,7 @@ partial class ActsCheck {
 
   private readonly isLockOf(target: int, source: int): boolean {
     let at = this.bodyOf(source);
-    let to = target;
+    let to = this.bodyOf(target);
 
     while (at > 0) {
       const one = this.shapes[at];

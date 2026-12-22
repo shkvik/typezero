@@ -1,0 +1,202 @@
+import {
+  ActShapeKind,
+  HeapKind,
+  SameKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  kLeafShape,
+  kNoShape,
+} from "../../../ledger/const/ledger.const.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { LLVMGetCalledValue } from "../../llvm-api/llvm-read.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private resultActShape(type: Type): int {
+    if (type.kind != TypeKind.Result) {
+      return kNoShape;
+    }
+
+    const value = this.halfActShape(this.values.types.store.valueOf(type));
+    const error = this.halfActShape(this.values.types.store.errorOf(type));
+    const rest = this.ledger.shapeMade(ActShapeKind.Own, error, kLeafShape);
+
+    return this.ledger.shapeMade(ActShapeKind.Own, value, rest);
+  }
+
+  private halfActShape(type: Type): int {
+    if (!this.isTrackedHalf(type)) {
+      return kLeafShape;
+    }
+    if (this.irType(type) != kPointerType) {
+      return this.shapeMissed(type, "a half of a result that is no address");
+    }
+
+    return this.actShapeOf(type);
+  }
+
+  private isTrackedHalf(type: Type): boolean {
+    return !this.isEmptyHalf(type) && this.isTrackedItem(type);
+  }
+
+  private halfPart(whole: Type, position: int): int {
+    if (this.resultLayout(whole)?.value == position) {
+      return 0;
+    }
+
+    return 1;
+  }
+
+  private halfKind(type: Type, isTaken: boolean): HeapKind {
+    const isNullable = this.optionalInner(type) != undefined;
+    if (isTaken && isNullable) {
+      return HeapKind.TakeMaybe;
+    }
+    if (isTaken) {
+      return HeapKind.Take;
+    }
+    if (isNullable) {
+      return HeapKind.Maybe;
+    }
+
+    return HeapKind.Field;
+  }
+
+  private halfNamed(
+    half: Read<IrValue>,
+    whole: Read<IrValue>,
+    position: int,
+    isTaken: boolean,
+  ): void {
+    const isWholeFixed = this.ir.isConstant(whole.value);
+    const isFixed = isWholeFixed || this.ir.isConstant(half.value);
+    if (isFixed || !this.isTrackedHalf(half.tz)) {
+      return;
+    }
+
+    const kind = this.halfKind(half.tz, isTaken);
+    const part = this.halfPart(whole.tz, position);
+
+    this.ledger.heapNamed(half.value, {
+      kind,
+      holder: whole.value,
+      part,
+      isTracked: true,
+    });
+  }
+
+  private resultNoted(
+    whole: Read<IrValue>,
+    half: Read<IrValue> | undefined,
+    position: int,
+  ): void {
+    this.copyNoted(whole.value, whole.tz);
+
+    if (half == undefined || this.ir.isConstant(whole.value)) {
+      return;
+    }
+    if (!this.isTrackedHalf(half.tz)) {
+      return;
+    }
+
+    const kind = this.halfKind(half.tz, false);
+    const part = this.halfPart(whole.tz, position);
+
+    this.ledger.heapNamed(whole.value, {
+      kind,
+      holder: half.value,
+      part,
+      isTracked: true,
+    });
+  }
+
+  private answerNoted(call: LLVMValue, type: Type): void {
+    if (this.isTrackedItem(type)) {
+      const shape = this.actShapeOf(type);
+
+      this.ledger.answerShaped(LLVMGetCalledValue(call), shape);
+    }
+  }
+
+  private resultPlaced(place: Read<Place>): void {
+    if (place.tz.kind == TypeKind.Result) {
+      this.copyNoted(place.pointer, place.tz);
+    }
+  }
+
+  private resultLeft(frame: Read<Frame>, whole: Read<IrValue>): void {
+    if (this.ir.isConstant(whole.value) || !this.isTrackedItem(whole.tz)) {
+      return;
+    }
+
+    const shape = this.actShapeOf(whole.tz);
+
+    this.lockPlaced(frame, whole.value, shape, true);
+  }
+
+  private resultRetyped(
+    whole: LLVMValue,
+    source: Read<IrValue>,
+    target: Type,
+  ): void {
+    if (this.ir.isConstant(source.value) || !this.isTrackedItem(source.tz)) {
+      return;
+    }
+
+    const from = this.actShapeOf(source.tz);
+    const shape = this.actShapeOf(target);
+    const parts = this.partsKept(source.tz, target);
+    let kind = SameKind.Kept;
+    if (source.owned == true && from != shape) {
+      kind = SameKind.Remade;
+    }
+
+    this.ledger.sameNoted(whole, {
+      kind,
+      source: source.value,
+      from,
+      shape,
+      parts,
+    });
+  }
+
+  private resultEmptied(
+    frame: Read<Frame>,
+    emptied: LLVMValue,
+    source: Read<IrValue>,
+  ): void {
+    const from = this.actShapeOf(source.tz);
+
+    this.resultLeft(frame, source);
+    this.ledger.sameNoted(emptied, {
+      kind: SameKind.Emptied,
+      source: source.value,
+      from,
+      shape: from,
+      parts: [],
+    });
+  }
+
+  private partsKept(from: Type, to: Type): int[] {
+    const parts: int[] = [];
+    if (from.kind != TypeKind.Result || to.kind != TypeKind.Result) {
+      return parts;
+    }
+
+    const hadValue = this.isTrackedHalf(this.values.types.store.valueOf(from));
+    const hasValue = this.isTrackedHalf(this.values.types.store.valueOf(to));
+    const hadError = this.isTrackedHalf(this.values.types.store.errorOf(from));
+    const hasError = this.isTrackedHalf(this.values.types.store.errorOf(to));
+    if (hadValue && hasValue) {
+      parts.push(0);
+    }
+    if (hadError && hasError) {
+      parts.push(1);
+    }
+
+    return parts;
+  }
+}

@@ -237,6 +237,7 @@ partial class OwnershipCheck {
       holding != Holding.Copy &&
       holding != Holding.Global;
     if (!isOwnPlace) {
+      this.putInCopy(valueExpr, value, wanted);
       this.revive(key);
 
       return;
@@ -271,6 +272,7 @@ partial class OwnershipCheck {
     }
 
     this.bind(key, value, exprValue);
+    this.checkLentLocal(key, exprValue, value, wanted);
     this.noteBorrowDecl(key, declared);
     this.noteFilled(key);
 
@@ -320,6 +322,7 @@ partial class OwnershipCheck {
     const operand = this.evaluateFor(value, CallbackMode.Kept);
 
     if (isLending) {
+      this.checkLentShare(value, operand, wanted);
       this.returnBorrow(operand, value);
     } else {
       this.returnOwn(operand, value);

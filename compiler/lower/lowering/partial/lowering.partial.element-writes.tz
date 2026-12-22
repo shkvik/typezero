@@ -133,7 +133,13 @@ partial class Lowering {
 
     const data = this.arrayData(frame, array);
     const pointer = frame.made.element(element, data, position);
-    const place: Place = { pointer, type: element, tz: item, owner: frame.id };
+    const place: Place = {
+      pointer,
+      holder: array,
+      type: element,
+      tz: item,
+      owner: frame.id,
+    };
 
     if (this.isLookingArray(holder.tz)) {
       frame.made.store(value.value, pointer);

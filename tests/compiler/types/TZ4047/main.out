@@ -25,3 +25,6 @@ main.tz
   85:9 details: OpenDetails
   90:10 kept: (string) => OpenProblem
   91:9 details: OpenDetails
+  96:6 type Point = { readonly x: int }
+  97:6 type Loose = { x: int }
+  99:10 sizes: (Read<Loose[][]>) => void

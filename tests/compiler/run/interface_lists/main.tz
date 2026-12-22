@@ -1,0 +1,76 @@
+// A list behind an interface: copied records looked at in the class, and a list
+// of changeable records given away as a list of copied ones.
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+interface Source {
+  readonly list: readonly Point[];
+
+  readonly all(): Read<Point[]>;
+  made(): Point[];
+}
+
+class Holder implements Source {
+  public readonly list: Point[];
+  private count: int;
+
+  public constructor() {
+    this.list = [{ x: 1 }, { x: 2 }];
+    this.count = 0;
+  }
+
+  public readonly all(): Read<Point[]> {
+    return this.list;
+  }
+
+  public made(): Loose[] {
+    const made: Loose = { x: 10 };
+
+    this.count += 1;
+    made.x += this.count;
+
+    return [made];
+  }
+}
+
+class Store {
+  private readonly points: Point[];
+
+  public constructor() {
+    this.points = [];
+  }
+
+  public add(list: Read<Point[]>): void {
+    for (const point of list) {
+      this.points.push(point);
+    }
+  }
+
+  public readonly sum(): int {
+    let sum = 0;
+
+    for (const point of this.points) {
+      sum += point.x;
+    }
+
+    return sum;
+  }
+}
+
+function fill<S extends Source>(store: Store, source: S): void {
+  store.add(source.all());
+  store.add(source.made());
+  store.add(source.made());
+  console.log(source.list.length);
+}
+
+function run(store: Store): void {
+  const holder = new Holder();
+
+  fill(store, holder);
+}
+
+const store = new Store();
+
+run(store);
+console.log(store.sum());

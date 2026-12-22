@@ -57,7 +57,8 @@ def Check.coversRoot (head after : Check) (turn : Nat → Nat) (a : Nat) : Bool 
           (root.stale ||
             (!other.stale && other.srcs.all fun t => root.srcs.any fun s => turn s == t)) &&
           other.lent == root.lent && other.frozen == root.frozen &&
-          other.param == root.param && root.empty.all (fun e => other.empty.contains e)
+          other.param == root.param && root.empty.all (fun e => other.empty.contains e) &&
+          root.full.all (fun e => other.full.contains e)
       | none => false
 
 /-- Every alive root of `after` is a root of `head`. -/
@@ -79,12 +80,66 @@ def Check.coversFirm (head after : Check) (r : Nat) : Bool :=
     | .loose _ _ => false
     | _ => true
 
+/-- The root the pair speaks of has a number the check gave. -/
+def nextOf (next : Nat) : Option (Nat × Nat) → Bool
+  | some (n, _) => decide (n < next)
+  | none => true
+
+/-- What the head says of a part of the block of a root, `after` says too, of the root that
+stands for it. -/
+def coversSpot (turn : Nat → Nat) (next : Nat) : Option (Nat × Nat) → Option (Nat × Nat) → Bool
+  | none, _ => true
+  | some (n, i), some (k, j) => decide (n < next) && turn n == k && i == j
+  | some _, none => false
+
+/-- What one state says of a register, the other says too, or the register holds nothing
+there. -/
+def Check.bears (after : Check) (turn : Nat → Nat) (next r : Nat)
+    (mine other : Option (Nat × Nat)) : Bool :=
+  coversSpot turn next mine other || (after.seen r == .null && nextOf next mine)
+
+/-- What the head notes of a register, `after` notes too, or the register holds nothing. -/
+def Check.coversNote (head after : Check) (turn : Nat → Nat) (r : Nat) : Bool :=
+  after.bears turn head.next r (head.note r).way (after.note r).way &&
+    after.bears turn head.next r (head.note r).came (after.note r).came
+
+/-- What the check knows without the parts that hold something and without the notes. -/
+def Check.bald (c : Check) : Check :=
+  c.refilled (fun _ _ => []) fun _ => {}
+
+/-- The first state with only those notes and full parts that the other one bears out. -/
+def Check.meet (c other : Check) (width : Nat) : Check :=
+  c.refilled
+    (fun a full =>
+      match other.root (c.turned other width a) with
+      | some root => full.filter root.full.contains
+      | none => [])
+    fun r =>
+      { way :=
+          if other.bears (c.turned other width) c.next r (c.note r).way (other.note r).way then
+            (c.note r).way
+          else none
+        came :=
+          if other.bears (c.turned other width) c.next r (c.note r).came (other.note r).came then
+            (c.note r).came
+          else none }
+
+/-- The other state bears out every note and every full part of the first. -/
+def Check.borne (c other : Check) (width : Nat) : Bool :=
+  (List.range width).all (c.coversNote other (c.turned other width)) &&
+    (List.range c.next).all fun a =>
+      match c.root a, other.root (c.turned other width a) with
+      | some root, some known => root.full.all known.full.contains
+      | some root, none => root.full.isEmpty
+      | none, _ => true
+
 def Check.covers (head after : Check) (width : Nat) : Bool :=
   (List.range width).all (head.coversSeen after (head.turned after width)) &&
     (List.range head.next).all (head.coversRoot after (head.turned after width)) &&
     (List.range after.next).all (head.coversBack after (head.turned after width)) &&
     (List.range head.next).all (head.coversApart (head.turned after width)) &&
-    (List.range width).all (head.coversFirm after)
+    (List.range width).all (head.coversFirm after) &&
+    (List.range width).all (head.coversNote after (head.turned after width))
 
 /-- The state cut to what can be tested: the registers from `width` on hold something that
 may be freed, and no root has a number the check did not give yet. -/
@@ -92,7 +147,8 @@ def Check.narrowed (c : Check) (width : Nat) : Check :=
   { seen := fun r => if r < width then c.seen r else .gone
     root := fun n => if n < c.next then c.root n else none
     next := c.next
-    firm := c.firm }
+    firm := c.firm
+    note := fun r => if r < width then c.note r else {} }
 
 theorem coversTops_some {turn : Nat → Nat} {next : Nat} {as bs : List Nat}
     (covered : coversTops turn next as bs = true) :
@@ -110,7 +166,7 @@ theorem coversRoot_some {head after : Check} {turn : Nat → Nat} {a : Nat} {roo
         (root.stale = false →
           other.stale = false ∧ ∀ t ∈ other.srcs, ∃ s ∈ root.srcs, turn s = t) ∧
         other.lent = root.lent ∧ other.frozen = root.frozen ∧ other.param = root.param ∧
-        ∀ e ∈ root.empty, e ∈ other.empty := by
+        (∀ e ∈ root.empty, e ∈ other.empty) ∧ ∀ e ∈ root.full, e ∈ other.full := by
   unfold Check.coversRoot at covered
   rw [known] at covered
   dsimp only at covered
@@ -122,26 +178,49 @@ theorem coversRoot_some {head after : Check} {turn : Nat → Nat} {a : Nat} {roo
     rw [found] at covered
     simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq,
       Bool.or_eq_true, List.any_eq_true, Bool.not_eq_true', List.contains_eq_mem] at covered
-    obtain ⟨⟨alive, low⟩, ⟨⟨⟨⟨⟨⟨alive_other, shape_other⟩, rest⟩, lent_other⟩,
-      frozen_other⟩, param_other⟩, empty_other⟩⟩ := covered
+    obtain ⟨⟨alive, low⟩, ⟨⟨⟨⟨⟨⟨⟨alive_other, shape_other⟩, rest⟩, lent_other⟩,
+      frozen_other⟩, param_other⟩, empty_other⟩, full_other⟩⟩ := covered
     refine ⟨alive, low, other, rfl, alive_other, shape_other, ?_, lent_other,
-      frozen_other, param_other, empty_other⟩
+      frozen_other, param_other, empty_other, full_other⟩
     intro sound
     rcases rest with stale | ⟨sound_other, sources⟩
     · rw [sound] at stale
       cases stale
     · exact ⟨sound_other, sources⟩
 
+theorem coversSpot_some {turn : Nat → Nat} {next n i : Nat} {other : Option (Nat × Nat)}
+    (covered : coversSpot turn next (some (n, i)) other = true) :
+    n < next ∧ other = some (turn n, i) := by
+  cases other with
+  | none => simp [coversSpot] at covered
+  | some pair =>
+    obtain ⟨k, j⟩ := pair
+    simp only [coversSpot, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at covered
+    obtain ⟨⟨low, same⟩, part⟩ := covered
+    exact ⟨low, by rw [same, part]⟩
+
+/-- One side of `coversNote`: the other state notes the same, or it knows that there is
+nothing. -/
+theorem coversSpot_or {turn : Nat → Nat} {next n i : Nat} {other : Option (Nat × Nat)}
+    {empty : Bool} (covered : (coversSpot turn next (some (n, i)) other ||
+      (empty && nextOf next (some (n, i)))) = true) :
+    n < next ∧ (other = some (turn n, i) ∨ empty = true) := by
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at covered
+  rcases covered with same | ⟨nothing, low⟩
+  · exact ⟨(coversSpot_some same).1, Or.inl (coversSpot_some same).2⟩
+  · exact ⟨by simpa [nextOf] using low, Or.inr nothing⟩
+
 /-- What `after` describes, `head` describes too, with its roots turned. -/
 theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head after : Check}
     {m : Machine} {width : Nat} (fits : Fits frame guest origin place tag after m)
     (wide : ∀ r, width ≤ r → head.seen r = .gone)
+    (bare : ∀ r, width ≤ r → head.note r = {})
     (trimmed : ∀ n, head.next ≤ n → head.root n = none)
     (covers : head.covers after width = true) :
     Fits frame guest origin (fun a => place (head.turned after width a)) tag head m := by
   unfold Check.covers at covers
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at covers
-  obtain ⟨⟨⟨⟨seen_ok, root_ok⟩, back_ok⟩, apart_ok⟩, firm_ok⟩ := covers
+  obtain ⟨⟨⟨⟨⟨seen_ok, root_ok⟩, back_ok⟩, apart_ok⟩, firm_ok⟩, note_ok⟩ := covers
   have low_of : ∀ {a : Nat} {root : Root}, head.root a = some root → a < head.next := by
     intro a root known
     apply Nat.lt_of_not_le
@@ -155,7 +234,7 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
           (root.stale = false → other.stale = false ∧
             ∀ t ∈ other.srcs, ∃ s ∈ root.srcs, head.turned after width s = t) ∧
           other.lent = root.lent ∧ other.frozen = root.frozen ∧ other.param = root.param ∧
-          ∀ e ∈ root.empty, e ∈ other.empty :=
+          (∀ e ∈ root.empty, e ∈ other.empty) ∧ ∀ e ∈ root.full, e ∈ other.full :=
     fun known => coversRoot_some (root_ok _ (low_of known)) known
   have live_on : ∀ {a : Nat}, head.Live a → after.Live (head.turned after width a) := by
     intro a ⟨root, known, _⟩
@@ -322,7 +401,7 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
   case sized => exact fits.sized
   case empties =>
     intro a root known alive soft_a e among
-    obtain ⟨_, _, other, found, alive_other, _, _, _, same_frozen, _, empty⟩ := rooted known
+    obtain ⟨_, _, other, found, alive_other, _, _, _, same_frozen, _, empty, _⟩ := rooted known
     exact fits.empties _ other found alive_other (same_frozen.trans soft_a) e (empty e among)
   case outside => exact fits.outside
   case lents =>
@@ -419,5 +498,52 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     try dsimp only
     rw [same]
     exact way
+  case notes =>
+    have noted : ∀ {r n i}, (head.note r).way = some (n, i) ∨ (head.note r).came = some (n, i) →
+        r < width := by
+      intro r n i found
+      apply Nat.lt_of_not_le
+      intro far
+      rw [bare r far] at found
+      rcases found with wrong | wrong <;> cases wrong
+    have empty_reg : ∀ r, (after.seen r == .null) = true → m.reg r = .null := by
+      intro r nothing
+      have agree := fits.regs r
+      rw [beq_iff_eq.mp nothing] at agree
+      exact agree
+    have ways_on : ∀ {r n i}, (head.note r).way = some (n, i) → n < head.next ∧
+        ((after.note r).way = some (head.turned after width n, i) ∨ m.reg r = .null) := by
+      intro r n i found
+      have test := note_ok r (noted (Or.inl found))
+      unfold Check.coversNote Check.bears at test
+      rw [Bool.and_eq_true, found] at test
+      obtain ⟨low, either⟩ := coversSpot_or test.1
+      exact ⟨low, either.imp id (empty_reg r)⟩
+    have cames_on : ∀ {r n i}, (head.note r).came = some (n, i) → n < head.next ∧
+        ((after.note r).came = some (head.turned after width n, i) ∨ m.reg r = .null) := by
+      intro r n i found
+      have test := note_ok r (noted (Or.inr found))
+      unfold Check.coversNote Check.bears at test
+      rw [Bool.and_eq_true, found] at test
+      obtain ⟨low, either⟩ := coversSpot_or test.2
+      exact ⟨low, either.imp id (empty_reg r)⟩
+    exact {
+      low_way := fun r n i found => (ways_on found).1
+      low_came := fun r n i found => (cames_on found).1
+      ways := fun r n i x root found value known alive => by
+        obtain ⟨_, _, other, found_other, alive_other, same_shape, _⟩ := rooted known
+        rcases (ways_on found).2 with noted_other | nothing
+        · rw [← same_shape]
+          exact fits.notes.ways r _ i x other noted_other value found_other alive_other
+        · rw [nothing] at value
+          cases value
+      cames := fun r n i root found some_value known alive => by
+        obtain ⟨_, _, other, found_other, alive_other, _⟩ := rooted known
+        rcases (cames_on found).2 with noted_other | nothing
+        · exact fits.notes.cames r _ i other noted_other some_value found_other alive_other
+        · exact absurd nothing some_value
+      fulls := fun n root i known alive inside => by
+        obtain ⟨_, _, other, found_other, alive_other, _, _, _, _, _, _, full⟩ := rooted known
+        exact fits.notes.fulls _ other i found_other alive_other (full i inside) }
 
 end Tz.Ledger

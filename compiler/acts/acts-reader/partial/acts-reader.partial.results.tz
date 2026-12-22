@@ -1,0 +1,166 @@
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  kGlobalValue,
+  kStructValue,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import {
+  HeapKind,
+  HeapName,
+  LedgerSame,
+  SameKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetValueKind } from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  ActsField,
+  ActsPass,
+  ActsPiece,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly isBare(value: LLVMValue): boolean {
+    const kind = LLVMGetValueKind(value);
+    if (kind == kGlobalValue) {
+      return this.ledger.madeShapeOf(value) != kNoShape;
+    }
+
+    return kind == kStructValue;
+  }
+
+  private readonly isTrackedInsert(insert: LLVMValue): boolean {
+    if (this.ledger.madeShapeOf(insert) != kNoShape) {
+      return true;
+    }
+
+    const same = this.ledger.sameOf(insert);
+
+    return same != undefined && this.isTracked(same.source);
+  }
+
+  private readonly isTrackedExtract(extract: LLVMValue): boolean {
+    return this.ledger.heapNameOf(extract)?.isTracked == true;
+  }
+
+  private insertEmitted(insert: LLVMValue): void {
+    const into = this.registerOf(insert);
+    const shape = this.ledger.madeShapeOf(insert);
+    if (shape != kNoShape) {
+      this.made(into, shape);
+
+      return this.halfPut(insert, into);
+    }
+
+    const same = this.ledger.sameOf(insert);
+    if (same != undefined && this.isTracked(same.source)) {
+      return this.resultKept(into, same);
+    }
+
+    this.mixed(insert, "a tracked value is mixed into another");
+  }
+
+  private halfPut(insert: LLVMValue, into: int): void {
+    const name = this.ledger.heapNameOf(insert);
+    if (name == undefined) {
+      return;
+    }
+    if (!this.isTracked(name.holder)) {
+      return this.gap("an unknown pointer is put into a result");
+    }
+
+    const given = this.registerOf(name.holder);
+    if (name.kind == HeapKind.Maybe) {
+      return this.putIfAny(this.halfOf(into, name.part, true), given);
+    }
+
+    this.act(PieceKind.Put, into, name.part, given);
+  }
+
+  private readonly halfOf(
+    holder: int,
+    part: int,
+    isNullable: boolean,
+  ): ActsField {
+    return { holder, part, isTracked: true, isNullable, isSeen: true };
+  }
+
+  private resultKept(into: int, same: LedgerSame): void {
+    const source = this.registerOf(same.source);
+    if (same.kind == SameKind.Kept) {
+      return this.act(PieceKind.Copy, into, source, 0);
+    }
+    if (same.kind == SameKind.Emptied) {
+      return this.act(PieceKind.Clear, into, 0, 0);
+    }
+
+    this.made(into, same.shape);
+
+    for (const part of same.parts) {
+      const moved = this.scratch();
+
+      this.takenIfAny(moved, this.halfOf(source, part, true));
+      this.putIfAny(this.halfOf(into, part, true), moved);
+    }
+
+    this.added(this.piece(PieceKind.DropIf, source, 0, 0, same.from));
+  }
+
+  private extractEmitted(extract: LLVMValue): void {
+    const name = this.ledger.heapNameOf(extract);
+    if (name == undefined) {
+      return;
+    }
+    if (!this.isTracked(name.holder)) {
+      return this.gap("a half of a result the model does not see is read");
+    }
+
+    const into = this.registerOf(extract);
+    const holder = this.registerOf(name.holder);
+
+    this.partRead(into, holder, name);
+  }
+
+  private partRead(into: int, holder: int, name: Read<HeapName>): void {
+    switch (name.kind) {
+      case HeapKind.TakeMaybe:
+        return this.takenIfAny(into, this.halfOf(holder, name.part, true));
+      case HeapKind.Take:
+        return this.act(PieceKind.Take, into, holder, name.part);
+      case HeapKind.Maybe:
+        return this.act(PieceKind.Field, into, holder, name.part);
+      default:
+        return this.act(PieceKind.Item, into, holder, name.part);
+    }
+  }
+
+  private bareStored(slot: LLVMValue, value: LLVMValue): void {
+    const known = this.ledger.madeShapeOf(slot);
+    let shape = known;
+    if (known == kNoShape) {
+      shape = this.ledger.madeShapeOf(value);
+    }
+
+    this.made(this.registerOf(slot), shape);
+  }
+
+  private bareMade(shape: int): int {
+    const made = this.scratch();
+
+    this.made(made, shape);
+
+    return made;
+  }
+
+  private bareGiven(target: int, place: int, left: ActsPiece[]): int {
+    const param = this.signatures[target]?.params[place];
+    const shape = param?.shape ?? kNoShape;
+    const isLent = param?.pass != ActsPass.Own;
+    const made = this.bareMade(shape);
+    if (isLent) {
+      left.push(this.piece(PieceKind.DropIf, made, 0, 0, shape));
+    }
+
+    return made;
+  }
+}

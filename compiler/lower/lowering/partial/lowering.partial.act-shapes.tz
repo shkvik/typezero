@@ -143,6 +143,10 @@ partial class Lowering {
   }
 
   private keyActShape(type: Type, key: int): int {
+    if (type.kind == TypeKind.Result) {
+      return this.resultActShape(type);
+    }
+
     const parts = this.partsOfKey(key);
     if (parts == undefined) {
       this.shapeMissed(type, "it has a part the model does not know");

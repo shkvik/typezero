@@ -1,0 +1,171 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  Holding,
+  Operand,
+  OperandKind,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private isOwnDeclaredName(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.values.valueTargetOf(expr, this.module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const declared = this.values.variableOf(target.module, target.loc);
+
+    return declared != undefined && !this.values.isCopy(declared);
+  }
+
+  private readonly copyLookOf(expr: Expr): string {
+    if (expr.kind != ExprKind.Name || this.copyLooks.size == 0) {
+      return "";
+    }
+
+    const key = this.keyOfName(expr);
+    if (key == undefined) {
+      return "";
+    }
+
+    const shared = this.universalKey(key);
+
+    return this.copyLooks.get(shared) ?? "";
+  }
+
+  private readonly modeFor(expr: Expr, mode: ParamMode): ParamMode {
+    if (mode == ParamMode.Mut && this.copyLookOf(expr) != "") {
+      return ParamMode.Read;
+    }
+
+    return mode;
+  }
+
+  private checkLentArgument(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const given = this.ownTypeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+    if (mode == ParamMode.Mut && this.isWiderPlace(given, wanted)) {
+      return;
+    }
+
+    const source = this.copyLookOf(expr);
+    if (source != "") {
+      return this.reportShared(expr, source, given);
+    }
+
+    const known = this.values.lentWantedOf(expr, wanted);
+
+    this.checkLentShare(expr, operand, known);
+  }
+
+  private checkLentLocal(
+    key: int,
+    init: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    const variable = this.variableOf(key);
+    if (variable == undefined || variable.holding != Holding.Borrow) {
+      return;
+    }
+
+    const isPattern = this.isPatternLocal(variable);
+    const given = this.ownTypeOf(init);
+    if (isPattern && given?.kind != TypeKind.Array) {
+      return;
+    }
+
+    this.checkLentShare(init, operand, wanted);
+  }
+
+  private putInCopy(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    const given = this.ownTypeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+
+    const isSplit = this.values.isLentSplit(given, wanted);
+    if (isSplit && this.isWholeOwn(operand)) {
+      return this.take(operand, expr);
+    }
+
+    this.checkLentShare(expr, operand, wanted);
+  }
+
+  private readonly isWholeOwn(operand: Read<Operand>): boolean {
+    const place = this.placeIn(operand);
+    if (operand.kind != OperandKind.Place || place == undefined) {
+      return false;
+    }
+
+    const holding = this.holdingOf(place.root);
+
+    return place.depth == 0 && holding == Holding.Own;
+  }
+
+  private checkLentShare(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    const given = this.ownTypeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+
+    const source = this.copyLookOf(expr);
+    if (source != "" && this.values.isCopy(wanted)) {
+      return this.reportShared(expr, source, wanted);
+    }
+
+    const isLeft = this.isLeftToOwner(operand);
+    if (isLeft && this.values.isLentSplit(given, wanted)) {
+      const word = this.exprText(expr);
+
+      this.reportShared(expr, word, wanted);
+    }
+  }
+
+  private reportShared(expr: Expr, word: string, wanted: Type): void {
+    const first = this.values.types.typeText(wanted);
+
+    this.errors.write(this.home, expr.loc, Code.OwnCopyShared, {
+      word,
+      first,
+    });
+  }
+
+  private readonly isLeftToOwner(operand: Read<Operand>): boolean {
+    switch (operand.kind) {
+      case OperandKind.Place:
+      case OperandKind.Borrowed:
+        return true;
+      case OperandKind.Fresh:
+        return operand.loans.length > 0;
+      default:
+        return false;
+    }
+  }
+}

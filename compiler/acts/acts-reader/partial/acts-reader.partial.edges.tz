@@ -13,11 +13,16 @@ import {
 } from "../../../lower/llvm-api/llvm-read.tz";
 import { kIntegerValue } from "../../../ledger/const/ledger.const.llvm.tz";
 import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
-import { kNoTrackedResult, kNothingResult } from "../../const/acts.const.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  kFreshResult,
+  kMarkedResult,
+  kNoTrackedResult,
+  kNothingResult,
+} from "../../const/acts.const.tz";
 import {
   ActsExit,
   ActsPhi,
-  ActsJoin,
   ActsPiece,
   ActsTest,
   WayKind,
@@ -92,7 +97,10 @@ partial class ActsReader {
   private joinNoted(branch: LLVMValue): void {
     const condition = LLVMGetCondition(branch);
     const register = this.registerOf(condition);
-    if (!this.isPure || this.phiHomes.get(register) != this.home) {
+    if (this.phiHomes.get(register) != this.home) {
+      return this.foldNoted(condition);
+    }
+    if (!this.isPure) {
       return;
     }
 
@@ -201,16 +209,44 @@ partial class ActsReader {
     const isGiving = gives != undefined && gives != GivesKind.Nothing;
     if (isGiving && LLVMGetNumOperands(instruction) > 0) {
       const value = LLVMGetOperand(instruction, 0);
+      if (this.isLookReturned() && this.isTracked(value)) {
+        return this.lookReturned(this.registerOf(value));
+      }
       if (this.isTracked(value)) {
         given = this.registerOf(value);
       } else if (this.isNull(value)) {
         given = kNothingResult;
+      } else if (this.isBare(value)) {
+        given = this.bareMade(this.signatures[this.current]?.gives.shape ?? 0);
       } else {
         this.gap("an unknown pointer is given back as a tracked value");
       }
     }
 
+    this.leftWith(given);
+  }
+
+  private leftWith(given: int): void {
     this.exitKept({ kind: ExitKind.Leave, first: given, second: 0, third: 0 });
+  }
+
+  private readonly isLookReturned(): boolean {
+    const signature = this.signatures[this.current];
+    const kind = signature?.gives.kind;
+    const isLook = kind == GivesKind.Look || kind == GivesKind.Item;
+
+    return isLook && signature?.isOrNothing == true;
+  }
+
+  private lookReturned(given: int): void {
+    const full = this.blockAdded();
+    const empty = this.blockAdded();
+
+    this.tested(given, empty, full);
+    this.now = full;
+    this.leftWith(given);
+    this.now = empty;
+    this.leftWith(kNothingResult);
   }
 
   private phiNoted(phi: LLVMValue): void {
@@ -222,29 +258,75 @@ partial class ActsReader {
     if (name != undefined && this.isFieldKind(name.kind)) {
       return this.fieldStepped(phi, name);
     }
+    if (this.ledger.isJoinedFlag(phi)) {
+      return this.flagsJoined(phi, into);
+    }
     if (!this.tracked.has(into)) {
       return;
     }
 
     const values: int[] = [];
     const froms: int[] = [];
+    const shapes: int[] = [];
     const count = LLVMCountIncoming(phi);
 
     for (let index: uint32 = 0; index < count; index++) {
       const value = LLVMGetIncomingValue(phi, index);
 
       froms.push(this.blockOf(LLVMGetIncomingBlock(phi, index)));
+      shapes.push(this.ledger.madeShapeOf(value));
 
       if (this.isTracked(value)) {
         values.push(this.registerOf(value));
       } else if (this.isNull(value)) {
         values.push(kNothingResult);
+      } else if (this.isBare(value)) {
+        values.push(kFreshResult);
       } else {
         values.push(kNoTrackedResult);
       }
     }
 
-    this.phis.push({ into, block: this.now, values, froms });
+    this.phis.push({ into, block: this.now, values, froms, shapes });
+  }
+
+  private flagsJoined(phi: LLVMValue, into: int): void {
+    const values: int[] = [];
+    const froms: int[] = [];
+    const count = LLVMCountIncoming(phi);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const value = LLVMGetIncomingValue(phi, index);
+      const from = LLVMGetIncomingBlock(phi, index);
+
+      froms.push(this.blockOf(from));
+      values.push(this.flagValueOf(value));
+    }
+
+    this.phis.push({ into, block: this.now, values, froms, shapes: [] });
+    this.flagLoads.set(into, into);
+    this.tests.set(into, {
+      register: into,
+      isFullWhenYes: true,
+      slot: -1,
+      home: this.home,
+    });
+  }
+
+  private readonly flagValueOf(value: LLVMValue): int {
+    if (LLVMGetValueKind(value) != kIntegerValue) {
+      const register = this.registerOf(value);
+      if (this.ledger.isJoinedFlag(value)) {
+        return register;
+      }
+
+      return this.flagLoads.get(register) ?? kNoTrackedResult;
+    }
+    if (LLVMConstIntGetZExtValue(value) == 0) {
+      return kNothingResult;
+    }
+
+    return kMarkedResult;
   }
 
   private phisPlaced(): void {
@@ -256,10 +338,11 @@ partial class ActsReader {
         const first = phi.froms[index] ?? 0;
         const from = this.ends.get(first) ?? first;
         const value = phi.values[index] ?? kNoTrackedResult;
+        const shape = phi.shapes[index] ?? kNoShape;
 
         this.now = phi.block;
 
-        const piece = this.phiPiece(phi, value, phis);
+        const piece = this.phiPiece(phi, value, shape, phis);
         const edge = this.edgeOf(edges, from, phi.block);
 
         this.pieces[edge]?.push(piece);
@@ -272,6 +355,7 @@ partial class ActsReader {
   private phiPiece(
     phi: Read<ActsPhi>,
     value: int,
+    shape: int,
     phis: Read<ActsPhi[]>,
   ): ActsPiece {
     const isSwapped = phis.some((other) => {
@@ -282,6 +366,15 @@ partial class ActsReader {
     }
     if (value == kNoTrackedResult) {
       this.gap("an unknown pointer joins a tracked value");
+    }
+    if (value == kFreshResult && this.ledger.soundShape(shape) == kNoShape) {
+      this.gap("a value of a shape the model does not know is made");
+    }
+    if (value == kFreshResult) {
+      return this.piece(PieceKind.Make, phi.into, 0, 0, shape);
+    }
+    if (value == kMarkedResult) {
+      return this.piece(PieceKind.Mark, phi.into, 0, 0, 0);
     }
     if (value < 0) {
       return this.piece(PieceKind.Clear, phi.into, 0, 0, 0);

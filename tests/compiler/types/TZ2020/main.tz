@@ -1,0 +1,79 @@
+// A class does not make a field readonly that the class it extends may write:
+// through the parent the value in the field could be replaced.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+class Labelled {
+  public label: Label;
+
+  public constructor() {
+    this.label = new Label("a");
+  }
+}
+
+class Crate extends Labelled {
+  public override readonly label: Label;
+
+  public constructor() {
+    super();
+    this.label = new Label("b");
+  }
+}
+
+class Middle extends Labelled {
+  public size: int = 1;
+}
+
+class Box extends Middle {
+  public constructor(public readonly label: Own<Label>) {
+    super();
+  }
+}
+
+class Holder<T> {
+  public value: T;
+
+  public constructor(value: Own<T>) {
+    this.value = value;
+  }
+}
+
+class Shut<T> extends Holder<T> {
+  public override readonly value: T;
+
+  public constructor(value: Own<T>, other: Own<T>) {
+    super(value);
+    this.value = other;
+  }
+}
+
+class Shown {
+  public readonly label: Label;
+
+  public constructor() {
+    this.label = new Label("c");
+  }
+}
+
+class Shelf extends Shown {
+  public override readonly label: Label;
+
+  public constructor() {
+    super();
+    this.label = new Label("d");
+  }
+}
+
+class Basket extends Labelled {
+  public override label: Label;
+
+  public constructor() {
+    super();
+    this.label = new Label("e");
+  }
+}

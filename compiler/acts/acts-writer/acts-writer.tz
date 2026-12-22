@@ -159,9 +159,9 @@ export class ActsWriter {
       case GivesKind.Fresh:
         return `f ${gives.shape} ${this.listWords(gives.into)}`;
       case GivesKind.Look:
-        return `l ${gives.param}`;
+        return `l ${gives.into[0] ?? 0}`;
       case GivesKind.Item:
-        return `i ${gives.param} ${gives.shape}`;
+        return `i ${gives.shape} ${this.listWords(gives.into)}`;
       default:
         return "n";
     }

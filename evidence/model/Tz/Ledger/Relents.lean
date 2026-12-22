@@ -28,8 +28,8 @@ theorem kept_iff {c : Check} {args : List Nat} {k : Nat} :
 
 /-- A root of the state of the caller after the call: the root whose value was lent in
 part, a root that is known as it was, or one the judged call left. -/
-theorem relent_root {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
-    {root : Root} (known : (c.relent n s args into judged).root k = some root) :
+theorem relent_root {c judged : Check} {r n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
+    {root : Root} (known : (c.relent r n s args into judged).root k = some root) :
     (k = n ∧ ∃ old, c.root n = some old ∧ root.alive = old.alive ∧ root.shape = old.shape ∧
         root.lent = old.lent ∧ root.frozen = old.frozen ∧ root.param = old.param ∧
         root.empty = [] ∧ root.srcs = old.srcs ∧
@@ -50,7 +50,8 @@ theorem relent_root {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {
     | some old =>
       rw [found] at known
       have shape : ({ old with
-          stale := old.stale || !old.srcs.all (c.calm args), empty := [] } : Root) = root :=
+          stale := old.stale || !old.srcs.all (c.calm args), empty := []
+          full := if within n (c.note r).way then old.full else [] } : Root) = root :=
         Option.some.inj known
       subst shape
       refine Or.inl ⟨top, old, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun clear => ?_⟩
@@ -91,24 +92,26 @@ theorem relent_root {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {
           rw [both.2] at mixed
           cases mixed
 
-theorem relent_top {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {into : Nat}
+theorem relent_top {c judged : Check} {r n : Nat} {args : List Nat} {s : Shape} {into : Nat}
     {old : Root} (found : c.root n = some old) :
-    (c.relent n s args into judged).root n =
-      some { old with stale := old.stale || !old.srcs.all (c.calm args), empty := [] } := by
+    (c.relent r n s args into judged).root n =
+      some { old with
+        stale := old.stale || !old.srcs.all (c.calm args), empty := []
+        full := if within n (c.note r).way then old.full else [] } := by
   dsimp only [Check.relent]
   rw [if_yes rfl, found]
   rfl
 
-theorem relent_kept {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
+theorem relent_kept {c judged : Check} {r n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
     (other : k ≠ n) (still : c.kept args k = true) :
-    (c.relent n s args into judged).root k = c.root k := by
+    (c.relent r n s args into judged).root k = c.root k := by
   dsimp only [Check.relent]
   rw [if_no other, if_yes still]
 
-theorem relent_lost {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
+theorem relent_lost {c judged : Check} {r n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
     {now : Root} (other : k ≠ n) (lost : c.kept args k = false) (new : k ≠ c.next)
     (found : judged.root k = some now) :
-    (c.relent n s args into judged).root k =
+    (c.relent r n s args into judged).root k =
       some
         { now with
           srcs := now.srcs.flatMap (c.unnamed [n])
@@ -117,9 +120,9 @@ theorem relent_lost {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {
   rw [if_no other, if_no (by rw [lost]; exact Bool.false_ne_true), if_no new, found]
   rfl
 
-theorem relent_none {c judged : Check} {n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
+theorem relent_none {c judged : Check} {r n : Nat} {args : List Nat} {s : Shape} {into k : Nat}
     (other : k ≠ n) (lost : c.kept args k = false) (gone : judged.root k = none) :
-    (c.relent n s args into judged).root k = none := by
+    (c.relent r n s args into judged).root k = none := by
   dsimp only [Check.relent]
   rw [if_no other, if_no (by rw [lost]; exact Bool.false_ne_true)]
   by_cases new : k = c.next
@@ -212,7 +215,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     (known_n : c.root n = some top) (alive_n : top.alive = true) (soft : top.frozen = false)
     (given : notGiven params args r = true) (plain : tb.shape.hasLooks = false)
     (unfixed : tb.shape.still = false)
-    (known_b : tag b = some tb) (top_b : tb.top = place n)
+    (known_b : tag b = some tb) (top_b : tb.top = place n) (value_r : m.reg r = .ptr b)
     {moved : Nat → Blk} {marks : Blk → Option Tag} {judged : Check} {machine : Machine}
     {result : Val}
     (fits₂ : Fits (focusFrame frame place tag m [n] tb.shape b)
@@ -224,11 +227,11 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       (focusGuest guest place [n] tb.shape b) m machine) :
     Fits frame guest origin (unfocusPlace place [n] moved)
         (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged)
+        (c.relent r n tb.shape args into judged)
         { machine with reg := fun x => if x = into then result else m.reg x } ∧
       Stays place tag c m params args (unfocusPlace place [n] moved)
         (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine := by
+        (c.relent r n tb.shape args into judged) machine := by
   have self_top : n ∈ [n] := List.mem_singleton.mpr rfl
   have living : ∀ t ∈ [n], c.Live t := by
     intro t among
@@ -428,7 +431,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     refine stays₂.absent n (Nat.lt_succ_of_lt low_n) ?_
     dsimp only [Check.focused]
     rw [if_no (Nat.ne_of_lt low_n), if_yes (has_iff.mpr self_top)]
-  have final_live_top : (c.relent n tb.shape args into judged).Live n :=
+  have final_live_top : (c.relent r n tb.shape args into judged).Live n :=
     ⟨_, relent_top known_n, alive_n⟩
   have lost_of : ∀ {k : Nat}, ¬c.kept args k = true → c.kept args k = false := by
     intro k still
@@ -436,7 +439,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     | false => rfl
     | true => exact absurd value still
   have final_live_out : ∀ {j : Nat}, judged.Live j → j ≠ c.next → j ≠ n →
-      (c.relent n tb.shape args into judged).Live j := by
+      (c.relent r n tb.shape args into judged).Live j := by
     intro j live other differ
     by_cases still : c.kept args j = true
     · obtain ⟨⟨root, known, alive⟩, _⟩ := calm_iff.mp (kept_iff.mp still).1
@@ -447,7 +450,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       exact ⟨_, relent_lost differ (lost_of still) other found, alive⟩
   -- A root after the call that is not the root of the block is a root of the judged state.
   have spot_out : ∀ {k : Nat} {root : Root},
-      (c.relent n tb.shape args into judged).root k = some root → k ≠ n →
+      (c.relent r n tb.shape args into judged).root k = some root → k ≠ n →
       k ≠ c.next ∧ ∃ now, judged.root k = some now ∧ root.alive = now.alive ∧
         root.shape = now.shape ∧ root.frozen = now.frozen := by
     intro k root known differ
@@ -464,7 +467,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   -- A root of the judged state that is neither the block nor the root of the value it is
   -- inside is a root after the call, of the same shape and as frozen.
   have final_of : ∀ {j : Nat} {now : Root}, judged.root j = some now → j ≠ c.next → j ≠ n →
-      ∃ fin, (c.relent n tb.shape args into judged).root j = some fin ∧
+      ∃ fin, (c.relent r n tb.shape args into judged).root j = some fin ∧
         fin.alive = now.alive ∧ fin.shape = now.shape ∧ fin.frozen = now.frozen := by
     intro j now found other differ
     by_cases still : c.kept args j = true
@@ -478,7 +481,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     · exact ⟨_, relent_lost differ (lost_of still) other found, rfl, rfl, rfl⟩
   -- A root that may only be read after the call was such a root before it, at its block.
   have frozen_was : ∀ {k : Nat} {root : Root},
-      (c.relent n tb.shape args into judged).root k = some root → root.frozen = true →
+      (c.relent r n tb.shape args into judged).root k = some root → root.frozen = true →
       k ≠ n ∧ root.lent = true ∧ ∃ old, c.root k = some old ∧ old.frozen = true ∧
         old.shape = root.shape ∧ unfocusPlace place [n] moved k = place k := by
     intro k root known frozen
@@ -506,7 +509,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
           unfold focusPlace
           rw [if_no other]
   have top_apart : ∀ {k : Nat} {root : Root},
-      (c.relent n tb.shape args into judged).root k = some root → k ≠ n →
+      (c.relent r n tb.shape args into judged).root k = some root → k ≠ n →
       place n ≠ moved k := by
     intro k root known differ same
     obtain ⟨new, now, found, _, _, same_frozen⟩ := spot_out known differ
@@ -533,7 +536,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   have within_back : ∀ {t : Nat} {u : Shape} {y : Blk}, c.calm args t = true →
       Within place tag c m.cells t u y →
       Within (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine.cells t u y := by
+        (c.relent r n tb.shape args into judged) machine.cells t u y := by
     intro t u y is_calm within
     have differ := calm_other is_calm
     obtain ⟨root, now, known_t, _, found_now, _, placed, shape_now, frozen_now, values⟩ :=
@@ -559,7 +562,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   have inside_back : ∀ {names : List Nat} {u : Shape} {y : Blk},
       (∀ t ∈ names, c.calm args t = true) → Inside place tag c m.cells names u y →
       Inside (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine.cells names u y := by
+        (c.relent r n tb.shape args into judged) machine.cells names u y := by
     intro names u y all inside _
     have live_old : ∀ t ∈ names, c.Live t := fun t among => (calm_iff.mp (all t among)).1
     obtain ⟨t, among, within⟩ := inside live_old
@@ -570,7 +573,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       (∀ t ∈ names, t = n ∨ c.calm args t = true) → tb.shape.holds u = false →
       Inside place tag c m.cells names u y →
       Inside (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine.cells names u y := by
+        (c.relent r n tb.shape args into judged) machine.cells names u y := by
     intro names u y all shallow inside _
     have live_old : ∀ t ∈ names, c.Live t := by
       intro t among
@@ -602,13 +605,48 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
         · rw [at_top]
           exact top_t
     · exact within_back is_calm within
+  -- A look at what is owned by another part of the block of the root than the lent block is
+  -- outside the lent block.
+  have side_out : ∀ {x : Nat} {y : Blk}, parted n (c.note r).way (c.note x).way = true →
+      m.reg x = .ptr y → ¬∃ w, Under m.cells tb.shape b w y := by
+    intro x y side value_x ⟨w, under⟩
+    obtain ⟨i, j, first, second, differ⟩ := parted_some side
+    have below_b := fits.notes.ways r n i b top first value_r known_n alive_n
+    exact differ (fits.one_way known_n alive_n soft
+      (below_b.deeper fits known_n alive_n soft known_b under)
+      (fits.notes.ways x n j y top second value_x known_n alive_n))
+  have inside_side : ∀ {names : List Nat} {u : Shape} {y : Blk},
+      (∀ t ∈ names, t = n ∨ c.calm args t = true) →
+      (¬∃ w, Under m.cells tb.shape b w y) → Inside place tag c m.cells names u y →
+      Inside (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
+        (c.relent r n tb.shape args into judged) machine.cells names u y := by
+    intro names u y all aside inside _
+    have live_old : ∀ t ∈ names, c.Live t := by
+      intro t among
+      rcases all t among with same | is_calm
+      · rw [same]
+        exact ⟨top, known_n, alive_n⟩
+      · exact (calm_iff.mp is_calm).1
+    obtain ⟨t, among, within⟩ := inside live_old
+    refine ⟨t, among, ?_⟩
+    rcases all t among with same | is_calm
+    · rw [same] at within
+      obtain ⟨tg, known, shape, top_t⟩ := within.soft known_n soft
+      have rest := rest_of known top_t aside
+      rw [same]
+      refine Or.inl ⟨tg, ?_, shape, ?_⟩
+      · rw [relentTag_rest rest]
+        exact known
+      · rw [at_top]
+        exact top_t
+    · exact within_back is_calm within
   -- A look through fixed parts only into the value of the root or into calm values is still
   -- good, wherever it points: the callee takes nothing out of a fixed part of what it was lent.
   have inside_firm : ∀ {names : List Nat} {u : Shape} {y : Blk},
       (∀ t ∈ names, t = n ∨ c.calm args t = true) →
       (∃ t ∈ names, ∃ root, c.root t = some root ∧ Firm m.cells root.shape (place t) u y) →
       Inside (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine.cells names u y := by
+        (c.relent r n tb.shape args into judged) machine.cells names u y := by
     rintro names u y all ⟨t, among, root_t, found_t, way⟩ _
     refine ⟨t, among, ?_⟩
     rcases all t among with same | is_calm
@@ -651,7 +689,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   have inside_turn : ∀ {names : List Nat} {u : Shape} {y : Blk},
       ¬names.any [n].contains = true → Inside moved marks judged machine.cells names u y →
       Inside (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine.cells
+        (c.relent r n tb.shape args into judged) machine.cells
         (names.flatMap (c.unnamed [n])) u y := by
     intro names u y mixed inside living_final
     have out : ∀ j ∈ names, j ≠ n := fun j among same =>
@@ -718,7 +756,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   have retold_agrees : ∀ {said : Seen} {v : Val},
       Agrees moved marks judged machine.cells said v →
       Agrees (unfocusPlace place [n] moved) (relentTag place tag m n tb.shape b tb.level marks)
-        (c.relent n tb.shape args into judged) machine.cells (c.retold [n] tb.shape said)
+        (c.relent r n tb.shape args into judged) machine.cells (c.retold [n] tb.shape said)
         v := by
     intro said v agree
     cases said with
@@ -805,12 +843,12 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
     case regs =>
       intro x
       have turn := retold_agrees (fits₂.regs x)
-      show Agrees _ _ _ machine.cells ((c.relent n tb.shape args into judged).seen x)
+      show Agrees _ _ _ machine.cells ((c.relent r n tb.shape args into judged).seen x)
         (if x = into then result else m.reg x)
       have value : ∀ v : Val, (if x = into then result else m.reg x) = v →
           Agrees (unfocusPlace place [n] moved)
             (relentTag place tag m n tb.shape b tb.level marks)
-            (c.relent n tb.shape args into judged) machine.cells
+            (c.relent r n tb.shape args into judged) machine.cells
             (c.retold [n] tb.shape (judged.seen x)) v := fun v same => same ▸ turn
       dsimp only [Check.relent]
       by_cases here : x = into
@@ -839,16 +877,18 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
           by_cases mixed : names.any [n].contains = true
           · rw [if_yes mixed]
             by_cases safe : (names.all (fun j => j == n || c.calm args j) &&
-                (!tb.shape.holds u || c.firm x)) = true
+                (!tb.shape.holds u || c.firm x ||
+                  parted n (c.note r).way (c.note x).way)) = true
             · rw [if_yes safe]
               simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq,
                 Bool.not_eq_true'] at safe
               obtain ⟨low, y, at_y, inside⟩ := old
               refine ⟨fun t among => Nat.lt_trans (low t among) high, y, at_y, ?_⟩
-              rcases safe.2 with shallow | firm
+              rcases safe.2 with (shallow | firm) | side
               · exact inside_kept safe.1 shallow inside
               · exact inside_firm safe.1
                   (fits.firms x names u y firm (Or.inl seen_x) at_y (live_mixed safe.1))
+              · exact inside_side safe.1 (side_out side at_y) inside
             · rw [if_no safe]
               trivial
           · rw [if_no mixed]
@@ -859,7 +899,8 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
           by_cases mixed : names.any [n].contains = true
           · rw [if_yes mixed]
             by_cases safe : (names.all (fun j => j == n || c.calm args j) &&
-                (!tb.shape.holds u || c.firm x)) = true
+                (!tb.shape.holds u || c.firm x ||
+                  parted n (c.note r).way (c.note x).way)) = true
             · rw [if_yes safe]
               simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq,
                 Bool.not_eq_true'] at safe
@@ -868,10 +909,11 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
               rcases either with hollow | ⟨y, at_y, inside⟩
               · exact Or.inl hollow
               · refine Or.inr ⟨y, at_y, ?_⟩
-                rcases safe.2 with shallow | firm
+                rcases safe.2 with (shallow | firm) | side
                 · exact inside_kept safe.1 shallow inside
                 · exact inside_firm safe.1
                     (fits.firms x names u y firm (Or.inr seen_x) at_y (live_mixed safe.1))
+                · exact inside_side safe.1 (side_out side at_y) inside
             · rw [if_no safe]
               trivial
           · rw [if_no mixed]
@@ -1342,7 +1384,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       have told_way : c.told judged x = true →
           (c.retold [n] tb.shape (judged.seen x) = .item names u ∨
             c.retold [n] tb.shape (judged.seen x) = .loose names u) →
-          ∃ t ∈ names, ∃ root, (c.relent n tb.shape args into judged).root t = some root ∧
+          ∃ t ∈ names, ∃ root, (c.relent r n tb.shape args into judged).root t = some root ∧
             Firm machine.cells root.shape (unfocusPlace place [n] moved t) u y := by
         intro on said
         unfold Check.told at on
@@ -1415,7 +1457,7 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
       have kept_way : ∀ {olds : List Nat}, c.firm x = true →
           (c.seen x = .item olds u ∨ c.seen x = .loose olds u) →
           (∀ j ∈ olds, j = n ∨ c.calm args j = true) → names = olds →
-          ∃ t ∈ names, ∃ root, (c.relent n tb.shape args into judged).root t = some root ∧
+          ∃ t ∈ names, ∃ root, (c.relent r n tb.shape args into judged).root t = some root ∧
             Firm machine.cells root.shape (unfocusPlace place [n] moved t) u y := by
         intro olds on was all same_names
         subst same_names
@@ -1480,7 +1522,8 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
         by_cases mixed : olds.any [n].contains = true
         · rw [if_yes mixed] at firm seen
           by_cases fine : (olds.all (fun j => j == n || c.calm args j) &&
-              (!tb.shape.holds t || c.firm x)) = true
+              (!tb.shape.holds t || c.firm x ||
+                parted n (c.note r).way (c.note x).way)) = true
           · rw [if_yes fine] at seen
             simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at fine
             rcases seen with same | wrong
@@ -1497,7 +1540,8 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
         by_cases mixed : olds.any [n].contains = true
         · rw [if_yes mixed] at firm seen
           by_cases fine : (olds.all (fun j => j == n || c.calm args j) &&
-              (!tb.shape.holds t || c.firm x)) = true
+              (!tb.shape.holds t || c.firm x ||
+                parted n (c.note r).way (c.note x).way)) = true
           · rw [if_yes fine] at seen
             simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at fine
             rcases seen with wrong | same
@@ -1508,6 +1552,216 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
             rcases seen with wrong | wrong <;> cases wrong
         · rw [if_no mixed] at firm seen
           exact told_way firm seen
+    case notes =>
+      have at_n : unfocusPlace place [n] moved n = place n := at_top
+      -- What a part of the block of the root owns outside the lent block it still owns.
+      have below_n : ∀ {j : Nat} {y : Blk}, Below m.cells top.shape (place n) j y →
+          (∀ {z z' : Blk} {i : Nat} {w v t : Shape}, Under m.cells tb.shape b w z →
+            w.part i = some (.own v) → z' ∈ m.cells z i → Under m.cells v z' t y → False) →
+          Below machine.cells top.shape (place n) j y := by
+        intro j y below_y far
+        refine below_y.along fun u z i v z' t above part inside later => ?_
+        obtain ⟨tz, known_z, shape_z, top_z⟩ :=
+          fits.under_root known_n alive_n soft above
+        by_cases under : ∃ w, Under m.cells tb.shape b w z
+        · obtain ⟨w, under_w⟩ := under
+          obtain ⟨tz', known_z', shape_z', _⟩ := below under_w
+          rw [known_z] at known_z'
+          cases known_z'
+          exact (far under_w (shape_z' ▸ shape_z.symm ▸ part) inside later).elim
+        · rw [(quiet (rest_of known_z top_z under)).1]
+          exact inside
+      -- A block of a shape that cannot be deeper than the lent block is not under it.
+      have shallow_far : ∀ {x : Nat} {j : Nat} {y : Blk}, c.outside n tb.shape args x = true →
+          m.reg x = .ptr y → Below m.cells top.shape (place n) j y →
+          ∀ {z z' : Blk} {i : Nat} {w v t : Shape}, Under m.cells tb.shape b w z →
+            w.part i = some (.own v) → z' ∈ m.cells z i → Under m.cells v z' t y → False := by
+        intro x j y out value_x below_y z z' i w v t under_z part inside later
+        obtain ⟨t', under_y⟩ := below_y.under
+        have looked : ∃ names u, (∀ t ∈ names, t = n ∨ c.calm args t = true) ∧
+            tb.shape.holds u = false ∧ Inside place tag c m.cells names u y := by
+          have agree := fits.regs x
+          unfold Check.outside at out
+          cases seen_x : c.seen x with
+          | item names u =>
+            rw [seen_x] at agree
+            simp only [seen_x, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq,
+              Bool.not_eq_true'] at out
+            obtain ⟨_, y', at_y, inside_y⟩ := agree
+            rw [value_x] at at_y
+            cases at_y
+            exact ⟨names, u, out.1, out.2, inside_y⟩
+          | loose names u =>
+            rw [seen_x] at agree
+            simp only [seen_x, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq,
+              Bool.not_eq_true'] at out
+            obtain ⟨_, either⟩ := agree
+            rcases either with nothing | ⟨y', at_y, inside_y⟩
+            · rw [value_x] at nothing
+              cases nothing
+            · rw [value_x] at at_y
+              cases at_y
+              exact ⟨names, u, out.1, out.2, inside_y⟩
+          | _ => simp [seen_x] at out
+        obtain ⟨names, u, all, shallow, inside_y⟩ := looked
+        obtain ⟨t0, _, within⟩ := inside_y (live_mixed all)
+        have shape_u := fits.one_shape within known_n alive_n soft under_y
+        obtain ⟨ty, known_y, shape_y, _⟩ := fits.under_root known_n alive_n soft under_y
+        obtain ⟨tz, known_z, shape_z, _, deep_z, _⟩ := below under_z
+        have kid := (fits.down z tz i v known_z (shape_z.symm ▸ part)).2 z' inside
+        obtain ⟨ty', known_y', shape_y', _, deep_y, _⟩ := fits.forest.under kid later
+        rw [known_y] at known_y'
+        cases known_y'
+        rcases under_holds (Under.trans (.down under_z part inside) later) with
+          ⟨_, here⟩ | deeper
+        · rw [here, known_b] at known_y
+          cases known_y
+          have low : tz.level + 1 ≤ tb.level := deep_y
+          omega
+        · rw [← shape_y', shape_y, ← shape_u, shallow] at deeper
+          cases deeper
+      -- The block of the root is outside the lent block when a part of it owns that block.
+      have cells_n : within n (c.note r).way = true →
+          machine.cells (place n) = m.cells (place n) := by
+        intro speaks
+        obtain ⟨i, way⟩ := within_some speaks
+        have deep := fits.below_deep known_n alive_n soft
+          (fits.notes.ways r n i b top way value_r known_n alive_n)
+        rcases top_spot with rest | here
+        · exact (quiet rest).1
+        · exact absurd here.symm deep
+      have note_at : ∀ {x : Nat}, x ≠ into →
+          (if x = into then result else m.reg x) = m.reg x := fun other => if_no other
+      have ways_of : ∀ {x k j : Nat},
+          ((c.relent r n tb.shape args into judged).note x).way = some (k, j) → x ≠ into ∧
+            ((k = n ∧ (c.note x).way = some (n, j) ∧
+              (parted n (c.note r).way (c.note x).way = true ∨
+                c.outside n tb.shape args x = true)) ∨
+            (k ≠ n ∧ k ≠ c.next ∧ (judged.note x).way = some (k, j))) := by
+        intro x k j found
+        dsimp only [Check.relent] at found
+        by_cases here : x = into
+        · rw [if_yes here] at found
+          cases found
+        · rw [if_no here] at found
+          refine ⟨here, ?_⟩
+          dsimp only at found
+          by_cases fine : (parted n (c.note r).way (c.note x).way ||
+              (c.outside n tb.shape args x && within n (c.note x).way)) = true
+          · rw [if_yes fine] at found
+            simp only [Bool.or_eq_true, Bool.and_eq_true] at fine
+            rcases fine with side | ⟨out, speaks⟩
+            · obtain ⟨_, j', _, second, _⟩ := parted_some side
+              rw [second] at found
+              cases found
+              exact Or.inl ⟨rfl, second, Or.inl side⟩
+            · obtain ⟨j', way⟩ := within_some speaks
+              rw [way] at found
+              cases found
+              exact Or.inl ⟨rfl, way, Or.inr out⟩
+          · rw [if_no fine] at found
+            obtain ⟨was, off⟩ := Note.way_left found
+            simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne] at off
+            exact Or.inr ⟨off.1, off.2, was⟩
+      have cames_of : ∀ {x k j : Nat},
+          ((c.relent r n tb.shape args into judged).note x).came = some (k, j) → x ≠ into ∧
+            ((k = n ∧ (c.note x).came = some (n, j) ∧ within n (c.note r).way = true) ∨
+            (k ≠ n ∧ k ≠ c.next ∧ (judged.note x).came = some (k, j))) := by
+        intro x k j found
+        dsimp only [Check.relent] at found
+        by_cases here : x = into
+        · rw [if_yes here] at found
+          cases found
+        · rw [if_no here] at found
+          refine ⟨here, ?_⟩
+          dsimp only at found
+          by_cases fine : (within n (c.note r).way && within n (c.note x).came) = true
+          · rw [if_yes fine] at found
+            simp only [Bool.and_eq_true] at fine
+            obtain ⟨j', came⟩ := within_some fine.2
+            rw [came] at found
+            cases found
+            exact Or.inl ⟨rfl, came, fine.1⟩
+          · rw [if_no fine] at found
+            obtain ⟨was, off⟩ := Note.came_left found
+            simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne] at off
+            exact Or.inr ⟨off.1, off.2, was⟩
+      constructor
+      case low_way =>
+        intro x k j found
+        rcases (ways_of found).2 with ⟨same, _⟩ | ⟨_, _, was⟩
+        · rw [same]
+          exact Nat.lt_trans low_n high
+        · exact fits₂.notes.low_way x k j was
+      case low_came =>
+        intro x k j found
+        rcases (cames_of found).2 with ⟨same, _⟩ | ⟨_, _, was⟩
+        · rw [same]
+          exact Nat.lt_trans low_n high
+        · exact fits₂.notes.low_came x k j was
+      case ways =>
+        intro x k j y root found value known alive
+        obtain ⟨other, either⟩ := ways_of found
+        rcases either with ⟨same, way, how⟩ | ⟨differ, _, was⟩
+        · subst same
+          rw [relent_top known_n] at known
+          cases known
+          have value_m : m.reg x = .ptr y := (note_at other).symm.trans value
+          have below_y := fits.notes.ways x k j y top way value_m known_n alive_n
+          rw [at_n]
+          rcases how with side | out
+          · refine below_n below_y fun under_z part inside later => ?_
+            exact side_out side value_m ⟨_, Under.trans (.down under_z part inside) later⟩
+          · exact below_n below_y (shallow_far out value_m below_y)
+        · obtain ⟨_, now, found_now, same_alive, same_shape, _⟩ := spot_out known differ
+          rw [off_top differ, same_shape]
+          exact fits₂.notes.ways x k j y now was value found_now (same_alive ▸ alive)
+      case cames =>
+        intro x k j root found some_value known alive
+        obtain ⟨other, either⟩ := cames_of found
+        show machine.cells (unfocusPlace place [n] moved k) j ≠ []
+        rcases either with ⟨same, came, speaks⟩ | ⟨differ, _, was⟩
+        · subst same
+          have value_m : m.reg x ≠ .null := fun nothing =>
+            some_value ((note_at other).trans nothing)
+          rw [at_n, cells_n speaks]
+          exact fits.notes.cames x k j top came value_m known_n alive_n
+        · obtain ⟨_, now, found_now, same_alive, _⟩ := spot_out known differ
+          rw [off_top differ]
+          exact fits₂.notes.cames x k j now was some_value found_now (same_alive ▸ alive)
+      case fulls =>
+        intro k root j known alive inside
+        show machine.cells (unfocusPlace place [n] moved k) j ≠ []
+        by_cases same : k = n
+        · subst same
+          rw [relent_top known_n] at known
+          cases known
+          have inside' : j ∈ (if within k (c.note r).way = true then top.full else []) := inside
+          by_cases speaks : within k (c.note r).way = true
+          · rw [if_yes speaks] at inside'
+            rw [at_n, cells_n speaks]
+            exact fits.notes.fulls k top j known_n alive_n inside'
+          · rw [if_no speaks] at inside'
+            cases inside'
+        · by_cases still : c.kept args k = true
+          · rw [relent_kept same still] at known
+            obtain ⟨old, _, found_old, _, _, _, placed, values⟩ :=
+              calm_root (kept_iff.mp still).1
+            rw [known] at found_old
+            cases found_old
+            have cells_k : machine.cells (place k) = m.cells (place k) := by
+              cases frozen : root.frozen with
+              | false =>
+                exact ((values _ _ rfl).1 (fits.roots k root known alive frozen)).2
+              | true => exact fits.view_cells outer known frozen .self
+            rw [off_top same, placed, cells_k]
+            exact fits.notes.fulls k root j known alive inside
+          · obtain ⟨other, now, found_now, same_alive, _⟩ := spot_out known same
+            rw [relent_lost same (lost_of still) other found_now] at known
+            have is := Option.some.inj known
+            rw [← is] at inside
+            rw [off_top same]
+            exact fits₂.notes.fulls k now j found_now (same_alive ▸ alive) inside
   · constructor
     case roots =>
       intro k root known alive not_given

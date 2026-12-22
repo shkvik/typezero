@@ -1063,6 +1063,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.ImplementsReadonlyField]: {
     text: "class '{first}' implements '{second}', whose field '{word}' may be written, but in '{first}' it is readonly: through '{second}' the value in it could be replaced; write 'readonly' on the field in '{second}' too",
   },
+  [Code.ExtendsReadonlyField]: {
+    text: "field '{word}' is readonly in '{first}', but '{second}', which it extends, may write it: through '{second}' the value in it could be replaced; write 'readonly' on the field in '{second}' too, or leave it out in '{first}'",
+  },
   [Code.JsonUnchecked]: {
     text: "type '{first}' is not assignable to type '{second}'{place}; a Json may hold any JSON value: check what it holds first (e.g. 'typeof x == \"string\"' or 'Array.isArray(x)')",
   },

@@ -5,6 +5,7 @@ import { McpServer } from "../mcp-server.tz";
 import { KnowledgeLearner } from "../../../../knowledge/knowledge-learner/knowledge-learner.tz";
 import { Knowledge } from "../../../../knowledge/knowledge-records/types/knowledge-records.types.tz";
 import { JsonNode } from "../../../../load/json-module/types/json-module.types.tz";
+import { Overlay } from "../../../../load/loader/types/loader.types.tz";
 import { ToolResult } from "../types/mcp-server.types.tz";
 import { kEditName, kTemporaryPrefix } from "../const/mcp-server.const.tz";
 
@@ -61,7 +62,7 @@ partial class McpServer {
       return { text: written.error.message, failed: true };
     }
 
-    const overlays = [{ path: file, textFile: edit }];
+    const overlays: Overlay[] = [{ path: file, textFile: edit }];
     const learner = new KnowledgeLearner();
     let learned = learner.learn(entry, true, overlays);
     const isInside = learned.files.some(

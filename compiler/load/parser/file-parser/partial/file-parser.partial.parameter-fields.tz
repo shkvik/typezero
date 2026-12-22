@@ -12,10 +12,7 @@ import {
 } from "../../../../program/ast/types/ast.types.classes.tz";
 import { ClassDeclDraft } from "../types/file-parser.types.classes.tz";
 import { kThisName } from "../const/file-parser.const.classes.tz";
-import {
-  ClassDecl,
-  ClassField,
-} from "../../../../program/syntax/types/syntax.types.classes.tz";
+import { ClassField } from "../../../../program/syntax/types/syntax.types.classes.tz";
 import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
 import {
   FunctionDecl,
@@ -28,7 +25,7 @@ import {
 
 partial class FileParser {
   private readonly hasParameterField(
-    declaration: ClassDecl,
+    declaration: Read<ClassDeclDraft>,
     name: string,
   ): boolean {
     for (const field of declaration.fields) {
@@ -108,7 +105,9 @@ partial class FileParser {
     return this.withBody(constructorDecl, filled, source);
   }
 
-  private readonly parameterFieldCount(declaration: ClassDecl): int {
+  private readonly parameterFieldCount(
+    declaration: Read<ClassDeclDraft>,
+  ): int {
     let count = 0;
 
     for (const field of declaration.fields) {

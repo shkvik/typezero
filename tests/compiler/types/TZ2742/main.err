@@ -1,3 +1,18 @@
 main.tz:11:10: error TZ2742: class 'Counted' implements 'Named', whose field 'name' is 'string', but in 'Counted' it is 'int'; the types must be the same, or objects of a type down the chain of the interface's, such as 'Dog' for 'Animal'
   public name: int;
          ^
+main.tz:35:19: error TZ2742: class 'Changing' implements 'Source', whose field 'list' is 'readonly Point[]', but in 'Changing' it is 'Loose[]'; the types must be the same, or objects of a type down the chain of the interface's, such as 'Dog' for 'Animal'
+  public readonly list: Loose[];
+                  ^
+main.tz:36:19: error TZ2742: class 'Changing' implements 'Source', whose field 'one' is 'Point | undefined', but in 'Changing' it is 'Loose | undefined'; the types must be the same, or objects of a type down the chain of the interface's, such as 'Dog' for 'Animal'
+  public readonly one?: Loose;
+                  ^
+main.tz:37:19: error TZ2742: class 'Changing' implements 'Source', whose field 'sizes' is 'int[]', but in 'Changing' it is 'string[]'; the types must be the same, or objects of a type down the chain of the interface's, such as 'Dog' for 'Animal'
+  public readonly sizes: string[];
+                  ^
+main.tz:38:19: error TZ2742: class 'Changing' implements 'Source', whose field 'pick' is '() => int', but in 'Changing' it is '() => string'; the types must be the same, or objects of a type down the chain of the interface's, such as 'Dog' for 'Animal'
+  public readonly pick: () => string;
+                  ^
+main.tz:49:19: error TZ2742: class 'Generic' implements 'Wide', whose field 'list' is 'readonly Point[]', but in 'Generic' it is 'Loose[]'; the types must be the same, or objects of a type down the chain of the interface's, such as 'Dog' for 'Animal'
+  public readonly list: Loose[];
+                  ^

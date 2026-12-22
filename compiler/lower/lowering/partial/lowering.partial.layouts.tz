@@ -215,7 +215,7 @@ partial class Lowering {
     if (type.kind == TypeKind.Tuple) {
       const fields = this.values.types.store
         .itemsOf(type)
-        .map((item, index) => ({
+        .map((item, index): InstanceField => ({
           name: `${index}`,
           loc: 0,
           type: item,

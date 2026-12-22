@@ -1,9 +1,12 @@
 import "./partial/acts-reader.partial.calls.tz";
 import "./partial/acts-reader.partial.edges.tz";
 import "./partial/acts-reader.partial.fields.tz";
+import "./partial/acts-reader.partial.folds.tz";
+import "./partial/acts-reader.partial.lists.tz";
 import "./partial/acts-reader.partial.memory.tz";
 import "./partial/acts-reader.partial.order.tz";
 import "./partial/acts-reader.partial.pack.tz";
+import "./partial/acts-reader.partial.results.tz";
 import "./partial/acts-reader.partial.signs.tz";
 import "./partial/acts-reader.partial.worlds.tz";
 import { replace } from "tz:mem";
@@ -12,11 +15,15 @@ import {
   kNullValue,
   kPointerKind,
   kSlotCode,
+  kStructKind,
+  kZeroValue,
 } from "../../ledger/const/ledger.const.llvm.tz";
+import { kNoShape } from "../../ledger/const/ledger.const.tz";
 import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
 import {
   ActShape,
   CalleeKind,
+  LedgerMark,
   LedgerOrigin,
   LedgerSelf,
   LedgerSignature,
@@ -40,6 +47,7 @@ import {
   LLVMGetValueKind,
   LLVMTypeOf,
 } from "../../lower/llvm-api/llvm-read.tz";
+import { ActsSources } from "../acts-sources/acts-sources.tz";
 import {
   ActsBlock,
   ActsExit,
@@ -64,6 +72,7 @@ export class ActsReader {
   private readonly fns: LLVMValue[];
   private readonly kinds: CalleeKind[];
   private readonly titles: string[];
+  private readonly homes: LedgerMark[];
   private readonly programs: boolean[];
   private readonly makers: boolean[];
   private readonly signatures: (ActsSignature | undefined)[];
@@ -71,10 +80,7 @@ export class ActsReader {
   private readonly worldMaybe: boolean[];
   private readonly worldValues: LLVMValue[];
   private readonly needs: boolean[];
-  private readonly changes: boolean[];
-  private readonly worldGiven: boolean[];
   private readonly calls: int[][];
-  private worldLoads: Set<LLVMValue>;
   private worldShape: int;
   private worldHome: int;
   private registers: Map<LLVMValue, int>;
@@ -116,6 +122,7 @@ export class ActsReader {
     this.fns = [];
     this.kinds = [];
     this.titles = [];
+    this.homes = [];
     this.programs = [];
     this.makers = [];
     this.signatures = [];
@@ -123,10 +130,7 @@ export class ActsReader {
     this.worldMaybe = [];
     this.worldValues = [];
     this.needs = [];
-    this.changes = [];
-    this.worldGiven = [];
     this.calls = [];
-    this.worldLoads = new Set<LLVMValue>();
     this.worldShape = 0;
     this.worldHome = -1;
     this.registers = new Map<LLVMValue, int>();
@@ -189,6 +193,10 @@ export class ActsReader {
       found.push(this.functionRead(index));
     }
 
+    const sources = new ActsSources(this.looksListed(), this.needs.slice());
+
+    sources.settled(found);
+
     return found;
   }
 
@@ -210,6 +218,10 @@ export class ActsReader {
       this.fns.push(fn);
       this.kinds.push(kind);
       this.titles.push(signature?.title ?? "");
+      this.homes.push({
+        module: signature?.module ?? -1,
+        loc: signature?.loc ?? 0,
+      });
       this.programs.push(signature?.origin == LedgerOrigin.Program);
       this.makers.push(signature?.self == LedgerSelf.Maker);
       this.signatures.push(made);
@@ -234,6 +246,8 @@ export class ActsReader {
     const fn = this.fns[index];
     const name = this.names[index] ?? "";
     const title = this.titles[index] ?? "";
+    const module = this.homes[index]?.module ?? -1;
+    const loc = this.homes[index]?.loc ?? 0;
     const signature = this.signatureAt(index);
     const isWanted =
       this.programs[index] == true || this.kinds[index] == CalleeKind.Start;
@@ -243,6 +257,8 @@ export class ActsReader {
         index,
         name,
         title,
+        module,
+        loc,
         signature,
         isRead: false,
         out: 0,
@@ -279,6 +295,8 @@ export class ActsReader {
       index,
       name,
       title,
+      module,
+      loc,
       signature,
       isRead: true,
       out: slots.get(out) ?? 0,
@@ -350,7 +368,6 @@ export class ActsReader {
     });
     const gives: ActsGives = {
       kind: one.gives.kind,
-      param: one.gives.param,
       shape: one.gives.shape,
       into: one.gives.into.slice(),
     };
@@ -410,8 +427,12 @@ export class ActsReader {
 
     const type = LLVMGetAllocatedType(instruction);
     const kind = LLVMGetTypeKind(type);
-    if (kind == kPointerKind) {
+    if (kind == kPointerKind || kind == kStructKind) {
       this.slots.add(register);
+
+      if (this.ledger.madeShapeOf(instruction) != kNoShape) {
+        this.tracked.add(register);
+      }
 
       return;
     }
@@ -431,11 +452,19 @@ export class ActsReader {
   }
 
   private readonly isNull(value: LLVMValue): boolean {
-    return LLVMGetValueKind(value) == kNullValue;
+    const kind = LLVMGetValueKind(value);
+
+    return kind == kNullValue || kind == kZeroValue;
   }
 
   private readonly isPointer(value: LLVMValue): boolean {
     return LLVMGetTypeKind(LLVMTypeOf(value)) == kPointerKind;
+  }
+
+  private readonly isJoinable(value: LLVMValue): boolean {
+    const kind = LLVMGetTypeKind(LLVMTypeOf(value));
+
+    return kind == kPointerKind || kind == kStructKind;
   }
 
   private readonly isTracked(value: LLVMValue): boolean {

@@ -1,0 +1,18 @@
+main.tz:28:10: error TZ4047: 'list' has a changeable type and is passed as the copy type 'Point[]', so both would share one value; give 'list' the type 'Point[]' where it is made
+  return list;
+         ^
+main.tz:39:38: error TZ4047: 'this.list' has a changeable type and is passed as the copy type 'Point[]', so both would share one value; give 'this.list' the type 'Point[]' where it is made
+    const seen: Read<Point[]> = this.list;
+                                     ^
+main.tz:41:15: error TZ4047: 'this.list' has a changeable type and is passed as the copy type 'Point[]', so both would share one value; give 'this.list' the type 'Point[]' where it is made
+    look(this.list);
+              ^
+main.tz:42:20: error TZ4047: 'this.list.slice(...)' has a changeable type and is passed as the copy type 'Point[]', so both would share one value; give 'this.list.slice(...)' the type 'Point[]' where it is made
+    look(this.list.slice(0, 1));
+                   ^
+main.tz:43:19: error TZ4047: 'this.list' has a changeable type and is passed as the copy type 'readonly Point[]', so both would share one value; give 'this.list' the type 'readonly Point[]' where it is made
+    lookShut(this.list);
+                  ^
+main.tz:44:50: error TZ4047: 'this.list' has a changeable type and is passed as the copy type 'Point[]', so both would share one value; give 'this.list' the type 'Point[]' where it is made
+    console.log(seen.length, firstOf<Point>(this.list)?.x ?? 0);
+                                                 ^

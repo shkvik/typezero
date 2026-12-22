@@ -32,6 +32,7 @@ import {
   Frame,
   GivenNumber,
   IrValue,
+  PopTaking,
   RuntimeTarget,
 } from "../types/lowering.types.tz";
 
@@ -172,6 +173,7 @@ partial class Lowering {
     ]);
     const value = frame.made.call(keeping, [array.value, places.value]);
 
+    this.copyNoted(value, object);
     this.dropping(frame, {
       type: kPointerType,
       value,
@@ -251,6 +253,22 @@ partial class Lowering {
 
     const lengthField = this.arrayField(frame, array.value, kArrayLengthField);
     const length = frame.made.load(kFlagType, lengthField);
+    const taking: PopTaking = {
+      array,
+      object,
+      element,
+      isGiven,
+      length,
+      lengthField,
+    };
+    if (this.optionalInner(result) == undefined) {
+      const known = this.lastTaken(frame, taking, result, call.loc);
+
+      this.dropping(frame, array);
+
+      return known;
+    }
+
     const zero = this.ir.zero(kFlagType);
     const isEmpty = frame.made.integerCompare(
       IrIntPredicate.Equal,
@@ -264,23 +282,7 @@ partial class Lowering {
     frame.made.conditionalBranch(isEmpty, end, take);
     frame.made.open(take);
 
-    const one = this.ir.integer(kFlagType, "1");
-    const last = frame.made.binary(IrOpcode.Sub, length, one);
-    const data = this.arrayData(frame, array.value);
-    const at = frame.made.cast(IrOpcode.ZExt, last, kIntType);
-    const address = frame.made.element(element, data, at);
-    const item: IrValue = {
-      type: element,
-      value: frame.made.load(element, address),
-      tz: this.values.types.store.itemOf(object),
-      owned: isGiven,
-    };
-
-    this.lookNoted(item, isGiven);
-    this.popNamed(item.value, array.value, item.tz, isGiven);
-    frame.made.store(last, lengthField);
-
-    const placed = this.converted(frame, item, result, call.loc);
+    const placed = this.lastTaken(frame, taking, result, call.loc);
     const takeEnd = frame.made.currentBlock();
 
     frame.made.branch(end);
@@ -300,6 +302,30 @@ partial class Lowering {
     this.dropping(frame, array);
 
     return { type: resultIr, value, tz: result, owned: isGiven };
+  }
+
+  private lastTaken(
+    frame: Frame,
+    taking: PopTaking,
+    result: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const array = taking.array.value;
+    const type = taking.element;
+    const tz = this.values.types.store.itemOf(taking.object);
+    const one = this.ir.integer(kFlagType, "1");
+    const last = frame.made.binary(IrOpcode.Sub, taking.length, one);
+    const data = this.arrayData(frame, array);
+    const at = frame.made.cast(IrOpcode.ZExt, last, kIntType);
+    const address = frame.made.element(type, data, at);
+    const value = frame.made.load(type, address);
+    const item: IrValue = { type, value, tz, owned: taking.isGiven };
+
+    this.lookNoted(item, taking.isGiven);
+    this.popNamed(value, array, tz, taking.isGiven);
+    frame.made.store(last, taking.lengthField);
+
+    return this.converted(frame, item, result, loc);
   }
 
   private joinedArrays(
@@ -493,7 +519,9 @@ partial class Lowering {
       kPointerType,
     ]);
 
-    frame.made.call(appending, [copy, other.value]);
+    const call = frame.made.call(appending, [copy, other.value]);
+
+    this.copyNoted(call, other.tz);
     this.dropping(frame, other);
   }
 }

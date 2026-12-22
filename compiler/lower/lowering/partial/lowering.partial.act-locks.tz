@@ -1,3 +1,4 @@
+import { TypeHold } from "../../../ledger/types/ledger.types.notes.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { kPointerType } from "../const/lowering.const.tz";
@@ -14,7 +15,7 @@ partial class Lowering {
     const open = this.values.types.store.arrayOf(item);
     const locked = this.actShapeOf(type);
     const loose = this.actShapeOf(open);
-    if (!this.ledger.isLockedList(locked, loose)) {
+    if (!this.ledger.isLockOf(locked, loose)) {
       return type;
     }
 
@@ -26,7 +27,7 @@ partial class Lowering {
     if (made.id != type.id) {
       const locked = this.actShapeOf(type);
 
-      this.lockPlaced(frame, array, locked);
+      this.lockPlaced(frame, array, locked, false);
     }
 
     return { type: kPointerType, value: array, tz: type, owned: true };
@@ -38,25 +39,38 @@ partial class Lowering {
     target: Type,
   ): void {
     const source = value.tz;
-    const areArrays =
-      source.kind == TypeKind.Array && target.kind == TypeKind.Array;
-    if (!areArrays || value.owned != true || source.id == target.id) {
+    const isWhole = this.optionalInner(source) == undefined;
+    if (!isWhole || value.owned != true || source.id == target.id) {
+      return;
+    }
+    if (!this.isTrackedItem(source)) {
       return;
     }
 
-    const locked = this.actShapeOf(target);
     const loose = this.actShapeOf(source);
-    if (this.ledger.isLockedList(locked, loose)) {
-      this.lockPlaced(frame, value.value, locked);
+    if (this.ledgerHold(target) == TypeHold.Shared) {
+      return this.lockPlaced(frame, value.value, loose, true);
+    }
+
+    const locked = this.actShapeOf(target);
+    if (this.ledger.isLockOf(locked, loose)) {
+      this.lockPlaced(frame, value.value, locked, false);
     }
   }
 
-  private lockPlaced(frame: Read<Frame>, value: LLVMValue, shape: int): void {
+  private lockPlaced(
+    frame: Read<Frame>,
+    value: LLVMValue,
+    shape: int,
+    isLeaving: boolean,
+  ): void {
     const last = frame.made.lastInstruction();
     if (last == undefined) {
-      this.ledger.lockedAt(frame.made.currentBlock(), value, shape);
+      const block = frame.made.currentBlock();
+
+      this.ledger.lockedAt(block, value, shape, isLeaving);
     } else {
-      this.ledger.lockedAfter(last, value, shape);
+      this.ledger.lockedAfter(last, value, shape, isLeaving);
     }
   }
 }

@@ -1,0 +1,321 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsChange,
+  ActsRoot,
+  ActsSpot,
+  CheckCall,
+  CheckGives,
+  CheckParam,
+  SeenKind,
+  SpareKind,
+} from "../../types/acts.types.check.tz";
+import { ActsPass } from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly noSpot(): ActsSpot {
+    return { top: -1, part: 0 };
+  }
+
+  private readonly isParted(
+    top: int,
+    first: ActsSpot,
+    second: ActsSpot,
+  ): boolean {
+    const isInside = first.top == top && second.top == top;
+
+    return isInside && first.part != second.part;
+  }
+
+  private readonly refilled(root: ActsRoot, full: int): ActsRoot {
+    return {
+      isAlive: root.isAlive,
+      shape: root.shape,
+      srcs: root.srcs,
+      isStale: root.isStale,
+      isLent: root.isLent,
+      isFrozen: root.isFrozen,
+      param: root.param,
+      empty: root.empty,
+      full,
+    };
+  }
+
+  private readonly softWay(state: Read<ActsState>, way: ActsSpot): ActsSpot {
+    const root = state.rootOf(way.top);
+    if (root == undefined || root.isFrozen) {
+      return this.noSpot();
+    }
+
+    return way;
+  }
+
+  private readonly wayAt(
+    state: Read<ActsState>,
+    holder: int,
+    index: int,
+  ): ActsSpot {
+    const seen = state.seenOf(holder);
+    if (seen.kind == SeenKind.Root) {
+      const root = state.rootOf(seen.first);
+      if (root == undefined || this.partOf(root.shape, index)?.isOwn != true) {
+        return this.noSpot();
+      }
+
+      return this.softWay(state, { top: seen.first, part: index });
+    }
+    if (seen.kind != SeenKind.Item) {
+      return this.noSpot();
+    }
+    if (this.partOf(seen.shape, index)?.isOwn != true) {
+      return this.noSpot();
+    }
+
+    return this.softWay(state, state.wayOf(holder));
+  }
+
+  private readonly cameAt(
+    state: Read<ActsState>,
+    holder: int,
+    index: int,
+  ): ActsSpot {
+    return { top: this.ownerOf(state, holder), part: index };
+  }
+
+  private readonly isFullPart(
+    state: Read<ActsState>,
+    holder: int,
+    index: int,
+  ): boolean {
+    const root = state.rootOf(this.ownerOf(state, holder));
+
+    return root != undefined && this.lists.has(root.full, index);
+  }
+
+  private readonly sparesOf(
+    state: Read<ActsState>,
+    holder: int,
+    top: int,
+  ): SpareKind {
+    const seen = state.seenOf(holder);
+    if (seen.kind == SeenKind.Root) {
+      return SpareKind.Others;
+    }
+    if (seen.kind == SeenKind.Item && state.wayOf(holder).top == top) {
+      return SpareKind.All;
+    }
+
+    return SpareKind.None;
+  }
+
+  private readonly isSpared(change: ActsChange, part: int): boolean {
+    if (change.spares == SpareKind.Others) {
+      return change.part != part;
+    }
+
+    return change.spares == SpareKind.All;
+  }
+
+  private sparedParts(change: ActsChange, full: int): int {
+    const left = this.lists
+      .listOf(full)
+      .filter((part) => this.isSpared(change, part));
+
+    return this.lists.idOf(left);
+  }
+
+  private readonly cameKept(change: ActsChange, came: ActsSpot): ActsSpot {
+    if (came.top == change.top && !this.isSpared(change, came.part)) {
+      return this.noSpot();
+    }
+
+    return came;
+  }
+
+  private readonly notesChanged(state: ActsState, change: ActsChange): void {
+    const width = state.width();
+
+    for (let register = 0; register < width; register++) {
+      const came = this.cameKept(change, state.cameOf(register));
+      let way = state.wayOf(register);
+      const isSide = this.isParted(change.top, change.side, way);
+      if (way.top == change.top && !isSide) {
+        way = this.noSpot();
+      }
+
+      state.notePut(register, way, came);
+    }
+  }
+
+  private drained(state: ActsState, change: ActsChange): void {
+    const width = state.width();
+    const root = state.rootOf(change.top);
+
+    for (let register = 0; register < width; register++) {
+      const came = this.cameKept(change, state.cameOf(register));
+
+      state.notePut(register, state.wayOf(register), came);
+    }
+
+    if (root != undefined) {
+      const full = this.sparedParts(change, root.full);
+
+      state.rootPut(change.top, this.refilled(root, full));
+    }
+  }
+
+  private readonly notesWithout(state: ActsState, tops: Read<int[]>): void {
+    const width = state.width();
+
+    for (let register = 0; register < width; register++) {
+      let way = state.wayOf(register);
+      let came = state.cameOf(register);
+      if (tops.includes(way.top)) {
+        way = this.noSpot();
+      }
+      if (tops.includes(came.top)) {
+        came = this.noSpot();
+      }
+
+      state.notePut(register, way, came);
+    }
+  }
+
+  private filled(state: ActsState, came: ActsSpot): void {
+    const root = state.rootOf(came.top);
+    if (root == undefined || this.lists.has(root.full, came.part)) {
+      return;
+    }
+
+    const parts = [came.part].concat(this.lists.listOf(root.full));
+
+    state.rootPut(came.top, this.refilled(root, this.lists.idOf(parts)));
+  }
+
+  private readonly answerWay(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    gives: CheckGives,
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+  ): ActsSpot {
+    const names = this.lists.listOf(gives.into);
+    const place = names[0] ?? -1;
+    const register = call.args[place];
+    if (names.length != 1 || register == undefined) {
+      return this.noSpot();
+    }
+
+    const way = state.wayOf(register);
+    if (params[place]?.pass != ActsPass.Read || roots.includes(way.top)) {
+      return this.noSpot();
+    }
+
+    return this.softWay(state, way);
+  }
+
+  private readonly isBorne(
+    turns: Read<Map<int, int>>,
+    next: int,
+    isNothing: boolean,
+    mine: ActsSpot,
+    other: ActsSpot,
+  ): boolean {
+    if (mine.top < 0) {
+      return true;
+    }
+    if (mine.top >= next) {
+      return false;
+    }
+
+    const isSame =
+      other.top >= 0 &&
+      this.turned(turns, mine.top) == other.top &&
+      mine.part == other.part;
+
+    return isSame || isNothing;
+  }
+
+  private readonly coversNote(
+    turns: Read<Map<int, int>>,
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    register: int,
+  ): boolean {
+    const isNothing = after.seenOf(register).kind == SeenKind.Null;
+    const next = head.next();
+    const way = head.wayOf(register);
+    const came = head.cameOf(register);
+    if (!this.isBorne(turns, next, isNothing, way, after.wayOf(register))) {
+      return false;
+    }
+
+    return this.isBorne(turns, next, isNothing, came, after.cameOf(register));
+  }
+
+  private readonly coversNotes(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): boolean {
+    const width = this.width;
+    const next = head.next();
+
+    for (let register = 0; register < width; register++) {
+      if (!this.coversNote(turns, head, after, register)) {
+        return false;
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const full = head.rootOf(number)?.full ?? 0;
+      const known = after.rootOf(this.turned(turns, number))?.full ?? 0;
+      const isKnown = this.lists
+        .listOf(full)
+        .every((part) => this.lists.has(known, part));
+      if (!isKnown) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private met(
+    label: ActsState,
+    state: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): void {
+    const width = this.width;
+    const next = label.next();
+
+    for (let register = 0; register < width; register++) {
+      const isNothing = state.seenOf(register).kind == SeenKind.Null;
+      let way = label.wayOf(register);
+      let came = label.cameOf(register);
+      if (!this.isBorne(turns, next, isNothing, way, state.wayOf(register))) {
+        way = this.noSpot();
+      }
+      if (!this.isBorne(turns, next, isNothing, came, state.cameOf(register))) {
+        came = this.noSpot();
+      }
+
+      label.notePut(register, way, came);
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = label.rootOf(number);
+      const other = state.rootOf(this.turned(turns, number));
+      if (root == undefined || root.full == 0) {
+        continue;
+      }
+
+      const known = other?.full ?? 0;
+      const parts = this.lists
+        .listOf(root.full)
+        .filter((part) => this.lists.has(known, part));
+
+      label.rootPut(number, this.refilled(root, this.lists.idOf(parts)));
+    }
+  }
+}

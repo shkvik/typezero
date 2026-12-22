@@ -90,15 +90,13 @@ partial class ExpressionTypes {
 
       const type = this.methodTypeOf(entry, found);
       if (type.kind == TypeKind.Function) {
-        const contractResultError = this.types.contractResultError(
+        this.contractResultCheck(
           found,
-          type,
-          wanted,
+          { own: type, wanted },
           iface,
           first,
+          module,
         );
-
-        this.errors.writeFound(module, contractResultError);
       }
     }
   }
@@ -147,15 +145,13 @@ partial class ExpressionTypes {
         return;
       }
 
-      const contractResultError = this.types.contractResultError(
+      return this.contractResultCheck(
         found,
-        type,
-        wanted,
+        { own: type, wanted },
         iface,
         first,
+        module,
       );
-
-      return this.errors.writeFound(module, contractResultError);
     }
 
     const texts = entry.methods.map((fn) => this.methodVariantText(entry, fn));

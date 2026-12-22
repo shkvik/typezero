@@ -59,7 +59,7 @@ export class LedgerReader {
   private readonly ledger: MemoryLedger;
   private readonly shapes: LedgerShapes;
   private readonly layouts: LLVMValue[];
-  private readonly values: LedgerValues;
+  private values: LedgerValues;
   private readonly functions: Map<LLVMValue, int>;
   private readonly globals: Map<LLVMValue, int>;
   private readonly knownLayouts: Map<LLVMValue, int>;

@@ -62,7 +62,6 @@ export enum GivesKind {
 
 export type ActsGives = {
   readonly kind: GivesKind;
-  readonly param: int;
   readonly shape: int;
   readonly into: readonly int[];
 };
@@ -85,7 +84,9 @@ export type ActsFunction = {
   readonly index: int;
   readonly name: string;
   readonly title: string;
-  readonly signature: ActsSignature | undefined;
+  readonly module: int;
+  readonly loc: int;
+  signature: ActsSignature | undefined;
   readonly isRead: boolean;
   readonly out: int;
   readonly width: int;
@@ -133,4 +134,5 @@ export type ActsPhi = {
   readonly block: int;
   readonly values: readonly int[];
   readonly froms: readonly int[];
+  readonly shapes: readonly int[];
 };

@@ -358,8 +358,8 @@ partial class OwnershipCheck {
     const rhs = this.evaluate(exprRhs);
 
     this.joinWith(before);
-    this.checkEither(expr, exprLhs);
-    this.checkEither(expr, exprRhs);
+    this.checkEither(expr, exprLhs, lhs);
+    this.checkEither(expr, exprRhs, rhs);
 
     if (this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
@@ -430,8 +430,8 @@ partial class OwnershipCheck {
     const second = this.evaluate(elseExpr);
 
     this.joinWith(afterThen);
-    this.checkEither(expr, thenExpr);
-    this.checkEither(expr, elseExpr);
+    this.checkEither(expr, thenExpr, first);
+    this.checkEither(expr, elseExpr, second);
 
     if (this.isCopyExpr(expr)) {
       return this.copyOperand(expr.loc);
@@ -630,7 +630,7 @@ partial class OwnershipCheck {
       return true;
     }
 
-    return !this.isOwnDeclaredName(expr);
+    return !this.isOwnDeclaredName(expr) && this.copyLookOf(expr) == "";
   }
 
   private readonly isValueCopy(type: Type): boolean {
@@ -646,21 +646,6 @@ partial class OwnershipCheck {
       default:
         return false;
     }
-  }
-
-  private isOwnDeclaredName(expr: Expr): boolean {
-    if (expr.kind != ExprKind.Name) {
-      return false;
-    }
-
-    const target = this.values.valueTargetOf(expr, this.module);
-    if (target == undefined || target.kind != SymbolKind.Variable) {
-      return false;
-    }
-
-    const declared = this.values.variableOf(target.module, target.loc);
-
-    return declared != undefined && !this.values.isCopy(declared);
   }
 
   private readonly loansOf(operand: Read<Operand>): Loan[] {

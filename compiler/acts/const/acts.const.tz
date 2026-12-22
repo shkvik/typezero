@@ -1,6 +1,9 @@
 export const kCastCodes: readonly int32[] = [39, 40, 41];
 export const kNoTrackedResult = -2;
 export const kNothingResult = -1;
+export const kMostSources = 31;
+export const kMarkedResult = -3;
+export const kFreshResult = -4;
 export const kActsOption = "--emit-acts";
 export const kOtherWhy = 0;
 export const kGlobalWhy = 1;
@@ -10,6 +13,12 @@ export const kWhyTexts: readonly string[] = [
   "read from a global",
   "read out of a tracked value without a name",
 ];
+export const kModelWord = "memory model";
+export const kModelUnsaid = "the check does not say why";
+export const kModelGoesOn = "this does not stop the build";
+export const kModelUnsigned = "the model has no signature for it";
+export const kTopLevelTitle = "the top-level code";
+export const kDoubtsOption = "--memory-warnings";
 export const kCheckRounds = 8;
 export const kMostLabels = 64;
 export const kMostWork = 40000000;

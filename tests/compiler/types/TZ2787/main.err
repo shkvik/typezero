@@ -1,3 +1,6 @@
 main.tz:18:3: error TZ2787: field 'size' of 'DogKennel' is 'double', and 'Kennel' declares it as 'int'; a class can narrow a field of the class it extends only to objects of a type down the chain of its type, such as 'Dog' for 'Animal', which lie in memory as they do
   size: double;
   ^
+main.tz:36:28: error TZ2787: field 'pets' of 'ShutYard' is 'readonly Animal[]', and 'Yard' declares it as 'Animal[]'; a class can narrow a field of the class it extends only to objects of a type down the chain of its type, such as 'Dog' for 'Animal', which lie in memory as they do
+  public override readonly pets: readonly Animal[];
+                           ^

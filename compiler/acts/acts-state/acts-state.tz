@@ -1,11 +1,20 @@
 import { cellPut } from "../../ledger/cell-put/cell-put.tz";
-import { ActsRoot, ActsSeen, SeenKind } from "../types/acts.types.check.tz";
+import {
+  ActsRoot,
+  ActsSeen,
+  ActsSpot,
+  SeenKind,
+} from "../types/acts.types.check.tz";
 
 export class ActsState {
   private kinds: SeenKind[];
   private firms: boolean[];
   private firsts: int[];
   private shapes: int[];
+  private wayTops: int[];
+  private wayParts: int[];
+  private cameTops: int[];
+  private cameParts: int[];
   private known: boolean[];
   private alive: boolean[];
   private forms: int[];
@@ -15,12 +24,17 @@ export class ActsState {
   private frozen: boolean[];
   private params: int[];
   private empties: int[];
+  private fulls: int[];
 
   public constructor(width: int) {
     this.kinds = [];
     this.firms = [];
     this.firsts = [];
     this.shapes = [];
+    this.wayTops = [];
+    this.wayParts = [];
+    this.cameTops = [];
+    this.cameParts = [];
     this.known = [];
     this.alive = [];
     this.forms = [];
@@ -30,12 +44,17 @@ export class ActsState {
     this.frozen = [];
     this.params = [];
     this.empties = [];
+    this.fulls = [];
 
     while (this.kinds.length < width) {
       this.kinds.push(SeenKind.Null);
       this.firms.push(false);
       this.firsts.push(0);
       this.shapes.push(0);
+      this.wayTops.push(-1);
+      this.wayParts.push(0);
+      this.cameTops.push(-1);
+      this.cameParts.push(0);
     }
   }
 
@@ -46,6 +65,10 @@ export class ActsState {
     made.firms = this.firms.slice();
     made.firsts = this.firsts.slice();
     made.shapes = this.shapes.slice();
+    made.wayTops = this.wayTops.slice();
+    made.wayParts = this.wayParts.slice();
+    made.cameTops = this.cameTops.slice();
+    made.cameParts = this.cameParts.slice();
     made.known = this.known.slice();
     made.alive = this.alive.slice();
     made.forms = this.forms.slice();
@@ -55,6 +78,7 @@ export class ActsState {
     made.frozen = this.frozen.slice();
     made.params = this.params.slice();
     made.empties = this.empties.slice();
+    made.fulls = this.fulls.slice();
 
     return made;
   }
@@ -85,12 +109,44 @@ export class ActsState {
     cellPut(this.shapes, register, seen.shape);
   }
 
+  public registerPut(register: int, seen: ActsSeen): void {
+    this.seenPut(register, seen);
+    this.firmPut(register, false);
+    this.noteLost(register);
+  }
+
   public readonly isFirm(register: int): boolean {
     return this.firms[register] == true;
   }
 
   public firmPut(register: int, isFirm: boolean): void {
     cellPut(this.firms, register, isFirm);
+  }
+
+  public readonly wayOf(register: int): ActsSpot {
+    const top = this.wayTops[register] ?? -1;
+    const part = this.wayParts[register] ?? 0;
+
+    return { top, part };
+  }
+
+  public readonly cameOf(register: int): ActsSpot {
+    const top = this.cameTops[register] ?? -1;
+    const part = this.cameParts[register] ?? 0;
+
+    return { top, part };
+  }
+
+  public notePut(register: int, way: ActsSpot, came: ActsSpot): void {
+    cellPut(this.wayTops, register, way.top);
+    cellPut(this.wayParts, register, way.part);
+    cellPut(this.cameTops, register, came.top);
+    cellPut(this.cameParts, register, came.part);
+  }
+
+  public noteLost(register: int): void {
+    cellPut(this.wayTops, register, -1);
+    cellPut(this.cameTops, register, -1);
   }
 
   public readonly rootOf(number: int): ActsRoot | undefined {
@@ -107,6 +163,7 @@ export class ActsState {
       isFrozen: this.frozen[number] == true,
       param: this.params[number] ?? -1,
       empty: this.empties[number] ?? 0,
+      full: this.fulls[number] ?? 0,
     };
   }
 
@@ -124,6 +181,7 @@ export class ActsState {
     cellPut(this.frozen, number, root.isFrozen);
     cellPut(this.params, number, root.param);
     cellPut(this.empties, number, root.empty);
+    cellPut(this.fulls, number, root.full);
   }
 
   public rootLost(number: int): void {
@@ -142,6 +200,7 @@ export class ActsState {
     this.frozen.push(false);
     this.params.push(-1);
     this.empties.push(0);
+    this.fulls.push(0);
 
     if (root != undefined) {
       this.rootPut(number, root);

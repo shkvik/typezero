@@ -484,6 +484,7 @@ partial class Lowering {
     const copy = frame.made.call(copying, [given.value, zero, zero, none]);
     const tz = this.fromType(result, type);
 
+    this.copyNoted(copy, tz);
     this.dropping(frame, given);
 
     return { type: kPointerType, value: copy, tz, owned: true };

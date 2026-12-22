@@ -16,3 +16,67 @@ class Texty implements Shape {
     return "x";
   }
 }
+
+// A look at records the class changes is not a look at copied ones; a list
+// that is given away may become one.
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+interface Source {
+  readonly all(): Read<Point[]>;
+  readonly top(): Read<Point>;
+  made(): Point[];
+}
+
+interface Wide extends Source {
+  readonly all(): Read<Loose[]>;
+}
+
+class Changing implements Source {
+  private list: Loose[];
+  private one: Loose;
+
+  public constructor() {
+    this.list = [];
+    this.one = { x: 1 };
+  }
+
+  public readonly all(): Read<Loose[]> {
+    return this.list;
+  }
+
+  public readonly top(): Read<Loose> {
+    return this.one;
+  }
+
+  public made(): Loose[] {
+    this.one.x += 1;
+
+    return [{ x: this.one.x }];
+  }
+}
+
+class Through<T> implements Wide {
+  private list: Loose[];
+  private one: Point;
+  public spare?: T;
+
+  public constructor() {
+    this.list = [];
+    this.one = { x: 1 };
+  }
+
+  public readonly all(): Read<Loose[]> {
+    return this.list;
+  }
+
+  public readonly top(): Read<Point> {
+    return this.one;
+  }
+
+  public made(): Point[] {
+    this.one = { x: 2 };
+
+    return [this.one];
+  }
+}

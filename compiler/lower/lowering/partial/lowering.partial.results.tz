@@ -34,6 +34,7 @@ import {
   BodyKind,
   Frame,
   IrValue,
+  MovedHalf,
   ResultLayout,
   ResultPlaces,
   ResultShape,
@@ -205,7 +206,16 @@ partial class Lowering {
     );
     const position = this.choose(isOk, layout.value, layout.error);
     if (half == undefined || this.isEmptyHalf(target)) {
-      return { type: layout.struct, value: flagged, tz: type, owned: true };
+      const bare: IrValue = {
+        type: layout.struct,
+        value: flagged,
+        tz: type,
+        owned: true,
+      };
+
+      this.resultNoted(bare, undefined, position);
+
+      return bare;
     }
 
     const converted = this.converted(frame, half, target, 0);
@@ -215,8 +225,16 @@ partial class Lowering {
 
     const owned = this.owning(frame, converted);
     const value = frame.made.insert(flagged, owned.value, position);
+    const made: IrValue = {
+      type: layout.struct,
+      value,
+      tz: type,
+      owned: true,
+    };
 
-    return { type: layout.struct, value, tz: type, owned: true };
+    this.resultNoted(made, owned, position);
+
+    return made;
   }
 
   private readonly pickType(isFirst: boolean, first: Type, second: Type): Type {
@@ -353,10 +371,11 @@ partial class Lowering {
     const empty = this.ir.zero(layout.struct);
     const flagged = frame.made.insert(empty, ok, layout.ok);
     const sited = frame.made.insert(flagged, site, layout.site);
+    const start: MovedHalf = { whole: sited, isSame: true };
     const withValue = this.halfMoved(
       frame,
       value,
-      sited,
+      start,
       source.value,
       layout.value,
       this.values.types.store.valueOf(from),
@@ -381,18 +400,22 @@ partial class Lowering {
 
     const owned = value.owned;
 
-    return { type: layout.struct, value: whole, tz: target, owned };
+    if (whole.isSame) {
+      this.resultRetyped(whole.whole, value, target);
+    }
+
+    return { type: layout.struct, value: whole.whole, tz: target, owned };
   }
 
   private halfMoved(
     frame: Frame,
     value: IrValue,
-    into: LLVMValue,
+    into: MovedHalf,
     from: int,
     to: int,
     fromType: Type,
     toType: Type,
-  ): LLVMValue | undefined {
+  ): MovedHalf | undefined {
     if (this.isEmptyHalf(fromType) || this.isEmptyHalf(toType)) {
       return into;
     }
@@ -412,7 +435,14 @@ partial class Lowering {
       return undefined;
     }
 
-    return frame.made.insert(into, converted.value, to);
+    const wasTracked = this.isTrackedHalf(fromType);
+    const isTracked = wasTracked || this.isTrackedHalf(toType);
+    const isKept = !isTracked || converted.value == half.value;
+
+    return {
+      whole: frame.made.insert(into.whole, converted.value, to),
+      isSame: into.isSame && isKept,
+    };
   }
 
   private resultMethod(
@@ -473,8 +503,11 @@ partial class Lowering {
   ): IrValue {
     const ir = this.halfType(type) ?? kEmptyType;
     const value = frame.made.extract(result.value, position);
+    const half: IrValue = { type: ir, value, tz: type };
 
-    return { type: ir, value, tz: type };
+    this.halfNamed(half, result, position, false);
+
+    return half;
   }
 
   private resultMember(frame: Frame, expr: MemberExpr): IrValue | undefined {
@@ -554,13 +587,19 @@ partial class Lowering {
       return undefined;
     }
 
-    const whole = frame.made.load(place.type, place.pointer);
-    const half = frame.made.extract(whole, position);
-    const emptied = frame.made.insert(whole, this.ir.zero(ir), position);
+    const value = frame.made.load(place.type, place.pointer);
+    const whole: IrValue = { type: place.type, value, tz: from };
+    const inside = frame.made.extract(value, position);
+    const half: IrValue = { type: ir, value: inside, tz: type, owned: true };
 
+    this.halfNamed(half, whole, position, true);
+
+    const emptied = frame.made.insert(value, this.ir.zero(ir), position);
+
+    this.resultEmptied(frame, emptied, whole);
     frame.made.store(emptied, place.pointer);
 
-    return { type: ir, value: half, tz: type, owned: true };
+    return half;
   }
 
   private readonly resultCountRole(isRetain: boolean): CalleeKind {

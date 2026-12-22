@@ -182,6 +182,7 @@ partial class ActsCheck {
     for (let register = 0; register < width; register++) {
       if (alive[register] == false) {
         state.seenPut(register, { kind: SeenKind.Gone, first: 0, shape: 0 });
+        state.noteLost(register);
       }
     }
   }

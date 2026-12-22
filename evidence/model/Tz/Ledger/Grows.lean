@@ -500,6 +500,27 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
       refine ⟨root', found, alive', rfl, same_place old_t, ?_⟩
       intro y way
       exact fits.firm_same found alive' way (fun z i low_z => same_cells i low_z)
+    case notes =>
+      have marks := marks_cleared (c := c) (c' := c.grown r shape empty) (m := m)
+        (m' := m.grown r count width) (r := r) (if_yes rfl)
+        fun x other => ⟨if_no other, if_no other⟩
+      refine fits.notes.grown (Nat.le_succ _) marks.1 marks.2 ?_ ?_ ?_
+      · intro n root low known alive
+        have known' : c.root n = some root := by
+          simpa [Check.grown, Nat.ne_of_lt low] using known
+        exact ⟨root, known', alive, rfl, same_place (Nat.ne_of_lt low), fun _ inside => inside⟩
+      · intro n root far known
+        by_cases new : n = c.next
+        · dsimp only [Check.grown] at known
+          rw [if_yes new] at known
+          cases known
+          rfl
+        · have known' : c.root n = some root := by
+            simpa [Check.grown, new] using known
+          exact (fits.no_far known' far).elim
+      · intro n root known alive _ u x i under z inside
+        rw [same_cells i (fits.under_low known alive under)]
+        exact inside
   exact ⟨fits_after, kept⟩
 
 end Tz.Ledger

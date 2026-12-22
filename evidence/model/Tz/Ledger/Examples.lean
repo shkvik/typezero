@@ -327,7 +327,7 @@ def fSame : Function :=
 
 /-- `function first(items: Read<Doc[]>): Read<Doc> { return items[0]; }` -/
 def fFirst : Function :=
-  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .item 0 .leaf }, body := item 1 0, out := 1 }
+  { sig := { params := [⟨.read, docs, false, [], false⟩], gives := .item [0] .leaf }, body := item 1 0, out := 1 }
 
 /-- A second function with the signature of `count`. -/
 def fCountAgain : Function :=

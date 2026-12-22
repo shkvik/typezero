@@ -24,4 +24,21 @@ class DogKennel extends Kennel {
   }
 }
 
+class Yard {
+  public readonly pets: Animal[];
+
+  public constructor() {
+    this.pets = [new Animal()];
+  }
+}
+
+class ShutYard extends Yard {
+  public override readonly pets: readonly Animal[];
+
+  public constructor() {
+    super();
+    this.pets = [new Animal()];
+  }
+}
+
 const kennel = new DogKennel();

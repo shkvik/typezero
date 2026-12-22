@@ -1,0 +1,62 @@
+// A list that stays with its owner is not looked at as a list of copied records:
+// a reader would share a record the owner changes and frees. A list that is
+// given away, or made for the call, may go there.
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+const points: Point[] = [];
+
+function openPoints(): Loose[] {
+  return [{ x: 1 }];
+}
+
+function look(list: Read<Point[]>): void {
+  for (const point of list) {
+    points.push(point);
+  }
+}
+
+function lookShut(list: Read<readonly Point[]>): int {
+  return list.length;
+}
+
+function firstOf<T>(list: Lent<T[]>): Read<T> | undefined {
+  return list[0];
+}
+
+function lent(list: Lent<Loose[]>): Read<Point[]> {
+  return list;
+}
+
+class Shelf {
+  private list: Loose[];
+
+  public constructor() {
+    this.list = openPoints();
+  }
+
+  public readonly passed(): void {
+    const seen: Read<Point[]> = this.list;
+
+    look(this.list);
+    look(this.list.slice(0, 1));
+    lookShut(this.list);
+    console.log(seen.length, firstOf<Point>(this.list)?.x ?? 0);
+  }
+}
+
+function moved(): void {
+  const list = openPoints();
+  const own: Point[] = list;
+
+  look(own);
+  look(openPoints());
+  look([{ x: 2 }]);
+  console.log(firstOf(own)?.x ?? 0, lookShut(own));
+}
+
+const shelf = new Shelf();
+
+shelf.passed();
+moved();
+console.log(lent([{ x: 1 }]).length);

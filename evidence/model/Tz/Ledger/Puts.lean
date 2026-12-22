@@ -102,6 +102,18 @@ theorem pushed_root {c : Check} {n k i j : Nat} {s : Shape} {one after : Root}
         · intro t among
           exact Or.inl among
 
+theorem pushed_full {c : Check} {n k i j : Nat} {s : Shape} {one root after : Root}
+    (known : (c.pushed n k i s one).root j = some after) (was : c.root j = some root) :
+    after.full = root.full := by
+  dsimp only [Check.pushed] at known
+  by_cases gone : j = k
+  · rw [if_yes gone] at known
+    cases known
+  · rw [if_no gone, was] at known
+    have shape := Option.some.inj known
+    rw [← shape]
+    split <;> rfl
+
 theorem pushed_known {c : Check} {n k i j : Nat} {s : Shape} {one root : Root}
     (known : c.root j = some root) (other : j ≠ k) :
     ∃ after, (c.pushed n k i s one).root j = some after ∧ after.alive = root.alive ∧
@@ -562,6 +574,29 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
           rw [rename_same inside] at seen
           refine ⟨firm, ?_, rfl, roots_of⟩
           simp only [Check.pushed, was, rename_same inside]
+    case notes =>
+      have grows : ∀ {j : Nat} {root : Root}, c.root j = some root → root.alive = true →
+          ∀ u y e, Under m.cells root.shape (place j) u y → ∀ z ∈ m.cells y e,
+            z ∈ (m.write b i (place k :: m.cells b i)).cells y e := by
+        intro j root _ _ u y e _ z inside
+        dsimp only [Machine.write]
+        by_cases here : y = b ∧ e = i
+        · rw [if_yes here]
+          rw [here.1, here.2] at inside
+          exact List.mem_cons_of_mem _ inside
+        · rw [if_no here]
+          exact inside
+      refine fits.notes.grown (Nat.le_refl _) (fun r j e found => ⟨(Note.way_left found).1, rfl⟩)
+        (fun r j e found => ⟨(Note.came_left found).1, rfl⟩) ?_ ?_
+        (fun j root known alive _ => grows known alive)
+      · intro j after _ known alive
+        obtain ⟨_, root, was, same_alive, same_shape, _⟩ := pushed_root known
+        refine ⟨root, was, same_alive ▸ alive, same_shape.symm, rfl, ?_⟩
+        rw [pushed_full known was]
+        exact fun _ inside => inside
+      · intro j after far known
+        obtain ⟨_, root, was, _⟩ := pushed_root known
+        exact (fits.no_far was far).elim
   exact ⟨fits_after, kept⟩
 
 /-- A look is put into a looking part of a block inside the value of a root: the root
@@ -839,6 +874,31 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
         rw [shape]
         rfl
       · exact ⟨root', was, alive', rfl, rfl, grows was alive'⟩
+    case notes =>
+      have grows : ∀ {j : Nat} {root : Root}, c.root j = some root → root.alive = true →
+          ∀ u y e, Under m.cells root.shape (place j) u y → ∀ z ∈ m.cells y e,
+            z ∈ (m.write b i (x :: m.cells b i)).cells y e := by
+        intro j root _ _ u y e _ z inside
+        dsimp only [Machine.write]
+        by_cases here : y = b ∧ e = i
+        · rw [if_yes here]
+          rw [here.1, here.2] at inside
+          exact List.mem_cons_of_mem _ inside
+        · rw [if_no here]
+          exact inside
+      refine fits.notes.grown (Nat.le_refl _) (fun r j e found => ⟨found, rfl⟩)
+        (fun r j e found => ⟨found, rfl⟩) ?_ ?_ (fun j root known alive _ => grows known alive)
+      · intro j after _ known alive
+        rcases after_root known with ⟨here, shape⟩ | ⟨_, was⟩
+        · subst here
+          subst shape
+          exact ⟨list, known_n, alive_n, rfl, rfl, fun _ inside => inside⟩
+        · exact ⟨after, was, alive, rfl, rfl, fun _ inside => inside⟩
+      · intro j after far known
+        rcases after_root known with ⟨here, _⟩ | ⟨_, was⟩
+        · subst here
+          exact (fits.no_far known_n far).elim
+        · exact (fits.no_far was far).elim
   exact ⟨fits_after, kept⟩
 
 end Tz.Ledger

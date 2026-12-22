@@ -1,0 +1,6 @@
+main.tz: warning: memory model: the top-level code is not described: the model has no signature for it
+main.tz:71:10: warning: memory model: 'held' is not proved safe: block 6: piece 3 is refused
+main.tz:82:10: warning: memory model: 'labelled' is not proved safe: block 6: piece 8 is refused: a value that may be freed is passed
+main.tz:97:10: warning: memory model: 'lidded' is not proved safe: block 6: piece 7 is refused
+main.tz:110:10: warning: memory model: 'walked' is not proved safe: block 6: piece 6 is refused: a value is read while the value it is in is changed
+tz: memory model: 4 function(s) are not proved safe, 1 are not described; this does not stop the build

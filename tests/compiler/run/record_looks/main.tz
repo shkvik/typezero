@@ -1,0 +1,76 @@
+// The ways to hand on a changeable record as a copied one: a new record, a look
+// that is only read, a record given away.
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+class Store {
+  private readonly points: Point[];
+
+  public constructor() {
+    this.points = [];
+  }
+
+  public keep(point: Point): void {
+    this.points.push(point);
+  }
+
+  public readonly sum(): int {
+    let sum = 0;
+
+    for (const point of this.points) {
+      sum += point.x;
+    }
+
+    return sum;
+  }
+}
+
+function made(x: int): Loose {
+  return { x };
+}
+
+function copied(store: Store, list: Loose[]): void {
+  for (const item of list) {
+    store.keep({ x: item.x });
+  }
+
+  list.forEach((item) => store.keep({ x: item.x }));
+
+  const first = list[0];
+  if (first != undefined) {
+    first.x = 99;
+  }
+}
+
+function looked(): int {
+  const loose = made(5);
+  const point: Point = loose;
+  const seen = point.x + loose.x;
+
+  loose.x = 7;
+
+  return seen + loose.x;
+}
+
+function given(store: Store): void {
+  const loose = made(20);
+  let point: Point = { x: 0 };
+
+  point = loose;
+  store.keep(point);
+  console.log(point.x);
+}
+
+function chosen(store: Store, isMade: boolean): void {
+  const point: Point = isMade ? made(100) : { x: 200 };
+
+  store.keep(point);
+}
+
+const store = new Store();
+
+copied(store, [made(1), made(2)]);
+given(store);
+chosen(store, true);
+chosen(store, false);
+console.log(store.sum(), looked());

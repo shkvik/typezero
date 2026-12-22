@@ -241,6 +241,8 @@ partial class Lowering {
       return undefined;
     }
 
+    this.answerNoted(found.value, answered);
+
     return { type, value: found.value, tz: answered, owned: true };
   }
 

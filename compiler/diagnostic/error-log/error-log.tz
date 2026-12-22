@@ -30,11 +30,16 @@ export class ErrorLog {
   }
 
   public allow(module: int): void {
-    if (this.allowed == undefined) {
-      this.allowed = new Set<int>();
+    if (this.allowed != undefined) {
+      this.allowed.add(module);
+
+      return;
     }
 
-    this.allowed.add(module);
+    const allowed = new Set<int>();
+
+    allowed.add(module);
+    this.allowed = allowed;
   }
 
   public writeFound(module: int, error: SourceError | undefined): void {

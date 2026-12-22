@@ -293,11 +293,33 @@ partial class Lowering {
     item: Type | undefined,
   ): void {
     let isTracked = false;
+    let real = kind;
     if (item != undefined) {
       isTracked = this.isTrackedItem(item);
     }
+    if (item != undefined && this.optionalInner(item) != undefined) {
+      real = this.maybeKind(kind);
+    }
 
-    this.ledger.heapNamed(instruction, { kind, holder, part: 0, isTracked });
+    this.ledger.heapNamed(instruction, {
+      kind: real,
+      holder,
+      part: 0,
+      isTracked,
+    });
+  }
+
+  private readonly maybeKind(kind: HeapKind): HeapKind {
+    switch (kind) {
+      case HeapKind.Item:
+        return HeapKind.Maybe;
+      case HeapKind.Put:
+        return HeapKind.PutMaybe;
+      case HeapKind.Take:
+        return HeapKind.TakeMaybe;
+      default:
+        return kind;
+    }
   }
 
   private itemNamed(load: LLVMValue, holder: LLVMValue, item: Type): void {

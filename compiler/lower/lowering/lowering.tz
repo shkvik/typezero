@@ -22,6 +22,7 @@ import "./partial/lowering.partial.array-loops.tz";
 import "./partial/lowering.partial.optionals.tz";
 import "./partial/lowering.partial.classes.tz";
 import "./partial/lowering.partial.class-objects.tz";
+import "./partial/lowering.partial.act-results.tz";
 import "./partial/lowering.partial.act-shapes.tz";
 import "./partial/lowering.partial.act-locks.tz";
 import "./partial/lowering.partial.layouts.tz";
@@ -138,8 +139,8 @@ export class Lowering {
   private readonly layoutSlots: Map<int, LLVMValue[]>;
   private readonly dictLayouts: Map<int, DictLayout>;
   private readonly cTexts: Map<string, LLVMValue>;
-  private readonly knownTypes: Map<int, Type>;
-  private readonly evaluated: Map<int, IrValue>;
+  private knownTypes: Map<int, Type>;
+  private evaluated: Map<int, IrValue>;
   private readonly chainExits: LLVMBlock[];
   private readonly sites: Map<string, LLVMValue>;
   private readonly lines: Map<int, SourceLines>;
@@ -169,7 +170,7 @@ export class Lowering {
   private heldCopies: Set<int>;
   private isAuditing: boolean;
   private isCheckingCounts: boolean;
-  private readonly audited: string[];
+  private audited: string[];
   private statementLoc: int;
   private readonly pendingClosures: PendingClosure[];
   private readonly letKeys: Set<string>;

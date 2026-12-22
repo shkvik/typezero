@@ -100,6 +100,24 @@ theorem focused_root {c : Check} {r : Nat} {tops : List Nat} {s : Shape} {k : Na
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun clear =>
             ⟨clear, fun j inside among => mixed (any_has.mpr ⟨j, inside, among⟩)⟩⟩
 
+theorem focused_full {c : Check} {r : Nat} {tops : List Nat} {s : Shape} {k : Nat}
+    {inner root : Root} (other : k ≠ c.next)
+    (known : (c.focused r tops s).root k = some inner) (found : c.root k = some root) :
+    inner.full = root.full := by
+  dsimp only [Check.focused] at known
+  rw [if_no other] at known
+  by_cases top : tops.contains k = true
+  · rw [if_yes top] at known
+    cases known
+  · rw [if_no top, found] at known
+    have shape : (if root.srcs.any tops.contains = true then { root with stale := true }
+        else root) = inner := Option.some.inj known
+    by_cases mixed : root.srcs.any tops.contains = true
+    · rw [if_yes mixed] at shape
+      rw [← shape]
+    · rw [if_no mixed] at shape
+      rw [← shape]
+
 theorem focused_known {c : Check} {r : Nat} {tops : List Nat} {s : Shape} {k : Nat}
     {root : Root} (other : k ≠ c.next) (out : k ∉ tops) (known : c.root k = some root) :
     ∃ inner, (c.focused r tops s).root k = some inner ∧ inner.alive = root.alive ∧
@@ -1056,6 +1074,35 @@ theorem Fits.focused (fits : Fits frame guest origin place tag c m) {r : Nat} {b
     · refine ⟨root, found, same_alive ▸ alive', same_shape.symm, ?_, fun _ way => way⟩
       unfold focusPlace
       rw [if_no old]
+  case notes =>
+    refine fits.notes.grown (Nat.le_succ _) ?_ ?_ ?_ ?_
+      (fun _ _ _ _ _ _ _ _ _ _ inside => inside)
+    · intro x n i found
+      dsimp only [Check.focused] at found
+      by_cases here : x = r
+      · rw [if_yes here] at found
+        cases found
+      · rw [if_no here] at found
+        exact ⟨(Note.way_left found).1, rfl⟩
+    · intro x n i found
+      dsimp only [Check.focused] at found
+      by_cases here : x = r
+      · rw [if_yes here] at found
+        cases found
+      · rw [if_no here] at found
+        exact ⟨(Note.came_left found).1, rfl⟩
+    · intro n inner low found alive
+      rcases focused_root found with ⟨new, _⟩ | ⟨old, _, root, was, same_alive, same_shape, _⟩
+      · exact absurd new (Nat.ne_of_lt low)
+      · refine ⟨root, was, same_alive ▸ alive, same_shape.symm, ?_, ?_⟩
+        · unfold focusPlace
+          rw [if_no old]
+        · rw [focused_full old found was]
+          exact fun _ among => among
+    · intro n inner far found
+      rcases focused_root found with ⟨_, shape⟩ | ⟨_, _, root, was, _⟩
+      · rw [shape]
+      · exact (fits.no_far was far).elim
 
 /-- A way through fixed parts from the block of the root, after a call that was judged
 with a block inside the value lent: every block on the way is still reached so; and a block

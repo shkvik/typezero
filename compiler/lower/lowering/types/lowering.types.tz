@@ -29,6 +29,7 @@ export type IrValue = {
 
 export type Place = {
   readonly pointer: LLVMValue;
+  readonly holder?: LLVMValue;
   readonly type: string;
   readonly tz: Type;
   readonly owner: int;
@@ -120,6 +121,20 @@ export type ResultLayout = {
   readonly error: int;
   readonly ok: int;
   readonly site: int;
+};
+
+export type PopTaking = {
+  readonly array: IrValue;
+  readonly object: Type;
+  readonly element: string;
+  readonly isGiven: boolean;
+  readonly length: LLVMValue;
+  readonly lengthField: LLVMValue;
+};
+
+export type MovedHalf = {
+  readonly whole: LLVMValue;
+  readonly isSame: boolean;
 };
 
 export type ResultPlaces = {

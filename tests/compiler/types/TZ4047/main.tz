@@ -92,3 +92,12 @@ function kept(word: string): OpenProblem {
 
   return { code: 7, details };
 }
+
+type Point = { readonly x: int };
+type Loose = { x: int };
+
+function sizes(lists: Read<Loose[][]>): void {
+  lists.forEach((one: Read<Point[]>) => console.log(one.length));
+}
+
+sizes([[{ x: 1 }]]);

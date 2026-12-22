@@ -120,15 +120,12 @@ theorem Back.given_part (fits : Fits frame guest origin place tag c m)
   exact ⟨ty, known_y, shape_y, top1.trans same⟩
 
 /-- A part of the value of a root of the callee that is a parameter passed only to be read
-was a part of the value of the root the argument was inside. -/
-theorem Back.seen_part (fits : Fits frame guest origin place tag c m)
-    (back : Back place tag m args roots params place1 tag1 c1 m1)
-    {s1 t0 : Nat} {root_s : Root} {u : Shape} {y : Blk}
-    (found_s : c1.root s1 = some root_s)
+was under the block that was passed. -/
+theorem Back.seen_under (back : Back place tag m args roots params place1 tag1 c1 m1)
+    {s1 : Nat} {root_s : Root} {u : Shape} {y : Blk} (found_s : c1.root s1 = some root_s)
     (quiet : Quiet place tag m roots params root_s.shape (place1 s1))
-    (within0 : Within place tag c m.cells t0 root_s.shape (place1 s1))
     (within1 : Within place1 tag1 c1 m1.cells s1 u y) :
-    Within place tag c m.cells t0 u y := by
+    Under m.cells root_s.shape (place1 s1) u y := by
   rcases within1 with ⟨ty, known_y, _, top1⟩ | ⟨view, found_v, frozen_v, under_y⟩
   · exfalso
     obtain ⟨tt, tagged, flat⟩ := back.exit.top_tagged ty.level known_y rfl
@@ -141,9 +138,39 @@ theorem Back.seen_part (fits : Fits frame guest origin place tag c m)
       exact deep flat
   · rw [found_s] at found_v
     cases found_v
-    exact fits.within_under within0 ((quiet.same back).mp under_y)
+    exact (quiet.same back).mp under_y
+
+/-- A part of the value of a root of the callee that is a parameter passed only to be read
+was a part of the value of the root the argument was inside. -/
+theorem Back.seen_part (fits : Fits frame guest origin place tag c m)
+    (back : Back place tag m args roots params place1 tag1 c1 m1)
+    {s1 t0 : Nat} {root_s : Root} {u : Shape} {y : Blk}
+    (found_s : c1.root s1 = some root_s)
+    (quiet : Quiet place tag m roots params root_s.shape (place1 s1))
+    (within0 : Within place tag c m.cells t0 root_s.shape (place1 s1))
+    (within1 : Within place1 tag1 c1 m1.cells s1 u y) :
+    Within place tag c m.cells t0 u y :=
+  fits.within_under within0 (back.seen_under found_s quiet within1)
 
 end Parts
+
+/-- The value of a root that is not passed to be changed or taken is what it was. -/
+theorem Back.cells_kept (fits : Fits frame guest origin place tag c m)
+    (passing : Passing c whole roots params)
+    (back : Back place tag m args roots params place1 tag1 c1 m1) {k : Nat} {root : Root}
+    (known : c.root k = some root) (alive : root.alive = true)
+    (role : passed roots params k = none) {s : Shape} {z : Blk}
+    (under : Under m.cells root.shape (place k) s z) : m1.cells z = m.cells z := by
+  have outer : Kept frame guest m m1 := back.outer fits passing
+  cases frozen : root.frozen with
+  | false =>
+    obtain ⟨tz, known_z, _, top_z, _⟩ :=
+      fits.forest.under (fits.roots k root known alive frozen) under
+    exact back.kept.cells z (part_in fits passing known_z known top_z.symm role)
+  | true =>
+    rcases (fits.views k root known frozen).2 with framed | pinned
+    · exact back.kept.cells z (frame_in fits (framed _ _ under).1)
+    · exact outer.still s z (pinned.under under)
 
 /-- The caller after the call: the state the check holds describes the machine; what the
 registers held before the call, they hold; and a part of a value the callee could not
@@ -1044,5 +1071,73 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
     try dsimp only
     rw [same_shape, same_place (old found_t)]
     exact firm_way found_t alive_t kept_t way
+  case notes =>
+    have cells_kept := fun {k root} known alive role {s z} =>
+      back.cells_kept fits passing (k := k) (root := root) known alive role (s := s) (z := z)
+    have noted : ∀ {r : Nat}, r ≠ into → ((c.called roots params).answered into
+        (gives.map fun form => (form.1, sources roots sights form.2))).note r =
+          (c.note r).without fun k _ => handed roots params k := fun other => if_no other
+    have none_at : ((c.called roots params).answered into
+        (gives.map fun form => (form.1, sources roots sights form.2))).note into = {} :=
+      if_yes rfl
+    have way_from : ∀ {r n i : Nat}, (((c.called roots params).answered into
+        (gives.map fun form => (form.1, sources roots sights form.2))).note r).way =
+          some (n, i) → r ≠ into ∧ (c.note r).way = some (n, i) ∧
+            passed roots params n = none := by
+      intro r n i found
+      by_cases here : r = into
+      · rw [here, none_at] at found
+        cases found
+      · rw [noted here] at found
+        obtain ⟨was, free⟩ := Note.way_left found
+        exact ⟨here, was, by simpa [handed] using free⟩
+    have came_from : ∀ {r n i : Nat}, (((c.called roots params).answered into
+        (gives.map fun form => (form.1, sources roots sights form.2))).note r).came =
+          some (n, i) → r ≠ into ∧ (c.note r).came = some (n, i) ∧
+            passed roots params n = none := by
+      intro r n i found
+      by_cases here : r = into
+      · rw [here, none_at] at found
+        cases found
+      · rw [noted here] at found
+        obtain ⟨was, free⟩ := Note.came_left found
+        exact ⟨here, was, by simpa [handed] using free⟩
+    refine fits.notes.after (Nat.le_succ _) ?_ ?_ ?_ ?_ ?_ ?_
+    · intro r n i found
+      obtain ⟨other, was, _⟩ := way_from found
+      exact ⟨was, if_no other⟩
+    · intro r n i found
+      obtain ⟨other, was, _⟩ := came_from found
+      exact ⟨was, if_no other⟩
+    · intro n after low found alive
+      rcases after_root found with ⟨new, _⟩ | ⟨other, called⟩
+      · exact absurd new (Nat.ne_of_lt low)
+      · obtain ⟨_, root, was, same_alive, same_shape, _⟩ := called_root called
+        exact ⟨root, was, same_alive ▸ alive, same_shape.symm, same_place other,
+          fun i inside => (called_full called was i inside).1⟩
+    · intro n after far found
+      rcases after_root found with ⟨_, shape, names, _, is⟩ | ⟨_, called⟩
+      · rw [is]
+      · obtain ⟨_, root, was, _⟩ := called_root called
+        exact (fits.no_far was far).elim
+    · intro r n i x root found value known alive _ below
+      obtain ⟨_, _, role⟩ := way_from found
+      refine below.along ?_
+      intro u y j s w _ above _ among _
+      show w ∈ m1.cells y j
+      rw [cells_kept known alive role above]
+      exact among
+    · intro n root i known alive some_note some_cell
+      have role : passed roots params n = none := by
+        obtain ⟨after, found, either⟩ := some_note
+        rcases either with full | ⟨r, came⟩
+        · rcases after_root found with ⟨_, shape, names, _, is⟩ | ⟨_, called⟩
+          · rw [is] at full
+            cases full
+          · simpa [handed] using (called_full called known i full).2
+        · exact (came_from came).2.2
+      show m1.cells (place n) i ≠ []
+      rw [cells_kept known alive role .self]
+      exact some_cell
 
 end Tz.Ledger

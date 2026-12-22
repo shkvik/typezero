@@ -3,6 +3,7 @@ import "./partial/acts-check.partial.covers.tz";
 import "./partial/acts-check.partial.ends.tz";
 import "./partial/acts-check.partial.graph.tz";
 import "./partial/acts-check.partial.lives.tz";
+import "./partial/acts-check.partial.notes.tz";
 import "./partial/acts-check.partial.shapes.tz";
 import "./partial/acts-check.partial.steps.tz";
 import "./partial/acts-check.partial.views.tz";
@@ -12,7 +13,12 @@ import { ActShape } from "../../ledger/types/ledger.types.notes.tz";
 import { ActsLists } from "../acts-lists/acts-lists.tz";
 import { ActsState } from "../acts-state/acts-state.tz";
 import { kCheckRounds } from "../const/acts.const.tz";
-import { CheckGives, CheckParam } from "../types/acts.types.check.tz";
+import {
+  ActsVerdict,
+  CheckGives,
+  CheckParam,
+  VerdictKind,
+} from "../types/acts.types.check.tz";
 import {
   ActsBlock,
   ActsFunction,
@@ -59,8 +65,31 @@ export class ActsCheck {
     this.note = "";
   }
 
-  public verdicts(functions: Read<ActsFunction[]>): string[] {
+  public readonly lines(verdicts: Read<ActsVerdict[]>): string[] {
     const lines: string[] = [];
+
+    for (const one of verdicts) {
+      switch (one.kind) {
+        case VerdictKind.Unsigned:
+          lines.push(`${one.index} ${one.title} unsigned`);
+          break;
+        case VerdictKind.Accepted:
+          lines.push(`${one.index} ${one.title} accepted`);
+          break;
+        default:
+          lines.push(`${one.index} ${one.title} refused`);
+      }
+
+      if (one.kind == VerdictKind.Refused && one.why != "") {
+        lines.push(one.why);
+      }
+    }
+
+    return lines;
+  }
+
+  public judged(functions: Read<ActsFunction[]>): ActsVerdict[] {
+    const found: ActsVerdict[] = [];
     const isPlain = this.areShapesPlain();
 
     for (const one of functions) {
@@ -76,8 +105,9 @@ export class ActsCheck {
       if (title == "") {
         title = "-";
       }
+      const index = one.index;
       if (one.signature == undefined) {
-        lines.push(`${one.index} ${title} unsigned`);
+        found.push({ index, title, kind: VerdictKind.Unsigned, why: "" });
 
         continue;
       }
@@ -90,19 +120,15 @@ export class ActsCheck {
         this.why = "  the shapes are not told apart by their numbers";
       }
       if (isPlain && this.passes(one)) {
-        lines.push(`${one.index} ${title} accepted`);
+        found.push({ index, title, kind: VerdictKind.Accepted, why: "" });
 
         continue;
       }
 
-      lines.push(`${one.index} ${title} refused`);
-
-      if (this.why != "") {
-        lines.push(this.why);
-      }
+      found.push({ index, title, kind: VerdictKind.Refused, why: this.why });
     }
 
-    return lines;
+    return found;
   }
 
   private signatureKept(one: Read<ActsFunction>): void {
@@ -110,7 +136,6 @@ export class ActsCheck {
     const params: CheckParam[] = [];
     let gives: CheckGives = {
       kind: GivesKind.Nothing,
-      param: 0,
       shape: 0,
       into: 0,
     };
@@ -128,7 +153,6 @@ export class ActsCheck {
 
       gives = {
         kind: signature.gives.kind,
-        param: signature.gives.param,
         shape: signature.gives.shape,
         into: this.lists.idOf(signature.gives.into),
       };

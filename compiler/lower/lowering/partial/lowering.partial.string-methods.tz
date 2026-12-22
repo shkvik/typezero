@@ -169,6 +169,8 @@ partial class Lowering {
     );
     const value = this.cstringMadeOf(frame, name, receiver);
 
+    this.answerNoted(value, result);
+
     return { type: kPointerType, value, tz: result, owned: true };
   }
 

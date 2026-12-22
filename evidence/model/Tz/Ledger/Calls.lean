@@ -503,6 +503,23 @@ theorem called_root {k : Nat} {after : Root}
           | false => rfl
           | true => exact absurd value moved
 
+theorem called_full {k : Nat} {after root : Root}
+    (known : (c.called roots params).root k = some after) (was : c.root k = some root) :
+    ∀ i ∈ after.full, i ∈ root.full ∧ handed roots params k = false := by
+  dsimp only [Check.called] at known
+  by_cases gone : given roots params k = true
+  · rw [if_yes gone] at known
+    cases known
+  · rw [if_no gone, was] at known
+    rw [← Option.some.inj known]
+    intro i among
+    have inside : i ∈ (if handed roots params k = true then [] else root.full) := among
+    by_cases moved : handed roots params k = true
+    · rw [if_yes moved] at inside
+      cases inside
+    · rw [if_no moved] at inside
+      exact ⟨inside, by simpa using moved⟩
+
 theorem called_known {k : Nat} {root : Root} (known : c.root k = some root)
     (kept : given roots params k = false) :
     ∃ after, (c.called roots params).root k = some after ∧ after.alive = root.alive ∧
@@ -510,7 +527,8 @@ theorem called_known {k : Nat} {root : Root} (known : c.root k = some root)
   refine ⟨
     { root with
       stale := root.stale || root.srcs.any (shaken roots params)
-      empty := if handed roots params k then [] else root.empty }, ?_, rfl, rfl, rfl, rfl⟩
+      empty := if handed roots params k then [] else root.empty
+      full := if handed roots params k then [] else root.full }, ?_, rfl, rfl, rfl, rfl⟩
   dsimp only [Check.called]
   rw [if_no (by simp [kept]), known]
   rfl

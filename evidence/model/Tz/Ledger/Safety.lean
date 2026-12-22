@@ -281,6 +281,153 @@ theorem mine_inner {c : Check} {a n : Nat} {list : Root} {shape : Shape}
   | loose tops s => simp [seen] at mine
   | gone => simp [seen] at mine
 
+/-- What is read from a part of a block is owned by the part of the block of a root the
+check says. -/
+theorem Fits.way_item (fits : Fits frame guest origin place tag c m) {a i n j : Nat}
+    {tops : List Nat} {s : Shape} (reach : c.reach a i = some (tops, s))
+    (way : c.wayAt a i = some (n, j)) {b x : Blk} (value_a : m.reg a = .ptr b)
+    (inside : x ∈ m.cells b i) :
+    n < c.next ∧ ∀ root, c.root n = some root → root.alive = true →
+      root.frozen = false ∧ Below m.cells root.shape (place n) j x := by
+  unfold Check.wayAt at way
+  cases seen : c.seen a with
+  | root k =>
+    simp only [seen] at way
+    cases known : c.root k with
+    | none => simp [known] at way
+    | some one =>
+      simp only [known] at way
+      have agree := fits.regs a
+      rw [seen] at agree
+      cases part : one.shape.part i with
+      | none => simp [part] at way
+      | some kind =>
+        cases kind with
+        | look u => simp [part] at way
+        | own u =>
+          simp only [part] at way
+          cases frozen : one.frozen with
+          | true => simp [frozen] at way
+          | false =>
+            simp only [frozen, Bool.false_eq_true, ite_false] at way
+            cases way
+            refine ⟨agree.1, fun root found _ => ?_⟩
+            rw [known] at found
+            cases found
+            have here : b = place n := by
+              have value := agree.2
+              rw [value_a] at value
+              cases value
+              rfl
+            rw [here] at inside
+            exact ⟨frozen, u, x, u, part, inside, .self⟩
+  | item names shape =>
+    simp only [seen] at way
+    cases part : shape.part i with
+    | none => simp [part] at way
+    | some kind =>
+      cases kind with
+      | look u => simp [part] at way
+      | own u =>
+        simp only [part] at way
+        obtain ⟨noted, one, known, soft⟩ := softWay_some way
+        refine ⟨fits.notes.low_way a n j noted, fun root found alive => ?_⟩
+        rw [known] at found
+        cases found
+        refine ⟨soft, ?_⟩
+        have below := fits.notes.ways a n j b one noted value_a known alive
+        have node : ∃ names', c.node a = some (names', shape) := by
+          unfold Check.reach at reach
+          cases node : c.node a with
+          | none => simp [node] at reach
+          | some pair =>
+            unfold Check.node at node
+            simp only [seen] at node
+            split at node
+            · cases node
+              exact ⟨_, rfl⟩
+            · cases node
+        obtain ⟨names', node⟩ := node
+        obtain ⟨b', value', _, ⟨t, _, within⟩, _⟩ := fits.node node
+        have here : b' = b := by
+          rw [value_a] at value'
+          cases value'
+          rfl
+        rw [here] at within
+        obtain ⟨u0, z, s0, part0, inside0, above⟩ := below
+        have same := fits.one_shape within known alive soft
+          (Under.trans (.down .self part0 inside0) above)
+        subst same
+        exact ⟨u0, z, u, part0, inside0, .down above part inside⟩
+  | _ => simp [seen] at way
+
+theorem Fits.way_low (fits : Fits frame guest origin place tag c m) {a i n j : Nat}
+    (way : c.wayAt a i = some (n, j)) : n < c.next := by
+  unfold Check.wayAt at way
+  cases seen : c.seen a with
+  | root k =>
+    simp only [seen] at way
+    split at way
+    · split at way
+      · split at way
+        · cases way
+        · cases way
+          exact fits.known_lt (by assumption)
+      · cases way
+    · cases way
+  | item names shape =>
+    simp only [seen] at way
+    split at way
+    · exact fits.notes.low_way a n j (softWay_some way).1
+    · cases way
+  | _ => simp [seen] at way
+
+theorem cameAt_some {c : Check} {a i n j : Nat} (came : c.cameAt a i = some (n, j)) :
+    j = i ∧ ∃ root, c.owner a = some (n, root) := by
+  unfold Check.cameAt at came
+  cases owner : c.owner a with
+  | none => simp [owner] at came
+  | some pair =>
+    obtain ⟨k, root⟩ := pair
+    simp only [owner] at came
+    cases came
+    exact ⟨rfl, root, rfl⟩
+
+/-- What is owned by another part of the block of the root than the block that is taken out
+is not under that block. -/
+theorem Fits.side_out (fits : Fits frame guest origin place tag c m) {n a i q : Nat}
+    {list : Root} (known_n : c.root n = some list) (alive_n : list.alive = true)
+    (soft : list.frozen = false) {tops : List Nat} {s : Shape}
+    (reach : c.reach a i = some (tops, s)) {b x : Blk} (value_a : m.reg a = .ptr b)
+    (inside : x ∈ m.cells b i) {tx : Tag} (known_x : tag x = some tx) (shape_x : tx.shape = s)
+    (apart : parted n (c.wayAt a i) (c.note q).way = true) :
+    ∀ y, m.reg q = .ptr y → ¬∃ t, Under m.cells s x t y := by
+  intro y value ⟨t, under⟩
+  obtain ⟨j, k, first, second, differ⟩ := parted_some apart
+  have way_x := ((fits.way_item reach first value_a inside).2 list known_n alive_n).2
+  rw [← shape_x] at under
+  exact differ (fits.one_way known_n alive_n soft
+    (way_x.deeper fits known_n alive_n soft known_x under)
+    (fits.notes.ways q n k y list second value known_n alive_n))
+
+/-- A part that is spared is not the part something is taken out of. -/
+theorem Fits.spare_out (fits : Fits frame guest origin place tag c m) {n a i j : Nat}
+    {list : Root} (known_n : c.root n = some list) (alive_n : list.alive = true)
+    (soft : list.frozen = false) {b : Blk} (value_a : m.reg a = .ptr b)
+    (spared : c.spared n a i j = true) : ¬(place n = b ∧ j = i) := by
+  intro ⟨here, same⟩
+  unfold Check.spared at spared
+  cases seen : c.seen a with
+  | root k =>
+    simp only [seen, bne_iff_ne] at spared
+    exact spared same.symm
+  | item names shape =>
+    simp only [seen] at spared
+    obtain ⟨k, way⟩ := within_some spared
+    exact fits.below_deep known_n alive_n soft
+      (fits.notes.ways a n k b list way value_a known_n alive_n) here.symm
+  | _ => simp [seen] at spared
+
 /-- One act: if the check lets it pass, the machine makes no memory error on it, whatever
 the luck, and the check describes the machine after it. -/
 theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check} (luck : Luck)
@@ -298,6 +445,25 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
     fun bit agree firm => ⟨⟨_, _, (fits.set _ agree).noted _ bit firm⟩,
       ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
         fun _ _ _ _ _ _ _ _ _ inside => inside, fun _ _ _ => rfl⟩⟩
+  -- A register that gets what a part of a block holds, with what is noted of it.
+  have marked : ∀ {r : Nat} {s : Seen} {v : Val} {note : Note} (bit : Bool),
+      Agrees place tag c m.cells s v →
+      (bit = true → FirmAt place (c.set r s) (m.set r v) r) →
+      NoteAt place c { m with reg := fun _ => v } r note →
+      (Step.next (m.set r v)).Fits frame guest origin
+        (((c.set r s).noted r bit).remarked r note) m := by
+    intro r s v note bit agree firm at_r
+    have value : (m.set r v).reg r = v := if_yes rfl
+    refine ⟨⟨_, _, ((fits.set _ agree).noted _ bit firm).remarked r
+      ⟨at_r.low_way, at_r.low_came, ?_, ?_⟩⟩,
+      ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+        fun _ _ _ _ _ _ _ _ _ inside => inside, fun _ _ _ => rfl⟩⟩
+    · intro n i x root way is
+      rw [value] at is
+      exact at_r.way n i x root way is
+    · intro n i root came is
+      rw [value] at is
+      exact at_r.came n i root came is
   have still : (Step.next m).Fits frame guest origin c m :=
     ⟨⟨_, _, fits⟩, Kept.same frame guest m⟩
   cases a with
@@ -316,7 +482,10 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
   | copy r s =>
     simp only [Check.step, Option.some.injEq] at passed
     subst passed
-    refine calmed (c.firm s) (fits.regs s) ?_
+    refine marked (c.firm s) (fits.regs s) ?_
+      ⟨fun n i => fits.notes.low_way s n i, fun n i => fits.notes.low_came s n i,
+        fun n i x root => fits.notes.ways s n i x root,
+        fun n i root => fits.notes.cames s n i root⟩
     intro on tops u x seen value live
     have seen_s : c.seen s = .item tops u ∨ c.seen s = .loose tops u := by
       simpa [Check.set] using seen
@@ -430,7 +599,13 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
       cases picked : (m.cells b i)[luck.index]? with
       | none => trivial
       | some x =>
-        refine calmed (c.steady a i) ⟨low, x, rfl, (items x (List.mem_of_getElem? picked)).2⟩ ?_
+        have inside_x := List.mem_of_getElem? picked
+        refine marked (c.steady a i) ⟨low, x, rfl, (items x inside_x).2⟩ ?_
+          ⟨fun n j way => (fits.way_item reach way value_a inside_x).1,
+            fun n j came => (by cases came), fun n j y root way value known alive => (by
+              cases value
+              exact ((fits.way_item reach way value_a inside_x).2 root known alive).2),
+            fun n j root came => (by cases came)⟩
         intro on tops' u x' seen value live
         have same : Seen.item tops s = .item tops' u := by
           simpa [Check.set] using seen
@@ -470,18 +645,67 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
       subst passed
       obtain ⟨b, value_a, part, low, items⟩ := fits.reach reach
       simp only [Machine.step, part]
+      -- A register that points at a whole value points at the block of its root.
+      have at_root : ∀ {n : Nat} {root : Root}, c.owner a = some (n, root) → b = place n := by
+        intro n root owner
+        have value := (fits.target owner).1
+        rw [value_a] at value
+        cases value
+        rfl
+      have low_came : ∀ n j, c.cameAt a i = some (n, j) → n < c.next := by
+        intro n j came
+        obtain ⟨_, root, owner⟩ := cameAt_some came
+        exact fits.known_lt (owner_some owner).2.1
       cases cells : m.cells b i with
       | nil =>
-        refine calmed (c.steady a i) ⟨low, Or.inl rfl⟩ ?_
-        intro on tops' u x' seen value live
-        simp [Machine.set] at value
+        have dry : c.brims a i = false := by
+          cases full : c.brims a i with
+          | false => rfl
+          | true =>
+            exfalso
+            unfold Check.brims at full
+            cases owner : c.owner a with
+            | none => simp [owner] at full
+            | some pair =>
+              obtain ⟨n, root⟩ := pair
+              simp only [owner, List.contains_eq_mem, decide_eq_true_eq] at full
+              obtain ⟨_, known, alive⟩ := owner_some owner
+              refine fits.notes.fulls n root i known alive full ?_
+              rw [← at_root owner]
+              exact cells
+        rw [dry]
+        refine marked (c.steady a i) ⟨low, Or.inl rfl⟩ ?_
+          ⟨fun n j way => ?_, low_came, fun n j y root way value => (by cases value),
+            fun n j root came value => absurd rfl value⟩
+        · intro on tops' u x' seen value live
+          simp [Machine.set] at value
+        · exact fits.way_low way
       | cons x rest =>
         have inside_x : x ∈ m.cells b i := by rw [cells]; exact List.mem_cons_self
-        refine calmed (c.steady a i) ⟨low, Or.inr ⟨x, rfl, (items x inside_x).2⟩⟩ ?_
+        have either : Agrees place tag c m.cells
+            (if c.brims a i then .item tops s else .loose tops s) (.ptr x) := by
+          by_cases full : c.brims a i = true
+          · rw [if_yes full]
+            exact ⟨low, x, rfl, (items x inside_x).2⟩
+          · rw [if_no full]
+            exact ⟨low, Or.inr ⟨x, rfl, (items x inside_x).2⟩⟩
+        refine marked (c.steady a i) either ?_
+          ⟨fun n j way => (fits.way_item reach way value_a inside_x).1, low_came,
+            fun n j y root way value known alive => (by
+              cases value
+              exact ((fits.way_item reach way value_a inside_x).2 root known alive).2),
+            fun n j root came _ _ _ => (by
+              obtain ⟨same, root', owner⟩ := cameAt_some came
+              rw [same, ← at_root owner, cells]
+              exact List.cons_ne_nil _ _)⟩
         intro on tops' u x' seen value live
-        have same : Seen.loose tops s = .loose tops' u := by
-          simpa [Check.set] using seen
-        cases same
+        have same : tops = tops' ∧ s = u := by
+          by_cases full : c.brims a i = true
+          · simpa [Check.set, full] using seen
+          · simpa [Check.set, full] using seen
+        obtain ⟨same_tops, same_shape⟩ := same
+        subst same_tops
+        subst same_shape
         have here : x = x' := by simpa [Machine.set] using value
         subst here
         exact fits.steady reach on value_a inside_x live
@@ -551,6 +775,13 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
       | none => simp [part] at passed
       | some kind =>
         have room := part_of_target target (fits.room known_b (shape_b ▸ part))
+        have value_a : m.reg a = .ptr b := by
+          obtain ⟨b', value, target', _⟩ := fits.node node
+          rw [target] at target'
+          cases target'
+          exact value
+        have spare : ∀ j, c.spared t0 a i j = true → ¬(place t0 = b ∧ j = i) :=
+          fun j => fits.spare_out known_n alive_n soft value_a
         simp only [Machine.step, room]
         cases picked : (m.cells b i)[luck.index % (m.cells b i).length]? with
         | none => trivial
@@ -559,19 +790,26 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
           cases kind with
           | own s =>
             simp only [part] at passed
+            have reach : c.reach a i = some ([t0], s) := by
+              simp [Check.reach, node, part]
+            have known_x := (fits.down b tb i s known_b (shape_b ▸ part)).2 x inside_x
+            have aside : ∀ q, parted t0 (c.wayAt a i) (c.note q).way = true → ∀ y,
+                m.reg q = .ptr y → ¬∃ t, Under m.cells s x t y :=
+              fun q => fits.side_out known_n alive_n soft reach value_a inside_x known_x rfl
             by_cases fixed : shape.fixed i = true
             · rw [if_yes fixed] at passed
-              by_cases mine : (c.mine a).isSome = true
-              · rw [if_yes mine] at passed
+              by_cases lent_n : list.lent = true
+              · rw [if_yes lent_n] at passed
+                cases passed
+              · rw [if_no lent_n] at passed
                 simp only [Option.some.injEq] at passed
                 subst passed
-                have own := mine_inner mine inner
                 obtain ⟨both, kept⟩ := fits.taken r known_n soft known_b top0 (shape_b ▸ part)
-                  inside_x (fun _ => false) (fun _ wrong => Bool.noConfusion wrong)
-                  (fun lent => by rw [own] at lent; cases lent)
+                  inside_x (fun q => parted t0 (c.wayAt a i) (c.note q).way)
+                  (c.spared t0 a i) (fun q => parted t0 (c.wayAt a i) (c.note q).way)
+                  (fun q on => Or.inr (aside q on)) spare aside
+                  (fun lent => absurd lent lent_n)
                 exact ⟨⟨_, _, both⟩, kept⟩
-              · rw [if_no mine] at passed
-                cases passed
             · rw [if_no fixed] at passed
               simp only [Option.some.injEq] at passed
               subst passed
@@ -579,13 +817,25 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
                 rw [shape_b]
                 simpa using fixed
               obtain ⟨both, kept⟩ := fits.taken r known_n soft known_b top0 (shape_b ▸ part)
-                inside_x (fun q => c.firm q || c.apart s q)
-                (fun q on => ⟨loose, by simpa using on⟩) (fun _ => loose)
+                inside_x (fun q => c.firm q || c.apart s q ||
+                  parted t0 (c.wayAt a i) (c.note q).way)
+                (c.spared t0 a i) (fun q => parted t0 (c.wayAt a i) (c.note q).way)
+                (fun q on => (by
+                  simp only [Bool.or_eq_true] at on
+                  rcases on with near | side
+                  · exact Or.inl ⟨loose, near⟩
+                  · exact Or.inr (aside q side))) spare aside (fun _ => loose)
               exact ⟨⟨_, _, both⟩, kept⟩
           | look s =>
             simp only [part] at passed
-            obtain ⟨both, kept⟩ := fits.unlooked (items := (m.cells b i).erase x) known_n soft
+            obtain ⟨list', known', is'⟩ := drained_known (spares := c.spared t0 a i) (n := t0)
+              known_n
+            obtain ⟨was, old, _, spared⟩ := drained_root known'
+            obtain ⟨both, kept⟩ := (fits.drained t0 (c.spared t0 a i)).unlooked
+              (items := (m.cells b i).erase x) known' (by rw [is']; exact soft)
               known_b top0 (shape_b ▸ part) (fun y inside => List.mem_of_mem_erase inside)
+              (fun j inside => spare j ((spared j inside).2 rfl))
+              (fun q j came => spare j (by simpa using (Note.came_left came).2))
             have reach : c.reach a i = (c.views [t0]).map fun srcs => (srcs, s) := by
               simp [Check.reach, node, part]
             have kept_set : ∀ (v : Val), Kept frame guest m
@@ -604,7 +854,8 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
               rw [room] at part'
               cases part'
               exact ⟨⟨_, _, both.set r (s := .item srcs s)
-                ⟨low, x, rfl, fits.inside_kept kept (items x inside_x).2⟩⟩, kept_set _⟩
+                ⟨low, x, rfl, (fits.drained t0 (c.spared t0 a i)).inside_kept kept
+                  (fits.drained_inside (items x inside_x).2)⟩⟩, kept_set _⟩
   | drop a shape =>
     unfold Check.step at passed
     cases mine : c.mine a with
@@ -697,12 +948,12 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
     | some pair =>
       obtain ⟨n, root⟩ := pair
       simp only [mine] at passed
-      by_cases fine : (root.shape.locked == shape) = true
+      by_cases fine : (shape.flat == root.shape.locked) = true
       · rw [if_yes fine] at passed
         cases passed
         obtain ⟨found, own⟩ := mine_some mine
         obtain ⟨_, known, alive⟩ := owner_some found
-        exact ⟨⟨_, _, fits.locked known alive own⟩, Kept.same frame guest m⟩
+        exact ⟨⟨_, _, fits.locked known alive own (by simpa using fine)⟩, Kept.same frame guest m⟩
       · rw [if_no fine] at passed
         cases passed
 

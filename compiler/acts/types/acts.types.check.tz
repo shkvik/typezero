@@ -1,5 +1,18 @@
 import { ActsPass, GivesKind } from "./acts.types.tz";
 
+export enum VerdictKind {
+  Accepted,
+  Refused,
+  Unsigned,
+}
+
+export type ActsVerdict = {
+  readonly index: int;
+  readonly title: string;
+  readonly kind: VerdictKind;
+  readonly why: string;
+};
+
 export enum SeenKind {
   Null,
   Plain,
@@ -15,6 +28,32 @@ export type ActsSeen = {
   readonly shape: int;
 };
 
+export type ActsSpot = {
+  readonly top: int;
+  readonly part: int;
+};
+
+export enum SpareKind {
+  None,
+  Others,
+  All,
+}
+
+export type ActsChange = {
+  readonly top: int;
+  readonly shape: int;
+  readonly isLoose: boolean;
+  readonly side: ActsSpot;
+  readonly spares: SpareKind;
+  readonly part: int;
+};
+
+export type ActsLent = {
+  readonly top: int;
+  readonly shape: int;
+  readonly way: ActsSpot;
+};
+
 export type ActsRoot = {
   readonly isAlive: boolean;
   readonly shape: int;
@@ -24,6 +63,7 @@ export type ActsRoot = {
   readonly isFrozen: boolean;
   readonly param: int;
   readonly empty: int;
+  readonly full: int;
 };
 
 export type ActsNode = {
@@ -62,7 +102,6 @@ export type CheckParam = {
 
 export type CheckGives = {
   readonly kind: GivesKind;
-  readonly param: int;
   readonly shape: int;
   readonly into: int;
 };

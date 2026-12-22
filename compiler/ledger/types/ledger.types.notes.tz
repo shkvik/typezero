@@ -34,7 +34,9 @@ export type ActShape = {
 export enum HeapKind {
   Item,
   Put,
+  PutMaybe,
   Take,
+  TakeMaybe,
   Inner,
   Field,
   Maybe,
@@ -45,6 +47,20 @@ export type HeapName = {
   readonly holder: LLVMValue;
   readonly part: int;
   readonly isTracked: boolean;
+};
+
+export enum SameKind {
+  Kept,
+  Remade,
+  Emptied,
+}
+
+export type LedgerSame = {
+  readonly kind: SameKind;
+  readonly source: LLVMValue;
+  readonly from: int;
+  readonly shape: int;
+  readonly parts: readonly int[];
 };
 
 export type LedgerParam = {
@@ -152,6 +168,7 @@ export enum CalleeKind {
   ArrayKept,
   Freed,
   LastTaken,
+  FieldFound,
 }
 
 export type LedgerMark = {
@@ -162,6 +179,7 @@ export type LedgerMark = {
 export type LedgerLock = {
   readonly value: LLVMValue;
   readonly shape: int;
+  readonly isLeaving: boolean;
   readonly next: int;
 };
 

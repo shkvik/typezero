@@ -52,7 +52,9 @@ def gives (shapes : Array Shape) : List String → Gives × List String
     let (into, left) := numbers (number many) rest
     (.fresh (shapeOf shapes shape) into, left)
   | "l" :: param :: rest => (.look (number param), rest)
-  | "i" :: param :: shape :: rest => (.item (number param) (shapeOf shapes shape), rest)
+  | "i" :: shape :: many :: rest =>
+    let (into, left) := numbers (number many) rest
+    (.item into (shapeOf shapes shape), left)
   | _ :: rest => (.nothing, rest)
   | [] => (.nothing, [])
 

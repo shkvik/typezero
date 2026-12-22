@@ -31,6 +31,7 @@ import "./partial/ownership-check.partial.statics.tz";
 import "./partial/ownership-check.partial.look-arrays.tz";
 import "./partial/ownership-check.partial.look-flows.tz";
 import "./partial/ownership-check.partial.look-lists.tz";
+import "./partial/ownership-check.partial.lent-shares.tz";
 import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
 import "./partial/ownership-check.partial.static-writes.tz";
@@ -174,6 +175,7 @@ export class OwnershipCheck {
   private readonly sharedLooks: Map<int, SharedLook>;
   private readonly nearKeys: Map<int, int[]>;
   private readonly readOnlyLooks: Set<int>;
+  private readonly copyLooks: Map<int, string>;
   private readonly earlyLooks: Map<int, EarlyLook>;
   private readonly lateLooks: int[];
   private isStepping: boolean;
@@ -273,6 +275,7 @@ export class OwnershipCheck {
     this.sharedLooks = new Map<int, SharedLook>();
     this.nearKeys = new Map<int, int[]>();
     this.readOnlyLooks = new Set<int>();
+    this.copyLooks = new Map<int, string>();
     this.earlyLooks = new Map<int, EarlyLook>();
     this.lateLooks = [];
     this.isStepping = false;

@@ -326,14 +326,299 @@ theorem Fits.dead (fits : Fits frame guest origin place tag c m) {n : Nat} {root
       · rw [shape] at alive'
         cases alive'
       · exact ⟨root', was, alive', rfl, rfl, fun _ way => way⟩
+    case notes =>
+      refine fits.notes.grown (Nat.le_refl _) (fun _ _ _ found => ⟨found, rfl⟩)
+        (fun _ _ _ found => ⟨found, rfl⟩) ?_ ?_ (fun _ _ _ _ _ _ _ _ _ _ inside => inside)
+      · intro j now _ found live
+        rcases after_root found with ⟨_, shape⟩ | ⟨_, was⟩
+        · rw [shape] at live
+          cases live
+        · exact ⟨now, was, live, rfl, rfl, fun _ inside => inside⟩
+      · intro j now far found
+        rcases after_root found with ⟨here, _⟩ | ⟨_, was⟩
+        · subst here
+          exact (fits.no_far known far).elim
+        · exact (fits.no_far was far).elim
   exact ⟨fits_after, kept⟩
 
+theorem refilled_root {c : Check} {full : Nat → List Nat → List Nat} {note : Nat → Note}
+    {j : Nat} {now : Root} (known : (c.refilled full note).root j = some now) :
+    ∃ was, c.root j = some was ∧ now = { was with full := now.full } ∧
+      now.full = full j was.full := by
+  dsimp only [Check.refilled] at known
+  cases found : c.root j with
+  | none =>
+    rw [found] at known
+    cases known
+  | some was =>
+    rw [found] at known
+    have is := Option.some.inj known
+    rw [← is]
+    exact ⟨was, rfl, rfl, rfl⟩
+
+theorem refilled_known {c : Check} {full : Nat → List Nat → List Nat} {note : Nat → Note}
+    {j : Nat} {was : Root} (known : c.root j = some was) :
+    ∃ now, (c.refilled full note).root j = some now ∧ now = { was with full := now.full } := by
+  dsimp only [Check.refilled]
+  rw [known]
+  exact ⟨{ was with full := full j was.full }, rfl, rfl⟩
+
+theorem refilled_live {c : Check} {full : Nat → List Nat → List Nat} {note : Nat → Note}
+    {j : Nat} : (c.refilled full note).Live j ↔ c.Live j := by
+  constructor
+  · intro ⟨now, known, alive⟩
+    obtain ⟨was, found, same, _⟩ := refilled_root known
+    rw [same] at alive
+    exact ⟨was, found, alive⟩
+  · intro ⟨was, known, alive⟩
+    obtain ⟨now, found, same⟩ := refilled_known (full := full) (note := note) known
+    exact ⟨now, found, by rw [same]; exact alive⟩
+
+theorem Fits.refilled_inside (_ : Fits frame guest origin place tag c m) 
+    {full : Nat → List Nat → List Nat} {note : Nat → Note} {tops : List Nat} {s : Shape} {x : Blk}
+    (inside : Inside place tag c m.cells tops s x) :
+    Inside place tag (c.refilled full note) m.cells tops s x := by
+  refine inside.keep (fun _ _ => refilled_live.mp) (fun tg known top => ⟨tg, known, rfl, top⟩) ?_
+  intro t _ root found frozen
+  obtain ⟨now, found', is⟩ := refilled_known (full := full) (note := note) found
+  exact ⟨now, found', by rw [is]; exact frozen, by rw [is], rfl, fun _ _ under => under⟩
+
+/-- What is known of the parts that hold something may be anything true. -/
+theorem Fits.refilled (fits : Fits frame guest origin place tag c m)
+    {full : Nat → List Nat → List Nat} {note : Nat → Note}
+    (notes : Notes place (c.refilled full note) m) :
+    Fits frame guest origin place tag (c.refilled full note) m := by
+  have inside_on : ∀ {tops : List Nat} {s : Shape} {x : Blk},
+      Inside place tag c m.cells tops s x →
+      Inside place tag (c.refilled full note) m.cells tops s x := fits.refilled_inside
+  constructor
+  case unseen =>
+    intro j far
+    dsimp only [Check.refilled]
+    rw [fits.unseen j far]
+    rfl
+  case fresh => exact fits.fresh
+  case far => exact fits.far
+  case low =>
+    intro j now found
+    obtain ⟨was, old, _⟩ := refilled_root found
+    exact fits.low j was old
+  case twin =>
+    intro j k ra rb found_a found_b soft_a soft_b same
+    obtain ⟨was_a, old_a, is_a, _⟩ := refilled_root found_a
+    obtain ⟨was_b, old_b, is_b, _⟩ := refilled_root found_b
+    rw [is_a] at soft_a
+    rw [is_b] at soft_b
+    exact fits.twin j k was_a was_b old_a old_b soft_a soft_b same
+  case regs =>
+    intro r
+    exact (fits.regs r).mono (Nat.le_refl _) (fun _ _ => rfl) fun _ _ _ _ => inside_on
+  case alive =>
+    intro j now found
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is]
+    exact fits.alive j was old
+  case roots =>
+    intro j now found alive soft
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at alive soft ⊢
+    exact fits.roots j was old alive soft
+  case tops =>
+    intro x t known
+    obtain ⟨alive, unframed, flat, j, live, here⟩ := fits.tops x t known
+    exact ⟨alive, unframed, flat, j, refilled_live.mpr live, here⟩
+  case down => exact fits.down
+  case sole => exact fits.sole
+  case up => exact fits.up
+  case owned => exact fits.owned
+  case srcs =>
+    intro j now found
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is]
+    exact fits.srcs j was old
+  case looks =>
+    intro x t i s j now known look found here sound y inside
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at sound ⊢
+    exact inside_on (fits.looks x t i s j was known look old here sound y inside)
+  case sized => exact fits.sized
+  case empties =>
+    intro j now found alive soft e among
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at alive soft among
+    exact fits.empties j was old alive soft e among
+  case outside => exact fits.outside
+  case lents =>
+    intro j now found lent soft
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at lent soft
+    exact fits.lents j was old lent soft
+  case guests =>
+    intro x shape lent
+    obtain ⟨j, was, old, here, alive, is_lent, same_shape, soft⟩ := fits.guests x shape lent
+    obtain ⟨now, found, is⟩ := refilled_known (full := full) (note := note) old
+    exact ⟨j, now, found, here, by rw [is]; exact alive, by rw [is]; exact is_lent,
+      by rw [is]; exact same_shape, by rw [is]; exact soft⟩
+  case named =>
+    intro j now i found role
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at role ⊢
+    exact fits.named j was i old role
+  case views =>
+    intro j now found frozen
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at frozen ⊢
+    exact fits.views j was old frozen
+  case gazes =>
+    intro j now t y i s found frozen sound under look z inside
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at frozen sound under ⊢
+    exact inside_on (fits.gazes j was t y i s old frozen sound under look z inside)
+  case firms =>
+    refine fits.firms_after ?_
+    intro r tops s firm seen
+    refine ⟨firm, rfl, rfl, ?_⟩
+    intro t _ now found alive
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at alive ⊢
+    exact ⟨was, old, alive, rfl, rfl, fun _ way => way⟩
+  case notes => exact notes
+
+/-- A register that was read from a part holds an address, so the part holds something. -/
+theorem Fits.filling {r : Nat} {tops : List Nat} {s : Shape}
+    (fits : Fits frame guest origin place tag ((c.set r (.item tops s)).noted r (c.firm r)) m)
+    (at_r : NoteAt place c m r (c.note r))
+    (some_cell : ∀ n i root, (c.note r).came = some (n, i) → c.root n = some root →
+      root.alive = true → m.cells (place n) i ≠ []) :
+    Fits frame guest origin place tag (c.filled r tops s) m := by
+  have marked := fits.remarked r (note := c.note r)
+    ⟨at_r.low_way, at_r.low_came, at_r.way, at_r.came⟩
+  refine marked.refilled ⟨marked.notes.low_way, marked.notes.low_came, ?_, ?_, ?_⟩
+  · intro x n i y now noted value known alive
+    obtain ⟨was, old, is, _⟩ := refilled_root known
+    rw [is] at alive ⊢
+    exact marked.notes.ways x n i y was noted value old alive
+  · intro x n i now noted value known alive
+    obtain ⟨was, old, is, _⟩ := refilled_root known
+    rw [is] at alive
+    exact marked.notes.cames x n i was noted value old alive
+  · intro n now i known alive inside
+    obtain ⟨was, old, is, full⟩ := refilled_root known
+    rw [is] at alive
+    rw [full] at inside
+    cases came : (c.note r).came with
+    | none =>
+      simp only [came] at inside
+      exact marked.notes.fulls n was i old alive inside
+    | some pair =>
+      obtain ⟨k, j⟩ := pair
+      simp only [came] at inside
+      by_cases here : n = k
+      · rw [if_yes here] at inside
+        rcases List.mem_cons.mp inside with new | before
+        · rw [here, new]
+          rw [here] at old
+          exact some_cell k j was came old alive
+        · exact marked.notes.fulls n was i old alive before
+      · rw [if_no here] at inside
+        exact marked.notes.fulls n was i old alive inside
+
+theorem Check.drained_is (c : Check) (n : Nat) (spares : Nat → Bool) :
+    c.drained n spares =
+      c.refilled (fun j full => if j = n then full.filter spares else full)
+        (c.drained n spares).note := by
+  unfold Check.drained Check.refilled
+  dsimp only
+  congr 1
+  funext j
+  cases c.root j with
+  | none => rfl
+  | some root =>
+    dsimp only [Option.map_some]
+    by_cases here : j = n
+    · rw [if_yes here, if_yes here]
+    · rw [if_no here, if_no here]
+
+theorem drained_root {c : Check} {n j : Nat} {spares : Nat → Bool} {now : Root}
+    (known : (c.drained n spares).root j = some now) :
+    ∃ was, c.root j = some was ∧ now = { was with full := now.full } ∧
+      ∀ i ∈ now.full, i ∈ was.full ∧ (j = n → spares i = true) := by
+  dsimp only [Check.drained] at known
+  cases found : c.root j with
+  | none =>
+    rw [found] at known
+    cases known
+  | some was =>
+    rw [found] at known
+    refine ⟨was, rfl, ?_⟩
+    have is := Option.some.inj known
+    dsimp only at is
+    by_cases here : j = n
+    · rw [if_yes here] at is
+      rw [← is]
+      refine ⟨rfl, fun i inside => ?_⟩
+      have both := List.mem_filter.mp inside
+      exact ⟨both.1, fun _ => both.2⟩
+    · rw [if_no here] at is
+      rw [← is]
+      exact ⟨rfl, fun i inside => ⟨inside, fun same => absurd same here⟩⟩
+
+theorem drained_known {c : Check} {n j : Nat} {spares : Nat → Bool} {was : Root}
+    (known : c.root j = some was) :
+    ∃ now, (c.drained n spares).root j = some now ∧ now = { was with full := now.full } := by
+  dsimp only [Check.drained]
+  rw [known]
+  by_cases here : j = n
+  · refine ⟨{ was with full := was.full.filter spares }, ?_, rfl⟩
+    simp only [Option.map_some]
+    rw [if_yes here]
+  · refine ⟨was, ?_, rfl⟩
+    simp only [Option.map_some]
+    rw [if_no here]
+
+theorem drained_live {c : Check} {n j : Nat} {spares : Nat → Bool} :
+    (c.drained n spares).Live j ↔ c.Live j := by
+  constructor
+  · intro ⟨now, known, alive⟩
+    obtain ⟨was, found, same, _⟩ := drained_root known
+    rw [same] at alive
+    exact ⟨was, found, alive⟩
+  · intro ⟨was, known, alive⟩
+    obtain ⟨now, found, same⟩ := drained_known (n := n) (spares := spares) known
+    exact ⟨now, found, by rw [same]; exact alive⟩
+
+theorem Fits.drained_inside (fits : Fits frame guest origin place tag c m) {n : Nat}
+    {spares : Nat → Bool} {tops : List Nat} {s : Shape} {x : Blk}
+    (inside : Inside place tag c m.cells tops s x) :
+    Inside place tag (c.drained n spares) m.cells tops s x := by
+  rw [c.drained_is n spares]
+  exact fits.refilled_inside inside
+
+/-- Knowing less of what is full is no harm. -/
+theorem Fits.drained (fits : Fits frame guest origin place tag c m) (n : Nat)
+    (spares : Nat → Bool) : Fits frame guest origin place tag (c.drained n spares) m := by
+  have notes : Notes place (c.drained n spares) m := by
+    refine fits.notes.grown (Nat.le_refl _) (fun _ _ _ found => ⟨found, rfl⟩)
+      (fun _ _ _ found => ⟨(Note.came_left found).1, rfl⟩) ?_ ?_
+      (fun _ _ _ _ _ _ _ _ _ _ inside => inside)
+    · intro j now _ found alive
+      obtain ⟨was, old, is, full⟩ := drained_root found
+      refine ⟨was, old, by rw [is] at alive; exact alive, by rw [is], rfl,
+        fun i inside => (full i inside).1⟩
+    · intro j now far found
+      obtain ⟨was, old, _⟩ := drained_root found
+      exact (fits.no_far old far).elim
+  rw [c.drained_is n spares] at notes ⊢
+  exact fits.refilled notes
+
 /-- A look is taken out of a looking part, or the part is written over with fewer
-looks: nothing the check knows changes. -/
+looks: nothing the check knows changes, when it does not hold the part for full. -/
 theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat} {list : Root}
     {s : Shape} {b : Blk} {tb : Tag} {items : List Blk} (known_n : c.root n = some list)
     (soft : list.frozen = false) (known_b : tag b = some tb) (top_b : tb.top = place n)
-    (part : tb.shape.part i = some (.look s)) (sub : ∀ y ∈ items, y ∈ m.cells b i) :
+    (part : tb.shape.part i = some (.look s)) (sub : ∀ y ∈ items, y ∈ m.cells b i)
+    (free_full : ∀ j ∈ list.full, ¬(place n = b ∧ j = i))
+    (free_came : ∀ r j, (c.note r).came = some (n, j) → ¬(place n = b ∧ j = i)) :
     Fits frame guest origin place tag c (m.write b i items) ∧
       Kept frame guest m (m.write b i items) := by
   have cells_at : ∀ (z : Blk) (j : Nat), (m.write b i items).cells z j =
@@ -443,6 +728,46 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
       obtain ⟨own, is_own⟩ := Shape.fixed_own fixed
       rw [part] at is_own
       cases is_own
+    case notes =>
+      refine fits.notes.after (Nat.le_refl _) (fun _ _ _ found => ⟨found, rfl⟩)
+        (fun _ _ _ found => ⟨found, rfl⟩)
+        (fun _ root _ found alive => ⟨root, found, alive, rfl, rfl, fun _ inside => inside⟩)
+        (fun _ _ far found => (fits.no_far found far).elim) ?_ ?_
+      · intro r j e x root _ _ found alive _ below
+        refine below.along fun u y k v w _ above own inside _ => ?_
+        cases frozen : root.frozen with
+        | false =>
+          obtain ⟨ty, known_y, shape_y, _⟩ := fits.under_root found alive frozen above
+          rw [own_cells known_y (shape_y ▸ own)]
+          exact inside
+        | true =>
+          have same := fits.view_cells kept found frozen above
+          rw [same]
+          exact inside
+      · intro j root e found alive still some_cell
+        cases frozen : root.frozen with
+        | true =>
+          rw [fits.view_cells kept found frozen .self]
+          exact some_cell
+        | false =>
+          have other : ¬(place j = b ∧ e = i) := by
+            intro both
+            have tagged := fits.roots j root found alive frozen
+            rw [both.1, known_b] at tagged
+            cases tagged
+            have is_n : n = j :=
+              fits.one n j list root known_n found (top_b.symm.trans both.1.symm) soft
+            subst is_n
+            rw [known_n] at found
+            cases found
+            obtain ⟨root', found', either⟩ := still
+            rcases either with inside | ⟨r, came⟩
+            · rw [known_n] at found'
+              cases found'
+              exact free_full e inside both
+            · exact free_came r e came both
+          rw [cells_at, if_no other]
+          exact some_cell
   exact ⟨fits_after, kept⟩
 
 theorem free_all_plain : ∀ (l : List Blk) (alive : Blk → Bool), l.Nodup →
@@ -460,8 +785,8 @@ theorem free_all_plain : ∀ (l : List Blk) (alive : Blk → Bool), l.Nodup →
     funext z
     by_cases a : z = x <;> by_cases b : z ∈ rest <;> simp [a, b]
 
-theorem changed_root {c : Check} {n j : Nat} {keep : Nat → Bool} {now : Root}
-    (known : (c.changed n keep).root j = some now) :
+theorem changed_root {c : Check} {n j : Nat} {keep spares sides : Nat → Bool} {now : Root}
+    (known : (c.changed n keep spares sides).root j = some now) :
     ∃ was, c.root j = some was ∧ now.alive = was.alive ∧ now.shape = was.shape ∧
       now.lent = was.lent ∧ now.frozen = was.frozen ∧ now.param = was.param ∧
       now.srcs = was.srcs ∧ (now.stale = false → was.stale = false ∧ n ∉ was.srcs) ∧
@@ -489,7 +814,8 @@ theorem changed_root {c : Check} {n j : Nat} {keep : Nat → Bool} {now : Root}
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun sound => ⟨sound, among⟩, rfl⟩
     obtain ⟨alive, shape, lent, frozen, param, srcs, stale, empty⟩ := marked _ rfl
     by_cases here : j = n
-    · have is : ({ was.marked n with empty := [] } : Root) = now := by
+    · have is : ({ was.marked n with empty := [], full := was.full.filter spares } : Root) =
+          now := by
         simpa [here] using known
       rw [← is]
       exact ⟨alive, shape, lent, frozen, param, srcs, stale, fun e among => by cases among⟩
@@ -498,9 +824,29 @@ theorem changed_root {c : Check} {n j : Nat} {keep : Nat → Bool} {now : Root}
       exact ⟨alive, shape, lent, frozen, param, srcs, stale,
         fun e among => ⟨here, empty ▸ among⟩⟩
 
-theorem changed_known {c : Check} {n j : Nat} {keep : Nat → Bool} {was : Root}
+theorem changed_full {c : Check} {n j : Nat} {keep spares sides : Nat → Bool} {now was : Root}
+    (known : (c.changed n keep spares sides).root j = some now) (found : c.root j = some was) :
+    ∀ i ∈ now.full, i ∈ was.full ∧ (j = n → spares i = true) := by
+  dsimp only [Check.changed] at known
+  rw [found] at known
+  have is := Option.some.inj known
+  dsimp only at is
+  by_cases here : j = n
+  · rw [if_yes here] at is
+    rw [← is]
+    intro i inside
+    have both := List.mem_filter.mp inside
+    exact ⟨both.1, fun _ => both.2⟩
+  · rw [if_no here] at is
+    rw [← is]
+    intro i inside
+    refine ⟨?_, fun same => absurd same here⟩
+    unfold Root.marked at inside
+    split at inside <;> exact inside
+
+theorem changed_known {c : Check} {n j : Nat} {keep spares sides : Nat → Bool} {was : Root}
     (known : c.root j = some was) :
-    ∃ now, (c.changed n keep).root j = some now ∧ now.alive = was.alive ∧
+    ∃ now, (c.changed n keep spares sides).root j = some now ∧ now.alive = was.alive ∧
       now.shape = was.shape ∧ now.lent = was.lent ∧ now.frozen = was.frozen ∧
       now.param = was.param := by
   have marked : (was.marked n).alive = was.alive ∧ (was.marked n).shape = was.shape ∧
@@ -511,15 +857,15 @@ theorem changed_known {c : Check} {n j : Nat} {keep : Nat → Bool} {was : Root}
   dsimp only [Check.changed]
   rw [known]
   by_cases here : j = n
-  · refine ⟨{ was.marked n with empty := [] }, ?_, marked⟩
+  · refine ⟨{ was.marked n with empty := [], full := was.full.filter spares }, ?_, marked⟩
     simp only [Option.map_some]
     rw [if_yes here]
   · refine ⟨was.marked n, ?_, marked⟩
     simp only [Option.map_some]
     rw [if_no here]
 
-theorem changed_live {c : Check} {n j : Nat} {keep : Nat → Bool} :
-    (c.changed n keep).Live j ↔ c.Live j := by
+theorem changed_live {c : Check} {n j : Nat} {keep spares sides : Nat → Bool} :
+    (c.changed n keep spares sides).Live j ↔ c.Live j := by
   constructor
   · intro ⟨now, known, alive⟩
     obtain ⟨was, found, same, _⟩ := changed_root known
@@ -532,14 +878,14 @@ theorem changed_live {c : Check} {n j : Nat} {keep : Nat → Bool} :
 it is not known any more, the rest is as it was wherever the parts of other values are as
 they were. A register that is kept though it points into the value needs its own reason. -/
 theorem Agrees.changed {place' : Nat → Blk} {tag' : Blk → Option Tag} {c' : Check}
-    {cells cells' : Blk → Nat → List Blk} {n r : Nat} {keep : Nat → Bool}
+    {cells cells' : Blk → Nat → List Blk} {n r : Nat} {keep spares sides : Nat → Bool}
     {v : Val} (agree : Agrees place tag c cells (c.seen r) v) (next : c.next ≤ c'.next)
     (same : ∀ j, j < c.next → place' j = place j)
     (inside : ∀ tops u y, (∀ t ∈ tops, t < c.next) →
       (n ∉ tops ∨ (keep r = true ∧ v = .ptr y ∧
         (c.seen r = .item tops u ∨ c.seen r = .loose tops u))) →
       Inside place tag c cells tops u y → Inside place' tag' c' cells' tops u y) :
-    Agrees place' tag' c' cells' ((c.changed n keep).seen r) v := by
+    Agrees place' tag' c' cells' ((c.changed n keep spares sides).seen r) v := by
   dsimp only [Check.changed]
   cases seen : c.seen r with
   | null => rw [seen] at agree; exact agree
