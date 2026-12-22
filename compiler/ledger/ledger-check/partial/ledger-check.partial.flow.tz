@@ -40,6 +40,7 @@ partial class LedgerCheck {
     this.sites.clear();
     this.seenSites.clear();
     this.marksLive.clear();
+    this.newPlaces.clear();
 
     while (waiting.length > 0) {
       const next = waiting[this.nearest(waiting, order)]?.next ?? 0;

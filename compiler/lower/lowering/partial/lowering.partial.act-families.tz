@@ -1,0 +1,134 @@
+import { ActShapeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { ActPart } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private topField(
+    type: Type | undefined,
+    field: Read<InstanceField>,
+  ): ActPart {
+    let kind = this.partKind(type, field);
+    let held = field.type;
+    let parent: Type | undefined = undefined;
+    if (type != undefined) {
+      parent = this.classParent(type);
+    }
+
+    while (parent != undefined) {
+      const fields = this.layoutShape(parent)?.fields ?? [];
+      const same = fields.find((one) => one.name == field.name);
+      if (same != undefined) {
+        kind = this.partKind(parent, same);
+        held = same.type;
+      }
+
+      parent = this.classParent(parent);
+    }
+
+    return { name: field.name, type: held, kind };
+  }
+
+  private partKind(type: Type | undefined, field: InstanceField): ActShapeKind {
+    if (type != undefined && this.values.types.store.isLentTuple(type)) {
+      return ActShapeKind.Look;
+    }
+    if (this.isFixedField(type, field)) {
+      return ActShapeKind.Fix;
+    }
+
+    return ActShapeKind.Own;
+  }
+
+  private familiesScanned(): void {
+    if (this.areFamiliesScanned) {
+      return;
+    }
+
+    this.areFamiliesScanned = true;
+
+    const members: int[] = [];
+
+    for (let id = 0; id < this.values.types.store.typeCount(); id++) {
+      const one = this.values.types.store.typeOf(id);
+
+      this.familyJoined(this.kinOf(one), members);
+    }
+
+    members.sort((first, second) => first - second);
+
+    for (const id of members) {
+      const root = this.familyTop(id);
+      const list = this.familyLists.get(root)?.slice() ?? [];
+
+      this.familyRoots.set(id, root);
+
+      if (!list.includes(id)) {
+        list.push(id);
+        this.familyLists.set(root, list);
+      }
+    }
+  }
+
+  private kinOf(type: Type): Type[] {
+    if (type.kind == TypeKind.Union) {
+      return this.boxedParts(type);
+    }
+
+    const parent = this.classParent(type);
+    if (parent == undefined || this.values.types.mentionsParameter(type)) {
+      return [];
+    }
+
+    return [type, parent];
+  }
+
+  private boxedParts(union: Type): Type[] {
+    const parts = this.values.types.store
+      .partsOf(union)
+      .filter((part) => part.kind != TypeKind.Undefined);
+    const isBoxed = parts.every(
+      (part) =>
+        part.kind == TypeKind.Instance ||
+        part.kind == TypeKind.Object ||
+        part.kind == TypeKind.Tuple,
+    );
+    if (parts.length < 2 || !isBoxed) {
+      return [];
+    }
+
+    return parts;
+  }
+
+  private familyJoined(parts: Read<Type[]>, members: int[]): void {
+    let least = -1;
+
+    for (const part of parts) {
+      const root = this.familyTop(part.id);
+      if (least < 0 || root < least) {
+        least = root;
+      }
+    }
+
+    for (const part of parts) {
+      const root = this.familyTop(part.id);
+
+      this.familyRoots.set(root, least);
+      this.familyRoots.set(part.id, least);
+      members.push(part.id);
+    }
+  }
+
+  private readonly familyTop(id: int): int {
+    let at = id;
+    let next = this.familyRoots.get(at);
+
+    while (next != undefined && next != at) {
+      at = next;
+      next = this.familyRoots.get(at);
+    }
+
+    return at;
+  }
+}

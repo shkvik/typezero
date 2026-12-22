@@ -9,6 +9,7 @@ import {
 import { Code } from "../../../../diagnostic/code.tz";
 
 export const kFieldSetKey = "#set|";
+export const kFieldEmptyKey = "#empty|";
 export const kPanicName = "panic";
 export const kExitName = "exit";
 export const kProcessName = "process";
@@ -386,6 +387,7 @@ export const kBitCounts = [
 export const kUnsafeReason = "reason";
 export const kUnsafeModuleName = "tz:unsafe";
 export const kMemModuleName = "tz:mem";
+export const kSwapName = "swap";
 export const kEveryPath = "*";
 export const kNoGuard = "-";
 export const kSystemModulePrefix = "tz:win32/";

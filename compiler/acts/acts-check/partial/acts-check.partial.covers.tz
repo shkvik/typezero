@@ -1,16 +1,21 @@
 import { ActsState } from "../../acts-state/acts-state.tz";
-import { ActsSeen, SeenKind } from "../../types/acts.types.check.tz";
+import { kQuickSteps } from "../../const/acts.const.tz";
+import { SeenKind } from "../../types/acts.types.check.tz";
 import { ActsCheck } from "../acts-check.tz";
 
 partial class ActsCheck {
-  private turnsOf(head: Read<ActsState>, after: Read<ActsState>): Map<int, int> {
+  private turnsOf(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+  ): Map<int, int> {
     const turns = new Map<int, int>();
     const width = this.width;
 
     for (let register = 0; register < width; register++) {
       const first = head.seenOf(register);
       const second = after.seenOf(register);
-      const isList = first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
+      const isList =
+        first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
       if (first.kind != second.kind) {
         continue;
       }
@@ -25,7 +30,11 @@ partial class ActsCheck {
     return turns;
   }
 
-  private readonly paired(turns: Map<int, int>, firsts: int, seconds: int): void {
+  private readonly paired(
+    turns: Map<int, int>,
+    firsts: int,
+    seconds: int,
+  ): void {
     const names = this.lists.listOf(firsts);
     const others = this.lists.listOf(seconds);
 
@@ -61,12 +70,37 @@ partial class ActsCheck {
     });
   }
 
-  private readonly coversSeen(
+  private readonly coversOwner(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
     turns: Read<Map<int, int>>,
-    next: int,
-    first: ActsSeen,
-    second: ActsSeen,
+    register: int,
   ): boolean {
+    const first = head.seenOf(register);
+    const second = after.seenOf(register);
+    const root = after.rootOf(second.first);
+    if (head.isFirm(register) || root == undefined) {
+      return false;
+    }
+
+    const names = this.lists.listOf(first.first);
+    const isLow = names.every((name) => name < head.next());
+    const isAmong = names.some((name) => {
+      return this.turned(turns, name) == second.first;
+    });
+
+    return isLow && isAmong && root.shape == first.shape;
+  }
+
+  private readonly coversSeen(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+    register: int,
+  ): boolean {
+    const next = head.next();
+    const first = head.seenOf(register);
+    const second = after.seenOf(register);
     const isSecondList =
       second.kind == SeenKind.Item || second.kind == SeenKind.Loose;
 
@@ -85,10 +119,15 @@ partial class ActsCheck {
         return isSame && first.first < next;
       }
       case SeenKind.Item: {
-        const isSame =
-          second.kind == SeenKind.Item && first.shape == second.shape;
+        if (second.kind == SeenKind.Root) {
+          return this.coversOwner(head, after, turns, register);
+        }
 
-        return isSame && this.coversTops(turns, next, first.first, second.first);
+        if (second.kind != SeenKind.Item || first.shape != second.shape) {
+          return false;
+        }
+
+        return this.coversTops(turns, next, first.first, second.first);
       }
       default: {
         if (second.kind == SeenKind.Null) {
@@ -96,10 +135,15 @@ partial class ActsCheck {
 
           return names.every((name) => name < next);
         }
+        if (second.kind == SeenKind.Root) {
+          return this.coversOwner(head, after, turns, register);
+        }
 
-        const isSame = isSecondList && first.shape == second.shape;
+        if (!isSecondList || first.shape != second.shape) {
+          return false;
+        }
 
-        return isSame && this.coversTops(turns, next, first.first, second.first);
+        return this.coversTops(turns, next, first.first, second.first);
       }
     }
   }
@@ -175,7 +219,17 @@ partial class ActsCheck {
     return true;
   }
 
+  private mayCover(head: Read<ActsState>, after: Read<ActsState>): boolean {
+    this.work += this.width >> kQuickSteps;
+
+    return head.mayCover(after, this.width);
+  }
+
   private covers(head: Read<ActsState>, after: Read<ActsState>): boolean {
+    if (!this.mayCover(head, after)) {
+      return false;
+    }
+
     const turns = this.turnsOf(head, after);
 
     return (
@@ -196,9 +250,9 @@ partial class ActsCheck {
 
     for (let register = 0; register < width; register++) {
       const first = head.seenOf(register);
-      const second = after.seenOf(register);
-      const isList = first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
-      if (!this.coversSeen(turns, next, first, second)) {
+      const isList =
+        first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
+      if (!this.coversSeen(head, after, turns, register)) {
         return false;
       }
       if (isList && head.isFirm(register) && !after.isFirm(register)) {

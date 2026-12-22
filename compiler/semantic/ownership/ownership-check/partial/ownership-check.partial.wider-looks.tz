@@ -1,0 +1,128 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { Operand, ResultMode } from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private isWiderPlace(given: Type, wanted: Type): boolean {
+    return this.values.types.isWiderPlace(given, wanted);
+  }
+
+  private widerPartOf(expr: Expr, wanted: Type): Expr | undefined {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Conditional: {
+        const first = tree.exprOf(expr.thenExprId);
+        const second = tree.exprOf(expr.elseExprId);
+
+        return (
+          this.widerPartOf(first, wanted) ?? this.widerPartOf(second, wanted)
+        );
+      }
+      case ExprKind.Binary: {
+        const isChoice =
+          expr.op == BinaryOp.Nullish ||
+          expr.op == BinaryOp.LogOr ||
+          expr.op == BinaryOp.LogAnd;
+        if (!isChoice) {
+          return undefined;
+        }
+
+        const left = tree.exprOf(expr.lhsId);
+        const right = tree.exprOf(expr.rhsId);
+
+        return (
+          this.widerPartOf(left, wanted) ?? this.widerPartOf(right, wanted)
+        );
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.widerPartOf(operand, wanted);
+      }
+      case ExprKind.Name:
+      case ExprKind.Member:
+      case ExprKind.Index:
+      case ExprKind.OptionalChain:
+        return this.widerItself(expr, wanted);
+      case ExprKind.Call:
+        const callee = this.calleeTypeOf(expr);
+        const isGiving =
+          callee != undefined &&
+          callee.kind == TypeKind.Function &&
+          this.values.types.store.giveOfType(callee) == GiveKind.Own;
+        if (isGiving) {
+          return undefined;
+        }
+
+        return this.widerItself(expr, wanted);
+      default:
+        return undefined;
+    }
+  }
+
+  private widerItself(expr: Expr, wanted: Type): Expr | undefined {
+    const given = this.ownTypeOf(expr);
+    if (given == undefined || !this.isWiderPlace(given, wanted)) {
+      return undefined;
+    }
+
+    return expr;
+  }
+
+  private checkWiderLook(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    if (wanted == undefined || !this.isLeftToOwner(operand)) {
+      return;
+    }
+
+    const part = this.widerPartOf(expr, wanted);
+    if (part == undefined) {
+      return;
+    }
+
+    const word = this.exprText(part);
+    const first = this.values.types.typeText(wanted);
+
+    this.errors.write(this.home, part.loc, Code.OwnWiderLook, { word, first });
+  }
+
+  private checkWiderFace(expr: Expr, given: Type, wanted: Type): void {
+    if (!this.values.types.isWiderFace(given, wanted, 0)) {
+      return;
+    }
+
+    const word = this.exprText(expr);
+    const first = this.values.types.typeText(given);
+    const other = this.values.types.typeText(wanted);
+
+    this.errors.write(this.home, expr.loc, Code.OwnWiderFace, {
+      word,
+      first,
+      other,
+    });
+  }
+
+  private checkWiderReturn(
+    value: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    if (this.frameResult() == ResultMode.Mut) {
+      this.checkWiderLook(value, operand, wanted);
+    }
+  }
+}

@@ -49,6 +49,8 @@ partial class Lowering {
 
     const loose = this.actShapeOf(source);
     if (this.ledgerHold(target) == TypeHold.Shared) {
+      this.ledger.leftNoted(value.value);
+
       return this.lockPlaced(frame, value.value, loose, true);
     }
 

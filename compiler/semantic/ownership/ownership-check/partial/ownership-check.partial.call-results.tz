@@ -249,6 +249,10 @@ partial class OwnershipCheck {
       return this.madeLooks(looks, expr.loc);
     }
 
+    if (isLent) {
+      this.checkGuestsLent(expr, uses);
+    }
+
     const isMadeList = this.isMadeLooks(info, type);
     const kind = this.resultLoanKind(info.result);
     const lasting = this.resultLoans(info, receiver, uses);

@@ -1,0 +1,35 @@
+import { replace } from "tz:mem";
+
+// The length of a readonly array and its items stay as they are.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+class Shop {
+  private readonly labels: readonly Label[];
+  private readonly open: Label[];
+
+  public constructor() {
+    this.labels = [new Label("a")];
+    this.open = [new Label("b")];
+  }
+
+  public clear(): void {
+    this.labels.length = 0;
+    this.open.length = 0;
+  }
+
+  public change(): void {
+    const old = replace(this.labels[0], new Label("x"));
+
+    console.log(old?.text ?? "");
+  }
+}
+
+const list: readonly int[] = [1, 2];
+
+list.length = 0;

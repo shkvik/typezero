@@ -32,8 +32,16 @@ partial class ExpressionTypes {
     const tree = this.types.program.tree;
 
     switch (target.kind) {
-      case ExprKind.Name:
       case ExprKind.Member: {
+        this.fieldFilledMark(target, module);
+        const key = this.pathKey(target, module);
+        if (key != undefined) {
+          this.forgetPath(key);
+        }
+
+        return;
+      }
+      case ExprKind.Name: {
         const key = this.pathKey(target, module);
         if (key != undefined) {
           this.forgetPath(key);

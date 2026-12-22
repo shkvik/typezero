@@ -191,9 +191,10 @@ export type Moved = {
   readonly kind: GoneKind;
 };
 
-export type MethodHome = {
+export type CalledHome = {
   readonly module: int;
-  readonly loc: int;
+  readonly fnId: int;
+  readonly owner?: Type;
 };
 
 export type Held = {

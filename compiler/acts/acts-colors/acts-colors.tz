@@ -1,0 +1,220 @@
+import "./partial/acts-colors.partial.names.tz";
+import "./partial/acts-colors.partial.ranges.tz";
+import { cellPut, filled } from "../../ledger/cell-put/cell-put.tz";
+import { kNoRegister } from "../const/acts.const.tz";
+import {
+  hasSecondRegister,
+  hasThirdRegister,
+  pieceReads,
+} from "../piece-reads/piece-reads.tz";
+import {
+  ActsBody,
+  ActsPlace,
+  ActsWrong,
+} from "../types/acts.types.check.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFunction,
+  ActsPiece,
+  ExitKind,
+} from "../types/acts.types.tz";
+
+export class ActsColors {
+  private starts: int[];
+  private ends: int[];
+  private befores: int[][];
+  private readers: int[][];
+  private writers: int[][];
+  private firsts: int[];
+  private lasts: int[];
+  private colors: int[];
+  private count: int;
+  private names: int[];
+  private writes: int[];
+  private sources: int[];
+  private isEntered: boolean[];
+
+  public constructor() {
+    this.starts = [];
+    this.ends = [];
+    this.befores = [];
+    this.readers = [];
+    this.writers = [];
+    this.firsts = [];
+    this.lasts = [];
+    this.colors = [];
+    this.count = 0;
+    this.names = [];
+    this.writes = [];
+    this.sources = [];
+    this.isEntered = [];
+  }
+
+  public narrowed(one: Read<ActsFunction>): ActsBody {
+    const params = one.signature?.params.length ?? 0;
+
+    this.names = [];
+    this.rangesFound(one);
+
+    if (this.areNamesFound(params)) {
+      this.rangesFound(one);
+    }
+
+    this.coloured(params);
+
+    return {
+      index: one.index,
+      title: one.title,
+      isSigned: one.signature != undefined,
+      out: this.colorOf(one.out),
+      blocks: one.blocks.map((block) => this.blockNarrowed(block)),
+    };
+  }
+
+  public readonly restored(
+    one: Read<ActsFunction>,
+    place: ActsPlace,
+  ): ActsPlace {
+    const { block, piece, register, callee, wrong } = place;
+    let known: ActsWrong | undefined = undefined;
+    if (wrong != undefined) {
+      known = {
+        register: this.nameAt(one, place, wrong.register),
+        given: wrong.given,
+        wanted: wrong.wanted,
+        param: wrong.param,
+        isOwn: wrong.isOwn,
+      };
+    }
+
+    return {
+      block,
+      piece,
+      register: this.nameAt(one, place, register),
+      callee,
+      wrong: known,
+    };
+  }
+
+  private readonly nameAt(
+    one: Read<ActsFunction>,
+    place: ActsPlace,
+    color: int,
+  ): int {
+    if (color < 0) {
+      return color;
+    }
+
+    const piece = one.blocks[place.block]?.pieces[place.piece];
+    if (piece == undefined) {
+      return one.out;
+    }
+
+    for (const name of pieceReads(piece)) {
+      if (this.colorOf(name) == color) {
+        return name;
+      }
+    }
+
+    return piece.first;
+  }
+
+  private readonly colorOf(register: int): int {
+    if (register < 0) {
+      return register;
+    }
+
+    return this.colors[this.nameOf(register)] ?? kNoRegister;
+  }
+
+  private coloured(params: int): void {
+    const order: int[] = [];
+    const busy: int[] = [];
+
+    this.colors = filled(this.firsts.length, 0);
+
+    for (let register = 0; register < this.firsts.length; register++) {
+      const isUsed = (this.lasts[register] ?? -1) >= 0;
+      if (register < params) {
+        cellPut(this.colors, register, register);
+        busy.push(this.positions());
+      } else if (isUsed) {
+        order.push(register);
+      }
+    }
+
+    order.sort((one, other) => this.firstOf(one) - this.firstOf(other));
+
+    for (const register of order) {
+      const first = this.firstOf(register);
+      const last = this.lasts[register] ?? 0;
+      let color = busy.findIndex((until) => until < first);
+      if (color < 0) {
+        color = busy.length;
+        busy.push(last);
+      } else {
+        cellPut(busy, color, last);
+      }
+
+      cellPut(this.colors, register, color);
+    }
+
+    this.count = busy.length;
+  }
+
+  public readonly width(): int {
+    return this.count;
+  }
+
+  private readonly positions(): int {
+    return (this.ends[this.ends.length - 1] ?? 0) + 1;
+  }
+
+  private readonly firstOf(register: int): int {
+    return this.firsts[register] ?? 0;
+  }
+
+  private readonly blockNarrowed(block: Read<ActsBlock>): ActsBlock {
+    return {
+      pieces: block.pieces.map((piece) => this.pieceNarrowed(piece)),
+      exit: this.exitNarrowed(block.exit),
+      rank: block.rank,
+      chain: [],
+    };
+  }
+
+  private readonly pieceNarrowed(piece: Read<ActsPiece>): ActsPiece {
+    let second = piece.second;
+    let third = piece.third;
+    if (hasSecondRegister(piece.kind)) {
+      second = this.colorOf(second);
+    }
+    if (hasThirdRegister(piece.kind)) {
+      third = this.colorOf(third);
+    }
+
+    return {
+      kind: piece.kind,
+      first: this.colorOf(piece.first),
+      second,
+      third,
+      shape: piece.shape,
+      callee: piece.callee,
+      args: piece.args.map((arg) => this.colorOf(arg)),
+    };
+  }
+
+  private readonly exitNarrowed(exit: ActsExit): ActsExit {
+    if (exit.kind != ExitKind.Test) {
+      return exit;
+    }
+
+    return {
+      kind: exit.kind,
+      first: this.colorOf(exit.first),
+      second: exit.second,
+      third: exit.third,
+    };
+  }
+}

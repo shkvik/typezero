@@ -1,0 +1,426 @@
+import { cellPut } from "../../ledger/cell-put/cell-put.tz";
+import { ActsCheck } from "../acts-check/acts-check.tz";
+import { ActsColors } from "../acts-colors/acts-colors.tz";
+import { ActsInliner } from "../acts-inliner/acts-inliner.tz";
+import { ActsShapes } from "../acts-shapes/acts-shapes.tz";
+import { ActsSources } from "../acts-sources/acts-sources.tz";
+import {
+  kDisposeEnding,
+  kMostJudged,
+  kMostRaised,
+  kNoCallee,
+} from "../const/acts.const.tz";
+import {
+  ActsPlace,
+  ActsVerdict,
+  ActsWrong,
+  VerdictKind,
+} from "../types/acts.types.check.tz";
+import { ActsFunction, PieceKind } from "../types/acts.types.tz";
+
+export class ActsGuard {
+  private readonly inliner: ActsInliner;
+  private readonly check: ActsCheck;
+  private readonly colors: ActsColors;
+  private readonly shapes: ActsShapes;
+  private readonly closures: readonly boolean[];
+  private readonly remakers: Map<string, int>;
+  private readonly twins: Map<string, int>;
+  private readonly verdicts: Map<int, ActsVerdict>;
+  private roots: boolean[];
+  private needs: boolean[];
+
+  public constructor(
+    inliner: Own<ActsInliner>,
+    check: Own<ActsCheck>,
+    shapes: Own<ActsShapes>,
+    closures: Own<boolean[]>,
+  ) {
+    this.inliner = inliner;
+    this.check = check;
+    this.colors = new ActsColors();
+    this.shapes = shapes;
+    this.closures = closures;
+    this.remakers = new Map<string, int>();
+    this.twins = new Map<string, int>();
+    this.verdicts = new Map<int, ActsVerdict>();
+    this.roots = [];
+    this.needs = [];
+  }
+
+  public judged(sources: ActsSources): ActsVerdict[] {
+    this.rootsFound();
+    this.opensWritten();
+    this.inliner.settled(sources);
+    this.signaturesKept();
+    this.needsFound();
+
+    for (let round = 0; round < kMostRaised; round++) {
+      this.allJudged();
+
+      if (!this.isRaised()) {
+        break;
+      }
+
+      this.needsFound();
+    }
+
+    return this.verdictsListed();
+  }
+
+  public readonly needsListed(): boolean[] {
+    return this.needs.slice();
+  }
+
+  public takeFunctions(): ActsFunction[] {
+    const functions = this.inliner.takeFunctions();
+    const made: ActsFunction[] = [];
+
+    functions.reverse();
+
+    while (functions.length > 0) {
+      const one = functions.pop();
+      if (one != undefined && this.needs[one.index] == true) {
+        made.push(this.functionNarrowed(one));
+      } else if (one != undefined) {
+        made.push(one);
+      }
+    }
+
+    return made;
+  }
+
+  private functionNarrowed(one: Own<ActsFunction>): ActsFunction {
+    const narrow = this.colors.narrowed(one);
+
+    return {
+      index: one.index,
+      name: one.name,
+      title: one.title,
+      module: one.module,
+      loc: one.loc,
+      signature: one.signature,
+      isRead: one.isRead,
+      out: narrow.out,
+      width: this.colors.width(),
+      blocks: narrow.blocks,
+      gaps: one.gaps,
+      opens: one.opens,
+      worlds: one.worlds,
+      isOpen: one.isOpen,
+    };
+  }
+
+  private signaturesKept(): void {
+    this.check.signaturesKept(this.inliner.functionsSeen());
+  }
+
+  private readonly calleesOf(index: int): int[] {
+    const found = new Set<int>();
+    const callees: int[] = [];
+
+    for (const block of this.inliner.functionAt(index)?.blocks ?? []) {
+      for (const piece of block.pieces) {
+        if (piece.kind == PieceKind.Call && piece.callee >= 0) {
+          found.add(piece.callee);
+        }
+      }
+    }
+
+    for (const callee of found) {
+      callees.push(callee);
+    }
+
+    return callees;
+  }
+
+  private rootsFound(): void {
+    const count = this.inliner.count();
+    const called = new Set<int>();
+
+    for (let index = 0; index < count; index++) {
+      for (const callee of this.calleesOf(index)) {
+        if (callee != index) {
+          called.add(callee);
+        }
+      }
+    }
+
+    this.roots = [];
+
+    for (let index = 0; index < count; index++) {
+      this.roots.push(this.isRoot(index, called.has(index)));
+    }
+  }
+
+  private readonly isRoot(index: int, isCalled: boolean): boolean {
+    const one = this.inliner.functionAt(index);
+    if (one == undefined || !one.isRead || one.isOpen) {
+      return false;
+    }
+    if (one.title.endsWith(kDisposeEnding)) {
+      return true;
+    }
+
+    return !isCalled && this.closures[index] != true;
+  }
+
+  private opensWritten(): void {
+    const count = this.inliner.count();
+
+    for (let index = 0; index < count; index++) {
+      const isOpen = this.inliner.functionAt(index)?.isOpen == true;
+      if (isOpen || !this.inliner.isSpreading(index)) {
+        continue;
+      }
+
+      this.inliner.opened(index);
+      this.inliner.spread();
+      this.inliner.closed(index);
+    }
+  }
+
+  private needsFound(): void {
+    const path: int[] = [];
+
+    this.needs = this.roots.slice();
+
+    for (let index = 0; index < this.roots.length; index++) {
+      if (this.roots[index] == true) {
+        path.push(index);
+      }
+    }
+
+    while (path.length > 0) {
+      const at = path.pop() ?? 0;
+
+      for (const callee of this.calleesOf(at)) {
+        const isRead = this.inliner.functionAt(callee)?.isRead == true;
+        if (isRead && this.needs[callee] != true) {
+          cellPut(this.needs, callee, true);
+          path.push(callee);
+        }
+      }
+    }
+  }
+
+  private readonly hasGaps(index: int): boolean {
+    const count = this.inliner.functionAt(index)?.gaps.length ?? 0;
+
+    return count > 0;
+  }
+
+  private allJudged(): void {
+    for (let index = 0; index < this.needs.length; index++) {
+      if (this.needs[index] != true || this.verdicts.has(index)) {
+        continue;
+      }
+      if (!this.hasGaps(index)) {
+        this.oneJudged(index);
+      }
+    }
+  }
+
+  private oneJudged(index: int): void {
+    for (let round = 0; round < kMostJudged; round++) {
+      const one = this.inliner.functionAt(index);
+      if (one == undefined) {
+        return;
+      }
+
+      const narrow = this.colors.narrowed(one);
+      const verdict = this.check.judged(narrow);
+      const isRefused = verdict.kind == VerdictKind.Refused;
+
+      this.verdicts.set(index, verdict);
+
+      if (!isRefused || !this.isMended(index)) {
+        return;
+      }
+      if (this.hasGaps(index)) {
+        this.verdicts.delete(index);
+
+        return;
+      }
+    }
+  }
+
+  private isMended(index: int): boolean {
+    const places = this.verdicts.get(index)?.places.slice() ?? [];
+    if (places.length == 0) {
+      return false;
+    }
+
+    const restored: ActsPlace[] = [];
+    const one = this.inliner.functionAt(index);
+    if (one == undefined) {
+      return false;
+    }
+
+    for (const place of places) {
+      restored.push(this.colors.restored(one, place));
+    }
+
+    this.inliner.opened(index);
+
+    for (const place of restored) {
+      if (!this.isPlaceMended(place)) {
+        return false;
+      }
+    }
+
+    this.inliner.spread();
+    this.inliner.closed(index);
+
+    return true;
+  }
+
+  private isPlaceMended(place: ActsPlace): boolean {
+    const { block, piece, register, callee, wrong } = place;
+    if (wrong != undefined && this.isRemaking(wrong)) {
+      this.remadeAt(block, piece, wrong);
+
+      return true;
+    }
+    if (wrong != undefined && this.isTwinned(wrong)) {
+      this.twinCalled(block, piece, callee, wrong);
+
+      return true;
+    }
+    if (register >= 0) {
+      this.inliner.testedAt(block, piece, register);
+
+      return true;
+    }
+
+    return callee != kNoCallee && this.inliner.isWrittenAt(block, piece);
+  }
+
+  private readonly isRemaking(wrong: Read<ActsWrong>): boolean {
+    return wrong.isOwn && this.shapes.isRemade(wrong.given, wrong.wanted);
+  }
+
+  private readonly isTwinned(wrong: Read<ActsWrong>): boolean {
+    return wrong.param >= 0 && this.shapes.isAlike(wrong.given, wrong.wanted);
+  }
+
+  private twinCalled(
+    block: int,
+    piece: int,
+    callee: int,
+    wrong: ActsWrong,
+  ): void {
+    const key = `${callee} ${wrong.param} ${wrong.given}`;
+    let twin = this.twins.get(key) ?? kNoCallee;
+    if (twin == kNoCallee) {
+      const isLooking = this.shapes.hasLooks(wrong.given);
+
+      twin = this.inliner.twinAdded(
+        callee,
+        wrong.param,
+        wrong.given,
+        isLooking,
+      );
+
+      this.twins.set(key, twin);
+      this.functionAdded(twin);
+    }
+
+    this.inliner.calledAt(block, piece, twin);
+  }
+
+  private functionAdded(index: int): void {
+    const made = this.inliner.functionAt(index);
+    const isRead = made?.isRead == true;
+
+    this.needs.push(isRead);
+    this.roots.push(false);
+
+    if (made != undefined) {
+      this.check.signatureKept(made);
+    }
+  }
+
+  private remadeAt(block: int, piece: int, wrong: ActsWrong): void {
+    const key = `${wrong.given} ${wrong.wanted}`;
+    let remaker = this.remakers.get(key) ?? kNoCallee;
+    if (remaker == kNoCallee) {
+      remaker = this.inliner.remakerAdded(wrong.given, wrong.wanted);
+
+      this.remakers.set(key, remaker);
+      this.functionAdded(remaker);
+    }
+
+    this.inliner.remadeAt(block, piece, wrong.register, remaker);
+  }
+
+  private readonly refusedListed(): int[] {
+    const found: int[] = [];
+
+    for (let index = 0; index < this.needs.length; index++) {
+      const isRefused = this.verdicts.get(index)?.kind == VerdictKind.Refused;
+      const isLeft = this.roots[index] != true;
+      if (isRefused && this.needs[index] == true && isLeft) {
+        found.push(index);
+      }
+    }
+
+    return found;
+  }
+
+  private isRaised(): boolean {
+    let isMoving = false;
+
+    for (const refused of this.refusedListed()) {
+      if (this.isRaisedOne(refused)) {
+        isMoving = true;
+      }
+    }
+
+    return isMoving;
+  }
+
+  private isRaisedOne(refused: int): boolean {
+    let isMoving = false;
+
+    for (let index = 0; index < this.needs.length; index++) {
+      const isCaller =
+        this.needs[index] == true &&
+        index != refused &&
+        this.calleesOf(index).includes(refused);
+      if (!isCaller) {
+        continue;
+      }
+
+      this.inliner.opened(index);
+
+      if (this.inliner.bodiesWritten(refused)) {
+        this.inliner.spread();
+        this.inliner.closed(index);
+        this.verdicts.delete(index);
+        isMoving = true;
+      }
+    }
+
+    return isMoving;
+  }
+
+  private readonly verdictsListed(): ActsVerdict[] {
+    const found: ActsVerdict[] = [];
+
+    for (let index = 0; index < this.needs.length; index++) {
+      const one = this.verdicts.get(index);
+      if (this.needs[index] == true && one != undefined) {
+        found.push({
+          index: one.index,
+          title: one.title,
+          kind: one.kind,
+          why: one.why,
+          places: one.places.slice(),
+        });
+      }
+    }
+
+    return found;
+  }
+}

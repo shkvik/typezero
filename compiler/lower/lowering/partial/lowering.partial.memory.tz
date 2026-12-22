@@ -343,7 +343,10 @@ partial class Lowering {
     const scope = frame.scopes[frame.scopes.length - 1];
     if (scope != undefined && this.isManaged(place.tz)) {
       scope.push(place);
-      this.ledger.ownerMade(place.pointer, place.flag);
+
+      const nest = this.nestShape(place);
+
+      this.ledger.ownerMade(place.pointer, place.flag, nest);
       this.resultPlaced(place);
     }
   }

@@ -79,6 +79,8 @@ export class LedgerCheck {
   private readonly toldKeys: Set<string>;
   private readonly marksLive: Map<int, int[]>;
   private readonly layoutKey: int;
+  private readonly newPlaces: Set<int>;
+  private isPlacing: boolean;
   private mistakes: LedgerMistake[];
   private live: int[][];
   private current: int;
@@ -123,6 +125,8 @@ export class LedgerCheck {
     this.sites = new Map<int, LedgerStory>();
     this.toldKeys = new Set<string>();
     this.marksLive = new Map<int, int[]>();
+    this.newPlaces = new Set<int>();
+    this.isPlacing = false;
     this.mistakes = [];
     this.live = [];
     this.current = 0;

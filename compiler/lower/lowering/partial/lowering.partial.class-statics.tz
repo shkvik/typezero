@@ -45,6 +45,7 @@ partial class Lowering {
         hold: noted.hold,
         shape: noted.shape,
         isFixed: false,
+        isKept: false,
         isNullable,
       });
 

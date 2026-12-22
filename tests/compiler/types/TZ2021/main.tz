@@ -1,0 +1,41 @@
+// A class does not make a field writable that the class it extends declares
+// readonly: what looks at the value through the parent counts on it to stay.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+class Labelled {
+  public readonly label: Label;
+
+  public constructor() {
+    this.label = new Label("a");
+  }
+}
+
+class Crate extends Labelled {
+  public override label: Label;
+
+  public constructor() {
+    super();
+    this.label = new Label("b");
+  }
+}
+
+class Box extends Labelled {
+  public constructor(public label: Own<Label>) {
+    super();
+  }
+}
+
+class Shelf extends Labelled {
+  public override readonly label: Label;
+
+  public constructor() {
+    super();
+    this.label = new Label("c");
+  }
+}

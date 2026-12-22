@@ -1,4 +1,5 @@
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   IrCallee,
@@ -43,7 +44,7 @@ partial class Lowering {
 
     if (frame.scopes.length == 0) {
       this.managedGlobals.push(place);
-      this.ledger.ownerMade(pointer, flag);
+      this.ledger.ownerMade(pointer, flag, kNoShape);
     } else {
       this.keepPlace(frame, place);
     }

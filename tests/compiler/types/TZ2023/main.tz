@@ -1,0 +1,39 @@
+// A readonly tuple does not turn into a tuple that may be changed.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+type Pair = readonly [Label, int];
+
+type Shelf = {
+  pair: [Label, int];
+};
+
+function change(pair: [Label, int]): void {
+  pair[0] = new Label("changed");
+}
+
+function shown(pair: Read<[Label, int]>): string {
+  return pair[0].text;
+}
+
+function opened(pair: Own<Pair>): [Label, int] {
+  return pair;
+}
+
+function made(): Pair {
+  return [new Label("a"), 1];
+}
+
+const pair = made();
+const open: [Label, int] = [new Label("b"), 2];
+const list: [Label, int][] = [made()];
+const shelf: Shelf = { pair: made() };
+const wide: Pair = open;
+
+change(pair);
+console.log(shown(pair));

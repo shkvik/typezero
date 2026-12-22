@@ -1,7 +1,7 @@
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { Lowering } from "../lowering.tz";
-import { kDoubleType } from "../const/lowering.const.tz";
+import { kDoubleType, kFaceText } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -21,6 +21,15 @@ partial class Lowering {
     }
     if (value.tz.kind == TypeKind.Undefined) {
       return { type, value: this.ir.zero(type), tz: target };
+    }
+    if (this.isMisread(value.tz, target, 0)) {
+      const own = this.values.types.typeText(value.tz);
+      const face = this.values.types.typeText(target);
+      const text = `'${own}' ${kFaceText} '${face}'`;
+
+      this.notLowered(frame.module, loc, text);
+
+      return undefined;
     }
     if (this.isJsonish(value.tz) || this.isJsonish(target)) {
       return this.jsonConverted(frame, value, target, loc);
@@ -60,6 +69,7 @@ partial class Lowering {
       const retyped = this.retyped(value, type, kept);
 
       this.lockNoted(frame, value, kept);
+      this.guestNoted(value.value, value.tz, kept);
 
       return this.uniqueOwned(frame, value, retyped);
     }

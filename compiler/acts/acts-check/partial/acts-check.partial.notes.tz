@@ -27,6 +27,16 @@ partial class ActsCheck {
     return isInside && first.part != second.part;
   }
 
+  private readonly isBeside(
+    change: ActsChange,
+    register: int,
+    way: ActsSpot,
+  ): boolean {
+    const isHolder = register == change.holder;
+
+    return isHolder || this.isParted(change.top, change.side, way);
+  }
+
   private readonly refilled(root: ActsRoot, full: int): ActsRoot {
     return {
       isAlive: root.isAlive,
@@ -138,7 +148,7 @@ partial class ActsCheck {
     for (let register = 0; register < width; register++) {
       const came = this.cameKept(change, state.cameOf(register));
       let way = state.wayOf(register);
-      const isSide = this.isParted(change.top, change.side, way);
+      const isSide = this.isBeside(change, register, way);
       if (way.top == change.top && !isSide) {
         way = this.noSpot();
       }

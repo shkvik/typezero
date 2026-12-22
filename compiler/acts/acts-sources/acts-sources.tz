@@ -13,25 +13,23 @@ import {
 
 export class ActsSources {
   private readonly looks: readonly boolean[];
-  private readonly worlds: readonly boolean[];
+  private readonly worlds: readonly int[];
   private readonly masks: int[];
   private readonly insides: boolean[];
   private readonly makers: boolean[];
-  private readonly changes: boolean[];
-  private readonly passes: ActsPass[][];
+  private readonly changes: int[];
   private marks: int[];
   private holds: int[];
   private deeps: boolean[];
   private isMoving: boolean;
 
-  public constructor(looks: Own<boolean[]>, worlds: Own<boolean[]>) {
+  public constructor(looks: Own<boolean[]>, worlds: Own<int[]>) {
     this.looks = looks;
     this.worlds = worlds;
     this.masks = [];
     this.insides = [];
     this.makers = [];
     this.changes = [];
-    this.passes = [];
     this.marks = [];
     this.holds = [];
     this.deeps = [];
@@ -85,9 +83,32 @@ export class ActsSources {
   }
 
   private readonly isFollowed(one: Read<ActsFunction>): boolean {
-    const isWorldly = this.isNarrow(one) && this.worlds[one.index] == true;
+    return this.isWeighed(one) || this.isSourced(one);
+  }
 
-    return isWorldly || this.isSourced(one);
+  private readonly isWeighed(one: Read<ActsFunction>): boolean {
+    const params = one.signature?.params ?? [];
+    const isLending = params.some((param) => param.pass == ActsPass.Lent);
+    const isWorldly = (this.worlds[one.index] ?? 0) > 0;
+
+    return this.isNarrow(one) && (isWorldly || isLending);
+  }
+
+  private readonly passMask(one: Read<ActsFunction>): int {
+    const isKnown = this.isNarrow(one) && one.gaps.length == 0;
+    let mask = 0;
+    let bit = 1;
+
+    for (const param of one.signature?.params ?? []) {
+      const isLent = param.pass == ActsPass.Lent && !param.isFresh;
+      if (param.pass != ActsPass.Read && !(isLent && isKnown)) {
+        mask = mask | bit;
+      }
+
+      bit = bit << 1;
+    }
+
+    return mask;
   }
 
   private declared(one: Read<ActsFunction>): void {
@@ -102,13 +123,10 @@ export class ActsSources {
       }
     }
 
-    const params = one.signature?.params ?? [];
-
-    this.passes.push(params.map((param) => param.pass));
     this.masks.push(mask);
     this.insides.push(kind == GivesKind.Item && isDeclared);
     this.makers.push(kind == GivesKind.Fresh);
-    this.changes.push(!this.isNarrow(one));
+    this.changes.push(this.passMask(one));
   }
 
   private isGrown(one: Read<ActsFunction>): boolean {
@@ -125,8 +143,8 @@ export class ActsSources {
       }
     }
 
-    const isChanging = this.isWorldChanged(one);
-    const wasChanging = this.changes[one.index] == true;
+    const wasChanging = this.changes[one.index] ?? 0;
+    const isChanging = wasChanging | this.changedBy(one);
 
     cellPut(this.changes, one.index, isChanging);
 
@@ -151,51 +169,43 @@ export class ActsSources {
     return !isSame;
   }
 
-  private readonly isWorldChanged(one: Read<ActsFunction>): boolean {
-    const count = one.signature?.params.length ?? 0;
-    const world = 1 << (count - 1);
-    if (this.worlds[one.index] != true) {
-      return false;
+  private readonly changedBy(one: Read<ActsFunction>): int {
+    let mask = 0;
+
+    for (const block of one.blocks) {
+      for (const piece of block.pieces) {
+        mask = mask | this.changedIn(piece);
+      }
     }
 
-    return one.blocks.some((block) => {
-      return block.pieces.some((piece) => this.isChange(piece, world));
-    });
+    return mask;
   }
 
-  private readonly isChange(piece: Read<ActsPiece>, world: int): boolean {
+  private readonly changedIn(piece: Read<ActsPiece>): int {
     switch (piece.kind) {
       case PieceKind.Put:
       case PieceKind.Store:
-        return this.isMarked(piece.first, world);
+        return this.marks[piece.first] ?? 0;
       case PieceKind.Take:
-        return this.isMarked(piece.second, world);
+        return this.marks[piece.second] ?? 0;
       case PieceKind.Call:
-        return this.isGivenAway(piece, world);
+        return this.givenAway(piece);
       default:
-        return false;
+        return 0;
     }
   }
 
-  private readonly isMarked(register: int, world: int): boolean {
-    return ((this.marks[register] ?? 0) & world) != 0;
-  }
-
-  private readonly isGivenAway(call: Read<ActsPiece>, world: int): boolean {
-    const passes = this.passes[call.callee] ?? [];
+  private readonly givenAway(call: Read<ActsPiece>): int {
+    const changed = this.changes[call.callee] ?? 0;
+    let mask = 0;
 
     for (let at = 0; at < call.args.length; at++) {
-      const isLast = at + 1 == passes.length;
-      let isChanging = (passes[at] ?? ActsPass.Read) != ActsPass.Read;
-      if (isLast && this.worlds[call.callee] == true) {
-        isChanging = this.changes[call.callee] == true;
-      }
-      if (isChanging && this.isMarked(call.args[at] ?? -1, world)) {
-        return true;
+      if (at >= kMostSources || (changed & (1 << at)) != 0) {
+        mask = mask | (this.marks[call.args[at] ?? -1] ?? 0);
       }
     }
 
-    return false;
+    return mask;
   }
 
   private started(one: Read<ActsFunction>): void {
@@ -306,23 +316,36 @@ export class ActsSources {
     this.deepened(call.first, this.insides[call.callee] == true);
   }
 
+  private readonly passOf(
+    one: Read<ActsFunction>,
+    param: Read<ActsParam>,
+    at: int,
+  ): ActsPass {
+    const count = one.signature?.params.length ?? 0;
+    const isWorld = at >= count - (this.worlds[one.index] ?? 0);
+    const isChanged = ((this.changes[one.index] ?? 0) & (1 << at)) != 0;
+    if (param.pass == ActsPass.Own || param.isFresh) {
+      return param.pass;
+    }
+    if (param.pass == ActsPass.Lent && !isChanged) {
+      return ActsPass.Read;
+    }
+    if (isWorld && isChanged) {
+      return ActsPass.Lent;
+    }
+
+    return param.pass;
+  }
+
   private signed(one: ActsFunction): void {
     const signature = one.signature;
-    const isWorldly = this.worlds[one.index] == true;
-    if (signature == undefined || !(isWorldly || this.isFollowed(one))) {
+    if (signature == undefined || !this.isFollowed(one)) {
       return;
     }
 
-    const last = signature.params.length - 1;
-    const isChanging = isWorldly && this.changes[one.index] == true;
     const params = signature.params.map((param, at): ActsParam => {
-      let pass = param.pass;
-      if (at == last && isChanging) {
-        pass = ActsPass.Lent;
-      }
-
       return {
-        pass,
+        pass: this.passOf(one, param, at),
         shape: param.shape,
         isNullable: param.isNullable,
         isFresh: param.isFresh,

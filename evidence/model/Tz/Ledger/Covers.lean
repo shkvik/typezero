@@ -34,6 +34,16 @@ def Check.turned (head after : Check) (width : Nat) (a : Nat) : Nat :=
 def coversTops (turn : Nat → Nat) (next : Nat) (as bs : List Nat) : Bool :=
   as.all (fun a => decide (a < next)) && bs.all fun b => as.any fun a => turn a == b
 
+/-- The register of `head` is a look at one of the roots `as`, and the register of `after`
+is an owner of the root `b`, which is one of them: the block of a root is a part of its own
+value. Nothing is said of the way to it, so the look must not be held for firm. -/
+def Check.coversOwner (head after : Check) (turn : Nat → Nat) (r : Nat) (as : List Nat)
+    (s : Shape) (b : Nat) : Bool :=
+  !head.firm r && coversTops turn head.next as [b] &&
+    match after.root b with
+    | some root => root.shape == s
+    | none => false
+
 def Check.coversSeen (head after : Check) (turn : Nat → Nat) (r : Nat) : Bool :=
   match head.seen r, after.seen r with
   | .gone, _ => true
@@ -44,6 +54,8 @@ def Check.coversSeen (head after : Check) (turn : Nat → Nat) (r : Nat) : Bool 
   | .loose as s, .loose bs t => s == t && coversTops turn head.next as bs
   | .loose as s, .item bs t => s == t && coversTops turn head.next as bs
   | .loose as _, .null => as.all (fun a => decide (a < head.next))
+  | .item as s, .root b => head.coversOwner after turn r as s b
+  | .loose as s, .root b => head.coversOwner after turn r as s b
   | _, _ => false
 
 def Check.coversRoot (head after : Check) (turn : Nat → Nat) (a : Nat) : Bool :=
@@ -210,6 +222,36 @@ theorem coversSpot_or {turn : Nat → Nat} {next n i : Nat} {other : Option (Nat
   · exact ⟨(coversSpot_some same).1, Or.inl (coversSpot_some same).2⟩
   · exact ⟨by simpa [nextOf] using low, Or.inr nothing⟩
 
+theorem coversOwner_some {head after : Check} {turn : Nat → Nat} {r b : Nat}
+    {as : List Nat} {s : Shape} (covered : head.coversOwner after turn r as s b = true) :
+    head.firm r = false ∧ (∀ a ∈ as, a < head.next) ∧
+      (∀ k ∈ [b], ∃ a ∈ as, turn a = k) ∧
+      ∃ root, after.root b = some root ∧ root.shape = s := by
+  unfold Check.coversOwner at covered
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at covered
+  obtain ⟨⟨loose, tops⟩, whole⟩ := covered
+  obtain ⟨low, mapped⟩ := coversTops_some tops
+  refine ⟨loose, low, mapped, ?_⟩
+  cases known : after.root b with
+  | none => simp [known] at whole
+  | some root =>
+    rw [known] at whole
+    exact ⟨root, rfl, beq_iff_eq.mp whole⟩
+
+/-- The block of a root is inside the value of that root. -/
+theorem Fits.inside_self {place : Nat → Blk} {tag : Blk → Option Tag} {c : Check}
+    {m : Machine} (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
+    (known : c.root n = some root) :
+    Inside place tag c m.cells [n] root.shape (place n) := by
+  intro living
+  obtain ⟨other, found, alive⟩ := living n (by simp)
+  rw [known] at found
+  cases found
+  refine ⟨n, by simp, ?_⟩
+  cases frozen : root.frozen with
+  | false => exact Or.inl ⟨_, fits.roots n root known alive frozen, rfl, rfl⟩
+  | true => exact Or.inr ⟨root, known, frozen, .self⟩
+
 /-- What `after` describes, `head` describes too, with its roots turned. -/
 theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head after : Check}
     {m : Machine} {width : Nat} (fits : Fits frame guest origin place tag after m)
@@ -343,6 +385,11 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
           rw [after_seen] at agree
           obtain ⟨_, x, value, among⟩ := agree
           exact ⟨low, x, value, inside_on mapped (test.1 ▸ among)⟩
+        | root b =>
+          simp only [head_seen, after_seen] at test
+          obtain ⟨_, low, mapped, root, known, shape⟩ := coversOwner_some test
+          rw [after_seen] at agree
+          exact ⟨low, _, agree.2, inside_on mapped (shape ▸ fits.inside_self known)⟩
         | _ => simp [head_seen, after_seen] at test
       | loose as s =>
         cases after_seen : after.seen r with
@@ -365,6 +412,11 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
           simp only [head_seen, after_seen, List.all_eq_true, decide_eq_true_eq] at test
           rw [after_seen] at agree
           exact ⟨test, Or.inl agree⟩
+        | root b =>
+          simp only [head_seen, after_seen] at test
+          obtain ⟨_, low, mapped, root, known, shape⟩ := coversOwner_some test
+          rw [after_seen] at agree
+          exact ⟨low, Or.inr ⟨_, agree.2, inside_on mapped (shape ▸ fits.inside_self known)⟩⟩
         | _ => simp [head_seen, after_seen] at test
     · rw [wide r (Nat.le_of_not_lt inside)]
       trivial
@@ -465,6 +517,10 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
           simp only [item, after_seen, Bool.and_eq_true, beq_iff_eq] at test
           obtain ⟨_, mapped⟩ := coversTops_some test.2
           exact ⟨bs, Or.inl (by rw [test.1]), mapped⟩
+        | root b =>
+          simp only [item, after_seen] at test
+          rw [(coversOwner_some test).1] at firm
+          cases firm
         | _ => simp [item, after_seen] at test
       · cases after_seen : after.seen r with
         | loose bs t =>
@@ -479,6 +535,10 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
           rw [after_seen] at agree
           rw [value] at agree
           cases agree
+        | root b =>
+          simp only [loose, after_seen] at test
+          rw [(coversOwner_some test).1] at firm
+          cases firm
         | _ => simp [loose, after_seen] at test
     obtain ⟨bs, seen_after, mapped⟩ := found_after
     have live_after : ∀ b ∈ bs, after.Live b := by

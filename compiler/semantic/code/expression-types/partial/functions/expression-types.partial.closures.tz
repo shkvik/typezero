@@ -268,15 +268,29 @@ partial class ExpressionTypes {
     given: FunctionParameter,
     module: int,
   ): void {
+    const tree = this.types.program.tree;
+
     const isTaken = given.pass == PassKind.Own || given.pass == PassKind.Once;
-    if (isTaken || !this.isLentSplit(given.type, type)) {
+    if (isTaken) {
       return;
     }
 
     const word = param.name;
     const first = this.types.typeText(type);
+    if (this.isLentSplit(given.type, type)) {
+      const code = Code.OwnCopyShared;
 
-    this.errors.write(module, param.loc, Code.OwnCopyShared, { word, first });
+      return this.errors.write(module, param.loc, code, { word, first });
+    }
+
+    const written = tree.typeRefAt(param.typeId);
+    const pass = this.types.passOf(written, param.form.kind);
+    const isRead = given.pass == PassKind.Read || pass == PassKind.Read;
+    if (!isRead && this.types.isWiderPlace(given.type, type)) {
+      const code = Code.OwnWiderLook;
+
+      this.errors.write(module, param.loc, code, { word, first });
+    }
   }
 
   private closureResult(

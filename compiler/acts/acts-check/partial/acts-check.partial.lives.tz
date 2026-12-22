@@ -1,13 +1,11 @@
 import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
 import { ActsState } from "../../acts-state/acts-state.tz";
-import { SeenKind } from "../../types/acts.types.check.tz";
 import {
-  ActsBlock,
-  ActsExit,
-  ActsPiece,
-  ExitKind,
-  PieceKind,
-} from "../../types/acts.types.tz";
+  isPieceWriting,
+  pieceReads,
+} from "../../piece-reads/piece-reads.tz";
+import { SeenKind } from "../../types/acts.types.check.tz";
+import { ActsBlock, ActsExit, ExitKind } from "../../types/acts.types.tz";
 import { ActsCheck } from "../acts-check.tz";
 
 partial class ActsCheck {
@@ -28,7 +26,10 @@ partial class ActsCheck {
     return lives[block]?.slice() ?? this.allOf(true);
   }
 
-  private readonly liveOut(lives: Read<boolean[][]>, exit: ActsExit): boolean[] {
+  private readonly liveOut(
+    lives: Read<boolean[][]>,
+    exit: ActsExit,
+  ): boolean[] {
     switch (exit.kind) {
       case ExitKind.Jump:
         return this.liveAt(lives, exit.first);
@@ -63,43 +64,6 @@ partial class ActsCheck {
     return made;
   }
 
-  private readonly isWriting(kind: PieceKind): boolean {
-    switch (kind) {
-      case PieceKind.Make:
-      case PieceKind.Copy:
-      case PieceKind.Clear:
-      case PieceKind.Mark:
-      case PieceKind.Item:
-      case PieceKind.Field:
-      case PieceKind.Take:
-      case PieceKind.Call:
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  private readonly readsOf(piece: Read<ActsPiece>): int[] {
-    switch (piece.kind) {
-      case PieceKind.Copy:
-      case PieceKind.Item:
-      case PieceKind.Field:
-      case PieceKind.Take:
-        return [piece.second];
-      case PieceKind.Read:
-      case PieceKind.DropIf:
-      case PieceKind.Lock:
-        return [piece.first];
-      case PieceKind.Put:
-      case PieceKind.Store:
-        return [piece.first, piece.third];
-      case PieceKind.Call:
-        return piece.args.slice();
-      default:
-        return [];
-    }
-  }
-
   private readonly liveIn(
     lives: Read<boolean[][]>,
     block: Read<ActsBlock>,
@@ -111,11 +75,11 @@ partial class ActsCheck {
       if (piece == undefined) {
         continue;
       }
-      if (this.isWriting(piece.kind)) {
+      if (isPieceWriting(piece.kind)) {
         cellPut(made, piece.first, false);
       }
 
-      for (const register of this.readsOf(piece)) {
+      for (const register of pieceReads(piece)) {
         cellPut(made, register, true);
       }
     }
@@ -141,7 +105,7 @@ partial class ActsCheck {
   }
 
   private readonly livesOf(blocks: Read<readonly ActsBlock[]>): boolean[][] {
-    let lives: boolean[][] = [];
+    const lives: boolean[][] = [];
     let isChanging = true;
 
     while (lives.length < blocks.length) {
@@ -149,11 +113,9 @@ partial class ActsCheck {
     }
 
     while (isChanging) {
-      const next: boolean[][] = [];
-
       isChanging = false;
 
-      for (let here = 0; here < blocks.length; here++) {
+      for (let here = blocks.length - 1; here >= 0; here--) {
         const block = blocks[here];
         if (block == undefined) {
           continue;
@@ -162,12 +124,9 @@ partial class ActsCheck {
         const made = this.liveIn(lives, block);
         if (!this.isSameLife(made, lives[here])) {
           isChanging = true;
+          cellPut(lives, here, made);
         }
-
-        next.push(made);
       }
-
-      lives = next;
     }
 
     return lives;

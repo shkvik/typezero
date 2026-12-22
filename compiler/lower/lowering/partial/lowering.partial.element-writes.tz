@@ -143,6 +143,7 @@ partial class Lowering {
 
     if (this.isLookingArray(holder.tz)) {
       frame.made.store(value.value, pointer);
+      this.itemPut(frame, array, item);
     } else {
       this.stored(frame, place, value);
     }

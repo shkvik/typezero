@@ -1,0 +1,76 @@
+class Doc {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+interface Noted {
+  name: string;
+  docs: Doc[];
+}
+
+function made(): Doc[] {
+  return [new Doc("a"), new Doc("b")];
+}
+
+function tally(items: Read<Doc[] | undefined>): int {
+  return items?.length ?? 5;
+}
+
+function drained(items: Own<Doc[] | undefined>): int {
+  return items?.length ?? 6;
+}
+
+function noted(value: Read<Noted> | undefined): int {
+  return value?.docs.length ?? 7;
+}
+
+function run(): void {
+  const none: Doc[] | undefined = undefined;
+  const again = none;
+
+  const other: Doc[] | undefined = undefined;
+
+  console.log(tally(other), tally(again));
+
+  let text: string | undefined = undefined;
+  let one: Doc | undefined = undefined;
+  let value: Noted | undefined = undefined;
+  let found: Map<string, Doc> | undefined = undefined;
+
+  if (one != undefined) {
+    console.log(one.name);
+  }
+  if (again != undefined) {
+    console.log(again.length);
+  }
+
+  console.log(noted(value), found?.size ?? 8, text?.length ?? 9);
+
+  const list = again ?? made();
+
+  console.log(list.length);
+
+  const job = (items: Read<Doc[]> | undefined): int => items?.length ?? 4;
+
+  console.log(job(undefined), job(list));
+
+  let late: Doc[] | undefined = undefined;
+
+  for (let index = 0; index < 2; index++) {
+    if (late != undefined) {
+      late.push(new Doc("p"));
+      console.log(late.length);
+    }
+  }
+
+  const taken: Doc[] | undefined = undefined;
+
+  console.log(drained(taken));
+}
+
+run();

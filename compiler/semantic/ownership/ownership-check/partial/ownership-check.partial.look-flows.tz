@@ -44,6 +44,7 @@ partial class OwnershipCheck {
 
     this.checkLooks(part, wanted, ParamMode.Own);
     this.checkLentShare(part, operand, wanted);
+    this.checkGuestSide(part, wanted);
   }
 
   private checkGiven(
@@ -100,7 +101,9 @@ partial class OwnershipCheck {
     const source = this.values.types.definedType(given);
     const target = this.values.types.definedType(wanted);
     const isOpen =
-      target.kind == TypeKind.TypeParameter || target.kind == TypeKind.Unknown;
+      target.kind == TypeKind.TypeParameter ||
+      target.kind == TypeKind.Unknown ||
+      target.kind == TypeKind.Json;
     if (isOpen) {
       return this.openClash(source, target, isRead);
     }

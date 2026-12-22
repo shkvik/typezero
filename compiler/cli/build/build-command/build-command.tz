@@ -12,12 +12,13 @@ import { kSourceExtension } from "../../../program/module/const/module.const.tz"
 import { Program } from "../../../program/module/types/module.types.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
 import { ActsCheck } from "../../../acts/acts-check/acts-check.tz";
-import {
-  kActsOption,
-  kDoubtsOption,
-} from "../../../acts/const/acts.const.tz";
+import { kActsOption } from "../../../acts/const/acts.const.tz";
+import { ActsGuard } from "../../../acts/acts-guard/acts-guard.tz";
+import { ActsInliner } from "../../../acts/acts-inliner/acts-inliner.tz";
 import { ActsReader } from "../../../acts/acts-reader/acts-reader.tz";
-import { ActsWarnings } from "../../../acts/acts-warnings/acts-warnings.tz";
+import { ActsReport } from "../../../acts/acts-report/acts-report.tz";
+import { ActsShapes } from "../../../acts/acts-shapes/acts-shapes.tz";
+import { ActsSources } from "../../../acts/acts-sources/acts-sources.tz";
 import { ActsWriter } from "../../../acts/acts-writer/acts-writer.tz";
 import { kTangledText } from "../../../ledger/const/ledger.const.tz";
 import { LedgerCheck } from "../../../ledger/ledger-check/ledger-check.tz";
@@ -50,6 +51,7 @@ import {
   kLedgerNote,
   kLedgerUnfinished,
   kLedgerWord,
+  kModelNote,
 } from "./const/build-command.const.tz";
 import { BuildOptions } from "./types/build-command.types.tz";
 import { NativeLibraries } from "../native-libraries/native-libraries.tz";
@@ -108,11 +110,13 @@ export class BuildCommand {
     const borrows = ownership.takeBorrows();
     const closures = ownership.takeLentClosures();
     const changed = ownership.takeChangedConstants();
+    const replaced = ownership.takeReplacedConstants();
     const kept = ownership.takeKeptValues();
     const held = ownership.takeHeldCopies();
     const lowering = new Lowering(ownership.values, moves, borrows, closures);
 
     lowering.keepChangedConstants(changed);
+    lowering.keepReplacedConstants(replaced);
     lowering.keepTemporaries(kept);
     lowering.copyHeld(held);
 
@@ -149,10 +153,6 @@ export class BuildCommand {
       return;
     }
 
-    for (const doubt of this.doubts) {
-      this.report.note(doubt);
-    }
-
     const ir = lowering.ir;
 
     const natives = new NativeLibraries();
@@ -173,30 +173,36 @@ export class BuildCommand {
     const path = options.acts;
     const reader = new ActsReader(ledger);
     const functions = reader.listing(lowering.ir);
+    const inliner = new ActsInliner(functions, reader.fits());
     const check = new ActsCheck(reader.shapes(), reader.knots());
-    const verdicts = check.judged(functions);
+    const shapes = new ActsShapes(
+      reader.shapes(),
+      reader.knots(),
+      reader.counted(),
+    );
+    const closures = reader.closuresListed();
+    const guard = new ActsGuard(inliner, check, shapes, closures);
+    const looks = reader.looksListed();
+    const sources = new ActsSources(looks, reader.worldsPassed());
+    const verdicts = guard.judged(sources);
+    const needs = guard.needsListed();
+    const judged = guard.takeFunctions();
     if (path != undefined) {
-      const shapes = reader.shapes();
+      const known = reader.shapes();
       const writer = new ActsWriter();
       const misses = reader.misses();
-      const text = writer.text(functions, shapes, reader.knots(), misses);
-      const checked = check.lines(verdicts);
+      const knots = reader.knots();
+      const text = writer.text(judged, needs, known, knots, misses);
+      const checked = writer.checked(verdicts);
 
       writeFileSync(path, text);
       writeFileSync(`${path}.checked`, checked.join("\n") + "\n");
     }
 
-    const warnings = new ActsWarnings(options.entry);
+    const report = new ActsReport(options.entry);
     const program = lowering.sourceProgram();
 
-    const isListing = options.isListingDoubts;
-
-    this.doubts = warnings.lines(program, functions, verdicts, isListing);
-
-    const summary = warnings.summary(isListing);
-    if (summary != "") {
-      this.doubts.push(`${kProgramName}: ${summary}`);
-    }
+    this.doubts = report.lines(program, judged, needs, verdicts);
 
     return reader.takeLedger();
   }
@@ -205,11 +211,8 @@ export class BuildCommand {
     lowering: Lowering,
     options: Read<BuildOptions>,
   ): boolean {
-    let ledger = lowering.takeLedger();
-    if (!options.isEmittingIr || options.acts != undefined) {
-      ledger = this.modelJudged(ledger, lowering, options);
-    }
-
+    const made = lowering.takeLedger();
+    const ledger = this.modelJudged(made, lowering, options);
     const reader = new LedgerReader(ledger);
     const listing = reader.listing(lowering.ir);
     if (listing.strangers.length > 0) {
@@ -223,7 +226,23 @@ export class BuildCommand {
 
     this.ledgerReport(lowering.sourceProgram(), mistakes);
 
-    return mistakes.length == 0;
+    if (mistakes.length > 0) {
+      return false;
+    }
+
+    return this.isProved();
+  }
+
+  private isProved(): boolean {
+    for (const doubt of this.doubts) {
+      this.report.failure(doubt);
+    }
+
+    if (this.doubts.length > 0) {
+      this.report.failure(`${kProgramName}: ${kModelNote}`);
+    }
+
+    return this.doubts.length == 0;
   }
 
   private strangersReport(strangers: Read<string[]>): void {
@@ -273,7 +292,6 @@ export class BuildCommand {
     let isAuditing = false;
     let isCheckingCounts = false;
     let isOptimizing = false;
-    let isListingDoubts = false;
     let isWrong = false;
 
     for (let index = 3; index < this.args.length; index++) {
@@ -298,8 +316,6 @@ export class BuildCommand {
         isCheckingCounts = true;
       } else if (arg == kOptimizeOption) {
         isOptimizing = true;
-      } else if (arg == kDoubtsOption) {
-        isListingDoubts = true;
       } else if (entry == undefined) {
         entry = arg;
       } else {
@@ -322,7 +338,6 @@ export class BuildCommand {
       isAuditing,
       isCheckingCounts,
       isOptimizing,
-      isListingDoubts,
     };
   }
 

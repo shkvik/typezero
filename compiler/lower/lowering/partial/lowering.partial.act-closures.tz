@@ -1,0 +1,201 @@
+import {
+  kLeafShape,
+  kNoReceiver,
+  kNoShape,
+} from "../../../ledger/const/ledger.const.tz";
+import {
+  ActShapeKind,
+  HeapKind,
+  LedgerOrigin,
+  LedgerSelf,
+  LedgerType,
+  TypeHold,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  InstanceType,
+  Type,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kLostPart, kNoPart } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { ClassLayout, ClosureCapture } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private closureShape(): int {
+    if (this.closureKnot == kNoShape) {
+      this.closureKnot = this.ledger.knotMade();
+      this.ledger.closures.shape = this.closureKnot;
+    }
+
+    return this.closureKnot;
+  }
+
+  private capturesPlaced(captures: Read<ClosureCapture[]>): ClosureCapture[] {
+    const placed: ClosureCapture[] = [];
+    const used: int[] = [];
+    let shared = 0;
+
+    for (const capture of captures) {
+      let part = shared;
+      if (capture.isShared) {
+        shared += 1;
+      } else {
+        part = this.capturePart(capture.place.tz, used);
+      }
+
+      placed.push({
+        key: capture.key,
+        field: capture.field,
+        place: capture.place,
+        isShared: capture.isShared,
+        index: capture.index,
+        part,
+      });
+    }
+
+    return placed;
+  }
+
+  private capturePart(type: Type, used: int[]): int {
+    if (!this.isTrackedItem(type)) {
+      return kNoPart;
+    }
+
+    const shape = this.actShapeOf(type);
+    let part = this.closureParts.length;
+    if (shape == kNoShape || this.ledger.hasLooks(shape)) {
+      return kLostPart;
+    }
+
+    for (let index = this.closureParts.length - 1; index >= 0; index--) {
+      if (this.closureParts[index] == shape && !used.includes(index)) {
+        part = index;
+      }
+    }
+
+    if (part == this.closureParts.length) {
+      this.closureParts.push(shape);
+    }
+
+    used.push(part);
+
+    return part;
+  }
+
+  private capturesNoted(
+    layout: Read<ClassLayout>,
+    captures: Read<ClosureCapture[]>,
+  ): void {
+    for (const capture of captures) {
+      let part = capture.part;
+      if (capture.isShared || part < 0) {
+        part = kNoPart;
+      }
+
+      this.closureFields.set(`${layout.classId} ${capture.field}`, part);
+    }
+  }
+
+  private closureBound(
+    object: LLVMValue,
+    code: LLVMValue,
+    captures: Read<ClosureCapture[]>,
+    type: Type,
+  ): void {
+    const slots: LLVMValue[] = [];
+    let shape = this.closureShape();
+
+    for (const capture of captures) {
+      if (capture.isShared) {
+        slots.push(capture.place.pointer);
+      } else if (capture.part == kLostPart) {
+        shape = kNoShape;
+      }
+    }
+
+    this.ledger.madeNoted(object, shape);
+    this.ledger.selfShaped(code, shape);
+    this.ledger.closures.bound(object, { code, slots }, type.id);
+  }
+
+  private captureNamed(
+    address: LLVMValue,
+    holder: LLVMValue,
+    capture: Read<ClosureCapture>,
+  ): void {
+    const isTracked = this.isTrackedItem(capture.place.tz);
+    const isNullable = this.optionalInner(capture.place.tz) != undefined;
+    let kind = HeapKind.Field;
+    let part = capture.part;
+    if (capture.isShared) {
+      kind = HeapKind.Capture;
+    } else if (isNullable) {
+      kind = HeapKind.Maybe;
+    }
+    if (part < 0) {
+      part = 0;
+    }
+
+    this.ledger.heapNamed(address, { kind, holder, part, isTracked });
+  }
+
+  private closuresClosed(): void {
+    let body: int = kLeafShape;
+    if (this.closureKnot == kNoShape) {
+      return;
+    }
+
+    for (let index = this.closureParts.length - 1; index >= 0; index--) {
+      const item = this.closureParts[index] ?? kNoShape;
+
+      body = this.ledger.shapeMade(ActShapeKind.Own, item, body);
+    }
+
+    this.ledger.knotClosed(this.closureKnot, body);
+  }
+
+  private closuresMatched(): void {
+    const closures = this.ledger.closures.closureTypes();
+
+    for (const call of this.ledger.closures.callTypes()) {
+      const wanted = this.values.types.store.typeOf(call);
+
+      for (const closure of closures) {
+        const given = this.values.types.store.typeOf(closure);
+        if (call == closure || this.values.types.converts(given, wanted)) {
+          this.ledger.closures.fitted(call, closure);
+        }
+      }
+    }
+  }
+
+  private initSigned(fn: LLVMValue, type: InstanceType, decl: ClassDecl): void {
+    const isSeen = this.isTrackedHold(this.ledgerHold(type));
+    let shape: int = kNoReceiver;
+    if (isSeen) {
+      shape = this.actShapeOf(type);
+    }
+
+    const nothing: LedgerType = {
+      id: 0,
+      hold: TypeHold.Plain,
+      isNullable: false,
+      shape: kLeafShape,
+    };
+
+    this.ledger.selfShaped(fn, shape);
+    this.ledger.closures.signed(fn, {
+      title: decl.name ?? "",
+      module: type.module,
+      loc: decl.loc,
+      decl: decl.id,
+      origin: LedgerOrigin.Program,
+      self: LedgerSelf.Maker,
+      isLending: false,
+      takesFunction: false,
+      result: nothing,
+      params: [],
+    });
+  }
+}

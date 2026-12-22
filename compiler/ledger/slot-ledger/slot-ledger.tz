@@ -1,0 +1,37 @@
+import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { SlotNote } from "../types/ledger.types.notes.tz";
+
+export class SlotLedger {
+  private readonly tables: Set<int>;
+  public readonly notes: SlotNote[];
+
+  public constructor() {
+    this.tables = new Set<int>();
+    this.notes = [];
+  }
+
+  public tableMade(decl: int): void {
+    this.tables.add(decl);
+  }
+
+  public readonly hasTable(decl: int): boolean {
+    return this.tables.has(decl);
+  }
+
+  public filled(type: int, slot: int, fn: LLVMValue): void {
+    this.notes.push({ root: type, slot, fn });
+  }
+
+  public readonly targetsOf(type: int, slot: int): LLVMValue[] {
+    const found: LLVMValue[] = [];
+
+    for (const one of this.notes) {
+      const isSame = one.root == type && one.slot == slot;
+      if (isSame && !found.includes(one.fn)) {
+        found.push(one.fn);
+      }
+    }
+
+    return found;
+  }
+}

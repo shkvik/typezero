@@ -331,7 +331,8 @@ partial class TypeSystem {
   private addParents(type: Type, parents: Read<Type[]>): void {
     const known = this.store.parentsOf(type);
     const added = parents.filter(
-      (parent) => !known.some((one) => one.id == parent.id),
+      (parent) =>
+        parent.id != type.id && !known.some((one) => one.id == parent.id),
     );
     if (added.length > 0) {
       this.store.inherit(type, known.concat(added));

@@ -8,6 +8,7 @@ import {
 } from "../../../../../program/ast/types/ast.types.classes.tz";
 import {
   BinaryExpr,
+  CallExpr,
   Expr,
   ExprKind,
   MemberExpr,
@@ -23,6 +24,7 @@ import {
   kCollectionExamples,
   kSetClass,
   kSuperName,
+  kSwapName,
   kThisName,
 } from "../../const/expression-types.const.tz";
 import { StaticOwner, ThisPlace } from "../../types/expression-types.types.tz";
@@ -292,12 +294,70 @@ partial class ExpressionTypes {
     if (this.checkAccess(entry, field.access, target, module)) {
       return;
     }
-    if (field.readonly && !this.isConstructorOf(owner)) {
-      this.errors.write(module, target.loc, Code.ReadOnlyField, {
+    if (!field.readonly) {
+      return;
+    }
+    if (!this.isConstructorOf(owner)) {
+      return this.errors.write(module, target.loc, Code.ReadOnlyField, {
         word,
         first,
       });
     }
+    if (this.isFieldFilled(target, module)) {
+      this.errors.write(module, target.loc, Code.ReadonlyFilledTwice, {
+        word,
+        first,
+      });
+    }
+  }
+
+  private placeTargetsCheck(call: CallExpr, module: int): void {
+    const tree = this.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Name || !this.isPlaceCall(callee, module)) {
+      return;
+    }
+
+    const count = callee.name == kSwapName ? 2 : 1;
+
+    for (const argument of tree.argumentsOf(call.argsList).slice(0, count)) {
+      const expr = tree.exprOf(argument.exprId);
+      const place = this.placeUnder(expr);
+
+      this.placeTargetCheck(place, module);
+    }
+  }
+
+  private readonly placeUnder(expr: Expr): Expr {
+    const tree = this.types.program.tree;
+
+    let place = expr;
+    while (place.kind == ExprKind.Cast) {
+      place = tree.exprOf(place.operandId);
+    }
+
+    return place;
+  }
+
+  private placeTargetCheck(place: Expr, module: int): void {
+    const tree = this.types.program.tree;
+
+    if (place.kind == ExprKind.Member) {
+      this.memberTargetDeclared(place, module);
+
+      return;
+    }
+    if (place.kind != ExprKind.Index) {
+      return;
+    }
+
+    const objectExpr = tree.exprOf(place.objectId);
+    const object = this.peekType(objectExpr, module);
+    const base = this.types.definedType(object);
+    const problem = this.types.tupleWriteCheck(place, base);
+
+    this.errors.writeFound(module, problem);
   }
 
   private readonly isConstructorOf(owner: ClassDecl): boolean {
@@ -307,9 +367,11 @@ partial class ExpressionTypes {
       return false;
     }
 
+    const inner = this.openFunctions[this.openFunctions.length - 1];
     const isMaker = method.role?.method == MethodKind.Constructor;
+    const isInside = inner != undefined && inner.id != method.id;
 
-    return isMaker && current.decl.id == owner.id;
+    return isMaker && !isInside && current.decl.id == owner.id;
   }
 
   private staticTargetDeclared(

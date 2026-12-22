@@ -1,26 +1,16 @@
 import {
+  hasSecondRegister,
+  hasThirdRegister,
+} from "../../piece-reads/piece-reads.tz";
+import {
   ActsBlock,
   ActsExit,
   ActsPiece,
   ExitKind,
-  PieceKind,
 } from "../../types/acts.types.tz";
 import { ActsReader } from "../acts-reader.tz";
 
 partial class ActsReader {
-  private readonly hasSecond(kind: PieceKind): boolean {
-    return (
-      kind == PieceKind.Copy ||
-      kind == PieceKind.Item ||
-      kind == PieceKind.Field ||
-      kind == PieceKind.Take
-    );
-  }
-
-  private readonly hasThird(kind: PieceKind): boolean {
-    return kind == PieceKind.Put || kind == PieceKind.Store;
-  }
-
   private readonly namedIn(blocks: Read<ActsBlock[]>): Set<int> {
     const used = new Set<int>();
 
@@ -28,10 +18,10 @@ partial class ActsReader {
       for (const piece of block.pieces) {
         used.add(piece.first);
 
-        if (this.hasSecond(piece.kind)) {
+        if (hasSecondRegister(piece.kind)) {
           used.add(piece.second);
         }
-        if (this.hasThird(piece.kind)) {
+        if (hasThirdRegister(piece.kind)) {
           used.add(piece.third);
         }
 
@@ -84,10 +74,10 @@ partial class ActsReader {
   ): ActsPiece {
     let second = piece.second;
     let third = piece.third;
-    if (this.hasSecond(piece.kind)) {
+    if (hasSecondRegister(piece.kind)) {
       second = slots.get(second) ?? second;
     }
-    if (this.hasThird(piece.kind)) {
+    if (hasThirdRegister(piece.kind)) {
       third = slots.get(third) ?? third;
     }
 
@@ -127,6 +117,7 @@ partial class ActsReader {
         pieces: block.pieces.map((piece) => this.packedPiece(piece, slots)),
         exit: this.packedExit(block.exit, slots),
         rank: block.rank,
+        chain: block.chain.slice(),
       };
     });
   }

@@ -12,9 +12,41 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { LLVMGetCalledValue } from "../../llvm-api/llvm-read.tz";
 import { kPointerType } from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+  Place,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
+  private recordPartNamed(
+    whole: LLVMValue,
+    part: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    const isConstant = this.ir.isConstant(whole) || this.ir.isConstant(part);
+    if (isConstant || !this.isTrackedItem(field.type)) {
+      return;
+    }
+
+    let kind = HeapKind.Take;
+    if (this.optionalInner(field.type) != undefined) {
+      kind = HeapKind.TakeMaybe;
+    }
+
+    const place = this.partOf(layout, field.name);
+
+    this.ledger.heapNamed(part, {
+      kind,
+      holder: whole,
+      part: place,
+      isTracked: true,
+    });
+  }
+
   private resultActShape(type: Type): int {
     if (type.kind != TypeKind.Result) {
       return kNoShape;
@@ -119,6 +151,36 @@ partial class Lowering {
 
       this.ledger.answerShaped(LLVMGetCalledValue(call), shape);
     }
+  }
+
+  private wholeKept(whole: LLVMValue, source: Read<IrValue>): void {
+    this.wholeSame(whole, source, SameKind.Kept);
+  }
+
+  private wholeTested(flag: LLVMValue, source: Read<IrValue>): void {
+    this.wholeSame(flag, source, SameKind.Filled);
+  }
+
+  private wholeSame(
+    value: LLVMValue,
+    source: Read<IrValue>,
+    kind: SameKind,
+  ): void {
+    const isConstant =
+      this.ir.isConstant(value) || this.ir.isConstant(source.value);
+    if (isConstant || !this.isTrackedItem(source.tz)) {
+      return;
+    }
+
+    const shape = this.actShapeOf(source.tz);
+
+    this.ledger.sameNoted(value, {
+      kind,
+      source: source.value,
+      from: shape,
+      shape,
+      parts: [],
+    });
   }
 
   private resultPlaced(place: Read<Place>): void {

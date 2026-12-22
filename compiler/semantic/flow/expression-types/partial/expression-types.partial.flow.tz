@@ -89,6 +89,22 @@ partial class ExpressionTypes {
     return undefined;
   }
 
+  private targetObjectTyped(target: Expr, module: int): void {
+    const tree = this.types.program.tree;
+
+    if (target.kind != ExprKind.Member && target.kind != ExprKind.Index) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const isNamed = object.kind == ExprKind.Name;
+    if (isNamed || this.staticOwner(object, module) != undefined) {
+      return;
+    }
+
+    this.typed(object, undefined, module);
+  }
+
   private assignedTyped(expr: AssignExpr, module: int): Type {
     const tree = this.types.program.tree;
 
@@ -131,6 +147,8 @@ partial class ExpressionTypes {
 
       return this.types.store.plain(TypeKind.Error);
     }
+
+    this.targetObjectTyped(target, module);
 
     const source = tree.exprOf(expr.valueId);
     const isMade =

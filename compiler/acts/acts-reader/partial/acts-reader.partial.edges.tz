@@ -17,6 +17,7 @@ import { kNoShape } from "../../../ledger/const/ledger.const.tz";
 import {
   kFreshResult,
   kMarkedResult,
+  kNoCallee,
   kNoTrackedResult,
   kNothingResult,
 } from "../../const/acts.const.tz";
@@ -217,7 +218,9 @@ partial class ActsReader {
       } else if (this.isNull(value)) {
         given = kNothingResult;
       } else if (this.isBare(value)) {
-        given = this.bareMade(this.signatures[this.current]?.gives.shape ?? 0);
+        const shape = this.signatures[this.current]?.gives.shape ?? 0;
+
+        given = this.bareMade(value, shape);
       } else {
         this.gap("an unknown pointer is given back as a tracked value");
       }
@@ -227,6 +230,12 @@ partial class ActsReader {
   }
 
   private leftWith(given: int): void {
+    for (const view of this.views.slice()) {
+      this.viewFreed(view);
+    }
+
+    this.nestsLeft();
+
     this.exitKept({ kind: ExitKind.Leave, first: given, second: 0, third: 0 });
   }
 
@@ -268,6 +277,7 @@ partial class ActsReader {
     const values: int[] = [];
     const froms: int[] = [];
     const shapes: int[] = [];
+    const codes: int[] = [];
     const count = LLVMCountIncoming(phi);
 
     for (let index: uint32 = 0; index < count; index++) {
@@ -275,6 +285,7 @@ partial class ActsReader {
 
       froms.push(this.blockOf(LLVMGetIncomingBlock(phi, index)));
       shapes.push(this.ledger.madeShapeOf(value));
+      codes.push(this.codeOf(value));
 
       if (this.isTracked(value)) {
         values.push(this.registerOf(value));
@@ -287,7 +298,7 @@ partial class ActsReader {
       }
     }
 
-    this.phis.push({ into, block: this.now, values, froms, shapes });
+    this.phis.push({ into, block: this.now, values, froms, shapes, codes });
   }
 
   private flagsJoined(phi: LLVMValue, into: int): void {
@@ -303,7 +314,14 @@ partial class ActsReader {
       values.push(this.flagValueOf(value));
     }
 
-    this.phis.push({ into, block: this.now, values, froms, shapes: [] });
+    this.phis.push({
+      into,
+      block: this.now,
+      values,
+      froms,
+      shapes: [],
+      codes: [],
+    });
     this.flagLoads.set(into, into);
     this.tests.set(into, {
       register: into,
@@ -342,7 +360,8 @@ partial class ActsReader {
 
         this.now = phi.block;
 
-        const piece = this.phiPiece(phi, value, shape, phis);
+        const code = phi.codes[index] ?? kNoCallee;
+        const piece = this.phiPiece(phi, value, shape, code, phis);
         const edge = this.edgeOf(edges, from, phi.block);
 
         this.pieces[edge]?.push(piece);
@@ -356,6 +375,7 @@ partial class ActsReader {
     phi: Read<ActsPhi>,
     value: int,
     shape: int,
+    code: int,
     phis: Read<ActsPhi[]>,
   ): ActsPiece {
     const isSwapped = phis.some((other) => {
@@ -371,7 +391,15 @@ partial class ActsReader {
       this.gap("a value of a shape the model does not know is made");
     }
     if (value == kFreshResult) {
-      return this.piece(PieceKind.Make, phi.into, 0, 0, shape);
+      return {
+        kind: PieceKind.Make,
+        first: phi.into,
+        second: 0,
+        third: 0,
+        shape,
+        callee: code,
+        args: [],
+      };
     }
     if (value == kMarkedResult) {
       return this.piece(PieceKind.Mark, phi.into, 0, 0, 0);

@@ -37,6 +37,7 @@ partial class OwnershipCheck {
       const operand = this.evaluate(item);
 
       this.checkLookedValue(item, operand, element.spread, word);
+      this.checkGuestItem(item, wanted, element.spread);
       this.hold(operand, item);
 
       if (!element.spread) {
@@ -172,6 +173,7 @@ partial class OwnershipCheck {
       this.errors.write(this.home, valueExpr.loc, Code.OwnLookAdded, { word });
     } else {
       this.checkLookedValue(valueExpr, value, false, word);
+      this.checkGuest(valueExpr, this.placeTypeOf(target));
       this.checkLentShare(valueExpr, value, this.placeTypeOf(target));
       this.addLoans(keeper, loans.slice());
     }

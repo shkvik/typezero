@@ -1,0 +1,102 @@
+class Animal {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Dog extends Animal {
+  public age: string;
+
+  public constructor(name: string, age: string) {
+    super(name);
+    this.age = age;
+  }
+}
+
+type Point = { readonly x: int; readonly name: string };
+type Loose = { x: int; name: string };
+
+class Desk {
+  public size: int;
+
+  public constructor(items: Mut<Animal[]>) {
+    items.push(new Animal("cat"));
+    this.size = items.length;
+  }
+
+  public static add(items: Mut<Animal[]>): void {
+    items.push(new Animal("cat"));
+  }
+
+  public static show(one: Point): void {
+    console.log(one.name);
+  }
+}
+
+class Shelf extends Desk {
+  public tag: int = 1;
+}
+
+class Kennel extends Desk {
+  public constructor(dogs: Mut<Dog[]>) {
+    super(dogs);
+  }
+}
+
+class Box<T> {
+  public tag: int = 0;
+
+  public put(items: Mut<T[]>, one: Own<T>): void {
+    items.push(one);
+  }
+}
+
+function put<T>(items: Mut<T[]>, one: Own<T>): void {
+  items.push(one);
+}
+
+function wider(dogs: Mut<Dog[]>): void {
+  const box = new Box<Animal>();
+  const desk = new Desk(dogs);
+  const shelf = new Shelf(dogs);
+
+  Desk.add(dogs);
+  Shelf.add(dogs);
+  put<Animal>(dogs, new Animal("cat"));
+  put(dogs, new Animal("cat"));
+  box.put(dogs, new Animal("cat"));
+  console.log(desk.size, shelf.size);
+}
+
+function looked(list: Read<Animal[]>): void {
+  const looks = list.filter((one) => one.name.length > 0);
+  const shelf = new Shelf(looks);
+
+  Desk.add(looks);
+  Shelf.add(looks);
+  console.log(shelf.size);
+}
+
+function shared(given: Mut<Loose>): void {
+  Desk.show(given);
+}
+
+function same(animals: Mut<Animal[]>, dogs: Mut<Dog[]>): void {
+  const desk = new Desk(animals);
+
+  Desk.add(animals);
+  put(animals, new Animal("cat"));
+  put(dogs, new Dog("rex", "two"));
+  console.log(desk.size);
+}
+
+const dogs = [new Dog("rex", "one")];
+const animals = [new Animal("cat")];
+
+wider(dogs);
+looked(animals);
+shared({ x: 1, name: "one" });
+same(animals, dogs);
+console.log(new Kennel(dogs).size);

@@ -1,3 +1,4 @@
+import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { BindingKind } from "../../../program/ast/types/ast.types.patterns.tz";
 import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
@@ -125,6 +126,8 @@ partial class Lowering {
 
     if (isTaken) {
       frame.made.store(this.ir.zero(element), address);
+    } else {
+      this.itemPlaced(address, array, itemType, HeapKind.Field);
     }
 
     const looked: IrValue = {

@@ -1,0 +1,59 @@
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { kMostOpenOwners } from "../../const/acts.const.tz";
+import { ActsField, PieceKind } from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private nestsOpened(): void {
+    if (this.nests.length <= kMostOpenOwners) {
+      this.nests = [];
+
+      return;
+    }
+
+    for (const slot of this.nests.slice()) {
+      const register = this.registerOf(slot);
+      const holder = this.scratch();
+
+      this.slots.delete(register);
+      this.tracked.add(holder);
+      this.fields.set(register, {
+        holder,
+        part: 0,
+        isTracked: true,
+        isNullable: true,
+        isSeen: true,
+      });
+    }
+  }
+
+  private readonly nestOf(slot: LLVMValue): ActsField | undefined {
+    if (this.ledger.nestShapeOf(slot) == kNoShape) {
+      return undefined;
+    }
+
+    return this.fields.get(this.registerOf(slot));
+  }
+
+  private nestStarted(slot: LLVMValue): void {
+    const nest = this.nestOf(slot);
+    if (nest != undefined) {
+      this.made(nest.holder, this.ledger.nestShapeOf(slot));
+    }
+  }
+
+  private nestsLeft(): void {
+    for (const slot of this.nests.slice()) {
+      const nest = this.nestOf(slot);
+      if (nest == undefined) {
+        continue;
+      }
+
+      const shape = this.ledger.nestShapeOf(slot);
+
+      this.emptyStored(nest);
+      this.added(this.piece(PieceKind.DropIf, nest.holder, 0, 0, shape));
+    }
+  }
+}

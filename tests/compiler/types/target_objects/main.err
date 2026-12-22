@@ -1,0 +1,6 @@
+main.tz:9:8: error TZ2501: type 'string' is not assignable to type 'int'
+  made("wrong").size = 1;
+       ^
+main.tz:11:12: error TZ2301: cannot find name 'missing'
+  (isBig ? missing : made(1)).size = 4;
+           ^

@@ -44,6 +44,8 @@ kDeeper = 5  # so many more answers for a program that only the model refuses
 kWorkers = 8
 kTimeout = 120
 kEarly = "TZ2823"  # a function runs before a constant it uses has a value
+kMemoryWord = "memory model"
+kRefused = "refused by the memory check"  # the ownership check accepts the program
 
 class Maker:
     """Makes random programs. A statement is a tuple: the kind and its parts."""
@@ -219,11 +221,26 @@ def run_accepted(tz: Path, folder: Path, writer: Writer, programs: list, chosen:
                            capture_output=True, text=True, encoding="utf-8",
                            stdin=subprocess.DEVNULL)
     if not exe.exists():
-        return [f"not built: {folder}: {(built.stdout + built.stderr)[:300]}"]
+        if len(chosen) > 1:
+            return [said for name, part in halves(chosen)
+                    for said in run_accepted(tz, folder / name, writer, programs, part, answers)]
+        return [not_built(folder, built.stdout + built.stderr)]
     if is_clean(exe, ""):
         return []
     failed = [one for one in chosen if not is_clean(exe, str(one))]
     return [f"fails when it runs:\n{shown_program(writer, programs, one)}" for one in failed]
+
+
+def halves(chosen: list[int]) -> list[tuple[str, list[int]]]:
+    """The programs of a file that is not built, for two files: a program must not answer
+    for its neighbours."""
+    middle = len(chosen) // 2
+    return [("a", chosen[:middle]), ("b", chosen[middle:])]
+
+
+def not_built(folder: Path, said: str) -> str:
+    """What is said about a program that is not built in a file of its own."""
+    return f"{kRefused if kMemoryWord in said else 'not built'}: {folder}: {said[:300]}"
 
 
 def shown_program(writer: Writer, programs: list, index: int) -> str:

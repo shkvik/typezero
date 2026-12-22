@@ -1,5 +1,6 @@
 """The moves of one walk: the groups it is told to walk with, taken together."""
 
+import re
 from collections.abc import Sequence
 
 from walk.body import Body
@@ -8,6 +9,22 @@ from walk.group import Group
 from walk.position import Position
 from walk.program import function_of, home_of, kBase, kNoiseFunction
 from walk.turn import Turn
+
+
+kImportLine = re.compile(r'import \{ ([^}]+) \} from "([^"]+)";')
+
+
+def joined_imports(groups: Sequence[Group]) -> str:
+    """The imports of all the groups; what several of them take from one module stands in
+    one import, since a name may be imported only once."""
+    taken: dict[str, set[str]] = {}
+    for group in groups:
+        for names, module in kImportLine.findall(group.imports):
+            taken.setdefault(module, set()).update(names.split(", "))
+    return "".join(
+        f'import {{ {", ".join(sorted(names))} }} from "{module}";\n\n'
+        for module, names in taken.items()
+    )
 
 
 class Moves:
@@ -21,11 +38,7 @@ class Moves:
         plains = "".join(group.head + group.plain for group in groups)
         # the same declarations as node is given them
         self.plain = kBase + plains + kNoiseFunction
-        imports: list[str] = []
-        for group in groups:
-            if group.imports not in imports:
-                imports.append(group.imports)
-        self.imports = "".join(imports)
+        self.imports = joined_imports(groups)
         self.locals = [row for group in groups for row in group.locals]
         self.before = [row for group in groups for row in group.before]
 

@@ -1,4 +1,4 @@
-import { ActsPass, GivesKind } from "./acts.types.tz";
+import { ActsBlock, ActsPass, GivesKind } from "./acts.types.tz";
 
 export enum VerdictKind {
   Accepted,
@@ -6,11 +6,36 @@ export enum VerdictKind {
   Unsigned,
 }
 
+export type ActsWrong = {
+  readonly register: int;
+  readonly given: int;
+  readonly wanted: int;
+  readonly param: int;
+  readonly isOwn: boolean;
+};
+
+export type ActsPlace = {
+  readonly block: int;
+  readonly piece: int;
+  readonly register: int;
+  readonly callee: int;
+  readonly wrong: ActsWrong | undefined;
+};
+
+export type ActsBody = {
+  readonly index: int;
+  readonly title: string;
+  readonly isSigned: boolean;
+  readonly out: int;
+  readonly blocks: readonly ActsBlock[];
+};
+
 export type ActsVerdict = {
   readonly index: int;
   readonly title: string;
   readonly kind: VerdictKind;
   readonly why: string;
+  readonly places: readonly ActsPlace[];
 };
 
 export enum SeenKind {
@@ -28,6 +53,12 @@ export type ActsSeen = {
   readonly shape: int;
 };
 
+export type ActsSpan = {
+  readonly tops: readonly int[];
+  readonly shape: int;
+  readonly isMaybe: boolean;
+};
+
 export type ActsSpot = {
   readonly top: int;
   readonly part: int;
@@ -43,6 +74,7 @@ export type ActsChange = {
   readonly top: int;
   readonly shape: int;
   readonly isLoose: boolean;
+  readonly holder: int;
   readonly side: ActsSpot;
   readonly spares: SpareKind;
   readonly part: int;

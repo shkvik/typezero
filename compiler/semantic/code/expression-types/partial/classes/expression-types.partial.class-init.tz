@@ -27,7 +27,10 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
-import { kFieldSetKey } from "../../const/expression-types.const.tz";
+import {
+  kFieldEmptyKey,
+  kFieldSetKey,
+} from "../../const/expression-types.const.tz";
 import { InitFrame } from "../../types/expression-types.types.tz";
 
 const kFixedCells = "Fixed";
@@ -107,6 +110,9 @@ partial class ExpressionTypes {
       if (isOptional || isValued || isParameter) {
         this.markFieldSet(field.name);
       }
+      if (!isValued) {
+        this.markFieldsEmpty([field.name]);
+      }
     }
   }
 
@@ -170,6 +176,42 @@ partial class ExpressionTypes {
     this.markFieldSet(target.name);
   }
 
+  private readonly isFieldFilled(target: MemberExpr, module: int): boolean {
+    if (this.initThisMember(target, module) == undefined) {
+      return false;
+    }
+
+    return !this.facts.has(`${kFieldEmptyKey}${target.name}`);
+  }
+
+  private markFieldsEmpty(names: Read<string[]>): void {
+    const mark = this.types.store.plain(TypeKind.Void);
+
+    for (const name of names) {
+      const key = `${kFieldEmptyKey}${name}`;
+
+      this.facts = this.types.withFact(this.facts, key, mark);
+    }
+  }
+
+  private readonly emptyFields(): string[] {
+    const names: string[] = [];
+
+    for (const key of this.facts.keys()) {
+      if (key.startsWith(kFieldEmptyKey)) {
+        names.push(key.slice(kFieldEmptyKey.length));
+      }
+    }
+
+    return names;
+  }
+
+  private fieldFilledMark(target: MemberExpr, module: int): void {
+    if (this.initThisMember(target, module) != undefined) {
+      this.forgetFacts(`${kFieldEmptyKey}${target.name}`);
+    }
+  }
+
   private superFieldsSet(): void {
     const tree = this.types.program.tree;
 
@@ -186,6 +228,9 @@ partial class ExpressionTypes {
         tree.exprAt(field.initId) != undefined;
       if (isValued || field.form == FieldKind.Parameter) {
         this.markFieldSet(field.name);
+      }
+      if (isValued) {
+        this.forgetFacts(`${kFieldEmptyKey}${field.name}`);
       }
     }
   }

@@ -162,13 +162,16 @@ partial class Lowering {
 
     const noted = this.ledgerType(tz);
     const isNullable = this.optionalInner(tz) != undefined;
+    const isChanged = this.changedGlobals.has(key);
+    const isReplaced = this.replacedGlobals.has(key);
 
     this.ledger.globalMade({
       value: pointer,
       hold: noted.hold,
       flag,
       shape: noted.shape,
-      isFixed: isConst,
+      isFixed: isConst && !isReplaced,
+      isKept: isConst && !isChanged,
       isNullable,
     });
 
@@ -179,7 +182,6 @@ partial class Lowering {
     if (this.isManaged(tz)) {
       this.managedGlobals.push(place);
     }
-    const isChanged = this.changedGlobals.has(key);
     const isRuntime = this.isRuntimeModule(module);
     if (isConst && !isChanged && !isRuntime && this.isImmortalKind(tz)) {
       this.immortalGlobals.add(key);
@@ -368,6 +370,7 @@ partial class Lowering {
     const place: Place = { pointer, type, tz: item, owner: frame.id };
     const key = this.placeKey(frame.module, decl.loc);
 
+    this.variableNoted(pointer, item);
     frame.made.entryStore(this.ir.zero(type), pointer);
     this.places.set(key, place);
     this.keepPlace(frame, place);
@@ -395,6 +398,7 @@ partial class Lowering {
     const flag = this.dropFlag(frame, isBorrow);
     const place: Place = { pointer, type, tz, owner: frame.id, flag };
 
+    this.variableNoted(pointer, tz);
     frame.made.entryStore(this.ir.zero(type), pointer);
     this.places.set(key, place);
     this.keepPlace(frame, place);

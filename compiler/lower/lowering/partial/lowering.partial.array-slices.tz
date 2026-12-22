@@ -391,10 +391,25 @@ partial class Lowering {
         return undefined;
       }
 
-      parts.push(part);
+      parts.push(this.partKept(part, given));
     }
 
     return parts;
+  }
+
+  private readonly partKept(part: IrValue, given: IrValue): IrValue {
+    if (part.value != given.value || given.tz.kind != TypeKind.Array) {
+      return part;
+    }
+
+    return {
+      type: part.type,
+      value: part.value,
+      tz: given.tz,
+      owned: part.owned,
+      ownedFlag: part.ownedFlag,
+      isStatic: part.isStatic,
+    };
   }
 
   private joinedBase(

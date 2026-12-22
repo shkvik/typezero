@@ -248,6 +248,10 @@ inductive Act where
   the parts of its block and nothing will be added to them. `shape` is the note of the
   compiler: what the block is from here on. The machine does nothing. -/
   | lock (a : Nat) (shape : Shape)
+  /-- The part `i` of the block holds nothing here. The compiler names the act where a cell
+  that holds one address at most was just read as nothing, or was just taken out. The
+  program stops when the part has a cell. -/
+  | bare (a i : Nat)
   deriving Repr
 
 /-- Frees a block alone. -/
@@ -457,6 +461,13 @@ def Machine.step (m : Machine) (luck : Luck) : Act → Step
       | _ => .error
     | none => .error
   | .lock _ _ => .next m
+  | .bare a i =>
+    match m.part a i with
+    | some b =>
+      match m.cells b i with
+      | [] => .next m
+      | _ :: _ => .stop
+    | none => .error
 
 inductive Outcome where
   /-- The program touched a block that is not alive, or freed one twice. -/

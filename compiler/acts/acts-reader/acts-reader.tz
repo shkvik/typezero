@@ -3,11 +3,14 @@ import "./partial/acts-reader.partial.edges.tz";
 import "./partial/acts-reader.partial.fields.tz";
 import "./partial/acts-reader.partial.folds.tz";
 import "./partial/acts-reader.partial.lists.tz";
+import "./partial/acts-reader.partial.functions.tz";
 import "./partial/acts-reader.partial.memory.tz";
-import "./partial/acts-reader.partial.order.tz";
+import "./partial/acts-reader.partial.nests.tz";
 import "./partial/acts-reader.partial.pack.tz";
 import "./partial/acts-reader.partial.results.tz";
 import "./partial/acts-reader.partial.signs.tz";
+import "./partial/acts-reader.partial.targets.tz";
+import "./partial/acts-reader.partial.tracks.tz";
 import "./partial/acts-reader.partial.worlds.tz";
 import { replace } from "tz:mem";
 import {
@@ -47,7 +50,9 @@ import {
   LLVMGetValueKind,
   LLVMTypeOf,
 } from "../../lower/llvm-api/llvm-read.tz";
-import { ActsSources } from "../acts-sources/acts-sources.tz";
+import { kNoCallee } from "../const/acts.const.tz";
+import { ActsOrder } from "../acts-order/acts-order.tz";
+import { isPieceWriting } from "../piece-reads/piece-reads.tz";
 import {
   ActsBlock,
   ActsExit,
@@ -75,14 +80,27 @@ export class ActsReader {
   private readonly homes: LedgerMark[];
   private readonly programs: boolean[];
   private readonly makers: boolean[];
+  private readonly opens: boolean[];
+  private readonly order: ActsOrder;
   private readonly signatures: (ActsSignature | undefined)[];
-  private readonly worlds: Map<LLVMValue, int>;
+  private readonly worldOf: Map<LLVMValue, int>;
+  private readonly singles: Set<LLVMValue>;
+  private readonly worldParts: int[];
   private readonly worldMaybe: boolean[];
   private readonly worldValues: LLVMValue[];
-  private readonly needs: boolean[];
-  private readonly calls: int[][];
-  private worldShape: int;
-  private worldHome: int;
+  private readonly directs: LLVMValue[];
+  private readonly countedGlobals: Set<LLVMValue>;
+  private readonly directMaybe: boolean[];
+  private readonly directFlags: (LLVMValue | undefined)[];
+  private readonly needs: int[][];
+  private readonly users: int[][];
+  private readonly callers: int[][];
+  private worldShapes: int[];
+  private blockWorlds: int;
+  private worldHomes: int[];
+  private worldFreed: Set<LLVMValue>;
+  private isWorldEnded: boolean;
+  private endedBlocks: Set<int>;
   private registers: Map<LLVMValue, int>;
   private places: Map<LLVMBlock, int>;
   private slots: Set<int>;
@@ -108,6 +126,11 @@ export class ActsReader {
   private slotTests: Map<int, int[]>;
   private ways: Map<string, int>;
   private phiHomes: Map<int, int>;
+  private captures: Map<int, int>;
+  private shared: Set<int>;
+  private written: Set<int>;
+  private views: LLVMValue[];
+  private nests: LLVMValue[];
   private isPure: boolean;
   private next: int;
   private now: int;
@@ -125,14 +148,27 @@ export class ActsReader {
     this.homes = [];
     this.programs = [];
     this.makers = [];
+    this.opens = [];
+    this.order = new ActsOrder();
     this.signatures = [];
-    this.worlds = new Map<LLVMValue, int>();
+    this.worldOf = new Map<LLVMValue, int>();
+    this.singles = new Set<LLVMValue>();
+    this.worldParts = [];
     this.worldMaybe = [];
     this.worldValues = [];
+    this.directs = [];
+    this.countedGlobals = new Set<LLVMValue>();
+    this.directMaybe = [];
+    this.directFlags = [];
     this.needs = [];
-    this.calls = [];
-    this.worldShape = 0;
-    this.worldHome = -1;
+    this.users = [];
+    this.callers = [];
+    this.worldShapes = [];
+    this.blockWorlds = 0;
+    this.worldHomes = [];
+    this.worldFreed = new Set<LLVMValue>();
+    this.isWorldEnded = false;
+    this.endedBlocks = new Set<int>();
     this.registers = new Map<LLVMValue, int>();
     this.places = new Map<LLVMBlock, int>();
     this.slots = new Set<int>();
@@ -158,6 +194,11 @@ export class ActsReader {
     this.slotTests = new Map<int, int[]>();
     this.ways = new Map<string, int>();
     this.phiHomes = new Map<int, int>();
+    this.captures = new Map<int, int>();
+    this.shared = new Set<int>();
+    this.written = new Set<int>();
+    this.views = [];
+    this.nests = [];
     this.isPure = true;
     this.next = 0;
     this.now = 0;
@@ -172,6 +213,10 @@ export class ActsReader {
 
   public readonly knots(): int[] {
     return this.ledger.knotsListed();
+  }
+
+  public readonly counted(): int[] {
+    return this.ledger.countedListed();
   }
 
   public readonly misses(): string[] {
@@ -193,10 +238,6 @@ export class ActsReader {
       found.push(this.functionRead(index));
     }
 
-    const sources = new ActsSources(this.looksListed(), this.needs.slice());
-
-    sources.settled(found);
-
     return found;
   }
 
@@ -209,7 +250,8 @@ export class ActsReader {
 
       const fn = callee.fn;
       const at = this.ledger.signatureAt(fn);
-      const signature = this.ledger.signatureOf(at);
+      const signature =
+        this.ledger.closures.signatureOf(fn) ?? this.ledger.signatureOf(at);
       const kind = this.kindOf(fn, signature);
       const made = this.signatureMade(fn, signature);
 
@@ -224,6 +266,7 @@ export class ActsReader {
       });
       this.programs.push(signature?.origin == LedgerOrigin.Program);
       this.makers.push(signature?.self == LedgerSelf.Maker);
+      this.opens.push(this.isOpenCode(fn, signature));
       this.signatures.push(made);
     }
   }
@@ -249,8 +292,9 @@ export class ActsReader {
     const module = this.homes[index]?.module ?? -1;
     const loc = this.homes[index]?.loc ?? 0;
     const signature = this.signatureAt(index);
-    const isWanted =
-      this.programs[index] == true || this.kinds[index] == CalleeKind.Start;
+    const isWanted = this.isWorldRead(index);
+    const worlds = this.worldsOf(index);
+    const isOpen = this.opens[index] == true;
     const hasBody = fn != undefined && LLVMGetFirstBasicBlock(fn) != undefined;
     if (fn == undefined || !isWanted || !hasBody) {
       return {
@@ -265,6 +309,9 @@ export class ActsReader {
         width: 0,
         blocks: [],
         gaps: [],
+        opens: [],
+        worlds,
+        isOpen,
       };
     }
 
@@ -277,15 +324,22 @@ export class ActsReader {
 
     this.numbered(fn, this.placesOf(index));
     this.spread(fn);
+
+    if (this.isEmptyKept(fn)) {
+      this.spread(fn);
+    }
+
     this.flagsKept(fn);
     this.emitted(fn);
     this.phisPlaced();
+    this.worldLeft(index);
 
     const out = this.scratch();
     const wide = this.blocksMade(out);
     const slots = this.slotsOf(wide, signature?.params.length ?? 0, out);
     const blocks = this.packed(wide, slots);
     const gaps = replace(this.gaps, []);
+    const opens = this.opensListed(slots);
 
     for (const gap of signature?.gaps ?? []) {
       gaps.push(gap);
@@ -303,6 +357,9 @@ export class ActsReader {
       width: slots.size,
       blocks,
       gaps,
+      opens,
+      worlds,
+      isOpen,
     };
   }
 
@@ -332,6 +389,11 @@ export class ActsReader {
     this.slotTests = new Map<int, int[]>();
     this.ways = new Map<string, int>();
     this.phiHomes = new Map<int, int>();
+    this.captures = new Map<int, int>();
+    this.shared = new Set<int>();
+    this.written = new Set<int>();
+    this.views = [];
+    this.nests = [];
     this.isPure = true;
     this.next = 0;
     this.now = 0;
@@ -414,12 +476,15 @@ export class ActsReader {
 
       block = LLVMGetNextBasicBlock(block);
     }
+
+    this.nestsOpened();
   }
 
   private instructionNumbered(instruction: LLVMValue): void {
     const register = this.scratch();
 
     this.registers.set(instruction, register);
+    this.captureNumbered(instruction, register);
 
     if (LLVMGetInstructionOpcode(instruction) != kSlotCode) {
       return;
@@ -427,6 +492,12 @@ export class ActsReader {
 
     const type = LLVMGetAllocatedType(instruction);
     const kind = LLVMGetTypeKind(type);
+    if (this.ledger.isView(instruction)) {
+      this.views.push(instruction);
+    }
+    if (this.ledger.nestShapeOf(instruction) != kNoShape) {
+      this.nests.push(instruction);
+    }
     if (kind == kPointerKind || kind == kStructKind) {
       this.slots.add(register);
 
@@ -479,6 +550,10 @@ export class ActsReader {
   }
 
   private added(piece: Own<ActsPiece>): void {
+    if (isPieceWriting(piece.kind) && this.isConstantHome(piece.first)) {
+      this.gap("a constant of a module is replaced in a function");
+    }
+
     const list = this.pieces[this.now];
     if (list != undefined) {
       list.push(piece);
@@ -492,7 +567,7 @@ export class ActsReader {
     third: int,
     shape: int,
   ): ActsPiece {
-    return { kind, first, second, third, shape, callee: -1, args: [] };
+    return { kind, first, second, third, shape, callee: kNoCallee, args: [] };
   }
 
   private act(kind: PieceKind, first: int, second: int, third: int): void {
@@ -501,7 +576,7 @@ export class ActsReader {
 
   private blocksMade(out: int): ActsBlock[] {
     const blocks: ActsBlock[] = [];
-    const ranks = this.ranked();
+    const ranks = this.order.ranked(this.exits);
     const lists = replace(this.pieces, []);
     let index = 0;
 
@@ -518,7 +593,9 @@ export class ActsReader {
       const whole = this.returned(pieces, exit, out);
       const rank = ranks[index] ?? index;
 
-      blocks.push({ pieces: whole, exit: this.moved(exit, ranks), rank });
+      const next = this.order.moved(exit, ranks);
+
+      blocks.push({ pieces: whole, exit: next, rank, chain: [] });
       index += 1;
     }
 

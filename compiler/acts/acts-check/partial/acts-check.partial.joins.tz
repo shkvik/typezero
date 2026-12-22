@@ -1,0 +1,200 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsSpan,
+  ActsSeen,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private isJoined(list: ActsState[], state: Read<ActsState>): boolean {
+    for (let index = 0; index < list.length; index++) {
+      const known = list[index];
+      if (known == undefined) {
+        continue;
+      }
+
+      const made = this.joinedOf(known, state);
+      if (made != undefined) {
+        cellPut(list, index, made);
+
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private joinedOf(
+    known: Read<ActsState>,
+    state: Read<ActsState>,
+  ): ActsState | undefined {
+    const turns = this.turnsOf(known, state);
+    const backs = this.backsOf(known, turns);
+    const made = known.clone();
+    const width = this.width;
+
+    for (let register = 0; register < width; register++) {
+      if (!state.isFirm(register)) {
+        made.firmPut(register, false);
+      }
+      if (this.coversSeen(known, state, turns, register)) {
+        continue;
+      }
+
+      const first = this.spanOf(known, register);
+      const second = this.turnedBack(this.spanOf(state, register), backs);
+      const seen = this.unitedSeen(first, second);
+      if (seen == undefined) {
+        return undefined;
+      }
+
+      made.registerPut(register, seen);
+    }
+
+    const isWhole = this.isAllHeld(made);
+    if (!isWhole || !this.isMetBy(made, known) || !this.isMetBy(made, state)) {
+      return undefined;
+    }
+
+    return made;
+  }
+
+  private isMetBy(made: ActsState, state: Read<ActsState>): boolean {
+    const turns = this.turnsOf(made, state);
+    if (!this.coversPlain(made, state, turns)) {
+      return false;
+    }
+
+    this.met(made, state, turns);
+
+    return true;
+  }
+
+  private readonly backsOf(
+    known: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): Map<int, int> {
+    const backs = new Map<int, int>();
+    const next = known.next();
+
+    for (let number = 0; number < next; number++) {
+      if (known.isLive(number)) {
+        backs.set(this.turned(turns, number), number);
+      }
+    }
+
+    return backs;
+  }
+
+  private readonly spanOf(
+    state: Read<ActsState>,
+    register: int,
+  ): ActsSpan | undefined {
+    const seen = state.seenOf(register);
+
+    switch (seen.kind) {
+      case SeenKind.Null:
+        return { tops: [], shape: -1, isMaybe: true };
+      case SeenKind.Root: {
+        const root = state.rootOf(seen.first);
+        if (root == undefined || !root.isAlive) {
+          return undefined;
+        }
+
+        return { tops: [seen.first], shape: root.shape, isMaybe: false };
+      }
+      case SeenKind.Item:
+      case SeenKind.Loose: {
+        const tops = this.lists.listOf(seen.first);
+        const isMaybe = seen.kind == SeenKind.Loose;
+
+        return { tops, shape: seen.shape, isMaybe };
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly turnedBack(
+    reach: Read<ActsSpan> | undefined,
+    backs: Read<Map<int, int>>,
+  ): ActsSpan | undefined {
+    if (reach == undefined) {
+      return undefined;
+    }
+
+    const tops: int[] = [];
+
+    for (const top of reach.tops) {
+      const back = backs.get(top);
+      if (back == undefined) {
+        return undefined;
+      }
+
+      tops.push(back);
+    }
+
+    return { tops, shape: reach.shape, isMaybe: reach.isMaybe };
+  }
+
+  private unitedSeen(
+    first: Read<ActsSpan> | undefined,
+    second: Read<ActsSpan> | undefined,
+  ): ActsSeen | undefined {
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const isSame = first.shape == second.shape;
+    if (!isSame && first.shape >= 0 && second.shape >= 0) {
+      return undefined;
+    }
+
+    const tops = first.tops.slice();
+    let shape = first.shape;
+    let kind = SeenKind.Item;
+    if (shape < 0) {
+      shape = second.shape;
+    }
+    if (first.isMaybe || second.isMaybe) {
+      kind = SeenKind.Loose;
+    }
+
+    for (const top of second.tops) {
+      if (!tops.includes(top)) {
+        tops.push(top);
+      }
+    }
+
+    tops.sort((one, other) => one - other);
+
+    return { kind, first: this.lists.idOf(tops), shape };
+  }
+
+  private readonly isAllHeld(state: Read<ActsState>): boolean {
+    const next = state.next();
+    const width = this.width;
+    const held = new Set<int>();
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      if (seen.kind == SeenKind.Root) {
+        held.add(seen.first);
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (root == undefined || !root.isAlive) {
+        continue;
+      }
+      if (!root.isLent && !root.isFrozen && !held.has(number)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+}

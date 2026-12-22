@@ -1,2 +1,3 @@
-main.tz:2:3: error: memory ledger: the call takes it, but a parameter is only lent
-tz: the ownership check accepted the program, but its machine code would break memory: this is a mistake of the compiler, the program is not built
+main.tz:2:23: error TZ4080: 'values' stays with its owner, and a Json would keep it as its own; give the value away, or give a copy ('structuredClone(values)')
+  const array: Json = values;
+                      ^

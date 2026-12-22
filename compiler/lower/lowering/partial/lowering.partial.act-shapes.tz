@@ -26,6 +26,7 @@ import {
   ActPart,
   ClassLayout,
   LayoutField,
+  Place,
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -37,6 +38,9 @@ partial class Lowering {
     if (inner.kind == TypeKind.Array) {
       return this.arrayActShape(inner);
     }
+    if (inner.kind == TypeKind.Function) {
+      return this.closureShape();
+    }
 
     return this.objectActShape(inner);
   }
@@ -46,6 +50,10 @@ partial class Lowering {
     const inside = this.actShapeOf(item);
     const hold = this.ledgerHold(this.optionalInner(item) ?? item);
     if (!this.isTrackedHold(hold)) {
+      if (this.isCountedPart(item)) {
+        this.ledger.shapeCounted(kLeafShape);
+      }
+
       return kLeafShape;
     }
     if (this.isLookingArray(type)) {
@@ -54,9 +62,24 @@ partial class Lowering {
 
     const isReadonly =
       type.kind == TypeKind.Array && type.form == ArrayForm.Readonly;
-    if (isReadonly && this.ledger.isStillShape(inside)) {
+    if (isReadonly) {
       return this.ledger.shapeMade(ActShapeKind.Fix, inside, kLeafShape);
     }
+
+    return this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);
+  }
+
+  private nestShape(place: Place): int {
+    const inner = this.optionalInner(place.tz);
+    const isPlain = place.type == kPointerType && place.view == undefined;
+    if (inner == undefined || !isPlain) {
+      return kNoShape;
+    }
+    if (!this.isTrackedHold(this.ledgerHold(inner))) {
+      return kNoShape;
+    }
+
+    const inside = this.actShapeOf(inner);
 
     return this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);
   }
@@ -146,6 +169,9 @@ partial class Lowering {
     if (type.kind == TypeKind.Result) {
       return this.resultActShape(type);
     }
+    if (type.kind == TypeKind.Json) {
+      return this.jsonActShape();
+    }
 
     const parts = this.partsOfKey(key);
     if (parts == undefined) {
@@ -155,6 +181,10 @@ partial class Lowering {
     }
 
     const made = this.partsActShape(parts);
+    const members = this.familyLists.get(key)?.slice() ?? [key];
+    if (members.some((member) => this.hasCountedPart(member))) {
+      this.ledger.shapeCounted(made);
+    }
     if (made == kNoShape) {
       const what = this.values.types.typeText(type);
 
@@ -162,6 +192,22 @@ partial class Lowering {
     }
 
     return made;
+  }
+
+  private isCountedPart(type: Type): boolean {
+    const inner = this.optionalInner(type) ?? type;
+    const isText = inner.kind == TypeKind.String;
+
+    return !isText && this.ledgerHold(inner) == TypeHold.Shared;
+  }
+
+  private hasCountedPart(member: int): boolean {
+    const type = this.values.types.store.typeOf(member);
+    const fields = this.memberFields(type) ?? [];
+
+    return fields.some((field) => {
+      return this.isCountedPart(this.topField(type, field).type);
+    });
   }
 
   private shapeMissed(type: Type, why: string): int {
@@ -176,7 +222,12 @@ partial class Lowering {
     this.familiesScanned();
 
     if (type.kind != TypeKind.Union) {
-      return this.familyRoots.get(type.id) ?? type.id;
+      const kin = this.familyRoots.get(type.id);
+      if (kin == undefined && this.classParent(type) != undefined) {
+        return kLateFamily;
+      }
+
+      return kin ?? type.id;
     }
 
     let root: int = kLateFamily;
@@ -245,7 +296,7 @@ partial class Lowering {
     return (
       first.name == second.name &&
       first.type.id == second.type.id &&
-      first.isFixed == second.isFixed
+      first.kind == second.kind
     );
   }
 
@@ -287,16 +338,6 @@ partial class Lowering {
 
       return undefined;
     }
-    if (this.isInPlace(type) || this.values.types.store.isLentTuple(type)) {
-      this.shapeMissed(type, "it lies in place or holds looks");
-
-      return undefined;
-    }
-    if (this.classParent(type) != undefined) {
-      this.shapeMissed(type, "its class has a parent");
-
-      return undefined;
-    }
 
     const shape = this.layoutShape(type);
     if (shape == undefined) {
@@ -315,10 +356,9 @@ partial class Lowering {
     const parts: ActPart[] = [];
 
     for (const field of fields) {
-      if (this.heldByField(field.type) != undefined) {
-        const isFixed = this.isFixedField(type, field);
-
-        parts.push({ name: field.name, type: field.type, isFixed });
+      const part = this.topField(type, field);
+      if (this.heldByField(part.type) != undefined) {
+        parts.push(part);
       }
     }
 
@@ -338,20 +378,78 @@ partial class Lowering {
       if (held == undefined) {
         continue;
       }
-      if (this.irType(part.type) != kPointerType) {
+      if (!this.isActAddress(part.type)) {
         return this.shapeMissed(part.type, "a field that is no address");
       }
 
       const item = this.actShapeOf(held);
-      let kind = ActShapeKind.Own;
-      if (part.isFixed) {
-        kind = ActShapeKind.Fix;
-      }
 
-      rest = this.ledger.shapeMade(kind, item, rest);
+      rest = this.ledger.shapeMade(part.kind, item, rest);
     }
 
     return rest;
+  }
+
+  private viewActShape(target: Type, from: Read<ClassLayout>): int {
+    if (!this.isTrackedHold(this.ledgerHold(target))) {
+      return kNoShape;
+    }
+
+    const parts = this.partsOfKey(this.shapeKeyOf(target)) ?? [];
+    let rest: int = kLeafShape;
+
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const part = parts[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      const spot = this.layoutField(from, part.name);
+      const type = spot?.type ?? part.type;
+      const held = this.heldByField(type) ?? this.heldByField(part.type);
+      if (held == undefined) {
+        continue;
+      }
+
+      const item = this.actShapeOf(held);
+
+      rest = this.ledger.shapeMade(ActShapeKind.Look, item, rest);
+    }
+
+    return rest;
+  }
+
+  private takeNamed(
+    load: LLVMValue,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    if (!this.isTrackedItem(field.type)) {
+      return;
+    }
+
+    const part = this.partOf(layout, field.name);
+    let kind = HeapKind.Take;
+    if (this.optionalInner(field.type) != undefined) {
+      kind = HeapKind.TakeMaybe;
+    }
+
+    this.ledger.heapNamed(load, {
+      kind,
+      holder: object,
+      part,
+      isTracked: true,
+    });
+  }
+
+  private isActAddress(type: Type): boolean {
+    const inner = this.optionalInner(type) ?? type;
+    if (inner.kind == TypeKind.Result || this.isInPlace(inner)) {
+      return true;
+    }
+
+    return this.irType(type) == kPointerType;
   }
 
   private heldByField(type: Type): Type | undefined {
@@ -371,6 +469,11 @@ partial class Lowering {
   }
 
   private partOf(layout: Read<ClassLayout>, name: string): int {
+    const captured = this.closureFields.get(`${layout.classId} ${name}`);
+    if (captured != undefined) {
+      return captured;
+    }
+
     const field = this.shapeFieldsOf(layout).find((one) => one.name == name);
     if (field == undefined || this.heldByField(field.type) == undefined) {
       return -1;
@@ -378,16 +481,15 @@ partial class Lowering {
 
     const home = this.layoutHomes.get(layout.classId);
     let parts = this.partsAmong(undefined, this.shapeFieldsOf(layout));
-    let mine: ActPart = { name: field.name, type: field.type, isFixed: false };
+    let mine = this.topField(undefined, field);
     if (home != undefined) {
       this.familiesScanned();
 
       const key = this.familyRoots.get(home) ?? home;
       const type = this.values.types.store.typeOf(home);
-      const isFixed = this.isFixedField(type, field);
 
       parts = this.partsOfKey(key) ?? [];
-      mine = { name: field.name, type: field.type, isFixed };
+      mine = this.topField(type, field);
     }
 
     return parts.findIndex((part) => this.isSamePart(part, mine));
@@ -458,89 +560,5 @@ partial class Lowering {
     if (isSame) {
       this.addressNamed(address, object, layout, spot);
     }
-  }
-
-  private familiesScanned(): void {
-    if (this.areFamiliesScanned) {
-      return;
-    }
-
-    this.areFamiliesScanned = true;
-
-    const count = this.values.types.store.typeCount();
-    const members: int[] = [];
-
-    for (let id = 0; id < count; id++) {
-      const union = this.values.types.store.typeOf(id);
-      if (union.kind != TypeKind.Union) {
-        continue;
-      }
-
-      const parts = this.boxedParts(union);
-
-      this.familyJoined(parts, members);
-    }
-
-    members.sort((first, second) => first - second);
-
-    for (const id of members) {
-      const root = this.familyTop(id);
-      const list = this.familyLists.get(root)?.slice() ?? [];
-
-      this.familyRoots.set(id, root);
-
-      if (!list.includes(id)) {
-        list.push(id);
-        this.familyLists.set(root, list);
-      }
-    }
-  }
-
-  private boxedParts(union: Type): Type[] {
-    const parts = this.values.types.store
-      .partsOf(union)
-      .filter((part) => part.kind != TypeKind.Undefined);
-    const isBoxed = parts.every(
-      (part) =>
-        part.kind == TypeKind.Instance ||
-        part.kind == TypeKind.Object ||
-        part.kind == TypeKind.Tuple,
-    );
-    if (parts.length < 2 || !isBoxed) {
-      return [];
-    }
-
-    return parts;
-  }
-
-  private familyJoined(parts: Read<Type[]>, members: int[]): void {
-    let least = -1;
-
-    for (const part of parts) {
-      const root = this.familyTop(part.id);
-      if (least < 0 || root < least) {
-        least = root;
-      }
-    }
-
-    for (const part of parts) {
-      const root = this.familyTop(part.id);
-
-      this.familyRoots.set(root, least);
-      this.familyRoots.set(part.id, least);
-      members.push(part.id);
-    }
-  }
-
-  private readonly familyTop(id: int): int {
-    let at = id;
-    let next = this.familyRoots.get(at);
-
-    while (next != undefined && next != at) {
-      at = next;
-      next = this.familyRoots.get(at);
-    }
-
-    return at;
   }
 }

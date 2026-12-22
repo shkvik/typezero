@@ -1,0 +1,62 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kNoRegister } from "../../const/acts.const.tz";
+import { ActsPiece, PieceKind } from "../../types/acts.types.tz";
+import { ActsColors } from "../acts-colors.tz";
+
+partial class ActsColors {
+  private readonly nameOf(register: int): int {
+    return this.names[register] ?? register;
+  }
+
+  private readonly isSameCopy(piece: Read<ActsPiece>): boolean {
+    const isCopy = piece.kind == PieceKind.Copy;
+
+    return isCopy && this.nameOf(piece.first) == this.nameOf(piece.second);
+  }
+
+  private readonly isSteady(register: int, params: int): boolean {
+    if (this.writes[register] != 1) {
+      return false;
+    }
+
+    return register < params || this.isEntered[register] != true;
+  }
+
+  private readonly sourceOf(register: int, params: int): int {
+    const source = this.sources[register] ?? kNoRegister;
+    if (register < params || source < 0 || source == register) {
+      return kNoRegister;
+    }
+    if (!this.isSteady(register, params) || !this.isSteady(source, params)) {
+      return kNoRegister;
+    }
+
+    return source;
+  }
+
+  private areNamesFound(params: int): boolean {
+    const names: int[] = [];
+    let isFound = false;
+
+    for (let register = 0; register < params; register++) {
+      cellPut(this.writes, register, (this.writes[register] ?? 0) + 1);
+    }
+
+    for (let register = 0; register < this.writes.length; register++) {
+      let name = register;
+      let source = this.sourceOf(register, params);
+
+      for (let step = 0; step < this.writes.length && source >= 0; step++) {
+        name = source;
+        source = this.sourceOf(name, params);
+        isFound = true;
+      }
+
+      names.push(name);
+    }
+
+    this.names = names;
+
+    return isFound;
+  }
+}

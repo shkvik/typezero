@@ -1,0 +1,86 @@
+// Children of generic classes and interfaces where their parents are wanted.
+class Dog {
+  public age: string;
+
+  public constructor(age: string) {
+    this.age = age;
+  }
+}
+
+class Box<T> {
+  public items: T[];
+
+  public constructor() {
+    this.items = [];
+  }
+
+  public add(item: Own<T>): void {
+    this.items.push(item);
+  }
+}
+
+class DogBox extends Box<Dog> {
+  public readonly text(): string {
+    return this.items.map((dog) => dog.age).join(" ");
+  }
+}
+
+interface Far {
+  title: string;
+}
+
+interface Near extends Far {}
+
+const seen: string[] = [];
+
+class Loud implements Near {
+  public title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+  }
+
+  public [Symbol.dispose](): void {
+    seen.push(`gone ${this.title}`);
+  }
+}
+
+function fill(box: Mut<Box<Dog>>): void {
+  box.add(new Dog("three years"));
+}
+
+function added<T>(box: Mut<Box<T>>, item: Own<T>): int {
+  box.items.push(item);
+
+  return box.items.length;
+}
+
+function counted(box: Read<Box<Dog>>): int {
+  return box.items.length;
+}
+
+function made(title: string): Far {
+  return new Loud(title);
+}
+
+function near(): Near {
+  return { title: "a plain one" };
+}
+
+function run(): void {
+  const box = new DogBox();
+  const far: Far = near();
+
+  fill(box);
+  console.log(added(box, new Dog("two years")), counted(box), box.text());
+
+  const loud = made("the loud one");
+
+  console.log(loud.title, far.title);
+}
+
+run();
+
+const kept: Box<Dog> = new DogBox();
+
+console.log(kept.items.length, seen.join(", "));

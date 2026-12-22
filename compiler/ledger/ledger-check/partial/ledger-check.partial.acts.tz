@@ -179,7 +179,9 @@ partial class LedgerCheck {
       return state.keepCell(place.home, place.key, kNo);
     }
 
+    this.isPlacing = this.newPlaces.has(act.into);
     this.shapeWritten(state, place.home, place.key, act.shape, value);
+    this.isPlacing = false;
   }
 
   private readonly countsForgotten(state: LedgerState): void {
@@ -191,6 +193,10 @@ partial class LedgerCheck {
   }
 
   private stepped(state: Read<LedgerState>, act: Read<StepAct>): int {
+    if (this.newPlaces.has(act.from)) {
+      this.newPlaces.add(act.into);
+    }
+
     const pointer = this.valueOf(state, act.from);
     if (this.values.kindOf(pointer) == ValueKind.Some) {
       return this.optionsStepped(pointer, act);

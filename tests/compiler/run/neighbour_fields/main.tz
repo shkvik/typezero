@@ -1,0 +1,59 @@
+class Order {
+  private depths: int[];
+  private tails: int[];
+
+  public constructor() {
+    this.depths = [];
+    this.tails = [];
+  }
+
+  private depthsFound(exits: Read<int[]>): void {
+    this.depths = exits.map((one) => one);
+    this.tails = [];
+
+    const depths: int[] = [];
+
+    for (const exit of exits) {
+      depths.push(exit);
+    }
+
+    this.depths = depths;
+  }
+
+  public ranked(exits: Read<int[]>): int[] {
+    this.depthsFound(exits);
+
+    const ranks: int[] = [];
+
+    for (const exit of exits) {
+      ranks.push(exit + this.depths.length);
+    }
+
+    return ranks;
+  }
+}
+
+class Inliner {
+  private readonly order: Order;
+  private exits: int[];
+
+  public constructor() {
+    this.order = new Order();
+    this.exits = [];
+  }
+
+  public added(): void {
+    this.exits.push(2);
+  }
+
+  public closed(): int {
+    const ranks = this.order.ranked(this.exits);
+
+    return ranks.length + (ranks[0] ?? 0);
+  }
+}
+
+const inliner = new Inliner();
+
+inliner.added();
+console.log(inliner.closed());

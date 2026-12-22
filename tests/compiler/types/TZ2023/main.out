@@ -1,0 +1,12 @@
+main.tz
+  10:6 type Pair = readonly [Label, int]
+  12:6 type Shelf = { pair: [Label, int] }
+  16:10 change: ([Label, int]) => void
+  20:10 shown: (Read<[Label, int]>) => string
+  24:10 opened: (Own<readonly [Label, int]>) => [Label, int]
+  28:10 made: () => readonly [Label, int]
+  32:7 pair: readonly [Label, int]
+  33:7 open: [Label, int]
+  34:7 list: [Label, int][]
+  35:7 shelf: Shelf
+  36:7 wide: readonly [Label, int]

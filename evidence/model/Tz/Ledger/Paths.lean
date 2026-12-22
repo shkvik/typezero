@@ -78,6 +78,7 @@ def Act.registers : Act → List Nat
   | .dropIf a _ => [a]
   | .change a => [a]
   | .lock a _ => [a]
+  | .bare a _ => [a]
 
 /-- The registers an act writes. -/
 def Act.written : Act → List Nat
@@ -210,7 +211,8 @@ theorem oneSignature_some {sigs : Nat → Option Signature} {among : List Nat}
         cases found
 
 /-- The state with what is dead forgotten: a register that points at a freed block points
-at something that may be freed, and a freed root is not a root. -/
+at something that may be freed, and a freed root is not a root. A root with a look into a
+freed one is stale: nothing can be read from it, whichever root was freed. -/
 def Check.tidy (c : Check) : Check :=
   { c with
     seen := fun r =>
@@ -221,7 +223,9 @@ def Check.tidy (c : Check) : Check :=
       | other => other
     root := fun n =>
       match c.root n with
-      | some root => if root.alive then some root else none
+      | some root =>
+        if root.alive then some { root with stale := root.stale || !root.srcs.all c.live }
+        else none
       | none => none }
 
 /-- The registers of the list hold something that may be freed; with `kept`, those that

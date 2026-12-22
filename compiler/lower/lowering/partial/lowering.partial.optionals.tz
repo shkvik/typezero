@@ -75,6 +75,9 @@ partial class Lowering {
     const yes = this.ir.integer(kBooleanType, "1");
     const placed = frame.made.insert(first, yes, 1);
 
+    this.wholeKept(first, value);
+    this.wholeKept(placed, value);
+
     const { owned, ownedFlag } = value;
 
     return { type, value: placed, tz: target, owned, ownedFlag };
@@ -91,6 +94,8 @@ partial class Lowering {
     }
 
     const made = frame.made.extract(value.value, 0);
+
+    this.wholeKept(made, value);
 
     const { owned, ownedFlag, isStatic } = value;
 
@@ -130,7 +135,11 @@ partial class Lowering {
       );
     }
 
-    return frame.made.extract(value.value, 1);
+    const has = frame.made.extract(value.value, 1);
+
+    this.wholeTested(has, value);
+
+    return has;
   }
 
   private undefinedValue(target: Type): IrValue | undefined {

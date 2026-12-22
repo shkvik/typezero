@@ -1,0 +1,67 @@
+import {
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kFaceDepth } from "../const/lowering.const.tz";
+import { ClassLayout } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isMisread(given: Type, wanted: Type, depth: int): boolean {
+    const own = this.values.types.definedType(given);
+    const wide = this.values.types.definedType(wanted);
+    if (own.id == wide.id || depth > kFaceDepth) {
+      return false;
+    }
+    if (own.kind == TypeKind.Union || wide.kind == TypeKind.Union) {
+      return this.isMemberMisread(own, wide, depth);
+    }
+    if (own.kind != TypeKind.Instance) {
+      return this.isInnerMisread(own, wide, depth);
+    }
+    if (wide.kind == TypeKind.Instance) {
+      const same = this.values.types.ancestorAs(own, wide);
+
+      return same != undefined && this.isInnerMisread(same, wide, depth);
+    }
+
+    const isBehind = this.values.types
+      .ancestorsOf(own)
+      .some((one) => one.id == wide.id);
+
+    return isBehind && !this.isSameFace(own, wide);
+  }
+
+  private isMemberMisread(own: Type, wide: Type, depth: int): boolean {
+    const members = this.values.types.unionMembers(wide);
+
+    return this.values.types
+      .unionMembers(own)
+      .some((part) =>
+        members.some((member) => this.isMisread(part, member, depth + 1)),
+      );
+  }
+
+  private isInnerMisread(own: Type, wide: Type, depth: int): boolean {
+    return this.values.types
+      .innerPairs(own, wide)
+      .some((pair) => this.isMisread(pair.given, pair.wanted, depth + 1));
+  }
+
+  private isSameFace(own: Type, face: Type): boolean {
+    const from = this.layoutOf(own);
+    const to = this.layoutOf(face);
+    if (from == undefined || to == undefined) {
+      return false;
+    }
+
+    return this.isFaceSpot(from, to);
+  }
+
+  private readonly isFaceSpot(
+    from: Read<ClassLayout>,
+    to: Read<ClassLayout>,
+  ): boolean {
+    return this.fieldsOf(to).every((field) => this.isSameSpot(from, field));
+  }
+}

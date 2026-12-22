@@ -275,7 +275,7 @@ partial class OwnershipCheck {
 
     const holding = variable.holding;
     const isReadOnly = variable.isReadOnly;
-    const isShared = this.isSharedOnly(variable);
+    const isShared = this.isPartlyShared(variable);
     const isTop = frame.code.kind == FrameKind.Module;
     if (holding == Holding.Lent && isReadOnly) {
       this.errors.write(this.home, loc, Code.OwnReadChanged, { word });
@@ -315,6 +315,14 @@ partial class OwnershipCheck {
     return variable.loans.every((loan) => loan.kind == LoanKind.Shared);
   }
 
+  private readonly isPartlyShared(variable: Read<Variable>): boolean {
+    if (variable.loans.length == 0) {
+      return true;
+    }
+
+    return variable.loans.some((loan) => loan.kind == LoanKind.Shared);
+  }
+
   private changePlaceOf(target: Expr, loc: int): void {
     this.changedBase(target, loc);
   }
@@ -324,6 +332,9 @@ partial class OwnershipCheck {
 
     if (this.isArrayLength(target) && target.kind == ExprKind.Member) {
       const object = tree.exprOf(target.objectId);
+
+      this.reportReadonlyArray(target, loc);
+
       const base = this.changedBase(object, loc);
       const whole = this.placeIn(base);
       if (base.kind == OperandKind.Place && whole != undefined) {
@@ -364,7 +375,11 @@ partial class OwnershipCheck {
   private reportReadonlyArray(target: Expr, loc: int): void {
     const tree = this.values.types.program.tree;
 
-    if (target.kind != ExprKind.Index) {
+    const isLength = this.isArrayLength(target);
+    if (target.kind != ExprKind.Index && target.kind != ExprKind.Member) {
+      return;
+    }
+    if (target.kind == ExprKind.Member && !isLength) {
       return;
     }
 

@@ -77,13 +77,6 @@ partial class ActsReader {
     if (self == LedgerSelf.None) {
       return;
     }
-    if (self == LedgerSelf.Closure) {
-      gaps.push("a function value is not in the model yet");
-      places.push(-1);
-
-      return;
-    }
-
     const shape = this.ledger.selfShapeOf(fn);
     let pass = ActsPass.Lent;
     if (shape == kNoReceiver) {
@@ -204,7 +197,7 @@ partial class ActsReader {
     return found;
   }
 
-  private readonly looksListed(): boolean[] {
+  public readonly looksListed(): boolean[] {
     const found: boolean[] = [];
 
     for (const shape of this.ledger.shapesListed()) {

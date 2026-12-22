@@ -1,0 +1,10 @@
+export function valueListed(
+  lists: Map<int, int[]>,
+  register: int,
+  value: int,
+): void {
+  const known = lists.get(register)?.slice() ?? [];
+
+  known.push(value);
+  lists.set(register, known);
+}

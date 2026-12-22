@@ -23,6 +23,7 @@ partial class ExpressionTypes {
     const args = tree.argumentsOf(call.argsList);
 
     this.receiverSeen(call, module);
+    this.placeTargetsCheck(call, module);
     this.stepEffects(call, module);
     this.closureEffects(args, module);
   }

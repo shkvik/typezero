@@ -1,11 +1,21 @@
 import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
 import { ActsState } from "../../acts-state/acts-state.tz";
-import { kMostLabels, kMostWork } from "../../const/acts.const.tz";
-import { CheckCall, SeenKind } from "../../types/acts.types.check.tz";
+import {
+  kCheckRounds,
+  kJoinedLabels,
+  kMostLabels,
+  kMostWork,
+  kNoCallee,
+} from "../../const/acts.const.tz";
+import {
+  ActsBody,
+  ActsPlace,
+  CheckCall,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
 import {
   ActsBlock,
   ActsExit,
-  ActsFunction,
   ActsPiece,
   ExitKind,
   PieceKind,
@@ -31,8 +41,15 @@ partial class ActsCheck {
 
     for (let number = 0; number < next; number++) {
       const root = state.rootOf(number);
-      if (root != undefined && !root.isAlive) {
+      if (root == undefined) {
+        continue;
+      }
+      if (!root.isAlive) {
         made.rootLost(number);
+      } else if (!root.isStale && !this.allLive(state, root.srcs)) {
+        const lost = this.changedRoot(root, root.srcs, true, root.empty);
+
+        made.rootPut(number, this.refilled(lost, root.full));
       }
     }
 
@@ -63,7 +80,7 @@ partial class ActsCheck {
 
     for (let index = 0; index < list.length; index++) {
       const known = list[index];
-      if (known == undefined) {
+      if (known == undefined || !this.mayCover(known, state)) {
         continue;
       }
 
@@ -95,12 +112,13 @@ partial class ActsCheck {
     const turns = this.turnsOf(label, state);
 
     this.met(label, state, turns);
+    label.waitAgain();
   }
 
   private underOf(list: Read<ActsState[]>, label: Read<ActsState>): int {
     for (let index = 0; index < list.length; index++) {
       const known = list[index];
-      if (known == undefined) {
+      if (known == undefined || !this.mayCover(label, known)) {
         continue;
       }
 
@@ -139,9 +157,11 @@ partial class ActsCheck {
     if (near < 0) {
       return;
     }
+    if (next < this.back) {
+      this.back = next;
+    }
     if (near < list.length) {
       this.metAt(list, near, state);
-      this.isGrowing = true;
 
       return;
     }
@@ -153,8 +173,10 @@ partial class ActsCheck {
     const under = this.underOf(list, label);
     if (under >= 0) {
       this.widened(list, under, label);
-      this.isGrowing = true;
 
+      return;
+    }
+    if (list.length >= kJoinedLabels && this.isJoined(list, label)) {
       return;
     }
     if (list.length >= kMostLabels) {
@@ -164,7 +186,6 @@ partial class ActsCheck {
     }
 
     list.push(label);
-    this.isGrowing = true;
   }
 
   private readonly labelAt(
@@ -185,7 +206,10 @@ partial class ActsCheck {
     return label.clone();
   }
 
-  private readonly callOf(piece: Read<ActsPiece>, isNothing: boolean): CheckCall {
+  private readonly callOf(
+    piece: Read<ActsPiece>,
+    isNothing: boolean,
+  ): CheckCall {
     return {
       target: piece.callee,
       args: piece.args.slice(),
@@ -307,14 +331,23 @@ partial class ActsCheck {
     labels: ActsState[][],
     lives: Read<boolean[][]>,
   ): void {
-    for (let here = 0; here < blocks.length; here++) {
+    const most = blocks.length * kCheckRounds;
+    let here = 0;
+
+    for (let step = 0; step < most && here < blocks.length; step++) {
       const block = blocks[here];
       const count = labels[here]?.length ?? 0;
-      if (block == undefined) {
-        continue;
+      if (block == undefined || this.isSpent) {
+        return;
       }
 
+      this.back = blocks.length;
+
       for (let index = 0; index < count; index++) {
+        if (labels[here]?.[index]?.takeWaiting() != true) {
+          continue;
+        }
+
         const label = this.labelAt(labels, here, index);
         if (label == undefined) {
           continue;
@@ -323,6 +356,12 @@ partial class ActsCheck {
         for (const end of this.endsOf(block, label)) {
           this.sent(labels, lives, end, block.exit);
         }
+      }
+
+      if (this.back <= here) {
+        here = this.back;
+      } else {
+        here += 1;
       }
     }
   }
@@ -360,7 +399,7 @@ partial class ActsCheck {
 
   private walks(
     labels: Read<ActsState[][]>,
-    one: Read<ActsFunction>,
+    one: Read<ActsBody>,
     here: int,
     at: int,
     start: Own<ActsState>,
@@ -384,6 +423,7 @@ partial class ActsCheck {
       if (piece.kind != PieceKind.Call) {
         if (!this.stepped(state, piece)) {
           this.why = `  block ${here}: piece ${index} is refused`;
+          this.place = this.placeOf(state, piece, here, index);
 
           return false;
         }
@@ -398,6 +438,7 @@ partial class ActsCheck {
       const after = this.zoomed(state, this.callOf(piece, false), 0);
       if (after == undefined) {
         this.why = `  block ${here}: piece ${index} is refused: ${this.note}`;
+        this.place = this.placeOf(state, piece, here, index);
 
         return false;
       }
@@ -417,22 +458,57 @@ partial class ActsCheck {
     }
 
     this.why = `  block ${here}: the exit is refused`;
+    this.place = this.endOf(state, one, here);
 
     return false;
   }
 
-  private allPass(one: Read<ActsFunction>, labels: Read<ActsState[][]>): boolean {
-    for (let here = 0; here < one.blocks.length; here++) {
-      const count = labels[here]?.length ?? 0;
+  private allPass(one: Read<ActsBody>, labels: Read<ActsState[][]>): boolean {
+    const places: ActsPlace[] = [];
+    let why = "";
 
-      for (let index = 0; index < count; index++) {
-        const label = this.labelAt(labels, here, index);
-        if (label != undefined && !this.walks(labels, one, here, 0, label)) {
-          return false;
-        }
+    for (let here = 0; here < one.blocks.length; here++) {
+      this.place = this.noPlace();
+
+      if (this.isBlockPassed(one, labels, here)) {
+        continue;
+      }
+      if (!this.isMendable(this.place)) {
+        return false;
+      }
+      if (why == "") {
+        why = this.why;
+      }
+
+      places.push(this.place);
+    }
+
+    this.why = why;
+    this.places = places;
+
+    return this.places.length == 0;
+  }
+
+  private isBlockPassed(
+    one: Read<ActsBody>,
+    labels: Read<ActsState[][]>,
+    here: int,
+  ): boolean {
+    const count = labels[here]?.length ?? 0;
+
+    for (let index = 0; index < count; index++) {
+      const label = this.labelAt(labels, here, index);
+      if (label != undefined && !this.walks(labels, one, here, 0, label)) {
+        return false;
       }
     }
 
     return true;
+  }
+
+  private readonly isMendable(place: Read<ActsPlace>): boolean {
+    const isCall = place.callee != kNoCallee;
+
+    return place.register >= 0 || isCall || place.wrong != undefined;
   }
 }

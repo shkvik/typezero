@@ -1,4 +1,5 @@
 import { OwnershipCheck } from "../ownership-check.tz";
+import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
 import {
   CallExpr,
   Expr,
@@ -9,6 +10,7 @@ import {
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
 import { kThisName } from "../const/ownership-check.const.tz";
+import { Operand } from "../types/ownership-check.types.tz";
 
 partial class OwnershipCheck {
   private isFrozenExpr(expr: Expr): boolean {
@@ -86,6 +88,39 @@ partial class OwnershipCheck {
         return this.isUnderReadonlyArray(chain);
       default:
         return false;
+    }
+  }
+
+  private readonly isMakingThis(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kThisName) {
+      return false;
+    }
+
+    const current = this.frame();
+    const fn = this.functionIn(current);
+
+    return fn != undefined && fn.role?.method == MethodKind.Constructor;
+  }
+
+  private checkFill(target: Expr, base: Read<Operand>, loc: int): void {
+    const tree = this.values.types.program.tree;
+
+    const place = this.placeIn(base);
+    if (target.kind != ExprKind.Member || place == undefined) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const isFill =
+      this.isMakingThis(object) && this.isReadonlyMember(object, target.name);
+    if (!isFill) {
+      return;
+    }
+
+    for (const one of this.underlying(place)) {
+      if (this.checkWriteOn(one, loc, [place.root], true)) {
+        return;
+      }
     }
   }
 
@@ -187,7 +222,9 @@ partial class OwnershipCheck {
         .fieldsOf(type)
         .find((one) => one.name == name);
 
-      return field != undefined && field.readonly;
+      const isOpened = this.values.types.store.isOpened(type, name);
+
+      return field != undefined && field.readonly && !isOpened;
     }
 
     const decl = this.values.classDeclOf(type);

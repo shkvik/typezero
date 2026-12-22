@@ -231,6 +231,8 @@ partial class Lowering {
     const callee = this.ir.declare(fn.name, returned, params);
     const value = frame.made.call(callee, args);
 
+    this.ledger.outsiderNoted(callee.fn);
+
     for (const one of given) {
       this.dropping(frame, one);
     }
@@ -329,7 +331,7 @@ partial class Lowering {
     const isOptional = this.optionalInner(result) != undefined;
     const target = this.definedOf(result);
     if (this.isCString(target)) {
-      const copied = this.cstringCopied(frame, value, isOptional, fn);
+      const copied = this.cstringCopied(frame, value, result, fn);
 
       return { type, value: copied, tz: result, owned: true };
     }
@@ -343,13 +345,18 @@ partial class Lowering {
   private cstringCopied(
     frame: Read<Frame>,
     value: LLVMValue,
-    isOptional: boolean,
+    result: Type,
     fn: FunctionDecl,
   ): LLVMValue {
-    if (!isOptional) {
+    const target = this.optionalInner(result);
+    if (target == undefined) {
       this.notNullChecked(frame, value, fn);
 
-      return this.cstringCopyMade(frame, value);
+      const whole = this.cstringCopyMade(frame, value);
+
+      this.answerNoted(whole, result);
+
+      return whole;
     }
 
     const none = this.ir.zero(kPointerType);
@@ -366,6 +373,9 @@ partial class Lowering {
     frame.made.open(copy);
 
     const copied = this.cstringCopyMade(frame, value);
+
+    this.answerNoted(copied, target);
+
     const copyEnd = frame.made.currentBlock();
 
     frame.made.branch(end);

@@ -28,6 +28,7 @@ export class TypeStore {
   private labels: Map<int, string>;
   private parents: Map<int, readonly Type[]>;
   private bases: Set<int>;
+  private opened: Set<string>;
   private constraints: Map<int, Type>;
   private writers: Map<string, readonly ParamWriter[]>;
   private defined: Map<int, Type>;
@@ -49,6 +50,7 @@ export class TypeStore {
     this.labels = new Map<int, string>();
     this.parents = new Map<int, readonly Type[]>();
     this.bases = new Set<int>();
+    this.opened = new Set<string>();
     this.constraints = new Map<int, Type>();
     this.writers = new Map<string, readonly ParamWriter[]>();
     this.defined = new Map<int, Type>();
@@ -120,6 +122,18 @@ export class TypeStore {
 
   public markBase(base: Type): void {
     this.bases.add(base.id);
+
+    for (const parent of this.parentsOf(base)) {
+      this.markBase(parent);
+    }
+  }
+
+  public markOpened(owner: Type, name: string): void {
+    this.opened.add(`${owner.id} ${name}`);
+  }
+
+  public readonly isOpened(owner: Type, name: string): boolean {
+    return this.opened.has(`${owner.id} ${name}`);
   }
 
   public readonly isBase(type: Type): boolean {

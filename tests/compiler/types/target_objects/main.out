@@ -1,0 +1,4 @@
+main.tz
+  2:6 type Box = { size: int }
+  4:10 made: (int) => Box
+  8:10 change: (Box[], boolean) => void

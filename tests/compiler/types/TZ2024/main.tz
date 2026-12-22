@@ -1,0 +1,119 @@
+// A constructor fills a readonly field once.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+class Twice {
+  public readonly label: Label;
+
+  public constructor() {
+    this.label = new Label("a");
+    this.label = new Label("b");
+  }
+}
+
+class Corrected {
+  public readonly size: int;
+
+  public constructor(isBig: boolean) {
+    this.size = 1;
+    if (isBig) {
+      this.size = 2;
+    }
+  }
+}
+
+class Counted {
+  public readonly size: int;
+
+  public constructor() {
+    this.size = 1;
+    this.size += 1;
+  }
+}
+
+class Maybe {
+  public readonly label?: Label;
+
+  public constructor(isBig: boolean) {
+    if (isBig) {
+      this.label = new Label("a");
+    }
+
+    this.label = new Label("b");
+  }
+}
+
+class Looped {
+  public readonly label?: Label;
+
+  public constructor(count: int) {
+    for (let index: int = 0; index < count; index++) {
+      this.label = new Label("a");
+    }
+  }
+}
+
+class Chosen {
+  public readonly label?: Label;
+
+  public constructor(kind: int) {
+    switch (kind) {
+      case 1:
+        this.label = new Label("one");
+        break;
+      default:
+        break;
+    }
+
+    this.label = new Label("other");
+  }
+}
+
+class Given {
+  public constructor(public readonly label: Own<Label>) {
+    this.label = new Label("b");
+  }
+}
+
+class Inside {
+  public readonly label: Label;
+
+  public constructor() {
+    this.label = new Label("a");
+    const fill = (): void => {
+      this.label = new Label("b");
+    };
+
+    fill();
+  }
+}
+
+class Branched {
+  public readonly label: Label;
+  public readonly other?: Label;
+  public size: int;
+
+  public constructor(kind: int) {
+    this.size = 1;
+    this.size = 2;
+    if (kind == 1) {
+      this.label = new Label("one");
+    } else {
+      this.label = new Label("other");
+    }
+
+    switch (kind) {
+      case 1:
+        this.other = new Label("one");
+        break;
+      default:
+        this.other = new Label("other");
+        break;
+    }
+  }
+}

@@ -1,0 +1,24 @@
+main.tz:30:32: error TZ2704: cannot assign to 'label' because it is a read-only field of 'Shop'; only its constructor can set it
+    const first = replace(this.label, new Label("x"));
+                               ^
+main.tz:31:30: error TZ2704: cannot assign to 'spare' because it is a read-only field of 'Shop'; only its constructor can set it
+    const second = take(this.spare);
+                             ^
+main.tz:32:36: error TZ2838: cannot assign to '0' because it is a read-only field of 'readonly [Label, int]'
+    const third = replace(this.pair[0], new Label("x"));
+                                   ^
+main.tz:33:32: error TZ2838: cannot assign to 'label' because it is a read-only field of 'Box'
+    const fourth = replace(box.label, new Label("x"));
+                               ^
+main.tz:34:28: error TZ2838: cannot assign to 'other' because it is a read-only field of 'Box'
+    const fifth = take(box.other);
+                           ^
+main.tz:35:32: error TZ2705: cannot assign to 'Shop.main' because it is a read-only static field
+    const sixth = replace(Shop.main, new Label("x"));
+                               ^
+main.tz:38:26: error TZ2704: cannot assign to 'label' because it is a read-only field of 'Shop'; only its constructor can set it
+    swap(this.open, this.label);
+                         ^
+main.tz:39:14: error TZ2838: cannot assign to 'label' because it is a read-only field of 'Box'
+    swap(box.label, this.open);
+             ^

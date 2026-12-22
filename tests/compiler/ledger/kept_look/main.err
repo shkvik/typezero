@@ -1,0 +1,3 @@
+main.tz:32:16: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+    looks.push(one);
+               ^

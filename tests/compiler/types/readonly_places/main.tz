@@ -1,0 +1,43 @@
+import { replace, swap, take } from "tz:mem";
+
+// replace, take and swap change the place they are given, so a readonly place
+// is refused as it is on the left of '='.
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+type Box = { readonly label: Label; readonly other?: Label };
+
+class Shop {
+  public static readonly main: Label = new Label("main");
+  private readonly label: Label;
+  private readonly spare?: Label;
+  private readonly pair: readonly [Label, int];
+  private open: Label;
+
+  public constructor() {
+    this.label = new Label("a");
+    this.spare = new Label("b");
+    this.pair = [new Label("c"), 1];
+    this.open = new Label("d");
+  }
+
+  public change(box: Box): void {
+    const first = replace(this.label, new Label("x"));
+    const second = take(this.spare);
+    const third = replace(this.pair[0], new Label("x"));
+    const fourth = replace(box.label, new Label("x"));
+    const fifth = take(box.other);
+    const sixth = replace(Shop.main, new Label("x"));
+    const seventh = replace(this.open, new Label("x"));
+
+    swap(this.open, this.label);
+    swap(box.label, this.open);
+    console.log(first.text, second?.text ?? "", third.text, fourth.text);
+    console.log(fifth?.text ?? "", sixth.text, seventh.text);
+  }
+}

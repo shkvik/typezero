@@ -13,6 +13,7 @@ import {
   kPhiCode,
   kReturnCode,
   kSelectCode,
+  kSlotCode,
   kStepCode,
   kStoreCode,
   kXorCode,
@@ -24,11 +25,9 @@ import {
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
 import {
   LLVMConstIntGetZExtValue,
-  LLVMCountIncoming,
   LLVMGetFirstBasicBlock,
   LLVMGetFirstInstruction,
   LLVMGetICmpPredicate,
-  LLVMGetIncomingValue,
   LLVMGetInstructionOpcode,
   LLVMGetNextBasicBlock,
   LLVMGetNextInstruction,
@@ -47,157 +46,6 @@ import { ActsTest, PieceKind } from "../../types/acts.types.tz";
 import { ActsReader } from "../acts-reader.tz";
 
 partial class ActsReader {
-  private flagsKept(fn: LLVMValue): void {
-    const kept = new Set<int>();
-    let block = LLVMGetFirstBasicBlock(fn);
-
-    while (block != undefined) {
-      let instruction = LLVMGetFirstInstruction(block);
-
-      while (instruction != undefined) {
-        const guard = this.guardOf(instruction);
-        if (guard >= 0) {
-          kept.add(guard);
-        }
-
-        instruction = LLVMGetNextInstruction(instruction);
-      }
-
-      block = LLVMGetNextBasicBlock(block);
-    }
-
-    this.flags = kept;
-  }
-
-  private readonly guardOf(slot: LLVMValue): int {
-    const register = this.registerOf(slot);
-    if (!this.slots.has(register) || !this.tracked.has(register)) {
-      return -1;
-    }
-
-    const flag = this.ledger.flagOf(slot);
-    if (flag == undefined) {
-      return -1;
-    }
-
-    const guard = this.registerOf(flag);
-    if (!this.flags.has(guard)) {
-      return -1;
-    }
-
-    return guard;
-  }
-
-  private spread(fn: LLVMValue): void {
-    let isChanging = true;
-
-    while (isChanging) {
-      isChanging = false;
-
-      let block = LLVMGetFirstBasicBlock(fn);
-
-      while (block != undefined) {
-        let instruction = LLVMGetFirstInstruction(block);
-
-        while (instruction != undefined) {
-          if (this.isSpread(instruction)) {
-            isChanging = true;
-          }
-
-          instruction = LLVMGetNextInstruction(instruction);
-        }
-
-        block = LLVMGetNextBasicBlock(block);
-      }
-    }
-  }
-
-  private isSpread(instruction: LLVMValue): boolean {
-    const register = this.registerOf(instruction);
-
-    switch (LLVMGetInstructionOpcode(instruction)) {
-      case kLoadCode:
-        return this.tracks(register, this.isTrackedLoad(instruction));
-      case kStoreCode: {
-        const slot = this.registerOf(LLVMGetOperand(instruction, 1));
-        if (!this.slots.has(slot)) {
-          return false;
-        }
-
-        const isGiven = this.isTracked(LLVMGetOperand(instruction, 0));
-
-        return this.tracks(slot, isGiven);
-      }
-      case kPhiCode:
-        return this.tracks(register, this.isTrackedPhi(instruction));
-      case kCallCode:
-        return this.tracks(register, this.isTrackedCall(instruction));
-      case kInsertCode:
-        return this.tracks(register, this.isTrackedInsert(instruction));
-      case kExtractCode:
-        return this.tracks(register, this.isTrackedExtract(instruction));
-      default:
-        return false;
-    }
-  }
-
-  private tracks(register: int, isTracked: boolean): boolean {
-    if (!isTracked || register < 0 || this.tracked.has(register)) {
-      return false;
-    }
-
-    this.tracked.add(register);
-
-    return true;
-  }
-
-  private readonly isTrackedLoad(load: LLVMValue): boolean {
-    const from = this.registerOf(LLVMGetOperand(load, 0));
-    if (this.slots.has(from)) {
-      return this.tracked.has(from);
-    }
-
-    const world = this.fields.get(from);
-    if (world != undefined) {
-      return world.isTracked;
-    }
-
-    const name = this.ledger.heapNameOf(load);
-    if (name == undefined) {
-      const at = this.ledger.heapNameOf(LLVMGetOperand(load, 0));
-
-      return at != undefined && this.isFieldKind(at.kind) && at.isTracked;
-    }
-    if (!name.isTracked) {
-      return false;
-    }
-
-    return this.isItemKind(name.kind);
-  }
-
-  private readonly isItemKind(kind: HeapKind): boolean {
-    const isRead = kind == HeapKind.Item || kind == HeapKind.Maybe;
-    const isTaken = kind == HeapKind.Take || kind == HeapKind.TakeMaybe;
-
-    return isRead || isTaken;
-  }
-
-  private readonly isTrackedPhi(phi: LLVMValue): boolean {
-    if (!this.isJoinable(phi)) {
-      return false;
-    }
-
-    const count = LLVMCountIncoming(phi);
-
-    for (let index: uint32 = 0; index < count; index++) {
-      if (this.isTracked(LLVMGetIncomingValue(phi, index))) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
   private emitted(fn: LLVMValue): void {
     let block = LLVMGetFirstBasicBlock(fn);
 
@@ -205,8 +53,12 @@ partial class ActsReader {
       this.blockAdded();
     }
 
+    this.worldBegun();
+    this.worldEndFound(fn);
+
     while (block != undefined) {
       this.now = this.blockOf(block);
+      this.isWorldEnded = this.endedBlocks.has(this.now);
       this.home = this.now;
       this.isPure = true;
       this.locksEmitted(this.ledger.lockAt(block));
@@ -216,6 +68,7 @@ partial class ActsReader {
       while (instruction != undefined) {
         this.instructionEmitted(instruction);
         this.locksEmitted(this.ledger.lockAfter(instruction));
+        this.worldEnded(instruction);
         instruction = LLVMGetNextInstruction(instruction);
       }
 
@@ -281,7 +134,9 @@ partial class ActsReader {
       case kExtractCode:
         return this.extractEmitted(instruction);
       case kSelectCode:
-        return this.mixed(instruction, "a tracked value is mixed into another");
+        return this.selectEmitted(instruction);
+      case kSlotCode:
+        return this.slotStarted(instruction);
       default:
         if (kCastCodes.includes(code)) {
           this.mixed(instruction, "a tracked pointer is cast");
@@ -305,6 +160,9 @@ partial class ActsReader {
     const pointer = LLVMGetOperand(load, 0);
     const from = this.registerOf(pointer);
     const into = this.registerOf(load);
+    if (this.isCapture(pointer)) {
+      return;
+    }
     if (this.slots.has(from)) {
       if (this.tracked.has(from)) {
         const turn = this.turns.get(from) ?? 0;
@@ -333,6 +191,12 @@ partial class ActsReader {
     const field = this.fields.get(from);
     if (field != undefined) {
       return this.fieldLoaded(load, field);
+    }
+    if (this.isWholeLoad(load)) {
+      return this.act(PieceKind.Copy, into, from, 0);
+    }
+    if (this.countedGlobals.has(pointer)) {
+      return;
     }
 
     this.touched(pointer);
@@ -415,6 +279,9 @@ partial class ActsReader {
     const value = LLVMGetOperand(store, 0);
     const pointer = LLVMGetOperand(store, 1);
     const into = this.registerOf(pointer);
+    if (this.isCapture(pointer)) {
+      return;
+    }
     if (this.slots.has(into)) {
       return this.slotStored(pointer, value);
     }
@@ -424,15 +291,18 @@ partial class ActsReader {
 
     const name = this.ledger.heapNameOf(store);
     if (name != undefined && this.isPutKind(name.kind)) {
-      return this.namedPut(name, value);
+      return this.namedPut(store, name, value);
     }
 
     const field = this.fields.get(into);
     if (field != undefined) {
       return this.fieldStored(store, field);
     }
-    if (this.isTracked(value)) {
+    if (this.isHeld(value)) {
       return this.gap("a tracked value is stored without a name");
+    }
+    if (this.isNull(value) && this.isDrained(value, pointer)) {
+      return;
     }
 
     this.touched(pointer);
@@ -449,6 +319,12 @@ partial class ActsReader {
     this.turns.set(slot, turn + 1);
     this.testsBroken(slot);
 
+    if (this.isNull(value) && this.ledger.isView(pointer)) {
+      this.viewFreed(pointer);
+    }
+    if (this.isNull(value) && this.ledger.isRecordMade(pointer)) {
+      return this.made(slot, this.ledger.madeShapeOf(pointer));
+    }
     if (this.isNull(value)) {
       return this.act(PieceKind.Clear, slot, 0, 0);
     }
@@ -491,7 +367,11 @@ partial class ActsReader {
     return kind == HeapKind.Put || kind == HeapKind.PutMaybe;
   }
 
-  private namedPut(name: Read<HeapName>, value: LLVMValue): void {
+  private namedPut(
+    store: LLVMValue,
+    name: Read<HeapName>,
+    value: LLVMValue,
+  ): void {
     const holder = this.registerOf(name.holder);
     if (!this.tracked.has(holder)) {
       if (name.isTracked) {
@@ -512,6 +392,9 @@ partial class ActsReader {
 
       return this.act(PieceKind.Put, holder, name.part, given);
     }
+    if (this.isBare(value)) {
+      return this.barePut(store, name, value);
+    }
 
     this.gap("nothing or an unknown pointer is put as an item");
   }
@@ -520,6 +403,9 @@ partial class ActsReader {
     const from = this.registerOf(LLVMGetOperand(step, 0));
     const into = this.registerOf(step);
     const name = this.ledger.heapNameOf(step);
+    if (name != undefined && name.kind == HeapKind.Capture) {
+      return;
+    }
     if (name != undefined && this.isFieldKind(name.kind)) {
       return this.fieldStepped(step, name);
     }

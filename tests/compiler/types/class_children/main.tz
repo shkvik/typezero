@@ -1,0 +1,88 @@
+// A child of a class or an interface goes where its parent does and no further:
+// not to the same parent with a wider argument, not to an interface that it does
+// not implement.
+class Animal {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Dog extends Animal {
+  public age: string;
+
+  public constructor(name: string, age: string) {
+    super(name);
+    this.age = age;
+  }
+}
+
+class Box<T> {
+  public items: T[];
+
+  public constructor() {
+    this.items = [];
+  }
+}
+
+class DogBox extends Box<Dog> {
+  public mark: int = 1;
+}
+
+class DogCrate extends Box<Dog> {
+  public size: int = 1;
+}
+
+interface Holds<T> {
+  item: T;
+}
+
+interface Priced {
+  price: double;
+}
+
+class DogCage implements Holds<Dog> {
+  public item: Dog;
+
+  public constructor() {
+    this.item = new Dog("rex", "two");
+  }
+}
+
+function fill(box: Mut<Box<Animal>>): void {
+  box.items.push(new Animal("cat"));
+}
+
+function add<T>(box: Mut<Box<T>>, item: Own<T>): void {
+  box.items.push(item);
+}
+
+function picked(isBox: boolean): DogBox | DogCrate {
+  if (isBox) {
+    return new DogBox();
+  }
+
+  return new DogCrate();
+}
+
+function show(one: Read<Priced> | undefined): void {
+  console.log(one?.price ?? 0.5);
+}
+
+const box = new DogBox();
+const pair: [DogBox, int] = [new DogBox(), 1];
+
+fill(box);
+add<Animal>(box, new Animal("cat"));
+add(box, new Dog("rex", "two"));
+show(new DogCage());
+
+const one: Box<Dog> = new DogBox();
+const wide: Box<Animal> = new DogBox();
+const some: Box<Animal> = picked(true);
+const list: Box<Animal>[] = [new DogBox()];
+const other: [Box<Animal>, int] = pair;
+const same: Holds<Dog> = new DogCage();
+const cage: Holds<Animal> = new DogCage();
+const priced: Priced = new DogCage();

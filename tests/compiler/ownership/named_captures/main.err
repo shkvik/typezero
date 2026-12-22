@@ -1,0 +1,3 @@
+main.tz:6:17: error TZ4062: 'list' may have no value here yet: give it one on every path that leads here, or declare it as 'string[] | undefined'
+    console.log(list.length);
+                ^

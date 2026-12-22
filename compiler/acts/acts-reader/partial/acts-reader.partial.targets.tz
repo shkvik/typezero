@@ -1,0 +1,107 @@
+import { LedgerNote, NoteKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetCalledValue } from "../../../lower/llvm-api/llvm-read.tz";
+import { ExitKind, GivesKind } from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly targetsOf(call: LLVMValue): int[] {
+    const found: int[] = [];
+    const known = this.indexes.get(LLVMGetCalledValue(call));
+    if (known != undefined) {
+      found.push(known);
+
+      return found;
+    }
+
+    const note = this.ledger.noteAt(this.ledger.noteOf(call));
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      return this.fitting(note.type);
+    }
+    if (note == undefined || note.kind != NoteKind.Virtual) {
+      return found;
+    }
+
+    for (const fn of this.ledger.slots.targetsOf(note.root, note.slot)) {
+      const index = this.indexes.get(fn);
+      if (index != undefined) {
+        found.push(index);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly isTrackedDispatch(call: LLVMValue): boolean {
+    const note = this.ledger.noteAt(this.ledger.noteOf(call));
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      return this.isTrackedAnswer(note.signature);
+    }
+
+    return this.targetsOf(call).some((target) => {
+      const kind = this.signatures[target]?.gives.kind;
+
+      return kind != undefined && kind != GivesKind.Nothing;
+    });
+  }
+
+  private readonly isUnmade(note: Read<LedgerNote> | undefined): boolean {
+    if (note == undefined || note.kind != NoteKind.Virtual) {
+      return false;
+    }
+
+    return !this.ledger.slots.hasTable(note.decl);
+  }
+
+  private stopped(): void {
+    this.now = this.blockAdded();
+    this.ends.set(this.home, this.now);
+  }
+
+  private dispatched(call: LLVMValue, into: int): void {
+    const note = this.ledger.noteAt(this.ledger.noteOf(call));
+    const isUnmade = this.isUnmade(note);
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      const type = note.type;
+      const signature = note.signature;
+
+      return this.invoked(call, into, type, signature);
+    }
+
+    const targets = this.targetsOf(call);
+    const last = targets.length - 1;
+    if (last < 0 && isUnmade) {
+      return this.stopped();
+    }
+    if (last < 0) {
+      return this.gap("a call through an address is not in the model yet");
+    }
+    if (last == 0) {
+      return this.signedCalled(call, targets[0] ?? -1, into);
+    }
+
+    const after = this.blockAdded();
+
+    for (let index = 0; index <= last; index++) {
+      const one = this.blockAdded();
+      let other = one;
+      if (index < last) {
+        other = this.blockAdded();
+      }
+
+      this.exitKept({
+        kind: ExitKind.Branch,
+        first: one,
+        second: other,
+        third: 0,
+      });
+      this.now = one;
+      this.signedCalled(call, targets[index] ?? -1, into);
+      this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
+      this.now = other;
+    }
+
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+}

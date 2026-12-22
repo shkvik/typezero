@@ -1,4 +1,5 @@
 import { MemberExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
@@ -201,12 +202,16 @@ partial class Lowering {
         continue;
       }
 
+      const isMoved = isGiven && this.isMovedPart(spot.type);
       const pointer = frame.made.field(from.struct, source, spot.index);
-      const loaded: IrValue = {
-        type: spot.ir,
-        value: frame.made.load(spot.ir, pointer),
-        tz: spot.type,
-      };
+      const held = frame.made.load(spot.ir, pointer);
+      if (isMoved) {
+        this.takeNamed(held, source, from, spot);
+      } else {
+        this.addressNamed(pointer, source, from, spot);
+      }
+
+      const loaded: IrValue = { type: spot.ir, value: held, tz: spot.type };
       const converted = this.converted(frame, loaded, field.type, loc);
       if (converted == undefined) {
         return undefined;
@@ -216,7 +221,7 @@ partial class Lowering {
 
       this.stored(frame, place, converted);
 
-      if (isGiven && this.isMovedPart(spot.type)) {
+      if (isMoved) {
         frame.made.store(this.ir.zero(spot.ir), pointer);
       }
     }
@@ -256,6 +261,11 @@ partial class Lowering {
     const kind = frame.made.field(kObjectHeader, view, 1);
     const source = this.recordAddress(frame, value);
 
+    const shape = this.viewActShape(target, from);
+    if (shape != kNoShape) {
+      this.ledger.viewMade(view, shape);
+    }
+
     frame.made.store(this.ir.zero(to.struct), view);
     frame.made.store(this.ir.integer(kIntType, kImmortalCount), count);
     frame.made.store(to.descriptor, kind);
@@ -266,7 +276,7 @@ partial class Lowering {
         continue;
       }
 
-      const pointer = frame.made.field(from.struct, source, spot.index);
+      const pointer = this.namedField(frame.made, source, from, spot);
       const loaded: IrValue = {
         type: spot.ir,
         value: frame.made.load(spot.ir, pointer),
@@ -277,7 +287,7 @@ partial class Lowering {
         return undefined;
       }
 
-      const place = frame.made.field(to.struct, view, field.index);
+      const place = this.namedField(frame.made, view, to, field);
 
       frame.made.store(converted.value, place);
     }

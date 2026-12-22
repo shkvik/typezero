@@ -94,7 +94,7 @@ partial class LedgerReader {
       }
     }
 
-    const slots = this.ledger.slots.map((one): LedgerSlot => {
+    const slots = this.ledger.slots.notes.map((one): LedgerSlot => {
       const callee = this.functionAt(one.fn);
 
       return { root: one.root, slot: one.slot, callee };

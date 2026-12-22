@@ -1,0 +1,12 @@
+main.tz:55:10: error TZ4081: 'made(...)' is 'Holds<Dog>' and is given away as the wider type 'Holds<Animal>', but a class may stand behind 'Holds<Dog>', and it would find a value of another kind in its field; keep the type 'Holds<Dog>'
+  return made();
+         ^
+main.tz:60:30: error TZ4081: 'made(...)' is 'Holds<Dog>' and is given away as the wider type 'Holds<Animal>', but a class may stand behind 'Holds<Dog>', and it would find a value of another kind in its field; keep the type 'Holds<Dog>'
+  const box: Holds<Animal> = made();
+                             ^
+main.tz:61:35: error TZ4081: 'made(...)' is 'Holds<Dog>' and is given away as the wider type 'Holds<Animal>', but a class may stand behind 'Holds<Dog>', and it would find a value of another kind in its field; keep the type 'Holds<Dog>'
+  const boxes: Holds<Animal>[] = [made()];
+                                  ^
+main.tz:67:8: error TZ4081: 'made(...)' is 'Holds<Dog>' and is given away as the wider type 'Holds<Animal>', but a class may stand behind 'Holds<Dog>', and it would find a value of another kind in its field; keep the type 'Holds<Dog>'
+  keep(made());
+       ^

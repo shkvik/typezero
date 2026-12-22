@@ -75,6 +75,9 @@ partial class Lowering {
       [kPointerType],
       CalleeKind.Plain,
     );
+
+    this.initSigned(made.callee.fn, type, decl);
+
     const object = made.param(0);
     const pointer = made.slot(kPointerType, "this");
     const self: Place = { pointer, type: kPointerType, tz: type, owner: 0 };

@@ -10,6 +10,7 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
+import { kFieldEmptyKey } from "../../const/expression-types.const.tz";
 import { FunctionFrame } from "../../types/expression-types.types.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 
@@ -37,7 +38,13 @@ partial class ExpressionTypes {
 
     this.casesCheck(statement, subject, tests, module);
 
+    const empty = this.emptyFields();
+
     this.forgetLooped(statement, module);
+
+    const stillEmpty = this.emptyFields();
+
+    this.markFieldsEmpty(empty);
 
     const before = this.factsCopy();
     const discriminant = tree.exprOf(statement.discriminantId);
@@ -82,6 +89,12 @@ partial class ExpressionTypes {
     }
 
     this.switchFieldsJoined(statement, exits);
+
+    for (const name of empty) {
+      if (!stillEmpty.includes(name)) {
+        this.forgetFacts(`${kFieldEmptyKey}${name}`);
+      }
+    }
   }
 
   private caseFacts(

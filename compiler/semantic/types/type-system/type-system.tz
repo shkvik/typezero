@@ -1,3 +1,4 @@
+import "./partial/type-system.partial.class-places.tz";
 import "./partial/type-system.partial.method-index.tz";
 import "../../code/type-system/partial/type-system.partial.expression-shapes.tz";
 import "../../code/type-system/partial/type-system.partial.expression-collector.tz";
@@ -53,6 +54,7 @@ import "./partial/relation/type-system.partial.relation-conversion.tz";
 import "./partial/relation/type-system.partial.relation-layouts.tz";
 import "./partial/relation/type-system.partial.relation-pairs.tz";
 import "./partial/relation/type-system.partial.relation-patterns.tz";
+import "./partial/relation/type-system.partial.relation-places.tz";
 import "./partial/relation/type-system.partial.relation-references.tz";
 import "./partial/resolver/type-system.partial.resolver-alias-growth.tz";
 import "./partial/resolver/type-system.partial.resolver-aliases.tz";

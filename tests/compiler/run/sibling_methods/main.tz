@@ -1,0 +1,119 @@
+class Box<T> {
+  public item: T;
+
+  public constructor(item: Own<T>) {
+    this.item = item;
+  }
+
+  public readonly look(): Read<T> {
+    return this.item;
+  }
+}
+
+class Numbers extends Box<int[]> {
+  public name: string;
+
+  public constructor(name: string, item: Own<int[]>) {
+    super(item);
+    this.name = name;
+  }
+
+  public override readonly look(): Read<int[]> {
+    console.log(this.name);
+    return this.item;
+  }
+
+  public only(size: int): int {
+    return size + 1;
+  }
+}
+
+class Words extends Box<string[]> {
+  public only(list: Own<string[][]>): string[][] {
+    return list;
+  }
+}
+
+abstract class Animal {
+  public abstract made(count: int): int[];
+
+  public readonly legs(): int {
+    return 4;
+  }
+}
+
+class Dog extends Animal {
+  public override made(count: int): int[] {
+    return [count];
+  }
+
+  public fetched(sticks: Own<int[]>): int[] {
+    return sticks;
+  }
+}
+
+class Cat extends Animal {
+  public override made(count: int): int[] {
+    return [count, count];
+  }
+
+  public seen(birds: Read<int[]>): int {
+    return birds.length;
+  }
+}
+
+abstract class Plant {
+  public abstract size(): int;
+}
+
+function plantSize(plant: Plant): int {
+  return plant.size() + plant.size();
+}
+
+function boxSize(box: Read<Box<int[]>>): int {
+  return box.look().length;
+}
+
+function dogRun(dog: Dog): int {
+  let list = dog.made(3);
+
+  list = dog.fetched(list);
+  list = dog.made(list.length + dog.legs());
+
+  return list[0] ?? 0;
+}
+
+function catRun<A extends Dog | Cat>(animal: A): int {
+  let list = animal.made(5);
+
+  list = animal.made(list.length);
+
+  return list.length;
+}
+
+function animalRun(animal: Animal): int {
+  let list = animal.made(7);
+
+  list = animal.made(list.length);
+
+  return list.length;
+}
+
+const numbers = new Numbers("numbers", [1, 2, 3]);
+const words = new Words(["a", "b"]);
+const plain = new Box<int[]>([4]);
+const texts = new Box<string[]>(["t"]);
+const cat = new Cat();
+
+console.log(boxSize(numbers), words.look().length, boxSize(plain));
+console.log(numbers.only(4), words.only([["c"], ["d"]]).length);
+console.log(texts.look().length, dogRun(new Dog()), catRun(cat));
+console.log(cat.seen([1, 2]), animalRun(new Dog()), animalRun(new Cat()));
+
+if (numbers.item.length > 9) {
+  const plants: Plant[] = [];
+
+  for (const plant of plants) {
+    console.log(plantSize(plant));
+  }
+}

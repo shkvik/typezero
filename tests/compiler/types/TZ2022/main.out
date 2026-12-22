@@ -1,0 +1,2 @@
+main.tz
+  49:11 type Yard = { pet: Animal; readonly guard: Animal; readonly pets: Animal[]; readonly names: readonly Animal[] }

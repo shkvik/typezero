@@ -1,0 +1,139 @@
+import {
+  ActShapeKind,
+  LedgerOrigin,
+  LedgerParam,
+  LedgerSelf,
+  LedgerType,
+  TypeHold,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  kLeafShape,
+  kNoDecl,
+} from "../../../ledger/const/ledger.const.tz";
+import { PassKind, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kJsonsModule } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { JsonPart, JsonSign } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private jsonActShape(): int {
+    const json = this.values.types.store.plain(TypeKind.Json);
+    const items = this.actShapeOf(this.values.types.store.arrayOf(json));
+
+    return this.ledger.shapeMade(ActShapeKind.Own, items, kLeafShape);
+  }
+
+  private readonly jsonSignOf(name: string): JsonSign | undefined {
+    switch (name) {
+      case "jsonNull":
+      case "jsonObject":
+        return { params: [JsonPart.Plain], result: JsonPart.Given };
+      case "jsonBoolean":
+      case "jsonNumber":
+      case "jsonText":
+      case "jsonArray":
+        return {
+          params: [JsonPart.Plain, JsonPart.Plain],
+          result: JsonPart.Given,
+        };
+      case "jsonOfArray":
+        return {
+          params: [JsonPart.Plain, JsonPart.GivenItems],
+          result: JsonPart.Given,
+        };
+      case "jsonGet":
+      case "jsonGetIndex":
+        return {
+          params: [JsonPart.Seen, JsonPart.Plain],
+          result: JsonPart.Maybe,
+        };
+      case "jsonSet":
+      case "jsonSetIndex":
+        return {
+          params: [JsonPart.Changed, JsonPart.Plain, JsonPart.Maybe],
+          result: JsonPart.Plain,
+        };
+      case "jsonPushed":
+        return {
+          params: [JsonPart.Changed, JsonPart.Given],
+          result: JsonPart.Plain,
+        };
+      case "jsonLentArray":
+        return { params: [JsonPart.Seen], result: JsonPart.SeenItems };
+      case "jsonAsArray":
+      case "jsonValues":
+        return {
+          params: [JsonPart.Seen, JsonPart.Plain],
+          result: JsonPart.GivenItems,
+        };
+      default:
+        return undefined;
+    }
+  }
+
+  private jsonLedgerType(part: JsonPart): LedgerType {
+    const json = this.values.types.store.plain(TypeKind.Json);
+
+    switch (part) {
+      case JsonPart.Plain:
+        return {
+          id: json.id,
+          hold: TypeHold.Plain,
+          isNullable: false,
+          shape: kLeafShape,
+        };
+      case JsonPart.Maybe:
+        return this.ledgerType(this.optionalJson());
+      case JsonPart.GivenItems:
+      case JsonPart.SeenItems:
+        return this.ledgerType(this.values.types.store.arrayOf(json));
+      default:
+        return this.ledgerType(json);
+    }
+  }
+
+  private jsonParam(part: JsonPart): LedgerParam {
+    const type = this.jsonLedgerType(part);
+
+    switch (part) {
+      case JsonPart.Plain:
+        return { type, pass: PassKind.Read, isLent: true };
+      case JsonPart.Seen:
+      case JsonPart.SeenItems:
+        return { type, pass: PassKind.Lent, isLent: true };
+      case JsonPart.Changed:
+        return { type, pass: PassKind.Mut, isLent: true };
+      default:
+        return { type, pass: PassKind.Own, isLent: false };
+    }
+  }
+
+  private jsonSigned(name: string): void {
+    const sign = this.jsonSignOf(name);
+    const symbol = this.runtimeHelperName(kJsonsModule, name, "");
+    const callee = this.ir.callee(symbol);
+    if (sign == undefined || callee == undefined) {
+      return;
+    }
+    if (this.jsonSigns.has(name)) {
+      return;
+    }
+
+    const result = this.jsonLedgerType(sign.result);
+    const params = sign.params.map((part) => this.jsonParam(part));
+
+    this.jsonSigns.add(name);
+    this.ledger.closures.signed(callee.fn, {
+      title: name,
+      module: 0,
+      loc: 0,
+      decl: kNoDecl,
+      origin: LedgerOrigin.Library,
+      self: LedgerSelf.None,
+      isLending: sign.result == JsonPart.SeenItems,
+      takesFunction: false,
+      result,
+      params,
+    });
+  }
+}

@@ -457,6 +457,9 @@ partial class Lowering {
     const callee = this.ir.declare(target.name, result, all);
     const dispatched = this.virtualCall(frame, object, fn, self, args, target);
     const receiver = spot?.address ?? this.recordAddress(frame, self);
+
+    this.guestNoted(receiver, object, found.owner);
+
     const made = dispatched ?? frame.made.call(callee, [receiver].concat(args));
     const answer: IrValue = { type: result, value: made, tz: shape.result };
     const temporaries = kept.concat([self]);

@@ -1,0 +1,86 @@
+type Ref = { readonly name: string; readonly args: readonly Ref[] };
+type Item = { readonly name: string; readonly type: Ref | undefined };
+
+type Decl = {
+  readonly name: string;
+  readonly base: Ref | undefined;
+  readonly second: Ref | undefined;
+  readonly one: readonly Ref[];
+  readonly two: readonly Ref[];
+  readonly three: readonly Item[];
+  readonly four: readonly Item[];
+  readonly five: readonly Item[];
+  readonly six: readonly Ref[];
+  readonly seven: readonly Ref[];
+};
+
+class Copier {
+  private readonly tag: string;
+
+  public constructor(tag: string) {
+    this.tag = tag;
+  }
+
+  private readonly copyRef(node: Read<Ref>): Ref {
+    const args = node.args.map((one) => this.copyRef(one));
+
+    return { name: node.name, args };
+  }
+
+  private readonly copyRefAt(node: Read<Ref> | undefined): Ref | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.copyRef(node);
+  }
+
+  private readonly copyItem(node: Read<Item>): Item {
+    const type = this.copyRefAt(node.type);
+
+    return { name: node.name, type };
+  }
+
+  public readonly copyDecl(node: Read<Decl>): Decl {
+    const base = this.copyRefAt(node.base);
+    const second = this.copyRefAt(node.second);
+    const one = node.one.map((ref) => this.copyRef(ref));
+    const two = node.two.map((ref) => this.copyRef(ref));
+    const three = node.three.map((item) => this.copyItem(item));
+    const four = node.four.map((item) => this.copyItem(item));
+    const five = node.five.map((item) => this.copyItem(item));
+    const six = node.six.map((ref) => this.copyRef(ref));
+    const seven = node.seven.map((ref) => this.copyRef(ref));
+
+    return {
+      name: node.name,
+      base,
+      second,
+      one,
+      two,
+      three,
+      four,
+      five,
+      six,
+      seven,
+    };
+  }
+}
+
+const copier = new Copier("c");
+const leaf: Ref = { name: "leaf", args: [] };
+const made: Decl = {
+  name: "d",
+  base: leaf,
+  second: undefined,
+  one: [{ name: "a", args: [] }],
+  two: [],
+  three: [{ name: "i", type: undefined }],
+  four: [],
+  five: [],
+  six: [],
+  seven: [],
+};
+const copied = copier.copyDecl(made);
+
+console.log(copied.one.length, copied.base?.name ?? "none");

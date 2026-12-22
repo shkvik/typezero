@@ -1,0 +1,53 @@
+// A list or a record that stays with its owner is not put into a Json, which
+// would keep it as its own.
+class Store {
+  private readonly values: Json[];
+  private readonly named: Record<string, Json>;
+
+  public constructor() {
+    this.values = [1, "a"];
+    this.named = { one: 1 };
+  }
+
+  public readonly list(): void {
+    const value: Json = this.values;
+
+    console.log(value);
+  }
+
+  public readonly record(): void {
+    let value: Json = 1;
+
+    value = this.named;
+    console.log(value);
+  }
+
+  public readonly slice(): void {
+    const value: Json = this.values.slice();
+
+    console.log(value);
+  }
+
+  public readonly copy(): void {
+    const value: Json = structuredClone(this.values);
+
+    console.log(value);
+  }
+}
+
+function show(value: Read<Json>): void {
+  console.log(value);
+}
+
+function shown(values: Read<Json[]>): void {
+  show(values);
+}
+
+function made(): Json {
+  const values: Json[] = [1, "a"];
+
+  return values;
+}
+
+shown([1]);
+show(made());

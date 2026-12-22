@@ -200,7 +200,22 @@ partial class ExpressionTypes {
     const theirType = this.fieldTypeOf(theirs, inherited);
     const isOpen =
       ownType.kind == TypeKind.Error || theirType.kind == TypeKind.Error;
-    if (isOpen || this.types.isClassSameLayout(ownType, theirType)) {
+    if (isOpen || ownType.id == theirType.id) {
+      return;
+    }
+    if (this.types.isClassSameLayout(ownType, theirType)) {
+      const isWritten =
+        !inherited.readonly || this.types.isWiderPlace(ownType, theirType);
+      if (isWritten) {
+        this.errors.write(module, field.loc, Code.FieldNarrowed, {
+          word: field.name,
+          first: decl.name ?? "",
+          second: this.types.typeText(ownType),
+          other: theirs.owner.name ?? "",
+          place: this.types.typeText(theirType),
+        });
+      }
+
       return;
     }
 

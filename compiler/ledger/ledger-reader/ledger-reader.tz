@@ -230,7 +230,7 @@ export class LedgerReader {
   }
 
   private readonly registerOf(value: LLVMValue): int {
-    if (this.ledger.isHandle(value)) {
+    if (this.ledger.values.isHandle(value)) {
       return -1;
     }
 
@@ -245,7 +245,7 @@ export class LedgerReader {
 
         return this.constant(this.values.pointer(slot, kNoKey));
       }
-      if (this.ledger.isHandle(value)) {
+      if (this.ledger.values.isHandle(value)) {
         return this.constant(kUnknown);
       }
 

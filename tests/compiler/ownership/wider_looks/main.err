@@ -1,0 +1,15 @@
+main.tz:60:25: error TZ4079: 'list' is seen here as 'Animal[]', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it
+    this.lists.forEach((list: Animal[]) => {
+                        ^
+main.tz:33:17: error TZ4079: 'this.ivan' is seen here as 'Owner', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it
+    return this.ivan;
+                ^
+main.tz:41:31: error TZ4079: 'this.ivan' is seen here as 'Owner', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it
+    const owner: Owner = this.ivan;
+                              ^
+main.tz:49:18: error TZ4079: 'this.ivan' is seen here as 'Owner', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it
+    owner = this.ivan;
+                 ^
+main.tz:54:39: error TZ4079: 'this.ivan' is seen here as 'Owner', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it
+    const owner: Owner = isOwn ? this.ivan : { pet: new Animal("x") };
+                                      ^

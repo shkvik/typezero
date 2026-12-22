@@ -4,7 +4,6 @@ import {
   BinaryOp,
   Expr,
   ExprKind,
-  NewExpr,
   UnaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
@@ -45,6 +44,7 @@ partial class OwnershipCheck {
     }
 
     this.checkPromises(expr, given, wanted);
+    this.checkWiderFace(expr, given, wanted);
 
     if (this.isWidenedCopy(given, wanted)) {
       return this.markWidened(expr);
@@ -347,11 +347,8 @@ partial class OwnershipCheck {
   private wantedCallee(expr: Expr): Type | undefined {
     const tree = this.values.types.program.tree;
 
-    if (expr.kind == ExprKind.New) {
-      return this.initializerTypeOf(expr);
-    }
     if (expr.kind != ExprKind.Call) {
-      return undefined;
+      return this.calleeTypeOf(expr);
     }
 
     const callee = tree.exprOf(expr.calleeId);
@@ -361,23 +358,6 @@ partial class OwnershipCheck {
     }
 
     return this.calleeTypeOf(expr);
-  }
-
-  private initializerTypeOf(expr: NewExpr): Type | undefined {
-    const tree = this.values.types.program.tree;
-
-    const made = this.values.answers.typeOf(expr);
-    if (made == undefined || made.kind != TypeKind.Instance) {
-      return undefined;
-    }
-
-    const decl = this.values.classDeclOf(made);
-    const initializer = tree.functionsOf(decl?.constructorsList)[0];
-    if (initializer == undefined) {
-      return undefined;
-    }
-
-    return this.values.functionOf(made.module, initializer.loc);
   }
 
   private wantedResult(): Type | undefined {

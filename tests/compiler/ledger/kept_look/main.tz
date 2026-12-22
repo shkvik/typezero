@@ -1,0 +1,40 @@
+class Shape {
+  public readonly side: int;
+
+  public constructor(side: int) {
+    this.side = side;
+  }
+
+  public readonly area(): int {
+    return this.side * this.side;
+  }
+}
+
+class Circle extends Shape {
+  public readonly label: string;
+
+  public constructor(label: string) {
+    super(3);
+    this.label = label;
+  }
+}
+
+function same(shape: Lent<Shape>): Read<Shape> {
+  return shape;
+}
+
+function run(): void {
+  const looks: Read<Shape>[] = [];
+
+  if (looks.length == 0) {
+    const one = new Circle("one".padEnd(9, "-"));
+
+    looks.push(one);
+  }
+
+  for (const look of looks) {
+    console.log(look.area());
+  }
+}
+
+run();

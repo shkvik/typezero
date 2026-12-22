@@ -97,6 +97,7 @@ partial class Lowering {
     const all = [kPointerType].concat(params);
     const callee = this.ir.declare(target.name, kVoidType, all);
 
+    this.guestNoted(object, type, owned.owner);
     frame.made.call(callee, [object].concat(args));
     this.droppedAll(frame, kept);
 

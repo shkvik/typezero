@@ -1,0 +1,14 @@
+// What stands before the field that gets a value is checked as any value.
+type Box = { size: int };
+
+function made(size: int): Box {
+  return { size };
+}
+
+function change(boxes: Box[], isBig: boolean): void {
+  made("wrong").size = 1;
+  made(1).size = 2;
+  (isBig ? missing : made(1)).size = 4;
+}
+
+change([made(1)], true);

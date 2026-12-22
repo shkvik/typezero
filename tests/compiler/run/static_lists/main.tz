@@ -1,0 +1,66 @@
+class Doc {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+class Shelf {
+  public items: Doc[];
+
+  public constructor() {
+    this.items = made("s");
+  }
+}
+
+class Store {
+  public static docs: Doc[] = made("d");
+  public static shelf: Shelf = new Shelf();
+
+  public static renewed(): void {
+    Store.shelf.items = made("r");
+  }
+
+  public static grown(): void {
+    Store.docs.push(new Doc("grown"));
+  }
+}
+
+function made(name: string): Doc[] {
+  return [new Doc(`${name}1`), new Doc(`${name}2`)];
+}
+
+function same(items: Lent<Doc[]>): Read<Doc[]> {
+  return items;
+}
+
+function docsWalked(): string {
+  const names: string[] = [];
+  const docs = same(Store.docs);
+
+  for (const doc of docs) {
+    Store.renewed();
+    names.push(doc.name);
+  }
+
+  return names.join(" ");
+}
+
+function shelfWalked(): string {
+  const names: string[] = [];
+  const items = same(Store.shelf.items);
+
+  for (const item of items) {
+    Store.grown();
+    names.push(item.name);
+  }
+
+  return names.join(" ");
+}
+
+console.log(docsWalked());
+console.log(shelfWalked());
+console.log(Store.docs.length, Store.shelf.items.length);

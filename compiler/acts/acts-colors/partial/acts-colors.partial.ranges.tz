@@ -1,0 +1,265 @@
+import { cellPut, filled } from "../../../ledger/cell-put/cell-put.tz";
+import { kNoRegister } from "../../const/acts.const.tz";
+import {
+  isPieceWriting,
+  pieceReads,
+} from "../../piece-reads/piece-reads.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFunction,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsColors } from "../acts-colors.tz";
+
+partial class ActsColors {
+  private rangesFound(one: Read<ActsFunction>): void {
+    const width = this.widthOf(one);
+
+    this.placed(one);
+    this.firsts = filled(width, this.positions());
+    this.lasts = filled(width, -1);
+    this.readers = this.listsMade(width);
+    this.writers = this.listsMade(width);
+    this.writes = filled(width, 0);
+    this.sources = filled(width, kNoRegister);
+    this.isEntered = [];
+
+    while (this.isEntered.length < width) {
+      this.isEntered.push(false);
+    }
+
+    for (let here = 0; here < one.blocks.length; here++) {
+      const block = one.blocks[here];
+      if (block != undefined) {
+        this.blockMentioned(block, here, this.nameOf(one.out));
+      }
+    }
+
+    this.livesSpread(one.blocks.length);
+  }
+
+  private readonly widthOf(one: Read<ActsFunction>): int {
+    let most = one.signature?.params.length ?? 0;
+    if (one.out >= most) {
+      most = one.out + 1;
+    }
+
+    for (const block of one.blocks) {
+      for (const piece of block.pieces) {
+        if (piece.first >= most) {
+          most = piece.first + 1;
+        }
+
+        for (const register of pieceReads(piece)) {
+          if (register >= most) {
+            most = register + 1;
+          }
+        }
+      }
+
+      if (block.exit.kind == ExitKind.Test && block.exit.first >= most) {
+        most = block.exit.first + 1;
+      }
+    }
+
+    return most;
+  }
+
+  private readonly listsMade(count: int): int[][] {
+    const made: int[][] = [];
+
+    while (made.length < count) {
+      made.push([]);
+    }
+
+    return made;
+  }
+
+  private placed(one: Read<ActsFunction>): void {
+    let at = 0;
+
+    this.starts = [];
+    this.ends = [];
+    this.befores = this.listsMade(one.blocks.length);
+
+    for (let here = 0; here < one.blocks.length; here++) {
+      const block = one.blocks[here];
+      const count = block?.pieces.length ?? 0;
+
+      this.starts.push(at);
+      this.ends.push(at + count + 1);
+      at += count + 2;
+
+      if (block == undefined) {
+        continue;
+      }
+
+      for (const next of this.nextsOf(block.exit)) {
+        this.befores[next]?.push(here);
+      }
+    }
+  }
+
+  private readonly nextsOf(exit: ActsExit): int[] {
+    switch (exit.kind) {
+      case ExitKind.Jump:
+        return [exit.first];
+      case ExitKind.Branch:
+        return [exit.first, exit.second];
+      case ExitKind.Test:
+        return [exit.second, exit.third];
+      default:
+        return [];
+    }
+  }
+
+  private mentioned(register: int, at: int): void {
+    if (register < 0) {
+      return;
+    }
+    if (at < (this.firsts[register] ?? 0)) {
+      cellPut(this.firsts, register, at);
+    }
+    if (at > (this.lasts[register] ?? 0)) {
+      cellPut(this.lasts, register, at);
+    }
+  }
+
+  private blockMentioned(
+    block: Read<ActsBlock>,
+    here: int,
+    out: int,
+  ): void {
+    const start = this.starts[here] ?? 0;
+    const count = block.pieces.length;
+    let at = start + 1;
+
+    for (const piece of block.pieces) {
+      if (!this.isSameCopy(piece)) {
+        this.pieceMentioned(piece, here, at);
+      }
+
+      at += 1;
+    }
+
+    const last = start + count + 1;
+    if (block.exit.kind == ExitKind.Test) {
+      const tested = this.nameOf(block.exit.first);
+
+      this.readIn(tested, here);
+      this.mentioned(tested, last);
+    } else if (block.exit.kind == ExitKind.Leave) {
+      this.readIn(out, here);
+      this.mentioned(out, last);
+    }
+  }
+
+  private pieceMentioned(
+    piece: Read<ActsPiece>,
+    here: int,
+    at: int,
+  ): void {
+    const first = this.nameOf(piece.first);
+
+    for (const register of pieceReads(piece)) {
+      const name = this.nameOf(register);
+
+      this.readIn(name, here);
+      this.mentioned(name, at);
+    }
+
+    if (isPieceWriting(piece.kind)) {
+      this.writtenIn(first, here);
+      this.writeCounted(piece, first);
+    }
+
+    this.mentioned(first, at);
+  }
+
+  private writeCounted(piece: Read<ActsPiece>, first: int): void {
+    if (first < 0) {
+      return;
+    }
+
+    cellPut(this.writes, first, (this.writes[first] ?? 0) + 1);
+
+    if (piece.kind == PieceKind.Copy) {
+      cellPut(this.sources, first, piece.second);
+    }
+  }
+
+  private readIn(register: int, block: int): void {
+    if (register < 0 || this.isListed(this.writers, register, block)) {
+      return;
+    }
+    if (!this.isListed(this.readers, register, block)) {
+      this.readers[register]?.push(block);
+    }
+  }
+
+  private writtenIn(register: int, block: int): void {
+    if (register >= 0 && !this.isListed(this.writers, register, block)) {
+      this.writers[register]?.push(block);
+    }
+  }
+
+  private readonly isListed(
+    lists: Read<int[][]>,
+    register: int,
+    block: int,
+  ): boolean {
+    const list = lists[register];
+    if (list == undefined || list.length == 0) {
+      return false;
+    }
+
+    return list[list.length - 1] == block;
+  }
+
+  private livesSpread(blocks: int): void {
+    const seen = filled(blocks, -1);
+    const written = filled(blocks, -1);
+
+    for (let register = 0; register < this.readers.length; register++) {
+      const path = this.readers[register]?.slice() ?? [];
+      if (path.length == 0) {
+        continue;
+      }
+
+      for (const block of this.writers[register] ?? []) {
+        cellPut(written, block, register);
+      }
+      for (const block of path) {
+        cellPut(seen, block, register);
+      }
+
+      while (path.length > 0) {
+        const block = path.pop() ?? 0;
+
+        this.mentioned(register, this.starts[block] ?? 0);
+
+        if (block == 0) {
+          cellPut(this.isEntered, register, true);
+        }
+
+        for (const before of this.beforesOf(block)) {
+          this.mentioned(register, this.ends[before] ?? 0);
+
+          if (written[before] == register || seen[before] == register) {
+            continue;
+          }
+
+          cellPut(seen, before, register);
+          path.push(before);
+        }
+      }
+    }
+  }
+
+  private readonly beforesOf(block: int): int[] {
+    return this.befores[block]?.slice() ?? [];
+  }
+}

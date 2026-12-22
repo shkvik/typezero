@@ -1,0 +1,27 @@
+main.tz:76:6: error TZ2501: type 'DogBox' is not assignable to type 'Box<Animal>'; 'Box' with a wider T would let a value of another type into it: its public field 'items' can be set
+fill(box);
+     ^
+main.tz:77:13: error TZ2501: type 'DogBox' is not assignable to type 'Box<Animal>'; 'Box' with a wider T would let a value of another type into it: its public field 'items' can be set
+add<Animal>(box, new Animal("cat"));
+            ^
+main.tz:79:10: error TZ2672: type 'DogCage' is not assignable to type 'Priced | undefined'; an instance of a class is only of its class's type and of those it extends or implements: write 'implements Priced' in the class
+show(new DogCage());
+         ^
+main.tz:82:31: error TZ2501: type 'DogBox' is not assignable to type 'Box<Animal>'; 'Box' with a wider T would let a value of another type into it: its public field 'items' can be set
+const wide: Box<Animal> = new DogBox();
+                              ^
+main.tz:83:27: error TZ2501: type 'DogBox | DogCrate' is not assignable to type 'Box<Animal>'
+const some: Box<Animal> = picked(true);
+                          ^
+main.tz:84:34: error TZ2501: type 'DogBox' is not assignable to type 'Box<Animal>'; 'Box' with a wider T would let a value of another type into it: its public field 'items' can be set
+const list: Box<Animal>[] = [new DogBox()];
+                                 ^
+main.tz:85:35: error TZ2501: type '[DogBox, int]' is not assignable to type '[Box<Animal>, int]'
+const other: [Box<Animal>, int] = pair;
+                                  ^
+main.tz:87:33: error TZ2672: type 'DogCage' is not assignable to type 'Holds<Animal>'; an instance of a class is only of its class's type and of those it extends or implements: write 'implements Holds<Animal>' in the class
+const cage: Holds<Animal> = new DogCage();
+                                ^
+main.tz:88:28: error TZ2672: type 'DogCage' is not assignable to type 'Priced'; an instance of a class is only of its class's type and of those it extends or implements: write 'implements Priced' in the class
+const priced: Priced = new DogCage();
+                           ^

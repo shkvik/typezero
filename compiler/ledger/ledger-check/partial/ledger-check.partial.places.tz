@@ -366,7 +366,8 @@ partial class LedgerCheck {
     if (form == BlockForm.Looks) {
       return this.lookAdded(state, home, value);
     }
-    if (form != BlockForm.LookTuple && !this.isAdding(state, home, key)) {
+    const isAdding = this.isPlacing || this.isAdding(state, home, key);
+    if (form != BlockForm.LookTuple && !isAdding) {
       this.leftAlone(state, home, key, value);
     }
 

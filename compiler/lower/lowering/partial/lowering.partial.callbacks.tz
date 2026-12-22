@@ -175,6 +175,7 @@ partial class Lowering {
 
     const pointer = frame.made.slot(type, "inline.result");
 
+    this.variableNoted(pointer, returns);
     frame.made.entryStore(this.ir.zero(type), pointer);
 
     return { pointer, type, tz: returns, owner: frame.id };
@@ -224,6 +225,7 @@ partial class Lowering {
       const place: Place = { pointer, type, tz, owner: frame.id, flag };
       const key = this.placeKey(frame.module, param.loc);
 
+      this.variableNoted(pointer, tz);
       frame.made.entryStore(this.ir.zero(type), pointer);
       this.places.set(key, place);
       this.keepPlace(frame, place);

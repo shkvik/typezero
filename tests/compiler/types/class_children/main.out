@@ -1,0 +1,17 @@
+main.tz
+  37:11 type Holds<T> = { item: T }
+  41:11 type Priced = { price: double }
+  53:10 fill: (Box<Animal>) => void
+  57:10 add: (Box<T>, Own<T>) => void
+  61:10 picked: (boolean) => DogBox | DogCrate
+  69:10 show: (Read<Priced | undefined>) => void
+  73:7 box: DogBox
+  74:7 pair: [DogBox, int]
+  81:7 one: Box<Dog>
+  82:7 wide: Box<Animal>
+  83:7 some: Box<Animal>
+  84:7 list: Box<Animal>[]
+  85:7 other: [Box<Animal>, int]
+  86:7 same: Holds<Dog>
+  87:7 cage: Holds<Animal>
+  88:7 priced: Priced

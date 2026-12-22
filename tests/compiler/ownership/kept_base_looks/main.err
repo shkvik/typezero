@@ -1,0 +1,57 @@
+main.tz:26:12: error TZ4082: 'super' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'super' alone to a parameter 'Read<Shape>'
+    return super.self().area();
+           ^
+main.tz:30:17: error TZ4082: 'this' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'this' alone to a parameter 'Read<Shape>'
+    return same(this).area();
+                ^
+main.tz:42:17: error TZ4082: 'this.circle' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'this.circle' alone to a parameter 'Read<Shape>'
+    return this.circle;
+                ^
+main.tz:56:37: error TZ4082: 'first' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'first' alone to a parameter 'Read<Shape>'
+function shown(shape: Read<Shape> = first): int {
+                                    ^
+main.tz:61:20: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  console.log(same(one).area());
+                   ^
+main.tz:62:15: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  console.log(one.self().area());
+              ^
+main.tz:64:21: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  const look = same(one);
+                    ^
+main.tz:75:29: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  const read: Read<Shape> = one;
+                            ^
+main.tz:76:31: error TZ4082: 'keeper.circle' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'keeper.circle' alone to a parameter 'Read<Shape>'
+  const field: Shape = keeper.circle;
+                              ^
+main.tz:77:42: error TZ4082: 'circles[...]' is 'Circle', whose values are copied, and is looked at here as 'Shape | undefined'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'circles[...]' alone to a parameter 'Read<Shape | undefined>'
+  const item: Shape | undefined = circles[0];
+                                         ^
+main.tz:78:44: error TZ4082: 'circles.find(...)' is 'Circle | undefined', whose values are copied, and is looked at here as 'Shape | undefined'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle | undefined', or pass 'circles.find(...)' alone to a parameter 'Read<Shape | undefined>'
+  const found: Shape | undefined = circles.find((circle) => circle.side == 3);
+                                           ^
+main.tz:80:26: error TZ4082: 'second' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'second' alone to a parameter 'Read<Shape>'
+  const chosen = isOne ? second : other;
+                         ^
+main.tz:81:23: error TZ4082: 'named.get(...)' is 'Circle | undefined', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle | undefined', or pass 'named.get(...)' alone to a parameter 'Read<Shape>'
+  const given = named.get("one") ?? new Shape(5);
+                      ^
+main.tz:83:28: error TZ4082: 'second' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'second' alone to a parameter 'Read<Shape>'
+  console.log(area(isOne ? second : new Shape(6)), read.side, field.side);
+                           ^
+main.tz:89:33: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  const looks: Read<Shape>[] = [one, ...circles];
+                                ^
+main.tz:89:41: error TZ4082: 'circles' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'circles' alone to a parameter 'Read<Shape>'
+  const looks: Read<Shape>[] = [one, ...circles];
+                                        ^
+main.tz:91:14: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  looks.push(one);
+             ^
+main.tz:92:14: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  looks[0] = one;
+             ^
+main.tz:94:35: error TZ4082: 'one' is 'Circle', whose values are copied, and is looked at here as 'Shape'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type 'Circle', or pass 'one' alone to a parameter 'Read<Shape>'
+  const look = (): Read<Shape> => one;
+                                  ^

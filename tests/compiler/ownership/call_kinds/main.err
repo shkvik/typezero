@@ -1,0 +1,36 @@
+main.tz:44:11: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+    super(dogs);
+          ^
+main.tz:62:25: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  const desk = new Desk(dogs);
+                        ^
+main.tz:63:27: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  const shelf = new Shelf(dogs);
+                          ^
+main.tz:65:12: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  Desk.add(dogs);
+           ^
+main.tz:66:13: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  Shelf.add(dogs);
+            ^
+main.tz:67:15: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  put<Animal>(dogs, new Animal("cat"));
+              ^
+main.tz:68:7: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  put(dogs, new Animal("cat"));
+      ^
+main.tz:69:11: error TZ4038: 'dogs' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  box.put(dogs, new Animal("cat"));
+          ^
+main.tz:75:27: error TZ4070: 'looks' only looks at its items ('Read<Animal>[]'), and as 'Animal[]' they would be freed twice; write 'Read<Animal>[]' for a variable or a result, 'Read<Animal[]>' for a parameter that only reads them, or fill 'Animal[]' with values of its own
+  const shelf = new Shelf(looks);
+                          ^
+main.tz:77:12: error TZ4070: 'looks' only looks at its items ('Read<Animal>[]'), and as 'Animal[]' they would be freed twice; write 'Read<Animal>[]' for a variable or a result, 'Read<Animal[]>' for a parameter that only reads them, or fill 'Animal[]' with values of its own
+  Desk.add(looks);
+           ^
+main.tz:78:13: error TZ4070: 'looks' only looks at its items ('Read<Animal>[]'), and as 'Animal[]' they would be freed twice; write 'Read<Animal>[]' for a variable or a result, 'Read<Animal[]>' for a parameter that only reads them, or fill 'Animal[]' with values of its own
+  Shelf.add(looks);
+            ^
+main.tz:83:13: error TZ4047: 'given' has a changeable type and is passed as the copy type 'Point', so both would share one value; give 'given' the type 'Point' where it is made
+  Desk.show(given);
+            ^

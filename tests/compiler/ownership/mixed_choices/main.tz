@@ -1,0 +1,81 @@
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+function made(): Doc[] {
+  return [new Doc("first"), new Doc("second one")];
+}
+
+function same(items: Lent<Doc[]>): Read<Doc[]> {
+  return items;
+}
+
+function opened(items: Lent<Doc[]>): Mut<Doc[]> {
+  return items;
+}
+
+function grown(items: Mut<Doc[]>): int {
+  items.push(new Doc("more"));
+
+  return items.length;
+}
+
+function chosen(list: Read<Doc[]>, isNew: boolean): int {
+  const one = isNew ? made() : same(list);
+
+  return grown(one);
+}
+
+function popped(list: Read<Doc[]>, isNew: boolean): void {
+  const one = isNew ? made() : same(list);
+
+  one.pop();
+}
+
+function replaced(list: Read<Doc[]>, isOld: boolean): int {
+  let one = made();
+  if (isOld) {
+    one = same(list);
+  }
+
+  return grown(one);
+}
+
+function mixed(list: Read<Doc[]>, other: Mut<Doc[]>, isNew: boolean): int {
+  const one = isNew ? opened(other) : same(list);
+
+  return grown(one);
+}
+
+function renamed(list: Read<Doc[]>, isNew: boolean): void {
+  const one = isNew ? made() : same(list);
+  const first = one[0];
+  if (first != undefined) {
+    first.name = "other";
+  }
+}
+
+function allowed(other: Mut<Doc[]>, isNew: boolean): int {
+  const one = isNew ? opened(other) : made();
+
+  return grown(one);
+}
+
+function onlyRead(list: Read<Doc[]>, isNew: boolean): int {
+  const one = isNew ? made() : same(list);
+
+  return one.length;
+}
+
+const list = made();
+const other = made();
+
+console.log(chosen(list, false), replaced(list, true));
+console.log(mixed(list, other, false), allowed(other, true));
+console.log(onlyRead(list, false));
+popped(list, false);
+renamed(list, false);

@@ -1,0 +1,24 @@
+main.tz:15:10: error TZ2024: field 'label' of 'Twice' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+    this.label = new Label("b");
+         ^
+main.tz:25:12: error TZ2024: field 'size' of 'Corrected' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+      this.size = 2;
+           ^
+main.tz:35:10: error TZ2024: field 'size' of 'Counted' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+    this.size += 1;
+         ^
+main.tz:47:10: error TZ2024: field 'label' of 'Maybe' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+    this.label = new Label("b");
+         ^
+main.tz:56:12: error TZ2024: field 'label' of 'Looped' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+      this.label = new Label("a");
+           ^
+main.tz:73:10: error TZ2024: field 'label' of 'Chosen' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+    this.label = new Label("other");
+         ^
+main.tz:79:10: error TZ2024: field 'label' of 'Given' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off
+    this.label = new Label("b");
+         ^
+main.tz:89:12: error TZ2704: cannot assign to 'label' because it is a read-only field of 'Inside'; only its constructor can set it
+      this.label = new Label("b");
+           ^

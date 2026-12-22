@@ -16,9 +16,6 @@ import {
   kUnsaidExample,
   kUnsaidMiddle,
   kUnsaidSample,
-  kWiderEnd,
-  kWiderMiddle,
-  kWiderStart,
 } from "../../mismatch-rules/const/mismatch-rules.const.tz";
 import {
   MismatchTexts,
@@ -206,8 +203,10 @@ partial class TypeSystem {
     if (source.kind == TypeKind.Tuple && target.kind == TypeKind.Array) {
       return Code.TupleNotArray;
     }
-    if (this.hasShutPair(given, wanted, 3)) {
-      return Code.ReadonlyNotArray;
+
+    const shut = this.shutCodeOf(given, wanted, 3);
+    if (shut != undefined) {
+      return shut;
     }
     if (this.isOtherClass(source, target)) {
       return this.classCode(target);
@@ -305,6 +304,9 @@ partial class TypeSystem {
     if (isFresh || this.isCertain(code)) {
       return true;
     }
+    if (this.isMisplaced(given, wanted, 0)) {
+      return true;
+    }
 
     const source = this.innerObject(given, wanted);
     const target = this.innerObject(wanted, given);
@@ -327,26 +329,6 @@ partial class TypeSystem {
     return this.isObjectKind(source) || source.kind == TypeKind.Union;
   }
 
-  private readonly isOtherClass(source: Type, target: Type): boolean {
-    if (
-      source.kind != TypeKind.Instance ||
-      this.isLibraryModule(source.module)
-    ) {
-      return false;
-    }
-
-    const chain = this.ancestorsOf(source);
-
-    if (target.kind == TypeKind.Object) {
-      return chain.every((one) => one.kind == TypeKind.Instance);
-    }
-    if (target.kind != TypeKind.Instance) {
-      return false;
-    }
-
-    return !chain.some((one) => this.isSameClass(one, target));
-  }
-
   private isFunctionPair(given: Type, wanted: Type): boolean {
     const goal = this.definedType(wanted);
 
@@ -363,19 +345,12 @@ partial class TypeSystem {
     return this.converts(defined, wanted);
   }
 
-  private readonly classCode(target: Type): Code {
-    if (target.kind == TypeKind.Instance) {
-      return Code.ClassNotExtended;
-    }
-
-    return Code.ClassNotImplemented;
-  }
-
   private readonly isCertain(code: Code): boolean {
     switch (code) {
       case Code.LiteralNotInstance:
       case Code.TupleNotArray:
       case Code.ReadonlyNotArray:
+      case Code.ReadonlyNotTuple:
       case Code.JsonUnchecked:
       case Code.NotAnObject:
       case Code.ObjectIntoJson:
@@ -592,11 +567,9 @@ partial class TypeSystem {
     return type.kind == TypeKind.Int || type.kind == TypeKind.Double;
   }
 
-  private readonly unsaidDetail(source: Type, target: Type): string {
-    if (source.kind != TypeKind.Instance || target.kind != TypeKind.Instance) {
-      return "";
-    }
-    if (source.module != target.module || source.loc != target.loc) {
+  private readonly unsaidDetail(given: Type, target: Type): string {
+    const source = this.ancestorAs(given, target);
+    if (source == undefined || target.kind != TypeKind.Instance) {
       return "";
     }
 
@@ -631,33 +604,5 @@ partial class TypeSystem {
     }
 
     return kUnsaidSample;
-  }
-
-  private widenedDetail(source: Type, target: Type): string {
-    if (source.kind != TypeKind.Instance || target.kind != TypeKind.Instance) {
-      return "";
-    }
-    if (source.module != target.module || source.loc != target.loc) {
-      return "";
-    }
-
-    const writers = this.writersOf(target.module, target.loc) ?? [];
-
-    for (let index = 0; index < writers.length; index++) {
-      const writer = writers[index];
-      const own = this.store.argsOf(source)[index];
-      const wide = this.store.argsOf(target)[index];
-      if (writer == undefined || own == undefined || wide == undefined) {
-        continue;
-      }
-
-      const isWider =
-        writer.writer != "" && own.id != wide.id && this.extends(own, wide);
-      if (isWider) {
-        return `${kWiderStart}${target.name}${kWiderMiddle}${writer.name}${kWiderEnd}${writer.writer}`;
-      }
-    }
-
-    return "";
   }
 }

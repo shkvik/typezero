@@ -1,0 +1,71 @@
+// A class may stand behind an interface, and its own code reads the field as it
+// was declared, so the value is not given away under a wider type.
+class Animal {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Dog extends Animal {
+  public age: string;
+
+  public constructor(name: string, age: string) {
+    super(name);
+    this.age = age;
+  }
+}
+
+interface Holds<T> {
+  items: T[];
+}
+
+interface Plain<T> {
+  list: T[];
+}
+
+class DogBox implements Holds<Dog> {
+  public items: Dog[];
+
+  public constructor() {
+    this.items = [];
+  }
+
+  public [Symbol.dispose](): void {
+    for (const dog of this.items) {
+      console.log(dog.age);
+    }
+  }
+}
+
+function made(): Holds<Dog> {
+  return new DogBox();
+}
+
+function plain(): Plain<Dog> {
+  return { list: [] };
+}
+
+function keep(box: Own<Holds<Animal>>): void {
+  box.items.push(new Animal("cat"));
+}
+
+function changed(): Holds<Animal> {
+  return made();
+}
+
+function run(): void {
+  const same = made();
+  const box: Holds<Animal> = made();
+  const boxes: Holds<Animal>[] = [made()];
+  const free: Plain<Animal> = plain();
+
+  same.items.push(new Dog("rex", "two"));
+  box.items.push(new Animal("cat"));
+  free.list.push(new Animal("cat"));
+  keep(made());
+  boxes.push(changed());
+}
+
+run();

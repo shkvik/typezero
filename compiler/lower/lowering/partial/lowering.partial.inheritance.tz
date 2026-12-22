@@ -1,3 +1,4 @@
+import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
 import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import {
   CallExpr,
@@ -152,9 +153,17 @@ partial class Lowering {
     return names;
   }
 
+  private readonly declIdOf(type: Type): int {
+    return this.values.classDeclOf(type)?.id ?? kNoDecl;
+  }
+
   private slotTable(type: Type): LLVMValue[] {
     const table: LLVMValue[] = [];
-    const root = this.slotRoot(type);
+    const line = this.classLine(type);
+
+    for (const link of line) {
+      this.ledger.slots.tableMade(this.declIdOf(link));
+    }
 
     for (const name of this.slotNames(type)) {
       const found = this.ownedMethod(type, name);
@@ -182,7 +191,10 @@ partial class Lowering {
       const all = [kPointerType].concat(params);
       const callee = this.ir.declare(target.name, result, all);
 
-      this.ledger.slotFilled(root, table.length, callee.fn);
+      for (const link of line) {
+        this.ledger.slots.filled(link.id, table.length, callee.fn);
+      }
+
       table.push(callee.fn);
     }
 
@@ -225,9 +237,12 @@ partial class Lowering {
     const value = frame.made.indirectCall(signature, fn, given);
     const all = [kPointerType].concat(params);
     const known = this.ir.declare(target.name, result, all);
-    const root = this.slotRoot(object);
 
-    this.ledger.virtualNoted(value, known.fn, root, index);
+    this.ledger.virtualNoted(value, known.fn, {
+      type: object.id,
+      slot: index,
+      decl: this.declIdOf(object),
+    });
 
     return value;
   }
@@ -318,6 +333,7 @@ partial class Lowering {
     const all = [kPointerType].concat(params);
     const callee = this.ir.declare(target.name, kVoidType, all);
 
+    this.guestNoted(object, self.tz, owned.owner);
     frame.made.call(callee, [object].concat(args));
     this.droppedAll(frame, kept);
 
@@ -375,6 +391,9 @@ partial class Lowering {
     const object = frame.made.load(kPointerType, self.pointer);
     const all = [kPointerType].concat(params);
     const callee = this.ir.declare(target.name, result, all);
+
+    this.guestNoted(object, self.tz, found.owner);
+
     const value = frame.made.call(callee, [object].concat(args));
     const answer: IrValue = { type: result, value, tz: shape.result };
     const returned = this.callResult(frame, answer, found.fn, kept);

@@ -133,6 +133,13 @@ partial class OwnershipCheck {
     }
 
     const owner = this.ownerIn(frame);
+    const exprs = this.closureExprs(stmt);
+
+    for (const key of this.capturedKeys(frame, exprs)) {
+      if (this.isUnset(key)) {
+        this.captureUnset(key, exprs);
+      }
+    }
 
     this.checkFunction(stmt, owner, CallbackMode.Local, true);
   }
@@ -207,7 +214,7 @@ partial class OwnershipCheck {
 
     const wanted = this.values.variableOf(this.module, key);
 
-    this.widenFor(init, wanted);
+    this.widenLocal(key, init, wanted);
 
     const operand = this.evaluateFor(init, CallbackMode.Local);
 

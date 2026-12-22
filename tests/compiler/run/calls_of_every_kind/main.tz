@@ -1,0 +1,102 @@
+class Animal {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Dog extends Animal {
+  public age: string;
+
+  public constructor(name: string, age: string) {
+    super(name);
+    this.age = age;
+  }
+}
+
+class Desk {
+  public size: int;
+
+  public constructor(items: Mut<Animal[]>) {
+    items.push(new Animal("made by a desk"));
+    this.size = items.length;
+  }
+
+  public static add(items: Mut<Animal[]>): void {
+    items.push(new Animal("made by a static"));
+  }
+
+  public static count(items: Read<Animal[]>): int {
+    return items.length;
+  }
+}
+
+class Shelf extends Desk {
+  public tag: int = 1;
+}
+
+class Kennel extends Desk {
+  public constructor(items: Mut<Animal[]>) {
+    super(items);
+  }
+}
+
+class Box<T> {
+  public tag: int = 0;
+
+  public put(items: Mut<T[]>, one: Own<T>): void {
+    items.push(one);
+  }
+}
+
+function put<T>(items: Mut<T[]>, one: Own<T>): void {
+  items.push(one);
+}
+
+function opened(items: Lent<Animal[]>): Mut<Animal[]> {
+  return items;
+}
+
+function same(items: Lent<Animal[]>): Read<Animal[]> {
+  return items;
+}
+
+function chosen(items: Mut<Animal[]>, isNew: boolean): int {
+  const one = isNew ? [new Animal("new one")] : opened(items);
+
+  one.push(new Animal("chosen"));
+
+  return one.length;
+}
+
+function read(items: Read<Animal[]>, isNew: boolean): int {
+  const one = isNew ? [new Animal("new one")] : same(items);
+
+  return one.length;
+}
+
+function run(): void {
+  const animals = [new Animal("first one")];
+  const dogs: Dog[] = [new Dog("rex", "two years")];
+  const box = new Box<Dog>();
+
+  Desk.add(animals);
+  put(animals, new Animal("made by a function"));
+  put<Dog>(dogs, new Dog("ace", "one year"));
+  box.put(dogs, new Dog("max", "ten years"));
+
+  console.log(new Desk(animals).size, new Shelf(animals).size);
+  console.log(new Kennel(animals).size, Desk.count(dogs));
+  console.log(chosen(animals, true), chosen(animals, false));
+  console.log(read(animals, true), read(animals, false));
+
+  for (const animal of animals) {
+    console.log(animal.name);
+  }
+  for (const dog of dogs) {
+    console.log(dog.name, dog.age);
+  }
+}
+
+run();

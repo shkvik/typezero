@@ -1,0 +1,172 @@
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { ActsState } from "../../acts-state/acts-state.tz";
+import { kNoCallee, kNoRegister } from "../../const/acts.const.tz";
+import {
+  ActsBody,
+  ActsPlace,
+  ActsWrong,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import {
+  ActsPass,
+  ActsPiece,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly isMaybe(state: Read<ActsState>, register: int): boolean {
+    const kind = state.seenOf(register).kind;
+
+    return kind == SeenKind.Loose || kind == SeenKind.Null;
+  }
+
+  private placeOf(
+    state: Read<ActsState>,
+    piece: Read<ActsPiece>,
+    block: int,
+    index: int,
+  ): ActsPlace {
+    const callee = piece.callee;
+    let register = piece.first;
+    if (piece.kind == PieceKind.Call) {
+      register = this.maybeArgument(state, piece);
+    } else if (this.isTaking(piece.kind)) {
+      register = piece.second;
+    }
+    if (register >= 0 && !this.isMaybe(state, register)) {
+      register = kNoRegister;
+    }
+
+    const wrong = this.wrongIn(state, piece);
+
+    return { block, piece: index, register, callee, wrong };
+  }
+
+  private wrongIn(
+    state: Read<ActsState>,
+    piece: Read<ActsPiece>,
+  ): ActsWrong | undefined {
+    switch (piece.kind) {
+      case PieceKind.DropIf:
+        return this.wrongOf(state, piece.first, piece.shape);
+      case PieceKind.Put:
+      case PieceKind.Store: {
+        const seen = this.innerOf(state, piece.first)?.shape ?? 0;
+        const item = this.partOf(seen, piece.second)?.item ?? 0;
+
+        return this.wrongOf(state, piece.third, item);
+      }
+      case PieceKind.Call:
+        return this.wrongGiven(state, piece);
+      default:
+        return undefined;
+    }
+  }
+
+  private wrongGiven(
+    state: Read<ActsState>,
+    call: Read<ActsPiece>,
+  ): ActsWrong | undefined {
+    const params = this.params[call.callee]?.slice() ?? [];
+
+    for (let at = 0; at < params.length; at++) {
+      const register = call.args[at] ?? kNoRegister;
+      const param = params[at];
+      if (param == undefined || register < 0) {
+        continue;
+      }
+
+      const given = this.shapeGiven(state, param.pass, register);
+      if (given == kNoShape || given == param.shape) {
+        continue;
+      }
+
+      return {
+        register,
+        given,
+        wanted: param.shape,
+        param: at,
+        isOwn: param.pass == ActsPass.Own,
+      };
+    }
+
+    return undefined;
+  }
+
+  private shapeGiven(
+    state: Read<ActsState>,
+    pass: ActsPass,
+    register: int,
+  ): int {
+    if (pass == ActsPass.Own) {
+      const root = state.rootOf(this.mineOf(state, register));
+
+      return root?.shape ?? kNoShape;
+    }
+
+    return this.nodeOf(state, register)?.shape ?? kNoShape;
+  }
+
+  private readonly wrongOf(
+    state: Read<ActsState>,
+    register: int,
+    wanted: int,
+  ): ActsWrong | undefined {
+    const root = state.rootOf(this.mineOf(state, register));
+    if (root == undefined || root.shape == wanted) {
+      return undefined;
+    }
+
+    return {
+      register,
+      given: root.shape,
+      wanted,
+      param: kNoRegister,
+      isOwn: true,
+    };
+  }
+
+  private readonly endOf(
+    state: Read<ActsState>,
+    one: Read<ActsBody>,
+    block: int,
+  ): ActsPlace {
+    const piece = one.blocks[block]?.pieces.length ?? 0;
+    const gives = this.gives[one.index];
+    const isLast = one.blocks[block]?.exit.kind == ExitKind.Leave;
+    let wrong: ActsWrong | undefined = undefined;
+    if (isLast && gives != undefined && gives.kind == GivesKind.Fresh) {
+      wrong = this.wrongOf(state, one.out, gives.shape);
+    }
+
+    return { block, piece, register: kNoRegister, callee: kNoCallee, wrong };
+  }
+
+  private readonly isTaking(kind: PieceKind): boolean {
+    return (
+      kind == PieceKind.Item ||
+      kind == PieceKind.Field ||
+      kind == PieceKind.Take
+    );
+  }
+
+  private readonly maybeArgument(
+    state: Read<ActsState>,
+    call: Read<ActsPiece>,
+  ): int {
+    const params = this.params[call.callee] ?? [];
+
+    for (let at = 0; at < params.length; at++) {
+      const register = call.args[at] ?? kNoRegister;
+      const isFull = params[at]?.isNullable == false;
+      if (isFull && register >= 0 && this.isMaybe(state, register)) {
+        return register;
+      }
+    }
+
+    return kNoRegister;
+  }
+}

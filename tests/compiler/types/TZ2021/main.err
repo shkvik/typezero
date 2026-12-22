@@ -1,0 +1,6 @@
+main.tz:20:19: error TZ2021: field 'label' may be written in 'Crate', but 'Labelled', which it extends, declares it readonly: what looks at the value through 'Labelled' counts on it to stay; write 'readonly' on the field in 'Crate' too, or take it off in 'Labelled'
+  public override label: Label;
+                  ^
+main.tz:29:29: error TZ2021: field 'label' may be written in 'Box', but 'Labelled', which it extends, declares it readonly: what looks at the value through 'Labelled' counts on it to stay; write 'readonly' on the field in 'Box' too, or take it off in 'Labelled'
+  public constructor(public label: Own<Label>) {
+                            ^

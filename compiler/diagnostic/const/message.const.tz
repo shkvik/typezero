@@ -1066,6 +1066,18 @@ export const kMessages: Record<Code, Message> = {
   [Code.ExtendsReadonlyField]: {
     text: "field '{word}' is readonly in '{first}', but '{second}', which it extends, may write it: through '{second}' the value in it could be replaced; write 'readonly' on the field in '{second}' too, or leave it out in '{first}'",
   },
+  [Code.ExtendsOpensField]: {
+    text: "field '{word}' may be written in '{first}', but '{second}', which it extends, declares it readonly: what looks at the value through '{second}' counts on it to stay; write 'readonly' on the field in '{first}' too, or take it off in '{second}'",
+  },
+  [Code.FieldNarrowed]: {
+    text: "field '{word}' of '{first}' is '{second}', but '{other}' declares it as '{place}' and may write it: through '{other}' a value of another kind could be put into it; give both the same type, or write 'readonly' in '{other}' ('readonly T[]' for an array)",
+  },
+  [Code.ReadonlyFilledTwice]: {
+    text: "field '{word}' of '{first}' is readonly and may already have a value here: a constructor fills such a field once; choose the value first and then write it, or take 'readonly' off",
+  },
+  [Code.ReadonlyNotTuple]: {
+    text: "type '{first}' is not assignable to type '{second}'{place}; a readonly tuple does not turn into a tuple that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or make a new one from its items",
+  },
   [Code.JsonUnchecked]: {
     text: "type '{first}' is not assignable to type '{second}'{place}; a Json may hold any JSON value: check what it holds first (e.g. 'typeof x == \"string\"' or 'Array.isArray(x)')",
   },
@@ -4635,6 +4647,18 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.OwnMarkLocal]: {
     text: "'{word}' means nothing for a variable: write only its type, or 'Read<T>' when nothing may be changed through it",
+  },
+  [Code.OwnWiderLook]: {
+    text: "'{word}' is seen here as '{first}', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it",
+  },
+  [Code.OwnJsonOfLent]: {
+    text: "'{word}' stays with its owner, and a Json would keep it as its own; give the value away, or give a copy ('structuredClone({word})')",
+  },
+  [Code.OwnWiderFace]: {
+    text: "'{word}' is '{first}' and is given away as the wider type '{other}', but a class may stand behind '{first}', and it would find a value of another kind in its field; keep the type '{first}'",
+  },
+  [Code.OwnGuestKept]: {
+    text: "'{word}' is '{first}', whose values are copied, and is looked at here as '{other}'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type '{first}', or pass '{word}' alone to a parameter 'Read<{other}>'",
   },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",

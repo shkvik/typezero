@@ -22,6 +22,8 @@ import "./partial/ownership-check.partial.namespace-callees.tz";
 import "./partial/ownership-check.partial.signatures.tz";
 import "./partial/ownership-check.partial.variance.tz";
 import "./partial/ownership-check.partial.widening.tz";
+import "./partial/ownership-check.partial.wider-looks.tz";
+import "./partial/ownership-check.partial.guest-looks.tz";
 import "./partial/ownership-check.partial.closures.tz";
 import "./partial/ownership-check.partial.closure-facts.tz";
 import "./partial/ownership-check.partial.callbacks.tz";
@@ -50,6 +52,7 @@ import "./partial/ownership-check.partial.freed-values.tz";
 import "./partial/ownership-check.partial.loose-values.tz";
 import "./partial/ownership-check.partial.filled-places.tz";
 import "./partial/ownership-check.partial.hidden-calls.tz";
+import "./partial/ownership-check.partial.call-types.tz";
 import { Code } from "../../../diagnostic/code.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import {
@@ -127,6 +130,7 @@ export class OwnershipCheck {
   private readonly writtenInFunctions: Set<int>;
   private readonly lentGlobals: LentGlobal[];
   private changedConstants: Set<string>;
+  private replacedConstants: Set<string>;
   private readonly constantPlaces: Map<int, string>;
   private hasPromises: boolean;
   private isTracing: boolean;
@@ -227,6 +231,7 @@ export class OwnershipCheck {
     this.writtenInFunctions = new Set<int>();
     this.lentGlobals = [];
     this.changedConstants = new Set<string>();
+    this.replacedConstants = new Set<string>();
     this.constantPlaces = new Map<int, string>();
     this.hasPromises = false;
     this.isTracing = false;
@@ -316,6 +321,10 @@ export class OwnershipCheck {
 
   public takeChangedConstants(): Set<string> {
     return replace(this.changedConstants, new Set<string>());
+  }
+
+  public takeReplacedConstants(): Set<string> {
+    return replace(this.replacedConstants, new Set<string>());
   }
 
   public traceStates(): void {

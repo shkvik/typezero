@@ -102,9 +102,7 @@ partial class LedgerCheck {
       case CalleeKind.ArrayLengthSet:
         return this.insideChanged(state, array, "the new length frees it", []);
       case CalleeKind.ArrayUnshifted:
-        this.arrayGrown(state, array);
-
-        return this.answered(state, act, this.dataOf(array));
+        return this.unshifted(state, act, array);
       case CalleeKind.ArraySpliced:
       case CalleeKind.ArrayKept:
         return this.spliced(state, act, array);
@@ -413,6 +411,20 @@ partial class LedgerCheck {
     }
 
     state.keepCell(into.home, key, this.values.some(items));
+  }
+
+  private unshifted(state: LedgerState, act: Read<CallAct>, array: int): void {
+    this.arrayGrown(state, array);
+    this.folded(state);
+
+    const list = act.args[0];
+    let moved = array;
+    if (list != undefined) {
+      moved = this.valueOf(state, list);
+    }
+
+    this.answered(state, act, this.dataOf(moved));
+    this.newPlaces.add(act.into);
   }
 
   private spliced(state: LedgerState, act: Read<CallAct>, array: int): void {

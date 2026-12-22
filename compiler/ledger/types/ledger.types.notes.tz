@@ -40,6 +40,7 @@ export enum HeapKind {
   Inner,
   Field,
   Maybe,
+  Capture,
 }
 
 export type HeapName = {
@@ -53,6 +54,7 @@ export enum SameKind {
   Kept,
   Remade,
   Emptied,
+  Filled,
 }
 
 export type LedgerSame = {
@@ -108,11 +110,18 @@ export type VirtualNote = {
   readonly target: int;
   readonly root: int;
   readonly slot: int;
+  readonly decl: int;
 };
 
 export type ClosureNote = {
   readonly kind: NoteKind.Closure;
   readonly signature: int;
+  readonly type: int;
+};
+
+export type LedgerBound = {
+  readonly code: LLVMValue;
+  readonly slots: readonly LLVMValue[];
 };
 
 export type ArrayNote = {
@@ -132,6 +141,12 @@ export type LayoutDropNote = {
 
 export type LedgerNote =
   VirtualNote | ClosureNote | ArrayNote | DropNote | LayoutDropNote;
+
+export type LedgerSlotCall = {
+  readonly type: int;
+  readonly slot: int;
+  readonly decl: int;
+};
 
 export type SlotNote = {
   readonly root: int;
@@ -189,6 +204,7 @@ export type LedgerGlobal = {
   readonly flag?: LLVMValue;
   readonly shape: int;
   readonly isFixed: boolean;
+  readonly isKept: boolean;
   readonly isNullable: boolean;
 };
 

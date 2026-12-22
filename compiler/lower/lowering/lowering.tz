@@ -24,6 +24,7 @@ import "./partial/lowering.partial.classes.tz";
 import "./partial/lowering.partial.class-objects.tz";
 import "./partial/lowering.partial.act-results.tz";
 import "./partial/lowering.partial.act-shapes.tz";
+import "./partial/lowering.partial.act-families.tz";
 import "./partial/lowering.partial.act-locks.tz";
 import "./partial/lowering.partial.layouts.tz";
 import "./partial/lowering.partial.objects.tz";
@@ -63,6 +64,7 @@ import "./partial/lowering.partial.unsafe.tz";
 import "./partial/lowering.partial.maps.tz";
 import "./partial/lowering.partial.inheritance.tz";
 import "./partial/lowering.partial.closures.tz";
+import "./partial/lowering.partial.faces.tz";
 import "./partial/lowering.partial.field-inits.tz";
 import "./partial/lowering.partial.arena.tz";
 import "./partial/lowering.partial.map-loops.tz";
@@ -80,6 +82,8 @@ import "./partial/lowering.partial.json-calls.tz";
 import "./partial/lowering.partial.json-writes.tz";
 import "./partial/lowering.partial.cells.tz";
 import "./partial/lowering.partial.ledger.tz";
+import "./partial/lowering.partial.act-closures.tz";
+import "./partial/lowering.partial.act-jsons.tz";
 import "./partial/lowering.partial.runtime-helpers.tz";
 import { Module, Program } from "../../program/module/types/module.types.tz";
 import { TypeStore } from "../../program/type/type-store/type-store.tz";
@@ -88,6 +92,7 @@ import { TypeSystem } from "../../semantic/types/type-system/type-system.tz";
 import { IrFunction } from "../ir-function/ir-function.tz";
 import { IrCallee } from "../ir-function/types/ir-function.types.tz";
 import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+import { kNoShape } from "../../ledger/const/ledger.const.tz";
 import { CalleeKind } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
 import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
@@ -175,6 +180,8 @@ export class Lowering {
   private readonly pendingClosures: PendingClosure[];
   private readonly letKeys: Set<string>;
   private changedGlobals: Set<string>;
+  private replacedGlobals: Set<string>;
+  private readonly jsonSigns: Set<string>;
   private readonly immortalGlobals: Set<string>;
   private readonly functionObjects: Map<string, LLVMValue>;
   private readonly initFunctions: Map<int, IrCallee>;
@@ -182,6 +189,9 @@ export class Lowering {
   private readonly inPlaceTypes: Map<int, boolean>;
   private readonly actShapes: Map<int, int>;
   private readonly actShapesBusy: Set<int>;
+  private closureKnot: int;
+  private readonly closureParts: int[];
+  private readonly closureFields: Map<string, int>;
   private readonly actKnots: Map<int, int>;
   private readonly actParts: Map<int, ActPart[]>;
   private readonly actPartless: Set<int>;
@@ -252,6 +262,8 @@ export class Lowering {
     this.pendingClosures = [];
     this.letKeys = new Set<string>();
     this.changedGlobals = new Set<string>();
+    this.replacedGlobals = new Set<string>();
+    this.jsonSigns = new Set<string>();
     this.immortalGlobals = new Set<string>();
     this.functionObjects = new Map<string, LLVMValue>();
     this.initFunctions = new Map<int, IrCallee>();
@@ -259,6 +271,9 @@ export class Lowering {
     this.inPlaceTypes = new Map<int, boolean>();
     this.actShapes = new Map<int, int>();
     this.actShapesBusy = new Set<int>();
+    this.closureKnot = kNoShape;
+    this.closureParts = [];
+    this.closureFields = new Map<string, int>();
     this.actKnots = new Map<int, int>();
     this.actParts = new Map<int, ActPart[]>();
     this.actPartless = new Set<int>();
@@ -286,6 +301,10 @@ export class Lowering {
 
   public keepChangedConstants(keys: Own<Set<string>>): void {
     this.changedGlobals = keys;
+  }
+
+  public keepReplacedConstants(keys: Own<Set<string>>): void {
+    this.replacedGlobals = keys;
   }
 
   public checkCounts(): void {
@@ -359,6 +378,7 @@ export class Lowering {
     }
 
     this.ownRuntimeCall(main, kRuntimeMainDone);
+    this.ledger.globalsEnded(main.lastInstruction());
     this.globalsReleased(main);
     this.ownRuntimeCall(main, kRuntimeFinished);
     this.instancesLowered();
@@ -368,6 +388,8 @@ export class Lowering {
     }
 
     main.finishValue(this.ir.integer(kFlagType, "0"));
+    this.closuresClosed();
+    this.closuresMatched();
 
     return { unlowered: replace(this.unlowered, []) };
   }

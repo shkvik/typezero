@@ -1,0 +1,81 @@
+class Doc {
+  public title: string;
+
+  public constructor(title: string) {
+    this.title = title.padEnd(12, ".");
+  }
+}
+
+function pair(one: Lent<Doc>, two: Lent<Doc>): (Read<Doc> | undefined)[] {
+  return [one, two];
+}
+
+function count(looks: Read<(Read<Doc> | undefined)[]>): int {
+  let total = 0;
+
+  for (const look of looks) {
+    total += look?.title.length ?? 1;
+  }
+
+  return total;
+}
+
+function lastPair(rounds: int): int {
+  const first = new Doc("first");
+  let looks: (Read<Doc> | undefined)[] = [];
+  let total = 0;
+
+  for (let round = 0; round < rounds; round += 1) {
+    const inner = new Doc("inner");
+
+    looks = pair(first, inner);
+    total += count(looks);
+  }
+
+  return total + first.title.length;
+}
+
+function twoLists(rounds: int): int {
+  const first = new Doc("first");
+  const kept: (Read<Doc> | undefined)[] = [];
+  let looks = pair(first, first);
+  let round = 0;
+
+  do {
+    const inner = new Doc("inner");
+
+    round += 1;
+    looks = [first, inner];
+    looks = pair(inner, inner);
+    kept.push(first);
+  } while (round < rounds);
+
+  looks = [...kept];
+
+  return count(looks) + count(kept);
+}
+
+function nested(rounds: int): int {
+  const first = new Doc("first");
+  let looks: (Read<Doc> | undefined)[] = [...pair(first, first)];
+
+  for (let round = 0; round < rounds; round += 1) {
+    const outer = new Doc("outer");
+    let step = 0;
+
+    while (step < rounds) {
+      const inner = new Doc("inner");
+
+      looks = pair(inner, outer);
+      step += 1;
+    }
+  }
+
+  looks = pair(first, first);
+
+  return count(looks);
+}
+
+console.log(lastPair(0), lastPair(3));
+console.log(twoLists(1), twoLists(3));
+console.log(nested(0), nested(3));

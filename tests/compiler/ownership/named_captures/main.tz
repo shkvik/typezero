@@ -1,0 +1,26 @@
+// A named inner function does not read a variable that has no value yet.
+function early(): void {
+  let list: string[];
+
+  function show(): void {
+    console.log(list.length);
+  }
+
+  show();
+  list = ["a"];
+}
+
+function late(): void {
+  let count: int;
+
+  count = 1;
+
+  function show(): void {
+    console.log(count);
+  }
+
+  show();
+}
+
+early();
+late();

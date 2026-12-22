@@ -1,0 +1,116 @@
+import { TypeSystem } from "../type-system.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { kRelationDepth } from "../../type-relation/const/type-relation.const.tz";
+import {
+  kWiderEnd,
+  kWiderMiddle,
+  kWiderStart,
+} from "../../mismatch-rules/const/mismatch-rules.const.tz";
+
+partial class TypeSystem {
+  public readonly ancestorAs(source: Type, target: Type): Type | undefined {
+    return this.ancestorsOf(source).find((one) =>
+      this.isSameClass(one, target),
+    );
+  }
+
+  private readonly isOtherClass(source: Type, target: Type): boolean {
+    if (source.kind == TypeKind.Union) {
+      return this.store
+        .partsOf(source)
+        .some((part) => this.isOtherClass(part, target));
+    }
+    if (
+      source.kind != TypeKind.Instance ||
+      this.isLibraryModule(source.module)
+    ) {
+      return false;
+    }
+
+    if (target.kind == TypeKind.Object) {
+      return !this.isImplementing(source, target);
+    }
+    if (target.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    return this.ancestorAs(source, target) == undefined;
+  }
+
+  private readonly isImplementing(source: Type, target: Type): boolean {
+    const chain = this.ancestorsOf(source);
+    if (this.mentionsParameter(target)) {
+      return chain.some((one) => one.kind == TypeKind.Object);
+    }
+
+    return chain.some((one) => one.id == target.id);
+  }
+
+  private isMisplaced(given: Type, wanted: Type, depth: int): boolean {
+    const source = this.definedType(given);
+    const target = this.definedType(wanted);
+    if (source.id == target.id || depth > kRelationDepth) {
+      return false;
+    }
+    if (source.kind == TypeKind.Union || target.kind == TypeKind.Union) {
+      return this.isMemberMisplaced(source, target, depth);
+    }
+    if (this.isOtherClass(source, target)) {
+      return true;
+    }
+    if (source.kind == TypeKind.Instance) {
+      return this.widenedDetail(source, target) != "";
+    }
+
+    return this.innerPairs(source, target).some((pair) =>
+      this.isMisplaced(pair.given, pair.wanted, depth + 1),
+    );
+  }
+
+  private isMemberMisplaced(
+    source: Type,
+    target: Type,
+    depth: int,
+  ): boolean {
+    const members = this.partsOf(target).slice();
+
+    return this.partsOf(source).some((part) =>
+      members.every((member) => this.isMisplaced(part, member, depth + 1)),
+    );
+  }
+
+  private readonly classCode(target: Type): Code {
+    if (target.kind == TypeKind.Instance) {
+      return Code.ClassNotExtended;
+    }
+
+    return Code.ClassNotImplemented;
+  }
+
+  private widenedDetail(given: Type, target: Type): string {
+    const source = this.ancestorAs(given, target);
+    if (source == undefined || target.kind != TypeKind.Instance) {
+      return "";
+    }
+
+    const writers = this.writersOf(target.module, target.loc) ?? [];
+
+    for (let index = 0; index < writers.length; index++) {
+      const writer = writers[index];
+      const own = this.store.argsOf(source)[index];
+      const wide = this.store.argsOf(target)[index];
+      if (writer == undefined || own == undefined || wide == undefined) {
+        continue;
+      }
+
+      const isWider =
+        writer.writer != "" && own.id != wide.id && this.extends(own, wide);
+      if (isWider) {
+        return `${kWiderStart}${target.name}${kWiderMiddle}${writer.name}${kWiderEnd}${writer.writer}`;
+      }
+    }
+
+    return "";
+  }
+}

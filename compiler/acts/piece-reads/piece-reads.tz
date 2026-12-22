@@ -1,0 +1,52 @@
+import { ActsPiece, PieceKind } from "../types/acts.types.tz";
+
+export function hasSecondRegister(kind: PieceKind): boolean {
+  return (
+    kind == PieceKind.Copy ||
+    kind == PieceKind.Item ||
+    kind == PieceKind.Field ||
+    kind == PieceKind.Take
+  );
+}
+
+export function hasThirdRegister(kind: PieceKind): boolean {
+  return kind == PieceKind.Put || kind == PieceKind.Store;
+}
+
+export function isPieceWriting(kind: PieceKind): boolean {
+  switch (kind) {
+    case PieceKind.Make:
+    case PieceKind.Copy:
+    case PieceKind.Clear:
+    case PieceKind.Mark:
+    case PieceKind.Item:
+    case PieceKind.Field:
+    case PieceKind.Take:
+    case PieceKind.Call:
+      return true;
+    default:
+      return false;
+  }
+}
+
+export function pieceReads(piece: Read<ActsPiece>): int[] {
+  switch (piece.kind) {
+    case PieceKind.Copy:
+    case PieceKind.Item:
+    case PieceKind.Field:
+    case PieceKind.Take:
+      return [piece.second];
+    case PieceKind.Read:
+    case PieceKind.DropIf:
+    case PieceKind.Lock:
+    case PieceKind.Bare:
+      return [piece.first];
+    case PieceKind.Put:
+    case PieceKind.Store:
+      return [piece.first, piece.third];
+    case PieceKind.Call:
+      return piece.args.slice();
+    default:
+      return [];
+  }
+}

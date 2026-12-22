@@ -1,8 +1,6 @@
 import { Program } from "../../program/module/types/module.types.tz";
 import { SourceLines } from "../../program/source-lines/source-lines.tz";
 import {
-  kDoubtsOption,
-  kModelGoesOn,
   kModelUnsaid,
   kModelUnsigned,
   kModelWord,
@@ -11,26 +9,18 @@ import {
 import { ActsVerdict, VerdictKind } from "../types/acts.types.check.tz";
 import { ActsFunction } from "../types/acts.types.tz";
 
-export class ActsWarnings {
+export class ActsReport {
   private readonly entry: string;
-  private unproved: int;
-  private undescribed: int;
-  private unprovedOutside: int;
-  private undescribedOutside: int;
 
   public constructor(entry: string) {
     this.entry = entry;
-    this.unproved = 0;
-    this.undescribed = 0;
-    this.unprovedOutside = 0;
-    this.undescribedOutside = 0;
   }
 
-  public lines(
+  public readonly lines(
     program: Read<Program>,
     functions: Read<ActsFunction[]>,
+    needs: Read<boolean[]>,
     verdicts: Read<ActsVerdict[]>,
-    isListing: boolean,
   ): string[] {
     const refused = new Map<int, string>();
     const unsigned = new Set<int>();
@@ -45,21 +35,17 @@ export class ActsWarnings {
     }
 
     for (const one of functions) {
+      if (needs[one.index] != true || !one.isRead) {
+        continue;
+      }
+
       let gap = one.gaps[0];
       if (gap == undefined && unsigned.has(one.index)) {
         gap = kModelUnsigned;
       }
 
       const why = refused.get(one.index);
-      if (!one.isRead || (gap == undefined && why == undefined)) {
-        continue;
-      }
-
-      const isOutside = this.isOutside(program, one);
-
-      this.counted(gap != undefined, isOutside);
-
-      if (isListing && !isOutside) {
+      if (gap != undefined || why != undefined) {
         const where = this.placeOf(program, one);
         const title = this.titleOf(one);
 
@@ -68,50 +54,6 @@ export class ActsWarnings {
     }
 
     return lines;
-  }
-
-  public readonly summary(isListing: boolean): string {
-    if (this.unproved + this.undescribed == 0) {
-      return "";
-    }
-
-    const first = `${this.unproved} function(s) are not proved safe`;
-    const second = `${this.undescribed} are not described`;
-    const outside = this.unprovedOutside + this.undescribedOutside;
-    let text = `${kModelWord}: ${first}, ${second}`;
-    if (outside > 0) {
-      const inside = `${this.unprovedOutside} and ${this.undescribedOutside}`;
-
-      text = `${text} (${inside} of them in the library)`;
-    }
-
-    text = `${text}; ${kModelGoesOn}`;
-
-    if (isListing || outside == this.unproved + this.undescribed) {
-      return text;
-    }
-
-    return `${text}, '${kDoubtsOption}' lists them`;
-  }
-
-  private counted(isGap: boolean, isOutside: boolean): void {
-    if (isGap) {
-      this.undescribed += 1;
-    } else {
-      this.unproved += 1;
-    }
-    if (isGap && isOutside) {
-      this.undescribedOutside += 1;
-    } else if (isOutside) {
-      this.unprovedOutside += 1;
-    }
-  }
-
-  private readonly isOutside(
-    program: Read<Program>,
-    one: Read<ActsFunction>,
-  ): boolean {
-    return program.modules[one.module]?.source.isLibrary ?? false;
   }
 
   private readonly titleOf(one: Read<ActsFunction>): string {
@@ -128,7 +70,7 @@ export class ActsWarnings {
     gap: string | undefined,
     why: string | undefined,
   ): string {
-    const head = `${where}: warning: ${kModelWord}: ${title}`;
+    const head = `${where}: error: ${kModelWord}: ${title}`;
     if (gap != undefined) {
       return `${head} is not described: ${gap}`;
     }

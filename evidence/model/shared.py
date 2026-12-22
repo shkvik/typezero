@@ -20,7 +20,9 @@ from pathlib import Path
 kHere = Path(__file__).resolve().parent
 sys.path.insert(0, str(kHere.parent))
 
-from model.compare import Comparison, Maker, played, sequence  # noqa: E402
+from model.compare import (  # noqa: E402
+    Comparison, halves, Maker, not_built, played, sequence,
+)
 from model.writer import kHead, kPlain, Text, Writer, Written  # noqa: E402
 
 kBoxes = """class Box {
@@ -269,7 +271,10 @@ class SharedComparison(Comparison):
             return []
         exe = self.built(folder, part)
         if isinstance(exe, str):
-            return [f"not built: {folder}: {exe}"]
+            if len(part) > 1:
+                return [said for name, half in halves(part)
+                        for said in self.run_part(folder / name, half)]
+            return [not_built(folder, exe)]
         failed = [one for one in part if self.failure(exe, one)]
         return [found for one in failed if (found := self.alone(folder, one))]
 

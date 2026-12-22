@@ -7,6 +7,7 @@ import {
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Param } from "../../../program/ast/types/ast.types.functions.tz";
+import { kNoTrack } from "../../../ledger/const/ledger.const.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
@@ -123,6 +124,9 @@ partial class Lowering {
     const callee = this.ir.declare(target.name, kBooleanType, all);
     const self = this.recordAddress(frame, left);
     const other = this.equalsArgument(frame, right, declared);
+
+    this.guestNoted(self, left.tz, found?.owner ?? left.tz);
+
     const same = frame.made.call(callee, [self, other]);
     if (expr.op == BinaryOp.Eq) {
       return same;
@@ -190,7 +194,14 @@ partial class Lowering {
       return undefined;
     }
 
-    return this.fieldAt(frame, base, objectType, expr.name, expr.loc)?.pointer;
+    const place = this.fieldAt(frame, base, objectType, expr.name, expr.loc);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.ledger.insideSeen(place.pointer);
+
+    return place.pointer;
   }
 
   private holderAddress(
@@ -466,6 +477,10 @@ partial class Lowering {
 
   private recordSlot(frame: Read<Frame>, layout: Read<ClassLayout>): LLVMValue {
     const slot = frame.made.slot(layout.struct, "record.new");
+    const madeShape = this.madeActShape(layout);
+    if (madeShape != kNoTrack) {
+      this.ledger.recordMade(slot, madeShape);
+    }
 
     frame.made.store(this.ir.zero(layout.struct), slot);
 
@@ -507,8 +522,15 @@ partial class Lowering {
 
       const part = frame.made.extract(value.value, field.index);
       const held: IrValue = { type: field.ir, value: part, tz: field.type };
+      if (!isRetain) {
+        this.recordPartNamed(value.value, part, layout, field);
+      }
 
       this.countCall(frame, isRetain, held);
+    }
+
+    if (!isRetain) {
+      this.resultLeft(frame, value);
     }
   }
 

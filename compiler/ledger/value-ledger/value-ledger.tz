@@ -1,0 +1,37 @@
+import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+
+export class ValueLedger {
+  private readonly handles: Set<LLVMValue>;
+  private readonly guests: Set<LLVMValue>;
+  private readonly variables: Set<LLVMValue>;
+
+  public constructor() {
+    this.handles = new Set<LLVMValue>();
+    this.guests = new Set<LLVMValue>();
+    this.variables = new Set<LLVMValue>();
+  }
+
+  public handleMade(value: LLVMValue): void {
+    this.handles.add(value);
+  }
+
+  public readonly isHandle(value: LLVMValue): boolean {
+    return this.handles.has(value);
+  }
+
+  public guestMade(value: LLVMValue): void {
+    this.guests.add(value);
+  }
+
+  public readonly isGuest(value: LLVMValue): boolean {
+    return this.guests.has(value);
+  }
+
+  public variableMade(slot: LLVMValue): void {
+    this.variables.add(slot);
+  }
+
+  public readonly isVariable(slot: LLVMValue): boolean {
+    return this.variables.has(slot);
+  }
+}

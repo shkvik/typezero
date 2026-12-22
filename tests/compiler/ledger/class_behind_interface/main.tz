@@ -1,0 +1,31 @@
+// The fields of the class lie at other places than those of the interface: such a
+// value is not read by the places of the interface.
+interface Named {
+  title: string;
+}
+
+class Book implements Named {
+  public count: int;
+  public title: string;
+
+  public constructor() {
+    this.count = 5;
+    this.title = "title of the book";
+  }
+}
+
+function show(one: Read<Named>): void {
+  console.log(one.title);
+}
+
+function named(): Named {
+  return new Book();
+}
+
+const book = new Book();
+const books: Book[] = [new Book()];
+const shelf: Named[] = [...books];
+
+show(book);
+show(named());
+console.log(shelf.length);

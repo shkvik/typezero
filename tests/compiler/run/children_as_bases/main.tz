@@ -1,0 +1,74 @@
+class Shape {
+  public readonly side: int;
+
+  public constructor(side: int) {
+    this.side = side;
+  }
+
+  public readonly area(): int {
+    return this.side * this.side;
+  }
+}
+
+class Circle extends Shape {
+  public readonly label: string;
+
+  public constructor(label: string) {
+    super(3);
+    this.label = label.padEnd(20, "-");
+  }
+
+  public readonly whole(): int {
+    return area(this) + this.area();
+  }
+}
+
+class Keeper {
+  private readonly circle: Circle;
+
+  public constructor(circle: Own<Circle>) {
+    this.circle = circle;
+  }
+
+  public readonly given(): Circle {
+    return this.circle;
+  }
+}
+
+function area(shape: Read<Shape | undefined>): int {
+  return shape?.area() ?? 0;
+}
+
+function made(isCircle: boolean): Shape {
+  return isCircle ? new Circle("made") : new Shape(4);
+}
+
+function run(isCircle: boolean): void {
+  const one = new Circle("one");
+  const named = new Map<string, Circle>();
+
+  named.set("one", one);
+  console.log(area(one), one.whole(), area(named.get("one")));
+
+  const keeper = new Keeper(one);
+  const base: Shape = keeper.given();
+  const chosen = isCircle ? keeper.given() : new Shape(5);
+  const fresh: Read<Shape> = new Circle("fresh");
+  const shapes: Shape[] = [];
+
+  shapes.push(new Circle("pushed"));
+  shapes.push(made(isCircle));
+
+  const last = shapes.pop() ?? new Shape(1);
+
+  console.log(base.area(), chosen.area(), fresh.area(), last.area());
+  console.log(keeper.given().label, shapes.length);
+
+  const moved = new Circle("moved");
+  const whole: Shape = moved;
+
+  console.log(whole.area());
+}
+
+run(true);
+run(false);

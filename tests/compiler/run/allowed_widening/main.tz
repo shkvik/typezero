@@ -1,0 +1,108 @@
+// What the rules about wider types and readonly places leave allowed.
+import { replace, take } from "tz:mem";
+
+class Animal {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed ${this.name}`);
+  }
+}
+
+class Dog extends Animal {
+  public readonly tail: int[];
+
+  public constructor(name: string) {
+    super(name);
+    this.tail = [1, 2, 3];
+  }
+
+  public readonly wag(): int {
+    return this.tail.length;
+  }
+}
+
+class Kennel {
+  public readonly pet: Animal;
+  public readonly pets: readonly Animal[];
+
+  public constructor(name: string) {
+    this.pet = new Animal(name);
+    this.pets = [new Animal("in a list")];
+  }
+}
+
+class DogKennel extends Kennel {
+  public override readonly pet: Dog;
+  public override readonly pets: readonly Dog[];
+
+  public constructor() {
+    super("of the parent");
+    this.pet = new Dog("rex");
+    this.pets = [new Dog("one"), new Dog("two")];
+  }
+
+  public readonly wag(): int {
+    return this.pet.wag() + this.pets.length;
+  }
+}
+
+type Owner = { pet: Animal };
+type DogOwner = { pet: Dog };
+
+class Home {
+  private readonly ivan: DogOwner;
+  private guest?: Dog;
+  private guard: Animal;
+
+  public constructor(isBig: boolean) {
+    this.ivan = { pet: new Dog("ivan's") };
+    this.guard = new Animal("small");
+    if (isBig) {
+      this.guard = new Dog("big");
+    }
+
+    this.guest = new Dog("guest");
+  }
+
+  public readonly seen(): string {
+    const owner: Owner = this.ivan;
+
+    return owner.pet.name;
+  }
+
+  public swapped(): string {
+    const old = replace(this.guard, new Animal("next"));
+    const guest = take(this.guest);
+
+    return `${old.name} ${guest?.name ?? "nobody"}`;
+  }
+}
+
+function shown(kennel: Read<Kennel>): void {
+  console.log(kennel.pet.name, kennel.pets.length);
+}
+
+function main(): void {
+  const kennel = new DogKennel();
+
+  shown(kennel);
+  console.log(kennel.wag());
+
+  const home = new Home(true);
+
+  console.log(home.seen());
+  console.log(home.swapped());
+  console.log(home.swapped());
+
+  const values: Json[] = [1, "a"];
+  const given: Json = values;
+
+  console.log(given);
+}
+
+main();

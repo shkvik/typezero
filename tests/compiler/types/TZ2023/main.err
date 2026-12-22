@@ -1,0 +1,12 @@
+main.tz:25:10: error TZ2023: type 'readonly [Label, int]' is not assignable to type '[Label, int]'; a readonly tuple does not turn into a tuple that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or make a new one from its items
+  return pair;
+         ^
+main.tz:34:31: error TZ2023: type 'readonly [Label, int]' is not assignable to type '[Label, int]'; a readonly tuple does not turn into a tuple that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or make a new one from its items
+const list: [Label, int][] = [made()];
+                              ^
+main.tz:35:30: error TZ2023: type 'readonly [Label, int]' is not assignable to type '[Label, int]' of field 'pair'; a readonly tuple does not turn into a tuple that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or make a new one from its items
+const shelf: Shelf = { pair: made() };
+                             ^
+main.tz:38:8: error TZ2023: type 'readonly [Label, int]' is not assignable to type '[Label, int]'; a readonly tuple does not turn into a tuple that may be changed: write 'readonly' where it is received ('Read<...>' for a parameter that only reads), or make a new one from its items
+change(pair);
+       ^

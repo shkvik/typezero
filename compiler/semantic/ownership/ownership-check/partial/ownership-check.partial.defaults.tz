@@ -83,6 +83,7 @@ partial class OwnershipCheck {
       this.widenFor(value, type);
     } else {
       this.promiseFor(value, type);
+      this.checkGuestSide(value, type);
     }
 
     const operand = this.evaluateFor(value, this.callbackModeOf(mode));

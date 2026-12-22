@@ -1,0 +1,12 @@
+main.tz:13:30: error TZ4080: 'this.values' stays with its owner, and a Json would keep it as its own; give the value away, or give a copy ('structuredClone(this.values)')
+    const value: Json = this.values;
+                             ^
+main.tz:21:18: error TZ4080: 'this.named' stays with its owner, and a Json would keep it as its own; give the value away, or give a copy ('structuredClone(this.named)')
+    value = this.named;
+                 ^
+main.tz:26:37: error TZ4070: 'this.values.slice(...)' only looks at its items ('Read<Json>[]'), and as 'Json' they would be freed twice; write 'Read<Json>[]' for a variable or a result, 'Read<Json>' for a parameter that only reads them, or fill 'Json' with values of its own
+    const value: Json = this.values.slice();
+                                    ^
+main.tz:43:8: error TZ4080: 'values' stays with its owner, and a Json would keep it as its own; give the value away, or give a copy ('structuredClone(values)')
+  show(values);
+       ^

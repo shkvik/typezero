@@ -1,6 +1,10 @@
-import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  kNoShape,
+  kNoTrack,
+} from "../../../ledger/const/ledger.const.tz";
 import {
   kGlobalValue,
+  kLoadCode,
   kStructValue,
 } from "../../../ledger/const/ledger.const.llvm.tz";
 import {
@@ -10,7 +14,11 @@ import {
   SameKind,
 } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
-import { LLVMGetValueKind } from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  LLVMGetInstructionOpcode,
+  LLVMGetOperand,
+  LLVMGetValueKind,
+} from "../../../lower/llvm-api/llvm-read.tz";
 import {
   ActsField,
   ActsPass,
@@ -34,13 +42,51 @@ partial class ActsReader {
       return true;
     }
 
-    const same = this.ledger.sameOf(insert);
-
-    return same != undefined && this.isTracked(same.source);
+    return this.isKeptWhole(insert);
   }
 
   private readonly isTrackedExtract(extract: LLVMValue): boolean {
-    return this.ledger.heapNameOf(extract)?.isTracked == true;
+    if (this.ledger.heapNameOf(extract)?.isTracked == true) {
+      return true;
+    }
+
+    return this.isKeptWhole(extract);
+  }
+
+  private readonly isKeptWhole(value: LLVMValue): boolean {
+    const same = this.ledger.sameOf(value);
+    if (same == undefined || same.kind == SameKind.Filled) {
+      return false;
+    }
+
+    return this.isTracked(same.source);
+  }
+
+  private selectEmitted(select: LLVMValue): void {
+    const same = this.ledger.sameOf(select);
+    if (same != undefined && this.isTracked(same.source)) {
+      return this.resultKept(this.registerOf(select), same);
+    }
+
+    const name = this.ledger.heapNameOf(select);
+    if (name != undefined) {
+      return this.fieldStepped(select, name);
+    }
+
+    this.mixed(select, "a tracked value is mixed into another");
+  }
+
+  private wholeExtracted(extract: LLVMValue, same: LedgerSame): void {
+    const into = this.registerOf(extract);
+    const source = this.registerOf(same.source);
+    if (!this.isTracked(same.source)) {
+      return;
+    }
+    if (same.kind == SameKind.Filled) {
+      return this.tested2(into, source, true);
+    }
+
+    this.act(PieceKind.Copy, into, source, 0);
   }
 
   private insertEmitted(insert: LLVMValue): void {
@@ -107,6 +153,11 @@ partial class ActsReader {
   }
 
   private extractEmitted(extract: LLVMValue): void {
+    const same = this.ledger.sameOf(extract);
+    if (same != undefined) {
+      return this.wholeExtracted(extract, same);
+    }
+
     const name = this.ledger.heapNameOf(extract);
     if (name == undefined) {
       return;
@@ -141,22 +192,106 @@ partial class ActsReader {
       shape = this.ledger.madeShapeOf(value);
     }
 
-    this.made(this.registerOf(slot), shape);
+    this.boundMade(this.registerOf(slot), shape, this.codeOf(value), []);
   }
 
-  private bareMade(shape: int): int {
+  private readonly isHeld(value: LLVMValue): boolean {
+    return this.isTracked(value) && !this.ledger.hasLeft(value);
+  }
+
+  private readonly isKnownBare(value: LLVMValue): boolean {
+    const shape = this.ledger.madeShapeOf(value);
+    const isKnown = shape != kNoShape && shape != kNoTrack;
+
+    return isKnown && this.isBare(value);
+  }
+
+  private viewFreed(view: LLVMValue): void {
+    const shape = this.ledger.madeShapeOf(view);
+    const register = this.registerOf(view);
+
+    this.added(this.piece(PieceKind.DropIf, register, 0, 0, shape));
+  }
+
+  private isDrained(value: LLVMValue, pointer: LLVMValue): boolean {
+    const isRecord = this.isJoinable(value) && !this.isPointer(value);
+    const load = this.loads.get(this.registerOf(pointer));
+    if (!isRecord || load == undefined || this.isNamed(pointer)) {
+      return false;
+    }
+
+    const { slot, home } = load;
+    const turn = this.turns.get(slot) ?? 0;
+    if (home != this.home || load.turn != turn) {
+      return false;
+    }
+
+    this.turns.set(slot, turn + 1);
+    this.testsBroken(slot);
+    this.act(PieceKind.Clear, slot, 0, 0);
+
+    return true;
+  }
+
+  private slotStarted(slot: LLVMValue): void {
+    if (this.ledger.isView(slot)) {
+      this.act(PieceKind.Clear, this.registerOf(slot), 0, 0);
+    }
+
+    this.nestStarted(slot);
+  }
+
+  private barePut(
+    store: LLVMValue,
+    name: Read<HeapName>,
+    value: LLVMValue,
+  ): void {
+    const shape = this.ledger.madeShapeOf(store);
+    const holder = this.registerOf(name.holder);
+    const made = this.bareMade(value, shape);
+
+    this.act(PieceKind.Put, holder, name.part, made);
+  }
+
+  private readonly isNeverFilled(value: LLVMValue): boolean {
+    if (LLVMGetInstructionOpcode(value) != kLoadCode) {
+      return false;
+    }
+
+    const slot = this.registerOf(LLVMGetOperand(value, 0));
+    const isOwn = this.slots.has(slot) && !this.shared.has(slot);
+
+    return isOwn && !this.written.has(slot);
+  }
+
+  private bareMade(value: LLVMValue, shape: int): int {
     const made = this.scratch();
 
-    this.made(made, shape);
+    this.boundMade(made, shape, this.codeOf(value), []);
 
     return made;
   }
 
-  private bareGiven(target: int, place: int, left: ActsPiece[]): int {
+  private bareGiven(
+    value: LLVMValue,
+    target: int,
+    place: int,
+    left: ActsPiece[],
+  ): int {
     const param = this.signatures[target]?.params[place];
     const shape = param?.shape ?? kNoShape;
     const isLent = param?.pass != ActsPass.Own;
-    const made = this.bareMade(shape);
+
+    return this.bareLent(value, shape, isLent, left);
+  }
+
+  private bareLent(
+    value: LLVMValue,
+    shape: int,
+    isLent: boolean,
+    left: ActsPiece[],
+  ): int {
+    const made = this.bareMade(value, shape);
     if (isLent) {
       left.push(this.piece(PieceKind.DropIf, made, 0, 0, shape));
     }

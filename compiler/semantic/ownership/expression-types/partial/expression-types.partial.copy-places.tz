@@ -26,6 +26,30 @@ partial class ExpressionTypes {
     return this.isSplitAt(given, wanted, true, 0);
   }
 
+  public isJsonOfLent(given: Type, wanted: Type): boolean {
+    return this.isJsonAt(given, wanted, 0);
+  }
+
+  private isJsonAt(given: Type, wanted: Type, depth: int): boolean {
+    if (given.id == wanted.id || depth > kRelationDepth) {
+      return false;
+    }
+
+    const own = this.types.definedType(given);
+    const wide = this.types.definedType(wanted);
+    const isListed = own.kind == TypeKind.Array || own.kind == TypeKind.Dict;
+    const isJson = this.types
+      .definedParts(wide)
+      .some((part) => part.kind == TypeKind.Json);
+    if (isListed && isJson) {
+      return true;
+    }
+
+    return this.types
+      .innerPairs(own, wide)
+      .some((pair) => this.isJsonAt(pair.given, pair.wanted, depth + 1));
+  }
+
   public readonly lentWantedOf(expr: Expr, wanted: Type): Type | undefined {
     if (this.types.mentionsParameter(wanted)) {
       return this.lentWanted.get(expr.id);
@@ -35,7 +59,9 @@ partial class ExpressionTypes {
   }
 
   private noteLent(expr: Expr, given: Type, wanted: Type): void {
-    if (this.isLentSplit(given, wanted)) {
+    const isPut =
+      this.isLentSplit(given, wanted) || this.isJsonOfLent(given, wanted);
+    if (isPut) {
       this.lentWanted.set(expr.id, wanted);
     } else {
       this.lentWanted.delete(expr.id);

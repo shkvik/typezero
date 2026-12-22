@@ -7,5 +7,4 @@ export type BuildOptions = {
   readonly isAuditing: boolean;
   readonly isCheckingCounts: boolean;
   readonly isOptimizing: boolean;
-  readonly isListingDoubts: boolean;
 };

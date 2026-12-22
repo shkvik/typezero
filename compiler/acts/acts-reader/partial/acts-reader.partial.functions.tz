@@ -1,0 +1,245 @@
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { kLoadCode } from "../../../ledger/const/ledger.const.llvm.tz";
+import {
+  HeapKind,
+  LedgerParam,
+  LedgerSelf,
+  LedgerSignature,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetInstructionOpcode,
+  LLVMGetNumArgOperands,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  kInvoked,
+  kNoCallee,
+  kNoRegister,
+} from "../../const/acts.const.tz";
+import { ActsFit, ActsPiece, PieceKind } from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly isOpenCode(
+    fn: LLVMValue,
+    signature: Read<LedgerSignature> | undefined,
+  ): boolean {
+    if (signature == undefined) {
+      return false;
+    }
+
+    const known = this.ledger.signatureAt(fn) >= 0;
+    const isFieldsCode = !known && signature.self == LedgerSelf.Maker;
+    if (this.ledger.closures.isOpen(fn) || isFieldsCode) {
+      return true;
+    }
+
+    return signature.params.some((param) => this.isLentFunction(param));
+  }
+
+  private readonly isLentFunction(param: Read<LedgerParam>): boolean {
+    const shape = this.ledger.closures.shape;
+
+    return param.isLent && shape != kNoShape && param.type.shape == shape;
+  }
+
+  private readonly fitting(type: int): int[] {
+    const found: int[] = [];
+
+    for (let index = 0; index < this.fns.length; index++) {
+      const fn = this.fns[index];
+      const isOpen = this.opens[index] == true;
+      if (fn == undefined || isOpen) {
+        continue;
+      }
+      if (this.ledger.closures.isFitting(type, fn)) {
+        found.push(index);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly isWholeFit(type: int): boolean {
+    for (let index = 0; index < this.fns.length; index++) {
+      const fn = this.fns[index];
+      const isOpen = this.opens[index] == true;
+      if (fn == undefined || !isOpen || this.ledger.closures.isOpen(fn)) {
+        continue;
+      }
+      if (this.ledger.closures.isFitting(type, fn)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly fits(): ActsFit[] {
+    return this.ledger.closures.callTypes().map((type): ActsFit => {
+      const isWhole = this.isWholeFit(type);
+
+      return { type, isWhole, targets: this.fitting(type) };
+    });
+  }
+
+  public readonly closuresListed(): boolean[] {
+    return this.fns.map((fn) => this.ledger.closures.isBound(fn));
+  }
+
+  private readonly codeOf(value: LLVMValue): int {
+    const bound = this.ledger.closures.boundOf(value);
+    if (bound == undefined) {
+      return kNoCallee;
+    }
+
+    return this.indexes.get(bound.code) ?? kNoCallee;
+  }
+
+  private objectMade(call: LLVMValue, into: int): void {
+    const shape = this.ledger.madeShapeOf(call);
+    const bound = this.ledger.closures.boundOf(call);
+    if (bound == undefined) {
+      return this.made(into, shape);
+    }
+
+    const slots = bound.slots.map((slot) => this.registerOf(slot));
+
+    this.boundMade(into, shape, this.codeOf(call), slots);
+  }
+
+  private sharedNoted(instruction: LLVMValue): void {
+    const bound = this.ledger.closures.boundOf(instruction);
+    if (bound == undefined) {
+      return;
+    }
+
+    for (const slot of bound.slots) {
+      this.shared.add(this.registerOf(slot));
+    }
+  }
+
+  private sharedShaken(): void {
+    const slots: int[] = [];
+
+    for (const slot of this.shared) {
+      slots.push(slot);
+    }
+
+    for (const slot of slots) {
+      const turn = this.turns.get(slot) ?? 0;
+
+      this.turns.set(slot, turn + 1);
+      this.testsBroken(slot);
+    }
+  }
+
+  private readonly isCapture(pointer: LLVMValue): boolean {
+    return this.ledger.heapNameOf(pointer)?.kind == HeapKind.Capture;
+  }
+
+  private captureNumbered(instruction: LLVMValue, register: int): void {
+    if (LLVMGetInstructionOpcode(instruction) != kLoadCode) {
+      return;
+    }
+
+    const name = this.ledger.heapNameOf(LLVMGetOperand(instruction, 0));
+    if (name == undefined || name.kind != HeapKind.Capture) {
+      return;
+    }
+
+    this.captures.set(name.part, register);
+    this.slots.add(register);
+    this.shared.add(register);
+
+    if (name.isTracked) {
+      this.tracked.add(register);
+    }
+  }
+
+  private readonly opensListed(slots: Read<Map<int, int>>): int[] {
+    const found: int[] = [];
+
+    while (found.length < this.captures.size) {
+      const register = this.captures.get(found.length) ?? kNoRegister;
+
+      found.push(slots.get(register) ?? kNoRegister);
+    }
+
+    return found;
+  }
+
+  private readonly isTrackedAnswer(index: int): boolean {
+    const signature = this.ledger.signatureOf(index);
+
+    return signature != undefined && this.isTrackedHold(signature.result.hold);
+  }
+
+  private invoked(call: LLVMValue, into: int, type: int, index: int): void {
+    const signature = this.ledger.signatureOf(index);
+    const count = LLVMGetNumArgOperands(call).toInt();
+    const callee = LLVMGetOperand(call, 0);
+    const args: int[] = [];
+    const maybes: int[] = [];
+    const left: ActsPiece[] = [];
+    const shape = this.ledger.closures.shape;
+    if (this.isBare(callee)) {
+      args.push(this.bareLent(callee, shape, true, left));
+    } else {
+      args.push(this.argumentOf(callee));
+    }
+
+    for (let at = 1; at < count; at++) {
+      const value = LLVMGetOperand(call, at.toUint32());
+      const param = signature?.params[at - 1];
+      if (param == undefined || !this.isTrackedHold(param.type.hold)) {
+        args.push(kNoRegister);
+
+        continue;
+      }
+      const isGuest = this.isGuest(value) && param.isLent;
+      if (isGuest || this.isBare(value)) {
+        const wanted = param.type.shape;
+
+        args.push(this.bareLent(value, wanted, param.isLent, left));
+      } else {
+        args.push(this.argumentOf(value));
+      }
+      if (param.type.isNullable && this.isTracked(value)) {
+        maybes.push(this.registerOf(value));
+      }
+    }
+
+    for (const home of this.worldHomes) {
+      args.push(home);
+    }
+
+    for (const register of maybes) {
+      this.eitherTested(register);
+    }
+
+    this.sharedShaken();
+    this.added({
+      kind: PieceKind.Call,
+      first: into,
+      second: type,
+      third: this.worldHomes.length,
+      shape: 0,
+      callee: kInvoked,
+      args,
+    });
+    this.leftAdded(left);
+  }
+
+  private leftAdded(left: ActsPiece[]): void {
+    left.reverse();
+
+    while (left.length > 0) {
+      const piece = left.pop();
+      if (piece != undefined) {
+        this.added(piece);
+      }
+    }
+  }
+}

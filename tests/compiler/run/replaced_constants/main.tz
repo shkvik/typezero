@@ -1,0 +1,51 @@
+import { replace, swap, take } from "tz:mem";
+
+class Label {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+
+  public readonly [Symbol.dispose](): void {
+    console.log(`freed ${this.text}`);
+  }
+}
+
+const first = [new Label("a")];
+const second = [new Label("b"), new Label("c")];
+const third: Map<string, Label> = new Map<string, Label>();
+
+function turned(): int {
+  swap(first, second);
+
+  return first.length * 10 + second.length;
+}
+
+function emptied(): int {
+  const old = take(second);
+  const known = replace(third, new Map<string, Label>());
+
+  return old.length + known.size;
+}
+
+third.set("d", new Label("d"));
+
+console.log(turned());
+console.log(emptied());
+console.log(first.length, second.length, third.size);
+
+const held = first.map((one) => one.text).join(" ");
+
+console.log(held);
+
+const label = new Label("e");
+
+function relabelled(text: string): string {
+  const old = replace(label, new Label(text));
+
+  return old.text;
+}
+
+console.log(relabelled("f"), label.text);
+console.log(relabelled("g"), label.text);

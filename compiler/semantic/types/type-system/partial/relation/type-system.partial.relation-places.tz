@@ -1,0 +1,125 @@
+import { TypeSystem } from "../../type-system.tz";
+import {
+  ArrayForm,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kRelationDepth } from "../../../type-relation/const/type-relation.const.tz";
+
+partial class TypeSystem {
+  public isWiderPlace(given: Type, wanted: Type): boolean {
+    return this.isWiderAt(given, wanted, 0);
+  }
+
+  public isWiderFace(given: Type, wanted: Type, depth: int): boolean {
+    const own = this.definedType(given);
+    const wide = this.definedType(wanted);
+    if (own.id == wide.id || depth > kRelationDepth) {
+      return false;
+    }
+    if (own.kind == TypeKind.Union || wide.kind == TypeKind.Union) {
+      const members = this.partsOf(wide).slice();
+
+      return this.partsOf(own).some((part) =>
+        members.some((member) => this.isWiderFace(part, member, depth + 1)),
+      );
+    }
+
+    const isFace =
+      own.kind == TypeKind.Object &&
+      wide.kind == TypeKind.Object &&
+      this.store.isBase(own);
+    if (isFace && this.areFieldsWider(own, wide, depth)) {
+      return true;
+    }
+
+    return this.innerPairs(own, wide).some((pair) =>
+      this.isWiderFace(pair.given, pair.wanted, depth + 1),
+    );
+  }
+
+  private isWiderAt(given: Type, wanted: Type, depth: int): boolean {
+    const own = this.definedType(given);
+    const wide = this.writtenAs(wanted);
+    if (own.id == wide.id || depth > kRelationDepth) {
+      return false;
+    }
+    if (own.kind == TypeKind.Union || wide.kind == TypeKind.Union) {
+      return this.isWiderMember(own, wide, depth);
+    }
+    if (own.kind == TypeKind.Array && wide.kind == TypeKind.Array) {
+      const item = this.store.itemOf(own);
+      const wideItem = this.store.itemOf(wide);
+      const isWritten = wide.form != ArrayForm.Readonly;
+
+      return this.isWiderPart(item, wideItem, isWritten, depth);
+    }
+    if (own.kind == TypeKind.Tuple && wide.kind == TypeKind.Tuple) {
+      const isWritten = !wide.readonly;
+
+      return this.innerPairs(own, wide).some((pair) =>
+        this.isWiderPart(pair.given, pair.wanted, isWritten, depth),
+      );
+    }
+    if (own.kind == TypeKind.Dict && wide.kind == TypeKind.Dict) {
+      const value = this.store.valueOf(own);
+      const wideValue = this.store.valueOf(wide);
+
+      return this.isWiderPart(value, wideValue, true, depth);
+    }
+    if (own.kind == TypeKind.Object && wide.kind == TypeKind.Object) {
+      return this.areFieldsWider(own, wide, depth);
+    }
+
+    return false;
+  }
+
+  private writtenAs(wanted: Type): Type {
+    const constraint = this.store.constraintOf(wanted);
+    if (wanted.kind != TypeKind.TypeParameter || constraint == undefined) {
+      return this.definedType(wanted);
+    }
+
+    return this.definedType(constraint);
+  }
+
+  private isWiderPart(
+    given: Type,
+    wanted: Type,
+    isWritten: boolean,
+    depth: int,
+  ): boolean {
+    const isOpen = wanted.kind == TypeKind.TypeParameter;
+    if (isWritten && !isOpen) {
+      return given.id != wanted.id;
+    }
+
+    return this.isWiderAt(given, wanted, depth + 1);
+  }
+
+  private areFieldsWider(own: Type, wide: Type, depth: int): boolean {
+    const fields = this.store.fieldsOf(own).slice();
+
+    return this.store.fieldsOf(wide).some((field) => {
+      const mine = fields.find((one) => one.name == field.name);
+
+      return (
+        mine != undefined &&
+        this.isWiderPart(mine.type, field.type, !field.readonly, depth)
+      );
+    });
+  }
+
+  private isWiderMember(own: Type, wide: Type, depth: int): boolean {
+    const members = this.partsOf(wide).slice();
+
+    return this.partsOf(own).some((part) => {
+      const isSame = members.some((member) => member.id == part.id);
+
+      return (
+        !isSame &&
+        members.some((member) => this.isWiderAt(part, member, depth + 1))
+      );
+    });
+  }
+}

@@ -1,0 +1,83 @@
+abstract class Root {
+  protected list: string[];
+
+  public constructor() {
+    this.list = ["r"];
+  }
+
+  public abstract first(): string[];
+
+  public last(list: Own<string[]>): string[] {
+    this.list = list;
+
+    return ["root"];
+  }
+
+  public both(): int {
+    const kept = this.last(["x", "y"]);
+
+    return kept.length + this.list.length;
+  }
+}
+
+class Middle extends Root {
+  public override first(): string[] {
+    return ["m1", "m2"];
+  }
+
+  public override last(list: Own<string[]>): string[] {
+    const old = super.last(list);
+
+    old.push("middle");
+
+    return old;
+  }
+
+  public own(size: int): string[] {
+    return this.last(["own"]).slice(0, size);
+  }
+}
+
+class Leaf extends Middle {
+  private readonly extra: string[];
+
+  public constructor() {
+    super();
+    this.extra = ["leaf"];
+  }
+
+  public override last(list: Own<string[]>): string[] {
+    this.extra.push("more");
+    list.push(`${this.extra.length}`);
+
+    return super.last(list);
+  }
+
+  public leafOnly(list: Read<string[]>): Read<string[]> {
+    return this.extra;
+  }
+}
+
+class Side extends Root {
+  public override first(): string[] {
+    return [];
+  }
+
+  public other(list: Own<string[]>, size: int): int {
+    return list.length + size;
+  }
+}
+
+function middleRun(one: Middle): int {
+  return one.own(5).length + one.both();
+}
+
+function rootRun(one: Root): int {
+  return one.both();
+}
+
+const leaf = new Leaf();
+const side = new Side();
+
+console.log(middleRun(new Middle()), middleRun(leaf), rootRun(side));
+console.log(leaf.leafOnly(["a"]).length, side.other(["b"], 2), rootRun(leaf));

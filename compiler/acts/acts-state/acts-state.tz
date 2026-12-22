@@ -25,6 +25,7 @@ export class ActsState {
   private params: int[];
   private empties: int[];
   private fulls: int[];
+  private isWaiting: boolean;
 
   public constructor(width: int) {
     this.kinds = [];
@@ -45,6 +46,7 @@ export class ActsState {
     this.params = [];
     this.empties = [];
     this.fulls = [];
+    this.isWaiting = true;
 
     while (this.kinds.length < width) {
       this.kinds.push(SeenKind.Null);
@@ -83,6 +85,18 @@ export class ActsState {
     return made;
   }
 
+  public takeWaiting(): boolean {
+    const isWaiting = this.isWaiting;
+
+    this.isWaiting = false;
+
+    return isWaiting;
+  }
+
+  public waitAgain(): void {
+    this.isWaiting = true;
+  }
+
   public readonly width(): int {
     return this.kinds.length;
   }
@@ -101,6 +115,38 @@ export class ActsState {
     const shape = this.shapes[register] ?? 0;
 
     return { kind, first, shape };
+  }
+
+  public readonly mayCover(after: Read<ActsState>, width: int): boolean {
+    for (let register = 0; register < width; register++) {
+      const kind = this.kinds[register] ?? SeenKind.Gone;
+      if (kind != SeenKind.Gone && !this.isNear(after, register, kind)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isNear(
+    after: Read<ActsState>,
+    register: int,
+    kind: SeenKind,
+  ): boolean {
+    const other = after.kinds[register] ?? SeenKind.Gone;
+    const isSame = this.shapes[register] == after.shapes[register];
+
+    switch (kind) {
+      case SeenKind.Item:
+        return other == SeenKind.Root || (other == kind && isSame);
+      case SeenKind.Loose:
+        const isList = other == SeenKind.Item || other == SeenKind.Loose;
+        const isOne = other == SeenKind.Root || other == SeenKind.Null;
+
+        return isOne || (isList && isSame);
+      default:
+        return other == kind;
+    }
   }
 
   public seenPut(register: int, seen: ActsSeen): void {

@@ -173,7 +173,7 @@ partial class TypeSystem {
     }
     if (own.kind == TypeKind.Array && theirs.kind == TypeKind.Array) {
       const isShut = own.form == ArrayForm.Readonly;
-      if (isShut && theirs.form != ArrayForm.Readonly) {
+      if (isShut != (theirs.form == ArrayForm.Readonly)) {
         return false;
       }
 
@@ -373,8 +373,19 @@ partial class TypeSystem {
     inherited: ClassField,
     owner: string,
   ): SourceError | undefined {
-    if (!field.readonly || inherited.readonly) {
+    if (field.readonly == inherited.readonly) {
       return undefined;
+    }
+    if (inherited.readonly) {
+      return {
+        code: Code.ExtendsOpensField,
+        loc: field.loc,
+        details: {
+          word: field.name,
+          first: decl.name ?? "",
+          second: owner,
+        },
+      };
     }
 
     return {

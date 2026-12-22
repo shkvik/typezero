@@ -1,0 +1,26 @@
+type Line = { readonly text: string; readonly inner: readonly Line[] };
+type Body = { readonly lines: readonly Line[]; readonly end: int };
+
+function lineOf(text: string): Line {
+  return { text, inner: [] };
+}
+
+function prefixed(body: Own<Body | undefined>, count: int): Body | undefined {
+  if (count == 0 || body == undefined) {
+    return body;
+  }
+
+  const head: Line[] = [lineOf("head")];
+  const lines = head.concat(body.lines);
+
+  return { lines, end: body.end };
+}
+
+const body: Body = { lines: [lineOf("a"), lineOf("b")], end: 3 };
+const made = prefixed(body, 1);
+
+console.log(made?.lines.length ?? 0, made?.end ?? 0);
+
+const shown = made?.lines.map((line) => line.text).join(" ") ?? "";
+
+console.log(shown);

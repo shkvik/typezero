@@ -101,6 +101,17 @@ partial class Lowering {
     shape: Read<FunctionShape>,
     self: LedgerSelf,
   ): void {
+    const signature = this.signatureMade(module, fn, shape, self);
+
+    this.ledger.signed(made, signature);
+  }
+
+  private signatureMade(
+    module: int,
+    fn: FunctionDecl,
+    shape: Read<FunctionShape>,
+    self: LedgerSelf,
+  ): LedgerSignature {
     const tree = this.values.types.program.tree;
 
     const home = this.values.types.program.modules[module];
@@ -132,7 +143,7 @@ partial class Lowering {
     const takesFunction = this.takesFunction(shape);
     const result = this.ledgerType(shape.result);
 
-    this.ledger.signed(made, {
+    return {
       title: fn.name,
       module,
       loc: fn.loc,
@@ -143,7 +154,7 @@ partial class Lowering {
       takesFunction,
       result,
       params,
-    });
+    };
   }
 
   private copyNoted(value: LLVMValue, type: Type): void {
@@ -172,7 +183,11 @@ partial class Lowering {
     });
   }
 
-  private closureNoted(call: LLVMValue, shape: Read<FunctionShape>): void {
+  private closureNoted(
+    call: LLVMValue,
+    shape: Read<FunctionShape>,
+    type: Type,
+  ): void {
     const params = shape.params.map((param): LedgerParam => {
       return {
         type: this.ledgerType(this.passedType(param)),
@@ -193,7 +208,7 @@ partial class Lowering {
       params,
     };
 
-    this.ledger.closureNoted(call, signature);
+    this.ledger.closureNoted(call, signature, type.id);
   }
 
   private okNoted(ok: LLVMValue, layout: ResultLayout): void {
@@ -204,28 +219,43 @@ partial class Lowering {
 
   private handleNoted(value: Read<IrValue>): void {
     if (value.type == kPointerType && !this.isManaged(value.tz)) {
-      this.ledger.handleMade(value.value);
+      this.ledger.values.handleMade(value.value);
+    }
+  }
+
+  private variableNoted(slot: LLVMValue, type: Type): void {
+    if (this.isTrackedHold(this.ledgerType(type).hold)) {
+      this.ledger.values.variableMade(slot);
+    }
+  }
+
+  private guestNoted(value: LLVMValue, from: Type, into: Type): void {
+    const source = this.ledgerType(from);
+    const target = this.ledgerType(into);
+    const isShared = source.hold == TypeHold.Shared;
+    if (isShared && this.isTrackedHold(target.hold)) {
+      this.ledger.values.guestMade(value);
     }
   }
 
   private lookNoted(value: Read<IrValue>, isGiven: boolean): void {
     if (!isGiven) {
-      return this.ledger.handleMade(value.value);
+      return this.ledger.values.handleMade(value.value);
     }
 
     this.handleNoted(value);
   }
 
-  private readonly slotRoot(type: Type): int {
-    let root = type;
-    let parent = this.classParent(type);
+  private readonly classLine(type: Type): Type[] {
+    const line: Type[] = [];
+    let current: Type | undefined = type;
 
-    while (parent != undefined) {
-      root = parent;
-      parent = this.classParent(parent);
+    while (current != undefined) {
+      line.push(current);
+      current = this.classParent(current);
     }
 
-    return this.values.classDeclOf(root)?.id ?? kNoDecl;
+    return line;
   }
 
   private layoutDropNoted(call: LLVMValue): void {
@@ -326,10 +356,27 @@ partial class Lowering {
     this.heapNamed(load, HeapKind.Item, holder, item);
   }
 
+  private itemPlaced(
+    address: LLVMValue,
+    holder: LLVMValue,
+    item: Type,
+    kind: HeapKind,
+  ): void {
+    if (!this.isMovedRecord(item)) {
+      return;
+    }
+
+    const isTracked = this.isTrackedItem(item);
+
+    this.ledger.heapNamed(address, { kind, holder, part: 0, isTracked });
+    this.ledger.insideSeen(address);
+  }
+
   private itemPut(frame: Read<Frame>, holder: LLVMValue, item: Type): void {
     const store = frame.made.lastInstruction();
     if (store != undefined) {
       this.heapNamed(store, HeapKind.Put, holder, item);
+      this.copyNoted(store, item);
     }
   }
 

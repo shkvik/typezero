@@ -101,8 +101,7 @@ partial class OwnershipCheck {
     );
 
     this.noteGivenStatics(expr, callee, info, isOpen, accesses);
-    this.checkVariance(expr, uses);
-    this.checkCopyShares(expr, uses);
+    this.checkTypes(expr, uses);
     this.noteCall(expr, callee, info, isOpen);
     this.dropHolds(mark);
     this.callFloor = floor;
@@ -168,7 +167,9 @@ partial class OwnershipCheck {
 
       this.checkMemOwner(exprExpr);
       this.noteWritten(exprExpr);
+      this.noteEmptied(exprExpr);
       this.checkMemHeld(exprExpr);
+      this.reportReadonlyArray(exprExpr, exprExpr.loc);
 
       if (!this.isPlaceExpr(exprExpr)) {
         this.errors.write(
@@ -308,8 +309,7 @@ partial class OwnershipCheck {
     const given = this.argumentsOf(args, info, isMoving, types);
     const uses = this.usesSeen(given, isMoving);
 
-    this.checkVariance(expr, uses);
-    this.checkCopyShares(expr, uses);
+    this.checkTypes(expr, uses);
 
     const kind = this.receiverKindOf(info, uses);
     const isOpen = this.isOpenMethod(callee);
@@ -317,6 +317,9 @@ partial class OwnershipCheck {
     this.noteOwnStatics(mark, expr, callee, info, isOpen);
     this.dropValueHolds(mark);
 
+    if (isLooks) {
+      this.checkGuestsAdded(uses, args, types);
+    }
     if (keeper != undefined) {
       this.keepBorrows(keeper, object, uses, args);
     } else if (isLooks) {
@@ -407,6 +410,7 @@ partial class OwnershipCheck {
     );
 
     this.noteGivenStatics(expr, expr, info, false, accesses);
+    this.checkTypes(expr, uses);
     this.checkMadeKeys(expr);
     this.noteCall(expr, expr, info, false);
     this.dropHolds(mark);

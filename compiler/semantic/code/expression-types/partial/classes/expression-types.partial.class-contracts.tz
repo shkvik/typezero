@@ -222,6 +222,7 @@ partial class ExpressionTypes {
         .fieldsOf(type)
         .filter((one) => one.name == field.name);
       if (same.length == 1) {
+        this.openedFieldNote(instance, type, field);
         this.contractMember(decl, instance, word, field, module);
       }
       if (same.length > 1 && !done.has(field.name)) {
@@ -236,6 +237,18 @@ partial class ExpressionTypes {
 
         this.contractCheck(decl, instance, parent, name, module);
       }
+    }
+  }
+
+  private openedFieldNote(
+    instance: InstanceType,
+    type: ObjectType,
+    field: ObjectField,
+  ): void {
+    const lookup = this.classMember(instance, field.name);
+    const own = lookup.entry?.field;
+    if (own != undefined && field.readonly && !own.readonly) {
+      this.types.store.markOpened(type, field.name);
     }
   }
 
@@ -354,6 +367,16 @@ partial class ExpressionTypes {
     const type = this.fieldTypeOf(entry, own);
     const wanted = this.types.fieldWanted(field);
     if (this.isHeldFitting(type, wanted)) {
+      if (this.isNarrowedField(type, wanted, field)) {
+        this.errors.write(module, own.loc, Code.FieldNarrowed, {
+          word: field.name,
+          first,
+          second: this.types.typeText(type),
+          other: iface,
+          place: this.types.typeText(wanted),
+        });
+      }
+
       return;
     }
 
@@ -364,6 +387,22 @@ partial class ExpressionTypes {
       other: this.types.typeText(wanted),
       place: this.types.typeText(type),
     });
+  }
+
+  private isNarrowedField(
+    own: Type,
+    wanted: Type,
+    field: ObjectField,
+  ): boolean {
+    const isOpen = own.kind == TypeKind.Error || wanted.kind == TypeKind.Error;
+    if (isOpen || field.type.kind == TypeKind.Function) {
+      return false;
+    }
+    if (!field.readonly) {
+      return own.id != wanted.id;
+    }
+
+    return this.types.isWiderPlace(own, wanted);
   }
 
   private isHeldFitting(own: Type, wanted: Type): boolean {
@@ -395,8 +434,12 @@ partial class ExpressionTypes {
 
     const mine = this.types.store.returnTypeOf(pair.own);
     const theirs = this.types.store.returnTypeOf(pair.wanted);
-    const isGiven = this.types.store.giveOfType(pair.own) == GiveKind.Own;
-    if (isGiven || !this.isLentSplit(mine, theirs)) {
+    const give = this.types.store.giveOfType(pair.own);
+    const isWider =
+      give == GiveKind.Mut && this.types.isWiderPlace(mine, theirs);
+    const isSplit =
+      give != GiveKind.Own && this.isLentSplit(mine, theirs);
+    if (!isWider && !isSplit) {
       return;
     }
 

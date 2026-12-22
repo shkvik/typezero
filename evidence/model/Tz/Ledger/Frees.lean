@@ -484,6 +484,173 @@ theorem Fits.refilled (fits : Fits frame guest origin place tag c m)
     exact ⟨was, old, alive, rfl, rfl, fun _ way => way⟩
   case notes => exact notes
 
+theorem bared_root {c : Check} {n i : Nat} {root : Root} (known_n : c.root n = some root)
+    {j : Nat} {now : Root} (known : (c.bared n root i).root j = some now) :
+    ∃ was, c.root j = some was ∧ now = { was with empty := now.empty } ∧
+      (now.empty = was.empty ∨ (j = n ∧ now.empty = i :: was.empty)) := by
+  dsimp only [Check.bared, Check.put] at known
+  by_cases here : j = n
+  · rw [if_yes here] at known
+    have is := Option.some.inj known
+    subst here
+    rw [← is]
+    exact ⟨root, known_n, rfl, Or.inr ⟨rfl, rfl⟩⟩
+  · rw [if_no here] at known
+    exact ⟨now, known, rfl, Or.inl rfl⟩
+
+theorem bared_known {c : Check} {n i : Nat} {root : Root} (known_n : c.root n = some root)
+    {j : Nat} {was : Root} (known : c.root j = some was) :
+    ∃ now, (c.bared n root i).root j = some now ∧ now = { was with empty := now.empty } := by
+  dsimp only [Check.bared, Check.put]
+  by_cases here : j = n
+  · subst here
+    rw [known_n] at known
+    cases known
+    rw [if_yes rfl]
+    exact ⟨_, rfl, rfl⟩
+  · rw [if_no here]
+    exact ⟨was, known, rfl⟩
+
+theorem bared_live {c : Check} {n i : Nat} {root : Root} (known_n : c.root n = some root)
+    {j : Nat} : (c.bared n root i).Live j ↔ c.Live j := by
+  constructor
+  · intro ⟨now, known, alive⟩
+    obtain ⟨was, found, same, _⟩ := bared_root known_n known
+    rw [same] at alive
+    exact ⟨was, found, alive⟩
+  · intro ⟨was, known, alive⟩
+    obtain ⟨now, found, same⟩ := bared_known (i := i) known_n known
+    exact ⟨now, found, by rw [same]; exact alive⟩
+
+/-- A part that has no cell is known to be empty from then on. -/
+theorem Fits.bared (fits : Fits frame guest origin place tag c m) {n i : Nat} {root : Root}
+    (known_n : c.root n = some root) (hollow : m.cells (place n) i = []) :
+    Fits frame guest origin place tag (c.bared n root i) m := by
+  have inside_on : ∀ {tops : List Nat} {s : Shape} {x : Blk},
+      Inside place tag c m.cells tops s x →
+      Inside place tag (c.bared n root i) m.cells tops s x := by
+    intro tops s x inside
+    refine inside.keep (fun _ _ => (bared_live known_n).mp)
+      (fun tg known top => ⟨tg, known, rfl, top⟩) ?_
+    intro t _ old found frozen
+    obtain ⟨now, found', is⟩ := bared_known (i := i) known_n found
+    exact ⟨now, found', by rw [is]; exact frozen, by rw [is], rfl, fun _ _ under => under⟩
+  constructor
+  case unseen =>
+    intro j far
+    cases found : (c.bared n root i).root j with
+    | none => rfl
+    | some now =>
+      obtain ⟨was, old, _⟩ := bared_root known_n found
+      rw [fits.unseen j far] at old
+      cases old
+  case fresh => exact fits.fresh
+  case far => exact fits.far
+  case low =>
+    intro j now found
+    obtain ⟨was, old, _⟩ := bared_root known_n found
+    exact fits.low j was old
+  case twin =>
+    intro j k ra rb found_a found_b soft_a soft_b same
+    obtain ⟨was_a, old_a, is_a, _⟩ := bared_root known_n found_a
+    obtain ⟨was_b, old_b, is_b, _⟩ := bared_root known_n found_b
+    rw [is_a] at soft_a
+    rw [is_b] at soft_b
+    exact fits.twin j k was_a was_b old_a old_b soft_a soft_b same
+  case regs =>
+    intro r
+    exact (fits.regs r).mono (Nat.le_refl _) (fun _ _ => rfl) fun _ _ _ _ => inside_on
+  case alive =>
+    intro j now found
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is]
+    exact fits.alive j was old
+  case roots =>
+    intro j now found alive soft
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at alive soft ⊢
+    exact fits.roots j was old alive soft
+  case tops =>
+    intro x t known
+    obtain ⟨alive, unframed, flat, j, live, here⟩ := fits.tops x t known
+    exact ⟨alive, unframed, flat, j, (bared_live known_n).mpr live, here⟩
+  case down => exact fits.down
+  case sole => exact fits.sole
+  case up => exact fits.up
+  case owned => exact fits.owned
+  case srcs =>
+    intro j now found
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is]
+    exact fits.srcs j was old
+  case looks =>
+    intro x t e s j now known look found here sound y inside
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at sound ⊢
+    exact inside_on (fits.looks x t e s j was known look old here sound y inside)
+  case sized => exact fits.sized
+  case empties =>
+    intro j now found alive soft e among
+    obtain ⟨was, old, is, either⟩ := bared_root known_n found
+    rw [is] at alive soft
+    rcases either with same | ⟨here, more⟩
+    · rw [same] at among
+      exact fits.empties j was old alive soft e among
+    · rw [more] at among
+      rcases List.mem_cons.mp among with new | known
+      · rw [new, here]
+        exact hollow
+      · exact fits.empties j was old alive soft e known
+  case outside => exact fits.outside
+  case lents =>
+    intro j now found lent soft
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at lent soft
+    exact fits.lents j was old lent soft
+  case guests =>
+    intro x shape lent
+    obtain ⟨j, was, old, here, alive, is_lent, same_shape, soft⟩ := fits.guests x shape lent
+    obtain ⟨now, found, is⟩ := bared_known (i := i) known_n old
+    exact ⟨j, now, found, here, by rw [is]; exact alive, by rw [is]; exact is_lent,
+      by rw [is]; exact same_shape, by rw [is]; exact soft⟩
+  case named =>
+    intro j now e found role
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at role ⊢
+    exact fits.named j was e old role
+  case views =>
+    intro j now found frozen
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at frozen ⊢
+    exact fits.views j was old frozen
+  case gazes =>
+    intro j now t y e s found frozen sound under look z inside
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at frozen sound under ⊢
+    exact inside_on (fits.gazes j was t y e s old frozen sound under look z inside)
+  case firms =>
+    refine fits.firms_after ?_
+    intro r tops s firm seen
+    refine ⟨firm, rfl, rfl, ?_⟩
+    intro t _ now found alive
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at alive ⊢
+    exact ⟨was, old, alive, rfl, rfl, fun _ way => way⟩
+  case notes =>
+    refine ⟨fits.notes.low_way, fits.notes.low_came, ?_, ?_, ?_⟩
+    · intro r j e x now way value found alive
+      obtain ⟨was, old, is, _⟩ := bared_root known_n found
+      rw [is] at alive ⊢
+      exact fits.notes.ways r j e x was way value old alive
+    · intro r j e now came value found alive
+      obtain ⟨was, old, is, _⟩ := bared_root known_n found
+      rw [is] at alive
+      exact fits.notes.cames r j e was came value old alive
+    · intro j now e found alive inside
+      obtain ⟨was, old, is, _⟩ := bared_root known_n found
+      rw [is] at alive inside
+      exact fits.notes.fulls j was e old alive inside
+
 /-- A register that was read from a part holds an address, so the part holds something. -/
 theorem Fits.filling {r : Nat} {tops : List Nat} {s : Shape}
     (fits : Fits frame guest origin place tag ((c.set r (.item tops s)).noted r (c.firm r)) m)

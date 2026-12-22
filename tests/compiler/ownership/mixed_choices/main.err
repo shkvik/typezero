@@ -1,0 +1,15 @@
+main.tz:30:16: error TZ4021: 'one' is only lent for reading here, so it cannot be changed
+  return grown(one);
+               ^
+main.tz:36:3: error TZ4021: 'one' is only lent for reading here, so it cannot be changed
+  one.pop();
+  ^
+main.tz:45:16: error TZ4021: 'one' is only lent for reading here, so it cannot be changed
+  return grown(one);
+               ^
+main.tz:51:16: error TZ4021: 'one' is only lent for reading here, so it cannot be changed
+  return grown(one);
+               ^
+main.tz:56:20: error TZ4021: 'one[...]' is only lent for reading here, so it cannot be changed
+  const first = one[0];
+                   ^

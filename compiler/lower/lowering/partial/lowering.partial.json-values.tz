@@ -82,8 +82,11 @@ partial class Lowering {
     loc: int,
   ): IrValue | undefined {
     const target: RuntimeTarget = { module: kJsonsModule, name };
+    const found = this.runtimeFunctionCall(frame, target, [], given, loc);
 
-    return this.runtimeFunctionCall(frame, target, [], given, loc);
+    this.jsonSigned(name);
+
+    return found;
   }
 
   private jsonTaking(
@@ -97,8 +100,11 @@ partial class Lowering {
       name,
       helper: CalleeKind.LastTaken,
     };
+    const found = this.runtimeFunctionCall(frame, target, [], given, loc);
 
-    return this.runtimeFunctionCall(frame, target, [], given, loc);
+    this.jsonSigned(name);
+
+    return found;
   }
 
   private jsonParsed(frame: Frame, call: CallExpr): IrValue | undefined {

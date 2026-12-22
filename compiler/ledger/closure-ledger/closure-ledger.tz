@@ -1,0 +1,115 @@
+import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { kNoShape } from "../const/ledger.const.tz";
+import { LedgerBound, LedgerSignature } from "../types/ledger.types.notes.tz";
+
+export class ClosureLedger {
+  private readonly bounds: Map<LLVMValue, LedgerBound>;
+  private readonly types: Map<LLVMValue, int>;
+  private readonly signedAt: Map<LLVMValue, int>;
+  private readonly signatures: LedgerSignature[];
+  private readonly calls: Set<int>;
+  private readonly fits: Set<string>;
+  private readonly opens: Set<LLVMValue>;
+  public shape: int;
+
+  public constructor() {
+    this.bounds = new Map<LLVMValue, LedgerBound>();
+    this.types = new Map<LLVMValue, int>();
+    this.signedAt = new Map<LLVMValue, int>();
+    this.signatures = [];
+    this.calls = new Set<int>();
+    this.fits = new Set<string>();
+    this.opens = new Set<LLVMValue>();
+    this.shape = kNoShape;
+  }
+
+  public bound(object: LLVMValue, bound: Own<LedgerBound>, type: int): void {
+    this.types.set(bound.code, type);
+
+    if (bound.slots.length > 0) {
+      this.opens.add(bound.code);
+    }
+
+    this.bounds.set(object, bound);
+  }
+
+  public readonly isOpen(code: LLVMValue): boolean {
+    return this.opens.has(code);
+  }
+
+  public readonly isBound(code: LLVMValue): boolean {
+    return this.types.has(code);
+  }
+
+  public readonly boundOf(object: LLVMValue): LedgerBound | undefined {
+    const known = this.bounds.get(object);
+    if (known == undefined) {
+      return undefined;
+    }
+
+    return { code: known.code, slots: known.slots.slice() };
+  }
+
+  public signed(fn: LLVMValue, signature: Own<LedgerSignature>): void {
+    this.signedAt.set(fn, this.signatures.length);
+    this.signatures.push(signature);
+  }
+
+  public readonly signatureOf(fn: LLVMValue): LedgerSignature | undefined {
+    const one = this.signatures[this.signedAt.get(fn) ?? -1];
+    if (one == undefined) {
+      return undefined;
+    }
+
+    return {
+      title: one.title,
+      module: one.module,
+      loc: one.loc,
+      decl: one.decl,
+      origin: one.origin,
+      self: one.self,
+      isLending: one.isLending,
+      takesFunction: one.takesFunction,
+      result: one.result,
+      params: one.params.slice(),
+    };
+  }
+
+  public called(type: int): void {
+    this.calls.add(type);
+  }
+
+  public readonly callTypes(): int[] {
+    const found: int[] = [];
+
+    for (const type of this.calls) {
+      found.push(type);
+    }
+
+    return found;
+  }
+
+  public readonly closureTypes(): int[] {
+    const found = new Set<int>();
+    const list: int[] = [];
+
+    for (const type of this.types.values()) {
+      found.add(type);
+    }
+    for (const type of found) {
+      list.push(type);
+    }
+
+    return list;
+  }
+
+  public fitted(call: int, closure: int): void {
+    this.fits.add(`${call} ${closure}`);
+  }
+
+  public readonly isFitting(call: int, fn: LLVMValue): boolean {
+    const type = this.types.get(fn);
+
+    return type != undefined && this.fits.has(`${call} ${type}`);
+  }
+}

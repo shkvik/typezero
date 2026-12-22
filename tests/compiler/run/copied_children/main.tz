@@ -1,0 +1,139 @@
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Shape {
+  public readonly side: int;
+
+  public constructor(side: int) {
+    this.side = side;
+  }
+
+  public readonly area(): int {
+    return this.side * this.side;
+  }
+}
+
+class Circle extends Shape {
+  public readonly label: string;
+
+  public constructor(label: string) {
+    super(3);
+    this.label = label;
+  }
+
+  public readonly wide(): int {
+    return super.area() + this.area() + this.label.length;
+  }
+}
+
+class Ring extends Shape {
+  public readonly turns: int = 2;
+}
+
+class Board {
+  protected readonly docs: Doc[];
+
+  public constructor() {
+    this.docs = [];
+  }
+
+  public add(doc: Own<Doc>): void {
+    this.docs.push(doc);
+  }
+
+  public readonly size(): int {
+    return this.docs.length;
+  }
+}
+
+class Shelf extends Board {
+  public readonly title: string;
+
+  public constructor(title: string) {
+    super();
+    this.title = title;
+    this.add(new Doc(title));
+  }
+
+  public override readonly size(): int {
+    return super.size() + 1;
+  }
+}
+
+function seen(shape: Read<Shape> | undefined): int {
+  return shape?.area() ?? 0;
+}
+
+function taken(shape: Own<Shape>): int {
+  return shape.area() + 1;
+}
+
+function asked(
+  shape: Lent<Shape>,
+  job: Lent<(one: Read<Shape>) => int>,
+): int {
+  return job(shape);
+}
+
+function chosen(isRound: boolean): Shape {
+  const circle = new Circle("chosen");
+  if (isRound) {
+    return circle;
+  }
+
+  return new Shape(5);
+}
+
+function replaced(): int {
+  let last = new Circle("p");
+  let total = 0;
+
+  for (let index = 0; index < 3; index++) {
+    const before = last;
+
+    last = new Circle(`${before.label}${index}`);
+    total += before.area() + seen(last) + last.label.length;
+  }
+
+  return total;
+}
+
+function run(): void {
+  const one = new Circle("one".padEnd(6, "-"));
+  const two = one;
+
+  console.log(one.area(), one.wide(), seen(two), seen(undefined));
+  console.log(asked(one, (shape) => shape.area() + 2));
+  console.log(taken(one), two.label);
+
+  const look: Read<Shape> = new Circle("other");
+
+  console.log(look.area());
+
+  const ring = new Ring(4);
+
+  console.log(ring.area() + ring.turns);
+  console.log(chosen(true).area(), chosen(false).area());
+  console.log(replaced());
+
+  const circles: Circle[] = [];
+
+  circles.push(new Circle("a"));
+  circles.push(two);
+
+  for (const circle of circles) {
+    console.log(circle.area() + circle.label.length);
+  }
+
+  const shelf = new Shelf("shelf");
+
+  shelf.add(new Doc("b"));
+  console.log(shelf.size(), shelf.title);
+}
+
+run();

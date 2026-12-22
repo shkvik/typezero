@@ -1,0 +1,261 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { ArgumentTypes, CalledHome } from "../types/ownership-check.types.tz";
+import { kMaxParents, kSuperName } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private calleeTypeOf(call: Expr): Type | undefined {
+    const tree = this.values.types.program.tree;
+
+    const home = this.calledHome(call);
+    if (home != undefined) {
+      const fn = tree.functionOf(home.fnId);
+
+      return this.values.functionOf(home.module, fn.loc);
+    }
+    if (call.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    return this.values.answers.typeOf(tree.exprOf(call.calleeId));
+  }
+
+  private filledTypes(call: Expr): ArgumentTypes {
+    const tree = this.values.types.program.tree;
+
+    const types = this.argumentTypes(call);
+    const home = this.calledHome(call);
+    if (home == undefined) {
+      return types;
+    }
+
+    const binding = new Map<int, Type>();
+    const owner = home.owner;
+    if (owner != undefined && owner.kind == TypeKind.Instance) {
+      const decl = this.values.classDeclOf(owner);
+      const params = this.values.types.parameterTypes(
+        owner.module,
+        tree.typeParamsOf(decl?.typeParamsList),
+      );
+
+      this.bindingAdded(
+        binding,
+        params,
+        this.values.types.store.argsOf(owner),
+      );
+    }
+
+    const fn = tree.functionOf(home.fnId);
+    const written = this.writtenTypes(call);
+    const own = this.values.types.parameterTypes(
+      home.module,
+      tree.typeParamsOf(fn.typeParamsList),
+    );
+
+    this.bindingAdded(binding, own, written);
+
+    return this.typesWith(types, binding);
+  }
+
+  private typesWith(
+    types: Own<ArgumentTypes>,
+    binding: Read<Map<int, Type>>,
+  ): ArgumentTypes {
+    if (binding.size == 0) {
+      return types;
+    }
+
+    const params = types.params.map((type) =>
+      this.values.types.substitute(type, binding),
+    );
+    const rest = types.rest;
+    if (rest == undefined) {
+      return { params };
+    }
+
+    return { params, rest: this.values.types.substitute(rest, binding) };
+  }
+
+  private bindingAdded(
+    binding: Map<int, Type>,
+    params: Read<Type[]>,
+    args: Read<Type[]>,
+  ): void {
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const arg = args[index];
+      if (param != undefined && arg != undefined) {
+        binding.set(param.id, arg);
+      }
+    }
+  }
+
+  private readonly writtenTypes(call: Expr): Type[] {
+    const tree = this.values.types.program.tree;
+
+    if (call.kind != ExprKind.Call) {
+      return [];
+    }
+
+    const callee = tree.exprOf(call.calleeId);
+    const written = this.values.typeArgumentsOf(this.module, callee.loc);
+
+    return written?.slice() ?? [];
+  }
+
+  private calledHome(call: Expr): CalledHome | undefined {
+    const tree = this.values.types.program.tree;
+
+    const found = this.calledFound(call);
+    const chosen = this.values.answers.chosenOf(call);
+    if (found == undefined || chosen == undefined) {
+      return found;
+    }
+
+    const fn = tree.functionOf(chosen);
+    const module = this.partHomes.get(fn.id) ?? found.module;
+
+    return { module, fnId: fn.id, owner: found.owner };
+  }
+
+  private calledFound(call: Expr): CalledHome | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (call.kind == ExprKind.New) {
+      return this.makerHome(this.values.answers.typeOf(call));
+    }
+    if (call.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(call.calleeId);
+    switch (callee.kind) {
+      case ExprKind.Member:
+        return this.memberHome(callee);
+      case ExprKind.Name:
+        return this.nameHome(callee);
+      default:
+        return undefined;
+    }
+  }
+
+  private nameHome(callee: NameExpr): CalledHome | undefined {
+    if (callee.name == kSuperName) {
+      return this.superHome();
+    }
+
+    const target = this.values.valueTargetOf(callee, this.module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const fn = this.values.functionDeclAt(target.module, target.loc);
+    if (fn == undefined) {
+      return undefined;
+    }
+
+    return { module: target.module, fnId: fn.id };
+  }
+
+  private superHome(): CalledHome | undefined {
+    const frame = this.frame();
+    const module = frame?.module;
+    const owner = this.ownerIn(frame);
+    if (module == undefined || owner == undefined) {
+      return undefined;
+    }
+
+    const self = this.values.declaredClassType(module, owner);
+
+    return this.makerHome(this.values.types.baseClassOf(self));
+  }
+
+  private makerHome(type: Type | undefined): CalledHome | undefined {
+    const tree = this.values.types.program.tree;
+
+    let current: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxParents && current != undefined; depth++) {
+      if (current.kind != TypeKind.Instance) {
+        return undefined;
+      }
+
+      const decl = this.values.classDeclOf(current);
+      const made = tree.functionsOf(decl?.constructorsList)[0];
+      if (made != undefined) {
+        const module = this.partHomes.get(made.id) ?? current.module;
+
+        return { module, fnId: made.id, owner: current };
+      }
+
+      current = this.values.types.baseClassOf(current);
+    }
+
+    return undefined;
+  }
+
+  private memberHome(callee: MemberExpr): CalledHome | undefined {
+    const tree = this.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const object = this.receiverTypeOf(objectExpr);
+    if (object == undefined) {
+      return undefined;
+    }
+    if (object.kind == TypeKind.Class && object.exact) {
+      const instance = this.values.types.store.classInstanceOf(object);
+
+      return this.methodHome(instance, callee.name, true, 0);
+    }
+
+    return this.methodHome(object, callee.name, false, 0);
+  }
+
+  private readonly methodHome(
+    type: Type,
+    name: string,
+    isStatic: boolean,
+    depth: int,
+  ): CalledHome | undefined {
+    const decl = this.values.classDeclOf(type);
+    if (depth > 20 || decl == undefined || type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const own = this.methodIn(decl, name, isStatic);
+    if (own != undefined) {
+      const module = this.partHomes.get(own.id) ?? type.module;
+
+      return { module, fnId: own.id, owner: type };
+    }
+
+    for (const parent of this.values.types.store.parentsOf(type)) {
+      const found = this.methodHome(parent, name, isStatic, depth + 1);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly methodIn(
+    decl: ClassDecl,
+    name: string,
+    isStatic: boolean,
+  ): FunctionDecl | undefined {
+    return this.values.types
+      .classMethodsNamed(decl, name)
+      .find((one) => this.values.types.isStaticMethod(one) == isStatic);
+  }
+}

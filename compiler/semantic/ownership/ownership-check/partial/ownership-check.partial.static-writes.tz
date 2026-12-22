@@ -1,7 +1,14 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
-import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { Holding, Operand } from "../types/ownership-check.types.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FrameKind,
+  Holding,
+  Operand,
+} from "../types/ownership-check.types.tz";
 import {
   kForeignKeyBase,
   kForeignModuleSpan,
@@ -27,11 +34,30 @@ partial class OwnershipCheck {
     }
   }
 
+  private noteEmptied(place: Expr): void {
+    const frame = this.frame();
+    if (place.kind != ExprKind.Name || frame == undefined) {
+      return;
+    }
+
+    const target = this.values.valueTargetOf(place, this.module);
+    if (target != undefined && frame.code.kind != FrameKind.Module) {
+      this.replacedConstants.add(`${target.module} ${target.loc}`);
+    }
+  }
+
   private noteTopWrite(key: int): void {
     const shared = this.universalKey(key);
 
     this.writtenAnywhere.add(shared);
     this.changedConstants.add(`${this.module} ${key}`);
+  }
+
+  private noteGivenConstant(key: int): void {
+    const shared = this.universalKey(key);
+    const place = this.constantPlaces.get(shared) ?? `${this.module} ${key}`;
+
+    this.changedConstants.add(place);
   }
 
   private readonly universalKey(key: int): int {

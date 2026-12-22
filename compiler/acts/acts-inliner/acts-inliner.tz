@@ -1,0 +1,675 @@
+import "./partial/acts-inliner.partial.bodies.tz";
+import "./partial/acts-inliner.partial.values.tz";
+import { replace } from "tz:mem";
+import { cellPut } from "../../ledger/cell-put/cell-put.tz";
+import { ActsOrder } from "../acts-order/acts-order.tz";
+import { ActsSources } from "../acts-sources/acts-sources.tz";
+import {
+  kInvoked,
+  kMostPieces,
+  kMostRounds,
+  kNoCallee,
+  kNoChain,
+  kNoTrackedResult,
+  kRemadeTitle,
+  kTwinEnding,
+} from "../const/acts.const.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFit,
+  ActsFunction,
+  ActsParam,
+  ActsPass,
+  ActsPiece,
+  ActsSignature,
+  ActsSite,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+} from "../types/acts.types.tz";
+
+export class ActsInliner {
+  private functions: ActsFunction[];
+  private readonly originals: Map<int, ActsFunction>;
+  private readonly fits: Map<int, int[]>;
+  private readonly partFits: Set<int>;
+  private readonly order: ActsOrder;
+  private pieces: ActsPiece[][];
+  private exits: ActsExit[];
+  private chains: int[];
+  private chainFns: int[];
+  private chainUps: int[];
+  private gaps: string[];
+  private next: int;
+  private size: int;
+  private params: int;
+  private known: int;
+  private sites: ActsSite[];
+  private copies: Map<int, int[]>;
+  private makes: Map<int, int[]>;
+  private others: Set<int>;
+  private waiting: Set<int>;
+  private strangers: Set<int>;
+
+  public constructor(functions: Own<ActsFunction[]>, fits: Read<ActsFit[]>) {
+    this.functions = functions;
+    this.originals = new Map<int, ActsFunction>();
+    this.fits = new Map<int, int[]>();
+    this.partFits = new Set<int>();
+    this.order = new ActsOrder();
+    this.pieces = [];
+    this.exits = [];
+    this.chains = [];
+    this.chainFns = [];
+    this.chainUps = [];
+    this.gaps = [];
+    this.next = 0;
+    this.size = 0;
+    this.params = 0;
+    this.known = 0;
+    this.sites = [];
+    this.copies = new Map<int, int[]>();
+    this.makes = new Map<int, int[]>();
+    this.others = new Set<int>();
+    this.waiting = new Set<int>();
+    this.strangers = new Set<int>();
+
+    for (const fit of fits) {
+      this.fits.set(fit.type, fit.targets.slice());
+
+      if (!fit.isWhole) {
+        this.partFits.add(fit.type);
+      }
+    }
+  }
+
+  public readonly functionAt(index: int): Read<ActsFunction> | undefined {
+    return this.functions[index];
+  }
+
+  public readonly functionsSeen(): Read<ActsFunction[]> {
+    return this.functions;
+  }
+
+  public readonly count(): int {
+    return this.functions.length;
+  }
+
+  public takeFunctions(): ActsFunction[] {
+    return replace(this.functions, []);
+  }
+
+  public settled(sources: ActsSources): void {
+    sources.settled(this.functions);
+  }
+
+  private readonly sourceOf(code: int): Read<ActsFunction> | undefined {
+    const original = this.originals.get(code);
+    if (original != undefined) {
+      return original;
+    }
+
+    return this.functions[code];
+  }
+
+  public readonly isSpreading(index: int): boolean {
+    const blocks = this.functions[index]?.blocks ?? [];
+
+    return blocks.some((block) => {
+      return block.pieces.some((piece) => this.isWritten(piece));
+    });
+  }
+
+  private readonly isWritten(piece: Read<ActsPiece>): boolean {
+    if (piece.kind != PieceKind.Call) {
+      return false;
+    }
+
+    return (
+      piece.callee == kInvoked || this.sourceOf(piece.callee)?.isOpen == true
+    );
+  }
+
+  public opened(index: int): void {
+    const one = this.functions[index];
+
+    this.pieces = [];
+    this.exits = [];
+    this.chains = [];
+    this.chainFns = [index];
+    this.chainUps = [kNoChain];
+    this.gaps = one?.gaps.slice() ?? [];
+    this.next = one?.width ?? 0;
+    this.size = 0;
+    this.params = one?.signature?.params.length ?? 0;
+
+    const count = one?.blocks.length ?? 0;
+
+    for (let at = 0; at < count; at++) {
+      const found = this.functions[index]?.blocks[at];
+      if (found == undefined) {
+        continue;
+      }
+
+      const pieces = found.pieces.map((piece) => this.pieceCopied(piece));
+      const names = found.chain.slice();
+      const exit = found.exit;
+      const chain = this.chainOf(names);
+
+      this.size += pieces.length;
+      this.pieces.push(pieces);
+      this.exits.push(exit);
+      this.chains.push(chain);
+    }
+  }
+
+  private chainOf(names: Read<int[]>): int {
+    let at = 0;
+
+    for (const name of names) {
+      let next = kNoChain;
+
+      for (let one = 0; one < this.chainFns.length; one++) {
+        if (this.chainFns[one] == name && this.chainUps[one] == at) {
+          next = one;
+        }
+      }
+
+      if (next == kNoChain) {
+        next = this.chainFns.length;
+
+        this.chainFns.push(name);
+        this.chainUps.push(at);
+      }
+
+      at = next;
+    }
+
+    return at;
+  }
+
+  private readonly chainNames(chain: int): int[] {
+    const names: int[] = [];
+    let at = chain;
+
+    while (at > 0) {
+      names.push(this.chainFns[at] ?? 0);
+
+      at = this.chainUps[at] ?? kNoChain;
+    }
+
+    names.reverse();
+
+    return names;
+  }
+
+  private readonly pieceCopied(piece: Read<ActsPiece>): ActsPiece {
+    return {
+      kind: piece.kind,
+      first: piece.first,
+      second: piece.second,
+      third: piece.third,
+      shape: piece.shape,
+      callee: piece.callee,
+      args: piece.args.slice(),
+    };
+  }
+
+  public spread(): void {
+    let isMoving = true;
+
+    for (let round = 0; round < kMostRounds && isMoving; round++) {
+      isMoving = false;
+      this.valuesFound();
+
+      for (let block = 0; block < this.pieces.length; block++) {
+        if (this.size < kMostPieces && this.isBlockSpread(block)) {
+          isMoving = true;
+        }
+      }
+    }
+
+    this.remainsNoted();
+  }
+
+  private isBlockSpread(block: int): boolean {
+    const count = this.pieces[block]?.length ?? 0;
+
+    for (let at = 0; at < count; at++) {
+      const piece = this.pieceAt(block, at);
+      if (piece == undefined || !this.isWritten(piece)) {
+        continue;
+      }
+      if (piece.callee != kInvoked) {
+        const chain = this.chains[block] ?? 0;
+        if (this.isInside(chain, piece.callee)) {
+          this.gap("a function that takes a function calls itself");
+
+          continue;
+        }
+
+        this.bodyWritten(block, at, piece.callee);
+
+        return true;
+      }
+      if (this.isInvoked(block, at, piece)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly pieceAt(block: int, at: int): ActsPiece | undefined {
+    const piece = this.pieces[block]?.[at];
+    if (piece == undefined) {
+      return undefined;
+    }
+
+    return this.pieceCopied(piece);
+  }
+
+  private readonly isInside(chain: int, callee: int): boolean {
+    let at = chain;
+
+    while (at >= 0) {
+      if (this.chainFns[at] == callee) {
+        return true;
+      }
+
+      at = this.chainUps[at] ?? kNoChain;
+    }
+
+    return false;
+  }
+
+  private gap(text: string): void {
+    if (!this.gaps.includes(text)) {
+      this.gaps.push(text);
+    }
+  }
+
+  private blockAdded(chain: int): int {
+    this.pieces.push([]);
+    this.exits.push({ kind: ExitKind.Stop, first: 0, second: 0, third: 0 });
+    this.chains.push(chain);
+
+    return this.pieces.length - 1;
+  }
+
+  private added(block: int, piece: Own<ActsPiece>): void {
+    const list = this.pieces[block];
+    if (list != undefined) {
+      this.size += 1;
+      list.push(piece);
+    }
+  }
+
+  private readonly plain(kind: PieceKind, first: int, second: int): ActsPiece {
+    return {
+      kind,
+      first,
+      second,
+      third: 0,
+      shape: 0,
+      callee: kNoCallee,
+      args: [],
+    };
+  }
+
+  private readonly jump(block: int): ActsExit {
+    return { kind: ExitKind.Jump, first: block, second: 0, third: 0 };
+  }
+
+  public testedAt(block: int, at: int, register: int): void {
+    const chain = this.chains[block] ?? 0;
+    const after = this.splitAt(block, at);
+    const stop = this.blockAdded(chain);
+
+    this.exitPut(block, {
+      kind: ExitKind.Test,
+      first: register,
+      second: stop,
+      third: after,
+    });
+  }
+
+  public remadeAt(block: int, at: int, register: int, callee: int): void {
+    const pieces = this.pieces[block];
+    if (pieces == undefined) {
+      return;
+    }
+
+    pieces.splice(at, 0, {
+      kind: PieceKind.Call,
+      first: register,
+      second: 0,
+      third: 0,
+      shape: 0,
+      callee,
+      args: [register],
+    });
+  }
+
+  public remakerAdded(given: int, wanted: int): int {
+    const index = this.functions.length;
+
+    this.functions.push({
+      index,
+      name: `${kRemadeTitle}.${given}.${wanted}`,
+      title: kRemadeTitle,
+      module: -1,
+      loc: 0,
+      signature: {
+        params: [
+          {
+            pass: ActsPass.Own,
+            shape: given,
+            isNullable: false,
+            isFresh: false,
+            into: [],
+          },
+        ],
+        gives: { kind: GivesKind.Fresh, shape: wanted, into: [] },
+        isOrNothing: false,
+        places: [0],
+        gaps: [],
+      },
+      isRead: false,
+      out: 0,
+      width: 0,
+      blocks: [],
+      gaps: [],
+      opens: [],
+      worlds: [],
+      isOpen: false,
+    });
+
+    return index;
+  }
+
+  public twinAdded(
+    callee: int,
+    param: int,
+    shape: int,
+    isLooking: boolean,
+  ): int {
+    const index = this.functions.length;
+    const one = this.functions[callee];
+    if (one == undefined) {
+      return kNoCallee;
+    }
+
+    const copy = this.functionCopied(one);
+    const isLonely = copy.signature?.params.length == 1;
+    const isSilent = copy.signature?.gives.kind == GivesKind.Nothing;
+    const isMoved = !one.isRead && isLooking && isLonely && isSilent;
+    const signature = this.signatureTwin(one.signature, param, shape, isMoved);
+    const name = `${one.name}.${kTwinEnding}.${param}.${shape}`;
+
+    if (isMoved) {
+      return this.moverAdded(name, copy.title, signature);
+    }
+
+    this.functions.push({
+      index,
+      name,
+      title: copy.title,
+      module: copy.module,
+      loc: copy.loc,
+      signature,
+      isRead: copy.isRead,
+      out: copy.out,
+      width: copy.width,
+      blocks: copy.blocks,
+      gaps: copy.gaps,
+      opens: copy.opens,
+      worlds: copy.worlds,
+      isOpen: copy.isOpen,
+    });
+
+    return index;
+  }
+
+  private moverAdded(
+    name: string,
+    title: string,
+    signature: Own<ActsSignature> | undefined,
+  ): int {
+    const index = this.functions.length;
+    const pieces = [this.plain(PieceKind.Read, 0, 0)];
+    const exit: ActsExit = {
+      kind: ExitKind.Leave,
+      first: kNoTrackedResult,
+      second: 0,
+      third: 0,
+    };
+
+    this.functions.push({
+      index,
+      name,
+      title,
+      module: -1,
+      loc: 0,
+      signature,
+      isRead: true,
+      out: 1,
+      width: 2,
+      blocks: [{ pieces, exit, rank: 0, chain: [] }],
+      gaps: [],
+      opens: [],
+      worlds: [],
+      isOpen: false,
+    });
+
+    return index;
+  }
+
+  private readonly signatureTwin(
+    signature: Read<ActsSignature> | undefined,
+    param: int,
+    shape: int,
+    isMoved: boolean,
+  ): ActsSignature | undefined {
+    const made = this.signatureCopied(signature);
+    if (made == undefined) {
+      return undefined;
+    }
+
+    const params = made.params.map((one, index): ActsParam => {
+      let pass = one.pass;
+      let held = one.shape;
+      if (index == param) {
+        held = shape;
+      }
+      if (index == param && isMoved && pass == ActsPass.Lent) {
+        pass = ActsPass.Read;
+      }
+
+      return {
+        pass,
+        shape: held,
+        isNullable: one.isNullable,
+        isFresh: one.isFresh,
+        into: one.into.slice(),
+      };
+    });
+
+    return {
+      params,
+      gives: made.gives,
+      isOrNothing: made.isOrNothing,
+      places: made.places,
+      gaps: made.gaps,
+    };
+  }
+
+  public calledAt(block: int, at: int, callee: int): void {
+    const piece = this.pieceAt(block, at);
+    const pieces = this.pieces[block];
+    if (piece == undefined || pieces == undefined) {
+      return;
+    }
+
+    cellPut(pieces, at, {
+      kind: piece.kind,
+      first: piece.first,
+      second: piece.second,
+      third: piece.third,
+      shape: piece.shape,
+      callee,
+      args: piece.args,
+    });
+  }
+
+  public isWrittenAt(block: int, at: int): boolean {
+    const piece = this.pieceAt(block, at);
+    const chain = this.chains[block] ?? 0;
+    if (piece == undefined || piece.kind != PieceKind.Call) {
+      return false;
+    }
+
+    const isRead = this.sourceOf(piece.callee)?.isRead == true;
+    if (!isRead || this.isInside(chain, piece.callee)) {
+      return false;
+    }
+
+    this.bodyWritten(block, at, piece.callee);
+
+    return true;
+  }
+
+  public bodiesWritten(callee: int): boolean {
+    let isWhole = true;
+
+    for (let block = 0; block < this.pieces.length; block++) {
+      const at = this.callAt(block, callee);
+      const chain = this.chains[block] ?? 0;
+      if (at < 0) {
+        continue;
+      }
+      if (this.isInside(chain, callee) || this.size >= kMostPieces) {
+        isWhole = false;
+      } else {
+        this.bodyWritten(block, at, callee);
+      }
+    }
+
+    return isWhole;
+  }
+
+  private readonly callAt(block: int, callee: int): int {
+    const pieces = this.pieces[block] ?? [];
+
+    return pieces.findIndex((piece) => {
+      return piece.kind == PieceKind.Call && piece.callee == callee;
+    });
+  }
+
+  public closed(index: int): void {
+    const ranks = this.order.ranked(this.exits);
+    const lists = replace(this.pieces, []);
+    const blocks: ActsBlock[] = [];
+    let here = 0;
+
+    lists.reverse();
+
+    while (lists.length > 0) {
+      const pieces = lists.pop() ?? [];
+      const exit = this.exits[here] ?? this.jump(0);
+      const rank = ranks[here] ?? here;
+      const moved = this.order.moved(exit, ranks);
+      const chain = this.chainNames(this.chains[here] ?? 0);
+
+      blocks.push({ pieces, exit: moved, rank, chain });
+      here += 1;
+    }
+
+    blocks.sort((first, second) => first.rank - second.rank);
+    this.functionPut(index, blocks);
+  }
+
+  private functionPut(index: int, blocks: Own<ActsBlock[]>): void {
+    const width = this.next;
+    const gaps = this.gaps.slice();
+    const one = this.functions[index];
+    if (one == undefined) {
+      return;
+    }
+
+    const made = this.functionMade(one, blocks, width, gaps);
+    if (!this.originals.has(index)) {
+      this.originals.set(index, this.functionCopied(one));
+    }
+
+    cellPut(this.functions, index, made);
+  }
+
+  private readonly functionCopied(one: Read<ActsFunction>): ActsFunction {
+    const blocks = one.blocks.map((block): ActsBlock => {
+      return {
+        pieces: block.pieces.map((piece) => this.pieceCopied(piece)),
+        exit: block.exit,
+        rank: block.rank,
+        chain: block.chain.slice(),
+      };
+    });
+
+    return this.functionMade(one, blocks, one.width, one.gaps.slice());
+  }
+
+  private readonly functionMade(
+    one: Read<ActsFunction>,
+    blocks: Own<ActsBlock[]>,
+    width: int,
+    gaps: Own<string[]>,
+  ): ActsFunction {
+    return {
+      index: one.index,
+      name: one.name,
+      title: one.title,
+      module: one.module,
+      loc: one.loc,
+      signature: this.signatureCopied(one.signature),
+      isRead: one.isRead,
+      out: one.out,
+      width,
+      blocks,
+      gaps,
+      opens: one.opens.slice(),
+      worlds: one.worlds.slice(),
+      isOpen: one.isOpen,
+    };
+  }
+
+  private readonly signatureCopied(
+    signature: Read<ActsSignature> | undefined,
+  ): ActsSignature | undefined {
+    if (signature == undefined) {
+      return undefined;
+    }
+
+    const params = signature.params.map((param): ActsParam => {
+      return {
+        pass: param.pass,
+        shape: param.shape,
+        isNullable: param.isNullable,
+        isFresh: param.isFresh,
+        into: param.into.slice(),
+      };
+    });
+
+    return {
+      params,
+      gives: {
+        kind: signature.gives.kind,
+        shape: signature.gives.shape,
+        into: signature.gives.into.slice(),
+      },
+      isOrNothing: signature.isOrNothing,
+      places: signature.places.slice(),
+      gaps: signature.gaps.slice(),
+    };
+  }
+}

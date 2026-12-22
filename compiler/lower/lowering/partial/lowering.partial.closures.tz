@@ -79,11 +79,18 @@ partial class Lowering {
       return undefined;
     }
 
-    const captures = this.capturesOf(frame, fn, this.lentClosures.has(fn.id));
+    const isLent = this.lentClosures.has(fn.id);
+    const seen = this.capturesOf(frame, fn, isLent);
+    const captures = this.capturesPlaced(seen);
     const name = this.ir.uniqueName(`tz.c${frame.module}.${fn.loc}.`);
     const code = this.ir.declare(name, result, [kPointerType, ...params]);
     const layout = this.closureLayout(name, captures, code.fn);
+
+    this.capturesNoted(layout, captures);
+
     const object = this.allocated(frame, layout);
+
+    this.closureBound(object, code.fn, captures, type);
 
     for (const capture of captures) {
       this.captureStored(frame, layout, object, capture);
@@ -140,6 +147,7 @@ partial class Lowering {
       place: capture.place,
       isShared: capture.isShared || isLent,
       index: capture.index,
+      part: 0,
     };
   }
 
@@ -163,6 +171,7 @@ partial class Lowering {
         place: self,
         isShared: false,
         index: 0,
+        part: 0,
       };
     }
 
@@ -185,7 +194,7 @@ partial class Lowering {
 
     const isShared = this.letKeys.has(key);
 
-    return { key, field: `c${count}`, place, isShared, index: 0 };
+    return { key, field: `c${count}`, place, isShared, index: 0, part: 0 };
   }
 
   private readonly capturedType(capture: Read<ClosureCapture>): Type {
@@ -237,6 +246,7 @@ partial class Lowering {
       place: capture.place,
       isShared: capture.isShared,
       index: spot?.index ?? 0,
+      part: capture.part,
     };
   }
 
@@ -253,6 +263,9 @@ partial class Lowering {
 
     const address = frame.made.field(layout.struct, object, spot.index);
     const place = capture.place;
+
+    this.captureNamed(address, object, capture);
+
     if (capture.isShared) {
       frame.made.store(place.pointer, address);
 
@@ -367,6 +380,9 @@ partial class Lowering {
 
     for (const capture of pending.captures) {
       const address = made.field(pending.struct, env, capture.index);
+
+      this.captureNamed(address, env, capture);
+
       const tz = capture.place.tz;
       const type = capture.place.type;
       if (capture.key == kThisName && capture.isShared) {
@@ -476,7 +492,7 @@ partial class Lowering {
 
     const value = this.codeCalled(frame, closure.value, result, params, args);
 
-    this.closureNoted(value, shape);
+    this.closureNoted(value, shape, type);
 
     const answer: IrValue = { type: result, value, tz: shape.result };
     const isLending = this.isLendingGive(shape.give);
@@ -546,7 +562,7 @@ partial class Lowering {
       return { type: kPointerType, value: known, tz: type };
     }
 
-    const thunk = this.thunkOf(name, decl, shape);
+    const thunk = this.thunkOf(name, target.module, decl, shape);
     if (thunk == undefined) {
       this.notLowered(frame.module, expr.loc, "this function as a value");
 
@@ -559,6 +575,7 @@ partial class Lowering {
     const objectName = this.ir.uniqueName(`${name}.value.`);
     const object = this.ir.global(objectName, kObjectHeader, header, false);
 
+    this.closureBound(object, thunk, [], type);
     this.functionObjects.set(name, object);
 
     return { type: kPointerType, value: object, tz: type };
@@ -566,6 +583,7 @@ partial class Lowering {
 
   private thunkOf(
     name: string,
+    module: int,
     decl: FunctionDecl,
     shape: Read<FunctionShape>,
   ): LLVMValue | undefined {
@@ -584,6 +602,11 @@ partial class Lowering {
       all,
       CalleeKind.Thunk,
     );
+    const closure = LedgerSelf.Closure;
+    const signature = this.signatureMade(module, decl, shape, closure);
+
+    this.ledger.closures.signed(made.callee.fn, signature);
+
     const frame: Frame = {
       made,
       id: this.frameId(),

@@ -251,6 +251,8 @@ partial class Lowering {
     const making = this.arrayMaking();
     const value = this.runtimeValue(frame, making, kPointerType, args);
 
+    this.arrayNoted(value, type);
+
     return { type: kPointerType, value, tz: type, owned: true };
   }
 

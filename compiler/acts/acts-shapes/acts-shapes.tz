@@ -1,0 +1,147 @@
+import {
+  ActShape,
+  ActShapeKind,
+} from "../../ledger/types/ledger.types.notes.tz";
+import { kDeepestShape } from "../const/acts.const.tz";
+
+export class ActsShapes {
+  private readonly shapes: readonly ActShape[];
+  private readonly knots: readonly int[];
+  private readonly counted: Set<int>;
+
+  public constructor(
+    shapes: Own<ActShape[]>,
+    knots: Own<int[]>,
+    counted: Read<int[]>,
+  ) {
+    this.shapes = shapes;
+    this.knots = knots;
+    this.counted = new Set<int>();
+
+    for (const one of counted) {
+      this.counted.add(one);
+    }
+  }
+
+  public readonly isRemade(from: int, into: int): boolean {
+    return from != into && this.isFit(from, into, 0);
+  }
+
+  private readonly isFit(from: int, into: int, depth: int): boolean {
+    if (from == into) {
+      return true;
+    }
+    if (depth > kDeepestShape) {
+      return false;
+    }
+
+    const isCounted = this.counted.has(into);
+    const first = this.bodyOf(from);
+    const second = this.bodyOf(into);
+
+    return this.areFit(first, second, isCounted, depth);
+  }
+
+  public readonly isAlike(from: int, into: int): boolean {
+    return this.isBuiltSame(from, into, 0);
+  }
+
+  public readonly hasLooks(shape: int): boolean {
+    let at = this.bodyOf(shape);
+
+    for (let part = 0; part < this.shapes.length; part++) {
+      const one = this.shapes[at];
+      if (one == undefined || one.kind == ActShapeKind.Leaf) {
+        return false;
+      }
+      if (one.kind == ActShapeKind.Look) {
+        return true;
+      }
+
+      at = one.rest;
+    }
+
+    return false;
+  }
+
+  private readonly isBuiltSame(from: int, into: int, depth: int): boolean {
+    if (from == into) {
+      return true;
+    }
+    if (depth > kDeepestShape) {
+      return false;
+    }
+
+    let first = this.bodyOf(from);
+    let second = this.bodyOf(into);
+
+    while (first != second) {
+      const one = this.shapes[first];
+      const other = this.shapes[second];
+      if (one == undefined || other == undefined) {
+        return false;
+      }
+
+      const isEnd =
+        one.kind == ActShapeKind.Leaf || other.kind == ActShapeKind.Leaf;
+      if (isEnd) {
+        return one.kind == other.kind;
+      }
+      if (!this.isBuiltSame(one.item, other.item, depth + 1)) {
+        return false;
+      }
+
+      first = one.rest;
+      second = other.rest;
+    }
+
+    return true;
+  }
+
+  private readonly bodyOf(shape: int): int {
+    const one = this.shapes[shape];
+    if (one != undefined && one.kind == ActShapeKind.Knot) {
+      return this.knots[one.item] ?? 0;
+    }
+
+    return shape;
+  }
+
+  private readonly areFit(
+    from: int,
+    into: int,
+    isCounted: boolean,
+    depth: int,
+  ): boolean {
+    const first = this.shapes[from];
+    const second = this.shapes[into];
+    if (first == undefined || second == undefined) {
+      return false;
+    }
+    if (first.kind == ActShapeKind.Leaf) {
+      return second.kind == ActShapeKind.Leaf;
+    }
+
+    const isSame =
+      this.areKindsFit(first.kind, second.kind) &&
+      this.isFit(first.item, second.item, depth + 1);
+    if (isSame && this.areFit(first.rest, second.rest, isCounted, depth)) {
+      return true;
+    }
+
+    const isLeft = isCounted && first.kind != ActShapeKind.Look;
+
+    return isLeft && this.areFit(first.rest, into, isCounted, depth);
+  }
+
+  private readonly areKindsFit(
+    first: ActShapeKind,
+    second: ActShapeKind,
+  ): boolean {
+    if (first == ActShapeKind.Own) {
+      return second == ActShapeKind.Own || second == ActShapeKind.Fix;
+    }
+
+    return first == second && first != ActShapeKind.Knot;
+  }
+}

@@ -379,6 +379,12 @@ def apart (c : Check) (s : Shape) (q : Nat) : Bool :=
   | .loose _ u => u != s && !s.holds u
   | _ => false
 
+/-- The register `q` points beside what is taken out of the part `i` of the block the
+register `a` points at: it is that register itself, or it was reached through another part
+of the block of the root. -/
+def beside (c : Check) (n a i q : Nat) : Bool :=
+  q == a || parted n (c.wayAt a i) (c.note q).way
+
 /-- A block taken out of the value of the root `n` is a root of its own: a value of the
 shape `s` that holds the looks the value of `n` held. -/
 def taken (c : Check) (r n : Nat) (list : Root) (s : Shape) : Check :=
@@ -392,6 +398,10 @@ def taken (c : Check) (r n : Nat) (list : Root) (s : Shape) : Check :=
     next := c.next + 1
     firm := fun x => if x = r then false else c.firm x
     note := fun x => if x = r then {} else c.note x }
+
+/-- The part `i` of the block of the root `n` holds nothing. -/
+def bared (c : Check) (n : Nat) (root : Root) (i : Nat) : Check :=
+  c.put n { root with empty := i :: root.empty }
 
 /-- A part that is fixed gets a block only while the check holds it for empty, and only in
 a whole value: so a field that is written once is filled when its object is made. -/
@@ -479,11 +489,10 @@ def step (c : Check) : Act → Option Check
         if shape.fixed i then
           if list.lent then none
           else
-            some ((c.changed n (fun q => parted n (c.wayAt a i) (c.note q).way)
-              (c.spared n a i) fun q => parted n (c.wayAt a i) (c.note q).way).taken r n list s)
+            some ((c.changed n (c.beside n a i) (c.spared n a i) (c.beside n a i)).taken r n list s)
         else
-          some ((c.changed n (fun q => c.firm q || c.apart s q || parted n (c.wayAt a i) (c.note q).way)
-            (c.spared n a i) fun q => parted n (c.wayAt a i) (c.note q).way).taken r n list s)
+          some ((c.changed n (fun q => c.firm q || c.apart s q || c.beside n a i q)
+            (c.spared n a i) (c.beside n a i)).taken r n list s)
       | some (.look s) =>
         match c.views [n] with
         | some srcs => some ((c.drained n (c.spared n a i)).set r (.item srcs s))
@@ -511,6 +520,13 @@ def step (c : Check) : Act → Option Check
     match c.mine a with
     | some (n, root) =>
       if shape.flat == root.shape.locked then some (c.locked n root shape) else none
+    | none => none
+  | .bare a i =>
+    match c.reach a i with
+    | some _ =>
+      match c.owner a with
+      | some (n, root) => some (c.bared n root i)
+      | none => some c
     | none => none
 
 def run (c : Check) : List Act → Option Check

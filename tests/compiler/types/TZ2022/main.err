@@ -1,0 +1,12 @@
+main.tz:35:19: error TZ2022: field 'pet' of 'DogKennel' is 'Dog', but 'Kennel' declares it as 'Animal' and may write it: through 'Kennel' a value of another kind could be put into it; give both the same type, or write 'readonly' in 'Kennel' ('readonly T[]' for an array)
+  public override pet: Dog;
+                  ^
+main.tz:37:28: error TZ2022: field 'pets' of 'DogKennel' is 'Dog[]', but 'Kennel' declares it as 'Animal[]' and may write it: through 'Kennel' a value of another kind could be put into it; give both the same type, or write 'readonly' in 'Kennel' ('readonly T[]' for an array)
+  public override readonly pets: Dog[];
+                           ^
+main.tz:57:10: error TZ2022: field 'pet' of 'DogYard' is 'Dog', but 'Yard' declares it as 'Animal' and may write it: through 'Yard' a value of another kind could be put into it; give both the same type, or write 'readonly' in 'Yard' ('readonly T[]' for an array)
+  public pet: Dog;
+         ^
+main.tz:59:19: error TZ2022: field 'pets' of 'DogYard' is 'Dog[]', but 'Yard' declares it as 'Animal[]' and may write it: through 'Yard' a value of another kind could be put into it; give both the same type, or write 'readonly' in 'Yard' ('readonly T[]' for an array)
+  public readonly pets: Dog[];
+                  ^

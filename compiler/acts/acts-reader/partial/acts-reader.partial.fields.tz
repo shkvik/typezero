@@ -38,10 +38,22 @@ partial class ActsReader {
       isNullable: name.kind == HeapKind.Maybe,
       isSeen: this.tracked.has(holder),
     });
+
+    const isSeen = this.tracked.has(into) && this.tracked.has(holder);
+    if (isSeen && name.kind == HeapKind.Maybe) {
+      this.act(PieceKind.Field, into, holder, name.part);
+    } else if (isSeen) {
+      this.act(PieceKind.Item, into, holder, name.part);
+    }
   }
 
   private fieldLoaded(load: LLVMValue, field: ActsField): void {
     const into = this.registerOf(load);
+    if (this.isWorldEnded && this.isWorldHome(field.holder)) {
+      this.worldFreed.add(LLVMGetOperand(load, 0));
+
+      return this.act(PieceKind.Clear, into, 0, 0);
+    }
     if (!field.isSeen) {
       if (field.isTracked) {
         this.gap("an item of a value the model does not see is read");
@@ -53,7 +65,8 @@ partial class ActsReader {
       return this.act(PieceKind.Read, field.holder, 0, 0);
     }
     if (this.isReplaced(load)) {
-      const isOpen = this.mades.has(field.holder) || this.selves.has(field.holder);
+      const isMade = this.mades.has(field.holder);
+      const isOpen = isMade || this.selves.has(field.holder);
 
       this.pending.add(this.registerOf(LLVMGetOperand(load, 0)));
 
@@ -61,7 +74,7 @@ partial class ActsReader {
         return this.takenIfAny(into, field);
       }
 
-      return this.act(PieceKind.Take, into, field.holder, field.part);
+      return this.wholeTaken(into, field);
     }
     if (field.isNullable) {
       return this.act(PieceKind.Field, into, field.holder, field.part);
@@ -109,6 +122,11 @@ partial class ActsReader {
     return this.exits.length - 1;
   }
 
+  private wholeTaken(into: int, field: ActsField): void {
+    this.act(PieceKind.Take, into, field.holder, field.part);
+    this.act(PieceKind.Bare, field.holder, field.part, 0);
+  }
+
   private takenIfAny(into: int, field: ActsField): void {
     const seen = this.scratch();
     const full = this.blockAdded();
@@ -118,10 +136,11 @@ partial class ActsReader {
     this.act(PieceKind.Field, seen, field.holder, field.part);
     this.tested(seen, empty, full);
     this.now = full;
-    this.act(PieceKind.Take, into, field.holder, field.part);
+    this.wholeTaken(into, field);
     this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
     this.now = empty;
     this.act(PieceKind.Clear, into, 0, 0);
+    this.act(PieceKind.Bare, field.holder, field.part, 0);
     this.exitKept({ kind: ExitKind.Jump, first: after, second: 0, third: 0 });
     this.now = after;
     this.ends.set(this.home, after);
@@ -134,6 +153,13 @@ partial class ActsReader {
 
     this.pending.delete(address);
 
+    if (this.isWorldEnded && this.isWorldHome(field.holder)) {
+      if (!this.isNull(value)) {
+        this.gap("a global is written after the globals are freed");
+      }
+
+      return;
+    }
     if (!field.isSeen) {
       if (field.isTracked) {
         this.gap("an item is put into a value the model does not see");

@@ -2,30 +2,35 @@ import "./partial/acts-check.partial.calls.tz";
 import "./partial/acts-check.partial.covers.tz";
 import "./partial/acts-check.partial.ends.tz";
 import "./partial/acts-check.partial.graph.tz";
+import "./partial/acts-check.partial.joins.tz";
 import "./partial/acts-check.partial.lives.tz";
 import "./partial/acts-check.partial.notes.tz";
+import "./partial/acts-check.partial.places.tz";
 import "./partial/acts-check.partial.shapes.tz";
 import "./partial/acts-check.partial.steps.tz";
 import "./partial/acts-check.partial.views.tz";
 import "./partial/acts-check.partial.zooms.tz";
+import { replace } from "tz:mem";
 import { filled } from "../../ledger/cell-put/cell-put.tz";
 import { ActShape } from "../../ledger/types/ledger.types.notes.tz";
 import { ActsLists } from "../acts-lists/acts-lists.tz";
 import { ActsState } from "../acts-state/acts-state.tz";
-import { kCheckRounds } from "../const/acts.const.tz";
+import { kNoCallee } from "../const/acts.const.tz";
 import {
+  ActsBody,
+  ActsPlace,
   ActsVerdict,
   CheckGives,
   CheckParam,
   VerdictKind,
 } from "../types/acts.types.check.tz";
+import { pieceReads } from "../piece-reads/piece-reads.tz";
 import {
   ActsBlock,
   ActsFunction,
   ActsPiece,
   ExitKind,
   GivesKind,
-  PieceKind,
 } from "../types/acts.types.tz";
 
 export class ActsCheck {
@@ -41,8 +46,11 @@ export class ActsCheck {
   private signed: boolean[];
   private width: int;
   private work: int;
-  private isGrowing: boolean;
+  private back: int;
   private isSpent: boolean;
+  private isPlain: boolean;
+  private place: ActsPlace;
+  private places: ActsPlace[];
   private why: string;
   private note: string;
 
@@ -59,79 +67,73 @@ export class ActsCheck {
     this.signed = [];
     this.width = 0;
     this.work = 0;
-    this.isGrowing = false;
+    this.back = 0;
     this.isSpent = false;
+    this.isPlain = false;
+    this.place = {
+      block: -1,
+      piece: -1,
+      register: -1,
+      callee: kNoCallee,
+      wrong: undefined,
+    };
+    this.places = [];
     this.why = "";
     this.note = "";
   }
 
-  public readonly lines(verdicts: Read<ActsVerdict[]>): string[] {
-    const lines: string[] = [];
-
-    for (const one of verdicts) {
-      switch (one.kind) {
-        case VerdictKind.Unsigned:
-          lines.push(`${one.index} ${one.title} unsigned`);
-          break;
-        case VerdictKind.Accepted:
-          lines.push(`${one.index} ${one.title} accepted`);
-          break;
-        default:
-          lines.push(`${one.index} ${one.title} refused`);
-      }
-
-      if (one.kind == VerdictKind.Refused && one.why != "") {
-        lines.push(one.why);
-      }
-    }
-
-    return lines;
+  private readonly noPlace(): ActsPlace {
+    return {
+      block: -1,
+      piece: -1,
+      register: -1,
+      callee: kNoCallee,
+      wrong: undefined,
+    };
   }
 
-  public judged(functions: Read<ActsFunction[]>): ActsVerdict[] {
-    const found: ActsVerdict[] = [];
-    const isPlain = this.areShapesPlain();
+  public signaturesKept(functions: Read<ActsFunction[]>): void {
+    this.params = [];
+    this.gives = [];
+    this.orNothing = [];
+    this.signed = [];
+    this.isPlain = this.areShapesPlain();
 
     for (const one of functions) {
       this.signatureKept(one);
     }
-
-    for (const one of functions) {
-      if (!one.isRead || one.gaps.length > 0) {
-        continue;
-      }
-
-      let title = one.title;
-      if (title == "") {
-        title = "-";
-      }
-      const index = one.index;
-      if (one.signature == undefined) {
-        found.push({ index, title, kind: VerdictKind.Unsigned, why: "" });
-
-        continue;
-      }
-
-      this.why = "";
-      this.work = 0;
-      this.isSpent = false;
-
-      if (!isPlain) {
-        this.why = "  the shapes are not told apart by their numbers";
-      }
-      if (isPlain && this.passes(one)) {
-        found.push({ index, title, kind: VerdictKind.Accepted, why: "" });
-
-        continue;
-      }
-
-      found.push({ index, title, kind: VerdictKind.Refused, why: this.why });
-    }
-
-    return found;
   }
 
-  private signatureKept(one: Read<ActsFunction>): void {
+  public judged(one: Read<ActsBody>): ActsVerdict {
+    const index = one.index;
+    let title = one.title;
+    let kind = VerdictKind.Refused;
+
+    this.why = "";
+    this.work = 0;
+    this.isSpent = false;
+    this.place = this.noPlace();
+    this.places = [];
+
+    if (title == "") {
+      title = "-";
+    }
+    if (!this.isPlain) {
+      this.why = "  the shapes are not told apart by their numbers";
+    }
+    if (!one.isSigned) {
+      kind = VerdictKind.Unsigned;
+    } else if (this.isPlain && this.passes(one)) {
+      kind = VerdictKind.Accepted;
+      this.why = "";
+    }
+
+    const places = replace(this.places, []);
+
+    return { index, title, kind, why: this.why, places };
+  }
+
+  public signatureKept(one: Read<ActsFunction>): void {
     const signature = one.signature;
     const params: CheckParam[] = [];
     let gives: CheckGives = {
@@ -166,23 +168,10 @@ export class ActsCheck {
 
   private readonly pieceWidth(piece: Read<ActsPiece>): int {
     let most = piece.first + 1;
-    const hasSecond =
-      piece.kind == PieceKind.Copy ||
-      piece.kind == PieceKind.Item ||
-      piece.kind == PieceKind.Field ||
-      piece.kind == PieceKind.Take;
-    const hasThird =
-      piece.kind == PieceKind.Put || piece.kind == PieceKind.Store;
-    if (hasSecond && piece.second >= most) {
-      most = piece.second + 1;
-    }
-    if (hasThird && piece.third >= most) {
-      most = piece.third + 1;
-    }
 
-    for (const arg of piece.args) {
-      if (arg >= most) {
-        most = arg + 1;
+    for (const register of pieceReads(piece)) {
+      if (register >= most) {
+        most = register + 1;
       }
     }
 
@@ -209,7 +198,7 @@ export class ActsCheck {
     return most;
   }
 
-  private passes(one: Read<ActsFunction>): boolean {
+  private passes(one: Read<ActsBody>): boolean {
     const params = this.params[one.index]?.slice() ?? [];
 
     this.width = this.graphWidth(one.blocks);
@@ -224,7 +213,7 @@ export class ActsCheck {
   }
 
   private passesFrom(
-    one: Read<ActsFunction>,
+    one: Read<ActsBody>,
     params: Read<CheckParam[]>,
     present: Read<boolean[]>,
   ): boolean {
@@ -241,17 +230,10 @@ export class ActsCheck {
       first.push(this.tidied(entry));
     }
 
-    this.isGrowing = true;
-
-    for (let round = 0; round < kCheckRounds && this.isGrowing; round++) {
-      this.isGrowing = false;
-      this.spread(one.blocks, labels, lives);
-    }
+    this.spread(one.blocks, labels, lives);
 
     if (this.isSpent) {
-      const counts = labels.map((list) => `${list.length}`);
-
-      this.why = `  too many ways: work ${this.work}, labels ${counts.join(" ")}`;
+      this.why = "  too many ways";
 
       return false;
     }

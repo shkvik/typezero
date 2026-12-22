@@ -1,0 +1,100 @@
+class Doc {
+  public title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+  }
+}
+
+class Box {
+  public doc: Doc;
+
+  public constructor(title: string) {
+    this.doc = new Doc(title);
+  }
+}
+
+const box = new Box("one".padEnd(20, "-"));
+const look1 = box.doc;
+const look2 = box.doc;
+const look3 = box.doc;
+const look4 = box.doc;
+const look5 = box.doc;
+const look6 = box.doc;
+const look7 = box.doc;
+const look8 = box.doc;
+const look9 = box.doc;
+const look10 = box.doc;
+const look11 = box.doc;
+const look12 = box.doc;
+const look13 = box.doc;
+const look14 = box.doc;
+const look15 = box.doc;
+const look16 = box.doc;
+const look17 = box.doc;
+const look18 = box.doc;
+const look19 = box.doc;
+const look20 = box.doc;
+const look21 = box.doc;
+const look22 = box.doc;
+const look23 = box.doc;
+const look24 = box.doc;
+const look25 = box.doc;
+const look26 = box.doc;
+const look27 = box.doc;
+const look28 = box.doc;
+const look29 = box.doc;
+const look30 = box.doc;
+const look31 = box.doc;
+const look32 = box.doc;
+const look33 = box.doc;
+const look34 = box.doc;
+const look35 = box.doc;
+const look36 = box.doc;
+const look37 = box.doc;
+const look38 = box.doc;
+const look39 = box.doc;
+const look40 = box.doc;
+const look41 = box.doc;
+const look42 = box.doc;
+const look43 = box.doc;
+const look44 = box.doc;
+const look45 = box.doc;
+const look46 = box.doc;
+const look47 = box.doc;
+const look48 = box.doc;
+const look49 = box.doc;
+const look50 = box.doc;
+const look51 = box.doc;
+const look52 = box.doc;
+const look53 = box.doc;
+const look54 = box.doc;
+const look55 = box.doc;
+const look56 = box.doc;
+const look57 = box.doc;
+const look58 = box.doc;
+const look59 = box.doc;
+const look60 = box.doc;
+const look61 = box.doc;
+const look62 = box.doc;
+const look63 = box.doc;
+const look64 = box.doc;
+const look65 = box.doc;
+const look66 = box.doc;
+const look67 = box.doc;
+const look68 = box.doc;
+const look69 = box.doc;
+const look70 = box.doc;
+
+function first(): string {
+  return look1.title;
+}
+
+function last(): int {
+  return look70.title.length;
+}
+
+console.log(first(), last());
+console.log(look40.title == look65.title);
+box.doc = new Doc("two");
+console.log(box.doc.title);

@@ -1,0 +1,82 @@
+class Doc {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+type Shelf = { items: Doc[]; name: string };
+
+function literal(): void {
+  const list = [new Doc("first one"), new Doc("second one")];
+  const first = list[0];
+
+  list.unshift(new Doc("in front"));
+  console.log(first?.name ?? "none", list.length);
+}
+
+function looped(): void {
+  const list = [new Doc("first one")];
+
+  for (let round = 0; round < 3; round++) {
+    const first = list[0];
+
+    list.unshift(new Doc(`a${round}`), new Doc(`b${round}`));
+    console.log(first?.name ?? "none", list[1]?.name ?? "none");
+  }
+
+  console.log(list.length);
+}
+
+function shelved(): void {
+  const shelf: Shelf = { items: [new Doc("on a shelf")], name: "shelf" };
+  const first = shelf.items[0];
+
+  shelf.items.unshift(new Doc("a one"), new Doc("b one"));
+
+  const again = shelf.items[2];
+
+  console.log(first?.name ?? "none", again?.name ?? "none");
+  shelf.items = [];
+}
+
+function nested(isLong: boolean): void {
+  const lists: Doc[][] = [[new Doc("deep one")], []];
+  const one = lists[0];
+  if (one == undefined) {
+    return;
+  }
+
+  const first = one[0];
+  if (isLong) {
+    lists.unshift([new Doc("other one")]);
+  } else {
+    lists.push([]);
+  }
+
+  console.log(first?.name ?? "none", lists.length);
+}
+
+function mapped(): void {
+  const names = new Map<string, Doc[]>();
+
+  names.set("a", [new Doc("in a map")]);
+
+  const list = names.get("a");
+  if (list == undefined) {
+    return;
+  }
+
+  const first = list[0];
+
+  list.unshift(new Doc("new one"));
+  console.log(first?.name ?? "none", list.length);
+}
+
+literal();
+looped();
+shelved();
+nested(true);
+nested(false);
+mapped();

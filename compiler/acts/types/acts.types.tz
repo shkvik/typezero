@@ -12,6 +12,7 @@ export enum PieceKind {
   Field,
   Store,
   Lock,
+  Bare,
 }
 
 export type ActsPiece = {
@@ -78,6 +79,7 @@ export type ActsBlock = {
   readonly pieces: readonly ActsPiece[];
   readonly exit: ActsExit;
   readonly rank: int;
+  readonly chain: readonly int[];
 };
 
 export type ActsFunction = {
@@ -92,6 +94,32 @@ export type ActsFunction = {
   readonly width: int;
   readonly blocks: readonly ActsBlock[];
   readonly gaps: readonly string[];
+  readonly opens: readonly int[];
+  readonly worlds: readonly int[];
+  readonly isOpen: boolean;
+};
+
+export type ActsSite = {
+  readonly code: int;
+  readonly slots: readonly int[];
+};
+
+export type ActsTarget = {
+  readonly code: int;
+  readonly slots: readonly int[];
+};
+
+export type ActsValue = {
+  readonly sites: readonly int[];
+  readonly isKept: boolean;
+  readonly isStrange: boolean;
+  readonly isWaiting: boolean;
+};
+
+export type ActsFit = {
+  readonly type: int;
+  readonly isWhole: boolean;
+  readonly targets: readonly int[];
 };
 
 export type ActsField = {
@@ -135,4 +163,5 @@ export type ActsPhi = {
   readonly values: readonly int[];
   readonly froms: readonly int[];
   readonly shapes: readonly int[];
+  readonly codes: readonly int[];
 };

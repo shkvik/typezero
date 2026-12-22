@@ -1,3 +1,4 @@
+import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   CallExpr,
   Expr,
@@ -50,7 +51,7 @@ partial class Lowering {
     return this.layoutOf(inner)?.struct;
   }
 
-  private readonly loadedThrough(
+  private loadedThrough(
     frame: Read<Frame>,
     place: Place,
     view: Read<RecordView>,
@@ -80,6 +81,10 @@ partial class Lowering {
     const inside = made.load(record, address);
     const half = made.insert(view.empty, inside, 0);
     const full = made.insert(half, view.one, 1);
+    const seen: IrValue = { type: record, value: inside, tz: place.tz };
+
+    this.wholeKept(half, seen);
+    this.wholeKept(full, seen);
 
     made.branch(end);
     made.open(end);
@@ -238,6 +243,11 @@ partial class Lowering {
     const has = frame.made.extract(value.value, 1);
     const none = this.ir.zero(kPointerType);
     const address = frame.made.select(has, slot, none);
+    const placed: IrValue = { type: kPointerType, value: slot, tz: place.tz };
+
+    this.wholeKept(inside, value);
+    this.wholeTested(has, value);
+    this.wholeKept(address, placed);
 
     frame.made.store(inside, slot);
     frame.made.store(address, place.pointer);
@@ -311,6 +321,7 @@ partial class Lowering {
     const none = this.ir.zero(kPointerType);
     const found = frame.made.select(isInside, address, none);
 
+    this.itemPlaced(found, array.value, item, HeapKind.Maybe);
     this.dropping(frame, array);
 
     return found;

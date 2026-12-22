@@ -86,6 +86,7 @@ partial class OwnershipCheck {
 
     const key = this.universalKey(place.root);
 
+    this.noteGivenConstant(place.root);
     this.movedStatics.add(key);
     this.topMoves.push({
       home: this.home,

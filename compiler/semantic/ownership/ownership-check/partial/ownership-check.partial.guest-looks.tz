@@ -1,0 +1,198 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentTypes,
+  ArgumentUse,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { kElementMethods, kSuperName } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private guestPart(expr: Expr, wanted: Type): Expr | undefined {
+    const tree = this.values.types.program.tree;
+
+    const parts = this.resultParts(expr);
+
+    for (const part of parts) {
+      const found = this.guestPart(tree.exprOf(part), wanted);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    const isLiteral =
+      expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit;
+    const given = this.ownTypeOf(expr);
+    if (parts.length > 0 || isLiteral || given == undefined) {
+      return undefined;
+    }
+    if (!this.isWidenedCopy(given, wanted)) {
+      return undefined;
+    }
+
+    return expr;
+  }
+
+  private readonly isGuestPlace(expr: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    const member = this.calleeMember(expr);
+    if (member == undefined) {
+      return this.isPlaceExpr(expr);
+    }
+
+    const holder = this.receiverTypeOf(tree.exprOf(member.objectId));
+
+    return (
+      holder != undefined &&
+      this.holdsItems(holder) &&
+      kElementMethods.includes(member.name)
+    );
+  }
+
+  private checkGuest(expr: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const part = this.guestPart(expr, wanted);
+    if (part != undefined) {
+      this.reportGuestPart(part, wanted);
+    }
+  }
+
+  private widenLocal(key: int, init: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const part = this.guestPart(init, wanted);
+    const isReadOnly = this.variableOf(key)?.isReadOnly ?? false;
+    const isGiven = part?.id == init.id && init.kind == ExprKind.Name;
+    const isLook = part != undefined && this.isGuestPlace(part);
+    if (part != undefined && isLook && (isReadOnly || !isGiven)) {
+      return this.reportGuestPart(part, wanted);
+    }
+
+    this.widenFor(init, wanted);
+  }
+
+  private checkGuestSide(side: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const part = this.guestPart(side, wanted);
+    if (part != undefined && this.isGuestPlace(part)) {
+      this.reportGuestPart(part, wanted);
+    }
+  }
+
+  private checkGuestItem(
+    expr: Expr,
+    wanted: Type | undefined,
+    isSpread: boolean,
+  ): void {
+    if (!isSpread) {
+      return this.checkGuest(expr, wanted);
+    }
+
+    const list = this.values.answers.typeOf(expr);
+    if (wanted == undefined || list == undefined) {
+      return;
+    }
+
+    const item = this.values.iteratedItem(list);
+    if (item != undefined && this.isWidenedCopy(item, wanted)) {
+      this.reportGuest(expr, item, wanted);
+    }
+  }
+
+  private checkGuestsAdded(
+    uses: Read<ArgumentUse[]>,
+    args: Read<CallArgument[]>,
+    types: Read<ArgumentTypes>,
+  ): void {
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      const isSpread = args[index]?.spread == true;
+      if (use != undefined) {
+        this.checkGuestItem(use.expr, this.wantedAt(types, index), isSpread);
+      }
+    }
+  }
+
+  private checkGuestsLent(call: Expr, uses: Read<ArgumentUse[]>): void {
+    const types: ArgumentTypes = this.filledTypes(call);
+    let hasLent = false;
+
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use != undefined && use.mode == ParamMode.Lent) {
+        hasLent = true;
+        this.checkGuest(use.expr, this.wantedAt(types, index));
+      }
+    }
+
+    if (!hasLent) {
+      this.checkGuestReceiver(call);
+    }
+  }
+
+  private checkGuestReceiver(call: Expr): void {
+    const tree = this.values.types.program.tree;
+
+    const member = this.calleeMember(call);
+    const object = tree.exprAt(member?.objectId);
+    const owner = this.calledHome(call)?.owner;
+    if (object == undefined || owner == undefined) {
+      return;
+    }
+
+    const given = this.receiverGiven(object);
+    if (given != undefined && this.isWidenedCopy(given, owner)) {
+      this.reportGuest(object, given, owner);
+    }
+  }
+
+  private receiverGiven(object: Expr): Type | undefined {
+    const isSuper =
+      object.kind == ExprKind.Name && object.name == kSuperName;
+    if (!isSuper) {
+      return this.receiverTypeOf(object);
+    }
+
+    const frame = this.frame();
+    const module = frame?.module;
+    const owner = this.ownerIn(frame);
+    if (module == undefined || owner == undefined) {
+      return undefined;
+    }
+
+    return this.values.declaredClassType(module, owner);
+  }
+
+  private reportGuestPart(expr: Expr, wanted: Type): void {
+    const given = this.ownTypeOf(expr) ?? wanted;
+
+    this.reportGuest(expr, given, wanted);
+  }
+
+  private reportGuest(expr: Expr, given: Type, wanted: Type): void {
+    const word = this.exprText(expr);
+    const first = this.values.types.typeText(given);
+    const other = this.values.types.typeText(wanted);
+
+    this.errors.write(this.home, expr.loc, Code.OwnGuestKept, {
+      word,
+      first,
+      other,
+    });
+  }
+}

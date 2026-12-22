@@ -3,6 +3,10 @@ import {
   ActShapeKind,
 } from "../../ledger/types/ledger.types.notes.tz";
 import {
+  ActsVerdict,
+  VerdictKind,
+} from "../types/acts.types.check.tz";
+import {
   ActsBlock,
   ActsExit,
   ActsFunction,
@@ -24,6 +28,7 @@ export class ActsWriter {
 
   public text(
     functions: Read<ActsFunction[]>,
+    needs: Read<boolean[]>,
     shapes: Read<ActShape[]>,
     knots: Read<int[]>,
     misses: Read<string[]>,
@@ -46,13 +51,36 @@ export class ActsWriter {
     this.lines.push(`functions ${functions.length}`);
 
     for (const one of functions) {
-      this.functionWritten(one);
+      this.functionWritten(one, needs[one.index] == true);
     }
     for (const miss of misses) {
       this.lines.push(`miss ${miss}`);
     }
 
     return this.lines.join("\n") + "\n";
+  }
+
+  public readonly checked(verdicts: Read<ActsVerdict[]>): string[] {
+    const lines: string[] = [];
+
+    for (const one of verdicts) {
+      switch (one.kind) {
+        case VerdictKind.Unsigned:
+          lines.push(`${one.index} ${one.title} unsigned`);
+          break;
+        case VerdictKind.Accepted:
+          lines.push(`${one.index} ${one.title} accepted`);
+          break;
+        default:
+          lines.push(`${one.index} ${one.title} refused`);
+      }
+
+      if (one.kind == VerdictKind.Refused && one.why != "") {
+        lines.push(one.why);
+      }
+    }
+
+    return lines;
   }
 
   private readonly shapeLine(shape: Read<ActShape>): string {
@@ -70,7 +98,7 @@ export class ActsWriter {
     }
   }
 
-  private functionWritten(one: Read<ActsFunction>): void {
+  private functionWritten(one: Read<ActsFunction>, isNeeded: boolean): void {
     let title = one.title;
     if (title == "") {
       title = "-";
@@ -80,16 +108,25 @@ export class ActsWriter {
     this.lines.push(this.signatureLine(one.signature));
 
     let isDescribed = 0;
-    if (one.isRead && one.gaps.length == 0) {
+    if (isNeeded && one.isRead && one.gaps.length == 0) {
       isDescribed = 1;
     }
 
-    const count = one.blocks.length;
+    let count = one.blocks.length;
+    if (!isNeeded) {
+      count = 0;
+    }
+
     const head = `body ${isDescribed} out ${one.out} width ${one.width}`;
 
     this.lines.push(`${head} blocks ${count}`);
 
-    for (const block of one.blocks) {
+    for (let index = 0; index < count; index++) {
+      const block = one.blocks[index];
+      if (block == undefined) {
+        continue;
+      }
+
       this.lines.push(this.blockLine(block));
     }
     for (const gap of one.gaps) {
@@ -206,6 +243,8 @@ export class ActsWriter {
         return `st ${piece.first} ${piece.second} ${piece.third}`;
       case PieceKind.Lock:
         return `lo ${piece.first} ${piece.shape}`;
+      case PieceKind.Bare:
+        return `ba ${piece.first} ${piece.second}`;
       default: {
         const args = this.listWords(piece.args);
 

@@ -3,7 +3,10 @@ import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import { FunctionShape, Type } from "../../../program/type/types/type.types.tz";
-import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  ActShapeKind,
+  CalleeKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 
@@ -190,12 +193,28 @@ export type PendingInstance = {
   readonly method?: MethodInstance;
 };
 
+export enum JsonPart {
+  Plain,
+  Seen,
+  SeenItems,
+  Changed,
+  Given,
+  GivenItems,
+  Maybe,
+}
+
+export type JsonSign = {
+  readonly params: readonly JsonPart[];
+  readonly result: JsonPart;
+};
+
 export type ClosureCapture = {
   readonly key: string;
   readonly field: string;
   readonly place: Place;
   readonly isShared: boolean;
   readonly index: int;
+  readonly part: int;
 };
 
 export type PendingClosure = {
@@ -278,7 +297,7 @@ export type LayoutField = {
 export type ActPart = {
   readonly name: string;
   readonly type: Type;
-  readonly isFixed: boolean;
+  readonly kind: ActShapeKind;
 };
 
 export type ClassLayout = {

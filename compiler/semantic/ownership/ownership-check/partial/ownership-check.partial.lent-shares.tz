@@ -94,6 +94,10 @@ partial class OwnershipCheck {
     }
 
     this.checkLentShare(init, operand, wanted);
+
+    if (this.isChangedVariable(key)) {
+      this.checkWiderLook(init, operand, wanted);
+    }
   }
 
   private putInCopy(
@@ -144,7 +148,12 @@ partial class OwnershipCheck {
     if (isLeft && this.values.isLentSplit(given, wanted)) {
       const word = this.exprText(expr);
 
-      this.reportShared(expr, word, wanted);
+      return this.reportShared(expr, word, wanted);
+    }
+    if (isLeft && this.values.isJsonOfLent(given, wanted)) {
+      const word = this.exprText(expr);
+
+      this.errors.write(this.home, expr.loc, Code.OwnJsonOfLent, { word });
     }
   }
 

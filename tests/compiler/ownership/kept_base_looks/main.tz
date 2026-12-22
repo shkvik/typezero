@@ -1,0 +1,102 @@
+class Shape {
+  public readonly side: int;
+
+  public constructor(side: int) {
+    this.side = side;
+  }
+
+  public readonly area(): int {
+    return this.side * this.side;
+  }
+
+  public readonly self(): Read<Shape> {
+    return this;
+  }
+}
+
+class Circle extends Shape {
+  public readonly label: string;
+
+  public constructor(label: string) {
+    super(3);
+    this.label = label;
+  }
+
+  public readonly based(): int {
+    return super.self().area();
+  }
+
+  public readonly lent(): int {
+    return same(this).area();
+  }
+}
+
+class Keeper {
+  public circle: Circle;
+
+  public constructor(label: string) {
+    this.circle = new Circle(label);
+  }
+
+  public readonly look(): Read<Shape> {
+    return this.circle;
+  }
+}
+
+function same(shape: Lent<Shape>): Read<Shape> {
+  return shape;
+}
+
+function area(shape: Read<Shape>): int {
+  return shape.area();
+}
+
+const first = new Circle("first");
+
+function shown(shape: Read<Shape> = first): int {
+  return shape.area();
+}
+
+function calls(one: Read<Circle>): void {
+  console.log(same(one).area());
+  console.log(one.self().area());
+
+  const look = same(one);
+
+  console.log(look.area());
+}
+
+function variables(isOne: boolean): void {
+  const keeper = new Keeper("keeper");
+  const circles = [new Circle("item")];
+  const named = new Map<string, Circle>();
+  const other = new Shape(4);
+  const one = new Circle("one");
+  const read: Read<Shape> = one;
+  const field: Shape = keeper.circle;
+  const item: Shape | undefined = circles[0];
+  const found: Shape | undefined = circles.find((circle) => circle.side == 3);
+  const second = new Circle("second");
+  const chosen = isOne ? second : other;
+  const given = named.get("one") ?? new Shape(5);
+
+  console.log(area(isOne ? second : new Shape(6)), read.side, field.side);
+  console.log(item?.side ?? 0, found?.side ?? 0, chosen.side, given.side);
+}
+
+function lists(circles: Read<Circle[]>): void {
+  const one = new Circle("one");
+  const looks: Read<Shape>[] = [one, ...circles];
+
+  looks.push(one);
+  looks[0] = one;
+
+  const look = (): Read<Shape> => one;
+
+  console.log(looks.length, look().side);
+}
+
+calls(first);
+variables(true);
+lists([first]);
+console.log(shown(), new Keeper("last").look().side);

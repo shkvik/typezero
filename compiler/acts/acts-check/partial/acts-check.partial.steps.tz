@@ -48,6 +48,8 @@ partial class ActsCheck {
         return this.droppedIf(state, piece.first, piece.shape);
       case PieceKind.Lock:
         return this.locked(state, piece.first, piece.shape);
+      case PieceKind.Bare:
+        return this.bared(state, piece.first, piece.second);
       default:
         return false;
     }
@@ -154,7 +156,12 @@ partial class ActsCheck {
     return true;
   }
 
-  private added(state: ActsState, holder: int, index: int, value: int): boolean {
+  private added(
+    state: ActsState,
+    holder: int,
+    index: int,
+    value: int,
+  ): boolean {
     const inner = this.innerOf(state, holder);
     if (inner == undefined) {
       return false;
@@ -284,7 +291,12 @@ partial class ActsCheck {
     }
   }
 
-  private stored(state: ActsState, holder: int, index: int, value: int): boolean {
+  private stored(
+    state: ActsState,
+    holder: int,
+    index: int,
+    value: int,
+  ): boolean {
     const owner = this.ownerOf(state, holder);
     const root = state.rootOf(owner);
     if (root == undefined || root.isFrozen) {
@@ -302,6 +314,25 @@ partial class ActsCheck {
     return this.added(state, holder, index, value);
   }
 
+  private bared(state: ActsState, holder: int, index: int): boolean {
+    const owner = this.ownerOf(state, holder);
+    const root = state.rootOf(owner);
+    if (this.reachOf(state, holder, index) == undefined) {
+      return false;
+    }
+    if (root == undefined || this.lists.has(root.empty, index)) {
+      return true;
+    }
+
+    const parts = [index].concat(this.lists.listOf(root.empty));
+    const empty = this.lists.idOf(parts);
+    const made = this.changedRoot(root, root.srcs, root.isStale, empty);
+
+    state.rootPut(owner, made);
+
+    return true;
+  }
+
   private isApart(taken: int, shape: int): boolean {
     return shape != taken && !this.holds(taken, shape);
   }
@@ -315,7 +346,7 @@ partial class ActsCheck {
       const seen = state.seenOf(register);
       const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
       const isLost = isList && this.lists.has(seen.first, top);
-      const isSide = this.isParted(top, change.side, state.wayOf(register));
+      const isSide = this.isBeside(change, register, state.wayOf(register));
       const isApart = this.isApart(change.shape, seen.shape);
       const isKept = change.isLoose && (state.isFirm(register) || isApart);
       if (isLost && !isKept && !isSide) {
@@ -361,6 +392,7 @@ partial class ActsCheck {
       top: inner.top,
       shape: part.item,
       isLoose: !part.isFixed,
+      holder,
       side: this.wayAt(state, holder, index),
       spares: this.sparesOf(state, holder, inner.top),
       part: index,
@@ -414,6 +446,7 @@ partial class ActsCheck {
       top: mine,
       shape,
       isLoose: false,
+      holder: -1,
       side: this.noSpot(),
       spares: SpareKind.None,
       part: 0,

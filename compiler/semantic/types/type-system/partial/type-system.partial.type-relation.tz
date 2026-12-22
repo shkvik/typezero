@@ -90,6 +90,10 @@ partial class TypeSystem {
 
         return this.arrayFits(source, this.store.itemOf(target));
       case TypeKind.Tuple:
+        if (this.isShutTuple(source, target)) {
+          return false;
+        }
+
         return source.kind == TypeKind.Tuple && this.tupleFits(source, target);
       case TypeKind.Object:
         return this.objectFits(source, this.store.fieldsOf(target));
