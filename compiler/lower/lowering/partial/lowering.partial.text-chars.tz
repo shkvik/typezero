@@ -148,7 +148,7 @@ partial class Lowering {
     };
     const counter = frame.made.slot(kIntType, "for.unit");
 
-    frame.made.entryStore(this.ir.zero(kStringType), holder.pointer);
+    this.emptyStarted(frame, kStringType, holder.pointer);
     this.keepPlace(frame, holder);
     this.stored(frame, holder, source);
     frame.made.store(this.ir.zero(kIntType), counter);

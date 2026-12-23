@@ -471,7 +471,7 @@ partial class Lowering {
       return loaded;
     }
     if (!isShared) {
-      frame.made.store(this.ir.zero(element), address);
+      this.emptied(frame, element, address);
 
       return { type: element, value, tz: item, owned: true };
     }

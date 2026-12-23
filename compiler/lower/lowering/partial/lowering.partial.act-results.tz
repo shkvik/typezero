@@ -1,6 +1,7 @@
 import {
   ActShapeKind,
   HeapKind,
+  LockKind,
   SameKind,
 } from "../../../ledger/types/ledger.types.notes.tz";
 import {
@@ -26,24 +27,53 @@ partial class Lowering {
     part: LLVMValue,
     layout: Read<ClassLayout>,
     field: Read<LayoutField>,
+    isTaken: boolean,
   ): void {
     const isConstant = this.ir.isConstant(whole) || this.ir.isConstant(part);
     if (isConstant || !this.isTrackedItem(field.type)) {
       return;
     }
 
-    let kind = HeapKind.Take;
-    if (this.optionalInner(field.type) != undefined) {
-      kind = HeapKind.TakeMaybe;
-    }
+    const kind = this.halfKind(field.type, isTaken);
 
     const place = this.partOf(layout, field.name);
+    const isWhole = this.isSharedType(field.type);
 
     this.ledger.heapNamed(part, {
       kind,
       holder: whole,
       part: place,
       isTracked: true,
+      isInside: false,
+      isWhole,
+    });
+  }
+
+  private recordPartPut(
+    whole: LLVMValue,
+    part: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    if (this.ir.isConstant(whole) || !this.isTrackedItem(field.type)) {
+      return;
+    }
+
+    let kind = HeapKind.Field;
+    if (this.optionalInner(field.type) != undefined) {
+      kind = HeapKind.Maybe;
+    }
+
+    const place = this.partOf(layout, field.name);
+    const isWhole = this.isSharedType(field.type);
+
+    this.ledger.heapNamed(whole, {
+      kind,
+      holder: part,
+      part: place,
+      isTracked: true,
+      isInside: false,
+      isWhole,
     });
   }
 
@@ -63,7 +93,10 @@ partial class Lowering {
     if (!this.isTrackedHalf(type)) {
       return kLeafShape;
     }
-    if (this.irType(type) != kPointerType) {
+    if (this.isSharedType(type)) {
+      return kLeafShape;
+    }
+    if (!this.isActAddress(type)) {
       return this.shapeMissed(type, "a half of a result that is no address");
     }
 
@@ -111,12 +144,15 @@ partial class Lowering {
 
     const kind = this.halfKind(half.tz, isTaken);
     const part = this.halfPart(whole.tz, position);
+    const isWhole = this.isSharedType(half.tz);
 
     this.ledger.heapNamed(half.value, {
       kind,
       holder: whole.value,
       part,
       isTracked: true,
+      isInside: false,
+      isWhole,
     });
   }
 
@@ -136,12 +172,15 @@ partial class Lowering {
 
     const kind = this.halfKind(half.tz, false);
     const part = this.halfPart(whole.tz, position);
+    const isWhole = this.isSharedType(half.tz);
 
     this.ledger.heapNamed(whole.value, {
       kind,
       holder: half.value,
       part,
       isTracked: true,
+      isInside: false,
+      isWhole,
     });
   }
 
@@ -196,7 +235,13 @@ partial class Lowering {
 
     const shape = this.actShapeOf(whole.tz);
 
-    this.lockPlaced(frame, whole.value, shape, true);
+    this.lockPlaced(frame, {
+      value: whole.value,
+      shape,
+      into: shape,
+      isMaybe: false,
+      kind: LockKind.Leave,
+    });
   }
 
   private resultRetyped(

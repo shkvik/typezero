@@ -37,16 +37,24 @@ partial class Lowering {
     const { type, tz } = value;
     const pointer = frame.made.slot(type, "kept");
     const flag = this.dropFlag(frame, ownedFlag != undefined);
-    const place: Place = { pointer, type, tz, owner: frame.id, flag };
+    const keeper = this.keeperOf(frame, type, flag);
+    const owner = frame.id;
+    const place: Place = { pointer, type, tz, owner, flag, keeper };
 
-    frame.made.entryStore(this.ir.zero(type), pointer);
+    this.emptyStarted(frame, type, pointer);
     this.placeReleased(frame, place);
 
     if (frame.scopes.length == 0) {
       this.managedGlobals.push(place);
-      this.ledger.ownerMade(pointer, flag, kNoShape);
+      this.ownerNoted(place, kNoShape);
     } else {
       this.keepPlace(frame, place);
+    }
+
+    if (keeper != undefined) {
+      this.keeperFilled(frame, place, value, ownedFlag);
+
+      return { type, value: value.value, tz, owned: false };
     }
 
     frame.made.store(value.value, pointer);
@@ -81,7 +89,7 @@ partial class Lowering {
   ): IrValue {
     const { type, value, tz } = loaded;
 
-    frame.made.store(this.ir.zero(place.type), place.pointer);
+    this.emptied(frame, place.type, place.pointer);
 
     return { type, value, tz, owned: true };
   }

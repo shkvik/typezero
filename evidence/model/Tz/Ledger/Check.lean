@@ -385,6 +385,19 @@ of the block of the root. -/
 def beside (c : Check) (n a i q : Nat) : Bool :=
   q == a || parted n (c.wayAt a i) (c.note q).way
 
+/-- The register holds a look into values that are all alive. -/
+def lively (c : Check) (q : Nat) : Bool :=
+  match c.seen q with
+  | .item tops _ => tops.all fun t => ((c.root t).map (·.alive)).getD false
+  | .loose tops _ => tops.all fun t => ((c.root t).map (·.alive)).getD false
+  | _ => false
+
+/-- The way the register `q` goes is not touched when a block of the shape `s` is taken out
+of the part `i` of the block the register `a` points at: the register points beside it, or
+at a block of a shape that cannot be the block taken nor under it. -/
+def wayward (c : Check) (s : Shape) (n a i q : Nat) : Bool :=
+  (c.apart s q && c.lively q) || c.beside n a i q
+
 /-- A block taken out of the value of the root `n` is a root of its own: a value of the
 shape `s` that holds the looks the value of `n` held. -/
 def taken (c : Check) (r n : Nat) (list : Root) (s : Shape) : Check :=
@@ -433,6 +446,12 @@ def added (c : Check) (a i v : Nat) : Option Check :=
     | none => none
   | none => none
 
+/-- The part `i` of the whole value the register points at is known to hold something. -/
+def brim (c : Check) (a i : Nat) : Check :=
+  match c.owner a with
+  | some (n, _) => c.refilled (fun j full => if j = n then i :: full else full) c.note
+  | none => c
+
 /-- One act. `none`: the ledger refuses the function. -/
 def step (c : Check) : Act → Option Check
   | .make r shape => some (c.grown r shape (List.range shape.width))
@@ -471,14 +490,14 @@ def step (c : Check) : Act → Option Check
         some (((c.set r (if c.brims a i then .item tops s else .loose tops s)).noted r
           (c.steady a i)).remarked r { way := c.wayAt a i, came := c.cameAt a i })
       | none => none
-  | .push a i v => c.added a i v
+  | .push a i v => (c.added a i v).map (·.brim a i)
   | .store a i v =>
     match c.owner a with
     | some (_, root) =>
       if !root.frozen && root.empty.contains i && (root.shape.part i).isSome then
         match c.seen v with
         | .null => some c
-        | _ => c.added a i v
+        | _ => (c.added a i v).map (·.brim a i)
       else none
     | none => none
   | .take r a i =>
@@ -492,7 +511,7 @@ def step (c : Check) : Act → Option Check
             some ((c.changed n (c.beside n a i) (c.spared n a i) (c.beside n a i)).taken r n list s)
         else
           some ((c.changed n (fun q => c.firm q || c.apart s q || c.beside n a i q)
-            (c.spared n a i) (c.beside n a i)).taken r n list s)
+            (c.spared n a i) (c.wayward s n a i)).taken r n list s)
       | some (.look s) =>
         match c.views [n] with
         | some srcs => some ((c.drained n (c.spared n a i)).set r (.item srcs s))

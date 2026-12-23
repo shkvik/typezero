@@ -103,13 +103,10 @@ partial class Lowering {
         return undefined;
       }
     }
-    const made: IrValue = {
-      type: kPointerType,
-      value: object,
-      tz: type,
-      owned: true,
-    };
-    return made;
+
+    this.objectClosed(frame, object, type);
+
+    return { type: kPointerType, value: object, tz: type, owned: true };
   }
 
   private readonly knownOr(
@@ -647,6 +644,8 @@ partial class Lowering {
 
       frame.made.store(owned.value, address);
     }
+
+    this.objectClosed(frame, object, type);
 
     return { type: kPointerType, value: object, tz: type, owned: true };
   }

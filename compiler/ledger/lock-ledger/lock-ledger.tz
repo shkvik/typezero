@@ -1,0 +1,46 @@
+import { LLVMBlock, LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { LedgerLock, LockDraft } from "../types/ledger.types.notes.tz";
+
+export class LockLedger {
+  private readonly locks: LedgerLock[];
+  private readonly afters: Map<LLVMValue, int>;
+  private readonly starts: Map<LLVMBlock, int>;
+
+  public constructor() {
+    this.locks = [];
+    this.afters = new Map<LLVMValue, int>();
+    this.starts = new Map<LLVMBlock, int>();
+  }
+
+  public placedAt(block: LLVMBlock, lock: Read<LockDraft>): void {
+    const next = this.starts.get(block) ?? -1;
+
+    this.starts.set(block, this.locks.length);
+    this.added(lock, next);
+  }
+
+  public placedAfter(last: LLVMValue, lock: Read<LockDraft>): void {
+    const next = this.afters.get(last) ?? -1;
+
+    this.afters.set(last, this.locks.length);
+    this.added(lock, next);
+  }
+
+  private added(lock: Read<LockDraft>, next: int): void {
+    const { value, shape, into, isMaybe, kind } = lock;
+
+    this.locks.push({ value, shape, into, isMaybe, kind, next });
+  }
+
+  public readonly firstAt(block: LLVMBlock): int {
+    return this.starts.get(block) ?? -1;
+  }
+
+  public readonly firstAfter(instruction: LLVMValue): int {
+    return this.afters.get(instruction) ?? -1;
+  }
+
+  public readonly lockOf(index: int): LedgerLock | undefined {
+    return this.locks[index];
+  }
+}

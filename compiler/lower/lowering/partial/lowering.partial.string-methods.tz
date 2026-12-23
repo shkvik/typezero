@@ -292,6 +292,12 @@ partial class Lowering {
     const ownedFlag = made.binary(IrOpcode.And, isHeap, isOther);
     const { type, value, tz } = found;
 
+    this.ledger.flagJoined(ownedFlag);
+    this.ledger.texts.cutMade(value, {
+      source: receiver.value,
+      flag: ownedFlag,
+    });
+
     return { type, value, tz, owned: false, ownedFlag };
   }
 

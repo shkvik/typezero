@@ -8,6 +8,7 @@ import "./partial/acts-check.partial.notes.tz";
 import "./partial/acts-check.partial.places.tz";
 import "./partial/acts-check.partial.shapes.tz";
 import "./partial/acts-check.partial.steps.tz";
+import "./partial/acts-check.partial.tidies.tz";
 import "./partial/acts-check.partial.views.tz";
 import "./partial/acts-check.partial.zooms.tz";
 import { replace } from "tz:mem";
@@ -45,6 +46,7 @@ export class ActsCheck {
   private orNothing: boolean[];
   private signed: boolean[];
   private width: int;
+  private given: int;
   private work: int;
   private back: int;
   private isSpent: boolean;
@@ -66,6 +68,7 @@ export class ActsCheck {
     this.orNothing = [];
     this.signed = [];
     this.width = 0;
+    this.given = 0;
     this.work = 0;
     this.back = 0;
     this.isSpent = false;
@@ -218,6 +221,9 @@ export class ActsCheck {
     present: Read<boolean[]>,
   ): boolean {
     const entry = this.entryOf(params, present);
+
+    this.given = entry.next();
+
     const labels: ActsState[][] = [];
 
     while (labels.length < one.blocks.length) {

@@ -1,0 +1,142 @@
+import {
+  kCallCode,
+  kExtractCode,
+  kInsertCode,
+  kIntegerKind,
+  kLoadCode,
+  kPhiCode,
+  kPointerKind,
+  kSelectCode,
+  kStructKind,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import { LLVMType, LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMCountStructElementTypes,
+  LLVMGetFirstBasicBlock,
+  LLVMGetFirstInstruction,
+  LLVMGetInstructionOpcode,
+  LLVMGetIntTypeWidth,
+  LLVMGetNextBasicBlock,
+  LLVMGetNextInstruction,
+  LLVMGetNumOperands,
+  LLVMGetOperand,
+  LLVMGetTypeKind,
+  LLVMStructGetTypeAtIndex,
+  LLVMTypeOf,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { kWordWidth } from "../../const/acts.const.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private textsAudited(fn: LLVMValue): void {
+    const unseen = this.unseenTexts(fn);
+    if (unseen.size == 0) {
+      return;
+    }
+
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      this.now = this.blockOf(block);
+
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        if (this.isUnseenUsed(instruction, unseen)) {
+          this.gap("a text the model does not see is used");
+        }
+
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+  }
+
+  private readonly unseenTexts(fn: LLVMValue): Set<LLVMValue> {
+    const found = new Set<LLVMValue>();
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        if (this.isUnseenText(instruction)) {
+          found.add(instruction);
+        }
+
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+
+    return found;
+  }
+
+  private readonly isUnseenUsed(
+    instruction: LLVMValue,
+    unseen: Read<Set<LLVMValue>>,
+  ): boolean {
+    const isMoved = LLVMGetInstructionOpcode(instruction) == kInsertCode;
+    if (isMoved && this.isTracked(instruction)) {
+      return false;
+    }
+
+    const count = LLVMGetNumOperands(instruction);
+
+    for (let index: uint32 = 0; index < count.toUint32(); index++) {
+      if (unseen.has(LLVMGetOperand(instruction, index))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly isUnseenText(value: LLVMValue): boolean {
+    if (!this.isTextMade(LLVMGetInstructionOpcode(value))) {
+      return false;
+    }
+    if (!this.isTextType(LLVMTypeOf(value))) {
+      return false;
+    }
+
+    return !this.isTracked(value) && !this.isBare(value);
+  }
+
+  private readonly isTextMade(code: int32): boolean {
+    return (
+      code == kLoadCode ||
+      code == kCallCode ||
+      code == kPhiCode ||
+      code == kSelectCode ||
+      code == kExtractCode
+    );
+  }
+
+  private readonly isTextType(type: LLVMType): boolean {
+    if (LLVMGetTypeKind(type) != kStructKind) {
+      return false;
+    }
+    if (LLVMCountStructElementTypes(type) != 2) {
+      return false;
+    }
+
+    const first = LLVMStructGetTypeAtIndex(type, 0);
+    const second = LLVMStructGetTypeAtIndex(type, 1);
+    if (LLVMGetTypeKind(first) == kPointerKind) {
+      return this.isWord(second);
+    }
+
+    return this.isTextType(second);
+  }
+
+  private readonly isWord(type: LLVMType): boolean {
+    if (LLVMGetTypeKind(type) != kIntegerKind) {
+      return false;
+    }
+
+    return LLVMGetIntTypeWidth(type) == kWordWidth;
+  }
+}

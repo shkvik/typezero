@@ -66,6 +66,66 @@ theorem taken_root {c : Check} {r n j : Nat} {keep spares sides : Nat → Bool} 
   · rw [if_no here] at found
     exact Or.inr ⟨here, found⟩
 
+/-- A register that holds a look into alive values, at a block of a shape that cannot be the
+block `x` nor under it, does not point at `x` nor under it. -/
+theorem Fits.apart_out (fits : Fits frame guest origin place tag c m) {s : Shape} {x : Blk}
+    {tx : Tag} (known_x : tag x = some tx) (shape_x : tx.shape = s) {q : Nat}
+    (far : c.apart s q = true) (lively : c.lively q = true) {y : Blk}
+    (value : m.reg q = .ptr y) : ¬∃ t, Under m.cells s x t y := by
+  have alive_of : ∀ {tops : List Nat},
+      (tops.all fun t => ((c.root t).map (·.alive)).getD false) = true →
+      ∀ t ∈ tops, c.Live t := by
+    intro tops all t among
+    have one := List.all_eq_true.mp all t among
+    cases found : c.root t with
+    | none => simp [found] at one
+    | some root => exact ⟨root, found, by simpa [found] using one⟩
+  have inside : ∃ tops u, u ≠ s ∧ s.holds u = false ∧ (∀ t ∈ tops, c.Live t) ∧
+      Inside place tag c m.cells tops u y := by
+    have agrees := fits.regs q
+    unfold Check.apart at far
+    unfold Check.lively at lively
+    cases seen : c.seen q with
+    | null => simp [seen] at far
+    | plain => simp [seen] at far
+    | root n => simp [seen] at far
+    | gone => simp [seen] at far
+    | item tops u =>
+      rw [seen] at agrees far lively
+      obtain ⟨_, y', same, inside⟩ := agrees
+      rw [value] at same
+      cases same
+      have both : u ≠ s ∧ s.holds u = false := by simpa using far
+      exact ⟨tops, u, both.1, both.2, alive_of lively, inside⟩
+    | loose tops u =>
+      rw [seen] at agrees far lively
+      obtain ⟨_, null | ⟨y', same, inside⟩⟩ := agrees
+      · rw [value] at null
+        cases null
+      · rw [value] at same
+        cases same
+        have both : u ≠ s ∧ s.holds u = false := by simpa using far
+        exact ⟨tops, u, both.1, both.2, alive_of lively, inside⟩
+  obtain ⟨tops, u, differ, shallow, living, inside⟩ := inside
+  intro ⟨t', under⟩
+  obtain ⟨tz, known_y, shape_z, _⟩ := fits.forest.under known_x (shape_x ▸ under)
+  have is_u : tz.shape = u := by
+    obtain ⟨t, _, within⟩ := inside living
+    rcases within with ⟨tg, known, shape_y, _⟩ | ⟨view, found, frozen, above⟩
+    · rw [known_y] at known
+      cases known
+      exact shape_y
+    · rcases (fits.views t view found frozen).2 with framed | pinned
+      · exact absurd (framed u y above).1 (fits.tops y tz known_y).2.1
+      · obtain ⟨ty, _, _, known, shape_y, _⟩ := fits.pin_part pinned above
+        rw [known_y] at known
+        cases known
+        exact shape_y
+  rcases under_holds under with ⟨same, _⟩ | deeper
+  · exact differ (is_u.symm.trans (shape_z.trans same))
+  · rw [← shape_z, is_u, shallow] at deeper
+    cases deeper
+
 /-- A block is taken out of an owning part of a block inside the value of a root the
 function may change. -/
 theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i : Nat}

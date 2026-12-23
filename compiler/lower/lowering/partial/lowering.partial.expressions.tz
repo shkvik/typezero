@@ -42,8 +42,6 @@ partial class Lowering {
       return made;
     }
 
-    this.handleNoted(made);
-
     if (this.heldCopies.has(expr.id)) {
       return this.owning(frame, made);
     }

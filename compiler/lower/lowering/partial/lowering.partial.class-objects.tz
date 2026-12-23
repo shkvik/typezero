@@ -126,6 +126,8 @@ partial class Lowering {
       return this.recordMade(frame, object, layout, type);
     }
 
+    this.objectClosed(frame, object, type);
+
     return { type: kPointerType, value: object, tz: type, owned: true };
   }
 
@@ -191,6 +193,7 @@ partial class Lowering {
     const madeShape = this.madeActShape(layout);
 
     this.ledger.madeNoted(object, madeShape);
+    this.objectOpened(object, layout);
 
     const count = frame.made.field(kObjectHeader, object, 0);
     const kind = frame.made.field(kObjectHeader, object, 1);
@@ -210,7 +213,7 @@ partial class Lowering {
     for (const field of this.fieldsOf(layout)) {
       const address = this.namedField(frame.made, object, layout, field);
 
-      frame.made.store(this.ir.zero(field.ir), address);
+      this.emptied(frame, field.ir, address);
     }
   }
 

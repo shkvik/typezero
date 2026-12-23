@@ -199,6 +199,9 @@ partial class ActsReader {
         continue;
       }
       const isGuest = this.isGuest(value) && param.isLent;
+      if (isGuest) {
+        this.guestRead(value, left);
+      }
       if (isGuest || this.isBare(value)) {
         const wanted = param.type.shape;
 

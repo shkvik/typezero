@@ -24,6 +24,8 @@ partial class ActsReader {
         isTracked: true,
         isNullable: true,
         isSeen: true,
+        isInside: false,
+        isWhole: false,
       });
     }
   }

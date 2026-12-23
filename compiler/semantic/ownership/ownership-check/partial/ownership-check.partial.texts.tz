@@ -55,6 +55,20 @@ partial class OwnershipCheck {
     this.noteMoveUse(expr.id);
   }
 
+  private noteTextRead(expr: Expr): void {
+    if (expr.kind != ExprKind.Name || !this.moveUses.has(expr.id)) {
+      return;
+    }
+
+    const key = this.keyOfName(expr) ?? -1;
+    const type = this.values.answers.typeOf(expr);
+    const isText = type != undefined && type.kind == TypeKind.String;
+    const place = `${this.module} ${this.declaredOf(key)}`;
+    if (isText && this.borrowDecls.has(place)) {
+      this.moveUses.delete(expr.id);
+    }
+  }
+
   private readonly copyKind(loc: int): string {
     const frame = this.frame();
     if (frame == undefined) {

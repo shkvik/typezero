@@ -22,7 +22,7 @@ import { ActsReader } from "../acts-reader.tz";
 
 partial class ActsReader {
   private readonly isTrackedHold(hold: TypeHold): boolean {
-    return hold != TypeHold.Plain && hold != TypeHold.Shared;
+    return hold != TypeHold.Plain;
   }
 
   private signatureMade(

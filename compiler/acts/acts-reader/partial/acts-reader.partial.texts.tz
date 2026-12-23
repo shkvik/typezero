@@ -1,0 +1,263 @@
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetOperand } from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  ActsField,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReader } from "../acts-reader.tz";
+
+partial class ActsReader {
+  private readonly bareShapeOf(value: LLVMValue): int {
+    const known = this.ledger.madeShapeOf(value);
+
+    return this.ledger.texts.staticShapeOf(value, known);
+  }
+
+  private insideKept(from: int, into: int): void {
+    const isInside = this.insides.has(from);
+    if (isInside) {
+      this.insides.add(into);
+    } else {
+      this.outsides.add(into);
+    }
+
+    if (this.insides.has(into) && this.outsides.has(into)) {
+      this.gap("a value is inside a counted value on one way only");
+    }
+  }
+
+  private jumped(next: int): void {
+    this.exitKept({ kind: ExitKind.Jump, first: next, second: 0, third: 0 });
+  }
+
+  private insideRead(
+    into: int,
+    holder: int,
+    isNullable: boolean,
+    isWhole: boolean,
+  ): void {
+    if (!isWhole) {
+      this.insides.add(into);
+    }
+
+    this.act(PieceKind.Read, holder, 0, 0);
+
+    if (!isNullable) {
+      return this.act(PieceKind.Copy, into, holder, 0);
+    }
+
+    const full = this.blockAdded();
+    const empty = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.exitKept({
+      kind: ExitKind.Branch,
+      first: full,
+      second: empty,
+      third: 0,
+    });
+    this.now = full;
+    this.act(PieceKind.Copy, into, holder, 0);
+    this.jumped(after);
+    this.now = empty;
+    this.act(PieceKind.Clear, into, 0, 0);
+    this.jumped(after);
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private insideLoaded(load: LLVMValue, field: ActsField): void {
+    if (this.isReplaced(load)) {
+      return this.gap("a part of a counted value is taken");
+    }
+
+    const into = this.registerOf(load);
+    const { holder, isNullable, isWhole } = field;
+
+    this.insideRead(into, holder, isNullable, isWhole);
+  }
+
+  private bareFilled(
+    field: ActsField,
+    value: LLVMValue,
+    isFilling: boolean,
+  ): void {
+    const made = this.bareMade(value, this.bareShapeOf(value));
+    let kind = PieceKind.Store;
+    if (isFilling) {
+      kind = PieceKind.Put;
+    }
+
+    this.act(kind, field.holder, field.part, made);
+  }
+
+  private copiedIfAny(source: LLVMValue, into: int, shape: int): void {
+    if (this.isNull(source)) {
+      return this.act(PieceKind.Clear, into, 0, 0);
+    }
+    if (!this.isTracked(source)) {
+      return this.made(into, shape);
+    }
+
+    const from = this.registerOf(source);
+    const full = this.blockAdded();
+    const empty = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.tested(from, empty, full);
+    this.now = full;
+    this.act(PieceKind.Read, from, 0, 0);
+    this.made(into, shape);
+    this.jumped(after);
+    this.now = empty;
+    this.act(PieceKind.Clear, into, 0, 0);
+    this.jumped(after);
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private holderMade(step: LLVMValue, into: int): void {
+    const source = LLVMGetOperand(step, 0);
+    const shape = this.ledger.madeShapeOf(step);
+    if (this.ledger.texts.isMaybe(step)) {
+      return this.copiedIfAny(source, into, shape);
+    }
+
+    this.made(into, shape);
+  }
+
+  private partsRead(call: LLVMValue): void {
+    for (const part of this.ledger.texts.partsOf(call)) {
+      if (this.isTracked(part)) {
+        this.act(PieceKind.Read, this.registerOf(part), 0, 0);
+      }
+    }
+  }
+
+  private cutCalled(call: LLVMValue, into: int): void {
+    const cut = this.ledger.texts.cutOf(call);
+    if (cut == undefined) {
+      return;
+    }
+
+    const flag = this.registerOf(cut.flag);
+
+    this.flagLoads.set(flag, flag);
+    this.tests.set(flag, {
+      register: flag,
+      isFullWhenYes: true,
+      slot: -1,
+      home: this.home,
+    });
+
+    if (!this.isTracked(cut.source)) {
+      this.made(into, kLeafShape);
+
+      return this.act(PieceKind.Mark, flag, 0, 0);
+    }
+
+    const source = this.registerOf(cut.source);
+    const look = this.blockAdded();
+    const own = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.act(PieceKind.Read, source, 0, 0);
+    this.exitKept({
+      kind: ExitKind.Branch,
+      first: look,
+      second: own,
+      third: 0,
+    });
+    this.now = look;
+    this.act(PieceKind.Copy, into, source, 0);
+    this.act(PieceKind.Clear, flag, 0, 0);
+    this.jumped(after);
+    this.now = own;
+    this.made(into, kLeafShape);
+    this.act(PieceKind.Mark, flag, 0, 0);
+    this.jumped(after);
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private appendedCalled(call: LLVMValue, into: int): void {
+    const first = LLVMGetOperand(call, 0);
+    const second = LLVMGetOperand(call, 1);
+    if (this.isTracked(second)) {
+      this.act(PieceKind.Read, this.registerOf(second), 0, 0);
+    }
+    if (this.isTracked(first)) {
+      const given = this.registerOf(first);
+
+      this.added(this.piece(PieceKind.DropIf, given, 0, 0, kLeafShape));
+    } else if (!this.isBare(first)) {
+      this.gap("a text the model does not see is made longer");
+    }
+
+    this.made(into, kLeafShape);
+  }
+
+  private pickEmitted(select: LLVMValue): void {
+    if (!this.isTracked(select)) {
+      return;
+    }
+
+    const into = this.registerOf(select);
+    const flag = this.registerOf(LLVMGetOperand(select, 0));
+    const test = this.tests.get(flag);
+    if (test == undefined) {
+      return this.gap("a text is picked by a flag the model does not see");
+    }
+
+    const yes = this.blockAdded();
+    const no = this.blockAdded();
+    const after = this.blockAdded();
+    const tested = this.testedOf(test);
+    if (test.isFullWhenYes) {
+      this.tested(tested, no, yes);
+    } else {
+      this.tested(tested, yes, no);
+    }
+
+    this.now = yes;
+    this.pickedFrom(into, LLVMGetOperand(select, 1));
+    this.jumped(after);
+    this.now = no;
+    this.pickedFrom(into, LLVMGetOperand(select, 2));
+    this.jumped(after);
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private pickedFrom(into: int, value: LLVMValue): void {
+    if (this.isNull(value)) {
+      return this.act(PieceKind.Clear, into, 0, 0);
+    }
+    if (this.isTracked(value)) {
+      const from = this.registerOf(value);
+
+      this.insideKept(from, into);
+
+      return this.act(PieceKind.Copy, into, from, 0);
+    }
+    if (this.isBare(value)) {
+      return this.made(into, this.bareShapeOf(value));
+    }
+
+    this.gap("a text the model does not see is picked");
+  }
+
+  private guestRead(value: LLVMValue, left: ActsPiece[]): void {
+    if (!this.isTracked(value)) {
+      return;
+    }
+
+    const register = this.registerOf(value);
+
+    this.act(PieceKind.Read, register, 0, 0);
+    left.push(this.piece(PieceKind.Read, register, 0, 0, 0));
+  }
+}

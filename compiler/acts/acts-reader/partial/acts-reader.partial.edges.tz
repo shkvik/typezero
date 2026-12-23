@@ -284,10 +284,11 @@ partial class ActsReader {
       const value = LLVMGetIncomingValue(phi, index);
 
       froms.push(this.blockOf(LLVMGetIncomingBlock(phi, index)));
-      shapes.push(this.ledger.madeShapeOf(value));
+      shapes.push(this.bareShapeOf(value));
       codes.push(this.codeOf(value));
 
       if (this.isTracked(value)) {
+        this.insideKept(this.registerOf(value), into);
         values.push(this.registerOf(value));
       } else if (this.isNull(value)) {
         values.push(kNothingResult);

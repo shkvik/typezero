@@ -222,11 +222,12 @@ partial class Lowering {
       this.stored(frame, place, converted);
 
       if (isMoved) {
-        frame.made.store(this.ir.zero(spot.ir), pointer);
+        this.emptied(frame, spot.ir, pointer);
       }
     }
 
     this.dropping(frame, value);
+    this.objectClosed(frame, object, target);
 
     return { type: kPointerType, value: object, tz: target, owned: true };
   }
@@ -266,7 +267,7 @@ partial class Lowering {
       this.ledger.viewMade(view, shape);
     }
 
-    frame.made.store(this.ir.zero(to.struct), view);
+    this.emptied(frame, to.struct, view);
     frame.made.store(this.ir.integer(kIntType, kImmortalCount), count);
     frame.made.store(to.descriptor, kind);
 

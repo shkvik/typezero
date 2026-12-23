@@ -690,6 +690,38 @@ theorem Fits.filling {r : Nat} {tops : List Nat} {s : Shape}
       · rw [if_no here] at inside
         exact marked.notes.fulls n was i old alive inside
 
+/-- What was added to a part of a whole value is there, so the part holds something. -/
+theorem Fits.brim (fits : Fits frame guest origin place tag c m) {a i : Nat}
+    (some_cell : ∀ b, m.target a = some b → m.cells b i ≠ []) :
+    Fits frame guest origin place tag (c.brim a i) m := by
+  unfold Check.brim
+  cases owner : c.owner a with
+  | none => exact fits
+  | some pair =>
+    obtain ⟨n, root⟩ := pair
+    have filled := some_cell (place n) (fits.target owner).2
+    refine fits.refilled ⟨fits.notes.low_way, fits.notes.low_came, ?_, ?_, ?_⟩
+    · intro x k j y now noted value known alive
+      obtain ⟨was, old, is, _⟩ := refilled_root known
+      rw [is] at alive ⊢
+      exact fits.notes.ways x k j y was noted value old alive
+    · intro x k j now noted value known alive
+      obtain ⟨was, old, is, _⟩ := refilled_root known
+      rw [is] at alive
+      exact fits.notes.cames x k j was noted value old alive
+    · intro k now j known alive inside
+      obtain ⟨was, old, is, full⟩ := refilled_root known
+      rw [is] at alive
+      rw [full] at inside
+      by_cases here : k = n
+      · rw [if_yes here] at inside
+        rcases List.mem_cons.mp inside with new | before
+        · rw [here, new]
+          exact filled
+        · exact fits.notes.fulls k was j old alive before
+      · rw [if_no here] at inside
+        exact fits.notes.fulls k was j old alive inside
+
 theorem Check.drained_is (c : Check) (n : Nat) (spares : Nat → Bool) :
     c.drained n spares =
       c.refilled (fun j full => if j = n then full.filter spares else full)

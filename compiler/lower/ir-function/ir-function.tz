@@ -101,8 +101,8 @@ export class IrFunction {
     return LLVMBuildAlloca(this.entryBuilder, this.typeOf(type), cname);
   }
 
-  public readonly entryStore(value: LLVMValue, pointer: LLVMValue): void {
-    LLVMBuildStore(this.entryBuilder, value, pointer);
+  public readonly entryStore(value: LLVMValue, pointer: LLVMValue): LLVMValue {
+    return LLVMBuildStore(this.entryBuilder, value, pointer);
   }
 
   public readonly block(prefix: string): LLVMBlock {
@@ -214,9 +214,10 @@ export class IrFunction {
     return LLVMBuildLoad2(this.builder, this.typeOf(type), pointer, "");
   }
 
-  public readonly store(value: LLVMValue, pointer: LLVMValue): void {
+  public readonly store(value: LLVMValue, pointer: LLVMValue): LLVMValue {
     this.alive();
-    LLVMBuildStore(this.builder, value, pointer);
+
+    return LLVMBuildStore(this.builder, value, pointer);
   }
 
   public readonly element(

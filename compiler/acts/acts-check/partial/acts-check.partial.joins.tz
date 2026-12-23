@@ -53,12 +53,43 @@ partial class ActsCheck {
       made.registerPut(register, seen);
     }
 
+    this.emptiesMet(made, state, turns);
+
     const isWhole = this.isAllHeld(made);
     if (!isWhole || !this.isMetBy(made, known) || !this.isMetBy(made, state)) {
       return undefined;
     }
 
     return made;
+  }
+
+  private emptiesMet(
+    made: ActsState,
+    state: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): void {
+    const next = made.next();
+
+    for (let number = 0; number < next; number++) {
+      const root = made.rootOf(number);
+      const other = state.rootOf(this.turned(turns, number));
+      if (root == undefined || other == undefined || root.empty == 0) {
+        continue;
+      }
+
+      const known = other.empty;
+      const parts = this.lists
+        .listOf(root.empty)
+        .filter((part) => this.lists.has(known, part));
+      const empty = this.lists.idOf(parts);
+      if (empty == root.empty) {
+        continue;
+      }
+
+      const lost = this.changedRoot(root, root.srcs, root.isStale, empty);
+
+      made.rootPut(number, this.refilled(lost, root.full));
+    }
   }
 
   private isMetBy(made: ActsState, state: Read<ActsState>): boolean {

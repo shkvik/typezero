@@ -31,16 +31,25 @@ partial class ActsReader {
       return this.strange(into, holder);
     }
 
+    const isFrozen = name.isInside && !this.selves.has(holder);
+    const isInside = isFrozen || this.insides.has(holder);
+
     this.fields.set(into, {
       holder,
       part: name.part,
       isTracked: name.isTracked,
       isNullable: name.kind == HeapKind.Maybe,
       isSeen: this.tracked.has(holder),
+      isInside,
+      isWhole: name.isWhole,
     });
 
     const isSeen = this.tracked.has(into) && this.tracked.has(holder);
-    if (isSeen && name.kind == HeapKind.Maybe) {
+    if (isSeen && isInside) {
+      const isNullable = name.kind == HeapKind.Maybe;
+
+      this.insideRead(into, holder, isNullable, name.isWhole);
+    } else if (isSeen && name.kind == HeapKind.Maybe) {
       this.act(PieceKind.Field, into, holder, name.part);
     } else if (isSeen) {
       this.act(PieceKind.Item, into, holder, name.part);
@@ -63,6 +72,9 @@ partial class ActsReader {
     }
     if (!field.isTracked) {
       return this.act(PieceKind.Read, field.holder, 0, 0);
+    }
+    if (field.isInside) {
+      return this.insideLoaded(load, field);
     }
     if (this.isReplaced(load)) {
       const isMade = this.mades.has(field.holder);
@@ -154,7 +166,7 @@ partial class ActsReader {
     this.pending.delete(address);
 
     if (this.isWorldEnded && this.isWorldHome(field.holder)) {
-      if (!this.isNull(value)) {
+      if (!this.isEmptied(store, value)) {
         this.gap("a global is written after the globals are freed");
       }
 
@@ -170,12 +182,18 @@ partial class ActsReader {
     if (!field.isTracked) {
       return this.act(PieceKind.Read, field.holder, 0, 0);
     }
-    if (this.isNull(value)) {
+    if (field.isInside) {
+      return this.gap("a part of a counted value is replaced");
+    }
+    if (this.isEmptied(store, value)) {
       if (!isFilling) {
         this.emptyStored(field);
       }
 
       return;
+    }
+    if (this.isBare(value)) {
+      return this.bareFilled(field, value, isFilling);
     }
     if (!this.isTracked(value)) {
       return this.gap("an unknown pointer is put into a field");

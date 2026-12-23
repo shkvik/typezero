@@ -321,7 +321,6 @@ partial class Lowering {
     const value = frame.made.load(type, address);
     const item: IrValue = { type, value, tz, owned: taking.isGiven };
 
-    this.lookNoted(item, taking.isGiven);
     this.popNamed(value, array, tz, taking.isGiven);
     frame.made.store(last, taking.lengthField);
 
@@ -477,13 +476,18 @@ partial class Lowering {
     }
 
     const isCopy = this.values.isCopy(this.values.types.store.itemOf(object));
+    const isKept = !isCopy && array.owned == true;
     const copy = this.concatBase(frame, array, isCopy);
 
     for (const other of others) {
       this.concatAppend(frame, copy, other, isCopy);
     }
 
-    return { type: kPointerType, value: copy, tz: object, owned: true };
+    if (isKept) {
+      return { type: kPointerType, value: copy, tz: object, owned: true };
+    }
+
+    return this.arrayMade(frame, copy, object);
   }
 
   private concatBase(frame: Frame, array: IrValue, isCopy: boolean): LLVMValue {
@@ -503,8 +507,7 @@ partial class Lowering {
     const none = this.ir.zero(kFlagType);
     const copy = frame.made.call(copying, [array.value, zero, zero, none]);
 
-    this.copyNoted(copy, array.tz);
-
+    this.copyNoted(copy, this.openArrayType(array.tz));
     this.dropping(frame, array);
 
     return copy;

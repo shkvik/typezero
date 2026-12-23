@@ -194,15 +194,14 @@ partial class OwnershipCheck {
     const checks = this.heldChecks.splice(0, this.heldChecks.length);
 
     for (const check of checks) {
-      if (!this.isHeldChanged(check)) {
-        continue;
-      }
-
       const write = check.write;
       if (write.kind == HoldKind.Copy) {
         this.heldCopies.add(write.id);
         this.noteCalledCopy(check.home, write);
 
+        continue;
+      }
+      if (!this.isHeldChanged(check)) {
         continue;
       }
 

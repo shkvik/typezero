@@ -234,6 +234,21 @@ export class ActsState {
     cellPut(this.known, number, false);
   }
 
+  public rootsCut(count: int): void {
+    while (this.known.length > count) {
+      this.known.pop();
+      this.alive.pop();
+      this.forms.pop();
+      this.srcs.pop();
+      this.stale.pop();
+      this.lent.pop();
+      this.frozen.pop();
+      this.params.pop();
+      this.empties.pop();
+      this.fulls.pop();
+    }
+  }
+
   public rootAdded(root: ActsRoot | undefined): int {
     const number = this.known.length;
 

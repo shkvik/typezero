@@ -20,15 +20,20 @@ def paired (a : Nat) : List Nat → List Nat → Option Nat
   | x :: xs, b :: bs => if x = a then some b else paired a xs bs
   | _, _ => none
 
-/-- Which root of `after` a root of `head` is: the registers that point at it or into its
-value tell. A root no register points at keeps its number. -/
+/-- Which root of `after` a root of `head` is: the registers that point at it tell first,
+then the registers that point into its value. A root no register points at keeps its
+number. -/
 def Check.turned (head after : Check) (width : Nat) (a : Nat) : Nat :=
-  ((List.range width).findSome? fun r =>
+  let whole := (List.range width).findSome? fun r =>
     match head.seen r, after.seen r with
     | .root x, .root b => if x = a then some b else none
+    | _, _ => none
+  let inner := (List.range width).findSome? fun r =>
+    match head.seen r, after.seen r with
     | .item xs _, .item bs _ => paired a xs bs
     | .loose xs _, .loose bs _ => paired a xs bs
-    | _, _ => none).getD a
+    | _, _ => none
+  whole.getD (inner.getD a)
 
 /-- The roots `bs` are among the roots `as`, turned. -/
 def coversTops (turn : Nat → Nat) (next : Nat) (as bs : List Nat) : Bool :=

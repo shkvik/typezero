@@ -224,8 +224,12 @@ partial class Lowering {
     const isListed = this.listedDict(expr) != undefined;
     if (!isListed && source?.kind == TypeKind.Array) {
       const given = this.wantedValue(frame, expr, object);
+      const part = this.convertedOrNone(frame, given, object, expr.loc);
+      if (part == undefined || given == undefined) {
+        return part;
+      }
 
-      return this.convertedOrNone(frame, given, object, expr.loc);
+      return this.partKept(part, given);
     }
 
     const isDict = isListed || source?.kind == TypeKind.Dict;

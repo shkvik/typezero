@@ -23,39 +23,6 @@ import {
 import { ActsCheck } from "../acts-check.tz";
 
 partial class ActsCheck {
-  private tidied(state: Read<ActsState>): ActsState {
-    const made = state.clone();
-    const width = state.width();
-    const next = state.next();
-    const gone = this.seen(SeenKind.Gone, 0, 0);
-
-    for (let register = 0; register < width; register++) {
-      const seen = state.seenOf(register);
-      const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
-      if (seen.kind == SeenKind.Root && !state.isLive(seen.first)) {
-        made.seenPut(register, gone);
-      } else if (isList && !this.allLive(state, seen.first)) {
-        made.seenPut(register, gone);
-      }
-    }
-
-    for (let number = 0; number < next; number++) {
-      const root = state.rootOf(number);
-      if (root == undefined) {
-        continue;
-      }
-      if (!root.isAlive) {
-        made.rootLost(number);
-      } else if (!root.isStale && !this.allLive(state, root.srcs)) {
-        const lost = this.changedRoot(root, root.srcs, true, root.empty);
-
-        made.rootPut(number, this.refilled(lost, root.full));
-      }
-    }
-
-    return made;
-  }
-
   private isReached(
     labels: Read<ActsState[][]>,
     next: int,
@@ -75,7 +42,12 @@ partial class ActsCheck {
     return false;
   }
 
-  private nearOf(list: Read<ActsState[]>, state: Read<ActsState>): int {
+  private nearOf(
+    list: Read<ActsState[]>,
+    state: Read<ActsState>,
+    alive: Read<boolean[]>,
+  ): int {
+    const isFew = list.length < kJoinedLabels;
     let near = list.length;
 
     for (let index = 0; index < list.length; index++) {
@@ -91,7 +63,9 @@ partial class ActsCheck {
       if (this.coversNotes(known, state, turns)) {
         return -1;
       }
-      if (near == list.length) {
+
+      const isKept = !isFew || this.keepsWays(known, state, turns, alive);
+      if (near == list.length && isKept) {
         near = index;
       }
     }
@@ -115,7 +89,13 @@ partial class ActsCheck {
     label.waitAgain();
   }
 
-  private underOf(list: Read<ActsState[]>, label: Read<ActsState>): int {
+  private underOf(
+    list: Read<ActsState[]>,
+    label: Read<ActsState>,
+    alive: Read<boolean[]>,
+  ): int {
+    const isFew = list.length < kJoinedLabels;
+
     for (let index = 0; index < list.length; index++) {
       const known = list[index];
       if (known == undefined || !this.mayCover(label, known)) {
@@ -123,7 +103,10 @@ partial class ActsCheck {
       }
 
       const turns = this.turnsOf(label, known);
-      if (this.coversPlain(label, known, turns)) {
+      if (!this.coversPlain(label, known, turns)) {
+        continue;
+      }
+      if (!isFew || this.keepsWays(label, known, turns, alive)) {
         return index;
       }
     }
@@ -153,7 +136,8 @@ partial class ActsCheck {
       return;
     }
 
-    const near = this.nearOf(list, state);
+    const alive = lives[next]?.slice() ?? [];
+    const near = this.nearOf(list, state, alive);
     if (near < 0) {
       return;
     }
@@ -169,8 +153,9 @@ partial class ActsCheck {
     const label = this.tidied(state);
 
     this.dimmed(label, lives[next]);
+    this.compacted(label);
 
-    const under = this.underOf(list, label);
+    const under = this.underOf(list, label, alive);
     if (under >= 0) {
       this.widened(list, under, label);
 

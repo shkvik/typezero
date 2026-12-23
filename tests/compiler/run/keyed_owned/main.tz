@@ -1,0 +1,48 @@
+// A field with an owner that is read by a name known only when the program runs, out of a
+// record that is kept and out of one that is thrown away.
+class Dog {
+  public readonly tags: string[];
+
+  public constructor(tag: string) {
+    this.tags = [`${tag}!`];
+  }
+}
+
+interface Pair {
+  dog: Dog;
+  other: Dog;
+}
+
+interface Words {
+  first: string;
+  second: string;
+}
+
+function words(mark: int): Own<Words> {
+  return { first: `one ${mark}`, second: `two ${mark}` };
+}
+
+function pairs(mark: int): Own<Pair> {
+  return { dog: new Dog(`a${mark}`), other: new Dog(`b${mark}`) };
+}
+
+function main(): void {
+  const keys: ("first" | "second")[] = ["second", "first"];
+
+  for (const key of keys) {
+    console.log(words(3)[key]);
+  }
+
+  const dogs: ("dog" | "other")[] = ["other", "dog"];
+  const pair = pairs(1);
+
+  for (const key of dogs) {
+    console.log(pair[key].tags[0]);
+
+    const taken = pairs(5)[key];
+
+    console.log(taken.tags[0]);
+  }
+}
+
+main();

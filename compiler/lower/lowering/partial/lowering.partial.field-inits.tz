@@ -269,6 +269,7 @@ partial class Lowering {
     const object = this.allocated(frame, layout);
 
     this.fieldsInitialized(frame, type, object);
+    this.objectClosed(frame, object, type);
 
     return { type: kPointerType, value: object, tz: type, owned: true };
   }
@@ -286,6 +287,8 @@ partial class Lowering {
     for (const field of this.shapeFieldsOf(layout)) {
       this.emptyFieldStored(frame, type, object, field, loc);
     }
+
+    this.objectClosed(frame, object, type);
 
     return { type: kPointerType, value: object, tz: type, owned: true };
   }

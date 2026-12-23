@@ -127,7 +127,7 @@ partial class Lowering {
       owner: frame.id,
     };
 
-    frame.made.entryStore(this.ir.zero(slotType), slot);
+    this.emptyStarted(frame, slotType, slot);
 
     const isStarted = this.methodStart(frame, member.name, place, result);
     if (!isStarted) {
@@ -143,7 +143,8 @@ partial class Lowering {
       return undefined;
     }
 
-    const isLent = member.name == kFindName && array.owned != true;
+    const isKept = array.owned == true || array.ownedFlag != undefined;
+    const isLent = member.name == kFindName && !isKept;
     const isStaticArray = array.owned != true && array.isStatic == true;
     const item = this.staticOrSame(loop.item, isStaticArray);
     const isStepped = this.callbackStep(
@@ -167,7 +168,7 @@ partial class Lowering {
 
     const value = frame.made.load(slotType, slot);
 
-    frame.made.store(this.ir.zero(slotType), slot);
+    this.emptied(frame, slotType, slot);
 
     if (member.name == kRetainName) {
       const places: IrValue = {

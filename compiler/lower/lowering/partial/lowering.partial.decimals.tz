@@ -89,6 +89,8 @@ partial class Lowering {
     const zero = this.ir.zero(kIntType);
     const placed = frame.made.insert(first, zero, 1);
 
+    this.bareNoted(placed, tz);
+
     return { type: kDecimalType, value: placed, tz };
   }
 

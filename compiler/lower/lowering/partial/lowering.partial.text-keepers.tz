@@ -1,0 +1,103 @@
+import { kLeafShape, kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { ActShapeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kBooleanType, kStringType } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private keeperOf(
+    frame: Read<Frame>,
+    type: string,
+    flag: LLVMValue | undefined,
+  ): LLVMValue | undefined {
+    if (flag == undefined || type != kStringType) {
+      return undefined;
+    }
+
+    const keeper = frame.made.slot(type, "kept.text");
+
+    this.emptyStarted(frame, type, keeper);
+
+    return keeper;
+  }
+
+  private ownerNoted(place: Read<Place>, nest: int): void {
+    const keeper = place.keeper;
+    if (keeper == undefined) {
+      return this.ledger.ownerMade(place.pointer, place.flag, nest);
+    }
+
+    let shape = kNoShape;
+    if (nest != kNoShape || this.isTrackedItem(place.tz)) {
+      const inside = this.actShapeOf(place.tz);
+
+      shape = this.ledger.shapeMade(ActShapeKind.Own, inside, kLeafShape);
+    }
+
+    this.variableNoted(keeper, place.tz);
+    this.ledger.ownerMade(keeper, undefined, shape);
+    this.ledger.ownerMade(place.pointer, place.flag, kNoShape);
+  }
+
+  private keeperTaken(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    keeper: LLVMValue,
+  ): IrValue {
+    const { type, tz, pointer } = place;
+    const value = frame.made.load(type, keeper);
+
+    this.emptied(frame, type, keeper);
+    this.emptied(frame, type, pointer);
+
+    return { type, value, tz, owned: true };
+  }
+
+  private keeperReleased(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    keeper: LLVMValue,
+  ): void {
+    const old = this.keeperTaken(frame, place, keeper);
+
+    this.dropping(frame, old);
+  }
+
+  private keeperFilled(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    value: Read<IrValue>,
+    ownedFlag: LLVMValue | undefined,
+  ): void {
+    const { type, keeper, flag, pointer } = place;
+    if (keeper == undefined || flag == undefined) {
+      return;
+    }
+    if (ownedFlag != undefined) {
+      const none = this.ir.zero(type);
+      const kept = frame.made.select(ownedFlag, value.value, none);
+
+      this.ledger.texts.picked(kept);
+      frame.made.store(kept, keeper);
+      frame.made.store(value.value, pointer);
+      frame.made.store(ownedFlag, flag);
+
+      return;
+    }
+    if (!this.isOwnedBranch(value)) {
+      this.emptied(frame, type, keeper);
+      frame.made.store(value.value, pointer);
+      frame.made.store(this.ir.zero(kBooleanType), flag);
+
+      return;
+    }
+
+    frame.made.store(value.value, keeper);
+
+    const kept = frame.made.load(type, keeper);
+
+    frame.made.store(kept, pointer);
+    frame.made.store(this.ir.integer(kBooleanType, "1"), flag);
+  }
+}

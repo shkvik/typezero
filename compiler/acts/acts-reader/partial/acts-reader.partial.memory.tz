@@ -21,7 +21,10 @@ import {
 import {
   HeapKind,
   HeapName,
+  LedgerLock,
+  LockKind,
 } from "../../../ledger/types/ledger.types.notes.tz";
+import { kLeafShape, kNoShape } from "../../../ledger/const/ledger.const.tz";
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
 import {
   LLVMConstIntGetZExtValue,
@@ -61,13 +64,13 @@ partial class ActsReader {
       this.isWorldEnded = this.endedBlocks.has(this.now);
       this.home = this.now;
       this.isPure = true;
-      this.locksEmitted(this.ledger.lockAt(block));
+      this.locksEmitted(this.ledger.locks.firstAt(block));
 
       let instruction = LLVMGetFirstInstruction(block);
 
       while (instruction != undefined) {
         this.instructionEmitted(instruction);
-        this.locksEmitted(this.ledger.lockAfter(instruction));
+        this.locksEmitted(this.ledger.locks.firstAfter(instruction));
         this.worldEnded(instruction);
         instruction = LLVMGetNextInstruction(instruction);
       }
@@ -80,24 +83,43 @@ partial class ActsReader {
     let index = first;
 
     while (index >= 0) {
-      const lock = this.ledger.lockOf(index);
+      const lock = this.ledger.locks.lockOf(index);
       if (lock == undefined) {
         return;
       }
       if (this.isTracked(lock.value)) {
-        const register = this.registerOf(lock.value);
-        let kind = PieceKind.Lock;
-        if (lock.isLeaving) {
-          kind = PieceKind.DropIf;
-        }
-
-        this.added(this.piece(kind, register, 0, 0, lock.shape));
+        this.lockEmitted(lock);
       } else {
         this.gap("a value the model does not see is locked");
       }
 
       index = lock.next;
     }
+  }
+
+  private lockEmitted(lock: Read<LedgerLock>): void {
+    const register = this.registerOf(lock.value);
+    const { shape, into } = lock;
+    if (lock.kind == LockKind.Lock) {
+      return this.added(this.piece(PieceKind.Lock, register, 0, 0, shape));
+    }
+    if (lock.kind == LockKind.Leave) {
+      return this.added(this.piece(PieceKind.DropIf, register, 0, 0, shape));
+    }
+
+    const after = this.blockAdded();
+    if (lock.isMaybe) {
+      const full = this.blockAdded();
+
+      this.tested(register, after, full);
+      this.now = full;
+    }
+
+    this.added(this.piece(PieceKind.DropIf, register, 0, 0, shape));
+    this.fullMade(register, into);
+    this.jumped(after);
+    this.now = after;
+    this.ends.set(this.home, after);
   }
 
   private instructionEmitted(instruction: LLVMValue): void {
@@ -163,9 +185,16 @@ partial class ActsReader {
     if (this.isCapture(pointer)) {
       return;
     }
+
+    const shape = this.ledger.madeShapeOf(load);
+    if (shape != kNoShape) {
+      return this.made(into, shape);
+    }
     if (this.slots.has(from)) {
       if (this.tracked.has(from)) {
         const turn = this.turns.get(from) ?? 0;
+
+        this.insideKept(from, into);
 
         this.act(PieceKind.Copy, into, from, 0);
         this.loads.set(into, { slot: from, turn, home: this.home });
@@ -177,10 +206,10 @@ partial class ActsReader {
       return;
     }
     if (this.flags.has(from)) {
-      this.flagLoads.set(into, from);
-      this.tests.set(into, this.testOf(from, true));
+      this.flagLoads.set(into, into);
+      this.tests.set(into, this.testOf(into, true));
 
-      return;
+      return this.act(PieceKind.Copy, into, from, 0);
     }
 
     const name = this.ledger.heapNameOf(load);
@@ -195,10 +224,6 @@ partial class ActsReader {
     if (this.isWholeLoad(load)) {
       return this.act(PieceKind.Copy, into, from, 0);
     }
-    if (this.countedGlobals.has(pointer)) {
-      return;
-    }
-
     this.touched(pointer);
 
     if (this.isPointer(load)) {
@@ -279,11 +304,11 @@ partial class ActsReader {
     const value = LLVMGetOperand(store, 0);
     const pointer = LLVMGetOperand(store, 1);
     const into = this.registerOf(pointer);
-    if (this.isCapture(pointer)) {
+    if (this.isCapture(pointer) || this.ledger.texts.isPart(store)) {
       return;
     }
     if (this.slots.has(into)) {
-      return this.slotStored(pointer, value);
+      return this.slotStored(store, pointer, value);
     }
     if (this.flags.has(into)) {
       return this.flagStored(into, value);
@@ -301,14 +326,18 @@ partial class ActsReader {
     if (this.isHeld(value)) {
       return this.gap("a tracked value is stored without a name");
     }
-    if (this.isNull(value) && this.isDrained(value, pointer)) {
+    if (this.isEmptied(store, value) && this.isDrained(value, pointer)) {
       return;
     }
 
     this.touched(pointer);
   }
 
-  private slotStored(pointer: LLVMValue, value: LLVMValue): void {
+  private slotStored(
+    store: LLVMValue,
+    pointer: LLVMValue,
+    value: LLVMValue,
+  ): void {
     const slot = this.registerOf(pointer);
     if (!this.tracked.has(slot)) {
       return;
@@ -319,13 +348,15 @@ partial class ActsReader {
     this.turns.set(slot, turn + 1);
     this.testsBroken(slot);
 
-    if (this.isNull(value) && this.ledger.isView(pointer)) {
+    const isEmpty = this.isEmptied(store, value);
+
+    if (isEmpty && this.ledger.isView(pointer)) {
       this.viewFreed(pointer);
     }
-    if (this.isNull(value) && this.ledger.isRecordMade(pointer)) {
+    if (isEmpty && this.ledger.isRecordMade(pointer)) {
       return this.made(slot, this.ledger.madeShapeOf(pointer));
     }
-    if (this.isNull(value)) {
+    if (isEmpty) {
       return this.act(PieceKind.Clear, slot, 0, 0);
     }
     if (this.isTracked(value)) {
@@ -337,6 +368,8 @@ partial class ActsReader {
         this.selves.delete(slot);
       }
 
+      this.insideKept(given, slot);
+
       return this.act(PieceKind.Copy, slot, given, 0);
     }
     if (this.isBare(value)) {
@@ -344,6 +377,10 @@ partial class ActsReader {
     }
 
     this.gap("an unknown pointer goes into a tracked variable");
+  }
+
+  private readonly isEmptied(store: LLVMValue, value: LLVMValue): boolean {
+    return this.ledger.texts.isEmptied(store) || this.isNull(value);
   }
 
   private flagStored(flag: int, value: LLVMValue): void {
@@ -402,6 +439,10 @@ partial class ActsReader {
   private stepEmitted(step: LLVMValue): void {
     const from = this.registerOf(LLVMGetOperand(step, 0));
     const into = this.registerOf(step);
+    if (this.ledger.texts.isHolder(step)) {
+      return this.holderMade(step, into);
+    }
+
     const name = this.ledger.heapNameOf(step);
     if (name != undefined && name.kind == HeapKind.Capture) {
       return;

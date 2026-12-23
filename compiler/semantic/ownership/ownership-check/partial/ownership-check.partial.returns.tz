@@ -30,6 +30,13 @@ partial class OwnershipCheck {
       const valueExpr = tree.exprOf(expr.valueId);
       const targetExpr = tree.exprOf(expr.targetId);
       const mark = this.holdMark();
+      if (this.isCallTarget(targetExpr)) {
+        this.calledBase(targetExpr, expr);
+        this.evaluate(valueExpr);
+        this.dropHolds(mark);
+
+        return this.copyOperand(expr.loc);
+      }
 
       this.holdTarget(targetExpr);
       this.evaluate(valueExpr);
@@ -60,6 +67,7 @@ partial class OwnershipCheck {
       this.widenFor(valueItem, wanted);
 
       const mark = this.holdMark();
+      const called = this.calledBase(target, expr);
 
       this.holdTarget(target);
 
@@ -75,7 +83,7 @@ partial class OwnershipCheck {
       this.checkStaticReplaced(target, expr.loc);
       this.liveFrom = this.lastLocIn(exprValue);
 
-      const base = this.changedBase(target, expr.loc);
+      const base = called ?? this.changedBase(target, expr.loc);
 
       this.checkFill(target, base, expr.loc);
       this.liveFrom = -1;
@@ -91,6 +99,50 @@ partial class OwnershipCheck {
     this.evaluate(tree.exprOf(expr.valueId));
 
     return this.copyOperand(expr.loc);
+  }
+
+  private calledBase(target: Expr, expr: AssignExpr): Operand | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (!this.isCallTarget(target)) {
+      return undefined;
+    }
+
+    const value = tree.exprOf(expr.valueId);
+
+    this.liveFrom = this.lastLocIn(value);
+
+    const base = this.changedBase(target, expr.loc);
+
+    this.liveFrom = -1;
+
+    if (target.kind == ExprKind.Member || target.kind == ExprKind.Index) {
+      const object = tree.exprOf(target.objectId);
+
+      this.hold(base, object);
+    }
+
+    return base;
+  }
+
+  private readonly isCallTarget(target: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.Member:
+      case ExprKind.Index: {
+        const object = tree.exprOf(target.objectId);
+
+        return object.kind == ExprKind.Call || this.isCallTarget(object);
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(target.operandId);
+
+        return operand.kind == ExprKind.Call || this.isCallTarget(operand);
+      }
+      default:
+        return false;
+    }
   }
 
   private placeValue(

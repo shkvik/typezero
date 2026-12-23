@@ -128,6 +128,8 @@ export type ActsField = {
   readonly isTracked: boolean;
   readonly isNullable: boolean;
   readonly isSeen: boolean;
+  readonly isInside: boolean;
+  readonly isWhole: boolean;
 };
 
 export type ActsTest = {

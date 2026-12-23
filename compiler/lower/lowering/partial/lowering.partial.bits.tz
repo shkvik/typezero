@@ -217,6 +217,8 @@ partial class Lowering {
       );
     }
 
+    this.objectClosed(frame, object, result);
+
     return { type: kPointerType, value: object, tz: result, owned: true };
   }
 

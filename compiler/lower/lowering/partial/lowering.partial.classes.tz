@@ -1,4 +1,5 @@
 import { kNoReceiver } from "../../../ledger/const/ledger.const.tz";
+import { LedgerSelf } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   ClassDecl,
   MethodKind,
@@ -307,6 +308,8 @@ partial class Lowering {
     const isStatic = fn.role?.method == MethodKind.Static;
     if (isStatic || !this.isTrackedHold(this.ledgerHold(self))) {
       selfShape = kNoReceiver;
+    } else if (receiver == LedgerSelf.Maker && this.isSharedType(self)) {
+      selfShape = this.openActShape(self);
     }
 
     this.ledger.selfShaped(made.callee.fn, selfShape);

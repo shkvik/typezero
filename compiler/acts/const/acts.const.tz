@@ -1,4 +1,5 @@
 export const kCastCodes: readonly int32[] = [39, 40, 41];
+export const kWordWidth: uint32 = 64;
 export const kNoTrackedResult = -2;
 export const kNothingResult = -1;
 export const kMostSources = 31;

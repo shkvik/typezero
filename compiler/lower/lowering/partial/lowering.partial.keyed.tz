@@ -2,7 +2,7 @@ import { IndexExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
-import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kIntType,
@@ -54,6 +54,13 @@ partial class Lowering {
       return undefined;
     }
 
+    const isHolding = this.fieldsOf(layout).some(
+      (field) => this.heldByField(field.type) != undefined,
+    );
+    if (isHolding) {
+      return this.keyedField(frame, expr, holder, key, names);
+    }
+
     const finder = this.keyedFinder(frame.module, layout, names);
     const text = frame.made.extract(key.value, 0);
     const meta = frame.made.extract(key.value, 1);
@@ -66,24 +73,91 @@ partial class Lowering {
     };
 
     this.dropping(frame, key);
-
-    if (holder.owned != true || !this.isManaged(holder.tz)) {
-      return loaded;
-    }
-    if (this.isMovable(loaded)) {
-      frame.made.store(this.ir.zero(first.ir), pointer);
-      this.restDropped(frame, holder, address);
-
-      const type = first.ir;
-
-      return { type, value: loaded.value, tz: first.type, owned: true };
-    }
-
-    const kept = this.owning(frame, loaded);
-
     this.dropping(frame, holder);
 
-    return kept;
+    return loaded;
+  }
+
+  private keyedField(
+    frame: Frame,
+    expr: IndexExpr,
+    holder: IrValue,
+    key: IrValue,
+    names: Read<string[]>,
+  ): IrValue | undefined {
+    const address = this.recordAddress(frame, holder);
+    const isGiven = holder.owned == true && this.isManaged(holder.tz);
+    const end = frame.made.block("keyed.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    let found: IrValue | undefined;
+
+    for (const name of names) {
+      const isLast = values.length == names.length - 1;
+      let next = end;
+      if (!isLast) {
+        next = this.keyTested(frame, key, name);
+      }
+
+      const place = this.fieldAt(frame, address, holder.tz, name, expr.loc);
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const loaded = this.seenAs(frame, this.loaded(frame, place), expr);
+      found = loaded;
+      if (isGiven && this.isMovable(loaded)) {
+        found = this.emptiedField(frame, place, loaded);
+      }
+
+      values.push(found.value);
+      blocks.push(frame.made.currentBlock());
+      frame.made.branch(end);
+      if (!isLast) {
+        frame.made.open(next);
+      }
+    }
+
+    frame.made.open(end);
+    this.dropping(frame, key);
+    if (found == undefined) {
+      return undefined;
+    }
+
+    const { type, tz, owned } = found;
+    const value = frame.made.phi(type, values, blocks);
+    const met: IrValue = { type, value, tz, owned };
+    if (owned == true) {
+      this.restDropped(frame, holder, address);
+
+      return met;
+    }
+    if (isGiven || holder.ownedFlag != undefined) {
+      return this.copiedPart(frame, holder, met);
+    }
+
+    return met;
+  }
+
+  private keyTested(
+    frame: Read<Frame>,
+    key: Read<IrValue>,
+    name: string,
+  ): LLVMBlock {
+    const found = frame.made.block("keyed.found");
+    const next = frame.made.block("keyed.next");
+    const target: RuntimeTarget = { module: kTextModule, name: "equals" };
+    const string = this.values.types.store.plain(TypeKind.String);
+    const given: IrValue = { type: kStringType, value: key.value, tz: string };
+    const args = [given, this.stringValue(name)];
+    const same = this.runtimeFunctionCall(frame, target, [], args, 0);
+    if (same != undefined) {
+      frame.made.conditionalBranch(same.value, found, next);
+    }
+
+    frame.made.open(found);
+
+    return next;
   }
 
   private readonly widenedKey(type: Type | undefined): Type {
@@ -92,20 +166,6 @@ partial class Lowering {
     }
 
     return type;
-  }
-
-  private finderRole(
-    layout: Read<ClassLayout>,
-    names: Read<string[]>,
-  ): CalleeKind {
-    for (const name of names) {
-      const field = this.layoutField(layout, name);
-      if (field != undefined && this.heldByField(field.type) != undefined) {
-        return CalleeKind.Plain;
-      }
-    }
-
-    return CalleeKind.FieldFound;
   }
 
   private keyedFinder(
@@ -121,7 +181,7 @@ partial class Lowering {
 
     const name = this.ir.uniqueName("tz.keyed.");
     const params = [kPointerType, kPointerType, kIntType];
-    const role = this.finderRole(layout, names);
+    const role = CalleeKind.FieldFound;
     const made = this.roleFunction(name, kPointerType, params, role);
     const object = made.param(0);
     const text = made.param(1);

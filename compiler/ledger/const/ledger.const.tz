@@ -1,68 +1,7 @@
-export const kUnknown = 0;
-export const kNull = 1;
-export const kFixed = 2;
-export const kNo = 3;
-export const kYes = 4;
-
-export const kNoList = 0;
+export const kDeepShape = 40;
 export const kNoShape = -1;
 export const kLeafShape = 0;
 export const kNoReceiver = -2;
 export const kNoTrack = -3;
-export const kNoKey = 0;
-export const kNoSite = 0;
 export const kNoDecl = -1;
-export const kNoTag = 0;
-export const kKindBits = 4;
-export const kPackBits = 28;
-export const kPackLimit = 268435455;
-
-export const kStepInto = 3;
-export const kStepAny = 7;
-export const kStepSome = 11;
-export const kStepKinds = 4;
-export const kFieldStep = 0;
-export const kIndexStep = 1;
-export const kOffsetStep = 2;
-export const kSomeStep = 3;
-
-export const kKeyLimit = 14;
-export const kSameSite = 2;
-export const kSitesOfAct = 1024;
-export const kPartsOfSite = 8;
-export const kParamSite = 536;
-
-export const kFreeAll = -1;
-export const kFreeShell = -2;
-export const kFreeObject = -3;
-export const kFreeItems = -4;
-export const kFreeNothing = -5;
-
-export const kAnyClosure = -2;
-export const kAllFields = -1;
-export const kAnyDrop = 1099511627776;
-export const kRootBits = 20;
-export const kManyStates = 8;
-export const kMostTurns = 200;
-export const kMostPasses = 20000;
-export const kCrowdedWays = 16;
-export const kSpotBits = 24;
-export const kMostOptions = 4;
-export const kTracePart = 3;
-export const kBigState = 48;
-export const kManyWays = 32;
-export const kMostWays = 200;
-export const kNoRoleText = "the compiler gave no role to the function";
-export const kNoNoteText =
-  "the compiler did not say what a call through an address does in";
-export const kTangledText =
-  "this function has too many ways to check; make it smaller";
-export const kWordBits = 62;
-export const kNoRank = 4611686018427387903;
-export const kPlaceRank = 268435456;
 export const kHashMask = 1073741823;
-export const kHashSize = 1073741824;
-export const kHashFactor = 1103515245;
-export const kHashShift = 15;
-export const kSlotsOfLayout = 2;
-export const kSlotsOfRoot = 65536;

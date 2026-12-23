@@ -20,11 +20,7 @@ import { ActsReport } from "../../../acts/acts-report/acts-report.tz";
 import { ActsShapes } from "../../../acts/acts-shapes/acts-shapes.tz";
 import { ActsSources } from "../../../acts/acts-sources/acts-sources.tz";
 import { ActsWriter } from "../../../acts/acts-writer/acts-writer.tz";
-import { kTangledText } from "../../../ledger/const/ledger.const.tz";
-import { LedgerCheck } from "../../../ledger/ledger-check/ledger-check.tz";
-import { LedgerReader } from "../../../ledger/ledger-reader/ledger-reader.tz";
 import { MemoryLedger } from "../../../ledger/memory-ledger/memory-ledger.tz";
-import { LedgerMistake } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../../../lower/ir-module/ir-module.tz";
 import { Lowering } from "../../../lower/lowering/lowering.tz";
 import { Unlowered } from "../../../lower/lowering/types/lowering.types.tz";
@@ -48,9 +44,6 @@ import {
   kOutputOption,
   kSystemLibraries,
   kTemporaryPrefix,
-  kLedgerNote,
-  kLedgerUnfinished,
-  kLedgerWord,
   kModelNote,
 } from "./const/build-command.const.tz";
 import { BuildOptions } from "./types/build-command.types.tz";
@@ -169,17 +162,13 @@ export class BuildCommand {
     ledger: Own<MemoryLedger>,
     lowering: Read<Lowering>,
     options: Read<BuildOptions>,
-  ): MemoryLedger {
+  ): void {
     const path = options.acts;
     const reader = new ActsReader(ledger);
     const functions = reader.listing(lowering.ir);
     const inliner = new ActsInliner(functions, reader.fits());
     const check = new ActsCheck(reader.shapes(), reader.knots());
-    const shapes = new ActsShapes(
-      reader.shapes(),
-      reader.knots(),
-      reader.counted(),
-    );
+    const shapes = new ActsShapes(reader.shapes(), reader.knots());
     const closures = reader.closuresListed();
     const guard = new ActsGuard(inliner, check, shapes, closures);
     const looks = reader.looksListed();
@@ -203,8 +192,6 @@ export class BuildCommand {
     const program = lowering.sourceProgram();
 
     this.doubts = report.lines(program, judged, needs, verdicts);
-
-    return reader.takeLedger();
   }
 
   private isMemorySafe(
@@ -212,23 +199,8 @@ export class BuildCommand {
     options: Read<BuildOptions>,
   ): boolean {
     const made = lowering.takeLedger();
-    const ledger = this.modelJudged(made, lowering, options);
-    const reader = new LedgerReader(ledger);
-    const listing = reader.listing(lowering.ir);
-    if (listing.strangers.length > 0) {
-      this.strangersReport(listing.strangers);
 
-      return false;
-    }
-
-    const check = new LedgerCheck(listing);
-    const mistakes = check.run();
-
-    this.ledgerReport(lowering.sourceProgram(), mistakes);
-
-    if (mistakes.length > 0) {
-      return false;
-    }
+    this.modelJudged(made, lowering, options);
 
     return this.isProved();
   }
@@ -243,38 +215,6 @@ export class BuildCommand {
     }
 
     return this.doubts.length == 0;
-  }
-
-  private strangersReport(strangers: Read<string[]>): void {
-    for (const text of strangers) {
-      this.report.failure(`${kProgramName}: ${kLedgerWord}: ${text}`);
-    }
-
-    this.report.failure(`${kProgramName}: ${kLedgerUnfinished}`);
-  }
-
-  private ledgerReport(
-    program: Read<Program>,
-    mistakes: Read<LedgerMistake[]>,
-  ): void {
-    for (const one of mistakes) {
-      const module = program.modules[one.module];
-      if (module == undefined) {
-        continue;
-      }
-
-      const lines = new SourceLines(module.source.text);
-      const place = lines.placeOf(one.loc);
-      const where = `${module.source.path}:${place.line}:${place.column}`;
-
-      this.report.failure(`${where}: error: ${kLedgerWord}: ${one.text}`);
-    }
-
-    if (mistakes.some((one) => one.text != kTangledText)) {
-      this.report.failure(`${kProgramName}: ${kLedgerNote}`);
-    } else if (mistakes.length > 0) {
-      this.report.failure(`${kProgramName}: ${kLedgerUnfinished}`);
-    }
   }
 
   private nativeFailed(errors: Read<string[]>): void {

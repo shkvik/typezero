@@ -44,6 +44,19 @@ export class ActsLists {
     return this.lists[id]?.includes(value) ?? false;
   }
 
+  public readonly holdsAll(id: int, others: int): boolean {
+    if (id == others || others == 0) {
+      return true;
+    }
+
+    const list = this.lists[id];
+    if (list == undefined) {
+      return false;
+    }
+
+    return this.listOf(others).every((value) => list.includes(value));
+  }
+
   public readonly sizeOf(id: int): int {
     return this.lists[id]?.length ?? 0;
   }

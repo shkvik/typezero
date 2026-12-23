@@ -25,58 +25,10 @@ import {
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
-  private holdsText(type: Type): boolean {
-    if (this.isString(type)) {
-      return true;
-    }
-
-    const inner = this.optionalInner(type);
-    if (inner != undefined) {
-      return this.holdsText(inner);
-    }
-    if (type.kind == TypeKind.Result) {
-      const value = this.values.types.store.valueOf(type);
-      const error = this.values.types.store.errorOf(type);
-
-      return this.halfHoldsText(value) || this.halfHoldsText(error);
-    }
-    if (!this.isInPlace(type)) {
-      return false;
-    }
-
-    const layout = this.layoutOf(type);
-    if (layout == undefined) {
-      return false;
-    }
-
-    return this.fieldsOf(layout).some((field) => this.holdsText(field.type));
-  }
-
-  private halfHoldsText(type: Type): boolean {
-    return !this.isEmptyHalf(type) && this.holdsText(type);
-  }
-
   private sharedValue(frame: Read<Frame>, value: IrValue): LLVMValue {
-    if (!this.holdsText(value.tz)) {
-      this.countCall(frame, true, value);
-
-      return value.value;
-    }
-    if (value.type == kStringType) {
-      const helper = this.textOwnHelper();
-
-      return frame.made.call(helper, [value.value]);
-    }
-
     const inner = this.optionalInner(value.tz);
     if (inner != undefined) {
-      const inside = this.insideValue(frame, value, inner);
-      const copy = this.sharedValue(frame, inside);
-      if (inside.type == value.type) {
-        return copy;
-      }
-
-      return frame.made.insert(value.value, copy, 0);
+      return this.optionalShared(frame, value, inner);
     }
     if (value.tz.kind == TypeKind.Result) {
       return this.resultShared(frame, value);
@@ -84,16 +36,56 @@ partial class Lowering {
     if (this.isRecordValue(value)) {
       return this.recordShared(frame, value);
     }
+    if (this.isSingleOwner(value)) {
+      this.ownCount(frame, true, value);
 
-    this.countCall(frame, true, value);
+      return value.value;
+    }
 
-    return value.value;
+    const helper = this.holderHelperOf(value);
+    const made = frame.made.call(helper, [value.value]);
+
+    this.copyNoted(made, value.tz);
+
+    return made;
+  }
+
+  private holderHelperOf(value: Read<IrValue>): IrCallee {
+    if (value.type == kStringType) {
+      return this.textOwnHelper();
+    }
+
+    return this.countHelperOf(value.tz, true);
+  }
+
+  private optionalShared(
+    frame: Read<Frame>,
+    value: IrValue,
+    inner: Type,
+  ): LLVMValue {
+    const inside = this.insideValue(frame, value, inner);
+    const copy = this.sharedValue(frame, inside);
+
+    this.ledger.texts.maybeMade(copy);
+
+    if (inside.type == value.type) {
+      return copy;
+    }
+
+    const whole = frame.made.insert(value.value, copy, 0);
+    const kept: IrValue = { type: inside.type, value: copy, tz: inner };
+
+    this.wholeKept(whole, kept);
+
+    return whole;
   }
 
   private recordShared(frame: Read<Frame>, value: IrValue): LLVMValue {
     const layout = this.layoutOf(value.tz);
     if (layout == undefined || layout.struct != value.type) {
-      this.countCall(frame, true, value);
+      const form = `one more owner of a record ${value.type}`;
+
+      this.notLowered(frame.module, this.statementLoc, form);
 
       return value.value;
     }
@@ -101,15 +93,20 @@ partial class Lowering {
     let whole = value.value;
 
     for (const field of this.fieldsOf(layout)) {
-      if (!this.isManaged(field.type)) {
+      if (!this.isTrackedItem(field.type)) {
         continue;
       }
 
       const part = frame.made.extract(whole, field.index);
       const held: IrValue = { type: field.ir, value: part, tz: field.type };
-      const copy = this.sharedValue(frame, held);
 
-      whole = frame.made.insert(whole, copy, field.index);
+      this.recordPartNamed(value.value, part, layout, field, false);
+
+      const copy = this.sharedValue(frame, held);
+      const before = whole;
+
+      whole = frame.made.insert(before, copy, field.index);
+      this.recordFilled(whole, before, value, copy, layout, field);
     }
 
     return whole;
@@ -118,15 +115,11 @@ partial class Lowering {
   private resultShared(frame: Read<Frame>, value: IrValue): LLVMValue {
     const layout = this.resultLayout(value.tz);
     if (layout == undefined || value.tz.kind != TypeKind.Result) {
-      this.countCall(frame, true, value);
-
       return value.value;
     }
 
     const made = frame.made;
     const ok = made.extract(value.value, layout.ok);
-
-    this.okNoted(ok, layout);
 
     const isOk = made.block("shared.ok");
     const isError = made.block("shared.error");
@@ -166,14 +159,27 @@ partial class Lowering {
     position: int,
     type: Type,
   ): LLVMValue {
+    const none: IrValue | undefined = undefined;
     if (this.isEmptyHalf(type) || !this.isManaged(type)) {
-      return whole.value;
+      const ok = this.resultLayout(whole.tz)?.ok ?? 0;
+      const flag = frame.made.extract(whole.value, ok);
+      const same = frame.made.insert(whole.value, flag, ok);
+      const plain: IrValue = { type: whole.type, value: same, tz: whole.tz };
+
+      this.resultNoted(plain, none, position);
+
+      return same;
     }
 
     const half = this.resultHalf(frame, whole, position, type);
     const copy = this.sharedValue(frame, half);
+    const filled = frame.made.insert(whole.value, copy, position);
+    const kept: IrValue = { type: half.type, value: copy, tz: half.tz };
+    const made: IrValue = { type: whole.type, value: filled, tz: whole.tz };
 
-    return frame.made.insert(whole.value, copy, position);
+    this.resultNoted(made, kept, position);
+
+    return filled;
   }
 
   private textOwnHelper(): IrCallee {
@@ -230,10 +236,17 @@ partial class Lowering {
       return undefined;
     }
 
-    const value = frame.made.load(kStringType, place.pointer);
+    const look = frame.made.load(kStringType, place.pointer);
     const ownedFlag = frame.made.load(kBooleanType, flag);
+    const none = this.ir.zero(kStringType);
+    let own = none;
+    if (place.keeper != undefined) {
+      own = this.keeperTaken(frame, place, place.keeper).value;
+    }
 
-    frame.made.store(this.ir.zero(kStringType), place.pointer);
+    const value = frame.made.select(ownedFlag, own, look);
+
+    this.ledger.texts.picked(value);
     frame.made.store(this.ir.zero(kBooleanType), flag);
 
     return { type: kStringType, value, tz: place.tz, owned: false, ownedFlag };
@@ -291,7 +304,7 @@ partial class Lowering {
 
     const value = frame.made.load(kStringType, place.pointer);
 
-    frame.made.store(this.ir.zero(kStringType), place.pointer);
+    this.emptied(frame, kStringType, place.pointer);
 
     return { type: kStringType, value, tz: place.tz, owned: true };
   }

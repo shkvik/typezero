@@ -51,15 +51,12 @@ partial class Lowering {
       return value;
     }
 
-    const helper = this.uniqueHelper(source.tz);
+    const helper = this.uniqueHelper(source.tz, value.tz);
     if (helper == undefined) {
       return value;
     }
 
     const made = frame.made.call(helper, [value.value]);
-    if (this.optionalInner(source.tz) == undefined) {
-      this.copyNoted(made, value.tz);
-    }
 
     return { type: value.type, value: made, tz: value.tz, owned: true };
   }
@@ -85,19 +82,19 @@ partial class Lowering {
     return type;
   }
 
-  private uniqueHelper(type: Type): IrCallee | undefined {
+  private uniqueHelper(type: Type, target: Type): IrCallee | undefined {
     const base = this.sharedCopyType(type);
     if (base == undefined) {
       return undefined;
     }
 
-    const name = `${kOwnUnique}.${base.id}`;
+    const name = `${kOwnUnique}.${type.id}.${target.id}`;
     const known = this.ir.callee(name);
     if (known != undefined) {
       return known;
     }
 
-    const cloning = this.cloneHelper(base);
+    const cloning = this.cloneHelper(base, base);
     if (cloning == undefined) {
       return undefined;
     }
@@ -108,6 +105,9 @@ partial class Lowering {
       [kPointerType],
       CalleeKind.Unique,
     );
+
+    this.copierSigned(made.callee.fn, type, target, false);
+
     const frame = this.makerFrame(made);
     const object = made.param(0);
     const counted = made.block("counted");
@@ -129,7 +129,7 @@ partial class Lowering {
     const fresh = made.call(cloning, [object]);
     const old: IrValue = { type: kPointerType, value: object, tz: base };
 
-    this.countCall(frame, false, old);
+    this.countCall(frame, old);
     made.returned(fresh);
     made.open(kept);
     made.finishValue(object);
@@ -137,8 +137,8 @@ partial class Lowering {
     return made.callee;
   }
 
-  private cloneHelper(type: Type): IrCallee | undefined {
-    const name = `${kOwnClone}.${type.id}`;
+  private cloneHelper(type: Type, target: Type): IrCallee | undefined {
+    const name = `${kOwnClone}.${type.id}.${target.id}`;
     const known = this.ir.callee(name);
     if (known != undefined) {
       return known;
@@ -155,6 +155,9 @@ partial class Lowering {
       [kPointerType],
       CalleeKind.Copy,
     );
+
+    this.copierSigned(made.callee.fn, type, target, true);
+
     const frame = this.makerFrame(made);
     const source = made.param(0);
     const object = this.allocated(frame, layout);
@@ -206,7 +209,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const cloning = this.cloneHelper(base);
+    const cloning = this.cloneHelper(base, type);
     if (cloning == undefined) {
       return undefined;
     }

@@ -41,28 +41,6 @@ import {
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
-  private arrayModuleNoted(): void {
-    const module = this.moduleIdNamed(kArrayModule);
-    if (module != undefined) {
-      this.ledger.arrayModuleAdded(module);
-    }
-  }
-
-  private statementNoted(frame: Read<Frame>, loc: int): void {
-    const module = this.values.types.program.modules[frame.module];
-    if (module == undefined || module.source.isLibrary) {
-      return;
-    }
-
-    const mark: LedgerMark = { module: frame.module, loc };
-    const last = frame.made.lastInstruction();
-    if (last == undefined) {
-      this.ledger.markedAt(frame.made.currentBlock(), mark);
-    } else {
-      this.ledger.markedAfter(last, mark);
-    }
-  }
-
   private roleFunction(
     name: string,
     result: string,
@@ -211,18 +189,6 @@ partial class Lowering {
     this.ledger.closureNoted(call, signature, type.id);
   }
 
-  private okNoted(ok: LLVMValue, layout: ResultLayout): void {
-    if (layout.value != 0) {
-      this.ledger.resultTurned(ok);
-    }
-  }
-
-  private handleNoted(value: Read<IrValue>): void {
-    if (value.type == kPointerType && !this.isManaged(value.tz)) {
-      this.ledger.values.handleMade(value.value);
-    }
-  }
-
   private variableNoted(slot: LLVMValue, type: Type): void {
     if (this.isTrackedHold(this.ledgerType(type).hold)) {
       this.ledger.values.variableMade(slot);
@@ -230,20 +196,17 @@ partial class Lowering {
   }
 
   private guestNoted(value: LLVMValue, from: Type, into: Type): void {
-    const source = this.ledgerType(from);
-    const target = this.ledgerType(into);
-    const isShared = source.hold == TypeHold.Shared;
-    if (isShared && this.isTrackedHold(target.hold)) {
-      this.ledger.values.guestMade(value);
-    }
-  }
-
-  private lookNoted(value: Read<IrValue>, isGiven: boolean): void {
-    if (!isGiven) {
-      return this.ledger.values.handleMade(value.value);
+    const isTracked = this.isTrackedItem(from) && this.isTrackedItem(into);
+    const isShared = this.isSharedType(from);
+    if (!isTracked || isShared == this.isSharedType(into)) {
+      return;
     }
 
-    this.handleNoted(value);
+    this.ledger.values.guestMade(value);
+
+    if (!isShared) {
+      this.openObjects.add(value);
+    }
   }
 
   private readonly classLine(type: Type): Type[] {
@@ -287,7 +250,7 @@ partial class Lowering {
   }
 
   private isTrackedHold(hold: TypeHold): boolean {
-    return hold != TypeHold.Plain && hold != TypeHold.Shared;
+    return hold != TypeHold.Plain;
   }
 
   private ledgerHold(type: Type): TypeHold {
@@ -300,14 +263,47 @@ partial class Lowering {
     if (this.isLookingArray(type)) {
       return TypeHold.Looks;
     }
-    if (this.values.isCopy(type)) {
-      return TypeHold.Shared;
+    if (this.isInPlace(type)) {
+      return this.recordHold(type);
     }
-    if (this.isMovedRecord(type)) {
-      return TypeHold.Record;
+    if (this.values.isCopy(type) && type.kind != TypeKind.Result) {
+      return TypeHold.Shared;
     }
 
     return TypeHold.Single;
+  }
+
+  private recordHold(type: Type): TypeHold {
+    const known = this.recordHolds.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    let hold = TypeHold.Record;
+    if (this.values.isCopy(type) && !this.isHoldingRecord(type)) {
+      hold = TypeHold.Plain;
+    }
+
+    this.recordHolds.set(type.id, hold);
+
+    return hold;
+  }
+
+  private isHoldingRecord(type: Type): boolean {
+    const layout = this.layoutOf(type);
+    if (layout == undefined) {
+      return true;
+    }
+
+    return this.fieldsOf(layout).some((field) => {
+      return this.isTrackedItem(field.type);
+    });
+  }
+
+  private isSharedType(type: Type): boolean {
+    const inner = this.optionalInner(type) ?? type;
+
+    return this.ledgerHold(inner) == TypeHold.Shared;
   }
 
   private isTrackedItem(item: Type): boolean {
@@ -336,6 +332,8 @@ partial class Lowering {
       holder,
       part: 0,
       isTracked,
+      isInside: false,
+      isWhole: false,
     });
   }
 
@@ -368,7 +366,14 @@ partial class Lowering {
 
     const isTracked = this.isTrackedItem(item);
 
-    this.ledger.heapNamed(address, { kind, holder, part: 0, isTracked });
+    this.ledger.heapNamed(address, {
+      kind,
+      holder,
+      part: 0,
+      isTracked,
+      isInside: false,
+      isWhole: false,
+    });
     this.ledger.insideSeen(address);
   }
 

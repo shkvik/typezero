@@ -125,7 +125,7 @@ partial class Lowering {
     this.popNamed(item, array, itemType, isTaken);
 
     if (isTaken) {
-      frame.made.store(this.ir.zero(element), address);
+      this.emptied(frame, element, address);
     } else {
       this.itemPlaced(address, array, itemType, HeapKind.Field);
     }

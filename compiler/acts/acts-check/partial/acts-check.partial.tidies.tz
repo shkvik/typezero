@@ -1,0 +1,197 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsSeen,
+  ActsSpot,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsCheck } from "../acts-check.tz";
+
+partial class ActsCheck {
+  private readonly tidied(state: Read<ActsState>): ActsState {
+    const made = state.clone();
+    const width = state.width();
+    const next = state.next();
+    const gone = this.seen(SeenKind.Gone, 0, 0);
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+      if (seen.kind == SeenKind.Root && !state.isLive(seen.first)) {
+        made.seenPut(register, gone);
+      } else if (isList && !this.allLive(state, seen.first)) {
+        made.seenPut(register, gone);
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (root == undefined) {
+        continue;
+      }
+      if (!root.isAlive) {
+        made.rootLost(number);
+      } else if (!root.isStale && !this.allLive(state, root.srcs)) {
+        const lost = this.changedRoot(root, root.srcs, true, root.empty);
+
+        made.rootPut(number, this.refilled(lost, root.full));
+      }
+    }
+
+    return made;
+  }
+
+  private readonly pointedIn(state: Read<ActsState>): Set<int> {
+    const width = state.width();
+    const found = new Set<int>();
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      if (seen.kind == SeenKind.Root && seen.first >= this.given) {
+        found.add(seen.first);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly movesOf(state: Read<ActsState>): int[] {
+    const next = state.next();
+    const pointed = this.pointedIn(state);
+    const moves: int[] = [];
+    let free = this.given;
+
+    for (let number = 0; number < next; number++) {
+      const isFixed = number < this.given || state.rootOf(number) != undefined;
+      if (!pointed.has(number)) {
+        moves.push(this.keptNumber(number, isFixed));
+
+        continue;
+      }
+
+      while (!pointed.has(free) && state.rootOf(free) != undefined) {
+        free += 1;
+      }
+
+      moves.push(free);
+      free += 1;
+    }
+
+    return moves;
+  }
+
+  private readonly keptNumber(number: int, isFixed: boolean): int {
+    if (isFixed) {
+      return number;
+    }
+
+    return -1;
+  }
+
+  private compacted(state: ActsState): void {
+    const next = state.next();
+    const width = state.width();
+    const known = new Map<int, int>();
+    const moves = this.movesOf(state);
+    let count = 0;
+
+    for (const moved of moves) {
+      if (moved >= count) {
+        count = moved + 1;
+      }
+    }
+
+    if (count == next) {
+      return;
+    }
+
+    for (let register = 0; register < width; register++) {
+      const seen = this.movedSeen(state.seenOf(register), moves, known);
+      const way = this.movedSpot(state.wayOf(register), moves);
+      const came = this.movedSpot(state.cameOf(register), moves);
+
+      state.seenPut(register, seen);
+      state.notePut(register, way, came);
+    }
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (root == undefined) {
+        continue;
+      }
+
+      const into = moves[number] ?? 0;
+      const srcs = this.movedList(root.srcs, moves, known);
+      const made = this.changedRoot(root, srcs, root.isStale, root.empty);
+
+      if (into != number) {
+        state.rootLost(number);
+      }
+
+      state.rootPut(into, this.refilled(made, root.full));
+    }
+
+    state.rootsCut(count);
+  }
+
+  private movedSeen(
+    seen: ActsSeen,
+    moves: Read<int[]>,
+    known: Map<int, int>,
+  ): ActsSeen {
+    const { kind, shape } = seen;
+    if (kind == SeenKind.Root) {
+      const first = moves[seen.first] ?? -1;
+      if (first < 0) {
+        return this.seen(SeenKind.Gone, 0, 0);
+      }
+
+      return { kind, first, shape };
+    }
+    if (kind == SeenKind.Item || kind == SeenKind.Loose) {
+      const first = this.movedList(seen.first, moves, known);
+
+      return { kind, first, shape };
+    }
+
+    return seen;
+  }
+
+  private readonly movedSpot(spot: ActsSpot, moves: Read<int[]>): ActsSpot {
+    const top = moves[spot.top] ?? -1;
+    if (top < 0) {
+      return this.noSpot();
+    }
+
+    return { top, part: spot.part };
+  }
+
+  private movedList(
+    list: int,
+    moves: Read<int[]>,
+    known: Map<int, int>,
+  ): int {
+    if (list == 0) {
+      return 0;
+    }
+
+    const met = known.get(list);
+    if (met != undefined) {
+      return met;
+    }
+
+    const tops: int[] = [];
+
+    for (const top of this.lists.listOf(list)) {
+      const moved = moves[top] ?? -1;
+      if (moved >= 0) {
+        tops.push(moved);
+      }
+    }
+
+    const made = this.lists.idOf(tops);
+
+    known.set(list, made);
+
+    return made;
+  }
+}

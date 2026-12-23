@@ -1,0 +1,60 @@
+// What `find` gives out of a list that may be a temporary one lives on after the list
+// is freed.
+class Document {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Draft {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+function made(mark: int): string {
+  return `a long name of a document ${mark}`;
+}
+
+function found(rows: Read<Document[][]>, index: int): string {
+  const one = (rows[index] ?? [new Document(made(index))]).find(
+    (item) => item.name.length > 4,
+  );
+  const other = made(77);
+
+  return `${one?.name ?? "none"} | ${other}`;
+}
+
+function drafted(rows: Read<Draft[][]>, index: int): string {
+  const one = (rows[index] ?? [new Draft(made(index))]).find(
+    (item) => item.name.length > 4,
+  );
+  const other = made(88);
+
+  return `${one?.name ?? "none"} | ${other}`;
+}
+
+function texted(rows: Read<string[][]>, index: int): string {
+  const one = (rows[index] ?? [made(index)]).find((item) => item.length > 4);
+  const other = made(99);
+
+  return `${one ?? "none"} | ${other}`;
+}
+
+function main(): void {
+  const documents: Document[][] = [[new Document("the first document")]];
+  const drafts: Draft[][] = [[new Draft("the first draft of it")]];
+  const texts: string[][] = [["the first text of them"]];
+
+  for (let index = 0; index < 2; index += 1) {
+    console.log(found(documents, index));
+    console.log(drafted(drafts, index));
+    console.log(texted(texts, index));
+  }
+}
+
+main();

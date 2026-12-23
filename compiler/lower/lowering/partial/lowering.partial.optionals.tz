@@ -77,6 +77,7 @@ partial class Lowering {
 
     this.wholeKept(first, value);
     this.wholeKept(placed, value);
+    this.bareKept(placed, value);
 
     const { owned, ownedFlag } = value;
 
@@ -96,6 +97,7 @@ partial class Lowering {
     const made = frame.made.extract(value.value, 0);
 
     this.wholeKept(made, value);
+    this.bareKept(made, value);
 
     const { owned, ownedFlag, isStatic } = value;
 

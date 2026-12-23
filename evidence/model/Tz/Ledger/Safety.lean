@@ -150,6 +150,16 @@ theorem Fits.steady (fits : Fits frame guest origin place tag c m) {a i : Nat}
       exact ⟨t, among, root, known, .down way steady.2 part inside⟩
     · simp [all] at found
 
+/-- The part an address was added to holds something. -/
+theorem written_some {m : Machine} {a i : Nat} {b x : Blk} (target : m.target a = some b) :
+    ∀ y, (m.write b i (x :: m.cells b i)).target a = some y →
+      (m.write b i (x :: m.cells b i)).cells y i ≠ [] := by
+  intro y found
+  have same : m.target a = some y := found
+  rw [target] at same
+  cases same
+  simp [Machine.write]
+
 /-- An address the check lets be added to a part of a block is added: the machine makes no
 memory error, and the check describes it after. -/
 theorem added_fits (fits : Fits frame guest origin place tag c m) {a i v : Nat}
@@ -679,10 +689,12 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
         subst here
         exact fits.steady reach on value_a inside_x live
   | push a i v =>
-    obtain ⟨b, x, _, part, value, both, kept⟩ :=
-      added_fits fits (show c.added a i v = some after from passed)
+    obtain ⟨now, added, is⟩ := Option.map_eq_some_iff.mp
+      (show (c.added a i v).map (·.brim a i) = some after from passed)
+    obtain ⟨b, x, target, part, value, ⟨place', tag', both⟩, kept⟩ := added_fits fits added
     simp only [Machine.step, part, value]
-    exact ⟨both, kept⟩
+    subst is
+    exact ⟨⟨place', tag', both.brim (written_some target)⟩, kept⟩
   | store a i v =>
     unfold Check.step at passed
     cases owner : c.owner a with
@@ -702,15 +714,18 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
         obtain ⟨kind, is_part⟩ := Option.isSome_iff_exists.mp fine.2
         have part := part_of_target target
           (fits.room (fits.roots n root known alive fine.1.1) is_part)
-        have by_added : c.added a i v = some after →
+        have by_added : (c.added a i v).map (·.brim a i) = some after →
             (m.step luck (.store a i v)).Fits frame guest origin after m := by
-          intro added
-          obtain ⟨b, x, target', _, value, both, kept⟩ := added_fits fits added
+          intro passed
+          obtain ⟨now, added, is⟩ := Option.map_eq_some_iff.mp passed
+          obtain ⟨b, x, target', _, value, ⟨place', tag', both⟩, kept⟩ := added_fits fits added
+          have full := both.brim (written_some target')
           rw [target] at target'
           cases target'
-          rw [hollow] at both kept
+          rw [hollow] at full kept
           simp only [Machine.step, part, value]
-          exact ⟨both, kept⟩
+          subst is
+          exact ⟨⟨place', tag', full⟩, kept⟩
         have agree := fits.regs v
         cases seen : c.seen v with
         | null =>
@@ -798,14 +813,22 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
               have loose : tb.shape.fixed i = false := by
                 rw [shape_b]
                 simpa using fixed
+              have wayward : ∀ q, c.wayward s t0 a i q = true → ∀ y,
+                  m.reg q = .ptr y → ¬∃ t, Under m.cells s x t y := by
+                intro q on y value
+                unfold Check.wayward at on
+                simp only [Bool.or_eq_true, Bool.and_eq_true] at on
+                rcases on with ⟨far, lively⟩ | side
+                · exact fits.apart_out known_x rfl far lively value
+                · exact aside q side y value
               obtain ⟨both, kept⟩ := fits.taken r known_n soft known_b top0 (shape_b ▸ part)
                 inside_x (fun q => c.firm q || c.apart s q || c.beside t0 a i q)
-                (c.spared t0 a i) (c.beside t0 a i)
+                (c.spared t0 a i) (c.wayward s t0 a i)
                 (fun q on => (by
                   simp only [Bool.or_eq_true] at on
                   rcases on with near | side
                   · exact Or.inl ⟨loose, near⟩
-                  · exact Or.inr (aside q side))) spare aside (fun _ => loose)
+                  · exact Or.inr (aside q side))) spare wayward (fun _ => loose)
               exact ⟨⟨_, _, both⟩, kept⟩
           | look s =>
             simp only [part] at passed

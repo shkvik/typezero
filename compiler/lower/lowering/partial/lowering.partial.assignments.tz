@@ -99,6 +99,14 @@ partial class Lowering {
       return this.stored(frame, place, value);
     }
 
+    if (place.keeper != undefined) {
+      const old = this.keeperTaken(frame, place, place.keeper);
+
+      this.dropping(frame, old);
+
+      return this.keeperFilled(frame, place, value, value.ownedFlag);
+    }
+
     const before = frame.made.load(place.type, place.pointer);
     const old: IrValue = {
       type: place.type,

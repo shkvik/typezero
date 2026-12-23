@@ -1,0 +1,139 @@
+import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import {
+  LedgerOrigin,
+  LedgerSelf,
+  LockKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { PassKind, Type } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kIntType, kPointerType } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private staticHeld(frame: Read<Frame>, value: Read<IrValue>): LLVMValue {
+    const isPointer = value.type == kPointerType;
+    if (value.owned == true || !isPointer || !this.isSharedType(value.tz)) {
+      return value.value;
+    }
+
+    const start = this.ir.zero(kIntType);
+    const held = frame.made.element("i8", value.value, start);
+
+    this.ledger.texts.holderMade(held);
+    this.copyNoted(held, value.tz);
+
+    if (this.optionalInner(value.tz) != undefined) {
+      this.ledger.texts.maybeMade(held);
+    }
+
+    return held;
+  }
+
+  private staticLeft(frame: Read<Frame>, value: Read<IrValue>): void {
+    if (value.owned != true || !this.ledger.texts.isHolder(value.value)) {
+      return;
+    }
+
+    const shape = this.actShapeOf(value.tz);
+
+    this.lockPlaced(frame, {
+      value: value.value,
+      shape,
+      into: shape,
+      isMaybe: false,
+      kind: LockKind.Leave,
+    });
+  }
+
+  private copierSigned(
+    fn: LLVMValue,
+    source: Type,
+    target: Type,
+    isLent: boolean,
+  ): void {
+    let pass = PassKind.Own;
+    if (isLent) {
+      pass = PassKind.Read;
+    }
+
+    const result = this.ledgerType(target);
+    const type = this.ledgerType(source);
+
+    this.ledger.signed(fn, {
+      title: "",
+      module: 0,
+      loc: 0,
+      decl: kNoDecl,
+      origin: LedgerOrigin.Library,
+      self: LedgerSelf.None,
+      isLending: false,
+      takesFunction: false,
+      result,
+      params: [{ type, pass, isLent }],
+    });
+  }
+
+  private emptied(frame: Read<Frame>, type: string, slot: LLVMValue): void {
+    const store = frame.made.store(this.ir.zero(type), slot);
+
+    this.ledger.texts.emptied(store);
+  }
+
+  private emptyStarted(
+    frame: Read<Frame>,
+    type: string,
+    slot: LLVMValue,
+  ): void {
+    const store = frame.made.entryStore(this.ir.zero(type), slot);
+
+    this.ledger.texts.emptied(store);
+  }
+
+  private bareNoted(value: LLVMValue, type: Type): void {
+    if (this.ir.isConstant(value)) {
+      return this.copyNoted(value, type);
+    }
+
+    const noted = this.ledgerType(type);
+
+    this.ledger.texts.staticMade(value, noted.shape);
+  }
+
+  private bareKept(made: LLVMValue, source: Read<IrValue>): void {
+    const isBare =
+      this.ir.isConstant(source.value) ||
+      this.ledger.texts.isStatic(source.value);
+    if (isBare && this.isTrackedItem(source.tz)) {
+      this.bareNoted(made, source.tz);
+    }
+  }
+
+  private recordFilled(
+    whole: LLVMValue,
+    before: LLVMValue,
+    source: Read<IrValue>,
+    copy: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    if (before == source.value) {
+      this.copyNoted(whole, source.tz);
+    } else {
+      const known: IrValue = {
+        type: source.type,
+        value: before,
+        tz: source.tz,
+      };
+
+      this.wholeKept(whole, known);
+    }
+
+    this.recordPartPut(whole, copy, layout, field);
+  }
+}

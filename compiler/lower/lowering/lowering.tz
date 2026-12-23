@@ -7,6 +7,7 @@ import "./partial/lowering.partial.expressions.tz";
 import "./partial/lowering.partial.operators.tz";
 import "./partial/lowering.partial.comparisons.tz";
 import "./partial/lowering.partial.assignments.tz";
+import "./partial/lowering.partial.moved-places.tz";
 import "./partial/lowering.partial.numbers.tz";
 import "./partial/lowering.partial.strings.tz";
 import "./partial/lowering.partial.console.tz";
@@ -14,6 +15,7 @@ import "./partial/lowering.partial.types.tz";
 import "./partial/lowering.partial.memory.tz";
 import "./partial/lowering.partial.own-drops.tz";
 import "./partial/lowering.partial.own-copies.tz";
+import "./partial/lowering.partial.text-keepers.tz";
 import "./partial/lowering.partial.text-shares.tz";
 import "./partial/lowering.partial.texts.tz";
 import "./partial/lowering.partial.arrays.tz";
@@ -26,6 +28,7 @@ import "./partial/lowering.partial.act-results.tz";
 import "./partial/lowering.partial.act-shapes.tz";
 import "./partial/lowering.partial.act-families.tz";
 import "./partial/lowering.partial.act-locks.tz";
+import "./partial/lowering.partial.act-holders.tz";
 import "./partial/lowering.partial.layouts.tz";
 import "./partial/lowering.partial.objects.tz";
 import "./partial/lowering.partial.mixed-fields.tz";
@@ -95,6 +98,7 @@ import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
 import { kNoShape } from "../../ledger/const/ledger.const.tz";
 import { CalleeKind } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
+import { TypeHold } from "../../ledger/types/ledger.types.notes.tz";
 import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
 import { Expr } from "../../program/ast/types/ast.types.expressions.tz";
 import { InstanceField } from "../../program/expression-answers/types/expression-answers.types.tz";
@@ -189,6 +193,9 @@ export class Lowering {
   private readonly inPlaceTypes: Map<int, boolean>;
   private readonly actShapes: Map<int, int>;
   private readonly actShapesBusy: Set<int>;
+  private readonly openShapes: Map<int, int>;
+  private readonly recordHolds: Map<int, TypeHold>;
+  private readonly openObjects: Set<LLVMValue>;
   private closureKnot: int;
   private readonly closureParts: int[];
   private readonly closureFields: Map<string, int>;
@@ -271,6 +278,9 @@ export class Lowering {
     this.inPlaceTypes = new Map<int, boolean>();
     this.actShapes = new Map<int, int>();
     this.actShapesBusy = new Set<int>();
+    this.openShapes = new Map<int, int>();
+    this.recordHolds = new Map<int, TypeHold>();
+    this.openObjects = new Set<LLVMValue>();
     this.closureKnot = kNoShape;
     this.closureParts = [];
     this.closureFields = new Map<string, int>();
@@ -329,8 +339,6 @@ export class Lowering {
 
   public run(): LoweredProgram {
     const tree = this.values.types.program.tree;
-
-    this.arrayModuleNoted();
 
     const main = this.roleFunction(kMainName, kFlagType, [], CalleeKind.Start);
     const modules = this.values.types.program.order.filter((module) =>

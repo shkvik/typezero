@@ -25,7 +25,6 @@ import {
   kObjectHeader,
   kPointerType,
   kStringRelease,
-  kStringRetain,
   kStringType,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -66,7 +65,7 @@ partial class Lowering {
     if (value.isStatic == true) {
       return {
         type: value.type,
-        value: value.value,
+        value: this.staticHeld(frame, value),
         tz: value.tz,
         owned: true,
         isStatic: true,
@@ -116,7 +115,7 @@ partial class Lowering {
 
   private dropping(frame: Read<Frame>, value: IrValue): void {
     if (value.isStatic == true) {
-      return;
+      return this.staticLeft(frame, value);
     }
 
     const ownedFlag = value.ownedFlag;
@@ -132,51 +131,37 @@ partial class Lowering {
       this.ownDropChecked(frame, value);
     }
     if (isOwned) {
-      this.countCall(frame, false, value);
+      this.countCall(frame, value);
     }
   }
 
-  private countCall(
-    frame: Read<Frame>,
-    isRetain: boolean,
-    value: IrValue,
-  ): void {
+  private countCall(frame: Read<Frame>, value: IrValue): void {
     const inner = this.optionalInner(value.tz);
     if (inner != undefined) {
       const inside = this.insideValue(frame, value, inner);
 
-      return this.countCall(frame, isRetain, inside);
+      return this.countCall(frame, inside);
     }
     if (this.isRecordValue(value)) {
-      return this.recordCount(frame, isRetain, value);
+      return this.recordCount(frame, value);
     }
-    if (isRetain && value.type == kStringType && this.isString(value.tz)) {
-      const form = "one more owner of a string";
-
-      return this.notLowered(frame.module, this.statementLoc, form);
-    }
-
     if (this.isSingleOwner(value)) {
-      return this.ownCount(frame, isRetain, value);
+      return this.ownCount(frame, false, value);
     }
 
-    const helper = this.countHelperOf(value.tz, isRetain);
+    const helper = this.countHelperOf(value.tz, false);
     const call = frame.made.call(helper, [value.value]);
 
-    if (!isRetain) {
-      this.dropNoted(call, value.tz);
-    }
+    this.dropNoted(call, value.tz);
   }
 
   private countHelperOf(type: Type, isRetain: boolean): IrCallee {
-    const result = this.resultCounter(type, isRetain);
+    const result = this.resultCounter(type);
     if (result != undefined) {
       return result;
     }
     if (this.isString(type)) {
-      const name = this.pick(isRetain, kStringRetain, kStringRelease);
-
-      return this.countHelper(name, isRetain, CountForm.Text);
+      return this.countHelper(kStringRelease, false, CountForm.Text);
     }
     if (this.isDecimal(type)) {
       const name = this.pick(isRetain, kDecimalRetain, kDecimalRelease);
@@ -235,6 +220,11 @@ partial class Lowering {
       return this.viewReleased(frame, place);
     }
 
+    const keeper = place.keeper;
+    if (keeper != undefined) {
+      return this.keeperReleased(frame, place, keeper);
+    }
+
     const loaded = frame.made.load(place.type, place.pointer);
     const value: IrValue = {
       type: place.type,
@@ -244,7 +234,7 @@ partial class Lowering {
     };
     const flag = place.flag;
 
-    frame.made.store(this.ir.zero(place.type), place.pointer);
+    this.emptied(frame, place.type, place.pointer);
 
     if (flag == undefined) {
       return this.dropping(frame, value);
@@ -263,7 +253,7 @@ partial class Lowering {
     };
     const flag = place.flag;
 
-    frame.made.store(this.ir.zero(place.type), place.pointer);
+    this.emptied(frame, place.type, place.pointer);
 
     if (flag == undefined) {
       return this.dropping(frame, value);
@@ -346,7 +336,7 @@ partial class Lowering {
 
       const nest = this.nestShape(place);
 
-      this.ledger.ownerMade(place.pointer, place.flag, nest);
+      this.ownerNoted(place, nest);
       this.resultPlaced(place);
     }
   }
@@ -360,7 +350,16 @@ partial class Lowering {
 
     const owned = this.owning(frame, value);
     if (!this.isManaged(place.tz)) {
-      return frame.made.store(owned.value, place.pointer);
+      frame.made.store(owned.value, place.pointer);
+
+      return;
+    }
+    if (place.keeper != undefined) {
+      const old = this.keeperTaken(frame, place, place.keeper);
+
+      this.keeperFilled(frame, place, owned, undefined);
+
+      return this.dropping(frame, old);
     }
 
     const before = frame.made.load(place.type, place.pointer);
@@ -402,7 +401,8 @@ partial class Lowering {
 
     const param = this.countParam(form);
     const role = this.countRole(isRetain, form);
-    const made = this.roleFunction(name, kVoidType, [param], role);
+    const result = this.pick(isRetain, param, kVoidType);
+    const made = this.roleFunction(name, result, [param], role);
     const argument = made.param(0);
     const counted = made.block("counted");
     const done = made.block("done");
@@ -434,15 +434,17 @@ partial class Lowering {
     }
 
     made.open(done);
-    made.finishVoid();
+
+    if (isRetain) {
+      made.finishValue(argument);
+    } else {
+      made.finishVoid();
+    }
 
     return made.callee;
   }
 
   private readonly countRole(isRetain: boolean, form: CountForm): CalleeKind {
-    if (isRetain && form == CountForm.Text) {
-      return CalleeKind.Plain;
-    }
     if (isRetain) {
       return CalleeKind.Retain;
     }

@@ -1,4 +1,5 @@
 import {
+  kLeafShape,
   kNoShape,
   kNoTrack,
 } from "../../../ledger/const/ledger.const.tz";
@@ -6,6 +7,7 @@ import {
   kGlobalValue,
   kLoadCode,
   kStructValue,
+  kZeroValue,
 } from "../../../ledger/const/ledger.const.llvm.tz";
 import {
   HeapKind,
@@ -30,11 +32,11 @@ import { ActsReader } from "../acts-reader.tz";
 partial class ActsReader {
   private readonly isBare(value: LLVMValue): boolean {
     const kind = LLVMGetValueKind(value);
-    if (kind == kGlobalValue) {
+    if (kind == kGlobalValue || kind == kZeroValue) {
       return this.ledger.madeShapeOf(value) != kNoShape;
     }
 
-    return kind == kStructValue;
+    return kind == kStructValue || this.ledger.texts.isStatic(value);
   }
 
   private readonly isTrackedInsert(insert: LLVMValue): boolean {
@@ -63,6 +65,10 @@ partial class ActsReader {
   }
 
   private selectEmitted(select: LLVMValue): void {
+    if (this.ledger.texts.isPicked(select)) {
+      return this.pickEmitted(select);
+    }
+
     const same = this.ledger.sameOf(select);
     if (same != undefined && this.isTracked(same.source)) {
       return this.resultKept(this.registerOf(select), same);
@@ -86,6 +92,7 @@ partial class ActsReader {
       return this.tested2(into, source, true);
     }
 
+    this.insideKept(source, into);
     this.act(PieceKind.Copy, into, source, 0);
   }
 
@@ -100,7 +107,9 @@ partial class ActsReader {
 
     const same = this.ledger.sameOf(insert);
     if (same != undefined && this.isTracked(same.source)) {
-      return this.resultKept(into, same);
+      this.resultKept(into, same);
+
+      return this.halfPut(insert, into);
     }
 
     this.mixed(insert, "a tracked value is mixed into another");
@@ -128,12 +137,22 @@ partial class ActsReader {
     part: int,
     isNullable: boolean,
   ): ActsField {
-    return { holder, part, isTracked: true, isNullable, isSeen: true };
+    return {
+      holder,
+      part,
+      isTracked: true,
+      isNullable,
+      isSeen: true,
+      isInside: false,
+      isWhole: false,
+    };
   }
 
   private resultKept(into: int, same: LedgerSame): void {
     const source = this.registerOf(same.source);
     if (same.kind == SameKind.Kept) {
+      this.insideKept(source, into);
+
       return this.act(PieceKind.Copy, into, source, 0);
     }
     if (same.kind == SameKind.Emptied) {
@@ -160,7 +179,7 @@ partial class ActsReader {
 
     const name = this.ledger.heapNameOf(extract);
     if (name == undefined) {
-      return;
+      return this.wholeRead(LLVMGetOperand(extract, 0));
     }
     if (!this.isTracked(name.holder)) {
       return this.gap("a half of a result the model does not see is read");
@@ -172,7 +191,19 @@ partial class ActsReader {
     this.partRead(into, holder, name);
   }
 
+  private wholeRead(value: LLVMValue): void {
+    if (this.isTracked(value)) {
+      this.act(PieceKind.Read, this.registerOf(value), 0, 0);
+    }
+  }
+
   private partRead(into: int, holder: int, name: Read<HeapName>): void {
+    if (this.insides.has(holder)) {
+      const isNullable = name.kind == HeapKind.Maybe;
+
+      return this.insideRead(into, holder, isNullable, name.isWhole);
+    }
+
     switch (name.kind) {
       case HeapKind.TakeMaybe:
         return this.takenIfAny(into, this.halfOf(holder, name.part, true));
@@ -187,20 +218,32 @@ partial class ActsReader {
 
   private bareStored(slot: LLVMValue, value: LLVMValue): void {
     const known = this.ledger.madeShapeOf(slot);
+    const isLeaf = this.bareShapeOf(value) == kLeafShape;
+    if (known == kNoShape && isLeaf && !this.isKeeping(slot)) {
+      return this.act(PieceKind.Clear, this.registerOf(slot), 0, 0);
+    }
+
     let shape = known;
     if (known == kNoShape) {
-      shape = this.ledger.madeShapeOf(value);
+      shape = this.bareShapeOf(value);
     }
 
     this.boundMade(this.registerOf(slot), shape, this.codeOf(value), []);
   }
 
+  private readonly isKeeping(slot: LLVMValue): boolean {
+    const register = this.registerOf(slot);
+    const isVariable = this.ledger.values.isVariable(slot);
+
+    return isVariable || this.worldHomes.includes(register);
+  }
+
   private readonly isHeld(value: LLVMValue): boolean {
-    return this.isTracked(value) && !this.ledger.hasLeft(value);
+    return this.isTracked(value);
   }
 
   private readonly isKnownBare(value: LLVMValue): boolean {
-    const shape = this.ledger.madeShapeOf(value);
+    const shape = this.bareShapeOf(value);
     const isKnown = shape != kNoShape && shape != kNoTrack;
 
     return isKnown && this.isBare(value);

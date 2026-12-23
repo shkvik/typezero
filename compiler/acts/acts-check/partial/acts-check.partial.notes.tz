@@ -142,13 +142,29 @@ partial class ActsCheck {
     return came;
   }
 
-  private readonly notesChanged(state: ActsState, change: ActsChange): void {
+  private isFar(
+    state: Read<ActsState>,
+    change: ActsChange,
+    register: int,
+  ): boolean {
+    const seen = state.seenOf(register);
+    const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+    if (!change.isLoose || !isList || !this.allLive(state, seen.first)) {
+      return false;
+    }
+
+    return this.isApart(change.shape, seen.shape);
+  }
+
+  private notesChanged(state: ActsState, change: ActsChange): void {
     const width = state.width();
 
     for (let register = 0; register < width; register++) {
       const came = this.cameKept(change, state.cameOf(register));
       let way = state.wayOf(register);
-      const isSide = this.isBeside(change, register, way);
+      const isSide =
+        this.isBeside(change, register, way) ||
+        this.isFar(state, change, register);
       if (way.top == change.top && !isSide) {
         way = this.noSpot();
       }
@@ -280,10 +296,30 @@ partial class ActsCheck {
     for (let number = 0; number < next; number++) {
       const full = head.rootOf(number)?.full ?? 0;
       const known = after.rootOf(this.turned(turns, number))?.full ?? 0;
-      const isKnown = this.lists
-        .listOf(full)
-        .every((part) => this.lists.has(known, part));
-      if (!isKnown) {
+      if (!this.lists.holdsAll(known, full)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly keepsWays(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+    alive: Read<boolean[]>,
+  ): boolean {
+    const width = this.width;
+    const next = head.next();
+
+    for (let register = 0; register < width; register++) {
+      const way = head.wayOf(register);
+      const isNothing = after.seenOf(register).kind == SeenKind.Null;
+      if (alive[register] == false || way.top < 0) {
+        continue;
+      }
+      if (!this.isBorne(turns, next, isNothing, way, after.wayOf(register))) {
         return false;
       }
     }
@@ -321,6 +357,10 @@ partial class ActsCheck {
       }
 
       const known = other?.full ?? 0;
+      if (known == root.full) {
+        continue;
+      }
+
       const parts = this.lists
         .listOf(root.full)
         .filter((part) => this.lists.has(known, part));

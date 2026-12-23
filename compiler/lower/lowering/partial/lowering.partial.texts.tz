@@ -147,11 +147,21 @@ partial class Lowering {
       [presentEnd, absent],
     );
 
-    const { tz, owned } = part;
-    const blocks = [presentEnd, absent];
-    const ownedFlag = this.flagJoined(frame, part.ownedFlag, blocks, tz);
+    if (!this.isManaged(part.tz)) {
+      this.bareNoted(value, none.tz);
 
-    return { type: kStringType, value, tz, owned, ownedFlag };
+      return { type: kStringType, value, tz: part.tz };
+    }
+
+    const joined: IrValue = {
+      type: kStringType,
+      value,
+      tz: part.tz,
+      owned: true,
+    };
+    const blocks = [presentEnd, absent];
+
+    return this.branchesJoined(frame, joined, part, none, blocks);
   }
 
   private textPart(
@@ -166,6 +176,8 @@ partial class Lowering {
       const yes = this.stringValue(kTrue);
       const no = this.stringValue(kFalse);
       const made = frame.made.select(value.value, yes.value, no.value);
+
+      this.bareNoted(made, yes.tz);
 
       return { type: kStringType, value: made, tz: yes.tz };
     }
@@ -209,6 +221,9 @@ partial class Lowering {
     const first = frame.made.insert(empty, pointer, 0);
     const mark = this.ir.hexInteger(kIntType, meta);
     const value = frame.made.insert(first, mark, 1);
+    const text = this.stringValue("");
+
+    this.bareNoted(value, text.tz);
 
     return { type: kStringType, value, tz };
   }
@@ -244,6 +259,11 @@ partial class Lowering {
       const at = frame.made.field(array, slot, index);
 
       frame.made.store(part.value, at);
+
+      const store = frame.made.lastInstruction();
+      if (store != undefined) {
+        this.ledger.texts.partPlaced(store);
+      }
     }
 
     const unknown = this.values.types.store.plain(TypeKind.Unknown);
@@ -255,6 +275,11 @@ partial class Lowering {
     const loc = this.statementLoc;
     const args = [cells, total];
     const found = this.runtimeFunctionCall(frame, target, [], args, loc);
+    if (found != undefined) {
+      const seen = parts.map((part) => part.value);
+
+      this.ledger.texts.partsSeen(found.value, seen);
+    }
 
     for (const part of parts) {
       this.dropping(frame, part);

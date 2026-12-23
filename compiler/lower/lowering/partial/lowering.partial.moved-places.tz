@@ -1,0 +1,66 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private givenBack(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    if (this.isLendingFrame(frame)) {
+      return undefined;
+    }
+
+    return this.movedFlagged(frame, given);
+  }
+
+  private movedFlagged(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    const place = this.flaggedPlace(frame, given);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    if (!this.isAlonePlace(place)) {
+      return undefined;
+    }
+
+    return this.takenOut(frame, place);
+  }
+
+  private movedChecked(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    const place = this.flaggedPlace(frame, given);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    return this.takenOut(frame, place);
+  }
+
+  private flaggedPlace(frame: Read<Frame>, given: Expr): Place | undefined {
+    if (given.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const place = this.managedLocalPlace(frame, given);
+    if (place == undefined || place.view != undefined) {
+      return undefined;
+    }
+    if (place.flag == undefined) {
+      return undefined;
+    }
+
+    return place;
+  }
+
+  private takenOut(frame: Read<Frame>, place: Read<Place>): IrValue {
+    if (place.keeper != undefined) {
+      return this.keeperTaken(frame, place, place.keeper);
+    }
+
+    const value = frame.made.load(place.type, place.pointer);
+
+    this.emptied(frame, place.type, place.pointer);
+
+    return { type: place.type, value, tz: place.tz, owned: true };
+  }
+}

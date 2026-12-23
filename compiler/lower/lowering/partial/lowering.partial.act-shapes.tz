@@ -32,7 +32,8 @@ import {
 partial class Lowering {
   private actShapeOf(type: Type): int {
     const inner = this.optionalInner(type) ?? type;
-    if (!this.isTrackedHold(this.ledgerHold(inner))) {
+    const hold = this.ledgerHold(inner);
+    if (hold == TypeHold.Plain || hold == TypeHold.Shared) {
       return kLeafShape;
     }
     if (inner.kind == TypeKind.Array) {
@@ -50,10 +51,6 @@ partial class Lowering {
     const inside = this.actShapeOf(item);
     const hold = this.ledgerHold(this.optionalInner(item) ?? item);
     if (!this.isTrackedHold(hold)) {
-      if (this.isCountedPart(item)) {
-        this.ledger.shapeCounted(kLeafShape);
-      }
-
       return kLeafShape;
     }
     if (this.isLookingArray(type)) {
@@ -71,8 +68,10 @@ partial class Lowering {
 
   private nestShape(place: Place): int {
     const inner = this.optionalInner(place.tz);
-    const isPlain = place.type == kPointerType && place.view == undefined;
-    if (inner == undefined || !isPlain) {
+    if (inner == undefined || place.view != undefined) {
+      return kNoShape;
+    }
+    if (place.type != kPointerType && !this.isString(inner)) {
       return kNoShape;
     }
     if (!this.isTrackedHold(this.ledgerHold(inner))) {
@@ -94,11 +93,49 @@ partial class Lowering {
     }
 
     const type = this.values.types.store.typeOf(home);
-    if (!this.isTrackedHold(this.ledgerHold(type))) {
+    const hold = this.ledgerHold(type);
+    if (!this.isTrackedHold(hold)) {
       return kNoTrack;
+    }
+    if (hold == TypeHold.Shared) {
+      return this.openActShape(type);
     }
 
     return this.objectActShape(type);
+  }
+
+  private openActShape(type: Type): int {
+    const seen = this.shapedType(type);
+    const key = this.shapeKeyOf(seen);
+    const known = this.openShapes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const parts = this.partsOfKey(key);
+    if (parts == undefined) {
+      return this.shapeMissed(type, "it has a part the model does not know");
+    }
+
+    const made = this.partsActShape(parts);
+
+    this.openShapes.set(key, made);
+
+    return made;
+  }
+
+  private isInsideObject(
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+  ): boolean {
+    const home = this.layoutHomes.get(layout.classId);
+    if (home == undefined || this.openObjects.has(object)) {
+      return false;
+    }
+
+    const type = this.values.types.store.typeOf(home);
+
+    return this.ledgerHold(type) == TypeHold.Shared;
   }
 
   private shapedType(type: Type): Type {
@@ -181,10 +218,6 @@ partial class Lowering {
     }
 
     const made = this.partsActShape(parts);
-    const members = this.familyLists.get(key)?.slice() ?? [key];
-    if (members.some((member) => this.hasCountedPart(member))) {
-      this.ledger.shapeCounted(made);
-    }
     if (made == kNoShape) {
       const what = this.values.types.typeText(type);
 
@@ -192,22 +225,6 @@ partial class Lowering {
     }
 
     return made;
-  }
-
-  private isCountedPart(type: Type): boolean {
-    const inner = this.optionalInner(type) ?? type;
-    const isText = inner.kind == TypeKind.String;
-
-    return !isText && this.ledgerHold(inner) == TypeHold.Shared;
-  }
-
-  private hasCountedPart(member: int): boolean {
-    const type = this.values.types.store.typeOf(member);
-    const fields = this.memberFields(type) ?? [];
-
-    return fields.some((field) => {
-      return this.isCountedPart(this.topField(type, field).type);
-    });
   }
 
   private shapeMissed(type: Type, why: string): int {
@@ -292,11 +309,16 @@ partial class Lowering {
     return parts;
   }
 
-  private readonly isSamePart(first: ActPart, second: ActPart): boolean {
+  private isSamePart(first: ActPart, second: ActPart): boolean {
+    if (first.name != second.name || first.kind != second.kind) {
+      return false;
+    }
+
+    const isLeaf = this.isSharedType(first.type);
+
     return (
-      first.name == second.name &&
-      first.type.id == second.type.id &&
-      first.kind == second.kind
+      first.type.id == second.type.id ||
+      (isLeaf && this.isSharedType(second.type))
     );
   }
 
@@ -430,6 +452,8 @@ partial class Lowering {
     }
 
     const part = this.partOf(layout, field.name);
+    const isInside = this.isInsideObject(object, layout);
+    const isWhole = this.isSharedType(field.type);
     let kind = HeapKind.Take;
     if (this.optionalInner(field.type) != undefined) {
       kind = HeapKind.TakeMaybe;
@@ -440,12 +464,17 @@ partial class Lowering {
       holder: object,
       part,
       isTracked: true,
+      isInside,
+      isWhole,
     });
   }
 
   private isActAddress(type: Type): boolean {
     const inner = this.optionalInner(type) ?? type;
     if (inner.kind == TypeKind.Result || this.isInPlace(inner)) {
+      return true;
+    }
+    if (this.isSharedType(inner)) {
       return true;
     }
 
@@ -516,6 +545,8 @@ partial class Lowering {
   ): void {
     const part = this.partOf(layout, field.name);
     const isTracked = part >= 0 && this.isTrackedItem(field.type);
+    const isInside = this.isInsideObject(object, layout);
+    const isWhole = this.isSharedType(field.type);
     let kind = HeapKind.Field;
     let known = part;
     if (this.optionalInner(field.type) != undefined) {
@@ -530,6 +561,8 @@ partial class Lowering {
       holder: object,
       part: known,
       isTracked,
+      isInside,
+      isWhole,
     });
   }
 

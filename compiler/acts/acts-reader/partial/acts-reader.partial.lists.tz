@@ -53,7 +53,7 @@ partial class ActsReader {
       return this.gap("items of a list the model does not see are moved");
     }
     if (kind == CalleeKind.ArrayAppended) {
-      return this.gap("items that have one owner are copied into a list");
+      return this.itemsCopied(from, into, shape);
     }
 
     let kindOfStep = PieceKind.Take;
@@ -66,6 +66,69 @@ partial class ActsReader {
       this.registerOf(from),
       this.registerOf(into),
     );
+  }
+
+  private itemsCopied(from: LLVMValue, into: LLVMValue, list: int): void {
+    const shape = this.ledger.itemShapeOf(list);
+    if (shape == kNoShape) {
+      return this.gap("items that have one owner are copied into a list");
+    }
+
+    const item = this.scratch();
+    const loop = this.blockAdded();
+    const body = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.jumped(loop);
+    this.now = loop;
+    this.exitKept({
+      kind: ExitKind.Branch,
+      first: body,
+      second: after,
+      third: 0,
+    });
+    this.now = body;
+    this.act(PieceKind.Read, this.registerOf(from), 0, 0);
+    this.fullMade(item, shape);
+    this.act(PieceKind.Put, this.registerOf(into), 0, item);
+    this.act(PieceKind.Clear, item, 0, 0);
+    this.jumped(loop);
+    this.now = after;
+    this.ends.set(this.home, after);
+  }
+
+  private fullMade(into: int, shape: int): void {
+    const loose = this.ledger.looseShapeOf(shape);
+    const items = this.ledger.partShapesOf(shape);
+
+    this.made(into, loose);
+
+    for (let part = 0; part < items.length; part++) {
+      const held = this.scratch();
+      const loop = this.blockAdded();
+      const full = this.blockAdded();
+      const after = this.blockAdded();
+
+      this.jumped(loop);
+      this.now = loop;
+      this.exitKept({
+        kind: ExitKind.Branch,
+        first: full,
+        second: after,
+        third: 0,
+      });
+      this.now = full;
+      this.fullMade(held, items[part] ?? kLeafShape);
+      this.act(PieceKind.Put, into, part, held);
+      this.act(PieceKind.Clear, held, 0, 0);
+      this.jumped(loop);
+      this.now = after;
+      this.ends.set(this.home, after);
+    }
+
+    if (loose != shape) {
+      this.added(this.piece(PieceKind.Lock, into, 0, 0, shape));
+    }
   }
 
   private listRead(list: LLVMValue): void {

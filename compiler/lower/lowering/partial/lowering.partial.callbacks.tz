@@ -148,7 +148,7 @@ partial class Lowering {
 
     const value = frame.made.load(result.type, result.pointer);
 
-    frame.made.store(this.ir.zero(result.type), result.pointer);
+    this.emptied(frame, result.type, result.pointer);
 
     return { type: result.type, value, tz: returns, owned: true };
   }
@@ -176,7 +176,7 @@ partial class Lowering {
     const pointer = frame.made.slot(type, "inline.result");
 
     this.variableNoted(pointer, returns);
-    frame.made.entryStore(this.ir.zero(type), pointer);
+    this.emptyStarted(frame, type, pointer);
 
     return { pointer, type, tz: returns, owner: frame.id };
   }
@@ -222,11 +222,13 @@ partial class Lowering {
       const pointer = frame.made.slot(type, param.name);
       const isLent = value.owned != true && this.isManaged(tz);
       const flag = this.dropFlag(frame, isLent);
-      const place: Place = { pointer, type, tz, owner: frame.id, flag };
+      const keeper = this.keeperOf(frame, type, flag);
+      const owner = frame.id;
+      const place: Place = { pointer, type, tz, owner, flag, keeper };
       const key = this.placeKey(frame.module, param.loc);
 
       this.variableNoted(pointer, tz);
-      frame.made.entryStore(this.ir.zero(type), pointer);
+      this.emptyStarted(frame, type, pointer);
       this.places.set(key, place);
       this.keepPlace(frame, place);
       this.flaggedInitialized(frame, place, value, value.ownedFlag);

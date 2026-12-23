@@ -213,7 +213,9 @@ partial class Lowering {
   private recordBorrowed(frame: Frame, place: Place, init: Expr): void {
     const source = this.borrowSource(frame, init);
     if (source != undefined) {
-      return frame.made.store(source, place.pointer);
+      frame.made.store(source, place.pointer);
+
+      return;
     }
 
     const given = this.wantedValue(frame, init, place.tz);
@@ -335,7 +337,9 @@ partial class Lowering {
   ): void {
     const record = place.view?.record;
     if (address != undefined && item.owned != true) {
-      return frame.made.store(address, place.pointer);
+      frame.made.store(address, place.pointer);
+
+      return;
     }
     if (record == undefined || item.type != record) {
       return;

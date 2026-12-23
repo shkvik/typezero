@@ -86,7 +86,7 @@ partial class Lowering {
       owner: frame.id,
     };
 
-    frame.made.entryStore(this.ir.zero(given.type), pointer);
+    this.emptyStarted(frame, given.type, pointer);
     this.keepPlace(frame, place);
     this.stored(frame, place, given);
 

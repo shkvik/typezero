@@ -26,7 +26,6 @@ import {
   kResultDescriptorLayout,
   kResultKind,
   kResultRelease,
-  kResultRetain,
   kSiteLayout,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -365,8 +364,6 @@ partial class Lowering {
 
     const ok = frame.made.extract(value.value, source.ok);
 
-    this.okNoted(ok, source);
-
     const site = frame.made.extract(value.value, source.site);
     const empty = this.ir.zero(layout.struct);
     const flagged = frame.made.insert(empty, ok, layout.ok);
@@ -464,8 +461,6 @@ partial class Lowering {
     }
 
     const ok = frame.made.extract(result.value, layout.ok);
-
-    this.okNoted(ok, layout);
 
     const tz = this.values.types.store.plain(TypeKind.Boolean);
 
@@ -602,29 +597,24 @@ partial class Lowering {
     return half;
   }
 
-  private readonly resultCountRole(isRetain: boolean): CalleeKind {
-    if (isRetain) {
-      return CalleeKind.Plain;
-    }
-
-    return CalleeKind.SealedDrop;
-  }
-
-  private resultCounter(type: Type, isRetain: boolean): IrCallee | undefined {
+  private resultCounter(type: Type): IrCallee | undefined {
     const layout = this.resultLayout(type);
     if (layout == undefined || type.kind != TypeKind.Result) {
       return undefined;
     }
 
-    const prefix = this.pick(isRetain, kResultRetain, kResultRelease);
-    const name = `${prefix}${type.id}`;
+    const name = `${kResultRelease}${type.id}`;
     const known = this.ir.callee(name);
     if (known != undefined) {
       return known;
     }
 
-    const role = this.resultCountRole(isRetain);
-    const made = this.roleFunction(name, kVoidType, [layout.struct], role);
+    const made = this.roleFunction(
+      name,
+      kVoidType,
+      [layout.struct],
+      CalleeKind.SealedDrop,
+    );
     const frame: Frame = {
       made,
       id: this.frameId(),
@@ -638,8 +628,6 @@ partial class Lowering {
     const whole: IrValue = { type: layout.struct, value: argument, tz: type };
     const ok = made.extract(argument, layout.ok);
 
-    this.okNoted(ok, layout);
-
     const isOk = made.block("result.ok");
     const isError = made.block("result.error");
     const done = made.block("result.done");
@@ -651,7 +639,6 @@ partial class Lowering {
       whole,
       layout.value,
       this.values.types.store.valueOf(type),
-      isRetain,
     );
     made.branch(done);
     made.open(isError);
@@ -660,7 +647,6 @@ partial class Lowering {
       whole,
       layout.error,
       this.values.types.store.errorOf(type),
-      isRetain,
     );
     made.branch(done);
     made.open(done);
@@ -674,7 +660,6 @@ partial class Lowering {
     whole: IrValue,
     position: int,
     type: Type,
-    isRetain: boolean,
   ): void {
     if (this.isEmptyHalf(type) || !this.isManaged(type)) {
       return;
@@ -682,6 +667,6 @@ partial class Lowering {
 
     const half = this.resultHalf(frame, whole, position, type);
 
-    this.countCall(frame, isRetain, half);
+    this.countCall(frame, half);
   }
 }

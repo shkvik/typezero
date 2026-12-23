@@ -1,0 +1,97 @@
+import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { TextCut } from "../types/ledger.types.notes.tz";
+
+export class TextLedger {
+  private readonly cuts: Map<LLVMValue, TextCut>;
+  private readonly seen: Map<LLVMValue, LLVMValue[]>;
+  private readonly parts: Set<LLVMValue>;
+  private readonly maybes: Set<LLVMValue>;
+  private readonly empties: Set<LLVMValue>;
+  private readonly picks: Set<LLVMValue>;
+  private readonly statics: Map<LLVMValue, int>;
+  private readonly holders: Set<LLVMValue>;
+
+  public constructor() {
+    this.cuts = new Map<LLVMValue, TextCut>();
+    this.seen = new Map<LLVMValue, LLVMValue[]>();
+    this.parts = new Set<LLVMValue>();
+    this.maybes = new Set<LLVMValue>();
+    this.empties = new Set<LLVMValue>();
+    this.picks = new Set<LLVMValue>();
+    this.statics = new Map<LLVMValue, int>();
+    this.holders = new Set<LLVMValue>();
+  }
+
+  public holderMade(value: LLVMValue): void {
+    this.holders.add(value);
+  }
+
+  public readonly isHolder(value: LLVMValue): boolean {
+    return this.holders.has(value);
+  }
+
+  public cutMade(call: LLVMValue, cut: Own<TextCut>): void {
+    this.cuts.set(call, cut);
+  }
+
+  public readonly cutOf(call: LLVMValue): TextCut | undefined {
+    const cut = this.cuts.get(call);
+    if (cut == undefined) {
+      return undefined;
+    }
+
+    return { source: cut.source, flag: cut.flag };
+  }
+
+  public partsSeen(call: LLVMValue, values: Own<LLVMValue[]>): void {
+    this.seen.set(call, values);
+  }
+
+  public readonly partsOf(call: LLVMValue): LLVMValue[] {
+    return this.seen.get(call)?.slice() ?? [];
+  }
+
+  public partPlaced(store: LLVMValue): void {
+    this.parts.add(store);
+  }
+
+  public readonly isPart(store: LLVMValue): boolean {
+    return this.parts.has(store);
+  }
+
+  public picked(select: LLVMValue): void {
+    this.picks.add(select);
+  }
+
+  public readonly isPicked(select: LLVMValue): boolean {
+    return this.picks.has(select);
+  }
+
+  public emptied(store: LLVMValue): void {
+    this.empties.add(store);
+  }
+
+  public readonly isEmptied(store: LLVMValue): boolean {
+    return this.empties.has(store);
+  }
+
+  public maybeMade(value: LLVMValue): void {
+    this.maybes.add(value);
+  }
+
+  public readonly isMaybe(value: LLVMValue): boolean {
+    return this.maybes.has(value);
+  }
+
+  public staticMade(value: LLVMValue, shape: int): void {
+    this.statics.set(value, shape);
+  }
+
+  public readonly isStatic(value: LLVMValue): boolean {
+    return this.statics.has(value);
+  }
+
+  public readonly staticShapeOf(value: LLVMValue, unknown: int): int {
+    return this.statics.get(value) ?? unknown;
+  }
+}

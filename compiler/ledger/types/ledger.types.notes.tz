@@ -48,6 +48,8 @@ export type HeapName = {
   readonly holder: LLVMValue;
   readonly part: int;
   readonly isTracked: boolean;
+  readonly isInside: boolean;
+  readonly isWhole: boolean;
 };
 
 export enum SameKind {
@@ -191,11 +193,32 @@ export type LedgerMark = {
   readonly loc: int;
 };
 
+export enum LockKind {
+  Lock,
+  Leave,
+  Freeze,
+}
+
+export type LockDraft = {
+  readonly value: LLVMValue;
+  readonly shape: int;
+  readonly into: int;
+  readonly isMaybe: boolean;
+  readonly kind: LockKind;
+};
+
 export type LedgerLock = {
   readonly value: LLVMValue;
   readonly shape: int;
-  readonly isLeaving: boolean;
+  readonly into: int;
+  readonly isMaybe: boolean;
+  readonly kind: LockKind;
   readonly next: int;
+};
+
+export type TextCut = {
+  readonly source: LLVMValue;
+  readonly flag: LLVMValue;
 };
 
 export type LedgerGlobal = {
@@ -208,9 +231,3 @@ export type LedgerGlobal = {
   readonly isNullable: boolean;
 };
 
-export type LedgerMistake = {
-  readonly module: int;
-  readonly loc: int;
-  readonly text: string;
-  readonly other: int;
-};

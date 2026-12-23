@@ -37,6 +37,7 @@ export type Place = {
   readonly tz: Type;
   readonly owner: int;
   readonly flag?: LLVMValue;
+  readonly keeper?: LLVMValue;
   readonly isCaptured?: boolean;
   readonly view?: RecordView;
 };

@@ -39,7 +39,7 @@ partial class ActsCheck {
       case PieceKind.Field:
         return this.reached(state, piece, SeenKind.Loose);
       case PieceKind.Put:
-        return this.added(state, piece.first, piece.second, piece.third);
+        return this.placed(state, piece.first, piece.second, piece.third);
       case PieceKind.Store:
         return this.stored(state, piece.first, piece.second, piece.third);
       case PieceKind.Take:
@@ -311,7 +311,24 @@ partial class ActsCheck {
       return true;
     }
 
-    return this.added(state, holder, index, value);
+    return this.placed(state, holder, index, value);
+  }
+
+  private placed(
+    state: ActsState,
+    holder: int,
+    index: int,
+    value: int,
+  ): boolean {
+    if (!this.added(state, holder, index, value)) {
+      return false;
+    }
+
+    const came = this.cameAt(state, holder, index);
+
+    this.filled(state, came);
+
+    return true;
   }
 
   private bared(state: ActsState, holder: int, index: int): boolean {

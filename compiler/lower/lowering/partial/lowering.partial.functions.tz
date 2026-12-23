@@ -243,7 +243,9 @@ partial class Lowering {
 
       const pointer = frame.made.slot(type, param.name);
       const key = this.placeKey(frame.module, param.loc);
-      const plain: Place = { pointer, type, tz, owner: frame.id, flag };
+      const keeper = this.keeperOf(frame, type, flag);
+      const owner = frame.id;
+      const plain: Place = { pointer, type, tz, owner, flag, keeper };
       const isView = type == kPointerType && this.isMovedRecord(tz);
       let place = plain;
 
@@ -325,13 +327,15 @@ partial class Lowering {
 
     const pointer = frame.made.slot(type, param.name);
     const key = this.placeKey(frame.module, param.loc);
-    const place: Place = { pointer, type, tz: inner, owner: frame.id, flag };
+    const keeper = this.keeperOf(frame, type, flag);
+    const owner = frame.id;
+    const place: Place = { pointer, type, tz: inner, owner, flag, keeper };
     const has = this.hasValue(frame, given);
     const passed = frame.made.block("default.passed");
     const missing = frame.made.block("default.missing");
     const end = frame.made.block("default.end");
 
-    frame.made.entryStore(this.ir.zero(type), pointer);
+    this.emptyStarted(frame, type, pointer);
     this.places.set(key, place);
     this.keepPlace(frame, place);
     frame.made.conditionalBranch(has, passed, missing);

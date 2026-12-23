@@ -1,3 +1,4 @@
+import "./partial/acts-reader.partial.audit.tz";
 import "./partial/acts-reader.partial.calls.tz";
 import "./partial/acts-reader.partial.edges.tz";
 import "./partial/acts-reader.partial.fields.tz";
@@ -10,6 +11,7 @@ import "./partial/acts-reader.partial.pack.tz";
 import "./partial/acts-reader.partial.results.tz";
 import "./partial/acts-reader.partial.signs.tz";
 import "./partial/acts-reader.partial.targets.tz";
+import "./partial/acts-reader.partial.texts.tz";
 import "./partial/acts-reader.partial.tracks.tz";
 import "./partial/acts-reader.partial.worlds.tz";
 import { replace } from "tz:mem";
@@ -89,7 +91,6 @@ export class ActsReader {
   private readonly worldMaybe: boolean[];
   private readonly worldValues: LLVMValue[];
   private readonly directs: LLVMValue[];
-  private readonly countedGlobals: Set<LLVMValue>;
   private readonly directMaybe: boolean[];
   private readonly directFlags: (LLVMValue | undefined)[];
   private readonly needs: int[][];
@@ -128,6 +129,8 @@ export class ActsReader {
   private phiHomes: Map<int, int>;
   private captures: Map<int, int>;
   private shared: Set<int>;
+  private insides: Set<int>;
+  private outsides: Set<int>;
   private written: Set<int>;
   private views: LLVMValue[];
   private nests: LLVMValue[];
@@ -157,7 +160,6 @@ export class ActsReader {
     this.worldMaybe = [];
     this.worldValues = [];
     this.directs = [];
-    this.countedGlobals = new Set<LLVMValue>();
     this.directMaybe = [];
     this.directFlags = [];
     this.needs = [];
@@ -196,6 +198,8 @@ export class ActsReader {
     this.phiHomes = new Map<int, int>();
     this.captures = new Map<int, int>();
     this.shared = new Set<int>();
+    this.insides = new Set<int>();
+    this.outsides = new Set<int>();
     this.written = new Set<int>();
     this.views = [];
     this.nests = [];
@@ -213,10 +217,6 @@ export class ActsReader {
 
   public readonly knots(): int[] {
     return this.ledger.knotsListed();
-  }
-
-  public readonly counted(): int[] {
-    return this.ledger.countedListed();
   }
 
   public readonly misses(): string[] {
@@ -330,6 +330,7 @@ export class ActsReader {
     }
 
     this.flagsKept(fn);
+    this.textsAudited(fn);
     this.emitted(fn);
     this.phisPlaced();
     this.worldLeft(index);
@@ -391,6 +392,8 @@ export class ActsReader {
     this.phiHomes = new Map<int, int>();
     this.captures = new Map<int, int>();
     this.shared = new Set<int>();
+    this.insides = new Set<int>();
+    this.outsides = new Set<int>();
     this.written = new Set<int>();
     this.views = [];
     this.nests = [];
@@ -524,8 +527,11 @@ export class ActsReader {
 
   private readonly isNull(value: LLVMValue): boolean {
     const kind = LLVMGetValueKind(value);
+    if (kind != kNullValue && kind != kZeroValue) {
+      return false;
+    }
 
-    return kind == kNullValue || kind == kZeroValue;
+    return this.ledger.madeShapeOf(value) == kNoShape;
   }
 
   private readonly isPointer(value: LLVMValue): boolean {

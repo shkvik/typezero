@@ -40,6 +40,10 @@ partial class ActsReader {
     if (kind == CalleeKind.Unique) {
       return this.ledger.madeShapeOf(call) != kNoShape;
     }
+    const isCut = this.ledger.texts.cutOf(call) != undefined;
+    if (isCut || kind == CalleeKind.TextAppended) {
+      return true;
+    }
     if (kind != undefined && this.isPlainCopy(call, kind)) {
       return true;
     }
@@ -53,12 +57,21 @@ partial class ActsReader {
   }
 
   private readonly isPlainCopy(call: LLVMValue, kind: CalleeKind): boolean {
-    const isCopying = kind == CalleeKind.Copy || this.isListMaking(kind);
+    const shape = this.ledger.madeShapeOf(call);
+    if (kind == CalleeKind.Copy || kind == CalleeKind.Retain) {
+      return shape != kNoShape;
+    }
 
-    return isCopying && this.ledger.madeShapeOf(call) == kLeafShape;
+    return this.isListMaking(kind) && shape == kLeafShape;
   }
 
   private copyCalled(call: LLVMValue, into: int): void {
+    const source = LLVMGetOperand(call, 0);
+    const shape = this.ledger.madeShapeOf(call);
+    if (this.ledger.texts.isMaybe(call)) {
+      return this.copiedIfAny(source, into, shape);
+    }
+
     const count = LLVMGetNumArgOperands(call).toInt();
 
     for (let index = 0; index < count; index++) {
@@ -68,7 +81,7 @@ partial class ActsReader {
       }
     }
 
-    this.made(into, kLeafShape);
+    this.made(into, shape);
   }
 
   private readonly isBySignature(kind: CalleeKind | undefined): boolean {
@@ -104,6 +117,15 @@ partial class ActsReader {
 
     const kind = this.kinds[target] ?? CalleeKind.Plain;
     const isSigned = this.signatures[target] != undefined;
+
+    this.partsRead(call);
+
+    if (this.ledger.texts.cutOf(call) != undefined) {
+      return this.cutCalled(call, into);
+    }
+    if (kind == CalleeKind.TextAppended) {
+      return this.appendedCalled(call, into);
+    }
     if (this.isPlainCopy(call, kind)) {
       return this.copyCalled(call, into);
     }
@@ -142,6 +164,9 @@ partial class ActsReader {
         maybes.push(this.registerOf(value));
       }
       const isGuest = this.isGuest(value) && !this.isTaken(target, place);
+      if (place >= 0 && isGuest) {
+        this.guestRead(value, left);
+      }
       if (place >= 0 && (isGuest || this.isBare(value))) {
         args.push(this.bareGiven(value, target, place, left));
       } else if (place >= 0) {
@@ -162,7 +187,9 @@ partial class ActsReader {
   }
 
   private readonly isGuest(value: LLVMValue): boolean {
-    return !this.isTracked(value) && this.ledger.values.isGuest(value);
+    const isInside = this.insides.has(this.registerOf(value));
+
+    return isInside || this.ledger.values.isGuest(value);
   }
 
   private readonly isTaken(target: int, place: int): boolean {
@@ -238,6 +265,15 @@ partial class ActsReader {
     const shape = this.ledger.madeShapeOf(call);
     if (shape == kNoShape) {
       return this.plainCalled(call, CalleeKind.Unique);
+    }
+
+    const source = LLVMGetOperand(call, 0);
+    const given = this.registerOf(source);
+    if (this.isTracked(source)) {
+      this.added(this.piece(PieceKind.DropIf, given, 0, 0, kLeafShape));
+    }
+    if (this.ledger.texts.isMaybe(call)) {
+      return this.gap("nothing or a counted value becomes a value alone");
     }
 
     this.made(into, shape);

@@ -24,6 +24,7 @@ partial class Lowering {
     const constant = this.stringConstant(text);
 
     this.strings.set(text, constant);
+    this.bareNoted(constant, tz);
 
     return { type: kStringType, value: constant, tz };
   }

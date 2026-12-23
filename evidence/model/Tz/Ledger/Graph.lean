@@ -298,6 +298,31 @@ def Check.dimmed (c : Check) (alive : Array Bool) : Check :=
     seen := fun r => if alive.getD r true then c.seen r else .gone
     note := fun r => if alive.getD r true then c.note r else {} }
 
+/-- The same state kept in tables: what was found out of it once is not found out again
+each time it is asked. Labels are guesses, so nothing has to be proved of it. -/
+def Check.solid (c : Check) (width : Nat) : Check :=
+  let seen := (Array.range width).map c.seen
+  let firm := (Array.range width).map c.firm
+  let note := (Array.range width).map c.note
+  let root := (Array.range c.next).map fun n =>
+    (c.root n).map fun root => { root with full := root.full.eraseDups }
+  { seen := fun r => seen.getD r .gone
+    root := fun n => root.getD n none
+    next := c.next
+    firm := fun r => firm.getD r false
+    note := fun r => note.getD r {} }
+
+/-- The state bears out every way the label notes. Two states that hold looks into two
+parts of one value are two labels while there are few of them: a label for both would not
+know which part to leave alone. -/
+def Check.keeps (label c : Check) (width : Nat) : Bool :=
+  let turns := (Array.range label.next).map (label.turned c width)
+  (List.range width).all fun r =>
+    c.bears (fun a => turns.getD a a) label.next r (label.note r).way (c.note r).way
+
+/-- How many labels a block has before states that differ in ways are put together. -/
+def fewLabels : Nat := 16
+
 /-- One more label for a block, unless one of its labels covers the state already. The
 label forgets the registers that are not read from the block on. A label that covers the
 state but for the notes and the full parts loses what the state does not bear out: so
@@ -309,9 +334,11 @@ def Graph.noted (labels : List (List Check)) (width : Nat) (lives : Array (Array
     (List.range (max labels.length (next + 1))).map fun here =>
       if here = next then
         let known := labels.getD here []
-        match known.findIdx? fun label => (label.bald.narrowed width).covers c width with
-        | some spot => known.modify spot fun label => label.meet c width
-        | none => known ++ [(c.tidy.narrowed width).dimmed (lives.getD next #[])]
+        let many := fewLabels ≤ known.length
+        match known.findIdx? fun label =>
+          (label.bald.narrowed width).covers c width && (many || label.keeps c width) with
+        | some spot => known.modify spot fun label => (label.meet c width).solid width
+        | none => known ++ [((c.tidy.narrowed width).dimmed (lives.getD next #[])).solid width]
       else labels.getD here []
 
 /-- One round of the search: every block is walked from every label it has, and the states

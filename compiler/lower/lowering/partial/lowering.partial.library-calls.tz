@@ -585,6 +585,7 @@ partial class Lowering {
       const at = frame.made.element(text.type, data, position);
 
       frame.made.store(owned.value, at);
+      this.itemPut(frame, array, string);
     }
 
     const list: IrValue = {

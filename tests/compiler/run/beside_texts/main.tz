@@ -1,0 +1,76 @@
+// Texts that are looked at in one part of an object while other parts of it change.
+class Page {
+  public readonly path: string;
+  public body: string;
+
+  public constructor(path: string, body: string) {
+    this.path = path;
+    this.body = body;
+  }
+}
+
+class Shelf {
+  public title: string;
+  private readonly bodies: Map<string, string>;
+  private readonly paths: Map<string, string>;
+
+  public constructor() {
+    this.title = "an empty shelf without a name";
+    this.bodies = new Map<string, string>();
+    this.paths = new Map<string, string>();
+  }
+
+  public open(path: string, body: string): void {
+    const key = path.toUpperCase();
+
+    this.bodies.set(key, body);
+    this.paths.set(key, path);
+  }
+
+  public readonly told(): string {
+    const bodies = Array.from(this.bodies.values()).join(", ");
+
+    return `${this.title}: ${bodies}; ${this.paths.size}`;
+  }
+}
+
+class Store {
+  private readonly pages: Map<string, Page>;
+  private readonly shelves: Map<string, Shelf>;
+
+  public constructor() {
+    this.pages = new Map<string, Page>();
+    this.shelves = new Map<string, Shelf>();
+  }
+
+  public add(name: string, body: string): void {
+    this.pages.set(name, new Page(`the path of ${name}`, body));
+    this.shelves.set(name, new Shelf());
+  }
+
+  public put(name: string, into: string): string {
+    const page = this.pages.get(name);
+    const shelf = this.shelves.get(into);
+    if (page == undefined || shelf == undefined) {
+      return `nothing under ${name} and ${into}`;
+    }
+
+    shelf.title = `the shelf that holds ${page.path}`;
+    shelf.open(page.path, page.body);
+    shelf.open(page.body, page.path);
+
+    return shelf.told();
+  }
+}
+
+function main(): void {
+  const store = new Store();
+
+  store.add("one", "the long body of the first page");
+  store.add("two", "the long body of the second page");
+  console.log(store.put("one", "two"));
+  console.log(store.put("two", "two"));
+  console.log(store.put("three", "one"));
+}
+
+main();

@@ -14,15 +14,18 @@ partial class ActsCheck {
     for (let register = 0; register < width; register++) {
       const first = head.seenOf(register);
       const second = after.seenOf(register);
-      const isList =
-        first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
-      if (first.kind != second.kind) {
-        continue;
-      }
-      if (first.kind == SeenKind.Root && !turns.has(first.first)) {
+      const isRoot = first.kind == SeenKind.Root && second.kind == first.kind;
+      if (isRoot && !turns.has(first.first)) {
         turns.set(first.first, second.first);
       }
-      if (isList) {
+    }
+
+    for (let register = 0; register < width; register++) {
+      const first = head.seenOf(register);
+      const second = after.seenOf(register);
+      const isList =
+        first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
+      if (isList && first.kind == second.kind) {
         this.paired(turns, first.first, second.first);
       }
     }
@@ -181,9 +184,7 @@ partial class ActsCheck {
       return false;
     }
 
-    return this.lists
-      .listOf(root.empty)
-      .every((part) => this.lists.has(other.empty, part));
+    return this.lists.holdsAll(other.empty, root.empty);
   }
 
   private readonly coversBack(

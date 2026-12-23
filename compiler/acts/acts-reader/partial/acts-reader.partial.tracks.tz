@@ -8,6 +8,7 @@ import {
   kStepCode,
   kStoreCode,
 } from "../../../ledger/const/ledger.const.llvm.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
 import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
 import {
@@ -125,7 +126,9 @@ partial class ActsReader {
         }
 
         const value = LLVMGetOperand(instruction, 0);
-        const isGiven = this.isHeld(value) || this.isKnownBare(value);
+        const isEmpty = this.isEmptied(instruction, value);
+        const isBare = !isEmpty && this.isKnownBare(value);
+        const isGiven = this.isHeld(value) || isBare;
         const isFilled = this.isFilledBy(slot, value);
 
         return this.tracks(slot, isGiven) || isFilled;
@@ -169,10 +172,22 @@ partial class ActsReader {
   }
 
   private readonly isTrackedSelect(select: LLVMValue): boolean {
+    if (this.ledger.texts.isPicked(select)) {
+      const yes = LLVMGetOperand(select, 1);
+      const no = LLVMGetOperand(select, 2);
+      const isHeld = this.isHeld(yes) || this.isHeld(no);
+
+      return isHeld || this.isKnownBare(yes) || this.isKnownBare(no);
+    }
+
     return this.isKeptWhole(select) || this.isTrackedStep(select);
   }
 
   private readonly isTrackedStep(step: LLVMValue): boolean {
+    if (this.ledger.texts.isHolder(step)) {
+      return true;
+    }
+
     const name = this.ledger.heapNameOf(step);
     if (name == undefined || !this.isFieldKind(name.kind)) {
       return false;
@@ -193,6 +208,9 @@ partial class ActsReader {
 
   private readonly isTrackedLoad(load: LLVMValue): boolean {
     const from = this.registerOf(LLVMGetOperand(load, 0));
+    if (this.ledger.madeShapeOf(load) != kNoShape) {
+      return true;
+    }
     if (this.slots.has(from)) {
       return this.tracked.has(from);
     }
@@ -237,14 +255,15 @@ partial class ActsReader {
   }
 
   private readonly isTrackedPhi(phi: LLVMValue): boolean {
-    if (!this.isJoinable(phi)) {
+    if (!this.isJoinable(phi) || this.ledger.texts.isStatic(phi)) {
       return false;
     }
 
     const count = LLVMCountIncoming(phi);
 
     for (let index: uint32 = 0; index < count; index++) {
-      if (this.isHeld(LLVMGetIncomingValue(phi, index))) {
+      const value = LLVMGetIncomingValue(phi, index);
+      if (this.isHeld(value) || this.isKnownBare(value)) {
         return true;
       }
     }

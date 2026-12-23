@@ -40,7 +40,6 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     this.statementLoc = statement.loc;
-    this.statementNoted(frame, statement.loc);
 
     switch (statement.kind) {
       case StmtKind.Expr:
@@ -269,7 +268,7 @@ partial class Lowering {
 
     const init = tree.exprAt(decl.initId);
     if (init == undefined) {
-      return frame.made.store(this.ir.zero(place.type), place.pointer);
+      return this.emptied(frame, place.type, place.pointer);
     }
     if (place.view != undefined) {
       return this.recordBorrowed(frame, place, init);
@@ -324,6 +323,10 @@ partial class Lowering {
       return this.initialized(frame, place, value);
     }
 
+    if (place.keeper != undefined) {
+      return this.keeperFilled(frame, place, value, ownedFlag);
+    }
+
     frame.made.store(value.value, place.pointer);
     frame.made.store(ownedFlag, flag);
   }
@@ -332,6 +335,9 @@ partial class Lowering {
     const flag = place.flag;
     if (flag == undefined) {
       return this.stored(frame, place, value);
+    }
+    if (place.keeper != undefined) {
+      return this.keeperFilled(frame, place, value, value.ownedFlag);
     }
     if (value.owned == true) {
       frame.made.store(this.ir.zero(kBooleanType), flag);
@@ -371,7 +377,7 @@ partial class Lowering {
     const key = this.placeKey(frame.module, decl.loc);
 
     this.variableNoted(pointer, item);
-    frame.made.entryStore(this.ir.zero(type), pointer);
+    this.emptyStarted(frame, type, pointer);
     this.places.set(key, place);
     this.keepPlace(frame, place);
 
@@ -396,10 +402,12 @@ partial class Lowering {
     const pointer = frame.made.slot(type, decl.name);
     const isBorrow = this.borrows.has(key) && this.isManaged(tz);
     const flag = this.dropFlag(frame, isBorrow);
-    const place: Place = { pointer, type, tz, owner: frame.id, flag };
+    const keeper = this.keeperOf(frame, type, flag);
+    const owner = frame.id;
+    const place: Place = { pointer, type, tz, owner, flag, keeper };
 
     this.variableNoted(pointer, tz);
-    frame.made.entryStore(this.ir.zero(type), pointer);
+    this.emptyStarted(frame, type, pointer);
     this.places.set(key, place);
     this.keepPlace(frame, place);
 
@@ -419,7 +427,7 @@ partial class Lowering {
       return undefined;
     }
 
-    frame.made.entryStore(this.ir.zero(kPointerType), pointer);
+    this.emptyStarted(frame, kPointerType, pointer);
     this.places.set(key, place);
     this.keepPlace(frame, place);
 
@@ -623,60 +631,6 @@ partial class Lowering {
     return place;
   }
 
-  private givenBack(frame: Read<Frame>, given: Expr): IrValue | undefined {
-    if (this.isLendingFrame(frame)) {
-      return undefined;
-    }
-
-    return this.movedFlagged(frame, given);
-  }
-
-  private movedFlagged(frame: Read<Frame>, given: Expr): IrValue | undefined {
-    const place = this.flaggedPlace(frame, given);
-    if (place == undefined) {
-      return undefined;
-    }
-
-    if (!this.isAlonePlace(place)) {
-      return undefined;
-    }
-
-    return this.takenOut(frame, place);
-  }
-
-  private movedChecked(frame: Read<Frame>, given: Expr): IrValue | undefined {
-    const place = this.flaggedPlace(frame, given);
-    if (place == undefined) {
-      return undefined;
-    }
-
-    return this.takenOut(frame, place);
-  }
-
-  private flaggedPlace(frame: Read<Frame>, given: Expr): Place | undefined {
-    if (given.kind != ExprKind.Name) {
-      return undefined;
-    }
-
-    const place = this.managedLocalPlace(frame, given);
-    if (place == undefined || place.view != undefined) {
-      return undefined;
-    }
-    if (place.flag == undefined) {
-      return undefined;
-    }
-
-    return place;
-  }
-
-  private takenOut(frame: Read<Frame>, place: Read<Place>): IrValue {
-    const value = frame.made.load(place.type, place.pointer);
-
-    frame.made.store(this.ir.zero(place.type), place.pointer);
-
-    return { type: place.type, value, tz: place.tz, owned: true };
-  }
-
   private lentReturned(frame: Read<Frame>, returned: IrValue): void {
     this.cleanupsTo(frame, 0);
     this.dropping(frame, returned);
@@ -703,14 +657,14 @@ partial class Lowering {
       const address = frame.made.load(kPointerType, place.pointer);
       const whole = frame.made.load(record, address);
 
-      frame.made.store(this.ir.zero(record), address);
+      this.emptied(frame, record, address);
 
       return { type: record, value: whole, tz: place.tz, owned: true };
     }
 
     const value = frame.made.load(place.type, place.pointer);
 
-    frame.made.store(this.ir.zero(place.type), place.pointer);
+    this.emptied(frame, place.type, place.pointer);
 
     return { type: place.type, value, tz: place.tz, owned: true };
   }

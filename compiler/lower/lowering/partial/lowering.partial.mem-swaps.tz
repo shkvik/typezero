@@ -17,7 +17,9 @@ partial class Lowering {
   private readonly isSwapPair(left: Place, right: Place): boolean {
     const isWhole = left.view == undefined && right.view == undefined;
 
-    return isWhole && left.type == right.type;
+    const isPaired = (left.flag == undefined) == (right.flag == undefined);
+
+    return isWhole && isPaired && left.type == right.type;
   }
 
   private swappedInPlace(
@@ -54,6 +56,18 @@ partial class Lowering {
 
       frame.made.store(otherFlag, leftFlag);
       frame.made.store(heldFlag, rightFlag);
+    }
+
+    const leftKeeper = left.keeper;
+    const rightKeeper = right.keeper;
+    if (leftKeeper != undefined && rightKeeper != undefined) {
+      const heldText = frame.made.load(left.type, leftKeeper);
+      const otherText = frame.made.load(right.type, rightKeeper);
+
+      this.ledger.moveNoted(heldText);
+      this.ledger.moveNoted(otherText);
+      frame.made.store(otherText, leftKeeper);
+      frame.made.store(heldText, rightKeeper);
     }
 
     const tz = this.values.types.store.plain(TypeKind.Void);

@@ -7,20 +7,10 @@ import { kDeepestShape } from "../const/acts.const.tz";
 export class ActsShapes {
   private readonly shapes: readonly ActShape[];
   private readonly knots: readonly int[];
-  private readonly counted: Set<int>;
 
-  public constructor(
-    shapes: Own<ActShape[]>,
-    knots: Own<int[]>,
-    counted: Read<int[]>,
-  ) {
+  public constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
     this.shapes = shapes;
     this.knots = knots;
-    this.counted = new Set<int>();
-
-    for (const one of counted) {
-      this.counted.add(one);
-    }
   }
 
   public readonly isRemade(from: int, into: int): boolean {
@@ -35,11 +25,10 @@ export class ActsShapes {
       return false;
     }
 
-    const isCounted = this.counted.has(into);
     const first = this.bodyOf(from);
     const second = this.bodyOf(into);
 
-    return this.areFit(first, second, isCounted, depth);
+    return this.areFit(first, second, depth);
   }
 
   public readonly isAlike(from: int, into: int): boolean {
@@ -107,12 +96,7 @@ export class ActsShapes {
     return shape;
   }
 
-  private readonly areFit(
-    from: int,
-    into: int,
-    isCounted: boolean,
-    depth: int,
-  ): boolean {
+  private readonly areFit(from: int, into: int, depth: int): boolean {
     const first = this.shapes[from];
     const second = this.shapes[into];
     if (first == undefined || second == undefined) {
@@ -125,13 +109,8 @@ export class ActsShapes {
     const isSame =
       this.areKindsFit(first.kind, second.kind) &&
       this.isFit(first.item, second.item, depth + 1);
-    if (isSame && this.areFit(first.rest, second.rest, isCounted, depth)) {
-      return true;
-    }
 
-    const isLeft = isCounted && first.kind != ActShapeKind.Look;
-
-    return isLeft && this.areFit(first.rest, into, isCounted, depth);
+    return isSame && this.areFit(first.rest, second.rest, depth);
   }
 
   private readonly areKindsFit(

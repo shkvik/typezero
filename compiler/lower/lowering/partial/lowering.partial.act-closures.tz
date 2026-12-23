@@ -137,7 +137,14 @@ partial class Lowering {
       part = 0;
     }
 
-    this.ledger.heapNamed(address, { kind, holder, part, isTracked });
+    this.ledger.heapNamed(address, {
+      kind,
+      holder,
+      part,
+      isTracked,
+      isInside: false,
+      isWhole: false,
+    });
   }
 
   private closuresClosed(): void {
@@ -171,9 +178,11 @@ partial class Lowering {
   }
 
   private initSigned(fn: LLVMValue, type: InstanceType, decl: ClassDecl): void {
-    const isSeen = this.isTrackedHold(this.ledgerHold(type));
+    const hold = this.ledgerHold(type);
     let shape: int = kNoReceiver;
-    if (isSeen) {
+    if (hold == TypeHold.Shared) {
+      shape = this.openActShape(type);
+    } else if (this.isTrackedHold(hold)) {
       shape = this.actShapeOf(type);
     }
 

@@ -482,7 +482,7 @@ partial class Lowering {
       this.ledger.recordMade(slot, madeShape);
     }
 
-    frame.made.store(this.ir.zero(layout.struct), slot);
+    this.emptied(frame, layout.struct, slot);
 
     return slot;
   }
@@ -498,11 +498,7 @@ partial class Lowering {
     return { type: layout.struct, value: whole, tz: type, owned: true };
   }
 
-  private recordCount(
-    frame: Read<Frame>,
-    isRetain: boolean,
-    value: IrValue,
-  ): void {
+  private recordCount(frame: Read<Frame>, value: IrValue): void {
     const layout = this.layoutOf(value.tz);
     if (layout == undefined) {
       return;
@@ -522,16 +518,12 @@ partial class Lowering {
 
       const part = frame.made.extract(value.value, field.index);
       const held: IrValue = { type: field.ir, value: part, tz: field.type };
-      if (!isRetain) {
-        this.recordPartNamed(value.value, part, layout, field);
-      }
 
-      this.countCall(frame, isRetain, held);
+      this.recordPartNamed(value.value, part, layout, field, true);
+      this.countCall(frame, held);
     }
 
-    if (!isRetain) {
-      this.resultLeft(frame, value);
-    }
+    this.resultLeft(frame, value);
   }
 
   private recordDescriptor(type: Type): LLVMValue | undefined {

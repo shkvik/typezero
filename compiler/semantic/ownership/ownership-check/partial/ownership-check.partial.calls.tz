@@ -293,6 +293,8 @@ partial class OwnershipCheck {
     const receiver = this.evaluate(object);
     const info = this.memberCallee(callee, expr);
 
+    this.noteTextRead(object);
+
     this.callFloor = mark;
     this.hold(receiver, object);
 
@@ -580,6 +582,9 @@ partial class OwnershipCheck {
         this.takeValue(operand, expr);
       } else if (isGiven) {
         this.take(operand, expr);
+      }
+      if (!isTaken && !arg.spread) {
+        this.noteTextRead(expr);
       }
       if (!isGiven || operand.kind == OperandKind.Copy) {
         this.hold(operand, expr);

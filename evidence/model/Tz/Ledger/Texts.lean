@@ -59,6 +59,38 @@ example : breaks copiedBeforeRetitle = false := by decide
 example : accepts shownBeforeRetitle = true := by decide
 example : breaks shownBeforeRetitle = false := by decide
 
+/-! Two objects inside one value, and a look at a text of the first. -/
+
+/-- `{ page: Doc, shelf: Doc }` -/
+def desk : Shape := .own page (.own page .leaf)
+
+/-- The object with both parts filled; the registers 1 and 2 are free after it. -/
+def desked : List Act :=
+  [.make 0 desk] ++ paged 1 2 ++ [.store 0 0 1] ++ paged 1 2 ++ [.store 0 1 1, .clear 1]
+
+/-- `const shelf = desk.shelf; const shown = desk.page.title; shelf.title = label();
+shelf.title = label(); print(shown);` The first change goes through a copy of the look at
+the shelf: the look still goes into the second part after it, so the second change does not
+touch what `shown` looks at either. -/
+def shownBeside : List Act :=
+  desked ++ [.item 4 0 0, .item 5 0 1, .item 6 4 0, .copy 7 5] ++ retitled 7 1 3 ++
+    retitled 5 1 3 ++ [.read 6, .drop 0 desk]
+
+/-- The same, but `shown` is the title of the shelf itself. -/
+def shownWithin : List Act :=
+  desked ++ [.item 5 0 1, .item 6 5 0, .copy 7 5] ++ retitled 7 1 3 ++ retitled 5 1 3 ++
+    [.read 6, .drop 0 desk]
+
+/-- A field that was filled holds something: it is read with no test. -/
+def filledRead : List Act := paged 0 1 ++ [.field 2 0 0, .read 2, .drop 0 page]
+
+example : accepts shownBeside = true := by decide
+example : breaks shownBeside = false := by decide
+example : accepts shownWithin = false := by decide
+example : breaks shownWithin = true := by decide
+example : accepts filledRead = true := by decide
+example : breaks filledRead = false := by decide
+
 /-! A piece of a text, and the text grows. `text += more` may move the text: the old block
 is given up, a new one comes back. -/
 

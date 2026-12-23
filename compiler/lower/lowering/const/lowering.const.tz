@@ -70,7 +70,6 @@ export const kTypeKindNames = [
   "type operation",
   "class",
 ];
-export const kStringRetain = "tz.str.retain";
 export const kStringOwn = "tz.str.own";
 export const kTextCopied = "textCopied";
 export const kTextAppended = "textAppended";
@@ -149,7 +148,6 @@ export const kEmptyType = "{ }";
 export const kResultKind = 12;
 export const kResultOffsets = "i32, i32, i32, i32";
 export const kResultDescriptorLayout = `{ i32, i32, ptr, ptr, ${kResultOffsets} }`;
-export const kResultRetain = "tz.result.retain.";
 export const kResultRelease = "tz.result.release.";
 export const kOkName = "ok";
 export const kErrName = "err";

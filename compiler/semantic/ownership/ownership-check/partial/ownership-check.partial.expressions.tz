@@ -158,7 +158,9 @@ partial class OwnershipCheck {
       this.checkCaptured(key, expr.loc);
     }
     if (holding == Holding.Copy && !this.isWidened(expr)) {
-      this.noteLastText(expr, key);
+      if (isChecked) {
+        this.noteLastText(expr, key);
+      }
 
       return this.copyOperand(expr.loc);
     }
@@ -345,6 +347,8 @@ partial class OwnershipCheck {
 
       const right = this.evaluate(rhsExpr);
 
+      this.noteTextRead(lhsExpr);
+      this.noteTextRead(rhsExpr);
       this.noteCompared(expr, right, mark);
       this.dropHolds(mark);
       this.checkEquality(expr);
@@ -460,6 +464,7 @@ partial class OwnershipCheck {
     for (const expr of exprs) {
       const part = this.evaluate(expr);
 
+      this.noteTextRead(expr);
       this.hold(part, expr);
     }
 
