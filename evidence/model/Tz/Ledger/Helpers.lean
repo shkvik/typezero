@@ -18,7 +18,9 @@ read here: the bodies below say what the helper does to owners and looks, and no
 - `Drop`, `ObjectDrop`, `SealedDrop`: the act `drop` with the shape of the value; when the
   drop is found at run time, a call through an address over the drops of the shapes.
 - `Retain`, `Release`: a new holder and a holder that lets go (`Counts`): `make` and `drop`
-  of a block without parts.
+  of a block without parts. For a value that holds texts and other values with a count:
+  `Insides`; how its holders are told as acts: `Told` for one function, `Whole` for a whole
+  program (the helpers with roles there: one more holder, a holder of a part, a new value).
 - `Lasting`: a value the start code makes and lends to read (`World`).
 - `Thunk`: a call through an address. `Start`: the function the program starts with.
 - `Signed`: a call by a signature. `Plain`, `Ignored`: a call that is passed no address.
