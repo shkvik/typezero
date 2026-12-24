@@ -493,9 +493,23 @@ theorem Back.answer (fits : Fits frame guest origin place tag c m)
       obtain ⟨x, value, _, ⟨t0, among0, within1⟩, _⟩ := back.exit.node node
       obtain ⟨i, among_i, role⟩ := List.any_eq_true.mp (each t0 among0)
       obtain ⟨root0, known0, role0⟩ := isParam_some role
-      obtain ⟨part, at_part, all_in⟩ := parts i among_i
       have named := back.exit.named t0 root0 i known0 role0
       obtain ⟨r0, param0, at_args0, at_params0, value0, shape0⟩ := argOrigin_some named
+      -- The callee looks into the value of this parameter, so something was passed for it.
+      have present : i ∈ names.filter fun i => !c.absent args i := by
+        refine List.mem_filter.mpr ⟨among_i, ?_⟩
+        cases gone : c.absent args i with
+        | false => rfl
+        | true =>
+          unfold Check.absent at gone
+          rw [at_args0] at gone
+          have empty : c.seen r0 = .null := by simpa using gone
+          have agrees := fits.regs r0
+          rw [empty] at agrees
+          have hollow : m.reg r0 = .null := agrees
+          rw [value0] at hollow
+          cases hollow
+      obtain ⟨part, at_part, all_in⟩ := parts i present
       have single : ∀ i', names = [i'] → i' = i := by
         intro i' one
         rw [one] at among_i

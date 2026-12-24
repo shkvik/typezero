@@ -16,8 +16,8 @@ partial class Lowering {
 
   private readonly isSwapPair(left: Place, right: Place): boolean {
     const isWhole = left.view == undefined && right.view == undefined;
-
-    const isPaired = (left.flag == undefined) == (right.flag == undefined);
+    const isKept = left.keeper != undefined;
+    const isPaired = isKept == (right.keeper != undefined);
 
     return isWhole && isPaired && left.type == right.type;
   }

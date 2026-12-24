@@ -1,0 +1,87 @@
+// `swap` of a variable that only looked at a value before it got its own one, with a
+// variable or a field that always owns its value.
+import { swap } from "tz:mem";
+
+class Document {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Pile {
+  public items: Document[];
+
+  public constructor() {
+    this.items = [new Document("the only document of the pile")];
+  }
+}
+
+function made(count: int): Document[] {
+  const items: Document[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    items.push(new Document(`a long name of a document ${index}`));
+  }
+
+  return items;
+}
+
+function same(items: Lent<Document[]>): Read<Document[]> {
+  return items;
+}
+
+function withVariable(): string {
+  let first = same(made(1));
+  first = made(2);
+  let second = made(3);
+
+  swap(first, second);
+
+  return `${first.length} ${second.length}`;
+}
+
+function withField(): string {
+  const pile = new Pile();
+  let first = same(made(1));
+  first = made(2);
+
+  swap(pile.items, first);
+
+  return `${pile.items.length} ${first[0]?.name ?? "none"}`;
+}
+
+function inLoop(): string {
+  let first = same(made(1));
+  first = made(2);
+  let second = made(3);
+
+  for (let index = 0; index < 3; index += 1) {
+    swap(first, second);
+    first.push(new Document(`one more document ${index}`));
+  }
+
+  return `${first.length} ${second.length}`;
+}
+
+function onOneWay(count: int): string {
+  const kept = made(5);
+  let first = same(made(1));
+  first = made(count);
+  let second = made(3);
+
+  if (count > 1) {
+    swap(second, first);
+  } else {
+    first = same(kept);
+  }
+
+  return `${first.length} ${second.length}`;
+}
+
+console.log(withVariable());
+console.log(withField());
+console.log(inLoop());
+console.log(onOneWay(1));
+console.log(onOneWay(2));

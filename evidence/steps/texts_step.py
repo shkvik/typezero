@@ -9,6 +9,7 @@ without a lost string.
 
 import itertools
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from pipeline.outcome import Outcome, Status
@@ -18,7 +19,8 @@ from texts.judge import Judge, Program
 from texts.moves import kMoves, shown
 
 kBatch = 400
-kSlots = 4
+kSlots = 10
+kToldEvery = 100
 kShown = 20
 
 
@@ -48,6 +50,8 @@ class TextsStep(Step):
             for start in range(0, len(programs), kBatch)
         ]
         judges = [Judge(run.compiler, folder, slot) for slot in range(kSlots)]
+        judged_batches = itertools.count(1)
+        begun = time.monotonic()
 
         def judged(slot: int) -> list[tuple[Program, str]]:
             holes: list[tuple[Program, str]] = []
@@ -56,6 +60,11 @@ class TextsStep(Step):
                 for moves, failure in zip(batch, failures):
                     if failure is not None:
                         holes.append((moves, failure))
+                        run.say(f"{shown(moves)}: {failure}")
+                done = next(judged_batches)
+                if done % kToldEvery == 0:
+                    spent = time.monotonic() - begun
+                    run.say(f"{done} of {len(batches)} files, {spent:.0f} s")
             return holes
 
         with ThreadPoolExecutor(kSlots) as pool:

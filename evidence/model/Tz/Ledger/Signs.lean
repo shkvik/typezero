@@ -327,8 +327,15 @@ def noteOf (c : Check) (roots : List (Option Nat)) (params : List Param) (args :
     | _, _ => {}
   | _ => {}
 
+/-- Nothing is passed for the parameter. -/
+def absent (c : Check) (args : List Nat) (i : Nat) : Bool :=
+  match args[i]? with
+  | some r => c.seen r == .null
+  | none => false
+
 /-- The state after a call with its result. When the callee gives back a look, the
-register points at what was passed, or into its value. -/
+register points at what was passed, or into its value. A parameter nothing is passed for
+has no value to look into: the look that is given back is in the values of the others. -/
 def replied (c : Check) (roots : List (Option Nat)) (sights : List (Option (List Nat)))
     (args : List Nat) (params : List Param) (into : Nat) : Gives → Option Check
   | .look i =>
@@ -336,7 +343,7 @@ def replied (c : Check) (roots : List (Option Nat)) (sights : List (Option (List
       (((c.called roots params).answered into none).set into seen).remarked into
         (c.noteOf roots params args [i])
   | .item names shape =>
-    (topsOf roots sights names).map fun tops =>
+    (topsOf roots sights (names.filter fun i => !c.absent args i)).map fun tops =>
       (((c.called roots params).answered into none).set into (.item tops shape)).remarked into
         (c.noteOf roots params args names)
   | .fresh shape names =>
