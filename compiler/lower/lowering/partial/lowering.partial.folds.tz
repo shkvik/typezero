@@ -1,0 +1,223 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kIntType } from "../const/lowering.const.tz";
+import { FoldTarget, Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private foldedArray(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+    const result = this.typeOf(call);
+    const action = tree.exprAt(args[0]?.exprId);
+    const start = tree.exprAt(args[1]?.exprId);
+    const item = this.itemOf(object);
+    if (result == undefined || action == undefined || item == undefined) {
+      this.notLowered(frame.module, call.loc, "these arguments");
+
+      return undefined;
+    }
+    if (!this.isCallable(action)) {
+      this.notLowered(frame.module, call.loc, "a callback that is not inline");
+
+      return undefined;
+    }
+
+    const array = this.value(frame, tree.exprOf(member.objectId));
+    if (array == undefined) {
+      return undefined;
+    }
+
+    let folded = item;
+
+    if (start != undefined) {
+      folded = result;
+    }
+
+    const place = this.foldPlace(frame, call, folded);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const isBack = member.name == "reduceRight";
+    const fold: FoldTarget = { isBack, action, array, item, place };
+    if (start == undefined) {
+      return this.foldFromFirst(frame, fold, result, call.loc);
+    }
+
+    const given = this.wantedValue(frame, start, folded);
+    if (!this.foldStored(frame, place, given, start.loc)) {
+      return undefined;
+    }
+    if (!this.foldLoop(frame, fold, "0")) {
+      return undefined;
+    }
+
+    const whole = this.foldTaken(frame, place);
+
+    this.dropping(frame, array);
+
+    return this.converted(frame, whole, result, call.loc);
+  }
+
+  private foldFromFirst(
+    frame: Frame,
+    fold: FoldTarget,
+    result: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const { array, place } = fold;
+    const type = this.irType(result);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const length = this.arrayLength(frame, array.value);
+    const isEmpty = frame.made.integerCompare(
+      IrIntPredicate.Equal,
+      length,
+      this.ir.zero(kIntType),
+    );
+    const before = frame.made.currentBlock();
+    const full = frame.made.block("fold.full");
+    const end = frame.made.block("fold.end");
+
+    frame.made.conditionalBranch(isEmpty, end, full);
+    frame.made.open(full);
+
+    const first = this.firstItemOf(frame, fold);
+    if (!this.foldStored(frame, place, first, loc)) {
+      return undefined;
+    }
+    if (!this.foldLoop(frame, fold, "1")) {
+      return undefined;
+    }
+
+    const whole = this.foldTaken(frame, place);
+    const given = this.converted(frame, whole, result, loc);
+    const after = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const none = this.ir.zero(type);
+    const value = frame.made.phi(type, [none, given.value], [before, after]);
+
+    this.dropping(frame, array);
+
+    return { type, value, tz: result, owned: true };
+  }
+
+  private firstItemOf(frame: Read<Frame>, fold: Read<FoldTarget>): IrValue {
+    const array = fold.array.value;
+    const type = fold.place.type;
+    const data = this.arrayData(frame, array);
+    let address = data;
+
+    if (fold.isBack) {
+      const length = this.arrayLength(frame, array);
+      const one = this.ir.integer(kIntType, "1");
+      const last = frame.made.binary(IrOpcode.Sub, length, one);
+
+      address = frame.made.element(type, data, last);
+    }
+
+    const value = frame.made.load(type, address);
+
+    this.itemNamed(value, array, fold.item);
+
+    return { type, value, tz: fold.item };
+  }
+
+  private foldPlace(
+    frame: Read<Frame>,
+    call: CallExpr,
+    folded: Type,
+  ): Place | undefined {
+    const type = this.irType(folded);
+    if (type == undefined || folded.kind == TypeKind.Void) {
+      const kind = this.kindName(folded);
+
+      this.notLowered(frame.module, call.loc, `a result of type ${kind}`);
+
+      return undefined;
+    }
+
+    const pointer = frame.made.slot(type, "fold.result");
+
+    this.variableNoted(pointer, folded);
+    this.emptyStarted(frame, type, pointer);
+
+    return { pointer, type, tz: folded, owner: frame.id };
+  }
+
+  private foldStored(
+    frame: Frame,
+    place: Place,
+    given: IrValue | undefined,
+    loc: int,
+  ): boolean {
+    const value = this.convertedOrNone(frame, given, place.tz, loc);
+    if (value == undefined) {
+      return false;
+    }
+
+    const owned = this.owning(frame, value);
+
+    frame.made.store(owned.value, place.pointer);
+
+    return true;
+  }
+
+  private foldTaken(frame: Read<Frame>, place: Place): IrValue {
+    const value = frame.made.load(place.type, place.pointer);
+
+    this.emptied(frame, place.type, place.pointer);
+
+    return { type: place.type, value, tz: place.tz, owned: true };
+  }
+
+  private foldLoop(frame: Frame, fold: FoldTarget, from: string): boolean {
+    const { action, array, item, place } = fold;
+    const { isBack } = fold;
+    const loop = this.eachStart(frame, array.value, item, from, isBack);
+    if (loop == undefined) {
+      return false;
+    }
+
+    const isStatic = array.owned != true && array.isStatic == true;
+    const given = this.staticOrSame(loop.item, isStatic);
+    const borrowed: IrValue = {
+      type: array.type,
+      value: array.value,
+      tz: array.tz,
+    };
+    const before = this.foldTaken(frame, place);
+    const args = [before, given, loop.index, borrowed];
+    const returned = this.inlineCall(frame, action, args, place.tz);
+    if (!this.foldStored(frame, place, returned, action.loc)) {
+      return false;
+    }
+
+    this.eachEnd(frame, loop);
+
+    return true;
+  }
+}

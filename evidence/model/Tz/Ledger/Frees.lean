@@ -274,6 +274,18 @@ theorem Fits.dead (fits : Fits frame guest origin place tag c m) {n : Nat} {root
     case sized =>
       intro z t known_z
       exact fits.sized z t (deadTag_some.mp known_z).1
+    case choice =>
+      intro z t known_z
+      exact fits.choice z t (deadTag_some.mp known_z).1
+    case choices =>
+      intro j now t y found frozen under
+      rcases after_root found with ⟨_, shape⟩ | ⟨_, was⟩
+      · exfalso
+        rw [shape] at frozen
+        have wrong : root.frozen = true := frozen
+        rw [soft] at wrong
+        cases wrong
+      · exact fits.choices_kept kept was frozen under
     case empties =>
       intro j now found live soft_j e among
       obtain ⟨was, old, _, _, same_frozen, _, _, _, same_empty, was_live⟩ := old_root found
@@ -442,6 +454,12 @@ theorem Fits.refilled (fits : Fits frame guest origin place tag c m)
     rw [is] at sound ⊢
     exact inside_on (fits.looks x t i s j was known look old here sound y inside)
   case sized => exact fits.sized
+  case choice => exact fits.choice
+  case choices =>
+    intro j now t y found frozen under
+    obtain ⟨was, old, is, _⟩ := refilled_root found
+    rw [is] at frozen under
+    exact fits.choices j was t y old frozen under
   case empties =>
     intro j now found alive soft e among
     obtain ⟨was, old, is, _⟩ := refilled_root found
@@ -589,6 +607,12 @@ theorem Fits.bared (fits : Fits frame guest origin place tag c m) {n i : Nat} {r
     rw [is] at sound ⊢
     exact inside_on (fits.looks x t e s j was known look old here sound y inside)
   case sized => exact fits.sized
+  case choice => exact fits.choice
+  case choices =>
+    intro j now t y found frozen under
+    obtain ⟨was, old, is, _⟩ := bared_root known_n found
+    rw [is] at frozen under
+    exact fits.choices j was t y old frozen under
   case empties =>
     intro j now found alive soft e among
     obtain ⟨was, old, is, either⟩ := bared_root known_n found
@@ -895,6 +919,16 @@ theorem Fits.unlooked (fits : Fits frame guest origin place tag c m) {n i : Nat}
       exact fits.inside_kept kept
         (fits.looks z t j u j' root known look found here sound y (less among))
     case sized => exact fits.sized
+    case choice =>
+      intro z t known choice
+      obtain ⟨j, picked, full⟩ := fits.choice z t known choice
+      obtain ⟨u, own⟩ := Shape.fixed_own (Shape.picked_fixed picked)
+      refine ⟨j, picked, ?_⟩
+      rw [own_cells known own]
+      exact full
+    case choices =>
+      intro j root t y found frozen under
+      exact fits.choices_kept kept found frozen under
     case empties =>
       intro j root found alive soft_j e among
       have was := fits.empties j root found alive soft_j e among

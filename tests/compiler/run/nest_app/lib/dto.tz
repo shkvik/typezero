@@ -1,0 +1,122 @@
+import { badRequest, HttpError } from "./request.tz";
+
+export type RuleOptions = { readonly message?: string };
+
+enum RuleKind {
+  Type = 1,
+  Min = 2,
+  MaxLength = 3,
+}
+
+type Rule = {
+  readonly dto: Constructor;
+  readonly field: string;
+  readonly kind: RuleKind;
+  readonly limit: int;
+  readonly message?: string;
+};
+
+const kRules: Rule[] = [];
+
+export function IsInt(options: RuleOptions = {}) {
+  return rule(RuleKind.Type, 0, options);
+}
+
+export function IsString(options: RuleOptions = {}) {
+  return rule(RuleKind.Type, 0, options);
+}
+
+export function Min(limit: int, options: RuleOptions = {}) {
+  return rule(RuleKind.Min, limit, options);
+}
+
+export function MaxLength(limit: int, options: RuleOptions = {}) {
+  return rule(RuleKind.MaxLength, limit, options);
+}
+
+function rule(kind: RuleKind, limit: int, options: RuleOptions) {
+  return (dto: Constructor, field: string): void => {
+    kRules.push({ dto, field, kind, limit, message: options.message });
+  };
+}
+
+export function dtoOf(
+  type: Constructor,
+  body: Json,
+): Result<unknown, HttpError> {
+  if (typeof body != "object") {
+    return err(badRequest("the body is not an object"));
+  }
+
+  const values = new Map<string, unknown>(Object.entries(body));
+  const filled = Reflect.fill(type, values);
+
+  if (filled.isErr()) {
+    return err(badRequest(textOfFill(type, filled.error)));
+  }
+
+  const problems = problemsOf(type, filled.value);
+
+  if (problems.length > 0) {
+    return err(badRequest(problems.join("; ")));
+  }
+
+  return ok(filled.value);
+}
+
+function textOfFill(type: Constructor, error: Read<ReflectFillError>): string {
+  if (error.kind == "REFLECT_FILL_ERROR_CLASS") {
+    return error.details.message;
+  }
+
+  return messageOf(type, error.details.field) ?? error.details.message;
+}
+
+function messageOf(type: Constructor, field: string): string | undefined {
+  for (const one of kRules) {
+    const isHere = one.dto == type && one.field == field;
+
+    if (isHere && one.kind == RuleKind.Type) {
+      return one.message;
+    }
+  }
+
+  return undefined;
+}
+
+function problemsOf(type: Constructor, dto: Read<object>): string[] {
+  const problems: string[] = [];
+
+  for (const one of kRules) {
+    if (one.dto != type) {
+      continue;
+    }
+
+    const value = Reflect.get(dto, one.field);
+
+    if (!isGood(one, value)) {
+      problems.push(one.message ?? textOf(one));
+    }
+  }
+
+  return problems;
+}
+
+function isGood(one: Rule, value: Read<unknown>): boolean {
+  if (one.kind == RuleKind.Min && typeof value == "int") {
+    return value >= one.limit;
+  }
+  if (one.kind == RuleKind.MaxLength && typeof value == "string") {
+    return value.length <= one.limit;
+  }
+
+  return true;
+}
+
+function textOf(one: Rule): string {
+  if (one.kind == RuleKind.Min) {
+    return `field ${one.field} is less than ${one.limit}`;
+  }
+
+  return `field ${one.field} is longer than ${one.limit}`;
+}

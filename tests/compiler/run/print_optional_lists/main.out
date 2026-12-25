@@ -1,0 +1,5 @@
+[ [ 1 ], undefined, [ 3 ] ]
+[ [ [ 'x' ], [] ], undefined ]
+Map(2) { 'a' => [ 1 ], 'b' => undefined }
+[ { names: [ 'q' ], size: 1.5 }, { note: 'n' }, {} ]
+[[1],null,[3]] [{"names":["q"],"size":1.5},{"note":"n"},{}]

@@ -1,0 +1,18 @@
+function main(): void {
+  const text =
+    '{"id":9007199254740993,"pi":3.14159265358979323846,"few":0.5,"low":[-9223372036854775808,1]}';
+  const parsed = JSON.parse(text);
+  if (parsed.isErr()) {
+    return;
+  }
+
+  const back = JSON.stringify(parsed.value);
+  if (back.isErr()) {
+    return;
+  }
+
+  console.log(back.value);
+  console.log(back.value == text);
+}
+
+main();

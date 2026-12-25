@@ -1,0 +1,249 @@
+import { replace } from "tz:mem";
+import { Overlay } from "../../load/loader/types/loader.types.tz";
+import { FrontEnd } from "../../pipeline/front-end/front-end.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
+import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
+import { ForeignFields } from "../../semantic/foreign-fields/foreign-fields.tz";
+import { SharedValues } from "../../semantic/shared-values/shared-values.tz";
+import { ClassFaces } from "../../semantic/class-faces/class-faces.tz";
+import { ClassValues } from "../../semantic/class-values/class-values.tz";
+import { ProgramReport } from "../program-report/program-report.tz";
+import { ProgramSource } from "../program-source/program-source.tz";
+import { FieldChoice } from "../../semantic/foreign-fields/types/foreign-fields.types.tz";
+
+export class ProgramExpansion {
+  private readonly entry: string;
+  private readonly isBuilt: boolean;
+  private readonly isShown: boolean;
+  private overlays: Overlay[];
+  private original: ExpressionTypes | undefined;
+  private chosen: FieldChoice[];
+
+  public constructor(
+    entry: string,
+    overlays: Read<Overlay[]>,
+    isBuilt: boolean,
+    isShown: boolean,
+  ) {
+    this.entry = entry;
+    this.isBuilt = isBuilt;
+    this.isShown = isShown;
+    this.overlays = [];
+    this.original = undefined;
+    this.chosen = [];
+
+    for (const { path, textFile } of overlays) {
+      this.overlays.push({ path, textFile });
+    }
+  }
+
+  public takeOriginal(): ExpressionTypes | undefined {
+    return replace(this.original, undefined);
+  }
+
+  public takeChoices(): FieldChoice[] {
+    return replace(this.chosen, []);
+  }
+
+  public run(
+    values: Own<ExpressionTypes>,
+    report: ProgramReport,
+  ): ExpressionTypes | undefined {
+    const shared = this.sharedExpanded(values, report);
+    if (shared == undefined) {
+      return undefined;
+    }
+
+    const classes = this.classesExpanded(shared, report);
+    if (classes == undefined) {
+      return undefined;
+    }
+
+    const faces = this.facesExpanded(classes, report);
+    if (faces == undefined) {
+      return undefined;
+    }
+
+    return this.foreignExpanded(faces, report);
+  }
+
+  private facesExpanded(
+    values: Own<ExpressionTypes>,
+    report: ProgramReport,
+  ): ExpressionTypes | undefined {
+    const faces = new ClassFaces(values);
+
+    faces.run(this.entry);
+
+    if (!faces.isNeeded()) {
+      return faces.values;
+    }
+
+    const texts = faces.texts(this.entry);
+
+    this.textsKept(faces.values, texts, report);
+    this.originalKept(faces.values);
+
+    return this.reloaded([], report);
+  }
+
+  private classesExpanded(
+    values: Own<ExpressionTypes>,
+    report: ProgramReport,
+  ): ExpressionTypes | undefined {
+    const classes = new ClassValues(values);
+
+    classes.run(this.entry);
+
+    if (!classes.isNeeded()) {
+      return classes.values;
+    }
+
+    for (const module of classes.values.types.program.modules) {
+      report.sourceErrors(module.source, classes.problems(module.id));
+    }
+
+    if (report.hasFailed()) {
+      return undefined;
+    }
+
+    const texts = classes.texts(this.entry);
+
+    this.textsKept(classes.values, texts, report);
+    this.originalKept(classes.values);
+
+    return this.reloaded([], report);
+  }
+
+  private sharedExpanded(
+    values: Own<ExpressionTypes>,
+    report: ProgramReport,
+  ): ExpressionTypes | undefined {
+    const shared = new SharedValues(values);
+
+    shared.run(this.entry);
+
+    if (!shared.isNeeded()) {
+      return shared.values;
+    }
+
+    for (const module of shared.values.types.program.modules) {
+      report.sourceErrors(module.source, shared.problems(module.id));
+    }
+
+    if (report.hasFailed()) {
+      return undefined;
+    }
+
+    const texts = shared.texts(this.entry);
+
+    this.textsKept(shared.values, texts, report);
+    this.originalKept(shared.values);
+
+    return this.reloaded([], report);
+  }
+
+  private foreignExpanded(
+    values: Own<ExpressionTypes>,
+    report: ProgramReport,
+  ): ExpressionTypes | undefined {
+    const foreign = new ForeignFields(values);
+
+    foreign.run();
+
+    for (const choice of foreign.choices()) {
+      const module = foreign.values.types.program.modules[choice.module];
+      const loc = report.originalLoc(module?.source.path ?? "", choice.loc);
+
+      this.chosen.push({ module: choice.module, loc, text: choice.text });
+    }
+
+    if (!foreign.isNeeded()) {
+      return foreign.values;
+    }
+
+    for (const module of foreign.values.types.program.modules) {
+      report.sourceErrors(module.source, foreign.problems(module.id));
+    }
+
+    if (report.hasFailed()) {
+      return undefined;
+    }
+
+    const texts = foreign.texts();
+    const whole = foreign.wholeClasses();
+
+    this.textsKept(foreign.values, texts, report);
+    this.originalKept(foreign.values);
+
+    return this.reloaded(whole, report);
+  }
+
+  private textsKept(
+    values: Read<ExpressionTypes>,
+    texts: Own<ExpandedText[]>,
+    report: ProgramReport,
+  ): void {
+    for (const made of texts.drain()) {
+      const module = values.types.program.modules[made.module];
+      if (this.isShown) {
+        console.log(`// ${made.path}\n${made.text.toString("utf8")}`);
+      }
+
+      this.overlayPut(made.path, Buffer.from(made.text), made.module < 0);
+
+      if (module != undefined) {
+        report.keepOriginal(module.source, made.edits);
+      }
+    }
+  }
+
+  private reloaded(
+    whole: Read<string[]>,
+    report: ProgramReport,
+  ): ExpressionTypes | undefined {
+    const source = new ProgramSource();
+    const loaded = source.loadWith(this.entry, this.overlays, this.isBuilt);
+
+    report.loadProblems(loaded);
+    report.moduleErrors(loaded.program);
+
+    if (report.hasFailed()) {
+      return undefined;
+    }
+
+    const front = new FrontEnd();
+    const checked = front.runWith(loaded.program, whole);
+
+    for (const problems of front.problems(checked)) {
+      const module = checked.values.types.program.modules[problems.module];
+      if (module != undefined) {
+        report.sourceErrors(module.source, problems.errors);
+      }
+    }
+
+    if (report.hasFailed()) {
+      return undefined;
+    }
+
+    return checked.values;
+  }
+
+  private originalKept(values: Own<ExpressionTypes>): void {
+    if (this.original == undefined) {
+      this.original = values;
+    }
+  }
+
+  private overlayPut(path: string, text: Own<Buffer>, isLate: boolean): void {
+    const at = this.overlays.findIndex((one) => one.path == path);
+    const wasLate = this.overlays[at]?.isLate ?? false;
+    if (at >= 0) {
+      this.overlays.splice(at, 1);
+    }
+
+    const stays = isLate || wasLate;
+
+    this.overlays.push({ path, textFile: path, text, isLate: stays });
+  }
+}

@@ -1,0 +1,136 @@
+import { Lowering } from "../lowering.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kArrayModule, kPointerType } from "../const/lowering.const.tz";
+
+partial class Lowering {
+  private readonly isShiftedList(type: Type): boolean {
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    const item = this.values.types.store.itemOf(type);
+
+    return (
+      item.kind == TypeKind.Unknown &&
+      this.anyBoxes.types.some((one) => this.isTypedList(one))
+    );
+  }
+
+  private readonly isTypedList(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Array &&
+      this.values.types.store.itemOf(type).kind != TypeKind.Unknown
+    );
+  }
+
+  private listUnboxed(
+    frame: Frame,
+    box: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const made = frame.made;
+    const end = made.block("list.end");
+    const values: LLVMValue[] = [];
+    const flags: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    if (box.owned == true) {
+      this.notLowered(frame.module, loc, "a list taken out of unknown");
+
+      return undefined;
+    }
+
+    for (const part of this.familyTypes(false)) {
+      if (part.kind != TypeKind.Array) {
+        continue;
+      }
+
+      const place = this.boxPlace(
+        frame,
+        box,
+        this.boxedPart(part, false) ?? "",
+      );
+      if (place == undefined) {
+        continue;
+      }
+
+      const raw = this.loaded(frame, place);
+      const hit = made.block("list.hit");
+      const next = made.block("list.next");
+
+      made.conditionalBranch(this.hasValue(frame, raw), hit, next);
+      made.open(hit);
+
+      const list = this.listShifted(frame, raw, part, loc);
+      if (list == undefined) {
+        return undefined;
+      }
+
+      values.push(list.value);
+      flags.push(this.branchBit(list));
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    this.boxStopped(frame);
+    made.open(end);
+
+    const value = made.phi(kPointerType, values, blocks);
+    const ownedFlag = this.flagsMet(frame, flags, blocks, target);
+
+    return this.listKept(
+      frame,
+      { type: kPointerType, value, tz: target },
+      ownedFlag,
+    );
+  }
+
+  private listKept(
+    frame: Frame,
+    list: IrValue,
+    ownedFlag: LLVMValue,
+  ): IrValue {
+    const { type, tz } = list;
+    const pointer = frame.made.slot(type, "box.list");
+    const flag = this.dropFlag(frame, true);
+    const place: Place = { pointer, type, tz, owner: frame.id, flag };
+
+    this.emptyStarted(frame, type, pointer);
+    this.keepPlace(frame, place);
+    this.flaggedInitialized(frame, place, list, ownedFlag);
+
+    return this.loaded(frame, place);
+  }
+
+  private listShifted(
+    frame: Frame,
+    raw: IrValue,
+    part: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const inside = this.insideValue(frame, raw, part);
+    if (!this.isTypedList(part)) {
+      return inside;
+    }
+
+    const item = this.values.types.store.itemOf(part);
+    const isShown = this.values.isCopy(item) || item.kind == TypeKind.Json;
+    if (this.isManaged(item) && !isShown) {
+      this.notLowered(frame.module, loc, "a list of owned values as unknown");
+
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kArrayModule, name: "itemsBoxed" };
+
+    return this.runtimeFunctionCall(frame, target, [item], [inside], loc);
+  }
+}

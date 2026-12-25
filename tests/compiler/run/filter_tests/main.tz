@@ -1,0 +1,54 @@
+type Circle = { readonly kind: "circle"; readonly r: int };
+type Square = { readonly kind: "square"; readonly side: int };
+type Shape = Circle | Square;
+
+function isCircle(shape: Read<Shape>): shape is Circle {
+  return shape.kind == "circle";
+}
+
+function isBig(shape: Read<Shape>): boolean {
+  return shape.kind == "square" && shape.side > 1;
+}
+
+class Animal {
+  public constructor(public readonly name: string) {}
+}
+
+class Dog extends Animal {
+  public constructor(name: string, public readonly size: int) {
+    super(name);
+  }
+}
+
+function main(): void {
+  const shapes: Shape[] = [
+    { kind: "circle", r: 1 },
+    { kind: "square", side: 2 },
+    { kind: "circle", r: 3 },
+    { kind: "square", side: 1 },
+  ];
+
+  console.log(shapes.filter(isCircle).map((one) => one.r));
+  console.log(shapes.filter(isBig).map((one) => one.side));
+  console.log(shapes.filter((one) => one.kind == "circle").map((one) => one.r));
+  const same: Shape[] = shapes.filter((one) => one.kind == "circle");
+  console.log(same.length, shapes.filter((one) => one.kind != "circle"));
+
+  const mixed: (string | int | undefined)[] = ["a", 1, undefined, "bc", 2];
+  console.log(mixed.filter((one) => typeof one == "string").map((one) => one.length));
+  console.log(mixed.filter((one) => one != undefined));
+  const numbers: int[] = mixed.filter((one) => typeof one == "int");
+  console.log(numbers, numbers[1]);
+
+  const loose: unknown[] = ["a", 1, true, 2.5];
+  console.log(loose.filter((one) => typeof one == "string"));
+
+  const animals: Animal[] = [new Animal("cat"), new Dog("rex", 5)];
+  console.log(animals.filter((one) => one instanceof Dog).map((one) => one.size));
+  const names: (string | undefined)[] = ["x", undefined, "", "yz"];
+  console.log(names.filter((one) => one != undefined && one.length > 0));
+  console.log(names.filter((one) => one != undefined).map((one) => one.length));
+  console.log(numbers.filter((one) => one == 2), numbers.filter((one) => one > 1));
+}
+
+main();

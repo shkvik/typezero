@@ -1,0 +1,32 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+const state = new State();
+const bank = new Bank(state);
+
+function act(): int {
+  return bank.spend(3);
+}
+
+console.log(act(), bank.total(), state.turn);

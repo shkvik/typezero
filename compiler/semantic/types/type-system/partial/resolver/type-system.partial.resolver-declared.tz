@@ -165,7 +165,15 @@ partial class TypeSystem {
 
         const isTail = this.tailUses.has(ref.id);
 
-        return this.alias(module, found, written, isTail);
+        const made = this.alias(module, found, written, isTail);
+
+        this.faces.noteRef({
+          module: context.module,
+          loc: ref.loc,
+          typeId: made.id,
+        });
+
+        return made;
       }
       case StmtKind.Class: {
         const name = found.name ?? "";

@@ -1,7 +1,13 @@
 import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
-import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
-import { BindingKind } from "../../../program/ast/types/ast.types.patterns.tz";
-import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  ArrayLitExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ForOfStmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
 import {
   DictKind,
   Type,
@@ -13,8 +19,19 @@ import {
 } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import { kIntType, kPointerType } from "../const/lowering.const.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import {
+  kEntriesLoop,
+  kIntType,
+  kKeysLoop,
+  kPointerType,
+  kValuesLoop,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  ListLoop,
+  Place,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
   private loopArrayType(iterated: Type | undefined, item: Type): Type {
@@ -28,7 +45,9 @@ partial class Lowering {
   private forOfLoop(frame: Frame, statement: ForOfStmt): void {
     const tree = this.values.types.program.tree;
 
-    const iterableExpr = tree.exprOf(statement.iterableId);
+    const written = tree.exprOf(statement.iterableId);
+    const listing = this.listLoopOf(frame, statement);
+    const iterableExpr = listing?.array ?? written;
     const iterated = this.typeIn(frame, iterableExpr);
     if (iterated != undefined && this.isString(iterated)) {
       return this.textLoop(frame, statement);
@@ -40,7 +59,7 @@ partial class Lowering {
     }
 
     const isJsonKeys = statement.keys && this.isJsonish(iterated);
-    let itemType = this.loopItemType(frame, tree.exprOf(statement.iterableId));
+    let itemType = this.loopItemType(frame, iterableExpr);
 
     if (isJsonKeys) {
       itemType = this.values.types.store.plain(TypeKind.String);
@@ -65,7 +84,7 @@ partial class Lowering {
     this.openScope(frame);
 
     const target = this.loopTarget(frame, end, cond);
-    let source = this.loopSourceValue(frame, tree.exprOf(statement.iterableId));
+    let source = this.loopSourceValue(frame, iterableExpr);
 
     if (isJsonKeys && source != undefined) {
       source = this.jsonLoopKeys(frame, source, statement.loc);
@@ -114,13 +133,15 @@ partial class Lowering {
 
     frame.made.store(next, counter);
 
-    const isTaken = this.isTakenItem(
-      source,
-      tree.exprOf(statement.iterableId),
-      element,
-      itemType,
-      this.isOwnBinding(frame, statement),
-    );
+    const isTaken =
+      listing == undefined &&
+      this.isTakenItem(
+        source,
+        iterableExpr,
+        element,
+        itemType,
+        this.isOwnBinding(frame, statement),
+      );
 
     this.popNamed(item, array, itemType, isTaken);
 
@@ -138,16 +159,94 @@ partial class Lowering {
     };
     const staticItem = this.staticOrSame(looked, source.isStatic == true);
 
-    this.loopItem(frame, statement, staticItem, address);
-    frame.loops.push(target);
-    const bodyStmt = tree.stmtOf(statement.bodyId);
+    if (listing == undefined) {
+      this.loopItem(frame, statement, staticItem, address);
+    } else {
+      this.listItemBound(frame, statement, listing, staticItem, index);
+    }
 
-    this.statement(frame, bodyStmt);
+    frame.loops.push(target);
+    this.listLoopBody(frame, statement, listing);
     frame.loops.pop();
     this.closeScope(frame);
     this.jumpTo(frame, cond);
     frame.made.open(end);
     this.closeScope(frame);
+  }
+
+  private listLoopOf(
+    frame: Frame,
+    statement: ForOfStmt,
+  ): ListLoop | undefined {
+    const tree = this.values.types.program.tree;
+
+    const written = tree.exprOf(statement.iterableId);
+    if (
+      statement.isAwait ||
+      statement.keys ||
+      written.kind != ExprKind.Call ||
+      tree.argumentsOf(written.argsList).length != 0
+    ) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(written.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const array = tree.exprOf(callee.objectId);
+    const kind = callee.name;
+    const isListing =
+      kind == kKeysLoop || kind == kValuesLoop || kind == kEntriesLoop;
+    if (!isListing || this.typeIn(frame, array)?.kind != TypeKind.Array) {
+      return undefined;
+    }
+    if (kind == kEntriesLoop && this.pairNames(statement) == undefined) {
+      return undefined;
+    }
+
+    return { array, kind };
+  }
+
+  private listItemBound(
+    frame: Frame,
+    statement: ForOfStmt,
+    listing: Read<ListLoop>,
+    item: IrValue,
+    index: LLVMValue,
+  ): void {
+    const tz = this.values.types.store.integer(64, false);
+    const position: IrValue = { type: kIntType, value: index, tz };
+    if (listing.kind == kKeysLoop) {
+      return this.loopItem(frame, statement, position);
+    }
+    if (listing.kind == kValuesLoop) {
+      return this.loopItem(frame, statement, item);
+    }
+
+    for (const decl of this.pairNames(statement) ?? []) {
+      if (this.pairIndex(decl, statement) == 0) {
+        this.pairBound(frame, decl, position);
+      } else {
+        this.pairBound(frame, decl, item);
+      }
+    }
+  }
+
+  private listLoopBody(
+    frame: Frame,
+    statement: ForOfStmt,
+    listing: Read<ListLoop | undefined>,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const body = tree.stmtOf(statement.bodyId);
+    if (listing?.kind != kEntriesLoop || body.kind != StmtKind.Block) {
+      return this.statement(frame, body);
+    }
+
+    this.statements(frame, tree.stmtsOf(body.bodyList).slice(1));
   }
 
   private readonly isOwnBinding(
@@ -157,7 +256,7 @@ partial class Lowering {
     const binding = statement.binding;
     const key = this.placeKey(frame.module, binding.loc);
 
-    return binding.form.kind == BindingKind.Plain && !this.borrows.has(key);
+    return !this.borrows.has(key);
   }
 
   private loopItemType(frame: Frame, expr: Expr): Type | undefined {
@@ -174,6 +273,9 @@ partial class Lowering {
 
       return this.dictItemType(object, this.isKeyList(listed));
     }
+    if (type?.kind != TypeKind.Array && expr.kind == ExprKind.ArrayLit) {
+      return this.spreadItemType(frame, expr);
+    }
     if (type == undefined) {
       return undefined;
     }
@@ -188,6 +290,23 @@ partial class Lowering {
     }
 
     return undefined;
+  }
+
+  private spreadItemType(frame: Frame, expr: ArrayLitExpr): Type | undefined {
+    const tree = this.values.types.program.tree;
+
+    const items = tree.elementsOf(expr.elementsList);
+    const first = items[0];
+    if (first == undefined || items.length != 1 || !first.spread) {
+      return undefined;
+    }
+
+    const spread = tree.exprAt(first.exprId);
+    if (spread == undefined) {
+      return undefined;
+    }
+
+    return this.loopItemType(frame, spread);
   }
 
   private entryType(map: Type): Type {
@@ -208,6 +327,16 @@ partial class Lowering {
       }
 
       return this.dictItems(frame, expr, true);
+    }
+    if (type?.kind != TypeKind.Array && expr.kind == ExprKind.ArrayLit) {
+      const item = this.spreadItemType(frame, expr);
+      if (item == undefined) {
+        return undefined;
+      }
+
+      const list = this.values.types.store.arrayOf(item);
+
+      return this.arrayLiteralOf(frame, expr, list);
     }
 
     return this.sourceItems(frame, expr);

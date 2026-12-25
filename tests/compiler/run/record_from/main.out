@@ -1,0 +1,2 @@
+{ the: 2, cat: 1, and: 1, hat: 1 } 2
+{ the: 2, cat: 1, and: 1, hat: 1, z: 5 } { a: 1, b: 2 }

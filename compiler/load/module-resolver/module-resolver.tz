@@ -1,6 +1,6 @@
 import "./partial/module-resolver.partial.packages.tz";
 import { readdirSync, statSync } from "node:fs";
-import { basename, extname, isAbsolute, join } from "node:path";
+import { basename, extname, isAbsolute, join, resolve } from "node:path";
 import { Code } from "../../diagnostic/code.tz";
 import { Details } from "../../diagnostic/types/message.types.tz";
 import { kNoDetails } from "../../diagnostic/const/message.const.tz";
@@ -40,10 +40,16 @@ import {
 export class ModuleResolver {
   private readonly listings: Map<string, string[]>;
   private readonly packages: readonly PackageInfo[];
+  private readonly given: Set<string>;
 
   public constructor(packages: Own<readonly PackageInfo[]>) {
     this.listings = new Map<string, string[]>();
     this.packages = packages;
+    this.given = new Set<string>();
+  }
+
+  public give(path: string): void {
+    this.given.add(resolve(path));
   }
 
   public resolve(
@@ -290,6 +296,12 @@ export class ModuleResolver {
   }
 
   private locate(directory: string, candidate: string): Location {
+    if (this.given.has(resolve(directory, candidate))) {
+      const file = join(directory, candidate);
+
+      return { kind: LocationKind.Found, file, written: candidate };
+    }
+
     const parts = candidate.split(kPathSeparator);
     const actual: string[] = [];
     let current = directory;

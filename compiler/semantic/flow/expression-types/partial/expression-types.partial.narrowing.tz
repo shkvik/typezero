@@ -18,6 +18,7 @@ import { kTrueText } from "../../../types/type-resolver/const/type-resolver.cons
 import {
   NarrowSlot,
   ValueTarget,
+  StaticOwner,
 } from "../../../code/expression-types/types/expression-types.types.tz";
 
 partial class ExpressionTypes {
@@ -230,7 +231,7 @@ partial class ExpressionTypes {
     return facts;
   }
 
-  private readonly isKeyKept(
+  private isKeyKept(
     part: Type,
     name: string,
     isTrue: boolean,
@@ -498,11 +499,14 @@ partial class ExpressionTypes {
     }
 
     const name = rhs.name;
+    const tested = this.classOfName(rhs, module);
     const parts = this.types.unionMembers(slot.type);
     const kept = parts.filter(
-      (part) => this.types.isInstanceOf(part, name) == isTrue,
+      (part) => this.isTestedPart(part, name, tested) == isTrue,
     );
-    if (kept.length == 0 && isTrue) {
+    const isWider =
+      isTrue && tested != undefined && this.hasWiderPart(parts, tested);
+    if (isTrue && (kept.length == 0 || isWider)) {
       const derived =
         this.derivedInstance(rhs, parts, module) ??
         this.libraryNarrowed(rhs, parts, module);
@@ -521,6 +525,36 @@ partial class ExpressionTypes {
     facts.set(slot.key, union);
 
     return facts;
+  }
+
+  private readonly isTestedPart(
+    part: Type,
+    name: string,
+    tested: Read<StaticOwner> | undefined,
+  ): boolean {
+    if (tested != undefined) {
+      return this.types.isUnderClass(part, tested.module, tested.decl.loc);
+    }
+
+    return this.types.isInstanceOf(part, name);
+  }
+
+  private hasWiderPart(
+    parts: Read<Type[]>,
+    tested: Read<StaticOwner>,
+  ): boolean {
+    const tree = this.types.program.tree;
+
+    const typeParams = tree.typeParamsOf(tested.decl.typeParamsList);
+    if (typeParams.length > 0) {
+      return false;
+    }
+
+    const instance = this.types.classInstance(tested.module, tested.decl, []);
+
+    return parts.some(
+      (part) => part.id != instance.id && this.types.converts(instance, part),
+    );
   }
 
   private libraryNarrowed(
@@ -618,7 +652,7 @@ partial class ExpressionTypes {
     return this.declaredOf(target);
   }
 
-  private declaredOf(target: ValueTarget): Type | undefined {
+  public declaredOf(target: ValueTarget): Type | undefined {
     if (target.kind == SymbolKind.Parameter) {
       return this.parameterTyped(target);
     }

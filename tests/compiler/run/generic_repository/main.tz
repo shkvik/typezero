@@ -1,0 +1,47 @@
+interface Rule {
+  check(value: int): boolean;
+}
+
+class Big implements Rule {
+  public check(value: int): boolean {
+    return value > 5;
+  }
+}
+
+function firstRule<T extends Rule>(rules: T[], value: int): int {
+  return rules.findIndex((one) => one.check(value));
+}
+
+class Repository<T> {
+  private readonly items: Map<int, T>;
+
+  public constructor() {
+    this.items = new Map<int, T>();
+  }
+
+  public save(id: int, item: Own<T>): void {
+    this.items.set(id, item);
+  }
+
+  public readonly find(id: int): Read<T> | undefined {
+    return this.items.get(id);
+  }
+
+  public readonly all(): Read<T>[] {
+    return [...this.items.values()];
+  }
+}
+
+class User {
+  public constructor(public name: string) {}
+}
+
+function main(): void {
+  const repository = new Repository<User>();
+
+  repository.save(1, new User("ann"));
+  console.log(repository.find(1)?.name, firstRule([new Big()], 7));
+  console.log(repository.all().map((user) => user.name));
+}
+
+main();

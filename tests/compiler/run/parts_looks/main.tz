@@ -1,0 +1,57 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+class Names {
+  public constructor(private readonly state: State) {}
+
+  public readonly all(): Read<string[]> {
+    return this.state.names;
+  }
+
+  public readonly first(): Read<string> | undefined {
+    const names = this.state.names;
+
+    return names[0];
+  }
+}
+
+class Shown {
+  public constructor(private readonly names: Names) {}
+
+  public readonly list(): Read<string[]> {
+    return this.names.all();
+  }
+}
+
+function main(): void {
+  const state = new State();
+  const names = new Names(state);
+  const shown = new Shown(names);
+
+  console.log(shown.list(), names.first());
+  state.names.push("c");
+  console.log(shown.list().length);
+}
+
+main();

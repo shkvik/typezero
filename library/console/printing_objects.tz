@@ -11,6 +11,88 @@ function libraryFlag(): uint32 {
   return 1073741824;
 }
 
+function holderFlag(): uint32 {
+  return 4194304;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the layout of a holder names its pool, and the slot is in the pool",
+})
+function heldList(layout: Raw<uint8>): Raw<uint8> {
+  const pool = pointerAt(viewAt<FieldHead>(fieldAt(layout, 1), 0).name, 0);
+  const list = fieldAt(layoutOfObject(pool), 0);
+  const offset = viewAt<FieldHead>(list, 0).offset;
+
+  return pointerAt(pool, offset.toInt());
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the slot of a live holder is inside the list of its pool",
+})
+function heldPlace(object: Raw<uint8>, layout: Raw<uint8>): Raw<uint8> {
+  const head = viewAt<ArrayHead>(heldList(layout), 0);
+  const offset = viewAt<FieldHead>(fieldAt(layout, 0), 0).offset;
+  const slot = wordAt(object, offset.toInt());
+
+  return placeAt(head.data, slot * sizeOf(head.type));
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the list of a pool knows the type of its items",
+})
+function heldType(layout: Raw<uint8>): Raw<uint8> {
+  return viewAt<ArrayHead>(heldList(layout), 0).type;
+}
+
+function functionFlag(): uint32 {
+  return 2097152;
+}
+
+function boxFlag(): uint32 {
+  return 8192;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the parts of a box are where its layout says",
+})
+function boxedField(object: Raw<uint8>, layout: Raw<uint8>): int {
+  const count = viewAt<LayoutHead>(layout, 0).count.toInt();
+
+  for (let index = 1; index < count; index++) {
+    const head = viewAt<FieldHead>(fieldAt(layout, index), 0);
+
+    if (isPresent(head.type, placeAt(object, head.offset.toInt()))) {
+      return index;
+    }
+  }
+
+  return 0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the parts of a box are where its layout says",
+})
+function boxedPlace(object: Raw<uint8>, layout: Raw<uint8>): Raw<uint8> {
+  const field = fieldAt(layout, boxedField(object, layout));
+
+  return placeAt(object, viewAt<FieldHead>(field, 0).offset.toInt());
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the layout of a box has the types of its parts",
+})
+function boxedType(object: Raw<uint8>, layout: Raw<uint8>): Raw<uint8> {
+  const field = fieldAt(layout, boxedField(object, layout));
+
+  return viewAt<FieldHead>(field, 0).type;
+}
+
 function isPlainName(name: Raw<uint8>, count: int): boolean {
   if (count == 0) {
     return false;
@@ -181,6 +263,177 @@ function shownFields(
   return shown;
 }
 
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the field record has its offset",
+})
+function isListedField(
+  layout: Raw<uint8>,
+  field: Raw<uint8>,
+  object: Raw<uint8>,
+): boolean {
+  const offset = viewAt<FieldHead>(field, 0).offset;
+  if (offset == fieldGetter() || offset == fieldMethod()) {
+    return false;
+  }
+
+  return isFieldShown(layout, field, object, false);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the layout has the count of its fields",
+})
+export function fieldsHeld(object: Raw<uint8>): int {
+  return viewAt<LayoutHead>(layoutOfObject(object), 0).count.toInt();
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "index is below the count of fields; the field record has its offset",
+})
+export function fieldHeld(object: Raw<uint8>, index: int): Raw<uint8> {
+  const layout = layoutOfObject(object);
+  const field = fieldAt(layout, index);
+  if (!isListedField(layout, field, object)) {
+    return layout;
+  }
+
+  return placeAt(object, viewAt<FieldHead>(field, 0).offset.toInt());
+}
+
+export function objectKeys(object: Raw<uint8>): string[] {
+  const layout = layoutOfObject(object);
+  const count = fieldsHeld(object);
+  const names: string[] = [];
+
+  for (let index = 0; index < count; index++) {
+    const field = fieldAt(layout, index);
+    if (isListedField(layout, field, object)) {
+      names.push(fieldName(field));
+    }
+  }
+
+  return names;
+}
+
+class PrintGuests {
+  public static cells: uint64 = 0;
+  public static count: int = 0;
+}
+
+function guestSize(): int {
+  return 48;
+}
+
+function mostGuests(): int {
+  return 128;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the table has room for every guest it counts",
+})
+export function guestShown(
+  owner: Raw<uint8>,
+  at: int,
+  name: Read<string>,
+  type: Raw<uint8>,
+  value: Raw<uint8>,
+): void {
+  if (PrintGuests.cells == 0) {
+    const made = allocate<uint8>(mostGuests() * guestSize());
+
+    PrintGuests.cells = rawBits(made);
+  }
+  if (PrintGuests.count >= mostGuests()) {
+    return;
+  }
+
+  const table = bitsRaw(PrintGuests.cells);
+  const start = PrintGuests.count * guestSize();
+  const words = cellsAt<uint64>(table, start);
+
+  putAt(words, 0, rawBits(owner));
+  putAt(words, 1, at.toUint64());
+  putAt(words, 2, rawBits(type));
+  putAt(words, 3, rawBits(value));
+  putAt(cellsAt<string>(table, start + 32), 0, name);
+  PrintGuests.count += 1;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "every counted guest has a name, freed once, then the table goes",
+})
+export function guestsCleared(): void {
+  if (PrintGuests.cells == 0) {
+    return;
+  }
+
+  const table = bitsRaw(PrintGuests.cells);
+
+  for (let index = 0; index < PrintGuests.count; index++) {
+    destroyAt(cellsAt<string>(table, index * guestSize() + 32), 0);
+  }
+
+  release(table);
+  PrintGuests.cells = 0;
+  PrintGuests.count = 0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "only guests below the count are read",
+})
+function guestsAt(
+  context: Mut<PrintContext>,
+  output: Mut<string[]>,
+  owner: int,
+  from: int,
+  to: int,
+  depth: int,
+): void {
+  const table = bitsRaw(PrintGuests.cells);
+
+  for (let index = 0; index < PrintGuests.count; index++) {
+    const start = index * guestSize();
+    const words = cellsAt<uint64>(table, start);
+    const at = peekAt(words, 1).toInt();
+
+    if (peekAt(words, 0).toInt() == owner && at >= from && at < to) {
+      const entry = new TextBuilder();
+      const type = bitsRaw(peekAt(words, 2));
+      const value = bitsRaw(peekAt(words, 3));
+
+      recordKeyInto(entry, peekAt(cellsAt<string>(table, start + 32), 0));
+      entry.add(": ");
+      context.indentation += 2;
+      formatted(context, entry, type, value, depth);
+      context.indentation -= 2;
+      output.push(entry.taken());
+    }
+  }
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "only guests below the count are read",
+})
+function hasGuests(owner: int): boolean {
+  const table = bitsRaw(PrintGuests.cells);
+
+  for (let index = 0; index < PrintGuests.count; index++) {
+    const words = cellsAt<uint64>(table, index * guestSize());
+
+    if (peekAt(words, 0).toInt() == owner) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function deepFields(
   out: Mut<TextBuilder>,
   layout: Raw<uint8>,
@@ -216,7 +469,10 @@ function fieldsFormatted(
   if (isGroups) {
     open = "[Object: null prototype] {";
   }
-  if (shownFields(layout, fields, isGroups) == 0) {
+
+  const key = keyOf(fields);
+
+  if (shownFields(layout, fields, isGroups) == 0 && !hasGuests(key)) {
     out.add(classPrefix(layout));
     out.add(open);
     out.addUnit(125);
@@ -235,7 +491,6 @@ function fieldsFormatted(
     next += 1;
   }
 
-  const key = keyOf(fields);
   const output: string[] = [];
   const entry = new TextBuilder();
 
@@ -245,11 +500,14 @@ function fieldsFormatted(
   for (let index = 0; index < count; index++) {
     const field = fieldAt(layout, index);
 
+    guestsAt(context, output, key, index, index + 1, next);
+
     if (fieldEntry(context, entry, layout, field, fields, isGroups, next)) {
       output.push(entry.taken());
     }
   }
 
+  guestsAt(context, output, key, count, count + mostGuests(), next);
   context.seen.pop();
 
   const base = context.baseOf(key);
@@ -306,177 +564,4 @@ function fieldEntry(
   context.indentation -= 2;
 
   return true;
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "an entry is live when its header says so",
-})
-function nextEntry(map: Raw<uint8>, at: int): int {
-  const head = viewAt<MapHead>(map, 0);
-  const layout = viewAt<MapLayoutHead>(head.layout, 0);
-  const size = layout.entrySize.toInt();
-  const used = head.used.toInt();
-  let place = at;
-
-  while (place < used) {
-    const entry = placeAt(head.entries, place * size);
-
-    if (wordAt(entry, 4) != 0) {
-      return place;
-    }
-
-    place += 1;
-  }
-
-  return -1;
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "the map head has its count and flags",
-})
-function dictOpen(map: Raw<uint8>): string {
-  const head = viewAt<MapHead>(map, 0);
-  const layout = viewAt<MapLayoutHead>(head.layout, 0);
-  const isBare = (head.flags & 4) != 0;
-
-  if (layout.kind == 0) {
-    if (isBare) {
-      return "[Object: null prototype] {";
-    }
-
-    return "{";
-  }
-  if (layout.kind == 1) {
-    return `Map(${head.size}) {`;
-  }
-
-  return `Set(${head.size}) {`;
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "the map head has its flags",
-})
-function dictDeep(map: Raw<uint8>): string {
-  const head = viewAt<MapHead>(map, 0);
-  const layout = viewAt<MapLayoutHead>(head.layout, 0);
-
-  if (layout.kind == 0) {
-    if ((head.flags & 4) != 0) {
-      return "[Object: null prototype]";
-    }
-
-    return "[Object]";
-  }
-  if (layout.kind == 1) {
-    return "[Map]";
-  }
-
-  return "[Set]";
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "the entry holds a key and a value at the offsets of the layout",
-})
-function dictEntry(
-  context: Mut<PrintContext>,
-  out: Mut<TextBuilder>,
-  layoutRaw: Raw<uint8>,
-  entry: Raw<uint8>,
-  depth: int,
-): void {
-  const layout = viewAt<MapLayoutHead>(layoutRaw, 0);
-  const key = placeAt(entry, layout.keyOffset.toInt());
-
-  if (layout.kind == 0) {
-    recordKeyInto(out, stringAt(key));
-    out.add(": ");
-  } else {
-    formatted(context, out, layout.key, key, depth);
-
-    if (layout.kind == 1) {
-      out.add(" => ");
-    }
-  }
-  if (layout.kind != 2) {
-    const value = placeAt(entry, layout.valueOffset.toInt());
-
-    formatted(context, out, layout.value, value, depth);
-  }
-}
-
-@Unsafe({
-  uses: [UnsafeUse.Memory],
-  reason: "the map holds entries of the size its layout says",
-})
-function dictFormatted(
-  context: Mut<PrintContext>,
-  out: Mut<TextBuilder>,
-  map: Raw<uint8>,
-  depth: int,
-): void {
-  const head = viewAt<MapHead>(map, 0);
-  const layoutRaw = head.layout;
-  const layout = viewAt<MapLayoutHead>(layoutRaw, 0);
-  const count = head.size.toInt();
-  const open = dictOpen(map);
-
-  if (count == 0) {
-    out.add(open);
-    out.addUnit(125);
-
-    return;
-  }
-  if (depth > depthLimit()) {
-    out.add(dictDeep(map));
-
-    return;
-  }
-
-  const next = depth + 1;
-  const key = keyOf(map);
-  const size = layout.entrySize.toInt();
-  let limit = arrayLimit();
-
-  if (layout.kind == 0) {
-    limit = count;
-  }
-
-  const output: string[] = [];
-  const builder = new TextBuilder();
-  let at = 0;
-  let shown = 0;
-
-  context.seen.push(key);
-  context.currentDepth = next;
-  context.indentation += 2;
-
-  while (shown < limit) {
-    const place = nextEntry(map, at);
-    if (place < 0) {
-      break;
-    }
-
-    const entry = placeAt(head.entries, place * size);
-
-    dictEntry(context, builder, layoutRaw, entry, next);
-    output.push(builder.taken());
-    at = place + 1;
-    shown += 1;
-  }
-
-  context.indentation -= 2;
-
-  if (count > shown) {
-    output.push(moreItems(count - shown));
-  }
-
-  context.seen.pop();
-
-  const braces = plainBraces(open, 125, context.baseOf(key));
-
-  singleString(context, out, output, next, braces);
 }

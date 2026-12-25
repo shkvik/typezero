@@ -19,7 +19,8 @@ blocks each one passes. Its rules:
 * a block is changed only through a reference that is known to lead to a soft block or to
   a sole one; a soft block of a class only while no look passes a soft block of that class;
   a sole block only through its holder, while no look goes under that holder;
-* a new holder is taken only of a block known to be fixed or soft;
+* a new holder is taken only of a block known to be fixed or soft, or known to be one
+  that many may hold (`many`: its class is not told, as with a `Shareable`);
 * a holder with a look under it is not let go, not given away and not closed;
 * what is known of a block comes from the event that made it, from the event that closed
   it, or from a test of its tag.
@@ -52,15 +53,21 @@ structure Tag where
   state : State
   deriving DecidableEq, Repr
 
-/-- What the program was told of a block: its tag, or nothing (`unknown`). -/
+/-- What the program was told of a block: its tag, nothing (`unknown`), or only that many
+may hold it (`many`). -/
 inductive Kind where
   | known (tag : Tag)
   | unknown
+  /-- A block that many may hold, of a class that is not told: it is fixed or soft, never
+  sole. So a value of the type `Shareable` is told. -/
+  | many
   deriving DecidableEq, Repr
 
-/-- The tag is what was told. Nothing told fits any tag. -/
+/-- The tag is what was told. Nothing told fits any tag; a block many may hold is any
+block that is not a sole one. -/
 def Kind.fits : Kind → Tag → Bool
   | .unknown, _ => true
+  | .many, tag => decide (tag.state ≠ .sole)
   | .known told, tag => decide (told = tag)
 
 /-- A way to a block: a holder of it, or a look at it. -/
@@ -334,10 +341,12 @@ def Look.deeper (l : Look τ) (told : Kind) : Look τ :=
       match l.kind with
       | .known g => if g.state = .soft then g.cls :: l.deps else l.deps
       | .unknown => l.deps
+      | .many => l.deps
     wide :=
       match l.kind with
       | .known _ => l.wide
       | .unknown => true
+      | .many => true
     inner := true
     kind := told }
 
@@ -357,6 +366,9 @@ def allowed (k : Known τ) : Event τ → Option (Known τ)
     | some (.known g) =>
       if g.state = .sole ∨ k.live.contains t = true then none
       else some { k with live := t :: k.live, kind := fun x => if x = t then .known g else k.kind x }
+    | some .many =>
+      if k.live.contains t = true then none
+      else some { k with live := t :: k.live, kind := fun x => if x = t then .many else k.kind x }
     | _ => none
   | .use r => if (k.kindOf r).isSome then some k else none
   | .drop t =>
@@ -390,6 +402,7 @@ def allowed (k : Known τ) : Event τ → Option (Known τ)
           some { k with kind := fun x => if x = t then .known { g with state := .fixed } else k.kind x }
         else none
       | .unknown => none
+      | .many => none
     else none
   | .forget (.held t) =>
     if k.live.contains t then some { k with kind := fun x => if x = t then .unknown else k.kind x }
@@ -1022,6 +1035,7 @@ structure Way (l : Look τ) (live : List τ) (h : Heap τ) (a : Nat) (mid : List
   deps : ∀ p ∈ mid, (h.tag p).state = .soft → l.wide = true ∨ (h.tag p).cls ∈ l.deps
   flat : l.inner = false → mid = []
   kind : ∀ g, l.kind = .known g → h.tag b = g
+  many : l.kind = .many → (h.tag b).state ≠ .sole
 
 omit [DecidableEq τ] in
 /-- The look stays what it was when its holder, the blocks it passes and their tags do. -/
@@ -1040,7 +1054,11 @@ theorem Way.moved {l : Look τ} {live other : List τ} {h after : Heap τ} {a b 
     kind := by
       intro g known
       rw [tags b (.inr rfl)]
-      exact way.kind g known }
+      exact way.kind g known
+    many := by
+      intro is
+      rw [tags b (.inr rfl)]
+      exact way.many is }
 
 omit [DecidableEq τ] in
 /-- The blocks a look passes, and the one it leads to, are alive. -/
@@ -1054,6 +1072,7 @@ theorem Way.lives {l : Look τ} {live : List τ} {h : Heap τ} {a b : Nat} {mid 
 block with that tag, and every look leads where the check thinks it does. -/
 structure Sees (k : Known τ) (h : Heap τ) : Prop where
   kinds : ∀ t ∈ k.live, ∀ g b, k.kind t = .known g → h.held t = some b → h.tag b = g
+  manys : ∀ t ∈ k.live, ∀ b, k.kind t = .many → h.held t = some b → (h.tag b).state ≠ .sole
   distinct : k.looks.Nodup
   ways : ∀ v ∈ k.looks, ∃ a mid b, h.aim v = some b ∧ Way (k.look v) k.live h a mid b
 
@@ -1070,7 +1089,8 @@ theorem ref_way {k : Known τ} {h : Heap τ} (fits : Fits k.live h []) (sees : S
       obtain ⟨b, holds⟩ := fits.holds t inside
       exact ⟨b, [], b, holds,
         { rooted := inside, top := holds, path := .here, deps := by simp,
-          flat := fun _ => rfl, kind := fun g known => sees.kinds t inside g b known holds },
+          flat := fun _ => rfl, kind := fun g known => sees.kinds t inside g b known holds,
+          many := fun is => sees.manys t inside b is holds },
         told⟩
     · simp at told among
       exact absurd told.1 among
@@ -1092,6 +1112,14 @@ theorem ref_lives {k : Known τ} {h : Heap τ} (fits : Fits k.live h []) (sees :
   refine ⟨b, leads, (way.lives fits).2.2, ?_⟩
   intro g known
   exact way.kind g (same.trans known)
+
+/-- A reference to a block that many may hold leads to a block that is alive and is not a
+sole one. -/
+theorem ref_many {k : Known τ} {h : Heap τ} (fits : Fits k.live h []) (sees : Sees k h)
+    {r : Ref τ} (told : k.kindOf r = some .many) :
+    ∃ b, h.block r = some b ∧ h.alive b = true ∧ (h.tag b).state ≠ .sole := by
+  obtain ⟨a, mid, b, leads, way, same⟩ := ref_way fits sees told
+  exact ⟨b, leads, (way.lives fits).2.2, way.many same⟩
 
 /-- A sole block on the way of a look: the look goes under the holder of the block. -/
 theorem sole_root {live : List τ} {h : Heap τ} (fits : Fits live h []) {s : τ} {p : Nat}
@@ -1145,6 +1173,7 @@ theorem changeable_cases {k : Known τ} {r : Ref τ} (may : k.changeable r = tru
   | some kd =>
     cases kd with
     | unknown => simp [told] at may
+    | many => simp [told] at may
     | known g =>
       simp only [told] at may
       refine ⟨g, rfl, ?_⟩
@@ -1233,6 +1262,52 @@ theorem share_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) 
   | some kd =>
     cases kd with
     | unknown => simp [knows] at passed
+    | many =>
+      simp only [knows] at passed
+      by_cases taken : k.live.contains t = true
+      · rw [ite_eq_left taken] at passed
+        cases passed
+      · rw [ite_eq_right taken] at passed
+        simp only [Option.some.injEq] at passed
+        subst passed
+        have fresh : t ∉ k.live := fun among => taken (by simpa using among)
+        obtain ⟨b, leads, lives, loose⟩ := ref_many fits sees knows
+        simp only [Heap.step, leads, lives, ite_true, Went.Kept]
+        refine ⟨joined_fits fits fresh lives loose, ?_⟩
+        exact
+          { kinds := by
+              intro u among told c known holds
+              by_cases here : u = t
+              · simp [here] at known
+              · have inside : u ∈ k.live := by
+                  cases among with
+                  | head => exact absurd rfl here
+                  | tail _ further => exact further
+                have known_old : k.kind u = Kind.known told := by simpa [here] using known
+                have holds_old : h.held u = some c := by simpa [Heap.joined, here] using holds
+                exact sees.kinds u inside told c known_old holds_old
+            manys := by
+              intro u among c is holds
+              by_cases here : u = t
+              · have at_b : some b = some c := by simpa [Heap.joined, here] using holds
+                cases at_b
+                exact loose
+              · have inside : u ∈ k.live := by
+                  cases among with
+                  | head => exact absurd rfl here
+                  | tail _ further => exact further
+                have is_old : k.kind u = Kind.many := by simpa [here] using is
+                have holds_old : h.held u = some c := by simpa [Heap.joined, here] using holds
+                exact sees.manys u inside c is_old holds_old
+            distinct := sees.distinct
+            ways := by
+              intro v among
+              obtain ⟨a, mid, c, aims, way⟩ := sees.ways v among
+              have other : (k.look v).root ≠ t := fun equal => fresh (equal ▸ way.rooted)
+              refine ⟨a, mid, c, aims,
+                way.moved (List.mem_cons_of_mem _ way.rooted) ?_ (fun _ _ => rfl)
+                  (fun _ _ => rfl)⟩
+              simp [Heap.joined, other] }
     | known g =>
       simp only [knows] at passed
       by_cases bad : g.state = .sole ∨ k.live.contains t = true
@@ -1263,6 +1338,17 @@ theorem share_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) 
                 have known_old : k.kind u = Kind.known told := by simpa [here] using known
                 have holds_old : h.held u = some c := by simpa [Heap.joined, here] using holds
                 exact sees.kinds u inside told c known_old holds_old
+            manys := by
+              intro u among c is holds
+              by_cases here : u = t
+              · simp [here] at is
+              · have inside : u ∈ k.live := by
+                  cases among with
+                  | head => exact absurd rfl here
+                  | tail _ further => exact further
+                have is_old : k.kind u = Kind.many := by simpa [here] using is
+                have holds_old : h.held u = some c := by simpa [Heap.joined, here] using holds
+                exact sees.manys u inside c is_old holds_old
             distinct := sees.distinct
             ways := by
               intro v among
@@ -1310,6 +1396,13 @@ theorem drop_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (
             have holds_old : h.held u = some c := by simpa [still.1] using holds_new
             rw [same.tag]
             exact sees.kinds u still.2 told c known holds_old
+          manys := by
+            intro u inside c is holds_new
+            have still := (fits.distinct.mem_erase_iff).mp inside
+            rw [same.held] at holds_new
+            have holds_old : h.held u = some c := by simpa [still.1] using holds_new
+            rw [same.tag]
+            exact sees.manys u still.2 c is holds_old
           distinct := sees.distinct
           ways := by
             intro v inside
@@ -1345,6 +1438,7 @@ theorem Way.deeper {l : Look τ} {live : List τ} {h : Heap τ} {a b q : Nat} {m
           simp only [Look.deeper]
           cases l.kind with
           | unknown => exact dep
+          | many => exact dep
           | known g =>
             by_cases is : g.state = .soft
             · simp [is, dep]
@@ -1353,6 +1447,9 @@ theorem Way.deeper {l : Look τ} {live : List τ} {h : Heap τ} {a b q : Nat} {m
         subst same
         cases known : l.kind with
         | unknown =>
+          left
+          simp [Look.deeper, known]
+        | many =>
           left
           simp [Look.deeper, known]
         | known g =>
@@ -1367,7 +1464,12 @@ theorem Way.deeper {l : Look τ} {live : List τ} {h : Heap τ} {a b q : Nat} {m
       intro g known
       have is : told = .known g := known
       subst is
-      exact (by simpa [Kind.fits] using right : g = h.tag q).symm }
+      exact (by simpa [Kind.fits] using right : g = h.tag q).symm
+    many := by
+      intro is
+      have same : told = .many := is
+      subst same
+      simpa [Kind.fits] using right }
 
 theorem look_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (sees : Sees k h)
     {v : τ} {r : Ref τ} {part : Option Nat} {told : Kind}
@@ -1396,6 +1498,7 @@ theorem look_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (
       refine ⟨fits.aimed _, ?_⟩
       exact
         { kinds := sees.kinds
+          manys := sees.manys
           distinct := List.nodup_cons.mpr ⟨fresh, sees.distinct⟩
           ways := by
             intro w among
@@ -1423,6 +1526,7 @@ theorem look_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (
           refine ⟨fits.aimed _, ?_⟩
           exact
             { kinds := sees.kinds
+              manys := sees.manys
               distinct := List.nodup_cons.mpr ⟨fresh, sees.distinct⟩
               ways := by
                 intro w among
@@ -1454,6 +1558,7 @@ theorem close_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) 
     refine ⟨fits.aimed _, ?_⟩
     exact
       { kinds := sees.kinds
+        manys := sees.manys
         distinct := sees.distinct.erase v
         ways := by
           intro w inside
@@ -1482,6 +1587,12 @@ theorem forget_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
             · simp [here] at known
             · have known_old : k.kind u = Kind.known told := by simpa [here] using known
               exact sees.kinds u among told c known_old holds
+          manys := by
+            intro u among c is holds
+            by_cases here : u = t
+            · simp [here] at is
+            · have is_old : k.kind u = Kind.many := by simpa [here] using is
+              exact sees.manys u among c is_old holds
           distinct := sees.distinct
           ways := sees.ways }
     · rw [ite_eq_right fine] at passed
@@ -1495,6 +1606,7 @@ theorem forget_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
       refine ⟨fits, ?_⟩
       exact
         { kinds := sees.kinds
+          manys := sees.manys
           distinct := sees.distinct
           ways := by
             intro w among
@@ -1505,7 +1617,8 @@ theorem forget_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
               simp only [ite_true]
               exact
                 { rooted := way.rooted, top := way.top, path := way.path, deps := way.deps,
-                  flat := way.flat, kind := by intro g known; cases known }
+                  flat := way.flat, kind := by intro g known; cases known
+                  many := by intro is; cases is }
             · simpa [here] using way }
     · rw [ite_eq_right fine] at passed
       cases passed
@@ -1537,6 +1650,12 @@ theorem narrow_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
                 exact right
               · have known_old : k.kind u = Kind.known told := by simpa [here] using known
                 exact sees.kinds u inside told c known_old holds_u
+            manys := by
+              intro u inside c is holds_u
+              by_cases here : u = t
+              · simp [here] at is
+              · have is_old : k.kind u = Kind.many := by simpa [here] using is
+                exact sees.manys u inside c is_old holds_u
             distinct := sees.distinct
             ways := sees.ways }
       · simp [right, Went.Kept]
@@ -1556,6 +1675,7 @@ theorem narrow_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
         refine ⟨fits, ?_⟩
         exact
           { kinds := sees.kinds
+            manys := sees.manys
             distinct := sees.distinct
             ways := by
               intro w inside
@@ -1570,7 +1690,8 @@ theorem narrow_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
                       intro g known
                       have same : Kind.known tag = Kind.known g := known
                       cases same
-                      exact right }
+                      exact right
+                    many := by intro is; cases is }
               · obtain ⟨a', mid', b', aims', way'⟩ := sees.ways w inside
                 exact ⟨a', mid', b', aims', by simpa [here] using way'⟩ }
       · simp [right, Went.Kept]
@@ -1631,6 +1752,11 @@ theorem put_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (s
             have still := (fits.distinct.mem_erase_iff).mp inside
             have holds_old : h.held u = some b := by simpa [still.1] using holds_new
             exact sees.kinds u still.2 told b known holds_old
+          manys := by
+            intro u inside b is holds_new
+            have still := (fits.distinct.mem_erase_iff).mp inside
+            have holds_old : h.held u = some b := by simpa [still.1] using holds_new
+            exact sees.manys u still.2 b is holds_old
           distinct := sees.distinct
           ways := by
             intro v inside
@@ -1730,6 +1856,21 @@ theorem take_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (
                   have known_old : k.kind u = Kind.known known_tag := by simpa [here] using known
                   have holds_old : h.held u = some b := by simpa [here] using holds_new
                   exact sees.kinds u inside known_tag b known_old holds_old
+              manys := by
+                intro u among b is holds_new
+                by_cases here : u = t
+                · have same : told = Kind.many := by simpa [here] using is
+                  have at_q : some q = some b := by simpa [here] using holds_new
+                  cases at_q
+                  subst same
+                  simpa [Kind.fits] using right
+                · have inside : u ∈ k.live := by
+                    cases among with
+                    | head => exact absurd rfl here
+                    | tail _ further => exact further
+                  have is_old : k.kind u = Kind.many := by simpa [here] using is
+                  have holds_old : h.held u = some b := by simpa [here] using holds_new
+                  exact sees.manys u inside b is_old holds_old
               distinct := sees.distinct
               ways := by
                 intro v inside
@@ -1754,6 +1895,7 @@ theorem freeze_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
   · simp only [fine, ite_true] at passed
     cases knows : k.kind t with
     | unknown => simp [knows] at passed
+    | many => simp [knows] at passed
     | known g =>
       simp only [knows] at passed
       by_cases one : g.state = .sole
@@ -1805,6 +1947,17 @@ theorem freeze_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h [])
                   show (if c = b then { h.tag b with state := State.fixed } else h.tag c) = told
                   simp [differs]
                   exact sees.kinds u inside told c known_old holds_u
+              manys := by
+                intro u inside c is holds_u
+                by_cases here : u = t
+                · simp [here] at is
+                · have is_old : k.kind u = Kind.many := by simpa [here] using is
+                  show (if c = b then { h.tag b with state := State.fixed } else h.tag c).state ≠
+                    State.sole
+                  by_cases same : c = b
+                  · simp [same]
+                  · simp only [same, ite_false]
+                    exact sees.manys u inside c is_old holds_u
               distinct := sees.distinct
               ways := by
                 intro v inside
@@ -1968,6 +2121,23 @@ theorem make_kept {k after : Known τ} {h : Heap τ} (fits : Fits k.live h []) (
                   simp [differs]
                   rw [tags_same]
                   exact sees.kinds u was.1 told c known_old holds_mid
+              manys := by
+                intro u among c is holds_new
+                by_cases here : u = t
+                · simp [here] at is
+                · have inside : u ∈ left := by
+                    cases among with
+                    | head => exact absurd rfl here
+                    | tail _ further => exact further
+                  have was := (members u).mp inside
+                  have is_old : k.kind u = Kind.many := by simpa [here] using is
+                  have holds_mid : mid.held u = some c := by simpa [here] using holds_new
+                  rw [held_same u was.2] at holds_mid
+                  have differs := old c (fits.held_lives was.1 holds_mid)
+                  show (if c = mid.next then tag else mid.tag c).state ≠ State.sole
+                  simp only [differs, ite_false]
+                  rw [tags_same]
+                  exact sees.manys u was.1 c is_old holds_mid
               distinct := sees.distinct
               ways := by
                 intro v inside
@@ -2024,6 +2194,7 @@ omit [DecidableEq τ] in
 /-- Before the first event the check knows nothing, and that fits the empty memory. -/
 theorem initial_sees : Sees (Known.initial : Known τ) Heap.initial :=
   { kinds := by simp [Known.initial]
+    manys := by simp [Known.initial]
     distinct := List.nodup_nil
     ways := by simp [Known.initial] }
 
@@ -2068,17 +2239,19 @@ theorem shared_is_safe (events : List (Event τ)) (last : Known τ)
 
 /-- The tag does not lie, and the looks do not hang. At the end of a run the check let
 pass: a holder of which the check knows the tag holds an alive block with that tag, and
-every look leads to an alive block, with the tag the check knows of it. What the check
-knows of a block it learned when the block was made, when it was closed, or by a test of
-its tag. -/
+every look leads to an alive block, with the tag the check knows of it; and a block the
+check takes for one that many may hold is not a sole one. What the check knows of a block
+it learned when the block was made, when it was closed, or by a test of its tag. -/
 theorem shared_is_true (events : List (Event τ)) (last : Known τ)
     (passed : allowedAll Known.initial events = some last) :
     match Heap.initial.run events with
     | .on final =>
       (∀ t ∈ last.live, ∃ b, final.held t = some b ∧ final.alive b = true ∧
-        ∀ g, last.kind t = .known g → final.tag b = g) ∧
+        (∀ g, last.kind t = .known g → final.tag b = g) ∧
+        (last.kind t = .many → (final.tag b).state ≠ .sole)) ∧
       (∀ v ∈ last.looks, ∃ b, final.aim v = some b ∧ final.alive b = true ∧
-        ∀ g, (last.look v).kind = .known g → final.tag b = g)
+        (∀ g, (last.look v).kind = .known g → final.tag b = g) ∧
+        ((last.look v).kind = .many → (final.tag b).state ≠ .sole))
     | _ => True := by
   have ran := run_kept events initial_fits initial_sees passed
   cases went : Heap.initial.run events with
@@ -2091,10 +2264,11 @@ theorem shared_is_true (events : List (Event τ)) (last : Known τ)
     · intro t among
       obtain ⟨b, holds⟩ := fits.holds t among
       exact ⟨b, holds, fits.held_lives among holds,
-        fun g known => sees.kinds t among g b known holds⟩
+        fun g known => sees.kinds t among g b known holds,
+        fun is => sees.manys t among b is holds⟩
     · intro v among
       obtain ⟨a, mid, b, aims, way⟩ := sees.ways v among
-      exact ⟨b, aims, (way.lives fits).2.2, way.kind⟩
+      exact ⟨b, aims, (way.lives fits).2.2, way.kind, way.many⟩
 
 /-! Nothing is left: the classes have levels. -/
 
@@ -2292,12 +2466,14 @@ def ranked (level : Nat → Nat) (k : Known τ) : Event τ → Bool
         if tag.state = .fixed then decide (level g.cls ≤ level tag.cls)
         else decide (level g.cls < level tag.cls)
       | .unknown => false
+      | .many => false
   | .put r c =>
     match k.kindOf r with
     | some (.known g) =>
       match k.kind c with
       | .known inner => decide (level inner.cls < level g.cls)
       | .unknown => false
+      | .many => false
     | _ => false
   | _ => true
 
@@ -2403,6 +2579,7 @@ theorem make_tiers {level : Nat → Nat} {k after : Known τ} {h : Heap τ}
         have one := List.all_eq_true.mp good c inside
         cases known : k.kind c with
         | unknown => simp [known] at one
+        | many => simp [known] at one
         | known g =>
           have tag_q := sees.kinds c (lived c inside) g q known holds
           rw [tag_q]
@@ -2443,6 +2620,7 @@ theorem put_tiers {level : Nat → Nat} {k after : Known τ} {h : Heap τ}
     simp only [ranked, knows] at good
     cases known : k.kind c with
     | unknown => simp [known] at good
+    | many => simp [known] at good
     | known inner =>
       simp [known] at good
       have tag_q := sees.kinds c among inner q known holds
@@ -2640,6 +2818,10 @@ def player : Tag := ⟨5, .fixed⟩
 def bus : Tag := ⟨6, .soft⟩
 /-- A function that is kept: it holds what it took from where it was made. -/
 def handler : Tag := ⟨7, .fixed⟩
+/-- A service: it holds its `Shared<Map<int, Note>>`. -/
+def service : Tag := ⟨8, .fixed⟩
+/-- The table of a container, `Map<Constructor, Shareable>`: one holder, it is filled. -/
+def table : Tag := ⟨9, .sole⟩
 
 /-- Levels for the classes of the examples: a list above its items, a room above a player. -/
 def levels : Nat → Nat
@@ -2650,6 +2832,8 @@ def levels : Nat → Nat
   | 5 => 1
   | 6 => 2
   | 7 => 1
+  | 8 => 3
+  | 9 => 4
   | _ => 0
 
 /-- The program keeps to the levels. -/
@@ -2766,6 +2950,36 @@ def underUnknown : List (Event Nat) :=
     .look 9 (.held 1) (some 0) .unknown, .take 3 (.held 2) 0 (.known note), .drop 3,
     .use (.seen 9)]
 
+/-- `made.set(cls, service); const found = made.get(cls);` and `found` goes to two more
+holders. What is found is a `Shareable`: many may hold it, and its class is never told. -/
+def foundTwice : List (Event Nat) :=
+  [.make 0 notes [], .make 1 service [0], .make 2 table [1], .look 9 (.held 2) (some 0) .many,
+    .share 3 (.seen 9), .share 4 (.seen 9), .close 9, .use (.held 3), .drop 3, .drop 2,
+    .use (.held 4), .drop 4]
+
+/-- What lies in the table is a list that is being filled, and it is taken for a
+`Shareable`: the block is not one that many may hold, and the program stops there. -/
+def foundSole : List (Event Nat) :=
+  [.make 0 names [], .make 2 table [0], .look 9 (.held 2) (some 0) .many, .share 3 (.seen 9),
+    .close 9, .drop 2, .use (.held 3)]
+
+/-- A `Shareable` is changed with no test of its class. -/
+def foundChanged : List (Event Nat) :=
+  [.make 0 notes [], .make 2 table [0], .look 9 (.held 2) (some 0) .many, .make 5 note [],
+    .put (.seen 9) 5]
+
+/-- `if (found instanceof Notes) found.add(note)`: after the test the class is told. -/
+def foundTested : List (Event Nat) :=
+  [.make 0 notes [], .make 2 table [0], .look 9 (.held 2) (some 0) .many, .share 3 (.seen 9),
+    .close 9, .narrow (.held 3) notes, .make 5 note [], .put (.held 3) 5, .drop 3, .drop 2]
+
+/-- Under a look through a `Shareable` anything may lie: no soft block is changed
+meanwhile. -/
+def underShareable : List (Event Nat) :=
+  [.make 0 note [], .make 1 notes [0], .share 2 (.held 1), .make 3 table [1],
+    .look 9 (.held 3) (some 0) .many, .look 8 (.seen 9) (some 0) .unknown,
+    .take 4 (.held 2) 0 (.known note), .drop 4, .use (.seen 8)]
+
 example : accepts twoHandlers = true := by native_decide
 example : breaks twoHandlers = false := by native_decide
 example : left twoHandlers = some 0 := by native_decide
@@ -2816,6 +3030,18 @@ example : breaks unknownRead = false := by native_decide
 example : left unknownRead = some 0 := by native_decide
 example : accepts underUnknown = false := by native_decide
 example : breaks underUnknown = true := by native_decide
+example : accepts foundTwice = true := by native_decide
+example : breaks foundTwice = false := by native_decide
+example : left foundTwice = some 0 := by native_decide
+example : accepts foundSole = true := by native_decide
+example : breaks foundSole = false := by native_decide
+example : left foundSole = none := by native_decide
+example : accepts foundChanged = false := by native_decide
+example : accepts foundTested = true := by native_decide
+example : breaks foundTested = false := by native_decide
+example : left foundTested = some 0 := by native_decide
+example : accepts underShareable = false := by native_decide
+example : breaks underShareable = true := by native_decide
 
 end Tz.Ledger.Shares
 

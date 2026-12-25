@@ -1,0 +1,59 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { SourceError } from "../../../../diagnostic/types/message.types.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { TypeMark } from "../../../../program/ast/types/ast.types.types.tz";
+
+partial class OwnershipCheck {
+  private noteLentFields(module: int, decl: ClassDecl): void {
+    const tree = this.values.types.program.tree;
+
+    const lent: string[] = [];
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const mark = tree.markOf(tree.typeRefAt(field.typeId));
+      if (mark == TypeMark.Mut || mark == TypeMark.Read) {
+        lent.push(field.name);
+        this.lentFieldPlaces.add(this.keyOf(module, field.loc));
+      }
+    }
+
+    for (const made of tree.functionsOf(decl.constructorsList)) {
+      for (const param of tree.paramsOf(made.paramsList)) {
+        const mark = tree.markOf(tree.typeRefAt(param.typeId));
+        if (param.property != undefined && mark != TypeMark.Own) {
+          this.lentFieldPlaces.add(this.keyOf(module, param.loc));
+        }
+      }
+
+      const body = tree.blockAt(made.bodyId);
+
+      for (const stmt of tree.stmtsOf(body?.bodyList)) {
+        if (stmt.kind != StmtKind.Expr) {
+          continue;
+        }
+
+        const assign = tree.exprOf(stmt.exprId);
+        if (assign.kind != ExprKind.Assign) {
+          continue;
+        }
+
+        const target = tree.exprOf(assign.targetId);
+        const value = tree.exprOf(assign.valueId);
+        if (target.kind == ExprKind.Member && lent.includes(target.name)) {
+          this.lentFieldPlaces.add(this.keyOf(module, value.loc));
+        }
+      }
+    }
+  }
+
+  private readonly isLentField(module: int, error: SourceError): boolean {
+    const isKeeping =
+      error.code == Code.OwnNeedsOwnParam ||
+      error.code == Code.OwnBorrowField;
+
+    return isKeeping && this.lentFieldPlaces.has(this.keyOf(module, error.loc));
+  }
+}

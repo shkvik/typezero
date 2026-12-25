@@ -1,0 +1,127 @@
+interface Shape {
+  readonly name: string;
+  readonly area(scale: int): int;
+}
+
+interface Solid extends Shape {
+  grow(by: int): void;
+}
+
+class Square implements Shape {
+  public readonly tag: string;
+  public readonly name: string;
+  private readonly side: int;
+
+  public constructor(side: int) {
+    this.tag = "t";
+    this.name = "square";
+    this.side = side;
+  }
+
+  public readonly area(scale: int): int {
+    return this.side * this.side * scale;
+  }
+}
+
+class Cube implements Solid {
+  public readonly name: string;
+  private side: int;
+  private readonly log: string[];
+
+  public constructor(side: int) {
+    this.name = "cube";
+    this.side = side;
+    this.log = [];
+  }
+
+  public readonly area(scale: int): int {
+    return this.side * this.side * 6 * scale + this.log.length;
+  }
+
+  public grow(by: int): void {
+    this.side += by;
+    this.log.push(`${by}`);
+  }
+}
+
+class Plate extends Square {
+  public readonly area(scale: int): int {
+    return 7 * scale;
+  }
+}
+
+class Box {
+  private readonly shapes: Shape[];
+  private solid: Solid;
+
+  public constructor(solid: Own<Solid>) {
+    this.shapes = [];
+    this.solid = solid;
+  }
+
+  public add(shape: Own<Shape>): void {
+    this.shapes.push(shape);
+  }
+
+  public total(): int {
+    let sum = this.solid.area(1);
+
+    this.solid.grow(1);
+
+    for (const shape of this.shapes) {
+      sum += shape.area(2);
+    }
+
+    return sum;
+  }
+
+  public readonly names(): string {
+    return this.shapes.map((shape) => shape.name).join(",");
+  }
+}
+
+function made(kind: string): Shape | undefined {
+  if (kind == "square") {
+    return new Square(2);
+  }
+  if (kind == "cube") {
+    return new Cube(1);
+  }
+
+  return undefined;
+}
+
+function shown(shape: Read<Shape>): string {
+  if (shape instanceof Cube) {
+    return `cube of ${shape.area(1)}`;
+  }
+
+  return `${shape.name} of ${shape.area(1)}`;
+}
+
+function main(): void {
+  const box = new Box(new Cube(2));
+
+  box.add(new Square(3));
+  box.add(new Plate(3));
+
+  const cube = made("cube");
+
+  if (cube != undefined) {
+    box.add(cube);
+  }
+
+  console.log(box.names(), box.total(), box.total());
+  console.log(shown(new Plate(1)), shown(new Cube(1)), made("x") == undefined);
+
+  const all = new Map<string, Shape>();
+
+  all.set("a", new Square(5));
+  all.set("b", new Cube(5));
+
+  for (const [key, shape] of all) {
+    console.log(key, shown(shape));
+  }
+}
+
+main();

@@ -1,11 +1,49 @@
 import {
   Expr,
   ExprKind,
+  NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Lowering } from "../lowering.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { BodyKind, Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
+  private isMoveHere(frame: Read<Frame>, given: Read<Expr>): boolean {
+    const body = frame.body;
+    if (!this.moves.has(given.id)) {
+      return false;
+    }
+    if (body.kind != BodyKind.Inline) {
+      return true;
+    }
+
+    const root = this.rootNameOf(given);
+    if (root == undefined) {
+      return false;
+    }
+
+    const place = this.managedLocalPlace(frame, root);
+
+    return (
+      place != undefined && this.isInlineLocal(frame, body.target, place)
+    );
+  }
+
+  private readonly rootNameOf(given: Read<Expr>): NameExpr | undefined {
+    const tree = this.values.types.program.tree;
+
+    let at = tree.exprOf(given.id);
+
+    while (at.kind == ExprKind.Member) {
+      at = tree.exprOf(at.objectId);
+    }
+
+    if (at.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    return at;
+  }
+
   private givenBack(frame: Read<Frame>, given: Expr): IrValue | undefined {
     if (this.isLendingFrame(frame)) {
       return undefined;
@@ -15,6 +53,10 @@ partial class Lowering {
   }
 
   private movedFlagged(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    if (given.kind == ExprKind.Name && this.isCopiedOut(frame, given)) {
+      return undefined;
+    }
+
     const place = this.flaggedPlace(frame, given);
     if (place == undefined) {
       return undefined;

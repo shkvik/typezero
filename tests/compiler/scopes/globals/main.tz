@@ -2,7 +2,7 @@
 // the library (library/console/console.d.tz, math, json, string, array,
 // number, map, promise, date, result, iterator, regexp, object, utility,
 // bytes, encoding, embed, buffer, timers, process, decimal, boolean, uri,
-// weakref, reflect, crypto): a name of theirs is a global name, and a name
+// reflect, crypto): a name of theirs is a global name, and a name
 // they do not declare is not found.
 const biggest = Math.max(1, 2);
 const text = JSON.stringify({ a: biggest }, null, 2);
@@ -81,10 +81,9 @@ function Traced<A extends unknown[], R>(
   console.log(cls, name, method.value);
 }
 
-const weak: WeakRef<Date> = new WeakRef<Date>(new Date());
 const id: string = crypto.randomUUID() + globalThis.crypto.randomUUID();
 const coded: string = encodeURIComponent(id) + encodeURI(id);
 const read = decodeURIComponent(coded).isOk() && decodeURI(coded).isOk();
 const texts: TemplateStringsArray = [coded];
 
-console.log(truthy, plain, made, weak, read, texts, Json.isJson(id), Decimal.max());
+console.log(truthy, plain, made, read, texts, Json.isJson(id), Decimal.max());

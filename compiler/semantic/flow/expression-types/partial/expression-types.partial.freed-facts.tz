@@ -14,7 +14,7 @@ import { HiddenKind } from "../../../ownership/hidden-code/types/hidden-code.typ
 
 partial class ExpressionTypes {
   private runsWhenFreed(type: Type | undefined): boolean {
-    if (!this.hasHidden(HiddenKind.Freed)) {
+    if (!this.changesWhenFreed()) {
       return false;
     }
 
@@ -30,7 +30,7 @@ partial class ExpressionTypes {
   }
 
   private madeEffects(step: Expr, module: int): void {
-    if (!this.hasHidden(HiddenKind.Freed)) {
+    if (!this.changesWhenFreed()) {
       return;
     }
     if (this.runsWhenFreed(this.seenTypeOf(step, module))) {
@@ -39,7 +39,7 @@ partial class ExpressionTypes {
   }
 
   private givenEffects(call: CallExpr, module: int): void {
-    if (!this.hasHidden(HiddenKind.Freed)) {
+    if (!this.changesWhenFreed()) {
       return;
     }
 
@@ -63,7 +63,7 @@ partial class ExpressionTypes {
   }
 
   private replacedEffects(draft: Read<ValueDraft>, module: int): void {
-    if (!this.hasHidden(HiddenKind.Freed)) {
+    if (!this.changesWhenFreed()) {
       return;
     }
 
@@ -95,7 +95,7 @@ partial class ExpressionTypes {
   }
 
   private holdsFreed(statements: Read<Stmt[]>, module: int): boolean {
-    if (!this.hasHidden(HiddenKind.Freed)) {
+    if (!this.changesWhenFreed()) {
       return false;
     }
 

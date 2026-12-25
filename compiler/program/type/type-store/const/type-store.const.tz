@@ -12,6 +12,7 @@ export const kPlainKinds: readonly PlainKind[] = [
   TypeKind.String,
   TypeKind.Json,
   TypeKind.AnyObject,
+  TypeKind.Shareable,
 ];
 export const kIntegerBits: readonly int[] = [8, 16, 32, 64];
 export const kReadMode = "Read";

@@ -1,0 +1,37 @@
+class First {}
+class Second {}
+
+class Table {
+  private readonly names: Map<Constructor, string>;
+  private readonly known: Constructor[];
+
+  public constructor() {
+    this.names = new Map<Constructor, string>();
+    this.known = [];
+  }
+
+  public add(cls: Constructor, name: string): void {
+    this.known.push(cls);
+    this.names.set(cls, name);
+  }
+
+  public readonly has(cls: Constructor): boolean {
+    return this.known.some((one) => one == cls);
+  }
+}
+
+function kept(cls: Constructor<First>, list: Constructor<First>[]): void {
+  list.push(cls);
+  list.push(cls);
+}
+
+const one = First;
+const list: Constructor<First>[] = [];
+const table = new Table();
+const again: Constructor[] = [one, one, Second];
+
+table.add(one, "first");
+table.add(one, "again");
+table.add(Second, "second");
+kept(one, list);
+console.log(table.has(one), list.length, again.length);

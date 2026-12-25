@@ -1,0 +1,23 @@
+[ 'first', 'one', 'two' ] Notes {
+  notes: Map(2) {
+    1 => Note { id: 1, text: 'one' },
+    2 => Note { id: 2, text: 'two' }
+  },
+  names: [ 'first', 'one', 'two' ],
+  title: 'mine'
+}
+App {
+  notes: Notes {
+    notes: Map(2) { 1 => [Note], 2 => [Note] },
+    names: [ 'first', 'one', 'two' ],
+    title: 'mine'
+  },
+  last: Note { id: 7, text: 'seven' }
+}
+[ Note { id: 7, text: 'seven' }, Note { id: 7, text: 'seven' } ]
+{"notes":{"notes":{},"names":["first","one","two"],"title":"mine"},"last":{"id":7,"text":"seven"}}
+{
+  "id": 7,
+  "text": "seven"
+}
+Note { id: 7, text: 'changed' }

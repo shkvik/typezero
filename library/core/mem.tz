@@ -2,3 +2,14 @@ export declare function replace<T>(place: Mut<T>, value: Own<T>): T
 export declare function swap<T>(first: Mut<T>, second: Mut<T>): void
 export declare function take<T>(place: Mut<T>): T
 export declare function drop<T>(value: Own<T>): void
+export declare function heldAs<T>(value: Own<unknown>): T | undefined
+export declare function heldJson(value: Read<unknown>): Json | undefined
+export declare function takenFrom<K, V>(values: Map<K, V>, key: Read<K>): V | undefined
+export declare function stopped(message: string): never
+export declare function guestShown<T, V>(
+  owner: Read<T>,
+  at: int,
+  name: string,
+  value: Read<V>,
+): void
+export declare function guestsCleared(): void

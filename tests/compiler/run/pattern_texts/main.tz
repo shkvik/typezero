@@ -1,0 +1,8 @@
+function main(): void {
+  const [first, second, ...rest] = "hello";
+  const [a, , b = "z"] = "xy";
+
+  console.log(first, second, rest, a, b);
+}
+
+main();

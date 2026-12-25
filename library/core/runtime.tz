@@ -51,6 +51,7 @@ import { atexit, exit } from "tz:win32/ucrt";
 
 class Program {
   public static exitCode: int32 = 0;
+  public static isExitCodeSet: boolean = false;
   public static immortalObjects: int = 0;
   public static immortalArrays: int = 0;
 }
@@ -102,6 +103,8 @@ export function started(): void {
 }
 
 export function exitCodeSet(code: int, isSet: boolean): void {
+  Program.isExitCodeSet = isSet;
+
   if (isSet) {
     Program.exitCode = code.toInt32();
   } else {
@@ -129,6 +132,23 @@ export function arrayForgotten(): void {
 
   thread.liveArrays -= 1;
   Program.immortalArrays += 1;
+}
+
+export function exitCodeRead(): int | undefined {
+  if (!Program.isExitCodeSet) {
+    return undefined;
+  }
+
+  return Program.exitCode.toInt();
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign],
+  reason: "the program ends here",
+})
+export function programExited(): void {
+  outputFlushed(true);
+  exit(Program.exitCode);
 }
 
 @Unsafe({

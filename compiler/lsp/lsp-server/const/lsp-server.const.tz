@@ -7,6 +7,7 @@ export const kServerVersion = "0.1.0";
 export const kTemporaryPrefix = "tz-lsp-";
 export const kAnswered = [
   "textDocument/hover",
+  "textDocument/inlayHint",
   "textDocument/definition",
   "textDocument/references",
   "textDocument/completion",

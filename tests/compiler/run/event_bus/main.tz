@@ -1,0 +1,32 @@
+class Bus {
+  private readonly handlers: ((text: string) => void)[];
+
+  public constructor() {
+    this.handlers = [];
+  }
+
+  public on(handler: Own<(text: string) => void>): void {
+    this.handlers.push(handler);
+  }
+
+  public emit(text: string): void {
+    for (const handler of this.handlers) {
+      handler(text);
+    }
+  }
+}
+
+function main(): void {
+  const bus = new Bus();
+
+  bus.on((text) => {
+    console.log(`first ${text}`);
+  });
+  bus.on((text) => {
+    console.log(`second ${text}`);
+  });
+  bus.emit("a");
+  bus.emit("b");
+}
+
+main();

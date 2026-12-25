@@ -1,0 +1,19 @@
+type Shape = { names?: string[]; note?: string; size?: double };
+
+function main(): void {
+  const lists: (int[] | undefined)[] = [[1], undefined, [3]];
+  const deep: (string[][] | undefined)[] = [[["x"], []], undefined];
+  const shapes: Shape[] = [{ names: ["q"], size: 1.5 }, { note: "n" }, {}];
+  const byName = new Map<string, int[] | undefined>([
+    ["a", [1]],
+    ["b", undefined],
+  ]);
+
+  console.log(lists);
+  console.log(deep);
+  console.log(byName);
+  console.log(shapes);
+  console.log(JSON.stringify(lists), JSON.stringify(shapes));
+}
+
+main();

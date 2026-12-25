@@ -136,6 +136,7 @@ export class LspServer {
       `"referencesProvider":true`,
       `"completionProvider":${completion}`,
       `"renameProvider":${renames}`,
+      `"inlayHintProvider":true`,
       `"semanticTokensProvider":${tokens}`,
     ];
     const info = `{"name":"tz","version":"${kServerVersion}"}`;

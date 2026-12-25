@@ -1,0 +1,3 @@
+import { Code } from "../code.tz";
+
+export const kWarnings: readonly Code[] = [Code.SharedCircle];

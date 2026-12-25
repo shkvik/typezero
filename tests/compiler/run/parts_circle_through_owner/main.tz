@@ -1,0 +1,79 @@
+type Player = {
+  cards: int[];
+};
+
+class State {
+  public players: Player[];
+  public turn: int;
+
+  public constructor() {
+    this.players = [{ cards: [1, 2] }, { cards: [3] }];
+    this.turn = 0;
+  }
+}
+
+class Log {
+  public readonly lines: string[];
+
+  public constructor() {
+    this.lines = [];
+  }
+}
+
+
+class Statements {
+  public seen: int;
+
+  public constructor(private readonly parser: Parser) {
+    this.seen = 0;
+  }
+
+  public parse(depth: int): int {
+    this.seen += 1;
+    this.parser.position += 1;
+    if (depth == 0) {
+      return this.parser.position;
+    }
+
+    return this.parser.expressions.parse(depth - 1);
+  }
+}
+
+class Expressions {
+  public seen: int;
+
+  public constructor(private readonly parser: Parser) {
+    this.seen = 0;
+  }
+
+  public parse(depth: int): int {
+    this.seen += 10;
+    this.parser.position += 100;
+    if (depth == 0) {
+      return this.parser.position;
+    }
+
+    return this.parser.statements.parse(depth - 1);
+  }
+}
+
+class Parser {
+  public position: int;
+  public readonly statements: Statements;
+  public readonly expressions: Expressions;
+
+  public constructor() {
+    this.position = 0;
+    this.statements = new Statements(this);
+    this.expressions = new Expressions(this);
+  }
+}
+
+function main(): void {
+  const parser = new Parser();
+  const last = parser.statements.parse(4);
+
+  console.log(last, parser.statements.seen, parser.expressions.seen);
+}
+
+main();

@@ -1,0 +1,12 @@
+string zero
+int 1
+object { id: 2 }
+object [ true, false ]
+undefined undefined
+text true boolean
+empty
+default int x
+true false false true true true
+false true
+default 1
+two

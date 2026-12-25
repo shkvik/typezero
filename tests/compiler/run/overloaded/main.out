@@ -1,0 +1,4 @@
+Shape { title: 't' } Square { title: 'size 8' } size 5 w
+shape int 1 | shape text a | shape
+shape int 1 | square text a shape text a | square
+square flag true shape int 3 square text z shape text z

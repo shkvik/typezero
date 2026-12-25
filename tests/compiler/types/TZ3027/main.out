@@ -1,1 +1,2 @@
 main.tz
+  3:7 named: Record<string, int>

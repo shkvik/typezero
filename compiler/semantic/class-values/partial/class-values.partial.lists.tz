@@ -1,0 +1,226 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kCalledName,
+  kDescriptorName,
+  kMethodName,
+  kTypeMarks,
+} from "../const/class-values.const.tz";
+
+partial class ClassValues {
+  private listsWritten(): void {
+    for (const { id, module } of this.walkedFunctions.slice()) {
+      this.listsOf(id, module);
+    }
+    for (let module = 0; module < this.moduleCount(); module++) {
+      if (!this.values.types.isLibraryModule(module)) {
+        this.descriptorsWritten(module);
+      }
+    }
+  }
+
+  private listsOf(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const fn = tree.functionOf(id);
+    const span = fn.source;
+    if (span == undefined) {
+      return;
+    }
+
+    const params = tree.typeParamsOf(fn.typeParamsList);
+    const types = this.values.types.parameterTypes(module, params);
+
+    const lists = types.filter((one) => this.values.types.isListParameter(one));
+    const first = params[0]?.loc;
+    const isWhole = lists.length > 0 && lists.length == params.length;
+    if (isWhole && first != undefined) {
+      this.allDropped(module, first);
+    }
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const type = types[index];
+      if (param == undefined || type == undefined) {
+        continue;
+      }
+      if (this.values.types.isListParameter(type)) {
+        this.listDropped(module, param.loc);
+        this.listUsesWritten(module, param.name, param.loc, span.end);
+      }
+    }
+  }
+
+  private allDropped(module: int, loc: int): void {
+    const first = this.tokenIndex(module, loc);
+    const open = this.moduleTexts.token(module, first - 1);
+    let last = this.typeEnd(module, first);
+
+    while (this.moduleTexts.kindAt(module, last + 1) == TokenKind.Comma) {
+      last = this.typeEnd(module, last + 2);
+    }
+
+    const close = this.moduleTexts.token(module, last + 1);
+    if (open != undefined && close != undefined) {
+      this.moduleTexts.edited(module, open.start, close.end, "");
+    }
+  }
+
+  private listDropped(module: int, loc: int): void {
+    const first = this.tokenIndex(module, loc);
+    const last = this.typeEnd(module, first);
+    const start = this.moduleTexts.token(module, first)?.start ?? loc;
+    const next = this.moduleTexts.token(module, last + 1);
+    if (next == undefined) {
+      return;
+    }
+
+    let end = next.start;
+
+    if (next.kind == TokenKind.Comma) {
+      end = this.moduleTexts.token(module, last + 2)?.start ?? next.end;
+    }
+
+    this.moduleTexts.edited(module, start, end, "");
+  }
+
+  private typeEnd(module: int, first: int): int {
+    let depth = 0;
+    let at = first;
+
+    while (this.moduleTexts.kindAt(module, at) != TokenKind.End) {
+      const kind = this.moduleTexts.kindAt(module, at);
+      const isOpening =
+        kind == TokenKind.Less ||
+        kind == TokenKind.LParen ||
+        kind == TokenKind.LBracket ||
+        kind == TokenKind.LBrace;
+      const isClosing =
+        kind == TokenKind.Greater ||
+        kind == TokenKind.RParen ||
+        kind == TokenKind.RBracket ||
+        kind == TokenKind.RBrace;
+      const isStop =
+        kind == TokenKind.Comma ||
+        kind == TokenKind.Semi ||
+        kind == TokenKind.Assign;
+      if (depth == 0 && (isClosing || isStop)) {
+        return at - 1;
+      }
+      if (isOpening) {
+        depth += 1;
+      }
+      if (isClosing) {
+        depth -= 1;
+      }
+
+      at += 1;
+    }
+
+    return at - 1;
+  }
+
+  private listUsesWritten(
+    module: int,
+    name: string,
+    from: int,
+    end: int,
+  ): void {
+    let at = this.tokenIndex(module, from) + 1;
+
+    while (this.moduleTexts.kindAt(module, at) != TokenKind.End) {
+      const token = this.moduleTexts.token(module, at);
+      if (token == undefined || token.start >= end) {
+        return;
+      }
+      if (this.wordAt(module, token.start) == name) {
+        this.listUseWritten(module, at);
+      }
+
+      at += 1;
+    }
+  }
+
+  private listUseWritten(module: int, at: int): void {
+    const before = this.moduleTexts.kindAt(module, at - 1);
+    const after = this.moduleTexts.kindAt(module, at + 1);
+    const token = this.moduleTexts.token(module, at);
+    const next = this.moduleTexts.token(module, at + 1);
+    const open = this.moduleTexts.token(module, at - 4);
+    if (token == undefined || next == undefined) {
+      return;
+    }
+    if (before == TokenKind.Less && after == TokenKind.Comma) {
+      const last = this.moduleTexts.token(module, at + 2)?.start ?? next.end;
+
+      return this.moduleTexts.edited(module, token.start, last, "");
+    }
+
+    const holder = this.moduleTexts.token(module, at - 2)?.start ?? 0;
+    const isMarked = kTypeMarks.includes(this.wordAt(module, holder));
+    if (before == TokenKind.Less && after == TokenKind.Greater && !isMarked) {
+      const start = this.moduleTexts.token(module, at - 1)?.start;
+
+      return this.moduleTexts.edited(
+        module,
+        start ?? token.start,
+        next.end,
+        "",
+      );
+    }
+    if (before == TokenKind.Comma && this.isListEnd(after)) {
+      const start = this.moduleTexts.token(module, at - 1)?.start;
+
+      return this.moduleTexts.edited(
+        module,
+        start ?? token.start,
+        token.end,
+        "",
+      );
+    }
+
+    const isRest =
+      before == TokenKind.Colon &&
+      after == TokenKind.RParen &&
+      open != undefined &&
+      this.moduleTexts.kindAt(module, at - 4) == TokenKind.LParen &&
+      this.moduleTexts.kindAt(module, at + 2) == TokenKind.Arrow;
+    if (!isRest || open == undefined) {
+      const word = this.wordAt(module, token.start);
+
+      return this.report(module, token.start, Code.ClassListUse, { word });
+    }
+
+    const last = this.typeEnd(module, at + 3);
+    const start = this.moduleTexts.token(module, at + 3)?.start ?? next.end;
+    const end = this.moduleTexts.token(module, last)?.end ?? start;
+
+    this.callUsed(kCalledName, module);
+    this.moduleTexts.edited(module, open.start, start, `${kCalledName}<`);
+    this.moduleTexts.edited(module, end, end, ">");
+  }
+
+  private readonly isListEnd(kind: TokenKind): boolean {
+    return kind == TokenKind.Greater || kind == TokenKind.Comma;
+  }
+
+  private descriptorsWritten(module: int): void {
+    this.moduleTexts.tokensNeeded(this.values.types.program, module);
+
+    let at = 0;
+
+    while (this.moduleTexts.kindAt(module, at) != TokenKind.End) {
+      const start = this.moduleTexts.token(module, at)?.start ?? 0;
+      const isArgs = this.moduleTexts.kindAt(module, at + 1) == TokenKind.Less;
+      if (isArgs && this.wordAt(module, start) == kDescriptorName) {
+        const comma = this.typeEnd(module, at + 2) + 1;
+        const end = this.moduleTexts.token(module, comma + 1)?.start ?? start;
+
+        this.callUsed(kMethodName, module);
+        this.moduleTexts.edited(module, start, end, `${kMethodName}<`);
+      }
+
+      at += 1;
+    }
+  }
+}

@@ -33,6 +33,7 @@ import {
   kSuperName,
   kThisKey,
   kThisName,
+  kProcessName,
 } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
@@ -645,7 +646,7 @@ partial class OwnershipCheck {
     if (
       target.kind != SymbolKind.Variable ||
       home == undefined ||
-      home.source.isLibrary
+      (home.source.isLibrary && expr.name != kProcessName)
     ) {
       return undefined;
     }

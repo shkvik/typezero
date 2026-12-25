@@ -1,0 +1,67 @@
+class Room {
+  public readonly players: Shared<Player[]>;
+
+  public constructor() {
+    this.players = new Shared<Player[]>();
+  }
+}
+
+class Player {
+  public constructor(public readonly room: Shared<Room>) {}
+}
+
+class Item {
+  public next: Shared<Item> | undefined;
+
+  public constructor(public readonly name: string) {
+    this.next = undefined;
+  }
+}
+
+class Log {
+  public readonly lines: Shared<string[]>;
+
+  public constructor() {
+    this.lines = new Shared<string[]>();
+  }
+}
+
+class Animal {
+  public constructor(public readonly log: Log) {}
+}
+
+class Dog extends Animal {}
+
+class Bus {
+  private readonly handlers: Shared<(() => void)[]>;
+
+  public constructor() {
+    this.handlers = new Shared<(() => void)[]>();
+  }
+
+  public on(handler: Own<() => void>): void {
+    this.handlers.push(handler);
+  }
+
+  public readonly count(): int {
+    return this.handlers.length;
+  }
+}
+
+function main(): void {
+  const room = new Shared<Room>();
+  const first = new Shared<Item>("a");
+  const second = new Shared<Item>("b");
+  const zoo = new Shared<Animal[]>([new Dog(new Log())]);
+  const bus = new Bus();
+  const same = bus;
+
+  room.players.push(new Player(room));
+  first.next = second;
+  bus.on(() => {
+    console.log(same.count());
+  });
+  console.log(zoo.length, bus.count());
+}
+
+main();

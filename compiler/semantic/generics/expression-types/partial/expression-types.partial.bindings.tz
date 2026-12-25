@@ -192,6 +192,9 @@ partial class ExpressionTypes {
 
       return;
     }
+
+    this.types.boundNoted(param, found);
+
     if (decl == undefined || target.isLenient) {
       return;
     }

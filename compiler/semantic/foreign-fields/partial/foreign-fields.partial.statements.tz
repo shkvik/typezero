@@ -1,0 +1,330 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  FieldKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  ForOfStmt,
+  ForStmt,
+  ReturnStmt,
+  Stmt,
+  StmtKind,
+  SwitchStmt,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import { kNoClass, kNoFunction } from "../const/foreign-fields.const.tz";
+import { PartUse, Where } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private walked(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const module of this.values.types.program.modules) {
+      if (module.source.isLibrary) {
+        continue;
+      }
+
+      const where: Where = {
+        module: module.id,
+        classId: kNoClass,
+        method: "",
+        fnId: kNoFunction,
+        isConstructor: false,
+      };
+
+      for (const item of tree.stmtsOf(module.file.itemsList)) {
+        this.statement(item, where);
+      }
+      for (const part of tree.classesOf(module.partsList)) {
+        this.partWalked(module.id, part);
+      }
+    }
+  }
+
+  private partWalked(module: int, part: ClassDecl): void {
+    const tree = this.values.types.program.tree;
+
+    const home = this.partHome(part);
+    if (home == kNoClass) {
+      return;
+    }
+
+    for (const method of tree.functionsOf(part.methodsList)) {
+      this.functionWalked(method, module, home, false);
+    }
+  }
+
+  private readonly partHome(part: ClassDecl): int {
+    const tree = this.values.types.program.tree;
+
+    const first = tree.stmtIdsOf(part.methodsList)[0];
+    if (first == undefined) {
+      return kNoClass;
+    }
+
+    for (const id of this.entries.keys()) {
+      if (tree.holdsStmt(tree.classOf(id).methodsList, first)) {
+        return id;
+      }
+    }
+
+    return kNoClass;
+  }
+
+  private classWalked(decl: ClassDecl, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const init = tree.exprAt(field.initId);
+      if (init != undefined && field.form == FieldKind.Static) {
+        this.visit(init, PartUse.Lost, where);
+      }
+    }
+    for (const made of tree.functionsOf(decl.constructorsList)) {
+      this.functionWalked(made, where.module, decl.id, true);
+    }
+    for (const method of tree.functionsOf(decl.methodsList)) {
+      const home = this.methodHomes.get(method.id) ?? where.module;
+      if (home == where.module) {
+        this.functionWalked(method, where.module, decl.id, false);
+      }
+    }
+  }
+
+  private functionWalked(
+    fn: FunctionDecl,
+    module: int,
+    classId: int,
+    isConstructor: boolean,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    let method = "";
+
+    if (classId != kNoClass && !isConstructor && !this.isStatic(fn)) {
+      method = this.familyOf(classId, fn.name);
+    }
+
+    const where: Where = {
+      module,
+      classId,
+      method,
+      fnId: fn.id,
+      isConstructor,
+    };
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      this.parameterNoted(fn, where, param.name, param.loc);
+
+      if (param.form.kind == ParamKind.Defaulted) {
+        const given = tree.exprOf(param.form.defaultValueId);
+
+        this.visit(given, PartUse.Lost, where);
+      }
+    }
+
+    const depth = this.closureDepth;
+
+    this.closureDepth = 0;
+    this.blockWalked(tree.blockAt(fn.bodyId), where);
+    this.closureDepth = depth;
+    this.looksNoted(fn, where);
+
+    if (this.isLast) {
+      this.functionWritten(fn, where);
+    }
+  }
+
+  private blockWalked(block: Stmt | undefined, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    if (block == undefined || block.kind != StmtKind.Block) {
+      return;
+    }
+
+    const start = this.blockStart;
+    const end = this.blockEnd;
+
+    this.blockStart = block.loc;
+    this.blockEnd = block.end ?? end;
+
+    for (const stmt of tree.stmtsOf(block.bodyList)) {
+      this.statement(stmt, where);
+    }
+
+    this.blockStart = start;
+    this.blockEnd = end;
+  }
+
+  private parameterNoted(
+    fn: FunctionDecl,
+    where: Where,
+    name: string,
+    loc: int,
+  ): void {
+    const body = this.values.types.program.tree.blockAt(fn.bodyId);
+    const start = this.blockStart;
+    const end = this.blockEnd;
+
+    this.blockStart = body?.loc ?? start;
+    this.blockEnd = body?.end ?? end;
+    this.nameNoted(where, name, loc);
+    this.blockStart = start;
+    this.blockEnd = end;
+  }
+
+  private statement(stmt: Stmt | undefined, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    if (stmt == undefined) {
+      return;
+    }
+
+    switch (stmt.kind) {
+      case StmtKind.Block:
+        return this.blockWalked(stmt, where);
+      case StmtKind.VarDecl:
+        for (const decl of tree.declaratorsOf(stmt.declsList)) {
+          this.variableWalked(decl, where);
+        }
+
+        return;
+      case StmtKind.Function:
+        return this.functionWalked(stmt, where.module, kNoClass, false);
+      case StmtKind.Class:
+        return this.classWalked(stmt, where);
+      case StmtKind.Expr:
+        if (
+          !this.isStoreWalked(stmt, where) &&
+          !this.isPrintedHere(stmt, where)
+        ) {
+          this.visit(tree.exprOf(stmt.exprId), PartUse.Free, where);
+        }
+
+        return;
+      case StmtKind.If:
+        this.visit(tree.exprOf(stmt.condId), PartUse.Free, where);
+        this.statement(tree.stmtOf(stmt.thenStmtId), where);
+
+        return this.statement(tree.stmtAt(stmt.elseStmtId), where);
+      case StmtKind.While:
+      case StmtKind.DoWhile:
+        this.visit(tree.exprOf(stmt.condId), PartUse.Free, where);
+
+        return this.statement(tree.stmtOf(stmt.bodyId), where);
+      case StmtKind.For:
+        return this.forWalked(stmt, where);
+      case StmtKind.ForOf:
+        return this.forOfWalked(stmt, where);
+      case StmtKind.Switch:
+        return this.switchWalked(stmt, where);
+      case StmtKind.Labeled:
+        return this.statement(tree.stmtOf(stmt.bodyId), where);
+      case StmtKind.Return:
+        return this.returnWalked(stmt, where);
+      default:
+        return;
+    }
+  }
+
+  private variableWalked(decl: VarDeclarator, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    this.nameNoted(where, decl.name, decl.loc);
+
+    const init = tree.exprAt(decl.initId);
+    if (init == undefined) {
+      return;
+    }
+
+    this.inits.set(`${where.module} ${decl.loc}`, init.id);
+    this.visit(init, PartUse.Bound, where);
+    this.cellFilled(`v ${where.module} ${decl.loc}`, init, where);
+  }
+
+  private forWalked(stmt: ForStmt, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const cond = tree.exprAt(stmt.condId);
+    const step = tree.exprAt(stmt.stepId);
+
+    this.statement(tree.stmtAt(stmt.initId), where);
+
+    if (cond != undefined) {
+      this.visit(cond, PartUse.Free, where);
+    }
+    if (step != undefined) {
+      this.visit(step, PartUse.Free, where);
+    }
+
+    this.statement(tree.stmtAt(stmt.bodyId), where);
+  }
+
+  private forOfWalked(stmt: ForOfStmt, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const iterable = tree.exprOf(stmt.iterableId);
+    const loc = stmt.binding.loc;
+    const body = tree.blockAt(stmt.bodyId);
+    const start = this.blockStart;
+    const end = this.blockEnd;
+
+    this.blockStart = body?.loc ?? start;
+    this.blockEnd = body?.end ?? end;
+    this.nameNoted(where, stmt.binding.name, loc);
+    this.blockStart = start;
+    this.blockEnd = end;
+    this.inits.set(`${where.module} ${loc}`, iterable.id);
+    this.visit(iterable, PartUse.Bound, where);
+    this.cellFilled(`v ${where.module} ${loc}`, iterable, where);
+    this.statement(tree.stmtOf(stmt.bodyId), where);
+  }
+
+  private switchWalked(stmt: SwitchStmt, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    this.visit(tree.exprOf(stmt.discriminantId), PartUse.Free, where);
+
+    for (const one of tree.casesOf(stmt.casesList)) {
+      const test = tree.exprAt(one.testId);
+      if (test != undefined) {
+        this.visit(test, PartUse.Free, where);
+      }
+
+      for (const inner of tree.stmtsOf(one.bodyList)) {
+        this.statement(inner, where);
+      }
+    }
+  }
+
+  private returnWalked(stmt: ReturnStmt, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const value = tree.exprAt(stmt.valueId);
+    if (value == undefined) {
+      return;
+    }
+    if (this.closureDepth == 0) {
+      this.lookGiven(value, where);
+    }
+    if (this.partOfExpr(value) != kNoClass) {
+      this.partReport(Code.PartReturned, value, where);
+    }
+
+    this.visit(value, PartUse.Free, where);
+  }
+
+  private nameNoted(where: Where, name: string, loc: int): void {
+    const key = `${where.module} ${name}`;
+    const known = this.named.get(key)?.slice() ?? [];
+    if (!known.some((one) => one.loc == loc)) {
+      known.push({ loc, start: this.blockStart, end: this.blockEnd });
+      this.named.set(key, known);
+    }
+  }
+}

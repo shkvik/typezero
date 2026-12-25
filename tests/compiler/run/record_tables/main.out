@@ -1,0 +1,10 @@
+{ ann: [ 1, 2, 5 ], 'bob smith': [ 3 ], cid: [ 4 ] } undefined 3
+3 object
+3
+3
+{ a: User { name: 'ann' }, b: User { name: 'bob' } } ann [ 'a', 'b' ]
+{ a: { x: 1 }, b: { y: 2 } }
+{ deep: { deeper: { r: [Object] } } }
+[ 1, 2, 5 ] [ 1, 2, 5, 9 ]
+{ c: true } { c: true, d: false } { c: true, d: false }
+{ d: false } 1 true

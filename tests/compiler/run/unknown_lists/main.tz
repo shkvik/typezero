@@ -1,0 +1,42 @@
+function counted(value: Read<unknown>): string {
+  if (Array.isArray(value)) {
+    let text = `${value.length}:`;
+
+    for (const item of value) {
+      text += ` ${typeof item}`;
+    }
+
+    return `${text} ${value.length > 0 && value[0] == 1}`;
+  }
+
+  return "no list";
+}
+
+function main(): void {
+  const numbers = [1, 2, 3];
+  const mixed: unknown[] = [1, "a", [true]];
+
+  console.log(counted(numbers), numbers.length);
+  console.log(counted(["a", "b"]), counted(mixed), counted(5));
+
+  const held: unknown = mixed;
+
+  console.log(counted(held));
+
+  const nested: unknown[] = [];
+
+  nested.push([1.5, 2.5]);
+  nested.push(["x"]);
+  nested.push(undefined);
+  console.log(nested.map((one) => counted(one)).join(" | "));
+  console.log(nested.length, nested.includes(undefined), nested.indexOf("x"));
+
+  const found: unknown[] = [1, "a", true, undefined];
+
+  console.log(found.includes(1), found.indexOf("a"), found.includes("b"));
+  console.log(found.includes(undefined), found.lastIndexOf(true));
+  console.log(found.filter((one) => typeof one == "string").length);
+  console.log(found.slice(1, 2).length, found.at(-1) == undefined);
+}
+
+main();

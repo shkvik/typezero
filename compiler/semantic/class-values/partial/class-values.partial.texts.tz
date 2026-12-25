@@ -1,0 +1,182 @@
+import { ExpandedText } from "../../../load/module-texts/types/module-texts.types.tz";
+import { TextEdits } from "../../../load/text-edits/text-edits.tz";
+import { Renaming } from "../../../load/text-edits/types/text-edits.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kCallsFile,
+  kCallsText,
+  kClassMark,
+  kClassName,
+  kClassText,
+  kClassesFile,
+  kConstructorName,
+  kFillText,
+  kMemNames,
+  kPlainClasses,
+} from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ClassCase } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private homesNoted(writer: Read<TypeWriter>): void {
+    for (const home of writer.used()) {
+      this.links.homeNoted(home);
+    }
+  }
+
+  private nameUsed(name: string, module: int): void {
+    this.links.nameUsed(module, kClassesFile, name);
+  }
+
+  private callUsed(name: string, module: int): void {
+    this.links.nameUsed(module, kCallsFile, name);
+  }
+
+  private wordEnd(module: int, loc: int): int {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.wordEnd(program, module, loc);
+  }
+
+  private tokenIndex(module: int, loc: int): int {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.tokenAt(program, module, loc);
+  }
+
+  private parenAfter(module: int, loc: int): int {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.openParen(program, module, loc);
+  }
+
+  private wordAt(module: int, loc: int): string {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.tokenText(program, module, loc);
+  }
+
+  private readonly moduleCount(): int {
+    return this.values.types.program.modules.length;
+  }
+
+  private readonly valuesText(entry: string): ExpandedText {
+    const lines: string[] = [kClassText];
+
+    for (const { number, name, written } of this.classes.values()) {
+      lines.push(
+        `export const ${written}${kClassMark} = ` +
+          `new ${kClassName}(${number}, "${name}");`,
+      );
+    }
+
+    if (this.areParamsRead) {
+      for (let index = 0; index < kPlainClasses.length; index++) {
+        const name = kPlainClasses[index] ?? "";
+
+        lines.push(
+          `export const ${name}${kClassMark} = ` +
+            `new ${kClassName}(${-index - 1}, "${name}");`,
+        );
+      }
+    }
+
+    lines.push("");
+
+    const path = this.links.pathOf(entry, kClassesFile);
+    const text = Buffer.from(lines.join("\n"), "utf8");
+
+    return { path, module: -1, text, edits: new TextEdits() };
+  }
+
+  private callsText(entry: string): ExpandedText {
+    const path = this.links.pathOf(entry, kCallsFile);
+    const lines = this.links.homesText(this.values.types.program, path);
+    const names = [kClassName];
+
+    if (this.areParamsRead) {
+      names.push(...this.markNames());
+    }
+
+    lines.push(`import { ${kMemNames} } from "tz:mem";`);
+
+    lines.push(
+      this.links.importLine(
+        path,
+        this.links.pathOf(entry, kClassesFile),
+        names,
+      ),
+      "",
+      kCallsText,
+    );
+
+    if (this.readNames.size > 0) {
+      lines.push(kFillText);
+    }
+
+    for (const [text, name] of this.typeNames) {
+      lines.push(`export type ${name} = ${text};`, "");
+    }
+    for (const text of this.functions.values()) {
+      lines.push(...text);
+    }
+    if (this.areParamsRead) {
+      lines.push(...this.paramTypesText());
+    }
+
+    for (const call of this.calls.values()) {
+      const params = call.params.join(", ");
+
+      lines.push(
+        `export function ${call.name}(${params}): ${call.result} {`,
+        ...this.casesText(call.cases),
+        "}",
+        "",
+      );
+    }
+
+    const text = Buffer.from(lines.join("\n"), "utf8");
+
+    return { path, module: -1, text, edits: new TextEdits() };
+  }
+
+  private readonly markNames(): string[] {
+    const names = kPlainClasses.map((name) => `${name}${kClassMark}`);
+
+    for (const { written } of this.classes.values()) {
+      names.push(`${written}${kClassMark}`);
+    }
+
+    return names;
+  }
+
+  private readonly casesText(cases: Read<ClassCase[]>): string[] {
+    const last = cases[cases.length - 1];
+    if (last == undefined) {
+      return ["  while (true) {}"];
+    }
+
+    const lines = ["  switch (cls.number) {"];
+
+    for (const one of cases.slice(0, -1)) {
+      lines.push(`    case ${one.number}:`, `      ${one.line}`);
+    }
+
+    lines.push("    default:", `      ${last.line}`, "  }");
+
+    return lines;
+  }
+
+  private readonly namesGiven(made: ExpandedText[]): void {
+    const names: Renaming[] = [{ from: kClassName, to: kConstructorName }];
+
+    for (const { name, written } of this.classes.values()) {
+      names.push({ from: `${written}${kClassMark}`, to: name });
+      names.push({ from: written, to: name });
+    }
+
+    for (const one of made) {
+      one.edits.renamed(names);
+    }
+  }
+}

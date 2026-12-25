@@ -1,0 +1,321 @@
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "an entry is live when its header says so",
+})
+function nextEntry(map: Raw<uint8>, at: int): int {
+  const head = viewAt<MapHead>(map, 0);
+  const layout = viewAt<MapLayoutHead>(head.layout, 0);
+  const size = layout.entrySize.toInt();
+  const used = head.used.toInt();
+  let place = at;
+
+  while (place < used) {
+    const entry = placeAt(head.entries, place * size);
+
+    if (wordAt(entry, 4) != 0) {
+      return place;
+    }
+
+    place += 1;
+  }
+
+  return -1;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the map head has its count and flags",
+})
+function dictOpen(map: Raw<uint8>): string {
+  const head = viewAt<MapHead>(map, 0);
+  const layout = viewAt<MapLayoutHead>(head.layout, 0);
+  const isBare = (head.flags & 4) != 0;
+
+  if (layout.kind == 0) {
+    if (isBare) {
+      return "[Object: null prototype] {";
+    }
+
+    return "{";
+  }
+  if (layout.kind == 1) {
+    return `Map(${head.size}) {`;
+  }
+
+  return `Set(${head.size}) {`;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the map head has its flags",
+})
+function dictDeep(map: Raw<uint8>): string {
+  const head = viewAt<MapHead>(map, 0);
+  const layout = viewAt<MapLayoutHead>(head.layout, 0);
+
+  if (layout.kind == 0) {
+    if ((head.flags & 4) != 0) {
+      return "[Object: null prototype]";
+    }
+
+    return "[Object]";
+  }
+  if (layout.kind == 1) {
+    return "[Map]";
+  }
+
+  return "[Set]";
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the entry holds a key and a value at the offsets of the layout",
+})
+function dictEntry(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  layoutRaw: Raw<uint8>,
+  entry: Raw<uint8>,
+  depth: int,
+): void {
+  const layout = viewAt<MapLayoutHead>(layoutRaw, 0);
+  const key = placeAt(entry, layout.keyOffset.toInt());
+
+  if (layout.kind == 0) {
+    recordKeyInto(out, stringAt(key));
+    out.add(": ");
+  } else {
+    formatted(context, out, layout.key, key, depth);
+
+    if (layout.kind == 1) {
+      out.add(" => ");
+    }
+  }
+  if (layout.kind != 2) {
+    const value = placeAt(entry, layout.valueOffset.toInt());
+
+    formatted(context, out, layout.value, value, depth);
+  }
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the map holds entries of the size its layout says",
+})
+function dictFormatted(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  map: Raw<uint8>,
+  depth: int,
+): void {
+  const head = viewAt<MapHead>(map, 0);
+  const layoutRaw = head.layout;
+  const layout = viewAt<MapLayoutHead>(layoutRaw, 0);
+  const count = head.size.toInt();
+  const open = dictOpen(map);
+
+  if (count == 0) {
+    out.add(open);
+    out.addUnit(125);
+
+    return;
+  }
+  if (depth > depthLimit()) {
+    out.add(dictDeep(map));
+
+    return;
+  }
+
+  const next = depth + 1;
+  const key = keyOf(map);
+  const size = layout.entrySize.toInt();
+  let limit = arrayLimit();
+
+  if (layout.kind == 0) {
+    limit = count;
+  }
+
+  const output: string[] = [];
+  const builder = new TextBuilder();
+  let at = 0;
+  let shown = 0;
+
+  context.seen.push(key);
+  context.currentDepth = next;
+  context.indentation += 2;
+
+  while (shown < limit) {
+    const place = nextEntry(map, at);
+    if (place < 0) {
+      break;
+    }
+
+    const entry = placeAt(head.entries, place * size);
+
+    dictEntry(context, builder, layoutRaw, entry, next);
+    output.push(builder.taken());
+    at = place + 1;
+    shown += 1;
+  }
+
+  context.indentation -= 2;
+
+  if (count > shown) {
+    output.push(moreItems(count - shown));
+  }
+
+  context.seen.pop();
+
+  const braces = plainBraces(open, 125, context.baseOf(key));
+
+  singleString(context, out, output, next, braces);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the layout lists the fields of the map in their written order",
+})
+function mapCell(map: Raw<uint8>, field: int): Raw<uint8> {
+  const head = viewAt<FieldHead>(fieldAt(layoutOfObject(map), field), 0);
+
+  return placeAt(map, head.offset.toInt());
+}
+
+export function isRecordTypes(types: Raw<uint8>): boolean {
+  return keyOf(pointerAt(types, 16)) != 0;
+}
+
+function mapWord(types: Raw<uint8>): string {
+  if (keyOf(pointerAt(types, 8)) == 0) {
+    return "Set";
+  }
+
+  return "Map";
+}
+
+function isBareMap(map: Raw<uint8>): boolean {
+  return wordAt(mapCell(map, 9), 0) != 0;
+}
+
+function mapDeepWord(types: Raw<uint8>, map: Raw<uint8>): string {
+  if (isRecordTypes(types)) {
+    if (isBareMap(map)) {
+      return "[Object: null prototype]";
+    }
+
+    return "[Object]";
+  }
+
+  return `[${mapWord(types)}]`;
+}
+
+function mapOpen(types: Raw<uint8>, map: Raw<uint8>, count: int): string {
+  if (isRecordTypes(types)) {
+    if (isBareMap(map)) {
+      return "[Object: null prototype] {";
+    }
+
+    return "{";
+  }
+
+  return `${mapWord(types)}(${count}) {`;
+}
+
+function mapKeyInto(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  types: Raw<uint8>,
+  place: Raw<uint8>,
+  depth: int,
+): void {
+  if (isRecordTypes(types)) {
+    recordKeyInto(out, stringAt(place));
+    out.add(": ");
+
+    return;
+  }
+
+  formatted(context, out, pointerAt(types, 0), place, depth);
+
+  if (keyOf(pointerAt(types, 8)) != 0) {
+    out.add(" => ");
+  }
+}
+
+function mapEntryInto(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  types: Raw<uint8>,
+  map: Raw<uint8>,
+  entry: int,
+  depth: int,
+): void {
+  const key = pointerAt(types, 0);
+  const value = pointerAt(types, 8);
+  const keys = pointerAt(mapCell(map, 0), 0);
+  const values = pointerAt(mapCell(map, 1), 0);
+
+  mapKeyInto(context, out, types, placeAt(keys, entry * sizeOf(key)), depth);
+
+  if (keyOf(value) != 0) {
+    formatted(
+      context,
+      out,
+      value,
+      placeAt(values, entry * sizeOf(value)),
+      depth,
+    );
+  }
+}
+
+function mapFormatted(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  types: Raw<uint8>,
+  map: Raw<uint8>,
+  depth: int,
+): void {
+  const alive = pointerAt(mapCell(map, 2), 0);
+  const entries = wordAt(mapCell(map, 4), 0);
+  const count = wordAt(mapCell(map, 6), 0);
+  const next = depth + 1;
+  const key = keyOf(map);
+  const output: string[] = [];
+  const builder = new TextBuilder();
+  const open = mapOpen(types, map, count);
+
+  if (count == 0) {
+    out.add(open);
+    out.addUnit(125);
+
+    return;
+  }
+  if (depth > depthLimit()) {
+    out.add(mapDeepWord(types, map));
+
+    return;
+  }
+
+  context.seen.push(key);
+  context.currentDepth = next;
+  context.indentation += 2;
+
+  for (let entry = 0; entry < entries; entry++) {
+    if (wordAt(alive, entry * 8) == 1 && output.length < arrayLimit()) {
+      mapEntryInto(context, builder, types, map, entry, next);
+      output.push(builder.taken());
+    }
+  }
+
+  context.indentation -= 2;
+
+  if (count > output.length) {
+    output.push(moreItems(count - output.length));
+  }
+
+  context.seen.pop();
+
+  const braces = plainBraces(open, 125, context.baseOf(key));
+
+  singleString(context, out, output, next, braces);
+}

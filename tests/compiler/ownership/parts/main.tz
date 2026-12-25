@@ -1,0 +1,150 @@
+class State {
+  public turn: int;
+  public readonly items: int[];
+
+  public constructor() {
+    this.turn = 0;
+    this.items = [];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(): int {
+    this.state.turn += 1;
+
+    return this.state.turn;
+  }
+
+  public readonly look(isOwn: boolean): Read<int[]> {
+    return this.state.items;
+  }
+}
+
+class Seen {
+  public constructor(private readonly state: Read<State>) {}
+
+  public bump(): void {
+    this.state.turn += 1;
+  }
+}
+
+class Both {
+  public readonly own: int[];
+
+  public constructor(private readonly state: State) {
+    this.own = [];
+  }
+
+  public readonly list(isOwn: boolean): Read<int[]> {
+    if (isOwn) {
+      return this.own;
+    }
+
+    return this.state.items;
+  }
+}
+
+class Shelf {
+  public readonly banks: Bank[];
+
+  public constructor() {
+    this.banks = [];
+  }
+
+  public add(bank: Own<Bank>): void {
+    this.banks.push(bank);
+  }
+}
+
+class Child {
+  public constructor(private readonly owner: Owner) {
+    console.log(this.owner.size);
+  }
+
+  public size(): int {
+    return this.owner.size;
+  }
+}
+
+class Owner {
+  public size: int;
+  public readonly child: Child;
+
+  public constructor() {
+    this.size = 1;
+    this.child = new Child(this);
+  }
+}
+
+class Engine {
+  public readonly state: State;
+  public readonly bank: Bank;
+
+  public constructor() {
+    this.state = new State();
+    this.bank = new Bank(this.state);
+  }
+}
+
+function made(): Bank {
+  const state = new State();
+
+  return new Bank(state);
+}
+
+function mixed(isFirst: boolean): void {
+  const red = new State();
+  const blue = new State();
+  const banks = [new Bank(red), new Bank(blue)];
+  const bank = isFirst ? new Bank(red) : new Bank(blue);
+
+  console.log(banks.length, bank.spend());
+}
+
+function changed(): void {
+  let state = new State();
+  let bank = new Bank(state);
+
+  state = new State();
+  bank = new Bank(state);
+  console.log(bank.spend());
+}
+
+function unnamed(): void {
+  const bank = new Bank(new State());
+
+  console.log(bank.spend());
+}
+
+function shadowed(): void {
+  const state = new State();
+  const bank = new Bank(state);
+
+  if (bank.spend() > 0) {
+    const state = 1;
+
+    console.log(bank.spend() + state);
+  }
+}
+
+function printed(): void {
+  const engine = new Engine();
+
+  console.log(JSON.stringify(engine), JSON.stringify(engine.bank));
+}
+
+function kept(shelf: Shelf): void {
+  const state = new State();
+
+  shelf.add(new Bank(state));
+}
+
+console.log(made().spend());
+mixed(true);
+changed();
+unnamed();
+shadowed();
+printed();
+kept(new Shelf());

@@ -1,0 +1,27 @@
+class Doc {
+  public visits: int = 0;
+}
+
+function main(): void {
+  const queue: int[] = [1, 2, 3];
+  const words: string[] = ["a long enough word to be on the heap", "b"];
+  const docs: Doc[] = [new Doc(), new Doc()];
+
+  console.log(queue.shift(), queue);
+  console.log(words.shift(), words);
+
+  const first = docs.shift();
+
+  console.log(first, docs.length);
+  while (queue.length > 0) {
+    const next = queue.shift();
+
+    if (next == 2) {
+      queue.push(7);
+    }
+    console.log(next);
+  }
+  console.log(queue.shift());
+}
+
+main();

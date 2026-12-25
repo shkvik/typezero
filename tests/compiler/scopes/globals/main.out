@@ -184,31 +184,25 @@ main.tz
   81:15 cls -> parameter 77:3
   81:20 name -> parameter 78:3
   81:26 method -> parameter 79:3
-  84:13 WeakRef -> global
-  84:21 Date -> global
-  84:33 WeakRef -> global
-  84:41 Date -> global
-  84:51 Date -> global
-  85:11 string -> global
-  85:20 crypto -> global
-  85:42 globalThis -> global
-  86:14 string -> global
-  86:23 encodeURIComponent -> global
-  86:42 id -> variable 85:7
-  86:48 encodeURI -> global
-  86:58 id -> variable 85:7
-  87:14 decodeURIComponent -> global
-  87:33 coded -> variable 86:7
-  87:50 decodeURI -> global
-  87:60 coded -> variable 86:7
-  88:14 TemplateStringsArray -> global
-  88:38 coded -> variable 86:7
-  90:1 console -> global
-  90:13 truthy -> variable 70:7
-  90:21 plain -> variable 71:7
-  90:28 made -> variable 74:7
-  90:34 weak -> variable 84:7
-  90:40 read -> variable 87:7
-  90:46 texts -> variable 88:7
-  90:53 Json -> global
-  90:65 id -> variable 85:7
+  84:11 string -> global
+  84:20 crypto -> global
+  84:42 globalThis -> global
+  85:14 string -> global
+  85:23 encodeURIComponent -> global
+  85:42 id -> variable 84:7
+  85:48 encodeURI -> global
+  85:58 id -> variable 84:7
+  86:14 decodeURIComponent -> global
+  86:33 coded -> variable 85:7
+  86:50 decodeURI -> global
+  86:60 coded -> variable 85:7
+  87:14 TemplateStringsArray -> global
+  87:38 coded -> variable 85:7
+  89:1 console -> global
+  89:13 truthy -> variable 70:7
+  89:21 plain -> variable 71:7
+  89:28 made -> variable 74:7
+  89:34 read -> variable 86:7
+  89:40 texts -> variable 87:7
+  89:47 Json -> global
+  89:59 id -> variable 84:7

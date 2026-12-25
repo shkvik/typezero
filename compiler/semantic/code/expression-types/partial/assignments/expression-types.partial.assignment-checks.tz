@@ -257,7 +257,9 @@ partial class ExpressionTypes {
       return this.memberTargetDeclared(target, module);
     }
     if (target.kind == ExprKind.Index) {
-      return this.elementDeclared(target, module);
+      const keyed = this.recordElement(target, module);
+
+      return keyed ?? this.elementDeclared(target, module);
     }
     if (target.kind != ExprKind.Name) {
       return undefined;
@@ -277,6 +279,20 @@ partial class ExpressionTypes {
     }
 
     return this.declaredOf(found);
+  }
+
+  private recordElement(target: IndexExpr, module: int): Type | undefined {
+    const tree = this.types.program.tree;
+
+    const holder = tree.exprOf(target.objectId);
+    const value = this.recordValueOf(holder, module);
+    if (value != undefined) {
+      const key = tree.exprOf(target.indexId);
+
+      this.recordKey(key, module);
+    }
+
+    return value;
   }
 
   private readonly importedCode(home: int): Code {

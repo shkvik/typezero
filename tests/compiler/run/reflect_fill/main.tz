@@ -1,0 +1,90 @@
+enum Mode {
+  Classic = "classic",
+  Ranked = "ranked",
+}
+
+class ItemDto {
+  public readonly name: string;
+  public readonly count: int;
+}
+
+class Page {
+  public readonly page: int = 0;
+  public readonly take: int = 10;
+}
+
+class JoinDto extends Page {
+  public readonly code: string;
+  public readonly mode: Mode;
+  public readonly points: 8 | 10 | 12;
+  public readonly tags: string[];
+  public readonly items: ItemDto[];
+  public readonly first: ItemDto;
+  public readonly note?: string;
+  public readonly rating: double = 1.5;
+  public readonly small: int32 = 7;
+  public readonly raw?: Json;
+}
+
+class Engine {
+  public constructor(public readonly turn: int) {}
+}
+
+function filled(cls: Constructor, text: string): void {
+  const parsed = JSON.parse(text);
+
+  if (parsed.isErr()) {
+    return;
+  }
+
+  const body = parsed.value;
+
+  if (typeof body != "object") {
+    return;
+  }
+
+  const made = Reflect.fill(cls, new Map<string, unknown>(Object.entries(body)));
+
+  if (made.isErr()) {
+    console.log(made.error.kind, made.error.details.message);
+
+    return;
+  }
+
+  const value = made.value;
+
+  if (value instanceof JoinDto) {
+    console.log(value.page, value.take, value.code, value.mode == Mode.Ranked);
+    console.log(value.points, value.tags.join(","), value.items.length);
+    console.log(value.first.name, value.note ?? "no note", value.rating);
+    console.log(value.small, JSON.stringify(value.raw ?? "none"));
+  }
+}
+
+function main(): void {
+  const start = '{"code":"AB","mode":"ranked","points":10,"tags":["a","b"]';
+  const rest = ',"items":[{"name":"wood","count":2}],"first":{"name":"iron","count":1},"raw":{"a":[1,null]}';
+
+  filled(JoinDto, `${start}${rest}}`);
+  filled(JoinDto, `${start}${rest},"take":5,"note":"n","rating":3,"small":-4}`);
+  filled(JoinDto, `${start}${rest},"take":null,"note":null}`);
+  filled(JoinDto, `${start}}`);
+  filled(JoinDto, `${start}${rest},"extra":5}`);
+  filled(JoinDto, `${start}${rest},"take":5.5}`);
+  filled(JoinDto, `${start}${rest},"take":"5"}`);
+  filled(JoinDto, `${start}${rest},"small":3000000000}`);
+  filled(JoinDto, `${start},"items":[{"name":"wood"}],"first":{"name":"iron","count":1},"raw":1}`);
+  filled(JoinDto, `${start},"items":[{"name":"wood","count":"x"}],"first":{"name":"iron","count":1},"raw":1}`);
+  filled(JoinDto, '{"code":"AB","mode":"turbo","points":9}');
+  filled(JoinDto, '{"code":"AB","mode":"ranked","points":9}');
+  filled(JoinDto, '{"code":"AB","mode":"ranked","points":8,"tags":["a",5]}');
+  filled(Engine, '{"turn":5}');
+  filled(ItemDto, '{"name":"x","count":9007199254740993}');
+  filled(ItemDto, '{"name":"x","count":1e30}');
+
+  const empty = new JoinDto();
+
+  console.log(empty.take, empty.code == "", empty.rating);
+}
+
+main();

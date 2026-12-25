@@ -1,0 +1,179 @@
+import { Container } from "./container.tz";
+import {
+  Handler,
+  kParams,
+  kPrefixes,
+  kRoutes,
+  ParamMark,
+  RouteMark,
+} from "./marks.tz";
+import { ControllerPlace } from "./modules.tz";
+import {
+  Context,
+  HttpError,
+  HttpMethod,
+  notFound,
+  Reply,
+  Request,
+} from "./request.tz";
+
+type RouteParam = {
+  readonly type: Constructor;
+  readonly mark: ParamMark;
+};
+
+class Route {
+  public readonly method: HttpMethod;
+  public readonly segments: string[];
+  public readonly controller: Shareable;
+  public readonly params: RouteParam[];
+  public readonly handler: Shared<Handler>;
+
+  public constructor(
+    mark: RouteMark,
+    controller: Shareable,
+    params: Own<RouteParam[]>,
+  ) {
+    const prefix = kPrefixes.get(mark.controller) ?? "";
+
+    this.method = mark.method;
+    this.segments = segmentsOf(`${prefix}/${mark.path}`);
+    this.controller = controller;
+    this.params = params;
+    this.handler = mark.handler;
+  }
+}
+
+export class Router {
+  private readonly routes: Route[];
+
+  public constructor() {
+    this.routes = [];
+  }
+
+  public add(
+    place: ControllerPlace,
+    container: Container,
+  ): Result<void, string> {
+    const controller = container.create(place.controller, place.module);
+
+    if (controller.isErr()) {
+      return err(controller.error);
+    }
+
+    for (const mark of kRoutes) {
+      if (mark.controller != place.controller) {
+        continue;
+      }
+
+      const params = paramsOf(mark);
+
+      if (params.isErr()) {
+        return err(params.error);
+      }
+
+      this.routes.push(new Route(mark, controller.value, params.value));
+    }
+
+    return ok();
+  }
+
+  public readonly handle(request: Request): Reply {
+    const answer = this.answer(request);
+
+    if (answer.isErr()) {
+      return { status: answer.error.status, body: answer.error.message };
+    }
+
+    return { status: 200, body: answer.value };
+  }
+
+  private readonly answer(request: Request): Result<string, HttpError> {
+    const segments = segmentsOf(request.path);
+
+    for (const route of this.routes) {
+      const context = new Context(request);
+
+      if (route.method == request.method && matches(route, segments, context)) {
+        return this.run(route, context);
+      }
+    }
+
+    return err(notFound(`no route ${request.method} ${request.path}`));
+  }
+
+  private readonly run(
+    route: Read<Route>,
+    context: Read<Context>,
+  ): Result<string, HttpError> {
+    const args: unknown[] = [];
+
+    for (const param of route.params) {
+      const from = param.mark.source;
+      const source = new from();
+      const given = source.read(context, param.mark, param.type);
+
+      if (given.isErr()) {
+        return err(given.error);
+      }
+
+      args.push(given.value);
+    }
+
+    return route.handler.run(route.controller, args);
+  }
+}
+
+function paramsOf(route: RouteMark): Result<RouteParam[], string> {
+  const place = `${route.controller.name}.${route.name}`;
+  const types = Reflect.getMetadata(
+    "design:paramtypes",
+    route.controller,
+    route.name,
+  ) ?? [];
+  const params: RouteParam[] = [];
+
+  for (let index = 0; index < types.length; index += 1) {
+    const type = types[index];
+    const mark = kParams.find((one) => {
+      const isHere = one.controller == route.controller;
+
+      return isHere && one.name == route.name && one.index == index;
+    });
+
+    if (mark == undefined || type == undefined) {
+      return err(`${place}: parameter ${index + 1} has no mark`);
+    }
+
+    params.push({ type, mark });
+  }
+
+  return ok(params);
+}
+
+function segmentsOf(path: string): string[] {
+  return path.split("/").filter((segment) => segment.length > 0);
+}
+
+function matches(
+  route: Read<Route>,
+  segments: Read<string[]>,
+  context: Context,
+): boolean {
+  if (route.segments.length != segments.length) {
+    return false;
+  }
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const wanted = route.segments[index] ?? "";
+    const given = segments[index] ?? "";
+
+    if (wanted.startsWith(":")) {
+      context.params.set(wanted.slice(1), given);
+    } else if (wanted != given) {
+      return false;
+    }
+  }
+
+  return true;
+}

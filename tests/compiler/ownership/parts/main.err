@@ -1,0 +1,36 @@
+main.tz:40:19: error TZ4089: the result looks into 'Both' in one place and into 'state', which was lent to it, in another; it can look into one of them: split the method in two
+  public readonly list(isOwn: boolean): Read<int[]> {
+                  ^
+main.tz:57:21: error TZ4083: 'bank' works with 'state', which was lent to its constructor (the field 'state' of 'Bank' is lent, since 'State.turn' can be changed), so only the owner of 'state' can keep it; keep it in a 'readonly' field of that owner, or share 'state' with 'Shared'
+    this.banks.push(bank);
+                    ^
+main.tz:63:22: error TZ4098: 'owner' is the object that keeps this one, and it is not filled yet while the constructor runs; use it in the methods
+    console.log(this.owner.size);
+                     ^
+main.tz:94:14: error TZ4084: 'new Bank(...)' works with 'state', which was lent to its constructor (the field 'state' of 'Bank' is lent, since 'State.turn' can be changed), so a function cannot give it back; give back the owner of 'state' with this value inside, or share 'state' with 'Shared'
+  return new Bank(state);
+             ^
+main.tz:100:37: error TZ4086: 'new Bank(...)' is tied to 'blue', and here it can be tied only to 'red': a variable, a field and a list hold values of one owner
+  const banks = [new Bank(red), new Bank(blue)];
+                                    ^
+main.tz:101:46: error TZ4086: 'new Bank(...)' is tied to 'blue', and here it can be tied only to 'red': a variable, a field and a list hold values of one owner
+  const bank = isFirst ? new Bank(red) : new Bank(blue);
+                                             ^
+main.tz:108:18: error TZ4087: 'state' is lent to 'new Bank(...)' for its whole life, so it must not get another value; make it a 'const' or a 'readonly' field
+  let bank = new Bank(state);
+                 ^
+main.tz:111:3: error TZ4085: 'bank' is tied to what was lent to a constructor, so it cannot get another value; make a new 'const'
+  bank = new Bank(state);
+  ^
+main.tz:116:29: error TZ4088: 'new State(...)' is lent to a constructor that keeps it, and only a name can be lent so; put the value in a 'const' first
+  const bank = new Bank(new State());
+                            ^
+main.tz:128:22: error TZ4093: a value used here is tied to 'state', but 'state' is also the name of another variable of this function; rename one of them
+    console.log(bank.spend() + state);
+                     ^
+main.tz:135:30: error TZ4099: 'engine' holds a 'Bank', which works with what was lent to its constructor, and such a value cannot be printed or read whole yet; use its fields one by one
+  console.log(JSON.stringify(engine), JSON.stringify(engine.bank));
+                             ^
+main.tz:135:61: error TZ4091: 'engine.bank' works with 'state', which was lent to its constructor (the field 'state' of 'Bank' is lent, since 'State.turn' can be changed), and this code cannot get 'state'
+  console.log(JSON.stringify(engine), JSON.stringify(engine.bank));
+                                                            ^

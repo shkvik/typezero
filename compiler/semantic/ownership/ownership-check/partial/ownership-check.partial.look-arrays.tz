@@ -155,7 +155,7 @@ partial class OwnershipCheck {
     const isPartlyFresh = this.isPartly(item);
     let loans = this.itemLooks(object);
 
-    if (place != undefined) {
+    if (place != undefined && !this.isOwnShell(object)) {
       const isSteady = this.isReadonlyChain(expr);
 
       loans = this.loansOfPlaceAs(place, LoanKind.Shared, isFrozen, isSteady);
@@ -181,17 +181,24 @@ partial class OwnershipCheck {
 
     const place = this.placeIn(operand);
     const root = this.variableOf(place?.root ?? -1);
-    const isLocal =
-      place != undefined &&
-      place.depth == 0 &&
-      root != undefined &&
-      root.holding == Holding.Own &&
-      this.isBorrowLocal(root);
-    if (isLocal && root != undefined) {
+    if (root != undefined && this.isOwnShell(operand)) {
       return this.itemLoans(root);
     }
 
     return this.sharedLoans(this.loansOf(operand));
+  }
+
+  private readonly isOwnShell(operand: Read<Operand>): boolean {
+    const place = this.placeIn(operand);
+    const root = this.variableOf(place?.root ?? -1);
+
+    return (
+      place != undefined &&
+      place.depth == 0 &&
+      root != undefined &&
+      root.holding == Holding.Own &&
+      this.isBorrowLocal(root)
+    );
   }
 
   private takenLooks(receiver: Read<Operand>): Loan[] {

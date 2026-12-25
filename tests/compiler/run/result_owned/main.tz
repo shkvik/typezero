@@ -1,24 +1,31 @@
-type Problem = { kind: "PROBLEM"; code: "ERR_X"; message: string };
+class User {
+  public constructor(public name: string) {}
+}
 
-function listed(count: int): Result<string[], Problem> {
-  const names: string[] = [];
-
-  for (let index = 0; index < count; index++) {
-    names.push(`name ${index}`);
-  }
-  if (count < 0) {
-    return err({ kind: "PROBLEM", code: "ERR_X", message: "negative" });
+function made(name: string): Result<User, string> {
+  if (name == "") {
+    return err("empty");
   }
 
-  return ok(names);
+  return ok(new User(name));
+}
+
+function label(user: Read<User>): string {
+  return `<${user.name}>`;
 }
 
 function main(): void {
-  const read = listed(5);
-
-  if (read.isOk()) {
-    console.log(read.value.length, read.value.join(","));
-  }
+  console.log(made("a").map(label), made("").map(label));
+  console.log(made("b").mapErr((text) => text.length), made("").mapErr((text) => text.length));
+  console.log(made("c").match((user) => user.name, (text) => text));
+  console.log(made("d").andThen((user) => made(`${user.name}2`)));
+  console.log(made("").orElse((text) => made(text)));
+  console.log(made("e").andTee((user) => console.log(user.name)).orTee((text) => console.log(text)));
+  console.log(made("f").andThrough((user) => made("")), made("g").andThrough((user) => made("z")));
+  made("h").match(
+    (user) => console.log("ok", user.name),
+    (text) => console.log("err", text),
+  );
 }
 
 main();

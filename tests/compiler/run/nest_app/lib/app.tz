@@ -1,0 +1,25 @@
+import { Container } from "./container.tz";
+import { Modules } from "./modules.tz";
+import { Router } from "./router.tz";
+
+export function createApp(root: Constructor): Result<Router, string> {
+  const modules = Modules.create(root);
+
+  if (modules.isErr()) {
+    return err(modules.error);
+  }
+
+  const places = modules.value.controllers();
+  const container = new Container(modules.value);
+  const router = new Router();
+
+  for (const place of places) {
+    const added = router.add(place, container);
+
+    if (added.isErr()) {
+      return err(added.error);
+    }
+  }
+
+  return ok(router);
+}

@@ -187,7 +187,10 @@ partial class TypeSystem {
     if (plain.kind == TypeKind.Unknown) {
       return Code.UnknownNotAssignable;
     }
-    if (plain.kind == TypeKind.AnyObject) {
+    if (
+      plain.kind == TypeKind.AnyObject ||
+      plain.kind == TypeKind.Shareable
+    ) {
       return Code.ObjectNotAssignable;
     }
 
@@ -223,6 +226,9 @@ partial class TypeSystem {
 
     if (value.kind == TypeKind.Json) {
       return Code.JsonUnchecked;
+    }
+    if (goal.kind == TypeKind.Shareable) {
+      return Code.ShareableNotClass;
     }
     if (goal.kind == TypeKind.AnyObject) {
       return Code.NotAnObject;
@@ -321,12 +327,40 @@ partial class TypeSystem {
     return isPlain || !this.isWidening(source, target);
   }
 
-  private readonly isWidening(source: Type, target: Type): boolean {
+  private isWidening(source: Type, target: Type): boolean {
     if (!this.isObjectKind(target)) {
       return false;
     }
+    if (source.kind == TypeKind.Tuple || target.kind == TypeKind.Tuple) {
+      return false;
+    }
+    if (source.kind != TypeKind.Union) {
+      return this.isObjectKind(source);
+    }
+    if (this.isCString(target)) {
+      return true;
+    }
 
-    return this.isObjectKind(source) || source.kind == TypeKind.Union;
+    return this.store
+      .partsOf(source)
+      .every((part) => this.isPartTaken(part, target));
+  }
+
+  private isPartTaken(part: Type, target: Type): boolean {
+    if (this.converts(part, target)) {
+      return true;
+    }
+
+    const texts: MismatchTexts = {
+      name: "",
+      unknownCheck: "",
+      isFresh: false,
+      isPlaced: false,
+      place: "",
+      both: "",
+    };
+
+    return this.answerOf(part, target, texts) == undefined;
   }
 
   private isFunctionPair(given: Type, wanted: Type): boolean {
@@ -529,7 +563,8 @@ partial class TypeSystem {
     if (own.id != theirs.id) {
       const here = this.typeText(own);
       const there = this.typeText(theirs);
-      const text = `; field '${name}' is '${here}' here and '${there}' in '${to}'`;
+      const text =
+        `; field '${name}' is '${here}' here and '${there}' in '${to}'`;
 
       if (hasOther) {
         return text;

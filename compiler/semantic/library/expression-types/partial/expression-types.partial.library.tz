@@ -1,11 +1,8 @@
 import {
-  BinaryOp,
   CallExpr,
-  Expr,
   ExprKind,
   MemberExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
 import {
@@ -201,7 +198,9 @@ partial class ExpressionTypes {
 
     const isFilter =
       member.name == kFilterName && object.kind == TypeKind.Array;
-    const isItemAt = member.name == kAtName && object.kind == TypeKind.Array;
+    const isListed =
+      object.kind == TypeKind.Array || object.kind == TypeKind.String;
+    const isItemAt = member.name == kAtName && isListed;
     const isWritten = isFilter || isItemAt;
     const isProved =
       (kSpecialMethods.includes(member.name) && !isWritten) ||
@@ -217,8 +216,7 @@ partial class ExpressionTypes {
       generic != undefined &&
       generic.kind == TypeKind.Function &&
       this.mentionsLibraryParameter(generic);
-    const isSpecial = isProved || object.kind == TypeKind.Result;
-    if (isGeneric && isSpecial) {
+    if (isGeneric && isProved) {
       return this.types.store.plain(TypeKind.Error);
     }
     if (isGeneric && generic != undefined) {
@@ -254,7 +252,7 @@ partial class ExpressionTypes {
 
     const called = this.fieldValueCall(expr, member, method, kind, module);
     if (isFilter) {
-      const kept = this.filteredArray(expr, called);
+      const kept = this.filteredArray(expr, called, wanted, module);
 
       return this.lentResult(member, object, kept);
     }
@@ -305,65 +303,6 @@ partial class ExpressionTypes {
     return this.types.isLibraryModule(param.module) && !isCode;
   }
 
-  private filteredArray(expr: CallExpr, kept: Type): Type {
-    const tree = this.types.program.tree;
-
-    if (
-      kept.kind != TypeKind.Array ||
-      !this.types.isOptional(this.types.store.itemOf(kept))
-    ) {
-      return kept;
-    }
-
-    const callback = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
-    if (callback == undefined || !this.keepsDefined(callback)) {
-      return kept;
-    }
-
-    const defined = this.types.definedType(this.types.store.itemOf(kept));
-
-    return this.types.store.arrayOf(defined);
-  }
-
-  private readonly keepsDefined(callback: Expr): boolean {
-    const tree = this.types.program.tree;
-
-    if (callback.kind != ExprKind.Function) {
-      return false;
-    }
-
-    const fn = tree.functionOf(callback.fnId);
-    const param = tree.paramsOf(fn.paramsList)[0];
-    const only = tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList)[0];
-    if (param == undefined || only == undefined || !fn.concise) {
-      return false;
-    }
-    if (only.kind != StmtKind.Return) {
-      return false;
-    }
-
-    const test = tree.exprAt(only.valueId);
-    if (test == undefined || test.kind != ExprKind.Binary) {
-      return false;
-    }
-    if (test.op != BinaryOp.Ne) {
-      return false;
-    }
-
-    const left = tree.exprOf(test.lhsId);
-    const right = tree.exprOf(test.rhsId);
-    const isLeft =
-      left.kind == ExprKind.Name &&
-      left.name == param.name &&
-      right.kind == ExprKind.Undefined;
-    const isRight =
-      right.kind == ExprKind.Name &&
-      right.name == param.name &&
-      left.kind == ExprKind.Undefined;
-
-    return isLeft || isRight;
-  }
-
   private receiverVariants(receiver: Type, name: string): LibraryVariants {
     if (receiver.kind != TypeKind.Instance) {
       return { types: [], open: [] };
@@ -381,10 +320,12 @@ partial class ExpressionTypes {
   ): Type {
     const tree = this.types.program.tree;
 
-    const params = this.types.genericParameters(type);
-    if (type.kind != TypeKind.Function || params == undefined) {
+    const mentioned = this.types.genericParameters(type);
+    if (type.kind != TypeKind.Function || mentioned == undefined) {
       return this.types.store.plain(TypeKind.Error);
     }
+
+    const params = mentioned.filter((param) => this.isLibraryParameter(param));
     if (params.length == 0) {
       const kind = this.namespaceKind(member, module);
 

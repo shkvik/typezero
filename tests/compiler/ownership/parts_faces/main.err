@@ -1,0 +1,3 @@
+main.tz:98:20: error TZ4119: 'run' is given 'log' because of the class 'Teller' (main.tz:36), which stands behind the same interface, and it is not known here which 'log' to give
+  console.log(lone.run(5));
+                   ^

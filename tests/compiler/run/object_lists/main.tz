@@ -1,0 +1,20 @@
+enum Color {
+  Red = "red",
+  Green = "green",
+}
+
+type Point = { x: int; y: int };
+
+function main(): void {
+  const point: Point = { x: 1, y: 2 };
+
+  console.log(Object.keys(point));
+  console.log(Object.values(point));
+  console.log(Object.entries(point));
+  console.log(Object.values(Color), Object.keys(Color));
+  for (const color of Object.values(Color)) {
+    console.log(color);
+  }
+}
+
+main();

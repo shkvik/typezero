@@ -1,0 +1,175 @@
+import { FunctionForms } from "../../../function-forms/function-forms.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { HeldStep } from "../../types/shared-values.types.tz";
+import { CallForm } from "../../../function-forms/types/function-forms.types.tz";
+
+partial class ExpressionTypes {
+  public heldSteps(step: HeldStep): HeldStep[] {
+    const { type, name, module, loc } = step;
+
+    switch (type.kind) {
+      case TypeKind.Array:
+        return [{ type: this.types.store.itemOf(type), name, module, loc }];
+      case TypeKind.Tuple:
+        return this.stepParts(this.types.store.itemsOf(type), step);
+      case TypeKind.Union:
+        return this.stepParts(this.types.store.partsOf(type), step);
+      case TypeKind.Dict:
+        return [{ type: this.types.store.valueOf(type), name, module, loc }];
+      case TypeKind.Result: {
+        const value = this.types.store.valueOf(type);
+        const error = this.types.store.errorOf(type);
+
+        return this.stepParts([value, error], step);
+      }
+      case TypeKind.Object:
+        return this.types.store.fieldsOf(type).map((field): HeldStep => {
+          return { type: field.type, name, module, loc };
+        });
+      case TypeKind.Instance:
+        return this.fieldSteps(type, step);
+      case TypeKind.Function:
+        return this.captureSteps(type);
+      default:
+        return [];
+    }
+  }
+
+  private readonly stepParts(
+    parts: Read<Type[]>,
+    step: HeldStep,
+  ): HeldStep[] {
+    const { name, module, loc } = step;
+
+    return parts.map((type): HeldStep => {
+      return { type, name, module, loc };
+    });
+  }
+
+  private fieldSteps(type: Type, step: HeldStep): HeldStep[] {
+    const found = this.stepParts(this.types.store.argsOf(type), step);
+
+    this.indexExtended();
+
+    let current: Type | undefined = type;
+
+    while (current != undefined) {
+      this.ownFieldSteps(current, found);
+      current = this.types.baseClassOf(current);
+    }
+
+    if (
+      type.kind != TypeKind.Instance ||
+      !this.extendedClasses.has(`${type.module} ${type.loc}`)
+    ) {
+      return found;
+    }
+
+    for (const module of this.ownModules()) {
+      for (const decl of this.ownClasses(module)) {
+        const made = this.declaredClassType(module, decl);
+        const parent = this.types.baseClassOf(made);
+        const isUnder =
+          parent != undefined &&
+          parent.kind == TypeKind.Instance &&
+          parent.module == type.module &&
+          parent.loc == type.loc;
+        if (isUnder) {
+          found.push({ type: made, name: step.name, module, loc: decl.loc });
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private ownFieldSteps(type: Type, found: HeldStep[]): void {
+    if (type.kind != TypeKind.Instance) {
+      return;
+    }
+
+    for (const field of this.instanceFields(type) ?? []) {
+      const { loc } = field;
+      const name = `${type.name}.${field.name}`;
+
+      found.push({ type: field.type, name, module: type.module, loc });
+    }
+  }
+
+  private captureSteps(type: Type): HeldStep[] {
+    const found: HeldStep[] = [];
+    const forms = new FunctionForms();
+    const form = forms.formOf(this.types.store.functionShapeOf(type));
+
+    for (const module of this.ownModules()) {
+      const functions = this.record(module)?.functions;
+      if (functions == undefined) {
+        continue;
+      }
+
+      for (const fn of Array.from(functions.values())) {
+        const own = this.formOfCode(fn, module);
+        if (own == undefined || forms.isCalledAs(own, form)) {
+          found.push(...this.capturedSteps(fn, module));
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private formOfCode(fn: FunctionDecl, module: int): CallForm | undefined {
+    const forms = new FunctionForms();
+    const made =
+      fn.place == FunctionPlace.Expression
+        ? (this.closureTypeOf(fn) ?? this.typedFunctionOf(module, fn.loc))
+        : this.functionOf(module, fn.loc);
+    if (made == undefined || made.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return forms.formOf(this.types.store.functionShapeOf(made));
+  }
+
+  private readonly capturedSteps(fn: FunctionDecl, module: int): HeldStep[] {
+    const found: HeldStep[] = [];
+    const span = fn.source;
+    const record = this.record(module);
+    if (span == undefined || record == undefined) {
+      return found;
+    }
+
+    for (const use of record.uses.values()) {
+      const symbol = use.symbol;
+      const isInside = use.loc >= span.start && use.loc < span.end;
+      if (symbol == undefined || !isInside) {
+        continue;
+      }
+
+      const isOutside = symbol.loc < span.start || symbol.loc >= span.end;
+      const isValue =
+        symbol.kind == SymbolKind.Variable ||
+        symbol.kind == SymbolKind.Parameter;
+      const { loc, kind } = symbol;
+      const type = this.variableOf(module, loc);
+      if (!isOutside || !isValue || type == undefined) {
+        continue;
+      }
+      if (this.isGlobalTarget({ module, loc, kind })) {
+        continue;
+      }
+
+      const name = `a function that uses '${symbol.name}'`;
+
+      found.push({ type, name, module, loc: use.loc });
+    }
+
+    return found;
+  }
+}

@@ -1,0 +1,91 @@
+class Animal {
+  public constructor(public readonly name: string) {}
+}
+
+class Dog extends Animal {
+  public barks: int;
+
+  public constructor(name: string) {
+    super(name);
+    this.barks = 0;
+  }
+
+  public bark(): int {
+    this.barks += 1;
+
+    return this.barks;
+  }
+}
+
+class Cat extends Animal {}
+
+function shown(value: Read<unknown>): string {
+  if (value instanceof Dog) {
+    return `dog ${value.name} ${value.barks}`;
+  }
+  if (value instanceof Cat) {
+    return `cat ${value.name}`;
+  }
+  if (typeof value == "object") {
+    return "object";
+  }
+
+  return typeof value;
+}
+
+function kept(value: Own<unknown>): Dog | undefined {
+  if (value instanceof Dog) {
+    return value;
+  }
+
+  return undefined;
+}
+
+function main(): void {
+  const all: unknown[] = [];
+
+  all.push(new Dog("rex"));
+  all.push(new Cat("tom"));
+  all.push([1, 2]);
+  all.push({ a: 1 });
+  all.push("x");
+  all.push(() => 1);
+
+  console.log(all.map((one) => shown(one)).join(", "));
+
+  const first = all.shift();
+  const dog = kept(first);
+
+  if (dog != undefined) {
+    dog.bark();
+    dog.bark();
+    console.log(shown(dog), all.length);
+  }
+
+  const again: unknown = all.shift();
+
+  console.log(shown(again), kept(again) == undefined);
+
+  const byName = new Map<string, unknown>();
+
+  byName.set("n", 1);
+  byName.set("s", "text");
+  byName.set("d", new Dog("fido"));
+
+  const n = byName.get("n");
+
+  if (typeof n == "int") {
+    console.log(n + 1);
+  }
+
+  const d = byName.get("d");
+
+  if (d instanceof Dog) {
+    console.log(d.name, d.barks);
+  }
+
+  console.log(byName.size, byName.get("none") == undefined);
+  console.log(byName);
+}
+
+main();

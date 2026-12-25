@@ -18,6 +18,8 @@ import {
   kTupleFlag,
   kPointerType,
   kVoidType,
+  kHolderLayoutFlag,
+  kBoxLayoutFlag,
 } from "../const/lowering.const.tz";
 import {
   BodyKind,
@@ -28,9 +30,21 @@ import {
   LayoutShape,
   MethodTarget,
 } from "../types/lowering.types.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  kPoolsFile,
+  kSharedHolderMark,
+} from "../../../semantic/shared-values/const/shared-values.const.tz";
 
 partial class Lowering {
   private layoutOf(type: Type): ClassLayout | undefined {
+    if (type.kind == TypeKind.AnyObject || type.kind == TypeKind.Shareable) {
+      return this.layoutOf(this.boxType(type.kind == TypeKind.Shareable));
+    }
+    if (this.isMixed(type)) {
+      return this.layoutOf(this.boxType(this.isManyBox(type)));
+    }
+
     const known = this.layouts.get(type.id);
     if (known != undefined) {
       return known;
@@ -103,6 +117,11 @@ partial class Lowering {
     const drop = this.dropFunction(title, struct, dropped, disposers);
     const slots = this.slotsOf(type);
     const fullShape = this.shapeWithBase(shape, base);
+    const decl = this.values.classDeclOf(type);
+    if (decl != undefined) {
+      this.layoutMarks.set(classId, this.classMark(decl));
+    }
+
     const descriptor = this.layoutDescriptor(
       fullShape,
       drop,
@@ -209,8 +228,13 @@ partial class Lowering {
       const fields = this.values.types.store
         .fieldsOf(type)
         .map((field) => this.objectField(field));
+      let flags = 0;
 
-      return { name: "", fields, flags: 0 };
+      if (this.isBoxed(type)) {
+        flags = kBoxLayoutFlag;
+      }
+
+      return { name: "", fields, flags };
     }
     if (type.kind == TypeKind.Tuple) {
       const fields = this.values.types.store
@@ -235,7 +259,13 @@ partial class Lowering {
       return undefined;
     }
 
-    return { name: decl.name ?? "", fields, flags: 0 };
+    let flags = 0;
+
+    if (this.values.isSharedHolder(decl)) {
+      flags = kHolderLayoutFlag;
+    }
+
+    return { name: decl.name ?? "", fields, flags };
   }
 
   private libraryShape(type: Type): LayoutShape | undefined {
@@ -553,7 +583,7 @@ partial class Lowering {
       entries.push(
         this.ir.constStruct([
           this.cText(field.name),
-          this.ir.integer(kFlagType, `${field.name.length}`),
+          this.ir.integer(kFlagType, `${this.byteCount(field.name)}`),
           this.ir.integer(kFlagType, `${offset}`),
           type,
         ]),
@@ -561,6 +591,12 @@ partial class Lowering {
     }
 
     const entry = "{ ptr, i32, i32, ptr }";
+    const written = entries.length;
+
+    if (shape.flags == kHolderLayoutFlag) {
+      entries.push(this.poolEntry(name));
+    }
+
     const count = entries.length;
     const tableName = this.ir.uniqueName(`tz.fields.${title}.`);
     const tableType = `[${count} x ${entry}]`;
@@ -569,22 +605,45 @@ partial class Lowering {
     const head = this.ir.constStruct([
       drop,
       table,
-      this.ir.integer(kFlagType, `${count}`),
+      this.ir.integer(kFlagType, `${written}`),
       this.ir.integer(kFlagType, `${shape.flags}`),
       this.nameText(name),
-      this.ir.integer(kFlagType, `${name.length}`),
+      this.ir.integer(kFlagType, `${this.byteCount(name)}`),
       this.ir.integer(kFlagType, `${classId}`),
     ]);
     const slots = this.ir.constArray(kPointerType, methods);
-    const descriptor = this.ir.constStruct([
-      head,
-      this.ir.zero(kPointerType),
-      slots,
-    ]);
+    const mark = this.layoutMarks.get(classId) ?? this.ir.zero(kPointerType);
+    const descriptor = this.ir.constStruct([head, mark, slots]);
     const globalName = this.ir.uniqueName(`tz.layout.${title}.`);
     const globalType = `{ ${kLayoutHead}, ptr, [${methods.length} x ptr] }`;
 
     return this.ir.global(globalName, globalType, descriptor, true);
+  }
+
+  private poolEntry(holder: string): LLVMValue {
+    const tree = this.values.types.program.tree;
+    const name = holder.slice(0, -kSharedHolderMark.length);
+    const none = this.ir.integer(kFlagType, "0");
+    const empty = this.ir.zero(kPointerType);
+    const home = this.values.types.program.modules.find((one) =>
+      one.source.path.endsWith(kPoolsFile),
+    );
+    let pool = empty;
+
+    for (const item of tree.stmtsOf(home?.file.itemsList)) {
+      if (item.kind != StmtKind.VarDecl || home == undefined) {
+        continue;
+      }
+
+      for (const decl of tree.declaratorsOf(item.declsList)) {
+        const place = this.places.get(this.placeKey(home.id, decl.loc));
+        if (decl.name == name && place != undefined) {
+          pool = place.pointer;
+        }
+      }
+    }
+
+    return this.ir.constStruct([pool, none, none, empty]);
   }
 
   private readonly layoutTitle(name: string): string {

@@ -1,0 +1,60 @@
+class Dog implements Named {
+  public static made: int = 0;
+  public readonly name: string;
+
+  public constructor() {
+    Dog.made += 1;
+    this.name = `dog ${Dog.made}`;
+  }
+}
+
+class Cat implements Named {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "cat";
+  }
+}
+
+interface Named {
+  readonly name: string;
+}
+
+class Pets {
+  private readonly known: Constructor<Named>[];
+  private last: Constructor<Named>;
+
+  public constructor() {
+    this.known = [Dog, Cat];
+    this.last = Dog;
+  }
+
+  public next(): string {
+    const cls = this.last;
+    const made = new cls();
+
+    this.last = Cat;
+
+    return made.name;
+  }
+
+  public readonly count(cls: Constructor<Named>): int {
+    return this.known.filter((one) => one == cls).length;
+  }
+}
+
+function main(): void {
+  const pets = new Pets();
+  const counts = new Map<Constructor, int>();
+  const seen = new Set<Constructor>();
+
+  counts.set(Dog, 1);
+  counts.set(Cat, 2);
+  counts.set(Dog, 3);
+  seen.add(Dog);
+  seen.add(Dog);
+  console.log(pets.next(), pets.next(), pets.count(Dog));
+  console.log(counts.get(Dog), counts.size, seen.has(Cat), seen.size, Dog.made);
+}
+
+main();

@@ -17,8 +17,6 @@ import {
   kErrorBegin,
   kErrorEnd,
   kIntType,
-  kMapModule,
-  kMapPrintName,
   kNewlineCode,
   kPointerType,
   kPrintChar,
@@ -35,6 +33,7 @@ import {
   kVoidType,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 
 partial class Lowering {
   private readonly printStream(
@@ -213,9 +212,6 @@ partial class Lowering {
 
   private printOne(frame: Read<Frame>, value: IrValue): void {
     const tz = this.values.types.store.integer(64, false);
-    if (this.isTzMap(value.tz)) {
-      return this.mapPrinted(frame, value);
-    }
     if (this.isString(value.tz)) {
       return this.textPrinted(frame, value);
     }
@@ -254,25 +250,6 @@ partial class Lowering {
     const target: RuntimeTarget = { module: kValuesModule, name };
 
     this.runtimeFunctionCall(frame, target, [], [value], 0);
-  }
-
-  private mapPrinted(frame: Read<Frame>, value: IrValue): void {
-    const type = value.tz;
-    if (type.kind != TypeKind.Dict) {
-      return;
-    }
-
-    const isSet = this.isTzSet(type);
-    const target: RuntimeTarget = { module: kMapModule, name: kMapPrintName };
-    const items = [
-      this.values.types.store.keyOf(type),
-      this.mapValueType(type),
-    ];
-    const boolean = this.values.types.store.plain(TypeKind.Boolean);
-    const flag = this.ir.integer(kBooleanType, `${this.choose(isSet, 1, 0)}`);
-    const kind: IrValue = { type: kBooleanType, value: flag, tz: boolean };
-
-    this.runtimeFunctionCall(frame, target, items, [value, kind], 0);
   }
 
   private inspectCall(
@@ -328,6 +305,56 @@ partial class Lowering {
     const target: RuntimeTarget = { module: kValuesModule, name };
 
     this.runtimeFunctionCall(frame, target, [], args, 0);
+  }
+
+  private guestCalled(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const given: IrValue[] = [];
+    const kept: IrValue[] = [];
+
+    for (let index = 0; index < args.length; index++) {
+      const value = this.value(frame, tree.exprOf(args[index]?.exprId ?? 0));
+      if (value == undefined) {
+        return undefined;
+      }
+
+      kept.push(value);
+
+      if (index == 0) {
+        given.push(this.addressValue(this.recordAddress(frame, value)));
+      } else if (index == 3) {
+        const descriptor = this.descriptor(value.tz);
+        const spill = frame.made.slot(value.type, "print.guest");
+        if (descriptor == undefined) {
+          this.notLowered(frame.module, call.loc, "printing of this value");
+
+          return undefined;
+        }
+
+        frame.made.store(value.value, spill);
+        given.push(this.addressValue(descriptor), this.addressValue(spill));
+      } else {
+        given.push(value);
+      }
+    }
+
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    this.runtimeFunctionCall(frame, target, [], given, call.loc);
+    this.droppedAll(frame, kept);
+
+    return this.nothing();
+  }
+
+  private addressValue(value: LLVMValue): IrValue {
+    const tz = this.values.types.store.integer(64, false);
+
+    return { type: kPointerType, value, tz };
   }
 
   private textPrinted(frame: Read<Frame>, value: IrValue): void {

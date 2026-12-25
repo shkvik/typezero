@@ -13,7 +13,6 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kBooleanType,
-  kFlagType,
   kIntType,
   kPointerType,
   kTextModule,
@@ -23,6 +22,11 @@ import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private comparison(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const word = this.boxWordTest(frame, expr);
+    if (word != undefined) {
+      return word;
+    }
+
     const tree = this.values.types.program.tree;
 
     const lhs = tree.exprOf(expr.lhsId);
@@ -56,6 +60,9 @@ partial class Lowering {
     }
     if (left.tz.kind == TypeKind.Undefined) {
       return this.emptyCompared(frame, expr.op, right);
+    }
+    if (this.isBoxed(left.tz) || this.isBoxed(right.tz)) {
+      return this.boxCompared(frame, expr, left, right);
     }
     if (this.isJsonish(left.tz) || this.isJsonish(right.tz)) {
       return this.jsonCompared(frame, expr, left, right);

@@ -1,0 +1,49 @@
+import { swap } from "tz:mem";
+
+class Heap<T> {
+  private readonly items: T[];
+
+  public constructor(private readonly isLess: Own<(first: Read<T>, second: Read<T>) => boolean>) {
+    this.items = [];
+  }
+
+  public push(item: Own<T>): void {
+    this.items.push(item);
+
+    let at = this.items.length - 1;
+
+    while (at > 0) {
+      const up = (at - 1) / 2;
+      const one = this.items[at];
+      const other = this.items[up];
+      if (one == undefined || other == undefined || !this.isLess(one, other)) {
+        break;
+      }
+      if (at < this.items.length && up < this.items.length && up >= 0) {
+        swap(this.items[at], this.items[up]);
+      }
+
+      at = up;
+    }
+  }
+
+  public first(): Read<T> | undefined {
+    return this.items[0];
+  }
+}
+
+class Job {
+  public constructor(public readonly name: string, public cost: int) {}
+}
+
+function main(): void {
+  const heap = new Heap<Job>((first, second) => first.cost < second.cost);
+
+  heap.push(new Job("a", 5));
+  heap.push(new Job("b", 2));
+  heap.push(new Job("c", 7));
+  heap.push(new Job("d", 1));
+  console.log(heap.first()?.name);
+}
+
+main();

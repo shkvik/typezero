@@ -1,0 +1,21 @@
+main.tz:6:26: error TZ4106: what this 'Shared' holds depends on a type parameter, and that is not supported yet; write a type without parameters
+  public readonly items: Shared<T[]>;
+                         ^
+main.tz:17:25: error TZ4101: 'Shared<int>': only an object that can be changed is shared, as a 'Map', a 'Set', an array or an object of a class; 'int' is copied, so many may hold it as it is
+function counted(count: Shared<int>): boolean {
+                        ^
+main.tz:13:18: error TZ4105: 'the value' is a holder that is gone at once, and what it holds with it; put it into a 'const' first
+function taken({ text }: Shared<Note>): string {
+                 ^
+main.tz:24:16: error TZ4105: 'the value' is a holder that is gone at once, and what it holds with it; put it into a 'const' first
+  for (const { text } of all) {
+               ^
+main.tz:28:19: error TZ4105: 'the value' is a holder that is gone at once, and what it holds with it; put it into a 'const' first
+  console.log(new Shared<Note>("a").text, all.pop()?.text);
+                  ^
+main.tz:28:47: error TZ4105: 'the value' is a holder that is gone at once, and what it holds with it; put it into a 'const' first
+  console.log(new Shared<Note>("a").text, all.pop()?.text);
+                                              ^
+main.tz:29:60: error TZ4105: 'the value' is a holder that is gone at once, and what it holds with it; put it into a 'const' first
+  console.log(taken(new Shared<Note>("a")), new Box<int>().items.length);
+                                                           ^

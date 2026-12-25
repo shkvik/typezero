@@ -1,0 +1,5 @@
+export type Note = {
+  readonly id: int;
+  readonly title: string;
+  readonly priority: int;
+};

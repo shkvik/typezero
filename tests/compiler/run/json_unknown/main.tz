@@ -1,0 +1,44 @@
+function shown(value: Read<unknown>): string {
+  if (typeof value == "string") {
+    return `text ${value}`;
+  }
+  if (typeof value == "int") {
+    return `int ${value}`;
+  }
+  if (typeof value == "double") {
+    return `double ${value}`;
+  }
+  if (typeof value == "boolean") {
+    return `boolean ${value}`;
+  }
+  if (Array.isArray(value)) {
+    return `list ${value.length}`;
+  }
+  if (value == undefined) {
+    return "nothing";
+  }
+
+  return "other";
+}
+
+function main(): void {
+  const parsed = JSON.parse('{"a":"x","b":3,"c":3.5,"d":true,"e":[1,2],"f":null,"g":{"h":1}}');
+
+  if (parsed.isErr()) {
+    return;
+  }
+
+  const body = parsed.value;
+
+  if (typeof body != "object") {
+    return;
+  }
+
+  const values = new Map<string, unknown>(Object.entries(body));
+
+  for (const [name, value] of values) {
+    console.log(name, shown(value));
+  }
+}
+
+main();

@@ -46,10 +46,6 @@ partial class ExpressionTypes {
         return intlMember;
       }
 
-      const weakRead = this.weakRefRead(expr, instance, module);
-      if (weakRead != undefined) {
-        return weakRead;
-      }
 
       const regexRead = this.regexMemberRead(expr, instance, module);
       if (regexRead != undefined) {
@@ -242,17 +238,14 @@ partial class ExpressionTypes {
     return this.record(instance.module)?.classes.get(instance.loc);
   }
 
-  private readonly classMember(
+  private classMember(
     instance: InstanceType,
     name: string,
   ): ClassLookup {
     const tree = this.types.program.tree;
 
     const decl = this.classOf(instance);
-    if (
-      decl == undefined ||
-      tree.decoratorsOf(decl.decoratorsList).length > 0
-    ) {
+    if (decl == undefined || this.isReplaced(decl, instance.module)) {
       return { isKnown: false };
     }
 

@@ -93,18 +93,18 @@ export interface Array<T> {
    * @example [1, 2, 3].reduce((sum, x) => sum + x, 0) // 6
    */
   readonly reduce(
-    join: Read<(result: T, item: T, index: int, all: T[]) => T>,
+    join: Read<(result: Own<T>, item: T, index: int, all: T[]) => T>,
   ): T | undefined;
   readonly reduce<U>(
-    join: Read<(result: U, item: T, index: int, all: T[]) => U>,
+    join: Read<(result: Own<U>, item: T, index: int, all: T[]) => U>,
     start: Own<U>,
   ): U;
   /** As `reduce`, from the right. */
   readonly reduceRight(
-    join: Read<(result: T, item: T, index: int, all: T[]) => T>,
+    join: Read<(result: Own<T>, item: T, index: int, all: T[]) => T>,
   ): T | undefined;
   readonly reduceRight<U>(
-    join: Read<(result: U, item: T, index: int, all: T[]) => U>,
+    join: Read<(result: Own<U>, item: T, index: int, all: T[]) => U>,
     start: Own<U>,
   ): U;
 

@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { kSourceExtension } from "../../../program/module/const/module.const.tz";
 import { Program } from "../../../program/module/types/module.types.tz";
-import { SourceLines } from "../../../program/source-lines/source-lines.tz";
 import { ActsCheck } from "../../../acts/acts-check/acts-check.tz";
 import { kActsOption } from "../../../acts/const/acts.const.tz";
 import { ActsGuard } from "../../../acts/acts-guard/acts-guard.tz";
@@ -23,11 +22,15 @@ import { ActsWriter } from "../../../acts/acts-writer/acts-writer.tz";
 import { MemoryLedger } from "../../../ledger/memory-ledger/memory-ledger.tz";
 import { IrModule } from "../../../lower/ir-module/ir-module.tz";
 import { Lowering } from "../../../lower/lowering/lowering.tz";
-import { Unlowered } from "../../../lower/lowering/types/lowering.types.tz";
+import {
+  Unlowered,
+  LoweredProgram,
+} from "../../../lower/lowering/types/lowering.types.tz";
 import { FrontEnd } from "../../../pipeline/front-end/front-end.tz";
 import { OwnershipCheck } from "../../../semantic/ownership/ownership-check/ownership-check.tz";
 import { ExpressionTypes } from "../../../semantic/code/expression-types/expression-types.tz";
 import { kProgramName } from "../../const/cli.const.tz";
+import { ProgramExpansion } from "../../program-expansion/program-expansion.tz";
 import { ProgramReport } from "../../program-report/program-report.tz";
 import { ProgramSource } from "../../program-source/program-source.tz";
 import {
@@ -45,8 +48,10 @@ import {
   kSystemLibraries,
   kTemporaryPrefix,
   kModelNote,
+  kBoxedNote,
+  kBoxedPasses,
 } from "./const/build-command.const.tz";
-import { BuildOptions } from "./types/build-command.types.tz";
+import { BuildOptions, LoweringNotes } from "./types/build-command.types.tz";
 import { NativeLibraries } from "../native-libraries/native-libraries.tz";
 import { NativeLinks } from "../native-libraries/types/native-libraries.types.tz";
 import { ModuleProblems } from "../../../pipeline/front-end/types/front-end.types.tz";
@@ -93,25 +98,79 @@ export class BuildCommand {
       return;
     }
 
-    const ownership = this.checkOwnership(checked.values);
+    const expansion = new ProgramExpansion(entry, [], true, false);
+    const values = expansion.run(checked.values, this.report);
+    if (values == undefined) {
+      return;
+    }
+
+    const ownership = this.checkOwnership(values);
 
     if (this.report.hasFailed()) {
       return;
     }
 
-    const moves = ownership.takeMoves();
-    const borrows = ownership.takeBorrows();
-    const closures = ownership.takeLentClosures();
-    const changed = ownership.takeChangedConstants();
-    const replaced = ownership.takeReplacedConstants();
-    const kept = ownership.takeKeptValues();
-    const held = ownership.takeHeldCopies();
-    const lowering = new Lowering(ownership.values, moves, borrows, closures);
+    const notes: LoweringNotes = {
+      moves: ownership.takeMoves(),
+      borrows: ownership.takeBorrows(),
+      closures: ownership.takeLentClosures(),
+      changed: ownership.takeChangedConstants(),
+      replaced: ownership.takeReplacedConstants(),
+      kept: ownership.takeKeptValues(),
+      held: ownership.takeHeldCopies(),
+    };
+    const first = this.loweringMade(ownership.values, notes, options);
 
-    lowering.keepChangedConstants(changed);
-    lowering.keepReplacedConstants(replaced);
-    lowering.keepTemporaries(kept);
-    lowering.copyHeld(held);
+    this.loweredWhole(first, notes, options, 0);
+  }
+
+  private loweredWhole(
+    lowering: Own<Lowering>,
+    notes: Read<LoweringNotes>,
+    options: Read<BuildOptions>,
+    pass: int,
+  ): void {
+    const lowered = lowering.run();
+    if (!lowering.lacksBoxed()) {
+      return this.programBuilt(lowering, lowered, options);
+    }
+    if (pass > kBoxedPasses) {
+      return this.report.failure(`${kProgramName}: ${kBoxedNote}`);
+    }
+
+    const next = this.loweringBoxed(lowering, notes, options);
+
+    this.loweredWhole(next, notes, options, pass + 1);
+  }
+
+  private loweringBoxed(
+    before: Own<Lowering>,
+    notes: Read<LoweringNotes>,
+    options: Read<BuildOptions>,
+  ): Lowering {
+    const any = before.anyBoxed();
+    const many = before.manyBoxed();
+    const next = this.loweringMade(before.values, notes, options);
+
+    next.knowBoxed(any, many);
+
+    return next;
+  }
+
+  private readonly loweringMade(
+    values: Own<ExpressionTypes>,
+    notes: Read<LoweringNotes>,
+    options: Read<BuildOptions>,
+  ): Lowering {
+    const moves = new Set<int>(notes.moves);
+    const borrows = new Set<string>(notes.borrows);
+    const closures = new Set<int>(notes.closures);
+    const lowering = new Lowering(values, moves, borrows, closures);
+
+    lowering.keepChangedConstants(new Set<string>(notes.changed));
+    lowering.keepReplacedConstants(new Set<string>(notes.replaced));
+    lowering.keepTemporaries(new Set<int>(notes.kept));
+    lowering.copyHeld(new Set<int>(notes.held));
 
     if (options.isAuditing) {
       lowering.audit();
@@ -120,8 +179,14 @@ export class BuildCommand {
       lowering.checkCounts();
     }
 
-    const lowered = lowering.run();
+    return lowering;
+  }
 
+  private programBuilt(
+    lowering: Own<Lowering>,
+    lowered: Read<LoweredProgram>,
+    options: Read<BuildOptions>,
+  ): void {
     if (options.isAuditing) {
       this.auditPrinted(lowering.auditedCounts());
       this.auditPrinted(lowering.lateWork());
@@ -188,10 +253,17 @@ export class BuildCommand {
       writeFileSync(`${path}.checked`, checked.join("\n") + "\n");
     }
 
-    const report = new ActsReport(options.entry);
+    const report = new ActsReport();
     const program = lowering.sourceProgram();
+    const doubts = report.doubts(judged, needs, verdicts);
 
-    this.doubts = report.lines(program, judged, needs, verdicts);
+    const lines = doubts.map((doubt) => {
+      const where = this.placeIn(program, doubt.module, doubt.loc);
+
+      return `${where ?? options.entry}: ${doubt.text}`;
+    });
+
+    this.doubts = lines;
   }
 
   private isMemorySafe(
@@ -346,19 +418,26 @@ export class BuildCommand {
     unlowered: Read<Unlowered[]>,
   ): void {
     for (const one of unlowered) {
-      const module = program.modules[one.module];
-      if (module == undefined) {
-        continue;
+      const where = this.placeIn(program, one.module, one.loc);
+      if (where != undefined) {
+        this.report.failure(
+          `${where}: error: lowering of ${one.form} is not done yet`,
+        );
       }
-
-      const lines = new SourceLines(module.source.text);
-      const place = lines.placeOf(one.loc);
-      const where = `${module.source.path}:${place.line}:${place.column}`;
-
-      this.report.failure(
-        `${where}: error: lowering of ${one.form} is not done yet`,
-      );
     }
+  }
+
+  private placeIn(
+    program: Read<Program>,
+    module: int,
+    loc: int,
+  ): string | undefined {
+    const source = program.modules[module]?.source;
+    if (source == undefined) {
+      return undefined;
+    }
+
+    return this.report.placeOf(source, loc);
   }
 
   private irWritten(ir: IrModule, path: string): void {

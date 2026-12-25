@@ -1,0 +1,4 @@
+5
+Ok { value: 10 } Ok { value: 5 } Err { error: 5 } at checked (main.tz:15) ok 5 51
+Ok { value: 5 } Ok { value: 5 } Err { error: 5 } at checked (main.tz:15) 5
+Err { error: 'bad x' } at parsed (main.tz:4) Err { error: 5 } at parsed (main.tz:4)

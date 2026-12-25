@@ -230,7 +230,7 @@ partial class ExpressionTypes {
     return declared;
   }
 
-  private readonly isMethodTarget(
+  private isMethodTarget(
     target: MemberExpr,
     object: InstanceType,
   ): boolean {

@@ -1,0 +1,58 @@
+class Base {
+  public constructor(public readonly id: int) {}
+}
+
+class Item extends Base {
+  public readonly tags: string[];
+
+  public constructor(
+    id: int,
+    public readonly name: string,
+    tags: Own<string[]>,
+    public readonly note?: string,
+  ) {
+    super(id);
+    this.tags = tags;
+  }
+}
+
+const kKnown: Constructor[] = [Item, Base];
+
+function shown(value: Read<unknown>): string {
+  if (typeof value == "string") {
+    return `text ${value}`;
+  }
+  if (typeof value == "int") {
+    return `int ${value}`;
+  }
+  if (Array.isArray(value)) {
+    return `list ${value.length}`;
+  }
+  if (value == undefined) {
+    return "nothing";
+  }
+
+  return "other";
+}
+
+function looked(target: Read<object>, names: Read<string[]>): void {
+  for (const name of names) {
+    const value = Reflect.get(target, name);
+
+    console.log(name, shown(value));
+  }
+}
+
+function main(): void {
+  const names = ["id", "name", "tags", "note", "other"];
+
+  looked(new Item(5, "five", ["a", "b"]), names);
+  looked(new Base(6), names);
+  console.log(kKnown.length);
+
+  const item = new Item(7, "seven", []);
+
+  console.log(shown(Reflect.get(item, "name")));
+}
+
+main();

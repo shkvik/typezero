@@ -149,7 +149,18 @@ partial class ExpressionTypes {
   private superArgumentsCheck(expr: CallExpr, module: int): void {
     const tree = this.types.program.tree;
 
-    const target = this.parentConstructor(expr.loc);
+    const maker = this.parentMaker();
+    const constructors =
+      maker == undefined ? [] : this.visibleConstructors(maker.owner);
+    if (maker != undefined && constructors.length > 1) {
+      return this.superVariant(expr, maker, constructors, module);
+    }
+
+    const chosen = constructors[0];
+    const target =
+      maker == undefined || chosen == undefined
+        ? undefined
+        : this.constructorTarget(maker, chosen, expr.loc);
     if (target == undefined) {
       for (const arg of tree.argumentsOf(expr.argsList)) {
         const exprExpr = tree.exprOf(arg.exprId);
@@ -168,7 +179,42 @@ partial class ExpressionTypes {
     );
   }
 
-  private parentConstructor(loc: int): CallTarget | undefined {
+  private superVariant(
+    expr: CallExpr,
+    maker: Read<ClassMemberEntry>,
+    constructors: Read<FunctionDecl[]>,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
+    const targets: CallTarget[] = [];
+
+    for (const fn of constructors) {
+      const target = this.constructorTarget(maker, fn, expr.loc);
+      if (target == undefined) {
+        return;
+      }
+
+      targets.push(target);
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+    const name = maker.owner.name ?? "";
+    const at = this.constructorChoice(
+      expr,
+      args,
+      targets,
+      constructors,
+      name,
+      module,
+    );
+    const chosen = targets[at ?? -1];
+    if (chosen != undefined) {
+      this.argumentsCheck(expr.argsList, args, chosen, module);
+    }
+  }
+
+  private parentMaker(): ClassMemberEntry | undefined {
     const tree = this.types.program.tree;
 
     const owner = this.ownerClasses[this.ownerClasses.length - 1];
@@ -192,18 +238,7 @@ partial class ExpressionTypes {
       return undefined;
     }
 
-    const maker = this.makerOf(parent, parentDecl);
-    if (maker == undefined) {
-      return undefined;
-    }
-
-    const constructors = this.visibleConstructors(maker.owner);
-    const chosen = constructors[0];
-    if (chosen == undefined || constructors.length > 1) {
-      return undefined;
-    }
-
-    return this.constructorTarget(maker, chosen, loc);
+    return this.makerOf(parent, parentDecl);
   }
 
   private thisBeforeSuper(expr: NameExpr, module: int): void {
@@ -457,7 +492,7 @@ partial class ExpressionTypes {
     return undefined;
   }
 
-  private readonly parentEntry(
+  private parentEntry(
     parent: InstanceType,
     fn: FunctionDecl,
   ): ClassMemberEntry | undefined {

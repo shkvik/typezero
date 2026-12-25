@@ -6,15 +6,11 @@ import {
   MemberExpr,
   UnaryExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { TypeKind, Type } from "../../../program/type/types/type.types.tz";
 import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import {
-  kBooleanType,
-  kIntType,
-  kPointerType,
-} from "../const/lowering.const.tz";
+import { kBooleanType, kIntType } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -74,6 +70,13 @@ partial class Lowering {
     if (operand == undefined) {
       return undefined;
     }
+    if (this.isBoxed(operand.tz)) {
+      const word = this.boxTypeNamed(frame, operand);
+
+      this.dropping(frame, operand);
+
+      return word;
+    }
     if (this.isJsonish(operand.tz)) {
       const given = [this.jsonRaw(operand)];
       const name = this.jsonCall(frame, "jsonTypeName", given, expr.loc);
@@ -91,15 +94,58 @@ partial class Lowering {
     if (this.isDouble(operand.tz)) {
       return this.stringValue("double");
     }
-    if (operand.tz.kind == TypeKind.Boolean) {
-      return this.stringValue("boolean");
+
+    const word = this.typeWord(operand.tz);
+    if (word == undefined) {
+      const kind = this.kindName(operand.tz);
+
+      this.notLowered(frame.module, expr.loc, `typeof of a ${kind}`);
+
+      return undefined;
     }
 
-    const kind = this.kindName(operand.tz);
+    return this.stringValue(word);
+  }
 
-    this.notLowered(frame.module, expr.loc, `typeof of a ${kind}`);
+  private typeWord(type: Type): string | undefined {
+    if (this.optionalInner(type) != undefined) {
+      return undefined;
+    }
+    if (this.isDecimal(type)) {
+      return "decimal";
+    }
 
-    return undefined;
+    switch (type.kind) {
+      case TypeKind.Int:
+        return this.integerWord(type.bits, type.unsigned);
+      case TypeKind.Boolean:
+        return "boolean";
+      case TypeKind.Undefined:
+        return "undefined";
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+        return "array";
+      case TypeKind.Object:
+      case TypeKind.Instance:
+      case TypeKind.Dict:
+      case TypeKind.Result:
+        return "object";
+      case TypeKind.Function:
+        return "function";
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly integerWord(bits: int, isUnsigned: boolean): string {
+    if (isUnsigned) {
+      return `uint${bits}`;
+    }
+    if (bits == 64) {
+      return "int";
+    }
+
+    return `int${bits}`;
   }
 
   private isJsonHelper(

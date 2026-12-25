@@ -1,0 +1,74 @@
+class Player {
+  public constructor(
+    public readonly name: string,
+    public score: int,
+  ) {}
+}
+
+class Room {
+  public readonly players: Shared<Player[]>;
+  public readonly title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+    this.players = new Shared<Player[]>();
+  }
+}
+
+class Rooms {
+  private readonly rooms: Shared<Map<string, Room>>;
+
+  public constructor() {
+    this.rooms = new Shared<Map<string, Room>>();
+  }
+
+  public open(title: string): Room {
+    const known = this.rooms.get(title);
+    if (known != undefined) {
+      return known;
+    }
+
+    const room = new Room(title);
+
+    this.rooms.set(title, room);
+
+    return room;
+  }
+
+  public close(title: string): void {
+    this.rooms.delete(title);
+  }
+
+  public readonly count(): int {
+    return this.rooms.size;
+  }
+}
+
+function main(): void {
+  const rooms = new Rooms();
+  const red = rooms.open("red");
+  const same = rooms.open("red");
+
+  red.players.push(new Player("ann", 1));
+  same.players.push(new Player("bob", 2));
+  console.log(red.players.length, rooms.open("red").title, rooms.count());
+
+  const first = red.players[0];
+  if (first != undefined) {
+    first.score += 5;
+    console.log(first.name, first.score);
+  }
+
+  rooms.close("red");
+  console.log(rooms.count(), same.players.length);
+
+  let total = 0;
+
+  for (const player of same.players) {
+    total += player.score;
+  }
+
+  console.log(total, same.players.map((one) => one.name).join(" "));
+}
+
+main();

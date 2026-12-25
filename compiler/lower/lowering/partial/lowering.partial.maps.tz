@@ -2,9 +2,9 @@ import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import {
   CallArgument,
   Expr,
+  CallExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
-import { Module } from "../../../program/module/types/module.types.tz";
 import {
   DictKind,
   Type,
@@ -21,12 +21,13 @@ import {
   kMapModule,
   kPointerType,
   kVoidType,
+  kArrayModule,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private readonly isTzMap(type: Type): boolean {
-    if (type.kind != TypeKind.Dict || type.dict == DictKind.Record) {
+    if (type.kind != TypeKind.Dict) {
       return false;
     }
 
@@ -253,12 +254,58 @@ partial class Lowering {
     return listed;
   }
 
+  private mapGiven(
+    frame: Frame,
+    map: Expr,
+    call: CallExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const type = this.typeOf(map);
+    const passed = tree.argumentsOf(call.argsList).slice(1);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.mapMethod(frame, type, "given", map, passed, call.loc);
+  }
+
+  private pairsShifted(
+    frame: Read<Frame>,
+    entries: IrValue,
+    type: Type,
+  ): IrValue {
+    const list = entries.tz;
+    if (type.kind != TypeKind.Dict || list.kind != TypeKind.Array) {
+      return entries;
+    }
+
+    const pair = this.values.types.store.itemOf(list);
+    const wanted = this.mapValueType(type);
+    if (pair.kind != TypeKind.Tuple || !this.isBoxed(wanted)) {
+      return entries;
+    }
+
+    const items = this.values.types.store.itemsOf(pair);
+    const given = items[1];
+    if (given == undefined || this.isBoxed(given)) {
+      return entries;
+    }
+
+    const isShared = wanted.kind == TypeKind.Shareable;
+    const name = this.pick(isShared, "pairsShared", "pairsBoxed");
+    const target: RuntimeTarget = { module: kArrayModule, name };
+    const made = this.runtimeFunctionCall(frame, target, items, [entries], 0);
+
+    return made ?? entries;
+  }
+
   private mapFilled(
     frame: Read<Frame>,
     map: IrValue,
-    entries: IrValue,
+    given: IrValue,
     type: Type,
   ): void {
+    const entries = this.pairsShifted(frame, given, type);
     if (type.kind != TypeKind.Dict) {
       return;
     }

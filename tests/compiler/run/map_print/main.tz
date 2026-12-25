@@ -1,0 +1,56 @@
+class Tag {
+  public readonly names: Map<int, string>;
+  public readonly set: Set<string>;
+
+  public constructor() {
+    this.names = new Map<int, string>();
+    this.set = new Set<string>();
+  }
+}
+
+const tag = new Tag();
+
+tag.names.set(1, "a");
+tag.set.add("b");
+console.log(tag);
+console.log(tag.names, tag.set);
+const maps = [tag];
+console.log(maps);
+
+class Deep {
+  public readonly tags: Map<string, Tag>;
+  public readonly bits: Set<boolean>;
+  public readonly numbers: Map<int, int[]>;
+
+  public constructor() {
+    this.tags = new Map<string, Tag>();
+    this.bits = new Set<boolean>();
+    this.numbers = new Map<int, int[]>();
+  }
+}
+
+const deep = new Deep();
+
+deep.tags.set("first", new Tag());
+deep.bits.add(true);
+deep.bits.add(false);
+deep.numbers.set(15, [1, 2]);
+deep.numbers.set(-5, []);
+console.log(deep);
+console.log(deep.tags, deep.numbers);
+
+const many = new Map<int, string>();
+
+for (let index: int = 0; index < 120; index++) {
+  many.set(index, `value number ${index}`);
+}
+
+many.delete(3);
+console.log(many);
+console.log(many.size);
+
+const nested = new Map<string, Map<string, Map<string, Map<string, int>>>>();
+
+nested.set("a", new Map<string, Map<string, Map<string, int>>>());
+console.log(nested, new Map<int, int>());
+console.log(JSON.stringify(deep));

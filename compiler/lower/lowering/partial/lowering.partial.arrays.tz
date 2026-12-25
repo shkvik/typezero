@@ -384,6 +384,11 @@ partial class Lowering {
     const object = this.typeIn(frame, objectExpr);
     const result = this.typeOf(expr);
     if (object == undefined || result == undefined) {
+      const named = this.enumNamed(frame, expr);
+      if (named != undefined) {
+        return named;
+      }
+
       this.notLowered(frame.module, expr.loc, "this index");
 
       return undefined;
@@ -402,6 +407,9 @@ partial class Lowering {
     }
     if (object.kind == TypeKind.Object) {
       return this.keyedIndexed(frame, expr, object);
+    }
+    if (this.isTable(object)) {
+      return this.tableRead(frame, expr);
     }
 
     const item = this.itemOf(object);
@@ -426,6 +434,10 @@ partial class Lowering {
       const loaded = this.elementRead(frame, array, at.value, item);
 
       this.dropping(frame, array);
+
+      if (loaded != undefined && this.optionalInner(item) != undefined) {
+        return this.converted(frame, loaded, result, expr.loc);
+      }
 
       return loaded;
     }

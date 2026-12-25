@@ -127,6 +127,7 @@ partial class TypeSystem {
       case TypeKind.Instance:
       case TypeKind.Tuple:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
         return true;
       default:
         return false;

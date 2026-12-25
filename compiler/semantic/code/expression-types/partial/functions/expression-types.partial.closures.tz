@@ -24,6 +24,7 @@ import { ParameterShape } from "../../types/expression-types.types.tz";
 import { kDot } from "../../../source-texts/const/source-texts.const.tz";
 import { kZeroTerm } from "../../../../flow/bound-rules/const/bound-rules.const.tz";
 import { kValueTerm } from "../../const/expression-types.const.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
 
 partial class ExpressionTypes {
   private closureTyped(
@@ -69,7 +70,7 @@ partial class ExpressionTypes {
 
     this.openFunctions.push(fn);
 
-    const result = this.closureResult(fn, goal, context, module);
+    const result = this.closureResult(fn, shape, goal, context, module);
 
     this.openFunctions.pop();
     this.leaveInitClosure(isInitClosure);
@@ -293,8 +294,22 @@ partial class ExpressionTypes {
     }
   }
 
+  private selfTyped(
+    fn: FunctionDecl,
+    shape: Read<ParameterShape>,
+    result: Type,
+  ): void {
+    const isBroken = shape.params.some(
+      (param) => param.type.kind == TypeKind.Error,
+    );
+    if (!isBroken) {
+      this.closureFunctions.set(fn.id, this.types.signatureOf(shape, result));
+    }
+  }
+
   private closureResult(
     fn: FunctionDecl,
+    shape: Read<ParameterShape>,
     goal: FunctionType | undefined,
     context: Read<TypeContext>,
     module: int,
@@ -305,6 +320,7 @@ partial class ExpressionTypes {
     if (written != undefined) {
       const result = this.types.returnType(written, context);
 
+      this.selfTyped(fn, shape, result);
       this.walkWritten(fn, result, module);
 
       return result;
@@ -327,9 +343,30 @@ partial class ExpressionTypes {
       return this.inferredClosure(fn, false, module);
     }
 
+    this.selfTyped(fn, shape, expected);
     this.walkWritten(fn, expected, module);
 
+    if (this.types.isOpenTuple(expected)) {
+      return this.returnedTuple(fn) ?? expected;
+    }
+
     return expected;
+  }
+
+  private readonly returnedTuple(fn: FunctionDecl): Type | undefined {
+    const tree = this.types.program.tree;
+    const body = tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList);
+    const last = body[body.length - 1];
+    if (last == undefined || last.kind != StmtKind.Return) {
+      return undefined;
+    }
+
+    const value = tree.exprAt(last.valueId);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    return this.answers.typeOf(value);
   }
 
   private readonly isPromising(type: Type): boolean {
@@ -353,6 +390,7 @@ partial class ExpressionTypes {
     const body = tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList) ?? [];
 
     this.walkStatements(body, frame, module);
+    this.rememberGuard(fn, frame, module);
 
     if (isQuiet) {
       return this.quietResult(fn, frame, module);

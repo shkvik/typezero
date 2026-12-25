@@ -1,0 +1,44 @@
+class Counter {
+  public value: int;
+  public names: string[];
+
+  public constructor(start: int) {
+    this.value = start;
+    this.names = [];
+  }
+
+  public add(name: string): void {
+    this.value += 1;
+    this.names.push(name);
+  }
+}
+
+function used(counter: Shared<Counter>, name: string): void {
+  counter.add(name);
+  counter.value += 10;
+}
+
+function shown(counter: Read<Counter>): string {
+  return `${counter.value} ${counter.names.join("/")}`;
+}
+
+function main(): void {
+  const first = new Shared<Counter>(5);
+  const second = first;
+  const other = new Shared<Counter>(0);
+
+  used(first, "a");
+  used(second, "b");
+  console.log(shown(first), shown(second), shown(other));
+  console.log(first == second, first == other, first != other);
+
+  const all: Shared<Counter>[] = [first, second, other];
+
+  for (const one of all) {
+    one.value += 1;
+  }
+
+  console.log(all.map((one) => one.value).join(" "));
+}
+
+main();

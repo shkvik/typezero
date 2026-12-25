@@ -39,7 +39,6 @@ partial class OwnershipCheck {
     const shared = this.universalKey(root);
 
     for (const caller of this.frameFunctions()) {
-      this.lookedInFunctions.add(shared);
       this.addStaticLook(caller, shared);
     }
   }
@@ -76,7 +75,6 @@ partial class OwnershipCheck {
     expr: Expr,
     callee: Expr,
     info: Read<Callee>,
-    isOpen: boolean,
     accesses: Read<CallAccess[]>,
   ): void {
     const roots = this.givenRoots(accesses);
@@ -86,8 +84,7 @@ partial class OwnershipCheck {
 
     const args = this.callArguments(expr);
     const callees = this.calleeIds(callee, info, args);
-    const isOpenCall = isOpen || this.hasOpenArgument(args);
-    if (callees.length == 0 && !isOpenCall) {
+    if (callees.length == 0) {
       return;
     }
 
@@ -99,7 +96,6 @@ partial class OwnershipCheck {
         home: this.home,
         loc: expr.loc,
         callees: callees.slice(),
-        isOpen: isOpenCall,
         key,
         word: this.callText(callee),
         other: this.rootName(root),
@@ -161,7 +157,7 @@ partial class OwnershipCheck {
   }
 
   private readonly isLookedBy(check: Read<LookCheck>): boolean {
-    if (this.isChangedBy(check.callees, check.isOpen, check.key)) {
+    if (this.isChangedBy(check.callees, check.key)) {
       return true;
     }
 
@@ -171,16 +167,7 @@ partial class OwnershipCheck {
   }
 
   private readonly isKeyLookedBy(check: Read<LookCheck>, key: int): boolean {
-    const isLooked = this.lookedInFunctions.has(key);
-    if (check.isOpen) {
-      return isLooked;
-    }
-
     for (const callee of check.callees) {
-      if (this.openCallers.has(callee) && isLooked) {
-        return true;
-      }
-
       const looks = this.staticLooks.get(callee);
       if (looks != undefined && looks.has(key)) {
         return true;

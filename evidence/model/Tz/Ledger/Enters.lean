@@ -362,6 +362,21 @@ theorem Fits.entered (fits : Fits frame guest origin place tag c m)
   case sized =>
     intro x t known
     exact fits.sized x t (entryTag_some.mp known).2
+  case choice =>
+    intro x t known
+    exact fits.choice x t (entryTag_some.mp known).2
+  case choices =>
+    intro i eroot u y known frozen under
+    obtain ⟨param, r, _, _, shape, kinds⟩ := facts known
+    rcases kinds with ⟨not_read, _⟩ |
+      ⟨read, tops, x, _, _, at_place, _, ⟨t0, among0, within0⟩, _⟩
+    · rw [shape, soft_of not_read] at frozen
+      cases frozen
+    · rw [shape] at under
+      have under0 : Under m.cells param.shape x u y := by
+        rw [← at_place]
+        exact under
+      exact fits.within_chosen (fits.within_under within0 under0)
   case empties =>
     intro i eroot known alive _ e among
     obtain ⟨param, r, at_i, _, shape, kinds⟩ := facts known

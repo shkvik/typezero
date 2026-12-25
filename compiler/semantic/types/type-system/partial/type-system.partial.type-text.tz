@@ -59,6 +59,8 @@ partial class TypeSystem {
         return "Json";
       case TypeKind.AnyObject:
         return "object";
+      case TypeKind.Shareable:
+        return "Shareable";
       case TypeKind.Int:
         return this.intText(type);
       case TypeKind.Literal:

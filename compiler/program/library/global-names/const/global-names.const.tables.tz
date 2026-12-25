@@ -126,6 +126,12 @@ export const kAbsentNames: AbsentName[] = [
     asType: true,
     instead: "Set",
   },
+  {
+    name: "WeakRef",
+    reason: AbsentReason.WeakReference,
+    asValue: true,
+    asType: true,
+  },
 ];
 
 export const kGlobalValues = ["escape", "Symbol", "unescape"];
@@ -147,6 +153,7 @@ export const kGlobalTypes = [
   "null",
   "object",
   "Record",
+  "Shareable",
   "Uncapitalize",
   "undefined",
   "unknown",

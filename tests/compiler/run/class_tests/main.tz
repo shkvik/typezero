@@ -1,0 +1,112 @@
+class Tag {
+  public constructor(public name: string) {}
+}
+
+class Animal {
+  public constructor(public name: string) {}
+
+  public sound(): string {
+    return "...";
+  }
+}
+
+class Cat extends Animal {
+  public constructor(
+    name: string,
+    public tag: Own<Tag>,
+  ) {
+    super(name);
+  }
+
+  public sound(): string {
+    return "meow";
+  }
+}
+
+class Kitten extends Cat {
+  public sound(): string {
+    return "mew";
+  }
+}
+
+class Dog extends Animal {
+  public constructor(
+    name: string,
+    public tags: Own<Tag[]>,
+  ) {
+    super(name);
+  }
+}
+
+class Box<T> {
+  public constructor(public size: int) {}
+}
+
+class Stone {
+  public constructor(public weight: int) {}
+}
+
+function named(pet: Read<Cat | Dog>): string {
+  if (pet instanceof Cat) {
+    return `cat ${pet.tag.name}`;
+  }
+
+  return `dog ${pet.tags.length}`;
+}
+
+function kind(animal: Read<Animal>): string {
+  if (animal instanceof Kitten) {
+    return `kitten ${animal.tag.name}`;
+  }
+  if (animal instanceof Cat) {
+    return `cat ${animal.tag.name}`;
+  }
+  if (animal instanceof Dog) {
+    return `dog ${animal.tags.length}`;
+  }
+
+  return "animal";
+}
+
+function sized(thing: Read<Box<string> | Stone> | undefined): int {
+  if (thing instanceof Stone) {
+    return thing.weight;
+  }
+
+  return thing?.size ?? -1;
+}
+
+function made(isCat: boolean): Cat | Dog {
+  if (isCat) {
+    return new Cat("tom", new Tag("one"));
+  }
+
+  return new Dog("rex", [new Tag("two"), new Tag("three")]);
+}
+
+function main(): void {
+  console.log(named(made(true)), named(made(false)));
+
+  const animals: Animal[] = [
+    new Animal("some"),
+    new Cat("tom", new Tag("one")),
+    new Kitten("kit", new Tag("two")),
+    new Dog("rex", []),
+  ];
+
+  for (const animal of animals) {
+    console.log(animal.name, kind(animal), animal.sound());
+  }
+
+  const cats = animals.filter((animal) => animal instanceof Cat);
+
+  console.log(cats.length);
+  console.log(sized(new Stone(7)), sized(new Box<string>(3)), sized(undefined));
+
+  const pet = made(false);
+  if (!(pet instanceof Cat)) {
+    console.log(pet.tags[0]?.name);
+  }
+}
+
+main();

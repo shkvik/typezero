@@ -1,0 +1,38 @@
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+import { NameHome } from "../../../../load/module-links/types/module-links.types.tz";
+
+partial class TypeSystem {
+  public readonly nameHomeOf(type: Type): NameHome | undefined {
+    if (type.kind == TypeKind.Instance) {
+      return this.ownHome(type.module, type.name);
+    }
+
+    const alias = this.aliasHomeOf(type);
+    if (alias != undefined) {
+      return this.ownHome(alias.module, alias.decl.name);
+    }
+
+    if (type.kind != TypeKind.Union) {
+      return undefined;
+    }
+
+    for (const [key, whole] of this.enumWholes) {
+      if (whole.id == type.id) {
+        const module = parseInt(key.split(" ")[0] ?? "").unwrapOr(-1);
+
+        return this.ownHome(module, this.typeText(type));
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly ownHome(module: int, name: string): NameHome | undefined {
+    if (this.isLibraryModule(module)) {
+      return undefined;
+    }
+
+    return { module, name };
+  }
+}

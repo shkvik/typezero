@@ -1,0 +1,39 @@
+interface Handler<T> {
+  readonly handle(value: T): string;
+}
+
+class Ints implements Handler<int> {
+  private readonly step: int;
+
+  public constructor(step: int) {
+    this.step = step;
+  }
+
+  public readonly handle(value: int): string {
+    return `${value + this.step}`;
+  }
+}
+
+class Texts implements Handler<string> {
+  private readonly tail: string;
+  private readonly count: int;
+
+  public constructor(tail: string) {
+    this.tail = tail;
+    this.count = 1;
+  }
+
+  public readonly handle(value: string): string {
+    return value + this.tail + `${this.count}`;
+  }
+}
+
+function used(one: Read<Handler<int>>, other: Read<Handler<string>>): string {
+  return one.handle(5) + other.handle("a");
+}
+
+function main(): void {
+  console.log(used(new Ints(3), new Texts("!")));
+}
+
+main();

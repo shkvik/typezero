@@ -20,7 +20,6 @@ import {
   kPointerType,
   kReverseName,
   kValuesModule,
-  kVoidType,
 } from "../const/lowering.const.tz";
 import {
   BodyKind,
@@ -100,7 +99,7 @@ partial class Lowering {
     item: Type,
   ): LLVMValue | undefined {
     const element = this.irType(item);
-    if (element == undefined || !this.isInlineable(callback)) {
+    if (element == undefined || !this.isCallable(callback)) {
       this.notLowered(frame.module, callback.loc, "this comparison");
 
       return undefined;

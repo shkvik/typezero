@@ -53,6 +53,37 @@ export function jsonAsBoolean(node: Raw<uint8>): boolean {
 
 @Unsafe({
   uses: [UnsafeUse.Memory],
+  reason: "a long number keeps its text after its head, the flag says so",
+})
+export function jsonNumberText(node: Raw<uint8>): string | undefined {
+  if (kindOf(node) != numberKind()) {
+    return undefined;
+  }
+  if ((viewAt<JsonHead>(node, 0).flags & numberTextFlag()) == 0) {
+    return undefined;
+  }
+
+  return peekAt(cellsAt<string>(node, 32), 0);
+}
+
+export function jsonWhole(node: Raw<uint8>): int | undefined {
+  const text = jsonNumberText(node);
+
+  if (text == undefined) {
+    return undefined;
+  }
+
+  const parsed = integerOf(text, 10);
+
+  if (parsed.isErr()) {
+    return undefined;
+  }
+
+  return parsed.value;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
   reason: "the text of a string node lies after its head",
 })
 export function jsonAsText(node: Raw<uint8>): string {
@@ -77,12 +108,33 @@ export function jsonAsArray(
     return arrayMade(type, 0, 0);
   }
 
+  if (viewAt<JsonHead>(node, 0).count > 1) {
+    return itemsCopied(node, layout);
+  }
+
   const array = nodeArray(node);
   const head = viewAt<ArrayHead>(array, 0);
 
   head.count += 1;
 
   return array;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the new array holds copies of the items",
+})
+function itemsCopied(node: Raw<uint8>, layout: Raw<uint8>): Raw<uint8> {
+  const items = nodeArray(node);
+  const length = arrayLength(items);
+  const type = viewAt<JsonLayoutHead>(layout, 0).itemType;
+  const copy = arrayMade(type, 0, length);
+
+  for (let index = 0; index < length; index++) {
+    itemPushed(copy, jsonCopied(itemAt(items, index)));
+  }
+
+  return copy;
 }
 
 export function jsonLentArray(node: Raw<uint8>): Raw<uint8> {
@@ -423,4 +475,65 @@ export function jsonEntries(node: Raw<uint8>): [string, Json][] {
   }
 
   return entries;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the copy gets its own text, items and entries",
+})
+export function jsonCopied(node: Raw<uint8>): Raw<uint8> {
+  const kind = kindOf(node);
+
+  if (kind < 0) {
+    return node;
+  }
+
+  const head = viewAt<JsonHead>(node, 0);
+
+  if (kind == textKind()) {
+    return jsonText(head.layout, peekAt(nodeText(node), 0));
+  }
+  if (kind == arrayKind()) {
+    return arrayCopied(node);
+  }
+  if (kind == tableKind()) {
+    return tableCopied(node);
+  }
+
+  const copy = nodeMade(head.layout, kind);
+
+  viewAt<JsonHead>(copy, 0).first = head.first;
+
+  if (kind == numberKind() && (head.flags & numberTextFlag()) != 0) {
+    viewAt<JsonHead>(copy, 0).flags = head.flags;
+    putAt(cellsAt<string>(copy, 32), 0, peekAt(cellsAt<string>(node, 32), 0));
+  }
+
+  return copy;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the items of the copy are copies of the items",
+})
+function arrayCopied(node: Raw<uint8>): Raw<uint8> {
+  const layout = viewAt<JsonHead>(node, 0).layout;
+
+  return jsonOfArray(layout, itemsCopied(node, layout));
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the entries of the copy are copies of the entries",
+})
+function tableCopied(node: Raw<uint8>): Raw<uint8> {
+  const copy = jsonObject(viewAt<JsonHead>(node, 0).layout);
+
+  for (const position of tableOrder(node)) {
+    const value = jsonCopied(valueAt(node, position));
+
+    tablePut(copy, keyAt(node, position), value);
+  }
+
+  return copy;
 }

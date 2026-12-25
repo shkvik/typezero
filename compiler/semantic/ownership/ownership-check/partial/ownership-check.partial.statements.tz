@@ -31,7 +31,6 @@ import {
   Operand,
   OperandKind,
   ParamMode,
-  Variable,
 } from "../types/ownership-check.types.tz";
 import { kElementStep, kNoStep } from "../const/ownership-check.const.tz";
 
@@ -504,7 +503,9 @@ partial class OwnershipCheck {
 
     const iterated = tree.exprOf(stmt.iterableId);
     if (this.isLookSource(iterated)) {
-      const loans = this.sharedLoans(this.loopSourceLoans(operand, iterated));
+      const loans = this.isOwnShell(operand)
+        ? this.itemLooks(operand)
+        : this.sharedLoans(this.loopSourceLoans(operand, iterated));
 
       this.setHeld(key, Holding.Borrow, loans);
 

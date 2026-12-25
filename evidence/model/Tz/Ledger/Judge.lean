@@ -75,6 +75,9 @@ partial def pieces (shapes : Array Shape) (found : List Code) : List String → 
     pieces shapes (.act (.lock (number a) (shapeOf shapes shape)) :: found) rest
   | "ba" :: a :: i :: rest =>
     pieces shapes (.act (.bare (number a) (number i)) :: found) rest
+  | "la" :: r :: a :: i :: many :: rest =>
+    let (others, left) := numbers (number many) rest
+    pieces shapes (.act (.last (number r) (number a) (number i) others) :: found) left
   | "rd" :: r :: rest => pieces shapes (.act (.read (number r)) :: found) rest
   | "it" :: r :: a :: i :: rest =>
     pieces shapes (.act (.item (number r) (number a) (number i)) :: found) rest
@@ -145,6 +148,7 @@ def shape (shapes : Array Shape) (line : String) : Shape :=
   | "s" :: "O" :: item :: rest :: _ => .own (shapeOf shapes item) (shapeOf shapes rest)
   | "s" :: "K" :: item :: rest :: _ => .look (shapeOf shapes item) (shapeOf shapes rest)
   | "s" :: "F" :: item :: rest :: _ => .fix (shapeOf shapes item) (shapeOf shapes rest)
+  | "s" :: "P" :: item :: rest :: _ => .pick (shapeOf shapes item) (shapeOf shapes rest)
   | "s" :: "V" :: member :: _ => .var (number member)
   | _ => .leaf
 

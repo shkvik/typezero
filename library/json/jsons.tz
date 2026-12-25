@@ -13,7 +13,7 @@ import {
   objectReleased,
 } from "tz:counts";
 import { panic } from "tz:intrinsics";
-import { TextBuilder } from "tz:text";
+import { TextBuilder, integerOf } from "tz:text";
 import {
   Raw,
   allocate,

@@ -34,6 +34,7 @@ import {
   CallKind,
   StaticField,
   StaticOwner,
+  RankedVariant,
 } from "../../types/expression-types.types.tz";
 
 partial class ExpressionTypes {
@@ -365,6 +366,11 @@ partial class ExpressionTypes {
   ): Type {
     const tree = this.types.program.tree;
 
+    const variants = this.staticVariants(owner, member.name);
+    if (variants.length > 1) {
+      return this.staticVariantCall(expr, member, owner, variants, module);
+    }
+
     const found = this.staticMember(member, owner, module);
     if (found == undefined) {
       const args = tree.argumentsOf(expr.argsList);
@@ -375,6 +381,52 @@ partial class ExpressionTypes {
     }
 
     return this.fieldValueCall(expr, member, found, CallKind.Own, module);
+  }
+
+  private readonly staticVariants(
+    owner: StaticOwner,
+    name: string,
+  ): FunctionDecl[] {
+    return this.types
+      .classMethodsNamed(owner.decl, name)
+      .filter((one) => this.types.isStaticMethod(one))
+      .slice();
+  }
+
+  private staticVariantCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    owner: StaticOwner,
+    variants: Read<FunctionDecl[]>,
+    module: int,
+  ): Type {
+    const tree = this.types.program.tree;
+
+    const error = this.types.store.plain(TypeKind.Error);
+    const args = tree.argumentsOf(expr.argsList);
+    const ranked: RankedVariant[] = [];
+
+    for (const fn of variants) {
+      const type = this.methodFunction(owner.decl, fn, owner.module);
+      const isGeneric = tree.typeParamsOf(fn.typeParamsList).length > 0;
+      if (type.kind != TypeKind.Function || isGeneric) {
+        this.looseArguments(args, module);
+
+        return error;
+      }
+
+      ranked.push({ fn, type, ranks: [], isAdapted: false, failed: -1 });
+    }
+
+    const what = `'${member.name}'`;
+    const chosen = this.chosenVariant(args, ranked, what, member.loc, module);
+    if (chosen == undefined) {
+      return error;
+    }
+
+    this.answers.choose(expr, chosen.fn.id);
+
+    return this.calledWith(expr, chosen.type, member.loc, CallKind.Own, module);
   }
 
   private staticMember(

@@ -1,0 +1,8 @@
+main.tz
+  5:10 pushed: (T[], Own<U>) => void
+  9:10 named: (T[]) => void
+  13:10 put: (Map<K, V>, Own<K>, Own<V>) => void
+  18:10 paired: (Own<K>, Own<V>) => [K, V][]
+  19:9 pairs: [K, V][]
+  27:7 users: User[]
+  28:7 lists: (string[] | string)[]

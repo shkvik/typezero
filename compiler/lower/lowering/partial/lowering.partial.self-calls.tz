@@ -1,0 +1,108 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import { FunctionShape } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import {
+  ClosureSelf,
+  Frame,
+  IrValue,
+  PassRule,
+  PendingClosure,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private selfNamed(module: int, decl: VarDeclarator): void {
+    const tree = this.values.types.program.tree;
+
+    const init = tree.exprAt(decl.initId);
+    if (init == undefined || init.kind != ExprKind.Function) {
+      return;
+    }
+
+    const fn = tree.functionOf(init.fnId);
+    const key = this.placeKey(module, fn.loc);
+
+    this.selfKeys.set(key, this.placeKey(module, decl.loc));
+  }
+
+  private readonly selfKeyOf(module: int, fn: Read<FunctionDecl>): string {
+    return this.selfKeys.get(this.placeKey(module, fn.loc)) ?? "";
+  }
+
+  private readonly closureSelf(
+    pending: Read<PendingClosure>,
+    env: LLVMValue,
+  ): ClosureSelf {
+    const key = this.selfKeyOf(pending.module, pending.fn);
+
+    return { key, name: pending.name, env };
+  }
+
+  private selfCalled(
+    frame: Read<Frame>,
+    callee: Expr,
+  ): ClosureSelf | undefined {
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const known = frame.closure;
+    if (known == undefined || known.key != this.nameKeyOf(frame, callee)) {
+      return undefined;
+    }
+
+    return known;
+  }
+
+  private readonly nameKeyOf(frame: Read<Frame>, name: NameExpr): string {
+    const target = this.values.valueTargetOf(name, frame.module);
+    if (target == undefined) {
+      return "?";
+    }
+
+    return this.placeKey(target.module, target.loc);
+  }
+
+  private selfCall(
+    frame: Frame,
+    call: CallExpr,
+    self: ClosureSelf,
+    shape: FunctionShape,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const result = this.irType(shape.result);
+    const params = this.shapeTypes(shape);
+    const kept: IrValue[] = [];
+    const args = this.passedArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      shape,
+      call.loc,
+      undefined,
+      kept,
+      PassRule.Typed,
+    );
+    if (args == undefined || result == undefined || params == undefined) {
+      return undefined;
+    }
+
+    const code = this.ir.declare(self.name, result, [kPointerType, ...params]);
+    const value = frame.made.call(code, [self.env, ...args]);
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const isLending = this.isLendingGive(shape.give);
+    const made = this.givenResult(frame, answer, isLending, kept);
+
+    this.droppedAll(frame, kept);
+
+    return made;
+  }
+}

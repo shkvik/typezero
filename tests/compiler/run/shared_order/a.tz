@@ -1,0 +1,12 @@
+import { Bag } from "./b.tz";
+import { said } from "./log.tz";
+
+said("a");
+
+export class Store {
+  public readonly bags: Shared<Bag[]>;
+
+  public constructor() {
+    this.bags = new Shared<Bag[]>();
+  }
+}

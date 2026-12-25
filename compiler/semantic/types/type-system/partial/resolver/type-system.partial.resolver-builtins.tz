@@ -31,6 +31,7 @@ import {
   PlainBuiltin,
   TypeContext,
 } from "../../../type-resolver/types/type-resolver.types.tz";
+import { ClassRefKind } from "../../../../class-values/types/class-values.types.tz";
 
 partial class TypeSystem {
   private builtin(
@@ -115,6 +116,12 @@ partial class TypeSystem {
       case GenericBuiltin.Generator:
         return this.iterator(args, false);
       case GenericBuiltin.Constructor:
+        this.classes.noteRef(
+          context.module,
+          ref.loc,
+          ClassRefKind.Constructor,
+        );
+
         return this.constructorType(ref, args, context);
       case GenericBuiltin.Mode:
         return first;
@@ -172,6 +179,8 @@ partial class TypeSystem {
         return this.store.plain(TypeKind.Void);
       case PlainBuiltin.Undefined:
         return this.store.plain(TypeKind.Undefined);
+      case PlainBuiltin.Shareable:
+        return this.store.plain(TypeKind.Shareable);
       default:
         return this.store.plain(TypeKind.AnyObject);
     }

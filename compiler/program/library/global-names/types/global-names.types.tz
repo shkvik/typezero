@@ -8,6 +8,7 @@ export enum AbsentReason {
   Bigint,
   SharedBuffer,
   WeakCollection,
+  WeakReference,
 }
 
 export type AbsentName = {

@@ -1,0 +1,83 @@
+type Found = { readonly id: int };
+
+function made(kind: int): unknown {
+  switch (kind) {
+    case 0:
+      return "zero";
+    case 1:
+      return 1;
+    case 2:
+      return { id: 2 };
+    case 3:
+      return [true, false];
+    default:
+      return undefined;
+  }
+}
+
+function parsed(text: string): Result<unknown, string> {
+  if (text == "") {
+    return err("empty");
+  }
+  if (text == "true") {
+    return ok(true);
+  }
+
+  return ok(text);
+}
+
+function defaulted(value: unknown = "default"): string {
+  if (typeof value == "string") {
+    return value;
+  }
+
+  return typeof value;
+}
+
+function main(): void {
+  for (let kind: int = 0; kind < 5; kind++) {
+    const one = made(kind);
+
+    console.log(typeof one, one);
+  }
+
+  const good = parsed("text");
+  const flag = parsed("true");
+  const bad = parsed("");
+
+  if (good.isOk() && flag.isOk()) {
+    console.log(good.value, flag.value, typeof flag.value);
+  }
+  if (bad.isErr()) {
+    console.log(bad.error);
+  }
+
+  console.log(defaulted(), defaulted(3), defaulted("x"));
+
+  const a: unknown = 1;
+  const b: unknown = 1.0;
+  const c: unknown = "1";
+  const d: unknown = "1";
+
+  console.log(a == b, a == undefined, a == c, c == d, c == "1", a == 1);
+  console.log(a != b, c != "2");
+
+  const none: unknown = undefined;
+
+  console.log(none ?? "default", a ?? "default");
+
+  const picked: unknown = 2;
+
+  switch (picked) {
+    case 1:
+      console.log("one");
+      break;
+    case 2:
+      console.log("two");
+      break;
+    default:
+      console.log("other");
+  }
+}
+
+main();

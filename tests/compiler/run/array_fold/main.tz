@@ -1,0 +1,47 @@
+class Doc {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string, visits: int) {
+    this.name = name;
+    this.visits = visits;
+  }
+}
+
+function main(): void {
+  const values = [3, 1, 2];
+  const words = ["one long word on the heap", "two"];
+  const none: int[] = [];
+  const docs = [new Doc("a", 2), new Doc("b", 5)];
+
+  console.log(values.reduce((sum, value) => sum + value, 0));
+  console.log(values.reduce((most, value) => Math.max(most, value)));
+  console.log(none.reduce((sum, value) => sum + value));
+  console.log(words.reduce((all, word) => `${all}, ${word}`));
+  console.log(words.reduce((all, word) => all + word, "start "));
+  console.log(docs.reduce((sum, doc) => sum + doc.visits, 0));
+  console.log(
+    docs.reduce((text, doc, index) => {
+      if (index == 0) {
+        return doc.name;
+      }
+
+      return `${text}+${doc.name}`;
+    }, ""),
+  );
+
+  const doubled = values.reduce((list: Own<int[]>, value) => {
+    list.push(value * 2);
+
+    return list;
+  }, []);
+  const byKey = values.reduce((map, value) => {
+    map.set(value, value * value);
+
+    return map;
+  }, new Map<int, int>());
+
+  console.log(doubled, byKey);
+}
+
+main();

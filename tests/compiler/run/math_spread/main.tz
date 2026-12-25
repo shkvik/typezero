@@ -1,0 +1,12 @@
+function main(): void {
+  const list: int[] = [3, 9, 2];
+  const halves: double[] = [1.5, 0.5];
+  const none: int[] = [];
+
+  console.log(Math.max(...list), Math.min(...list));
+  console.log(Math.max(...halves), Math.min(...halves), Math.max(...none));
+  console.log(Math.max(...list, 20), Math.max(1, ...list));
+  console.log(Math.max(...list.map((one) => one * 2)));
+}
+
+main();

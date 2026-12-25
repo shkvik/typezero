@@ -1,0 +1,17 @@
+column User name
+Route /a
+Route /b
+Inject prefix
+inject User shown 0 prefix
+route User shown /b
+route User shown /a
+Table users
+Table people
+Inject name
+Inject age
+inject User constructor 1 age
+inject User constructor 0 name
+table of User
+table of User
+> Ann
+users 3

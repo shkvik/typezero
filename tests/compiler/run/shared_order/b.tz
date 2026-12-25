@@ -1,0 +1,8 @@
+import { said } from "./log.tz";
+import { Room } from "./c.tz";
+
+said("b");
+
+export class Bag {
+  public constructor(public readonly room: Shared<Room>) {}
+}

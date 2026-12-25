@@ -4,7 +4,11 @@ import {
   NewExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
-import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  LiteralKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -62,14 +66,9 @@ partial class Lowering {
 
     this.fieldsInitialized(frame, type, object);
 
-    const owned = this.ownConstructor(type);
+    const owned = this.chosenMethod(type, expr) ?? this.ownConstructor(type);
     if (owned == undefined) {
       return this.newMade(frame, object, layout, type);
-    }
-    if (this.hasVariants(owned)) {
-      this.notLowered(frame.module, expr.loc, "an overloaded constructor");
-
-      return undefined;
     }
 
     const ctor = owned.fn;
@@ -212,9 +211,21 @@ partial class Lowering {
   ): void {
     for (const field of this.fieldsOf(layout)) {
       const address = this.namedField(frame.made, object, layout, field);
-
-      this.emptied(frame, field.ir, address);
+      const born = this.bornValue(field.type);
+      if (born == undefined) {
+        this.emptied(frame, field.ir, address);
+      } else {
+        frame.made.store(born, address);
+      }
     }
+  }
+
+  private bornValue(type: Type): LLVMValue | undefined {
+    if (type.kind != TypeKind.Literal || type.literal == LiteralKind.String) {
+      return undefined;
+    }
+
+    return this.literalValue(type, type)?.value;
   }
 
   private fieldPlace(
@@ -289,7 +300,11 @@ partial class Lowering {
       return undefined;
     }
 
-    const loaded = this.seenAs(frame, this.loaded(frame, place), expr);
+    const raw = this.loaded(frame, place);
+
+    this.fullNoted(raw, expr);
+
+    const loaded = this.seenAs(frame, raw, expr);
     const isFlagged = object.ownedFlag != undefined;
     const isLooked = object.owned != true || !this.isManaged(object.tz);
     if (isLooked && !isFlagged && this.isStaticField(object, expr)) {
@@ -323,7 +338,21 @@ partial class Lowering {
   ): boolean {
     const isManaged = this.isManaged(place.tz) || this.isManaged(loaded.tz);
 
-    return this.moves.has(expr.id) && !this.isInlineFrame(frame) && isManaged;
+    return this.isMoveHere(frame, expr) && isManaged;
+  }
+
+  private fullNoted(loaded: Read<IrValue>, expr: Read<Expr>): void {
+    const seen = this.typeOf(expr);
+    if (seen == undefined || seen.kind == TypeKind.Error) {
+      return;
+    }
+    if (
+      loaded.type == kPointerType &&
+      this.optionalInner(loaded.tz) != undefined &&
+      this.optionalInner(seen) == undefined
+    ) {
+      this.ledger.fullNoted(loaded.value);
+    }
   }
 
   private seenAs(frame: Frame, loaded: IrValue, expr: Expr): IrValue {

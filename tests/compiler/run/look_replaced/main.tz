@@ -1,0 +1,16 @@
+class Box {
+  public constructor(public name: string) {}
+}
+
+function main(): void {
+  const held = [new Box("a"), new Box("b"), new Box("c")];
+  let item: Box | undefined = held[0];
+
+  console.log(item?.name);
+  item = held.pop();
+  console.log(item?.name, held.length);
+  item = held.pop();
+  console.log(item?.name, held.length);
+}
+
+main();

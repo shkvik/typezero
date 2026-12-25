@@ -1,0 +1,19 @@
+import { swap } from "tz:mem";
+
+class Box {
+  public constructor(public name: string) {}
+}
+
+function main(): void {
+  const lists = [[new Box("a")], [new Box("b")]];
+  let first = [new Box("c")];
+
+  if (lists.length > 1) {
+    swap(first, lists[0]);
+    console.log(first[0]?.name, lists[0]?.[0]?.name);
+    swap(lists[1], first);
+    console.log(first[0]?.name, lists[1]?.[0]?.name);
+  }
+}
+
+main();

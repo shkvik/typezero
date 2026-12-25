@@ -1,0 +1,33 @@
+class TreeNode {
+  public left: TreeNode | undefined;
+  public right: TreeNode | undefined;
+
+  public constructor(public value: int) {
+    this.left = undefined;
+    this.right = undefined;
+  }
+}
+
+function find(
+  root: Lent<TreeNode | undefined>,
+  value: int,
+): Read<TreeNode> | undefined {
+  if (root == undefined || root.value == value) {
+    return root;
+  }
+  if (value < root.value) {
+    return find(root.left, value);
+  }
+
+  return find(root.right, value);
+}
+
+function main(): void {
+  const root = new TreeNode(5);
+
+  root.left = new TreeNode(3);
+  root.right = new TreeNode(8);
+  console.log(find(root, 8)?.value, find(root, 4)?.value);
+}
+
+main();

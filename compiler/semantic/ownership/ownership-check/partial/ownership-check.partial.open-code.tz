@@ -1,0 +1,77 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  FunctionShape,
+  Type,
+} from "../../../../program/type/types/type.types.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  kFunctionValues,
+  kOpenCodeBase,
+} from "../../hidden-code/const/hidden-code.const.tz";
+
+partial class OwnershipCheck {
+  private noteValueCode(id: int): void {
+    this.valueFunctions.add(id);
+    this.noteOpenCode(id);
+  }
+
+  private noteOpenCode(id: int): void {
+    this.openFunctions.add(id);
+    this.addCall(kFunctionValues, id);
+    this.addCall(kFunctionValues, this.defaultsCode(id));
+  }
+
+  private readonly isOpenCode(id: int): boolean {
+    return id == kFunctionValues || id >= kOpenCodeBase;
+  }
+
+  private noteForm(fn: FunctionDecl, shape: Read<FunctionShape>): void {
+    const form = this.forms.formOf(shape);
+
+    this.codeForms.set(fn.id, { home: this.home, form });
+  }
+
+  private openCodeOf(type: Type | undefined): int {
+    const shape = this.calledShape(type);
+    if (shape == undefined) {
+      return kFunctionValues;
+    }
+
+    const form = this.forms.formOf(shape);
+    const { size, hasRest, isLoose, result, kinds } = form;
+    const key = `${size} ${hasRest} ${isLoose} ${result} ${kinds.join(" ")}`;
+    const known = this.openCodes.get(key);
+    if (known != undefined) {
+      return known.code;
+    }
+
+    const code = kOpenCodeBase + this.openCodes.size;
+
+    this.openCodes.set(key, { code, form });
+
+    return code;
+  }
+
+  private linkOpenCode(): void {
+    for (const key of Array.from(this.openCodes.keys())) {
+      const code = this.openCodes.get(key)?.code ?? kFunctionValues;
+
+      for (const id of Array.from(this.openFunctions)) {
+        if (this.isCalledAs(id, key)) {
+          this.addCall(code, id);
+          this.addCall(code, this.defaultsCode(id));
+        }
+      }
+    }
+  }
+
+  private readonly isCalledAs(id: int, key: string): boolean {
+    const own = this.codeForms.get(id)?.form;
+    const form = this.openCodes.get(key)?.form;
+    if (own == undefined || form == undefined) {
+      return true;
+    }
+
+    return this.forms.isCalledAs(own, form);
+  }
+}

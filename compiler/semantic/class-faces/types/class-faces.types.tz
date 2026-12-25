@@ -1,0 +1,16 @@
+import { NameHome } from "../../../load/module-links/types/module-links.types.tz";
+
+export type FaceRef = {
+  readonly module: int;
+  readonly loc: int;
+  readonly typeId: int;
+};
+
+export type ClassFace = {
+  readonly home: NameHome;
+  readonly name: string;
+  readonly text: string;
+  readonly classes: NameHome[];
+  readonly isGeneric: boolean;
+  hasPlain: boolean;
+};

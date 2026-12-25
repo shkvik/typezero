@@ -111,6 +111,8 @@ partial class ScopeTraversal {
         return Code.NoBigint;
       case AbsentReason.SharedBuffer:
         return Code.NoSharedBuffer;
+      case AbsentReason.WeakReference:
+        return Code.NoWeakRef;
       default:
         return Code.NoWeakCollection;
     }

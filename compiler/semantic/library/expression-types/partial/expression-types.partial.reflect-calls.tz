@@ -26,6 +26,8 @@ import {
   kMetadataReads,
   kReflectName,
   kReflectNames,
+  kApplyError,
+  kApplyName,
 } from "../../library-rules/const/library-rules.const.tz";
 
 partial class ExpressionTypes {
@@ -440,7 +442,26 @@ partial class ExpressionTypes {
 
     this.looseArguments(args, module);
 
+    if (key.kind == ExprKind.StringLit) {
+      return this.designType(key.value);
+    }
+
     return this.types.store.plain(TypeKind.Unknown);
+  }
+
+  private designType(key: string): Type {
+    const any = this.types.store.plain(TypeKind.AnyObject);
+    const cls = this.types.store.classOf(any, false);
+
+    switch (key) {
+      case "design:paramtypes":
+        return this.types.optional(this.types.store.readonlyArrayOf(cls));
+      case "design:type":
+      case "design:returntype":
+        return this.types.optional(cls);
+      default:
+        return this.types.store.plain(TypeKind.Unknown);
+    }
   }
 
   private reflectFillCall(
@@ -470,6 +491,49 @@ partial class ExpressionTypes {
     }
 
     return this.filledType(cls, values, module);
+  }
+
+  private reflectApplied(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.types.program.tree;
+    const args = tree.argumentsOf(expr.argsList);
+    const isApply =
+      member.name == kApplyName &&
+      args.length == 3 &&
+      !args.some((one) => one.spread) &&
+      this.isGlobalNamed(tree.exprOf(member.objectId), kReflectName, module);
+    const callee = tree.exprAt(args[0]?.exprId);
+    const self = tree.exprAt(args[1]?.exprId);
+    const list = tree.exprAt(args[2]?.exprId);
+    if (!isApply || this.types.isLibraryModule(module)) {
+      return undefined;
+    }
+    if (callee == undefined || self == undefined || list == undefined) {
+      return undefined;
+    }
+
+    this.reflectApplyCheck(expr, module);
+
+    const given = this.types.definedType(
+      this.typed(callee, undefined, module),
+    );
+    const unknown = this.types.store.plain(TypeKind.Unknown);
+
+    this.checked(self, unknown, module, kNoPlace);
+    this.checked(list, this.types.store.arrayOf(unknown), module, kNoPlace);
+
+    if (given.kind != TypeKind.Function) {
+      return this.filledResult(unknown, kApplyError, module);
+    }
+
+    return this.filledResult(
+      this.types.store.returnTypeOf(given),
+      kApplyError,
+      module,
+    );
   }
 
   private filledType(cls: Expr, values: Expr, module: int): Type {

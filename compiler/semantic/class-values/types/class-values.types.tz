@@ -1,0 +1,67 @@
+import { Type } from "../../../program/type/types/type.types.tz";
+
+export enum ClassRefKind {
+  Constructor,
+  TypeOf,
+}
+
+export type ClassRef = {
+  readonly module: int;
+  readonly loc: int;
+  readonly kind: ClassRefKind;
+};
+
+export type ValueClass = {
+  readonly number: int;
+  readonly declId: int;
+  readonly module: int;
+  readonly name: string;
+  readonly written: string;
+};
+
+export type ClassCase = {
+  readonly number: int;
+  readonly line: string;
+};
+
+export type MadeCall = {
+  readonly name: string;
+  readonly result: string;
+  readonly params: readonly string[];
+  readonly cases: readonly ClassCase[];
+};
+
+export type WalkedExpr = {
+  readonly id: int;
+  readonly module: int;
+};
+
+export type ThunkDraft = {
+  readonly title: string;
+  readonly lines: string[];
+  readonly given: string[];
+};
+
+export type FillField = {
+  readonly name: string;
+  readonly loc: int;
+  readonly type: Type;
+  readonly reader: string;
+  readonly start: string;
+  readonly isOpen: boolean;
+  readonly isOptional: boolean;
+};
+
+export type WholeRange = {
+  readonly word: string;
+  readonly least: string;
+  readonly most: string;
+  readonly turn: string;
+};
+
+export type DecoratorUse = {
+  readonly exprId: int;
+  readonly loc: int;
+  readonly methodLoc: int;
+  readonly given: readonly string[];
+};

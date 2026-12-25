@@ -1,0 +1,249 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kNoClass } from "../const/foreign-fields.const.tz";
+import { PartSlot, SlotOrigin } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private slotsOf(id: int): PartSlot[] {
+    const known = this.slots.get(id);
+    if (known != undefined) {
+      return known.slice();
+    }
+
+    this.slots.set(id, []);
+
+    const found: PartSlot[] = [];
+    const baseId = this.entryOf(id)?.baseId ?? kNoClass;
+
+    if (baseId != kNoClass) {
+      found.push(...this.slotsOf(baseId));
+    }
+
+    for (const field of this.fieldsOf(id)) {
+      found.push({
+        key: field.name,
+        field: field.name,
+        rest: "",
+        home: id,
+        name: field.name,
+        isRead: field.isRead,
+      });
+
+      const inner = this.partOf(field.type);
+      if (inner == kNoClass) {
+        continue;
+      }
+
+      for (const slot of this.wideSlotsOf(inner)) {
+        found.push({
+          key: `${field.name}.${slot.key}`,
+          field: field.name,
+          rest: slot.key,
+          home: slot.home,
+          name: slot.name,
+          isRead: field.isRead || slot.isRead,
+        });
+      }
+    }
+
+    this.slots.set(id, found.slice());
+
+    return found;
+  }
+
+  private wideSlotsOf(id: int): PartSlot[] {
+    const found = this.lineSlotsOf(id);
+
+    for (const kin of this.kinIds.get(id)?.slice() ?? []) {
+      for (const slot of this.lineSlotsOf(kin)) {
+        if (!found.some((one) => one.key == slot.key)) {
+          found.push(slot);
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private lineSlotsOf(id: int): PartSlot[] {
+    const found = this.slotsOf(id);
+    const children = this.childIds.get(id)?.slice() ?? [];
+
+    for (const child of children) {
+      for (const slot of this.lineSlotsOf(child)) {
+        if (!found.some((one) => one.key == slot.key)) {
+          found.push(slot);
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private slotNamed(id: int, key: string): PartSlot | undefined {
+    return this.wideSlotsOf(id).find((one) => one.key == key);
+  }
+
+  private partOf(type: Type | undefined): int {
+    if (type == undefined) {
+      return kNoClass;
+    }
+
+    const known = this.partIds.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    this.partIds.set(type.id, kNoClass);
+
+    const found = this.partFound(type);
+
+    this.partIds.set(type.id, found);
+
+    return found;
+  }
+
+  private partFound(type: Type): int {
+    switch (type.kind) {
+      case TypeKind.Instance: {
+        const id = this.classOfType(type);
+        if (id == kNoClass || this.wideSlotsOf(id).length == 0) {
+          return kNoClass;
+        }
+
+        return id;
+      }
+      case TypeKind.Array:
+        return this.partOf(this.values.types.store.itemOf(type));
+      case TypeKind.Dict:
+        return this.partOf(this.values.types.store.valueOf(type));
+      case TypeKind.Iterator: {
+        const shape = this.values.types.store.iteratorShapeOf(type);
+
+        return this.partOf(shape.yielded);
+      }
+      case TypeKind.Union:
+        for (const part of this.values.types.store.partsOf(type)) {
+          const id = this.partOf(part);
+          if (id != kNoClass) {
+            return id;
+          }
+        }
+
+        return kNoClass;
+      default:
+        return kNoClass;
+    }
+  }
+
+  private readonly classOfType(type: Type | undefined): int {
+    if (type == undefined) {
+      return kNoClass;
+    }
+    if (type.kind == TypeKind.Union) {
+      const parts = this.values.types.store
+        .partsOf(type)
+        .filter((part) => part.kind != TypeKind.Undefined);
+      if (parts.length != 1) {
+        return kNoClass;
+      }
+
+      return this.classOfType(parts[0]);
+    }
+
+    const id = this.values.classDeclOf(type)?.id ?? kNoClass;
+    if (!this.entries.has(id)) {
+      return kNoClass;
+    }
+
+    return id;
+  }
+
+  private readonly typeOf(expr: Expr | undefined): Type | undefined {
+    if (expr == undefined) {
+      return undefined;
+    }
+
+    return this.values.answers.typeOf(expr);
+  }
+
+  private readonly classOf(expr: Expr): int {
+    return this.classOfType(this.typeOf(expr));
+  }
+
+  private partOfExpr(expr: Expr): int {
+    if (expr.kind == ExprKind.Undefined) {
+      return kNoClass;
+    }
+
+    return this.partOf(this.typeOf(expr));
+  }
+
+  private originOf(id: int, key: string): SlotOrigin | undefined {
+    const tree = this.values.types.program.tree;
+
+    for (const field of this.fieldsOf(id)) {
+      if (field.name == key) {
+        return { index: field.paramIndex, path: "", rest: "" };
+      }
+      if (key.startsWith(`${field.name}.`)) {
+        const rest = key.slice(field.name.length + 1);
+
+        return { index: field.paramIndex, path: "", rest };
+      }
+    }
+
+    const entry = this.entryOf(id);
+    if (entry == undefined || entry.baseId == kNoClass) {
+      return undefined;
+    }
+
+    const above = this.originOf(entry.baseId, key);
+    const made = tree.functionAt(entry.madeId);
+    if (above == undefined || made == undefined) {
+      return above;
+    }
+
+    const passed = this.superArgument(made, above.index);
+    if (passed == undefined) {
+      return undefined;
+    }
+
+    const params = tree.paramsOf(made.paramsList);
+    const path = this.pathOf(passed);
+    const index = params.findIndex((one) => one.name == path[0]);
+    if (index < 0) {
+      return undefined;
+    }
+
+    const rest = path.slice(1).map((step) => `.${step}`);
+
+    return {
+      index,
+      path: `${rest.join("")}${above.path}`,
+      rest: above.rest,
+    };
+  }
+
+  private readonly pathOf(expr: Expr): string[] {
+    const tree = this.values.types.program.tree;
+
+    if (expr.kind == ExprKind.Name) {
+      return [expr.name];
+    }
+    if (expr.kind != ExprKind.Member) {
+      return [];
+    }
+
+    const steps = this.pathOf(tree.exprOf(expr.objectId));
+    if (steps.length > 0) {
+      steps.push(expr.name);
+    }
+
+    return steps;
+  }
+}

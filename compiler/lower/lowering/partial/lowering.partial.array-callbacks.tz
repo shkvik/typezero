@@ -12,6 +12,7 @@ import {
   kPointerType,
   kRetainName,
   kVoidType,
+  kBackMethods,
 } from "../const/lowering.const.tz";
 import {
   CallbackStep,
@@ -23,16 +24,11 @@ import {
 partial class Lowering {
   private filterResult(call: CallExpr, object: Type): Type {
     const answered = this.typeOf(call);
-    if (answered == undefined || object.kind != TypeKind.Array) {
-      return object;
-    }
-    if (!this.isLookingArray(answered)) {
+    if (answered == undefined || answered.kind != TypeKind.Array) {
       return object;
     }
 
-    return this.values.types.store.lentArrayOf(
-      this.values.types.store.itemOf(object),
-    );
+    return answered;
   }
 
   private methodResult(
@@ -59,12 +55,14 @@ partial class Lowering {
       case "every":
         return this.values.types.store.plain(TypeKind.Boolean);
       case "findIndex":
+      case "findLastIndex":
         return this.values.types.store.integer(64, false);
       case "forEach":
         return this.values.types.store.plain(TypeKind.Void);
       case "filter":
         return object;
-      case "find": {
+      case "find":
+      case "findLast": {
         const item = this.itemOf(object);
         if (item == undefined) {
           return undefined;
@@ -101,12 +99,14 @@ partial class Lowering {
       return undefined;
     }
     const expr = tree.exprOf(callback.exprId);
-    if (!this.isInlineable(expr)) {
+    if (!this.isCallable(expr)) {
       this.notLowered(frame.module, call.loc, "a callback that is not inline");
 
       return undefined;
     }
 
+    const isBack = kBackMethods.includes(member.name);
+    const name = member.name.replaceAll("Last", "");
     const objectExpr = tree.exprOf(member.objectId);
     const array = this.value(frame, objectExpr);
     if (array == undefined) {
@@ -129,7 +129,7 @@ partial class Lowering {
 
     this.emptyStarted(frame, slotType, slot);
 
-    const isStarted = this.methodStart(frame, member.name, place, result);
+    const isStarted = this.methodStart(frame, name, place, result);
     if (!isStarted) {
       return undefined;
     }
@@ -138,18 +138,20 @@ partial class Lowering {
       frame,
       array.value,
       this.values.types.store.itemOf(object),
+      "0",
+      isBack,
     );
     if (loop == undefined) {
       return undefined;
     }
 
     const isKept = array.owned == true || array.ownedFlag != undefined;
-    const isLent = member.name == kFindName && !isKept;
+    const isLent = name == kFindName && !isKept;
     const isStaticArray = array.owned != true && array.isStatic == true;
     const item = this.staticOrSame(loop.item, isStaticArray);
     const isStepped = this.callbackStep(
       frame,
-      member.name,
+      name,
       tree.exprOf(callback.exprId),
       place,
       {
@@ -373,7 +375,13 @@ partial class Lowering {
           return false;
         }
 
-        this.pushed(frame, array, this.keptItem(step, place.tz), item);
+        const kept = this.keptItem(step, place.tz);
+        const narrowed = this.filteredItem(frame, kept, item);
+        if (narrowed == undefined) {
+          return false;
+        }
+
+        this.pushed(frame, array, narrowed, item);
 
         return true;
       }
@@ -387,6 +395,21 @@ partial class Lowering {
       default:
         return false;
     }
+  }
+
+  private filteredItem(
+    frame: Frame,
+    kept: IrValue,
+    item: Type,
+  ): IrValue | undefined {
+    const isRead =
+      this.isJsonish(kept.tz) != this.isJsonish(item) ||
+      this.isBoxed(kept.tz) != this.isBoxed(item);
+    if (this.irType(item) == kept.type && !isRead) {
+      return this.retyped(kept, kept.type, item);
+    }
+
+    return this.converted(frame, kept, item, 0);
   }
 
   private keptItem(step: Read<CallbackStep>, result: Type): IrValue {

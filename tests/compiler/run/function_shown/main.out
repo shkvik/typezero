@@ -1,0 +1,5 @@
+{"name":"f","after":2} { name: 'f', run: [Function: run], after: 2 }
+[{"name":"f","after":2}]
+[ [Function: twice], [Function (anonymous)], [Function: add] ]
+{ twice: [Function: twice], f: [Function: f] }
+["a",null,2]

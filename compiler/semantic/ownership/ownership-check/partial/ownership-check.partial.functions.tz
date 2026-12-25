@@ -158,7 +158,15 @@ partial class OwnershipCheck {
       return;
     }
 
+    if (isNested && !this.ownCode.has(fn.id)) {
+      this.noteOpenCode(fn.id);
+    }
+
     const shape = this.shapeOf(fn);
+    if (shape != undefined) {
+      this.noteForm(fn, shape);
+    }
+
     const result = this.writtenResult(fn, shape);
     const code = this.frameCode(fn, owner);
     const frame = this.emptyFrame(code, callback, result);

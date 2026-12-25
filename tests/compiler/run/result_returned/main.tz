@@ -1,0 +1,16 @@
+function parseIntSafe(s: string): Result<int, string> {
+  const n = parseInt(s);
+
+  return n.isErr() ? err("no") : ok(n.value);
+}
+
+function doubled(s: string): Result<string, string> {
+  const r = parseIntSafe(s);
+  if (r.isErr()) {
+    return r;
+  }
+
+  return ok(`${r.value * 2}`);
+}
+
+console.log(doubled("4"), doubled(""));

@@ -1,0 +1,43 @@
+type NameNode = { readonly kind: "name"; readonly name: string };
+type CallNode = { readonly kind: "call"; readonly count: int };
+type Node = NameNode | CallNode;
+type Open = { name: string };
+type Other = { count: int };
+
+function a(node: CallNode): string {
+  const one: NameNode = node;
+
+  return one.name;
+}
+
+function b(node: Node): string {
+  const one: NameNode = node;
+
+  return one.name;
+}
+
+function c(node: Open | Other): string {
+  const one: Open = node;
+
+  return one.name;
+}
+
+class A {
+  public constructor(public readonly name: string) {}
+}
+
+class B {
+  public constructor(public readonly count: int) {}
+}
+
+function d(node: A | B): string {
+  const one: A = node;
+
+  return one.name;
+}
+
+function e(node: Open | undefined): string {
+  const one: Open = node;
+
+  return one.name;
+}

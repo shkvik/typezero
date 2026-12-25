@@ -1,0 +1,71 @@
+class Doc {
+  public constructor(public title: string) {}
+}
+
+function consume(doc: Own<Doc>): void {
+  console.log(doc.title);
+}
+
+function popped(list: Doc[], doc: Read<Doc | undefined>): Doc | undefined {
+  const taken = list.pop();
+
+  console.log(doc?.title);
+
+  return taken;
+}
+
+export function replacedShell(docs: Doc[]): void {
+  let views: Read<Doc>[] = [];
+
+  for (const doc of docs) {
+    views.push(doc);
+  }
+  for (const view of views) {
+    views = [];
+    console.log(view.title);
+  }
+}
+
+export function changedSource(docs: Doc[]): void {
+  const views: Read<Doc>[] = [];
+
+  for (const doc of docs) {
+    views.push(doc);
+  }
+
+  const first = views[0];
+
+  views.pop();
+  docs.pop();
+  console.log(first?.title);
+}
+
+export function secondPass(): void {
+  const doc = new Doc("a");
+  let count = 0;
+
+  while (count < 3) {
+    count += 1;
+    consume(doc);
+    if (count == 1) {
+      continue;
+    }
+
+    break;
+  }
+}
+
+export function passedOld(held: Doc[]): void {
+  let item: Doc | undefined = held[1];
+
+  item = popped(held, item);
+  console.log(item?.title);
+}
+
+export function givenLogical(): void {
+  let kept: Doc | undefined = undefined;
+  const spare = new Doc("s");
+
+  kept ??= spare;
+  console.log(spare.title, kept.title);
+}

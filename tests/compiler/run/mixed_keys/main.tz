@@ -1,0 +1,24 @@
+function main(): void {
+  const counts = new Map<double, string>();
+
+  counts.set(1.5, "a");
+  counts.set(0.0, "zero");
+  counts.set(-0.0, "minus");
+  counts.set(0.0 / 0.0, "nan");
+  counts.set(0.0 / 0.0, "nan again");
+  counts.set(2.0, "two");
+  console.log(counts.size, counts.get(1.5), counts.get(0.0), counts.get(0.0 / 0.0), counts.get(2.0));
+
+  const seen = new Set<double>([1.5, 2.5, 1.5]);
+
+  console.log(seen.size, seen.has(2.5), seen.has(3.5));
+
+  const keys = new Set<string | double>();
+
+  keys.add(1.0);
+  keys.add(1);
+  keys.add("1");
+  console.log(keys.size, keys.has(1), keys);
+}
+
+main();

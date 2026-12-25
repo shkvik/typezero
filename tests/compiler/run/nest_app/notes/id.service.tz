@@ -1,0 +1,24 @@
+import { Injectable } from "../lib/marks.tz";
+
+class Counter {
+  public last: int;
+
+  public constructor() {
+    this.last = 0;
+  }
+}
+
+@Injectable()
+export class IdService {
+  private readonly counter: Shared<Counter>;
+
+  public constructor() {
+    this.counter = new Shared<Counter>();
+  }
+
+  public next(): int {
+    this.counter.last += 1;
+
+    return this.counter.last;
+  }
+}

@@ -1,0 +1,67 @@
+class Session {
+  public user: string | undefined;
+  public readonly marks: int[];
+
+  public constructor() {
+    this.user = "ann";
+    this.marks = [1];
+  }
+
+  public leave(): void {
+    this.user = undefined;
+    this.marks.pop();
+  }
+}
+
+class Page {
+  public readonly session: Shared<Session>;
+
+  public constructor(session: Shared<Session>) {
+    this.session = session;
+  }
+
+  public cut(other: Read<Page>): int {
+    if (this.session.marks.length > 0) {
+      other.session.marks.pop();
+
+      return this.session.marks[0];
+    }
+
+    return 0;
+  }
+
+  public called(other: Read<Page>): int {
+    if (this.session.user != undefined) {
+      gone(other);
+
+      return this.session.user.length;
+    }
+
+    return 0;
+  }
+
+  public left(other: Read<Page>): int {
+    if (this.session.user != undefined) {
+      other.session.leave();
+
+      return this.session.user.length;
+    }
+
+    return 0;
+  }
+}
+
+function gone(page: Read<Page>): void {
+  page.session.leave();
+}
+
+function main(): void {
+  const session = new Shared<Session>();
+  const first = new Page(session);
+  const second = new Page(session);
+
+  console.log(first.left(second), first.cut(second));
+  console.log(first.called(second));
+}
+
+main();

@@ -926,6 +926,20 @@ theorem Fits.focused (fits : Fits frame guest origin place tag c m) {r : Nat} {b
     obtain ⟨t, was, same_shape, _⟩ := focusTag_some known
     rw [same_shape]
     exact fits.sized x t was
+  case choice =>
+    intro x inner known
+    obtain ⟨t, was, same_shape, _⟩ := focusTag_some known
+    rw [same_shape]
+    exact fits.choice x t was
+  case choices =>
+    intro n inner u y known frozen_inner under
+    unfold focusPlace at under
+    rcases focused_root known with ⟨_, shape⟩ |
+      ⟨old, _, root, found, _, same_shape, _, same_frozen, _⟩
+    · rw [shape] at frozen_inner
+      cases frozen_inner
+    · rw [if_no old, same_shape] at under
+      exact fits.choices n root u y found (same_frozen.symm.trans frozen_inner) under
   case empties =>
     intro n inner known alive soft_n e among
     unfold focusPlace

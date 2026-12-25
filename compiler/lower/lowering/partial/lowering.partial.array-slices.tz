@@ -19,9 +19,9 @@ import {
   kArrayModule,
   kArraySlice,
   kArraySliceLent,
+  kArrayShift,
   kArraySplice,
   kBooleanType,
-  kCharType,
   kFlagType,
   kIntType,
   kPointerType,
@@ -260,9 +260,10 @@ partial class Lowering {
       isGiven,
       length,
       lengthField,
+      isFirst: member.name == "shift",
     };
     if (this.optionalInner(result) == undefined) {
-      const known = this.lastTaken(frame, taking, result, call.loc);
+      const known = this.endTaken(frame, taking, result, call.loc);
 
       this.dropping(frame, array);
 
@@ -282,7 +283,7 @@ partial class Lowering {
     frame.made.conditionalBranch(isEmpty, end, take);
     frame.made.open(take);
 
-    const placed = this.lastTaken(frame, taking, result, call.loc);
+    const placed = this.endTaken(frame, taking, result, call.loc);
     const takeEnd = frame.made.currentBlock();
 
     frame.made.branch(end);
@@ -302,6 +303,40 @@ partial class Lowering {
     this.dropping(frame, array);
 
     return { type: resultIr, value, tz: result, owned: isGiven };
+  }
+
+  private endTaken(
+    frame: Frame,
+    taking: PopTaking,
+    result: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (taking.isFirst) {
+      return this.firstTaken(frame, taking, result, loc);
+    }
+
+    return this.lastTaken(frame, taking, result, loc);
+  }
+
+  private firstTaken(
+    frame: Frame,
+    taking: PopTaking,
+    result: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const array = taking.array.value;
+    const type = taking.element;
+    const tz = this.values.types.store.itemOf(taking.object);
+    const data = this.arrayData(frame, array);
+    const value = frame.made.load(type, data);
+    const item: IrValue = { type, value, tz, owned: taking.isGiven };
+    const name = this.countsHelper(kArrayShift);
+    const shifting = this.ir.declare(name, kVoidType, [kPointerType]);
+
+    this.popNamed(value, array, tz, taking.isGiven);
+    frame.made.call(shifting, [array]);
+
+    return this.converted(frame, item, result, loc);
   }
 
   private lastTaken(

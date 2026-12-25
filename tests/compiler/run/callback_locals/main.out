@@ -1,0 +1,15 @@
+[ [ 1, 2 ], [ 2, 4 ] ] [ [ 3 ], [ 4 ] ]
+2 [ [ 5, 1 ], [ 5, 2 ], [ 5, 5 ] ]
+[ [ 1 ], [ 2 ] ] [ [], [ 0 ], [ 0, 1, 2 ] ]
+1
+undefined
+1
+a 2
+empty 7
+c 2
+[
+  'a long prefix-of more bytes',
+  'a long prefix-of more bytes',
+  'a long prefix-of more bytes:x',
+  'a long prefix-of more bytes:y'
+] a long prefix-of more bytes

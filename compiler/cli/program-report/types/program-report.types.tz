@@ -1,0 +1,13 @@
+import { TextEdits } from "../../../load/text-edits/text-edits.tz";
+import { SourceError } from "../../../diagnostic/types/message.types.tz";
+import { SourceText } from "../../../program/module/types/module.types.tz";
+
+export type OriginalText = {
+  readonly source: SourceText;
+  readonly edits: TextEdits;
+};
+
+export type PathProblems = {
+  readonly path: string;
+  readonly errors: SourceError[];
+};

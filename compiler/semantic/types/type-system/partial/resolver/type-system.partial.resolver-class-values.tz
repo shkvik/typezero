@@ -47,6 +47,7 @@ partial class TypeSystem {
       case TypeKind.Object:
       case TypeKind.Instance:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.TypeParameter:
         return true;
       default:

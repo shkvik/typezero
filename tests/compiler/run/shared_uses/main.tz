@@ -1,0 +1,39 @@
+class Note {
+  public constructor(public text: string) {}
+}
+
+function main(): void {
+  const notes = new Shared<Note[]>([new Note("a"), new Note("b")]);
+  const names = new Shared<Map<string, int>>();
+  const seen = new Shared<Set<int>>();
+  const note = new Shared<Note>("c");
+
+  names.set("x", 1);
+  names.set("y", 2);
+  seen.add(5);
+  notes.push(new Note("d"));
+
+  console.log(Array.from(names.keys()).join(","));
+  console.log(notes.map((one) => one.text).join(" "));
+  console.log(Array.from(names).length);
+
+  for (const [name, count] of names) {
+    console.log(name, count);
+  }
+
+  notes.forEach((one, index) => {
+    console.log(index, one.text);
+  });
+
+  console.log(notes.filter((one) => one.text != "a").length);
+  console.log(notes.some((one) => one.text == "d"), notes.at(-1)?.text);
+
+  const copy = structuredClone(notes.map((one) => one.text));
+
+  copy.push("changed");
+  console.log(copy.length, notes.length);
+  note.text += "!";
+  console.log(`${note.text} ${notes.length} ${names.size}`);
+}
+
+main();

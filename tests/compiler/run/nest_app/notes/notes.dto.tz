@@ -1,0 +1,10 @@
+import { IsInt, MaxLength, Min } from "../lib/dto.tz";
+
+export class CreateNoteDto {
+  @MaxLength(20)
+  public readonly title: string;
+
+  @IsInt({ message: "priority must be a whole number" })
+  @Min(1)
+  public readonly priority: int = 1;
+}

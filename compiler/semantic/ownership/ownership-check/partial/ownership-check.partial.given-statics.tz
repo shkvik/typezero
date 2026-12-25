@@ -17,7 +17,6 @@ partial class OwnershipCheck {
     expr: Expr,
     callee: Expr,
     info: Read<Callee>,
-    isOpen: boolean,
   ): void {
     if (this.holds.length <= mark) {
       return;
@@ -25,7 +24,6 @@ partial class OwnershipCheck {
 
     const args = this.callArguments(expr);
     const callees = this.calleeIds(callee, info, args);
-    const isOpenCall = isOpen || this.hasOpenArgument(args);
     const loc = expr.loc;
 
     for (const held of this.heldStatics(mark, loc)) {
@@ -33,7 +31,6 @@ partial class OwnershipCheck {
         home: this.home,
         loc,
         callees: callees.slice(),
-        isOpen: isOpenCall,
         key: held.key,
         word: this.callText(callee),
         other: held.other,
@@ -83,7 +80,6 @@ partial class OwnershipCheck {
       const site = `${check.home} ${check.loc}`;
       const isChanged = this.isChangedBy(
         check.callees,
-        check.isOpen,
         check.key,
       );
       if (!isChanged || reported.has(site)) {

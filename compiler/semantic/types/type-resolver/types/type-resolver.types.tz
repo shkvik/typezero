@@ -40,6 +40,7 @@ export enum PlainBuiltin {
   Void,
   Undefined,
   AnyObject,
+  Shareable,
 }
 
 export enum GenericBuiltin {
@@ -210,6 +211,12 @@ export type EnumFrame = {
   readonly module: int;
   readonly decl: EnumDecl;
   readonly steps: EnumStep[];
+};
+
+export type EnumRow = {
+  readonly name: string;
+  readonly text: string | undefined;
+  readonly number: string | undefined;
 };
 
 export type EnumHome = {

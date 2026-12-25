@@ -1,0 +1,24 @@
+main.tz:15:11: error TZ4023: 'value' is a readonly array, so it cannot be changed
+    value.push("added");
+          ^
+main.tz:25:11: error TZ4023: 'value' is a readonly array, so it cannot be changed
+    value.push("added");
+          ^
+main.tz:31:11: error TZ4021: 'value.title' is only lent for reading here, so it cannot be changed
+    value.title = "b";
+          ^
+main.tz:32:5: error TZ4021: 'value' is only lent for reading here, so it cannot be changed
+    value.rename("c");
+    ^
+main.tz:37:23: error TZ4021: 'values[...]' is only lent for reading here, so it cannot be changed
+  const first = values[0];
+                      ^
+main.tz:47:7: error TZ4004: 'first' was given away on line 45, so it cannot be used here
+  if (first instanceof Doc && second instanceof Doc) {
+      ^
+main.tz:48:17: error TZ4004: 'first' was given away on line 45, so it cannot be used here
+    first.title = "b";
+                ^
+main.tz:54:10: error TZ4010: parameter 'value' is only lent to the function; to keep it, write 'Own<T>' as its type
+  return value;
+         ^

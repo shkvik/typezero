@@ -1,0 +1,213 @@
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ClassCase } from "../types/class-values.types.tz";
+import { kClassName, kTestName } from "../const/class-values.const.tz";
+
+partial class ClassValues {
+  private testsWritten(): void {
+    for (const { id, module } of this.walked.slice()) {
+      this.instanceWritten(id, module);
+      this.wordWritten(id, module);
+    }
+  }
+
+  private instanceWritten(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Binary || expr.op != BinaryOp.InstanceOf) {
+      return;
+    }
+
+    const right = tree.exprOf(expr.rhsId);
+    const left = tree.exprOf(expr.lhsId);
+    const isNamed = this.values.classOfName(right, module) != undefined;
+    if (isNamed || !this.isClassValue(right)) {
+      return;
+    }
+
+    const given = this.values.answers.typeOf(left);
+    const type = this.values.answers.typeOf(right);
+    const start = this.startOf(left, module);
+    const end = this.endOf(right, module);
+    const word = this.tokenIndex(module, expr.loc);
+    const mark = this.moduleTexts.token(module, word);
+    if (given == undefined || type == undefined || mark == undefined) {
+      return;
+    }
+    if (type.kind != TypeKind.Class || start < 0 || end < 0) {
+      return;
+    }
+
+    const name = this.testCall(
+      given,
+      this.values.types.store.classInstanceOf(type),
+    );
+
+    this.callUsed(name, module);
+    this.moduleTexts.edited(module, start, start, `${name}(`);
+    this.moduleTexts.edited(module, mark.start, mark.end, ",");
+    this.moduleTexts.edited(module, end, end, ")");
+  }
+
+  private testCall(given: Type, wanted: Type): string {
+    const writer = new TypeWriter();
+    const text = writer.text(this.values.types, given);
+    const cases: ClassCase[] = [];
+
+    for (const one of this.classesOf(wanted)) {
+      const name = writer.named({ module: one.module, name: one.name });
+
+      cases.push({
+        number: one.number,
+        line: `return value instanceof ${name};`,
+      });
+    }
+
+    this.homesNoted(writer);
+
+    return this.callNamed(`test ${text} ${wanted.id}`, kTestName, {
+      name: "",
+      result: "boolean",
+      params: [`value: Read<${text}>`, `cls: ${kClassName}`],
+      cases,
+    });
+  }
+
+  private wordWritten(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Binary) {
+      return;
+    }
+    if (expr.op != BinaryOp.Eq && expr.op != BinaryOp.Ne) {
+      return;
+    }
+
+    const left = tree.exprOf(expr.lhsId);
+    const right = tree.exprOf(expr.rhsId);
+    if (left.kind != ExprKind.Unary || left.op != UnaryOp.TypeOf) {
+      return;
+    }
+
+    const operand = tree.exprOf(left.operandId);
+    const type = this.declaredOf(operand, module);
+    if (right.kind != ExprKind.StringLit || type == undefined) {
+      return;
+    }
+
+    const parts = this.values.types.unionMembers(type);
+    const hasClass = parts.some((part) => part.kind == TypeKind.Class);
+    const isObject = right.value == "object";
+    const isClass = right.value == "function" || right.value == "class";
+    if (!hasClass || (!isObject && !isClass)) {
+      return;
+    }
+
+    const start = this.tokenIndex(module, left.loc);
+    const first = this.moduleTexts.token(module, start);
+    const from = this.startOf(operand, module);
+    const to = this.endOf(operand, module);
+    const last = this.endOf(right, module);
+    if (first == undefined || from < 0 || to < 0 || last < 0) {
+      return;
+    }
+
+    const isPlain = isClass == (expr.op == BinaryOp.Eq);
+    let open = "!(";
+
+    if (isPlain) {
+      open = "(";
+    }
+
+    this.nameUsed(kClassName, module);
+    this.moduleTexts.edited(module, first.start, from, open);
+    this.moduleTexts.edited(module, to, last, ` instanceof ${kClassName})`);
+  }
+
+  private declaredOf(expr: Expr, module: int): Type | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return this.values.answers.typeOf(expr);
+    }
+
+    const target = this.values.valueTargetOf(expr, module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    return this.values.declaredOf(target);
+  }
+
+  private startOf(expr: Expr, module: int): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return this.startOf(tree.exprOf(expr.objectId), module);
+      case ExprKind.Call:
+        return this.startOf(tree.exprOf(expr.calleeId), module);
+      case ExprKind.OptionalChain:
+        return this.startOf(tree.exprOf(expr.chainId), module);
+      case ExprKind.Name:
+      case ExprKind.StringLit:
+        return expr.loc;
+      default:
+        return -1;
+    }
+  }
+
+  private endOf(expr: Expr, module: int): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+      case ExprKind.Member:
+      case ExprKind.StringLit: {
+        const at = this.tokenIndex(module, expr.loc);
+
+        return this.moduleTexts.token(module, at)?.end ?? -1;
+      }
+      case ExprKind.Index: {
+        const inner = this.endOf(tree.exprOf(expr.objectId), module);
+
+        return this.closedAfter(module, inner, TokenKind.LBracket);
+      }
+      case ExprKind.Call: {
+        const inner = this.endOf(tree.exprOf(expr.calleeId), module);
+
+        return this.closedAfter(module, inner, TokenKind.LParen);
+      }
+      case ExprKind.OptionalChain:
+        return this.endOf(tree.exprOf(expr.chainId), module);
+      default:
+        return -1;
+    }
+  }
+
+  private closedAfter(module: int, end: int, open: TokenKind): int {
+    let index = 0;
+
+    while (this.moduleTexts.kindAt(module, index) != TokenKind.End) {
+      const token = this.moduleTexts.token(module, index);
+      const isHere =
+        token != undefined && token.start >= end && token.kind == open;
+      if (isHere) {
+        const close = this.moduleTexts.closeAt(module, index);
+
+        return this.moduleTexts.token(module, close)?.end ?? -1;
+      }
+
+      index += 1;
+    }
+
+    return -1;
+  }
+}

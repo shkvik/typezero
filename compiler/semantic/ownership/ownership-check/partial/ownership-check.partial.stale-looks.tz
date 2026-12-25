@@ -1,5 +1,6 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import { Code } from "../../../../diagnostic/code.tz";
+import { LinkKind } from "../../../../program/module/types/module.types.tz";
 import {
   CodeStep,
   ConstantPlace,
@@ -10,7 +11,11 @@ import {
   StepKind,
   StepPlace,
 } from "../types/ownership-check.types.tz";
-import { kNobody, kNoStep } from "../const/ownership-check.const.tz";
+import {
+  kEntryModule,
+  kNobody,
+  kNoStep,
+} from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
   private noteEarlyLook(root: int, loc: int): void {
@@ -195,7 +200,7 @@ partial class OwnershipCheck {
       return false;
     }
 
-    return this.isUsedBy(step.callees, step.isOpen, key);
+    return this.isUsedBy(step.callees, key);
   }
 
   private readonly changesLook(index: int, key: int): boolean {
@@ -204,7 +209,7 @@ partial class OwnershipCheck {
       return false;
     }
     if (step.kind == StepKind.Call) {
-      return this.isLookChangedBy(step.callees, step.isOpen, key);
+      return this.isLookChangedBy(step.callees, key);
     }
     if (step.kind != StepKind.Change || step.by == key) {
       return false;
@@ -315,7 +320,7 @@ partial class OwnershipCheck {
         continue;
       }
 
-      const key = this.earlyConstant(call.callees, call.order);
+      const key = this.earlyConstant(call);
       const place = this.constants.get(key) ?? this.staticPlaces.get(key);
       if (place == undefined) {
         continue;
@@ -346,8 +351,8 @@ partial class OwnershipCheck {
     });
   }
 
-  private readonly earlyConstant(callees: Read<int[]>, order: int): int {
-    const waiting: int[] = callees.slice();
+  private earlyConstant(call: Read<EarlyCall>): int {
+    const waiting: int[] = call.callees.slice();
     const seen = new Set<int>();
 
     for (let index: int = 0; index < waiting.length; index++) {
@@ -360,14 +365,64 @@ partial class OwnershipCheck {
 
       for (const key of this.usesOf(code)) {
         const at = this.declareSteps.get(key) ?? kNoStep;
-        if (at > order) {
+        if (at > call.order) {
           return key;
         }
       }
 
-      waiting.push(...this.calleesOf(code));
+      waiting.push(...this.calledFrom(code, call.home));
     }
 
     return kNobody;
+  }
+
+  private calledFrom(code: int, home: int): int[] {
+    const callees = this.calleesOf(code);
+    if (!this.isOpenCode(code)) {
+      return callees;
+    }
+
+    return callees.filter((id) => {
+      const own = this.codeForms.get(id)?.home;
+
+      return own == undefined || this.isModuleLoaded(home, own);
+    });
+  }
+
+  private isModuleLoaded(home: int, module: int): boolean {
+    const known = this.loadedModules.get(home);
+    if (known != undefined) {
+      return known.has(module);
+    }
+
+    const found = this.modulesLoadedBy(home);
+    const isLoaded = found.has(module);
+
+    this.loadedModules.set(home, found);
+
+    return isLoaded;
+  }
+
+  private readonly modulesLoadedBy(home: int): Set<int> {
+    const program = this.values.types.program;
+    const last = program.order.indexOf(home);
+    const waiting = program.order.slice(0, last + 1);
+    const seen = new Set<int>(waiting);
+
+    for (let index: int = 0; index < waiting.length; index++) {
+      const module = program.modules[waiting[index] ?? kEntryModule];
+      if (module?.isLate == true) {
+        continue;
+      }
+
+      for (const link of module?.links ?? []) {
+        if (link.kind == LinkKind.Module && !seen.has(link.target)) {
+          seen.add(link.target);
+          waiting.push(link.target);
+        }
+      }
+    }
+
+    return seen;
   }
 }

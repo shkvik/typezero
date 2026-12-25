@@ -38,11 +38,15 @@ partial class Lowering {
   private mapLoopOf(frame: Frame, statement: ForOfStmt): MapLoop | undefined {
     const tree = this.values.types.program.tree;
 
-    if (statement.isAwait || statement.keys) {
+    if (statement.isAwait) {
       return undefined;
     }
 
     const iterable = tree.exprOf(statement.iterableId);
+    if (statement.keys) {
+      return this.tableKeysLoop(frame, iterable);
+    }
+
     const loop = this.mapLoopSource(frame, iterable);
     if (loop == undefined) {
       return undefined;
@@ -54,8 +58,22 @@ partial class Lowering {
     return loop;
   }
 
+  private tableKeysLoop(frame: Frame, iterable: Expr): MapLoop | undefined {
+    const type = this.typeIn(frame, iterable);
+    if (type == undefined || !this.isTable(type)) {
+      return undefined;
+    }
+
+    return {
+      map: iterable,
+      type: this.values.types.definedType(type),
+      kind: kKeysLoop,
+    };
+  }
+
   private mapLoopSource(frame: Frame, iterable: Expr): MapLoop | undefined {
-    const listed = this.listedMap(frame, iterable);
+    const listed =
+      this.listedMap(frame, iterable) ?? this.tableLoop(frame, iterable);
     if (listed != undefined) {
       return listed;
     }

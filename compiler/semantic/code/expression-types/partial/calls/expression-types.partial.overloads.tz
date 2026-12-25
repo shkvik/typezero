@@ -208,7 +208,7 @@ partial class ExpressionTypes {
     }
   }
 
-  private readonly parentVariants(
+  private parentVariants(
     entry: Read<ClassMemberEntry>,
     name: string,
   ): ClassMemberEntry | undefined {

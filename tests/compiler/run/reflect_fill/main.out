@@ -1,0 +1,25 @@
+0 10 AB true
+10 a,b 1
+iron no note 1.5
+7 Ok { value: '{"a":[1,null]}' }
+0 5 AB true
+10 a,b 1
+iron n 3
+-4 Ok { value: '{"a":[1,null]}' }
+0 10 AB true
+10 a,b 1
+iron no note 1.5
+7 Ok { value: '{"a":[1,null]}' }
+REFLECT_FILL_ERROR_MISSING_FIELD could not fill JoinDto: field items is missing
+REFLECT_FILL_ERROR_UNKNOWN_FIELD could not fill JoinDto: it has no field extra; its fields are page, take, code, mode, points, tags, items, first, note, rating, small, raw
+REFLECT_FILL_ERROR_TYPE could not fill JoinDto: field take is int, and the value given is double 5.5
+REFLECT_FILL_ERROR_TYPE could not fill JoinDto: field take is int, and the value given is string '5'
+REFLECT_FILL_ERROR_TYPE could not fill JoinDto: field small is int32, and the value given is double 3000000000
+REFLECT_FILL_ERROR_MISSING_FIELD could not fill ItemDto: field count is missing
+REFLECT_FILL_ERROR_TYPE could not fill ItemDto: field count is int, and the value given is string 'x'
+REFLECT_FILL_ERROR_TYPE could not fill JoinDto: field mode is Mode, and the value given is string 'turbo'
+REFLECT_FILL_ERROR_TYPE could not fill JoinDto: field points is 8 | 10 | 12, and the value given is double 9
+REFLECT_FILL_ERROR_TYPE could not fill JoinDto: field tags[1] is string, and the value given is double 5
+REFLECT_FILL_ERROR_CLASS could not fill Engine: it sets its fields in a constructor; make it with Reflect.construct(Engine, [...])
+REFLECT_FILL_ERROR_TYPE could not fill ItemDto: field count is int, and the value given is double 1e+30
+10 true 1.5

@@ -156,6 +156,74 @@ partial class ExpressionTypes {
     return this.functionAt(target.module, target.loc);
   }
 
+  private isReplaced(decl: ClassDecl, module: int): boolean {
+    const tree = this.types.program.tree;
+    const known = this.replacedClasses.get(decl.id);
+    if (tree.countOf(decl.decoratorsList) == 0) {
+      return false;
+    }
+    if (known != undefined) {
+      return known;
+    }
+
+    this.replacedClasses.set(decl.id, false);
+
+    for (const one of tree.decoratorsOf(decl.decoratorsList)) {
+      if (this.mayReplace(tree.exprOf(one.exprId), module)) {
+        this.replacedClasses.set(decl.id, true);
+      }
+    }
+
+    return this.replacedClasses.get(decl.id) ?? false;
+  }
+
+  private mayReplace(expr: Expr, module: int): boolean {
+    if (this.isMetadataDecorator(expr, module)) {
+      return false;
+    }
+
+    const type = this.decoratorSeen(expr, module);
+    if (type.kind != TypeKind.Function) {
+      return true;
+    }
+
+    const result = this.types.store.returnTypeOf(type);
+
+    return (
+      result.kind != TypeKind.Void && result.kind != TypeKind.Undefined
+    );
+  }
+
+  private decoratorSeen(expr: Expr, module: int): Type {
+    const tree = this.types.program.tree;
+    if (expr.kind == ExprKind.Name) {
+      return this.functionSeen(expr, module) ?? this.peekType(expr, module);
+    }
+    if (expr.kind != ExprKind.Call) {
+      return this.peekType(expr, module);
+    }
+
+    const maker = this.functionSeen(tree.exprOf(expr.calleeId), module);
+    if (maker == undefined || maker.kind != TypeKind.Function) {
+      return this.peekType(expr, module);
+    }
+
+    return this.types.store.returnTypeOf(maker);
+  }
+
+  private functionSeen(expr: Expr, module: int): Type | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    return this.functionAt(target.module, target.loc);
+  }
+
   private readonly isMetadataDecorator(expr: Expr, module: int): boolean {
     const tree = this.types.program.tree;
 

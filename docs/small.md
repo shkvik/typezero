@@ -214,7 +214,7 @@ C++ первое принимает и читает как `(a ?? b) || c`, а �
   (`typeof x == "double"` у `string | int`), — ошибка «never "double"». То же у `case` в
   `switch (typeof x)`. В копии обобщённой функции такие сравнения просто известны при сборке.
 - **Сужение.** `typeof u == "int"` у `unknown` даёт `int` (без перевода в `double`), `"uint8"` —
-  `uint8`, `"decimal"` — `decimal`, `"array"` — `unknown[]`, `"object"` и `"class"` — `object`. У
+  `uint8`, `"decimal"` — `decimal`, `"array"` — `readonly unknown[]`, `"object"` и `"class"` — `object`. У
   `Json`: `"double"` — `double`, `"array"` — `Json[]`, `"object"` — объект `Json` без `null` и
   массива. Лишние проверки из TS после `typeof x == "object"` — ошибка: `x != null` («never null
   here») и `Array.isArray(x)` («never an array here»); читатель из TS думал бы, что они нужны.

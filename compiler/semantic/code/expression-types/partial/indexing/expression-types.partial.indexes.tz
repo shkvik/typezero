@@ -3,10 +3,9 @@ import {
   Expr,
   IndexExpr,
   MemberExpr,
+  ExprKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  kRewritingMethods,
-} from "../../../index-rules/const/index-rules.const.tz";
+import { kRewritingMethods } from "../../../index-rules/const/index-rules.const.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
@@ -19,6 +18,7 @@ import {
   kResizingMethods,
   kTupleJoin,
 } from "../../const/expression-types.const.tz";
+import { kSharedSlotName } from "../../../../shared-values/const/shared-values.const.tz";
 
 partial class ExpressionTypes {
   private indexTyped(expr: IndexExpr, module: int): Type {
@@ -156,6 +156,9 @@ partial class ExpressionTypes {
 
       return this.types.store.plain(TypeKind.Error);
     }
+    if (this.isHolderSlot(index)) {
+      return this.types.definedType(item);
+    }
     if (
       this.isProvenIndex(
         tree.exprOf(expr.objectId),
@@ -167,6 +170,19 @@ partial class ExpressionTypes {
     }
 
     return this.types.optional(item);
+  }
+
+  private readonly isHolderSlot(index: Expr): boolean {
+    const tree = this.types.program.tree;
+
+    if (index.kind != ExprKind.Member || index.name != kSharedSlotName) {
+      return false;
+    }
+
+    const holder = this.answers.typeOf(tree.exprOf(index.objectId));
+    const decl = holder == undefined ? undefined : this.classDeclOf(holder);
+
+    return decl != undefined && this.isSharedHolder(decl);
   }
 
   private indexPositionCheck(index: Expr, key: Type, module: int): void {

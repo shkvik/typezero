@@ -81,7 +81,10 @@ partial class Lowering {
     first: Expr,
     second: Expr,
   ): IrValue | undefined {
-    const inPlace = this.swappedInPlace(frame, first, second);
+    const inPlace =
+      this.swappedInPlace(frame, first, second) ??
+      this.itemsSwapped(frame, first, second) ??
+      this.mixedSwapped(frame, first, second);
     if (inPlace != undefined) {
       return inPlace;
     }

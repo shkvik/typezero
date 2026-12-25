@@ -1,6 +1,9 @@
 import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
@@ -12,6 +15,7 @@ import {
   kStringType,
   kTextCompareC,
   kTextModule,
+  kDoubleType,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
 
@@ -79,6 +83,12 @@ partial class Lowering {
     if (given == undefined || type == undefined) {
       return undefined;
     }
+    if (this.isBoolean(given.tz)) {
+      const opcode = IrOpcode.UIToFP;
+      const value = frame.made.cast(opcode, given.value, kDoubleType);
+
+      return { type: kDoubleType, value, tz: double };
+    }
     if (!this.isString(given.tz) || type.kind != TypeKind.Result) {
       return this.converted(frame, given, double, call.loc);
     }
@@ -118,6 +128,33 @@ partial class Lowering {
     const target: RuntimeTarget = { module: kTextModule, name: "integerOf" };
     const args = [given, base];
     const found = this.runtimeFunctionCall(frame, target, [], args, call.loc);
+
+    this.dropping(frame, given);
+
+    return found;
+  }
+
+  private parsedDouble(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const given = this.value(frame, tree.exprOf(argument.exprId));
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const name = "leadingNumberOf";
+    const target: RuntimeTarget = { module: kTextModule, name };
+    const found = this.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [given],
+      call.loc,
+    );
 
     this.dropping(frame, given);
 

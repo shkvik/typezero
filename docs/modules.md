@@ -163,6 +163,8 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
 - `JSON.parse(text)` возвращает `Result<Json, JsonError>` (в TS — `any`, а `any` у нас нет).
   Синтаксическая ошибка — `Err` с местом в тексте.
+- Число длиннее 15 цифр помнит свой текст, и `JSON.stringify` пишет его без изменений
+  (`9007199254740993` не становится `…992`, как в node). `typeof` и арифметика видят `double`.
 - Числа в `Json` — `double` (JSON не различает целые и дробные; `typeof` у них — `"double"`);
   в `int` переводят явно: `Math.trunc(port).toInt()` с доказательством, что влезает
   ([numbers.md](numbers.md)), — или сразу `JSON.parse<Config>` с полем `port: int`: тогда

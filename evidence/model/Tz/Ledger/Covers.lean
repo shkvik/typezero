@@ -456,6 +456,12 @@ theorem Fits.covered {place : Nat → Blk} {tag : Blk → Option Tag} {head afte
     exact inside_on mapped
       (fits.looks x t i s _ other known look found_other here sound_other y inside)
   case sized => exact fits.sized
+  case choice => exact fits.choice
+  case choices =>
+    intro a root t y known frozen under
+    obtain ⟨_, _, other, found, _, same_shape, _, _, same_frozen, _⟩ := rooted known
+    rw [← same_shape] at under
+    exact fits.choices _ other t y found (same_frozen.trans frozen) under
   case empties =>
     intro a root known alive soft_a e among
     obtain ⟨_, _, other, found, alive_other, _, _, _, same_frozen, _, empty, _⟩ := rooted known

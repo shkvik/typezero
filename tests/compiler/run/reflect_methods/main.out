@@ -1,0 +1,5 @@
+GET list list [10,2,3]
+GET  find "five 15"
+GET  find error no id
+GET  find error argument 1 of Notes.find must be int
+GET  find error Notes.find takes 2 arguments, but got 1

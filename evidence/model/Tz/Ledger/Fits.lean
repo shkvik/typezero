@@ -52,6 +52,22 @@ structure Tag where
   shape : Shape
   level : Nat
 
+/-- A block of a shape that says it is of one of several classes holds the fields of one of
+them: one of the parts that stand for a class holds something. -/
+def Shape.Chosen (s : Shape) (held : Nat → List Blk) : Prop :=
+  s.choice = true → ∃ i, s.picked i = true ∧ held i ≠ []
+
+/-- A block with no part that stands for a class is as it should be, whatever it holds. -/
+theorem Shape.chosen_plain {s : Shape} (plain : s.choice = false) (held : Nat → List Blk) :
+    s.Chosen held := by
+  intro choice
+  rw [plain] at choice
+  cases choice
+
+theorem Shape.leaf_plain : Shape.leaf.choice = false := rfl
+
+theorem Shape.list_plain : (Shape.list .leaf).choice = false := rfl
+
 /-- The block `y` of the shape `t` is a part of the value whose block is `b` and whose
 shape is `s`: `b` itself, or what a cell of an owning part of such a block points at. -/
 inductive Under (cells : Blk → Nat → List Blk) (s : Shape) (b : Blk) : Shape → Blk → Prop
@@ -103,7 +119,16 @@ theorem Shape.still_partIn : ∀ {s : Shape} {i : Nat} {p : Part}, s.still = tru
     simp only [Shape.still, Bool.and_eq_true] at still
     have same : Part.own item = p := by simpa [Shape.partIn] using part
     exact ⟨rfl, item, same.symm, still.1⟩
+  | .pick item rest, 0, p, still, part => by
+    simp only [Shape.still, Bool.and_eq_true] at still
+    have same : Part.own item = p := by simpa [Shape.partIn] using part
+    exact ⟨rfl, item, same.symm, still.1⟩
   | .fix item rest, i + 1, p, still, part => by
+    simp only [Shape.still, Bool.and_eq_true] at still
+    have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
+    have below := Shape.still_partIn (s := rest) still.2 deeper
+    simpa [Shape.fixedIn] using below
+  | .pick item rest, i + 1, p, still, part => by
     simp only [Shape.still, Bool.and_eq_true] at still
     have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
     have below := Shape.still_partIn (s := rest) still.2 deeper
@@ -114,6 +139,7 @@ theorem Shape.still_flat : ∀ {s : Shape}, s.still = true → s.flat = s
   | .own _ _, _ => rfl
   | .look _ _, _ => rfl
   | .fix _ _, _ => rfl
+  | .pick _ _, _ => rfl
   | .var _, _ => rfl
   | .knot _ _, still => by simp [Shape.still] at still
 
@@ -284,6 +310,11 @@ structure Fits (frame : Blk → Prop) (guest : Blk → Option Shape)
   gazes : ∀ n root t y i s, c.root n = some root → root.frozen = true →
     root.stale = false → Under m.cells root.shape (place n) t y →
     t.part i = some (.look s) → ∀ z ∈ m.cells y i, Inside place tag c m.cells root.srcs s z
+  /-- A part of a value that is of one of several classes holds the fields of one of them. -/
+  choice : ∀ x t, tag x = some t → t.shape.Chosen (m.cells x)
+  /-- So does such a block under a root that may only be read. -/
+  choices : ∀ n root t y, c.root n = some root → root.frozen = true →
+    Under m.cells root.shape (place n) t y → t.Chosen (m.cells y)
   /-- A register the check holds for firm points at a block reached through fixed parts
   only from the block of one of its roots, while those roots are alive. -/
   firms : ∀ r tops s x, c.firm r = true →
@@ -565,6 +596,7 @@ theorem Shape.partIn_lt : ∀ {s : Shape} {i : Nat} {p : Part}, s.partIn i = som
   | .own _ rest, 0, _, _ => Nat.succ_pos _
   | .look _ rest, 0, _, _ => Nat.succ_pos _
   | .fix _ rest, 0, _, _ => Nat.succ_pos _
+  | .pick _ rest, 0, _, _ => Nat.succ_pos _
   | .own _ rest, i + 1, p, part => by
     have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
     exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
@@ -572,6 +604,9 @@ theorem Shape.partIn_lt : ∀ {s : Shape} {i : Nat} {p : Part}, s.partIn i = som
     have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
     exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
   | .fix _ rest, i + 1, p, part => by
+    have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
+    exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
+  | .pick _ rest, i + 1, p, part => by
     have deeper : rest.partIn i = some p := by simpa [Shape.partIn] using part
     exact Nat.succ_lt_succ (Shape.partIn_lt deeper)
 

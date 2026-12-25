@@ -18,8 +18,10 @@ import {
   kMathAbsolute,
   kMathCeil,
   kMathFloor,
+  kMathOfDoubles,
   kMathsModule,
   kMathTrunc,
+  kMathValues,
   kPointerType,
   kStaticHolders,
   kTextModule,
@@ -84,11 +86,74 @@ partial class Lowering {
 
         return this.runtimeFunctionCall(frame, target, [], [], call.loc);
       }
+      case "Math.random": {
+        const name = "random";
+        const target: RuntimeTarget = { module: kMathsModule, name };
+
+        return this.runtimeFunctionCall(frame, target, [], [], call.loc);
+      }
+      case "Number.isInteger":
+      case "Number.isSafeInteger":
+      case "Number.parseInt":
+      case "Number.parseFloat":
+        return this.numberCall(frame, call, member.name);
+      case "Math.hypot":
+        return this.mathLength(frame, call);
       default:
+        if (holderName == "Math" && kMathOfDoubles.includes(member.name)) {
+          return this.mathOfDoubles(frame, call, member.name);
+        }
+        if (holderName == "Math") {
+          const more = this.mathMore(frame, call, member);
+          if (more != undefined) {
+            return more;
+          }
+        }
+
         this.notLowered(frame.module, call.loc, `a call of ${key}`);
 
         return undefined;
     }
+  }
+
+  private mathValue(
+    frame: Read<Frame>,
+    expr: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const holder = tree.exprOf(expr.objectId);
+    const known = kMathValues.find((one) => one.name == expr.name);
+    const isMath = this.nameOf(holder) == "Math";
+    if (this.nameOf(holder) == "Number") {
+      return this.numberValue(expr.name);
+    }
+    if (known == undefined || !isMath || !this.isStaticHolder(frame, holder)) {
+      return undefined;
+    }
+
+    return this.doubleValue(known.value);
+  }
+
+  private mathOfDoubles(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const double = this.values.types.store.plain(TypeKind.Double);
+    const values = this.mathArguments(frame, call, double);
+    if (values == undefined) {
+      return undefined;
+    }
+
+    const params = values.map((value) => kDoubleType);
+    const callee = this.ir.declare(name, kDoubleType, params);
+
+    return {
+      type: kDoubleType,
+      value: frame.made.call(callee, values),
+      tz: double,
+    };
   }
 
   private readonly nameOf(expr: Expr): string {
@@ -139,6 +204,12 @@ partial class Lowering {
     call: CallExpr,
     isMin: boolean,
   ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (tree.argumentsOf(call.argsList).some((one) => one.spread)) {
+      return this.mathSpread(frame, call, isMin);
+    }
+
     const result = this.typeOf(call);
     const type = this.typeOrUndefined(result);
     if (result == undefined || type == undefined) {
@@ -154,12 +225,7 @@ partial class Lowering {
     let picked: LLVMValue = first;
 
     for (const value of values.slice(1)) {
-      const isLess = this.lessTest(frame, value, picked, result);
-      if (isMin) {
-        picked = frame.made.select(isLess, value, picked);
-      } else {
-        picked = frame.made.select(isLess, picked, value);
-      }
+      picked = this.mathBetter(frame, value, picked, result, isMin);
     }
 
     return { type, value: picked, tz: result };
@@ -335,10 +401,10 @@ partial class Lowering {
     count: int,
     loc: int,
   ): IrValue | undefined {
-    const unknown = this.values.types.store.plain(TypeKind.Unknown);
+    const bare = this.values.types.store.plain(TypeKind.Void);
     const int = this.values.types.store.integer(64, false);
     const size = this.ir.integer(kIntType, `${count}`);
-    const cells: IrValue = { type: kPointerType, value: slot, tz: unknown };
+    const cells: IrValue = { type: kPointerType, value: slot, tz: bare };
     const total: IrValue = { type: kIntType, value: size, tz: int };
     const target: RuntimeTarget = { module: kTextModule, name };
 

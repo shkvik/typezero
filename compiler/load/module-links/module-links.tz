@@ -1,0 +1,158 @@
+import { dirname, join, relative } from "node:path";
+import { ExportForm } from "../../program/ast/types/ast.types.modules.tz";
+import { Program } from "../../program/module/types/module.types.tz";
+import { ModuleTexts } from "../module-texts/module-texts.tz";
+import { NameHome, NamesUsed } from "./types/module-links.types.tz";
+
+export class ModuleLinks {
+  private readonly homes: Map<string, NameHome>;
+  private readonly used: Map<string, NamesUsed>;
+
+  public constructor() {
+    this.homes = new Map<string, NameHome>();
+    this.used = new Map<string, NamesUsed>();
+  }
+
+  public homeNoted(home: NameHome): void {
+    this.homes.set(`${home.module} ${home.name}`, home);
+  }
+
+  public nameUsed(module: int, file: string, name: string): void {
+    const key = `${file} ${module}`;
+    if (!this.used.has(key)) {
+      this.used.set(key, { module, file, names: [] });
+    }
+
+    const names = this.used.get(key)?.names;
+    if (names != undefined && !names.includes(name)) {
+      names.push(name);
+    }
+  }
+
+  public readonly isFileUsed(file: string): boolean {
+    for (const one of this.used.values()) {
+      if (one.file == file) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public readonly written(
+    program: Read<Program>,
+    texts: ModuleTexts,
+    entry: string,
+  ): void {
+    const heads = new Map<int, string>();
+
+    for (const { module, file, names } of this.used.values()) {
+      const path = program.modules[module]?.source.path ?? "";
+      const line = this.importLine(path, this.pathOf(entry, file), names);
+      const known = heads.get(module) ?? "";
+
+      heads.set(module, `${known}${line} `);
+    }
+    for (const [module, text] of heads) {
+      texts.tokensNeeded(program, module);
+
+      const at = texts.token(module, 0)?.start ?? 0;
+
+      texts.edited(module, at, at, text);
+    }
+
+    this.exportsWritten(program, texts);
+  }
+
+  private readonly exportsWritten(
+    program: Read<Program>,
+    texts: ModuleTexts,
+  ): void {
+    const missing = new Map<int, string[]>();
+
+    for (const { module, name } of this.homes.values()) {
+      if (this.exportedFrom(program, module).includes(name)) {
+        continue;
+      }
+
+      const known = missing.get(module)?.slice() ?? [];
+
+      if (!known.includes(name)) {
+        known.push(name);
+      }
+
+      missing.set(module, known);
+    }
+
+    for (const [module, names] of missing) {
+      const end = program.modules[module]?.source.text.length ?? 0;
+      const text = `\nexport { ${names.join(", ")} };\n`;
+
+      texts.edited(module, end, end, text);
+    }
+  }
+
+  private readonly exportedFrom(
+    program: Read<Program>,
+    module: int,
+  ): string[] {
+    const file = program.modules[module]?.file;
+    const names: string[] = [];
+
+    for (const decl of program.tree.exportsOf(file?.exportsList)) {
+      if (decl.form != ExportForm.Local || decl.from != undefined) {
+        continue;
+      }
+
+      for (const name of program.tree.namesOf(decl.namesList)) {
+        names.push(name.as);
+      }
+    }
+
+    return names;
+  }
+
+  public readonly homesText(program: Read<Program>, path: string): string[] {
+    const homes = new Map<int, string[]>();
+    const lines: string[] = [];
+
+    for (const { module, name } of this.homes.values()) {
+      const known = homes.get(module)?.slice() ?? [];
+
+      known.push(name);
+      homes.set(module, known);
+    }
+
+    for (const [module, names] of homes) {
+      const from = program.modules[module]?.source.path ?? "";
+      const list = names.map((name) => `${name} as ${name}$${module}`);
+
+      lines.push(this.importLine(path, from, list));
+    }
+
+    return lines;
+  }
+
+  public readonly importLine(
+    path: string,
+    from: string,
+    names: Read<string[]>,
+  ): string {
+    const list = names.join(", ");
+
+    return `import { ${list} } from "${this.pathBetween(path, from)}";`;
+  }
+
+  public readonly pathOf(entry: string, file: string): string {
+    return join(dirname(entry), file).replaceAll("\\", "/");
+  }
+
+  private readonly pathBetween(from: string, to: string): string {
+    const path = relative(dirname(from), to).replaceAll("\\", "/");
+    if (path.startsWith(".")) {
+      return path;
+    }
+
+    return `./${path}`;
+  }
+}

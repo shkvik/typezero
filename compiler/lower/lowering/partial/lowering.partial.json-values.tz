@@ -5,7 +5,6 @@ import {
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
-import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -16,7 +15,6 @@ import {
   kJsonLayout,
   kJsonTypeName,
   kJsonsModule,
-  kLayoutHead,
   kPointerType,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -161,6 +159,17 @@ partial class Lowering {
     const json = this.values.types.store.plain(TypeKind.Json);
 
     return this.values.types.optional(json);
+  }
+
+  private jsonCloned(
+    frame: Read<Frame>,
+    value: Read<IrValue>,
+    loc: int,
+  ): IrValue | undefined {
+    const given = [this.jsonRaw(value)];
+    const made = this.jsonCall(frame, "jsonCopied", given, loc);
+
+    return this.jsonOwned(made, value.tz);
   }
 
   private jsonNullValue(frame: Read<Frame>, loc: int): IrValue | undefined {
@@ -332,10 +341,13 @@ partial class Lowering {
 
   private jsonMoved(frame: Frame, moved: IrValue, expr: NameExpr): IrValue {
     const seen = this.typeOf(expr);
-    if (seen == undefined || !this.isJsonish(moved.tz)) {
+    if (seen == undefined || seen.kind == TypeKind.Error) {
       return moved;
     }
-    if (seen.kind == TypeKind.Error || this.isJsonish(seen)) {
+    if (this.isBoxed(moved.tz) && !this.isBoxed(seen)) {
+      return this.converted(frame, moved, seen, expr.loc) ?? moved;
+    }
+    if (!this.isJsonish(moved.tz) || this.isJsonish(seen)) {
       return moved;
     }
 

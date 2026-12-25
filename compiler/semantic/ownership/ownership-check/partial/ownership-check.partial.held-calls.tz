@@ -129,7 +129,6 @@ partial class OwnershipCheck {
     callee: Expr,
     info: Read<Callee>,
     callees: Read<int[]>,
-    isOpen: boolean,
   ): void {
     const isChanging = this.hadAccess;
     const decl = this.declOf(info);
@@ -169,7 +168,7 @@ partial class OwnershipCheck {
       if (write != undefined) {
         const called = ids.slice();
 
-        this.heldChecks.push({ home, loc, callees: called, isOpen, write });
+        this.heldChecks.push({ home, loc, callees: called, write });
       }
     }
   }
@@ -189,7 +188,6 @@ partial class OwnershipCheck {
     }
 
     this.linkCallers();
-    this.heldOpen = this.reached(Array.from(this.openCallers));
 
     const checks = this.heldChecks.splice(0, this.heldChecks.length);
 
@@ -227,10 +225,6 @@ partial class OwnershipCheck {
       if (!this.isWrittenAnywhere(step)) {
         continue;
       }
-      if (check.isOpen) {
-        return true;
-      }
-
       this.spreadStep(step);
 
       if (this.isStepWritten(step, check.callees)) {
@@ -255,9 +249,6 @@ partial class OwnershipCheck {
 
     for (const callee of callees) {
       if (callee == kBuiltinCallee && isAny) {
-        return true;
-      }
-      if (this.heldOpen.has(callee)) {
         return true;
       }
       if (writers != undefined && writers.has(callee)) {

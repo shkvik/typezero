@@ -1,0 +1,9 @@
+console.log(new Map([["a", 1]]), new Set([1, 2]));
+const sizes = new Map([["a", 1], ["b", 2]]);
+console.log(sizes.size, sizes.get("a"), sizes);
+const names = new Map([[1, "one"], [2, "two"]]);
+names.set(3, "three");
+console.log(names.get(2), names);
+const lists = new Map([["x", [1, 2]]]);
+lists.get("x")?.push(3);
+console.log(lists);

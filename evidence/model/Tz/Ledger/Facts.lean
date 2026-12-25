@@ -21,6 +21,7 @@ theorem Shape.nth_has : ∀ {defs : Shape} {k : Nat}, (defs.nth k).hasLooks = tr
   | .leaf, _, has => by simp [Shape.nth, Shape.hasLooks] at has
   | .look _ _, _, _ => rfl
   | .fix _ _, _, has => by simp [Shape.nth, Shape.hasLooks] at has
+  | .pick _ _, _, has => by simp [Shape.nth, Shape.hasLooks] at has
   | .knot _ _, _, has => by simp [Shape.nth, Shape.hasLooks] at has
   | .var _, _, has => by simp [Shape.nth, Shape.hasLooks] at has
 
@@ -46,6 +47,15 @@ theorem Shape.tied_has (defs : Shape) : ∀ {x : Shape}, (Shape.tied defs x).has
     · rcases Shape.tied_has defs second with here | there
       · exact Or.inl (by simp [Shape.hasLooks, here])
       · exact Or.inr there
+  | .pick item rest, has => by
+    simp only [Shape.tied, Shape.hasLooks, Bool.or_eq_true] at has
+    rcases has with first | second
+    · rcases Shape.tied_has defs first with here | there
+      · exact Or.inl (by simp [Shape.hasLooks, here])
+      · exact Or.inr there
+    · rcases Shape.tied_has defs second with here | there
+      · exact Or.inl (by simp [Shape.hasLooks, here])
+      · exact Or.inr there
   | .knot _ _, has => Or.inl has
   | .var _, has => Or.inr has
 
@@ -59,6 +69,7 @@ theorem Shape.flat_has : ∀ {s : Shape}, s.flat.hasLooks = true → s.hasLooks 
   | .own _ _, has => has
   | .look _ _, has => has
   | .fix _ _, has => has
+  | .pick _ _, has => has
   | .var _, has => has
 
 theorem Shape.partIn_look_has : ∀ {s : Shape} {i : Nat} {u : Shape},
@@ -72,7 +83,11 @@ theorem Shape.partIn_look_has : ∀ {s : Shape} {i : Nat} {u : Shape},
     have deeper : rest.partIn i = some (.look u) := by simpa [Shape.partIn] using part
     simp [Shape.hasLooks, Shape.partIn_look_has deeper]
   | .fix item rest, 0, _, part => by simp [Shape.partIn] at part
+  | .pick item rest, 0, _, part => by simp [Shape.partIn] at part
   | .fix item rest, i + 1, u, part => by
+    have deeper : rest.partIn i = some (.look u) := by simpa [Shape.partIn] using part
+    simp [Shape.hasLooks, Shape.partIn_look_has deeper]
+  | .pick item rest, i + 1, u, part => by
     have deeper : rest.partIn i = some (.look u) := by simpa [Shape.partIn] using part
     simp [Shape.hasLooks, Shape.partIn_look_has deeper]
 
@@ -95,7 +110,13 @@ theorem Shape.partIn_own_has : ∀ {s : Shape} {i : Nat} {u : Shape},
   | .fix item rest, 0, u, part, has => by
     have same : item = u := by simpa [Shape.partIn] using part
     simp [Shape.hasLooks, same, has]
+  | .pick item rest, 0, u, part, has => by
+    have same : item = u := by simpa [Shape.partIn] using part
+    simp [Shape.hasLooks, same, has]
   | .fix item rest, i + 1, u, part, has => by
+    have deeper : rest.partIn i = some (.own u) := by simpa [Shape.partIn] using part
+    simp [Shape.hasLooks, Shape.partIn_own_has deeper has]
+  | .pick item rest, i + 1, u, part, has => by
     have deeper : rest.partIn i = some (.own u) := by simpa [Shape.partIn] using part
     simp [Shape.hasLooks, Shape.partIn_own_has deeper has]
 
@@ -109,6 +130,7 @@ theorem Shape.fixedIn_own : ∀ {s : Shape} {i : Nat}, s.fixedIn i = true →
   | .knot _ _, _, fixed => by simp [Shape.fixedIn] at fixed
   | .var _, _, fixed => by simp [Shape.fixedIn] at fixed
   | .fix item _, 0, _ => ⟨item, rfl⟩
+  | .pick item _, 0, _ => ⟨item, rfl⟩
   | .own _ _, 0, fixed => by simp [Shape.fixedIn] at fixed
   | .look _ _, 0, fixed => by simp [Shape.fixedIn] at fixed
   | .own _ rest, i + 1, fixed => by
@@ -123,6 +145,33 @@ theorem Shape.fixedIn_own : ∀ {s : Shape} {i : Nat}, s.fixedIn i = true →
     obtain ⟨u, part⟩ :=
       Shape.fixedIn_own (s := rest) (i := i) (by simpa [Shape.fixedIn] using fixed)
     exact ⟨u, by simpa [Shape.partIn] using part⟩
+  | .pick _ rest, i + 1, fixed => by
+    obtain ⟨u, part⟩ :=
+      Shape.fixedIn_own (s := rest) (i := i) (by simpa [Shape.fixedIn] using fixed)
+    exact ⟨u, by simpa [Shape.partIn] using part⟩
+
+theorem Shape.pickedIn_fixedIn : ∀ {s : Shape} {i : Nat}, s.pickedIn i = true →
+    s.fixedIn i = true
+  | .leaf, _, picked => by simp [Shape.pickedIn] at picked
+  | .knot _ _, _, picked => by simp [Shape.pickedIn] at picked
+  | .var _, _, picked => by simp [Shape.pickedIn] at picked
+  | .pick _ _, 0, _ => rfl
+  | .fix _ _, 0, picked => by simp [Shape.pickedIn] at picked
+  | .own _ _, 0, picked => by simp [Shape.pickedIn] at picked
+  | .look _ _, 0, picked => by simp [Shape.pickedIn] at picked
+  | .own _ rest, i + 1, picked =>
+    Shape.pickedIn_fixedIn (s := rest) (i := i) (by simpa [Shape.pickedIn] using picked)
+  | .look _ rest, i + 1, picked =>
+    Shape.pickedIn_fixedIn (s := rest) (i := i) (by simpa [Shape.pickedIn] using picked)
+  | .fix _ rest, i + 1, picked =>
+    Shape.pickedIn_fixedIn (s := rest) (i := i) (by simpa [Shape.pickedIn] using picked)
+  | .pick _ rest, i + 1, picked =>
+    Shape.pickedIn_fixedIn (s := rest) (i := i) (by simpa [Shape.pickedIn] using picked)
+
+/-- A part that stands for a class is fixed. -/
+theorem Shape.picked_fixed {s : Shape} {i : Nat} (picked : s.picked i = true) :
+    s.fixed i = true :=
+  Shape.pickedIn_fixedIn picked
 
 /-- A fixed part owns. -/
 theorem Shape.fixed_own {s : Shape} {i : Nat} (fixed : s.fixed i = true) :
@@ -145,6 +194,7 @@ theorem Shape.partIn_own_owns : ∀ {s : Shape} {i : Nat} {u : Shape},
   | .var _, _, _, part => by simp [Shape.partIn] at part
   | .own _ _, _, _, _ => rfl
   | .fix _ _, _, _, _ => rfl
+  | .pick _ _, _, _, _ => rfl
   | .look item rest, 0, _, part => by simp [Shape.partIn] at part
   | .look item rest, i + 1, u, part => by
     have deeper : rest.partIn i = some (.own u) := by simpa [Shape.partIn] using part
@@ -192,6 +242,8 @@ theorem fits_initial (place : Nat → Blk) :
   srcs := fun _ _ known => by simp [Check.initial] at known
   looks := fun _ _ _ _ _ _ known => by simp at known
   sized := fun _ _ known => by simp at known
+  choice := fun _ _ known => by simp at known
+  choices := fun _ _ _ _ known => by simp [Check.initial] at known
   empties := fun _ _ known => by simp [Check.initial] at known
   outside := fun _ framed => framed.elim
   lents := fun _ _ known => by simp [Check.initial] at known
@@ -593,6 +645,20 @@ theorem Fits.target (fits : Fits frame guest origin place tag c m) {r n : Nat} {
   have value : m.reg r = .ptr (place n) := agree.2
   exact ⟨value, by simp [Machine.target, value, fits.alive n root known, alive]⟩
 
+/-- A part of a value that is of one of several classes holds the fields of one of them,
+whether the function may change the value or only read it. -/
+theorem Fits.within_chosen (fits : Fits frame guest origin place tag c m) {t : Nat}
+    {s : Shape} {x : Blk} (within : Within place tag c m.cells t s x) : s.Chosen (m.cells x) := by
+  rcases within with ⟨tg, known, shape, _⟩ | ⟨root, found, frozen, under⟩
+  · rw [← shape]
+    exact fits.choice x tg known
+  · exact fits.choices t root s x found frozen under
+
+/-- A part that stands for a class is one of the parts of the block. -/
+theorem Shape.picked_lt {s : Shape} {i : Nat} (picked : s.picked i = true) : i < s.width := by
+  obtain ⟨u, own⟩ := Shape.fixed_own (Shape.picked_fixed picked)
+  exact Shape.part_lt own
+
 /-- What the check lets be read is an alive block that is a part of a value of one of the
 roots it names. -/
 theorem Fits.node (fits : Fits frame guest origin place tag c m) {r : Nat} {tops : List Nat}
@@ -813,6 +879,8 @@ theorem Fits.set (fits : Fits frame guest origin place tag c m) (r : Nat) {s : S
   srcs := fits.srcs
   looks := fits.looks
   sized := fits.sized
+  choice := fits.choice
+  choices := fits.choices
   empties := fits.empties
   outside := fits.outside
   lents := fits.lents
@@ -860,6 +928,8 @@ theorem Fits.noted (fits : Fits frame guest origin place tag c m) (r : Nat) (bit
   srcs := fits.srcs
   looks := fits.looks
   sized := fits.sized
+  choice := fits.choice
+  choices := fits.choices
   empties := fits.empties
   outside := fits.outside
   lents := fits.lents
@@ -914,6 +984,8 @@ theorem Fits.remarked (fits : Fits frame guest origin place tag c m) (r : Nat) {
   srcs := fits.srcs
   looks := fits.looks
   sized := fits.sized
+  choice := fits.choice
+  choices := fits.choices
   empties := fits.empties
   outside := fits.outside
   lents := fits.lents
@@ -1052,6 +1124,37 @@ theorem Fits.view_kept (fits : Fits frame guest origin place tag c m) {after : M
     exact (fits.view_moved kept.cells (fun x in_frame => kept.alive x (Or.inl in_frame))
       (fun x in_frame => kept.sizes x (fits.outside x in_frame)) framed t y under).2
   · exact Or.inr (pinned.kept kept)
+
+/-- What is under a root that may only be read after a step that keeps what the function
+may not change was under it before. -/
+theorem Fits.under_was (fits : Fits frame guest origin place tag c m) {after : Machine}
+    (kept : Kept frame guest m after) {n : Nat} {root : Root} (known : c.root n = some root)
+    (frozen : root.frozen = true) {t : Shape} {y : Blk}
+    (under : Under after.cells root.shape (place n) t y) :
+    Under m.cells root.shape (place n) t y := by
+  induction under with
+  | self => exact .self
+  | down above part inside ih =>
+    refine .down ih part ?_
+    rcases (fits.views n root known frozen).2 with framed | pinned
+    · rw [← kept.cells _ (framed _ _ ih).1]
+      exact inside
+    · rw [← kept.still _ _ (pinned.under ih)]
+      exact inside
+
+/-- A block of one of several classes under a root that may only be read holds the fields
+of one of them after such a step. -/
+theorem Fits.choices_kept (fits : Fits frame guest origin place tag c m) {after : Machine}
+    (kept : Kept frame guest m after) {n : Nat} {root : Root} (known : c.root n = some root)
+    (frozen : root.frozen = true) {t : Shape} {y : Blk}
+    (under : Under after.cells root.shape (place n) t y) : t.Chosen (after.cells y) := by
+  have before := fits.under_was kept known frozen under
+  have same : after.cells y = m.cells y := by
+    rcases (fits.views n root known frozen).2 with framed | pinned
+    · exact kept.cells y (framed t y before).1
+    · exact kept.still t y (pinned.under before)
+  rw [same]
+  exact fits.choices n root t y known frozen before
 
 /-- What is under a root that may only be read keeps its cells after a step that keeps what
 the function may not change. -/
@@ -1536,7 +1639,13 @@ theorem Shape.partIn_holds : ∀ {s : Shape} {i : Nat} {u : Shape},
   | .fix item rest, 0, u, part => by
     have same : item = u := by simpa [Shape.partIn] using part
     simp [Shape.holds, same]
+  | .pick item rest, 0, u, part => by
+    have same : item = u := by simpa [Shape.partIn] using part
+    simp [Shape.holds, same]
   | .fix item rest, i + 1, u, part => by
+    have deeper : rest.partIn i = some (.own u) := by simpa [Shape.partIn] using part
+    simp [Shape.holds, Shape.partIn_holds deeper]
+  | .pick item rest, i + 1, u, part => by
     have deeper : rest.partIn i = some (.own u) := by simpa [Shape.partIn] using part
     simp [Shape.holds, Shape.partIn_holds deeper]
 
@@ -1547,6 +1656,7 @@ theorem Shape.part_holds : ∀ {s : Shape} {i : Nat} {u : Shape},
   | .own _ _, _, _, part => Shape.partIn_holds part
   | .look _ _, _, _, part => Shape.partIn_holds part
   | .fix _ _, _, _, part => Shape.partIn_holds part
+  | .pick _ _, _, _, part => Shape.partIn_holds part
   | .var _, _, _, part => Shape.partIn_holds part
 
 theorem Shape.holds_part : ∀ {s t : Shape} {i : Nat} {u : Shape}, s.holds t = true →
@@ -1565,6 +1675,13 @@ theorem Shape.holds_part : ∀ {s t : Shape} {i : Nat} {u : Shape}, s.holds t = 
     have later : rest.holds t = true := by simpa [Shape.holds] using inside
     simp [Shape.holds, Shape.holds_part later part]
   | .fix item rest, t, i, u, inside, part => by
+    simp only [Shape.holds, Bool.or_eq_true, beq_iff_eq] at inside
+    rcases inside with (same | deeper) | later
+    · subst same
+      simp [Shape.holds, Shape.part_holds part]
+    · simp [Shape.holds, Shape.holds_part deeper part]
+    · simp [Shape.holds, Shape.holds_part later part]
+  | .pick item rest, t, i, u, inside, part => by
     simp only [Shape.holds, Bool.or_eq_true, beq_iff_eq] at inside
     rcases inside with (same | deeper) | later
     · subst same

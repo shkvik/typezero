@@ -12,6 +12,7 @@ import {
   kArraySlice,
   kArraySliceLent,
   kArraySplice,
+  kArrayShift,
   kArrayUnshift,
   kCountsModule,
   kDecimalFree,
@@ -94,6 +95,8 @@ partial class Lowering {
         return { title: "arrayKept", kind: CalleeKind.ArrayKept };
       case kArraySetLength:
         return { title: "arrayLengthSet", kind: CalleeKind.ArrayLengthSet };
+      case kArrayShift:
+        return { title: "arrayShifted", kind: CalleeKind.ArrayGrown };
       case kArrayUnshift:
         return { title: "arrayUnshifted", kind: CalleeKind.ArrayUnshifted };
       case kArraySplice:

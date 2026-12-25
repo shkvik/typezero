@@ -1,0 +1,374 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  NewExpr,
+  CallExpr,
+  ExprKind,
+  BinaryExpr,
+  BinaryOp,
+  NewKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  kSharedName,
+  kShowingNames,
+  kCloningName,
+  kFillingClasses,
+  kListingMethods,
+  kListingName,
+  kUnnamedShared,
+} from "../../const/shared-values.const.tz";
+import { HeldStep } from "../../types/shared-values.types.tz";
+import { kHiddenMark } from "../../../code/source-texts/const/source-texts.const.tz";
+
+partial class ExpressionTypes {
+  private sharedOpened(expr: Expr, type: Type, module: int): Type {
+    const content = this.types.sharedContent(type);
+    if (content == undefined) {
+      return type;
+    }
+    if (this.errors.isTrying()) {
+      this.types.shared.noteTried(expr.id, module, content);
+    } else {
+      this.types.shared.noteUse(expr.id, module, content);
+    }
+
+    return content;
+  }
+
+  private sharedObjectsNoted(expr: Expr): void {
+    const tree = this.types.program.tree;
+    let place: Expr | undefined = expr;
+
+    if (expr.kind == ExprKind.Assign || expr.kind == ExprKind.Update) {
+      place = tree.exprOf(expr.targetId);
+    }
+    if (expr.kind == ExprKind.Call) {
+      place = tree.exprOf(expr.calleeId);
+    }
+
+    while (
+      place != undefined &&
+      (place.kind == ExprKind.Member || place.kind == ExprKind.Index)
+    ) {
+      this.sharedObjects.add(place.objectId);
+      place = tree.exprOf(place.objectId);
+    }
+  }
+
+  private sharedObject(expr: Expr, type: Type, module: int): Type {
+    const isShared =
+      type.kind == TypeKind.Instance && this.types.isShared(type);
+    if (isShared && this.sharedObjects.has(expr.id)) {
+      return this.sharedOpened(expr, type, module);
+    }
+
+    this.types.shared.dropTried(expr.id);
+
+    return type;
+  }
+
+  public readonly sharedWord(expr: Expr): string {
+    const tree = this.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        if (expr.name.startsWith(kHiddenMark)) {
+          return kUnnamedShared;
+        }
+
+        return expr.name;
+      case ExprKind.Member: {
+        const object = this.sharedWord(tree.exprOf(expr.objectId));
+        if (object == kUnnamedShared) {
+          return object;
+        }
+
+        return `${object}.${expr.name}`;
+      }
+      case ExprKind.Index: {
+        const object = this.sharedWord(tree.exprOf(expr.objectId));
+        if (object == kUnnamedShared) {
+          return object;
+        }
+
+        return `${object}[...]`;
+      }
+      default:
+        return kUnnamedShared;
+    }
+  }
+
+  private sharedLink(
+    object: Expr,
+    given: Type,
+    optional: boolean,
+    module: int,
+  ): Type | undefined {
+    const defined = this.types.definedType(given);
+    const chain = this.openChains[this.openChains.length - 1];
+    const isMaybe = optional && defined.id != given.id;
+    if (!isMaybe || chain == undefined || !this.types.isShared(defined)) {
+      return undefined;
+    }
+    if (!this.isSteadyPath(object)) {
+      return undefined;
+    }
+
+    this.types.shared.noteMaybe(chain, object.id, module);
+
+    return this.sharedOpened(object, defined, module);
+  }
+
+  private readonly isSteadyPath(expr: Expr): boolean {
+    if (expr.kind == ExprKind.Name) {
+      return !expr.name.startsWith(kHiddenMark);
+    }
+    if (expr.kind != ExprKind.Member || expr.optional) {
+      return false;
+    }
+
+    const tree = this.types.program.tree;
+    const isOpened = this.types.shared.isUse(expr.objectId);
+
+    return !isOpened && this.isSteadyPath(tree.exprOf(expr.objectId));
+  }
+
+  private sharedReceiver(object: Expr, given: Type, module: int): Type {
+    const defined = this.types.definedType(given);
+    const isMaybe = defined.id != given.id;
+    if (!isMaybe || !this.types.isShared(defined)) {
+      return given;
+    }
+
+    const word = this.sharedWord(object);
+
+    this.errors.write(module, object.loc, Code.SharedMaybe, { word });
+
+    return this.types.store.plain(TypeKind.Error);
+  }
+
+  private sharedFor(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): Type | undefined {
+    const content = this.types.sharedContent(given);
+    if (content == undefined) {
+      return undefined;
+    }
+
+    const goal = this.types.definedType(wanted);
+    const isHeld =
+      goal.kind == TypeKind.Unknown ||
+      goal.kind == TypeKind.AnyObject ||
+      goal.kind == TypeKind.TypeParameter ||
+      goal.kind == TypeKind.Error ||
+      this.types
+        .unionMembers(goal)
+        .some((part) => this.types.isShared(part));
+    if (isHeld) {
+      return undefined;
+    }
+
+    return this.sharedOpened(expr, given, module);
+  }
+
+  private sharedCompared(expr: BinaryExpr, module: int): void {
+    if (expr.op != BinaryOp.Eq && expr.op != BinaryOp.Ne) {
+      return;
+    }
+
+    const first = this.sharedSide(expr.lhsId);
+    const second = this.sharedSide(expr.rhsId);
+    if (first == undefined || second == undefined || this.errors.isTrying()) {
+      return;
+    }
+
+    this.types.shared.noteSide(expr.lhsId, module, first);
+    this.types.shared.noteSide(expr.rhsId, module, second);
+  }
+
+  private sharedSide(id: int): boolean | undefined {
+    const type = this.answers.typeOf(this.types.program.tree.exprOf(id));
+    const defined = type == undefined ? type : this.types.definedType(type);
+    if (type == undefined || defined == undefined) {
+      return undefined;
+    }
+    if (!this.types.isShared(defined)) {
+      return undefined;
+    }
+
+    return defined.id != type.id;
+  }
+
+  private sharedGivenNoted(expr: Expr, module: int): void {
+    if (expr.kind != ExprKind.Call && expr.kind != ExprKind.New) {
+      return;
+    }
+    if (!this.isOpening(expr, module)) {
+      return;
+    }
+
+    for (const arg of this.types.program.tree.argumentsOf(expr.argsList)) {
+      this.sharedObjects.add(arg.exprId);
+    }
+  }
+
+  private isOpening(expr: Expr, module: int): boolean {
+    const tree = this.types.program.tree;
+    if (expr.kind == ExprKind.New) {
+      return (
+        expr.form.kind == NewKind.Named &&
+        kFillingClasses.includes(expr.form.name)
+      );
+    }
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind == ExprKind.Name) {
+      return callee.name == kCloningName && this.isGlobalUse(callee, module);
+    }
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (object.kind != ExprKind.Name || !this.isGlobalUse(object, module)) {
+      return false;
+    }
+
+    return (
+      kShowingNames.includes(object.name) ||
+      (object.name == kListingName && kListingMethods.includes(callee.name))
+    );
+  }
+
+  private sharedCloned(expr: CallExpr, module: int): void {
+    const tree = this.types.program.tree;
+    const callee = tree.exprOf(expr.calleeId);
+    const value = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (callee.kind != ExprKind.Name || callee.name != kCloningName) {
+      return;
+    }
+    if (value == undefined || !this.isGlobalUse(callee, module)) {
+      return;
+    }
+
+    const type = this.answers.typeOf(value);
+    if (type == undefined) {
+      return;
+    }
+
+    const step = this.sharedInside(type, module);
+    if (step != undefined) {
+      const word = this.sharedWord(value);
+      let other = step.name;
+
+      if (other == "") {
+        other = word;
+      }
+
+      this.errors.write(module, expr.loc, Code.SharedCloned, { word, other });
+    }
+  }
+
+  private sharedInside(type: Type, module: int): HeldStep | undefined {
+    const waiting: HeldStep[] = [{ type, name: "", module, loc: 0 }];
+    const seen = new Set<int>([type.id]);
+
+    for (let index: int = 0; index < waiting.length; index++) {
+      const step = waiting[index];
+      if (step.type.kind == TypeKind.Function) {
+        continue;
+      }
+
+      for (const next of this.heldSteps(step)) {
+        if (this.types.isShared(next.type)) {
+          return next;
+        }
+        if (!seen.has(next.type.id)) {
+          seen.add(next.type.id);
+          waiting.push(next);
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  private sharedNew(
+    expr: NewExpr,
+    name: string,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const tree = this.types.program.tree;
+    if (name != kSharedName || this.types.isLibraryModule(module)) {
+      return undefined;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+    const typeArgs = tree.typeRefsOf(expr.typeArgsList);
+    const written = this.writtenArguments(typeArgs, module);
+    const goal = wanted == undefined ? wanted : this.types.definedType(wanted);
+    let content = written?.[0];
+
+    if (content == undefined && goal != undefined) {
+      content = this.types.sharedContent(goal);
+    }
+    if (content == undefined) {
+      this.looseArguments(args, module);
+      this.errors.write(module, expr.loc, Code.SharedUntyped, {});
+
+      return this.types.store.plain(TypeKind.Error);
+    }
+    if (content.kind == TypeKind.Error) {
+      this.looseArguments(args, module);
+
+      return content;
+    }
+
+    const isBuilt =
+      content.kind == TypeKind.Dict || content.kind == TypeKind.Instance;
+    const decl = this.classDeclOf(content);
+    if (content.kind == TypeKind.Instance && decl != undefined) {
+      this.constructed(expr, content, decl, module);
+    } else if (isBuilt) {
+      this.looseArguments(args, module);
+    } else {
+      this.sharedValueChecked(expr, content, module);
+    }
+    if (!this.errors.isTrying()) {
+      this.types.shared.noteNew(expr.id, module, content);
+    }
+
+    const made = this.types.libraryInstance(kSharedName, [content]);
+
+    return made ?? this.types.store.plain(TypeKind.Error);
+  }
+
+  private sharedValueChecked(expr: NewExpr, content: Type, module: int): void {
+    const tree = this.types.program.tree;
+    const args = tree.argumentsOf(expr.argsList);
+    const value = tree.exprAt(args[0]?.exprId);
+    const isEmpty = args.length == 0 && content.kind == TypeKind.Array;
+    if (isEmpty) {
+      return;
+    }
+    if (args.length != 1 || value == undefined || args[0]?.spread == true) {
+      const word = this.types.typeText(content);
+
+      this.looseArguments(args, module);
+      this.errors.write(module, expr.loc, Code.SharedArguments, { word });
+
+      return;
+    }
+
+    this.checked(value, content, module, "");
+  }
+}

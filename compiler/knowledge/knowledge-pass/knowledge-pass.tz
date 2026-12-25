@@ -5,14 +5,16 @@ import "./partial/knowledge-pass.partial.walk.tz";
 import "./partial/knowledge-pass.partial.expressions.tz";
 import "./partial/knowledge-pass.partial.uses.tz";
 import "./partial/knowledge-pass.partial.members.tz";
-import { messageText } from "../../diagnostic/message.tz";
+import { isWarning, messageText } from "../../diagnostic/message.tz";
 import { SourceError } from "../../diagnostic/types/message.types.tz";
+import { FieldChoice } from "../../semantic/foreign-fields/types/foreign-fields.types.tz";
 import { LinkKind } from "../../program/module/types/module.types.tz";
 import {
   Knowledge,
   KnownLocal,
   KnownModule,
   KnownPlace,
+  KnownChoice,
   KnownProblem,
   KnownReference,
   KnownSymbol,
@@ -45,6 +47,7 @@ export class KnowledgePass {
   private types: KnownType[];
   private localDrafts: LocalDraft[];
   private problems: KnownProblem[];
+  private choices: KnownChoice[];
   private members: TypeMembers[];
   private readonly moduleIndex: Map<int, int>;
   private readonly programModules: int[];
@@ -77,6 +80,7 @@ export class KnowledgePass {
     this.types = [];
     this.localDrafts = [];
     this.problems = [];
+    this.choices = [];
     this.members = [];
     this.moduleIndex = new Map<int, int>();
     this.programModules = [];
@@ -156,6 +160,7 @@ export class KnowledgePass {
       locals,
       members: replace(this.members, []),
       problems: replace(this.problems, []),
+      choices: replace(this.choices, []),
     };
   }
 
@@ -252,7 +257,28 @@ export class KnowledgePass {
 
     const place = marks.wordSpan(at);
 
-    this.problems.push({ severity: 1, message, module: index, place });
+    let severity = 1;
+
+    if (isWarning(error.code)) {
+      severity = 2;
+    }
+
+    this.problems.push({ severity, message, module: index, place });
+  }
+
+  public addChoice(
+    source: Read<KnowledgeSource>,
+    choice: FieldChoice,
+  ): void {
+    const index = this.moduleIndex.get(choice.module);
+    const marks = source.marksOf(choice.module);
+    if (index == undefined || marks == undefined) {
+      return;
+    }
+
+    const place = marks.wordSpan(choice.loc);
+
+    this.choices.push({ text: choice.text, module: index, place });
   }
 
   private addSymbol(source: Read<KnowledgeSource>, draft: SymbolDraft): int {

@@ -1,4 +1,13 @@
-// A WeakRef names the type of its object.
-let held: WeakRef | undefined = undefined;
+// A link back is a number: there is no WeakRef.
+class Room {
+  public title: string;
 
+  public constructor(title: string) {
+    this.title = title;
+  }
+}
+
+let held: WeakRef<Room> | undefined = undefined;
+
+held = new WeakRef(new Room("a"));
 console.log(held);

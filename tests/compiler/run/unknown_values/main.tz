@@ -1,0 +1,65 @@
+class Point {
+  public constructor(
+    public x: int,
+    public y: int,
+  ) {}
+
+  public readonly sum(): int {
+    return this.x + this.y;
+  }
+}
+
+function described(value: Read<unknown>): string {
+  if (value == undefined) {
+    return "nothing";
+  }
+  if (typeof value == "string") {
+    return `text ${value.length} ${value.toUpperCase()}`;
+  }
+  if (typeof value == "int") {
+    return `int ${value * 2}`;
+  }
+  if (typeof value == "double") {
+    return `double ${value * 2}`;
+  }
+  if (typeof value == "boolean") {
+    if (value) {
+      return "yes";
+    }
+
+    return "no";
+  }
+  if (value instanceof Point) {
+    return `point ${value.sum()}`;
+  }
+
+  return `a ${typeof value}`;
+}
+
+function main(): void {
+  const values: unknown[] = ["hello", 21, 2.5, true, false, undefined];
+
+  values.push(new Point(3, 4));
+
+  for (const value of values) {
+    console.log(described(value));
+  }
+
+  const point = new Point(1, 2);
+
+  console.log(described(point), point.x);
+  console.log(described("lent"), described(5));
+
+  const one: unknown = "text";
+
+  console.log(one, typeof one);
+
+  let maybe: unknown;
+
+  console.log(maybe, typeof maybe);
+  maybe = 5;
+  console.log(maybe, typeof maybe, maybe == 5, maybe == undefined);
+  console.log(values);
+}
+
+main();

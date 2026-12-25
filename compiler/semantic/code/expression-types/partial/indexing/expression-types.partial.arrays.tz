@@ -97,6 +97,11 @@ partial class ExpressionTypes {
       return this.looseElements(expr, module);
     }
 
+    const wantedItems = this.types.store.itemsOf(tuple);
+    if (wantedItems.every((item) => item.kind == TypeKind.Error)) {
+      return this.openTuple(expr, module);
+    }
+
     for (let index = 0; index < want; index++) {
       const element = tree.elementsOf(expr.elementsList)[index];
       const item = this.types.store.itemsOf(tuple)[index];
@@ -112,6 +117,19 @@ partial class ExpressionTypes {
     }
 
     return tuple;
+  }
+
+  private openTuple(expr: ArrayLitExpr, module: int): Type {
+    const tree = this.types.program.tree;
+    const items: Type[] = [];
+
+    for (const element of tree.elementsOf(expr.elementsList)) {
+      const item = this.typed(tree.exprOf(element.exprId), undefined, module);
+
+      items.push(this.types.widened(item));
+    }
+
+    return this.types.store.plainTuple(items);
   }
 
   private listTyped(
@@ -207,7 +225,8 @@ partial class ExpressionTypes {
     module: int,
   ): void {
     const hint = this.types.spreadHint(item);
-    const type = this.typed(expr, hint, module);
+    const given = this.typed(expr, hint, module);
+    const type = this.sharedOpened(expr, given, module);
 
     const resumedError = this.types.resumedCheck(
       expr,
@@ -218,7 +237,11 @@ partial class ExpressionTypes {
     this.errors.writeFound(module, resumedError);
 
     const element = this.spreadItem(expr, type, module);
-    const source = this.types.spreadSource(type);
+    const listed = this.listedItem(type);
+    const source =
+      listed == undefined
+        ? this.types.spreadSource(type)
+        : this.types.store.arrayOf(listed);
 
     draft.types.set(index, element);
     draft.spreads.set(index, source);
@@ -229,7 +252,7 @@ partial class ExpressionTypes {
   }
 
   private spreadItem(expr: Expr, type: Type, module: int): Type {
-    const matched = this.matchItem(type);
+    const matched = this.matchItem(type) ?? this.listedItem(type);
     if (matched != undefined) {
       return matched;
     }
@@ -255,6 +278,15 @@ partial class ExpressionTypes {
       default:
         return this.refusedSpread(expr, type, Code.NotSpreadable, module);
     }
+  }
+
+  private listedItem(type: Type): Type | undefined {
+    const isDict = type.kind == TypeKind.Dict;
+    if (!isDict && type.kind != TypeKind.Iterator) {
+      return undefined;
+    }
+
+    return this.iteratedItem(type);
   }
 
   private refusedSpread(expr: Expr, type: Type, code: Code, module: int): Type {

@@ -1,0 +1,280 @@
+export enum ProviderKind {
+  Value = 1,
+  Factory = 2,
+}
+
+export type ValueProvider = {
+  readonly kind: ProviderKind.Value;
+  readonly token: Constructor;
+  readonly value: Shareable;
+};
+
+export type FactoryProvider = {
+  readonly kind: ProviderKind.Factory;
+  readonly token: Constructor;
+  readonly needs: Shared<Constructor[]>;
+  readonly factory: Shared<Factory>;
+};
+
+export type Provider = Constructor<Shareable> | ValueProvider | FactoryProvider;
+
+export type ModuleOptions = {
+  readonly global?: boolean;
+  readonly imports?: readonly (Constructor | DynamicModule)[];
+  readonly providers?: readonly Provider[];
+  readonly controllers?: readonly Constructor<Shareable>[];
+  readonly exports?: readonly Constructor[];
+};
+
+export type DynamicModule = {
+  readonly module: Constructor;
+  readonly options: Shared<ModuleOptions>;
+};
+
+export type Found = {
+  readonly provider: Provider;
+  readonly module: Constructor;
+};
+
+export type ControllerPlace = {
+  readonly controller: Constructor<Shareable>;
+  readonly module: Constructor;
+};
+
+type Make = (args: Own<unknown[]>) => Result<Shareable, string>;
+
+class Factory {
+  private readonly make: Make;
+
+  public constructor(make: Own<Make>) {
+    this.make = make;
+  }
+
+  public readonly run(args: Own<unknown[]>): Result<Shareable, string> {
+    const make = this.make;
+
+    return make(args);
+  }
+}
+
+const kModules = new Map<Constructor, Shared<ModuleOptions>>();
+
+export function Module(options: Own<ModuleOptions>) {
+  const shared = new Shared<ModuleOptions>(options);
+
+  return (cls: Constructor): void => {
+    kModules.set(cls, shared);
+  };
+}
+
+export function dynamicModule(
+  module: Constructor,
+  options: Own<ModuleOptions>,
+): DynamicModule {
+  return { module, options: new Shared<ModuleOptions>(options) };
+}
+
+export function useValue(token: Constructor, value: Shareable): ValueProvider {
+  return { kind: ProviderKind.Value, token, value };
+}
+
+export function useFactory<A extends unknown[], T extends Shareable>(
+  token: Constructor<T>,
+  needs: Own<Constructor[]>,
+  make: Own<(...args: A) => T>,
+): FactoryProvider {
+  const factory = new Shared<Factory>((args) => {
+    const made = Reflect.apply(make, undefined, args);
+
+    if (made.isErr()) {
+      return err(made.error.message);
+    }
+
+    return ok(made.value);
+  });
+
+  const shared = new Shared<Constructor[]>(needs);
+
+  return { kind: ProviderKind.Factory, token, needs: shared, factory };
+}
+
+export class Modules {
+  private readonly known: Map<Constructor, Shared<ModuleOptions>>;
+
+  private constructor() {
+    this.known = new Map<Constructor, Shared<ModuleOptions>>();
+  }
+
+  public static create(root: Constructor): Result<Modules, string> {
+    const modules = new Modules();
+    const added = modules.add(root);
+
+    if (added.isErr()) {
+      return err(added.error);
+    }
+
+    return ok(modules);
+  }
+
+  public readonly controllers(): ControllerPlace[] {
+    const places: ControllerPlace[] = [];
+
+    for (const [module, options] of this.known) {
+      for (const controller of options.controllers ?? []) {
+        places.push({ controller, module });
+      }
+    }
+
+    return places;
+  }
+
+  public readonly find(
+    token: Constructor,
+    module: Constructor,
+  ): Found | undefined {
+    const own = this.provided(token, module);
+    const options = this.known.get(module);
+
+    if (own != undefined || options == undefined) {
+      return own;
+    }
+
+    const imports = options.imports?.slice() ?? [];
+
+    for (const one of imports) {
+      const imported = moduleOf(one);
+      const found = this.exported(token, imported);
+
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return this.global(token);
+  }
+
+  public readonly ownerOf(token: Constructor): Constructor | undefined {
+    for (const module of this.known.keys()) {
+      if (this.provided(token, module) != undefined) {
+        return module;
+      }
+    }
+
+    return undefined;
+  }
+
+  private add(found: Constructor | DynamicModule): Result<void, string> {
+    if (typeof found == "object") {
+      return this.addWith(found.module, found.options);
+    }
+
+    const options = kModules.get(found);
+
+    if (options == undefined) {
+      return err(`${found.name} is not @Module()`);
+    }
+
+    return this.addWith(found, options);
+  }
+
+  private addWith(
+    module: Constructor,
+    options: Shared<ModuleOptions>,
+  ): Result<void, string> {
+    if (this.known.has(module)) {
+      return ok();
+    }
+
+    const imports = options.imports?.slice() ?? [];
+
+    this.known.set(module, options);
+
+    for (const one of imports) {
+      const added = this.add(one);
+
+      if (added.isErr()) {
+        return err(added.error);
+      }
+    }
+
+    return ok();
+  }
+
+  private readonly provided(
+    token: Constructor,
+    module: Constructor,
+  ): Found | undefined {
+    const options = this.known.get(module);
+
+    if (options == undefined) {
+      return undefined;
+    }
+
+    for (const provider of options.providers ?? []) {
+      if (tokenOf(provider) == token) {
+        return { provider, module };
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly exported(
+    token: Constructor,
+    module: Constructor,
+  ): Found | undefined {
+    const options = this.known.get(module);
+
+    if (options == undefined) {
+      return undefined;
+    }
+
+    const exported = options.exports?.slice() ?? [];
+
+    for (const one of exported) {
+      if (one == token) {
+        return this.provided(token, module);
+      }
+
+      const found = this.exported(token, one);
+
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly global(token: Constructor): Found | undefined {
+    for (const [module, options] of this.known) {
+      if (options.global != true) {
+        continue;
+      }
+
+      const found = this.exported(token, module);
+
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+}
+
+function moduleOf(found: Constructor | DynamicModule): Constructor {
+  if (typeof found == "object") {
+    return found.module;
+  }
+
+  return found;
+}
+
+function tokenOf(provider: Provider): Constructor {
+  if (typeof provider == "object") {
+    return provider.token;
+  }
+
+  return provider;
+}

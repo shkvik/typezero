@@ -57,6 +57,7 @@ partial class TypeSystem {
       case TypeKind.Error:
       case TypeKind.Unknown:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.TypeParameter:
       case TypeKind.Operation:
       case TypeKind.Json:

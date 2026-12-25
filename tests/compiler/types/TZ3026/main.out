@@ -1,1 +1,2 @@
 main.tz
+  3:7 byText: Record<string, int[]>

@@ -1,0 +1,10 @@
+export type NameHome = {
+  readonly module: int;
+  readonly name: string;
+};
+
+export type NamesUsed = {
+  readonly module: int;
+  readonly file: string;
+  readonly names: string[];
+};

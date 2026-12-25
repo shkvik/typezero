@@ -1,0 +1,13 @@
+type Job = { name: string; run: () => int; after: int; more?: () => void };
+const job: Job = { name: "f", run: () => 1, after: 2 };
+console.log(JSON.stringify(job), job);
+console.log(JSON.stringify([job]));
+function twice(one: int): int {
+  return one * 2;
+}
+const add = (one: int): int => one + 1;
+const calls: ((one: int) => int)[] = [twice, (one) => one, add];
+console.log(calls);
+console.log({ twice, f: (one: int): int => one });
+const some: (string | int | undefined)[] = ["a", undefined, 2];
+console.log(JSON.stringify(some));

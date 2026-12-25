@@ -83,12 +83,14 @@ partial class ActsReader {
       this.pending.add(this.registerOf(LLVMGetOperand(load, 0)));
 
       if (field.isNullable || isOpen) {
-        return this.takenIfAny(into, field);
+        this.takenIfAny(into, field);
+      } else {
+        this.wholeTaken(into, field);
       }
 
-      return this.wholeTaken(into, field);
+      return this.holderKept(field.holder);
     }
-    if (field.isNullable) {
+    if (field.isNullable && !this.ledger.isFullLoad(load)) {
       return this.act(PieceKind.Field, into, field.holder, field.part);
     }
 
@@ -158,7 +160,27 @@ partial class ActsReader {
     this.ends.set(this.home, after);
   }
 
+  private holderKept(holder: int): void {
+    const load = this.loads.get(holder);
+    if (load == undefined || load.home != this.home) {
+      return;
+    }
+
+    const turn = this.turns.get(load.slot) ?? 0;
+    if (load.turn == turn && !this.worldHomes.includes(load.slot)) {
+      this.act(PieceKind.Copy, load.slot, holder, 0);
+    }
+  }
+
   private fieldStored(store: LLVMValue, field: ActsField): void {
+    this.fieldFilled(store, field);
+
+    if (field.isSeen && field.isTracked && !this.isWorldEnded) {
+      this.holderKept(field.holder);
+    }
+  }
+
+  private fieldFilled(store: LLVMValue, field: ActsField): void {
     const value = LLVMGetOperand(store, 0);
     const address = this.registerOf(LLVMGetOperand(store, 1));
     const isFilling = this.pending.has(address);

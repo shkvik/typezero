@@ -1,0 +1,107 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Token, TokenKind } from "../../../load/token/types/token.types.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+
+partial class ForeignFields {
+  private tokensNeeded(module: int): void {
+    this.moduleTexts.tokensNeeded(this.values.types.program, module);
+  }
+
+  private tokenAt(module: int, loc: int): int {
+    return this.moduleTexts.tokenAt(this.values.types.program, module, loc);
+  }
+
+  private readonly token(module: int, index: int): Token | undefined {
+    return this.moduleTexts.token(module, index);
+  }
+
+  private readonly kindAt(module: int, index: int): TokenKind {
+    return this.moduleTexts.kindAt(module, index);
+  }
+
+  private tokenText(module: int, loc: int): string {
+    return this.moduleTexts.tokenText(this.values.types.program, module, loc);
+  }
+
+  private readonly sliceOf(module: int, start: int, end: int): string {
+    return this.moduleTexts.sliceOf(
+      this.values.types.program,
+      module,
+      start,
+      end,
+    );
+  }
+
+  private openParen(module: int, loc: int): int {
+    return this.moduleTexts.openParen(this.values.types.program, module, loc);
+  }
+
+  private readonly firstModifier(module: int, index: int): int {
+    return this.moduleTexts.firstModifier(module, index);
+  }
+
+  private rawType(module: int, loc: int): string {
+    return this.moduleTexts.rawType(this.values.types.program, module, loc);
+  }
+
+  private edited(module: int, from: int, to: int, text: string): void {
+    this.moduleTexts.edited(module, from, to, text);
+  }
+
+  private readonly startOf(expr: Expr): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return expr.loc;
+      case ExprKind.Member:
+        return this.startOf(tree.exprOf(expr.objectId));
+      case ExprKind.Index:
+        return this.startOf(tree.exprOf(expr.objectId));
+      case ExprKind.Call:
+        return this.startOf(tree.exprOf(expr.calleeId));
+      default:
+        return -1;
+    }
+  }
+
+  private readonly shownText(expr: Expr): string {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return expr.name;
+      case ExprKind.Member: {
+        const object = this.shownText(tree.exprOf(expr.objectId));
+
+        return `${object}.${expr.name}`;
+      }
+      case ExprKind.Index: {
+        const object = this.shownText(tree.exprOf(expr.objectId));
+
+        return `${object}[...]`;
+      }
+      case ExprKind.Call: {
+        const callee = this.shownText(tree.exprOf(expr.calleeId));
+
+        return `${callee}(...)`;
+      }
+      case ExprKind.New: {
+        const id = this.classOf(expr);
+
+        return `new ${this.entryOf(id)?.name ?? "..."}(...)`;
+      }
+      case ExprKind.OptionalChain:
+        return this.shownText(tree.exprOf(expr.chainId));
+      case ExprKind.Cast:
+        return this.shownText(tree.exprOf(expr.operandId));
+      case ExprKind.ArrayLit:
+        return "[...]";
+      default:
+        return "the value";
+    }
+  }
+}

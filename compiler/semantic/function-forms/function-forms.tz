@@ -1,0 +1,100 @@
+import {
+  FunctionShape,
+  ParameterKind,
+  Type,
+  TypeKind,
+} from "../../program/type/types/type.types.tz";
+import { kStrictKinds } from "./const/function-forms.const.tz";
+import { CallForm, ValueKind } from "./types/function-forms.types.tz";
+
+export class FunctionForms {
+  public readonly formOf(shape: Read<FunctionShape>): CallForm {
+    const kinds: ValueKind[] = [];
+    let count = 0;
+    let hasRest: boolean = false;
+
+    for (let index = 0; index < shape.params.length; index++) {
+      const param = shape.params[index];
+      if (param == undefined) {
+        continue;
+      }
+      if (param.kind == ParameterKind.Rest) {
+        hasRest = true;
+
+        continue;
+      }
+
+      const isRequired = param.kind == ParameterKind.Required;
+      const kind = this.valueKind(param.type);
+
+      kinds.push(kind);
+
+      if (isRequired && kStrictKinds.includes(param.type.kind)) {
+        count = index + 1;
+      }
+    }
+
+    return {
+      count,
+      size: shape.params.length,
+      hasRest,
+      isVoid: shape.result.kind == TypeKind.Void,
+      isLoose: !kStrictKinds.includes(shape.result.kind),
+      kinds,
+      result: this.valueKind(shape.result),
+    };
+  }
+
+  public readonly isCalledAs(
+    own: Read<CallForm>,
+    form: Read<CallForm>,
+  ): boolean {
+    if (!form.hasRest && own.count > form.size) {
+      return false;
+    }
+    if (own.isVoid && !form.isLoose) {
+      return false;
+    }
+    if (!form.isLoose && !this.isKindOf(own.result, form.result)) {
+      return false;
+    }
+
+    return own.kinds.every((kind, index) => {
+      const given = form.kinds[index];
+
+      return given == undefined || this.isKindOf(given, kind);
+    });
+  }
+
+  private readonly isKindOf(given: ValueKind, wanted: ValueKind): boolean {
+    return (
+      given == wanted || given == ValueKind.Any || wanted == ValueKind.Any
+    );
+  }
+
+  private readonly valueKind(type: Type): ValueKind {
+    switch (type.kind) {
+      case TypeKind.Int:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+        return ValueKind.Number;
+      case TypeKind.String:
+        return ValueKind.Text;
+      case TypeKind.Boolean:
+        return ValueKind.Boolean;
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+        return ValueKind.List;
+      case TypeKind.Dict:
+        return ValueKind.Dict;
+      case TypeKind.Function:
+        return ValueKind.Function;
+      case TypeKind.Result:
+        return ValueKind.Result;
+      case TypeKind.Instance:
+        return ValueKind.Object;
+      default:
+        return ValueKind.Any;
+    }
+  }
+}

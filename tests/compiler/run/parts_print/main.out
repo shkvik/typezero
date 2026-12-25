@@ -1,0 +1,10 @@
+Clock { state: State { turn: 1, names: [ 'a' ] }, ticks: 0 }
+again Clock { state: State { turn: 2, names: [ 'a' ] }, ticks: 1 } 5
+inside Clock { state: State { turn: 2, names: [ 'a' ] }, ticks: 1 }
+Engine {
+  state: State { turn: 2, names: [ 'a' ] },
+  clock: Clock { state: State { turn: 2, names: [Array] }, ticks: 1 },
+  clocks: [ Clock { state: [State], ticks: 0 } ],
+  name: 'engine'
+}
+Clock { state: State { turn: 2, names: [ 'a' ] }, ticks: 1 }

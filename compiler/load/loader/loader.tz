@@ -51,6 +51,9 @@ export class Loader {
   private packageErrors: string[];
   private readonly packageOf: Map<int, int>;
   private readonly overlays: Map<string, string>;
+  private readonly overlayTexts: Map<string, Buffer>;
+  private readonly lateKeys: Set<string>;
+  private late: int[];
   private readonly isBuilt: boolean;
 
   public constructor(
@@ -80,12 +83,24 @@ export class Loader {
     this.order = [];
     this.unreadable = [];
     this.overlays = new Map<string, string>();
+    this.overlayTexts = new Map<string, Buffer>();
+    this.lateKeys = new Set<string>();
+    this.late = [];
     this.isBuilt = isBuilt;
 
     for (const overlay of overlays) {
       const key = this.keyOf(overlay.path);
 
-      this.overlays.set(key, overlay.textFile);
+      const text = overlay.text;
+      if (overlay.isLate == true) {
+        this.lateKeys.add(key);
+      }
+      if (text == undefined) {
+        this.overlays.set(key, overlay.textFile);
+      } else {
+        this.overlayTexts.set(key, Buffer.from(text));
+        this.resolver.give(overlay.path);
+      }
     }
   }
 
@@ -95,6 +110,7 @@ export class Loader {
     const entry = this.open(this.entryPath, key, name, this.entryPath);
     if (entry != undefined) {
       this.visit(entry);
+      this.visitLate();
     }
 
     const reached = this.opened.length;
@@ -142,7 +158,23 @@ export class Loader {
     };
   }
 
+  private visitLate(): void {
+    for (const id of replace(this.late, [])) {
+      if (this.stateOf(id) == ModuleState.New) {
+        this.visit(id);
+      }
+    }
+  }
+
+  private readonly isLate(id: int): boolean {
+    const path = this.opened[id]?.parsed.source.path;
+
+    return path != undefined && this.lateKeys.has(this.keyOf(path));
+  }
+
   private visit(id: int): void {
+    const isLate = this.isLate(id);
+
     this.setState(id, ModuleState.Loading);
 
     const requests = this.requests(id);
@@ -153,7 +185,9 @@ export class Loader {
       if (target == undefined) {
         continue;
       }
-      if (this.stateOf(target) == ModuleState.New) {
+      if (isLate) {
+        this.late.push(target);
+      } else if (this.stateOf(target) == ModuleState.New) {
         this.visit(target);
       }
 
@@ -341,6 +375,7 @@ export class Loader {
     const declaredList = this.flattener.declaredClassesOf(module.declared);
     const declaration = this.flatDeclaration(module.declaration);
     const errors = this.mergedByPlace(module.parsed.errors, module.problems);
+    const isLate = this.lateKeys.has(this.keyOf(module.parsed.source.path));
 
     return {
       id: module.id,
@@ -354,6 +389,7 @@ export class Loader {
       partsList,
       isDeclarationOnly: module.isDeclarationOnly,
       declaredList,
+      isLate,
     };
   }
 

@@ -1,0 +1,13 @@
+text 5 HELLO
+int 42
+double 5
+yes
+no
+nothing
+point 7
+point 3 1
+text 4 LENT int 10
+text string
+undefined undefined
+5 int true false
+[ 'hello', 21, 2.5, true, false, undefined, Point { x: 3, y: 4 } ]

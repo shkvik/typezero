@@ -13,7 +13,6 @@ import { Lowering } from "../lowering.tz";
 import {
   kArrayModule,
   kBooleanType,
-  kFlagType,
   kIntType,
   kPointerType,
   kJoinComma,
@@ -92,24 +91,33 @@ partial class Lowering {
       case "every":
       case "find":
       case "findIndex":
+      case "findLast":
+      case "findLastIndex":
       case "filter":
       case "map":
       case "flatMap":
       case "forEach":
       case "retain":
         return this.callbackMethod(frame, call, member, object);
+      case "reduce":
+      case "reduceRight":
+        return this.foldedArray(frame, call, member, object);
       case "includes":
       case "indexOf":
       case "lastIndexOf":
         return this.searched(frame, call, member, object);
       case "join":
+      case "toString":
         return this.arrayJoined(frame, call, member);
+      case "fill":
+        return this.filledArray(frame, call, member, object);
       case "slice":
       case "view":
         return this.arraySliced(frame, call, member, object);
       case "drain":
         return this.drainedArray(frame, member, object);
       case "pop":
+      case "shift":
         return this.popped(frame, call, member, object);
       case "concat":
         return this.concatArrays(frame, call, member, object);
@@ -135,6 +143,8 @@ partial class Lowering {
     frame: Read<Frame>,
     array: LLVMValue,
     item: Type,
+    from: string = "0",
+    isBack: boolean = false,
   ): EachLoop | undefined {
     const element = this.irType(item);
     if (element == undefined) {
@@ -148,19 +158,28 @@ partial class Lowering {
     const done = frame.made.block("each.done");
     const tz = this.values.types.store.integer(64, false);
 
-    frame.made.store(this.ir.zero(kIntType), counter);
+    frame.made.store(this.ir.integer(kIntType, from), counter);
     frame.made.open(cond);
 
-    const index = frame.made.load(kIntType, counter);
+    const turn = frame.made.load(kIntType, counter);
     const length = this.arrayLength(frame, array);
     const isInside = frame.made.integerCompare(
       IrIntPredicate.UnsignedLess,
-      index,
+      turn,
       length,
     );
 
     frame.made.conditionalBranch(isInside, body, done);
     frame.made.open(body);
+
+    let index = turn;
+
+    if (isBack) {
+      const one = this.ir.integer(kIntType, "1");
+      const last = frame.made.binary(IrOpcode.Sub, length, one);
+
+      index = frame.made.binary(IrOpcode.Sub, last, turn);
+    }
 
     const data = this.arrayData(frame, array);
     const address = frame.made.element(element, data, index);
@@ -173,14 +192,14 @@ partial class Lowering {
 
     this.itemNamed(value.value, array, item);
 
-    return { item: value, index: position, counter, cond, step, done };
+    return { item: value, index: position, turn, counter, cond, step, done };
   }
 
   private eachEnd(frame: Read<Frame>, loop: EachLoop): void {
     frame.made.open(loop.step);
 
     const one = this.ir.integer(kIntType, "1");
-    const next = frame.made.binary(IrOpcode.Add, loop.index.value, one);
+    const next = frame.made.binary(IrOpcode.Add, loop.turn, one);
 
     frame.made.store(next, loop.counter);
     frame.made.branch(loop.cond);
@@ -239,7 +258,8 @@ partial class Lowering {
       return undefined;
     }
 
-    if (this.isPlainElement(this.values.types.store.itemOf(object))) {
+    const item = this.values.types.store.itemOf(object);
+    if (this.isPlainElement(item) || this.isBoxed(item)) {
       const items = [this.values.types.store.itemOf(object)];
       const given = [array, wanted];
       const target: RuntimeTarget = { module: kArrayModule, name: member.name };

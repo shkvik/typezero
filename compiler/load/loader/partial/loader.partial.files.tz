@@ -198,6 +198,11 @@ partial class Loader {
   }
 
   private read(file: string, path: string): Buffer | undefined {
+    const given = this.givenText(file);
+    if (given != undefined) {
+      return given;
+    }
+
     const source = this.textFileOf(file);
     const text = readFileSync(source);
     if (text.isErr()) {
@@ -207,6 +212,19 @@ partial class Loader {
     }
 
     return text.value;
+  }
+
+  private readonly givenText(file: string): Buffer | undefined {
+    if (this.overlayTexts.size == 0) {
+      return undefined;
+    }
+
+    const text = this.overlayTexts.get(this.keyOf(file));
+    if (text == undefined) {
+      return undefined;
+    }
+
+    return Buffer.from(text);
   }
 
   private readonly textFileOf(file: string): string {

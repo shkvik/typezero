@@ -13,8 +13,42 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { kLargestInt } from "../../../integer-math/const/integer-math.const.tz";
+import { EnumRow } from "../../../../types/type-resolver/types/type-resolver.types.tz";
 
 partial class ExpressionTypes {
+  public enumRows(object: Expr, module: int): EnumRow[] | undefined {
+    const home = this.enumHomeOf(object, module);
+    if (home == undefined) {
+      return undefined;
+    }
+
+    const rows: EnumRow[] = [];
+    const members = this.types.program.tree.enumMembersOf(
+      home.decl.membersList,
+    );
+
+    for (const member of members) {
+      const step = this.types.enumMember(home.module, home.decl, member.name);
+      const text = this.rowText(step?.type);
+      const number = text == undefined ? step?.number?.toString() : undefined;
+
+      rows.push({ name: member.name, text, number });
+    }
+
+    return rows;
+  }
+
+  private readonly rowText(type: Type | undefined): string | undefined {
+    if (type == undefined || type.kind != TypeKind.Literal) {
+      return undefined;
+    }
+    if (type.literal != LiteralKind.String) {
+      return undefined;
+    }
+
+    return type.text;
+  }
+
   public enumText(expr: Expr, module: int): string | undefined {
     if (expr.kind != ExprKind.Member) {
       return undefined;

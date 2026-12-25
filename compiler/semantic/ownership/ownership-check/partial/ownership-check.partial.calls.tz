@@ -37,7 +37,6 @@ import {
   kPushName,
   kReplaceName,
   kSwapName,
-  kWeakRefName,
   kTakeName,
   kUnshiftName,
 } from "../const/ownership-check.const.tz";
@@ -45,6 +44,7 @@ import {
   kSymbolEqualsKey,
   kSymbolHashKey,
 } from "../../hidden-code/const/hidden-code.const.tz";
+import { kClassName } from "../../../class-values/const/class-values.const.tz";
 
 partial class OwnershipCheck {
   private evaluateCall(expr: CallExpr): Operand {
@@ -85,13 +85,15 @@ partial class OwnershipCheck {
     const uses = this.argumentsOf(args, info, true, types);
 
     const isOwn = this.isOwnFunction(callee);
-    const isOpen = this.isOpenCallee(callee);
 
     this.checkCalledChanges(callee, expr.loc);
-    this.noteOwnStatics(mark, expr, callee, info, isOpen);
+    this.noteOwnStatics(mark, expr, callee, info);
     this.dropValueHolds(mark);
     this.applyArguments(uses, info);
-    this.checkTwice(undefined, undefined, LoanKind.Shared, uses, isOwn);
+
+    if (!this.isItemSwap(callee, uses)) {
+      this.checkTwice(undefined, undefined, LoanKind.Shared, uses, isOwn);
+    }
     const accesses = this.checkClosures(
       undefined,
       undefined,
@@ -100,9 +102,9 @@ partial class OwnershipCheck {
       uses,
     );
 
-    this.noteGivenStatics(expr, callee, info, isOpen, accesses);
+    this.noteGivenStatics(expr, callee, info, accesses);
     this.checkTypes(expr, uses);
-    this.noteCall(expr, callee, info, isOpen);
+    this.noteCall(expr, callee, info);
     this.dropHolds(mark);
     this.callFloor = floor;
 
@@ -314,9 +316,8 @@ partial class OwnershipCheck {
     this.checkTypes(expr, uses);
 
     const kind = this.receiverKindOf(info, uses);
-    const isOpen = this.isOpenMethod(callee);
 
-    this.noteOwnStatics(mark, expr, callee, info, isOpen);
+    this.noteOwnStatics(mark, expr, callee, info);
     this.dropValueHolds(mark);
 
     if (isLooks) {
@@ -345,9 +346,9 @@ partial class OwnershipCheck {
 
     const accesses = this.checkClosures(receiver, object, access, [], uses);
 
-    this.noteGivenStatics(expr, callee, info, isOpen, accesses);
+    this.noteGivenStatics(expr, callee, info, accesses);
     this.takeJoinedReceiver(receiver, callee, expr);
-    this.noteCall(expr, callee, info, isOpen);
+    this.noteCall(expr, callee, info);
     this.dropHolds(mark);
     this.callFloor = floor;
 
@@ -398,7 +399,7 @@ partial class OwnershipCheck {
 
     const uses = this.argumentsOf(args, info, true, types);
 
-    this.noteOwnStatics(mark, expr, expr, info, false);
+    this.noteOwnStatics(mark, expr, expr, info);
     this.dropValueHolds(mark);
     this.applyArguments(uses, info);
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses, false);
@@ -411,10 +412,10 @@ partial class OwnershipCheck {
       uses,
     );
 
-    this.noteGivenStatics(expr, expr, info, false, accesses);
+    this.noteGivenStatics(expr, expr, info, accesses);
     this.checkTypes(expr, uses);
     this.checkMadeKeys(expr);
-    this.noteCall(expr, expr, info, false);
+    this.noteCall(expr, expr, info);
     this.dropHolds(mark);
     this.callFloor = floor;
 
@@ -438,19 +439,6 @@ partial class OwnershipCheck {
         this.errors.write(this.home, expr.loc, Code.OwnKeyHash, { word: name });
       }
     }
-    if (
-      made == undefined ||
-      made.kind != TypeKind.Instance ||
-      made.name != kWeakRefName
-    ) {
-      return;
-    }
-
-    const target = this.values.types.store.argsOf(made)[0];
-    const name = target == undefined ? undefined : this.copiedName(target);
-    if (name != undefined) {
-      this.errors.write(this.home, expr.loc, Code.OwnWeakCopy, { word: name });
-    }
   }
 
   public copiedName(type: Type): string | undefined {
@@ -460,10 +448,10 @@ partial class OwnershipCheck {
     if (type.kind == TypeKind.Object || this.isRecordUnion(type)) {
       return "this object";
     }
-    if (
-      type.kind != TypeKind.Instance ||
-      this.values.classDeclOf(type) == undefined
-    ) {
+    if (type.kind != TypeKind.Instance || type.name == kClassName) {
+      return undefined;
+    }
+    if (this.values.classDeclOf(type) == undefined) {
       return undefined;
     }
 

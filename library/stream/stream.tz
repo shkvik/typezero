@@ -726,7 +726,6 @@ export class Stream extends EventEmitterBase {
   private transformWritten?: FaultCallback;
   private transformLength: int;
   private transformCount: int;
-  private weakSelf?: WeakRef<Stream>;
 
   constructor() {
     super();
@@ -1367,14 +1366,11 @@ export class Stream extends EventEmitterBase {
     stream.transformCount = count;
     stream.transformWritten = callback;
     stream.transformLength = stream.readableLength();
-    const self = stream.weakSelf ?? new WeakRef(stream);
-    stream.weakSelf = self;
     stream.transformChunk(
       chunk,
       encoding,
       (err?: StreamFault, val?: unknown) => {
-        const target = self.deref();
-        if (target != undefined) Stream.transformed(target, count, err, val);
+        Stream.transformed(stream, count, err, val);
       },
     );
   }

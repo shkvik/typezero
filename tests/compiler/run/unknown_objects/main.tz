@@ -1,0 +1,54 @@
+class Point {
+  public constructor(public readonly x: int) {}
+}
+
+function name(value: Read<object>): string {
+  if (value instanceof Point) {
+    return `Point ${value.x}`;
+  }
+
+  return "other";
+}
+
+function counted(value: Read<unknown>): int {
+  if (Array.isArray(value)) {
+    return value.length;
+  }
+
+  return -1;
+}
+
+function put<T>(all: unknown[], item: Own<T>): void {
+  all.push(item);
+}
+
+function main(): void {
+  const point = new Point(1);
+  const objects: object[] = [new Point(5), { y: 2 }];
+
+  console.log(name(point), name({ x: 1 }), objects.map((one) => name(one)).join(" "));
+  console.log(objects);
+
+  const mixed: unknown[] = [1, "a", true];
+  const nested: unknown = mixed;
+
+  console.log(counted(nested), counted("text"), counted(point));
+
+  if (Array.isArray(nested)) {
+    for (const item of nested) {
+      console.log(item, typeof item);
+    }
+
+    console.log(nested[1], nested.length);
+  }
+
+  const all: unknown[] = [];
+
+  put(all, 5);
+  put(all, "five");
+  put(all, new Point(7));
+  console.log(all, all.length);
+
+}
+
+main();

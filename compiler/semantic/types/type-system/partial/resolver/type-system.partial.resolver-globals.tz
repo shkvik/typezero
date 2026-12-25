@@ -34,14 +34,13 @@ partial class TypeSystem {
       return this.fromModule(ref, inside, member, context);
     }
 
-    const declaring = this.globals.get(ref.name);
-    if (declaring != undefined) {
-      return this.fromModule(ref, declaring, ref.name, context);
-    }
+    const declaring =
+      this.globals.get(ref.name) ?? this.mentionedModule(ref.name);
+    const found = this.fromModule(ref, declaring, ref.name, context);
 
-    const mentioned = this.mentionedModule(ref.name);
+    this.sharedNoted(ref, found, context.module);
 
-    return this.fromModule(ref, mentioned, ref.name, context);
+    return found;
   }
 
   public readonly namespaceModule(word: string): int | undefined {
@@ -114,10 +113,6 @@ partial class TypeSystem {
       return this.store.plain(TypeKind.Error);
     }
 
-    if (this.isWeakTargetWrong(ref, name, written, context)) {
-      return this.store.plain(TypeKind.Error);
-    }
-
     const parents = this.parentRefs(
       tree.typeRefAt(declared.baseId),
       tree.typeRefsOf(declared.implementedList),
@@ -125,33 +120,5 @@ partial class TypeSystem {
     const home: ClassHome = { module, name, loc: declared.loc };
 
     return this.instance(home, params, written, parents);
-  }
-
-  private isWeakTargetWrong(
-    ref: TypeRef,
-    name: string,
-    written: Read<Type[]>,
-    context: Read<TypeContext>,
-  ): boolean {
-    const tree = this.program.tree;
-
-    const target = written[0];
-    const place = tree.typeRefsOf(ref.argsList)[0];
-    const isWeak =
-      this.isWeakRefName(name) && !this.isLibrary(context.module);
-    if (!isWeak || target == undefined || place == undefined) {
-      return false;
-    }
-
-    const targetError = this.targetError(place.loc, target);
-    if (targetError == undefined) {
-      return false;
-    }
-
-    const { loc, code, details } = targetError;
-
-    this.report(context.module, loc, code, details);
-
-    return true;
   }
 }

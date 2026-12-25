@@ -1,0 +1,83 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { SharedValues } from "../shared-values.tz";
+import { HeldStep, SharedPool } from "../types/shared-values.types.tz";
+
+partial class SharedValues {
+  private circlesFound(): void {
+    const reported = new Set<string>();
+
+    for (const pool of Array.from(this.pools.values())) {
+      const steps = this.circleFrom(pool);
+      const last = steps[steps.length - 1];
+      if (last == undefined) {
+        continue;
+      }
+
+      const names = steps.map((step) => step.name);
+      const key = Array.from(new Set<string>(names)).sort().join(" ");
+      if (reported.has(key)) {
+        continue;
+      }
+
+      reported.add(key);
+      this.report(last.module, last.loc, Code.SharedCircle, {
+        word: this.values.types.typeText(pool.content),
+        path: names.join(" -> "),
+        other: last.name,
+      });
+    }
+  }
+
+  private circleFrom(pool: Read<SharedPool>): HeldStep[] {
+    const { content, module, from } = pool;
+    const start: HeldStep = { type: content, name: "", module, loc: from };
+    const waiting: HeldStep[] = [start];
+    const before: int[] = [-1];
+    const seen = new Set<int>([content.id]);
+
+    for (let index: int = 0; index < waiting.length; index++) {
+      const step = waiting[index];
+
+      for (const next of this.values.heldSteps(step)) {
+        const inside = this.values.types.sharedContent(next.type);
+        if (inside != undefined && inside.id == content.id) {
+          return this.stepsBack(waiting, before, index, next);
+        }
+        if (seen.has(next.type.id)) {
+          continue;
+        }
+
+        seen.add(next.type.id);
+        waiting.push(next);
+        before.push(index);
+      }
+    }
+
+    return [];
+  }
+
+  private readonly stepsBack(
+    waiting: Read<HeldStep[]>,
+    before: Read<int[]>,
+    from: int,
+    last: HeldStep,
+  ): HeldStep[] {
+    const steps: HeldStep[] = [last];
+    let at = from;
+
+    while (at >= 0) {
+      const step = waiting[at];
+      if (step == undefined) {
+        break;
+      }
+
+      steps.push(step);
+      at = before[at] ?? -1;
+    }
+
+    return steps
+      .reverse()
+      .filter((step) => step.name != "")
+      .filter((step, index, all) => step.name != all[index + 1]?.name);
+  }
+}

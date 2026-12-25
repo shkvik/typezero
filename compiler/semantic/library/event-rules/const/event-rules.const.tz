@@ -87,7 +87,6 @@ export const kFromName = "from";
 export const kNotReceivers = [
   "Date",
   "RegExp",
-  "WeakRef",
   "Buffer",
   "Uint8Array",
   "Timeout",

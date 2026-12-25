@@ -1,0 +1,127 @@
+import { Found, Modules, ProviderKind } from "./modules.tz";
+
+export class Container {
+  private readonly modules: Modules;
+  private readonly made: Map<Constructor, Shareable>;
+  private readonly making: Constructor[];
+
+  public constructor(modules: Own<Modules>) {
+    this.modules = modules;
+    this.made = new Map<Constructor, Shareable>();
+    this.making = [];
+  }
+
+  public create(
+    cls: Constructor<Shareable>,
+    module: Constructor,
+  ): Result<Shareable, string> {
+    const needs = Reflect.getMetadata("design:paramtypes", cls) ?? [];
+    const args = this.argsOf(cls, needs, module);
+
+    if (args.isErr()) {
+      return err(args.error);
+    }
+
+    const made = Reflect.construct(cls, args.value);
+
+    if (made.isErr()) {
+      return err(made.error.message);
+    }
+
+    return ok(made.value);
+  }
+
+  private get(
+    token: Constructor,
+    asker: Constructor,
+    module: Constructor,
+  ): Result<Shareable, string> {
+    const found = this.modules.find(token, module);
+
+    if (found == undefined) {
+      return err(this.missing(token, asker));
+    }
+
+    const ready = this.made.get(token);
+
+    if (ready != undefined) {
+      return ok(ready);
+    }
+    if (this.making.includes(token)) {
+      return err(this.circleOf(token));
+    }
+
+    this.making.push(token);
+
+    const made = this.provide(found);
+
+    this.making.pop();
+
+    if (made.isErr()) {
+      return err(made.error);
+    }
+
+    this.made.set(token, made.value);
+
+    return ok(made.value);
+  }
+
+  private provide(found: Found): Result<Shareable, string> {
+    const provider = found.provider;
+
+    if (typeof provider != "object") {
+      return this.create(provider, found.module);
+    }
+    if (provider.kind == ProviderKind.Value) {
+      return ok(provider.value);
+    }
+
+    const needs = provider.needs.slice();
+    const args = this.argsOf(provider.token, needs, found.module);
+
+    if (args.isErr()) {
+      return err(args.error);
+    }
+
+    return provider.factory.run(args.value);
+  }
+
+  private argsOf(
+    asker: Constructor,
+    needs: Read<readonly Constructor[]>,
+    module: Constructor,
+  ): Result<unknown[], string> {
+    const args: unknown[] = [];
+
+    for (const need of needs) {
+      const service = this.get(need, asker, module);
+
+      if (service.isErr()) {
+        return err(service.error);
+      }
+
+      args.push(service.value);
+    }
+
+    return ok(args);
+  }
+
+  private readonly missing(token: Constructor, asker: Constructor): string {
+    const owner = this.modules.ownerOf(token);
+    const start = `${asker.name} needs ${token.name}`;
+
+    if (owner == undefined) {
+      return `${start}, but no module provides it`;
+    }
+
+    return `${start}, but ${owner.name} does not export it`;
+  }
+
+  private readonly circleOf(token: Constructor): string {
+    const names = this.making.map((one) => one.name);
+
+    names.push(token.name);
+
+    return `a circle of services: ${names.join(" -> ")}`;
+  }
+}

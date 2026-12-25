@@ -1,0 +1,100 @@
+import { Context, HttpError, HttpMethod } from "./request.tz";
+
+type Call = (
+  controller: Read<Shareable>,
+  args: Own<unknown[]>,
+) => Result<string, HttpError>;
+
+export class Handler {
+  private readonly call: Call;
+
+  public constructor(call: Own<Call>) {
+    this.call = call;
+  }
+
+  public readonly run(
+    controller: Read<Shareable>,
+    args: Own<unknown[]>,
+  ): Result<string, HttpError> {
+    const call = this.call;
+
+    return call(controller, args);
+  }
+}
+
+export interface ParamSource {
+  readonly read(
+    context: Read<Context>,
+    mark: ParamMark,
+    type: Constructor,
+  ): Result<unknown, HttpError>;
+}
+
+export interface Pipe {
+  readonly transform(value: string): Result<unknown, HttpError>;
+}
+
+export type RouteMark = {
+  readonly controller: Constructor;
+  readonly name: string;
+  readonly method: HttpMethod;
+  readonly path: string;
+  readonly handler: Shared<Handler>;
+};
+
+export type ParamMark = {
+  readonly controller: Constructor;
+  readonly name: string;
+  readonly index: int;
+  readonly source: Constructor<ParamSource>;
+  readonly key: string;
+  readonly pipe?: Constructor<Pipe>;
+};
+
+export const kPrefixes = new Map<Constructor, string>();
+export const kRoutes: RouteMark[] = [];
+export const kParams: ParamMark[] = [];
+
+export function Injectable() {
+  return (_cls: Constructor<Shareable>): void => {};
+}
+
+export function Controller(prefix: string) {
+  return (cls: Constructor<Shareable>): void => {
+    kPrefixes.set(cls, prefix);
+  };
+}
+
+export function Get<A extends unknown[], T>(path: string = "") {
+  return route<A, T>(HttpMethod.Get, path);
+}
+
+export function Post<A extends unknown[], T>(path: string = "") {
+  return route<A, T>(HttpMethod.Post, path);
+}
+
+function route<A extends unknown[], T>(method: HttpMethod, path: string) {
+  return (
+    controller: Constructor,
+    name: string,
+    descriptor: Own<MethodDescriptor<A, Result<T, HttpError>>>,
+  ): void => {
+    const handler = new Shared<Handler>((target, args) => {
+      const applied = Reflect.apply(descriptor.value, target, args);
+
+      if (applied.isErr()) {
+        return err({ status: 500, message: applied.error.message });
+      }
+
+      const answer = applied.value;
+
+      if (answer.isErr()) {
+        return err(answer.error);
+      }
+
+      return ok(JSON.stringify(answer.value));
+    });
+
+    kRoutes.push({ controller, name, method, path, handler });
+  };
+}

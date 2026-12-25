@@ -1,0 +1,7 @@
+1 [ 2, 3 ]
+a long enough word to be on the heap [ 'b' ]
+Doc { visits: 0 } 1
+2
+3
+7
+undefined

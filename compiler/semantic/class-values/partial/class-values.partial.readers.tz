@@ -1,0 +1,247 @@
+import {
+  LiteralKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kFillValueErrorName,
+  kReaderName,
+  kWholeRanges,
+} from "../const/class-values.const.tz";
+
+partial class ClassValues {
+  private readerOf(given: Type): string {
+    const type = this.values.types.definedType(given);
+    const typeName = this.typeNamed(given);
+    const known = this.readNames.get(typeName);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kReaderName}${this.readNames.size + 1}`;
+
+    this.readNames.set(typeName, name);
+
+    const body = this.readerBody(type, typeName);
+    if (body.length == 0) {
+      this.readNames.set(typeName, "");
+
+      return "";
+    }
+
+    const wanted = JSON.stringify(this.values.types.typeText(given));
+
+    this.functions.set(name, [
+      `function ${name}(`,
+      "  value: Read<unknown>,",
+      "  owner: string,",
+      "  field: string,",
+      `): Result<${typeName}, ${kFillValueErrorName}> {`,
+      ...body,
+      "",
+      `  return err(wrongField$(owner, field, ${wanted}, value));`,
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private readerBody(type: Type, typeName: string): string[] {
+    switch (type.kind) {
+      case TypeKind.String:
+        return this.wordRead("string", "value");
+      case TypeKind.Boolean:
+        return this.wordRead("boolean", "value");
+      case TypeKind.Double:
+        return this.wordRead("double", "value").concat(
+          this.wordRead("int", "value.toDouble()"),
+        );
+      case TypeKind.Int:
+        return this.wholeRead(this.values.types.typeText(type));
+      case TypeKind.Array:
+        return this.listRead(this.values.types.store.itemOf(type), typeName);
+      case TypeKind.Json:
+        return [
+          "  const json = jsonOf$(value);",
+          "",
+          "  if (json != undefined) {",
+          "    return ok(json);",
+          "  }",
+        ];
+      case TypeKind.Literal:
+      case TypeKind.Union:
+        return this.choiceRead(type);
+      case TypeKind.Instance:
+        return this.objectRead(type, typeName);
+      default:
+        return [];
+    }
+  }
+
+  private readonly wordRead(word: string, given: string): string[] {
+    return [
+      `  if (typeof value == "${word}") {`,
+      `    return ok(${given});`,
+      "  }",
+    ];
+  }
+
+  private readonly wholeRead(word: string): string[] {
+    const range = kWholeRanges.find((one) => one.word == word);
+    if (range == undefined) {
+      return [];
+    }
+    if (range.turn == "") {
+      return [
+        "  const whole = whole$(value);",
+        "",
+        "  if (whole != undefined) {",
+        "    return ok(whole);",
+        "  }",
+      ];
+    }
+
+    return [
+      "  const whole = whole$(value) ?? -9007199254740991;",
+      "",
+      `  if (whole >= ${range.least} && whole <= ${range.most}) {`,
+      `    return ok(whole.${range.turn}());`,
+      "  }",
+    ];
+  }
+
+  private listRead(item: Type, typeName: string): string[] {
+    const reader = this.readerOf(item);
+    const itemName = this.typeNamed(item);
+    if (reader == "") {
+      return [];
+    }
+
+    return [
+      "  if (Array.isArray(value)) {",
+      `    const items: ${itemName}[] = [];`,
+      "",
+      "    for (const item of value) {",
+      "      const place = `${field}[${items.length}]`;",
+      `      const read = ${reader}(item, owner, place);`,
+      "",
+      "      if (read.isErr()) {",
+      "        return err(read.error);",
+      "      }",
+      "",
+      "      items.push(read.value);",
+      "    }",
+      "",
+      "    return ok(items);",
+      "  }",
+    ];
+  }
+
+  private readonly choiceRead(type: Type): string[] {
+    const lines: string[] = [];
+
+    for (const part of this.values.types.unionMembers(type)) {
+      if (part.kind != TypeKind.Literal) {
+        return [];
+      }
+
+      const text = this.values.types.typeText(part);
+      const word = this.wordOf(part.literal);
+      if (word == "") {
+        return [];
+      }
+
+      let test = `typeof value == "${word}" && value == ${text}`;
+
+      if (word == "int") {
+        test = `whole$(value) == ${text}`;
+      }
+
+      lines.push(`  if (${test}) {`, `    return ok(${text});`, "  }");
+    }
+
+    return lines;
+  }
+
+  private readonly wordOf(literal: LiteralKind): string {
+    switch (literal) {
+      case LiteralKind.String:
+        return "string";
+      case LiteralKind.Boolean:
+        return "boolean";
+      case LiteralKind.Double:
+        return "";
+      default:
+        return "int";
+    }
+  }
+
+  private startText(type: Type, typeId: int | undefined): string {
+    const tree = this.values.types.program.tree;
+
+    switch (type.kind) {
+      case TypeKind.String:
+        return '""';
+      case TypeKind.Int:
+        return "0";
+      case TypeKind.Double:
+        return "0.0";
+      case TypeKind.Boolean:
+        return "false";
+      case TypeKind.Json:
+        return "null";
+      case TypeKind.Array:
+        return "[]";
+      case TypeKind.Literal:
+      case TypeKind.Union: {
+        const first = this.values.types.unionMembers(type)[0];
+        if (first == undefined || first.kind != TypeKind.Literal) {
+          return "";
+        }
+
+        return this.values.types.typeText(first);
+      }
+      case TypeKind.Instance:
+        if (this.makerOf(type) != undefined) {
+          return "";
+        }
+
+        return `new ${tree.typeRefAt(typeId)?.name ?? type.name}()`;
+      default:
+        return "";
+    }
+  }
+
+  private objectRead(type: Type, typeName: string): string[] {
+    const decl = this.values.classDeclOf(type);
+    if (type.kind != TypeKind.Instance || decl == undefined) {
+      return [];
+    }
+
+    const one = this.classNoted(decl, type.module);
+    const lines: string[] = [];
+
+    if (this.values.isCopy(type)) {
+      lines.push(
+        `  if (value instanceof ${this.classUsed(one)}) {`,
+        "    return ok(value);",
+        "  }",
+      );
+    }
+
+    const name = this.filledCall(one, typeName, kFillValueErrorName);
+    if (name != "") {
+      lines.push(
+        "  const json = heldJson(value);",
+        "",
+        '  if (json != undefined && typeof json == "object") {',
+        `    return ${name}(new Map<string, unknown>(Object.entries(json)));`,
+        "  }",
+      );
+    }
+
+    return lines;
+  }
+}

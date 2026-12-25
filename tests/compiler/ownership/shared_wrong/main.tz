@@ -1,0 +1,42 @@
+class Note {
+  public constructor(public text: string) {}
+}
+
+class Store {
+  public readonly notes: Shared<Note[]>;
+
+  public constructor() {
+    this.notes = new Shared<Note[]>();
+  }
+}
+
+class Box<T> {
+  public readonly items: Shared<T[]>;
+
+  public constructor() {
+    this.items = new Shared<T[]>();
+  }
+}
+
+function taken({ text }: Shared<Note>): string {
+  return text;
+}
+
+function counted(count: Shared<int>): int {
+  return 1;
+}
+
+function main(): void {
+  const none = new Shared();
+  const words = new Shared<string[]>(["a"], ["b"]);
+  const note = new Shared<{ text: string }>();
+  const store = new Store();
+  const copy = structuredClone(store);
+  const byName = new Map<string, Shared<Note>>();
+
+  console.log(byName.get("a")?.text);
+  console.log(new Shared<Note>("a").text);
+  console.log(taken(new Shared<Note>("a")), words, none, note, copy);
+}
+
+main();

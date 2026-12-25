@@ -1,0 +1,18 @@
+main.tz:36:14: error TZ4111: 'Sockets' cannot be given to many: its field 'clients' can change; make the field readonly, and keep what changes in a 'Shared', e.g. 'Shared<Map<string, string>>'
+all.push(new Sockets());
+             ^
+main.tz:37:14: error TZ4111: 'Counter' cannot be given to many: its field 'count' can change; make the field readonly, and keep what changes in a 'Shared', e.g. 'Shared<int>'
+all.push(new Counter());
+             ^
+main.tz:38:14: error TZ4111: 'Watcher' cannot be given to many: its field 'run' can change; make the field readonly, and keep what changes in a 'Shared', e.g. 'Shared<() => void>'
+all.push(new Watcher(() => {}));
+             ^
+main.tz:39:14: error TZ4111: 'Child' cannot be given to many: its field 'seen' can change; make the field readonly, and keep what changes in a 'Shared', e.g. 'Shared<int>'
+all.push(new Child("a"));
+             ^
+main.tz:41:25: error TZ4110: type 'int[]' is not assignable to 'Shareable'; only an object of a class that never changes is given to many
+const list: Shareable = [1, 2];
+                        ^
+main.tz:42:24: error TZ4110: type '{ a: int }' is not assignable to 'Shareable'; only an object of a class that never changes is given to many
+const one: Shareable = { a: 1 };
+                       ^

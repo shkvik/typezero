@@ -1,0 +1,8 @@
+const table: Record<string, int> = { a: 1, "b-c": 2, d: 3 };
+const { a, d, ...rest } = table;
+console.log(a, d, rest);
+const { ...all } = table;
+console.log(all, table);
+const word = "b-c";
+const { [word]: middle, ...others } = table;
+console.log(middle, others, "a" in rest, "b-c" in rest);

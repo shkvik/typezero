@@ -1,0 +1,6 @@
+text x number 8 text a number 6
+3 4 [ 'a', 1, 'b', 2 ]
+text six five 0
+Row { id: 'six', note: 'five' }
+text two true false
+id 5 ["a",1,"b",2] {"id":5}

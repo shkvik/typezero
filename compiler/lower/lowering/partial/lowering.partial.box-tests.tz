@@ -1,0 +1,451 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  UnaryOp,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue, LLVMBlock } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBooleanType,
+  kBoxPartName,
+  kStringType,
+} from "../const/lowering.const.tz";
+import { BoxTest, Frame, IrValue, BoxWanted } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private boxTested(
+    frame: Frame,
+    box: IrValue,
+    tests: Read<BoxTest[]>,
+  ): LLVMValue {
+    const none = this.ir.zero(kBooleanType);
+    if (tests.length == 0) {
+      return none;
+    }
+
+    const made = frame.made;
+    const has = this.hasValue(frame, this.boxWhole(box));
+    const before = made.currentBlock();
+    const test = made.block("box.test");
+    const done = made.block("box.done");
+
+    made.conditionalBranch(has, test, done);
+    made.open(test);
+
+    let answer = none;
+
+    for (const one of tests) {
+      const found = this.boxPartTested(frame, box, one);
+
+      answer = made.binary(IrOpcode.Or, answer, found);
+    }
+
+    const after = made.currentBlock();
+
+    made.branch(done);
+    made.open(done);
+
+    return made.phi(kBooleanType, [none, answer], [before, after]);
+  }
+
+  private boxWhole(box: Read<IrValue>): IrValue {
+    if (this.isManyBox(box.tz)) {
+      const { type, value, tz } = box;
+
+      return { type, value, tz };
+    }
+
+    const tz = this.values.types.store.plain(TypeKind.Unknown);
+
+    return { type: box.type, value: box.value, tz };
+  }
+
+  private boxPartTested(
+    frame: Frame,
+    box: IrValue,
+    test: BoxTest,
+  ): LLVMValue {
+    const place = this.boxPlace(frame, box, test.name);
+    if (place == undefined) {
+      return this.ir.zero(kBooleanType);
+    }
+
+    const raw = this.loaded(frame, place);
+    if (test.decl == undefined) {
+      return this.hasValue(frame, raw);
+    }
+
+    return this.isOfClass(frame, raw, test.decl, test.module);
+  }
+
+  private isPartWanted(part: Type, wanted: BoxWanted, word: string): boolean {
+    switch (wanted) {
+      case BoxWanted.Class:
+        return this.hasClassMarks(part);
+      case BoxWanted.Array:
+        return part.kind == TypeKind.Array || part.kind == TypeKind.Tuple;
+      default:
+        return this.boxWord(part) == word;
+    }
+  }
+
+  private boxTestsOf(
+    box: Read<IrValue>,
+    wanted: BoxWanted,
+    word: string,
+  ): BoxTest[] {
+    const tests: BoxTest[] = [];
+    const types = this.familyTypes(this.isManyBox(box.tz));
+
+    for (let index = 0; index < types.length; index++) {
+      const part = types[index];
+      if (part != undefined && this.isPartWanted(part, wanted, word)) {
+        tests.push({ name: `${kBoxPartName}${index + 1}`, module: 0 });
+      }
+    }
+
+    return tests;
+  }
+
+  private boxInstanceTest(
+    frame: Frame,
+    box: IrValue,
+    decl: ClassDecl,
+    module: int,
+  ): LLVMValue {
+    const tests =
+      this.boxTestsOf(box, BoxWanted.Class, "").map((test): BoxTest => {
+      return { name: test.name, module, decl };
+    });
+
+    return this.boxTested(frame, box, tests);
+  }
+
+  private readonly boxWord(part: Type): string {
+    switch (part.kind) {
+      case TypeKind.String:
+        return "string";
+      case TypeKind.Double:
+        return "double";
+      case TypeKind.Decimal:
+        return "decimal";
+      case TypeKind.Boolean:
+        return "boolean";
+      case TypeKind.Function:
+        return "function";
+      case TypeKind.Int:
+        if (part.unsigned) {
+          return "uint64";
+        }
+
+        return "int";
+      default:
+        return "object";
+    }
+  }
+
+  private boxWordTest(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const left = tree.exprOf(expr.lhsId);
+    const right = tree.exprOf(expr.rhsId);
+    const isEquality = expr.op == BinaryOp.Eq || expr.op == BinaryOp.Ne;
+    if (
+      !isEquality ||
+      left.kind != ExprKind.Unary ||
+      left.op != UnaryOp.TypeOf ||
+      right.kind != ExprKind.StringLit
+    ) {
+      return undefined;
+    }
+
+    const operand = tree.exprOf(left.operandId);
+    if (!this.isBoxed(this.declaredBox(frame, operand))) {
+      return undefined;
+    }
+
+    const box = this.rawValue(frame, operand);
+    if (box == undefined) {
+      return undefined;
+    }
+
+    const word = right.value;
+    const tz = this.values.types.store.plain(TypeKind.Boolean);
+    const yes = this.ir.integer(kBooleanType, "1");
+    let value: LLVMValue = yes;
+
+    if (word == "undefined") {
+      const has = this.hasValue(frame, this.boxWhole(box));
+
+      value = frame.made.binary(IrOpcode.Xor, has, yes);
+    } else {
+      const tests = this.boxTestsOf(box, BoxWanted.Word, word);
+
+      value = this.boxTested(frame, box, tests);
+    }
+    if (expr.op == BinaryOp.Ne) {
+      value = frame.made.binary(IrOpcode.Xor, value, yes);
+    }
+
+    this.dropping(frame, box);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  private declaredBox(frame: Frame, expr: Expr): Type | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return this.typeIn(frame, expr);
+    }
+
+    return this.namePlace(frame, expr)?.tz;
+  }
+
+  private boxTypeNamed(frame: Frame, box: IrValue): IrValue {
+    const made = frame.made;
+    const types = this.familyTypes(this.isManyBox(box.tz));
+    const has = this.hasValue(frame, this.boxWhole(box));
+    const none = this.stringValue("undefined");
+    const before = made.currentBlock();
+    const done = made.block("box.named");
+    const joined = made.block("box.joined");
+    const words: LLVMValue[] = [];
+    const homes: LLVMBlock[] = [];
+    let next = made.block("box.word");
+
+    made.conditionalBranch(has, next, done);
+
+    for (let index = 0; index < types.length; index++) {
+      const part = types[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      made.open(next);
+
+      const name = `${kBoxPartName}${index + 1}`;
+      const found = this.boxPartTested(frame, box, { name, module: 0 });
+
+      words.push(this.stringValue(this.boxWord(part)).value);
+      homes.push(made.currentBlock());
+      next = made.block("box.word");
+      made.conditionalBranch(found, joined, next);
+    }
+
+    made.open(next);
+    words.push(this.stringValue("object").value);
+    homes.push(made.currentBlock());
+    made.branch(joined);
+    made.open(joined);
+
+    const word = made.phi(kStringType, words, homes);
+
+    made.branch(done);
+    made.open(done);
+
+    const value = made.phi(
+      kStringType,
+      [none.value, word],
+      [before, joined],
+    );
+
+    return { type: kStringType, value, tz: none.tz, owned: true };
+  }
+
+  private boxIsArray(frame: Frame, box: IrValue): IrValue {
+    const tests = this.boxTestsOf(box, BoxWanted.Array, "");
+    const value = this.boxTested(frame, box, tests);
+    const tz = this.values.types.store.plain(TypeKind.Boolean);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  private isBoxArrayTest(
+    frame: Frame,
+    call: CallExpr,
+    callee: MemberExpr,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+    const holder = tree.exprOf(callee.objectId);
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (holder.kind != ExprKind.Name || holder.name != "Array") {
+      return false;
+    }
+    if (callee.name != "isArray" || first == undefined) {
+      return false;
+    }
+
+    return this.isBoxed(this.declaredBox(frame, tree.exprOf(first.exprId)));
+  }
+
+  private boxArrayTest(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    const box = this.rawValue(frame, tree.exprOf(first.exprId));
+    if (box == undefined) {
+      return undefined;
+    }
+
+    const answer = this.boxIsArray(frame, box);
+
+    this.dropping(frame, box);
+
+    return answer;
+  }
+
+  private boxCompared(
+    frame: Frame,
+    expr: BinaryExpr,
+    left: IrValue,
+    right: IrValue,
+  ): LLVMValue | undefined {
+    const yes = this.ir.integer(kBooleanType, "1");
+    let box = left;
+    let other = right;
+
+    if (!this.isBoxed(left.tz)) {
+      box = right;
+      other = left;
+    }
+
+    const equal = this.boxEqual(frame, expr, box, other);
+    if (equal == undefined || expr.op == BinaryOp.Eq) {
+      return equal;
+    }
+
+    return frame.made.binary(IrOpcode.Xor, equal, yes);
+  }
+
+  private boxEqual(
+    frame: Frame,
+    expr: BinaryExpr,
+    box: IrValue,
+    other: IrValue,
+  ): LLVMValue | undefined {
+    const { id, loc, lhsId, rhsId } = expr;
+    const same: BinaryExpr = {
+      kind: ExprKind.Binary,
+      id,
+      loc,
+      op: BinaryOp.Eq,
+      lhsId,
+      rhsId,
+    };
+    const made = frame.made;
+    const types = this.familyTypes(this.isManyBox(box.tz));
+    const has = this.hasValue(frame, this.boxWhole(box));
+    const otherHas = this.hasValue(frame, other);
+    const yes = this.ir.integer(kBooleanType, "1");
+    const isEither = made.binary(IrOpcode.Or, has, otherHas);
+    const isBothEmpty = made.binary(IrOpcode.Xor, isEither, yes);
+    const isBoth = made.binary(IrOpcode.And, has, otherHas);
+    const before = made.currentBlock();
+    const test = made.block("box.equal");
+    const done = made.block("box.compared");
+
+    made.conditionalBranch(isBoth, test, done);
+    made.open(test);
+
+    let answer = this.ir.zero(kBooleanType);
+
+    for (let index = 0; index < types.length; index++) {
+      const part = types[index];
+      const place = this.boxPlace(frame, box, `${kBoxPartName}${index + 1}`);
+      if (part == undefined || place == undefined) {
+        continue;
+      }
+
+      const first = this.loaded(frame, place);
+      const firstHas = this.hasValue(frame, first);
+      const equal = this.boxPartEqual(frame, same, first, part, other);
+      if (equal != undefined) {
+        const isSame = made.binary(IrOpcode.And, firstHas, equal);
+
+        answer = made.binary(IrOpcode.Or, answer, isSame);
+      }
+    }
+
+    const after = made.currentBlock();
+
+    made.branch(done);
+    made.open(done);
+
+    return made.phi(kBooleanType, [isBothEmpty, answer], [before, after]);
+  }
+
+  private boxPartEqual(
+    frame: Frame,
+    expr: BinaryExpr,
+    first: IrValue,
+    part: Type,
+    other: IrValue,
+  ): LLVMValue | undefined {
+    const inside = this.presentPart(frame, first);
+    if (!this.isBoxed(other.tz)) {
+      const given = this.presentPart(frame, other);
+      if (!this.isComparable(part, given.tz)) {
+        return undefined;
+      }
+
+      return this.compared(frame, expr, inside, given);
+    }
+
+    const types = this.familyTypes(this.isManyBox(other.tz));
+    let answer = this.ir.zero(kBooleanType);
+
+    for (let index = 0; index < types.length; index++) {
+      const own = types[index];
+      const place = this.boxPlace(frame, other, `${kBoxPartName}${index + 1}`);
+      if (own == undefined || place == undefined) {
+        continue;
+      }
+      if (!this.isComparable(part, own)) {
+        continue;
+      }
+
+      const second = this.loaded(frame, place);
+      const has = this.hasValue(frame, second);
+      const given = this.presentPart(frame, second);
+      const equal = this.compared(frame, expr, inside, given);
+      if (equal != undefined) {
+        const isSame = frame.made.binary(IrOpcode.And, has, equal);
+
+        answer = frame.made.binary(IrOpcode.Or, answer, isSame);
+      }
+    }
+
+    return answer;
+  }
+
+  private isComparable(first: Type, second: Type): boolean {
+    const isNumber =
+      (this.isInteger(first) || this.isDouble(first)) &&
+      (this.isInteger(second) || this.isDouble(second));
+    if (isNumber) {
+      return true;
+    }
+    if (this.isReferenceLike(first) && this.isReferenceLike(second)) {
+      return first.id == second.id || this.isKinPair(first, second);
+    }
+
+    return this.widened(first).id == this.widened(second).id;
+  }
+
+  private isKinPair(first: Type, second: Type): boolean {
+    return (
+      first.kind == TypeKind.Instance &&
+      second.kind == TypeKind.Instance &&
+      (this.values.types.converts(first, second) ||
+        this.values.types.converts(second, first))
+    );
+  }
+}

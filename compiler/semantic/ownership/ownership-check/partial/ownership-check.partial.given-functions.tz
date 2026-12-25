@@ -18,6 +18,7 @@ import {
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { Callee } from "../types/ownership-check.types.tz";
+import { kFunctionValues } from "../../hidden-code/const/hidden-code.const.tz";
 import {
   kCodeStep,
   kDefaultsCodeBase,
@@ -237,7 +238,7 @@ partial class OwnershipCheck {
   private noteFunctionValue(expr: NameExpr): void {
     const fn = this.argumentFunction(expr);
     if (fn != undefined) {
-      this.valueFunctions.add(fn.id);
+      this.noteValueCode(fn.id);
     }
   }
 
@@ -249,7 +250,7 @@ partial class OwnershipCheck {
 
   private noteNamedValues(name: string): void {
     for (const id of this.methodsNamed(name)) {
-      this.valueFunctions.add(id);
+      this.noteValueCode(id);
     }
   }
 
@@ -257,7 +258,6 @@ partial class OwnershipCheck {
     callee: Expr,
     info: Read<Callee>,
     args: Read<CallArgument[]>,
-    isOpen: boolean,
   ): void {
     const tree = this.values.types.program.tree;
     const given = args
@@ -274,10 +274,10 @@ partial class OwnershipCheck {
     const callees = this.declaredIds(info).concat(this.arrowIds(callee));
     if (isSpread) {
       for (const one of callees) {
-        this.valueFunctions.add(one);
+        this.noteValueCode(one);
       }
     }
-    if (isOpen && callees.length == 0 && callee.kind == ExprKind.Member) {
+    if (callee.kind == ExprKind.Member && this.isOpenMethod(callee)) {
       this.noteNamedValues(callee.name);
     }
 
@@ -310,9 +310,7 @@ partial class OwnershipCheck {
   private noteCodeOf(caller: int, value: Expr): void {
     const ids = this.argumentIds(value);
     if (ids.length == 0) {
-      this.openCallers.add(caller);
-
-      return;
+      return this.addCall(caller, this.openCodeOf(this.ownTypeOf(value)));
     }
 
     for (const id of ids) {
@@ -334,11 +332,9 @@ partial class OwnershipCheck {
   }
 
   private openGivenCode(): void {
-    for (const id of this.givenCallers) {
+    for (const id of Array.from(this.givenCallers)) {
       if (this.valueFunctions.has(id)) {
-        const code = this.givenCode(id);
-
-        this.openCallers.add(code);
+        this.addCall(this.givenCode(id), kFunctionValues);
       }
     }
   }

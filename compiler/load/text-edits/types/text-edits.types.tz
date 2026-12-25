@@ -1,0 +1,10 @@
+export type TextEdit = {
+  readonly from: int;
+  readonly to: int;
+  readonly text: string;
+};
+
+export type Renaming = {
+  readonly from: string;
+  readonly to: string;
+};

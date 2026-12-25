@@ -89,6 +89,7 @@ export const kPlainTypes: PlainTypeName[] = [
   { name: "void", type: PlainBuiltin.Void },
   { name: "undefined", type: PlainBuiltin.Undefined },
   { name: "object", type: PlainBuiltin.AnyObject },
+  { name: "Shareable", type: PlainBuiltin.Shareable },
 ];
 
 export const kGenericTypes: GenericTypeName[] = [
@@ -244,6 +245,7 @@ export const kJsonKinds: JsonKind[] = [
   { kind: TypeKind.Tuple, name: "array" },
   { kind: TypeKind.Object, name: "object" },
   { kind: TypeKind.AnyObject, name: "object" },
+  { kind: TypeKind.Shareable, name: "object" },
   { kind: TypeKind.Result, name: "object" },
   { kind: TypeKind.Iterator, name: "object" },
   { kind: TypeKind.Dict, name: "object" },
@@ -254,7 +256,6 @@ export const kUnionSeparator = " | ";
 
 export const kFewArgumentCodes = new Map<string, Code>([
   ["EventEmitter", Code.EmitterNeedsMap],
-  ["WeakRef", Code.WeakRefNeedsObject],
 ]);
 export const kFunctionUtilities = ["ReturnType", "Parameters"];
 

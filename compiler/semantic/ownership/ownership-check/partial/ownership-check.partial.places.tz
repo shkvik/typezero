@@ -139,6 +139,8 @@ partial class OwnershipCheck {
 
         return `${callee}(...)`;
       }
+      case ExprKind.New:
+        return this.callText(expr);
       default:
         return "the value";
     }
@@ -183,6 +185,10 @@ partial class OwnershipCheck {
     except: Read<int[]>,
     isMove: boolean,
   ): boolean {
+    if (isMove && this.checkWalkedShell(place, loc)) {
+      return true;
+    }
+
     const found = this.conflictOn(place, loc, except, isMove);
     if (found == undefined) {
       return false;
@@ -206,7 +212,9 @@ partial class OwnershipCheck {
 
     for (const variable of frame.variables.values()) {
       const isPassed =
-        except.includes(variable.key) || variable.key == place.by;
+        except.includes(variable.key) ||
+        variable.key == place.by ||
+        variable.key == this.replacedKey;
       if (isPassed || !this.isLive(variable, loc)) {
         continue;
       }

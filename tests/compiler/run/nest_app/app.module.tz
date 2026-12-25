@@ -1,0 +1,19 @@
+import { AuthModule } from "./auth/auth.module.tz";
+import { JwtModule } from "./auth/jwt.module.tz";
+import { Module } from "./lib/modules.tz";
+import { NotesModule } from "./notes/notes.module.tz";
+import { StatsModule } from "./stats/stats.module.tz";
+
+@Module({
+  imports: [
+    JwtModule.register({
+      global: true,
+      algorithm: "HS256",
+      allowed: ["HS256", "RS256"],
+    }),
+    NotesModule,
+    StatsModule,
+    AuthModule,
+  ],
+})
+export class AppModule {}

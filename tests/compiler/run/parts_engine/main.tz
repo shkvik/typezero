@@ -1,0 +1,74 @@
+class Resources {
+  public wood: int;
+
+  public constructor() {
+    this.wood = 5;
+  }
+}
+
+class Bank {
+  public constructor(private readonly resources: Resources) {}
+
+  public take(count: int): boolean {
+    if (this.resources.wood < count) {
+      return false;
+    }
+
+    this.resources.wood -= count;
+
+    return true;
+  }
+}
+
+class Roads {
+  private built: int;
+
+  public constructor(
+    private readonly bank: Bank,
+    private readonly resources: Read<Resources>,
+  ) {
+    this.built = 0;
+  }
+
+  public build(): string {
+    if (!this.bank.take(2)) {
+      return `no wood: ${this.resources.wood}`;
+    }
+
+    this.built += 1;
+
+    return `road ${this.built}`;
+  }
+}
+
+class Engine {
+  private readonly resources: Resources;
+  private readonly bank: Bank;
+  private readonly roads: Roads;
+
+  public constructor() {
+    this.resources = new Resources();
+    this.bank = new Bank(this.resources);
+    this.roads = new Roads(this.bank, this.resources);
+  }
+
+  public road(): string {
+    return this.roads.build();
+  }
+
+  public readonly wood(): int {
+    return this.resources.wood;
+  }
+}
+
+function main(): void {
+  const engines = [new Engine(), new Engine()];
+
+  for (const engine of engines) {
+    console.log(engine.road(), engine.road(), engine.wood());
+  }
+
+  console.log(engines[0]?.road(), engines[1]?.wood());
+}
+
+main();

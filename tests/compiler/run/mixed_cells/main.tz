@@ -1,0 +1,95 @@
+type Cell = string | double | boolean | undefined;
+
+interface Column {
+  readonly name: string;
+  readonly width: int | "auto";
+}
+
+const kColumns: readonly Column[] = [
+  { name: "id", width: 5 },
+  { name: "text", width: "auto" },
+];
+
+function widthOf(column: Column): int {
+  if (column.width == "auto") {
+    return 10;
+  }
+
+  return column.width;
+}
+
+function padded(value: Cell, width: int): string {
+  return `${value ?? ""}`.padEnd(width);
+}
+
+function parsed(text: string): Cell {
+  if (text == "") {
+    return undefined;
+  }
+  if (text == "true" || text == "false") {
+    return text == "true";
+  }
+
+  const number = parseFloat(text);
+
+  if (number.isOk()) {
+    return number.value;
+  }
+
+  return text;
+}
+
+function total(cells: Read<Cell[]>): double {
+  let sum = 0.0;
+
+  for (const cell of cells) {
+    if (typeof cell == "double") {
+      sum += cell;
+    } else if (typeof cell == "string") {
+      sum += cell.length.toDouble();
+    } else if (cell == true) {
+      sum += 100.0;
+    }
+  }
+
+  return sum;
+}
+
+function flat(value: int | int[]): int[] {
+  return Array.isArray(value) ? value.slice() : [value];
+}
+
+function main(): void {
+  const cells = ["5", "x", "true", "", "2.5"].map((text) => parsed(text));
+
+  console.log(cells);
+  console.log(cells.map((cell) => padded(cell, 5)).join("|"));
+  console.log(total(cells), kColumns.map((column) => widthOf(column)));
+  console.log(flat(5), flat([1, 2]));
+
+  const seen = new Set<string | int>();
+
+  seen.add("a");
+  seen.add(1);
+  seen.add("a");
+  seen.add(1);
+  console.log(seen.size, seen.has("a"), seen.has("1"));
+
+  const counts = new Map<string | int, int>();
+
+  for (const key of ["a", 1, "a", 2, 1]) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  console.log(counts);
+
+  const { name, width } = kColumns[1] ?? { name: "none", width: 0 };
+
+  console.log(name, width);
+
+  const all: (string | int)[] = [3, "b", 1, "a"];
+
+  console.log(all.includes("b"), all.indexOf(1), all.filter((one) => typeof one == "int"));
+}
+
+main();

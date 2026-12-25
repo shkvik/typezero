@@ -119,6 +119,7 @@ partial class ExpressionTypes {
     place: string,
   ): void {
     this.noteLent(expr, given, wanted);
+    this.shareableCheck(expr, given, wanted, module);
 
     const fit = this.placeFit(given, wanted);
     if (fit == PlaceFit.Torn) {

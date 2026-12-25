@@ -14,7 +14,9 @@ import {
   JumpKind,
   Loan,
   LoopEntry,
+  Place,
 } from "../types/ownership-check.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
 
 partial class OwnershipCheck {
   private walkLoop(
@@ -39,14 +41,17 @@ partial class OwnershipCheck {
       }
 
       left = this.snapshot();
-      this.walkLoopBody(body);
+
+      const isEnded = this.walkLoopBody(body);
 
       if (step != undefined) {
         this.unusedResult = step.id;
         this.evaluateWhole(step);
       }
 
-      isSettled = this.joinEntry(entry);
+      isSettled = isEnded
+        ? this.leaveEntry(entry)
+        : this.joinEntry(entry);
     }
 
     left.isDead = this.values.types.isForever(cond);
@@ -87,13 +92,15 @@ partial class OwnershipCheck {
       const entry = this.loopEntry();
       const body = tree.stmtOf(stmt.bodyId);
 
-      this.walkLoopBody(body);
+      const isEnded = this.walkLoopBody(body);
+
       this.evaluateWhole(cond);
       left = this.snapshot();
-      isSettled = this.joinEntry(entry);
+      left.isDead = isEnded || this.values.types.isForever(cond);
+      isSettled = isEnded
+        ? this.leaveEntry(entry)
+        : this.joinEntry(entry);
     }
-
-    left.isDead = this.values.types.isForever(cond);
 
     this.enter(left);
     this.closeJumps();
@@ -122,7 +129,14 @@ partial class OwnershipCheck {
     }
 
     const known = this.moveOrder.length;
+    const isShell = this.isLookSource(iterable) && this.isOwnShell(operand);
     let isSettled = false;
+
+    const shell = this.placeIn(operand)?.root ?? -1;
+
+    if (isShell) {
+      this.walkedShells.set(shell, stmt.loc);
+    }
 
     this.openJumps(JumpKind.Loop, stmt);
 
@@ -138,7 +152,8 @@ partial class OwnershipCheck {
 
       const body = tree.stmtOf(stmt.bodyId);
 
-      this.walkLoopBody(body);
+      const isEnded = this.walkLoopBody(body);
+
       this.freeBinding(key, stmt);
       this.endScope(stmt);
 
@@ -146,13 +161,39 @@ partial class OwnershipCheck {
         this.revive(key);
       }
 
-      isSettled = this.joinEntry(entry);
+      isSettled = isEnded
+        ? this.leaveEntry(entry)
+        : this.joinEntry(entry);
+    }
+    if (isShell) {
+      this.walkedShells.delete(shell);
     }
 
     this.closeJumps();
   }
 
-  private walkLoopBody(body: Stmt | undefined): void {
+  private checkWalkedShell(place: Read<Place>, loc: int): boolean {
+    const from = this.walkedShells.get(place.root);
+    if (place.depth > 0 || from == undefined) {
+      return false;
+    }
+
+    const word = this.placeText(place);
+    const other = this.lineOf(from);
+
+    this.errors.write(this.home, loc, Code.OwnLoopChanged, { word, other });
+
+    return true;
+  }
+
+  private leaveEntry(entry: Own<LoopEntry>): boolean {
+    this.closeLoopStep(entry.head);
+    this.enter(entry.state);
+
+    return true;
+  }
+
+  private walkLoopBody(body: Stmt | undefined): boolean {
     if (body != undefined) {
       this.walkStatement(body);
     }
@@ -162,13 +203,17 @@ partial class OwnershipCheck {
     if (body != undefined) {
       this.endScope(body);
     }
-    if (this.state.isDead) {
+
+    const isEnded = this.state.isDead;
+    if (isEnded) {
       const at = this.startStep();
 
       this.state.at = at;
     }
 
     this.state.isDead = false;
+
+    return isEnded;
   }
 
   private loopEntry(): LoopEntry {

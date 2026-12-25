@@ -86,6 +86,12 @@ partial class Lowering {
       owner: frame.id,
     };
 
+    if (this.isBoxed(given.tz) && given.owned != true) {
+      frame.made.store(given.value, pointer);
+
+      return place;
+    }
+
     this.emptyStarted(frame, given.type, pointer);
     this.keepPlace(frame, place);
     this.stored(frame, place, given);

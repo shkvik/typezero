@@ -1,0 +1,369 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+  DictKind,
+} from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kArrayModule,
+  kEntriesLoop,
+  kFromEntriesName,
+  kKeyCopiesName,
+  kKeysLoop,
+  kMapEntriesName,
+  kMapPairsName,
+  kMapValuesName,
+  kObjectGlobal,
+  kValueCopiesName,
+  kValuesLoop,
+  kMapModule,
+  kBareMarkedName,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  MapLoop,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private readonly isObjectGlobal(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kObjectGlobal) {
+      return false;
+    }
+
+    const target = this.values.valueTargetOf(expr, module);
+    if (target == undefined) {
+      return true;
+    }
+
+    const opened = this.values.types.program.modules[target.module];
+
+    return opened != undefined && opened.source.isLibrary;
+  }
+
+  private readonly listedObject(
+    iterable: Expr,
+    module: int,
+  ): MemberExpr | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (iterable.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(iterable.calleeId);
+    const count = tree.argumentsOf(iterable.argsList).length;
+    if (callee.kind != ExprKind.Member || count != 1) {
+      return undefined;
+    }
+
+    const isListing =
+      callee.name == kKeysLoop ||
+      callee.name == kValuesLoop ||
+      callee.name == kEntriesLoop;
+    const holder = tree.exprOf(callee.objectId);
+    if (!isListing || !this.isObjectGlobal(holder, module)) {
+      return undefined;
+    }
+
+    return callee;
+  }
+
+  private tableLoop(frame: Frame, iterable: Expr): MapLoop | undefined {
+    const tree = this.values.types.program.tree;
+
+    const listed = this.listedObject(iterable, frame.module);
+    if (listed == undefined || iterable.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const first = tree.argumentsOf(iterable.argsList)[0];
+    const map = tree.exprAt(first?.exprId);
+    if (map == undefined) {
+      return undefined;
+    }
+
+    const type = this.typeIn(frame, map);
+    if (type == undefined || !this.isTable(type)) {
+      return undefined;
+    }
+
+    const plain = this.values.types.definedType(type);
+
+    return { map, type: plain, kind: listed.name };
+  }
+
+  private isGroupBy(call: CallExpr, module: int): boolean {
+    const tree = this.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member || callee.name != "groupBy") {
+      return false;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+    if (holder.kind != ExprKind.Name || holder.name == kObjectGlobal) {
+      return this.isObjectGlobal(holder, module);
+    }
+
+    const target = this.values.valueTargetOf(holder, module);
+    const opened = this.values.types.program.modules[target?.module ?? -1];
+
+    return (
+      holder.name == "Map" && (opened == undefined || opened.source.isLibrary)
+    );
+  }
+
+  private itemsGrouped(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const type = this.typeOf(call);
+    const args = tree.argumentsOf(call.argsList);
+    const items = tree.exprAt(args[0]?.exprId);
+    const callback = tree.exprAt(args[1]?.exprId);
+    if (type?.kind != TypeKind.Dict) {
+      this.notLowered(frame.module, call.loc, "this call of groupBy");
+
+      return undefined;
+    }
+    if (items == undefined || callback == undefined) {
+      return undefined;
+    }
+
+    const list = this.value(frame, items);
+    const groups = this.newDict(frame, type, call.loc);
+    if (list == undefined || groups == undefined) {
+      return undefined;
+    }
+
+    const item = this.itemOf(list.tz);
+    const key = this.values.types.store.keyOf(type);
+    const loop =
+      item == undefined
+        ? undefined
+        : this.eachStart(frame, list.value, item);
+    if (loop == undefined || item == undefined) {
+      return undefined;
+    }
+
+    const passed = [loop.item, loop.index];
+    const given = this.inlineCall(frame, callback, passed);
+    const word = this.convertedOrNone(frame, given, key, callback.loc);
+    if (word == undefined) {
+      return undefined;
+    }
+
+    const looked: IrValue = {
+      type: groups.type,
+      value: groups.value,
+      tz: groups.tz,
+    };
+    const target: RuntimeTarget = { module: kMapModule, name: "groupAdded" };
+
+    this.runtimeFunctionCall(
+      frame,
+      target,
+      [key, item],
+      [looked, word, loop.item],
+      call.loc,
+    );
+    this.eachEnd(frame, loop);
+    this.dropping(frame, list);
+
+    if (type.dict == DictKind.Record) {
+      this.tableMethod(frame, looked, kBareMarkedName, [], call.loc);
+    }
+
+    return groups;
+  }
+
+  private isFromEntries(call: CallExpr, module: int): boolean {
+    const tree = this.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member || callee.name != kFromEntriesName) {
+      return false;
+    }
+
+    return this.isObjectGlobal(tree.exprOf(callee.objectId), module);
+  }
+
+  private combineName(call: CallExpr, module: int): string | undefined {
+    const tree = this.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+    if (holder.kind != ExprKind.Name || holder.name != "Result") {
+      return undefined;
+    }
+
+    const target = this.values.valueTargetOf(holder, module);
+    const opened = this.values.types.program.modules[target?.module ?? -1];
+    if (opened != undefined && !opened.source.isLibrary) {
+      return undefined;
+    }
+
+    switch (callee.name) {
+      case "combine":
+        return "resultsCombined";
+      case "combineWithAllErrors":
+        return "errorsCombined";
+      default:
+        return undefined;
+    }
+  }
+
+  private resultsJoined(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    const source = tree.exprAt(first?.exprId);
+    const type = this.typeOf(call);
+    if (source == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const list = this.value(frame, source);
+    const item = this.itemOf(list?.tz ?? type);
+    if (list == undefined || item?.kind != TypeKind.Result) {
+      this.notLowered(frame.module, call.loc, "this call of Result.combine");
+
+      return undefined;
+    }
+
+    const value = this.values.types.store.valueOf(item);
+    const error = this.values.types.store.errorOf(item);
+    const target: RuntimeTarget = { module: kArrayModule, name };
+    const joined = this.runtimeFunctionCall(
+      frame,
+      target,
+      [value, error],
+      [list],
+      call.loc,
+    );
+
+    return this.convertedOrNone(frame, joined, type, call.loc);
+  }
+
+  private tableFrom(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const type = this.typeOf(call);
+    const first = tree.argumentsOf(call.argsList)[0];
+    const source = tree.exprAt(first?.exprId);
+    if (type == undefined || source == undefined || !this.isTable(type)) {
+      this.notLowered(
+        frame.module,
+        call.loc,
+        "this call of Object.fromEntries",
+      );
+
+      return undefined;
+    }
+
+    const given = this.typeIn(frame, source);
+    const table = this.newDict(frame, type, call.loc);
+    if (table == undefined) {
+      return undefined;
+    }
+    if (given?.kind == TypeKind.Dict) {
+      const isPut = this.tableSpread(frame, table, source);
+      if (!isPut) {
+        return undefined;
+      }
+
+      return table;
+    }
+
+    const pairs = this.value(frame, source);
+    if (pairs == undefined || pairs.tz.kind != TypeKind.Array) {
+      this.notLowered(
+        frame.module,
+        call.loc,
+        "this call of Object.fromEntries",
+      );
+
+      return undefined;
+    }
+
+    this.mapFilled(frame, table, pairs, type);
+
+    if (this.isCopyEntries(type)) {
+      this.dropping(frame, pairs);
+    }
+
+    return table;
+  }
+
+  private objectListed(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    const source = tree.exprAt(first?.exprId);
+    const result = this.typeOf(call);
+    if (source == undefined || result == undefined) {
+      return undefined;
+    }
+
+    const type = this.typeIn(frame, source);
+    if (type != undefined && this.isTable(type)) {
+      const plain = this.values.types.definedType(type);
+
+      return this.tableListed(frame, member.name, source, plain);
+    }
+
+    const listed =
+      this.enumListed(frame, member.name, source, result) ??
+      this.fieldsListed(frame, member.name, source, result);
+    if (listed == undefined) {
+      const word = `a call of Object.${member.name}`;
+
+      this.notLowered(frame.module, call.loc, word);
+    }
+
+    return listed;
+  }
+
+  private tableListed(
+    frame: Frame,
+    name: string,
+    source: Expr,
+    type: Type,
+  ): IrValue | undefined {
+    const isCopy = this.isCopyEntries(type);
+
+    switch (name) {
+      case kKeysLoop:
+        return this.mapListed(frame, kKeyCopiesName, source, type);
+      case kValuesLoop: {
+        const picked = this.pick(isCopy, kValueCopiesName, kMapValuesName);
+
+        return this.mapListed(frame, picked, source, type);
+      }
+      default: {
+        const picked = this.pick(isCopy, kMapPairsName, kMapEntriesName);
+
+        return this.mapListed(frame, picked, source, type);
+      }
+    }
+  }
+}

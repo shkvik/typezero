@@ -1,0 +1,55 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+class Tools {
+  public static spent(bank: Bank, count: int): int {
+    return bank.spend(count) + bank.total();
+  }
+}
+
+class Report {
+  private readonly first: int;
+
+  public constructor(private readonly bank: Bank) {
+    this.first = bank.spend(1) + this.bank.spend(1);
+  }
+
+  public text(): string {
+    return `${this.first} ${this.bank.total()}`;
+  }
+}
+
+function main(): void {
+  const state = new State();
+  const bank = new Bank(state);
+  const report = new Report(bank);
+
+  console.log(Tools.spent(bank, 5), report.text());
+
+  const other = new Bank(state);
+
+  console.log(new Report(other).text());
+}
+
+main();

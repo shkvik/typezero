@@ -1,0 +1,76 @@
+class Note {
+  public constructor(
+    public readonly id: int,
+    public text: string,
+  ) {}
+}
+
+class NotesService {
+  private readonly notes: Shared<Map<int, Note>>;
+  private readonly order: Shared<int[]>;
+
+  public constructor() {
+    this.notes = new Shared<Map<int, Note>>();
+    this.order = new Shared<int[]>([7]);
+  }
+
+  public add(id: int, text: string): void {
+    this.notes.set(id, new Note(id, text));
+    this.order.push(id);
+  }
+
+  public rename(id: int, text: string): void {
+    const note = this.notes.get(id);
+    if (note != undefined) {
+      note.text = text;
+    }
+  }
+
+  public remove(id: int): boolean {
+    return this.notes.delete(id);
+  }
+
+  public readonly shown(): string {
+    const parts: string[] = [];
+
+    for (const id of this.order) {
+      const note = this.notes.get(id);
+      if (note != undefined) {
+        parts.push(`${note.id}=${note.text}`);
+      }
+    }
+
+    return `${parts.join(",")} ${this.order.length} ${this.order[0] ?? -1}`;
+  }
+}
+
+class AddHandler {
+  public constructor(private readonly notes: Own<NotesService>) {}
+
+  public run(id: int, text: string): void {
+    this.notes.add(id, text);
+  }
+}
+
+class ShowHandler {
+  public constructor(private readonly notes: Own<NotesService>) {}
+
+  public readonly run(): string {
+    return this.notes.shown();
+  }
+}
+
+function main(): void {
+  const service = new NotesService();
+  const add = new AddHandler(service);
+  const show = new ShowHandler(service);
+
+  add.run(1, "one");
+  add.run(2, "two");
+  console.log(show.run());
+  service.rename(1, "ONE");
+  console.log(show.run(), service.remove(2), service.remove(2));
+  console.log(show.run());
+}
+
+main();

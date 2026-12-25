@@ -85,7 +85,9 @@ partial class ExpressionTypes {
 
     const error = this.types.store.plain(TypeKind.Error);
     if (source.kind != ExprKind.ArrayLit) {
-      const from = this.typed(source, undefined, module);
+      const open = this.types.store.plainTuple([error, error]);
+      const hint = this.types.store.arrayOf(open);
+      const from = this.typed(source, hint, module);
 
       return this.mapFromValue(from);
     }
@@ -148,6 +150,8 @@ partial class ExpressionTypes {
       return error;
     }
 
+    this.dictSourceCheck(source, DictKind.Map, key, value, module);
+
     return this.types.store.dictOf(DictKind.Map, key, value);
   }
 
@@ -196,6 +200,8 @@ partial class ExpressionTypes {
           this.types.store.valueOf(base),
           this.types.store.valueOf(base),
         );
+      case TypeKind.String:
+        return this.types.store.dictOf(DictKind.Set, base, base);
       default:
         return error;
     }

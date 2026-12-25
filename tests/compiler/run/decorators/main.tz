@@ -1,0 +1,60 @@
+type Mark = { readonly cls: Constructor; readonly name: string; readonly index: int };
+
+const kMarks: Mark[] = [];
+const kNames = new Map<Constructor, string>();
+
+function Table(name: string) {
+  console.log("Table", name);
+
+  return (cls: Constructor): void => {
+    console.log("table of", cls.name);
+    kNames.set(cls, name);
+  };
+}
+
+function Column(cls: Constructor, name: string): void {
+  console.log("column", cls.name, name);
+}
+
+function Inject(what: string) {
+  console.log("Inject", what);
+
+  return (cls: Constructor, name: string | undefined, index: int): void => {
+    console.log("inject", cls.name, name ?? "constructor", index, what);
+    kMarks.push({ cls, name: name ?? "", index });
+  };
+}
+
+function Route(path: string) {
+  console.log("Route", path);
+
+  return (cls: Constructor, name: string): void => {
+    console.log("route", cls.name, name, path);
+  };
+}
+
+@Table("users")
+@Table("people")
+class User {
+  @Column
+  public readonly name: string;
+
+  public constructor(@Inject("name") name: string, @Inject("age") _age: int) {
+    this.name = name;
+  }
+
+  @Route("/a")
+  @Route("/b")
+  public readonly shown(@Inject("prefix") prefix: string): string {
+    return prefix + this.name;
+  }
+}
+
+function main(): void {
+  const user = new User("Ann", 5);
+
+  console.log(user.shown("> "));
+  console.log(kNames.get(User) ?? "", kMarks.length);
+}
+
+main();

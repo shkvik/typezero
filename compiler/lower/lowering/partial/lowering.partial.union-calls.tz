@@ -1,0 +1,237 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kPointerType, kVoidType } from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  MethodCallSite,
+  UnionTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isClassUnion(type: Type): boolean {
+    const parts = this.values.types.definedParts(type);
+
+    return (
+      type.kind == TypeKind.Union &&
+      parts.length > 1 &&
+      parts.every((part) => part.kind == TypeKind.Instance)
+    );
+  }
+
+  private unionMethodCall(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const site: MethodCallSite = { module: frame.module, loc: member.loc };
+    const targets = this.unionTargets(object, member.name, site);
+    const first = targets[0];
+    if (first == undefined || !this.isOneForm(targets)) {
+      const name = this.calledName(call);
+
+      this.notLowered(frame.module, call.loc, `a call of method ${name}`);
+
+      return undefined;
+    }
+
+    const self = this.value(frame, tree.exprOf(member.objectId));
+    const kept: IrValue[] = [];
+    const args = this.callArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      first.target.shape,
+      call.loc,
+      first.fn,
+      kept,
+    );
+    if (self == undefined || args == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const end = made.block("call.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    let from = made.currentBlock();
+
+    for (let index = 0; index < targets.length; index++) {
+      const one = targets[index];
+      if (one == undefined) {
+        continue;
+      }
+
+      let next = end;
+
+      if (index < targets.length - 1) {
+        const here = made.block("call.here");
+        const test = this.markTest(frame, self, one.decl, one.module);
+
+        next = made.block("call.next");
+        made.conditionalBranch(test, here, next);
+        from = made.currentBlock();
+        made.open(here);
+      }
+
+      const value = this.partCalled(frame, one, self, args, from);
+      if (value == undefined) {
+        return undefined;
+      }
+
+      values.push(value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+
+      if (index < targets.length - 1) {
+        made.open(next);
+      }
+    }
+
+    made.open(end);
+
+    const answer = this.unionAnswer(frame, first, values, blocks);
+    const given = this.receiverResult(
+      frame,
+      answer,
+      first.fn,
+      kept.concat([self]),
+      self,
+    );
+
+    this.droppedAll(frame, kept);
+    this.dropping(frame, self);
+
+    return given;
+  }
+
+  private unionAnswer(
+    frame: Read<Frame>,
+    first: Read<UnionTarget>,
+    values: Read<LLVMValue[]>,
+    blocks: Read<LLVMBlock[]>,
+  ): IrValue {
+    const tz = first.target.shape.result;
+    const type = this.irType(tz) ?? kVoidType;
+    if (type == kVoidType) {
+      return { type, value: this.ir.zero(kPointerType), tz };
+    }
+
+    return { type, value: frame.made.phi(type, values, blocks), tz };
+  }
+
+  private unionTargets(
+    object: Type,
+    name: string,
+    site: MethodCallSite,
+  ): UnionTarget[] {
+    const targets: UnionTarget[] = [];
+
+    for (const part of this.values.types.definedParts(object)) {
+      const found = this.ownedMethod(part, name);
+      const decl = this.values.classDeclOf(part);
+      if (found == undefined || decl == undefined) {
+        return [];
+      }
+      if (part.kind != TypeKind.Instance || this.hasVariants(found)) {
+        return [];
+      }
+
+      const target = this.methodTarget(
+        found.owner,
+        found.decl,
+        found.fn,
+        site,
+      );
+      if (target == undefined) {
+        return [];
+      }
+
+      targets.push({
+        part,
+        owner: found.owner,
+        decl,
+        module: part.module,
+        fn: found.fn,
+        target,
+      });
+    }
+
+    return targets;
+  }
+
+  private isOneForm(targets: Read<UnionTarget[]>): boolean {
+    const first = targets[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    return targets.every((one) => this.isSameForm(first, one));
+  }
+
+  private isSameForm(
+    first: Read<UnionTarget>,
+    other: Read<UnionTarget>,
+  ): boolean {
+    const own = first.target.shape;
+    const given = other.target.shape;
+    const isSameResult =
+      own.result.id == given.result.id &&
+      this.isLendingThis(first.fn) == this.isLendingThis(other.fn) &&
+      this.isLending(first.fn) == this.isLending(other.fn);
+    if (!isSameResult || own.params.length != given.params.length) {
+      return false;
+    }
+
+    return own.params.every((param, index) => {
+      const twin = given.params[index];
+
+      return (
+        twin != undefined &&
+        twin.type.id == param.type.id &&
+        twin.pass == param.pass &&
+        twin.kind == param.kind
+      );
+    });
+  }
+
+  private partCalled(
+    frame: Read<Frame>,
+    one: Read<UnionTarget>,
+    self: IrValue,
+    args: Read<LLVMValue[]>,
+    from: LLVMBlock,
+  ): LLVMValue | undefined {
+    const shape = one.target.shape;
+    const result = this.resultType(shape);
+    const params = this.shapeTypesOf(shape);
+    if (result == undefined || params == undefined) {
+      return undefined;
+    }
+
+    const all = [kPointerType].concat(params);
+    const callee = this.ir.declare(one.target.name, result, all);
+    const { type, tz } = self;
+    const receiver = frame.made.phi(type, [self.value], [from]);
+    const own: IrValue = { type, value: receiver, tz };
+
+    this.guestNoted(receiver, tz, one.owner);
+
+    const made = this.virtualCall(
+      frame,
+      one.part,
+      one.fn,
+      own,
+      args,
+      one.target,
+    );
+
+    return made ?? frame.made.call(callee, [receiver].concat(args));
+  }
+}

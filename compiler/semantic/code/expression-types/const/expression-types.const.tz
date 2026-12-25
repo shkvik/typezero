@@ -7,6 +7,7 @@ import {
   NarrowedCode,
 } from "../types/expression-types.types.tz";
 import { Code } from "../../../../diagnostic/code.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
 
 export const kFieldSetKey = "#set|";
 export const kFieldEmptyKey = "#empty|";
@@ -16,6 +17,12 @@ export const kProcessName = "process";
 export const kInferenceRounds = 8;
 export const kArrayName = "Array";
 export const kFromName = "from";
+export const kObjectGlobal = "Object";
+export const kMapGlobal = "Map";
+export const kGroupByName = "groupBy";
+export const kValuesName = "values";
+export const kEntriesName = "entries";
+export const kFromEntriesName = "fromEntries";
 export const kIsArrayName = "isArray";
 export const kStringShape = "string";
 export const kDoubleShape = "double";
@@ -213,6 +220,11 @@ export const kMostDateFields = 7;
 export const kDateUtcName = "UTC";
 export const kDateParseName = "parse";
 export const kToJsonName = "toJSON";
+export const kOpenKinds: readonly TypeKind[] = [
+  TypeKind.Unknown,
+  TypeKind.Shareable,
+  TypeKind.Class,
+];
 export const kDateFieldLimit = 9007199254740991.0;
 export const kDateLocaleMethods = [
   "toLocaleString",
@@ -225,6 +237,7 @@ export const kCollectionExamples: DateStatic[] = [
 ];
 export const kMatchArrayClass = "RegExpMatchArray";
 export const kPushName = "push";
+export const kConcatName = "concat";
 export const kTextStatics = ["fromCharCode", "fromCodePoint"];
 export const kDecimalName = "decimal";
 export const kDecimalError = "DecimalError";

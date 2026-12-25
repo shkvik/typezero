@@ -1,0 +1,5 @@
+a a+ a++ end
+b
+[{"label":"x"},{"label":"y","weight":0.5}]
+[ Leaf { label: 'x' }, Link { label: 'y', weight: 0.5 } ]
+1

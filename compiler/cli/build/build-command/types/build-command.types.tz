@@ -8,3 +8,13 @@ export type BuildOptions = {
   readonly isCheckingCounts: boolean;
   readonly isOptimizing: boolean;
 };
+
+export type LoweringNotes = {
+  readonly moves: Set<int>;
+  readonly borrows: Set<string>;
+  readonly closures: Set<int>;
+  readonly changed: Set<string>;
+  readonly replaced: Set<string>;
+  readonly kept: Set<int>;
+  readonly held: Set<int>;
+};

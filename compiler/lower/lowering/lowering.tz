@@ -1,4 +1,4 @@
-import { replace } from "tz:mem";
+import "./partial/lowering.partial.self-calls.tz";
 import "./partial/lowering.partial.statements.tz";
 import "./partial/lowering.partial.loops.tz";
 import "./partial/lowering.partial.functions.tz";
@@ -32,10 +32,12 @@ import "./partial/lowering.partial.act-holders.tz";
 import "./partial/lowering.partial.layouts.tz";
 import "./partial/lowering.partial.objects.tz";
 import "./partial/lowering.partial.mixed-fields.tz";
+import "./partial/lowering.partial.mixed-paths.tz";
 import "./partial/lowering.partial.switches.tz";
 import "./partial/lowering.partial.dictionaries.tz";
 import "./partial/lowering.partial.dict-sources.tz";
 import "./partial/lowering.partial.callbacks.tz";
+import "./partial/lowering.partial.named-callbacks.tz";
 import "./partial/lowering.partial.array-methods.tz";
 import "./partial/lowering.partial.array-order.tz";
 import "./partial/lowering.partial.array-slices.tz";
@@ -46,13 +48,25 @@ import "./partial/lowering.partial.text-chars.tz";
 import "./partial/lowering.partial.decimals.tz";
 import "./partial/lowering.partial.number-methods.tz";
 import "./partial/lowering.partial.results.tz";
+import "./partial/lowering.partial.result-parts.tz";
 import "./partial/lowering.partial.result-moves.tz";
 import "./partial/lowering.partial.library-calls.tz";
+import "./partial/lowering.partial.path-calls.tz";
 import "./partial/lowering.partial.mem-swaps.tz";
+import "./partial/lowering.partial.folds.tz";
 import "./partial/lowering.partial.foreign.tz";
 import "./partial/lowering.partial.bytes.tz";
 import "./partial/lowering.partial.failures.tz";
 import "./partial/lowering.partial.statics.tz";
+import "./partial/lowering.partial.math-spreads.tz";
+import "./partial/lowering.partial.number-statics.tz";
+import "./partial/lowering.partial.record-tables.tz";
+import "./partial/lowering.partial.element-targets.tz";
+import "./partial/lowering.partial.result-chains.tz";
+import "./partial/lowering.partial.field-lists.tz";
+import "./partial/lowering.partial.deep-copies.tz";
+import "./partial/lowering.partial.object-lists.tz";
+import "./partial/lowering.partial.logical-assigns.tz";
 import "./partial/lowering.partial.files.tz";
 import "./partial/lowering.partial.process.tz";
 import "./partial/lowering.partial.array-edits.tz";
@@ -63,16 +77,22 @@ import "./partial/lowering.partial.file-kinds.tz";
 import "./partial/lowering.partial.bytes-extras.tz";
 import "./partial/lowering.partial.children.tz";
 import "./partial/lowering.partial.generics.tz";
+import "./partial/lowering.partial.union-calls.tz";
+import "./partial/lowering.partial.key-hashes.tz";
 import "./partial/lowering.partial.unsafe.tz";
 import "./partial/lowering.partial.maps.tz";
+import "./partial/lowering.partial.set-combines.tz";
 import "./partial/lowering.partial.inheritance.tz";
 import "./partial/lowering.partial.closures.tz";
+import "./partial/lowering.partial.function-titles.tz";
 import "./partial/lowering.partial.faces.tz";
+import "./partial/lowering.partial.other-cells.tz";
 import "./partial/lowering.partial.field-inits.tz";
 import "./partial/lowering.partial.arena.tz";
 import "./partial/lowering.partial.map-loops.tz";
 import "./partial/lowering.partial.class-statics.tz";
 import "./partial/lowering.partial.immortal-unions.tz";
+import "./partial/lowering.partial.immortal-entries.tz";
 import "./partial/lowering.partial.records.tz";
 import "./partial/lowering.partial.record-places.tz";
 import "./partial/lowering.partial.fixed.tz";
@@ -81,6 +101,7 @@ import "./partial/lowering.partial.number-bits.tz";
 import "./partial/lowering.partial.raw-bits.tz";
 import "./partial/lowering.partial.json.tz";
 import "./partial/lowering.partial.json-values.tz";
+import "./partial/lowering.partial.item-swaps.tz";
 import "./partial/lowering.partial.json-calls.tz";
 import "./partial/lowering.partial.json-writes.tz";
 import "./partial/lowering.partial.cells.tz";
@@ -88,20 +109,22 @@ import "./partial/lowering.partial.ledger.tz";
 import "./partial/lowering.partial.act-closures.tz";
 import "./partial/lowering.partial.act-jsons.tz";
 import "./partial/lowering.partial.runtime-helpers.tz";
-import { Module, Program } from "../../program/module/types/module.types.tz";
-import { TypeStore } from "../../program/type/type-store/type-store.tz";
+import "./partial/lowering.partial.constants.tz";
+import "./partial/lowering.partial.class-tests.tz";
+import "./partial/lowering.partial.boxes.tz";
+import "./partial/lowering.partial.box-lists.tz";
+import "./partial/lowering.partial.box-tests.tz";
+import "./partial/lowering.partial.box-parts.tz";
+import { replace } from "tz:mem";
+import { Program } from "../../program/module/types/module.types.tz";
 import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
-import { TypeSystem } from "../../semantic/types/type-system/type-system.tz";
 import { IrFunction } from "../ir-function/ir-function.tz";
 import { IrCallee } from "../ir-function/types/ir-function.types.tz";
 import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
 import { kNoShape } from "../../ledger/const/ledger.const.tz";
-import { CalleeKind } from "../../ledger/types/ledger.types.notes.tz";
+import { CalleeKind, TypeHold } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
-import { TypeHold } from "../../ledger/types/ledger.types.notes.tz";
 import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
-import { Expr } from "../../program/ast/types/ast.types.expressions.tz";
-import { InstanceField } from "../../program/expression-answers/types/expression-answers.types.tz";
 import { StmtKind } from "../../program/ast/types/ast.types.statements.tz";
 import { Type } from "../../program/type/types/type.types.tz";
 import { SourceLines } from "../../program/source-lines/source-lines.tz";
@@ -132,9 +155,14 @@ import {
   Place,
   Unlowered,
 } from "./types/lowering.types.tz";
+import {
+  kPoolsEmptied,
+  kPoolsFile,
+} from "../../semantic/shared-values/const/shared-values.const.tz";
+import { BoxFamily } from "../box-family/box-family.tz";
 
 export class Lowering {
-  private readonly values: ExpressionTypes;
+  public readonly values: ExpressionTypes;
   public readonly ir: IrModule;
   private ledger: MemoryLedger;
   private unlowered: Unlowered[];
@@ -146,6 +174,8 @@ export class Lowering {
   private readonly layoutFields: Map<int, LayoutField[]>;
   private readonly layoutShapes: Map<int, LayoutShape>;
   private readonly layoutSlots: Map<int, LLVMValue[]>;
+  private readonly layoutMarks: Map<int, LLVMValue>;
+  private readonly classMarks: Map<int, LLVMValue>;
   private readonly dictLayouts: Map<int, DictLayout>;
   private readonly cTexts: Map<string, LLVMValue>;
   private knownTypes: Map<int, Type>;
@@ -183,11 +213,13 @@ export class Lowering {
   private statementLoc: int;
   private readonly pendingClosures: PendingClosure[];
   private readonly letKeys: Set<string>;
+  private readonly selfKeys: Map<string, string>;
   private changedGlobals: Set<string>;
   private replacedGlobals: Set<string>;
   private readonly jsonSigns: Set<string>;
   private readonly immortalGlobals: Set<string>;
   private readonly functionObjects: Map<string, LLVMValue>;
+  private readonly functionTitles: Map<string, string>;
   private readonly initFunctions: Map<int, IrCallee>;
   private readonly noInits: Set<int>;
   private readonly inPlaceTypes: Map<int, boolean>;
@@ -210,6 +242,11 @@ export class Lowering {
   private readonly recordBoxes: Map<int, ClassLayout>;
   private readonly staticTables: Set<string>;
   private areUnionsScanned: boolean;
+  private anyBoxes: BoxFamily;
+  private manyBoxes: BoxFamily;
+  private isLooseObject: boolean;
+  private readonly mixedTypes: Map<int, boolean>;
+  private missedPart: LLVMBlock | undefined;
 
   public constructor(
     values: Own<ExpressionTypes>,
@@ -231,6 +268,8 @@ export class Lowering {
     this.layoutFields = new Map<int, LayoutField[]>();
     this.layoutShapes = new Map<int, LayoutShape>();
     this.layoutSlots = new Map<int, LLVMValue[]>();
+    this.layoutMarks = new Map<int, LLVMValue>();
+    this.classMarks = new Map<int, LLVMValue>();
     this.dictLayouts = new Map<int, DictLayout>();
     this.cTexts = new Map<string, LLVMValue>();
     this.knownTypes = new Map<int, Type>();
@@ -268,11 +307,13 @@ export class Lowering {
     this.statementLoc = 0;
     this.pendingClosures = [];
     this.letKeys = new Set<string>();
+    this.selfKeys = new Map<string, string>();
     this.changedGlobals = new Set<string>();
     this.replacedGlobals = new Set<string>();
     this.jsonSigns = new Set<string>();
     this.immortalGlobals = new Set<string>();
     this.functionObjects = new Map<string, LLVMValue>();
+    this.functionTitles = new Map<string, string>();
     this.initFunctions = new Map<int, IrCallee>();
     this.noInits = new Set<int>();
     this.inPlaceTypes = new Map<int, boolean>();
@@ -295,6 +336,11 @@ export class Lowering {
     this.recordBoxes = new Map<int, ClassLayout>();
     this.staticTables = new Set<string>();
     this.areUnionsScanned = false;
+    this.anyBoxes = new BoxFamily([]);
+    this.manyBoxes = new BoxFamily([]);
+    this.isLooseObject = false;
+    this.mixedTypes = new Map<int, boolean>();
+    this.missedPart = undefined;
   }
 
   public audit(): void {
@@ -386,6 +432,7 @@ export class Lowering {
     }
 
     this.ownRuntimeCall(main, kRuntimeMainDone);
+    this.poolsEmptied(main);
     this.ledger.globalsEnded(main.lastInstruction());
     this.globalsReleased(main);
     this.ownRuntimeCall(main, kRuntimeFinished);
@@ -419,6 +466,20 @@ export class Lowering {
     };
 
     this.cleanupsTo(frame, 0);
+  }
+
+  private poolsEmptied(main: IrFunction): void {
+    const home = this.values.types.program.modules.find((one) =>
+      one.source.path.endsWith(kPoolsFile),
+    );
+    const fn = this.functionNamed(home?.id, kPoolsEmptied);
+    if (home == undefined || fn == undefined) {
+      return;
+    }
+
+    const name = this.functionName(home.id, fn.loc);
+
+    main.call(this.ir.declare(name, kVoidType, []), []);
   }
 
   private runtimeGlobalsMade(main: IrFunction, module: int): void {

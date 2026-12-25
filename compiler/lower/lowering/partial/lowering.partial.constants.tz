@@ -1,0 +1,101 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  LiteralKind,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kIntType, kTrue } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private constantOf(frame: Read<Frame>, expr: Expr): IrValue | undefined {
+    if (expr.kind == ExprKind.IntLit) {
+      return this.intLiteral(frame, expr);
+    }
+
+    const text = this.enumText(frame, expr);
+    if (text != undefined) {
+      return this.stringValue(text);
+    }
+
+    const number = this.enumNumber(frame, expr);
+    if (number != undefined) {
+      const int = this.values.types.store.integer(64, false);
+
+      return this.integerValue(kIntType, `${number}`, int);
+    }
+
+    const type = this.typeOf(expr);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const folded = this.values.answers.foldedOf(expr);
+    if (folded != undefined && this.isInteger(type)) {
+      const tz = this.widened(type);
+      const ir = this.irType(tz) ?? kIntType;
+
+      return this.integerValue(ir, `${folded}`, tz);
+    }
+    if (type.kind != TypeKind.Literal || !this.isQuiet(expr)) {
+      return undefined;
+    }
+
+    switch (type.literal) {
+      case LiteralKind.Int: {
+        const tz = this.widened(type);
+
+        return this.integerValue(kIntType, type.text, tz);
+      }
+      case LiteralKind.Boolean:
+        return this.booleanValue(type.text == kTrue);
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly isQuiet(expr: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.IntLit:
+      case ExprKind.FloatLit:
+      case ExprKind.BoolLit:
+      case ExprKind.StringLit:
+      case ExprKind.Undefined:
+      case ExprKind.Name:
+        return true;
+      case ExprKind.Member:
+        return this.isQuiet(tree.exprOf(expr.objectId));
+      case ExprKind.Unary:
+      case ExprKind.Cast:
+        return this.isQuiet(tree.exprOf(expr.operandId));
+      case ExprKind.Binary: {
+        const left = this.isQuiet(tree.exprOf(expr.lhsId));
+
+        return left && this.isQuiet(tree.exprOf(expr.rhsId));
+      }
+      default:
+        return false;
+    }
+  }
+
+  private enumText(frame: Read<Frame>, expr: Expr): string | undefined {
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    return this.values.enumText(expr, frame.module);
+  }
+
+  private enumNumber(frame: Read<Frame>, expr: Expr): decimal | undefined {
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    return this.values.enumNumber(expr, frame.module);
+  }
+}

@@ -1,0 +1,40 @@
+import { Type } from "../../../program/type/types/type.types.tz";
+
+export type SharedPool = {
+  readonly key: string;
+  readonly name: string;
+  readonly shown: string;
+  readonly content: Type;
+  readonly module: int;
+  readonly from: int;
+};
+
+export type SharedField = {
+  readonly key: string;
+  readonly owner: string;
+  readonly name: string;
+  readonly module: int;
+  readonly typeLoc: int;
+};
+
+export type HeldStep = {
+  readonly type: Type;
+  readonly name: string;
+  readonly module: int;
+  readonly loc: int;
+};
+
+export enum InsertionRank {
+  Ended,
+  Closed,
+  Opened,
+  Started,
+}
+
+export type Insertion = {
+  readonly module: int;
+  readonly at: int;
+  readonly rank: InsertionRank;
+  readonly order: int;
+  readonly text: string;
+};

@@ -28,7 +28,13 @@ partial class Lowering {
     if (this.isJsonTarget(frame, target)) {
       return this.jsonAssigned(frame, expr);
     }
-    if (target.kind == ExprKind.Index) {
+    if (target.kind == ExprKind.Index || target.kind == ExprKind.Member) {
+      const holder = tree.exprOf(target.objectId);
+      if (this.isTable(this.typeIn(frame, holder))) {
+        return this.tableAssigned(frame, expr, target);
+      }
+    }
+    if (target.kind == ExprKind.Index && !this.isTupleItem(frame, target)) {
       return this.elementAssigned(frame, expr, target);
     }
     if (target.kind == ExprKind.Member) {
@@ -56,11 +62,21 @@ partial class Lowering {
       return undefined;
     }
 
+    if (this.isLogicalOp(expr.op)) {
+      return this.logicalAssigned(frame, expr, place);
+    }
+
     const value = this.assignedValue(frame, expr, place);
     if (value == undefined) {
       return undefined;
     }
 
+    this.placeFilled(frame, place, value);
+
+    return { type: value.type, value: value.value, tz: value.tz };
+  }
+
+  private placeFilled(frame: Frame, place: Place, value: IrValue): void {
     const ownedFlag = value.ownedFlag;
     const isLent =
       place.flag != undefined && value.owned != true && ownedFlag == undefined;
@@ -72,8 +88,6 @@ partial class Lowering {
     } else {
       this.stored(frame, place, value);
     }
-
-    return { type: value.type, value: value.value, tz: value.tz };
   }
 
   private isAlonePlace(place: Read<Place>): boolean {
@@ -233,6 +247,12 @@ partial class Lowering {
     if (target.kind == ExprKind.Name) {
       return this.namePlace(frame, target);
     }
+    if (target.kind == ExprKind.Index && this.isTupleItem(frame, target)) {
+      return this.tuplePlace(frame, target);
+    }
+    if (target.kind == ExprKind.Index) {
+      return this.numberItemPlace(frame, target);
+    }
     if (target.kind != ExprKind.Member) {
       this.notLowered(frame.module, target.loc, "an assignment to this target");
 
@@ -284,12 +304,6 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     const target = tree.exprOf(expr.targetId);
-    if (target.kind != ExprKind.Name && target.kind != ExprKind.Member) {
-      this.notLowered(frame.module, expr.loc, "an update of this target");
-
-      return undefined;
-    }
-
     const place = this.targetPlace(frame, target);
     if (place == undefined) {
       return undefined;

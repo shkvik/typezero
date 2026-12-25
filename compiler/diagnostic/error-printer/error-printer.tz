@@ -3,7 +3,7 @@ import {
   SourceText,
 } from "../../program/module/types/module.types.tz";
 import { SourceLines } from "../../program/source-lines/source-lines.tz";
-import { messageText } from "../message.tz";
+import { isWarning, messageText } from "../message.tz";
 import { SourceError } from "../types/message.types.tz";
 import { kPointer } from "./const/error-printer.const.tz";
 import { SourceView } from "./types/error-printer.types.tz";
@@ -49,7 +49,13 @@ export class ErrorPrinter {
     const place = lines.placeOf(shown);
     const message = messageText(error.code, error.details);
     const where = `${view.path}:${place.line}:${place.column}`;
-    const headline = `${where}: error ${error.code}: ${message}`;
+    let kind = "error";
+
+    if (isWarning(error.code)) {
+      kind = "warning";
+    }
+
+    const headline = `${where}: ${kind} ${error.code}: ${message}`;
     const line = lines.lineTextAt(shown);
     const indent = lines.indentTo(shown);
 

@@ -2,6 +2,11 @@ import { kTokenTable } from "../load/token/const/token.const.tz";
 import { Code } from "./code.tz";
 import { Details } from "./types/message.types.tz";
 import { kMessages } from "./const/message.const.tz";
+import { kWarnings } from "./const/warnings.const.tz";
+
+export function isWarning(code: Code): boolean {
+  return kWarnings.includes(code);
+}
 
 export function messageText(code: Code, details: Details): string {
   const message = kMessages[code];

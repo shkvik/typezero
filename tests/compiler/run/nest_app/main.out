@@ -1,0 +1,16 @@
+POST /notes 200 {"id":1,"title":"milk","priority":1}
+POST /notes 200 {"id":2,"title":"bread","priority":3}
+POST /notes 200 {"id":3,"title":"tea","priority":1}
+GET /notes/2 200 {"id":2,"title":"bread","priority":3}
+GET /notes 200 [{"id":1,"title":"milk","priority":1},{"id":2,"title":"bread","priority":3},{"id":3,"title":"tea","priority":1}]
+GET /stats 200 3
+GET /auth/algorithm 200 "notes: HS256 of HS256, RS256"
+POST /notes 400 could not fill CreateNoteDto: field title is missing
+POST /notes 400 could not fill CreateNoteDto: field title is string, and the value given is double 5
+POST /notes 400 priority must be a whole number
+POST /notes 400 field priority is less than 1
+POST /notes 400 the body is not JSON
+GET /notes/9 404 no note 9
+GET /notes/first 400 first is not int
+GET /users 404 no route GET /users
+fresh 200 0

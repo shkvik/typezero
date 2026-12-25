@@ -30,6 +30,12 @@ partial class ExpressionTypes {
     if (target != undefined && this.types.isRecord(target)) {
       return this.recordObject(expr, target, module);
     }
+    if (target == undefined) {
+      const spread = this.spreadRecord(expr, module);
+      if (spread != undefined) {
+        return this.recordObject(expr, spread, module);
+      }
+    }
 
     const draft = this.objectKeys(expr, module);
 

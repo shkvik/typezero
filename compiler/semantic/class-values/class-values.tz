@@ -1,0 +1,125 @@
+import "./partial/class-values.partial.decorator-texts.tz";
+import "./partial/class-values.partial.decorators.tz";
+import "./partial/class-values.partial.fills.tz";
+import "./partial/class-values.partial.gets.tz";
+import "./partial/class-values.partial.lists.tz";
+import "./partial/class-values.partial.names.tz";
+import "./partial/class-values.partial.news.tz";
+import "./partial/class-values.partial.makers.tz";
+import "./partial/class-values.partial.readers.tz";
+import "./partial/class-values.partial.reflects.tz";
+import "./partial/class-values.partial.tests.tz";
+import "./partial/class-values.partial.texts.tz";
+import "./partial/class-values.partial.thunks.tz";
+import "./partial/class-values.partial.wraps.tz";
+import { Code } from "../../diagnostic/code.tz";
+import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
+import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
+import { ModuleLinks } from "../../load/module-links/module-links.tz";
+import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
+import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
+import { kCallsFile } from "./const/class-values.const.tz";
+import {
+  MadeCall,
+  ValueClass,
+  WalkedExpr,
+} from "./types/class-values.types.tz";
+
+export class ClassValues {
+  public readonly values: ExpressionTypes;
+  private readonly errors: ErrorLog;
+  private readonly moduleTexts: ModuleTexts;
+  private readonly links: ModuleLinks;
+  private readonly walked: WalkedExpr[];
+  private readonly walkedClasses: WalkedExpr[];
+  private readonly walkedFunctions: WalkedExpr[];
+  private readonly functionIds: Map<string, int>;
+  private readonly classes: Map<int, ValueClass>;
+  private readonly statics: Set<int>;
+  private readonly calls: Map<string, MadeCall>;
+  private readonly functions: Map<string, string[]>;
+  private readonly typeNames: Map<string, string>;
+  private readonly wrapNames: Map<string, string>;
+  private readonly readNames: Map<string, string>;
+  private readonly filled: Map<int, int>;
+  private areParamsRead: boolean;
+  private isReflecting: boolean;
+
+  public constructor(values: Own<ExpressionTypes>) {
+    this.values = values;
+    this.errors = new ErrorLog();
+    this.moduleTexts = new ModuleTexts();
+    this.links = new ModuleLinks();
+    this.walked = [];
+    this.walkedClasses = [];
+    this.walkedFunctions = [];
+    this.functionIds = new Map<string, int>();
+    this.classes = new Map<int, ValueClass>();
+    this.statics = new Set<int>();
+    this.calls = new Map<string, MadeCall>();
+    this.functions = new Map<string, string[]>();
+    this.typeNames = new Map<string, string>();
+    this.wrapNames = new Map<string, string>();
+    this.readNames = new Map<string, string>();
+    this.filled = new Map<int, int>();
+    this.areParamsRead = false;
+    this.isReflecting = false;
+  }
+
+  public readonly isNeeded(): boolean {
+    return (
+      this.isReflecting ||
+      this.classes.size > 0 ||
+      this.values.types.classes
+        .allRefs()
+        .some((ref) => !this.values.types.isLibraryModule(ref.module))
+    );
+  }
+
+  public run(entry: string): void {
+    this.exprsWalked();
+    this.classesFound();
+    this.decoratedNoted();
+    this.reflectsFound();
+
+    if (!this.isNeeded()) {
+      return;
+    }
+
+    this.replacedNoted();
+    this.paramReadsFound();
+    this.paramClassesFound();
+    this.listsWritten();
+    this.refsWritten();
+    this.namesWritten();
+    this.newsWritten();
+    this.testsWritten();
+    this.reflectsWritten();
+    this.wrapsWritten();
+    this.makersWritten();
+    this.decoratorsWritten();
+    this.links.written(this.values.types.program, this.moduleTexts, entry);
+  }
+
+  public readonly problems(module: int): SourceError[] {
+    return this.errors.of(module);
+  }
+
+  public texts(entry: string): ExpandedText[] {
+    const made = this.moduleTexts.expanded(this.values.types.program);
+
+    this.namesGiven(made);
+    made.push(this.valuesText(entry));
+
+    if (this.links.isFileUsed(kCallsFile)) {
+      made.push(this.callsText(entry));
+    }
+
+    return made;
+  }
+
+  private report(module: int, loc: int, code: Code, details: Details): void {
+    this.errors.write(module, loc, code, details);
+  }
+}

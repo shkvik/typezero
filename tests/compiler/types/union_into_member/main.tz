@@ -1,0 +1,43 @@
+enum Kind {
+  Name,
+  Call,
+}
+
+type NameNode = { readonly kind: Kind.Name; readonly name: string };
+type CallNode = { readonly kind: Kind.Call; readonly count: int };
+type Node = NameNode | CallNode;
+
+function named(node: NameNode): string {
+  return node.name;
+}
+
+function plain(node: Node): string {
+  return named(node);
+}
+
+function kept(node: Node): string {
+  const text = named(node);
+
+  return text;
+}
+
+function later(node: Node): string {
+  const text = named(node);
+  if (node.kind == Kind.Name) {
+    return text;
+  }
+
+  return "";
+}
+
+function assigned(node: Node): string {
+  const one: NameNode = node;
+
+  return one.name;
+}
+
+function strings(node: string | int): int {
+  const one: string = node;
+
+  return one.length;
+}

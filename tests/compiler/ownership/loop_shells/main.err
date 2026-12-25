@@ -1,0 +1,18 @@
+main.tz:24:11: error TZ4022: 'views' cannot be changed while 'for...of' goes over it (line 23)
+    views = [];
+          ^
+main.tz:39:3: error TZ4006: 'docs' cannot be changed here: 'first' still looks at it until line 40
+  docs.pop();
+  ^
+main.tz:49:13: error TZ4005: 'doc' is given away inside the loop: on the next pass it is already gone
+    consume(doc);
+            ^
+main.tz:61:17: error TZ4006: 'held' cannot be changed here: 'item' still looks at it until line 62
+  item = popped(held, item);
+                ^
+main.tz:61:23: error TZ4011: 'item' is passed to be changed and, in the same call, once more
+  item = popped(held, item);
+                      ^
+main.tz:70:21: error TZ4004: 'spare' was given away on line 69, so it cannot be used here
+  console.log(spare.title, kept.title);
+                    ^

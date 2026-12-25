@@ -45,6 +45,11 @@ inductive Shape where
   taken out of it and nothing is added to it for as long as its block lives. So a field that
   is written once, when its object is made, is. -/
   | fix (item rest : Shape)
+  /-- A part that owns and is fixed, as `fix` is, and that stands for one class of a value
+  that is of one of several classes: of the parts of a block that are marked so, one holds
+  a block. So a value of the type `Cat | Dog` is told: the part of the class it was made as
+  holds its fields. -/
+  | pick (item rest : Shape)
   /-- The type number `k` of a group of types that hold themselves or one another. `defs`
   lists the types of the group as the items of owning parts, one after another; in it
   `.var j` stands for the type number `j` of the group. -/
@@ -67,6 +72,7 @@ def nth : Shape → Nat → Shape
   | .leaf, _ => .leaf
   | .look _ _, _ => .leaf
   | .fix _ _, _ => .leaf
+  | .pick _ _, _ => .leaf
   | .knot _ _, _ => .leaf
   | .var _, _ => .leaf
 
@@ -76,6 +82,7 @@ def tied (defs : Shape) : Shape → Shape
   | .own item rest => .own (tied defs item) (tied defs rest)
   | .look item rest => .look (tied defs item) (tied defs rest)
   | .fix item rest => .fix (tied defs item) (tied defs rest)
+  | .pick item rest => .pick (tied defs item) (tied defs rest)
   | .knot other k => .knot other k
   | .var j => .knot defs j
 
@@ -90,9 +97,11 @@ def partIn : Shape → Nat → Option Part
   | .own item _, 0 => some (.own item)
   | .look item _, 0 => some (.look item)
   | .fix item _, 0 => some (.own item)
+  | .pick item _, 0 => some (.own item)
   | .own _ rest, i + 1 => rest.partIn i
   | .look _ rest, i + 1 => rest.partIn i
   | .fix _ rest, i + 1 => rest.partIn i
+  | .pick _ rest, i + 1 => rest.partIn i
   | .leaf, _ => none
   | .knot _ _, _ => none
   | .var _, _ => none
@@ -101,17 +110,20 @@ def widthIn : Shape → Nat
   | .own _ rest => rest.widthIn + 1
   | .look _ rest => rest.widthIn + 1
   | .fix _ rest => rest.widthIn + 1
+  | .pick _ rest => rest.widthIn + 1
   | .leaf => 0
   | .knot _ _ => 0
   | .var _ => 0
 
 def fixedIn : Shape → Nat → Bool
   | .fix _ _, 0 => true
+  | .pick _ _, 0 => true
   | .own _ _, 0 => false
   | .look _ _, 0 => false
   | .own _ rest, i + 1 => rest.fixedIn i
   | .look _ rest, i + 1 => rest.fixedIn i
   | .fix _ rest, i + 1 => rest.fixedIn i
+  | .pick _ rest, i + 1 => rest.fixedIn i
   | .leaf, _ => false
   | .knot _ _, _ => false
   | .var _, _ => false
@@ -123,6 +135,35 @@ def width (s : Shape) : Nat := s.flat.widthIn
 /-- The part is fixed. -/
 def fixed (s : Shape) (i : Nat) : Bool := s.flat.fixedIn i
 
+def pickedIn : Shape → Nat → Bool
+  | .pick _ _, 0 => true
+  | .fix _ _, 0 => false
+  | .own _ _, 0 => false
+  | .look _ _, 0 => false
+  | .own _ rest, i + 1 => rest.pickedIn i
+  | .look _ rest, i + 1 => rest.pickedIn i
+  | .fix _ rest, i + 1 => rest.pickedIn i
+  | .pick _ rest, i + 1 => rest.pickedIn i
+  | .leaf, _ => false
+  | .knot _ _, _ => false
+  | .var _, _ => false
+
+/-- The parts written out, with no part marked as standing for a class. -/
+def plainIn : Shape → Shape
+  | .own item rest => .own item rest.plainIn
+  | .look item rest => .look item rest.plainIn
+  | .fix item rest => .fix item rest.plainIn
+  | .pick item rest => .fix item rest.plainIn
+  | .leaf => .leaf
+  | .knot _ _ => .leaf
+  | .var _ => .leaf
+
+/-- The part stands for one class of a value that is of one of several classes. -/
+def picked (s : Shape) (i : Nat) : Bool := s.flat.pickedIn i
+
+/-- The block is of one of several classes: some of its parts are marked so. -/
+def choice (s : Shape) : Bool := (List.range s.width).any s.picked
+
 /-- A list that owns its items. -/
 def list (item : Shape) : Shape := .own item .leaf
 
@@ -133,6 +174,7 @@ def ownsIn : Shape → Bool
   | .own _ _ => true
   | .look _ rest => rest.ownsIn
   | .fix _ _ => true
+  | .pick _ _ => true
   | .leaf => false
   | .knot _ _ => false
   | .var _ => false
@@ -147,6 +189,7 @@ def hasLooks : Shape → Bool
   | .own item rest => item.hasLooks || rest.hasLooks
   | .look _ _ => true
   | .fix item rest => item.hasLooks || rest.hasLooks
+  | .pick item rest => item.hasLooks || rest.hasLooks
   | .knot defs _ => defs.hasLooks
   | .var _ => false
 
@@ -157,6 +200,7 @@ def holds : Shape → Shape → Bool
   | .own item rest, u => item == u || item.holds u || rest.holds u
   | .look _ rest, u => rest.holds u
   | .fix item rest, u => item == u || item.holds u || rest.holds u
+  | .pick item rest, u => item == u || item.holds u || rest.holds u
   | .knot _ _, _ => true
   | .var _, _ => false
 
@@ -166,6 +210,7 @@ it once it is filled. Of a type of a group the answer is cautious: no. -/
 def still : Shape → Bool
   | .leaf => true
   | .fix item rest => item.still && rest.still
+  | .pick item rest => item.still && rest.still
   | .own _ _ => false
   | .look _ _ => false
   | .knot _ _ => false
@@ -176,6 +221,7 @@ def lockIn : Shape → Shape
   | .own item rest => .fix item rest.lockIn
   | .look item rest => .look item rest.lockIn
   | .fix item rest => .fix item rest.lockIn
+  | .pick item rest => .pick item rest.lockIn
   | .leaf => .leaf
   | .knot _ _ => .leaf
   | .var _ => .leaf
@@ -252,6 +298,12 @@ inductive Act where
   that holds one address at most was just read as nothing, or was just taken out. The
   program stops when the part has a cell. -/
   | bare (a i : Nat)
+  /-- Loads what the part `i` holds, with no test: the fields of the last class of a value
+  that is of one of several classes. The code has ruled out the classes of the parts
+  `others` by its tests. With the part empty and one of the others full the code is not
+  here, and the program stops. With all of them empty the code reads fields that are not
+  there: a memory error. -/
+  | last (r a i : Nat) (others : List Nat)
   deriving Repr
 
 /-- Frees a block alone. -/
@@ -467,6 +519,13 @@ def Machine.step (m : Machine) (luck : Luck) : Act → Step
       match m.cells b i with
       | [] => .next m
       | _ :: _ => .stop
+    | none => .error
+  | .last r a i others =>
+    match m.part a i with
+    | some b =>
+      match m.cells b i with
+      | x :: _ => .next (m.set r (.ptr x))
+      | [] => if others.any (fun j => !(m.cells b j).isEmpty) then .stop else .error
     | none => .error
 
 inductive Outcome where

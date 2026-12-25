@@ -1,0 +1,63 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 1;
+    this.names = ["a"];
+  }
+}
+
+class Clock {
+  public ticks: int;
+
+  public constructor(private readonly state: State) {
+    this.ticks = 0;
+  }
+
+  public tick(): void {
+    this.ticks += 1;
+    this.state.turn += 1;
+  }
+
+  public shown(): void {
+    console.log("inside", this);
+  }
+}
+
+class Engine {
+  public readonly state: State;
+  private readonly clock: Clock;
+  private readonly clocks: Clock[];
+  private readonly name: string;
+
+  public constructor() {
+    this.state = new State();
+    this.clock = new Clock(this.state);
+    this.clocks = [new Clock(this.state)];
+    this.name = "engine";
+  }
+
+  public step(): void {
+    this.clock.tick();
+  }
+}
+
+function main(): void {
+  const state = new State();
+  const clock = new Clock(state);
+
+  console.log(clock);
+  clock.tick();
+  console.log("again", clock, 5);
+  clock.shown();
+
+  const engine = new Engine();
+
+  engine.step();
+  console.log(engine);
+
+  if (engine.state.turn > 1) console.log(clock);
+}
+
+main();

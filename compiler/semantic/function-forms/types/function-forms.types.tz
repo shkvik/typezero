@@ -1,0 +1,21 @@
+export enum ValueKind {
+  Any,
+  Number,
+  Text,
+  Boolean,
+  List,
+  Dict,
+  Function,
+  Result,
+  Object,
+}
+
+export type CallForm = {
+  readonly count: int;
+  readonly size: int;
+  readonly hasRest: boolean;
+  readonly isVoid: boolean;
+  readonly isLoose: boolean;
+  readonly kinds: readonly ValueKind[];
+  readonly result: ValueKind;
+};

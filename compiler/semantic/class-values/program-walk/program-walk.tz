@@ -1,0 +1,270 @@
+import { Module } from "../../../program/module/types/module.types.tz";
+import { AstTree } from "../../../program/ast/ast-tree/ast-tree.tz";
+import { AstList } from "../../../program/ast/types/ast.types.span.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+  NewKind,
+  PropertyKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+
+export class ProgramWalk {
+  public readonly exprs: int[];
+  public readonly classes: int[];
+  public readonly functions: int[];
+  private readonly partIds: Set<int>;
+
+  public constructor() {
+    this.exprs = [];
+    this.classes = [];
+    this.functions = [];
+    this.partIds = new Set<int>();
+  }
+
+  public partsNoted(tree: Read<AstTree>, modules: Read<Module[]>): void {
+    for (const module of modules) {
+      for (const part of tree.classesOf(module.partsList)) {
+        for (const method of tree.functionsOf(part.methodsList)) {
+          this.partIds.add(method.id);
+        }
+      }
+    }
+  }
+
+  public module(tree: Read<AstTree>, module: Read<Module>): void {
+    this.exprs.length = 0;
+    this.classes.length = 0;
+    this.functions.length = 0;
+    this.statements(tree, module.file.itemsList);
+
+    for (const part of tree.classesOf(module.partsList)) {
+      for (const method of tree.functionsOf(part.methodsList)) {
+        this.methodWalked(tree, method);
+      }
+    }
+  }
+
+  private statements(tree: Read<AstTree>, list: AstList): void {
+    for (const stmt of tree.stmtsOf(list)) {
+      this.statement(tree, stmt);
+    }
+  }
+
+  private methods(tree: Read<AstTree>, list: AstList): void {
+    for (const method of tree.functionsOf(list)) {
+      if (!this.partIds.has(method.id)) {
+        this.methodWalked(tree, method);
+      }
+    }
+  }
+
+  private methodWalked(tree: Read<AstTree>, method: FunctionDecl): void {
+    this.decorated(tree, method);
+    this.functionWalked(tree, method);
+  }
+
+  private decorated(tree: Read<AstTree>, fn: FunctionDecl): void {
+    const list = fn.role?.decoratorsList;
+    if (list != undefined) {
+      this.decorators(tree, list);
+    }
+  }
+
+  private decorators(tree: Read<AstTree>, list: AstList): void {
+    for (const decorator of tree.decoratorsOf(list)) {
+      this.expr(tree, tree.exprOf(decorator.exprId));
+    }
+  }
+
+  private classWalked(tree: Read<AstTree>, decl: ClassDecl): void {
+    this.classes.push(decl.id);
+    this.decorators(tree, decl.decoratorsList);
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const init = tree.exprAt(field.initId);
+
+      this.decorators(tree, field.decoratorsList);
+
+      if (init != undefined) {
+        this.expr(tree, init);
+      }
+    }
+
+    this.methods(tree, decl.constructorsList);
+    this.methods(tree, decl.methodsList);
+  }
+
+  private functionWalked(tree: Read<AstTree>, fn: FunctionDecl): void {
+    this.functions.push(fn.id);
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      this.decorators(tree, param.decoratorsList);
+
+      if (param.form.kind == ParamKind.Defaulted) {
+        this.expr(tree, tree.exprOf(param.form.defaultValueId));
+      }
+    }
+
+    const body = tree.blockAt(fn.bodyId);
+    if (body != undefined) {
+      this.statements(tree, body.bodyList);
+    }
+  }
+
+  private statement(tree: Read<AstTree>, stmt: Stmt | undefined): void {
+    if (stmt == undefined) {
+      return;
+    }
+
+    switch (stmt.kind) {
+      case StmtKind.Block:
+        return this.statements(tree, stmt.bodyList);
+      case StmtKind.VarDecl:
+        for (const decl of tree.declaratorsOf(stmt.declsList)) {
+          this.maybe(tree, tree.exprAt(decl.initId));
+        }
+
+        return;
+      case StmtKind.Function:
+        return this.functionWalked(tree, stmt);
+      case StmtKind.Class:
+        return this.classWalked(tree, stmt);
+      case StmtKind.Expr:
+        return this.expr(tree, tree.exprOf(stmt.exprId));
+      case StmtKind.If:
+        this.expr(tree, tree.exprOf(stmt.condId));
+        this.statement(tree, tree.stmtOf(stmt.thenStmtId));
+
+        return this.statement(tree, tree.stmtAt(stmt.elseStmtId));
+      case StmtKind.While:
+      case StmtKind.DoWhile:
+        this.expr(tree, tree.exprOf(stmt.condId));
+
+        return this.statement(tree, tree.stmtOf(stmt.bodyId));
+      case StmtKind.For:
+        this.statement(tree, tree.stmtAt(stmt.initId));
+        this.maybe(tree, tree.exprAt(stmt.condId));
+        this.maybe(tree, tree.exprAt(stmt.stepId));
+
+        return this.statement(tree, tree.stmtAt(stmt.bodyId));
+      case StmtKind.ForOf:
+        this.expr(tree, tree.exprOf(stmt.iterableId));
+
+        return this.statement(tree, tree.stmtOf(stmt.bodyId));
+      case StmtKind.Switch:
+        this.expr(tree, tree.exprOf(stmt.discriminantId));
+
+        for (const one of tree.casesOf(stmt.casesList)) {
+          this.maybe(tree, tree.exprAt(one.testId));
+          this.statements(tree, one.bodyList);
+        }
+
+        return;
+      case StmtKind.Labeled:
+        return this.statement(tree, tree.stmtOf(stmt.bodyId));
+      case StmtKind.Return:
+        return this.maybe(tree, tree.exprAt(stmt.valueId));
+      default:
+        return;
+    }
+  }
+
+  private maybe(tree: Read<AstTree>, expr: Expr | undefined): void {
+    if (expr != undefined) {
+      this.expr(tree, expr);
+    }
+  }
+
+  private expr(tree: Read<AstTree>, expr: Expr): void {
+    this.exprs.push(expr.id);
+
+    switch (expr.kind) {
+      case ExprKind.Template:
+      case ExprKind.Sequence:
+        for (const part of tree.exprsOf(expr.exprsList)) {
+          this.expr(tree, part);
+        }
+
+        return;
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(expr.elementsList)) {
+          if (!element.hole) {
+            this.expr(tree, tree.exprOf(element.exprId));
+          }
+        }
+
+        return;
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(expr.propsList)) {
+          if (property.form.kind == PropertyKind.Computed) {
+            this.expr(tree, tree.exprOf(property.form.keyId));
+          }
+
+          this.expr(tree, tree.exprOf(property.valueId));
+        }
+
+        return;
+      case ExprKind.Member:
+        return this.expr(tree, tree.exprOf(expr.objectId));
+      case ExprKind.Index:
+        this.expr(tree, tree.exprOf(expr.objectId));
+
+        return this.expr(tree, tree.exprOf(expr.indexId));
+      case ExprKind.Unary:
+      case ExprKind.Cast:
+        return this.expr(tree, tree.exprOf(expr.operandId));
+      case ExprKind.Binary:
+        this.expr(tree, tree.exprOf(expr.lhsId));
+
+        return this.expr(tree, tree.exprOf(expr.rhsId));
+      case ExprKind.Assign:
+        this.expr(tree, tree.exprOf(expr.targetId));
+
+        return this.expr(tree, tree.exprOf(expr.valueId));
+      case ExprKind.Update:
+        return this.expr(tree, tree.exprOf(expr.targetId));
+      case ExprKind.Call:
+        this.expr(tree, tree.exprOf(expr.calleeId));
+
+        return this.args(tree, expr.argsList);
+      case ExprKind.New:
+        if (expr.form.kind == NewKind.Callee) {
+          this.expr(tree, tree.exprOf(expr.form.calleeId));
+        }
+
+        return this.args(tree, expr.argsList);
+      case ExprKind.Conditional:
+        this.expr(tree, tree.exprOf(expr.condId));
+        this.expr(tree, tree.exprOf(expr.thenExprId));
+
+        return this.expr(tree, tree.exprOf(expr.elseExprId));
+      case ExprKind.OptionalChain:
+        return this.expr(tree, tree.exprOf(expr.chainId));
+      case ExprKind.Function:
+        return this.functionWalked(tree, tree.functionOf(expr.fnId));
+      case ExprKind.Yield:
+        return this.maybe(tree, tree.exprAt(expr.valueId));
+      case ExprKind.Await:
+        return this.expr(tree, tree.exprOf(expr.valueId));
+      case ExprKind.Class:
+        return this.classWalked(tree, tree.classOf(expr.declId));
+      default:
+        return;
+    }
+  }
+
+  private args(tree: Read<AstTree>, list: AstList): void {
+    for (const arg of tree.argumentsOf(list)) {
+      this.expr(tree, tree.exprOf(arg.exprId));
+    }
+  }
+}

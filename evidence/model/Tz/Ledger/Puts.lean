@@ -470,6 +470,24 @@ theorem Fits.pushed (fits : Fits frame guest origin place tag c m) {n k i : Nat}
       obtain ⟨t, was, shape, _⟩ := pushedTag_some known
       rw [shape]
       exact fits.sized x t was
+    case choice =>
+      intro x after known
+      obtain ⟨t, was, shape, _⟩ := pushedTag_some known
+      rw [shape]
+      intro choice
+      obtain ⟨j, picked, full⟩ := fits.choice x t was choice
+      refine ⟨j, picked, ?_⟩
+      rw [cells_at]
+      by_cases here : x = b ∧ j = i
+      · rw [if_yes here]
+        simp
+      · rw [if_no here]
+        exact full
+    case choices =>
+      intro j after t y known frozen under
+      obtain ⟨_, root, was, _, same_shape, _, same_frozen, _⟩ := pushed_root known
+      rw [same_shape] at under
+      exact fits.choices_kept kept was (same_frozen.symm.trans frozen) under
     case empties =>
       intro j after known alive soft_after e among
       obtain ⟨other, root, was, same_alive, _, _, same_frozen, _, empty, _⟩ := pushed_root known
@@ -803,6 +821,25 @@ theorem Fits.looked (fits : Fits frame guest origin place tag c m) {n i : Nat} {
             exact among
         exact inside_new (fits.looks z t j u j' root' known look was here sound y old)
     case sized => exact fits.sized
+    case choice =>
+      intro y t known choice
+      obtain ⟨j, picked, full⟩ := fits.choice y t known choice
+      refine ⟨j, picked, ?_⟩
+      rw [cells_at]
+      by_cases here : y = b ∧ j = i
+      · rw [if_yes here]
+        simp
+      · rw [if_no here]
+        exact full
+    case choices =>
+      intro j after t y known frozen under
+      rcases after_root known with ⟨_, shape⟩ | ⟨_, was⟩
+      · exfalso
+        rw [shape] at frozen
+        have wrong : list.frozen = true := frozen
+        rw [soft] at wrong
+        cases wrong
+      · exact fits.choices_kept kept was frozen under
     case empties =>
       intro j after known alive soft_j e among
       rw [cells_at]

@@ -53,6 +53,8 @@ partial class Lowering {
           params: [JsonPart.Changed, JsonPart.Plain, JsonPart.Maybe],
           result: JsonPart.Plain,
         };
+      case "jsonCopied":
+        return { params: [JsonPart.Seen], result: JsonPart.Given };
       case "jsonPushed":
         return {
           params: [JsonPart.Changed, JsonPart.Given],

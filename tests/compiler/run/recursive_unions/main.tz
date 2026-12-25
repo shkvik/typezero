@@ -1,0 +1,32 @@
+type While = { readonly kind: "while"; readonly body: Node };
+type Block = { readonly kind: "block"; readonly body: Node[] };
+type Leaf = { readonly kind: "leaf"; readonly text: string };
+type Node = While | Block | Leaf;
+
+function leaf(text: string): Node {
+  return { kind: "leaf", text };
+}
+
+function loop(text: string): Node {
+  const body = leaf(text);
+
+  return { kind: "while", body };
+}
+
+function block(first: Own<Node>): Node {
+  return { kind: "block", body: [first, leaf("z")] };
+}
+
+function shown(node: Read<Node>): string {
+  if (node.kind == "while") {
+    return `while ${shown(node.body)}`;
+  }
+  if (node.kind == "leaf") {
+    return node.text;
+  }
+
+  return `{ ${node.body.map((one) => shown(one)).join(" ")} }`;
+}
+
+const made: Node | undefined = block(loop("a"));
+console.log(shown(made));

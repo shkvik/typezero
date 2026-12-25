@@ -1,0 +1,47 @@
+import { Code } from "../../diagnostic/code.tz";
+import { SourceError } from "../../diagnostic/types/message.types.tz";
+import { TextEdits } from "../../load/text-edits/text-edits.tz";
+
+const kPoolPart = ".items[";
+
+function writtenName(
+  text: string | undefined,
+  edits: Read<TextEdits>,
+): string | undefined {
+  if (text == undefined) {
+    return undefined;
+  }
+
+  return edits.writtenName(text).replaceAll("$", ".");
+}
+
+export function errorMovedBack(
+  error: SourceError,
+  edits: Read<TextEdits | undefined>,
+): SourceError {
+  if (edits == undefined) {
+    return error;
+  }
+
+  const { word, other, first, second } = error.details;
+  let code = error.code;
+
+  if (code == Code.OwnGiveGlobal && word != undefined) {
+    const isPooled = word.includes(kPoolPart);
+    if (isPooled) {
+      code = Code.SharedGiven;
+    }
+  }
+
+  return {
+    code,
+    loc: edits.originalOf(error.loc),
+    details: {
+      ...error.details,
+      word: writtenName(word, edits),
+      other: writtenName(other, edits),
+      first: writtenName(first, edits),
+      second: writtenName(second, edits),
+    },
+  };
+}

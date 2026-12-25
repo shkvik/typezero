@@ -19,9 +19,11 @@ theorem Shape.lockIn_partIn : ∀ (s : Shape) (i : Nat), s.lockIn.partIn i = s.p
   | .own _ _, 0 => rfl
   | .look _ _, 0 => rfl
   | .fix _ _, 0 => rfl
+  | .pick _ _, 0 => rfl
   | .own _ rest, i + 1 => Shape.lockIn_partIn rest i
   | .look _ rest, i + 1 => Shape.lockIn_partIn rest i
   | .fix _ rest, i + 1 => Shape.lockIn_partIn rest i
+  | .pick _ rest, i + 1 => Shape.lockIn_partIn rest i
 
 theorem Shape.lockIn_widthIn : ∀ (s : Shape), s.lockIn.widthIn = s.widthIn
   | .leaf => rfl
@@ -30,6 +32,7 @@ theorem Shape.lockIn_widthIn : ∀ (s : Shape), s.lockIn.widthIn = s.widthIn
   | .own _ rest => congrArg (· + 1) (Shape.lockIn_widthIn rest)
   | .look _ rest => congrArg (· + 1) (Shape.lockIn_widthIn rest)
   | .fix _ rest => congrArg (· + 1) (Shape.lockIn_widthIn rest)
+  | .pick _ rest => congrArg (· + 1) (Shape.lockIn_widthIn rest)
 
 theorem Shape.lockIn_flat (s : Shape) : s.lockIn.flat = s.lockIn := by
   cases s <;> rfl
@@ -61,6 +64,46 @@ theorem Shape.lock_width {s shape : Shape} (same : shape.flat = s.locked) :
   unfold Shape.locked
   rw [Shape.lockIn_flat]
 
+theorem Shape.plainIn_partIn : ∀ (s : Shape) (i : Nat), s.plainIn.partIn i = s.partIn i
+  | .leaf, i => by cases i <;> rfl
+  | .knot _ _, i => by cases i <;> rfl
+  | .var _, i => by cases i <;> rfl
+  | .own _ _, 0 => rfl
+  | .look _ _, 0 => rfl
+  | .fix _ _, 0 => rfl
+  | .pick _ _, 0 => rfl
+  | .own _ rest, i + 1 => Shape.plainIn_partIn rest i
+  | .look _ rest, i + 1 => Shape.plainIn_partIn rest i
+  | .fix _ rest, i + 1 => Shape.plainIn_partIn rest i
+  | .pick _ rest, i + 1 => Shape.plainIn_partIn rest i
+
+theorem Shape.plainIn_widthIn : ∀ (s : Shape), s.plainIn.widthIn = s.widthIn
+  | .leaf => rfl
+  | .knot _ _ => rfl
+  | .var _ => rfl
+  | .own _ rest => congrArg (· + 1) (Shape.plainIn_widthIn rest)
+  | .look _ rest => congrArg (· + 1) (Shape.plainIn_widthIn rest)
+  | .fix _ rest => congrArg (· + 1) (Shape.plainIn_widthIn rest)
+  | .pick _ rest => congrArg (· + 1) (Shape.plainIn_widthIn rest)
+
+/-- A shape that names the parts of the locked block, whether it marks some of them as
+standing for a class or not, has the parts of the block that was locked. -/
+theorem Shape.plain_part {s shape : Shape} (same : shape.flat.plainIn = s.locked.plainIn)
+    (i : Nat) : shape.part i = s.part i := by
+  rw [← Shape.locked_part s i]
+  unfold Shape.part
+  rw [← Shape.plainIn_partIn shape.flat i, same, Shape.plainIn_partIn]
+  unfold Shape.locked
+  rw [Shape.lockIn_flat]
+
+theorem Shape.plain_width {s shape : Shape} (same : shape.flat.plainIn = s.locked.plainIn) :
+    shape.width = s.width := by
+  rw [← Shape.locked_width s]
+  unfold Shape.width
+  rw [← Shape.plainIn_widthIn shape.flat, same, Shape.plainIn_widthIn]
+  unfold Shape.locked
+  rw [Shape.lockIn_flat]
+
 /-- The parts of values after the block `b` is locked. -/
 def lockedTag (tag : Blk → Option Tag) (b : Blk) (s : Shape) (z : Blk) : Option Tag :=
   if z = b then some ⟨b, s, 0⟩ else tag z
@@ -68,7 +111,8 @@ def lockedTag (tag : Blk → Option Tag) (b : Blk) (s : Shape) (z : Blk) : Optio
 /-- A value of the function's own is locked: the check describes the machine after. -/
 theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {root : Root}
     (known : c.root n = some root) (alive : root.alive = true) (mine : root.lent = false)
-    {shape : Shape} (same_flat : shape.flat = root.shape.locked) :
+    {shape : Shape} (parts : ∀ i, shape.part i = root.shape.part i)
+    (wide : shape.width = root.shape.width) (chosen : shape.Chosen (m.cells (place n))) :
     Fits frame guest origin place (lockedTag tag (place n) shape)
       (c.locked n root shape) m := by
   have soft : root.frozen = false := fits.soft_of_own known mine
@@ -153,7 +197,7 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
     · rw [if_yes here] at found
       cases found
       refine ⟨⟨place n, root.shape, 0⟩, ?_, rfl, rfl,
-        fun i => (Shape.lock_part same_flat i).symm, (Shape.lock_width same_flat).symm⟩
+        fun i => (parts i).symm, wide.symm⟩
       rw [here]
       exact tag_b
     · rw [if_no here] at found
@@ -166,7 +210,7 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
     · rw [here, tag_b] at found
       cases found
       refine ⟨⟨place n, shape, 0⟩, ?_, rfl, rfl,
-        fun i => (Shape.lock_part same_flat i).symm⟩
+        fun i => (parts i).symm⟩
       rw [here]
       exact top_tag
     · exact ⟨t0, same_tag found here, rfl, rfl, fun _ => rfl⟩
@@ -288,6 +332,27 @@ theorem Fits.locked (fits : Fits frame guest origin place tag c m) {n : Nat} {ro
     obtain ⟨t0, was, _, _, _, width⟩ := tag_was found
     rw [← width]
     exact fits.sized z t0 was
+  case choice =>
+    intro z t found
+    unfold lockedTag at found
+    by_cases here : z = place n
+    · rw [if_yes here] at found
+      cases found
+      rw [here]
+      exact chosen
+    · rw [if_no here] at found
+      exact fits.choice z t found
+  case choices =>
+    intro j now t y found frozen under
+    obtain ⟨was, old_root, _, _, same_frozen, _, _, other, _⟩ := root_was found
+    have at_other : j ≠ n := by
+      intro at_n
+      rw [at_n, known] at old_root
+      cases old_root
+      rw [same_frozen, soft] at frozen
+      cases frozen
+    rw [(other at_other).1] at under
+    exact fits.choices j was t y old_root (same_frozen.symm.trans frozen) under
   case empties =>
     intro j now found live soft_j e among
     obtain ⟨was, old_root, same_alive, _, same_frozen, _, _, other, here⟩ := root_was found

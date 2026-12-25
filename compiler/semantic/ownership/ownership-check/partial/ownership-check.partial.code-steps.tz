@@ -144,7 +144,6 @@ partial class OwnershipCheck {
     info: Read<Callee>,
     args: Read<CallArgument[]>,
     callees: Read<int[]>,
-    isOpen: boolean,
   ): void {
     if (!this.isStepping) {
       return;
@@ -169,7 +168,6 @@ partial class OwnershipCheck {
       home,
       loc,
       callees: callees.slice(),
-      isOpen,
       isRepeated,
       word,
     });

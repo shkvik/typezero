@@ -172,6 +172,9 @@ partial class Lowering {
     if (this.isString(value.tz)) {
       return value;
     }
+    if (this.isBoxed(value.tz)) {
+      return this.boxText(frame, value, loc);
+    }
     if (this.isBoolean(value.tz)) {
       const yes = this.stringValue(kTrue);
       const no = this.stringValue(kFalse);
@@ -215,7 +218,7 @@ partial class Lowering {
     bits: LLVMValue,
     meta: string,
   ): IrValue {
-    const tz = this.values.types.store.plain(TypeKind.Unknown);
+    const tz = this.values.types.store.plain(TypeKind.Void);
     const pointer = frame.made.cast(IrOpcode.IntToPtr, bits, kPointerType);
     const empty = this.ir.undefinedOf(kStringType);
     const first = frame.made.insert(empty, pointer, 0);
@@ -266,10 +269,10 @@ partial class Lowering {
       }
     }
 
-    const unknown = this.values.types.store.plain(TypeKind.Unknown);
+    const bare = this.values.types.store.plain(TypeKind.Void);
     const int = this.values.types.store.integer(64, false);
     const size = this.ir.integer(kIntType, `${count}`);
-    const cells: IrValue = { type: kPointerType, value: slot, tz: unknown };
+    const cells: IrValue = { type: kPointerType, value: slot, tz: bare };
     const total: IrValue = { type: kIntType, value: size, tz: int };
     const target: RuntimeTarget = { module: kTextModule, name: "concatParts" };
     const loc = this.statementLoc;
@@ -370,15 +373,32 @@ partial class Lowering {
       return this.staticFieldValue(frame, expr, fixed);
     }
 
+    const math = this.mathValue(frame, expr);
+    if (math != undefined) {
+      return math;
+    }
+
     const exprObject = tree.exprOf(expr.objectId);
     if (this.isProcessName(frame, exprObject)) {
       return this.processMember(frame, expr);
+    }
+
+    if (this.isMixedPath(frame, expr)) {
+      return this.mixedPathValue(frame, expr);
     }
 
     const objectExpr = tree.exprOf(expr.objectId);
     const object = this.typeIn(frame, objectExpr);
     if (this.isJsonish(object)) {
       return this.jsonMember(frame, expr);
+    }
+
+    if (this.isTable(object)) {
+      return this.tableRead(frame, expr);
+    }
+
+    if (object?.kind == TypeKind.Tuple && expr.name == "length") {
+      return this.tupleLength(frame, expr, object);
     }
 
     const isArray = object != undefined && this.isArray(object);

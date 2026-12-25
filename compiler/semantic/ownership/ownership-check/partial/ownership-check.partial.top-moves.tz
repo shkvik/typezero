@@ -44,10 +44,6 @@ partial class OwnershipCheck {
 
     for (const caller of this.frameFunctions()) {
       this.addUse(caller, key);
-
-      if (this.ownCode.has(caller) || isLook) {
-        this.usedInOwnCode.add(key);
-      }
     }
   }
 
@@ -97,7 +93,7 @@ partial class OwnershipCheck {
     });
   }
 
-  private noteMovedCall(loc: int, callees: Read<int[]>, isOpen: boolean): void {
+  private noteMovedCall(loc: int, callees: Read<int[]>): void {
     if (!this.isTopFrame()) {
       return;
     }
@@ -111,7 +107,6 @@ partial class OwnershipCheck {
         home: this.home,
         loc,
         callees: callees.slice(),
-        isOpen,
         key: this.universalKey(moved.place.root),
         word: this.placeText(moved.place),
         other: this.lineOf(moved.loc),
@@ -121,18 +116,9 @@ partial class OwnershipCheck {
 
   private readonly isUsedBy(
     callees: Read<int[]>,
-    isOpen: boolean,
     key: int,
   ): boolean {
-    const isUsed = this.usedInOwnCode.has(key);
-    if (isOpen && isUsed) {
-      return true;
-    }
-
     for (const callee of callees) {
-      if (isUsed && this.openCallers.has(callee)) {
-        return true;
-      }
       if (this.staticUses.get(callee)?.has(key) ?? false) {
         return true;
       }
@@ -149,7 +135,7 @@ partial class OwnershipCheck {
       const word = call.word;
       const other = call.other;
       const move = `${call.home} ${other} ${word}`;
-      const isUsed = this.isUsedBy(call.callees, call.isOpen, call.key);
+      const isUsed = this.isUsedBy(call.callees, call.key);
       if (!isUsed || reported.has(move)) {
         continue;
       }
@@ -182,7 +168,7 @@ partial class OwnershipCheck {
       .concat(this.methodsNamed(kDisposeKey))
       .filter((id) => id != move.by);
 
-    return this.isUsedBy(later, false, move.key);
+    return this.isUsedBy(later, move.key);
   }
 
   private readonly isSeenOutside(move: Read<TopMove>): boolean {
@@ -204,7 +190,8 @@ partial class OwnershipCheck {
     const inner = this.innerCode(module, exported);
 
     for (const [id, keys] of this.staticUses) {
-      const isOther = id != move.by && !inner.has(id);
+      const isOther =
+        id != move.by && !this.isOpenCode(id) && !inner.has(id);
       if (isOther && keys.has(move.key) && !this.isPassingCode(id)) {
         return true;
       }

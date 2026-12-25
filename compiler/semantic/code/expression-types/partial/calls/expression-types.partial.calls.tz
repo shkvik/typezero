@@ -20,6 +20,7 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import {
+  kConcatName,
   kCountedGlobals,
   kNumberErrorName,
   kNumberName,
@@ -28,6 +29,8 @@ import {
   kTextStatics,
   kSystemModulePrefix,
   kUnsafeModuleName,
+  kOpenKinds,
+  kReflectName,
 } from "../../const/expression-types.const.tz";
 import { DoorState } from "../../../../types/type-resolver/types/type-resolver.types.tz";
 import {
@@ -439,9 +442,13 @@ partial class ExpressionTypes {
     const rest = this.types.store.takesRest(shape);
     const isOpen = this.types.isOpenRest(params, rest);
     const isChecked = kind != CallKind.Own;
-    const isPlainRest = !rest || this.types.isPlainRest(params);
+    const isJoining = method == kConcatName;
+    const isPlainRest = !rest || this.types.isPlainRest(params, isJoining);
+    const isOfUnknowns = this.isOfUnknowns(expr);
     const isStrict =
-      isChecked && isPlainRest && this.types.isStrictShape(params);
+      isChecked &&
+      isPlainRest &&
+      (isOfUnknowns || this.types.isStrictShape(params));
     const isLoose = (isLenient && !isStrict) || isOpen;
     const call: CallTarget = {
       params,
@@ -470,12 +477,45 @@ partial class ExpressionTypes {
       call,
       module,
     );
-    const isUnknown = isLenient && this.types.isOpaqueResult(shape.result);
+    const isUnknown =
+      isLenient &&
+      this.types.isOpaqueResult(shape.result) &&
+      !isOfUnknowns &&
+      !this.isReflectCall(expr, module);
     if (!isPassed || isUnknown) {
       return this.types.store.plain(TypeKind.Error);
     }
 
     return shape.result;
+  }
+
+  private isReflectCall(expr: CallExpr, module: int): boolean {
+    const tree = this.types.program.tree;
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+
+    return this.isGlobalNamed(owner, kReflectName, module);
+  }
+
+  private isOfUnknowns(expr: CallExpr): boolean {
+    const tree = this.types.program.tree;
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = this.answers.typeOf(tree.exprOf(callee.objectId));
+    if (object == undefined) {
+      return false;
+    }
+
+    return this.types
+      .typeParts(this.types.definedType(object))
+      .some((part) => kOpenKinds.includes(part.kind));
   }
 
   private spreadRefused(

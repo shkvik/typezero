@@ -1,0 +1,226 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  CallExpr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import {
+  IrOpcode,
+  IrRealPredicate,
+} from "../../ir-function/types/ir-function.types.tz";
+import {
+  kBooleanType,
+  kDoubleHashName,
+  kHashMask,
+  kHashMultiplier,
+  kIntType,
+  kMapModule,
+  kPointerType,
+  kTextHashName,
+} from "../const/lowering.const.tz";
+
+partial class Lowering {
+  private keyHash(
+    frame: Frame,
+    call: CallExpr,
+    item: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const given = this.value(frame, tree.exprOf(argument.exprId));
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const hash = this.valueHash(frame, given, item, call.loc);
+    if (hash == undefined) {
+      this.notLowered(frame.module, call.loc, "a hash of this key");
+
+      return undefined;
+    }
+
+    const tz = this.values.types.store.integer(64, false);
+
+    this.dropping(frame, given);
+
+    return { type: kIntType, value: hash, tz };
+  }
+
+  private valueHash(
+    frame: Frame,
+    given: IrValue,
+    item: Type,
+    loc: int,
+  ): LLVMValue | undefined {
+    if (this.isBoxed(item)) {
+      return this.boxHash(frame, given, loc);
+    }
+
+    let name = "";
+
+    if (this.isString(item)) {
+      name = kTextHashName;
+    }
+    if (this.isDouble(item)) {
+      name = kDoubleHashName;
+    }
+    if (name != "") {
+      const target: RuntimeTarget = { module: kMapModule, name };
+
+      return this.runtimeFunctionCall(frame, target, [], [given], loc)?.value;
+    }
+
+    const bits = this.keyBits(frame, given, item);
+    if (bits == undefined) {
+      return undefined;
+    }
+
+    return this.mixedBits(frame, bits);
+  }
+
+  private boxHash(
+    frame: Frame,
+    box: IrValue,
+    loc: int,
+  ): LLVMValue | undefined {
+    const made = frame.made;
+    const isMany = this.isManyBox(box.tz);
+    const end = made.block("hash.end");
+    const test = made.block("hash.test");
+    const has = this.hasValue(frame, this.boxWhole(box));
+    const none = this.ir.zero(kIntType);
+    const values: LLVMValue[] = [none];
+    const blocks: LLVMBlock[] = [made.currentBlock()];
+
+    made.conditionalBranch(has, test, end);
+    made.open(test);
+
+    for (const part of this.partsHeld(box.tz)) {
+      const name = this.boxedPart(part, isMany) ?? "";
+      const place = this.boxPlace(frame, box, name);
+      if (place == undefined) {
+        continue;
+      }
+
+      const raw = this.loaded(frame, place);
+      const hit = made.block("hash.hit");
+      const next = made.block("hash.next");
+
+      made.conditionalBranch(this.hasValue(frame, raw), hit, next);
+      made.open(hit);
+
+      const inside = this.insideValue(frame, raw, part);
+      const hash = this.valueHash(frame, inside, part, loc);
+      if (hash == undefined) {
+        return undefined;
+      }
+
+      values.push(hash);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    values.push(none);
+    blocks.push(made.currentBlock());
+    made.branch(end);
+    made.open(end);
+
+    return made.phi(kIntType, values, blocks);
+  }
+
+  private keysCompared(
+    frame: Frame,
+    call: CallExpr,
+    item: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const first = args[0]?.exprId;
+    const second = args[1]?.exprId;
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const same: BinaryExpr = {
+      kind: ExprKind.Binary,
+      id: call.id,
+      loc: call.loc,
+      op: BinaryOp.Eq,
+      lhsId: first,
+      rhsId: second,
+    };
+    const equal = this.comparison(frame, same);
+    if (equal == undefined || !this.isDouble(item)) {
+      return equal;
+    }
+
+    const one = this.value(frame, tree.exprOf(first));
+    const two = this.value(frame, tree.exprOf(second));
+    if (one == undefined || two == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const order = IrRealPredicate.UnorderedNotEqual;
+    const isNaN = made.realCompare(order, one.value, one.value);
+    const isOther = made.realCompare(order, two.value, two.value);
+    const isBoth = made.binary(IrOpcode.And, isNaN, isOther);
+    const value = made.binary(IrOpcode.Or, equal.value, isBoth);
+
+    return { type: kBooleanType, value, tz: equal.tz };
+  }
+
+  private readonly keyBits(
+    frame: Read<Frame>,
+    given: IrValue,
+    item: Type,
+  ): LLVMValue | undefined {
+    if (this.isInteger(item)) {
+      return this.wideInteger(frame, given, item);
+    }
+    if (this.isBoolean(item)) {
+      return frame.made.cast(IrOpcode.ZExt, given.value, kIntType);
+    }
+    if (given.type == kPointerType) {
+      return frame.made.cast(IrOpcode.PtrToInt, given.value, kIntType);
+    }
+
+    return undefined;
+  }
+
+  private readonly wideInteger(
+    frame: Read<Frame>,
+    given: IrValue,
+    item: Type,
+  ): LLVMValue {
+    if (given.type == kIntType) {
+      return given.value;
+    }
+
+    if (this.isUnsigned(item)) {
+      return frame.made.cast(IrOpcode.ZExt, given.value, kIntType);
+    }
+
+    return frame.made.cast(IrOpcode.SExt, given.value, kIntType);
+  }
+
+  private mixedBits(frame: Read<Frame>, bits: LLVMValue): LLVMValue {
+    const golden = this.ir.hexInteger(kIntType, kHashMultiplier);
+    const shift = this.ir.integer(kIntType, "32");
+    const spread = frame.made.binary(IrOpcode.Mul, bits, golden);
+    const high = frame.made.binary(IrOpcode.LShr, spread, shift);
+    const mixed = frame.made.binary(IrOpcode.Xor, spread, high);
+    const keep = this.ir.hexInteger(kIntType, kHashMask);
+
+    return frame.made.binary(IrOpcode.And, mixed, keep);
+  }
+}

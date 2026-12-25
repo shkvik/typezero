@@ -1,0 +1,27 @@
+import { FaceRef } from "../types/class-faces.types.tz";
+
+export class FaceNotes {
+  private readonly refs: Map<string, FaceRef>;
+  private readonly mixed: Set<string>;
+
+  public constructor() {
+    this.refs = new Map<string, FaceRef>();
+    this.mixed = new Set<string>();
+  }
+
+  public noteRef(ref: FaceRef): void {
+    const key = `${ref.module} ${ref.loc}`;
+    const known = this.refs.get(key);
+    if (known != undefined && known.typeId != ref.typeId) {
+      this.mixed.add(key);
+    }
+
+    this.refs.set(key, ref);
+  }
+
+  public readonly allRefs(): FaceRef[] {
+    return Array.from(this.refs.values()).filter(
+      (ref) => !this.mixed.has(`${ref.module} ${ref.loc}`),
+    );
+  }
+}

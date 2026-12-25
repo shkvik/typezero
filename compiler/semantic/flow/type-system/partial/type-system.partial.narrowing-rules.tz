@@ -250,7 +250,9 @@ partial class TypeSystem {
   public readonly isInstanceOf(part: Type, name: string): boolean {
     switch (part.kind) {
       case TypeKind.Instance:
-        return part.name == name;
+        const home = this.program.modules[part.module];
+
+        return part.name == name && home?.source.isLibrary == true;
       case TypeKind.Dict: {
         const dict = part.dict;
         const row = kDictTexts.find((one) => one.dict == dict);
@@ -260,6 +262,22 @@ partial class TypeSystem {
       default:
         return false;
     }
+  }
+
+  public readonly isUnderClass(part: Type, module: int, loc: int): boolean {
+    if (part.kind != TypeKind.Instance) {
+      return false;
+    }
+    if (part.module == module && part.loc == loc) {
+      return true;
+    }
+
+    return this.ancestorsOf(part).some(
+      (one) =>
+        one.kind == TypeKind.Instance &&
+        one.module == module &&
+        one.loc == loc,
+    );
   }
 
   public readonly isInstanceMethod(fn: FunctionDecl): boolean {
@@ -327,7 +345,7 @@ partial class TypeSystem {
   private openPart(part: Type, name: string, isEqual: boolean): Type {
     const row = kTypeOfTypes.find((one) => one.name == name);
     if (isEqual && name == kArrayTypeOf && part.kind == TypeKind.Unknown) {
-      return this.store.arrayOf(part);
+      return this.store.readonlyArrayOf(part);
     }
     if (!isEqual || row == undefined) {
       return part;

@@ -1,0 +1,20 @@
+const list = [1, undefined, 3].filter((x) => x != undefined);
+console.log(list, list[1], list.length);
+function total(list: Read<int[]>): int {
+  let sum = 0;
+  for (const one of list) sum += one;
+  return sum;
+}
+console.log(total(list), list.map((one) => one * 2));
+const texts: (string | undefined)[] = ["a", undefined, "b"];
+const kept: string[] = texts.filter((x) => x != undefined);
+console.log(kept.join("-"), kept);
+function defined(list: Read<(int | undefined)[]>): int[] {
+  return list.filter((x) => undefined != x);
+}
+console.log(defined([5, undefined]));
+class Item {
+  public constructor(public readonly id: int) {}
+}
+const items: (Item | undefined)[] = [new Item(1), undefined, new Item(2)];
+console.log(items.filter((one) => one != undefined).map((one) => one.id));

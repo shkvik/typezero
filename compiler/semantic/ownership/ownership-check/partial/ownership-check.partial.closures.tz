@@ -14,7 +14,6 @@ import {
   Loan,
   Operand,
   OperandKind,
-  Place,
   VariableKind,
   WriteKind,
 } from "../types/ownership-check.types.tz";
@@ -101,7 +100,6 @@ partial class OwnershipCheck {
   ): void {
     const code = Code.OwnStaticCallChanges;
     const word = "this function";
-    const isOpen = false;
     if (captured.length == 0) {
       return;
     }
@@ -114,7 +112,7 @@ partial class OwnershipCheck {
 
       const callees = this.codeIds(fn);
 
-      this.noteRisks(risks, { code, loc, callees, isOpen, word });
+      this.noteRisks(risks, { code, loc, callees, word });
     }
   }
 

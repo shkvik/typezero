@@ -1,0 +1,125 @@
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { SharedMaybe } from "../shared-notes/types/shared-notes.types.tz";
+import { SharedValues } from "../shared-values.tz";
+import { InsertionRank } from "../types/shared-values.types.tz";
+
+partial class SharedValues {
+  private maybesWritten(): void {
+    for (const maybe of this.values.types.shared.allMaybes()) {
+      const isWritten = this.maybeWritten(maybe);
+      if (!isWritten) {
+        const object = this.values.types.program.tree.exprOf(maybe.object);
+        const word = this.values.sharedWord(object);
+
+        this.report(maybe.module, object.loc, Code.SharedMaybe, { word });
+      }
+    }
+  }
+
+  private maybeWritten(maybe: Read<SharedMaybe>): boolean {
+    const tree = this.values.types.program.tree;
+
+    const { module } = maybe;
+    const chain = tree.exprOf(maybe.chain);
+    const object = tree.exprOf(maybe.object);
+    const span = this.placeSpan(object, module);
+    if (chain.kind != ExprKind.OptionalChain || span == undefined) {
+      return false;
+    }
+
+    const last = this.chainLast(tree.exprOf(chain.chainId), module);
+    const end = this.token(module, last)?.end;
+    const link = this.tokenAt(module, span.end);
+    const dot = this.token(module, this.placeLast(object, module) + 1);
+    if (last < 0 || link < 0 || end == undefined || dot == undefined) {
+      return false;
+    }
+    if (dot.kind != TokenKind.QuestionDot) {
+      return false;
+    }
+
+    const place = this.sliceOf(module, span.start, span.end);
+    const isIndex =
+      this.kindAt(module, this.placeLast(object, module) + 2) ==
+      TokenKind.LBracket;
+
+    this.moduleTexts.edited(module, dot.start, dot.end, isIndex ? "" : ".");
+
+    return this.maybeWrapped(maybe, place, span.start, end, last);
+  }
+
+  private maybeWrapped(
+    maybe: Read<SharedMaybe>,
+    place: string,
+    start: int,
+    end: int,
+    last: int,
+  ): boolean {
+    const { module, chain } = maybe;
+    const first = InsertionRank.Started;
+    const test = `${place} != undefined`;
+    if (!this.values.types.shared.isStatement(chain)) {
+      this.inserted(module, start, first, -end - 1, `(${test} ? `);
+      this.inserted(module, end, InsertionRank.Closed, 0, " : undefined)");
+
+      return true;
+    }
+
+    this.inserted(module, start, first, -end - 1, `if (${test}) { `);
+
+    const next = this.token(module, last + 1);
+    if (next != undefined && next.kind == TokenKind.Semi) {
+      this.moduleTexts.edited(module, next.start, next.end, "; }");
+    } else {
+      this.inserted(module, end, InsertionRank.Closed, 0, "; }");
+    }
+
+    return true;
+  }
+
+  private chainLast(expr: Expr, module: int): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+      case ExprKind.Member:
+        return this.tokenAt(module, expr.loc);
+      case ExprKind.Index:
+        return this.linkClosed(
+          this.chainLast(tree.exprOf(expr.objectId), module),
+          TokenKind.LBracket,
+          module,
+        );
+      case ExprKind.Call:
+        return this.linkClosed(
+          this.chainLast(tree.exprOf(expr.calleeId), module),
+          TokenKind.LParen,
+          module,
+        );
+      default:
+        return -1;
+    }
+  }
+
+  private linkClosed(before: int, kind: TokenKind, module: int): int {
+    if (before < 0) {
+      return -1;
+    }
+
+    let open = before + 1;
+
+    if (this.kindAt(module, open) == TokenKind.QuestionDot) {
+      open += 1;
+    }
+    if (this.kindAt(module, open) != kind) {
+      return -1;
+    }
+
+    return this.moduleTexts.closeAt(module, open);
+  }
+}

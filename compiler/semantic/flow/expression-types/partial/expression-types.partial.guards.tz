@@ -91,7 +91,7 @@ partial class ExpressionTypes {
       .filter((part) => this.types.isListType(part) == isTrue);
     const isUnknown = slot.type.kind == TypeKind.Unknown;
     if (isUnknown && isTrue) {
-      facts.set(slot.key, this.types.store.arrayOf(slot.type));
+      facts.set(slot.key, this.types.store.readonlyArrayOf(slot.type));
 
       return facts;
     }

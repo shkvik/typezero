@@ -54,7 +54,6 @@ partial class Lowering {
     const isPlain =
       !fn.isAsync &&
       !fn.isGenerator &&
-      !this.values.types.store.takesRest(shape) &&
       tree
         .paramsOf(fn.paramsList)
         .every((param) => this.isPlainParameter(param));
@@ -182,9 +181,10 @@ partial class Lowering {
     const isTaken =
       kind == ParamKind.Required ||
       kind == ParamKind.Optional ||
+      kind == ParamKind.Rest ||
       kind == ParamKind.Defaulted;
 
-    return isTaken && param.pattern == undefined;
+    return isTaken;
   }
 
   private passedType(param: FunctionParameter): Type {
@@ -385,10 +385,6 @@ partial class Lowering {
     const body = frame.body;
 
     return body.kind == BodyKind.Function && body.isLending;
-  }
-
-  private readonly isInlineFrame(frame: Read<Frame>): boolean {
-    return frame.body.kind == BodyKind.Inline;
   }
 
   private readonly selfOffset(frame: Read<Frame>): int {

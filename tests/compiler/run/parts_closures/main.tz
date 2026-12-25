@@ -1,0 +1,53 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+class Pipe {
+  public constructor(private readonly bank: Bank) {}
+
+  public run(values: Read<int[]>): int[] {
+    return values.map((value) => this.bank.spend(value));
+  }
+
+  public each(values: Read<int[]>): void {
+    values.forEach((value) => {
+      const inner = [value, value];
+
+      inner.forEach((one) => {
+        this.bank.spend(one);
+      });
+    });
+  }
+}
+
+function main(): void {
+  const state = new State();
+  const bank = new Bank(state);
+  const pipe = new Pipe(bank);
+
+  console.log(pipe.run([1, 2, 3]));
+  pipe.each([10, 20]);
+  console.log(state.turn, bank.total());
+}
+
+main();

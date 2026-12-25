@@ -1,0 +1,12 @@
+const parts = "a bc def".split(" ");
+const a = parts[2]?.at(0);
+const b = parts[2]?.length;
+const c = parts[2]?.slice(1);
+const s: string | undefined = parts[1];
+const d = s?.at(0);
+const e = s?.split(" ")[2]?.length;
+const f = s?.split(" ")[2]?.at(0);
+const g = s?.split(" ").at(0);
+const h = s?.split(" ").at(0)?.length;
+
+console.log(a, b, c, d, e, f, g, h, "abc".at(-1), "abc".at(9));

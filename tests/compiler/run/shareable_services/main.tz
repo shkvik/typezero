@@ -1,0 +1,85 @@
+class Ids {
+  private readonly last: Shared<int[]>;
+
+  public constructor() {
+    this.last = new Shared<int[]>([0]);
+  }
+
+  public readonly next(): int {
+    this.last.push(this.last.length);
+
+    return this.last.length;
+  }
+}
+
+class Names {
+  public constructor(
+    public readonly first: string,
+    private readonly ids: Ids,
+  ) {}
+
+  public readonly shown(): string {
+    return `${this.first} ${this.ids.next()}`;
+  }
+}
+
+function shown(service: Shareable): string {
+  if (service instanceof Names) {
+    return service.shown();
+  }
+  if (service instanceof Ids) {
+    return `ids ${service.next()}`;
+  }
+
+  return "other";
+}
+
+function main(): void {
+  const ids = new Ids();
+  const names = new Names("ann", ids);
+  const made = new Map<string, Shareable>();
+
+  made.set("ids", ids);
+  made.set("names", names);
+  made.set("again", names);
+
+  const found = made.get("names");
+  const again = made.get("again");
+
+  if (found != undefined && again != undefined) {
+    const third = found;
+
+    console.log(shown(found), shown(again), shown(third));
+  }
+
+  const all: Shareable[] = [ids, names, ids];
+
+  for (const one of all) {
+    console.log(shown(one));
+  }
+
+  const args: unknown[] = [];
+
+  args.push(names);
+  args.push(5);
+
+  if (found != undefined) {
+    args.push(found);
+  }
+
+  for (const arg of args) {
+    if (arg instanceof Names) {
+      console.log("arg", arg.shown());
+    }
+  }
+
+  if (found instanceof Names) {
+    const kept: Names = found;
+
+    console.log(kept.first, ids.next());
+  }
+
+  console.log(made.size, typeof found);
+}
+
+main();

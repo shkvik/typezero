@@ -1,0 +1,43 @@
+type Options = {
+  readonly name: string;
+  readonly size?: int;
+  readonly tags: readonly string[];
+};
+
+function shown({ name, size = 5, tags }: Options): string {
+  return `${name} ${size} ${tags.length}`;
+}
+
+function area([width, height]: [int, int]): int {
+  return width * height;
+}
+
+class Box {
+  public readonly text: string;
+
+  public constructor({ name, size }: Options) {
+    this.text = `${name} ${size ?? 0}`;
+  }
+}
+
+function main(): void {
+  console.log(shown({ name: "a", tags: ["x"] }), shown({ name: "b", size: 7, tags: [] }));
+  console.log(area([3, 4]), new Box({ name: "c", tags: [] }).text);
+
+  const pairs: [string, int][] = [["a", 1], ["b", 2]];
+  const texts = pairs.map(([key, value]) => `${key}${value}`);
+  const users = [{ name: "ann", age: 5 }, { name: "bob", age: 7 }];
+
+  console.log(texts, users.map(({ name }) => name), users.filter(({ age }) => age > 5).length);
+  users.forEach(({ name, age }) => {
+    console.log(name, age);
+  });
+
+  const map = new Map<string, int>([["x", 1], ["y", 2]]);
+
+  for (const [key, value] of map) {
+    console.log(`${key}${value}`);
+  }
+}
+
+main();

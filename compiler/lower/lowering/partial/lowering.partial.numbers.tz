@@ -23,13 +23,10 @@ partial class Lowering {
       return { type, value: this.ir.zero(type), tz: target };
     }
     if (this.isMisread(value.tz, target, 0)) {
-      const own = this.values.types.typeText(value.tz);
-      const face = this.values.types.typeText(target);
-      const text = `'${own}' ${kFaceText} '${face}'`;
-
-      this.notLowered(frame.module, loc, text);
-
-      return undefined;
+      return this.misreadReport(frame, value.tz, target, loc);
+    }
+    if (this.isBoxed(value.tz) || this.isBoxed(target)) {
+      return this.boxConverted(frame, value, target, loc);
     }
     if (this.isJsonish(value.tz) || this.isJsonish(target)) {
       return this.jsonConverted(frame, value, target, loc);
@@ -65,13 +62,11 @@ partial class Lowering {
       return this.reshaped(frame, value, target, loc);
     }
     if (type == value.type) {
-      const kept = this.keptLent(value.tz, target);
-      const retyped = this.retyped(value, type, kept);
+      if (this.isOtherCells(value.tz, target, 0)) {
+        return this.misreadReport(frame, value.tz, target, loc);
+      }
 
-      this.lockNoted(frame, value, kept);
-      this.guestNoted(value.value, value.tz, kept);
-
-      return this.uniqueOwned(frame, value, retyped);
+      return this.samePointer(frame, value, target);
     }
     if (this.isInteger(value.tz) && this.isInteger(target)) {
       return this.integerConverted(frame, value, target, type);
@@ -96,6 +91,35 @@ partial class Lowering {
     }
 
     this.notLowered(frame.module, loc, "this conversion");
+
+    return undefined;
+  }
+
+  private samePointer(
+    frame: Read<Frame>,
+    value: IrValue,
+    target: Type,
+  ): IrValue {
+    const kept = this.keptLent(value.tz, target);
+    const retyped = this.retyped(value, value.type, kept);
+
+    this.lockNoted(frame, value, kept);
+    this.guestNoted(value.value, value.tz, kept);
+
+    return this.uniqueOwned(frame, value, retyped);
+  }
+
+  private misreadReport(
+    frame: Read<Frame>,
+    given: Type,
+    wanted: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const own = this.values.types.typeText(given);
+    const face = this.values.types.typeText(wanted);
+    const text = `'${own}' ${kFaceText} '${face}'`;
+
+    this.notLowered(frame.module, loc, text);
 
     return undefined;
   }

@@ -1,0 +1,6 @@
+{ a: [ 'apple', 'avocado' ], b: [ 'banana' ] }
+{"a":"zy","b":"y"} {"a":["apple","avocado"],"b":["banana"]}
+{
+  "a": "zy",
+  "b": "y"
+}

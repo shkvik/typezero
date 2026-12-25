@@ -1,4 +1,84 @@
+import { jsonInside } from "tz:intrinsics";
 import { arrayCells, peekAt, putAt, takeAt } from "tz:unsafe";
+
+export function resultsCombined<T, E>(
+  results: Own<Result<T, E>[]>,
+): Result<T[], E> {
+  const values: T[] = [];
+
+  for (const one of results.drain()) {
+    if (one.isErr()) {
+      return err(one.error);
+    }
+
+    values.push(one.value);
+  }
+
+  return ok(values);
+}
+
+export function errorsCombined<T, E>(
+  results: Own<Result<T, E>[]>,
+): Result<T[], E[]> {
+  const values: T[] = [];
+  const errors: E[] = [];
+
+  for (const one of results.drain()) {
+    if (one.isErr()) {
+      errors.push(one.error);
+    } else {
+      values.push(one.value);
+    }
+  }
+  if (errors.length > 0) {
+    return err(errors);
+  }
+
+  return ok(values);
+}
+
+export function itemsFilled<T>(
+  items: T[],
+  value: Read<T>,
+  start: int,
+  end: int,
+): void {
+  let from = start;
+  let to = end;
+
+  if (from < 0) {
+    from += items.length;
+  }
+  if (to < 0) {
+    to += items.length;
+  }
+
+  for (let index = 0; index < items.length; index++) {
+    if (index >= from && index < to) {
+      items[index] = structuredClone(value);
+    }
+  }
+}
+
+export function textUnits(text: Read<string>): string[] {
+  const units: string[] = [];
+
+  for (const unit of text) {
+    units.push(unit);
+  }
+
+  return units;
+}
+
+export function itemCopies<T>(items: Read<T[]>): T[] {
+  const copies: T[] = [];
+
+  for (const item of items) {
+    copies.push(structuredClone(item));
+  }
+
+  return copies;
+}
 
 @Unsafe({
   uses: [UnsafeUse.Memory],
@@ -114,4 +194,74 @@ function endIndex(end: int, hasEnd: boolean, length: int): int {
   }
 
   return boundedIndex(end, length);
+}
+
+export function itemsBoxed<T>(items: Read<T[]>): unknown[] {
+  const boxed: unknown[] = [];
+
+  for (const item of items) {
+    boxed.push(structuredClone(item));
+  }
+
+  return boxed;
+}
+
+export function jsonBoxed(
+  value: Own<Json>,
+  whole: int | undefined,
+): unknown {
+  if (whole != undefined) {
+    return whole;
+  }
+  if (value == null) {
+    return undefined;
+  }
+  if (typeof value == "string") {
+    const text: string = value;
+
+    return text;
+  }
+  if (typeof value == "double") {
+    const number: double = value;
+
+    return number;
+  }
+  if (typeof value == "boolean") {
+    const flag: boolean = value;
+
+    return flag;
+  }
+  if (Array.isArray(value)) {
+    const items: Json[] = value;
+
+    return items;
+  }
+
+  return jsonInside(value);
+}
+
+export function pairsBoxed<K, T>(pairs: Own<[K, T][]>): [K, unknown][] {
+  const boxed: [K, unknown][] = [];
+
+  for (const pair of pairs.drain()) {
+    const made: [K, unknown] = [pair[0], pair[1]];
+
+    boxed.push(made);
+  }
+
+  return boxed;
+}
+
+export function pairsShared<K, T extends Shareable>(
+  pairs: Own<[K, T][]>,
+): [K, Shareable][] {
+  const boxed: [K, Shareable][] = [];
+
+  for (const pair of pairs.drain()) {
+    const made: [K, Shareable] = [pair[0], pair[1]];
+
+    boxed.push(made);
+  }
+
+  return boxed;
 }

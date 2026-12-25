@@ -1,0 +1,152 @@
+import {
+  CallArgument,
+  CallExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBooleanType,
+  kDoubleType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, MathPick } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private mathSpread(
+    frame: Frame,
+    call: CallExpr,
+    isMin: boolean,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const result = this.typeOf(call);
+    const type = this.typeOrUndefined(result);
+    if (result == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const item = this.optionalInner(result) ?? result;
+    const itemIr = this.typeOrUndefined(item);
+    if (itemIr == undefined) {
+      return undefined;
+    }
+
+    const best = frame.made.slot(itemIr, "math.best");
+    const seen = frame.made.slot(kBooleanType, "math.seen");
+    const pick: MathPick = { best, seen, item, type: itemIr, isMin };
+
+    frame.made.store(this.ir.zero(itemIr), best);
+    frame.made.store(this.ir.zero(kBooleanType), seen);
+
+    for (const argument of tree.argumentsOf(call.argsList)) {
+      const isPicked = this.mathPart(frame, argument, pick);
+      if (!isPicked) {
+        this.notLowered(frame.module, call.loc, "these arguments");
+
+        return undefined;
+      }
+    }
+
+    const value = frame.made.load(itemIr, best);
+    if (type == itemIr) {
+      return { type, value, tz: result };
+    }
+
+    const isSeen = frame.made.load(kBooleanType, seen);
+    const empty = this.ir.undefinedOf(type);
+    const first = frame.made.insert(empty, value, 0);
+    const whole = frame.made.insert(first, isSeen, 1);
+
+    return { type, value: whole, tz: result };
+  }
+
+  private mathPart(
+    frame: Frame,
+    argument: CallArgument,
+    pick: Read<MathPick>,
+  ): boolean {
+    const expr = this.values.types.program.tree.exprOf(argument.exprId);
+    if (!argument.spread) {
+      const given = this.value(frame, expr);
+      if (given == undefined) {
+        return false;
+      }
+
+      return this.mathSeen(frame, given, pick, expr.loc);
+    }
+
+    const list = this.loopSource(frame, expr);
+    if (list == undefined) {
+      return false;
+    }
+
+    const item = this.itemOf(list.tz);
+    if (item == undefined) {
+      return false;
+    }
+
+    const loop = this.eachStart(frame, list.value, item);
+    if (loop == undefined) {
+      return false;
+    }
+
+    const isSeen = this.mathSeen(frame, loop.item, pick, expr.loc);
+
+    this.eachEnd(frame, loop);
+    this.dropping(frame, list);
+
+    return isSeen;
+  }
+
+  private mathSeen(
+    frame: Frame,
+    given: IrValue,
+    pick: Read<MathPick>,
+    loc: int,
+  ): boolean {
+    const inside = this.proven(frame, given);
+    const value = this.converted(frame, inside, pick.item, loc);
+    if (value == undefined) {
+      return false;
+    }
+
+    const known = frame.made.load(pick.type, pick.best);
+    const isSeen = frame.made.load(kBooleanType, pick.seen);
+    const better = this.mathBetter(
+      frame,
+      value.value,
+      known,
+      pick.item,
+      pick.isMin,
+    );
+    const next = frame.made.select(isSeen, better, value.value);
+
+    frame.made.store(next, pick.best);
+    frame.made.store(this.ir.integer(kBooleanType, "1"), pick.seen);
+
+    return true;
+  }
+
+  private mathBetter(
+    frame: Read<Frame>,
+    value: LLVMValue,
+    known: LLVMValue,
+    type: Type,
+    isMin: boolean,
+  ): LLVMValue {
+    if (this.isDouble(type)) {
+      const name = this.pick(isMin, "llvm.minimum.f64", "llvm.maximum.f64");
+      const params = [kDoubleType, kDoubleType];
+      const callee = this.ir.declare(name, kDoubleType, params);
+
+      return frame.made.call(callee, [known, value]);
+    }
+
+    const isLess = this.lessTest(frame, value, known, type);
+    if (isMin) {
+      return frame.made.select(isLess, value, known);
+    }
+
+    return frame.made.select(isLess, known, value);
+  }
+}

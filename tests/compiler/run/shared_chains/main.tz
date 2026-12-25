@@ -1,0 +1,47 @@
+class Counter {
+  public count: int;
+  public name: string;
+  public tags: string[];
+
+  public constructor(name: string) {
+    this.count = 0;
+    this.name = name;
+    this.tags = [];
+  }
+
+  public add(step: int): int {
+    this.count += step;
+
+    return this.count;
+  }
+}
+
+class Holder {
+  public counter: Shared<Counter> | undefined;
+
+  public constructor() {
+    this.counter = undefined;
+  }
+
+  public shown(): string {
+    this.counter?.add(5);
+
+    return this.counter?.name ?? "none";
+  }
+}
+
+function main(): void {
+  const holder = new Holder();
+  const maybe: Shared<Counter> | undefined = undefined;
+
+  console.log(holder.counter?.name, maybe?.count, holder.shown());
+
+  const own = new Shared<Counter>("a");
+
+  holder.counter = own;
+  holder.counter?.tags.push("x");
+  console.log(holder.counter?.name, holder.counter?.add(1), holder.shown());
+  console.log(own.count, holder.counter?.tags.length, own.tags);
+}
+
+main();

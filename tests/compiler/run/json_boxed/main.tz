@@ -1,0 +1,45 @@
+function shown(value: Read<unknown>): string {
+  if (typeof value == "string") {
+    return `text ${value}`;
+  }
+  if (typeof value == "int") {
+    return `int ${value}`;
+  }
+  if (typeof value == "double") {
+    return `double ${value}`;
+  }
+  if (typeof value == "boolean") {
+    return `boolean ${value}`;
+  }
+
+  return "other";
+}
+
+function boxed(json: Own<Json>): unknown {
+  return json;
+}
+
+function main(): void {
+  const parsed = JSON.parse('["x", 3, 3.5, true, null, [1], {"a": 1}]');
+
+  if (parsed.isErr()) {
+    return;
+  }
+
+  const body = parsed.value;
+
+  if (!Array.isArray(body)) {
+    return;
+  }
+
+  for (const item of body) {
+    console.log(shown(item));
+  }
+  for (const item of body) {
+    const one = boxed(structuredClone(item));
+
+    console.log(shown(one));
+  }
+}
+
+main();

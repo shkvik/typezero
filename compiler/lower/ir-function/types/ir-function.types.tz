@@ -26,6 +26,8 @@ export enum IrOpcode {
   FPToSI = 34,
   UIToFP = 35,
   SIToFP = 36,
+  FPTrunc = 37,
+  FPExt = 38,
   PtrToInt = 39,
   IntToPtr = 40,
   BitCast = 41,

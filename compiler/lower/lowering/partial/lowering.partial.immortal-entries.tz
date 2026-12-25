@@ -1,0 +1,97 @@
+import { Type } from "../../../program/type/types/type.types.tz";
+import {
+  IrCallee,
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kIntType, kPointerType } from "../const/lowering.const.tz";
+import { Frame, MethodTarget } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private immortalEntries(frame: Frame, map: LLVMValue, type: Type): void {
+    if (!this.isTzMap(type)) {
+      return;
+    }
+
+    const keyType = this.values.types.store.keyOf(type);
+    const key = this.immortalCellCallee(keyType);
+    const value = this.immortalCellCallee(this.mapValueType(type));
+    if (key == undefined && value == undefined) {
+      return;
+    }
+
+    const instance = this.mapInstance(type);
+    const decl = this.mapClass();
+    if (instance == undefined || decl == undefined) {
+      return;
+    }
+
+    const next = this.mapMember(instance, decl, "next");
+    const keyAt = this.mapMember(instance, decl, "keyAt");
+    const valueAt = this.mapMember(instance, decl, "valueAt");
+    if (next == undefined || keyAt == undefined || valueAt == undefined) {
+      return;
+    }
+
+    const made = frame.made;
+    const position = made.slot(kIntType, "immortal.position");
+    const cond = made.block("immortal.entry.cond");
+    const body = made.block("immortal.entry.body");
+    const end = made.block("immortal.entry.end");
+    const zero = this.ir.zero(kIntType);
+
+    made.store(zero, position);
+    made.branch(cond);
+    made.open(cond);
+
+    const at = made.load(kIntType, position);
+    const nextCallee = this.ir.declare(next.name, kIntType, [
+      kPointerType,
+      kIntType,
+    ]);
+    const entry = made.call(nextCallee, [map, at]);
+    const isDone = made.integerCompare(IrIntPredicate.SignedLess, entry, zero);
+
+    made.conditionalBranch(isDone, end, body);
+    made.open(body);
+    this.immortalCell(frame, map, entry, keyAt, key);
+    this.immortalCell(frame, map, entry, valueAt, value);
+
+    const one = this.ir.integer(kIntType, "1");
+    const following = made.binary(IrOpcode.Add, entry, one);
+
+    made.store(following, position);
+    made.branch(cond);
+    made.open(end);
+  }
+
+  private immortalCellCallee(type: Type): IrCallee | undefined {
+    if (this.irType(type) != kPointerType) {
+      return undefined;
+    }
+
+    return this.deepImmortalCallee(type);
+  }
+
+  private immortalCell(
+    frame: Read<Frame>,
+    map: LLVMValue,
+    entry: LLVMValue,
+    member: Read<MethodTarget>,
+    callee: IrCallee | undefined,
+  ): void {
+    if (callee == undefined) {
+      return;
+    }
+
+    const found = this.ir.declare(member.name, kPointerType, [
+      kPointerType,
+      kIntType,
+    ]);
+    const cell = frame.made.call(found, [map, entry]);
+
+    frame.made.call(callee, [cell]);
+  }
+}

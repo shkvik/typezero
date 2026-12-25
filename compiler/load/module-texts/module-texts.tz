@@ -1,0 +1,332 @@
+import { TextEdits } from "../text-edits/text-edits.tz";
+import { Lexer } from "../lexer/lexer.tz";
+import { Token, TokenKind } from "../token/types/token.types.tz";
+import { Program } from "../../program/module/types/module.types.tz";
+import { ExpandedText, TokenSpan } from "./types/module-texts.types.tz";
+
+export class ModuleTexts {
+  private readonly tokens: Map<int, Token[]>;
+  private readonly edits: Map<int, TextEdits>;
+
+  public constructor() {
+    this.tokens = new Map<int, Token[]>();
+    this.edits = new Map<int, TextEdits>();
+  }
+
+  public expanded(program: Read<Program>): ExpandedText[] {
+    const made: ExpandedText[] = [];
+
+    for (const module of program.modules) {
+      const edits = this.edits.get(module.id);
+      if (edits == undefined || edits.isEmpty()) {
+        continue;
+      }
+
+      const settled = new TextEdits();
+
+      settled.copied(edits);
+      settled.settle();
+      made.push({
+        path: module.source.path,
+        module: module.id,
+        text: settled.applied(module.source.text),
+        edits: settled,
+      });
+    }
+
+    return made;
+  }
+
+  public tokensNeeded(program: Read<Program>, module: int): void {
+    if (this.tokens.has(module)) {
+      return;
+    }
+
+    const source = program.modules[module]?.source;
+    if (source == undefined) {
+      return;
+    }
+
+    const lexer = new Lexer(source.text);
+    const read = lexer.run();
+
+    this.tokens.set(module, read.tokens);
+  }
+
+  public tokenAt(program: Read<Program>, module: int, loc: int): int {
+    this.tokensNeeded(program, module);
+
+    const all = this.tokens.get(module);
+    if (all == undefined) {
+      return -1;
+    }
+
+    let low = 0;
+    let high = all.length - 1;
+
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const start = all[middle]?.start ?? -1;
+      if (start == loc) {
+        return middle;
+      }
+      if (start < loc) {
+        low = middle + 1;
+      } else {
+        high = middle - 1;
+      }
+    }
+
+    return -1;
+  }
+
+  public readonly token(module: int, index: int): Token | undefined {
+    return this.tokens.get(module)?.[index];
+  }
+
+  public readonly kindAt(module: int, index: int): TokenKind {
+    return this.token(module, index)?.kind ?? TokenKind.End;
+  }
+
+  public tokenText(program: Read<Program>, module: int, loc: int): string {
+    const token = this.token(module, this.tokenAt(program, module, loc));
+    if (token == undefined) {
+      return "";
+    }
+
+    return this.sliceOf(program, module, token.start, token.end);
+  }
+
+  public readonly sliceOf(
+    program: Read<Program>,
+    module: int,
+    start: int,
+    end: int,
+  ): string {
+    const source = program.modules[module]?.source;
+    if (source == undefined) {
+      return "";
+    }
+
+    return Buffer.from(source.text.subarray(start, end)).toString("utf8");
+  }
+
+  public movedText(
+    program: Read<Program>,
+    module: int,
+    start: int,
+    end: int,
+  ): string {
+    const inner = this.edits.get(module)?.movedWithin(start, end);
+    const source = program.modules[module]?.source;
+    if (source == undefined || inner == undefined) {
+      return this.sliceOf(program, module, start, end);
+    }
+
+    inner.settle();
+
+    const text = inner.applied(Buffer.from(source.text.subarray(start, end)));
+
+    return text.toString("utf8");
+  }
+
+  public openParen(program: Read<Program>, module: int, loc: int): int {
+    let at = this.tokenAt(program, module, loc);
+    if (at < 0) {
+      return -1;
+    }
+
+    let depth = 0;
+
+    while (this.kindAt(module, at) != TokenKind.End) {
+      const kind = this.kindAt(module, at);
+      if (kind == TokenKind.Less) {
+        depth += 1;
+      } else if (kind == TokenKind.Greater) {
+        depth -= 1;
+      } else if (kind == TokenKind.LParen && depth == 0) {
+        return at;
+      } else if (kind == TokenKind.Semi || kind == TokenKind.LBrace) {
+        return -1;
+      }
+
+      at += 1;
+    }
+
+    return -1;
+  }
+
+  public argumentSpan(
+    program: Read<Program>,
+    module: int,
+    loc: int,
+  ): TokenSpan | undefined {
+    const first = this.tokenAt(program, module, loc);
+    if (this.kindAt(module, first + 1) != TokenKind.Less) {
+      return undefined;
+    }
+
+    const start = this.token(module, first + 1)?.end ?? loc;
+    let depth = 0;
+    let at = first + 1;
+
+    while (this.kindAt(module, at) != TokenKind.End) {
+      const token = this.token(module, at);
+      const kind = this.kindAt(module, at);
+      const closed = this.closedBy(kind);
+      if (kind == TokenKind.Less) {
+        depth += 1;
+      }
+      if (token != undefined && closed > 0 && closed >= depth) {
+        return { start, end: token.start + depth - 1 };
+      }
+
+      depth -= closed;
+      at += 1;
+    }
+
+    return undefined;
+  }
+
+  private readonly closedBy(kind: TokenKind): int {
+    switch (kind) {
+      case TokenKind.Greater:
+        return 1;
+      case TokenKind.Shr:
+        return 2;
+      case TokenKind.UShr:
+        return 3;
+      default:
+        return 0;
+    }
+  }
+
+  public wordEnd(program: Read<Program>, module: int, loc: int): int {
+    const span = this.argumentSpan(program, module, loc);
+    if (span != undefined) {
+      return span.end + 1;
+    }
+
+    const index = this.tokenAt(program, module, loc);
+
+    return this.token(module, index)?.end ?? loc;
+  }
+
+  public readonly closeAt(module: int, open: int): int {
+    let depth = 0;
+    let at = open;
+
+    while (this.kindAt(module, at) != TokenKind.End) {
+      const kind = this.kindAt(module, at);
+      const isOpening =
+        kind == TokenKind.LParen ||
+        kind == TokenKind.LBracket ||
+        kind == TokenKind.LBrace ||
+        kind == TokenKind.TemplateHead;
+      const isClosing =
+        kind == TokenKind.RParen ||
+        kind == TokenKind.RBracket ||
+        kind == TokenKind.RBrace ||
+        kind == TokenKind.TemplateTail;
+      if (isOpening) {
+        depth += 1;
+      }
+      if (isClosing) {
+        depth -= 1;
+      }
+      if (isClosing && depth == 0) {
+        return at;
+      }
+
+      at += 1;
+    }
+
+    return -1;
+  }
+
+  public readonly firstModifier(module: int, index: int): int {
+    let at = index;
+
+    while (at > 0) {
+      const kind = this.kindAt(module, at - 1);
+      const isModifier =
+        kind == TokenKind.Private ||
+        kind == TokenKind.Public ||
+        kind == TokenKind.Protected ||
+        kind == TokenKind.Readonly ||
+        kind == TokenKind.Override;
+      if (!isModifier) {
+        break;
+      }
+
+      at -= 1;
+    }
+
+    return at;
+  }
+
+  public rawType(program: Read<Program>, module: int, loc: int): string {
+    let at = this.tokenAt(program, module, loc);
+
+    while (this.kindAt(module, at) != TokenKind.Colon) {
+      if (at < 0 || this.kindAt(module, at) == TokenKind.End) {
+        return "";
+      }
+
+      at += 1;
+    }
+
+    at += 1;
+
+    const first = this.token(module, at)?.text ?? "";
+    const isMarked =
+      (first == "Mut" || first == "Read" || first == "Own") &&
+      this.kindAt(module, at + 1) == TokenKind.Less;
+    if (isMarked) {
+      at += 2;
+    }
+
+    const start = this.token(module, at)?.start ?? 0;
+    let end = start;
+    let depth = 0;
+
+    while (this.kindAt(module, at) != TokenKind.End) {
+      const kind = this.kindAt(module, at);
+      const isClosing =
+        kind == TokenKind.Greater ||
+        kind == TokenKind.RParen ||
+        kind == TokenKind.RBracket ||
+        kind == TokenKind.RBrace;
+      const isOpening =
+        kind == TokenKind.Less ||
+        kind == TokenKind.LParen ||
+        kind == TokenKind.LBracket ||
+        kind == TokenKind.LBrace;
+      const isStop =
+        kind == TokenKind.Comma ||
+        kind == TokenKind.Semi ||
+        kind == TokenKind.Assign;
+      if (depth == 0 && (isClosing || isStop)) {
+        break;
+      }
+      if (isOpening) {
+        depth += 1;
+      } else if (isClosing) {
+        depth -= 1;
+      }
+
+      end = this.token(module, at)?.end ?? end;
+      at += 1;
+    }
+
+    return this.sliceOf(program, module, start, end);
+  }
+
+  public edited(module: int, from: int, to: int, text: string): void {
+    if (!this.edits.has(module)) {
+      this.edits.set(module, new TextEdits());
+    }
+
+    this.edits.get(module)?.add(from, to, text);
+  }
+}

@@ -2,13 +2,14 @@ import {
   Raw,
   allocate,
   destroyAt,
+  doubleBits,
   hashOf,
   peekAt,
   putAt,
   release,
+  sameKey,
   takeAt,
 } from "tz:unsafe";
-import { printNested, printText } from "tz:inspect";
 
 export function textHash(text: Read<string>): int {
   let hash: int = 2166136261;
@@ -22,6 +23,24 @@ export function textHash(text: Read<string>): int {
   return hash;
 }
 
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a number is only turned into bits",
+})
+export function doubleHash(value: double): int {
+  if (value != value) {
+    return 7;
+  }
+
+  const limit = 9000000000000000000.0;
+
+  if (Math.trunc(value) == value && value < limit && value > -limit) {
+    return hashOf(Math.trunc(value).toInt());
+  }
+
+  return hashOf(doubleBits(value));
+}
+
 export class HashMap<K, V> {
   private keys: Raw<K>;
   private values: Raw<V>;
@@ -32,6 +51,7 @@ export class HashMap<K, V> {
   private count: int;
   private used: int;
   private capacity: int;
+  private bare: int;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
@@ -47,6 +67,11 @@ export class HashMap<K, V> {
     this.count = 0;
     this.used = 0;
     this.capacity = 0;
+    this.bare = 0;
+  }
+
+  public bareMarked(): void {
+    this.bare = 1;
   }
 
   public readonly size(): int {
@@ -140,6 +165,27 @@ export class HashMap<K, V> {
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
+    reason: "slotOf gives the slot of a live entry; its value moves out and the entry dies once",
+  })
+  public given(key: Read<K>): V | undefined {
+    const slot = this.slotOf(key);
+    if (slot < 0) {
+      return undefined;
+    }
+
+    const entry = peekAt(this.slots, slot);
+    const value = takeAt(this.values, entry);
+
+    destroyAt(this.keys, entry);
+    putAt(this.alive, entry, 0);
+    putAt(this.slots, slot, -2);
+    this.count -= 1;
+
+    return value;
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Memory],
     reason: "only live entries are freed, each once; then nothing is live and every slot is empty",
   })
   public clear(): void {
@@ -229,7 +275,7 @@ export class HashMap<K, V> {
 
     while (peekAt(this.slots, slot) != -1) {
       const entry = peekAt(this.slots, slot);
-      if (entry >= 0 && peekAt(this.keys, entry) == key) {
+      if (entry >= 0 && sameKey(peekAt(this.keys, entry), key)) {
         return slot;
       }
 
@@ -250,7 +296,7 @@ export class HashMap<K, V> {
 
     while (peekAt(this.slots, slot) != -1) {
       const entry = peekAt(this.slots, slot);
-      if (entry >= 0 && peekAt(this.keys, entry) == key) {
+      if (entry >= 0 && sameKey(peekAt(this.keys, entry), key)) {
         return slot;
       }
       if (entry == -2 && free < 0) {
@@ -455,6 +501,73 @@ export function mapCopy<K, V>(map: Read<HashMap<K, V>>): HashMap<K, V> {
   return copy;
 }
 
+export function mapPairs<K, V>(map: Read<HashMap<K, V>>): [K, V][] {
+  const items: [K, V][] = [];
+  let entry = map.next(0);
+
+  while (entry >= 0) {
+    const key = map.keyAt(entry);
+    const value = map.valueAt(entry);
+
+    items.push([structuredClone(key), structuredClone(value)]);
+    entry = map.next(entry + 1);
+  }
+
+  return items;
+}
+
+export function groupAdded<K, T>(
+  groups: Map<K, T[]>,
+  key: Own<K>,
+  item: Own<T>,
+): void {
+  const list = groups.get(key);
+  if (list == undefined) {
+    groups.set(key, [item]);
+  } else {
+    list.push(item);
+  }
+}
+
+export function mapSpread<K, V>(
+  map: HashMap<K, V>,
+  other: Read<HashMap<K, V>>,
+): void {
+  let entry = other.next(0);
+
+  while (entry >= 0) {
+    const key = structuredClone(other.keyAt(entry));
+    const value = structuredClone(other.valueAt(entry));
+
+    map.set(key, value);
+    entry = other.next(entry + 1);
+  }
+}
+
+export function mapKeyCopies<K, V>(map: Read<HashMap<K, V>>): K[] {
+  const items: K[] = [];
+  let entry = map.next(0);
+
+  while (entry >= 0) {
+    items.push(structuredClone(map.keyAt(entry)));
+    entry = map.next(entry + 1);
+  }
+
+  return items;
+}
+
+export function mapValueCopies<K, V>(map: Read<HashMap<K, V>>): V[] {
+  const items: V[] = [];
+  let entry = map.next(0);
+
+  while (entry >= 0) {
+    items.push(structuredClone(map.valueAt(entry)));
+    entry = map.next(entry + 1);
+  }
+
+  return items;
+}
+
 export function mapAdded<K, V>(map: HashMap<K, V>, entries: Read<[K, V][]>): void {
   for (const entry of entries) {
     const key = structuredClone(entry[0]);
@@ -488,48 +601,109 @@ export function setTaken<T>(set: HashMap<T, boolean>, items: Own<T[]>): void {
   }
 }
 
-export function mapPrint<K, V>(map: Read<HashMap<K, V>>, isSet: boolean): void {
-  const word = collectionWord(isSet);
-  let entry = map.next(0);
-  let isFirst = true;
-
-  printText(`${word}(${map.size()}) {`);
+function keysCopied<T, V>(made: HashMap<T, boolean>, from: Read<HashMap<T, V>>): void {
+  let entry = from.next(0);
 
   while (entry >= 0) {
-    printText(separatorOf(isFirst));
-    printNested(map.keyAt(entry));
-    if (!isSet) {
-      printText(" => ");
-      printNested(map.valueAt(entry));
+    const item = structuredClone(from.keyAt(entry));
+
+    made.set(item, true);
+    entry = from.next(entry + 1);
+  }
+}
+
+function keysChosen<T, V, W>(
+  made: HashMap<T, boolean>,
+  from: Read<HashMap<T, V>>,
+  other: Read<HashMap<T, W>>,
+  isShared: boolean,
+): void {
+  let entry = from.next(0);
+
+  while (entry >= 0) {
+    if (other.has(from.keyAt(entry)) == isShared) {
+      const item = structuredClone(from.keyAt(entry));
+
+      made.set(item, true);
     }
 
-    isFirst = false;
-    entry = map.next(entry + 1);
+    entry = from.next(entry + 1);
   }
-
-  printText(closingOf(isFirst));
 }
 
-function collectionWord(isSet: boolean): string {
-  if (isSet) {
-    return "Set";
+function sharedKeys<T, V, W>(
+  from: Read<HashMap<T, V>>,
+  other: Read<HashMap<T, W>>,
+): int {
+  let count = 0;
+  let entry = from.next(0);
+
+  while (entry >= 0) {
+    if (other.has(from.keyAt(entry))) {
+      count += 1;
+    }
+
+    entry = from.next(entry + 1);
   }
 
-  return "Map";
+  return count;
 }
 
-function separatorOf(isFirst: boolean): string {
-  if (isFirst) {
-    return " ";
-  }
-
-  return ", ";
+export function setUnion<T, V>(
+  made: HashMap<T, boolean>,
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): void {
+  keysCopied(made, set);
+  keysCopied(made, other);
 }
 
-function closingOf(isEmpty: boolean): string {
-  if (isEmpty) {
-    return "}";
+export function setIntersection<T, V>(
+  made: HashMap<T, boolean>,
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): void {
+  if (set.size() <= other.size()) {
+    keysChosen(made, set, other, true);
+  } else {
+    keysChosen(made, other, set, true);
   }
+}
 
-  return " }";
+export function setDifference<T, V>(
+  made: HashMap<T, boolean>,
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): void {
+  keysChosen(made, set, other, false);
+}
+
+export function setSymmetricDifference<T, V>(
+  made: HashMap<T, boolean>,
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): void {
+  keysChosen(made, set, other, false);
+  keysChosen(made, other, set, false);
+}
+
+export function isSetInside<T, V>(
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): boolean {
+  return sharedKeys(set, other) == set.size();
+}
+
+export function isSetAround<T, V>(
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): boolean {
+  return sharedKeys(other, set) == other.size();
+}
+
+export function isSetApart<T, V>(
+  set: Read<HashMap<T, boolean>>,
+  other: Read<HashMap<T, V>>,
+): boolean {
+  return sharedKeys(set, other) == 0;
 }

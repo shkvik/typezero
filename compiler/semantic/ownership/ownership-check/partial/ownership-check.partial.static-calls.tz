@@ -18,8 +18,15 @@ import {
   StaticCheck,
   StaticRisk,
 } from "../types/ownership-check.types.tz";
-import { kMaxParents, kNobody } from "../const/ownership-check.const.tz";
-import { kUnknownCode } from "../../hidden-code/const/hidden-code.const.tz";
+import {
+  kMaxParents,
+  kNobody,
+  kStoringMethods,
+} from "../const/ownership-check.const.tz";
+import {
+  kFunctionValues,
+  kUnknownCode,
+} from "../../hidden-code/const/hidden-code.const.tz";
 
 partial class OwnershipCheck {
   private staticCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
@@ -89,6 +96,8 @@ partial class OwnershipCheck {
 
   private addCall(caller: int, callee: int): void {
     if (callee == kUnknownCode) {
+      this.unknownCallers.add(caller);
+
       return;
     }
 
@@ -109,22 +118,16 @@ partial class OwnershipCheck {
     expr: Expr,
     callee: Expr,
     info: Read<Callee>,
-    isOpen: boolean,
   ): void {
     const args = this.callArguments(expr);
     const callees = this.calleeIds(callee, info, args);
-    const isOpenCall = isOpen || this.hasOpenArgument(args);
     const callers = this.frameFunctions();
 
-    this.noteGivenFunctions(callee, info, args, isOpen);
-    this.noteMovedCall(expr.loc, callees, isOpenCall);
-    this.noteCallStep(expr, callee, info, args, callees, isOpenCall);
+    this.noteGivenFunctions(callee, info, args);
+    this.noteMovedCall(expr.loc, callees);
+    this.noteCallStep(expr, callee, info, args, callees);
 
     for (const caller of callers) {
-      if (isOpenCall) {
-        this.openCallers.add(caller);
-      }
-
       for (const one of callees) {
         if (one != this.givenCode(caller)) {
           this.addCall(caller, one);
@@ -132,8 +135,8 @@ partial class OwnershipCheck {
       }
     }
 
-    this.settleHeld(expr.loc, callee, info, callees, isOpenCall);
-    this.noteStaticLoans(expr.loc, callee, callees, isOpenCall);
+    this.settleHeld(expr.loc, callee, info, callees);
+    this.noteStaticLoans(expr.loc, callee, callees);
   }
 
   private readonly callArguments(expr: Expr): CallArgument[] {
@@ -159,13 +162,55 @@ partial class OwnershipCheck {
       ids.push(this.givenCode(owner.id));
     }
 
+    if (this.isStoringCall(callee)) {
+      return ids.concat(this.hiddenIn(callee, info, args));
+    }
+
     for (const arg of args) {
       const value = tree.exprOf(arg.exprId);
 
       ids.push(...this.argumentIds(value));
     }
 
+    ids.push(...this.valueCodeIn(callee, args));
     ids.push(...this.hiddenIn(callee, info, args));
+
+    return ids;
+  }
+
+  private isStoringCall(callee: Expr): boolean {
+    const tree = this.values.types.program.tree;
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const owner = this.ownTypeOf(tree.exprOf(callee.objectId));
+    const isList =
+      owner?.kind == TypeKind.Array || owner?.kind == TypeKind.Dict;
+
+    return isList && kStoringMethods.includes(callee.name);
+  }
+
+  private valueCodeIn(callee: Expr, args: Read<CallArgument[]>): int[] {
+    const isNew = callee.kind == ExprKind.New;
+    if (callee.kind == ExprKind.Member) {
+      return this.memberCodeIn(callee, args);
+    }
+    const ids = this.openArguments(args);
+    if (!isNew && this.isOpenCallee(callee)) {
+      ids.push(this.openCodeOf(this.ownTypeOf(callee)));
+    }
+
+    return ids;
+  }
+
+  private memberCodeIn(callee: MemberExpr, args: Read<CallArgument[]>): int[] {
+    const ids = this.openArguments(args);
+    if (this.isOpenMethod(callee)) {
+      const code = this.openCodeOf(this.ownTypeOf(callee));
+
+      return ids.concat([code], this.methodsNamed(callee.name));
+    }
 
     return ids;
   }
@@ -184,8 +229,24 @@ partial class OwnershipCheck {
     return ids;
   }
 
-  private hasOpenArgument(args: Read<CallArgument[]>): boolean {
-    return args.some((arg) => this.isOpenArgument(arg));
+  private openArguments(args: Read<CallArgument[]>): int[] {
+    const tree = this.values.types.program.tree;
+    const ids: int[] = [];
+
+    for (const arg of args) {
+      if (!this.isOpenArgument(arg)) {
+        continue;
+      }
+      if (arg.spread) {
+        ids.push(kFunctionValues);
+      } else {
+        const type = this.ownTypeOf(tree.exprOf(arg.exprId));
+
+        ids.push(this.openCodeOf(type));
+      }
+    }
+
+    return ids;
   }
 
   private readonly isOpenCallee(callee: Expr): boolean {
@@ -251,7 +312,6 @@ partial class OwnershipCheck {
     loc: int,
     callee: Expr,
     callees: Own<int[]>,
-    isOpen: boolean,
   ): void {
     const risks = this.staticRisks(loc);
     if (risks.length == 0) {
@@ -261,11 +321,11 @@ partial class OwnershipCheck {
     const code = Code.OwnStaticCallChanges;
     const word = this.exprText(callee);
 
-    this.noteRisks(risks, { code, loc, callees, isOpen, word });
+    this.noteRisks(risks, { code, loc, callees, word });
   }
 
   private noteRisks(risks: Read<StaticRisk[]>, site: Read<CallSite>): void {
-    const { code, loc, isOpen, word } = site;
+    const { code, loc, word } = site;
     const home = this.home;
 
     for (const risk of risks) {
@@ -274,7 +334,6 @@ partial class OwnershipCheck {
         home,
         loc,
         callees: site.callees.slice(),
-        isOpen,
         key: this.universalKey(risk.key),
         borrower: risk.borrower,
         word,
@@ -423,49 +482,42 @@ partial class OwnershipCheck {
   private readonly isLoanBroken(check: Read<StaticCheck>): boolean {
     const isLook = check.borrower != kNobody;
     if (!isLook) {
-      return this.isChangedBy(check.callees, check.isOpen, check.key);
+      return this.isChangedBy(check.callees, check.key);
     }
 
-    return this.isLookChangedBy(check.callees, check.isOpen, check.borrower);
+    return this.isLookChangedBy(check.callees, check.borrower);
   }
 
   private readonly isLookChangedBy(
     callees: Read<int[]>,
-    isOpen: boolean,
     look: int,
   ): boolean {
     return this.touching(look).some((key) => {
       const isOther = key != look;
 
-      return isOther && this.isKeyChangedBy(callees, isOpen, key);
+      return isOther && this.isKeyChangedBy(callees, key);
     });
   }
 
   private readonly isChangedBy(
     callees: Read<int[]>,
-    isOpen: boolean,
     key: int,
   ): boolean {
     return this.touching(key).some((one) =>
-      this.isKeyChangedBy(callees, isOpen, one),
+      this.isKeyChangedBy(callees, one),
     );
   }
 
   private readonly isKeyChangedBy(
     callees: Read<int[]>,
-    isOpen: boolean,
     key: int,
   ): boolean {
     const isWritten = this.writtenInFunctions.has(key);
-    if (isOpen || !isWritten) {
-      return isWritten;
+    if (!isWritten) {
+      return false;
     }
 
     for (const callee of callees) {
-      if (this.openCallers.has(callee)) {
-        return true;
-      }
-
       const writes = this.staticWrites.get(callee);
       if (writes != undefined && writes.has(key)) {
         return true;
@@ -495,12 +547,6 @@ partial class OwnershipCheck {
     let isGrown: boolean = false;
 
     for (const callee of callees) {
-      const isOpenCallee = this.openCallers.has(callee);
-      if (isOpenCallee && !this.openCallers.has(caller)) {
-        this.openCallers.add(caller);
-        isGrown = true;
-      }
-
       const keys = this.writesOf(callee);
 
       for (const key of keys) {
@@ -514,6 +560,12 @@ partial class OwnershipCheck {
         if (isGiven && this.addStaticLook(caller, key)) {
           isGrown = true;
         }
+      }
+
+      const isPassing =
+        this.isOpenCode(caller) && this.isPassingCode(callee);
+      if (isPassing) {
+        continue;
       }
 
       for (const key of this.usesOf(callee)) {

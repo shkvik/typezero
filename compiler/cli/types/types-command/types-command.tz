@@ -7,9 +7,9 @@ import {
 import { kSourceExtension } from "../../../program/module/const/module.const.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
 import { FrontEnd } from "../../../pipeline/front-end/front-end.tz";
+import { ProgramExpansion } from "../../program-expansion/program-expansion.tz";
 import { ProgramReport } from "../../program-report/program-report.tz";
 import { ProgramSource } from "../../program-source/program-source.tz";
-import { Program } from "../../../program/module/types/module.types.tz";
 import { ExpressionTypes } from "../../../semantic/code/expression-types/expression-types.tz";
 import { OwnershipCheck } from "../../../semantic/ownership/ownership-check/ownership-check.tz";
 import { TypeSystem } from "../../../semantic/types/type-system/type-system.tz";
@@ -18,9 +18,11 @@ import {
   kOverlayFlag,
   kOwnershipFlag,
   kCopiesFlag,
+  kExpandedFlag,
   kQuietFlag,
   kStatesFlag,
 } from "./const/types-command.const.tz";
+import { kPoolsFile } from "../../../semantic/shared-values/const/shared-values.const.tz";
 
 export class TypesCommand {
   private readonly entry?: string;
@@ -28,6 +30,7 @@ export class TypesCommand {
   private readonly isQuiet: boolean;
   private readonly isTracing: boolean;
   private readonly isShowingCopies: boolean;
+  private readonly isShowingExpanded: boolean;
   private readonly overlays: Overlay[];
   private readonly report: ProgramReport;
 
@@ -37,6 +40,7 @@ export class TypesCommand {
     this.isQuiet = args.includes(kQuietFlag);
     this.isTracing = args.includes(kStatesFlag);
     this.isShowingCopies = args.includes(kCopiesFlag);
+    this.isShowingExpanded = args.includes(kExpandedFlag);
     this.overlays = [];
     this.report = new ProgramReport();
 
@@ -81,8 +85,26 @@ export class TypesCommand {
       }
     }
 
-    if (this.isOwnershipChecked) {
-      this.checkOwnership(checked.values);
+    if (!this.isOwnershipChecked) {
+      return;
+    }
+    if (this.report.hasFailed()) {
+      if (checked.values.types.shared.isEmpty()) {
+        this.checkOwnership(checked.values);
+      }
+
+      return;
+    }
+
+    const expansion = new ProgramExpansion(
+      entry,
+      this.overlays,
+      false,
+      this.isShowingExpanded,
+    );
+    const values = expansion.run(checked.values, this.report);
+    if (values != undefined) {
+      this.checkOwnership(values);
     }
   }
 
@@ -116,11 +138,14 @@ export class TypesCommand {
 
     ownership.run();
 
-    for (const line of ownership.hints()) {
-      console.log(line);
-    }
-
     const program = ownership.values.types.program;
+
+    for (const { module, loc, text } of ownership.hints()) {
+      const source = program.modules[module]?.source;
+      if (source != undefined && !source.path.endsWith(kPoolsFile)) {
+        console.log(`${this.report.placeOf(source, loc)}: ${text}`);
+      }
+    }
 
     for (const module of program.modules) {
       const errors = ownership.problems(module.id);

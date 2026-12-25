@@ -1,0 +1,133 @@
+import { replace } from "tz:mem";
+import { TextEdit, Renaming } from "./types/text-edits.types.tz";
+
+export class TextEdits {
+  private edits: TextEdit[];
+  private readonly names: Renaming[];
+  private earlier: TextEdits | undefined;
+
+  public constructor() {
+    this.edits = [];
+    this.names = [];
+    this.earlier = undefined;
+  }
+
+  public add(from: int, to: int, text: string): void {
+    this.edits.push({ from, to, text });
+  }
+
+  public copied(others: Read<TextEdits>): void {
+    this.edits = others.edits.slice();
+  }
+
+  public readonly isEmpty(): boolean {
+    return this.edits.length == 0;
+  }
+
+  public movedWithin(from: int, to: int): TextEdits {
+    const moved = new TextEdits();
+    const all = replace(this.edits, []);
+
+    for (const edit of all) {
+      if (edit.from >= from && edit.to <= to) {
+        moved.add(edit.from - from, edit.to - from, edit.text);
+      } else {
+        this.edits.push(edit);
+      }
+    }
+
+    return moved;
+  }
+
+  public settle(): void {
+    const all = replace(this.edits, []);
+    let end = -1;
+
+    all.sort((first, second) => this.compared(first, second));
+
+    for (const edit of all) {
+      const isSame = this.edits.some(
+        (one) =>
+          one.from == edit.from && one.to == edit.to && one.text == edit.text,
+      );
+      if (edit.from < end || isSame) {
+        continue;
+      }
+
+      end = Math.max(end, edit.to);
+      this.edits.push(edit);
+    }
+  }
+
+  private readonly compared(first: TextEdit, second: TextEdit): int {
+    if (first.from != second.from) {
+      return first.from - second.from;
+    }
+    if (first.to == first.from) {
+      return -1;
+    }
+    if (second.to == second.from) {
+      return 1;
+    }
+
+    return second.to - first.to;
+  }
+
+  public readonly applied(source: Read<Buffer>): Buffer {
+    const parts: Buffer[] = [];
+    let at = 0;
+
+    for (const edit of this.edits) {
+      parts.push(Buffer.from(source.subarray(at, edit.from)));
+      parts.push(Buffer.from(edit.text, "utf8"));
+      at = edit.to;
+    }
+
+    parts.push(Buffer.from(source.subarray(at, source.length)));
+
+    return Buffer.concat(parts);
+  }
+
+  public readonly originalOf(offset: int): int {
+    let shift = 0;
+
+    for (const edit of this.edits) {
+      const start = edit.from + shift;
+      const size = Buffer.from(edit.text, "utf8").length;
+      if (offset < start) {
+        break;
+      }
+      if (offset < start + size) {
+        return this.earlierOf(edit.from);
+      }
+
+      shift += size - (edit.to - edit.from);
+    }
+
+    return this.earlierOf(offset - shift);
+  }
+
+  private readonly earlierOf(offset: int): int {
+    return this.earlier?.originalOf(offset) ?? offset;
+  }
+
+  public renamed(names: Read<Renaming[]>): void {
+    for (const { from, to } of names) {
+      this.names.push({ from, to });
+    }
+  }
+
+  public follow(earlier: Own<TextEdits>): void {
+    this.earlier = earlier;
+  }
+
+  public readonly writtenName(text: string): string {
+    let written = text;
+
+    for (const name of this.names) {
+      written = written.replaceAll(name.from, name.to);
+    }
+
+    return this.earlier?.writtenName(written) ?? written;
+  }
+}

@@ -1,0 +1,32 @@
+class Bus {
+  private readonly handlers: Shared<((text: string) => void)[]>;
+
+  public constructor() {
+    this.handlers = new Shared<((text: string) => void)[]>();
+  }
+
+  public on(handler: Own<(text: string) => void>): void {
+    this.handlers.push(handler);
+  }
+
+  public emit(text: string): void {
+    for (const handler of this.handlers) {
+      handler(text);
+    }
+  }
+}
+
+function main(): void {
+  const bus = new Bus();
+  const same = bus;
+
+  bus.on((text) => {
+    console.log("one", text);
+  });
+  same.on((text) => {
+    console.log("two", text.length);
+  });
+  bus.emit("hello");
+}
+
+main();

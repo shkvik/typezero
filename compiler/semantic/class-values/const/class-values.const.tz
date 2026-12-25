@@ -1,0 +1,302 @@
+import { WholeRange } from "../types/class-values.types.tz";
+
+export const kClassName = "Class$";
+export const kPlainClasses: readonly string[] = [
+  "String",
+  "Number",
+  "Boolean",
+  "Array",
+  "Object",
+];
+export const kTypeMarks: readonly string[] = [
+  "Own",
+  "Read",
+  "Mut",
+  "Lent",
+  "Once",
+];
+export const kClassMark = "$class";
+export const kConstructorName = "Constructor";
+export const kNameJoin = "$";
+export const kClassesFile = "class$values.tz";
+export const kCallsFile = "class$calls.tz";
+export const kMadeName = "made$";
+export const kTestName = "isOf$";
+export const kReflectName = "Reflect";
+export const kClassText = `export class Class$ {
+  public constructor(
+    public readonly number: int,
+    public readonly name: string,
+  ) {}
+
+  public readonly [Symbol.equals](other: Read<Class$>): boolean {
+    return this.number == other.number;
+  }
+
+  public readonly [Symbol.hash](): int {
+    return this.number;
+  }
+}
+`;
+export const kCalledName = "Called$";
+export const kMethodName = "Method$";
+export const kDescriptorName = "MethodDescriptor";
+export const kAppliedName = "applied$";
+export const kErrorName = "reflectError$";
+export const kParamTypesName = "paramTypes$";
+export const kConstructedName = "constructed$";
+export const kBuiltName = "built$";
+export const kThunkName = "called$";
+export const kWrappedName = "wrapped$";
+export const kGottenName = "gotten$";
+export const kFilledName = "filled$";
+export const kDecoratedName = "decorated$";
+export const kCallsText = `export type Called$<R> = (
+  self: Read<unknown>,
+  args: Own<unknown[]>,
+) => Result<R, ReflectError>;
+
+export class Method$<R> {
+  public readonly value: Called$<R>;
+
+  public constructor(value: Own<Called$<R>>) {
+    this.value = value;
+  }
+}
+
+export function applied$<R>(
+  call: Read<Called$<R>>,
+  self: Read<unknown>,
+  args: Own<unknown[]>,
+): Result<R, ReflectError> {
+  return call(self, args);
+}
+
+function countError$(name: string, wanted: int, given: int): ReflectError {
+  return {
+    kind: "REFLECT_ERROR",
+    code: "ERR_INVALID_ARITY",
+    message: \`\${name} takes \${wanted} arguments, but got \${given}\`,
+  };
+}
+
+function kindError$(name: string, index: int, wanted: string): ReflectError {
+  return {
+    kind: "REFLECT_ERROR",
+    code: "ERR_INVALID_ARGUMENT",
+    message: \`argument \${index} of \${name} must be \${wanted}\`,
+  };
+}
+
+function selfError$(name: string): ReflectError {
+  return {
+    kind: "REFLECT_ERROR",
+    code: "ERR_INVALID_THIS",
+    message: \`\${name} is called with an object of another class\`,
+  };
+}
+
+function classError$(name: string): ReflectError {
+  return {
+    kind: "REFLECT_ERROR",
+    code: "ERR_NOT_REFLECTED",
+    message: \`an object of the class \${name} cannot be made here\`,
+  };
+}
+`;
+export const kTypeName = "Type$";
+export const kHeldName = "heldAs";
+export const kMemNames = "heldAs, heldJson, stopped, takenFrom";
+export const kReaderName = "read$";
+export const kFillErrorName = "ReflectFillError";
+export const kFillValueErrorName = "ReflectFillValueError";
+export const kWholeRanges: readonly WholeRange[] = [
+  { word: "int", least: "", most: "", turn: "" },
+  { word: "int8", least: "-128", most: "127", turn: "toInt8" },
+  { word: "int16", least: "-32768", most: "32767", turn: "toInt16" },
+  {
+    word: "int32",
+    least: "-2147483648",
+    most: "2147483647",
+    turn: "toInt32",
+  },
+  { word: "uint8", least: "0", most: "255", turn: "toUint8" },
+  { word: "uint16", least: "0", most: "65535", turn: "toUint16" },
+  { word: "uint32", least: "0", most: "4294967295", turn: "toUint32" },
+];
+export const kFillText = `function extraField$(
+  values: Read<Map<string, unknown>>,
+  names: Read<string[]>,
+): string | undefined {
+  for (const name of values.keys()) {
+    if (!names.includes(name)) {
+      return name;
+    }
+  }
+
+  return undefined;
+}
+
+function unknownField$(
+  owner: string,
+  field: string,
+  names: Read<string[]>,
+): ReflectFillUnknownFieldError {
+  const fields = names.slice();
+  const known = names.join(", ");
+  const start = \`could not fill \${owner}: it has no field \${field}\`;
+
+  return {
+    kind: "REFLECT_FILL_ERROR_UNKNOWN_FIELD",
+    code: "ERR_UNKNOWN_FIELD",
+    details: {
+      message: \`\${start}; its fields are \${known}\`,
+      className: owner,
+      field,
+      fields,
+    },
+  };
+}
+
+function missingField$(
+  owner: string,
+  field: string,
+  expected: string,
+): ReflectFillMissingFieldError {
+  return {
+    kind: "REFLECT_FILL_ERROR_MISSING_FIELD",
+    code: "ERR_MISSING_FIELD",
+    details: {
+      message: \`could not fill \${owner}: field \${field} is missing\`,
+      className: owner,
+      field,
+      expected,
+    },
+  };
+}
+
+function wrongField$(
+  owner: string,
+  field: string,
+  expected: string,
+  given: Read<unknown>,
+): ReflectFillTypeError {
+  const got = kindOf$(given);
+  const value = shownOf$(given);
+  const start = \`could not fill \${owner}: field \${field} is \${expected}\`;
+  const what = \`the value given is \${got} \${value}\`.trim();
+
+  return {
+    kind: "REFLECT_FILL_ERROR_TYPE",
+    code: "ERR_INVALID_FIELD_TYPE",
+    details: {
+      message: \`\${start}, and \${what}\`,
+      className: owner,
+      field,
+      expected,
+      got,
+      value,
+    },
+  };
+}
+
+function classFill$(owner: string): ReflectFillClassError {
+  const start =
+    \`could not fill \${owner}: it sets its fields in a constructor\`;
+
+  return {
+    kind: "REFLECT_FILL_ERROR_CLASS",
+    code: "ERR_HAS_CONSTRUCTOR",
+    details: {
+      message: \`\${start}; make it with Reflect.construct(\${owner}, [...])\`,
+      className: owner,
+    },
+  };
+}
+
+function kindOf$(value: Read<unknown>): string {
+  if (typeof value == "string") {
+    return "string";
+  }
+  if (typeof value == "int") {
+    return "int";
+  }
+  if (typeof value == "double") {
+    return "double";
+  }
+  if (typeof value == "boolean") {
+    return "boolean";
+  }
+  if (Array.isArray(value)) {
+    return "array";
+  }
+
+  return "object";
+}
+
+function shownOf$(value: Read<unknown>): string {
+  if (typeof value == "string") {
+    return \`'\${value}'\`;
+  }
+  if (typeof value == "int") {
+    return \`\${value}\`;
+  }
+  if (typeof value == "double") {
+    return \`\${value}\`;
+  }
+  if (typeof value == "boolean") {
+    return \`\${value}\`;
+  }
+
+  return "";
+}
+
+function whole$(value: Read<unknown>): int | undefined {
+  if (typeof value == "int") {
+    return value;
+  }
+  if (typeof value != "double") {
+    return undefined;
+  }
+
+  const most = 9007199254740991.0;
+
+  if (Math.trunc(value) != value || value > most || value < -most) {
+    return undefined;
+  }
+
+  return Math.trunc(value).toInt();
+}
+
+function jsonOf$(value: Read<unknown>): Json | undefined {
+  if (typeof value == "string") {
+    return value;
+  }
+  if (typeof value == "int") {
+    return value.toDouble();
+  }
+  if (typeof value == "double") {
+    return value;
+  }
+  if (typeof value == "boolean") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items: Json[] = [];
+
+    for (const item of value) {
+      const one = jsonOf$(item);
+
+      if (one == undefined) {
+        items.push(null);
+      } else {
+        items.push(one);
+      }
+    }
+
+    return items;
+  }
+
+  return heldJson(value);
+}
+`;

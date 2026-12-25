@@ -16,6 +16,7 @@ export declare function shiftCells<T>(
 export declare function forget<T>(value: Own<T>): void;
 export declare function arrayCells<T>(items: Read<T[]>): Raw<T>;
 export declare function hashOf<T>(key: Read<T>): int;
+export declare function sameKey<T>(first: Read<T>, second: Read<T>): boolean;
 export declare function textCells<C>(text: Read<string>): Raw<C> | undefined;
 export declare function unitAt<C>(raw: Raw<C>, index: int): int;
 export declare function findUnit<C>(

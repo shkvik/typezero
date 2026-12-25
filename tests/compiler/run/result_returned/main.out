@@ -1,0 +1,1 @@
+Ok { value: '8' } Err { error: 'no' } at parseIntSafe (main.tz:4)

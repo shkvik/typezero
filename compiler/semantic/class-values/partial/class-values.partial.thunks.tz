@@ -1,0 +1,228 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionParameter,
+  FunctionShape,
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kBuiltName,
+  kNameJoin,
+  kThunkName,
+  kTypeName,
+} from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ThunkDraft, ValueClass } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private typeNamed(type: Type): string {
+    const writer = new TypeWriter();
+    const text = writer.text(this.values.types, type);
+
+    this.homesNoted(writer);
+
+    const known = this.typeNames.get(text);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kTypeName}${this.typeNames.size + 1}`;
+
+    this.typeNames.set(text, name);
+
+    return name;
+  }
+
+  private builtCall(one: ValueClass, made: string): string {
+    const name = `${kBuiltName}${one.number}${kNameJoin}${made}`;
+    if (this.functions.has(name)) {
+      return name;
+    }
+
+    this.functions.set(name, []);
+
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(one.declId);
+    const type = this.values.types.classInstance(one.module, decl, []);
+    const shape = this.makerOf(type);
+    const draft: ThunkDraft = { title: one.name, lines: [], given: [] };
+
+    for (const param of shape?.params ?? []) {
+      this.argumentTaken(draft, param);
+    }
+
+    const count = draft.given.length;
+
+    this.functions.set(name, [
+      `export function ${name}(`,
+      "  args: Own<unknown[]>,",
+      `): Result<${made}, ReflectError> {`,
+      ...this.countText(one.name, count),
+      ...draft.lines,
+      `  return ok(new ${this.classUsed(one)}(${draft.given.join(", ")}));`,
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private classUsed(one: ValueClass): string {
+    const { module, name } = one;
+    const written = `${name}${kNameJoin}${module}`;
+
+    this.links.homeNoted({ module, name });
+
+    return written;
+  }
+
+  private makerOf(type: Type): FunctionShape | undefined {
+    let current: Type | undefined = type;
+
+    while (current != undefined && current.kind == TypeKind.Instance) {
+      const decl = this.values.classDeclOf(current);
+      const found =
+        decl == undefined
+          ? undefined
+          : this.makerShape(current.module, decl.id);
+      if (found != undefined) {
+        return found;
+      }
+
+      current = this.values.types.baseClassOf(current);
+    }
+
+    return undefined;
+  }
+
+  private readonly countText(title: string, count: int): string[] {
+    return [
+      `  if (args.length != ${count}) {`,
+      `    return err(countError$("${title}", ${count}, args.length));`,
+      "  }",
+      "",
+    ];
+  }
+
+  private argumentTaken(draft: ThunkDraft, param: FunctionParameter): void {
+    const index = draft.given.length;
+    const name = `part${index}`;
+    const type = this.typeNamed(param.type);
+
+    draft.lines.push(
+      `  const ${name} = heldAs<${type}>(args.shift());`,
+      "",
+    );
+
+    if (!this.values.types.isOptional(param.type)) {
+      const wanted = this.values.types.typeText(param.type);
+
+      draft.lines.push(
+        `  if (${name} == undefined) {`,
+        `    return err(kindError$("${draft.title}", ${index + 1}, ` +
+          `${JSON.stringify(wanted)}));`,
+        "  }",
+        "",
+      );
+    }
+
+    draft.given.push(name);
+  }
+
+  private methodCall(
+    one: ValueClass,
+    fn: FunctionDecl,
+    shape: Read<FunctionShape>,
+  ): string {
+    const name = `${kThunkName}${one.number}${kNameJoin}${fn.name}`;
+    if (this.functions.has(name)) {
+      return name;
+    }
+
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(one.declId);
+    const type = this.values.types.classInstance(one.module, decl, []);
+    const title = `${one.name}.${fn.name}`;
+    const self = this.typeNamed(type);
+    const result = this.typeNamed(shape.result);
+    const draft: ThunkDraft = { title, lines: [], given: [] };
+    const isStatic = this.values.types.isStaticMethod(fn);
+    const isFixed = fn.role?.isReadonly ?? false;
+    if (shape.give == GiveKind.Read || shape.give == GiveKind.Mut) {
+      this.report(one.module, fn.loc, Code.ClassMethodLends, { word: title });
+    }
+    if (!isStatic && !isFixed && !this.values.isCopy(type)) {
+      this.report(one.module, fn.loc, Code.ClassMethodChanges, {
+        word: title,
+        other: one.name,
+      });
+    }
+
+    for (const param of shape.params) {
+      this.argumentTaken(draft, param);
+    }
+
+    let owner = "own";
+    let checks = this.selfText(title, self, type);
+
+    if (isStatic) {
+      owner = this.classUsed(one);
+      checks = [];
+    }
+
+    const count = draft.given.length;
+    const call = `${owner}.${fn.name}(${draft.given.join(", ")})`;
+    let last = [`  return ok(${call});`];
+
+    if (shape.result.kind == TypeKind.Void) {
+      last = [`  ${call};`, "", "  return ok();"];
+    }
+
+    this.functions.set(name, [
+      `export function ${name}(`,
+      "  self: Read<unknown>,",
+      "  args: Own<unknown[]>,",
+      `): Result<${result}, ReflectError> {`,
+      ...checks,
+      ...this.countText(title, count),
+      ...draft.lines,
+      ...last,
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private selfText(title: string, self: string, type: Type): string[] {
+    let form = `Read<${self}>`;
+
+    if (this.values.isCopy(type)) {
+      form = self;
+    }
+
+    return [
+      `  if (!(self instanceof ${this.classText(type)})) {`,
+      `    return err(selfError$("${title}"));`,
+      "  }",
+      "",
+      `  const own: ${form} = self;`,
+      "",
+    ];
+  }
+
+  private classText(type: Type): string {
+    if (type.kind != TypeKind.Instance) {
+      return "";
+    }
+
+    const { module, name } = type;
+
+    this.links.homeNoted({ module, name });
+
+    return `${name}${kNameJoin}${module}`;
+  }
+}

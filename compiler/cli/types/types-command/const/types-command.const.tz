@@ -4,3 +4,4 @@ export const kQuietFlag = "--quiet";
 export const kStatesFlag = "--states";
 export const kCopiesFlag = "--copies";
 export const kOverlayFlag = "--overlay";
+export const kExpandedFlag = "--expanded";

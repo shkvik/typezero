@@ -1,0 +1,112 @@
+import { replace, swap } from "tz:mem";
+
+class Doc {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Heap<T> {
+  private readonly items: T[];
+
+  public constructor() {
+    this.items = [];
+  }
+
+  public push(
+    item: Own<T>,
+    less: Read<(first: Read<T>, second: Read<T>) => boolean>,
+  ): void {
+    this.items.push(item);
+
+    let at = this.items.length - 1;
+
+    while (at > 0) {
+      const parent = (at - 1) >> 1;
+      const own = this.items[at];
+      const above = this.items[parent];
+      if (own == undefined || above == undefined || !less(own, above)) {
+        return;
+      }
+
+      this.exchange(at, parent);
+      at = parent;
+    }
+  }
+
+  public pop(
+    less: Read<(first: Read<T>, second: Read<T>) => boolean>,
+  ): T | undefined {
+    this.exchange(0, this.items.length - 1);
+
+    const top = this.items.pop();
+    let at = 0;
+
+    while (true) {
+      let best = at;
+
+      for (const child of [at * 2 + 1, at * 2 + 2]) {
+        const one = this.items[child];
+        const least = this.items[best];
+        if (one != undefined && least != undefined && less(one, least)) {
+          best = child;
+        }
+      }
+
+      if (best == at) {
+        return top;
+      }
+
+      this.exchange(at, best);
+      at = best;
+    }
+  }
+
+  private exchange(first: int, second: int): void {
+    const count = this.items.length;
+    if (first < 0 || second < 0 || first >= count || second >= count) {
+      return;
+    }
+
+    swap(this.items[first], this.items[second]);
+  }
+}
+
+function main(): void {
+  const docs = [new Doc("a"), new Doc("b"), new Doc("c")];
+
+  if (docs.length > 2) {
+    swap(docs[0], docs[2]);
+    swap(docs[1], docs[1]);
+
+    const old = replace(docs[1], new Doc("z"));
+
+    console.log(old.name);
+  }
+
+  console.log(docs.map((doc) => doc.name));
+
+  const heap = new Heap<Doc>();
+  const numbers = new Heap<int>();
+  const words = new Heap<string>();
+
+  for (const name of ["m", "c", "x", "a", "k"]) {
+    heap.push(new Doc(name), (first, second) => first.name < second.name);
+    words.push(`${name}${name}`, (first, second) => first < second);
+  }
+  for (const value of [5, 3, 9, 1]) {
+    numbers.push(value, (first, second) => first < second);
+  }
+
+  for (let step = 0; step < 6; step++) {
+    const doc = heap.pop((first, second) => first.name < second.name);
+    const word = words.pop((first, second) => first < second);
+    const value = numbers.pop((first, second) => first < second);
+
+    console.log(doc?.name, word, value);
+  }
+}
+
+main();

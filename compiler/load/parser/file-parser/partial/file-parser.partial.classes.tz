@@ -421,9 +421,10 @@ partial class FileParser {
 
     const first = expr.args[0]?.expr;
     const isOne = expr.args.length == 1 && first != undefined;
-    const isObject = isOne && first.kind == ExprKind.ObjectLit;
-    if (isObject && this.isCLayoutOption(first)) {
-      return true;
+    if (isOne && first.kind == ExprKind.ObjectLit) {
+      if (this.isCLayoutOption(first)) {
+        return true;
+      }
     }
 
     this.cursor.report(loc, Code.InPlaceLayout);

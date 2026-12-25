@@ -1,0 +1,115 @@
+import { Type } from "../../../program/type/types/type.types.tz";
+import {
+  SharedMaybe,
+  SharedRef,
+  SharedUse,
+  SharedSide,
+} from "./types/shared-notes.types.tz";
+
+export class SharedNotes {
+  private readonly refs: Map<string, SharedRef>;
+  private readonly uses: Map<int, SharedUse>;
+  private readonly tried: Map<int, SharedUse>;
+  private readonly news: Map<int, SharedUse>;
+  private readonly values: Set<int>;
+  private readonly sides: Map<int, SharedSide>;
+  private readonly maybes: Map<int, SharedMaybe>;
+  private readonly statements: Set<int>;
+
+  public constructor() {
+    this.refs = new Map<string, SharedRef>();
+    this.uses = new Map<int, SharedUse>();
+    this.tried = new Map<int, SharedUse>();
+    this.news = new Map<int, SharedUse>();
+    this.values = new Set<int>();
+    this.sides = new Map<int, SharedSide>();
+    this.maybes = new Map<int, SharedMaybe>();
+    this.statements = new Set<int>();
+  }
+
+  public readonly isEmpty(): boolean {
+    return this.refs.size + this.news.size == 0;
+  }
+
+  public noteRef(module: int, loc: int, content: Type): void {
+    const key = `${module} ${loc}`;
+    const known = this.refs.get(key);
+    const isMixed =
+      known != undefined &&
+      (known.isMixed || known.content.id != content.id);
+
+    this.refs.set(key, { module, loc, content, isMixed });
+  }
+
+  public noteUse(id: int, module: int, content: Type): void {
+    this.uses.set(id, { id, module, content });
+  }
+
+  public noteTried(id: int, module: int, content: Type): void {
+    this.tried.set(id, { id, module, content });
+  }
+
+  public dropTried(id: int): void {
+    this.tried.delete(id);
+  }
+
+  public readonly allTried(): SharedUse[] {
+    return Array.from(this.tried.values());
+  }
+
+  public noteNew(id: int, module: int, content: Type): void {
+    this.news.set(id, { id, module, content });
+  }
+
+  public noteValue(id: int): void {
+    this.values.add(id);
+  }
+
+  public noteSide(id: int, module: int, isMaybe: boolean): void {
+    this.sides.set(id, { id, module, isMaybe });
+  }
+
+  public readonly allSides(): SharedSide[] {
+    return Array.from(this.sides.values());
+  }
+
+  public noteMaybe(chain: int, object: int, module: int): void {
+    this.maybes.set(chain, { chain, object, module });
+  }
+
+  public readonly allMaybes(): SharedMaybe[] {
+    return Array.from(this.maybes.values());
+  }
+
+  public noteStatement(id: int): void {
+    this.statements.add(id);
+  }
+
+  public readonly isStatement(id: int): boolean {
+    return this.statements.has(id);
+  }
+
+  public readonly isUse(id: int): boolean {
+    return this.uses.has(id);
+  }
+
+  public readonly isNew(id: int): boolean {
+    return this.news.has(id);
+  }
+
+  public readonly allRefs(): SharedRef[] {
+    return Array.from(this.refs.values());
+  }
+
+  public readonly allUses(): SharedUse[] {
+    return Array.from(this.uses.values());
+  }
+
+  public readonly allNews(): SharedUse[] {
+    return Array.from(this.news.values());
+  }
+
+  public readonly allValues(): int[] {
+    return Array.from(this.values);
+  }
+}

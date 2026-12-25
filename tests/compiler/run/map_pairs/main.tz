@@ -1,0 +1,16 @@
+type Seat = { userId: string; seat: int };
+
+function main(): void {
+  const seats: Seat[] = [
+    { userId: "a", seat: 1 },
+    { userId: "b", seat: 2 },
+  ];
+  const bySeat = new Map(seats.map((one) => [one.userId, one.seat]));
+  const letters = new Set("hello");
+  const names = ["x", "y"];
+  const index = new Map(names.map((name, at) => [name, at]));
+
+  console.log(bySeat, bySeat.get("b"), letters, index);
+}
+
+main();

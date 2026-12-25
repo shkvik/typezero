@@ -17,6 +17,7 @@ import { printText } from "tz:inspect";
 import {
   jsonAsBoolean,
   jsonAsNumber,
+  jsonNumberText,
   jsonAsText,
   jsonItems,
   jsonKeyAt,
@@ -44,6 +45,7 @@ import {
   cellsAt,
   compared,
   copyCells,
+  destroyAt,
   doubleBits,
   peekAt,
   putAt,
@@ -105,6 +107,14 @@ function objectFormatted(
     stringFormatted(context, out, cTextOf(object));
   } else if ((flags & 4096) != 0) {
     dictFormatted(context, out, object, depth);
+  } else if ((flags & functionFlag()) != 0) {
+    functionInto(out, layout);
+  } else if ((flags & boxFlag()) != 0) {
+    const type = boxedType(object, layout);
+
+    formatted(context, out, type, boxedPlace(object, layout), depth);
+  } else if ((flags & holderFlag()) != 0) {
+    formatted(context, out, heldType(layout), heldPlace(object, layout), depth);
   } else if ((flags & 1) != 0) {
     tupleFormatted(context, out, object, layout, depth);
   } else if ((flags & 262144) != 0) {
@@ -123,6 +133,18 @@ function objectFormatted(
   }
 }
 
+function functionInto(out: Mut<TextBuilder>, layout: Raw<uint8>): void {
+  if (nameBytesOf(layout) == 0) {
+    out.add("[Function (anonymous)]");
+
+    return;
+  }
+
+  out.add("[Function: ");
+  out.add(layoutName(layout));
+  out.addUnit(93);
+}
+
 export function printValue(type: Raw<uint8>, value: Raw<uint8>): void {
   let shown = type;
 
@@ -134,6 +156,16 @@ export function printValue(type: Raw<uint8>, value: Raw<uint8>): void {
     }
 
     shown = innerOf(shown);
+  }
+  if (kindOf(shown) == 10) {
+    const object = pointerAt(value, 0);
+    const layout = layoutOfObject(object);
+
+    if ((flagsOf(layout) & boxFlag()) != 0) {
+      printValue(boxedType(object, layout), boxedPlace(object, layout));
+
+      return;
+    }
   }
 
   const kind = kindOf(shown);

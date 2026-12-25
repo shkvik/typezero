@@ -1,0 +1,101 @@
+type Call = (self: Read<Shareable>, args: Own<unknown[]>) => Result<string, string>;
+
+class Handler {
+  private readonly call: Call;
+
+  public constructor(call: Own<Call>) {
+    this.call = call;
+  }
+
+  public readonly run(self: Read<Shareable>, args: Own<unknown[]>): Result<string, string> {
+    const call = this.call;
+
+    return call(self, args);
+  }
+}
+
+type Known = {
+  readonly cls: Constructor;
+  readonly name: string;
+  readonly call: Shared<Handler>;
+};
+
+const kCalls: Known[] = [];
+
+function Get<A extends unknown[], T>(path: string = "") {
+  return route<A, T>("GET", path);
+}
+
+function route<A extends unknown[], T>(method: string, path: string) {
+  return (
+    cls: Constructor,
+    name: string,
+    descriptor: Own<MethodDescriptor<A, Result<T, string>>>,
+  ): void => {
+    const call = new Shared<Handler>((self, args) => {
+      const applied = Reflect.apply(descriptor.value, self, args);
+
+      if (applied.isErr()) {
+        return err(applied.error.message);
+      }
+
+      const answer = applied.value;
+
+      if (answer.isErr()) {
+        return err(answer.error);
+      }
+
+      return ok(JSON.stringify(answer.value));
+    });
+
+    kCalls.push({ cls, name: `${method} ${path} ${name}`, call });
+  };
+}
+
+class Notes {
+  public constructor(private readonly start: int) {}
+
+  @Get("list")
+  public list(): Result<int[], string> {
+    return ok([this.start, 2, 3]);
+  }
+
+  @Get()
+  public find(id: int, name: string): Result<string, string> {
+    if (id == 0) {
+      return err("no id");
+    }
+
+    return ok(`${name} ${id + this.start}`);
+  }
+}
+
+function called(index: int, self: Read<Shareable>, args: Own<unknown[]>): void {
+  const known = kCalls[index];
+
+  if (known == undefined) {
+    return;
+  }
+
+  const name = known.name;
+  const call = known.call;
+  const result = call.run(self, args);
+
+  if (result.isErr()) {
+    console.log(name, "error", result.error);
+  } else {
+    console.log(name, result.value);
+  }
+}
+
+function main(): void {
+  const notes = new Notes(10);
+
+  called(0, notes, []);
+  called(1, notes, [5, "five"]);
+  called(1, notes, [0, "zero"]);
+  called(1, notes, ["five", 5]);
+  called(1, notes, [5]);
+}
+
+main();

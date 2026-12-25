@@ -1,0 +1,40 @@
+import { Lowering } from "../lowering.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+
+partial class Lowering {
+  private functionTitled(
+    module: int,
+    name: string | undefined,
+    value: Read<Expr> | undefined,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    if (name == undefined || value == undefined) {
+      return;
+    }
+    if (value.kind != ExprKind.Function) {
+      return;
+    }
+
+    const fn = tree.functionOf(value.fnId);
+
+    this.functionTitles.set(this.placeKey(module, fn.loc), name);
+  }
+
+  private readonly functionTitle(module: int, fn: FunctionDecl): string {
+    const written = fn.name ?? "";
+    if (written.length > 0) {
+      return written;
+    }
+
+    return this.functionTitles.get(this.placeKey(module, fn.loc)) ?? "";
+  }
+
+  private readonly byteCount(text: string): int {
+    return Buffer.from(text, "utf8").length;
+  }
+}

@@ -1,0 +1,62 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+class Base {
+  public constructor(protected readonly state: State) {}
+
+  public act(): int {
+    return this.step() + 1;
+  }
+
+  protected step(): int {
+    return 1;
+  }
+}
+
+class Louder extends Base {
+  private readonly extra: State;
+
+  public constructor(state: State, extra: Own<State>) {
+    super(state);
+    this.extra = extra;
+  }
+
+  protected override step(): int {
+    this.state.turn += 10;
+    this.extra.turn += 1;
+
+    return this.extra.turn;
+  }
+}
+
+function main(): void {
+  const state = new State();
+  const list: Base[] = [new Louder(state, new State()), new Base(state)];
+
+  for (const one of list) {
+    console.log(one.act(), state.turn);
+  }
+}
+
+main();

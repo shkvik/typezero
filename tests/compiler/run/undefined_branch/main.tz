@@ -1,0 +1,35 @@
+class Counter {
+  public count: int;
+
+  public constructor() {
+    this.count = 0;
+  }
+
+  public add(step: int): int {
+    this.count += step;
+
+    return this.count;
+  }
+}
+
+class Holder {
+  public slot: int | undefined;
+
+  public constructor() {
+    this.slot = undefined;
+  }
+}
+
+const items = [new Counter()];
+
+function main(): void {
+  const holder = new Holder();
+  const isOn = items.length > 0;
+
+  console.log((isOn ? items[0]?.add(1) : undefined));
+  console.log((holder.slot != undefined ? items[0]?.add(1) : undefined));
+  holder.slot = 0;
+  console.log((holder.slot != undefined ? items[0]?.add(1) : undefined));
+}
+
+main();

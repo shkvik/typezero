@@ -1,0 +1,15 @@
+function main(): void {
+  const counts: Record<string, int> = {};
+
+  for (const word of "the cat and the hat".split(" ")) {
+    counts[word] = (counts[word] ?? 0) + 1;
+  }
+  console.log(counts, counts.the);
+
+  const more: Record<string, int> = { ...counts, z: 5 };
+  const from = Object.fromEntries([["a", 1], ["b", 2]]);
+
+  console.log(more, from);
+}
+
+main();

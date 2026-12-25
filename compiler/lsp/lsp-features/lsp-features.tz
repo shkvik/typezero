@@ -71,6 +71,27 @@ export class LspFeatures {
     return `{"uri":${uri},"range":${this.range(place)}}`;
   }
 
+  public readonly inlayHints(): string {
+    const known = this.index.known;
+    const hints: string[] = [];
+
+    for (const choice of known.choices) {
+      if (choice.module != this.module) {
+        continue;
+      }
+
+      const { line, character } = choice.place;
+      const position = `{"line":${line},"character":${character}}`;
+      const label = this.json.quoted(choice.text);
+
+      hints.push(
+        `{"position":${position},"label":${label},"kind":1,"paddingRight":true}`,
+      );
+    }
+
+    return `[${hints.join(",")}]`;
+  }
+
   public readonly isWordChar(char: string): boolean {
     if (char == "") {
       return false;

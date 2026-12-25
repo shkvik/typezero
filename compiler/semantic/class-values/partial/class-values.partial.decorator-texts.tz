@@ -1,0 +1,222 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import { kMethodName } from "../const/class-values.const.tz";
+import { DecoratorUse, ValueClass } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private paramAt(module: int, loc: int, index: int): Type | undefined {
+    const type = this.values.functionOf(module, loc);
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.values.types.store.paramsOf(type)[index]?.type;
+  }
+
+  private typesMatched(
+    pattern: Type,
+    given: Type,
+    found: Map<int, Type>,
+  ): void {
+    if (pattern.kind == TypeKind.TypeParameter) {
+      if (!found.has(pattern.id)) {
+        found.set(pattern.id, given);
+      }
+
+      return;
+    }
+    if (!this.values.types.mentionsParameter(pattern)) {
+      return;
+    }
+
+    const wanted = this.values.types.definedType(pattern);
+    const held = this.values.types.definedType(given);
+    if (wanted.kind != held.kind) {
+      return;
+    }
+
+    const inner = this.values.types.typeParts(wanted);
+    const outer = this.values.types.typeParts(held);
+
+    for (let index = 0; index < inner.length; index++) {
+      const first = inner[index];
+      const second = outer[index];
+      if (first != undefined && second != undefined) {
+        this.typesMatched(first, second, found);
+      }
+    }
+  }
+
+  private readonly methodShape(
+    module: int,
+    loc: int,
+  ): FunctionShape | undefined {
+    const type = this.values.functionOf(module, loc);
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.values.types.store.functionShapeOf(type);
+  }
+
+  private descriptorText(one: ValueClass, loc: int): string {
+    const tree = this.values.types.program.tree;
+    const fnId = this.functionIds.get(`${one.module} ${loc}`);
+    const shape = this.methodShape(one.module, loc);
+    if (shape == undefined || fnId == undefined) {
+      return "";
+    }
+
+    const call = this.methodCall(one, tree.functionOf(fnId), shape);
+    const result = this.typeNamed(shape.result);
+
+    this.callUsed(call, one.module);
+    this.callUsed(result, one.module);
+    this.callUsed(kMethodName, one.module);
+
+    return `new ${kMethodName}<${result}>(${call})`;
+  }
+
+  private decoratorShape(id: int, module: int): Type | undefined {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return this.functionNamed(expr, module);
+    }
+
+    const maker = this.functionNamed(tree.exprOf(expr.calleeId), module);
+    if (maker == undefined || maker.kind != TypeKind.Function) {
+      return this.values.answers.typeOf(expr);
+    }
+
+    return this.values.types.store.returnTypeOf(maker);
+  }
+
+  private functionNamed(expr: Expr, module: int): Type | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return this.values.answers.typeOf(expr);
+    }
+
+    const target = this.values.valueTargetOf(expr, module);
+    if (target == undefined) {
+      return undefined;
+    }
+    if (!this.functionIds.has(`${target.module} ${target.loc}`)) {
+      return this.values.answers.typeOf(expr);
+    }
+
+    return this.values.functionOf(target.module, target.loc);
+  }
+
+  private usesWritten(
+    uses: Read<DecoratorUse[]>,
+    module: int,
+    lines: string[],
+  ): void {
+    const calls: string[] = [];
+    const first = lines.length;
+
+    for (let index = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use == undefined) {
+        continue;
+      }
+
+      const given = use.given.join(", ");
+      const text = this.decoratorTaken(use.loc, module);
+      const isName = this.isPlainName(use.exprId);
+
+      if (isName) {
+        calls.push(`  ${text}(${given});`);
+      } else {
+        lines.push(`  const mark${first + index} = ${text};`);
+        calls.push(`  mark${first + index}(${given});`);
+      }
+    }
+
+    lines.push(...calls.reverse());
+  }
+
+  private readonly isPlainName(id: int): boolean {
+    const tree = this.values.types.program.tree;
+
+    return tree.exprOf(id).kind == ExprKind.Name;
+  }
+
+  private decoratorTaken(loc: int, module: int): string {
+    let mark = this.tokenIndex(module, loc);
+
+    if (this.moduleTexts.kindAt(module, mark) != TokenKind.At) {
+      mark -= 1;
+    }
+
+    const last = this.decoratorEnd(module, mark);
+    const from = this.moduleTexts.token(module, mark);
+    const start = this.moduleTexts.token(module, mark + 1);
+    const end = this.moduleTexts.token(module, last);
+    const next = this.moduleTexts.token(module, last + 1);
+    const isMarked = from?.kind == TokenKind.At;
+    if (from == undefined || start == undefined || end == undefined) {
+      this.report(module, loc, Code.ClassDecorator, {});
+
+      return "";
+    }
+    if (!isMarked || next == undefined) {
+      this.report(module, loc, Code.ClassDecorator, {});
+
+      return "";
+    }
+
+    const program = this.values.types.program;
+    const { start: at } = start;
+    const text = this.moduleTexts.movedText(program, module, at, end.end);
+
+    this.moduleTexts.edited(module, from.start, next.start, "");
+
+    return text;
+  }
+
+  private decoratorEnd(module: int, mark: int): int {
+    let last = mark + 1;
+
+    if (this.moduleTexts.kindAt(module, last) == TokenKind.LParen) {
+      last = this.moduleTexts.closeAt(module, last);
+    }
+
+    while (last > 0) {
+      const kind = this.moduleTexts.kindAt(module, last + 1);
+      if (kind == TokenKind.Dot) {
+        last += 2;
+      } else if (kind == TokenKind.LParen) {
+        last = this.moduleTexts.closeAt(module, last + 1);
+      } else if (kind == TokenKind.Less) {
+        last = this.argumentsEnd(module, last);
+      } else {
+        return last;
+      }
+    }
+
+    return last;
+  }
+
+  private argumentsEnd(module: int, at: int): int {
+    const program = this.values.types.program;
+    const loc = this.moduleTexts.token(module, at)?.start ?? 0;
+    const span = this.moduleTexts.argumentSpan(program, module, loc);
+    if (span == undefined) {
+      return -1;
+    }
+
+    return this.tokenIndex(module, span.end);
+  }
+}

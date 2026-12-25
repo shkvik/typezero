@@ -1,0 +1,43 @@
+class Dog {
+  public constructor(public readonly name: string) {}
+
+  public readonly speak(): string {
+    return `${this.name}: woof`;
+  }
+}
+
+class Cat {
+  public lives: int;
+
+  public constructor() {
+    this.lives = 9;
+  }
+
+  public speak(): string {
+    this.lives -= 1;
+
+    return `meow ${this.lives}`;
+  }
+}
+
+type Pet = Dog | Cat;
+
+function shown(pet: Pet): string {
+  if (pet instanceof Dog) {
+    return pet.speak();
+  }
+
+  return pet.speak();
+}
+
+function main(): void {
+  const all: Pet[] = [new Dog("rex"), new Cat()];
+
+  for (const pet of all) {
+    console.log(shown(pet));
+  }
+
+  console.log(shown(new Dog("x")));
+}
+
+main();

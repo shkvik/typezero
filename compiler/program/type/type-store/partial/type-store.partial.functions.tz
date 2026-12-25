@@ -58,7 +58,6 @@ partial class TypeStore {
       case TypeKind.Void:
       case TypeKind.Undefined:
       case TypeKind.Never:
-      case TypeKind.Unknown:
       case TypeKind.Boolean:
       case TypeKind.Double:
       case TypeKind.Decimal:

@@ -1,0 +1,405 @@
+import { dirname, join, relative } from "node:path";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  ExpandedText,
+  TokenSpan,
+} from "../../../load/module-texts/types/module-texts.types.tz";
+import { TextEdits } from "../../../load/text-edits/text-edits.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kPoolClass,
+  kPoolsEmptied,
+  kPoolsFile,
+  kSharedHolderMark,
+  kSharedSlotName,
+  kSharedTypeMark,
+  kSharedName,
+} from "../const/shared-values.const.tz";
+import { SharedValues } from "../shared-values.tz";
+import {
+  Insertion,
+  InsertionRank,
+  SharedPool,
+} from "../types/shared-values.types.tz";
+import { ExprKind } from "../../../program/ast/types/ast.types.expressions.tz";
+import { SharedUse } from "../shared-notes/types/shared-notes.types.tz";
+import { replace } from "tz:mem";
+import { Renaming } from "../../../load/text-edits/types/text-edits.types.tz";
+
+partial class SharedValues {
+  private refsWritten(): void {
+    for (const ref of this.values.types.shared.allRefs()) {
+      const pool = this.poolOfRef(ref.module, ref.loc);
+      if (pool == undefined) {
+        continue;
+      }
+
+      const holder = this.holderOf(pool, ref.module);
+      const end = this.wordEnd(ref.module, ref.loc);
+
+      this.moduleTexts.edited(ref.module, ref.loc, end, holder);
+    }
+  }
+
+  private newsWritten(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const made of this.values.types.shared.allNews()) {
+      const { id, module, content } = made;
+      const loc = tree.exprOf(id).loc;
+      const known = this.poolOfNew(id, content)?.key;
+      const key = known ?? this.poolMade(content, undefined, module, loc);
+      const pool = this.pools.get(key);
+      const parens = this.parensOf(module, loc);
+      if (pool == undefined) {
+        continue;
+      }
+      if (parens == undefined) {
+        const word = this.values.types.typeText(content);
+
+        this.report(module, loc, Code.SharedArguments, { word });
+
+        continue;
+      }
+
+      const holder = this.holderOf(pool, module);
+      const end = this.wordEnd(module, loc);
+
+      this.poolUsed(pool, module);
+      this.moduleTexts.edited(module, loc, end, holder);
+      this.newArgumentWritten(made, pool, loc, parens);
+    }
+  }
+
+  private newArgumentWritten(
+    made: Read<SharedUse>,
+    pool: Read<SharedPool>,
+    loc: int,
+    parens: TokenSpan,
+  ): void {
+    const { id, module, content } = made;
+    const put = `${pool.name}.put(`;
+    let open = put;
+    let close = ")";
+
+    if (content.kind == TypeKind.Dict || content.kind == TypeKind.Instance) {
+      open = `${put}new ${this.classText(content, module, loc)}(`;
+      close = "))";
+    } else if (this.isBareNew(id)) {
+      open = `${put}[]`;
+    }
+
+    if (parens.start == parens.end) {
+      const whole = `${open}${close}`;
+
+      return this.inserted(
+        module,
+        parens.start,
+        InsertionRank.Opened,
+        0,
+        whole,
+      );
+    }
+
+    this.inserted(module, parens.start, InsertionRank.Opened, 0, open);
+    this.inserted(module, parens.end, InsertionRank.Closed, 0, close);
+  }
+
+  private readonly isBareNew(id: int): boolean {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+
+    return expr.kind == ExprKind.New && tree.countOf(expr.argsList) == 0;
+  }
+
+  private classText(content: Type, module: int, loc: int): string {
+    const plain = this.values.types.typeText(content);
+    const written = this.writtenContent(module, loc);
+    const head = plain.split("<")[0] ?? plain;
+    if (written == head || written.startsWith(`${head}<`)) {
+      return written;
+    }
+
+    return plain;
+  }
+
+  private writtenContent(module: int, loc: int): string {
+    const span = this.argumentSpan(module, loc);
+    if (span == undefined) {
+      return "";
+    }
+
+    return this.typeTextIn(module, span);
+  }
+
+  private typeTextIn(module: int, span: TokenSpan): string {
+    const refs = this.values.types.shared
+      .allRefs()
+      .filter(
+        (ref) =>
+          ref.module == module &&
+          ref.loc >= span.start &&
+          ref.loc < span.end,
+      );
+
+    refs.sort((first, second) => first.loc - second.loc);
+
+    let text = "";
+    let at = span.start;
+
+    for (const ref of refs) {
+      const pool = this.poolOfRef(module, ref.loc);
+      if (pool == undefined || ref.loc < at) {
+        continue;
+      }
+
+      text += this.sliceOf(module, at, ref.loc);
+      text += this.holderOf(pool, module);
+      at = this.wordEnd(module, ref.loc);
+    }
+
+    return text + this.sliceOf(module, at, span.end);
+  }
+
+  private usesWritten(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const use of this.values.types.shared.allUses()) {
+      const { id, module, content } = use;
+      const expr = tree.exprOf(id);
+      const pool = this.poolOfExpr(expr, content);
+      const span = this.placeChecked(expr, module);
+      if (pool == undefined || span == undefined) {
+        continue;
+      }
+
+      const { start, end } = span;
+      const slot = `.${kSharedSlotName}]`;
+
+      this.poolUsed(pool, module);
+      this.inserted(module, end, InsertionRank.Ended, start, slot);
+      this.inserted(
+        module,
+        start,
+        InsertionRank.Started,
+        -end,
+        `${pool.name}.items[`,
+      );
+    }
+  }
+
+  private sidesWritten(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const side of this.values.types.shared.allSides()) {
+      const { id, module, isMaybe } = side;
+      const span = this.placeChecked(tree.exprOf(id), module);
+      if (span == undefined) {
+        continue;
+      }
+
+      let slot = `.${kSharedSlotName}`;
+
+      if (isMaybe) {
+        slot = `?.${kSharedSlotName}`;
+      }
+
+      this.inserted(module, span.end, InsertionRank.Ended, span.start, slot);
+    }
+  }
+
+  private inserted(
+    module: int,
+    at: int,
+    rank: InsertionRank,
+    order: int,
+    text: string,
+  ): void {
+    this.insertions.push({ module, at, rank, order, text });
+  }
+
+  private insertionsWritten(): void {
+    const all = replace(this.insertions, []);
+    let last: Insertion | undefined = undefined;
+    let text = "";
+
+    all.sort((first, second) => this.insertionOrder(first, second));
+
+    for (const one of all) {
+      const isSame =
+        last != undefined && last.module == one.module && last.at == one.at;
+      if (last != undefined && !isSame) {
+        this.moduleTexts.edited(last.module, last.at, last.at, text);
+        text = "";
+      }
+
+      text += one.text;
+      last = one;
+    }
+
+    if (last != undefined) {
+      this.moduleTexts.edited(last.module, last.at, last.at, text);
+    }
+  }
+
+  private readonly insertionOrder(first: Insertion, second: Insertion): int {
+    if (first.module != second.module) {
+      return first.module - second.module;
+    }
+    if (first.at != second.at) {
+      return first.at - second.at;
+    }
+    if (first.rank != second.rank) {
+      return first.rank - second.rank;
+    }
+
+    return first.order - second.order;
+  }
+
+  private typesWritten(): void {
+    const modules = this.values.types.program.modules;
+
+    for (const pool of Array.from(this.pools.values())) {
+      const written = this.writtenContent(pool.module, pool.from);
+      const plain = this.values.types.typeText(pool.content);
+      const type = written == "" ? plain : written;
+      const end = modules[pool.module]?.source.text.length ?? 0;
+      const line = `\nexport type ${pool.name}${kSharedTypeMark} = ${type};\n`;
+
+      this.inserted(pool.module, end, InsertionRank.Started, pool.from, line);
+    }
+  }
+
+  private holderOf(pool: Read<SharedPool>, module: int): string {
+    const holder = `${pool.name}${kSharedHolderMark}`;
+
+    this.nameUsed(holder, module);
+
+    return holder;
+  }
+
+  private poolUsed(pool: Read<SharedPool>, module: int): void {
+    this.nameUsed(pool.name, module);
+  }
+
+  private nameUsed(name: string, module: int): void {
+    if (!this.imported.has(module)) {
+      this.imported.set(module, new Set<string>());
+    }
+
+    this.imported.get(module)?.add(name);
+  }
+
+  private importsWritten(entry: string): void {
+    const modules = this.values.types.program.modules;
+    const made: Insertion[] = [];
+
+    for (const [module, names] of this.imported) {
+      const path = modules[module]?.source.path ?? "";
+      const from = this.pathBetween(path, this.poolsPath(entry));
+      const list = Array.from(names).join(", ");
+
+      this.moduleTexts.tokensNeeded(this.values.types.program, module);
+
+      const at = this.moduleTexts.token(module, 0)?.start ?? 0;
+      const text = `import { ${list} } from "${from}"; `;
+      const rank = InsertionRank.Ended;
+
+      made.push({ module, at, rank, order: -1, text });
+    }
+
+    this.insertions = made.concat(replace(this.insertions, []));
+  }
+
+  private readonly poolsPath(entry: string): string {
+    return join(dirname(entry), kPoolsFile).replaceAll("\\", "/");
+  }
+
+  private readonly pathBetween(from: string, to: string): string {
+    const path = relative(dirname(from), to).replaceAll("\\", "/");
+    if (path.startsWith(".")) {
+      return path;
+    }
+
+    return `./${path}`;
+  }
+
+  private readonly poolsText(entry: string): ExpandedText {
+    const modules = this.values.types.program.modules;
+    const path = this.poolsPath(entry);
+    const lines: string[] = [`import { replace } from "tz:mem";`];
+
+    for (const pool of this.pools.values()) {
+      const home = modules[pool.module]?.source.path ?? "";
+      const from = this.pathBetween(path, home);
+
+      lines.push(`import { ${pool.name}${kSharedTypeMark} } from "${from}";`);
+    }
+
+    lines.push("", kPoolClass);
+
+    for (const { name } of this.pools.values()) {
+      lines.push(
+        `export const ${name} = new SharedPool<${name}${kSharedTypeMark}>();`,
+        "",
+        `export class ${name}${kSharedHolderMark} {`,
+        `  public readonly ${kSharedSlotName}: int;`,
+        "",
+        `  public constructor(before: ${name}${kSharedTypeMark} | undefined) {`,
+        `    this.${kSharedSlotName} = ${name}.placed();`,
+        "  }",
+        "",
+        "  public [Symbol.dispose](): void {",
+        `    ${name}.taken(this.${kSharedSlotName});`,
+        "  }",
+        "}",
+        "",
+      );
+    }
+
+    lines.push(...this.emptiedLines());
+
+    const text = Buffer.from(lines.join("\n"), "utf8");
+
+    return { path, module: -1, text, edits: new TextEdits() };
+  }
+
+  private readonly emptiedLines(): string[] {
+    const lines = [`export function ${kPoolsEmptied}(): void {`];
+
+    for (const { name } of this.pools.values()) {
+      const head = `let slot = 0; slot < ${name}.items.length; slot++`;
+
+      lines.push(`  for (${head}) {`, `    ${name}.taken(slot);`, "  }");
+    }
+
+    lines.push("}", "");
+
+    return lines;
+  }
+
+  private readonly renamings(): Renaming[] {
+    const found: Renaming[] = [];
+
+    for (const { name, shown, content } of this.pools.values()) {
+      const type = this.values.types.typeText(content);
+      const holder = `${name}${kSharedHolderMark}`;
+
+      found.push({ from: holder, to: `${kSharedName}<${type}>` });
+      found.push({ from: `${name}${kSharedTypeMark}`, to: type });
+      found.push({ from: `${name}.items[...]`, to: shown });
+      found.push({ from: `${name}.items`, to: shown });
+      found.push({ from: name, to: shown });
+    }
+
+    return found;
+  }
+
+  private readonly namesGiven(made: ExpandedText[]): void {
+    const names = this.renamings();
+
+    for (const one of made) {
+      one.edits.renamed(names);
+    }
+  }
+}

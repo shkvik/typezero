@@ -1,0 +1,190 @@
+import {
+  ArrayForm,
+  DictKind,
+  GiveKind,
+  ParameterKind,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { TypeSystem } from "../../types/type-system/type-system.tz";
+import { kClassName, kNameJoin } from "../const/class-values.const.tz";
+import { NameHome } from "../../../load/module-links/types/module-links.types.tz";
+
+export class TypeWriter {
+  private readonly names: Map<string, NameHome>;
+
+  public constructor() {
+    this.names = new Map<string, NameHome>();
+  }
+
+  public readonly used(): NameHome[] {
+    return Array.from(this.names.values());
+  }
+
+  public named(home: NameHome): string {
+    const written = `${home.name}${kNameJoin}${home.module}`;
+
+    this.names.set(written, home);
+
+    return written;
+  }
+
+  public text(types: Read<TypeSystem>, type: Type): string {
+    const home = types.nameHomeOf(type);
+    if (home != undefined) {
+      return this.named(home) + this.argsText(types, type);
+    }
+
+    switch (type.kind) {
+      case TypeKind.Class:
+        return kClassName;
+      case TypeKind.Array:
+        return this.arrayText(types, type);
+      case TypeKind.Tuple: {
+        const items = types.store.itemsOf(type);
+        const list = `[${this.listText(types, items, ", ")}]`;
+        if (type.readonly) {
+          return `readonly ${list}`;
+        }
+
+        return list;
+      }
+      case TypeKind.Union:
+        return this.listText(types, types.store.partsOf(type), " | ");
+      case TypeKind.Result: {
+        const value = this.text(types, types.store.valueOf(type));
+        const error = this.text(types, types.store.errorOf(type));
+
+        return `Result<${value}, ${error}>`;
+      }
+      case TypeKind.Dict:
+        return this.dictText(types, type);
+      case TypeKind.Object:
+        return this.objectText(types, type);
+      case TypeKind.Function:
+        return this.functionText(types, type);
+      case TypeKind.Instance:
+        return type.name + this.argsText(types, type);
+      default:
+        return types.typeText(type);
+    }
+  }
+
+  private argsText(types: Read<TypeSystem>, type: Type): string {
+    if (type.kind != TypeKind.Instance) {
+      return "";
+    }
+
+    const args = types.store.argsOf(type);
+    if (args.length == 0) {
+      return "";
+    }
+
+    return `<${this.listText(types, args, ", ")}>`;
+  }
+
+  private listText(
+    types: Read<TypeSystem>,
+    parts: Read<Type[]>,
+    join: string,
+  ): string {
+    return parts.map((part) => this.partText(types, part)).join(join);
+  }
+
+  private partText(types: Read<TypeSystem>, part: Type): string {
+    const text = this.text(types, part);
+    if (part.kind == TypeKind.Function) {
+      return `(${text})`;
+    }
+
+    return text;
+  }
+
+  private arrayText(types: Read<TypeSystem>, type: Type): string {
+    if (type.kind != TypeKind.Array) {
+      return "";
+    }
+
+    const item = types.store.itemOf(type);
+    let text = this.text(types, item);
+
+    if (item.kind == TypeKind.Union || item.kind == TypeKind.Function) {
+      text = `(${text})`;
+    }
+    if (type.form == ArrayForm.Readonly) {
+      return `readonly ${text}[]`;
+    }
+
+    return `${text}[]`;
+  }
+
+  private dictText(types: Read<TypeSystem>, type: Type): string {
+    if (type.kind != TypeKind.Dict) {
+      return "";
+    }
+
+    const key = this.text(types, types.store.keyOf(type));
+    if (type.dict == DictKind.Set) {
+      return `Set<${key}>`;
+    }
+
+    const value = this.text(types, types.store.valueOf(type));
+    if (type.dict == DictKind.Map) {
+      return `Map<${key}, ${value}>`;
+    }
+
+    return `Record<${key}, ${value}>`;
+  }
+
+  private objectText(types: Read<TypeSystem>, type: Type): string {
+    const fields = types.store.fieldsOf(type).map((field) => {
+      let head = field.name;
+
+      if (field.optional) {
+        head += "?";
+      }
+      if (field.readonly) {
+        head = `readonly ${head}`;
+      }
+
+      return `${head}: ${this.text(types, field.type)}`;
+    });
+
+    return `{ ${fields.join("; ")} }`;
+  }
+
+  private functionText(types: Read<TypeSystem>, type: Type): string {
+    const shape = types.store.functionShapeOf(type);
+    const params = shape.params.map((param, index) => {
+      const text = this.passText(param.pass, this.text(types, param.type));
+      if (param.kind == ParameterKind.Rest) {
+        return `...part${index}: ${text}`;
+      }
+      if (param.kind == ParameterKind.Optional) {
+        return `part${index}?: ${text}`;
+      }
+
+      return `part${index}: ${text}`;
+    });
+    const result = this.text(types, shape.result);
+    const isLent = shape.give == GiveKind.Read;
+
+    return `(${params.join(", ")}) => ${isLent ? `Read<${result}>` : result}`;
+  }
+
+  public readonly passText(pass: PassKind, text: string): string {
+    switch (pass) {
+      case PassKind.Read:
+        return `Read<${text}>`;
+      case PassKind.Own:
+        return `Own<${text}>`;
+      case PassKind.Lent:
+        return `Lent<${text}>`;
+      case PassKind.Once:
+        return `Once<${text}>`;
+      default:
+        return text;
+    }
+  }
+}

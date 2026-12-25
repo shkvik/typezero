@@ -101,6 +101,7 @@ partial class TypeSystem {
       case TypeKind.Json:
       case TypeKind.Unknown:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.Operation:
       case TypeKind.Error:
         return "";
@@ -199,6 +200,7 @@ partial class TypeSystem {
       case TypeKind.TypeParameter:
         return this.addNames(kTypeOfNames, names);
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
         return this.addNames(kAnyObjectTypeOfNames, names);
       case TypeKind.Union:
         for (const part of this.store.partsOf(type)) {

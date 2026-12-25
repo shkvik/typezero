@@ -1,0 +1,218 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { kNoClass, kThisWord } from "../const/foreign-fields.const.tz";
+import {
+  PartSource,
+  SourceRoot,
+  Where,
+} from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private readonly isSame(first: PartSource, second: PartSource): boolean {
+    return (
+      first.root == second.root &&
+      first.module == second.module &&
+      first.loc == second.loc &&
+      first.key == second.key &&
+      first.path == second.path
+    );
+  }
+
+  private readonly sourceText(source: PartSource): string {
+    switch (source.root) {
+      case SourceRoot.Self:
+        return `${kThisWord}${source.path}`;
+      case SourceRoot.Field:
+        return `${kThisWord}.${source.key}${source.path}`;
+      case SourceRoot.Name:
+        return `${source.name}${source.path}`;
+      case SourceRoot.Parameter:
+        return `${source.name}.${source.key}${source.path}`;
+      default:
+        return source.key;
+    }
+  }
+
+  private mixed(
+    module: int,
+    loc: int,
+    word: string,
+    first: PartSource,
+    second: PartSource,
+  ): void {
+    this.report(module, loc, Code.PartMixed, {
+      word,
+      first: this.sourceText(first),
+      second: this.sourceText(second),
+    });
+  }
+
+  private cellMerged(
+    cellKey: string,
+    key: string,
+    source: PartSource,
+    expr: Expr,
+    where: Where,
+  ): void {
+    if (source.isMoving) {
+      this.report(where.module, expr.loc, Code.PartSourceMoves, {
+        word: this.sourceText(source),
+        other: this.shownText(expr),
+      });
+    }
+    if (!this.cells.has(cellKey)) {
+      this.cells.set(cellKey, new Map<string, PartSource>());
+      this.isMoving = true;
+    }
+
+    const known = this.cells.get(cellKey)?.get(key);
+    if (known == undefined) {
+      this.cells.get(cellKey)?.set(key, source);
+      this.isMoving = true;
+
+      return;
+    }
+    if (!this.isSame(known, source)) {
+      const word = this.shownText(expr);
+
+      this.mixed(where.module, expr.loc, word, known, source);
+    }
+  }
+
+  private cellFilled(
+    cellKey: string,
+    value: Expr,
+    where: Where,
+  ): void {
+    const id = this.partOfExpr(value);
+    if (id == kNoClass) {
+      return;
+    }
+    if (!this.cells.has(cellKey)) {
+      this.cells.set(cellKey, new Map<string, PartSource>());
+      this.isMoving = true;
+    }
+
+    for (const slot of this.wideSlotsOf(id)) {
+      const source = this.slotSource(value, slot.key, where);
+      if (source != undefined) {
+        this.cellMerged(cellKey, slot.key, source, value, where);
+      }
+    }
+  }
+
+  private fieldFilled(
+    object: Expr,
+    name: string,
+    value: Expr,
+    where: Where,
+  ): void {
+    const part = this.partOfExpr(value);
+    const id = this.classOf(object);
+    if (part == kNoClass) {
+      return;
+    }
+    if (id == kNoClass) {
+      return this.keptAway(value, where);
+    }
+
+    const owner = this.fieldOwner(id, name);
+    const cellKey = `f ${owner} ${name}`;
+
+    for (const slot of this.wideSlotsOf(part)) {
+      const source = this.slotSource(value, slot.key, where);
+      if (source == undefined) {
+        continue;
+      }
+
+      const inside = this.relativeTo(source, object, where);
+      if (inside == undefined) {
+        return this.keptAway(value, where);
+      }
+
+      if (inside.root == SourceRoot.Self && inside.path == "") {
+        this.seatNoted(value, owner, name, slot.key, where);
+      }
+
+      this.cellMerged(cellKey, slot.key, inside, value, where);
+    }
+  }
+
+  private relativeTo(
+    source: PartSource,
+    object: Expr,
+    where: Where,
+  ): PartSource | undefined {
+    if (object.kind == ExprKind.Name && object.name == kThisWord) {
+      return this.classRelative(source, where);
+    }
+    if (source.root == SourceRoot.Value) {
+      return source;
+    }
+
+    const base = this.sourceOf(object, where);
+    if (base == undefined) {
+      return undefined;
+    }
+
+    const isInside =
+      base.root == source.root &&
+      base.module == source.module &&
+      base.loc == source.loc &&
+      base.key == source.key &&
+      source.path.startsWith(`${base.path}.`);
+    if (!isInside) {
+      return undefined;
+    }
+
+    const self = this.plainSource(SourceRoot.Self, "");
+    const path = source.path.slice(base.path.length);
+
+    return this.stepped(self, path, false);
+  }
+
+  private placeFilled(place: Expr, value: Expr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    if (this.partOfExpr(value) == kNoClass) {
+      return;
+    }
+    if (place.kind == ExprKind.Member) {
+      const object = tree.exprOf(place.objectId);
+
+      return this.fieldFilled(object, place.name, value, where);
+    }
+    if (place.kind != ExprKind.Name) {
+      return this.keptAway(value, where);
+    }
+
+    const target = this.values.valueTargetOf(place, where.module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return this.keptAway(value, where);
+    }
+
+    this.cellFilled(`v ${target.module} ${target.loc}`, value, where);
+  }
+
+  private keptAway(value: Expr, where: Where): void {
+    this.partReport(Code.PartAway, value, where);
+  }
+
+  private partReport(code: Code, value: Expr, where: Where): void {
+    const id = this.partOfExpr(value);
+    const slot = this.wideSlotsOf(id)[0];
+    const name = this.entryOf(slot?.home ?? kNoClass)?.name ?? "";
+
+    this.report(where.module, value.loc, code, {
+      word: this.shownText(value),
+      other: slot?.name ?? "",
+      first: name,
+      second: this.reasonOf(slot?.home ?? kNoClass, slot?.name ?? ""),
+    });
+  }
+}

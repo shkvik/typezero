@@ -104,7 +104,13 @@ partial class ExpressionTypes {
 
     const before = this.shortCircuits;
     const chain = tree.exprOf(expr.chainId);
+
+    this.openChains.push(expr.id);
+
     const inner = this.typed(chain, wanted, module);
+
+    this.openChains.pop();
+
     const isShort = this.shortCircuits > before;
 
     this.shortCircuits = before;
@@ -122,8 +128,16 @@ partial class ExpressionTypes {
     this.markThisObject(object, module);
 
     const type = this.typed(object, undefined, module);
+    const linked = this.sharedLink(object, type, optional, module);
+    if (linked != undefined) {
+      this.shortCircuits += 1;
 
-    return this.linkOf(type, optional);
+      return linked;
+    }
+
+    const given = this.sharedReceiver(object, type, module);
+
+    return this.linkOf(given, optional);
   }
 
   private linkOf(type: Type, optional: boolean): Type {

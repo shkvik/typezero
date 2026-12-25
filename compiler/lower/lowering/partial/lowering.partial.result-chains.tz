@@ -1,0 +1,380 @@
+import {
+  CallExpr,
+  Expr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kErrorChains,
+  kVoidType,
+  kClosedHalf,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  ResultChain,
+  ResultLayout,
+  ResultPart,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private resultChained(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+    result: IrValue,
+    ok: LLVMValue,
+  ): IrValue | undefined {
+    const type = this.typeOf(call);
+    const resultIr = this.typeOrUndefined(type);
+    const layout = this.resultLayout(result.tz);
+    if (type == undefined || resultIr == undefined || layout == undefined) {
+      this.notLowered(frame.module, call.loc, "a result of this type");
+
+      return undefined;
+    }
+
+    const chain: ResultChain = { call, name, result, layout, type };
+    const isOk = frame.made.block("chain.ok");
+    const isErr = frame.made.block("chain.err");
+    const end = frame.made.block("chain.end");
+
+    frame.made.conditionalBranch(ok, isOk, isErr);
+    frame.made.open(isOk);
+
+    const first = this.chainSide(frame, chain, true);
+    const firstEnd = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(isErr);
+
+    const second = this.chainSide(frame, chain, false);
+    const secondEnd = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+    if (resultIr == kVoidType) {
+      return this.nothing();
+    }
+
+    const value = frame.made.phi(
+      resultIr,
+      [first.value, second.value],
+      [firstEnd, secondEnd],
+    );
+
+    return { type: resultIr, value, tz: type, owned: true };
+  }
+
+  private isRebuilt(from: Type, to: Type, isOwned: boolean): boolean {
+    const value = this.values.types.store.valueOf(from);
+    const error = this.values.types.store.errorOf(from);
+    const wantedValue = this.values.types.store.valueOf(to);
+    const wantedError = this.values.types.store.errorOf(to);
+
+    return (
+      this.isHalfRebuilt(value, wantedValue, isOwned) ||
+      this.isHalfRebuilt(error, wantedError, isOwned)
+    );
+  }
+
+  private isHalfRebuilt(from: Type, to: Type, isOwned: boolean): boolean {
+    if (this.isHalfClosed(from, to)) {
+      return true;
+    }
+    if (this.isEmptyHalf(from) || this.isEmptyHalf(to)) {
+      return false;
+    }
+
+    return isOwned && this.isBoxed(from) != this.isBoxed(to);
+  }
+
+  private isHalfClosed(from: Type, to: Type): boolean {
+    if (from.id == to.id || this.isEmptyHalf(from) || this.isEmptyHalf(to)) {
+      return false;
+    }
+
+    return !this.values.types.converts(from, to);
+  }
+
+  private resultRebuilt(
+    frame: Frame,
+    value: IrValue,
+    layout: ResultLayout,
+    target: Type,
+  ): IrValue | undefined {
+    const type = this.irType(target);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const chain: ResultPart = { result: value, layout, type: target, loc: 0 };
+    const ok = frame.made.extract(value.value, layout.ok);
+    const isOk = frame.made.block("rebuilt.ok");
+    const isErr = frame.made.block("rebuilt.err");
+    const end = frame.made.block("rebuilt.end");
+
+    frame.made.conditionalBranch(ok, isOk, isErr);
+    frame.made.open(isOk);
+
+    const first = this.partPassed(frame, chain, true);
+    const firstEnd = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(isErr);
+
+    const second = this.partPassed(frame, chain, false);
+    const secondEnd = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made.phi(
+      type,
+      [first.value, second.value],
+      [firstEnd, secondEnd],
+    );
+
+    return { type, value: made, tz: target, owned: true };
+  }
+
+  private chainSide(
+    frame: Frame,
+    chain: Read<ResultChain>,
+    isOk: boolean,
+  ): IrValue | undefined {
+    const action = this.chainAction(chain, isOk);
+    if (action == undefined) {
+      return this.chainPassed(frame, chain, isOk);
+    }
+
+    const half = this.chainHalf(frame, chain, isOk);
+    const returned = this.inlineCall(frame, action, [half]);
+    if (returned == undefined) {
+      return undefined;
+    }
+
+    switch (chain.name) {
+      case "map":
+      case "mapErr": {
+        const loc = chain.call.loc;
+        const given = this.givenHalf(returned);
+        const site = frame.made.extract(chain.result.value, chain.layout.site);
+        const made = this.madeResult(
+          frame,
+          chain.type,
+          isOk,
+          given,
+          loc,
+          site,
+        );
+
+        this.dropping(frame, chain.result);
+
+        return made;
+      }
+      case "andTee":
+      case "orTee":
+        this.dropping(frame, returned);
+
+        return this.chainPassed(frame, chain, isOk);
+      case "andThrough":
+        return this.chainChecked(frame, chain, returned);
+      default: {
+        const loc = action.loc;
+        const value = this.chainAnswer(frame, returned, chain.type, loc);
+
+        this.dropping(frame, chain.result);
+
+        return value;
+      }
+    }
+  }
+
+  private readonly givenHalf(returned: IrValue): IrValue | undefined {
+    if (returned.type == kVoidType) {
+      return undefined;
+    }
+
+    return returned;
+  }
+
+  private chainAnswer(
+    frame: Frame,
+    returned: IrValue,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (type.kind == TypeKind.Void) {
+      this.dropping(frame, returned);
+
+      return this.nothing();
+    }
+
+    const value = this.converted(frame, returned, type, loc);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    return this.owning(frame, value);
+  }
+
+  private readonly chainAction(
+    chain: Read<ResultChain>,
+    isOk: boolean,
+  ): Expr | undefined {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(chain.call.argsList);
+    const first = tree.exprAt(args[0]?.exprId);
+    const second = tree.exprAt(args[1]?.exprId);
+
+    if (chain.name == "match" && !isOk) {
+      return second;
+    }
+
+    const isOnErr = kErrorChains.includes(chain.name);
+    if (isOnErr == isOk) {
+      return undefined;
+    }
+
+    return first;
+  }
+
+  private readonly partType(result: Read<IrValue>, isOk: boolean): Type {
+    const from = result.tz;
+    const value = this.values.types.store.valueOf(from);
+    const error = this.values.types.store.errorOf(from);
+
+    return this.pickType(isOk, value, error);
+  }
+
+  private chainHalf(
+    frame: Read<Frame>,
+    chain: Read<ResultChain>,
+    isOk: boolean,
+  ): IrValue {
+    const layout = chain.layout;
+    const position = this.choose(isOk, layout.value, layout.error);
+    const type = this.partType(chain.result, isOk);
+
+    return this.resultHalf(frame, chain.result, position, type);
+  }
+
+  private chainPassed(
+    frame: Frame,
+    chain: Read<ResultChain>,
+    isOk: boolean,
+  ): IrValue | undefined {
+    const { result, layout, type } = chain;
+    const loc = chain.call.loc;
+
+    return this.partPassed(frame, { result, layout, type, loc }, isOk);
+  }
+
+  private partPassed(
+    frame: Frame,
+    part: Read<ResultPart>,
+    isOk: boolean,
+  ): IrValue | undefined {
+    const { result, layout, type, loc } = part;
+    const from = this.partType(result, isOk);
+    const value = this.values.types.store.valueOf(type);
+    const error = this.values.types.store.errorOf(type);
+    const wanted = this.pickType(isOk, value, error);
+    const isClosed = this.isHalfClosed(from, wanted);
+    if (isClosed) {
+      this.stopped(frame, kClosedHalf);
+    }
+    if (isClosed || (this.isEmptyHalf(wanted) && !this.isEmptyHalf(from))) {
+      this.dropping(frame, result);
+
+      return this.madeResult(frame, type, isOk, undefined, loc);
+    }
+
+    const site = frame.made.extract(result.value, layout.site);
+    if (this.isEmptyHalf(from)) {
+      return this.madeResult(frame, type, isOk, undefined, loc, site);
+    }
+
+    const position = this.choose(isOk, layout.value, layout.error);
+    const half = this.resultHalf(frame, result, position, from);
+    if (result.owned != true) {
+      return this.madeResult(frame, type, isOk, half, loc, site);
+    }
+
+    this.halfNamed(half, result, position, true);
+    this.resultLeft(frame, result);
+
+    const taken: IrValue = {
+      type: half.type,
+      value: half.value,
+      tz: half.tz,
+      owned: true,
+    };
+
+    return this.madeResult(frame, type, isOk, taken, loc, site);
+  }
+
+  private chainChecked(
+    frame: Frame,
+    chain: Read<ResultChain>,
+    returned: IrValue,
+  ): IrValue | undefined {
+    const layout = this.resultLayout(returned.tz);
+    const type = this.typeOrUndefined(chain.type);
+    if (layout == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const ok = frame.made.extract(returned.value, layout.ok);
+    const isOk = frame.made.block("through.ok");
+    const isErr = frame.made.block("through.err");
+    const end = frame.made.block("through.end");
+
+    frame.made.conditionalBranch(ok, isOk, isErr);
+    frame.made.open(isOk);
+    this.dropping(frame, returned);
+
+    const first = this.chainPassed(frame, chain, true);
+    const firstEnd = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(isErr);
+    this.dropping(frame, chain.result);
+
+    const failed: ResultChain = {
+      call: chain.call,
+      name: chain.name,
+      result: returned,
+      layout,
+      type: chain.type,
+    };
+    const second = this.chainPassed(frame, failed, false);
+    const secondEnd = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const value = frame.made.phi(
+      type,
+      [first.value, second.value],
+      [firstEnd, secondEnd],
+    );
+
+    return { type, value, tz: chain.type, owned: true };
+  }
+}

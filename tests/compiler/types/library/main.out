@@ -7,19 +7,18 @@ main.tz
   21:5 view: DataView
   22:5 buffer: Buffer
   23:5 node: Buffer
-  24:5 weak: WeakRef<Point>
-  25:5 encoder: TextEncoder
-  26:5 timer: Timeout
-  27:5 soon: Immediate
-  29:5 plain: double
-  30:5 steps: Generator<int>
-  31:5 frozen: readonly string[]
-  32:5 good: Result<int, never>
-  33:5 encoding: BufferEncoding
-  34:5 failure: NumberError | undefined
-  35:5 found: RegExpMatchArray | undefined
-  37:5 format: Intl.NumberFormat
-  38:5 locale: Intl.Locale
-  39:5 wrapped: Bit.Wrap32
-  40:5 handle: Timeout
-  42:10 digest: (Hash, Stats, Readable<string>) => void
+  24:5 encoder: TextEncoder
+  25:5 timer: Timeout
+  26:5 soon: Immediate
+  28:5 plain: double
+  29:5 steps: Generator<int>
+  30:5 frozen: readonly string[]
+  31:5 good: Result<int, never>
+  32:5 encoding: BufferEncoding
+  33:5 failure: NumberError | undefined
+  34:5 found: RegExpMatchArray | undefined
+  36:5 format: Intl.NumberFormat
+  37:5 locale: Intl.Locale
+  38:5 wrapped: Bit.Wrap32
+  39:5 handle: Timeout
+  41:10 digest: (Hash, Stats, Readable<string>) => void

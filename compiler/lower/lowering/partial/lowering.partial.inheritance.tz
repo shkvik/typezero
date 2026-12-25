@@ -1,12 +1,15 @@
 import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
-import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
 import {
   CallExpr,
   ExprKind,
   MemberExpr,
+  Expr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
-import { MethodKind } from "../../../program/ast/types/ast.types.classes.tz";
 import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
@@ -15,16 +18,17 @@ import {
   kDescriptorWithSlots,
   kDisposeName,
   kIntType,
-  kObjectHeader,
   kPointerType,
   kSuperWord,
   kVoidType,
+  kAnyParams,
 } from "../const/lowering.const.tz";
 import {
   Frame,
   IrValue,
   MethodTarget,
   OwnedMethod,
+  SlotRow,
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -73,22 +77,8 @@ partial class Lowering {
     return body != undefined && !this.values.types.isStaticMethod(fn);
   }
 
-  private readonly hasVariants(found: OwnedMethod | undefined): boolean {
-    const tree = this.values.types.program.tree;
-
-    if (found == undefined) {
-      return false;
-    }
-    if (found.fn.role?.method == MethodKind.Constructor) {
-      return tree.functionsOf(found.decl.constructorsList).length > 1;
-    }
-
-    const isStatic = this.values.types.isStaticMethod(found.fn);
-    const named = this.values.types
-      .classMethodsNamed(found.decl, found.fn.name)
-      .filter((one) => this.values.types.isStaticMethod(one) == isStatic);
-
-    return named.length > 1;
+  private readonly hasVariants(found: OwnedMethod): boolean {
+    return this.writtenNamed(found.decl, found.fn.name).length > 1;
   }
 
   private readonly isInHierarchy(type: Type): boolean {
@@ -121,9 +111,7 @@ partial class Lowering {
     return false;
   }
 
-  private readonly slotNames(type: Type): string[] {
-    const tree = this.values.types.program.tree;
-
+  private slotRows(type: Type): SlotRow[] {
     const chain: Type[] = [];
     let current: Type | undefined = type;
 
@@ -132,25 +120,138 @@ partial class Lowering {
       current = this.classParent(current);
     }
 
-    const names: string[] = [];
+    const rows: SlotRow[] = [];
 
     for (const link of chain) {
-      const decl = this.values.classDeclOf(link);
+      this.slotRowsAdded(link, rows);
+    }
 
-      for (const fn of tree.functionsOf(decl?.methodsList) ?? []) {
-        const isSlot =
-          tree.blockAt(fn.bodyId) != undefined &&
-          tree.typeParamsOf(fn.typeParamsList).length == 0 &&
-          fn.role?.method != MethodKind.Static &&
-          fn.name != kDisposeName &&
-          !names.includes(fn.name);
-        if (isSlot) {
-          names.push(fn.name);
-        }
+    return rows;
+  }
+
+  private slotRowsAdded(link: Type, rows: SlotRow[]): void {
+    const tree = this.values.types.program.tree;
+    const decl = this.values.classDeclOf(link);
+    if (decl == undefined) {
+      return;
+    }
+
+    for (const fn of tree.functionsOf(decl.methodsList)) {
+      const isSlot =
+        tree.blockAt(fn.bodyId) != undefined &&
+        tree.typeParamsOf(fn.typeParamsList).length == 0 &&
+        fn.role?.method != MethodKind.Static &&
+        fn.name != kDisposeName;
+      if (!isSlot) {
+        continue;
+      }
+
+      const params = this.slotParams(link, decl, fn);
+      if (this.slotAt(rows, fn.name, params) < 0) {
+        rows.push({ name: fn.name, params });
+      }
+    }
+  }
+
+  private slotParams(link: Type, decl: ClassDecl, fn: FunctionDecl): string {
+    if (this.writtenNamed(decl, fn.name).length < 2) {
+      return kAnyParams;
+    }
+
+    const shape = this.methodTarget(link, decl, fn)?.shape;
+    const ids = shape?.params.map((param) => `${param.type.id}`) ?? [];
+
+    return ids.join(" ");
+  }
+
+  private readonly slotAt(
+    rows: Read<SlotRow[]>,
+    name: string,
+    params: string,
+  ): int {
+    const named = rows.filter((row) => row.name == name);
+    const isPlain = params == kAnyParams || named[0]?.params == kAnyParams;
+    if (named.length == 1 && isPlain) {
+      return rows.findIndex((row) => row.name == name);
+    }
+
+    return rows.findIndex((row) => row.name == name && row.params == params);
+  }
+
+  private readonly writtenNamed(decl: ClassDecl, name: string): FunctionDecl[] {
+    return this.values.types
+      .classMethodsNamed(decl, name)
+      .filter((one) => this.isWrittenMethod(one))
+      .slice();
+  }
+
+  private slotMethod(type: Type, row: Read<SlotRow>): OwnedMethod | undefined {
+    let current: Type | undefined = type;
+
+    while (current != undefined) {
+      const found = this.slotMethodIn(current, row);
+      if (found != undefined) {
+        return found;
+      }
+
+      current = this.classParent(current);
+    }
+
+    return undefined;
+  }
+
+  private slotMethodIn(
+    owner: Type,
+    row: Read<SlotRow>,
+  ): OwnedMethod | undefined {
+    const decl = this.values.classDeclOf(owner);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    const written = this.writtenNamed(decl, row.name);
+    const only = written[0];
+    if (written.length == 1 && only != undefined) {
+      const isPlain = row.params == kAnyParams;
+      const shape = isPlain
+        ? undefined
+        : this.methodTarget(owner, decl, only)?.shape;
+      const ids = shape?.params.map((param) => `${param.type.id}`) ?? [];
+      if (isPlain || ids.join(" ") == row.params) {
+        return { owner, decl, fn: only };
+      }
+
+      return undefined;
+    }
+
+    for (const fn of written) {
+      if (this.slotParams(owner, decl, fn) == row.params) {
+        return { owner, decl, fn };
       }
     }
 
-    return names;
+    return undefined;
+  }
+
+  private chosenMethod(type: Type, call: Expr): OwnedMethod | undefined {
+    const tree = this.values.types.program.tree;
+
+    const chosen = this.values.answers.chosenOf(call);
+    let current: Type | undefined = type;
+
+    while (current != undefined && chosen != undefined) {
+      const decl = this.values.classDeclOf(current);
+      const isHere =
+        tree.holdsStmt(decl?.methodsList, chosen) ||
+        tree.holdsStmt(decl?.constructorsList, chosen);
+      if (decl != undefined && isHere) {
+        return { owner: current, decl, fn: tree.functionOf(chosen) };
+      }
+
+      current = this.classParent(current);
+    }
+
+    return undefined;
   }
 
   private readonly declIdOf(type: Type): int {
@@ -165,21 +266,8 @@ partial class Lowering {
       this.ledger.slots.tableMade(this.declIdOf(link));
     }
 
-    for (const name of this.slotNames(type)) {
-      const found = this.ownedMethod(type, name);
-      const owner = found?.owner;
-      if (found != undefined && this.hasVariants(found)) {
-        const loc = found.fn.loc;
-        let home = 0;
-
-        if (owner != undefined && owner.kind == TypeKind.Instance) {
-          home = owner.module;
-        }
-
-        this.notLowered(home, loc, "an overloaded method here");
-      }
-
-      const target = this.targetOfOwned(found);
+    for (const row of this.slotRows(type)) {
+      const target = this.targetOfOwned(this.slotMethod(type, row));
       if (target == undefined) {
         table.push(this.ir.zero(kPointerType));
 
@@ -219,7 +307,9 @@ partial class Lowering {
     args: Own<LLVMValue[]>,
     target: Read<MethodTarget>,
   ): LLVMValue | undefined {
-    const index = this.slotNames(object).indexOf(name);
+    const rows = this.slotRows(object);
+    const ids = target.shape.params.map((param) => `${param.type.id}`);
+    const index = this.slotAt(rows, name, ids.join(" "));
     const result = this.resultType(target.shape);
     const params = this.shapeTypesOf(target.shape);
     if (index < 0 || result == undefined || params == undefined) {
@@ -291,7 +381,10 @@ partial class Lowering {
     }
 
     const parent = this.classParent(self.tz);
-    const owned = this.parentConstructor(parent);
+    const written = this.parentConstructor(parent);
+    const picked =
+      parent == undefined ? undefined : this.chosenMethod(parent, call);
+    const owned = picked ?? written;
     if (parent == undefined) {
       this.notLowered(frame.module, call.loc, "this super call");
 
@@ -299,11 +392,6 @@ partial class Lowering {
     }
     if (owned == undefined) {
       return this.nothing();
-    }
-    if (this.hasVariants(owned)) {
-      this.notLowered(frame.module, call.loc, "an overloaded constructor");
-
-      return undefined;
     }
 
     const decl = owned.decl;
@@ -355,12 +443,10 @@ partial class Lowering {
     }
 
     const parent = this.classParent(self.tz);
-    const found = this.parentMethod(parent, member.name);
-    if (this.hasVariants(found)) {
-      this.notLowered(frame.module, call.loc, "an overloaded super method");
-
-      return undefined;
-    }
+    const written = this.parentMethod(parent, member.name);
+    const picked =
+      parent == undefined ? undefined : this.chosenMethod(parent, call);
+    const found = picked ?? written;
 
     const target = this.targetOfOwned(found);
     const shape = target?.shape;

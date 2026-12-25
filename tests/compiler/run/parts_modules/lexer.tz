@@ -1,0 +1,24 @@
+import { Parser } from "./parser.tz";
+
+export class Lexer {
+  private at: int;
+
+  public constructor(private readonly parser: Parser) {
+    this.at = 0;
+  }
+
+  public next(): string {
+    this.at += 1;
+    this.parser.count += 1;
+
+    return this.parser.text[this.at - 1] ?? "";
+  }
+
+  public readonly place(): int {
+    return this.at;
+  }
+
+  public readonly rest(): string {
+    return this.parser.text.slice(this.at);
+  }
+}

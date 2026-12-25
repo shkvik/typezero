@@ -1,0 +1,4 @@
+main.tz:10:10: hint readonly-method replaced
+main.tz:16:10: hint readonly-method cleared
+main.tz:22:10: hint readonly-method called
+main.tz:22:17: hint read-param change

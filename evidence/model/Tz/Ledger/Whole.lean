@@ -323,6 +323,11 @@ theorem step_stepped {m after : Machine} {luck : Luck} {act : Act}
     repeat' split at moved
     all_goals first | cases moved | skip
     all_goals exact Stepped.same rfl rfl under
+  | last r a i others =>
+    simp only [Machine.step] at moved
+    repeat' split at moved
+    all_goals first | cases moved | skip
+    all_goals exact Stepped.same rfl rfl under
 
 /-! The real memory beside the machine. -/
 

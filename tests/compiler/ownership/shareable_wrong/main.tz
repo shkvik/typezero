@@ -1,0 +1,42 @@
+class Sockets {
+  private readonly clients: Map<string, string>;
+
+  public constructor() {
+    this.clients = new Map<string, string>();
+  }
+
+  public readonly count(): int {
+    return this.clients.size;
+  }
+}
+
+class Counter {
+  public count: int = 0;
+}
+
+class Watcher {
+  public constructor(public readonly run: Own<() => void>) {}
+}
+
+class Base {
+  public constructor(public readonly name: string) {}
+}
+
+class Child extends Base {
+  public seen: int;
+
+  public constructor(name: string) {
+    super(name);
+    this.seen = 0;
+  }
+}
+
+const all: Shareable[] = [];
+
+all.push(new Sockets());
+all.push(new Counter());
+all.push(new Watcher(() => {}));
+all.push(new Child("a"));
+
+const list: Shareable = [1, 2];
+const one: Shareable = { a: 1 };

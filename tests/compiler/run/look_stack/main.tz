@@ -1,0 +1,42 @@
+class TreeNode {
+  public left: TreeNode | undefined;
+  public right: TreeNode | undefined;
+
+  public constructor(public value: int) {
+    this.left = undefined;
+    this.right = undefined;
+  }
+}
+
+function preorder(root: Read<TreeNode>): int[] {
+  const stack: Read<TreeNode>[] = [root];
+  const values: int[] = [];
+
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node == undefined) {
+      break;
+    }
+
+    values.push(node.value);
+    if (node.right != undefined) {
+      stack.push(node.right);
+    }
+    if (node.left != undefined) {
+      stack.push(node.left);
+    }
+  }
+
+  return values;
+}
+
+function main(): void {
+  const root = new TreeNode(5);
+
+  root.left = new TreeNode(3);
+  root.right = new TreeNode(8);
+  root.left.right = new TreeNode(4);
+  console.log(preorder(root));
+}
+
+main();

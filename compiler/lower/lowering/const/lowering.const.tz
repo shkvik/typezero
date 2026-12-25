@@ -69,6 +69,7 @@ export const kTypeKindNames = [
   "template",
   "type operation",
   "class",
+  "Shareable",
 ];
 export const kStringOwn = "tz.str.own";
 export const kTextCopied = "textCopied";
@@ -104,6 +105,8 @@ export const kInstanceRelease = "tz.instance.release";
 export const kOwnDrop = "tz.own.drop";
 export const kOwnUnique = "tz.own.unique";
 export const kOwnClone = "tz.own.clone";
+export const kDeepCopy = "tz.own.deep";
+export const kItemCopiesName = "itemCopies";
 export const kFirstClassId = 100;
 export const kThisName = "this";
 export const kLayoutHead = "{ ptr, ptr, i32, i32, ptr, i32, i32 }";
@@ -190,11 +193,60 @@ export const kFailureParts = "{ ptr, { ptr, i64 } }";
 export const kTextCompareC = "strcmp";
 export const kNumberName = "Number";
 export const kParseIntName = "parseInt";
+export const kParseFloatName = "parseFloat";
 export const kTupleFlag = 1;
 export const kMapEntries = "tz_map_entries";
-export const kStaticHolders = ["Math", "String", "Date", "performance", "JSON"];
+export const kStaticHolders = [
+  "Math",
+  "String",
+  "Date",
+  "performance",
+  "JSON",
+  "Number",
+];
+export const kFloatType = "float";
+export const kNumberValues = [
+  { name: "MAX_SAFE_INTEGER", value: 9007199254740991.0 },
+  { name: "MIN_SAFE_INTEGER", value: -9007199254740991.0 },
+  { name: "EPSILON", value: 2.220446049250313e-16 },
+  { name: "MAX_VALUE", value: 1.7976931348623157e308 },
+  { name: "MIN_VALUE", value: 5e-324 },
+];
 export const kMathAbsolute = "fabs";
 export const kMathFloor = "floor";
+export const kMathValues = [
+  { name: "PI", value: 3.141592653589793 },
+  { name: "E", value: 2.718281828459045 },
+  { name: "LN2", value: 0.6931471805599453 },
+  { name: "LN10", value: 2.302585092994046 },
+  { name: "LOG2E", value: 1.4426950408889634 },
+  { name: "LOG10E", value: 0.4342944819032518 },
+  { name: "SQRT2", value: 1.4142135623730951 },
+  { name: "SQRT1_2", value: 0.7071067811865476 },
+];
+export const kMathOfDoubles = [
+  "sqrt",
+  "cbrt",
+  "exp",
+  "expm1",
+  "log",
+  "log1p",
+  "log2",
+  "log10",
+  "sin",
+  "cos",
+  "tan",
+  "asin",
+  "acos",
+  "atan",
+  "atan2",
+  "sinh",
+  "cosh",
+  "tanh",
+  "asinh",
+  "acosh",
+  "atanh",
+];
 export const kMathCeil = "ceil";
 export const kMathTrunc = "trunc";
 export const kFsModule = "node:fs";
@@ -219,6 +271,7 @@ export const kPlatformName = "win32";
 export const kExitCodeSet = "exitCodeSet";
 export const kArraySplice = "tz_arr_splice";
 export const kArrayUnshift = "tz_arr_unshift_slots";
+export const kArrayShift = "tz_arr_shift";
 export const kDivisionPlaces = 20;
 export const kRoundingModes = [
   "up",
@@ -251,6 +304,12 @@ export const kIoModule = "tz:io";
 export const kReadLineName = "readLine";
 export const kReadTextName = "readText";
 export const kMemModule = "tz:mem";
+export const kHeldAsName = "heldAs";
+export const kHeldJsonName = "heldJson";
+export const kTakenFromName = "takenFrom";
+export const kStoppedName = "stopped";
+export const kGuestShownName = "guestShown";
+export const kGuestsClearedName = "guestsCleared";
 export const kUnsafeModule = "tz:unsafe";
 export const kViewAtName = "viewAt";
 export const kArrayModule = "tz:array";
@@ -264,6 +323,7 @@ export const kFreshArrayMethods = ["drain", "map", "concat"];
 export const kKeysLoop = "keys";
 export const kValuesLoop = "values";
 export const kEntriesLoop = "entries";
+export const kDoubleHashName = "doubleHash";
 export const kTextHashName = "textHash";
 export const kHashMapName = "HashMap";
 export const kMapAddedName = "mapAdded";
@@ -271,12 +331,28 @@ export const kMapKeysName = "mapKeys";
 export const kMapValuesName = "mapValues";
 export const kMapEntriesName = "mapEntries";
 export const kMapCopyName = "mapCopy";
+export const kMapPairsName = "mapPairs";
+export const kObjectGlobal = "Object";
+export const kObjectKeysName = "objectKeys";
+export const kFieldsHeldName = "fieldsHeld";
+export const kFieldHeldName = "fieldHeld";
+export const kFromEntriesName = "fromEntries";
+export const kTableSpreadName = "mapSpread";
+export const kKeyCopiesName = "mapKeyCopies";
+export const kValueCopiesName = "mapValueCopies";
 export const kSetAddName = "setAdd";
 export const kSetAddedName = "setAdded";
 export const kMapTakenName = "mapTaken";
 export const kSetTakenName = "setTaken";
+export const kSetUnionName = "setUnion";
+export const kSetIntersectionName = "setIntersection";
+export const kSetDifferenceName = "setDifference";
+export const kSetSymmetricName = "setSymmetricDifference";
+export const kSetInsideName = "isSetInside";
+export const kSetAroundName = "isSetAround";
+export const kSetApartName = "isSetApart";
+export const kBareMarkedName = "bareMarked";
 export const kInspectModule = "tz:inspect";
-export const kMapPrintName = "mapPrint";
 export const kPrintNestedName = "printNested";
 export const kQuoteCode = 39;
 export const kHashMultiplier = "9E3779B97F4A7C15";
@@ -317,6 +393,17 @@ export const kPathsModule = "tz:paths";
 export const kMathsModule = "tz:maths";
 export const kTimeModule = "tz:time";
 export const kProcessModule = "tz:process";
+export const kProcessCalls = ["exit", "cwd", "uptime"];
+export const kEnvName = "env";
+export const kBackMethods = ["findLast", "findLastIndex"];
+export const kFilledName = "itemsFilled";
+export const kMostItems = "9223372036854775807";
+export const kAnyParams = "*";
+export const kClosedHalf = "internal error: the other half of a Result";
+export const kErrorChains = ["mapErr", "orElse", "orTee"];
+export const kEnvironmentName = "kEnvironment";
+export const kExited = "programExited";
+export const kExitCode = "exitCodeRead";
 export const kDecimalsModule = "tz:decimals";
 export const kChildrenModule = "tz:children";
 export const kValuesModule = "tz:values";
@@ -368,6 +455,12 @@ export const kObjectFreed = "objectFreed";
 export const kCStringMade = "cstringMade";
 export const kCStringCopied = "cstringCopied";
 export const kBytesLayoutFlag = 524288;
+export const kHolderLayoutFlag = 4194304;
+export const kBoxLayoutFlag = 8192;
+export const kFunctionLayoutFlag = 2097152;
+export const kBoxPartName = "part";
+export const kBoxStopText =
+  "internal error: an unknown value is not what its test said";
 export const kBytesLayoutShift = 16777216;
 export const kBytesClassBase = 1073741568;
 export const kBytesDropped = "bytesDropped";

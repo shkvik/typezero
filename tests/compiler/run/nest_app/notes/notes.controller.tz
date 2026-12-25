@@ -1,0 +1,36 @@
+import { Controller, Get, Post } from "../lib/marks.tz";
+import { Body, Param, ParseIntPipe } from "../lib/params.tz";
+import { HttpError, notFound } from "../lib/request.tz";
+import { CreateNoteDto } from "./notes.dto.tz";
+import { NotesService } from "./notes.service.tz";
+import { Note } from "./notes.types.tz";
+
+@Controller("notes")
+export class NotesController {
+  public constructor(private readonly notes: NotesService) {}
+
+  @Get()
+  public list(): Result<Note[], HttpError> {
+    return ok(this.notes.list());
+  }
+
+  @Get(":id")
+  public find(
+    @Param("id", ParseIntPipe) id: int,
+  ): Result<Note, HttpError> {
+    const note = this.notes.find(id);
+
+    if (note == undefined) {
+      return err(notFound(`no note ${id}`));
+    }
+
+    return ok(note);
+  }
+
+  @Post()
+  public create(
+    @Body() dto: CreateNoteDto,
+  ): Result<Note, HttpError> {
+    return ok(this.notes.create(dto));
+  }
+}

@@ -1,0 +1,10 @@
+import { Parser } from "./parser.tz";
+
+function main(): void {
+  const parser = new Parser("11(1(1)1)1");
+
+  console.log(parser.run(), parser.count, parser.place());
+  console.log(parser.notes);
+}
+
+main();

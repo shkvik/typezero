@@ -1,0 +1,13 @@
+import { Controller, Get } from "../lib/marks.tz";
+import { HttpError } from "../lib/request.tz";
+import { JwtService } from "./jwt.service.tz";
+
+@Controller("auth")
+export class AuthController {
+  public constructor(private readonly jwt: JwtService) {}
+
+  @Get("algorithm")
+  public algorithm(): Result<string, HttpError> {
+    return ok(this.jwt.shown());
+  }
+}

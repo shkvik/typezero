@@ -20,8 +20,11 @@ import {
 } from "../types/ownership-check.types.tz";
 import {
   kElementStep,
+  kSwapName,
   kTakingListMethods,
   kViewName,
+  kListingHolders,
+  kListingNames,
 } from "../const/ownership-check.const.tz";
 
 partial class OwnershipCheck {
@@ -71,6 +74,29 @@ partial class OwnershipCheck {
     }
 
     this.reportTwice(loans, exclusive, exprs);
+  }
+
+  private readonly isItemSwap(
+    callee: Expr,
+    uses: Read<ArgumentUse[]>,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const isSwap =
+      callee.kind == ExprKind.Name &&
+      callee.name == kSwapName &&
+      this.isMemFunction(callee);
+
+    const first = uses[0]?.expr;
+    const second = uses[1]?.expr;
+    if (first?.kind != ExprKind.Index || second?.kind != ExprKind.Index) {
+      return false;
+    }
+
+    const list = this.exprText(tree.exprOf(first.objectId));
+    const other = this.exprText(tree.exprOf(second.objectId));
+
+    return isSwap && uses.length == 2 && list == other;
   }
 
   private readonly noteChangedCaptures(
@@ -201,6 +227,52 @@ partial class OwnershipCheck {
     );
   }
 
+  private isListingOfCopies(expr: Expr, type: Type | undefined): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Call || type == undefined) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+    const isHolder =
+      holder.kind == ExprKind.Name &&
+      kListingHolders.includes(holder.name) &&
+      this.keyOfName(holder) == undefined;
+
+    return (
+      isHolder &&
+      kListingNames.includes(callee.name) &&
+      this.isPlainListing(type)
+    );
+  }
+
+  private isPlainListing(type: Type): boolean {
+    if (type.kind == TypeKind.Dict) {
+      return true;
+    }
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    const item = this.values.types.store.itemOf(type);
+    if (item.kind != TypeKind.Tuple) {
+      return this.values.isCopy(item);
+    }
+
+    return (
+      !this.values.types.store.isLentTuple(item) &&
+      this.values.types.store
+        .itemsOf(item)
+        .every((part) => this.values.isCopy(part))
+    );
+  }
+
   private resultOf(
     info: Callee,
     expr: Expr,
@@ -226,10 +298,12 @@ partial class OwnershipCheck {
     const isSame = info.result == ResultMode.Mut && !isMade;
     const isCopied =
       this.isArrayOfCopies(type) && !isView && !isLent && !isSame;
+    const isListed = this.isListingOfCopies(expr, type);
     const isPassed =
       isMade &&
       (info.result == ResultMode.Passed || this.isTableBack(info, expr));
-    if (info.result == ResultMode.Own || isCopied || isPassed) {
+    const isOwn = info.result == ResultMode.Own;
+    if (isOwn || isCopied || isPassed || isListed) {
       this.checkMadeLooks(expr, type, uses);
 
       return this.freshOperand(expr.loc);

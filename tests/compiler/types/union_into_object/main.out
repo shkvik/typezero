@@ -1,0 +1,16 @@
+main.tz
+  1:6 type NameNode = { readonly kind: "name"; readonly name: string }
+  2:6 type CallNode = { readonly kind: "call"; readonly count: int }
+  3:6 type Node = NameNode | CallNode
+  4:6 type Open = { name: string }
+  5:6 type Other = { count: int }
+  7:10 a: (CallNode) => string
+  8:9 one: NameNode
+  13:10 b: (NameNode | CallNode) => string
+  14:9 one: NameNode
+  19:10 c: (Open | Other) => string
+  20:9 one: Open
+  33:10 d: (A | B) => string
+  34:9 one: A
+  39:10 e: (Open | undefined) => string
+  40:9 one: Open

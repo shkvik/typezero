@@ -1,0 +1,65 @@
+class Shape {
+  public title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+  }
+
+  public constructor(size: int) {
+    this.title = `size ${size}`;
+  }
+
+  public readonly show(times: int): string {
+    return `shape int ${times}`;
+  }
+
+  public readonly show(word: string): string {
+    return `shape text ${word}`;
+  }
+
+  public readonly plain(): string {
+    return "shape";
+  }
+
+  public static made(size: int): Shape {
+    return new Shape(size);
+  }
+
+  public static made(title: string): Shape {
+    return new Shape(title);
+  }
+}
+
+class Square extends Shape {
+  public constructor(side: int) {
+    super(side * 2);
+  }
+
+  public override readonly show(word: string): string {
+    return `square text ${word} ${super.show(word)}`;
+  }
+
+  public readonly show(flag: boolean): string {
+    return `square flag ${flag}`;
+  }
+
+  public override readonly plain(): string {
+    return "square";
+  }
+}
+
+function shown(shape: Read<Shape>): string {
+  return `${shape.show(1)} | ${shape.show("a")} | ${shape.plain()}`;
+}
+
+function main(): void {
+  const shape = new Shape("t");
+  const square = new Square(4);
+
+  console.log(shape, square, Shape.made(5).title, Shape.made("w").title);
+  console.log(shown(shape));
+  console.log(shown(square));
+  console.log(square.show(true), square.show(3), square.show("z"));
+}
+
+main();

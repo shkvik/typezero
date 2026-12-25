@@ -1,0 +1,81 @@
+class Dog {
+  public constructor(public readonly name: string) {}
+
+  public readonly speak(loud: boolean): string {
+    if (loud) {
+      return `${this.name}: WOOF`;
+    }
+
+    return `${this.name}: woof`;
+  }
+}
+
+class Cat {
+  public lives: int;
+  public readonly name: string;
+  private readonly toys: string[];
+
+  public constructor(name: string) {
+    this.name = name;
+    this.lives = 9;
+    this.toys = ["ball"];
+  }
+
+  public speak(loud: boolean): string {
+    this.lives -= 1;
+    this.toys.push(`${loud}`);
+
+    return `${this.name}: meow ${this.lives} ${this.toys.length}`;
+  }
+}
+
+type Pet = Dog | Cat;
+
+class Home {
+  private readonly pets: Pet[];
+  private first: Pet;
+
+  public constructor(first: Own<Pet>) {
+    this.pets = [];
+    this.first = first;
+  }
+
+  public add(pet: Own<Pet>): void {
+    this.pets.push(pet);
+  }
+
+  public all(): void {
+    console.log(this.first.name, this.first.speak(true));
+
+    for (const pet of this.pets) {
+      console.log(pet.name, pet.speak(false));
+    }
+  }
+}
+
+function made(isDog: boolean, name: string): Pet {
+  if (isDog) {
+    return new Dog(name);
+  }
+
+  return new Cat(name);
+}
+
+function shown(pet: Pet): string {
+  return pet.speak(true);
+}
+
+function main(): void {
+  const home = new Home(made(false, "tom"));
+
+  home.add(made(true, "rex"));
+  home.add(new Cat("kit"));
+  home.all();
+  home.all();
+
+  const pet = made(true, "bob");
+
+  console.log(shown(pet), shown(new Dog("x")));
+}
+
+main();

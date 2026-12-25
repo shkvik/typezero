@@ -1,0 +1,13 @@
+const one = new Set([1, 2, 3]);
+const two = new Set([3, 4]);
+console.log(one.union(two), one.intersection(two), one.difference(two));
+console.log(one.symmetricDifference(two), one.isSubsetOf(two), one.isSupersetOf(new Set([1])));
+console.log(one.isDisjointFrom(new Set([9])), one.isDisjointFrom(two));
+const words = new Set(["b", "a"]);
+const all = words.union(new Set(["c", "a"]));
+all.add("z");
+console.log(all, all.size, words);
+const lengths = new Map<string, int>([["a", 1], ["q", 2]]);
+console.log(words.union(lengths), words.intersection(lengths), words.isSubsetOf(lengths));
+const none = new Set<string>();
+console.log(none.union(words), words.difference(none), none.isSubsetOf(words), none.isDisjointFrom(none));

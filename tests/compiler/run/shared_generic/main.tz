@@ -1,0 +1,43 @@
+class Cache<T> {
+  private readonly items: Map<string, T>;
+
+  public constructor() {
+    this.items = new Map<string, T>();
+  }
+
+  public put(key: string, item: Own<T>): void {
+    this.items.set(key, item);
+  }
+
+  public readonly size(): int {
+    return this.items.size;
+  }
+}
+
+class Config {
+  public level: int;
+  private readonly cache: Shared<Cache<string>>;
+
+  public constructor(cache: Shared<Cache<string>>) {
+    this.level = 1;
+    this.cache = cache;
+  }
+
+  public raise(): void {
+    this.level += 1;
+    this.cache.put(`level ${this.level}`, "up");
+  }
+}
+
+function main(): void {
+  const cache = new Shared<Cache<string>>();
+  const first = new Shared<Config>(cache);
+  const second = new Config(cache);
+
+  first.raise();
+  first.raise();
+  second.raise();
+  console.log(first.level, second.level, cache.size());
+}
+
+main();

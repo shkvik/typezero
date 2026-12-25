@@ -3,6 +3,7 @@ import {
   Expr,
   ExprKind,
   MemberExpr,
+  CallExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { TypeKind } from "../../../program/type/types/type.types.tz";
 import { Lowering } from "../lowering.tz";
@@ -13,8 +14,20 @@ import {
   kProcessModule,
   kProcessName,
   kRuntimeModule,
+  kEnvName,
+  kExitCode,
+  kExited,
+  kFilesModule,
+  kProcessCalls,
+  kEnvironmentName,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import {
+  Frame,
+  IrValue,
+  RuntimeTarget,
+  Place,
+} from "../types/lowering.types.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
 
 partial class Lowering {
   private readonly isProcessName(frame: Read<Frame>, expr: Expr): boolean {
@@ -42,11 +55,177 @@ partial class Lowering {
         return this.processCall(frame, "execPath", expr.loc);
       case "platform":
         return this.stringValue(kPlatformName);
+      case "pid":
+        return this.processCall(frame, "processId", expr.loc);
+      case "exitCode":
+        return this.exitCodeRead(frame, expr.loc);
+      case "env":
+        return this.environmentTable(frame, expr);
       default:
         this.notLowered(frame.module, expr.loc, "this member of process");
 
         return undefined;
     }
+  }
+
+  private readonly isProcessCall(
+    frame: Read<Frame>,
+    call: Read<CallExpr>,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    return (
+      kProcessCalls.includes(callee.name) &&
+      this.isProcessName(frame, tree.exprOf(callee.objectId))
+    );
+  }
+
+  private processCalled(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    switch (name) {
+      case "cwd":
+        return this.workingFolder(frame, call.loc);
+      case "uptime":
+        return this.processCall(frame, "secondsRun", call.loc);
+      default:
+        return this.processExit(frame, call);
+    }
+  }
+
+  private workingFolder(frame: Read<Frame>, loc: int): IrValue | undefined {
+    const name = "currentDirectory";
+    const target: RuntimeTarget = { module: kFilesModule, name };
+
+    return this.runtimeFunctionCall(frame, target, [], [], loc);
+  }
+
+  private processExit(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    const target: RuntimeTarget = { module: kRuntimeModule, name: kExited };
+    if (first == undefined) {
+      this.runtimeFunctionCall(frame, target, [], [], call.loc);
+      frame.made.unreachable();
+
+      return this.nothing();
+    }
+
+    const expr = tree.exprOf(first.exprId);
+    const code = this.exitCodeGiven(frame, expr);
+    if (code == undefined) {
+      return undefined;
+    }
+
+    this.exitCodeStored(frame, code, call.loc);
+    this.runtimeFunctionCall(frame, target, [], [], call.loc);
+    frame.made.unreachable();
+
+    return this.nothing();
+  }
+
+  private exitCodeGiven(frame: Frame, expr: Expr): IrValue | undefined {
+    const int = this.values.types.store.integer(64, false);
+    const given = this.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    return this.converted(frame, this.proven(frame, given), int, expr.loc);
+  }
+
+  private exitCodeStored(frame: Read<Frame>, code: IrValue, loc: int): void {
+    const boolean = this.values.types.store.plain(TypeKind.Boolean);
+    const set = this.ir.integer(kBooleanType, "1");
+    const isSet: IrValue = { type: kBooleanType, value: set, tz: boolean };
+    const name = kExitCodeSet;
+    const setter: RuntimeTarget = { module: kRuntimeModule, name };
+
+    this.runtimeFunctionCall(frame, setter, [], [code, isSet], loc);
+  }
+
+  private exitCodeRead(frame: Read<Frame>, loc: int): IrValue | undefined {
+    const target: RuntimeTarget = { module: kRuntimeModule, name: kExitCode };
+
+    return this.runtimeFunctionCall(frame, target, [], [], loc);
+  }
+
+  private environmentTable(
+    frame: Read<Frame>,
+    expr: MemberExpr,
+  ): IrValue | undefined {
+    const place = this.environmentPlace();
+    const type = this.typeOf(expr);
+    if (place == undefined || type == undefined) {
+      this.notLowered(frame.module, expr.loc, "this member of process");
+
+      return undefined;
+    }
+
+    const table = this.loaded(frame, place);
+    const looked: IrValue = {
+      type: table.type,
+      value: table.value,
+      tz: this.values.types.definedType(type),
+      owned: false,
+    };
+
+    return this.staticValue(looked);
+  }
+
+  private environmentPlace(): Place | undefined {
+    const tree = this.values.types.program.tree;
+
+    const home = this.moduleIdNamed(kProcessModule);
+    if (home == undefined) {
+      return undefined;
+    }
+
+    const items = this.values.types.program.modules[home]?.file.itemsList;
+
+    for (const item of tree.stmtsOf(items)) {
+      if (item.kind != StmtKind.VarDecl) {
+        continue;
+      }
+
+      const decl = tree
+        .declaratorsOf(item.declsList)
+        .find((one) => one.name == kEnvironmentName);
+      if (decl != undefined) {
+        return this.places.get(this.placeKey(home, decl.loc));
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly isEnvironment(frame: Read<Frame>, expr: Expr): boolean {
+    if (expr.kind != ExprKind.Member || expr.name != kEnvName) {
+      return false;
+    }
+
+    const holder = this.values.types.program.tree.exprOf(expr.objectId);
+
+    return this.isProcessName(frame, holder);
+  }
+
+  private environmentRead(
+    frame: Read<Frame>,
+    key: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const name = "environmentNamed";
+    const target: RuntimeTarget = { module: kProcessModule, name };
+    const looked: IrValue = { type: key.type, value: key.value, tz: key.tz };
+
+    return this.runtimeFunctionCall(frame, target, [], [looked], loc);
   }
 
   private processArgv(frame: Read<Frame>): IrValue | undefined {
@@ -77,29 +256,12 @@ partial class Lowering {
     }
 
     const valueExpr = tree.exprOf(expr.valueId);
-    const given = this.value(frame, valueExpr);
-    if (given == undefined) {
-      return undefined;
-    }
-
-    const int = this.values.types.store.integer(64, false);
-    const code = this.converted(
-      frame,
-      given,
-      int,
-      tree.exprOf(expr.valueId).loc,
-    );
+    const code = this.exitCodeGiven(frame, valueExpr);
     if (code == undefined) {
       return undefined;
     }
 
-    const boolean = this.values.types.store.plain(TypeKind.Boolean);
-    const set = this.ir.integer(kBooleanType, "1");
-    const isSet: IrValue = { type: kBooleanType, value: set, tz: boolean };
-    const name = kExitCodeSet;
-    const setter: RuntimeTarget = { module: kRuntimeModule, name };
-
-    this.runtimeFunctionCall(frame, setter, [], [code, isSet], expr.loc);
+    this.exitCodeStored(frame, code, expr.loc);
 
     return code;
   }

@@ -61,6 +61,12 @@ export type KnownProblem = {
   readonly place: KnownPlace;
 };
 
+export type KnownChoice = {
+  readonly text: string;
+  readonly module: int;
+  readonly place: KnownPlace;
+};
+
 export type KnownModule = {
   readonly path: string;
   readonly file: string;
@@ -88,4 +94,5 @@ export type Knowledge = {
   readonly locals: KnownLocal[];
   readonly members: TypeMembers[];
   readonly problems: KnownProblem[];
+  readonly choices: KnownChoice[];
 };

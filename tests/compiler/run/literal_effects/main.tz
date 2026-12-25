@@ -1,0 +1,70 @@
+enum PetKind {
+  Cat,
+  Dog,
+}
+
+class Cat {
+  public readonly kind: PetKind.Cat;
+
+  public constructor(public lives: int) {
+    this.kind = PetKind.Cat;
+  }
+}
+
+class Dog {
+  public readonly kind: PetKind.Dog;
+
+  public constructor(public names: Own<string[]>) {
+    this.kind = PetKind.Dog;
+  }
+}
+
+class Flags {
+  public readonly on: true;
+  public readonly size: 7;
+
+  public constructor() {
+    this.on = true;
+    this.size = 7;
+  }
+}
+
+function named(pet: Read<Cat | Dog>): string {
+  if (pet.kind == PetKind.Cat) {
+    return `cat ${pet.lives}`;
+  }
+
+  return `dog ${pet.names.length}`;
+}
+
+function yes(log: string[]): true {
+  log.push("yes");
+
+  return true;
+}
+
+function seven(log: string[]): 7 {
+  log.push("seven");
+
+  return 7;
+}
+
+function main(): void {
+  const cat: Cat | Dog = new Cat(9);
+  const dog: Cat | Dog = new Dog(["rex"]);
+  console.log(named(cat), named(dog), cat.kind, dog.kind);
+
+  const flags = new Flags();
+  console.log(flags.on, flags.size, JSON.stringify(flags));
+
+  const log: string[] = [];
+
+  yes(log);
+  seven(log);
+
+  const both = yes(log) && seven(log) == 7;
+
+  console.log(both, log.join(" "));
+}
+
+main();

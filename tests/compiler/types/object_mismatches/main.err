@@ -1,0 +1,60 @@
+main.tz:19:10: error TZ2672: type 'A' is not assignable to type 'Named'; an instance of a class is only of its class's type and of those it extends or implements: write 'implements Named' in the class
+  return one;
+         ^
+main.tz:23:10: error TZ2672: type 'A' is not assignable to type 'Counted'; an instance of a class is only of its class's type and of those it extends or implements: write 'implements Counted' in the class
+  return one;
+         ^
+main.tz:27:10: error TZ2501: type '[string, int]' is not assignable to type 'Named'
+  return one;
+         ^
+main.tz:31:10: error TZ2513: type 'Named' is not assignable to type 'A'; an object literal is never an instance of a class: create one with 'new A(...)'
+  return one;
+         ^
+main.tz:35:10: error TZ2501: type '[string, int]' is not assignable to type '[string, string]'
+  return one;
+         ^
+main.tz:39:10: error TZ2501: type 'Wide' is not assignable to type 'Named'; an object must have exactly the fields of its type, and this one has the extra field 'count'
+  return one;
+         ^
+main.tz:43:10: error TZ2501: type 'Named' is not assignable to type 'Wide'; it has no field 'count'
+  return one;
+         ^
+main.tz:47:10: error TZ2900: type 'object' is not assignable to type 'Named'; an object may be of any class: check which first, e.g. 'if (one instanceof C) ...'
+  return one;
+         ^
+main.tz:51:10: error TZ2501: type 'Named' is not assignable to type 'Counted'; an object must have exactly the fields of its type, and this one has the extra field 'name'
+  return one;
+         ^
+main.tz:55:10: error TZ2501: type 'Named' is not assignable to type '[string, int]'
+  return one;
+         ^
+main.tz:63:10: error TZ2501: type '{ inner: Named }' is not assignable to type '{ inner: Wide }'; field 'inner' is 'Named' here and 'Wide' in '{ inner: Wide }'
+  return one;
+         ^
+main.tz:67:10: error TZ2501: type 'Named[]' is not assignable to type 'Wide[]'; it has no field 'count'
+  return one;
+         ^
+main.tz:71:10: error TZ2501: type 'Map<string, Named>' is not assignable to type 'Map<string, Wide>'
+  return one;
+         ^
+main.tz:75:10: error TZ2690: type '() => Named' is not assignable to type '() => Wide'; the types of functions must match exactly: wrap it in an arrow that converts what it needs
+  return one;
+         ^
+main.tz:79:10: error TZ2501: type 'Result<Named, string>' is not assignable to type 'Result<Wide, string>'
+  return one;
+         ^
+main.tz:83:10: error TZ2501: type '{ inner: Named | [string, int] }' is not assignable to type '{ inner: Named }'; field 'inner' is 'Named | [string, int]' here and 'Named' in '{ inner: Named }'
+  return one;
+         ^
+main.tz:87:10: error TZ2501: type '(Named | [string, int])[]' is not assignable to type 'Named[]'
+  return one;
+         ^
+main.tz:91:10: error TZ2501: type 'Map<string, int>' is not assignable to type 'Record<string, int>'
+  return one;
+         ^
+main.tz:95:10: error TZ2501: type 'Record<string, Named>' is not assignable to type 'Record<string, Wide>'
+  return one;
+         ^
+main.tz:99:10: error TZ2501: type 'Set<string>' is not assignable to type 'string[]'
+  return one;
+         ^

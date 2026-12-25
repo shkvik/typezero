@@ -21,10 +21,7 @@ import {
   kMatchArrayClass,
   kNoPlace,
 } from "../../const/expression-types.const.tz";
-import {
-  DeclaredVariable,
-  VariableDoor,
-} from "../../types/expression-types.types.tz";
+import { DeclaredVariable } from "../../types/expression-types.types.tz";
 
 partial class ExpressionTypes {
   private patternSource(
@@ -68,7 +65,9 @@ partial class ExpressionTypes {
     module: int,
   ): Type {
     if (written == undefined) {
-      return this.typed(init, undefined, module);
+      const given = this.typed(init, undefined, module);
+
+      return this.sharedOpened(init, given, module);
     }
 
     const context: TypeContext = {

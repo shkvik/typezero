@@ -1,0 +1,20 @@
+export const kNoClass = -1;
+export const kNoFunction = -1;
+export const kThisWord = "this";
+export const kSuperWord = "super";
+export const kSlotMark = "$";
+export const kClassMark = "$home";
+export const kLentChoice = "Mut";
+export const kCopiedChoice = "copy";
+export const kEndless = 2147483647;
+export const kMostPasses = 40;
+export const kGuestShown = "guestShown";
+export const kGuestsCleared = "guestsCleared";
+export const kPrintingNames = ["console", "JSON", "Object"];
+export const kAskingMethods = [
+  "includes",
+  "indexOf",
+  "lastIndexOf",
+  "has",
+  "delete",
+];

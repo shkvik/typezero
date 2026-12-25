@@ -1,0 +1,74 @@
+class Entry {
+  public constructor(public text: string) {}
+}
+
+class Box {
+  public readonly entries: Shared<Entry[]>;
+
+  public constructor() {
+    this.entries = new Shared<Entry[]>([new Entry("a")]);
+  }
+
+  public clear(): void {
+    this.entries.length = 0;
+  }
+
+  public first(): Entry | undefined {
+    return this.entries[0];
+  }
+}
+
+class Bus {
+  private readonly handlers: Shared<(() => void)[]>;
+
+  public constructor() {
+    this.handlers = new Shared<(() => void)[]>();
+  }
+
+  public on(handler: Own<() => void>): void {
+    this.handlers.push(handler);
+  }
+
+  public emit(): void {
+    for (const handler of this.handlers) {
+      handler();
+    }
+  }
+}
+
+function cleared(red: Read<Box>, blue: Box): void {
+  const first = red.entries[0];
+
+  blue.clear();
+  console.log(first?.text);
+}
+
+function looped(red: Read<Box>): void {
+  for (const entry of red.entries) {
+    red.entries.push(new Entry(entry.text));
+  }
+}
+
+function replaced(): void {
+  let red = new Box();
+  const first = red.entries[0];
+
+  red = new Box();
+  console.log(first?.text);
+}
+
+function main(): void {
+  const red = new Box();
+  const bus = new Bus();
+  const same = bus;
+
+  cleared(red, red);
+  looped(red);
+  replaced();
+  bus.on(() => {
+    same.on(() => {});
+  });
+  bus.emit();
+}
+
+main();

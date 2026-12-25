@@ -1,0 +1,273 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import {
+  ClassDecl,
+  ClassField,
+  FieldKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import { ExprKind } from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { TypeMark } from "../../../program/ast/types/ast.types.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kCopiedChoice,
+  kLentChoice,
+  kNoClass,
+  kNoFunction,
+  kThisWord,
+} from "../const/foreign-fields.const.tz";
+import { ClassEntry, ForeignField } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private gathered(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const module of this.values.types.program.modules) {
+      if (module.source.isLibrary) {
+        continue;
+      }
+
+      for (const item of tree.stmtsOf(module.file.itemsList)) {
+        if (item.kind == StmtKind.Class) {
+          this.classGathered(module.id, item);
+        }
+      }
+      for (const part of tree.classesOf(module.partsList)) {
+        for (const method of tree.functionsOf(part.methodsList)) {
+          this.methodHomes.set(method.id, module.id);
+        }
+      }
+    }
+
+    const ids = Array.from(this.entries.keys());
+
+    for (const id of ids) {
+      this.foreignGathered(id);
+    }
+  }
+
+  private classGathered(module: int, decl: ClassDecl): void {
+    const tree = this.values.types.program.tree;
+
+    const type = this.values.declaredClassType(module, decl);
+    const base = this.values.types.baseClassOf(type);
+    const made = tree
+      .functionsOf(decl.constructorsList)
+      .find((one) => tree.blockAt(one.bodyId) != undefined);
+    let baseId = kNoClass;
+
+    if (base != undefined) {
+      baseId = this.values.classDeclOf(base)?.id ?? kNoClass;
+    }
+
+    this.classIds.set(`${module} ${decl.loc}`, decl.id);
+    this.entries.set(decl.id, {
+      id: decl.id,
+      module,
+      loc: decl.loc,
+      name: decl.name ?? "",
+      baseId,
+      isGeneric: tree.typeParamsOf(decl.typeParamsList).length > 0,
+      madeId: made?.id ?? kNoFunction,
+    });
+
+    if (baseId != kNoClass) {
+      const known = this.childIds.get(baseId)?.slice() ?? [];
+
+      known.push(decl.id);
+      this.childIds.set(baseId, known);
+    }
+  }
+
+  private foreignGathered(id: int): void {
+    const tree = this.values.types.program.tree;
+
+    const decl = tree.classOf(id);
+    const entry = this.entryOf(id);
+    if (entry == undefined) {
+      return;
+    }
+
+    const type = this.values.declaredClassType(entry.module, decl);
+    const typed = this.values.instanceFields(type)?.slice() ?? [];
+    const made = tree.functionAt(entry.madeId);
+    const found: ForeignField[] = [];
+
+    this.storesGathered(id, made);
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const fieldType = typed.find((one) => one.name == field.name)?.type;
+
+      this.choiceNoted(entry.module, field, fieldType);
+
+      if (fieldType == undefined || !this.isForeign(field, fieldType)) {
+        continue;
+      }
+
+      const foreign = this.foreignOf(id, field, fieldType, made);
+      if (foreign != undefined) {
+        found.push(foreign);
+        this.hasFields = true;
+      }
+    }
+
+    this.fields.set(id, found);
+  }
+
+  private choiceNoted(
+    module: int,
+    field: ClassField,
+    type: Type | undefined,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const ref = tree.typeRefAt(field.typeId);
+    if (field.form != FieldKind.Parameter || ref == undefined) {
+      return;
+    }
+    if (type == undefined || tree.markOf(ref) != TypeMark.None) {
+      return;
+    }
+
+    const isObject =
+      type.kind == TypeKind.Instance || type.kind == TypeKind.Object;
+    if (this.isForeign(field, type)) {
+      this.chosen.push({ module, loc: ref.loc, text: kLentChoice });
+    } else if (isObject && this.values.isCopy(type)) {
+      this.chosen.push({ module, loc: ref.loc, text: kCopiedChoice });
+    }
+  }
+
+  private isForeign(field: ClassField, type: Type): boolean {
+    const tree = this.values.types.program.tree;
+
+    const isKept =
+      field.form == FieldKind.Static || field.form == FieldKind.ArrowMethod;
+    if (isKept) {
+      return false;
+    }
+
+    const isTyped = type.kind == TypeKind.TypeParameter;
+    const mark = tree.markOf(tree.typeRefAt(field.typeId));
+    if (mark == TypeMark.Mut || mark == TypeMark.Read) {
+      return isTyped || !this.values.isCopy(type);
+    }
+    if (mark != TypeMark.None || field.form != FieldKind.Parameter) {
+      return false;
+    }
+
+    const isOpen =
+      isTyped || type.kind == TypeKind.Function || type.kind == TypeKind.Error;
+
+    return !isOpen && !this.values.isCopy(type);
+  }
+
+  private readonly foreignOf(
+    id: int,
+    field: ClassField,
+    type: Type,
+    made: FunctionDecl | undefined,
+  ): ForeignField | undefined {
+    const tree = this.values.types.program.tree;
+
+    const params = tree.paramsOf(made?.paramsList);
+    const mark = tree.markOf(tree.typeRefAt(field.typeId));
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (
+        param != undefined &&
+        this.stores.get(`${id} ${param.loc}`) == field.name
+      ) {
+        return {
+          name: field.name,
+          loc: field.loc,
+          isRead: mark == TypeMark.Read,
+          isProperty: field.form == FieldKind.Parameter,
+          param: param.name,
+          paramLoc: param.loc,
+          paramIndex: index,
+          type,
+        };
+      }
+    }
+
+    return undefined;
+  }
+
+  private storesGathered(id: int, made: FunctionDecl | undefined): void {
+    const tree = this.values.types.program.tree;
+
+    const body = tree.blockAt(made?.bodyId);
+    const params = tree.paramsOf(made?.paramsList);
+
+    for (const stmt of tree.stmtsOf(body?.bodyList)) {
+      const store = this.storeOf(stmt);
+      if (store == undefined) {
+        continue;
+      }
+
+      const param = params.find((one) => one.name == store.param);
+      if (param != undefined) {
+        this.stores.set(`${id} ${param.loc}`, store.field);
+      }
+    }
+  }
+
+  private readonly storeOf(
+    stmt: Stmt,
+  ): { field: string; param: string } | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (stmt.kind != StmtKind.Expr) {
+      return undefined;
+    }
+
+    const assign = tree.exprOf(stmt.exprId);
+    if (assign.kind != ExprKind.Assign || assign.op != undefined) {
+      return undefined;
+    }
+
+    const target = tree.exprOf(assign.targetId);
+    const value = tree.exprOf(assign.valueId);
+    if (target.kind != ExprKind.Member || value.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    if (object.kind != ExprKind.Name || object.name != kThisWord) {
+      return undefined;
+    }
+
+    return { field: target.name, param: value.name };
+  }
+
+  private readonly entryOf(id: int): ClassEntry | undefined {
+    return this.entries.get(id);
+  }
+
+  private readonly fieldsOf(id: int): ForeignField[] {
+    return this.fields.get(id)?.slice() ?? [];
+  }
+
+  private readonly foreignNamed(
+    id: int,
+    name: string,
+  ): ForeignField | undefined {
+    let at = id;
+
+    while (at != kNoClass) {
+      const found = this.fieldsOf(at).find((one) => one.name == name);
+      if (found != undefined) {
+        return found;
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+
+    return undefined;
+  }
+}

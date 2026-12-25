@@ -909,6 +909,25 @@ theorem Back.fits (fits : Fits frame guest origin place tag c m)
       exact fits.sized x t known
     · rw [backTag_out framed] at known
       exact back.exit.sized x t known
+  case choice =>
+    intro x t known
+    by_cases framed : calleeFrame place tag m roots params x
+    · rw [backTag_in framed] at known
+      have cells : m1.cells x = m.cells x := back.kept.cells x framed
+      try dsimp only
+      rw [cells]
+      exact fits.choice x t known
+    · rw [backTag_out framed] at known
+      exact back.exit.choice x t known
+  case choices =>
+    intro k after u y known frozen under
+    rcases after_root known with ⟨_, shape, names, _, is⟩ | ⟨other, found⟩
+    · rw [is] at frozen
+      cases frozen
+    · obtain ⟨_, root, was, _, same_shape, _, same_frozen, _⟩ := called_root found
+      try dsimp only at under
+      rw [if_no other, same_shape] at under
+      exact fits.choices_kept outer was (same_frozen.symm.trans frozen) under
   case empties =>
     intro k after known alive soft_k e among
     try dsimp only

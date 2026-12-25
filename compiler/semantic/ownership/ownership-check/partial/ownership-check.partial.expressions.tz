@@ -10,9 +10,6 @@ import {
   IndexExpr,
   MemberExpr,
   NameExpr,
-  ObjectLitExpr,
-  Property,
-  PropertyKind,
   UnaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
@@ -27,9 +24,8 @@ import {
   Place,
   Variable,
 } from "../types/ownership-check.types.tz";
-import { kElementStep, kThisName } from "../const/ownership-check.const.tz";
+import { kElementStep, kEnvName } from "../const/ownership-check.const.tz";
 import { kSymbolEqualsKey } from "../../hidden-code/const/hidden-code.const.tz";
-import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
 
 partial class OwnershipCheck {
   private evaluate(expr: Expr): Operand {
@@ -203,6 +199,12 @@ partial class OwnershipCheck {
     }
 
     const objectExpr = tree.exprOf(expr.objectId);
+    if (this.isProcessPart(objectExpr) && expr.name != kEnvName) {
+      return this.isCopyExpr(expr)
+        ? this.copyOperand(expr.loc)
+        : this.freshOperand(expr.loc);
+    }
+
     const base = this.evaluateBase(objectExpr);
     const object = this.keptBase(base, objectExpr, expr);
     const stepped = this.stepInto(object, expr.name, expr.loc, isChecked);
@@ -515,94 +517,6 @@ partial class OwnershipCheck {
     }
 
     return { kind: OperandKind.Fresh, loans, loc: expr.loc };
-  }
-
-  private isSpreadOfCopies(expr: Expr): boolean {
-    const type = this.values.answers.typeOf(expr);
-    const item = type == undefined ? undefined : this.values.iteratedItem(type);
-
-    return item != undefined && this.values.isCopy(item);
-  }
-
-  private evaluateObject(expr: ObjectLitExpr): Operand {
-    const tree = this.values.types.program.tree;
-
-    for (const property of tree.propertiesOf(expr.propsList)) {
-      const form = property.form;
-      if (form.kind == PropertyKind.Computed) {
-        const key = tree.exprOf(form.keyId);
-
-        this.evaluate(key);
-      }
-      if (form.kind == PropertyKind.Method) {
-        continue;
-      }
-      if (form.kind != PropertyKind.Spread) {
-        const valueExpr = tree.exprOf(property.valueId);
-        const wanted = this.propertyWanted(expr, property.name);
-
-        this.widenFor(valueExpr, wanted);
-        this.checkLooks(valueExpr, wanted, ParamMode.Own);
-      }
-
-      const operand = this.evaluateFor(
-        tree.exprOf(property.valueId),
-        CallbackMode.Kept,
-      );
-      const place = this.placeIn(operand);
-      const isFields =
-        form.kind == PropertyKind.Spread &&
-        operand.kind == OperandKind.Place &&
-        place != undefined;
-      if (isFields && place != undefined) {
-        this.takeFields(expr, property, place);
-
-        continue;
-      }
-
-      const value = tree.exprOf(property.valueId);
-
-      this.take(operand, value);
-    }
-
-    return this.freshOperand(expr.loc);
-  }
-
-  private takeFields(
-    expr: ObjectLitExpr,
-    spread: Property,
-    place: Place,
-  ): void {
-    const tree = this.values.types.program.tree;
-
-    const later = tree
-      .propertiesOf(expr.propsList)
-      .slice(
-        tree
-          .propertiesOf(expr.propsList)
-          .findIndex((one) => one.loc == spread.loc) + 1,
-      );
-
-    for (const name of this.spreadFieldNames(tree.exprOf(spread.valueId))) {
-      const isWritten = later.some(
-        (one) => one.form.kind != PropertyKind.Spread && one.name == name,
-      );
-      if (isWritten) {
-        continue;
-      }
-
-      const field = this.extended(place, name);
-      const value = tree.exprOf(spread.valueId);
-      const type = this.spreadFieldType(value, name);
-      if (type != undefined && this.values.isCopy(type)) {
-        continue;
-      }
-
-      this.take(
-        this.placeOperand(field, tree.exprOf(spread.valueId).loc),
-        tree.exprOf(spread.valueId),
-      );
-    }
   }
 
   private evaluateAwait(value: Expr, loc: int): Operand {

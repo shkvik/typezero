@@ -1,0 +1,120 @@
+type Player = {
+  cards: int[];
+};
+
+class State {
+  public players: Player[];
+  public turn: int;
+
+  public constructor() {
+    this.players = [{ cards: [1, 2] }, { cards: [3] }];
+    this.turn = 0;
+  }
+}
+
+class Log {
+  public readonly lines: string[];
+
+  public constructor() {
+    this.lines = [];
+  }
+}
+
+class Bank {
+  private spent: int;
+  private readonly state: Mut<State>;
+
+  public constructor(state: State) {
+    this.state = state;
+    this.spent = 0;
+  }
+
+  public spend(seat: int): void {
+    this.state.players[seat]?.cards.pop();
+    this.spent += 1;
+  }
+
+  public readonly count(seat: int): int {
+    return this.state.players[seat]?.cards.length ?? 0;
+  }
+
+  public readonly player(seat: int): Read<Player> | undefined {
+    return this.state.players[seat];
+  }
+
+  public spendAll(): void {
+    let total = 0;
+
+    this.state.players.forEach((player) => {
+      total += player.cards.length;
+    });
+    this.state.turn += total;
+    this.spent += total;
+  }
+}
+
+class Build {
+  private readonly bank: Bank;
+
+  public constructor(private readonly state: Mut<State>) {
+    this.bank = new Bank(this.state);
+  }
+
+  public road(seat: int): int {
+    this.bank.spend(seat);
+    this.state.turn += 1;
+
+    return this.bank.count(seat);
+  }
+}
+
+class Told {
+  public constructor(
+    private readonly state: Mut<State>,
+    private readonly log: Mut<Log>,
+  ) {}
+
+  public road(): void {
+    this.state.turn += 1;
+    this.log.lines.push(`turn ${this.state.turn}`);
+  }
+}
+
+class Guest {
+  public readonly build: Build;
+
+  public constructor(private readonly state: Mut<State>) {
+    this.build = new Build(this.state);
+  }
+}
+
+class Engine {
+  public readonly build: Build;
+
+  public constructor(private readonly state: Own<State>) {
+    this.build = new Build(this.state);
+  }
+
+  public readonly turn(): int {
+    return this.state.turn;
+  }
+}
+
+function newEngine(): Engine {
+  return new Engine(new State());
+}
+
+function finish(build: Build): int {
+  build.road(0);
+
+  return build.road(1);
+}
+
+function main(): void {
+  const state = new State();
+  const guest = new Guest(state);
+
+  console.log(finish(guest.build), state.turn);
+}
+
+main();

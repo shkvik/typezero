@@ -58,6 +58,7 @@ export type Module = {
   readonly partsList: AstList;
   readonly isDeclarationOnly: boolean;
   readonly declaredList: AstList;
+  readonly isLate: boolean;
 };
 
 export enum BuiltinText {

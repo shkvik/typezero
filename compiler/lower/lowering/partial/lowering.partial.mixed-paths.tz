@@ -1,0 +1,176 @@
+import {
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isMixedPath(frame: Frame, expr: MemberExpr): boolean {
+    const tree = this.values.types.program.tree;
+    const holder = tree.exprOf(expr.objectId);
+    if (holder.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const base = this.typeIn(frame, tree.exprOf(holder.objectId));
+    const result = this.typeIn(frame, expr);
+    if (base == undefined || result == undefined) {
+      return false;
+    }
+
+    const isTaken = !this.isManaged(result) || this.values.isCopy(result);
+    if (base.kind != TypeKind.Union || !isTaken) {
+      return false;
+    }
+
+    return this.isMixedHolder(base, holder.name, expr.name);
+  }
+
+  private isMixedHolder(base: Type, name: string, inner: string): boolean {
+    const spots = this.mixedSpots(base, name);
+    const first = spots[0];
+    if (first == undefined || spots.length < 2) {
+      return false;
+    }
+    if (spots.length != this.values.types.definedParts(base).length) {
+      return false;
+    }
+
+    let isOneType: boolean = true;
+
+    for (const spot of spots) {
+      const isObject =
+        spot.type.kind == TypeKind.Object ||
+        spot.type.kind == TypeKind.Instance;
+      if (!isObject) {
+        return false;
+      }
+      if (this.layoutField(this.layoutOf(spot.type), inner) == undefined) {
+        return false;
+      }
+      if (spot.type.id != first.type.id) {
+        isOneType = false;
+      }
+    }
+
+    return !isOneType;
+  }
+
+  private mixedPathValue(
+    frame: Frame,
+    expr: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const holder = tree.exprOf(expr.objectId);
+    const result = this.typeIn(frame, expr);
+    const resultIr = this.typeOrUndefined(result);
+    if (holder.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = this.value(frame, tree.exprOf(holder.objectId));
+    if (object == undefined || result == undefined || resultIr == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const end = made.block("path.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    const parts = this.values.types.definedParts(object.tz);
+    const isLoose = this.isLooseUnion(parts);
+
+    for (const part of parts) {
+      const layout = this.partLayoutOf(part);
+      const spot = this.layoutField(layout, holder.name);
+      if (layout == undefined || spot == undefined) {
+        continue;
+      }
+
+      const here = made.block("path.here");
+      const next = made.block("path.next");
+      const test = this.partTest(made, object.value, part, layout);
+
+      made.conditionalBranch(test, here, next);
+      made.open(here);
+      this.isLooseObject = isLoose;
+
+      const inside = this.pathHolder(frame, object.value, layout, spot);
+
+      this.isLooseObject = false;
+
+      const found = this.pathEnd(frame, inside, spot.type, expr, result);
+      if (found == undefined) {
+        return undefined;
+      }
+
+      values.push(found.value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    const none = this.ir.zero(resultIr);
+
+    values.push(none);
+    blocks.push(made.currentBlock());
+    made.branch(end);
+    made.open(end);
+
+    const value = made.phi(resultIr, values, blocks);
+
+    this.dropping(frame, object);
+
+    return { type: resultIr, value, tz: result, owned: true };
+  }
+
+  private pathHolder(
+    frame: Read<Frame>,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    spot: LayoutField,
+  ): LLVMValue {
+    const pointer = this.namedField(frame.made, object, layout, spot);
+    if (spot.ir != kPointerType) {
+      return pointer;
+    }
+
+    return frame.made.load(kPointerType, pointer);
+  }
+
+  private pathEnd(
+    frame: Frame,
+    holder: LLVMValue,
+    type: Type,
+    expr: MemberExpr,
+    result: Type,
+  ): IrValue | undefined {
+    const layout = this.layoutOf(type);
+    const spot = this.layoutField(layout, expr.name);
+    if (layout == undefined || spot == undefined) {
+      return undefined;
+    }
+
+    const pointer = this.namedField(frame.made, holder, layout, spot);
+    const loaded: IrValue = {
+      type: spot.ir,
+      value: frame.made.load(spot.ir, pointer),
+      tz: spot.type,
+    };
+    const converted = this.converted(frame, loaded, result, expr.loc);
+    if (converted == undefined) {
+      return undefined;
+    }
+
+    return this.owning(frame, converted);
+  }
+}

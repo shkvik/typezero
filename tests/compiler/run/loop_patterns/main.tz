@@ -1,0 +1,51 @@
+class Item {
+  public constructor(public name: string) {}
+}
+
+type Row = { title: string; items: Item[]; count: int };
+
+function rows(): [string, string][] {
+  return [["a", "p"], ["b", "x"]];
+}
+
+function items(): [string, Item][] {
+  return [["a", new Item("p")], ["b", new Item("q")]];
+}
+
+function mixed(): [string, string | int][] {
+  return [["a", 1], ["b", "x"]];
+}
+
+function lines(): Row[] {
+  return [{ title: "t", items: [new Item("r")], count: 2 }];
+}
+
+function main(): void {
+  for (const [name, item] of rows()) {
+    console.log(name, item);
+  }
+  for (const [name] of items()) {
+    console.log(name);
+  }
+  for (const [name, item] of mixed()) {
+    console.log(`${name}=${item}`);
+  }
+  for (const { title, items, count } of lines()) {
+    console.log(title, items.length, count);
+  }
+  for (const [name, item] of items()) {
+    if (name == "a") {
+      continue;
+    }
+
+    console.log(item.name);
+  }
+
+  const list = rows();
+
+  for (const [name, item] of list) {
+    console.log(name, item, list.length);
+  }
+}
+
+main();

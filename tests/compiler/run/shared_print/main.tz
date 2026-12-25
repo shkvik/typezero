@@ -1,0 +1,51 @@
+class Note {
+  public constructor(
+    public readonly id: int,
+    public text: string,
+  ) {}
+}
+
+class Notes {
+  private readonly notes: Shared<Map<int, Note>>;
+  public readonly names: Shared<string[]>;
+  public readonly title: string;
+
+  public constructor(title: string) {
+    this.notes = new Shared<Map<int, Note>>();
+    this.names = new Shared<string[]>(["first"]);
+    this.title = title;
+  }
+
+  public add(id: int, text: string): void {
+    this.notes.set(id, new Note(id, text));
+    this.names.push(text);
+  }
+}
+
+class App {
+  public constructor(
+    public readonly notes: Notes,
+    public readonly last: Shared<Note>,
+  ) {}
+}
+
+function main(): void {
+  const notes = new Notes("mine");
+
+  notes.add(1, "one");
+  notes.add(2, "two");
+
+  const app = new App(notes, new Shared<Note>(7, "seven"));
+
+  console.log(notes.names, notes);
+  console.log(app);
+  const all = [app.last, app.last];
+
+  console.log(all);
+  console.log(JSON.stringify(app));
+  console.log(JSON.stringify(app.last, undefined, 2));
+  app.last.text = "changed";
+  console.log(app.last);
+}
+
+main();

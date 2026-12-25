@@ -167,3 +167,9 @@ export type ActsPhi = {
   readonly shapes: readonly int[];
   readonly codes: readonly int[];
 };
+
+export type ActsDoubt = {
+  readonly module: int;
+  readonly loc: int;
+  readonly text: string;
+};

@@ -1,0 +1,59 @@
+interface Node {
+  readonly label: string;
+  readonly next(): Node | undefined;
+}
+
+class Leaf implements Node {
+  public readonly label: string;
+
+  public constructor(label: string) {
+    this.label = label;
+  }
+
+  public readonly next(): Node | undefined {
+    return undefined;
+  }
+}
+
+class Link implements Node {
+  public readonly label: string;
+  private readonly weight: double;
+
+  public constructor(label: string, weight: double) {
+    this.label = label;
+    this.weight = weight;
+  }
+
+  public readonly next(): Node | undefined {
+    if (this.weight > 1.0) {
+      return new Link(`${this.label}+`, this.weight - 1.0);
+    }
+
+    return new Leaf("end");
+  }
+}
+
+function walked(start: Node): string {
+  const labels: string[] = [];
+  let current: Node | undefined = start;
+
+  while (current != undefined) {
+    labels.push(current.label);
+    current = current.next();
+  }
+
+  return labels.join(" ");
+}
+
+function main(): void {
+  console.log(walked(new Link("a", 2.5)));
+  console.log(walked(new Leaf("b")));
+
+  const all: Node[] = [new Leaf("x"), new Link("y", 0.5)];
+
+  console.log(JSON.stringify(all));
+  console.log(all);
+  console.log(all.filter((one) => one instanceof Link).length);
+}
+
+main();

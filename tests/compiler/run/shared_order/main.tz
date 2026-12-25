@@ -1,0 +1,10 @@
+import { said } from "./log.tz";
+import { First } from "./first.tz";
+import { Store } from "./a.tz";
+
+said("main");
+
+const store = new Store();
+const first = new First();
+
+console.log(store.bags.length, first.list.length);

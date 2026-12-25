@@ -1,0 +1,11 @@
+import { said } from "./log.tz";
+
+said("first");
+
+export class First {
+  public readonly list: Shared<string[]>;
+
+  public constructor() {
+    this.list = new Shared<string[]>();
+  }
+}

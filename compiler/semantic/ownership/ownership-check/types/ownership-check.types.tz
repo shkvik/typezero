@@ -5,6 +5,7 @@ import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.
 import { Stmt } from "../../../../program/ast/types/ast.types.statements.tz";
 import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
 import { Type } from "../../../../program/type/types/type.types.tz";
+import { CallForm } from "../../../function-forms/types/function-forms.types.tz";
 
 export enum Holding {
   Copy,
@@ -41,6 +42,18 @@ export enum OperandKind {
   Borrowed,
   Nothing,
 }
+
+export type OwnershipHint = {
+  readonly module: int;
+  readonly loc: int;
+  readonly text: string;
+};
+
+export type GenericCall = {
+  readonly code: int;
+  readonly callees: readonly int[];
+  readonly freed: readonly int[];
+};
 
 export enum CallbackMode {
   During,
@@ -121,7 +134,6 @@ export type HeldCheck = {
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly write: HeldWrite;
 };
 
@@ -421,7 +433,6 @@ export type CallSite = {
   readonly code: Code;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly word: string;
 };
 
@@ -436,7 +447,6 @@ export type StaticCheck = {
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly key: int;
   readonly borrower: int;
   readonly word: string;
@@ -449,7 +459,6 @@ export type GivenCheck = {
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly key: int;
   readonly word: string;
   readonly other: string;
@@ -468,7 +477,6 @@ export type MovedCall = {
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly key: int;
   readonly word: string;
   readonly other: string;
@@ -478,7 +486,6 @@ export type LookCheck = {
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly key: int;
   readonly word: string;
   readonly other: string;
@@ -554,7 +561,6 @@ export type CallStep = {
   readonly home: int;
   readonly loc: int;
   readonly callees: readonly int[];
-  readonly isOpen: boolean;
   readonly isRepeated: boolean;
   readonly word: string;
 };
@@ -602,4 +608,14 @@ export type Derived = {
 export type CloneProblem = {
   readonly word: string;
   readonly other: string;
+};
+
+export type CodeForm = {
+  readonly home: int;
+  readonly form: CallForm;
+};
+
+export type OpenForm = {
+  readonly code: int;
+  readonly form: CallForm;
 };

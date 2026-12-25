@@ -1,0 +1,276 @@
+import {
+  CallExpr,
+  Expr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { kPointerType, kStringType } from "../const/lowering.const.tz";
+
+partial class Lowering {
+  private boxHeld(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const first = tree.argumentsOf(call.argsList)[0];
+    const result = this.typeOf(call);
+    if (first == undefined || result == undefined) {
+      return undefined;
+    }
+
+    const inner = this.optionalInner(result);
+    const type = this.irType(result);
+    const given = this.value(frame, tree.exprOf(first.exprId));
+    if (inner == undefined || type == undefined || given == undefined) {
+      this.notLowered(frame.module, call.loc, "this call of heldAs");
+
+      return undefined;
+    }
+
+    const unknown = this.values.types.store.plain(TypeKind.Unknown);
+    const box = this.converted(frame, given, unknown, call.loc);
+    if (box == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const end = made.block("held.end");
+    const next = made.block("held.next");
+    const test = made.block("held.test");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    made.conditionalBranch(this.hasValue(frame, box), test, next);
+    made.open(test);
+
+    for (const name of this.partsFor(inner)) {
+      const isMade = this.partHeld(frame, box, name, result, values, blocks);
+      if (!isMade) {
+        return undefined;
+      }
+
+      made.branch(end);
+      made.open(this.nextPart(frame));
+    }
+
+    this.dropping(frame, box);
+    made.branch(next);
+    made.open(next);
+
+    const nothing = this.ir.zero(type);
+
+    values.push(nothing);
+    blocks.push(made.currentBlock());
+    made.branch(end);
+    made.open(end);
+
+    const value = made.phi(type, values, blocks);
+
+    return { type, value, tz: result, owned: true };
+  }
+
+  private jsonHeld(
+    frame: Frame,
+    expr: Expr,
+    loc: int,
+  ): IrValue | undefined {
+    const made = frame.made;
+    const json = this.values.types.store.plain(TypeKind.Json);
+    const box = this.value(frame, expr);
+    const name = this.boxedPart(json, false);
+    if (box == undefined) {
+      return undefined;
+    }
+
+    const type = this.optionalJson();
+    const none = this.ir.zero(kPointerType);
+    const absent: IrValue = { type: kPointerType, value: none, tz: type };
+    const place = this.boxPlace(frame, box, name ?? "");
+    if (place == undefined) {
+      return absent;
+    }
+
+    const end = made.block("json.end");
+    const test = made.block("json.test");
+    const hit = made.block("json.hit");
+    const values: LLVMValue[] = [none];
+    const blocks: LLVMBlock[] = [made.currentBlock()];
+
+    made.conditionalBranch(this.hasValue(frame, box), test, end);
+    made.open(test);
+
+    const raw = this.loaded(frame, place);
+
+    values.push(none);
+    blocks.push(made.currentBlock());
+    made.conditionalBranch(this.hasValue(frame, raw), hit, end);
+    made.open(hit);
+
+    const inside = this.insideValue(frame, raw, json);
+    const copy = this.jsonCloned(frame, inside, loc);
+    if (copy == undefined) {
+      return undefined;
+    }
+
+    values.push(copy.value);
+    blocks.push(made.currentBlock());
+    made.branch(end);
+    made.open(end);
+
+    const value = made.phi(kPointerType, values, blocks);
+
+    this.dropping(frame, box);
+
+    return { type: kPointerType, value, tz: type, owned: true };
+  }
+
+  private partsHeld(type: Type): Type[] {
+    if (type.kind != TypeKind.Union || !this.isMixed(type)) {
+      return this.familyTypes(this.isManyBox(type));
+    }
+
+    const parts: Type[] = [];
+
+    for (const part of this.values.types.definedParts(type)) {
+      const held = this.boxedAs(part);
+      if (!parts.some((one) => one.id == held.id)) {
+        parts.push(held);
+      }
+    }
+
+    return parts;
+  }
+
+  private boxText(
+    frame: Frame,
+    box: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const made = frame.made;
+    const isMany = this.isManyBox(box.tz);
+    const end = made.block("text.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    for (const part of this.partsHeld(box.tz)) {
+      const name = this.boxedPart(part, isMany) ?? "";
+      const place = this.boxPlace(frame, box, name);
+      if (place == undefined) {
+        continue;
+      }
+
+      const raw = this.loaded(frame, place);
+      const hit = made.block("text.hit");
+      const next = made.block("text.next");
+
+      made.conditionalBranch(this.hasValue(frame, raw), hit, next);
+      made.open(hit);
+
+      const inside = this.insideValue(frame, raw, part);
+      const text = this.wholeText(frame, inside, loc);
+      if (text == undefined) {
+        return undefined;
+      }
+
+      values.push(text.value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    this.boxStopped(frame);
+    made.open(end);
+
+    const tz = this.values.types.store.plain(TypeKind.String);
+    const value = made.phi(kStringType, values, blocks);
+
+    this.dropping(frame, box);
+
+    return { type: kStringType, value, tz, owned: true };
+  }
+
+  private wholeText(
+    frame: Frame,
+    value: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const part = this.textPart(frame, value, loc);
+    if (part == undefined) {
+      return undefined;
+    }
+    if (this.isString(part.tz)) {
+      return this.owning(frame, part);
+    }
+
+    return this.joined(frame, [part]);
+  }
+
+  private partsFor(wanted: Type): string[] {
+    const own = this.boxedPart(wanted, false);
+    const names: string[] = [];
+
+    if (own != undefined) {
+      names.push(own);
+    }
+    if (wanted.kind != TypeKind.Instance) {
+      return names;
+    }
+
+    for (const part of this.familyTypes(false)) {
+      const isChild =
+        part.kind == TypeKind.Instance &&
+        part.id != wanted.id &&
+        this.values.types.converts(part, wanted);
+      if (isChild) {
+        names.push(this.boxedPart(part, false) ?? "");
+      }
+    }
+
+    return names;
+  }
+
+  private partHeld(
+    frame: Frame,
+    box: IrValue,
+    name: string,
+    result: Type,
+    values: LLVMValue[],
+    blocks: LLVMBlock[],
+  ): boolean {
+    const made = frame.made;
+    const place = this.boxPlace(frame, box, name);
+    if (place == undefined) {
+      return false;
+    }
+
+    const raw = this.loaded(frame, place);
+    const hit = made.block("held.hit");
+    const missed = made.block("held.missed");
+
+    this.missedPart = missed;
+    made.conditionalBranch(this.hasValue(frame, raw), hit, missed);
+    made.open(hit);
+
+    let found = this.loaded(frame, place);
+
+    if (this.isMovable(found)) {
+      found = this.emptiedField(frame, place, found);
+      this.dropping(frame, box);
+    } else {
+      found = this.copiedPart(frame, box, found);
+    }
+
+    const shifted = this.converted(frame, found, result, 0);
+    if (shifted == undefined) {
+      return false;
+    }
+
+    values.push(shifted.value);
+    blocks.push(made.currentBlock());
+
+    return true;
+  }
+
+  private nextPart(frame: Read<Frame>): LLVMBlock {
+    return this.missedPart ?? frame.made.currentBlock();
+  }
+}

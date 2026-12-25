@@ -1,0 +1,422 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  NewExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { MethodKind } from "../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kAskingMethods,
+  kNoClass,
+  kNoFunction,
+  kSuperWord,
+} from "../const/foreign-fields.const.tz";
+import {
+  KnownCallee,
+  PartSource,
+  PartUse,
+  SourceRoot,
+  Where,
+} from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private readonly isStatic(fn: FunctionDecl): boolean {
+    return fn.role?.method == MethodKind.Static;
+  }
+
+  private readonly methodNamed(
+    id: int,
+    name: string,
+  ): FunctionDecl | undefined {
+    const tree = this.values.types.program.tree;
+
+    return tree
+      .functionsOf(tree.classOf(id).methodsList)
+      .find((one) => one.name == name && !this.isStatic(one));
+  }
+
+  private familyOf(id: int, name: string): string {
+    const own = this.familyRootOf(id, name);
+    const root = this.kinRoots.get(`${own} ${name}`) ?? own;
+    const family = `${root} ${name}`;
+
+    this.familyRoots.set(family, root);
+
+    return family;
+  }
+
+  private calleeOf(
+    callee: Expr,
+    where: Where,
+  ): KnownCallee | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (callee.kind == ExprKind.Name && callee.name == kSuperWord) {
+      const baseId = this.entryOf(where.classId)?.baseId ?? kNoClass;
+
+      return this.makerOf(baseId);
+    }
+    if (callee.kind == ExprKind.Name) {
+      const target = this.values.valueTargetOf(callee, where.module);
+      if (target == undefined || target.kind != SymbolKind.Function) {
+        return undefined;
+      }
+      if (this.isLibrary(target.module)) {
+        return undefined;
+      }
+
+      const fn = this.values.functionDeclAt(target.module, target.loc);
+      if (fn == undefined) {
+        return undefined;
+      }
+
+      return { fn, module: target.module, family: "" };
+    }
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+
+    return (
+      this.methodCallee(object, callee.name, where) ??
+      this.staticCallee(object, callee.name, where)
+    );
+  }
+
+  private methodCallee(
+    object: Expr,
+    name: string,
+    where: Where,
+  ): KnownCallee | undefined {
+    let at = this.calledClassOf(object);
+
+    if (object.kind == ExprKind.Name && object.name == kSuperWord) {
+      at = this.entryOf(where.classId)?.baseId ?? kNoClass;
+    }
+
+    while (at != kNoClass) {
+      const entry = this.entryOf(at);
+      const fn = this.methodNamed(at, name);
+      if (fn != undefined && entry != undefined) {
+        const module = this.methodHomes.get(fn.id) ?? entry.module;
+
+        return { fn, module, family: this.familyOf(at, name) };
+      }
+
+      at = entry?.baseId ?? kNoClass;
+    }
+
+    return undefined;
+  }
+
+  private readonly staticCallee(
+    object: Expr,
+    name: string,
+    where: Where,
+  ): KnownCallee | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (object.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.values.valueTargetOf(object, where.module);
+    if (target == undefined || target.kind != SymbolKind.Class) {
+      return undefined;
+    }
+
+    const id = this.classIds.get(`${target.module} ${target.loc}`);
+    if (id == undefined) {
+      return undefined;
+    }
+
+    const fn = tree
+      .functionsOf(tree.classOf(id).methodsList)
+      .find((one) => one.name == name && this.isStatic(one));
+    if (fn == undefined) {
+      return undefined;
+    }
+
+    const module = this.methodHomes.get(fn.id) ?? target.module;
+
+    return { fn, module, family: "" };
+  }
+
+  private readonly makerOf(id: int): KnownCallee | undefined {
+    const tree = this.values.types.program.tree;
+
+    let at = id;
+
+    while (at != kNoClass) {
+      const entry = this.entryOf(at);
+      const made = tree.functionAt(entry?.madeId ?? kNoFunction);
+      if (entry != undefined && made != undefined) {
+        return { fn: made, module: entry.module, family: "" };
+      }
+
+      at = entry?.baseId ?? kNoClass;
+    }
+
+    return undefined;
+  }
+
+  private readonly isLibrary(module: int): boolean {
+    const opened = this.values.types.program.modules[module];
+
+    return opened == undefined || opened.source.isLibrary;
+  }
+
+  private callSeen(call: CallExpr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    const args = tree.argumentsOf(call.argsList);
+    const known = this.calleeOf(callee, where);
+
+    if (callee.kind == ExprKind.Member) {
+      this.memberSeen(callee, where);
+    } else {
+      this.visit(callee, PartUse.Free, where);
+    }
+
+    if (known == undefined) {
+      return this.strangeCalled(callee, args, where);
+    }
+
+    const hidden: string[] = [];
+
+    const isSeated =
+      callee.kind == ExprKind.Member &&
+      known.family != "" &&
+      this.isSeatCalled(callee, hidden, where);
+    if (
+      callee.kind == ExprKind.Member &&
+      known.family != "" &&
+      !isSeated
+    ) {
+      const object = tree.exprOf(callee.objectId);
+
+      for (const key of this.needsOf(this.methodNeeds, known.family)) {
+        const source = this.receiverSource(object, key, where);
+        const isTold =
+          source == undefined &&
+          this.needMissed(known, object, key, call, where);
+        if (!isTold) {
+          hidden.push(this.renderedNeed(source, key, call, where));
+        }
+      }
+    }
+
+    this.argumentsSeen(known, args, call, hidden, where);
+    this.callWritten(callee.loc, hidden, where);
+  }
+
+  private receiverSource(
+    object: Expr,
+    key: string,
+    where: Where,
+  ): PartSource | undefined {
+    if (object.kind == ExprKind.Name && object.name == kSuperWord) {
+      const twin = this.twinKey(where.classId, key);
+
+      return this.plainSource(SourceRoot.Field, twin);
+    }
+
+    return this.slotSource(object, key, where);
+  }
+
+  private argumentsSeen(
+    known: Read<KnownCallee>,
+    args: Read<CallArgument[]>,
+    call: Expr,
+    hidden: string[],
+    where: Where,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const params = tree.paramsOf(known.fn.paramsList);
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = tree.exprAt(args[index]?.exprId);
+      const param = params[index];
+      if (arg == undefined) {
+        continue;
+      }
+
+      const isTaken =
+        param != undefined &&
+        this.isPartParameter(known.fn, known.module, index);
+      if (!isTaken || param == undefined) {
+        this.visit(arg, PartUse.Lost, where);
+
+        continue;
+      }
+
+      this.visit(arg, PartUse.Bound, where);
+
+      const paramKey = `${known.module} ${param.loc}`;
+
+      for (const key of this.needsOf(this.paramNeeds, paramKey)) {
+        const source = this.slotSource(arg, key, where);
+
+        hidden.push(this.renderedNeed(source, key, call, where));
+      }
+    }
+  }
+
+  private isPartParameter(fn: FunctionDecl, module: int, index: int): boolean {
+    const type = this.values.functionTyped(module, fn.loc);
+    if (type.kind != TypeKind.Function) {
+      return false;
+    }
+
+    const shape = this.values.types.store.functionShapeOf(type);
+
+    return this.partOf(shape.params[index]?.type) != kNoClass;
+  }
+
+  private newSeen(expr: NewExpr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+    const known = this.makerOf(this.classOf(expr));
+    if (known == undefined) {
+      for (const arg of args) {
+        this.visitAt(arg.exprId, PartUse.Lost, where);
+      }
+
+      return;
+    }
+
+    const hidden: string[] = [];
+
+    this.twinsNoted(expr, where);
+    this.seatMade(expr, args, where);
+    this.argumentsSeen(known, args, expr, hidden, where);
+    this.callWritten(expr.loc, hidden, where);
+  }
+
+  private strangeCalled(
+    callee: Expr,
+    args: Read<CallArgument[]>,
+    where: Where,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    this.printedChecked(callee, args, where);
+
+    if (callee.kind != ExprKind.Member) {
+      return this.lostArguments(args, where);
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (this.partOfExpr(object) == kNoClass) {
+      return this.lostArguments(args, where);
+    }
+
+    for (const one of args) {
+      const arg = tree.exprAt(one.exprId);
+      if (arg == undefined) {
+        continue;
+      }
+      if (arg.kind == ExprKind.Function) {
+        this.callbackTied(tree.functionOf(arg.fnId), arg, object, where);
+        this.visit(arg, PartUse.Free, where);
+      } else if (kAskingMethods.includes(callee.name)) {
+        this.visit(arg, PartUse.Free, where);
+      } else {
+        this.visit(arg, PartUse.Bound, where);
+        this.placeFilled(object, arg, where);
+      }
+    }
+  }
+
+  private lostArguments(args: Read<CallArgument[]>, where: Where): void {
+    for (const one of args) {
+      this.visitAt(one.exprId, PartUse.Lost, where);
+    }
+  }
+
+  private callbackTied(
+    fn: FunctionDecl,
+    expr: Expr,
+    object: Expr,
+    where: Where,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const type = this.typeOf(expr);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return;
+    }
+
+    const shape = this.values.types.store.functionShapeOf(type);
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const given = shape.params[index]?.type;
+      if (param != undefined && this.partOf(given) != kNoClass) {
+        this.cellFilled(`v ${where.module} ${param.loc}`, object, where);
+      }
+    }
+  }
+
+  private readonly superArgument(
+    made: FunctionDecl,
+    index: int,
+  ): Expr | undefined {
+    const tree = this.values.types.program.tree;
+
+    for (const expr of this.values.types.functionExprs(made, false)) {
+      if (expr.kind != ExprKind.Call) {
+        continue;
+      }
+
+      const callee = tree.exprOf(expr.calleeId);
+      if (callee.kind == ExprKind.Name && callee.name == kSuperWord) {
+        return tree.exprAt(tree.argumentsOf(expr.argsList)[index]?.exprId);
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly needsOf(
+    table: Read<Map<string, string[]>>,
+    key: string,
+  ): string[] {
+    return table.get(key)?.slice() ?? [];
+  }
+
+  private methodNeeded(family: string, key: string): void {
+    const known = this.needsOf(this.methodNeeds, family);
+    if (known.includes(key)) {
+      return;
+    }
+
+    known.push(key);
+    known.sort();
+    this.methodNeeds.set(family, known);
+    this.isMoving = true;
+  }
+
+  private paramNeeded(module: int, loc: int, key: string): void {
+    const place = `${module} ${loc}`;
+    const known = this.needsOf(this.paramNeeds, place);
+    if (known.includes(key)) {
+      return;
+    }
+
+    known.push(key);
+    known.sort();
+    this.paramNeeds.set(place, known);
+    this.isMoving = true;
+  }
+}

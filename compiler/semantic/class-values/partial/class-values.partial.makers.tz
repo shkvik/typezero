@@ -1,0 +1,128 @@
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import { FillField } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private makersWritten(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const id of Array.from(this.filled.keys())) {
+      const module = this.filled.get(id) ?? 0;
+      const decl = tree.classOf(id);
+      const type = this.values.types.classInstance(module, decl, []);
+      const base = this.values.types.baseClassOf(type);
+      const own = this.ownFields(id, type) ?? [];
+      const end = decl.source?.end;
+      if (end != undefined) {
+        this.makerWritten(module, end - 1, base, own);
+      }
+    }
+  }
+
+  private makerWritten(
+    module: int,
+    at: int,
+    base: Type | undefined,
+    own: Read<FillField[]>,
+  ): void {
+    const params: string[] = [];
+    const lines: string[] = [];
+
+    if (base != undefined) {
+      const fields = this.fieldsFrom(base) ?? [];
+      const names = fields.map((field) => field.name);
+
+      for (const field of fields) {
+        params.push(this.paramText(field, module));
+      }
+
+      lines.push(`super(${names.join(", ")});`);
+    }
+
+    for (const field of own) {
+      const start = this.startTaken(field, module);
+
+      params.push(this.paramText(field, module));
+
+      if (field.isOptional && start == "") {
+        lines.push(`this.${field.name} = ${field.name};`);
+      } else {
+        lines.push(`this.${field.name} = ${field.name} ?? ${start};`);
+      }
+    }
+
+    if (params.length == 0) {
+      return;
+    }
+
+    const head = `public constructor(${params.join(", ")})`;
+    const text = `\n  ${head} {\n    ${lines.join("\n    ")}\n  }\n`;
+
+    this.moduleTexts.edited(module, at, at, text);
+  }
+
+  private paramText(field: FillField, module: int): string {
+    const type = this.typeNamed(field.type);
+
+    this.callUsed(type, module);
+
+    if (this.values.isCopy(field.type)) {
+      return `${field.name}?: ${type}`;
+    }
+
+    return `${field.name}?: Own<${type}>`;
+  }
+
+  private startTaken(field: FillField, module: int): string {
+    let at = this.tokenIndex(module, field.loc);
+
+    while (this.moduleTexts.kindAt(module, at) != TokenKind.End) {
+      const kind = this.moduleTexts.kindAt(module, at);
+      if (kind == TokenKind.Semi) {
+        return field.start;
+      }
+      if (kind == TokenKind.LBrace) {
+        at = this.moduleTexts.closeAt(module, at);
+      }
+      if (kind == TokenKind.Assign) {
+        return this.initTaken(field, module, at);
+      }
+
+      at += 1;
+    }
+
+    return field.start;
+  }
+
+  private initTaken(field: FillField, module: int, assign: int): string {
+    let last = assign + 1;
+
+    while (this.moduleTexts.kindAt(module, last + 1) != TokenKind.Semi) {
+      const kind = this.moduleTexts.kindAt(module, last + 1);
+      const isOpening =
+        kind == TokenKind.LParen ||
+        kind == TokenKind.LBracket ||
+        kind == TokenKind.LBrace;
+      if (kind == TokenKind.End) {
+        return field.start;
+      }
+
+      last += 1;
+
+      if (isOpening) {
+        last = this.moduleTexts.closeAt(module, last);
+      }
+    }
+
+    const program = this.values.types.program;
+    const from = this.moduleTexts.token(module, assign)?.start ?? 0;
+    const start = this.moduleTexts.token(module, assign + 1)?.start ?? 0;
+    const end = this.moduleTexts.token(module, last)?.end ?? 0;
+    const text = this.moduleTexts.movedText(program, module, start, end);
+
+    this.moduleTexts.edited(module, from, end, "");
+
+    return text;
+  }
+}

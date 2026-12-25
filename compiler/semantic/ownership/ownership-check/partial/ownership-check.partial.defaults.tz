@@ -159,11 +159,10 @@ partial class OwnershipCheck {
     const loc = value.loc;
     const word = fn.name;
     const other = this.rootName(root);
-    const isOpen = false;
     const callees = [fn.id];
     if (mode == ParamMode.Mut) {
       this.givenStatics.add(key);
-      this.lookChecks.push({ home, loc, callees, isOpen, key, word, other });
+      this.lookChecks.push({ home, loc, callees, key, word, other });
 
       return;
     }
@@ -174,7 +173,6 @@ partial class OwnershipCheck {
       home,
       loc,
       callees,
-      isOpen,
       key,
       word,
       other,

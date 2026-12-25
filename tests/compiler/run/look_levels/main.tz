@@ -1,0 +1,47 @@
+class Node {
+  public children: Node[];
+
+  public constructor(public value: int) {
+    this.children = [];
+  }
+}
+
+function levels(root: Read<Node>): int[] {
+  const sums: int[] = [];
+  let level: Read<Node>[] = [root];
+
+  while (level.length > 0) {
+    const next: Read<Node>[] = [];
+    let sum = 0;
+
+    for (const node of level) {
+      sum += node.value;
+      for (const child of node.children) {
+        next.push(child);
+      }
+    }
+
+    sums.push(sum);
+    level = next;
+  }
+
+  return sums;
+}
+
+function main(): void {
+  const root = new Node(1);
+  const left = new Node(2);
+
+  left.children.push(new Node(4));
+  root.children.push(left);
+  root.children.push(new Node(3));
+  console.log(levels(root));
+
+  const views: Read<Node>[] = [root];
+  const last = views[0];
+
+  views.push(root);
+  console.log(last?.value, views.length);
+}
+
+main();

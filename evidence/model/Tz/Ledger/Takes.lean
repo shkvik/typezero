@@ -138,7 +138,8 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
         ∀ y, m.reg q = .ptr y → ¬∃ t, Under m.cells s x t y)
     (spare : ∀ j, spares j = true → ¬(place n = b ∧ j = i))
     (aside : ∀ q, sides q = true → ∀ y, m.reg q = .ptr y → ¬∃ t, Under m.cells s x t y)
-    (safe : list.lent = true → tb.shape.fixed i = false) :
+    (safe : list.lent = true → tb.shape.fixed i = false)
+    (plain : tb.shape.picked i = false) :
     Fits frame guest origin (fun k => if k = c.next then x else place k)
       (takenTag tag m.cells s x (tb.level + 1)) ((c.changed n keep spares sides).taken r n list s)
       ((m.write b i ((m.cells b i).erase x)).set r (.ptr x)) ∧
@@ -762,6 +763,35 @@ theorem Fits.taken (fits : Fits frame guest origin place tag c m) (r : Nat) {n i
       · rw [is]
         exact fits.sized z was known_z
       · exact fits.sized z t known_z
+    case choice =>
+      intro z t found
+      have was_chosen : ∀ {t0 : Tag}, tag z = some t0 →
+          t0.shape.Chosen (((m.write b i ((m.cells b i).erase x)).set r (.ptr x)).cells z) := by
+        intro t0 known_z choice
+        obtain ⟨j, picked, full⟩ := fits.choice z t0 known_z choice
+        refine ⟨j, picked, ?_⟩
+        rw [cells_at]
+        by_cases here : z = b ∧ j = i
+        · exfalso
+          rw [here.1, known_b] at known_z
+          cases known_z
+          rw [here.2, plain] at picked
+          cases picked
+        · rw [if_no here]
+          exact full
+      rcases takenTag_some found with ⟨_, was, known_z, is⟩ | ⟨_, known_z⟩
+      · rw [is]
+        exact was_chosen (t0 := was) known_z
+      · exact was_chosen known_z
+    case choices =>
+      intro j now t y found frozen under
+      rcases taken_root found with ⟨_, is⟩ | ⟨other, _⟩
+      · rw [is] at frozen
+        cases frozen
+      · obtain ⟨was, old, _, same_shape, _, same_frozen, _⟩ := old_root found other
+        try dsimp only at under
+        rw [same_shape, same_place other] at under
+        exact fits.choices_kept kept old (same_frozen.symm.trans frozen) under
     case empties =>
       intro j now found live soft_j e among
       try dsimp only

@@ -97,6 +97,11 @@ partial class ExpressionTypes {
   }
 
   private walkedPart(expr: Expr, module: int): void {
+    if (expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit) {
+      this.peekType(expr, module);
+
+      return;
+    }
     if (this.isHintNeeded(expr, module)) {
       return;
     }
@@ -121,11 +126,21 @@ partial class ExpressionTypes {
           this.isNullName(expr, module) ||
           this.enumOfObject(expr, module) != undefined
         );
-      case ExprKind.Conditional:
+      case ExprKind.Conditional: {
+        const thenExpr = tree.exprOf(expr.thenExprId);
+        const elseExpr = tree.exprOf(expr.elseExprId);
+        if (elseExpr.kind == ExprKind.Undefined) {
+          return this.isHintNeeded(thenExpr, module);
+        }
+        if (thenExpr.kind == ExprKind.Undefined) {
+          return this.isHintNeeded(elseExpr, module);
+        }
+
         return (
-          this.isHintNeeded(tree.exprOf(expr.thenExprId), module) ||
-          this.isHintNeeded(tree.exprOf(expr.elseExprId), module)
+          this.isHintNeeded(thenExpr, module) ||
+          this.isHintNeeded(elseExpr, module)
         );
+      }
       case ExprKind.Binary:
         return (
           this.types.isLogicOp(expr.op) &&

@@ -9,7 +9,7 @@ import {
   peekAt,
   putAt,
 } from "tz:unsafe";
-import { pow } from "tz:win32/ucrt";
+import { pow, rand_s } from "tz:win32/ucrt";
 
 function signBit(): uint64 {
   return 9223372036854775808;
@@ -75,6 +75,82 @@ export function power(base: double, exponent: double): double {
   }
 
   return pow(base, exponent);
+}
+
+export function signOf(value: double): double {
+  if (value > 0.0) {
+    return 1.0;
+  }
+  if (value < 0.0) {
+    return -1.0;
+  }
+
+  return value;
+}
+
+export function isInteger(value: double): boolean {
+  return value - value == 0.0 && Math.trunc(value) == value;
+}
+
+export function isSafeInteger(value: double): boolean {
+  return isInteger(value) && Math.abs(value) <= 9007199254740991.0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "infinity is made from its bits",
+})
+export function lengthOf(values: Read<double[]>): double {
+  let most = 0.0;
+
+  for (const value of values) {
+    if (isInfinite(value)) {
+      return bitsDouble(infinityBits());
+    }
+
+    most = Math.max(most, Math.abs(value));
+  }
+  if (most == 0.0 || isNotNumber(most)) {
+    return most;
+  }
+
+  let sum = 0.0;
+  let lost = 0.0;
+
+  for (const value of values) {
+    const part = value / most;
+    const added = part * part - lost;
+    const next = sum + added;
+
+    lost = next - sum - added;
+    sum = next;
+  }
+
+  return Math.sqrt(sum) * most;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the system fills one cell with random bits",
+})
+function randomBits(): uint64 {
+  const cell = frameCells<uint32>(1);
+
+  putAt(cell, 0, 0);
+
+  if (rand_s(cell) != 0) {
+    panic("Math.random: the system gives no random bits");
+  }
+
+  return peekAt(cell, 0).toUint64();
+}
+
+export function random(): double {
+  const high = (randomBits() >> 5).toInt();
+  const low = (randomBits() >> 6).toInt();
+  const whole = high.toDouble() * 67108864.0 + low.toDouble();
+
+  return whole / 9007199254740992.0;
 }
 
 export function powerOf(base: int, exponent: int): int {

@@ -1,0 +1,39 @@
+class Tree {
+  public left: Tree | undefined;
+  public right: Tree | undefined;
+
+  public constructor(public value: int) {
+    this.left = undefined;
+    this.right = undefined;
+  }
+}
+
+function walked(root: Read<Tree>): int[] {
+  const queue: Read<Tree>[] = [root];
+  const values: int[] = [];
+
+  for (let at = 0; at < queue.length; at++) {
+    const node = queue[at];
+
+    values.push(node.value);
+    if (node.left != undefined) {
+      queue.push(node.left);
+    }
+    if (node.right != undefined) {
+      queue.push(node.right);
+    }
+  }
+
+  return values;
+}
+
+function main(): void {
+  const root = new Tree(1);
+
+  root.left = new Tree(2);
+  root.right = new Tree(3);
+  root.left.left = new Tree(4);
+  console.log(walked(root));
+}
+
+main();

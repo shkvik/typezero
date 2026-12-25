@@ -43,6 +43,11 @@ partial class ExpressionTypes {
     const shape = target.shape;
     const isOpaque = this.hasOperationParameter(shape);
     if (hasLists) {
+      const listless = this.listlessTarget(target, args, module);
+      if (listless != undefined) {
+        return this.genericCall(listless, list, args, wanted, module);
+      }
+
       this.splitListsCheck(target, module);
     }
     if (hasLists || isOpaque || this.types.isListRest(shape)) {
@@ -66,22 +71,6 @@ partial class ExpressionTypes {
     this.contextualArguments(draft, module);
 
     return this.boundCall(draft, module);
-  }
-
-  private splitListsCheck(target: Read<GenericTarget>, module: int): void {
-    if (target.typeArgs.length > 0 || target.isLenient) {
-      return;
-    }
-
-    const lists = this.types.splitLists(target.shape);
-
-    for (const param of target.params) {
-      if (lists.some((one) => one.id == param.id)) {
-        const error = this.types.uninferredError(target, param);
-
-        this.errors.writeFound(module, error);
-      }
-    }
   }
 
   private isGenericArity(

@@ -1,0 +1,13 @@
+import "./store.partial.reads.tz";
+
+export class Store {
+  private readonly items: Shared<string[]>;
+
+  public constructor() {
+    this.items = new Shared<string[]>();
+  }
+
+  public add(item: Own<string>): void {
+    this.items.push(item);
+  }
+}

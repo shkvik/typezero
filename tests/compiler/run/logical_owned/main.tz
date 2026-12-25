@@ -1,0 +1,64 @@
+class Item {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Shelf {
+  private item: Item | undefined;
+  private title: string | undefined;
+
+  public constructor() {
+    this.item = undefined;
+    this.title = undefined;
+  }
+
+  public first(): string {
+    this.item ??= new Item("made");
+    this.title ||= "t";
+    this.title &&= `${this.title}2`;
+
+    return `${this.item.name} ${this.title}`;
+  }
+
+  public renamed(name: string): void {
+    this.item = new Item(name);
+  }
+}
+
+function label(item?: Own<Item>): string {
+  item ??= new Item("none");
+
+  return item.name;
+}
+
+function main(): void {
+  const shelf = new Shelf();
+
+  console.log(shelf.first(), shelf.first());
+  shelf.renamed("x");
+  console.log(shelf.first());
+  console.log(label(), label(new Item("given")));
+
+  let flag = false;
+  let count = 0;
+
+  flag ||= count == 0;
+  flag &&= count > 0;
+  console.log(flag, count);
+
+  let half: double | undefined = undefined;
+
+  half ??= 0.5;
+  console.log(half ??= 2.5);
+
+  let list: int[] | undefined = undefined;
+
+  list ??= [1];
+  list.push(2);
+  console.log((list ??= []).length, list);
+}
+
+main();

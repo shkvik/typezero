@@ -1,0 +1,9 @@
+main.tz:27:32: error TZ2673: type 'int | undefined' is not assignable to type 'int'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+      return this.session.marks[0];
+                               ^
+main.tz:37:27: error TZ2650: the value may be undefined; check it before reading 'length'
+      return this.session.user.length;
+                          ^
+main.tz:47:27: error TZ2650: the value may be undefined; check it before reading 'length'
+      return this.session.user.length;
+                          ^

@@ -332,7 +332,7 @@ partial class ExpressionTypes {
     });
   }
 
-  private readonly isLackingMethod(part: Type, name: string): boolean {
+  private isLackingMethod(part: Type, name: string): boolean {
     if (
       part.kind != TypeKind.Instance ||
       this.types.isLibraryModule(part.module)

@@ -1,0 +1,118 @@
+import { replace } from "tz:mem";
+
+class ListNode {
+  public readonly val: int;
+  public next: ListNode | undefined;
+
+  public constructor(val: int, next: Own<ListNode | undefined> = undefined) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+class TreeNode {
+  public readonly val: int;
+  public readonly left: TreeNode | undefined;
+  public readonly right: TreeNode | undefined;
+
+  public constructor(
+    val: int,
+    left: Own<TreeNode | undefined> = undefined,
+    right: Own<TreeNode | undefined> = undefined,
+  ) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+function shown(head: Read<ListNode | undefined>): int[] {
+  const result: int[] = [];
+  let node = head;
+
+  while (node != undefined) {
+    result.push(node.val);
+    node = node.next;
+  }
+
+  return result;
+}
+
+function fill(head: ListNode, values: Read<int[]>): void {
+  let current = head;
+
+  for (const value of values) {
+    current.next = new ListNode(value);
+    if (current.next == undefined) {
+      return;
+    }
+
+    current = current.next;
+  }
+}
+
+function removeAfter(head: ListNode, steps: int): void {
+  let node = head;
+
+  for (let step = 0; step < steps; step += 1) {
+    if (node.next == undefined) {
+      return;
+    }
+
+    node = node.next;
+  }
+
+  const removed = replace(node.next, undefined);
+  if (removed != undefined) {
+    node.next = replace(removed.next, undefined);
+  }
+}
+
+function sum(root: Read<TreeNode>): int {
+  const stack: Read<TreeNode>[] = [root];
+  let total = 0;
+
+  while (stack.length > 0) {
+    const node = stack.pop();
+
+    total += node?.val ?? 0;
+    if (node?.left != undefined) {
+      stack.push(node.left);
+    }
+    if (node?.right != undefined) {
+      stack.push(node.right);
+    }
+  }
+
+  return total;
+}
+
+function find(
+  root: Lent<TreeNode | undefined>,
+  val: int,
+): Read<TreeNode> | undefined {
+  if (root == undefined || root.val == val) {
+    return root;
+  }
+  if (val < root.val) {
+    return find(root.left, val);
+  }
+
+  return find(root.right, val);
+}
+
+function main(): void {
+  const list = new ListNode(0);
+
+  fill(list, [1, 2, 3, 4]);
+  console.log(shown(list));
+  removeAfter(list, 1);
+  console.log(shown(list));
+
+  const left = new TreeNode(2, new TreeNode(1), new TreeNode(3));
+  const root = new TreeNode(4, left, new TreeNode(6));
+
+  console.log(sum(root), find(root, 3)?.val, find(root, 5)?.val);
+}
+
+main();

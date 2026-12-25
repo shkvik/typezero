@@ -14,6 +14,7 @@ import {
   kIntType,
   kPointerType,
   kWordPairType,
+  kFlagType,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
 
@@ -41,21 +42,65 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     const result = this.typeOf(call);
-    const values = this.bitArguments(frame, call);
-    const first = values?.[0];
-    if (result == undefined || values == undefined || first == undefined) {
+    const given = this.bitArguments(frame, call);
+    const start = given?.[0];
+    if (result == undefined || given == undefined || start == undefined) {
       return undefined;
     }
     const object = tree.exprOf(callee.objectId);
     if (object.kind == ExprKind.Member) {
-      return this.wrappedFrom(frame, first, result);
+      return this.wrappedFrom(frame, start, result);
     }
 
-    switch (callee.name) {
+    const values = this.bitWords(frame, callee.name, given);
+    const first = values[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    const found = this.bitFound(
+      frame,
+      callee.name,
+      values,
+      first,
+      result,
+      call.loc,
+    );
+
+    return this.bitWidened(frame, found, result);
+  }
+
+  private bitWidened(
+    frame: Read<Frame>,
+    found: IrValue | undefined,
+    result: Type,
+  ): IrValue | undefined {
+    const type = this.irType(result);
+    if (found == undefined || type == undefined || found.type != kFlagType) {
+      return found;
+    }
+    if (type == kFlagType) {
+      return found;
+    }
+
+    const value = frame.made.cast(IrOpcode.ZExt, found.value, type);
+
+    return { type, value, tz: result };
+  }
+
+  private bitFound(
+    frame: Frame,
+    name: string,
+    values: Read<IrValue[]>,
+    first: IrValue,
+    result: Type,
+    loc: int,
+  ): IrValue | undefined {
+    switch (name) {
       case "mul64":
       case "add64":
       case "sub64":
-        return this.wideBits(frame, callee.name, values, result);
+        return this.wideBits(frame, name, values, result);
       case "rotateLeft32":
       case "rotateLeft64":
         return this.rotated(frame, "fshl", values, result);
@@ -75,7 +120,7 @@ partial class Lowering {
       case "onesCount64":
         return this.bitIntrinsic(frame, "ctpop", first, result, false);
       default:
-        this.notLowered(frame.module, call.loc, "this call of Bit");
+        this.notLowered(frame.module, loc, "this call of Bit");
 
         return undefined;
     }
@@ -103,6 +148,24 @@ partial class Lowering {
     const tz = this.values.types.store.integer(object.bits, true);
 
     return { type: given.type, value: given.value, tz };
+  }
+
+  private bitWords(
+    frame: Frame,
+    name: string,
+    given: Read<IrValue[]>,
+  ): IrValue[] {
+    const values: IrValue[] = [];
+
+    for (const one of given) {
+      if (name.endsWith("32")) {
+        values.push(this.lowWord(frame, one));
+      } else {
+        values.push(one);
+      }
+    }
+
+    return values;
   }
 
   private bitArguments(frame: Frame, call: CallExpr): IrValue[] | undefined {

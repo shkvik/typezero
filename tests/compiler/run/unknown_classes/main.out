@@ -1,0 +1,11 @@
+dog rex 0, cat tom, object, object, string, function
+dog rex 2 5
+cat tom true
+2
+fido 0
+3 true
+Map(3) {
+  'n' => 1,
+  's' => 'text',
+  'd' => Dog { name: 'fido', barks: 0 }
+}

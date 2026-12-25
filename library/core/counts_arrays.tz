@@ -349,6 +349,19 @@ export function arrayLengthSet(array: Raw<uint8>, length: int): void {
 
 @Unsafe({
   uses: [UnsafeUse.Memory],
+  reason: "the first item is taken already, the items start one place later",
+})
+export function arrayShifted(array: Raw<uint8>): void {
+  const head = viewAt<ArrayHead>(array, 0);
+  const size = sizeOf(head.type);
+
+  head.data = cellsAt<uint8>(head.data, size);
+  head.length = head.length - 1;
+  head.capacity = head.capacity - 1;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
   reason: "the first count places are opened before the items",
 })
 export function arrayUnshifted(array: Raw<uint8>, count: int): Raw<uint8> {

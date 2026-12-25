@@ -1,0 +1,52 @@
+import { Lowering } from "../lowering.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { TypePair } from "../../../semantic/types/type-relation/types/type-relation.types.tz";
+import { kFaceDepth } from "../const/lowering.const.tz";
+
+partial class Lowering {
+  private isOtherCells(given: Type, wanted: Type, depth: int): boolean {
+    const own = this.values.types.definedType(given);
+    const wide = this.values.types.definedType(wanted);
+    if (own.id == wide.id || depth > kFaceDepth) {
+      return false;
+    }
+
+    return this.cellPairs(own, wide).some(
+      (pair) =>
+        this.isOtherCell(pair) ||
+        this.isOtherCells(pair.given, pair.wanted, depth + 1),
+    );
+  }
+
+  private isOtherCell(pair: Read<TypePair>): boolean {
+    const from = this.irType(pair.given);
+    const to = this.irType(pair.wanted);
+
+    return from != undefined && to != undefined && from != to;
+  }
+
+  private cellPairs(own: Type, wide: Type): TypePair[] {
+    if (own.kind != TypeKind.Function || wide.kind != TypeKind.Function) {
+      return this.values.types.innerPairs(own, wide);
+    }
+
+    const store = this.values.types.store;
+    const given = store.functionShapeOf(own);
+    const wanted = store.functionShapeOf(wide);
+    const pairs: TypePair[] = [];
+
+    for (let index = 0; index < given.params.length; index++) {
+      const param = given.params[index];
+      const other = wanted.params[index];
+      if (param != undefined && other != undefined) {
+        pairs.push({ given: param.type, wanted: other.type });
+      }
+    }
+
+    if (wanted.result.kind != TypeKind.Void) {
+      pairs.push({ given: given.result, wanted: wanted.result });
+    }
+
+    return pairs;
+  }
+}

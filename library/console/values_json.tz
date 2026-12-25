@@ -200,6 +200,21 @@ function jsonKey(
   writer.colon(out);
 }
 
+function hasObjectJson(object: Raw<uint8>): boolean {
+  if (keyOf(object) == 0) {
+    return true;
+  }
+
+  const layout = layoutOfObject(object);
+  const flags = flagsOf(layout);
+
+  if ((flags & boxFlag()) != 0) {
+    return hasJson(boxedType(object, layout), boxedPlace(object, layout));
+  }
+
+  return (flags & functionFlag()) == 0;
+}
+
 @Unsafe({
   uses: [UnsafeUse.Memory],
   reason: "the value holds what the type says",
@@ -212,6 +227,9 @@ function hasJson(type: Raw<uint8>, value: Raw<uint8>): boolean {
   }
   if (kind == 7) {
     return isPresent(type, value) && hasJson(innerOf(type), value);
+  }
+  if (kind == 10 && keyOf(innerOf(type)) == 0) {
+    return hasObjectJson(pointerAt(value, 0));
   }
   if (kind == 13 || kind == 16) {
     return rawBits(pointerAt(value, 0)) != 0;
@@ -388,6 +406,48 @@ function jsonDict(
   return true;
 }
 
+function jsonMap(
+  writer: Mut<JsonWriter>,
+  out: Mut<TextBuilder>,
+  types: Raw<uint8>,
+  map: Raw<uint8>,
+): boolean {
+  if (!isRecordTypes(types)) {
+    out.add("{}");
+
+    return true;
+  }
+
+  const value = pointerAt(types, 8);
+  const keys = pointerAt(mapCell(map, 0), 0);
+  const values = pointerAt(mapCell(map, 1), 0);
+  const alive = pointerAt(mapCell(map, 2), 0);
+  const entries = wordAt(mapCell(map, 4), 0);
+  const step = sizeOf(pointerAt(types, 0));
+  const size = sizeOf(value);
+  let written = 0;
+
+  writer.entered(keyOf(map));
+  out.addUnit(123);
+
+  for (let entry = 0; entry < entries; entry++) {
+    const place = placeAt(values, entry * size);
+
+    if (wordAt(alive, entry * 8) == 1 && hasJson(value, place)) {
+      writer.separated(out, written);
+      written += 1;
+      jsonQuoted(out, stringAt(placeAt(keys, entry * step)));
+      writer.colon(out);
+      jsonValue(writer, out, value, place);
+    }
+  }
+
+  writer.left();
+  writer.closed(out, written, 125);
+
+  return true;
+}
+
 @Unsafe({
   uses: [UnsafeUse.Memory],
   reason: "the tuple holds the fields its layout lists",
@@ -475,7 +535,7 @@ function jsonObject(
   if (isJsonNode(object)) {
     return nodeWritten(writer, out, object);
   }
-  if ((flags & 2097152) != 0) {
+  if ((flags & functionFlag()) != 0) {
     return false;
   }
   if ((flags & 524288) != 0 && kind <= 11) {
@@ -486,6 +546,14 @@ function jsonObject(
   }
   if ((flags & 1) != 0) {
     return jsonTuple(writer, out, object, layout);
+  }
+  if ((flags & boxFlag()) != 0) {
+    const type = boxedType(object, layout);
+
+    return jsonValue(writer, out, type, boxedPlace(object, layout));
+  }
+  if ((flags & holderFlag()) != 0) {
+    return jsonValue(writer, out, heldType(layout), heldPlace(object, layout));
   }
 
   return jsonFields(writer, out, object, layout);
@@ -553,6 +621,10 @@ function jsonValue(
     case 12:
       return jsonResult(writer, out, type, value);
     case 10:
+      if (keyOf(innerOf(type)) != 0) {
+        return jsonMap(writer, out, innerOf(type), pointerAt(value, 0));
+      }
+
       return jsonObject(writer, out, pointerAt(value, 0));
     default:
       return false;

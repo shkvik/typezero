@@ -1,0 +1,56 @@
+class Session {
+  public user: string | undefined;
+  public readonly marks: int[];
+
+  public constructor() {
+    this.user = undefined;
+    this.marks = [];
+  }
+}
+
+class Page {
+  public readonly session: Shared<Session>;
+
+  public constructor(session: Shared<Session>) {
+    this.session = session;
+  }
+
+  public title(): string {
+    if (this.session.user != undefined) {
+      return `hello ${this.session.user.toUpperCase()}`;
+    }
+
+    return "who are you";
+  }
+
+  public last(): int {
+    if (this.session.marks.length == 0) {
+      return 0;
+    }
+
+    return this.session.marks[this.session.marks.length - 1];
+  }
+}
+
+function named(session: Shared<Session>): int {
+  if (session.user == undefined) {
+    session.user = "ann";
+
+    return session.user.length;
+  }
+
+  return session.user.length + 100;
+}
+
+function main(): void {
+  const session = new Shared<Session>();
+  const first = new Page(session);
+  const second = new Page(session);
+
+  console.log(first.title(), first.last());
+  console.log(named(session), named(first.session));
+  session.marks.push(7);
+  console.log(first.title(), second.last());
+}
+
+main();

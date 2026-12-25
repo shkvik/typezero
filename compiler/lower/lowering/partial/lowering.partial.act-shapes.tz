@@ -135,10 +135,21 @@ partial class Lowering {
 
     const type = this.values.types.store.typeOf(home);
 
-    return this.ledgerHold(type) == TypeHold.Shared;
+    return !this.isLooseObject && this.ledgerHold(type) == TypeHold.Shared;
+  }
+
+  private isLooseUnion(parts: Read<Type[]>): boolean {
+    return parts.some((part) => this.ledgerHold(part) != TypeHold.Shared);
   }
 
   private shapedType(type: Type): Type {
+    if (type.kind == TypeKind.AnyObject || type.kind == TypeKind.Shareable) {
+      return this.boxType(type.kind == TypeKind.Shareable);
+    }
+    if (this.isMixed(type)) {
+      return this.boxType(this.isManyBox(type));
+    }
+
     if (!this.isTzMap(type)) {
       return type;
     }
@@ -318,8 +329,20 @@ partial class Lowering {
 
     return (
       first.type.id == second.type.id ||
-      (isLeaf && this.isSharedType(second.type))
+      (isLeaf && this.isSharedType(second.type)) ||
+      this.isSameFamily(first.type, second.type)
     );
+  }
+
+  private isSameFamily(first: Type, second: Type): boolean {
+    const own = this.optionalInner(first) ?? first;
+    const other = this.optionalInner(second) ?? second;
+    const root = this.familyRoots.get(own.id);
+    if (this.isSharedType(own) != this.isSharedType(other)) {
+      return false;
+    }
+
+    return root != undefined && root == this.familyRoots.get(other.id);
   }
 
   private isFixedField(type: Type | undefined, field: InstanceField): boolean {

@@ -1,0 +1,5 @@
+{
+  table: { a: { b: [Array] }, c: {} },
+  list: [ Map(1) { 1 => [Array] } ]
+} { byName: Map(1) { 'a' => [ 1, 2 ] } }
+root /a

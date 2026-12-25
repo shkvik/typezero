@@ -1,0 +1,12 @@
+Note {
+  text: 'a',
+  tags: [ 'x' ],
+  next: Note { text: 'b', tags: [ 'y', 'z' ] }
+} Note { text: 'a', tags: [ 'x', 'q' ] } true
+{ notes: [ Note { text: 'a', tags: [Array] } ], name: 'n' } {
+  notes: [ Note { text: 'a', tags: [Array] }, Note { text: 'c', tags: [] } ],
+  name: 'm'
+}
+[ [ 1, 2 ], [ 3 ] ] [ [ 1, 2, 5 ], [ 3 ] ]
+Map(1) { 'k' => [ Note { text: 'd', tags: [Array] } ] } Map(1) { 'k' => [] }
+Note { text: 'w', tags: [] } int object array double

@@ -34,6 +34,9 @@ partial class ExpressionTypes {
 
       return object + kDot + expr.name;
     }
+    if (expr.kind == ExprKind.Index) {
+      return this.slotPath(expr, module);
+    }
     if (expr.kind != ExprKind.Name) {
       return undefined;
     }
@@ -111,6 +114,7 @@ partial class ExpressionTypes {
     const target = tree.exprOf(expr.targetId);
 
     this.writtenTargets.add(target.id);
+    this.ownerGivenMarked(expr, module);
 
     if (this.logicalTargetCheck(expr, module)) {
       const value = tree.exprOf(expr.valueId);
@@ -126,7 +130,7 @@ partial class ExpressionTypes {
       return this.types.store.plain(TypeKind.Error);
     }
 
-    const isCompound = expr.op != undefined && expr.op != BinaryOp.Nullish;
+    const isCompound = this.types.isArithmetic(expr.op);
     const isRefused =
       this.dictTargetCheck(target, module) ||
       this.keyedWriteCheck(target, module) ||
@@ -162,6 +166,7 @@ partial class ExpressionTypes {
     const current = this.assignedCurrent(key, declared);
 
     if (declared == undefined || declared.kind == TypeKind.Error) {
+      this.typed(source, undefined, module);
       this.forgetPatterned(target, module);
       this.fieldSetMark(target, module);
 

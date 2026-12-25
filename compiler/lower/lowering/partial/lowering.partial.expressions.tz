@@ -8,11 +8,7 @@ import {
   UnaryOp,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
-import {
-  LiteralKind,
-  Type,
-  TypeKind,
-} from "../../../program/type/types/type.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import {
   IrIntPredicate,
   IrOpcode,
@@ -30,7 +26,6 @@ import {
   kNoOwner,
   kNullName,
   kThisName,
-  kTrue,
   kZeroCode,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, Place } from "../types/lowering.types.tz";
@@ -129,68 +124,6 @@ partial class Lowering {
     }
   }
 
-  private constantOf(frame: Read<Frame>, expr: Expr): IrValue | undefined {
-    if (expr.kind == ExprKind.IntLit) {
-      return this.intLiteral(frame, expr);
-    }
-
-    const text = this.enumText(frame, expr);
-    if (text != undefined) {
-      return this.stringValue(text);
-    }
-
-    const number = this.enumNumber(frame, expr);
-    if (number != undefined) {
-      const int = this.values.types.store.integer(64, false);
-
-      return this.integerValue(kIntType, `${number}`, int);
-    }
-
-    const type = this.typeOf(expr);
-    if (type == undefined) {
-      return undefined;
-    }
-
-    const folded = this.values.answers.foldedOf(expr);
-    if (folded != undefined && this.isInteger(type)) {
-      const tz = this.widened(type);
-      const ir = this.irType(tz) ?? kIntType;
-
-      return this.integerValue(ir, `${folded}`, tz);
-    }
-    if (type.kind != TypeKind.Literal) {
-      return undefined;
-    }
-
-    switch (type.literal) {
-      case LiteralKind.Int: {
-        const tz = this.widened(type);
-
-        return this.integerValue(kIntType, type.text, tz);
-      }
-      case LiteralKind.Boolean:
-        return this.booleanValue(type.text == kTrue);
-      default:
-        return undefined;
-    }
-  }
-
-  private enumText(frame: Read<Frame>, expr: Expr): string | undefined {
-    if (expr.kind != ExprKind.Member) {
-      return undefined;
-    }
-
-    return this.values.enumText(expr, frame.module);
-  }
-
-  private enumNumber(frame: Read<Frame>, expr: Expr): decimal | undefined {
-    if (expr.kind != ExprKind.Member) {
-      return undefined;
-    }
-
-    return this.values.enumNumber(expr, frame.module);
-  }
-
   private booleanValue(value: boolean): IrValue {
     const tz = this.values.types.store.plain(TypeKind.Boolean);
     let text: string = "0";
@@ -207,10 +140,12 @@ partial class Lowering {
     if (expr.name == kThisName && self != undefined) {
       return this.selfValue(frame, self);
     }
-    if (this.moves.has(expr.id) && !this.isInlineFrame(frame)) {
+    if (this.isMoveHere(frame, expr) && !this.isCopiedOut(frame, expr)) {
       const moved = this.movedPlace(frame, expr);
       if (moved != undefined) {
-        return this.jsonMoved(frame, moved, expr);
+        const given = this.jsonMoved(frame, moved, expr);
+
+        return this.seenMember(frame, given, expr, given.tz);
       }
     }
 
@@ -238,12 +173,43 @@ partial class Lowering {
       return loaded;
     }
 
-    const isRead = this.isJsonish(loaded.tz) && !this.isJsonish(seen);
+    const isRead =
+      (this.isJsonish(loaded.tz) && !this.isJsonish(seen)) ||
+      this.isBoxed(loaded.tz) != this.isBoxed(seen);
     if (seenType == place.type && !isRead) {
       return this.retyped(loaded, loaded.type, seen);
     }
 
     return this.converted(frame, loaded, seen, expr.loc);
+  }
+
+  private seenMember(
+    frame: Read<Frame>,
+    given: IrValue | undefined,
+    expr: Expr,
+    wanted: Type,
+  ): IrValue | undefined {
+    const seen = this.typeOf(expr);
+    if (given == undefined || seen == undefined) {
+      return given;
+    }
+    if (seen.kind == TypeKind.Error || this.irType(seen) != given.type) {
+      return given;
+    }
+
+    const isRead =
+      this.isJsonish(given.tz) != this.isJsonish(seen) ||
+      this.isBoxed(given.tz) != this.isBoxed(seen);
+    const isCopy = this.values.isCopy(seen);
+    const isShifted = isCopy != this.values.isCopy(given.tz);
+    if (isRead || (isShifted && isCopy != this.values.isCopy(wanted))) {
+      return given;
+    }
+    if (isShifted) {
+      return this.samePointer(frame, given, seen);
+    }
+
+    return this.retyped(given, given.type, seen);
   }
 
   private namedLoad(frame: Read<Frame>, expr: NameExpr, place: Place): IrValue {
@@ -308,6 +274,15 @@ partial class Lowering {
         return this.inverted(frame, expr);
       case UnaryOp.TypeOf:
         return this.typeNamed(frame, expr);
+      case UnaryOp.Delete: {
+        const target = tree.exprOf(expr.operandId);
+        const deleted = this.tableDeleted(frame, target);
+        if (deleted == undefined) {
+          this.notLowered(frame.module, expr.loc, "this operator");
+        }
+
+        return deleted;
+      }
       default:
         this.notLowered(frame.module, expr.loc, "this operator");
 

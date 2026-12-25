@@ -364,7 +364,7 @@ partial class ExpressionTypes {
     return this.types.program.modules[module]?.name == kStreamModule;
   }
 
-  private readonly hasOwnStreamMethod(
+  private hasOwnStreamMethod(
     instance: InstanceType,
     name: string,
   ): boolean {

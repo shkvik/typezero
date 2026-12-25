@@ -1,0 +1,95 @@
+import "./partial/shared-values.partial.chains.tz";
+import "./partial/shared-values.partial.circles.tz";
+import "./partial/shared-values.partial.pools.tz";
+import "./partial/shared-values.partial.spans.tz";
+import "./partial/shared-values.partial.texts.tz";
+import { Code } from "../../diagnostic/code.tz";
+import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
+import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
+import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
+import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
+import {
+  SharedField,
+  SharedPool,
+  Insertion,
+} from "./types/shared-values.types.tz";
+
+export class SharedValues {
+  public readonly values: ExpressionTypes;
+  private readonly errors: ErrorLog;
+  private readonly moduleTexts: ModuleTexts;
+  private readonly fields: Map<string, SharedField>;
+  private readonly fieldTypes: Map<string, string>;
+  private readonly pools: Map<string, SharedPool>;
+  private readonly targets: Map<int, string>;
+  private readonly refHomes: Map<string, string>;
+  private readonly imported: Map<int, Set<string>>;
+  private insertions: Insertion[];
+
+  public constructor(values: Own<ExpressionTypes>) {
+    this.values = values;
+    this.errors = new ErrorLog();
+    this.moduleTexts = new ModuleTexts();
+    this.fields = new Map<string, SharedField>();
+    this.fieldTypes = new Map<string, string>();
+    this.pools = new Map<string, SharedPool>();
+    this.targets = new Map<int, string>();
+    this.refHomes = new Map<string, string>();
+    this.imported = new Map<int, Set<string>>();
+    this.insertions = [];
+  }
+
+  public readonly isNeeded(): boolean {
+    return !this.values.types.shared.isEmpty();
+  }
+
+  public run(entry: string): void {
+    if (!this.isNeeded()) {
+      return;
+    }
+
+    this.triedKept();
+    this.fieldsGathered();
+    this.fieldsOpened();
+    this.poolsGathered();
+    this.circlesFound();
+
+    this.refsWritten();
+    this.newsWritten();
+    this.usesWritten();
+    this.maybesWritten();
+    this.sidesWritten();
+    this.typesWritten();
+    this.importsWritten(entry);
+    this.insertionsWritten();
+  }
+
+  private triedKept(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const use of this.values.types.shared.allTried()) {
+      const isTyped = this.values.answers.isVisited(tree.exprOf(use.id));
+      if (!isTyped) {
+        this.values.types.shared.noteUse(use.id, use.module, use.content);
+      }
+    }
+  }
+
+  public readonly problems(module: int): SourceError[] {
+    return this.errors.of(module);
+  }
+
+  public texts(entry: string): ExpandedText[] {
+    const made = this.moduleTexts.expanded(this.values.types.program);
+
+    this.namesGiven(made);
+    made.push(this.poolsText(entry));
+
+    return made;
+  }
+
+  private report(module: int, loc: int, code: Code, details: Details): void {
+    this.errors.write(module, loc, code, details);
+  }
+}

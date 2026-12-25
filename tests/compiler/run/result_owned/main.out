@@ -1,1 +1,9 @@
-5 name 0,name 1,name 2,name 3,name 4
+Ok { value: '<a>' } Err { error: 'empty' } at made (main.tz:7)
+Ok { value: User { name: 'b' } } Err { error: 5 } at made (main.tz:7)
+c
+Ok { value: User { name: 'd2' } }
+Ok { value: User { name: 'empty' } }
+e
+Ok { value: User { name: 'e' } }
+Err { error: 'empty' } at made (main.tz:7) Ok { value: User { name: 'g' } }
+ok h

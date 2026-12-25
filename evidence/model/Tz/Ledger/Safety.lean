@@ -447,16 +447,22 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
     ⟨⟨_, _, fits⟩, Kept.same frame guest m⟩
   cases a with
   | make r shape =>
-    simp only [Check.step, Option.some.injEq] at passed
-    subst passed
-    obtain ⟨both, kept⟩ := fits.grown r shape (List.range shape.width) 0 shape.width
-      (fun wrong => absurd rfl wrong) (fun _ _ => Or.inr rfl) (Nat.le_refl _)
-    exact ⟨⟨_, _, both⟩, kept⟩
+    simp only [Check.step] at passed
+    by_cases classes : shape.choice = true
+    · rw [if_yes classes] at passed
+      cases passed
+    · rw [if_no classes] at passed
+      simp only [Option.some.injEq] at passed
+      subst passed
+      obtain ⟨both, kept⟩ := fits.grown r shape (List.range shape.width) 0 shape.width
+        (fun wrong => absurd rfl wrong) (fun _ _ => Or.inr rfl) (Nat.le_refl _)
+        (by simpa using classes)
+      exact ⟨⟨_, _, both⟩, kept⟩
   | made r =>
     simp only [Check.step, Option.some.injEq] at passed
     subst passed
     obtain ⟨both, kept⟩ := fits.grown r (.list .leaf) [] luck.count 1 (fun _ => rfl)
-      (fun _ wrong => nomatch wrong) (Nat.le_refl _)
+      (fun _ wrong => nomatch wrong) (Nat.le_refl _) Shape.list_plain
     exact ⟨⟨_, _, both⟩, kept⟩
   | copy r s =>
     simp only [Check.step, Option.some.injEq] at passed
@@ -794,6 +800,13 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
                 omega
               · exact fits.side_out known_n alive_n soft reach value_a inside_x known_x rfl side
                   y value
+            by_cases class_part : shape.picked i = true
+            · rw [if_yes class_part] at passed
+              cases passed
+            rw [if_no class_part] at passed
+            have plain : tb.shape.picked i = false := by
+              rw [shape_b]
+              simpa using class_part
             by_cases fixed : shape.fixed i = true
             · rw [if_yes fixed] at passed
               by_cases lent_n : list.lent = true
@@ -805,7 +818,7 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
                 obtain ⟨both, kept⟩ := fits.taken r known_n soft known_b top0 (shape_b ▸ part)
                   inside_x (c.beside t0 a i) (c.spared t0 a i) (c.beside t0 a i)
                   (fun q on => Or.inr (aside q on)) spare aside
-                  (fun lent => absurd lent lent_n)
+                  (fun lent => absurd lent lent_n) plain
                 exact ⟨⟨_, _, both⟩, kept⟩
             · rw [if_no fixed] at passed
               simp only [Option.some.injEq] at passed
@@ -828,7 +841,7 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
                   simp only [Bool.or_eq_true] at on
                   rcases on with near | side
                   · exact Or.inl ⟨loose, near⟩
-                  · exact Or.inr (aside q side))) spare wayward (fun _ => loose)
+                  · exact Or.inr (aside q side))) spare wayward (fun _ => loose) plain
               exact ⟨⟨_, _, both⟩, kept⟩
           | look s =>
             simp only [part] at passed
@@ -952,12 +965,23 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
     | some pair =>
       obtain ⟨n, root⟩ := pair
       simp only [mine] at passed
-      by_cases fine : (shape.flat == root.shape.locked) = true
+      by_cases fine : Check.locks root shape = true
       · rw [if_yes fine] at passed
         cases passed
         obtain ⟨found, own⟩ := mine_some mine
         obtain ⟨_, known, alive⟩ := owner_some found
-        exact ⟨⟨_, _, fits.locked known alive own (by simpa using fine)⟩, Kept.same frame guest m⟩
+        unfold Check.locks at fine
+        simp only [Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, Bool.not_eq_true',
+          List.any_eq_true] at fine
+        obtain ⟨same, classes⟩ := fine
+        have value := (fits.target found).1
+        refine ⟨⟨_, _, fits.locked known alive own (Shape.plain_part same)
+          (Shape.plain_width same) ?_⟩, Kept.same frame guest m⟩
+        intro choice
+        rcases classes with plain | ⟨j, inside, picked⟩
+        · rw [plain] at choice
+          cases choice
+        · exact ⟨j, picked, fits.notes.fulls n root j known alive inside⟩
       · rw [if_no fine] at passed
         cases passed
   | bare a i =>
@@ -986,6 +1010,64 @@ theorem step_fits (fits : Fits frame guest origin place tag c m) {after : Check}
           rw [value_a] at value
           cases value
           exact ⟨⟨_, _, fits.bared known cells⟩, Kept.same frame guest m⟩
+  | last r a i others =>
+    unfold Check.step at passed
+    cases reach : c.reach a i with
+    | none => simp [reach] at passed
+    | some pair =>
+      obtain ⟨tops, s⟩ := pair
+      simp only [reach] at passed
+      by_cases alone : c.lone a i others = true
+      · rw [if_yes alone] at passed
+        simp only [Option.some.injEq] at passed
+        subst passed
+        obtain ⟨b, value_a, part, low, items⟩ := fits.reach reach
+        simp only [Machine.step, part]
+        cases cells : m.cells b i with
+        | nil =>
+          by_cases other : (others.any fun j => !(m.cells b j).isEmpty) = true
+          · simp only [other, ite_true]
+            trivial
+          · exfalso
+            unfold Check.lone at alone
+            cases node : c.node a with
+            | none => simp [node] at alone
+            | some pair =>
+              obtain ⟨names, shape⟩ := pair
+              simp only [node, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+                Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq, List.contains_iff_mem] at alone
+              obtain ⟨class_part, rest⟩ := alone
+              obtain ⟨b', value', _, ⟨t0, _, within⟩, _⟩ := fits.node node
+              rw [value_a] at value'
+              cases value'
+              have choice : shape.choice = true :=
+                List.any_eq_true.mpr
+                  ⟨i, List.mem_range.mpr (Shape.picked_lt class_part), class_part⟩
+              obtain ⟨j, picked, full⟩ := fits.within_chosen within choice
+              rcases rest j (Shape.picked_lt picked) with (not_class | here) | among
+              · rw [picked] at not_class
+                cases not_class
+              · rw [here, cells] at full
+                exact full rfl
+              · have none : ∀ x ∈ others, m.cells b x = [] := by simpa using other
+                exact full (none j among)
+        | cons x rest =>
+          have inside_x : x ∈ m.cells b i := by rw [cells]; exact List.mem_cons_self
+          refine marked (c.steady a i) ⟨low, x, rfl, (items x inside_x).2⟩ ?_
+            ⟨fun n j way => (fits.way_item reach way value_a inside_x).1,
+              fun n j came => (by cases came), fun n j y root way value known alive => (by
+                cases value
+                exact ((fits.way_item reach way value_a inside_x).2 root known alive).2),
+              fun n j root came => (by cases came)⟩
+          intro on tops' u x' seen value live
+          have same : Seen.item tops s = .item tops' u := by
+            simpa [Check.set] using seen
+          cases same
+          have here : x = x' := by simpa [Machine.set] using value
+          subst here
+          exact fits.steady reach on value_a inside_x live
+      · rw [if_no alone] at passed
+        cases passed
 
 /-- When every root is freed but what was lent, every alive block that is not of the frame
 is a part of a value the function was lent. -/

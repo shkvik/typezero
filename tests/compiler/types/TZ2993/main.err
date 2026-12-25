@@ -1,3 +1,6 @@
-main.tz:2:11: error TZ2993: 'WeakRef' needs the type of its object, e.g. 'WeakRef<Node>'
-let held: WeakRef | undefined = undefined;
+main.tz:10:11: error TZ2993: there is no 'WeakRef' in tz: give the object a number, keep the objects in a 'Map' of their owner, and link back by the number: 'roomId: int' and 'rooms.get(roomId)'
+let held: WeakRef<Room> | undefined = undefined;
           ^
+main.tz:12:12: error TZ2993: there is no 'WeakRef' in tz: give the object a number, keep the objects in a 'Map' of their owner, and link back by the number: 'roomId: int' and 'rooms.get(roomId)'
+held = new WeakRef(new Room("a"));
+           ^

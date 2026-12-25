@@ -189,7 +189,7 @@ partial class ExpressionTypes {
     const wanted = this.types.definedType(pattern);
     if (
       wanted.kind != TypeKind.Function ||
-      this.types.mentionsParameter(wanted)
+      this.types.isOpenParam(wanted)
     ) {
       return;
     }

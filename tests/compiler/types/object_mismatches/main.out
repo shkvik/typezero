@@ -1,0 +1,28 @@
+main.tz
+  5:11 type Named = { name: string }
+  9:11 type Counted = { count: int }
+  13:6 type Open = { name: string }
+  14:6 type Wide = { name: string; count: int }
+  15:6 type Pair = [string, int]
+  16:6 type Other = [string, string]
+  18:10 a: (A) => Named
+  22:10 b: (A) => Counted
+  26:10 c: ([string, int]) => Named
+  30:10 d: (Named) => A
+  34:10 e: ([string, int]) => [string, string]
+  38:10 f: (Wide) => Named
+  42:10 g: (Named) => Wide
+  46:10 h: (object) => Named
+  50:10 i: (Named) => Counted
+  54:10 j: (Named) => [string, int]
+  58:10 k: (Named | undefined, Named) => Named
+  62:10 l: ({ inner: Named }) => { inner: Wide }
+  66:10 m: (Named[]) => Wide[]
+  70:10 n: (Map<string, Named>) => Map<string, Wide>
+  74:10 o: (() => Named) => () => Wide
+  78:10 p: (Result<Named, string>) => Result<Wide, string>
+  82:10 q: ({ inner: Named | [string, int] }) => { inner: Named }
+  86:10 r: ((Named | [string, int])[]) => Named[]
+  90:10 s: (Map<string, int>) => Record<string, int>
+  94:10 t: (Record<string, Named>) => Record<string, Wide>
+  98:10 u: (Set<string>) => string[]

@@ -216,6 +216,7 @@ partial class TypeSystem {
       case TypeKind.Instance:
       case TypeKind.Tuple:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.Iterator:
       case TypeKind.Json:
       case TypeKind.Dict:

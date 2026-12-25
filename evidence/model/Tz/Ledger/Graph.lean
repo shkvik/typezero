@@ -252,6 +252,7 @@ def Act.reads : Act → List Nat
   | .change a => [a]
   | .lock a _ => [a]
   | .bare a _ => [a]
+  | .last _ a _ _ => [a]
   | _ => []
 
 /-- The registers that may be read before they are written, from the start of the code on,

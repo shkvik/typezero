@@ -1,0 +1,19 @@
+export class JwtOptions {
+  public constructor(
+    public readonly algorithm: string,
+    public readonly allowed: Shared<string[]>,
+  ) {}
+}
+
+export class JwtService {
+  public constructor(
+    private readonly options: JwtOptions,
+    private readonly issuer: string,
+  ) {}
+
+  public shown(): string {
+    const allowed = this.options.allowed.join(", ");
+
+    return `${this.issuer}: ${this.options.algorithm} of ${allowed}`;
+  }
+}

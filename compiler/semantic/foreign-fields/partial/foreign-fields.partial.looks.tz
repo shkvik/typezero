@@ -1,0 +1,206 @@
+import { replace } from "tz:mem";
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  BinaryOp,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { TypeMark } from "../../../program/ast/types/ast.types.types.tz";
+import { kNoClass, kThisWord } from "../const/foreign-fields.const.tz";
+import {
+  KnownCallee,
+  SourceRoot,
+  Where,
+} from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private readonly isLookGiving(fn: FunctionDecl): boolean {
+    const tree = this.values.types.program.tree;
+
+    const ref = tree.typeRefAt(fn.returnTypeId);
+    const mark = tree.markOf(ref);
+    const isLook =
+      mark == TypeMark.Read || mark == TypeMark.Mut || tree.isLookListRef(ref);
+
+    return (
+      isLook &&
+      !tree
+        .paramsOf(fn.paramsList)
+        .some((one) => this.markOf(one.typeId) == TypeMark.Lent)
+    );
+  }
+
+  private readonly markOf(typeId: int | undefined): TypeMark {
+    const tree = this.values.types.program.tree;
+
+    return tree.markOf(tree.typeRefAt(typeId));
+  }
+
+  private lookGiven(value: Expr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const fn = tree.functionAt(where.fnId);
+    if (fn == undefined || where.method == "" || !this.isLookGiving(fn)) {
+      return;
+    }
+
+    this.rootNoted(value, where, 0);
+  }
+
+  private looksNoted(fn: FunctionDecl, where: Where): void {
+    const found = replace(this.lookRoots, []);
+    const known = this.lookKeys.get(fn.id)?.slice() ?? [];
+
+    for (const key of found) {
+      if (!known.includes(key)) {
+        known.push(key);
+        this.isMoving = true;
+      }
+    }
+
+    const lent = known.find((key) => key != "");
+    if (lent != undefined && known.includes("")) {
+      this.report(where.module, fn.loc, Code.PartTwoLooks, {
+        word: this.entryOf(where.classId)?.name ?? "",
+        other: lent,
+      });
+    }
+
+    this.lookKeys.set(fn.id, known);
+  }
+
+  private rootNoted(expr: Expr, where: Where, depth: int): void {
+    const tree = this.values.types.program.tree;
+
+    if (depth > 20) {
+      return;
+    }
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return this.nameRoot(expr, where, depth);
+      case ExprKind.Member:
+        return this.memberRoot(expr, where, depth);
+      case ExprKind.Index:
+        return this.rootNoted(tree.exprOf(expr.objectId), where, depth + 1);
+      case ExprKind.Cast:
+        return this.rootNoted(tree.exprOf(expr.operandId), where, depth + 1);
+      case ExprKind.OptionalChain:
+        return this.rootNoted(tree.exprOf(expr.chainId), where, depth + 1);
+      case ExprKind.Conditional:
+        this.rootNoted(tree.exprOf(expr.thenExprId), where, depth + 1);
+
+        return this.rootNoted(tree.exprOf(expr.elseExprId), where, depth + 1);
+      case ExprKind.Binary:
+        if (expr.op == BinaryOp.Nullish) {
+          this.rootNoted(tree.exprOf(expr.lhsId), where, depth + 1);
+          this.rootNoted(tree.exprOf(expr.rhsId), where, depth + 1);
+        }
+
+        return;
+      case ExprKind.Call:
+        return this.callRoot(expr, where, depth);
+      default:
+        return;
+    }
+  }
+
+  private lookRoot(key: string): void {
+    if (!this.lookRoots.includes(key)) {
+      this.lookRoots.push(key);
+    }
+  }
+
+  private nameRoot(expr: NameExpr, where: Where, depth: int): void {
+    const tree = this.values.types.program.tree;
+
+    if (expr.name == kThisWord) {
+      return this.lookRoot("");
+    }
+
+    const target = this.values.valueTargetOf(expr, where.module);
+    if (target == undefined) {
+      return;
+    }
+
+    const init = this.inits.get(`${target.module} ${target.loc}`);
+    if (init != undefined) {
+      this.rootNoted(tree.exprOf(init), where, depth + 1);
+    }
+  }
+
+  private memberRoot(expr: MemberExpr, where: Where, depth: int): void {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const id = this.classOf(object);
+    if (id != kNoClass && this.foreignNamed(id, expr.name) != undefined) {
+      const source = this.slotSource(object, expr.name, where);
+      if (source != undefined && source.root == SourceRoot.Field) {
+        this.lookRoot(source.key);
+      }
+
+      return;
+    }
+
+    this.rootNoted(object, where, depth + 1);
+  }
+
+  private callRoot(expr: CallExpr, where: Where, depth: int): void {
+    const tree = this.values.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    const known = this.calleeOf(callee, where);
+    if (known != undefined) {
+      this.lentArguments(known, expr, where, depth);
+    }
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const keys = this.lookKeys.get(known?.fn.id ?? -1)?.slice() ?? [""];
+
+    for (const key of keys) {
+      if (key == "") {
+        this.rootNoted(object, where, depth + 1);
+
+        continue;
+      }
+
+      const source = this.slotSource(object, key, where);
+      if (source != undefined && source.root == SourceRoot.Field) {
+        this.lookRoot(source.key);
+      } else if (source != undefined && source.root == SourceRoot.Self) {
+        this.lookRoot("");
+      }
+    }
+  }
+
+  private lentArguments(
+    known: Read<KnownCallee>,
+    expr: CallExpr,
+    where: Where,
+    depth: int,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+    const params = tree.paramsOf(known.fn.paramsList);
+
+    for (let index = 0; index < params.length; index++) {
+      const arg = tree.exprAt(args[index]?.exprId);
+      if (
+        arg != undefined &&
+        this.markOf(params[index]?.typeId) == TypeMark.Lent
+      ) {
+        this.rootNoted(arg, where, depth + 1);
+      }
+    }
+  }
+}

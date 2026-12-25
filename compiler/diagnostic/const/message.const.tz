@@ -2503,8 +2503,8 @@ export const kMessages: Record<Code, Message> = {
   [Code.EmitterNeedsMap]: {
     text: "'EventEmitter' needs its event map here, e.g. 'EventEmitter<{ data: [chunk: string]; end: [] }>', or the type of an emitter, e.g. 'typeof bus'",
   },
-  [Code.WeakRefNeedsObject]: {
-    text: "'WeakRef' needs the type of its object, e.g. 'WeakRef<Node>'",
+  [Code.NoWeakRef]: {
+    text: "there is no '{word}' in tz: give the object a number, keep the objects in a 'Map' of their owner, and link back by the number: 'roomId: int' and 'rooms.get(roomId)'",
   },
   [Code.GenericClassGrowing]: {
     text: "generic class '{word}' uses itself with type arguments that keep growing, so each instance of it needs another, without end; a generic class can use itself only with its own type parameters",
@@ -3595,24 +3595,6 @@ export const kMessages: Record<Code, Message> = {
   [Code.ChildShell]: {
     text: "'shell' is true, false or the path of a shell; found '{first}'",
   },
-  [Code.WeakRefNotYet]: {
-    text: "a WeakRef of '{word}' is not supported yet; it refers to objects of the program's types",
-  },
-  [Code.WeakRefNotObject]: {
-    text: "a WeakRef refers to an object, not to a value of type '{word}'{other}",
-  },
-  [Code.WeakRefOneObject]: {
-    text: "'new WeakRef' takes the object it refers to, e.g. 'new WeakRef(node)'",
-  },
-  [Code.WeakRefTypeArguments]: {
-    text: "'WeakRef' takes one type argument, the type of its object",
-  },
-  [Code.WeakRefNoMethod]: {
-    text: "property '{word}' does not exist on type '{first}'; it has 'deref()'",
-  },
-  [Code.WeakRefDerefValue]: {
-    text: "property '{word}' of a WeakRef can only be called: 'deref()'",
-  },
   [Code.RegexFlagsInvalid]: {
     text: "invalid regular expression flags '{word}': the flags are d, g, i, m, s, u, v and y, each at most once, and not u with v",
   },
@@ -4484,7 +4466,7 @@ export const kMessages: Record<Code, Message> = {
     text: "a callback that is kept cannot use 'let {word}': it would keep a copy of its own; keep the state in an object it takes, or share it (Shared, Atomic)",
   },
   [Code.OwnKeptThis]: {
-    text: "a callback that is kept cannot use 'this': the method only borrows it; use SharedMut and WeakRef",
+    text: "a callback that is kept cannot use 'this': the method only borrows it; keep what it needs in a 'const' of its own",
   },
   [Code.OwnKeptBorrow]: {
     text: "a callback that is kept cannot use '{word}': it is only lent here",
@@ -4512,9 +4494,6 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.OwnKeyHash]: {
     text: "'{word}' is copied, so a key of it needs both [Symbol.equals](other) and [Symbol.hash](hasher)",
-  },
-  [Code.OwnWeakCopy]: {
-    text: "'{word}' is copied, so it has no address for a weak reference to follow",
   },
   [Code.OwnUnsafeOutside]: {
     text: "'{word}' of tz:unsafe is a dangerous operation: call it only inside a function or method marked @Unsafe({ uses, reason })",
@@ -4659,6 +4638,117 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.OwnGuestKept]: {
     text: "'{word}' is '{first}', whose values are copied, and is looked at here as '{other}'; such a look lives only inside one call: it cannot be kept in a variable or a list, given back by a function or chosen together with another value; keep the type '{first}', or pass '{word}' alone to a parameter 'Read<{other}>'",
+  },
+  [Code.PartAway]: {
+    text: "'{word}' works with '{other}', which was lent to its constructor ({second}), so only the owner of '{other}' can keep it; keep it in a 'readonly' field of that owner, or share '{other}' with 'Shared'",
+  },
+  [Code.PartReturned]: {
+    text: "'{word}' works with '{other}', which was lent to its constructor ({second}), so a function cannot give it back; give back the owner of '{other}' with this value inside, or share '{other}' with 'Shared'",
+  },
+  [Code.PartRebound]: {
+    text: "'{word}' is tied to what was lent to a constructor, so it cannot get another value; make a new 'const'",
+  },
+  [Code.PartMixed]: {
+    text: "'{word}' is tied to '{second}', and here it can be tied only to '{first}': a variable, a field and a list hold values of one owner",
+  },
+  [Code.PartSourceMoves]: {
+    text: "'{word}' is lent to '{other}' for its whole life, so it must not get another value; make it a 'const' or a 'readonly' field",
+  },
+  [Code.PartSourceForm]: {
+    text: "'{word}' is lent to a constructor that keeps it, and only a name can be lent so; put the value in a 'const' first",
+  },
+  [Code.PartTwoLooks]: {
+    text: "the result looks into '{word}' in one place and into '{other}', which was lent to it, in another; it can look into one of them: split the method in two",
+  },
+  [Code.PartParameter]: {
+    text: "'{word}' works with what was lent to its constructor, and a stored function cannot get that; use a function or a method of your own",
+  },
+  [Code.PartUnsupported]: {
+    text: "'{word}' works with '{other}', which was lent to its constructor ({second}), and this code cannot get '{other}'",
+  },
+  [Code.PartMissing]: {
+    text: "'{word}' needs '{other}', which was lent to a constructor, and it is not known here which one",
+  },
+  [Code.PartName]: {
+    text: "a value used here is tied to '{word}', but '{word}' is also the name of another variable of this function; rename one of them",
+  },
+  [Code.PartPlace]: {
+    text: "a value used here is tied to '{word}' of another file, and it is not seen here; pass '{word}' to this function",
+  },
+  [Code.PartForm]: {
+    text: "'{word}' was lent to a constructor and cannot be read in this form; write '{other}'",
+  },
+  [Code.PartGeneric]: {
+    text: "'{word}' has type parameters and keeps '{other}' that was lent to its constructor; such a value cannot be a parameter or a lent field of others yet",
+  },
+  [Code.PartSeat]: {
+    text: "'{word}' gets the object that keeps it, so it can be made only there: by 'new {word}(this)' in one field of '{other}', and '{word}' can have no type parameters, parents or children",
+  },
+  [Code.PartOwnerEarly]: {
+    text: "'{word}' is the object that keeps this one, and it is not filled yet while the constructor runs; use it in the methods",
+  },
+  [Code.PartPrinted]: {
+    text: "'{word}' holds a '{other}', which works with what was lent to its constructor, and such a value cannot be printed or read whole yet; use its fields one by one",
+  },
+  [Code.PartInterface]: {
+    text: "'{word}' keeps '{other}', which was lent to its constructor, so it cannot implement an interface of the library: the library cannot pass '{other}'",
+  },
+  [Code.PartOfKin]: {
+    text: "'{word}' is given '{other}' because of the class '{first}' ({second}), which stands behind the same interface, and it is not known here which '{other}' to give",
+  },
+  [Code.SharedContent]: {
+    text: "'Shared<{word}>': only an object that can be changed is shared, as a 'Map', a 'Set', an array or an object of a class; '{word}' is copied, so many may hold it as it is",
+  },
+  [Code.SharedUntyped]: {
+    text: "'new Shared()' does not say what it holds; write the type, e.g. 'new Shared<Map<string, string>>()'",
+  },
+  [Code.SharedArguments]: {
+    text: "'new Shared<{word}>(...)' takes one value here: what it holds",
+  },
+  [Code.SharedMaybe]: {
+    text: "'{word}' may be undefined here; put the object that has it into a 'const' and test it first",
+  },
+  [Code.SharedLoose]: {
+    text: "'{word}' is a holder that is gone at once, and what it holds with it; put it into a 'const' first",
+  },
+  [Code.SharedGeneric]: {
+    text: "what this 'Shared' holds depends on a type parameter, and that is not supported yet; write a type without parameters",
+  },
+  [Code.SharedGiven]: {
+    text: "'{word}' belongs to everybody who holds this 'Shared', so nobody can give it away; lend it as 'Read<T>', or give a copy (structuredClone)",
+  },
+  [Code.SharedCloned]: {
+    text: "'{word}' holds a 'Shared' in '{other}', and a copy of it would hold the same one; make a new object and give it what it needs",
+  },
+  [Code.ShareableNotClass]: {
+    text: "type '{first}' is not assignable to 'Shareable'{place}; only an object of a class that never changes is given to many",
+  },
+  [Code.ShareableChanges]: {
+    text: "'{word}' cannot be given to many: its field '{other}' can change; make the field readonly, and keep what changes in a 'Shared', e.g. 'Shared<{first}>'",
+  },
+  [Code.ClassListUse]: {
+    text: "'{word}', the types of the parameters of a function, is written only as '(...args: {word}) => R' and 'MethodDescriptor<{word}, R>'",
+  },
+  [Code.ClassMethodLends]: {
+    text: "'{word}' returns a look, and 'Reflect.apply' cannot give a look away; return a value",
+  },
+  [Code.ClassMethodChanges]: {
+    text: "'{word}' cannot be called through 'Reflect.apply': it changes its object, and the object is only looked at; mark the method 'readonly', or keep what changes in '{other}' in a 'Shared'",
+  },
+  [Code.ClassDecorator]: {
+    text: "this decorator is not supported yet",
+  },
+  [Code.ClassDecoratorReplaces]: {
+    text: "a decorator that puts something in the place of the class or the method is not supported yet; let it return nothing",
+  },
+  [Code.ClassValueGeneric]: {
+    text: "an object of a class known only when the program runs cannot be made for a type parameter; write the type",
+  },
+  [Code.ClassValueNew]: {
+    text: "this 'new' of a class known only when the program runs is not supported; use 'Reflect.construct(cls, args)'",
+  },
+  [Code.SharedCircle]: {
+    text: "'{word}' can hold itself through 'Shared', and then it is never freed: {path}; keep a number in {other} instead, and the objects in a Map",
   },
   [Code.OwnUnknownCallee]: {
     text: "it is not known whether '{word}' takes, changes or keeps the values it gets, so the call cannot be checked; call a function whose parameters are written with their types",

@@ -404,7 +404,7 @@ function isPresent(type: Raw<uint8>, value: Raw<uint8>): boolean {
   const inner = innerOf(type);
   const kind = kindOf(inner);
 
-  if (kind == 10 || kind == 13 || kind == 16 || kind == 24) {
+  if (kind == 6 || kind == 10 || kind == 13 || kind == 16 || kind == 24) {
     return bitsAt(value, 0) != 0;
   }
   if (kind == 14 || kind == 15) {

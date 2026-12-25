@@ -1,0 +1,8 @@
+[ 5, 'x', true, undefined, 2.5 ]
+5    |x    |true |     |2.5  
+108.5 [ 5, 10 ]
+[ 5 ] [ 1, 2 ]
+2 true false
+Map(3) { 'a' => 2, 1 => 2, 2 => 1 }
+text auto
+true 2 [ 3, 1 ]

@@ -1,0 +1,60 @@
+class Job {
+  public name: string;
+  public marks: int[];
+
+  public constructor(name: string) {
+    this.name = name;
+    this.marks = [];
+  }
+
+  public replaced(owner: Owner): string {
+    owner.job = new Shared<Job>("other");
+
+    return this.name;
+  }
+
+  public cleared(owners: Map<string, Shared<Job>>): string {
+    owners.clear();
+
+    return this.name;
+  }
+
+  public called(change: () => void): string {
+    change();
+
+    return this.name;
+  }
+}
+
+class Owner {
+  public job: Shared<Job>;
+
+  public constructor() {
+    this.job = new Shared<Job>("first");
+  }
+
+  public other(): void {
+    this.job = new Shared<Job>("other");
+  }
+}
+
+function moved(from: Job, to: Job): void {
+  to.marks = [];
+  from.marks.push(1);
+}
+
+function main(): void {
+  const owner = new Owner();
+  const owners = new Map<string, Shared<Job>>();
+  const job = owner.job;
+
+  owners.set("a", job);
+  moved(owner.job, job);
+  console.log(owner.job.replaced(owner));
+  console.log(job.cleared(owners));
+  console.log(job.called(() => {
+    owner.other();
+  }));
+}
+
+main();

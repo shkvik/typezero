@@ -1,0 +1,33 @@
+class User {
+  public constructor(public readonly name: string) {}
+}
+
+function main(): void {
+  const map = new Map<string, int>([["x", 1], ["y", 2]]);
+  const all = [...map];
+  const set = new Set<string>(["a", "b"]);
+  const users = new Map<string, User>();
+
+  users.set("u", new User("u"));
+  console.log(Array.from(map));
+  console.log([...users.keys()], [...users.values()].map((one) => one.name));
+  console.log(map.size);
+  const people = [new User("ann"), new User("bob")];
+  console.log(people.map(({ name }) => name.length + 1), people.filter(({ name }) => name == "bob").length);
+  people.forEach(({ name }, index) => {
+    console.log(index, name);
+  });
+  const sorted = [...map].sort(([, a], [, b]) => b - a);
+  console.log(sorted, sorted.reduce((sum, [, one]) => sum + one, 0));
+  console.log(all.length, [...map.keys()].length, [1, ...[2, 3]].map((one) => one + 1));
+  console.log([...map].length, [...set].length, [...set, "c"].join("-"));
+  console.log([...map].map(([key, value]) => `${key}${value}`).join(","));
+  console.log([...map.values()].reduce((sum, one) => sum + one, 0));
+
+  const both = [...set, ...map.keys()];
+  const pairs: [string, int][] = [...map, ["z", 26]];
+
+  console.log(both, pairs);
+}
+
+main();

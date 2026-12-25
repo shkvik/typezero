@@ -1,0 +1,223 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import {
+  ExprKind,
+  NewExpr,
+  NewKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import { kClassName, kMadeName } from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ClassCase, MadeCall, ValueClass } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private newsWritten(): void {
+    for (const { id, module } of this.walked.slice()) {
+      this.newWritten(id, module);
+    }
+  }
+
+  private newWritten(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.New) {
+      return;
+    }
+
+    const callee = this.newCallee(expr, module);
+    if (callee == undefined || callee.kind != TypeKind.Class) {
+      return;
+    }
+
+    const made = this.values.types.store.classInstanceOf(callee);
+    const args: Type[] = [];
+    if (this.isLooseMade(made, module, expr.loc)) {
+      return;
+    }
+
+    for (const arg of tree.argumentsOf(expr.argsList)) {
+      const type = this.values.answers.typeOf(tree.exprOf(arg.exprId));
+      if (type == undefined || arg.spread) {
+        return this.report(module, expr.loc, Code.ClassValueNew, {});
+      }
+
+      args.push(type);
+    }
+
+    const name = this.madeCall(made, args);
+    const open = this.parenAfter(module, expr.loc);
+    const first = this.tokenIndex(module, expr.loc);
+    const paren = this.moduleTexts.token(module, open);
+    const word = this.moduleTexts.token(module, this.newToken(module, first));
+    if (paren == undefined || word == undefined) {
+      return this.report(module, expr.loc, Code.ClassValueNew, {});
+    }
+
+    let join = ", ";
+
+    if (args.length == 0) {
+      join = "";
+    }
+
+    this.callUsed(name, module);
+    this.moduleTexts.edited(module, word.start, word.end, `${name}(`);
+    this.moduleTexts.edited(module, paren.start, paren.end, join);
+  }
+
+  private isLooseMade(made: Type, module: int, loc: int): boolean {
+    if (!this.values.types.mentionsParameter(made)) {
+      return false;
+    }
+
+    this.report(module, loc, Code.ClassValueGeneric, {});
+
+    return true;
+  }
+
+  private readonly newToken(module: int, at: int): int {
+    let index = at;
+
+    while (index > 0) {
+      if (this.moduleTexts.kindAt(module, index) == TokenKind.New) {
+        return index;
+      }
+
+      index -= 1;
+    }
+
+    return -1;
+  }
+
+  private newCallee(expr: NewExpr, module: int): Type | undefined {
+    const tree = this.values.types.program.tree;
+    if (expr.form.kind == NewKind.Callee) {
+      return this.values.answers.typeOf(tree.exprOf(expr.form.calleeId));
+    }
+
+    const target = this.values.newTargetOf(expr, module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const declared = this.values.declaredOf(target);
+    if (declared == undefined) {
+      return undefined;
+    }
+
+    return this.values.types.definedType(declared);
+  }
+
+  private madeCall(made: Type, args: Read<Type[]>): string {
+    const writer = new TypeWriter();
+    const result = writer.text(this.values.types, made);
+    const params: string[] = [];
+    const cases: ClassCase[] = [];
+    const names: string[] = [];
+
+    for (let index = 0; index < args.length; index++) {
+      const type = args[index];
+      if (type == undefined) {
+        continue;
+      }
+
+      const pass = this.passAt(made, args.length, index);
+      const types = this.values.types;
+      const wide = types.baseOf(type) ?? type;
+      const text = writer.text(types, wide);
+
+      params.push(`part${index}: ${writer.passText(pass, text)}`);
+      names.push(`part${index}`);
+    }
+
+    for (const one of this.classesOf(made)) {
+      const name = writer.named({ module: one.module, name: one.name });
+
+      cases.push({
+        number: one.number,
+        line: `return new ${name}(${names.join(", ")});`,
+      });
+    }
+
+    this.homesNoted(writer);
+
+    const key = `new ${result} ${params.join(", ")}`;
+
+    return this.callNamed(key, kMadeName, {
+      name: "",
+      result,
+      params: [`cls: ${kClassName}`].concat(params),
+      cases,
+    });
+  }
+
+  private callNamed(key: string, prefix: string, call: Own<MadeCall>): string {
+    const known = this.calls.get(key);
+    if (known != undefined) {
+      return known.name;
+    }
+
+    const name = `${prefix}${this.calls.size + 1}`;
+
+    this.calls.set(key, { ...call, name });
+
+    return name;
+  }
+
+  private classesOf(made: Type): ValueClass[] {
+    const found: ValueClass[] = [];
+
+    for (const one of Array.from(this.classes.values())) {
+      const decl = this.values.types.program.tree.classOf(one.declId);
+      if (decl.isAbstract) {
+        continue;
+      }
+
+      const type = this.values.types.classInstance(one.module, decl, []);
+      const isKept =
+        made.kind != TypeKind.Shareable || this.values.isCopy(type);
+      if (isKept && this.values.types.converts(type, made)) {
+        found.push(one);
+      }
+    }
+
+    return found;
+  }
+
+  private passAt(made: Type, count: int, index: int): PassKind {
+    for (const one of this.classesOf(made)) {
+      const decl = this.values.types.program.tree.classOf(one.declId);
+      const shape = this.makerShape(one.module, decl.id);
+      const param = shape?.params[index];
+      if (param != undefined && param.pass == PassKind.Own) {
+        return PassKind.Own;
+      }
+    }
+
+    return PassKind.Mut;
+  }
+
+  private readonly makerShape(
+    module: int,
+    declId: int,
+  ): FunctionShape | undefined {
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(declId);
+    const maker = tree.functionsOf(decl.constructorsList)[0];
+    if (maker == undefined) {
+      return undefined;
+    }
+
+    const type = this.values.functionOf(module, maker.loc);
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.values.types.store.functionShapeOf(type);
+  }
+}

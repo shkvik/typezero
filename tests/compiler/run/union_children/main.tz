@@ -1,0 +1,56 @@
+class Square {
+  public readonly name: string;
+  private readonly side: int;
+
+  public constructor(side: int) {
+    this.name = "square";
+    this.side = side;
+  }
+
+  public readonly area(scale: int): int {
+    return this.side * scale;
+  }
+}
+
+class Plate extends Square {
+  public readonly area(scale: int): int {
+    return 7 * scale;
+  }
+}
+
+class Cube {
+  private readonly sides: int[];
+  private side: int;
+  public readonly name: string;
+
+  public constructor(side: int) {
+    this.sides = [];
+    this.side = side;
+    this.name = "cube";
+  }
+
+  public area(scale: int): int {
+    this.side += 1;
+    this.sides.push(this.side);
+
+    return this.side * scale + this.sides.length;
+  }
+}
+
+type Shape = Square | Cube;
+
+function shown(shape: Shape): string {
+  return `${shape.name} ${shape.area(1)}`;
+}
+
+function main(): void {
+  const all: Shape[] = [new Cube(1), new Square(3), new Plate(1)];
+
+  for (const shape of all) {
+    console.log(shown(shape));
+  }
+
+  console.log(shown(new Plate(2)));
+}
+
+main();

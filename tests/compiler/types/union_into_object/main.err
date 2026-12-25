@@ -1,0 +1,15 @@
+main.tz:8:25: error TZ2501: type 'CallNode' is not assignable to type 'NameNode'; an object must have exactly the fields of its type, and this one has the extra field 'count'
+  const one: NameNode = node;
+                        ^
+main.tz:14:25: error TZ2501: type 'NameNode | CallNode' is not assignable to type 'NameNode'
+  const one: NameNode = node;
+                        ^
+main.tz:20:21: error TZ2501: type 'Open | Other' is not assignable to type 'Open'
+  const one: Open = node;
+                    ^
+main.tz:34:18: error TZ2671: type 'A | B' is not assignable to type 'A'; classes are told apart by their names, whatever their fields, and 'A | B' does not extend 'A'
+  const one: A = node;
+                 ^
+main.tz:40:21: error TZ2673: type 'Open | undefined' is not assignable to type 'Open'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+  const one: Open = node;
+                    ^

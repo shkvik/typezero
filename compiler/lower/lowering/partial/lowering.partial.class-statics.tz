@@ -156,16 +156,18 @@ partial class Lowering {
     const object = tree.exprOf(callee.objectId);
     const owner = this.values.classOfName(object, frame.module);
     const isGeneric = tree.typeParamsOf(fn.typeParamsList).length > 0;
-    const named = this.values.types
-      .classMethodsNamed(owner?.decl, fn.name)
-      .filter((one) => this.values.types.isStaticMethod(one));
-    if (owner == undefined || isGeneric || named.length > 1) {
+    if (owner == undefined || isGeneric) {
       this.notLowered(frame.module, call.loc, "a call of this static method");
 
       return undefined;
     }
 
-    return this.ownerStaticCall(frame, call, owner, fn);
+    const chosen = this.values.answers.chosenOf(call);
+    if (chosen == undefined) {
+      return this.ownerStaticCall(frame, call, owner, fn);
+    }
+
+    return this.ownerStaticCall(frame, call, owner, tree.functionOf(chosen));
   }
 
   private ownerStaticCall(

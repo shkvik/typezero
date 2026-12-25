@@ -1,0 +1,103 @@
+import {
+  AssignExpr,
+  BinaryOp,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private readonly isLogicalOp(op: BinaryOp | undefined): boolean {
+    switch (op) {
+      case BinaryOp.Nullish:
+      case BinaryOp.LogOr:
+      case BinaryOp.LogAnd:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private logicalAssigned(
+    frame: Frame,
+    expr: AssignExpr,
+    place: Place,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const current = this.loaded(frame, place);
+    const isSet = this.logicalTest(frame, expr, current);
+    if (isSet == undefined) {
+      return undefined;
+    }
+
+    const change = frame.made.block("logical.change");
+    const end = frame.made.block("logical.end");
+
+    if (expr.op == BinaryOp.LogAnd) {
+      frame.made.conditionalBranch(isSet, change, end);
+    } else {
+      frame.made.conditionalBranch(isSet, end, change);
+    }
+
+    frame.made.open(change);
+
+    const valueExpr = tree.exprOf(expr.valueId);
+    const given = this.wantedValue(frame, valueExpr, place.tz);
+    const value = this.convertedOrNone(frame, given, place.tz, valueExpr.loc);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    this.placeFilled(frame, place, value);
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    const after = this.loaded(frame, place);
+
+    return this.logicalResult(frame, after, this.typeOf(expr));
+  }
+
+  private logicalTest(
+    frame: Frame,
+    expr: AssignExpr,
+    current: IrValue,
+  ): LLVMValue | undefined {
+    const target = this.values.types.program.tree.exprOf(expr.targetId);
+    if (expr.op == BinaryOp.Nullish) {
+      return this.hasValue(frame, current);
+    }
+
+    const inner = this.optionalInner(current.tz);
+    if (inner == undefined) {
+      return this.truthOf(frame, current, target);
+    }
+
+    const has = this.hasValue(frame, current);
+    const inside = this.insideValue(frame, current, inner);
+    const truth = this.truthOf(frame, inside, target);
+    if (truth == undefined) {
+      return undefined;
+    }
+
+    return frame.made.binary(IrOpcode.And, has, truth);
+  }
+
+  private logicalResult(
+    frame: Read<Frame>,
+    after: IrValue,
+    wanted: Type | undefined,
+  ): IrValue {
+    const inner = this.optionalInner(after.tz);
+    if (wanted == undefined || inner == undefined) {
+      return after;
+    }
+    if (this.optionalInner(wanted) != undefined) {
+      return after;
+    }
+
+    return this.insideValue(frame, after, inner);
+  }
+}

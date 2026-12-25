@@ -1,0 +1,31 @@
+function parsed(text: string): Result<int, string> {
+  const value = parseInt(text);
+  if (value.isErr()) {
+    return err(`bad ${text}`);
+  }
+
+  return ok(value.value);
+}
+
+function checked(value: int): Result<string, int> {
+  if (value > 10) {
+    return ok("big");
+  }
+
+  return err(value);
+}
+
+const good = parsed("5");
+const a = good.map((one) => one * 2);
+const b = good.mapErr((text) => text.length);
+const c = good.andThen((one) => checked(one));
+const d = good.match((one) => `ok ${one}`, (text) => `err ${text}`);
+const e = good.andThen((one) => parsed(`${one}1`)).unwrapOr(-1);
+const f = good.orElse((text) => checked(text.length));
+const g = good.andTee((one) => console.log(one));
+const h = good.andThrough((one) => checked(one));
+const i = good.match((one) => one, (text) => text);
+
+console.log(a, b, c, d, e);
+console.log(f, g, h, i);
+console.log(parsed("x").map((one) => one + 1), parsed("x").mapErr((text) => text.length));

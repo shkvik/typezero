@@ -1,0 +1,30 @@
+class Box {
+  public constructor(public name: string) {}
+}
+
+function consume(box: Own<Box>): void {
+  console.log("took", box.name);
+}
+
+function main(): void {
+  const box = new Box("a");
+  let count = 0;
+
+  while (count < 3) {
+    count += 1;
+    consume(box);
+    break;
+  }
+
+  const other = new Box("b");
+
+  for (const one of [1, 2, 3]) {
+    if (one == 2) {
+      consume(other);
+
+      return;
+    }
+  }
+}
+
+main();

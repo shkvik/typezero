@@ -44,7 +44,7 @@ partial class Lowering {
     if (this.isString(inner) || !this.isManaged(inner)) {
       return false;
     }
-    if (this.isInPlace(inner)) {
+    if (this.isInPlace(inner) || this.isBoxed(type)) {
       return false;
     }
     if (this.isArray(inner)) {
@@ -184,7 +184,11 @@ partial class Lowering {
   private deepImmortalCallee(type: Type): IrCallee | undefined {
     const given = this.optionalInner(type) ?? type;
     const inner = this.immortalShape(given);
-    if (!this.isImmortalKind(inner)) {
+    const isKnown =
+      this.isBoxed(given) ||
+      given.kind == TypeKind.Function ||
+      this.isImmortalKind(inner);
+    if (!isKnown) {
       return this.unionImmortalCallee(inner);
     }
 
@@ -231,6 +235,7 @@ partial class Lowering {
     made.store(this.ir.integer(kIntType, kImmortalCount), object);
     made.call(this.forgetCallee(inner), []);
     this.immortalChildren(frame, object, inner);
+    this.immortalEntries(frame, object, given);
     made.branch(done);
     made.open(done);
     made.finishVoid();
@@ -239,6 +244,9 @@ partial class Lowering {
   }
 
   private immortalShape(type: Type): Type {
+    if (this.isBoxed(type)) {
+      return this.boxType(this.isManyBox(type));
+    }
     if (!this.isTzMap(type)) {
       return type;
     }

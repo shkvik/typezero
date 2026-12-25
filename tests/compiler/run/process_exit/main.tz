@@ -1,0 +1,26 @@
+function kindOf(value: int | string | boolean): string {
+  return typeof value;
+}
+
+function main(): void {
+  const count = 5;
+  const more = [2, 3];
+
+  console.log(typeof count, typeof "a", kindOf(5), kindOf("x"), kindOf(true));
+  for (const one of [1, ...more, 4]) {
+    console.log(one);
+  }
+  const text = "a,b,c";
+  const [first, second] = text.split(",");
+  console.log(first, second);
+  let left = 1;
+  let right = 2;
+  [left, right] = [right, left];
+  console.log(left, right);
+  if (left > 1) {
+    process.exit(0);
+  }
+  console.log("no");
+}
+
+main();

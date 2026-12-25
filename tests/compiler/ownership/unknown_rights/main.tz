@@ -1,0 +1,91 @@
+class Doc {
+  public title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+  }
+
+  public rename(title: string): void {
+    this.title = title;
+  }
+}
+
+function grow(value: Own<unknown>): int {
+  if (Array.isArray(value)) {
+    value.push("added");
+
+    return value.length;
+  }
+
+  return 0;
+}
+
+function growByName(value: Own<unknown>): void {
+  if (typeof value == "array") {
+    value.push("added");
+  }
+}
+
+function changed(value: Read<unknown>): void {
+  if (value instanceof Doc) {
+    value.title = "b";
+    value.rename("c");
+  }
+}
+
+function changedItem(values: Read<unknown[]>): void {
+  const first = values[0];
+  if (first instanceof Doc) {
+    first.title = "b";
+  }
+}
+
+function twice(doc: Own<Doc>): void {
+  const first: unknown = doc;
+  const second = first;
+
+  if (first instanceof Doc && second instanceof Doc) {
+    first.title = "b";
+    console.log(second.title);
+  }
+}
+
+function kept(value: Read<unknown>): unknown {
+  return value;
+}
+
+function own(value: Own<unknown>): void {
+  if (value instanceof Doc) {
+    value.title = "b";
+    value.rename("c");
+  }
+}
+
+function read(value: Read<unknown>): int {
+  if (Array.isArray(value)) {
+    return value.length;
+  }
+  if (value instanceof Doc) {
+    return value.title.length;
+  }
+
+  return 0;
+}
+
+function filled(values: unknown[]): void {
+  values.push("b");
+  values.push(1);
+}
+
+const names: readonly string[] = ["ann"];
+const list: unknown[] = ["a"];
+
+console.log(grow(names));
+growByName(["ann"]);
+changed(new Doc("a"));
+changedItem([new Doc("a")]);
+twice(new Doc("a"));
+console.log(kept(1));
+own(new Doc("a"));
+filled(list);
+console.log(read(list));

@@ -404,12 +404,19 @@ partial class ExpressionTypes {
   }
 
   private readCoerce(expr: Expr, given: Type, wanted: Type, module: int): void {
+    const isView = wanted.kind == TypeKind.Unknown;
+
+    this.types.viewing(isView);
+
     const isPlain = this.types.converts(given, wanted);
     if (!isPlain && this.types.readFits(given, wanted)) {
+      this.types.viewing(false);
+
       return this.acceptedCheck(expr, given, wanted, module, kNoPlace);
     }
 
     this.coerce(expr, given, wanted, module, kNoPlace);
+    this.types.viewing(false);
   }
 
   private listArgumentsCheck(

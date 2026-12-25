@@ -1,11 +1,9 @@
 import { MemberExpr } from "../../../program/ast/types/ast.types.expressions.tz";
 import { kNoShape } from "../../../ledger/const/ledger.const.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
-  kFlagType,
   kImmortalCount,
   kIntType,
   kLackingFieldText,
@@ -64,11 +62,11 @@ partial class Lowering {
       return undefined;
     }
 
-    const id = this.objectClassId(frame, object.value);
     const end = frame.made.block("field.end");
     const values: LLVMValue[] = [];
     const blocks: LLVMBlock[] = [];
     const isStatic = this.isStaticUnionField(object, result, expr);
+    const isLoose = this.isLooseUnion(this.values.types.unionMembers(type));
 
     for (const part of this.values.types.store.partsOf(type)) {
       const layout = this.partLayoutOf(part);
@@ -79,13 +77,17 @@ partial class Lowering {
 
       const here = frame.made.block("field.here");
       const next = frame.made.block("field.next");
-      const wanted = this.ir.integer(kFlagType, `${layout.classId}`);
-      const test = frame.made.integerCompare(IrIntPredicate.Equal, id, wanted);
+      const test = this.partTest(frame.made, object.value, part, layout);
 
       frame.made.conditionalBranch(test, here, next);
       frame.made.open(here);
 
+      this.isLooseObject = isLoose;
+
       const pointer = this.namedField(frame.made, object.value, layout, spot);
+
+      this.isLooseObject = false;
+
       const loaded: IrValue = {
         type: spot.ir,
         value: frame.made.load(spot.ir, pointer),

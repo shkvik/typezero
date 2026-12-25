@@ -1,0 +1,33 @@
+import {
+  DynamicModule,
+  dynamicModule,
+  useFactory,
+  useValue,
+} from "../lib/modules.tz";
+import { JwtOptions, JwtService } from "./jwt.service.tz";
+
+export type JwtModuleOptions = {
+  readonly global?: boolean;
+  readonly algorithm: string;
+  readonly allowed: readonly string[];
+};
+
+export class JwtModule {
+  public static register(options: JwtModuleOptions): DynamicModule {
+    const jwt = new JwtOptions(
+      options.algorithm,
+      new Shared<string[]>(options.allowed.slice()),
+    );
+    const service = useFactory(
+      JwtService,
+      [JwtOptions],
+      (found: JwtOptions) => new JwtService(found, "notes"),
+    );
+
+    return dynamicModule(JwtModule, {
+      global: options.global,
+      providers: [useValue(JwtOptions, jwt), service],
+      exports: [JwtService],
+    });
+  }
+}

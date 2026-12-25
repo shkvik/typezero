@@ -89,6 +89,11 @@ partial class OwnershipCheck {
       return false;
     }
 
+    const goal = this.values.types.definedType(wanted);
+    if (goal.kind == TypeKind.Unknown || goal.kind == TypeKind.AnyObject) {
+      return false;
+    }
+
     return this.isObjectCopy(given);
   }
 

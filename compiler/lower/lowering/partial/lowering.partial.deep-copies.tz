@@ -1,0 +1,236 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kArrayModule,
+  kDeepCopy,
+  kItemCopiesName,
+  kMapCopyName,
+  kMapModule,
+  kObjectHeader,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isDeepCopied(type: Type, seen: Set<int>): boolean {
+    if (seen.has(type.id) || !this.isManaged(type)) {
+      return true;
+    }
+    if (this.isString(type) || this.values.isCopy(type)) {
+      return true;
+    }
+
+    seen.add(type.id);
+
+    if (this.isBoxed(type) || type.kind == TypeKind.Function) {
+      return false;
+    }
+    if (this.isJsonish(type)) {
+      return true;
+    }
+
+    const inner = this.optionalInner(type);
+    if (inner != undefined) {
+      return this.isDeepCopied(inner, seen);
+    }
+
+    switch (type.kind) {
+      case TypeKind.Array: {
+        const item = this.values.types.store.itemOf(type);
+
+        return this.isDeepCopied(item, seen);
+      }
+      case TypeKind.Dict: {
+        const key = this.values.types.store.keyOf(type);
+        const value = this.mapValueType(type);
+
+        return this.isDeepCopied(key, seen) && this.isDeepCopied(value, seen);
+      }
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+        return this.isLayoutCopied(type, seen);
+      case TypeKind.Instance: {
+        const decl = this.values.classDeclOf(type);
+        if (decl == undefined || this.hasChildren(decl)) {
+          return false;
+        }
+
+        return this.isLayoutCopied(type, seen);
+      }
+      default:
+        return false;
+    }
+  }
+
+  private isLayoutCopied(type: Type, seen: Set<int>): boolean {
+    const layout = this.layoutOf(type);
+    if (layout == undefined) {
+      return false;
+    }
+
+    return this.fieldsOf(layout).every((field) =>
+      this.isDeepCopied(field.type, seen),
+    );
+  }
+
+  private deepCopied(
+    frame: Frame,
+    given: IrValue,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (!this.isDeepCopied(type, new Set<int>())) {
+      this.notLowered(frame.module, loc, "a deep copy of this type");
+
+      return undefined;
+    }
+
+    const copied = this.deepValue(frame, given, type);
+    if (copied == undefined) {
+      this.notLowered(frame.module, loc, "a deep copy of this type");
+
+      return undefined;
+    }
+
+    this.dropping(frame, given);
+
+    return copied;
+  }
+
+  private deepValue(
+    frame: Frame,
+    value: Read<IrValue>,
+    type: Type,
+  ): IrValue | undefined {
+    const looked: IrValue = { type: value.type, value: value.value, tz: type };
+    const isShared = this.isString(type) || this.values.isCopy(type);
+    if (!this.isManaged(type) || isShared) {
+      return this.owning(frame, looked);
+    }
+    if (this.isJsonish(type)) {
+      return this.jsonCloned(frame, looked, 0);
+    }
+
+    const inner = this.optionalInner(type);
+    if (inner != undefined) {
+      return this.deepOptional(frame, looked, inner, type);
+    }
+    if (type.kind == TypeKind.Array) {
+      const item = this.values.types.store.itemOf(type);
+      const target: RuntimeTarget = {
+        module: kArrayModule,
+        name: kItemCopiesName,
+      };
+
+      return this.runtimeFunctionCall(frame, target, [item], [looked], 0);
+    }
+    if (type.kind == TypeKind.Dict) {
+      const target: RuntimeTarget = { module: kMapModule, name: kMapCopyName };
+      const key = this.values.types.store.keyOf(type);
+      const items = [key, this.mapValueType(type)];
+
+      return this.runtimeFunctionCall(frame, target, items, [looked], 0);
+    }
+
+    const helper = this.deepHelper(type);
+    if (helper == undefined) {
+      return undefined;
+    }
+
+    const copy = frame.made.call(helper, [value.value]);
+
+    return { type: kPointerType, value: copy, tz: type, owned: true };
+  }
+
+  private deepOptional(
+    frame: Frame,
+    value: IrValue,
+    inner: Type,
+    type: Type,
+  ): IrValue | undefined {
+    const none = this.undefinedValue(type);
+    const has = this.hasValue(frame, value);
+    const given = frame.made.block("deep.given");
+    const empty = frame.made.block("deep.empty");
+    const end = frame.made.block("deep.end");
+
+    frame.made.conditionalBranch(has, given, empty);
+    frame.made.open(given);
+
+    const inside = this.insideValue(frame, value, inner);
+    const copied = this.deepValue(frame, inside, inner);
+    if (copied == undefined || none == undefined) {
+      return undefined;
+    }
+
+    const placed = this.somewhere(frame, copied, type);
+    const givenBlock = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(empty);
+
+    const emptyBlock = frame.made.currentBlock();
+
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    const made = frame.made.phi(
+      value.type,
+      [placed.value, none.value],
+      [givenBlock, emptyBlock],
+    );
+
+    return { type: value.type, value: made, tz: type, owned: true };
+  }
+
+  private deepHelper(type: Type): IrCallee | undefined {
+    const name = `${kDeepCopy}.${type.id}`;
+    const known = this.ir.callee(name);
+    if (known != undefined) {
+      return known;
+    }
+
+    const layout = this.layoutOf(type);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const made = this.roleFunction(
+      name,
+      kPointerType,
+      [kPointerType],
+      CalleeKind.Copy,
+    );
+    const callee = made.callee;
+
+    this.copierSigned(callee.fn, type, type, true);
+
+    const frame = this.makerFrame(made);
+    const source = frame.made.param(0);
+    const object = this.allocated(frame, layout);
+    const from = frame.made.field(kObjectHeader, source, 1);
+    const to = frame.made.field(kObjectHeader, object, 1);
+    const described = frame.made.load(kPointerType, from);
+
+    frame.made.store(described, to);
+
+    for (const field of this.fieldsOf(layout)) {
+      const place = frame.made.field(layout.struct, source, field.index);
+      const target = frame.made.field(layout.struct, object, field.index);
+      const value = frame.made.load(field.ir, place);
+      const given: IrValue = { type: field.ir, value, tz: field.type };
+      const copied = this.deepValue(frame, given, field.type);
+      if (copied == undefined) {
+        return undefined;
+      }
+
+      frame.made.store(copied.value, target);
+    }
+
+    frame.made.finishValue(object);
+
+    return callee;
+  }
+}

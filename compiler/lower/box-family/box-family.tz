@@ -1,0 +1,43 @@
+import { Type } from "../../program/type/types/type.types.tz";
+
+export class BoxFamily {
+  public readonly types: Type[];
+  private readonly missing: Type[];
+  private shape: Type | undefined;
+
+  public constructor(types: Own<Type[]>) {
+    this.types = types;
+    this.missing = [];
+    this.shape = undefined;
+  }
+
+  public readonly known(): Type | undefined {
+    return this.shape;
+  }
+
+  public shaped(shape: Type): void {
+    this.shape = shape;
+  }
+
+  public readonly isShape(type: Type): boolean {
+    return this.shape?.id == type.id;
+  }
+
+  public readonly indexOf(part: Type): int {
+    return this.types.findIndex((one) => one.id == part.id);
+  }
+
+  public missed(part: Type): void {
+    if (!this.missing.some((one) => one.id == part.id)) {
+      this.missing.push(part);
+    }
+  }
+
+  public readonly isLacking(): boolean {
+    return this.missing.length > 0;
+  }
+
+  public readonly all(): Type[] {
+    return this.types.concat(this.missing);
+  }
+}

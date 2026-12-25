@@ -1,0 +1,8 @@
+/**
+ * One object that many may hold: `new Shared<Map<string, string>>()`. It is used
+ * as the object itself. A copy of a `Shared` is one more holder of the same
+ * object; the object is freed when its last holder is gone.
+ */
+export declare class Shared<T> {
+  public constructor(...args: unknown[]);
+}

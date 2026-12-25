@@ -1,0 +1,493 @@
+import {
+  AssignExpr,
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+  ObjectLitExpr,
+  Property,
+  PropertyKind,
+  SpreadProperty,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kMapModule,
+  kPointerType,
+  kTableSpreadName,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isTable(type: Type | undefined): boolean {
+    if (type == undefined) {
+      return false;
+    }
+
+    const plain = this.values.types.definedType(type);
+
+    return plain.kind == TypeKind.Dict && plain.dict == DictKind.Record;
+  }
+
+  private tableValueType(type: Type): Type {
+    const plain = this.values.types.definedType(type);
+
+    return this.values.types.store.valueOf(plain);
+  }
+
+  private tableMethod(
+    frame: Frame,
+    map: IrValue,
+    name: string,
+    given: Read<IrValue[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const type = this.values.types.definedType(map.tz);
+    const instance = this.mapInstance(type);
+    const decl = this.mapClass();
+    const fn = this.values.types.classMethodNamed(decl, name);
+    if (instance == undefined || decl == undefined || fn == undefined) {
+      this.notLowered(frame.module, loc, "a dictionary of these types");
+
+      return undefined;
+    }
+
+    const target = this.methodTarget(instance, decl, fn);
+    const result = this.resultType(target?.shape);
+    const params = this.shapeTypesOf(target?.shape);
+    if (target == undefined || result == undefined || params == undefined) {
+      this.notLowered(frame.module, loc, "a dictionary of these types");
+
+      return undefined;
+    }
+
+    const values: LLVMValue[] = [map.value];
+    const names = tree.paramsOf(fn.paramsList);
+
+    for (let index = 0; index < given.length; index++) {
+      const one = given[index];
+      const param = names[index];
+      if (one == undefined || param == undefined) {
+        continue;
+      }
+      if (this.isBorrowedParam(param)) {
+        values.push(one.value);
+
+        continue;
+      }
+
+      const own = this.owning(frame, one);
+
+      values.push(own.value);
+    }
+
+    const all = [kPointerType].concat(params);
+    const callee = this.ir.declare(target.name, result, all);
+    const value = frame.made.call(callee, values);
+    if (result == kVoidType) {
+      return map;
+    }
+
+    const answer: IrValue = { type: result, value, tz: target.shape.result };
+
+    return this.receiverResult(frame, answer, fn, [map], map);
+  }
+
+  private tableKey(
+    frame: Frame,
+    target: IndexExpr | MemberExpr,
+  ): IrValue | undefined {
+    if (target.kind == ExprKind.Member) {
+      return this.stringValue(target.name);
+    }
+
+    const index = this.values.types.program.tree.exprOf(target.indexId);
+    const text = this.values.types.store.plain(TypeKind.String);
+
+    return this.convertedOrNone(
+      frame,
+      this.value(frame, index),
+      text,
+      index.loc,
+    );
+  }
+
+  private tableRead(
+    frame: Frame,
+    expr: IndexExpr | MemberExpr,
+  ): IrValue | undefined {
+    const object = this.values.types.program.tree.exprOf(expr.objectId);
+    const map = this.value(frame, object);
+    const key = this.tableKey(frame, expr);
+    if (map == undefined || key == undefined) {
+      return undefined;
+    }
+
+    let found: IrValue | undefined = undefined;
+
+    if (this.isEnvironment(frame, object)) {
+      found = this.environmentRead(frame, key, expr.loc);
+    } else {
+      found = this.tableMethod(frame, map, "get", [key], expr.loc);
+    }
+
+    this.dropping(frame, key);
+
+    const result = this.typeOf(expr);
+    if (found == undefined || result == undefined) {
+      return found;
+    }
+
+    const read = this.tableOpened(frame, found, result);
+
+    this.dropping(frame, map);
+
+    return read;
+  }
+
+  private tableOpened(
+    frame: Read<Frame>,
+    found: IrValue,
+    result: Type,
+  ): IrValue {
+    const inner = this.optionalInner(found.tz);
+    if (inner == undefined || this.optionalInner(result) != undefined) {
+      return found;
+    }
+
+    return this.insideValue(frame, found, inner);
+  }
+
+  private tableAssigned(
+    frame: Frame,
+    expr: AssignExpr,
+    target: IndexExpr | MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(target.objectId);
+    const map = this.value(frame, object);
+    const key = this.tableKey(frame, target);
+    if (map == undefined || key == undefined) {
+      return undefined;
+    }
+
+    const looked: IrValue = {
+      type: key.type,
+      value: key.value,
+      tz: key.tz,
+      isStatic: key.isStatic,
+    };
+    const item = this.tableValueType(map.tz);
+    let after: IrValue | undefined = undefined;
+
+    if (this.isLogicalOp(expr.op)) {
+      after = this.tableFilled(frame, expr, map, looked, item);
+    } else {
+      after = this.tablePut(frame, expr, map, looked, item);
+    }
+
+    this.dropping(frame, key);
+    this.dropping(frame, map);
+
+    return after;
+  }
+
+  private tablePut(
+    frame: Frame,
+    expr: AssignExpr,
+    map: IrValue,
+    key: IrValue,
+    item: Type,
+  ): IrValue | undefined {
+    const value = this.tableNext(frame, expr, map, key, item);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const owned = this.owning(frame, value);
+    const put = this.tableMethod(frame, map, "set", [key, owned], expr.loc);
+    if (put == undefined) {
+      return undefined;
+    }
+
+    return { type: owned.type, value: owned.value, tz: owned.tz };
+  }
+
+  private tableNext(
+    frame: Frame,
+    expr: AssignExpr,
+    map: IrValue,
+    key: IrValue,
+    item: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const valueExpr = tree.exprOf(expr.valueId);
+    if (expr.op == undefined) {
+      const given = this.wantedValue(frame, valueExpr, item);
+
+      return this.convertedOrNone(frame, given, item, valueExpr.loc);
+    }
+
+    const found = this.tableMethod(frame, map, "get", [key], expr.loc);
+    const type = this.irType(item);
+    if (found == undefined || type == undefined || !this.isPlainItem(item)) {
+      this.notLowered(frame.module, expr.loc, "an update of this element");
+
+      return undefined;
+    }
+
+    const current = this.tableOpened(frame, found, item);
+    const owned = this.owning(frame, current);
+    const pointer = frame.made.slot(type, "table.item");
+    const place: Place = { pointer, type, tz: item, owner: frame.id };
+
+    frame.made.store(owned.value, pointer);
+
+    return this.assignedValue(frame, expr, place);
+  }
+
+  private isPlainItem(item: Type): boolean {
+    return this.isInteger(item) || this.isDouble(item) || this.isString(item);
+  }
+
+  private tableFilled(
+    frame: Frame,
+    expr: AssignExpr,
+    map: IrValue,
+    key: IrValue,
+    item: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const before = this.tableMethod(frame, map, "get", [key], expr.loc);
+    if (before == undefined) {
+      return undefined;
+    }
+
+    const isSet = this.logicalTest(frame, expr, before);
+    if (isSet == undefined) {
+      return undefined;
+    }
+
+    const change = frame.made.block("table.change");
+    const end = frame.made.block("table.end");
+
+    if (expr.op == BinaryOp.LogAnd) {
+      frame.made.conditionalBranch(isSet, change, end);
+    } else {
+      frame.made.conditionalBranch(isSet, end, change);
+    }
+
+    frame.made.open(change);
+
+    const valueExpr = tree.exprOf(expr.valueId);
+    const given = this.wantedValue(frame, valueExpr, item);
+    const value = this.convertedOrNone(frame, given, item, valueExpr.loc);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    this.tableMethod(frame, map, "set", [key, value], expr.loc);
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    const after = this.tableMethod(frame, map, "get", [key], expr.loc);
+    const result = this.typeOf(expr);
+    if (after == undefined || result == undefined) {
+      return after;
+    }
+
+    return this.tableOpened(frame, after, result);
+  }
+
+  private tableDeleted(frame: Frame, target: Expr): IrValue | undefined {
+    if (target.kind != ExprKind.Index && target.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = this.values.types.program.tree.exprOf(target.objectId);
+    if (!this.isTable(this.typeIn(frame, object))) {
+      return undefined;
+    }
+
+    const map = this.value(frame, object);
+    const key = this.tableKey(frame, target);
+    if (map == undefined || key == undefined) {
+      return undefined;
+    }
+
+    this.tableMethod(frame, map, "delete", [key], target.loc);
+    this.dropping(frame, key);
+    this.dropping(frame, map);
+
+    return this.booleanValue(true);
+  }
+
+  private tableHas(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(expr.rhsId);
+    if (!this.isTable(this.typeIn(frame, object))) {
+      return undefined;
+    }
+
+    const word = tree.exprOf(expr.lhsId);
+    const text = this.values.types.store.plain(TypeKind.String);
+    const given = this.value(frame, word);
+    const key = this.convertedOrNone(frame, given, text, word.loc);
+    const map = this.value(frame, object);
+    if (map == undefined || key == undefined) {
+      return undefined;
+    }
+
+    const answer = this.tableMethod(frame, map, "has", [key], expr.loc);
+
+    this.dropping(frame, key);
+    this.dropping(frame, map);
+
+    return answer;
+  }
+
+  private tableLiteral(
+    frame: Frame,
+    expr: ObjectLitExpr,
+    type: Type,
+  ): IrValue | undefined {
+    const plain = this.values.types.definedType(type);
+    const map = this.newDict(frame, plain, expr.loc);
+    if (map == undefined) {
+      return undefined;
+    }
+
+    const properties = this.values.types.program.tree.propertiesOf(
+      expr.propsList,
+    );
+
+    for (const property of properties) {
+      const isPut = this.tableProperty(frame, map, property);
+      if (!isPut) {
+        return undefined;
+      }
+    }
+
+    return map;
+  }
+
+  private tableProperty(
+    frame: Frame,
+    map: IrValue,
+    property: Property,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const valueExpr = tree.exprOf(property.valueId);
+    const form = property.form;
+    if (form.kind == PropertyKind.Spread) {
+      const isSpread = this.tableSpread(frame, map, valueExpr);
+
+      return isSpread && this.takenKeysDeleted(frame, map, form);
+    }
+
+    let key: IrValue | undefined = this.stringValue(property.name);
+
+    if (form.kind == PropertyKind.Computed) {
+      const word = tree.exprOf(form.keyId);
+      const text = this.values.types.store.plain(TypeKind.String);
+      const given = this.value(frame, word);
+
+      key = this.convertedOrNone(frame, given, text, word.loc);
+    }
+
+    const item = this.tableValueType(map.tz);
+    const given = this.wantedValue(frame, valueExpr, item);
+    const value = this.convertedOrNone(frame, given, item, valueExpr.loc);
+    if (key == undefined || value == undefined) {
+      return false;
+    }
+
+    const looked: IrValue = { type: map.type, value: map.value, tz: map.tz };
+
+    this.tableMethod(frame, looked, "set", [key, value], property.loc);
+
+    return true;
+  }
+
+  private takenKeysDeleted(
+    frame: Frame,
+    map: IrValue,
+    form: SpreadProperty,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const text = this.values.types.store.plain(TypeKind.String);
+    const looked: IrValue = { type: map.type, value: map.value, tz: map.tz };
+
+    for (const name of tree.textsOf(form.omitList)) {
+      const key = this.stringValue(name);
+
+      this.tableMethod(frame, looked, "delete", [key], 0);
+    }
+    for (const read of tree.indexExprsOf(form.omitKeysList)) {
+      const word = tree.exprOf(read.indexId);
+      const given = this.value(frame, word);
+      const key = this.convertedOrNone(frame, given, text, word.loc);
+      if (key == undefined) {
+        return false;
+      }
+
+      this.tableMethod(frame, looked, "delete", [key], word.loc);
+      this.dropping(frame, key);
+    }
+
+    return true;
+  }
+
+  private tableSpread(frame: Frame, map: IrValue, source: Expr): boolean {
+    const given = this.value(frame, source);
+    if (given == undefined) {
+      return false;
+    }
+
+    const item = this.tableValueType(map.tz);
+    const from = this.values.types.definedType(given.tz);
+    const isDict =
+      from.kind == TypeKind.Dict && from.dict != DictKind.Set;
+    if (!isDict || !this.values.isCopy(item)) {
+      this.notLowered(frame.module, source.loc, "a spread of this value");
+
+      return false;
+    }
+
+    const target: RuntimeTarget =
+      { module: kMapModule, name: kTableSpreadName };
+    const looked: IrValue = { type: map.type, value: map.value, tz: map.tz };
+    const text = this.values.types.store.plain(TypeKind.String);
+
+    this.runtimeFunctionCall(
+      frame,
+      target,
+      [text, item],
+      [looked, given],
+      source.loc,
+    );
+    this.dropping(frame, given);
+
+    return true;
+  }
+}

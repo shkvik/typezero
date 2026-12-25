@@ -21,7 +21,8 @@ def grownTag (tag : Blk → Option Tag) (m : Machine) (shape : Shape) (count : N
 is the new block of the machine. -/
 theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (shape : Shape)
     (empty : List Nat) (count width : Nat) (kinds : count ≠ 0 → shape = .list .leaf)
-    (holds : ∀ i ∈ empty, i ≠ 0 ∨ count = 0) (wide : shape.width ≤ width) :
+    (holds : ∀ i ∈ empty, i ≠ 0 ∨ count = 0) (wide : shape.width ≤ width)
+    (plain : shape.choice = false) :
     Fits frame guest origin (fun k => if k = c.next then (m.next, 0) else place k)
       (grownTag tag m shape count) (c.grown r shape empty) (m.grown r count width) ∧
       Kept frame guest m (m.grown r count width) := by
@@ -401,6 +402,28 @@ theorem Fits.grown (fits : Fits frame guest origin place tag c m) (r : Nat) (sha
           rw [if_no (old low).1, if_no (old low).2]
         rw [same]
         exact fits.sized x t was
+    case choice =>
+      intro x t known
+      rcases cases_of known with ⟨new, shape_is⟩ | ⟨kid, shape_is⟩ | ⟨low, was⟩
+      · subst shape_is
+        exact Shape.chosen_plain plain _
+      · subst shape_is
+        exact Shape.chosen_plain Shape.leaf_plain _
+      · have same : (m.grown r count width).cells x = m.cells x :=
+          funext fun i => same_cells i low
+        rw [same]
+        exact fits.choice x t was
+    case choices =>
+      intro n root t y known frozen under
+      dsimp only [Check.grown] at known
+      by_cases same : n = c.next
+      · rw [if_yes same] at known
+        cases known
+        cases frozen
+      · rw [if_no same] at known
+        try dsimp only at under
+        rw [same_place same] at under
+        exact fits.choices_kept kept known frozen under
     case empties =>
       intro n root known alive soft i among
       dsimp only [Check.grown] at known ⊢

@@ -1,0 +1,270 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  AssignExpr,
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  ObjectLitExpr,
+  PropertyKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ExprStmt,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  FunctionDecl,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { kNoClass, kThisWord } from "../const/foreign-fields.const.tz";
+import { PartUse, Where } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private visit(expr: Expr, use: PartUse, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    if (use == PartUse.Lost && this.partOfExpr(expr) != kNoClass) {
+      this.partReport(Code.PartUnsupported, expr, where);
+    }
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        if (expr.name == kThisWord) {
+          return this.thisSeen(expr, where);
+        }
+
+        return this.seatParameterSeen(expr, where);
+      case ExprKind.Template:
+        for (const part of tree.exprsOf(expr.exprsList)) {
+          this.visit(part, PartUse.Lost, where);
+        }
+
+        return;
+      case ExprKind.ArrayLit:
+        for (const one of tree.elementsOf(expr.elementsList)) {
+          this.visitAt(one.exprId, use, where);
+        }
+
+        return;
+      case ExprKind.ObjectLit:
+        return this.objectSeen(expr, where);
+      case ExprKind.Member:
+        return this.memberSeen(expr, where);
+      case ExprKind.Index:
+        this.visitAt(expr.objectId, PartUse.Free, where);
+
+        return this.visitAt(expr.indexId, PartUse.Lost, where);
+      case ExprKind.Unary:
+        return this.visitAt(expr.operandId, PartUse.Free, where);
+      case ExprKind.Update:
+        this.targetNoted(tree.exprOf(expr.targetId), where);
+
+        return this.visitAt(expr.targetId, PartUse.Free, where);
+      case ExprKind.Binary:
+        return this.binarySeen(expr, use, where);
+      case ExprKind.Assign:
+        return this.assignSeen(expr, where);
+      case ExprKind.Call:
+        return this.callSeen(expr, where);
+      case ExprKind.New:
+        return this.newSeen(expr, where);
+      case ExprKind.Conditional:
+        this.visitAt(expr.condId, PartUse.Free, where);
+        this.visitAt(expr.thenExprId, use, where);
+
+        return this.visitAt(expr.elseExprId, use, where);
+      case ExprKind.Cast:
+        return this.visitAt(expr.operandId, use, where);
+      case ExprKind.Sequence:
+        for (const part of tree.exprsOf(expr.exprsList)) {
+          this.visit(part, PartUse.Free, where);
+        }
+
+        return;
+      case ExprKind.OptionalChain:
+        return this.visitAt(expr.chainId, use, where);
+      case ExprKind.Function:
+        return this.closureSeen(tree.functionOf(expr.fnId), expr, where);
+      case ExprKind.Yield:
+        return this.visitAt(expr.valueId, PartUse.Lost, where);
+      case ExprKind.Await:
+        return this.visitAt(expr.valueId, PartUse.Lost, where);
+      default:
+        return;
+    }
+  }
+
+  private visitAt(id: int | undefined, use: PartUse, where: Where): void {
+    const expr = this.values.types.program.tree.exprAt(id);
+    if (expr != undefined) {
+      this.visit(expr, use, where);
+    }
+  }
+
+  private objectSeen(expr: ObjectLitExpr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      if (property.form.kind == PropertyKind.Computed) {
+        this.visitAt(property.form.keyId, PartUse.Lost, where);
+      }
+
+      this.visitAt(property.valueId, PartUse.Lost, where);
+    }
+  }
+
+  private binarySeen(expr: BinaryExpr, use: PartUse, where: Where): void {
+    let inner = PartUse.Free;
+
+    if (expr.op == BinaryOp.Nullish || expr.op == BinaryOp.LogOr) {
+      inner = use;
+    }
+
+    this.visitAt(expr.lhsId, inner, where);
+    this.visitAt(expr.rhsId, inner, where);
+  }
+
+  private memberSeen(expr: MemberExpr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const id = this.classOf(object);
+
+    this.visit(object, PartUse.Free, where);
+
+    if (id == kNoClass || this.foreignNamed(id, expr.name) == undefined) {
+      return;
+    }
+
+    if (object.kind == ExprKind.Name && object.name.startsWith("%")) {
+      return this.report(where.module, expr.loc, Code.PartForm, {
+        word: expr.name,
+        other: `${kThisWord}.${expr.name}`,
+      });
+    }
+
+    const source = this.slotSource(object, expr.name, where);
+    const text = this.renderedOr(source, expr, where);
+
+    this.memberWritten(expr, text, where);
+  }
+
+  private isStoreWalked(stmt: ExprStmt, where: Where): boolean {
+    const store = this.storeOf(stmt);
+    if (store == undefined || !where.isConstructor) {
+      return false;
+    }
+
+    const field = this.foreignNamed(where.classId, store.field);
+    if (field == undefined || field.param != store.param) {
+      return false;
+    }
+    if (this.isLast && !field.isProperty) {
+      this.storeWritten(stmt, where);
+    }
+
+    return true;
+  }
+
+  private assignSeen(expr: AssignExpr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const target = tree.exprOf(expr.targetId);
+    const value = tree.exprOf(expr.valueId);
+
+    this.targetNoted(target, where);
+
+    if (target.kind == ExprKind.Member) {
+      const object = tree.exprOf(target.objectId);
+      const id = this.classOf(object);
+
+      if (id != kNoClass && this.foreignNamed(id, target.name) != undefined) {
+        this.report(where.module, target.loc, Code.PartRebound, {
+          word: this.shownText(target),
+        });
+      }
+
+      this.visit(object, PartUse.Free, where);
+    } else {
+      this.visit(target, PartUse.Free, where);
+    }
+
+    this.visit(value, PartUse.Bound, where);
+
+    if (this.partOfExpr(value) == kNoClass) {
+      return;
+    }
+    if (target.kind == ExprKind.Name) {
+      this.report(where.module, target.loc, Code.PartRebound, {
+        word: target.name,
+      });
+
+      return;
+    }
+    if (target.kind == ExprKind.Index) {
+      const list = tree.exprOf(target.objectId);
+
+      return this.placeFilled(list, value, where);
+    }
+
+    this.placeFilled(target, value, where);
+  }
+
+  private targetNoted(target: Expr, where: Where): void {
+    if (target.kind != ExprKind.Name) {
+      return;
+    }
+
+    const symbol = this.values.valueTargetOf(target, where.module);
+    if (symbol == undefined) {
+      return;
+    }
+
+    const key = `${symbol.module} ${symbol.loc}`;
+    if (!this.assigned.has(key)) {
+      this.assigned.add(key);
+      this.isMoving = true;
+    }
+  }
+
+  private closureSeen(fn: FunctionDecl, expr: Expr, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    const type = this.typeOf(expr);
+    if (type != undefined && type.kind == TypeKind.Function) {
+      const shape = this.values.types.store.functionShapeOf(type);
+      const params = tree.paramsOf(fn.paramsList);
+
+      for (let index = 0; index < params.length; index++) {
+        const param = params[index];
+        const given = shape.params[index];
+        if (param == undefined || given == undefined) {
+          continue;
+        }
+
+        const key = `v ${where.module} ${param.loc}`;
+        const isTied = this.cells.has(key);
+        if (this.partOf(given.type) != kNoClass && !isTied) {
+          this.report(where.module, param.loc, Code.PartParameter, {
+            word: param.name,
+          });
+        }
+      }
+    }
+
+    this.closureWalked(fn, where);
+  }
+
+  private closureWalked(fn: FunctionDecl, where: Where): void {
+    const tree = this.values.types.program.tree;
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      this.parameterNoted(fn, where, param.name, param.loc);
+    }
+
+    this.closureDepth += 1;
+    this.blockWalked(tree.blockAt(fn.bodyId), where);
+    this.closureDepth -= 1;
+  }
+}

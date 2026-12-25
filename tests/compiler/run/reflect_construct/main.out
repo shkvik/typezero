@@ -1,0 +1,6 @@
+clock 5
+seven: clock 7
+error ERR_INVALID_ARITY Service takes 2 arguments, but got 1
+error ERR_INVALID_ARGUMENT argument 1 of Service must be Clock
+2 Clock, String
+Clock

@@ -1,0 +1,59 @@
+class User {
+  public constructor(public readonly name: string, public readonly age: int) {}
+}
+
+type Rule = (value: int) => boolean;
+
+function twice(value: int): int {
+  return value * 2;
+}
+
+function isBig(value: int): boolean {
+  return value > 3;
+}
+
+function shown(text: string): string {
+  return `<${text}>`;
+}
+
+function nameOf(user: Read<User>): string {
+  return user.name;
+}
+
+function byAge(first: Read<User>, second: Read<User>): int {
+  return first.age - second.age;
+}
+
+function descending(first: int, second: int): int {
+  return second - first;
+}
+
+function added(sum: int, one: int): int {
+  return sum + one;
+}
+
+function said(text: string): void {
+  console.log("said", text);
+}
+
+function kept(list: Read<int[]>, rule: Read<Rule>): int[] {
+  return list.filter(rule);
+}
+
+function main(): void {
+  const list = [3, 1, 5];
+  const words = ["a", "b"];
+  const users = [new User("bob", 5), new User("ann", 3)];
+  const half = (value: int): double => value.toDouble() / 2.0;
+
+  console.log(list.map(twice), list.filter(isBig), words.map(shown));
+  console.log(list.some(isBig), list.every(isBig), list.find(isBig), list.findIndex(isBig));
+  words.forEach(said);
+  console.log(users.map(nameOf), list.map(half));
+  users.sort(byAge);
+  list.sort(descending);
+  console.log(users.map(nameOf), list, list.reduce(added, 0));
+  console.log(kept(list, isBig), kept(list, (one) => one < 3));
+}
+
+main();

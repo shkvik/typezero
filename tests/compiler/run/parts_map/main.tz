@@ -1,0 +1,73 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+class Office {
+  private readonly state: State;
+  private readonly banks: Map<string, Bank>;
+
+  public constructor() {
+    this.state = new State();
+    this.banks = new Map<string, Bank>();
+    this.banks.set("a", new Bank(this.state));
+    this.banks.set("b", new Bank(this.state));
+  }
+
+  public add(name: string): void {
+    this.banks.set(name, new Bank(this.state));
+  }
+
+  public spend(name: string): int {
+    const bank = this.banks.get(name);
+    if (bank == undefined) {
+      return -1;
+    }
+
+    return bank.spend(2);
+  }
+
+  public readonly all(): int {
+    let sum = 0;
+
+    for (const bank of this.banks.values()) {
+      sum += bank.total();
+    }
+    for (const [name, bank] of this.banks) {
+      if (name == "a") {
+        sum += bank.total();
+      }
+    }
+
+    return sum;
+  }
+}
+
+function main(): void {
+  const office = new Office();
+
+  office.add("c");
+  console.log(office.spend("a"), office.spend("c"), office.spend("z"));
+  console.log(office.all());
+}
+
+main();

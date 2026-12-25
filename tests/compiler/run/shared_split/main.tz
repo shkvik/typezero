@@ -1,0 +1,9 @@
+import { Store } from "./store.tz";
+import { named } from "./names.tz";
+
+const store = new Store();
+const again = store;
+
+store.add(named("a"));
+again.add(named("b"));
+console.log(store.all(), again.size());

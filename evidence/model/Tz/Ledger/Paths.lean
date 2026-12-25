@@ -79,6 +79,7 @@ def Act.registers : Act → List Nat
   | .change a => [a]
   | .lock a _ => [a]
   | .bare a _ => [a]
+  | .last r a _ _ => [r, a]
 
 /-- The registers an act writes. -/
 def Act.written : Act → List Nat
@@ -90,6 +91,7 @@ def Act.written : Act → List Nat
   | .item r _ _ => [r]
   | .field r _ _ => [r]
   | .take r _ _ => [r]
+  | .last r _ _ _ => [r]
   | _ => []
 
 /-- One more than the greatest register the code names. -/

@@ -80,10 +80,37 @@ partial class ExpressionTypes {
 
       return this.types.store.retyped(param, type);
     });
-    const result = this.closedOr(shape.result, open, error);
+    const pair = this.openPairHint(draft, shape.result);
+    const result = pair ?? this.closedOr(shape.result, open, error);
     const self = this.types.store.selfOf(shape);
 
     return this.types.store.functionFrom(self, params, result, shape.give);
+  }
+
+  private readonly openPairHint(
+    draft: Read<GenericDraft>,
+    result: Type,
+  ): Type | undefined {
+    const wanted = draft.wanted;
+    const whole = draft.target.shape.result;
+    if (wanted?.kind != TypeKind.Array || whole.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const item = this.types.store.itemOf(wanted);
+    const isSame = this.types.store.itemOf(whole).id == result.id;
+    if (!isSame || item.kind != TypeKind.Tuple) {
+      return undefined;
+    }
+
+    const isOpen = this.types.store
+      .itemsOf(item)
+      .every((one) => one.kind == TypeKind.Error);
+    if (!isOpen) {
+      return undefined;
+    }
+
+    return item;
   }
 
   private readonly closedOr(

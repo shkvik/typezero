@@ -1,0 +1,310 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FieldKind } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  ExprStmt,
+  Stmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kGuestShown,
+  kGuestsCleared,
+  kNoClass,
+  kThisWord,
+} from "../const/foreign-fields.const.tz";
+import { PartUse, SourceRoot, Where } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private isPrintedHere(stmt: ExprStmt, where: Where): boolean {
+    const tree = this.values.types.program.tree;
+    const call = tree.exprOf(stmt.exprId);
+    if (call.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(call.calleeId);
+    if (!this.isConsole(callee)) {
+      return false;
+    }
+
+    const lines: string[] = [];
+
+    for (const one of tree.argumentsOf(call.argsList)) {
+      const arg = tree.exprAt(one.exprId);
+      if (arg != undefined) {
+        lines.push(...this.guestsOf(arg, where));
+      }
+    }
+
+    if (lines.length == 0) {
+      return false;
+    }
+
+    for (const one of tree.argumentsOf(call.argsList)) {
+      this.visitAt(one.exprId, PartUse.Free, where);
+    }
+
+    if (this.isLast) {
+      this.guestsWritten(stmt, lines, where);
+    }
+
+    return true;
+  }
+
+  private readonly isConsole(callee: Expr): boolean {
+    const tree = this.values.types.program.tree;
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+
+    return object.kind == ExprKind.Name && object.name == "console";
+  }
+
+  private guestsWritten(
+    stmt: ExprStmt,
+    lines: Read<string[]>,
+    where: Where,
+  ): void {
+    const module = where.module;
+    const first = this.tokenAt(module, stmt.loc);
+    let last = first;
+
+    while (last >= 0 && this.kindAt(module, last) != TokenKind.Semi) {
+      if (this.kindAt(module, last) == TokenKind.End) {
+        return;
+      }
+
+      last += 1;
+    }
+
+    const start = this.token(module, first)?.start ?? stmt.loc;
+    const end = this.token(module, last)?.end ?? stmt.loc;
+
+    this.guestModules.add(module);
+    this.edited(module, start, start, `{ ${lines.join(" ")} `);
+    this.edited(module, end, end, ` ${kGuestsCleared}(); }`);
+  }
+
+  private guestsOf(arg: Expr, where: Where): string[] {
+    const id = this.classOf(arg);
+    if (id == kNoClass || !this.isPlainPlace(arg)) {
+      return [];
+    }
+
+    const lines: string[] = [];
+    const held = this.sourceOf(arg, where);
+    if (held == undefined) {
+      return [];
+    }
+
+    const text = this.rendered(held, arg, where);
+
+    for (const slot of this.slotsOf(id)) {
+      const steps = slot.key.split(".");
+      const name = steps.pop() ?? "";
+      const above = steps.join(".");
+      const source = this.slotSource(arg, slot.key, where);
+      if (source == undefined) {
+        continue;
+      }
+
+      const value = this.rendered(source, arg, where);
+      let owner = text;
+
+      if (above != "") {
+        const holder = this.slotSource(arg, above, where);
+        if (holder == undefined) {
+          continue;
+        }
+
+        owner = this.rendered(holder, arg, where);
+      }
+
+      const at = this.guestPlace(slot.home, name);
+
+      lines.push(`${kGuestShown}(${owner}, ${at}, "${name}", ${value});`);
+    }
+
+    this.guestsInside(text, id, lines);
+
+    return lines;
+  }
+
+  private guestsInside(text: string, id: int, lines: string[]): void {
+    const tree = this.values.types.program.tree;
+
+    for (const field of tree.fieldsOf(tree.classOf(id).fieldsList)) {
+      const type = this.fieldTypeOf(id, field.name);
+      const part = this.partOf(type);
+      const cell = this.cells.get(`f ${id} ${field.name}`);
+      if (part == kNoClass || type == undefined || cell == undefined) {
+        continue;
+      }
+
+      const shown: string[] = [];
+      const item = `${field.name}$item`;
+
+      for (const slot of this.slotsOf(part)) {
+        const inside = this.cells.get(`f ${id} ${field.name}`)?.get(slot.key);
+        if (inside == undefined || inside.root != SourceRoot.Self) {
+          continue;
+        }
+
+        const { path } = inside;
+        const at = this.guestPlace(slot.home, slot.name);
+
+        this.fieldOpened(id, path);
+        shown.push(
+          `${kGuestShown}(${item}, ${at}, "${slot.name}", ${text}${path});`,
+        );
+      }
+
+      this.fieldOpened(id, `.${field.name}`);
+      lines.push(
+        ...this.guestLoop(`${text}.${field.name}`, item, type, shown),
+      );
+    }
+  }
+
+  private guestLoop(
+    place: string,
+    item: string,
+    type: Type,
+    shown: Read<string[]>,
+  ): string[] {
+    const body = shown.join(" ");
+    const isMaybe = this.values.types.isOptional(type);
+    const kind = this.values.types.definedType(type).kind;
+    if (shown.length == 0) {
+      return [];
+    }
+    if (kind == TypeKind.Array && !isMaybe) {
+      return [`for (const ${item} of ${place}) { ${body} }`];
+    }
+    if (kind == TypeKind.Dict && !isMaybe) {
+      return [`for (const ${item} of ${place}.values()) { ${body} }`];
+    }
+    if (isMaybe) {
+      const test = `if (${item} != undefined) { ${body} }`;
+
+      return [`{ const ${item} = ${place}; ${test} }`];
+    }
+
+    return [`{ const ${item} = ${place}; ${body} }`];
+  }
+
+  private fieldTypeOf(id: int, name: string): Type | undefined {
+    const entry = this.entryOf(id);
+    if (entry == undefined) {
+      return undefined;
+    }
+
+    const decl = this.values.types.program.tree.classOf(id);
+    const type = this.values.declaredClassType(entry.module, decl);
+    const fields = this.values.instanceFields(type)?.slice() ?? [];
+
+    return fields.find((one) => one.name == name)?.type;
+  }
+
+  private guestPlace(home: int, name: string): int {
+    let place = this.printedAbove(home);
+
+    for (const field of this.printOrder(home)) {
+      if (field == name) {
+        return place;
+      }
+      if (this.foreignNamed(home, field) == undefined) {
+        place += 1;
+      }
+    }
+
+    return place;
+  }
+
+  private readonly printedAbove(id: int): int {
+    const tree = this.values.types.program.tree;
+    let count = 0;
+    let at = this.entryOf(id)?.baseId ?? kNoClass;
+
+    while (at != kNoClass) {
+      for (const field of tree.fieldsOf(tree.classOf(at).fieldsList)) {
+        const isOwn = field.form != FieldKind.Static;
+        if (isOwn && this.foreignNamed(at, field.name) == undefined) {
+          count += 1;
+        }
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+
+    return count;
+  }
+
+  private readonly printOrder(id: int): string[] {
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(id);
+    const fields = tree.fieldsOf(decl.fieldsList);
+    const made = tree.functionAt(this.entryOf(id)?.madeId ?? -1);
+    const names = fields
+      .filter((field) => field.form == FieldKind.Parameter)
+      .map((field) => field.name);
+
+    for (const field of fields) {
+      if (field.form == FieldKind.Instance && field.initId != undefined) {
+        names.push(field.name);
+      }
+    }
+    for (const stmt of tree.stmtsOf(tree.blockAt(made?.bodyId)?.bodyList)) {
+      const name = this.storedName(stmt);
+      if (name != "" && !names.includes(name)) {
+        names.push(name);
+      }
+    }
+
+    return names;
+  }
+
+  private readonly storedName(stmt: Stmt): string {
+    const tree = this.values.types.program.tree;
+    if (stmt.kind != StmtKind.Expr) {
+      return "";
+    }
+
+    const assign = tree.exprOf(stmt.exprId);
+    if (assign.kind != ExprKind.Assign) {
+      return "";
+    }
+
+    const target = tree.exprOf(assign.targetId);
+    if (target.kind != ExprKind.Member) {
+      return "";
+    }
+
+    const object = tree.exprOf(target.objectId);
+    if (object.kind != ExprKind.Name || object.name != kThisWord) {
+      return "";
+    }
+
+    return target.name;
+  }
+
+  private readonly isPlainPlace(expr: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return true;
+      case ExprKind.Member:
+        return !expr.optional && this.isPlainPlace(tree.exprOf(expr.objectId));
+      default:
+        return false;
+    }
+  }
+}

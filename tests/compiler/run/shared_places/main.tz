@@ -1,0 +1,62 @@
+class Meter {
+  public value: int;
+  public last: string | undefined;
+  public readonly marks: int[];
+
+  public constructor() {
+    this.value = 1;
+    this.last = undefined;
+    this.marks = [1, 2, 3];
+  }
+}
+
+class Desk {
+  private readonly meter: Shared<Meter>;
+
+  public constructor(meter: Shared<Meter>) {
+    this.meter = meter;
+  }
+
+  public step(): void {
+    this.meter.value++;
+    this.meter.value *= 3;
+    this.meter.last = this.meter.last ?? "first";
+    if (this.meter.marks.length > 0) {
+      this.meter.marks[0] = 9;
+    }
+    if (this.meter.marks.length > 1) {
+      this.meter.marks[1] += 5;
+    }
+  }
+
+  public shown(): string {
+    const { value, last } = this.meter;
+
+    return `${value} ${last ?? "-"} ${this.meter.marks.join(",")}`;
+  }
+}
+
+function main(): void {
+  const meter = new Shared<Meter>();
+  const one = new Desk(meter);
+  const two = new Desk(meter);
+
+  one.step();
+  two.step();
+  meter.value--;
+  ++meter.value;
+  meter.last = meter.last ?? "none";
+  if (meter.marks.length > 2) {
+    meter.marks[2] = meter.marks[2] ?? 0;
+    meter.marks[2] += 1;
+  }
+
+  console.log(one.shown());
+  console.log(two.shown());
+
+  const [first, second] = meter.marks;
+
+  console.log(first ?? 0, second ?? 0, meter.marks.length);
+}
+
+main();

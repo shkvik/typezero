@@ -26,6 +26,7 @@ export enum TypeKind {
   Template,
   Operation,
   Class,
+  Shareable,
 }
 
 export enum OperationKind {
@@ -68,7 +69,8 @@ export type PlainKind =
   | TypeKind.Decimal
   | TypeKind.String
   | TypeKind.Json
-  | TypeKind.AnyObject;
+  | TypeKind.AnyObject
+  | TypeKind.Shareable;
 
 export type TypeId = int;
 

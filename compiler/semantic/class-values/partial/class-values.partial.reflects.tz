@@ -1,0 +1,351 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kAppliedName,
+  kClassMark,
+  kClassName,
+  kConstructedName,
+  kParamTypesName,
+  kReflectName,
+} from "../const/class-values.const.tz";
+import { ClassCase, ValueClass } from "../types/class-values.types.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+
+partial class ClassValues {
+  private reflectsWritten(): void {
+    for (const { id, module } of this.walked.slice()) {
+      this.reflectWritten(id, module);
+    }
+  }
+
+  private reflectWritten(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member || !this.isReflect(callee, module)) {
+      return;
+    }
+
+    const name = this.reflectName(expr, callee.name, module);
+    const start = tree.exprOf(callee.objectId).loc;
+    const end = this.endOf(callee, module);
+    if (name == "" || start < 0 || end < 0) {
+      return;
+    }
+
+    this.callUsed(name, module);
+    this.moduleTexts.edited(module, start, end, name);
+
+    if (name == kParamTypesName) {
+      this.keyDropped(expr, module);
+    }
+  }
+
+  private reflectsFound(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Call) {
+        continue;
+      }
+      if (this.isReflect(tree.exprOf(expr.calleeId), module)) {
+        this.isReflecting = true;
+      }
+    }
+    for (const { id, module } of this.walkedFunctions.slice()) {
+      const params = tree.typeParamsOf(tree.functionOf(id).typeParamsList);
+      const types = this.values.types.parameterTypes(module, params);
+      if (types.some((one) => this.values.types.isListParameter(one))) {
+        this.isReflecting = true;
+      }
+    }
+  }
+
+  private paramReadsFound(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Call) {
+        continue;
+      }
+
+      const callee = tree.exprOf(expr.calleeId);
+      const isRead = this.isReflect(callee, module) && this.isParamTypes(expr);
+      if (isRead) {
+        this.areParamsRead = true;
+      }
+    }
+  }
+
+  private isReflect(callee: Expr, module: int): boolean {
+    const tree = this.values.types.program.tree;
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+
+    if (owner.kind != ExprKind.Name || owner.name != kReflectName) {
+      return false;
+    }
+
+    const target = this.values.valueTargetOf(owner, module);
+
+    return (
+      target == undefined || this.values.types.isLibraryModule(target.module)
+    );
+  }
+
+  private reflectName(call: Expr, name: string, module: int): string {
+    switch (name) {
+      case "get":
+        return this.getCall(call);
+      case "fill":
+        return this.fillCall(call, module);
+      case "construct":
+        return this.constructCall(call, module);
+      case "apply":
+        return this.applyCall(call);
+      case "getMetadata":
+      case "getOwnMetadata":
+        if (this.isParamTypes(call)) {
+          return kParamTypesName;
+        }
+
+        return "";
+      default:
+        return "";
+    }
+  }
+
+  private readonly isParamTypes(call: Expr): boolean {
+    const tree = this.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const key = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+
+    return (
+      key != undefined &&
+      key.kind == ExprKind.StringLit &&
+      key.value == "design:paramtypes"
+    );
+  }
+
+  private keyDropped(call: Expr, module: int): void {
+    const tree = this.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return;
+    }
+
+    const args = tree.argumentsOf(call.argsList);
+    const key = tree.exprAt(args[0]?.exprId);
+    if (key == undefined) {
+      return;
+    }
+
+    const at = this.tokenIndex(module, key.loc);
+    const start = this.moduleTexts.token(module, at)?.start;
+    const end = this.moduleTexts.token(module, at + 2)?.start;
+    if (start != undefined && end != undefined) {
+      this.moduleTexts.edited(module, start, end, "");
+    }
+  }
+
+  private applyCall(call: Expr): string {
+    const tree = this.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return "";
+    }
+
+    const callee = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    if (callee == undefined) {
+      return "";
+    }
+
+    const type = this.values.answers.typeOf(callee);
+    if (type == undefined) {
+      return kAppliedName;
+    }
+
+    return this.appliedCall(
+      this.values.types.definedType(type),
+      this.titleOf(callee),
+    );
+  }
+
+  private constructCall(call: Expr, module: int): string {
+    const type = this.values.answers.typeOf(call);
+    if (type == undefined || type.kind != TypeKind.Result) {
+      return "";
+    }
+
+    const made = this.values.types.store.valueOf(type);
+    if (this.isLooseMade(made, module, call.loc)) {
+      return "";
+    }
+
+    const madeName = this.typeNamed(made);
+    const result = `Result<${madeName}, ReflectError>`;
+    const cases: ClassCase[] = [];
+
+    for (const one of this.classesOf(made)) {
+      cases.push({
+        number: one.number,
+        line: `return ${this.builtCall(one, madeName)}(args);`,
+      });
+    }
+
+    cases.push({ number: 0, line: "return err(classError$(cls.name));" });
+
+    return this.callNamed(`construct ${result}`, kConstructedName, {
+      name: "",
+      result,
+      params: [`cls: ${kClassName}`, "args: Own<unknown[]>"],
+      cases,
+    });
+  }
+
+  private paramClassesFound(): void {
+    if (!this.areParamsRead) {
+      return;
+    }
+
+    let count = 0;
+
+    while (count != this.classes.size) {
+      count = this.classes.size;
+
+      for (const one of Array.from(this.classes.values())) {
+        for (const shape of this.shapesOf(one)) {
+          this.paramsNoted(shape);
+        }
+      }
+    }
+  }
+
+  private shapesOf(one: ValueClass): FunctionShape[] {
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(one.declId);
+    const type = this.values.types.classInstance(one.module, decl, []);
+    const maker = this.makerOf(type);
+    const shapes: FunctionShape[] = [];
+
+    if (maker != undefined) {
+      shapes.push(maker);
+    }
+
+    for (const fn of tree.functionsOf(decl.methodsList)) {
+      const shape = this.methodShape(one.module, fn.loc);
+      if (shape != undefined) {
+        shapes.push(shape);
+      }
+    }
+
+    return shapes;
+  }
+
+  private paramsNoted(shape: Read<FunctionShape>): void {
+    for (const param of shape.params) {
+      const type = this.values.types.definedType(param.type);
+      const decl = this.shownClass(type);
+      if (type.kind == TypeKind.Instance && decl != undefined) {
+        this.classNoted(decl, type.module);
+      }
+    }
+  }
+
+  private shownClass(type: Type): ClassDecl | undefined {
+    const decl = this.values.classDeclOf(type);
+    if (decl == undefined || this.values.isSharedHolder(decl)) {
+      return undefined;
+    }
+
+    return decl;
+  }
+
+  private paramTypesText(): string[] {
+    const tree = this.values.types.program.tree;
+    const lines: string[] = [
+      `export function ${kParamTypesName}(`,
+      `  cls: ${kClassName},`,
+      "  name: string = \"\",",
+      `): readonly ${kClassName}[] | undefined {`,
+      "  switch (`${cls.number} ${name}`) {",
+    ];
+
+    for (const one of Array.from(this.classes.values())) {
+      const decl = tree.classOf(one.declId);
+      const type = this.values.types.classInstance(one.module, decl, []);
+      const maker = this.makerOf(type);
+
+      lines.push(
+        `    case "${one.number} ":`,
+        `      return ${this.classList(maker)};`,
+      );
+
+      for (const fn of tree.functionsOf(decl.methodsList)) {
+        const shape = this.methodShape(one.module, fn.loc);
+
+        lines.push(
+          `    case "${one.number} ${fn.name}":`,
+          `      return ${this.classList(shape)};`,
+        );
+      }
+    }
+
+    lines.push("    default:", "      return undefined;", "  }", "}", "");
+
+    return lines;
+  }
+
+  private classList(shape: Read<FunctionShape | undefined>): string {
+    if (shape == undefined) {
+      return "undefined";
+    }
+
+    const names = shape.params.map((param) => this.classOfType(param.type));
+
+    return `[${names.join(", ")}]`;
+  }
+
+  private classOfType(given: Type): string {
+    const type = this.values.types.definedType(given);
+    const wide = this.values.types.baseOf(type) ?? type;
+    const decl = this.shownClass(wide);
+    if (wide.kind == TypeKind.Instance && decl != undefined) {
+      const known = this.classNoted(decl, wide.module);
+
+      return `${known.written}${kClassMark}`;
+    }
+
+    switch (wide.kind) {
+      case TypeKind.String:
+        return `String${kClassMark}`;
+      case TypeKind.Int:
+      case TypeKind.Double:
+        return `Number${kClassMark}`;
+      case TypeKind.Boolean:
+        return `Boolean${kClassMark}`;
+      case TypeKind.Array:
+        return `Array${kClassMark}`;
+      default:
+        return `Object${kClassMark}`;
+    }
+  }
+}

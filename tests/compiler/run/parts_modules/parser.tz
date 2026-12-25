@@ -1,0 +1,38 @@
+import { Lexer } from "./lexer.tz";
+import { Terms } from "./terms.tz";
+
+export class Parser {
+  public readonly text: string;
+  public count: int;
+  private readonly lexer: Lexer;
+  private readonly terms: Terms;
+  public readonly notes: string[];
+
+  public constructor(text: string) {
+    this.text = text;
+    this.count = 0;
+    this.notes = [];
+    this.lexer = new Lexer(this);
+    this.terms = new Terms(this, this.notes);
+  }
+
+  public run(): int {
+    const found = this.terms.sum();
+
+    this.note(`rest '${this.lexer.rest()}'`);
+
+    return found;
+  }
+
+  public word(): string {
+    return this.lexer.next();
+  }
+
+  public note(text: string): void {
+    this.notes.push(text);
+  }
+
+  public readonly place(): int {
+    return this.lexer.place();
+  }
+}

@@ -152,7 +152,13 @@ function nodeWritten(
     return true;
   }
   if (kind == 2) {
-    jsonNumber(out, jsonAsNumber(node));
+    const long = jsonNumberText(node);
+
+    if (long == undefined) {
+      jsonNumber(out, jsonAsNumber(node));
+    } else {
+      out.add(long);
+    }
 
     return true;
   }

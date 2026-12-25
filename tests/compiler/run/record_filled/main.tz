@@ -1,0 +1,17 @@
+function main(): void {
+  const groups: Record<string, string[]> = {};
+
+  for (const word of ["apple", "avocado", "banana"]) {
+    (groups[word.slice(0, 1)] ??= []).push(word);
+  }
+  console.log(groups);
+
+  const words: Record<string, string> = { a: "x", b: "y" };
+
+  words["a"] = "z" + words.b;
+  words.a ||= "no";
+  console.log(JSON.stringify(words), JSON.stringify(groups));
+  console.log(JSON.stringify(words, undefined, 2));
+}
+
+main();

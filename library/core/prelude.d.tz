@@ -72,6 +72,16 @@ type ReflectFillUnknownFieldError = {
     fields: string[]
   }
 }
+type ReflectFillMissingFieldError = {
+  kind: "REFLECT_FILL_ERROR_MISSING_FIELD"
+  code: "ERR_MISSING_FIELD"
+  details: {
+    message: string
+    className: string
+    field: string
+    expected: string
+  }
+}
 type ReflectFillClassError = {
   kind: "REFLECT_FILL_ERROR_CLASS"
   code: "ERR_HAS_CONSTRUCTOR" | "ERR_ABSTRACT_CLASS" | "ERR_NOT_REFLECTED"
@@ -80,8 +90,12 @@ type ReflectFillClassError = {
     className: string
   }
 }
-type ReflectFillValueError = ReflectFillTypeError | ReflectFillUnknownFieldError
-type ReflectFillError = ReflectFillTypeError | ReflectFillUnknownFieldError | ReflectFillClassError
+type ReflectFillValueError = ReflectFillTypeError | ReflectFillMissingFieldError | ReflectFillUnknownFieldError
+type ReflectFillError =
+  | ReflectFillTypeError
+  | ReflectFillMissingFieldError
+  | ReflectFillUnknownFieldError
+  | ReflectFillClassError
 type TlsCode =
   | "UNABLE_TO_GET_ISSUER_CERT"
   | "UNABLE_TO_GET_CRL"

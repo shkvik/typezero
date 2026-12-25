@@ -1,0 +1,15 @@
+main.tz:42:16: error TZ4117: a decorator that puts something in the place of the class or the method is not supported yet; let it return nothing
+  method.value = method.value;
+               ^
+main.tz:45:48: error TZ4113: 'A', the types of the parameters of a function, is written only as '(...args: A) => R' and 'MethodDescriptor<A, R>'
+function listed<A extends unknown[]>(args: Own<A>): int {
+                                               ^
+main.tz:50:18: error TZ4118: an object of a class known only when the program runs cannot be made for a type parameter; write the type
+  return Reflect.construct(cls, []);
+                 ^
+main.tz:9:10: error TZ4115: 'Counter.next' cannot be called through 'Reflect.apply': it changes its object, and the object is only looked at; mark the method 'readonly', or keep what changes in 'Counter' in a 'Shared'
+  public next(): int {
+         ^
+main.tz:24:19: error TZ4114: 'Names.list' returns a look, and 'Reflect.apply' cannot give a look away; return a value
+  public readonly list(): Read<string[]> {
+                  ^

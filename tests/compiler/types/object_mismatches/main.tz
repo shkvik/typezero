@@ -1,0 +1,100 @@
+class A {
+  public constructor(public readonly name: string) {}
+}
+
+interface Named {
+  name: string;
+}
+
+interface Counted {
+  count: int;
+}
+
+type Open = { name: string };
+type Wide = { name: string; count: int };
+type Pair = [string, int];
+type Other = [string, string];
+
+function a(one: A): Open {
+  return one;
+}
+
+function b(one: A): Counted {
+  return one;
+}
+
+function c(one: Pair): Open {
+  return one;
+}
+
+function d(one: Open): A {
+  return one;
+}
+
+function e(one: Pair): Other {
+  return one;
+}
+
+function f(one: Wide): Open {
+  return one;
+}
+
+function g(one: Open): Wide {
+  return one;
+}
+
+function h(one: object): Open {
+  return one;
+}
+
+function i(one: Named): Counted {
+  return one;
+}
+
+function j(one: Open): Pair {
+  return one;
+}
+
+function k(one: Open | undefined, two: Open): Open {
+  return one ?? two;
+}
+
+function l(one: { inner: Open }): { inner: Wide } {
+  return one;
+}
+
+function m(one: Open[]): Wide[] {
+  return one;
+}
+
+function n(one: Map<string, Open>): Map<string, Wide> {
+  return one;
+}
+
+function o(one: () => Open): () => Wide {
+  return one;
+}
+
+function p(one: Result<Open, string>): Result<Wide, string> {
+  return one;
+}
+
+function q(one: { inner: Open | Pair }): { inner: Open } {
+  return one;
+}
+
+function r(one: (Open | Pair)[]): Open[] {
+  return one;
+}
+
+function s(one: Map<string, int>): Record<string, int> {
+  return one;
+}
+
+function t(one: Record<string, Open>): Record<string, Wide> {
+  return one;
+}
+
+function u(one: Set<string>): string[] {
+  return one;
+}

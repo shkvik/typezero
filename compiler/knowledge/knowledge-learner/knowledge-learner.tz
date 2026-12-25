@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { SourceError } from "../../diagnostic/types/message.types.tz";
 import { ProgramReport } from "../../cli/program-report/program-report.tz";
+import { ProgramExpansion } from "../../cli/program-expansion/program-expansion.tz";
 import { ProgramSource } from "../../cli/program-source/program-source.tz";
 import { Overlay } from "../../load/loader/types/loader.types.tz";
 import { FrontEnd } from "../../pipeline/front-end/front-end.tz";
@@ -9,6 +10,8 @@ import { KnowledgePass } from "../knowledge-pass/knowledge-pass.tz";
 import { KnowledgeSource } from "../knowledge-source/knowledge-source.tz";
 import { ProgramEntry } from "../program-entry/program-entry.tz";
 import { Learned } from "./types/knowledge-learner.types.tz";
+import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
+import { FieldChoice } from "../../semantic/foreign-fields/types/foreign-fields.types.tz";
 
 export class KnowledgeLearner {
   public readonly learn(
@@ -57,24 +60,133 @@ export class KnowledgeLearner {
       }
     }
 
-    const ownership = new OwnershipCheck(checked.values);
-
+    const isPlain = checked.values.types.shared.isEmpty();
     if (errors.length > 0) {
+      const ownership = new OwnershipCheck(checked.values);
+
       ownership.passUnknownCalls();
+
+      if (isPlain) {
+        ownership.run();
+      }
+
+      this.ownershipKept(ownership, owners, errors);
+
+      return this.learned(
+        ownership.values,
+        entry,
+        isBrief,
+        files,
+        owners,
+        errors,
+        [],
+      );
     }
+
+    const quiet = new ProgramReport(true);
+    const expansion = new ProgramExpansion(entry, overlays, false, false);
+    const expanded = expansion.run(checked.values, quiet);
+    const choices = expansion.takeChoices();
+    const original = expansion.takeOriginal();
+    if (expanded == undefined) {
+      if (original == undefined) {
+        return { message: `cannot check '${entry}'`, files };
+      }
+
+      this.problemsKept(quiet, original, owners, errors);
+
+      return this.learned(
+        original,
+        entry,
+        isBrief,
+        files,
+        owners,
+        errors,
+        choices,
+      );
+    }
+
+    const ownership = new OwnershipCheck(expanded);
 
     ownership.run();
 
+    if (original == undefined) {
+      this.ownershipKept(ownership, owners, errors);
+
+      return this.learned(
+        ownership.values,
+        entry,
+        isBrief,
+        files,
+        owners,
+        errors,
+        choices,
+      );
+    }
+
+    for (const module of ownership.values.types.program.modules) {
+      quiet.sourceErrors(module.source, ownership.problems(module.id));
+    }
+
+    this.problemsKept(quiet, original, owners, errors);
+
+    return this.learned(
+      original,
+      entry,
+      isBrief,
+      files,
+      owners,
+      errors,
+      choices,
+    );
+  }
+
+  private readonly ownershipKept(
+    ownership: Read<OwnershipCheck>,
+    owners: int[],
+    errors: SourceError[],
+  ): void {
     for (const module of ownership.values.types.program.modules) {
       for (const error of ownership.problems(module.id)) {
         owners.push(module.id);
         errors.push({ ...error });
       }
     }
+  }
 
+  private readonly problemsKept(
+    report: ProgramReport,
+    values: Read<ExpressionTypes>,
+    owners: int[],
+    errors: SourceError[],
+  ): void {
+    for (const problems of report.problems()) {
+      const module = values.types.program.modules.find(
+        (known) => known.source.path == problems.path,
+      );
+      if (module == undefined) {
+        continue;
+      }
+
+      for (const error of problems.errors) {
+        owners.push(module.id);
+        errors.push({ ...error });
+      }
+    }
+  }
+
+  private readonly learned(
+    values: Own<ExpressionTypes>,
+    entry: string,
+    isBrief: boolean,
+    files: Own<string[]>,
+    owners: Read<int[]>,
+    errors: Own<SourceError[]>,
+    choices: Read<FieldChoice[]>,
+  ): Learned {
     const entries = new ProgramEntry();
     const root = entries.rootOf(entry);
-    const known = new KnowledgeSource(ownership.values);
+    const known = new KnowledgeSource(values);
     const pass = new KnowledgePass(entry, root, isBrief);
 
     pass.run(known);
@@ -85,6 +197,10 @@ export class KnowledgeLearner {
       if (error != undefined && owner != undefined) {
         pass.addProblem(known, owner, error);
       }
+    }
+
+    for (const choice of choices) {
+      pass.addChoice(known, choice);
     }
 
     return { known: pass.knowledge(), message: "", files };

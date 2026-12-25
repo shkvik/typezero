@@ -1,0 +1,45 @@
+import { Parser } from "./parser.tz";
+
+export class Terms {
+  private depth: int;
+
+  public constructor(
+    private readonly parser: Parser,
+    private readonly notes: Mut<string[]>,
+  ) {
+    this.depth = 0;
+  }
+
+  public sum(): int {
+    let total = 0;
+
+    this.depth += 1;
+
+    while (this.parser.place() < this.parser.text.length) {
+      const word = this.parser.word();
+      if (word == ")") {
+        break;
+      }
+
+      total += this.termOf(word);
+    }
+
+    this.depth -= 1;
+
+    return total;
+  }
+
+  private termOf(word: string): int {
+    if (word == "(") {
+      this.notes.push(`open ${this.depth}`);
+
+      return this.sum() * 10;
+    }
+
+    if (word == "0") {
+      return 0;
+    }
+
+    return word.length;
+  }
+}

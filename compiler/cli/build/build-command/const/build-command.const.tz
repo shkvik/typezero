@@ -21,3 +21,6 @@ export const kSystemLibraries = ["/defaultlib:libcmt", "/defaultlib:kernel32"];
 export const kModelNote =
   "the memory model could not prove that the program never breaks memory: " +
   "the program is not built";
+export const kBoxedPasses = 8;
+export const kBoxedNote =
+  "there is no end to the types given as unknown: the program is not built";

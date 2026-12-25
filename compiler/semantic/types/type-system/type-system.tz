@@ -49,7 +49,6 @@ import "../../library/type-system/partial/type-system.partial.library-rules.tz";
 import "../../library/type-system/partial/type-system.partial.regex-rules.tz";
 import "../../library/type-system/partial/type-system.partial.result-rules.tz";
 import "../../library/type-system/partial/type-system.partial.text-coder-rules.tz";
-import "../../library/type-system/partial/type-system.partial.weak-ref-rules.tz";
 import "./partial/relation/type-system.partial.relation-conversion.tz";
 import "./partial/relation/type-system.partial.relation-layouts.tz";
 import "./partial/relation/type-system.partial.relation-pairs.tz";
@@ -90,15 +89,18 @@ import "./partial/type-system.partial.type-text.tz";
 import "./partial/type-system.partial.type-unifier.tz";
 import "../../library/type-system/partial/type-system.partial.method-names.tz";
 import "../../flow/type-system/partial/type-system.partial.path-rules.tz";
+import "../../shared-values/type-system/partial/type-system.partial.shared-types.tz";
+import "../../class-values/type-system/partial/type-system.partial.name-homes.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
 import { TypeAliasDecl } from "../../../program/ast/types/ast.types.classes.tz";
-import { TypeRef } from "../../../program/ast/types/ast.types.types.tz";
 import { Program } from "../../../program/module/types/module.types.tz";
 import { ModuleScopes } from "../../../program/scopes/types/scopes.types.tz";
 import { TypeStore } from "../../../program/type/type-store/type-store.tz";
 import { Type } from "../../../program/type/types/type.types.tz";
 import { IntegerMath } from "../../code/integer-math/integer-math.tz";
 import { LibraryTables } from "../../library/library-tables/library-tables.tz";
+import { FaceNotes } from "../../class-faces/face-notes/face-notes.tz";
+import { SharedNotes } from "../../shared-values/shared-notes/shared-notes.tz";
 import { LiteralRanges } from "../literal-ranges/literal-ranges.tz";
 import { InferHole } from "../type-relation/types/type-relation.types.tz";
 import {
@@ -108,14 +110,21 @@ import {
   EnumStep,
   ModuleRecord,
 } from "../type-resolver/types/type-resolver.types.tz";
+import { ClassNotes } from "../../class-values/class-notes/class-notes.tz";
 
 export class TypeSystem {
   public readonly store: TypeStore;
   public readonly program: Program;
+  public readonly shared: SharedNotes;
+  public readonly classes: ClassNotes;
+  public readonly faces: FaceNotes;
   private readonly errors: ErrorLog;
   private readonly ranges: LiteralRanges;
   private readonly integers: IntegerMath;
   private readonly tables: LibraryTables;
+  private readonly boxedTypes: Map<int, Type>;
+  private readonly boundTypes: Map<int, Type[]>;
+  private isViewing: boolean;
   private assumed: Set<string>;
   private isReading: boolean;
   private inferHoles: Map<int, InferHole>;
@@ -153,10 +162,16 @@ export class TypeSystem {
   ) {
     this.store = store;
     this.program = program;
+    this.shared = new SharedNotes();
+    this.classes = new ClassNotes();
+    this.faces = new FaceNotes();
     this.errors = new ErrorLog();
     this.ranges = new LiteralRanges();
     this.integers = new IntegerMath();
     this.tables = new LibraryTables();
+    this.boxedTypes = new Map<int, Type>();
+    this.boundTypes = new Map<int, Type[]>();
+    this.isViewing = false;
     this.assumed = new Set<string>();
     this.isReading = false;
     this.inferHoles = new Map<int, InferHole>();

@@ -8,15 +8,11 @@ import {
   PropertyKind,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
-import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kByteType,
-  kClassIdIndex,
-  kFlagType,
   kIntType,
-  kLayoutHead,
   kObjectHeader,
   kPointerType,
 } from "../const/lowering.const.tz";
@@ -42,6 +38,9 @@ partial class Lowering {
     }
 
     const type = this.literalTarget(frame, expr, known);
+    if (type != undefined && this.isTable(type)) {
+      return this.tableLiteral(frame, expr, type);
+    }
     if (type == undefined || type.kind != TypeKind.Object) {
       this.notLowered(frame.module, expr.loc, "this object");
 
@@ -328,6 +327,9 @@ partial class Lowering {
     }
 
     const valueExpr = tree.exprOf(property.valueId);
+
+    this.functionTitled(frame.module, key, valueExpr);
+
     const given = this.value(frame, valueExpr);
     if (given == undefined) {
       return false;
@@ -429,6 +431,7 @@ partial class Lowering {
   ): Place | undefined {
     const layouts: ClassLayout[] = [];
     const spots: LayoutField[] = [];
+    const owners: Type[] = [];
 
     for (const part of parts) {
       const layout = this.partLayoutOf(part);
@@ -442,6 +445,7 @@ partial class Lowering {
       if (spot != undefined) {
         layouts.push(layout);
         spots.push(spot);
+        owners.push(part);
       }
     }
     if (spots.length == 0) {
@@ -461,19 +465,25 @@ partial class Lowering {
 
     const types = spots.map((spot) => spot.type);
     const tz = this.values.types.store.unionOf(types);
+    const isLoose = this.isLooseUnion(parts);
+
+    this.isLooseObject = isLoose;
+
     const isSameSpot = spots.every((spot) => spot.offset == first.offset);
     if (isSameSpot) {
       const offset = this.ir.integer(kIntType, `${first.offset}`);
       const pointer = frame.made.element(kByteType, object, offset);
 
       this.chosenNamed(pointer, object, layouts, spots);
+      this.isLooseObject = false;
 
       return { pointer, type: first.ir, tz, owner: -1 };
     }
 
-    const pointer = this.chosenField(frame, object, layouts, spots);
+    const pointer = this.chosenField(frame, object, layouts, spots, owners);
 
     this.chosenNamed(pointer, object, layouts, spots);
+    this.isLooseObject = false;
 
     return { pointer, type: first.ir, tz, owner: -1 };
   }
@@ -483,8 +493,8 @@ partial class Lowering {
     object: LLVMValue,
     layouts: Read<ClassLayout[]>,
     spots: Read<LayoutField[]>,
+    owners: Read<Type[]>,
   ): LLVMValue {
-    const id = this.objectClassId(frame, object);
     const end = frame.made.block("field.end");
     const pointers: LLVMValue[] = [];
     const blocks: LLVMBlock[] = [];
@@ -493,18 +503,14 @@ partial class Lowering {
     for (let index = 0; index < layouts.length; index++) {
       const layout = layouts[index];
       const spot = spots[index];
-      if (layout == undefined || spot == undefined) {
+      const owner = owners[index];
+      if (layout == undefined || spot == undefined || owner == undefined) {
         continue;
       }
       if (index < last) {
         const here = frame.made.block("field.here");
         const next = frame.made.block("field.next");
-        const wanted = this.ir.integer(kFlagType, `${layout.classId}`);
-        const test = frame.made.integerCompare(
-          IrIntPredicate.Equal,
-          id,
-          wanted,
-        );
+        const test = this.partTest(frame.made, object, owner, layout);
 
         frame.made.conditionalBranch(test, here, next);
         frame.made.open(here);
@@ -524,13 +530,6 @@ partial class Lowering {
     frame.made.open(end);
 
     return frame.made.phi(kPointerType, pointers, blocks);
-  }
-
-  private objectClassId(frame: Read<Frame>, object: LLVMValue): LLVMValue {
-    const layout = this.descriptorOf(frame.made, object);
-    const id = frame.made.field(kLayoutHead, layout, kClassIdIndex);
-
-    return frame.made.load(kFlagType, id);
   }
 
   private tupleIndexed(frame: Frame, expr: IndexExpr): IrValue | undefined {

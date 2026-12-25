@@ -1,0 +1,43 @@
+import { Cat as Heavy, Dog as Twin } from "./animals.tz";
+
+class Tag {
+  public constructor(public name: string) {}
+}
+
+class Cat {
+  public constructor(public tag: Own<Tag>) {}
+}
+
+class Lion extends Cat {}
+
+function named(pet: Read<Cat | Heavy>): string {
+  if (pet instanceof Cat) {
+    return pet.tag.name;
+  }
+
+  return `${pet.weight}`;
+}
+
+function other(pet: Read<Cat | Heavy | Lion | Twin>): string {
+  if (pet instanceof Heavy) {
+    return `${pet.weight}`;
+  }
+  if (pet instanceof Twin) {
+    return pet.names.join(" ");
+  }
+
+  return pet.tag.name;
+}
+
+function last(pet: Read<Lion | Twin>): int {
+  if (pet instanceof Cat) {
+    return pet.tag.name.length;
+  }
+
+  return pet.names.length;
+}
+
+console.log(named(new Heavy(4.5)), other(new Heavy(4.5)));
+console.log(named(new Cat(new Tag("a"))), other(new Lion(new Tag("b"))));
+console.log(other(new Twin(["c", "d"])), last(new Lion(new Tag("abc"))));
+console.log(last(new Twin(["c", "d"])));

@@ -1,0 +1,69 @@
+enum Kind {
+  Name,
+  Num,
+  Pair,
+}
+
+type NameExpr = { kind: Kind.Name; name: string; args: Expr[] };
+type NumExpr = { readonly kind: Kind.Num; readonly value: int };
+type PairExpr = { kind: Kind.Pair; left: Expr; right: Expr };
+type Expr = NameExpr | NumExpr | PairExpr;
+
+function pair(left: Own<Expr>, right: Own<Expr>): Expr {
+  return { kind: Kind.Pair, left, right };
+}
+
+function sameNumber(value: int): Expr {
+  const made: Expr = { kind: Kind.Num, value };
+
+  return made;
+}
+
+function shifted(value: int, isLeft: boolean): Expr {
+  const position: Expr = { kind: Kind.Num, value };
+  if (isLeft) {
+    return pair(position, sameNumber(0));
+  }
+
+  return pair(sameNumber(0), position);
+}
+
+function numberOf(expr: Own<Expr>): NumExpr | undefined {
+  if (expr.kind != Kind.Num) {
+    return undefined;
+  }
+
+  return expr;
+}
+
+function pairOf(expr: Own<Expr>): PairExpr | undefined {
+  if (expr.kind != Kind.Pair) {
+    return undefined;
+  }
+
+  return expr;
+}
+
+function shown(expr: Read<Expr>): string {
+  if (expr.kind == Kind.Name) {
+    return `${expr.name}${expr.args.length}`;
+  }
+  if (expr.kind == Kind.Num) {
+    return `${expr.value}`;
+  }
+
+  return `(${shown(expr.left)} ${shown(expr.right)})`;
+}
+
+function main(): void {
+  console.log(shown(shifted(3, true)), shown(shifted(4, false)));
+  const one = numberOf(sameNumber(5));
+  const same = one;
+  console.log(one?.value, same?.value, numberOf(shifted(1, true)));
+  const two = pairOf(shifted(6, true));
+  if (two != undefined) {
+    console.log(shown(two.left), shown(two), pairOf(sameNumber(1)));
+  }
+}
+
+main();

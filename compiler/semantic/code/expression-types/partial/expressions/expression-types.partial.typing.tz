@@ -17,7 +17,11 @@ partial class ExpressionTypes {
       this.answers.visit(expr);
     }
 
-    const type = this.typedByKind(expr, wanted, module);
+    this.sharedObjectsNoted(expr);
+    this.sharedGivenNoted(expr, module);
+
+    const given = this.typedByKind(expr, wanted, module);
+    const type = this.sharedObject(expr, given, module);
 
     this.answered(expr, type);
 
@@ -30,6 +34,10 @@ partial class ExpressionTypes {
     }
 
     this.answers.answer(expr, type);
+
+    if (type.kind == TypeKind.Instance && this.types.isShared(type)) {
+      this.types.shared.noteValue(expr.id);
+    }
   }
 
   private typedByKind(expr: Expr, wanted: Type | undefined, module: int): Type {
@@ -53,8 +61,13 @@ partial class ExpressionTypes {
         return this.objectTyped(expr, wanted, module);
       case ExprKind.Name:
         return this.named(expr, wanted, module);
-      case ExprKind.Binary:
-        return this.binaryTyped(expr, wanted, module);
+      case ExprKind.Binary: {
+        const type = this.binaryTyped(expr, wanted, module);
+
+        this.sharedCompared(expr, module);
+
+        return type;
+      }
       case ExprKind.Unary:
         return this.unaryTyped(expr, wanted, module);
       case ExprKind.Conditional:
@@ -113,6 +126,7 @@ partial class ExpressionTypes {
         const argsItem = tree.argumentsOf(expr.argsList);
 
         this.walkedArguments(argsItem, module);
+        this.sharedCloned(expr, module);
         this.callEffects(expr, module);
 
         return type;
@@ -185,6 +199,10 @@ partial class ExpressionTypes {
   ): void {
     this.constructorCastNote(given, wanted);
 
+    const shared = this.sharedFor(expr, given, wanted, module);
+    if (shared != undefined) {
+      return this.coerce(expr, shared, wanted, module, place);
+    }
     if (this.types.converts(given, wanted)) {
       return this.acceptedCheck(expr, given, wanted, module, place);
     }

@@ -168,7 +168,7 @@ partial class TypeSystem {
     what: string,
   ): SourceError | undefined {
     const word = this.operandName(value);
-    const isObject = object.kind == TypeKind.AnyObject;
+    const isObject = object.kind != TypeKind.Unknown;
     const code = this.unknownUseCode(isObject, what == "");
 
     return { code, loc: value.loc, details: { word, other: what } };
@@ -421,7 +421,11 @@ partial class TypeSystem {
   }
 
   public readonly isUnknownValue(type: Type): boolean {
-    return type.kind == TypeKind.Unknown || type.kind == TypeKind.AnyObject;
+    return (
+      type.kind == TypeKind.Unknown ||
+      type.kind == TypeKind.AnyObject ||
+      type.kind == TypeKind.Shareable
+    );
   }
 
   public methodTargetCheck(

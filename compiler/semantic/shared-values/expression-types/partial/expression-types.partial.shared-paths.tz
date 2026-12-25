@@ -1,0 +1,186 @@
+import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+  IndexExpr,
+  PropertyKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
+import {
+  kPoolItemsName,
+  kSharedNameMark,
+  kSharedSlotName,
+  kSlotPathMark,
+  kSlotPathStep,
+} from "../../const/shared-values.const.tz";
+
+partial class ExpressionTypes {
+  private slotPath(expr: IndexExpr, module: int): string | undefined {
+    const tree = this.types.program.tree;
+    const pool = this.poolNamed(tree.exprOf(expr.objectId));
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind != ExprKind.Member || index.name != kSharedSlotName) {
+      return undefined;
+    }
+
+    const holder = tree.exprOf(index.objectId);
+    if (pool == undefined || !this.isFixedPlace(holder, module)) {
+      return undefined;
+    }
+
+    const root = this.pathKey(pool, module);
+    const inner = this.pathKey(index, module);
+    if (root == undefined || inner == undefined) {
+      return undefined;
+    }
+
+    const step = inner.replaceAll(kDot, kSlotPathStep);
+
+    return `${root}${kDot}${kSlotPathMark}${step}`;
+  }
+
+  private readonly poolNamed(list: Expr): Expr | undefined {
+    if (list.kind != ExprKind.Member || list.name != kPoolItemsName) {
+      return undefined;
+    }
+
+    const pool = this.types.program.tree.exprOf(list.objectId);
+    if (pool.kind != ExprKind.Name || !pool.name.includes(kSharedNameMark)) {
+      return undefined;
+    }
+
+    return pool;
+  }
+
+  private readonly poolReached(expr: Expr): Expr | undefined {
+    if (expr.kind != ExprKind.Index) {
+      return this.poolNamed(expr);
+    }
+
+    return this.poolNamed(this.types.program.tree.exprOf(expr.objectId));
+  }
+
+  private readonly poolPath(path: string): string {
+    const mark = path.indexOf(kDot + kSlotPathMark);
+    if (mark < 0) {
+      return path;
+    }
+
+    return path.slice(0, mark);
+  }
+
+  private isFixedPlace(expr: Expr, module: int): boolean {
+    if (expr.kind == ExprKind.Member) {
+      const object = this.types.program.tree.exprOf(expr.objectId);
+
+      return (
+        !this.movedNames(module).has(expr.name) &&
+        this.isFixedPlace(object, module)
+      );
+    }
+    if (expr.kind != ExprKind.Name) {
+      return false;
+    }
+    if (this.isThisName(expr, module)) {
+      return true;
+    }
+
+    const target = this.targetOfName(expr, module);
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (target == undefined || !isValue) {
+      return false;
+    }
+
+    return !this.movedNames(module).has(`${target.module} ${target.loc}`);
+  }
+
+  private movedNames(module: int): Read<Set<string>> {
+    if (this.movedPlaces.size > 0) {
+      return this.movedPlaces;
+    }
+
+    const names = new Set<string>([kSlotPathMark]);
+    const count = this.types.program.modules.length;
+
+    for (let index = 0; index < count; index++) {
+      const opened = this.types.program.modules[index];
+      if (opened != undefined && !opened.source.isLibrary) {
+        this.movedGathered(index, names);
+      }
+    }
+
+    this.movedPlaces = names;
+
+    return this.movedPlaces;
+  }
+
+  private movedGathered(module: int, names: Set<string>): void {
+    const record = this.record(module);
+    if (record == undefined) {
+      return;
+    }
+
+    const functions = Array.from(record.functions.values());
+
+    for (const target of this.writtenTargetsOf(record, module)) {
+      const fn = this.innermostFunction(functions, target.loc);
+
+      this.movedNoted(target, fn, module, names);
+    }
+  }
+
+  private movedNoted(
+    target: Expr,
+    fn: FunctionDecl | undefined,
+    module: int,
+    names: Set<string>,
+  ): void {
+    const tree = this.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.Name: {
+        const found = this.targetOfName(target, module);
+        if (found != undefined) {
+          names.add(`${found.module} ${found.loc}`);
+        }
+
+        return;
+      }
+      case ExprKind.Member: {
+        const object = tree.exprOf(target.objectId);
+        const isMaking = fn?.role?.method == MethodKind.Constructor;
+        if (!isMaking || !this.isThisName(object, module)) {
+          names.add(target.name);
+        }
+
+        return;
+      }
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(target.elementsList)) {
+          this.movedNoted(tree.exprOf(element.exprId), fn, module, names);
+        }
+
+        return;
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(target.propsList)) {
+          if (property.form.kind != PropertyKind.Computed) {
+            const value = tree.exprOf(property.valueId);
+
+            this.movedNoted(value, fn, module, names);
+          }
+        }
+
+        return;
+      case ExprKind.Assign:
+        return this.movedNoted(tree.exprOf(target.targetId), fn, module, names);
+      default:
+        return;
+    }
+  }
+}

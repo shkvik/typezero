@@ -7,9 +7,6 @@ main.tz:66:10: error TZ4071: 'docs' owns its items ('Doc[]'), and as 'Read<Doc>[
 main.tz:70:15: error TZ4070: 'docs.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
   return docs.filter((doc) => doc.title != "");
               ^
-main.tz:79:17: error TZ4006: 'views' cannot be changed here: 'one' still looks at it until line 82
-  const [two] = views;
-                ^
 main.tz:82:9: error TZ4021: 'one.title' is only lent for reading here, so it cannot be changed
     one.title = "n";
         ^

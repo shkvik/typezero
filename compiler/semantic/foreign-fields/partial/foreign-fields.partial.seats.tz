@@ -1,0 +1,283 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import {
+  kClassMark,
+  kNoClass,
+  kThisWord,
+} from "../const/foreign-fields.const.tz";
+import {
+  PartSeat,
+  PartSource,
+  SourceRoot,
+  Where,
+} from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private readonly seatOf(id: int): PartSeat | undefined {
+    return this.seats.get(id);
+  }
+
+  private seatNoted(
+    value: Expr,
+    owner: int,
+    field: string,
+    key: string,
+    where: Where,
+  ): void {
+    const id = this.classOf(value);
+    const entry = this.entryOf(id);
+    if (value.kind != ExprKind.New || entry == undefined) {
+      return;
+    }
+
+    const known = this.seats.get(id);
+    if (known == undefined) {
+      this.seats.set(id, { owner, field, key });
+      this.isMoving = true;
+
+      return;
+    }
+
+    const isSame = known.owner == owner && known.field == field;
+    const hasFamily =
+      entry.baseId != kNoClass || (this.childIds.get(id)?.length ?? 0) > 0;
+    if (!isSame || known.key != key || hasFamily || entry.isGeneric) {
+      this.report(where.module, value.loc, Code.PartSeat, {
+        word: entry.name,
+        other: this.entryOf(known.owner)?.name ?? "",
+      });
+    }
+  }
+
+  private readonly seatHere(where: Where): PartSeat | undefined {
+    if (where.isConstructor || where.method == "") {
+      return undefined;
+    }
+
+    return this.seatOf(where.classId);
+  }
+
+  private seatRendered(
+    seat: PartSeat,
+    source: PartSource,
+    expr: Expr,
+    where: Where,
+  ): string {
+    const owner = this.slotName(kThisWord, seat.key);
+
+    if (source.root == SourceRoot.Self) {
+      return `${owner}.${seat.field}${source.path}`;
+    }
+    if (source.key == seat.key) {
+      return `${owner}${source.path}`;
+    }
+
+    const inside = this.cells
+      .get(`f ${seat.owner} ${seat.field}`)
+      ?.get(source.key);
+    if (inside == undefined || inside.root != SourceRoot.Self) {
+      this.missed(where.module, expr.loc, this.shownText(expr), source.key);
+
+      return owner;
+    }
+
+    this.fieldOpened(seat.owner, inside.path);
+
+    return `${owner}${inside.path}${source.path}`;
+  }
+
+  private thisSeen(expr: NameExpr, where: Where): void {
+    const seat = this.seatHere(where);
+    if (!this.isLast || seat == undefined) {
+      return;
+    }
+
+    const self = this.plainSource(SourceRoot.Self, "");
+    const text = this.seatRendered(seat, self, expr, where);
+    const end = expr.loc + kThisWord.length;
+
+    this.edited(where.module, expr.loc, end, text);
+  }
+
+  private seatParameterSeen(expr: NameExpr, where: Where): void {
+    const seat = this.seatOf(where.classId);
+    if (seat == undefined || !where.isConstructor) {
+      return;
+    }
+
+    const target = this.values.valueTargetOf(expr, where.module);
+    const field = this.foreignNamed(where.classId, seat.key);
+    if (target != undefined && target.loc == field?.paramLoc) {
+      this.report(where.module, expr.loc, Code.PartOwnerEarly, {
+        word: expr.name,
+      });
+    }
+  }
+
+  private isSeatCalled(
+    callee: MemberExpr,
+    hidden: string[],
+    where: Where,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const id = this.classOf(object);
+    const seat = this.seatOf(id);
+    if (seat == undefined) {
+      return false;
+    }
+
+    const source = this.receiverSource(object, seat.key, where);
+
+    hidden.push(this.renderedNeed(source, seat.key, callee, where));
+
+    if (!this.isLast) {
+      return true;
+    }
+
+    const at = this.tokenAt(where.module, callee.loc);
+    const end = this.token(where.module, at)?.end;
+    const start = this.startOf(callee);
+    if (start < 0 || end == undefined) {
+      this.report(where.module, callee.loc, Code.PartSourceForm, {
+        word: this.shownText(object),
+      });
+
+      return true;
+    }
+
+    const home = this.classText(id, where.module);
+
+    this.edited(where.module, start, end, `${home}.${callee.name}`);
+
+    return true;
+  }
+
+  private classText(id: int, module: int): string {
+    const entry = this.entryOf(id);
+    if (entry == undefined) {
+      return "";
+    }
+    if (entry.module == module) {
+      return entry.name;
+    }
+
+    this.imports.set(`${module} ${id} `, { module, home: id, name: "" });
+
+    return `${entry.name}${kClassMark}`;
+  }
+
+  private seatMade(
+    expr: NewExpr,
+    args: Read<CallArgument[]>,
+    where: Where,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    const id = this.classOf(expr);
+    const seat = this.seatOf(id);
+    if (seat == undefined || !this.isLast) {
+      return;
+    }
+
+    const index = this.originOf(id, seat.key)?.index ?? -1;
+    const arg = tree.exprAt(args[index]?.exprId);
+    const isHere =
+      arg?.kind == ExprKind.Name &&
+      arg.name == kThisWord &&
+      where.isConstructor &&
+      where.classId == seat.owner;
+    if (!isHere || arg == undefined) {
+      this.report(where.module, expr.loc, Code.PartSeat, {
+        word: this.entryOf(id)?.name ?? "",
+        other: this.entryOf(seat.owner)?.name ?? "",
+      });
+
+      return;
+    }
+
+    const at = this.tokenAt(where.module, arg.loc);
+
+    this.listItemRemoved(where.module, at, at);
+  }
+
+  private listItemRemoved(module: int, first: int, last: int): void {
+    if (this.kindAt(module, last + 1) == TokenKind.Comma) {
+      return this.removed(module, first, last + 1);
+    }
+    if (this.kindAt(module, first - 1) == TokenKind.Comma) {
+      return this.removed(module, first - 1, last);
+    }
+
+    this.removed(module, first, last);
+  }
+
+  private seatParameterRemoved(id: int, module: int): void {
+    const seat = this.seatOf(id);
+    const field = this.foreignNamed(id, seat?.key ?? "");
+    if (seat == undefined || field == undefined) {
+      return;
+    }
+
+    this.fieldOpened(seat.owner, `.${seat.field}`);
+
+    const name = this.tokenAt(module, field.paramLoc);
+    const first = this.firstModifier(module, name);
+    let last = name;
+    let depth = 0;
+
+    while (this.kindAt(module, last + 1) != TokenKind.End) {
+      const kind = this.kindAt(module, last + 1);
+      const isOpening = kind == TokenKind.Less || kind == TokenKind.LParen;
+      const isClosing = kind == TokenKind.Greater || kind == TokenKind.RParen;
+      if (depth == 0 && (isClosing || kind == TokenKind.Comma)) {
+        break;
+      }
+      if (isOpening) {
+        depth += 1;
+      } else if (isClosing) {
+        depth -= 1;
+      }
+
+      last += 1;
+    }
+
+    this.listItemRemoved(module, first, last);
+  }
+
+  private seatFunctionWritten(
+    fn: FunctionDecl,
+    seat: PartSeat,
+    where: Where,
+  ): string {
+    const module = where.module;
+    const name = this.tokenAt(module, fn.loc);
+    const isRead = fn.role?.isReadonly == true;
+
+    for (let at = this.firstModifier(module, name); at < name; at++) {
+      const kind = this.kindAt(module, at);
+      if (kind == TokenKind.Readonly || kind == TokenKind.Override) {
+        this.removed(module, at, at);
+      }
+    }
+
+    this.edited(module, fn.loc, fn.loc, "static ");
+
+    const mode = this.modeText(this.isLookGiving(fn), isRead);
+    const owner = this.slotName(kThisWord, seat.key);
+    const type = this.rawSlot(where.classId, seat.key);
+
+    return `${owner}: ${mode}<${type}>`;
+  }
+}

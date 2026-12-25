@@ -1,0 +1,40 @@
+class Holder {
+  public name: string | undefined;
+  public count: int | undefined;
+  public list: string[] | undefined;
+
+  public constructor() {
+    this.name = undefined;
+    this.count = undefined;
+    this.list = undefined;
+  }
+}
+
+function given(name?: string, size?: int): string {
+  name ??= "none";
+  size ??= 3;
+
+  return `${name} ${size}`;
+}
+
+function main(): void {
+  let text: string | undefined = undefined;
+  let word = "";
+  let count: int | undefined = undefined;
+  const holder = new Holder();
+
+  text ??= "a";
+  text ??= "b";
+  word ||= "c";
+  word &&= "d";
+  count ??= 5;
+  holder.name ??= "n";
+  holder.name ??= "m";
+  holder.count ??= 7;
+  holder.list ??= [];
+  holder.list.push("x");
+  console.log(text, word, count, holder.name, holder.count, holder.list);
+  console.log(given(), given("a"), given("b", 4));
+}
+
+main();

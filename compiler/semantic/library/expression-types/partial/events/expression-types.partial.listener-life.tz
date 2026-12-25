@@ -205,7 +205,7 @@ partial class ExpressionTypes {
     return { form: ListenerForm.Receiver, captured: [], isSelf };
   }
 
-  private readonly isOwnMethod(instance: InstanceType, name: string): boolean {
+  private isOwnMethod(instance: InstanceType, name: string): boolean {
     const entryLookup = this.classMember(instance, name);
     const entry = entryLookup.entry;
 

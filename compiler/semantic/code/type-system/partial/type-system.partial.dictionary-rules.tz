@@ -565,6 +565,7 @@ partial class TypeSystem {
         return Code.SpreadArrayIndices;
       case TypeKind.Object:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.Error:
         return Code.SpreadMaybeUndefined;
       case TypeKind.Dict:

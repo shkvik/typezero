@@ -1,0 +1,48 @@
+function sum(...items: int[]): int {
+  let total = 0;
+
+  for (const item of items) {
+    total += item;
+  }
+
+  return total;
+}
+
+function label(prefix: string, join: string = ", ", ...parts: string[]): string {
+  return `${prefix}: ${parts.join(join)}`;
+}
+
+class Log {
+  private readonly lines: string[];
+
+  public constructor(...start: string[]) {
+    this.lines = start.slice();
+  }
+
+  public add(level: int, ...texts: string[]): int {
+    for (const text of texts) {
+      this.lines.push(`${level} ${text}`);
+    }
+
+    return this.lines.length;
+  }
+
+  public readonly shown(): string {
+    return this.lines.join("|");
+  }
+}
+
+function main(): void {
+  const nums = [1, 2, 3];
+
+  console.log(sum(), sum(1), sum(1, 2, 3), sum(...nums), sum(1, ...nums, 10));
+  console.log(label("none"), label("list", " | ", "a", "b"));
+  console.log(label("words", undefined, "x", ...["y", "z"]));
+
+  const log = new Log("start");
+
+  console.log(log.add(1, "a", "b"), log.add(2), log.add(3, ...["c"]));
+  console.log(log.shown());
+}
+
+main();

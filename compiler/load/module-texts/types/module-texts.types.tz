@@ -1,0 +1,13 @@
+import { TextEdits } from "../../text-edits/text-edits.tz";
+
+export type ExpandedText = {
+  readonly path: string;
+  readonly module: int;
+  readonly text: Buffer;
+  readonly edits: TextEdits;
+};
+
+export type TokenSpan = {
+  readonly start: int;
+  readonly end: int;
+};

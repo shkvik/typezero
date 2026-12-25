@@ -30,6 +30,7 @@ import {
   kPointerType,
   kThisName,
   kVoidType,
+  kFunctionLayoutFlag,
 } from "../const/lowering.const.tz";
 import {
   BodyKind,
@@ -84,7 +85,8 @@ partial class Lowering {
     const captures = this.capturesPlaced(seen);
     const name = this.ir.uniqueName(`tz.c${frame.module}.${fn.loc}.`);
     const code = this.ir.declare(name, result, [kPointerType, ...params]);
-    const layout = this.closureLayout(name, captures, code.fn);
+    const title = this.functionTitle(frame.module, fn);
+    const layout = this.closureLayout(name, title, captures, code.fn);
 
     this.capturesNoted(layout, captures);
 
@@ -121,7 +123,7 @@ partial class Lowering {
   ): ClosureCapture[] {
     const exprs = this.values.types.functionExprs(fn, true);
     const found: ClosureCapture[] = [];
-    const seen = new Set<string>();
+    const seen = new Set<string>([this.selfKeyOf(frame.module, fn)]);
 
     for (const expr of exprs) {
       if (expr.kind != ExprKind.Name) {
@@ -207,6 +209,7 @@ partial class Lowering {
 
   private closureLayout(
     name: string,
+    title: string,
     captures: Read<ClosureCapture[]>,
     code: LLVMValue,
   ): ClassLayout {
@@ -222,7 +225,11 @@ partial class Lowering {
     const size = this.structSize(placed);
     const classId = this.nextClassId();
     const drop = this.dropFunction(name, struct, placed, []);
-    const shape: LayoutShape = { name: "", fields, flags: 0 };
+    const shape: LayoutShape = {
+      name: title,
+      fields,
+      flags: kFunctionLayoutFlag,
+    };
     const descriptor = this.layoutDescriptor(shape, drop, placed, classId, [
       code,
     ]);
@@ -423,6 +430,7 @@ partial class Lowering {
       scopes: [],
       self,
       place: fn.name ?? "",
+      closure: this.closureSelf(pending, env),
     };
 
     this.openScope(inner);
@@ -445,7 +453,7 @@ partial class Lowering {
   ): IrValue | undefined {
     const tree = this.values.types.program.tree;
 
-    const type = this.typeOf(callee);
+    const type = this.calledType(frame, callee);
     if (type == undefined || type.kind != TypeKind.Function) {
       this.notLowered(frame.module, call.loc, "a call of this function");
 
@@ -469,6 +477,11 @@ partial class Lowering {
       );
 
       return undefined;
+    }
+
+    const self = this.selfCalled(frame, callee);
+    if (self != undefined) {
+      return this.selfCall(frame, call, self, shape);
     }
 
     const closure = this.value(frame, callee);
@@ -569,7 +582,8 @@ partial class Lowering {
       return undefined;
     }
 
-    const layout = this.closureLayout(`${name}.value`, [], thunk);
+    const title = decl.name ?? "";
+    const layout = this.closureLayout(`${name}.value`, title, [], thunk);
     const count = this.ir.integer(kIntType, kImmortalCount);
     const header = this.ir.constStruct([count, layout.descriptor]);
     const objectName = this.ir.uniqueName(`${name}.value.`);

@@ -1,0 +1,61 @@
+class Counter {
+  public count: int;
+
+  public constructor() {
+    this.count = 0;
+  }
+
+  @Mark
+  public next(): int {
+    this.count += 1;
+
+    return this.count;
+  }
+}
+
+class Names {
+  private readonly all: string[];
+
+  public constructor() {
+    this.all = [];
+  }
+
+  @Mark
+  public readonly list(): Read<string[]> {
+    return this.all;
+  }
+}
+
+function Mark<A extends unknown[], R>(
+  _cls: Constructor,
+  name: string,
+  _method: Own<MethodDescriptor<A, R>>,
+): void {
+  console.log(name);
+}
+
+function Wrapped<A extends unknown[], R>(
+  _cls: Constructor,
+  _name: string,
+  method: MethodDescriptor<A, R>,
+): void {
+  method.value = method.value;
+}
+
+function listed<A extends unknown[]>(args: Own<A>): int {
+  return args.length;
+}
+
+function made<T extends object>(cls: Constructor<T>): Result<T, ReflectError> {
+  return Reflect.construct(cls, []);
+}
+
+function main(): void {
+  const counter = new Counter();
+  const names = new Names();
+
+  console.log(counter.next(), names.list().length, listed([1, 2]));
+  console.log(made(Counter).isOk());
+}
+
+main();

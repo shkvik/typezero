@@ -1237,6 +1237,22 @@ theorem Fits.relent (fits : Fits frame guest origin place tag c m) {r n : Nat} {
         exact fits₂.sized x inner marked
       · rw [shape]
         exact fits₂.sized x inner marked
+    case choice =>
+      intro x t known
+      show t.shape.Chosen (machine.cells x)
+      rcases relentTag_cases known with ⟨rest, was⟩ |
+        ⟨_, inner, marked, _, shape⟩ | ⟨_, inner, marked, _, shape⟩
+      · rw [(quiet rest).1]
+        exact fits.choice x t was
+      · rw [shape]
+        exact fits₂.choice x inner marked
+      · rw [shape]
+        exact fits₂.choice x inner marked
+    case choices =>
+      intro k root u y known frozen under
+      obtain ⟨_, _, old, found_old, frozen_old, shape_old, at_place⟩ := frozen_was known frozen
+      rw [← shape_old, at_place] at under
+      exact fits.choices_kept outer found_old frozen_old under
     case empties =>
       intro k root known alive soft_k e among_e
       show machine.cells (unfocusPlace place [n] moved k) e = []

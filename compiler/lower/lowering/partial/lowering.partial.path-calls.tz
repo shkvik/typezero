@@ -1,0 +1,186 @@
+import { Lowering } from "../lowering.tz";
+import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kBooleanType,
+  kIntType,
+  kPathStyle,
+  kPathsModule,
+  kPointerType,
+} from "../const/lowering.const.tz";
+
+partial class Lowering {
+  private pathTexts(frame: Frame, call: CallExpr): IrValue[] | undefined {
+    const tree = this.values.types.program.tree;
+
+    const texts: IrValue[] = [];
+    const string = this.values.types.store.plain(TypeKind.String);
+
+    for (const argument of tree.argumentsOf(call.argsList)) {
+      const expr = tree.exprOf(argument.exprId);
+      const given = this.value(frame, expr);
+      if (given == undefined || argument.spread) {
+        this.notLowered(frame.module, call.loc, "these arguments");
+
+        return undefined;
+      }
+
+      const text = this.converted(
+        frame,
+        given,
+        string,
+        tree.exprOf(argument.exprId).loc,
+      );
+      if (text == undefined) {
+        return undefined;
+      }
+
+      texts.push(text);
+    }
+
+    return texts;
+  }
+
+  private pathStyle(): LLVMValue {
+    return this.ir.integer(kIntType, `${kPathStyle}`);
+  }
+
+  private textsDropped(frame: Read<Frame>, texts: Read<IrValue[]>): void {
+    for (const text of texts) {
+      this.dropping(frame, text);
+    }
+  }
+
+  private pathJoined(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const string = this.values.types.store.plain(TypeKind.String);
+    const descriptor = this.descriptor(string);
+    if (texts == undefined || descriptor == undefined) {
+      return undefined;
+    }
+
+    const array = this.newArray(frame, descriptor, texts.length);
+    const tz = this.values.types.store.arrayOf(string);
+    const data = this.arrayData(frame, array);
+
+    this.arrayNoted(array, tz);
+
+    for (let index = 0; index < texts.length; index++) {
+      const text = texts[index];
+      if (text == undefined) {
+        continue;
+      }
+
+      const owned = this.owning(frame, text);
+      const position = this.ir.integer(kIntType, `${index}`);
+      const at = frame.made.element(text.type, data, position);
+
+      frame.made.store(owned.value, at);
+      this.itemPut(frame, array, string);
+    }
+
+    const list: IrValue = {
+      type: kPointerType,
+      value: array,
+      tz,
+      owned: true,
+    };
+    if (name == "join" || name == "resolve") {
+      const target: RuntimeTarget = { module: kPathsModule, name };
+      const joined = this.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [list],
+        call.loc,
+      );
+
+      this.dropping(frame, list);
+
+      return joined;
+    }
+
+    this.dropping(frame, list);
+
+    return undefined;
+  }
+
+  private pathPart(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const text = texts?.[0];
+    if (texts == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kPathsModule, name };
+    const found = this.runtimeFunctionCall(frame, target, [], [text], call.loc);
+
+    this.textsDropped(frame, texts);
+
+    return found;
+  }
+
+  private pathBase(frame: Frame, call: CallExpr): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const text = texts?.[0];
+    if (texts == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const suffix = texts[1];
+    const flag = this.flagIf(suffix != undefined, 1);
+    const truth = this.values.types.store.plain(TypeKind.Boolean);
+    const marked = this.ir.integer(kBooleanType, `${flag}`);
+    const hasSuffix: IrValue = { type: kBooleanType, value: marked, tz: truth };
+    const cut = suffix ?? this.stringValue("");
+    const target: RuntimeTarget = { module: kPathsModule, name: "basename" };
+    const args = [text, cut, hasSuffix];
+    const result = this.runtimeFunctionCall(frame, target, [], args, call.loc);
+
+    this.textsDropped(frame, texts);
+
+    return result;
+  }
+
+  private pathRelative(frame: Frame, call: CallExpr): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const from = texts?.[0];
+    const to = texts?.[1];
+    if (texts == undefined || from == undefined || to == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kPathsModule, name: "relative" };
+    const args = [from, to];
+    const result = this.runtimeFunctionCall(frame, target, [], args, call.loc);
+
+    this.textsDropped(frame, texts);
+
+    return result;
+  }
+
+  private pathAbsolute(frame: Frame, call: CallExpr): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const text = texts?.[0];
+    if (texts == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kPathsModule, name: "isAbsolute" };
+    const found = this.runtimeFunctionCall(frame, target, [], [text], call.loc);
+
+    this.textsDropped(frame, texts);
+
+    return found;
+  }
+}

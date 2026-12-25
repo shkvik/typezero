@@ -1,0 +1,56 @@
+export const kSharedHolderMark = "$shared";
+export const kSharedSlotName = "slot";
+export const kSharedName = "Shared";
+export const kShowingNames = ["console", "JSON", "Object"];
+export const kListingName = "Array";
+export const kListingMethods = ["from", "isArray"];
+export const kUnnamedShared = "the value";
+export const kCloningName = "structuredClone";
+export const kFillingClasses = ["Map", "Set"];
+export const kSharedTypeMark = "$type";
+export const kSharedNameMark = "$";
+export const kPoolItemsName = "items";
+export const kSlotPathMark = "<";
+export const kSlotPathStep = "/";
+export const kPoolsFile = "shared$pools.tz";
+export const kPoolsEmptied = "poolsEmptied";
+export const kPoolClass = `export class SharedPool<T> {
+  public readonly items: (T | undefined)[];
+  private readonly free: int[];
+  private last: int;
+
+  public constructor() {
+    this.items = [];
+    this.free = [];
+    this.last = 0;
+  }
+
+  public put(value: Own<T>): T | undefined {
+    const slot = this.free.pop();
+    if (slot != undefined && slot >= 0 && slot < this.items.length) {
+      this.last = slot;
+
+      return replace(this.items[slot], value);
+    }
+
+    this.last = this.items.length;
+    this.items.push(value);
+
+    return undefined;
+  }
+
+  public readonly placed(): int {
+    return this.last;
+  }
+
+  public taken(slot: int): T | undefined {
+    if (slot < 0 || slot >= this.items.length) {
+      return undefined;
+    }
+
+    this.free.push(slot);
+
+    return replace(this.items[slot], undefined);
+  }
+}
+`;

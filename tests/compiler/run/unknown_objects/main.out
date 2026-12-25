@@ -1,0 +1,8 @@
+Point 1 other Point 5 other
+[ Point { x: 5 }, { y: 2 } ]
+3 -1 -1
+1 int
+a string
+true boolean
+a 3
+[ 5, 'five', Point { x: 7 } ] 3

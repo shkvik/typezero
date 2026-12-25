@@ -1,0 +1,107 @@
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+
+export enum PartUse {
+  Free,
+  Bound,
+  Lost,
+}
+
+export enum SourceRoot {
+  Self,
+  Field,
+  Name,
+  Parameter,
+  Value,
+}
+
+export type PartSource = {
+  readonly root: SourceRoot;
+  readonly module: int;
+  readonly loc: int;
+  readonly name: string;
+  readonly key: string;
+  readonly path: string;
+  readonly isMoving: boolean;
+};
+
+export type PartSlot = {
+  readonly key: string;
+  readonly field: string;
+  readonly rest: string;
+  readonly home: int;
+  readonly name: string;
+  readonly isRead: boolean;
+};
+
+export type ForeignField = {
+  readonly name: string;
+  readonly loc: int;
+  readonly isRead: boolean;
+  readonly isProperty: boolean;
+  readonly param: string;
+  readonly paramLoc: int;
+  readonly paramIndex: int;
+  readonly type: Type;
+};
+
+export type ClassEntry = {
+  readonly id: int;
+  readonly module: int;
+  readonly loc: int;
+  readonly name: string;
+  readonly baseId: int;
+  readonly isGeneric: boolean;
+  readonly madeId: int;
+};
+
+export type SlotOrigin = {
+  readonly index: int;
+  readonly path: string;
+  readonly rest: string;
+};
+
+export type FieldChoice = {
+  readonly module: int;
+  readonly loc: int;
+  readonly text: string;
+};
+
+export type NamePlace = {
+  readonly loc: int;
+  readonly start: int;
+  readonly end: int;
+};
+
+export type PartGap = {
+  readonly module: int;
+  readonly loc: int;
+  readonly word: string;
+  readonly other: string;
+};
+
+export type PartSeat = {
+  readonly owner: int;
+  readonly field: string;
+  readonly key: string;
+};
+
+export type SlotPlace = {
+  readonly module: int;
+  readonly home: int;
+  readonly name: string;
+};
+
+export type Where = {
+  readonly module: int;
+  readonly classId: int;
+  readonly method: string;
+  readonly fnId: int;
+  readonly isConstructor: boolean;
+};
+
+export type KnownCallee = {
+  readonly fn: FunctionDecl;
+  readonly module: int;
+  readonly family: string;
+};

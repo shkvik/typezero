@@ -1,0 +1,11 @@
+import { Module } from "../lib/modules.tz";
+import { IdService } from "./id.service.tz";
+import { NotesController } from "./notes.controller.tz";
+import { NotesService } from "./notes.service.tz";
+
+@Module({
+  controllers: [NotesController],
+  providers: [NotesService, IdService],
+  exports: [NotesService],
+})
+export class NotesModule {}

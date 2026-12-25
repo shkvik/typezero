@@ -15,7 +15,6 @@ import {
   StmtKind,
   VarDeclStmt,
 } from "../../../program/ast/types/ast.types.statements.tz";
-import { Module } from "../../../program/module/types/module.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
@@ -246,6 +245,8 @@ partial class Lowering {
     for (const decl of tree.declaratorsOf(statement.declsList)) {
       if (!statement.isConst) {
         this.letKeys.add(this.placeKey(frame.module, decl.loc));
+      } else {
+        this.selfNamed(frame.module, decl);
       }
 
       this.variable(frame, decl);
@@ -270,6 +271,9 @@ partial class Lowering {
     if (init == undefined) {
       return this.emptied(frame, place.type, place.pointer);
     }
+
+    this.functionTitled(frame.module, decl.name, init);
+
     if (place.view != undefined) {
       return this.recordBorrowed(frame, place, init);
     }
@@ -282,7 +286,7 @@ partial class Lowering {
       return this.nullishInitialized(frame, place, init);
     }
 
-    const given = this.wantedValue(frame, init, place.tz);
+    const given = this.initValue(frame, init, place.tz);
     if (given == undefined) {
       return;
     }
@@ -294,6 +298,22 @@ partial class Lowering {
 
     this.flaggedInitialized(frame, place, value, given.ownedFlag);
     this.immortalGlobal(frame, place, key);
+  }
+
+  private initValue(
+    frame: Frame,
+    init: Expr,
+    wanted: Type,
+  ): IrValue | undefined {
+    const source = this.typeIn(frame, init);
+    const isOpened =
+      source != undefined &&
+      (this.isString(source) || source.kind == TypeKind.Dict);
+    if (wanted.kind == TypeKind.Array && isOpened) {
+      return this.spreadItems(frame, init, wanted);
+    }
+
+    return this.wantedValue(frame, init, wanted);
   }
 
   private nullishInitialized(
@@ -575,7 +595,8 @@ partial class Lowering {
     }
 
     const moved = this.movedLocal(frame, given) ?? this.givenBack(frame, given);
-    const value = moved ?? this.wantedValue(frame, given, result);
+    const seen = this.seenMember(frame, moved, given, result);
+    const value = seen ?? this.wantedValue(frame, given, result);
     if (value == undefined) {
       return;
     }
@@ -638,6 +659,10 @@ partial class Lowering {
   }
 
   private movedLocal(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    if (given.kind == ExprKind.Name && this.isCopiedOut(frame, given)) {
+      return undefined;
+    }
+
     if (given.kind != ExprKind.Name) {
       return undefined;
     }

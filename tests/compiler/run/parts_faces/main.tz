@@ -1,0 +1,103 @@
+class State {
+  public turn: int;
+
+  public constructor() {
+    this.turn = 0;
+  }
+}
+
+class Log {
+  public readonly lines: string[];
+
+  public constructor() {
+    this.lines = [];
+  }
+}
+
+interface Handler {
+  readonly name: string;
+  run(by: int): int;
+}
+
+class Turner implements Handler {
+  public readonly name: string;
+
+  public constructor(private readonly state: State) {
+    this.name = "turner";
+  }
+
+  public run(by: int): int {
+    this.state.turn += by;
+
+    return this.state.turn;
+  }
+}
+
+class Teller implements Handler {
+  public readonly name: string;
+
+  public constructor(
+    private readonly state: State,
+    private readonly log: Log,
+  ) {
+    this.name = "teller";
+  }
+
+  public run(by: int): int {
+    this.log.lines.push(`${by} of ${this.state.turn}`);
+
+    return this.log.lines.length;
+  }
+}
+
+class Plain implements Handler {
+  public readonly name: string;
+  private count: int;
+
+  public constructor() {
+    this.name = "plain";
+    this.count = 0;
+  }
+
+  public run(by: int): int {
+    this.count += by;
+
+    return this.count;
+  }
+}
+
+class Engine {
+  public readonly state: State;
+  public readonly log: Log;
+  private readonly handlers: Handler[];
+
+  public constructor() {
+    this.state = new State();
+    this.log = new Log();
+    this.handlers = [
+      new Turner(this.state),
+      new Teller(this.state, this.log),
+      new Plain(),
+    ];
+  }
+
+  public step(): string {
+    let text = "";
+
+    for (const handler of this.handlers) {
+      text += `${handler.name}=${handler.run(2)} `;
+    }
+
+    return text;
+  }
+}
+
+function main(): void {
+  const engine = new Engine();
+
+  console.log(engine.step());
+  console.log(engine.step());
+  console.log(engine.state.turn, engine.log.lines);
+}
+
+main();

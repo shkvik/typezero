@@ -23,6 +23,13 @@ export class FrontEnd {
   }
 
   public readonly run(program: Own<Program>): CheckedProgram {
+    return this.runWith(program, []);
+  }
+
+  public readonly runWith(
+    program: Own<Program>,
+    wholeClasses: Read<string[]>,
+  ): CheckedProgram {
     const binder = new ModuleBinder();
     const names = binder.run(program);
     const resolver = new NameResolver(names);
@@ -32,6 +39,10 @@ export class FrontEnd {
     const store = new TypeStore();
     const types = new TypeSystem(store, program, resolved);
     const values = new ExpressionTypes(types);
+
+    for (const name of wholeClasses) {
+      values.keepWhole(name);
+    }
 
     values.prepare();
 

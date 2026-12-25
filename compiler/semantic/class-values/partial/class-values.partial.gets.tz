@@ -1,0 +1,211 @@
+import {
+  Access,
+  FieldKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import { kGottenName, kNameJoin } from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ValueClass } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private getCall(call: Expr): string {
+    const tree = this.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return "";
+    }
+
+    const target = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    if (target == undefined) {
+      return "";
+    }
+
+    const type = this.values.answers.typeOf(target);
+    if (type == undefined) {
+      return "";
+    }
+
+    const writer = new TypeWriter();
+    const given = this.values.types.definedType(type);
+    const text = writer.text(this.values.types, given);
+    const key = `gotten ${text}`;
+
+    this.homesNoted(writer);
+
+    const known = this.wrapNames.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kGottenName}${this.wrapNames.size + 1}`;
+
+    this.wrapNames.set(key, name);
+    this.functions.set(name, [
+      `export function ${name}(`,
+      `  target: Read<${text}>,`,
+      "  name: string,",
+      "): unknown {",
+      ...this.getBody(given),
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private getBody(type: Type): string[] {
+    const lines: string[] = [];
+
+    if (type.kind == TypeKind.Object) {
+      const cases: string[][] = [];
+
+      for (const field of this.values.types.store.fieldsOf(type)) {
+        const line = this.fieldLine("", field.name, field.type);
+
+        cases.push(line);
+      }
+
+      return this.fieldLines(cases);
+    }
+
+    for (const one of this.classesDown(type)) {
+      const own = this.instanceOf(one);
+      const call = `return ${this.fieldCall(one, own)}(target, name);`;
+      if (own.id == type.id) {
+        lines.push(`  ${call}`);
+
+        return lines;
+      }
+
+      const used = this.classUsed(one);
+
+      lines.push(
+        `  if (target instanceof ${used}) {`,
+        `    ${call}`,
+        "  }",
+      );
+    }
+
+    return lines.concat(["", "  return undefined;"]);
+  }
+
+  private classesDown(type: Type): ValueClass[] {
+    const found = this.classesOf(type);
+
+    found.sort((first, second) => this.depthOf(second) - this.depthOf(first));
+
+    return found;
+  }
+
+  private depthOf(one: ValueClass): int {
+    let depth = 0;
+    let current = this.values.types.baseClassOf(this.instanceOf(one));
+
+    while (current != undefined) {
+      depth += 1;
+      current = this.values.types.baseClassOf(current);
+    }
+
+    return depth;
+  }
+
+  private fieldCall(one: ValueClass, type: Type): string {
+    const name = `field${kNameJoin}${one.number}`;
+    if (this.functions.has(name)) {
+      return name;
+    }
+
+    this.functions.set(name, [
+      `function ${name}(`,
+      `  target: Read<${this.classUsed(one)}>,`,
+      "  name: string,",
+      "): unknown {",
+      ...this.fieldLines(this.publicFields(one, type)),
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private readonly fieldLines(cases: Read<string[][]>): string[] {
+    const lines = ["  switch (name) {"];
+
+    for (const one of cases) {
+      lines.push(...one);
+    }
+
+    lines.push("    default:", "      return undefined;", "  }");
+
+    return lines;
+  }
+
+  private publicFields(one: ValueClass, type: Type): string[][] {
+    const tree = this.values.types.program.tree;
+    const cases: string[][] = [];
+    let current: Type | undefined = type;
+
+    while (current != undefined) {
+      const decl = this.values.classDeclOf(current);
+      const types = this.values.instanceFields(current) ?? [];
+
+      for (const field of tree.fieldsOf(decl?.fieldsList)) {
+        const found = types.find((held) => held.name == field.name);
+        const isShown =
+          field.access == Access.Public && field.form != FieldKind.Static;
+        if (isShown && found != undefined) {
+          cases.push(this.fieldLine(one.name, field.name, found.type));
+        }
+      }
+
+      current = this.values.types.baseClassOf(current);
+    }
+
+    return cases;
+  }
+
+  private fieldLine(owner: string, name: string, type: Type): string[] {
+    const head = `    case ${JSON.stringify(name)}:`;
+    if (this.values.isCopy(type) || this.isWord(type)) {
+      return [head, `      return target.${name};`];
+    }
+    if (this.isClonable(type)) {
+      return [head, `      return structuredClone(target.${name});`];
+    }
+
+    const what = `field ${name} of ${owner} cannot be copied`;
+
+    return [head, `      stopped("Reflect.get: ${what}");`];
+  }
+
+  private isWord(type: Type): boolean {
+    const parts = this.values.types.definedParts(type);
+
+    return parts.every((part) => {
+      const isNumber = this.values.types.isNumber(part);
+
+      return (
+        isNumber ||
+        part.kind == TypeKind.String ||
+        part.kind == TypeKind.Boolean ||
+        part.kind == TypeKind.Literal
+      );
+    });
+  }
+
+  private isClonable(given: Type): boolean {
+    const type = this.values.types.definedType(given);
+    if (type.kind == TypeKind.Json) {
+      return true;
+    }
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    return this.isWord(this.values.types.store.itemOf(type));
+  }
+}

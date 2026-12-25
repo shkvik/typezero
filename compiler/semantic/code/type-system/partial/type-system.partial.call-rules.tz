@@ -31,7 +31,6 @@ import {
   FunctionDecl,
   FunctionPlace,
   Param,
-  ParamKind,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
@@ -157,7 +156,7 @@ partial class TypeSystem {
   ): boolean {
     const last = params[params.length - 1];
 
-    return rest && last != undefined && this.mentionsParameter(last.type);
+    return rest && last != undefined && this.isOpenParam(last.type);
   }
 
   public isOptionalFunction(type: UnionType): boolean {
@@ -180,6 +179,7 @@ partial class TypeSystem {
       case TypeKind.Object:
       case TypeKind.Unknown:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
         return true;
       default:
         return false;
@@ -194,27 +194,25 @@ partial class TypeSystem {
     return CallKind.Own;
   }
 
-  public readonly isPlainRest(params: Read<FunctionParameter[]>): boolean {
+  public readonly isPlainRest(
+    params: Read<FunctionParameter[]>,
+    isJoining: boolean,
+  ): boolean {
     const last = params[params.length - 1];
     if (last == undefined || last.type.kind != TypeKind.Array) {
       return false;
     }
 
     const item = this.store.itemOf(last.type);
-
-    return !this.isJoinedItem(item);
-  }
-
-  private readonly isJoinedItem(item: Type): boolean {
     const parts = this.definedParts(item);
     if (parts.length < 2) {
-      return false;
+      return true;
     }
 
     const isWithArray = parts.some((part) => part.kind == TypeKind.Array);
     const isNumbers = parts.every((part) => this.isMathNumber(part));
 
-    return isWithArray || isNumbers;
+    return !isNumbers && !(isJoining && isWithArray);
   }
 
   public readonly isStrictShape(params: Read<FunctionParameter[]>): boolean {
@@ -422,7 +420,7 @@ partial class TypeSystem {
   }
 
   private readonly isStrictParam(type: Type): boolean {
-    if (this.mentionsParameter(type)) {
+    if (this.isOpenParam(type)) {
       return false;
     }
 
@@ -431,12 +429,30 @@ partial class TypeSystem {
     return parts.every((part) => this.isPlainParam(part));
   }
 
+  public readonly isOpenParam(type: Type): boolean {
+    const found: Type[] = [];
+    const isKnown = this.collectParameters(type, found, new Set<int>());
+
+    return !isKnown || found.some((one) => this.isLibraryParameter(one));
+  }
+
+  private readonly isLibraryParameter(type: Type): boolean {
+    if (type.kind != TypeKind.TypeParameter) {
+      return false;
+    }
+
+    const isLibrary = this.isLibraryModule(type.module);
+
+    return isLibrary && !this.isTypedLibrary(type.module);
+  }
+
   private readonly isPlainParam(part: Type): boolean {
     switch (part.kind) {
       case TypeKind.Error:
       case TypeKind.Function:
       case TypeKind.Unknown:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.Json:
       case TypeKind.Dict:
         return false;

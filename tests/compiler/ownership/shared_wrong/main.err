@@ -1,0 +1,15 @@
+main.tz:30:20: error TZ4102: 'new Shared()' does not say what it holds; write the type, e.g. 'new Shared<Map<string, string>>()'
+  const none = new Shared();
+                   ^
+main.tz:31:21: error TZ4103: 'new Shared<string[]>(...)' takes one value here: what it holds
+  const words = new Shared<string[]>(["a"], ["b"]);
+                    ^
+main.tz:32:20: error TZ4103: 'new Shared<{ text: string }>(...)' takes one value here: what it holds
+  const note = new Shared<{ text: string }>();
+                   ^
+main.tz:34:16: error TZ4109: 'store' holds a 'Shared' in 'Store.notes', and a copy of it would hold the same one; make a new object and give it what it needs
+  const copy = structuredClone(store);
+               ^
+main.tz:37:22: error TZ4104: 'the value' may be undefined here; put the object that has it into a 'const' and test it first
+  console.log(byName.get("a")?.text);
+                     ^

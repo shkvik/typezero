@@ -1,0 +1,56 @@
+type Step = (value: int) => int;
+
+function twice(value: int): int {
+  return value * 2;
+}
+
+function made(add: int): Step {
+  return (value) => value + add;
+}
+
+function ran(steps: Read<Step[]>, start: int): int {
+  let value = start;
+
+  for (const step of steps) {
+    value = step(value);
+  }
+
+  return value;
+}
+
+function main(): void {
+  const steps: Step[] = [twice, made(3), (value) => value - 1];
+
+  steps.push(made(100));
+  console.log(ran(steps, 5), steps.length);
+
+  const last = steps.pop();
+
+  if (last != undefined) {
+    console.log(last(1));
+  }
+
+  const first = steps[0];
+
+  if (first != undefined) {
+    console.log(first(21));
+  }
+
+  const names = new Map<string, Step>();
+
+  names.set("two", twice);
+  names.set("ten", made(10));
+  names.set("ten", made(11));
+
+  const ten = names.get("ten");
+
+  if (ten != undefined) {
+    console.log(ten(1), names.size);
+  }
+
+  names.delete("two");
+  steps.splice(0, 1);
+  console.log(ran(steps, 5), steps.length, names.size);
+}
+
+main();

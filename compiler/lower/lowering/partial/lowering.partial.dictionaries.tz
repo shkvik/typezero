@@ -198,7 +198,11 @@ partial class Lowering {
 
     const creatingName = this.dictsHelper(kMapNew);
 
-    const creating = this.ir.declare(creatingName, kPointerType, [kPointerType]);
+    const creating = this.ir.declare(
+      creatingName,
+      kPointerType,
+      [kPointerType],
+    );
     const map = frame.made.call(creating, [layout.descriptor]);
 
     return { type: kPointerType, value: map, tz: type, owned: true };
@@ -220,6 +224,10 @@ partial class Lowering {
         tree.argumentsOf(call.argsList),
         call.loc,
       );
+    }
+    const combine = this.setCombineName(member.name);
+    if (this.isTzSet(object) && combine != undefined) {
+      return this.setCombined(frame, call, member, object);
     }
     if (this.isTzMap(object)) {
       const name = member.name;

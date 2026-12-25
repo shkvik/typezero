@@ -1,0 +1,40 @@
+export enum HttpMethod {
+  Get = "GET",
+  Post = "POST",
+}
+
+export type HttpError = {
+  readonly status: int;
+  readonly message: string;
+};
+
+export type Reply = {
+  readonly status: int;
+  readonly body: string;
+};
+
+export class Request {
+  public constructor(
+    public readonly method: HttpMethod,
+    public readonly path: string,
+    public readonly body: string,
+  ) {}
+}
+
+export class Context {
+  public readonly request: Request;
+  public readonly params: Map<string, string>;
+
+  public constructor(request: Request) {
+    this.request = request;
+    this.params = new Map<string, string>();
+  }
+}
+
+export function badRequest(message: string): HttpError {
+  return { status: 400, message };
+}
+
+export function notFound(message: string): HttpError {
+  return { status: 404, message };
+}

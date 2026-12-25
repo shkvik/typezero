@@ -136,13 +136,18 @@ partial class ExpressionTypes {
       return [];
     }
 
+    const pool = this.poolReached(expr);
+    if (pool != undefined) {
+      return this.givenPaths(pool, module);
+    }
+
     switch (expr.kind) {
       case ExprKind.Name:
         return this.namePaths(expr, module);
       case ExprKind.Member: {
         const key = this.pathKey(expr, module);
         if (key != undefined) {
-          return [key];
+          return [this.poolPath(key)];
         }
 
         return this.givenPaths(tree.exprOf(expr.objectId), module);

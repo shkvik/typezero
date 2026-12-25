@@ -1,0 +1,13 @@
+import { Controller, Get } from "../lib/marks.tz";
+import { HttpError } from "../lib/request.tz";
+import { NotesService } from "../notes/notes.service.tz";
+
+@Controller("stats")
+export class StatsController {
+  public constructor(private readonly notes: NotesService) {}
+
+  @Get()
+  public count(): Result<int, HttpError> {
+    return ok(this.notes.count());
+  }
+}

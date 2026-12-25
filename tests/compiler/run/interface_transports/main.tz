@@ -1,0 +1,96 @@
+interface Transport {
+  send(text: string): boolean;
+  readonly count(): int;
+}
+
+class Quiet implements Transport {
+  private sent: int;
+
+  public constructor() {
+    this.sent = 0;
+  }
+
+  public send(_text: string): boolean {
+    this.sent += 1;
+
+    return true;
+  }
+
+  public readonly count(): int {
+    return this.sent;
+  }
+}
+
+class Loud implements Transport {
+  private readonly lines: string[];
+  private readonly prefix: string;
+
+  public constructor(prefix: string) {
+    this.lines = [];
+    this.prefix = prefix;
+  }
+
+  public send(text: string): boolean {
+    this.lines.push(this.prefix + text);
+    console.log(this.lines.length, text);
+
+    return this.lines.length < 3;
+  }
+
+  public readonly count(): int {
+    return this.lines.length;
+  }
+}
+
+function pushed<T extends Transport>(one: T, text: string): T[] {
+  one.send(text);
+
+  return [];
+}
+
+class Broker {
+  private readonly all: Shared<Transport[]>;
+
+  public constructor() {
+    this.all = new Shared<Transport[]>();
+  }
+
+  public add(one: Own<Transport>): void {
+    this.all.push(one);
+  }
+
+  public send(text: string): int {
+    let good = 0;
+
+    for (const one of this.all) {
+      if (one.send(text)) {
+        good += 1;
+      }
+    }
+
+    return good;
+  }
+
+  public total(): int {
+    return this.all.reduce((sum, one) => sum + one.count(), 0);
+  }
+}
+
+function main(): void {
+  const broker = new Broker();
+
+  broker.add(new Quiet());
+  broker.add(new Loud("> "));
+  broker.add(new Quiet());
+
+  const same = broker;
+
+  console.log(broker.send("a"), same.send("b"), broker.send("c"));
+  console.log(same.total());
+
+  const loud = new Loud("");
+
+  console.log(pushed(loud, "x").length, loud.count());
+}
+
+main();

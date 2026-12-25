@@ -1,5 +1,4 @@
-import { replace } from "tz:mem";
-import { LLVMBlock, LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
 import { cellPut } from "../cell-put/cell-put.tz";
 import { ClosureLedger } from "../closure-ledger/closure-ledger.tz";
 import {
@@ -22,7 +21,6 @@ import {
   LedgerSignature,
   LedgerSlotCall,
   NoteKind,
-  TypeHold,
 } from "../types/ledger.types.notes.tz";
 
 export class MemoryLedger {
@@ -44,6 +42,7 @@ export class MemoryLedger {
   private readonly flags: Set<LLVMValue>;
   private readonly joinedFlags: Set<LLVMValue>;
   private readonly movedLoads: Set<LLVMValue>;
+  private readonly fullLoads: Set<LLVMValue>;
   private readonly outsiders: Set<LLVMValue>;
   private readonly views: Set<LLVMValue>;
   private readonly counts: Set<LLVMValue>;
@@ -80,6 +79,7 @@ export class MemoryLedger {
     this.flags = new Set<LLVMValue>();
     this.joinedFlags = new Set<LLVMValue>();
     this.movedLoads = new Set<LLVMValue>();
+    this.fullLoads = new Set<LLVMValue>();
     this.outsiders = new Set<LLVMValue>();
     this.views = new Set<LLVMValue>();
     this.counts = new Set<LLVMValue>();
@@ -656,6 +656,14 @@ export class MemoryLedger {
 
   public readonly isMovedLoad(load: LLVMValue): boolean {
     return this.movedLoads.has(load);
+  }
+
+  public fullNoted(load: LLVMValue): void {
+    this.fullLoads.add(load);
+  }
+
+  public readonly isFullLoad(load: LLVMValue): boolean {
+    return this.fullLoads.has(load);
   }
 
   public flagJoined(phi: LLVMValue): void {

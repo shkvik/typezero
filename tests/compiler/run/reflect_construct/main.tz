@@ -1,0 +1,57 @@
+class Clock {
+  public constructor(public readonly start: int) {}
+
+  public readonly shown(): string {
+    return `clock ${this.start}`;
+  }
+}
+
+class Service {
+  public constructor(
+    private readonly clock: Clock,
+    private readonly name: string,
+  ) {}
+
+  public readonly run(): string {
+    return `${this.name}: ${this.clock.shown()}`;
+  }
+}
+
+function made(cls: Constructor<Shareable>, args: Own<unknown[]>): void {
+  const one = Reflect.construct(cls, args);
+
+  if (one.isErr()) {
+    console.log("error", one.error.code, one.error.message);
+
+    return;
+  }
+
+  const value = one.value;
+
+  if (value instanceof Service) {
+    console.log(value.run());
+  }
+  if (value instanceof Clock) {
+    console.log(value.shown());
+  }
+}
+
+function named(cls: Constructor, name: string = ""): void {
+  const types = Reflect.getMetadata("design:paramtypes", cls, name) ?? [];
+
+  console.log(cls.name, types.map((one) => one.name).join(", "));
+}
+
+function main(): void {
+  made(Clock, [5]);
+  made(Service, [new Clock(7), "seven"]);
+  made(Service, [new Clock(7)]);
+  made(Service, ["seven", new Clock(7)]);
+
+  const types = Reflect.getMetadata("design:paramtypes", Service) ?? [];
+
+  console.log(types.length, types.map((one) => one.name).join(", "));
+  console.log(types[0]?.name ?? "");
+}
+
+main();

@@ -411,6 +411,8 @@ function formatted(
       out.add(`[Circular *${circular}]`);
     } else if (kind == 6) {
       arrayFormatted(context, out, target, depth);
+    } else if (keyOf(innerOf(type)) != 0) {
+      mapFormatted(context, out, innerOf(type), target, depth);
     } else {
       objectFormatted(context, out, target, depth);
     }

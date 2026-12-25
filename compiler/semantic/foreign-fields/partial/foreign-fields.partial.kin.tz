@@ -1,0 +1,258 @@
+import { basename } from "node:path";
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind, Type } from "../../../program/type/types/type.types.tz";
+import { kNoClass } from "../const/foreign-fields.const.tz";
+import { KnownCallee, Where, PartSlot } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private kinGathered(): void {
+    const count = this.values.types.store.typeCount();
+
+    for (let id = 0; id < count; id++) {
+      const members = this.classesIn(this.values.types.store.typeOf(id));
+
+      if (members.length > 1) {
+        this.kinJoined(members);
+      }
+    }
+  }
+
+  private readonly classesIn(type: Type): int[] {
+    const members: int[] = [];
+    if (type.kind != TypeKind.Union) {
+      return members;
+    }
+
+    for (const part of this.values.types.store.partsOf(type)) {
+      const one = this.classOfType(part);
+      if (part.kind == TypeKind.Instance && one != kNoClass) {
+        members.push(one);
+      }
+    }
+
+    return members;
+  }
+
+  private kinJoined(members: Read<int[]>): void {
+    const all: int[] = members.slice();
+
+    for (const member of members) {
+      for (const one of this.kinIds.get(member)?.slice() ?? []) {
+        if (!all.includes(one)) {
+          all.push(one);
+        }
+      }
+    }
+
+    all.sort((first, second) => first - second);
+
+    for (const member of all) {
+      this.kinIds.set(member, all.slice());
+    }
+  }
+
+  private familiesJoined(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const id of Array.from(this.kinIds.keys())) {
+      const kin = this.kinIds.get(id)?.slice() ?? [];
+      const names: string[] = [];
+      let at = id;
+
+      while (at != kNoClass) {
+        for (const fn of tree.functionsOf(tree.classOf(at).methodsList)) {
+          if (!this.isStatic(fn) && !names.includes(fn.name)) {
+            names.push(fn.name);
+          }
+        }
+
+        at = this.entryOf(at)?.baseId ?? kNoClass;
+      }
+
+      for (const name of names) {
+        this.familyJoined(kin, name);
+      }
+    }
+  }
+
+  private familyJoined(kin: Read<int[]>, name: string): void {
+    const roots: int[] = [];
+
+    for (const id of kin) {
+      const root = this.familyRootOf(id, name);
+      const least = this.kinRoots.get(`${root} ${name}`) ?? root;
+
+      if (this.hasMethod(id, name)) {
+        roots.push(root, least);
+      }
+    }
+
+    let first = roots[0] ?? kNoClass;
+
+    for (const root of roots) {
+      first = Math.min(first, root);
+    }
+
+    for (const root of roots) {
+      this.kinRoots.set(`${root} ${name}`, first);
+    }
+  }
+
+  private readonly hasMethod(id: int, name: string): boolean {
+    let at = id;
+
+    while (at != kNoClass) {
+      if (this.methodNamed(at, name) != undefined) {
+        return true;
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+
+    return false;
+  }
+
+  private readonly familyRootOf(id: int, name: string): int {
+    let root = id;
+    let at = id;
+
+    while (at != kNoClass) {
+      if (this.methodNamed(at, name) != undefined) {
+        root = at;
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+
+    return root;
+  }
+
+  private readonly calledClassOf(expr: Expr): int {
+    const own = this.classOf(expr);
+    const type = this.typeOf(expr);
+    if (own != kNoClass || type == undefined || type.kind != TypeKind.Union) {
+      return own;
+    }
+
+    for (const part of this.values.types.store.partsOf(type)) {
+      const one = this.classOfType(part);
+      if (one != kNoClass) {
+        return one;
+      }
+    }
+
+    return kNoClass;
+  }
+
+  private isFixedSlot(id: int, slot: PartSlot): boolean {
+    const kin = this.kinIds.get(id)?.slice();
+    if (kin == undefined) {
+      return this.isReadSlot(id, slot);
+    }
+
+    for (const one of kin) {
+      const own = this.slotsOf(one).find((held) => held.key == slot.key);
+      if (own != undefined && !this.isReadSlot(one, own)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isReadFamily(id: int, name: string): boolean {
+    for (const one of this.kinIds.get(id)?.slice() ?? [id]) {
+      const fn = this.methodNamed(one, name);
+      if (fn != undefined && fn.role?.isReadonly != true) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private needMissed(
+    known: Read<KnownCallee>,
+    object: Expr,
+    key: string,
+    call: Expr,
+    where: Where,
+  ): boolean {
+    const id = this.calledClassOf(object);
+    const isOwn = this.slotsOf(id).some((slot) => slot.key == key);
+    const home = this.slotNamed(id, key)?.home ?? kNoClass;
+    const entry = this.entryOf(home);
+    if (isOwn || home == id || entry == undefined) {
+      return false;
+    }
+
+    this.report(where.module, call.loc, Code.PartOfKin, {
+      word: known.fn.name,
+      other: key,
+      first: entry.name,
+      second: this.placeText(entry.module, entry.loc),
+    });
+
+    return true;
+  }
+
+  private readonly placeText(module: int, loc: int): string {
+    const source = this.values.types.program.modules[module]?.source;
+    if (source == undefined) {
+      return "";
+    }
+
+    let line = 1;
+
+    for (let at = 0; at < loc && at < source.text.length; at++) {
+      if (source.text[at] == 10) {
+        line += 1;
+      }
+    }
+
+    return `${basename(source.path)}:${line}`;
+  }
+
+  private heritageRemoved(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(id);
+    const parents = tree.typeRefsOf(decl.interfacesList);
+    const first = parents[0];
+    const last = parents[parents.length - 1];
+    if (first == undefined || last == undefined || !this.isPartClass(id)) {
+      return;
+    }
+
+    for (const parent of this.values.types.ancestorsOf(
+      this.values.declaredClassType(module, decl),
+    )) {
+      const alias = this.values.types.aliasHomeOf(parent);
+      if (alias != undefined && this.isLibrary(alias.module)) {
+        const name = this.wideSlotsOf(id)[0]?.name ?? "";
+
+        return this.report(module, decl.loc, Code.PartInterface, {
+          word: decl.name ?? "",
+          other: name,
+        });
+      }
+    }
+
+    const at = this.tokenAt(module, first.loc);
+    const end = this.moduleTexts.wordEnd(
+      this.values.types.program,
+      module,
+      last.loc,
+    );
+    const word = this.token(module, at - 1);
+    if (this.kindAt(module, at - 1) == TokenKind.Implements) {
+      this.edited(module, word?.start ?? first.loc, end, "");
+    }
+  }
+
+  private isPartClass(id: int): boolean {
+    return this.wideSlotsOf(id).length > 0;
+  }
+}

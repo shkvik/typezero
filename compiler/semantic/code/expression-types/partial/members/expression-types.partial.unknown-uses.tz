@@ -83,7 +83,10 @@ partial class ExpressionTypes {
     if (target.kind == TypeKind.Instance) {
       return `${shown} instanceof ${this.types.typeText(target)}`;
     }
-    if (given.kind == TypeKind.AnyObject) {
+    if (
+      given.kind == TypeKind.AnyObject ||
+      given.kind == TypeKind.Shareable
+    ) {
       return `${shown} instanceof C`;
     }
 
@@ -103,6 +106,7 @@ partial class ExpressionTypes {
       case TypeKind.Array:
         return `Array.isArray(${shown})`;
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
         return `typeof ${shown} == "object"`;
       default:
         return `typeof ${shown} == "string"`;

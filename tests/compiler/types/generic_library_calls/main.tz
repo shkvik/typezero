@@ -1,0 +1,32 @@
+class User {
+  public constructor(public readonly name: string) {}
+}
+
+function pushed<T, U>(list: T[], other: Own<U>): void {
+  list.push(other);
+}
+
+function named<T>(list: T[]): void {
+  list.push("x");
+}
+
+function put<K, V>(map: Map<K, V>, key: Own<K>, value: Own<V>): void {
+  map.set(key, value);
+  map.set(key, "x");
+}
+
+function paired<K, V>(key: Own<K>, value: Own<V>): [K, V][] {
+  const pairs: [K, V][] = [];
+
+  pairs.push([key, value]);
+  pairs.push([value, key]);
+
+  return pairs;
+}
+
+const users = [new User("u")];
+const lists: (string[] | string)[] = [];
+
+lists.push(["a"], "b");
+lists.push(5);
+pushed(users, 5);

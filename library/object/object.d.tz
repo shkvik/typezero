@@ -8,7 +8,7 @@ export interface ObjectConstructor {
   /** The names of the fields, or the keys of a dictionary. */
   readonly keys(value: Read<object>): string[];
   /** The values of the fields. */
-  readonly values<T extends object>(value: Lent<T>): Read<T[keyof T][]>;
+  readonly values<T extends object>(value: Lent<T>): Read<T[keyof T]>[];
   /**
    * The fields as pairs of a name and a value.
    * @example Object.entries({ a: 1 }) // [["a", 1]]

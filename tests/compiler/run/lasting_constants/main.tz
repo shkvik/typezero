@@ -1,0 +1,14 @@
+type Holder = { readonly byName: Map<string, int[]> };
+type Route = { readonly path: string; readonly handler: () => string };
+const table: Record<string, Record<string, int[]>> = { a: { b: [1] }, c: {} };
+const outer = { table, list: [new Map<int, string[]>([[1, ["x"]]])] };
+const made = new Map<string, int[]>();
+made.set("a", [1, 2]);
+const holder: Holder = { byName: made };
+const routes: Route[] = [{ path: "/", handler: () => "root" }];
+const found = new Map<string, Route>([
+  ["get", { path: "/a", handler: () => "a" }],
+]);
+const app = { found };
+console.log(outer, holder);
+console.log(routes[0].handler(), app.found.get("get")?.path);

@@ -1,0 +1,75 @@
+class Animal {
+  public constructor(public readonly name: string) {}
+
+  public sound(): string {
+    return "...";
+  }
+}
+
+class Dog extends Animal {
+  public sound(): string {
+    return "woof";
+  }
+}
+
+class Cat extends Animal {
+  public sound(): string {
+    return "meow";
+  }
+}
+
+class Plain {
+  public count: int = 5;
+}
+
+type Place = { readonly kind: Constructor; readonly title: string };
+
+function made(cls: Constructor<Animal>, name: string): Animal {
+  return new cls(name);
+}
+
+function wordOf(value: Constructor | Place): string {
+  if (typeof value == "object") {
+    return `place ${value.title}`;
+  }
+
+  return `class ${value.name}`;
+}
+
+function main(): void {
+  const kinds: Constructor<Animal>[] = [Dog, Cat, Animal];
+
+  for (const kind of kinds) {
+    const pet = new kind("pet");
+
+    console.log(kind.name, pet.sound(), pet instanceof Dog, pet instanceof kind);
+  }
+
+  const counts = new Map<Constructor, int>();
+
+  for (const kind of [Dog, Cat, Dog]) {
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+
+  console.log(counts.get(Dog), counts.get(Cat), counts.get(Animal), counts.size);
+
+  const any: Constructor = Cat;
+  const same = any;
+
+  console.log(any.name, any == Cat, same == Dog, same == any);
+  console.log(made(Cat, "tom").sound(), made(Dog, "rex").name);
+  console.log(wordOf(Dog), wordOf({ kind: Cat, title: "t" }));
+
+  const maybe: Constructor | undefined = kinds[1];
+
+  if (maybe != undefined) {
+    console.log(maybe.name, maybe == Cat);
+  }
+
+  const places: Place[] = [{ kind: Plain, title: "a" }, { kind: Dog, title: "b" }];
+
+  console.log(places.map((one) => one.kind.name).join(" "), places.some((one) => one.kind == Plain));
+  console.log(places.findIndex((one) => one.kind == Dog));
+}
+
+main();

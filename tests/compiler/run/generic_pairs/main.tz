@@ -1,0 +1,53 @@
+function a<K, V>(list: Read<[K, V][]>): [K, V][] {
+  const items: [K, V][] = [];
+
+  for (const pair of list) {
+    const key = structuredClone(pair[0]);
+    const value = structuredClone(pair[1]);
+
+    items.push([key, value]);
+  }
+
+  return items;
+}
+
+function b<K, V>(list: Read<[K, V][]>): [K, V][] {
+  const items: [K, V][] = [];
+
+  for (const pair of list) {
+    const value = structuredClone(pair[1]);
+
+    items.push([structuredClone(pair[0]), value]);
+  }
+
+  return items;
+}
+
+function c<K>(list: Read<K[]>): [K, int][] {
+  const items: [K, int][] = [];
+
+  for (const one of list) {
+    items.push([structuredClone(one), 1]);
+  }
+
+  return items;
+}
+
+function d<K, V>(list: Read<K[]>, more: Read<V>): [K, V][] {
+  const items: [K, V][] = [];
+
+  for (const one of list) {
+    const pair: [K, V] = [structuredClone(one), structuredClone(more)];
+
+    items.push(pair);
+  }
+
+  return items;
+}
+
+function main(): void {
+  const list: [string, int][] = [["x", 1], ["y", 2]];
+  console.log(a(list), b(list), c(["a"]), d(["a"], 7));
+}
+
+main();

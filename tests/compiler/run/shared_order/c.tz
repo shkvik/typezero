@@ -1,0 +1,7 @@
+import { said } from "./log.tz";
+
+said("c");
+
+export class Room {
+  public name: string = "";
+}

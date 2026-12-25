@@ -1,0 +1,286 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kArrayModule,
+  kFilledName,
+  kIntType,
+  kMostItems,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isTupleItem(frame: Frame, target: Expr): boolean {
+    if (target.kind != ExprKind.Index) {
+      return false;
+    }
+
+    const object = this.values.types.program.tree.exprOf(target.objectId);
+
+    return this.typeIn(frame, object)?.kind == TypeKind.Tuple;
+  }
+
+  private tuplePlace(frame: Frame, target: IndexExpr): Place | undefined {
+    const tree = this.values.types.program.tree;
+
+    const position = this.constantIndex(tree.exprOf(target.indexId));
+    const object = this.value(frame, tree.exprOf(target.objectId));
+    if (position == undefined || object == undefined) {
+      this.notLowered(frame.module, target.loc, "an index of a tuple");
+
+      return undefined;
+    }
+
+    const place = this.fieldAt(
+      frame,
+      object.value,
+      object.tz,
+      `${position}`,
+      target.loc,
+    );
+
+    this.dropping(frame, object);
+
+    return place;
+  }
+
+  private numberItemPlace(
+    frame: Frame,
+    target: IndexExpr,
+  ): Place | undefined {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(target.objectId);
+    const type = this.typeIn(frame, object);
+    const item = type == undefined ? undefined : this.itemOf(type);
+    const element = this.typeOrUndefined(item);
+    const isNumber =
+      item != undefined && (this.isInteger(item) || this.isDouble(item));
+    if (item == undefined || element == undefined || !isNumber) {
+      this.notLowered(frame.module, target.loc, "an update of this target");
+
+      return undefined;
+    }
+
+    const array = this.value(frame, object);
+    const index = this.value(frame, tree.exprOf(target.indexId));
+    if (array == undefined || index == undefined || array.owned == true) {
+      this.notLowered(frame.module, target.loc, "an update of this target");
+
+      return undefined;
+    }
+
+    const position = this.toLong(frame, index).value;
+    const data = this.arrayData(frame, array.value);
+    const pointer = frame.made.element(element, data, position);
+
+    return { pointer, type: element, tz: item, owner: frame.id };
+  }
+
+  private filledArray(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+    const first = tree.exprAt(args[0]?.exprId);
+    const item = this.itemOf(object);
+    if (first == undefined || item == undefined || !this.values.isCopy(item)) {
+      this.notLowered(frame.module, call.loc, "a fill of this array");
+
+      return undefined;
+    }
+
+    const array = this.value(frame, tree.exprOf(member.objectId));
+    const given = this.wantedValue(frame, first, item);
+    const value = this.convertedOrNone(frame, given, item, first.loc);
+    const start = this.boundOr(frame, tree.exprAt(args[1]?.exprId), "0");
+    const end = this.boundOr(frame, tree.exprAt(args[2]?.exprId), kMostItems);
+    if (array == undefined || value == undefined) {
+      return undefined;
+    }
+    if (start == undefined || end == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kArrayModule, name: kFilledName };
+    const looked: IrValue = {
+      type: array.type,
+      value: array.value,
+      tz: array.tz,
+    };
+
+    this.runtimeFunctionCall(
+      frame,
+      target,
+      [item],
+      [looked, value, start, end],
+      call.loc,
+    );
+    this.dropping(frame, value);
+
+    return array;
+  }
+
+  private boundOr(
+    frame: Frame,
+    expr: Expr | undefined,
+    other: string,
+  ): IrValue | undefined {
+    const tz = this.values.types.store.integer(64, false);
+    if (expr == undefined) {
+      return { type: kIntType, value: this.ir.integer(kIntType, other), tz };
+    }
+
+    return this.convertedOrNone(frame, this.value(frame, expr), tz, expr.loc);
+  }
+
+  private textSpread(
+    frame: Frame,
+    expr: Expr,
+    object: Type,
+  ): IrValue | undefined {
+    const text = this.value(frame, expr);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kArrayModule, name: "textUnits" };
+    const units = this.runtimeFunctionCall(frame, target, [], [text], expr.loc);
+
+    this.dropping(frame, text);
+
+    return this.convertedOrNone(frame, units, object, expr.loc);
+  }
+
+  private tupleLength(
+    frame: Frame,
+    expr: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const holder = this.values.types.program.tree.exprOf(expr.objectId);
+    const given = this.value(frame, holder);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    this.dropping(frame, given);
+
+    const count = this.values.types.store.itemsOf(object).length;
+    const tz = this.values.types.store.integer(64, false);
+
+    return { type: kIntType, value: this.ir.integer(kIntType, `${count}`), tz };
+  }
+
+  private tupleSpread(
+    frame: Frame,
+    expr: Expr,
+    object: Type,
+  ): IrValue | undefined {
+    const tuple = this.value(frame, expr);
+    const item = this.itemOf(object);
+    const descriptor = this.descriptorOfArray(object);
+    if (tuple == undefined || item == undefined || descriptor == undefined) {
+      return undefined;
+    }
+
+    const layout = this.layoutOf(tuple.tz);
+    if (layout == undefined || !this.values.isCopy(item)) {
+      this.notLowered(frame.module, expr.loc, "a spread of this value");
+
+      return undefined;
+    }
+
+    const array = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(array, object);
+
+    for (const field of this.fieldsOf(layout)) {
+      const address = this.namedField(frame.made, tuple.value, layout, field);
+      const given: IrValue = {
+        type: field.ir,
+        value: frame.made.load(field.ir, address),
+        tz: field.type,
+      };
+      const value = this.converted(frame, given, item, expr.loc);
+      if (value == undefined) {
+        return undefined;
+      }
+
+      this.pushed(frame, array, value, item);
+    }
+
+    this.dropping(frame, tuple);
+
+    return this.arrayMade(frame, array, object);
+  }
+
+  private enumNamed(frame: Frame, expr: IndexExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const holder = tree.exprOf(expr.objectId);
+    const rows = this.values.enumRows(holder, frame.module);
+    const result = this.typeOf(expr);
+    if (rows == undefined || result == undefined) {
+      return undefined;
+    }
+
+    const index = this.value(frame, tree.exprOf(expr.indexId));
+    const none = this.undefinedValue(result);
+    if (index == undefined || none == undefined) {
+      return undefined;
+    }
+    if (result.kind == TypeKind.Undefined) {
+      return none;
+    }
+
+    const long = this.toLong(frame, index).value;
+    let found: LLVMValue = none.value;
+
+    for (const row of rows) {
+      const name = this.converted(
+        frame,
+        this.stringValue(row.name),
+        result,
+        expr.loc,
+      );
+      const number = row.number;
+      if (name == undefined || number == undefined) {
+        return undefined;
+      }
+
+      const isIt = frame.made.integerCompare(
+        IrIntPredicate.Equal,
+        long,
+        this.ir.integer(kIntType, number),
+      );
+
+      found = frame.made.select(isIt, name.value, found);
+    }
+
+    this.bareNoted(found, result);
+
+    return { type: none.type, value: found, tz: result };
+  }
+}

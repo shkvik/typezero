@@ -1,0 +1,107 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Log {
+  public readonly lines: string[];
+
+  public constructor() {
+    this.lines = [];
+  }
+
+  public add(line: string): void {
+    this.lines.push(line);
+  }
+}
+
+class Turns {
+  public constructor(
+    private readonly state: State,
+    private readonly log: Log,
+  ) {}
+
+  public next(): int {
+    this.state.turn += 1;
+    this.log.add(`turn ${this.state.turn}`);
+
+    return this.state.turn;
+  }
+
+  public readonly name(index: int): Read<string> | undefined {
+    return this.state.names[index];
+  }
+}
+
+class Rounds {
+  private count: int;
+
+  public constructor(
+    private readonly turns: Turns,
+    private readonly log: Log,
+  ) {
+    this.count = 0;
+  }
+
+  public round(times: int): int {
+    let last = 0;
+
+    this.count += 1;
+
+    for (let step = 0; step < times; step++) {
+      last = this.turns.next();
+    }
+
+    return last;
+  }
+
+  public readonly done(): int {
+    return this.count;
+  }
+}
+
+function played(rounds: Rounds, times: int): int {
+  if (times == 0) {
+    return rounds.done();
+  }
+
+  rounds.round(times);
+
+  return played(rounds, times - 1);
+}
+
+function main(): void {
+  const state = new State();
+  const log = new Log();
+  const turns = new Turns(state, log);
+  const rounds = new Rounds(turns, log);
+
+  console.log(rounds.round(2), state.turn);
+  console.log(played(rounds, 3), state.turn, log.lines.length);
+
+  const list: Turns[] = [];
+
+  for (let index = 0; index < 3; index++) {
+    list.push(new Turns(state, log));
+  }
+
+  list.forEach((one) => {
+    one.next();
+  });
+  console.log(state.turn, list[1]?.next(), turns.name(1));
+
+  const found = list.find((one) => one.name(0) == "a");
+
+  if (found != undefined) {
+    found.next();
+  }
+
+  console.log(state.turn, log.lines.length);
+}
+
+main();

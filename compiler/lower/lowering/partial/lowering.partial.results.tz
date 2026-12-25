@@ -1,8 +1,6 @@
 import { dirname, relative, resolve } from "node:path";
 import {
   CallExpr,
-  Expr,
-  ExprKind,
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import {
@@ -188,6 +186,7 @@ partial class Lowering {
     isOk: boolean,
     half: IrValue | undefined,
     loc: int,
+    from?: LLVMValue,
   ): IrValue | undefined {
     const layout = this.resultLayout(type);
     if (layout == undefined || type.kind != TypeKind.Result) {
@@ -196,7 +195,7 @@ partial class Lowering {
 
     const flag = this.ir.integer(kBooleanType, `${this.flagIf(isOk, 1)}`);
     const empty = this.ir.zero(layout.struct);
-    const sited = this.sitedResult(frame, empty, layout, isOk, loc);
+    const sited = this.sitedResult(frame, empty, layout, isOk, loc, from);
     const flagged = frame.made.insert(sited, flag, layout.ok);
     const target = this.pickType(
       isOk,
@@ -282,12 +281,13 @@ partial class Lowering {
     layout: ResultLayout,
     isOk: boolean,
     loc: int,
+    from: LLVMValue | undefined,
   ): LLVMValue {
     if (isOk) {
       return empty;
     }
 
-    const site = this.errorSite(frame, loc);
+    const site = from ?? this.errorSite(frame, loc);
 
     return frame.made.insert(empty, site, layout.site);
   }
@@ -360,6 +360,9 @@ partial class Lowering {
     }
     if (from.kind != TypeKind.Result || target.kind != TypeKind.Result) {
       return undefined;
+    }
+    if (this.isRebuilt(from, target, value.owned == true)) {
+      return this.resultRebuilt(frame, value, source, target);
     }
 
     const ok = frame.made.extract(value.value, source.ok);
@@ -479,6 +482,15 @@ partial class Lowering {
       }
       case "unwrapOr":
         return this.unwrappedOr(frame, call, result, ok);
+      case "map":
+      case "mapErr":
+      case "andThen":
+      case "orElse":
+      case "match":
+      case "andTee":
+      case "orTee":
+      case "andThrough":
+        return this.resultChained(frame, call, member.name, result, ok);
       default: {
         const name = this.calledName(call);
 
@@ -501,98 +513,6 @@ partial class Lowering {
     const half: IrValue = { type: ir, value, tz: type };
 
     this.halfNamed(half, result, position, false);
-
-    return half;
-  }
-
-  private resultMember(frame: Frame, expr: MemberExpr): IrValue | undefined {
-    const tree = this.values.types.program.tree;
-
-    const moved = this.movedHalf(frame, expr);
-    if (moved != undefined) {
-      return moved;
-    }
-
-    const object = tree.exprOf(expr.objectId);
-    const result = this.value(frame, object);
-    if (result == undefined) {
-      return undefined;
-    }
-
-    const from = result.tz;
-    const layout = this.resultLayout(from);
-    if (layout == undefined || from.kind != TypeKind.Result) {
-      return undefined;
-    }
-
-    const isValue = expr.name == "value";
-    if (!isValue && expr.name != "error") {
-      this.notLowered(frame.module, expr.loc, "this member of a result");
-
-      return undefined;
-    }
-
-    const position = this.choose(isValue, layout.value, layout.error);
-    const type = this.pickType(
-      isValue,
-      this.values.types.store.valueOf(from),
-      this.values.types.store.errorOf(from),
-    );
-    const half = this.resultHalf(frame, result, position, type);
-    if (result.owned != true) {
-      return half;
-    }
-
-    const kept = this.owning(frame, half);
-
-    this.dropping(frame, result);
-
-    return kept;
-  }
-
-  private movedHalf(frame: Read<Frame>, expr: MemberExpr): IrValue | undefined {
-    const tree = this.values.types.program.tree;
-
-    const object = tree.exprOf(expr.objectId);
-    const isMoved = this.moves.has(expr.id) && !this.isInlineFrame(frame);
-    if (!isMoved || object.kind != ExprKind.Name) {
-      return undefined;
-    }
-
-    const place = this.managedLocalPlace(frame, object);
-    if (place == undefined) {
-      return undefined;
-    }
-
-    const from = place.tz;
-    const layout = this.resultLayout(from);
-    if (layout == undefined || from.kind != TypeKind.Result) {
-      return undefined;
-    }
-
-    const isValue = expr.name == "value";
-    const position = this.choose(isValue, layout.value, layout.error);
-    const type = this.pickType(
-      isValue,
-      this.values.types.store.valueOf(from),
-      this.values.types.store.errorOf(from),
-    );
-    const ir = this.halfType(type);
-    if (ir == undefined || !this.isManaged(type)) {
-      return undefined;
-    }
-
-    const value = frame.made.load(place.type, place.pointer);
-    const whole: IrValue = { type: place.type, value, tz: from };
-    const inside = frame.made.extract(value, position);
-    const half: IrValue = { type: ir, value: inside, tz: type, owned: true };
-
-    this.halfNamed(half, whole, position, true);
-
-    const emptied = frame.made.insert(value, this.ir.zero(ir), position);
-
-    this.resultEmptied(frame, emptied, whole);
-    frame.made.store(emptied, place.pointer);
 
     return half;
   }

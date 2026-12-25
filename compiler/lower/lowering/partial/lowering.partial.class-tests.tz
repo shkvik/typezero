@@ -1,0 +1,216 @@
+import { BinaryExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBooleanType,
+  kDescriptorWithSlots,
+  kFlagType,
+  kPointerType,
+  kClassIdIndex,
+  kLayoutHead,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, ClassLayout } from "../types/lowering.types.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+
+partial class Lowering {
+  private instanceTest(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const wanted = this.values.classOfName(
+      tree.exprOf(expr.rhsId),
+      frame.module,
+    );
+    if (wanted == undefined) {
+      this.notLowered(frame.module, expr.loc, "a test of this class");
+
+      return undefined;
+    }
+
+    const value = this.rawValue(frame, tree.exprOf(expr.lhsId));
+    if (value == undefined) {
+      return undefined;
+    }
+    if (this.isBoxed(value.tz)) {
+      const { decl, module } = wanted;
+      const test = this.boxInstanceTest(frame, value, decl, module);
+      const tz = this.values.types.store.plain(TypeKind.Boolean);
+
+      this.dropping(frame, value);
+
+      return { type: kBooleanType, value: test, tz };
+    }
+    if (value.type != kPointerType || !this.hasClassMarks(value.tz)) {
+      const kind = this.kindName(value.tz);
+
+      this.notLowered(frame.module, expr.loc, `a class test of a ${kind}`);
+
+      return undefined;
+    }
+
+    const answer = this.isOfClass(frame, value, wanted.decl, wanted.module);
+    const tz = this.values.types.store.plain(TypeKind.Boolean);
+
+    this.dropping(frame, value);
+
+    return { type: kBooleanType, value: answer, tz };
+  }
+
+  private hasClassMarks(type: Type): boolean {
+    return this.values.types.unionMembers(type).every((part) => {
+      switch (part.kind) {
+        case TypeKind.Undefined:
+        case TypeKind.Object:
+        case TypeKind.Tuple:
+          return true;
+        case TypeKind.Instance:
+          return this.values.classDeclOf(part) != undefined;
+        default:
+          return false;
+      }
+    });
+  }
+
+  private isOfClass(
+    frame: Frame,
+    value: IrValue,
+    decl: ClassDecl,
+    module: int,
+  ): LLVMValue {
+    if (this.optionalInner(value.tz) == undefined) {
+      return this.markTest(frame, value, decl, module);
+    }
+
+    const made = frame.made;
+    const has = this.hasValue(frame, value);
+    const before = made.currentBlock();
+    const test = made.block("class.test");
+    const done = made.block("class.done");
+
+    made.conditionalBranch(has, test, done);
+    made.open(test);
+
+    const answer = this.markTest(frame, value, decl, module);
+    const after = made.currentBlock();
+
+    made.branch(done);
+    made.open(done);
+
+    const none = this.ir.zero(kBooleanType);
+
+    return made.phi(kBooleanType, [none, answer], [before, after]);
+  }
+
+  private markTest(
+    frame: Read<Frame>,
+    value: IrValue,
+    decl: ClassDecl,
+    module: int,
+  ): LLVMValue {
+    return this.marksTest(frame.made, value.value, decl, module);
+  }
+
+  private partTest(
+    made: IrFunction,
+    object: LLVMValue,
+    part: Type,
+    layout: Read<ClassLayout>,
+  ): LLVMValue {
+    const decl = this.values.classDeclOf(part);
+    if (decl != undefined && part.kind == TypeKind.Instance) {
+      if (this.isInHierarchy(part)) {
+        return this.marksTest(made, object, decl, part.module);
+      }
+    }
+
+    const descriptor = this.descriptorOf(made, object);
+    const place = made.field(kLayoutHead, descriptor, kClassIdIndex);
+    const id = made.load(kFlagType, place);
+    const wanted = this.ir.integer(kFlagType, `${layout.classId}`);
+
+    return made.integerCompare(IrIntPredicate.Equal, id, wanted);
+  }
+
+  private marksTest(
+    made: IrFunction,
+    object: LLVMValue,
+    decl: ClassDecl,
+    module: int,
+  ): LLVMValue {
+    const layout = this.descriptorOf(made, object);
+    const spot = made.field(kDescriptorWithSlots, layout, 1);
+    const mark = made.load(kPointerType, spot);
+    let answer = this.ir.zero(kBooleanType);
+
+    for (const one of this.marksUnder(decl, module)) {
+      const isSame = made.integerCompare(IrIntPredicate.Equal, mark, one);
+
+      answer = made.binary(IrOpcode.Or, answer, isSame);
+    }
+
+    return answer;
+  }
+
+  private marksUnder(decl: ClassDecl, module: int): LLVMValue[] {
+    const tree = this.values.types.program.tree;
+    const marks: LLVMValue[] = [this.classMark(decl)];
+
+    const modules = this.values.types.program.modules;
+
+    for (let home = 0; home < modules.length; home++) {
+      for (const item of tree.stmtsOf(modules[home]?.file.itemsList)) {
+        const isChild =
+          item.kind == StmtKind.Class &&
+          item.id != decl.id &&
+          this.isUnder(item, home, decl, module);
+        if (item.kind == StmtKind.Class && isChild) {
+          marks.push(this.classMark(item));
+        }
+      }
+    }
+
+    return marks;
+  }
+
+  private isUnder(
+    child: ClassDecl,
+    home: int,
+    decl: ClassDecl,
+    module: int,
+  ): boolean {
+    if (this.values.types.program.tree.typeRefAt(child.baseId) == undefined) {
+      return false;
+    }
+
+    const self = this.values.types.classInstance(home, child, []);
+
+    return this.values.types
+      .ancestorsOf(self)
+      .some(
+        (one) =>
+          one.kind == TypeKind.Instance &&
+          one.loc == decl.loc &&
+          one.module == module,
+      );
+  }
+
+  private classMark(decl: ClassDecl): LLVMValue {
+    const known = this.classMarks.get(decl.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = this.ir.uniqueName(`tz.class.${decl.name ?? ""}.`);
+    const value = this.ir.integer(kFlagType, `${decl.id}`);
+    const global = this.ir.global(name, kFlagType, value, true);
+
+    this.classMarks.set(decl.id, global);
+
+    return global;
+  }
+}

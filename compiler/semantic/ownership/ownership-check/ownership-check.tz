@@ -8,9 +8,12 @@ import "./partial/ownership-check.partial.typed-callees.tz";
 import "./partial/ownership-check.partial.uses.tz";
 import "./partial/ownership-check.partial.statements.tz";
 import "./partial/ownership-check.partial.expressions.tz";
+import "./partial/ownership-check.partial.object-values.tz";
 import "./partial/ownership-check.partial.chains.tz";
+import "./partial/ownership-check.partial.open-code.tz";
 import "./partial/ownership-check.partial.places.tz";
 import "./partial/ownership-check.partial.flow.tz";
+import "./partial/ownership-check.partial.lent-fields.tz";
 import "./partial/ownership-check.partial.loops.tz";
 import "./partial/ownership-check.partial.values.tz";
 import "./partial/ownership-check.partial.frozen.tz";
@@ -54,27 +57,22 @@ import "./partial/ownership-check.partial.loose-values.tz";
 import "./partial/ownership-check.partial.filled-places.tz";
 import "./partial/ownership-check.partial.hidden-calls.tz";
 import "./partial/ownership-check.partial.call-types.tz";
-import { Code } from "../../../diagnostic/code.tz";
+import { FunctionForms } from "../../function-forms/function-forms.tz";
 import { ErrorLog } from "../../../diagnostic/error-log/error-log.tz";
-import {
-  Details,
-  SourceError,
-} from "../../../diagnostic/types/message.types.tz";
+import { SourceError } from "../../../diagnostic/types/message.types.tz";
 import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { replace } from "tz:mem";
-import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
 import {
   Stmt,
   StmtKind,
 } from "../../../program/ast/types/ast.types.statements.tz";
-import { Module, Program } from "../../../program/module/types/module.types.tz";
+import { Module } from "../../../program/module/types/module.types.tz";
 import { SourceLines } from "../../../program/source-lines/source-lines.tz";
-import { TypeStore } from "../../../program/type/type-store/type-store.tz";
 import { Type } from "../../../program/type/types/type.types.tz";
 import { ExpressionTypes } from "../../code/expression-types/expression-types.tz";
 import { kCheckedLibraries } from "../../declaration/module-questions/const/module-questions.const.tz";
-import { kNoStep } from "./const/ownership-check.const.tz";
+import { kNoStep, kNoKey } from "./const/ownership-check.const.tz";
 import {
   ClosureFacts,
   CodeStep,
@@ -96,6 +94,10 @@ import {
   SharedLook,
   StaticCheck,
   TopMove,
+  GenericCall,
+  OwnershipHint,
+  CodeForm,
+  OpenForm,
 } from "./types/ownership-check.types.tz";
 
 export class OwnershipCheck {
@@ -108,7 +110,7 @@ export class OwnershipCheck {
   private readonly partHomes: Map<int, int>;
   private readonly lines: Map<int, SourceLines>;
   private readonly frames: FunctionFrame[];
-  private readonly hintTexts: string[];
+  private readonly hintsFound: OwnershipHint[];
   private state: FlowState;
   private readonly jumpScopes: JumpScope[];
   private readonly breakStates: FlowState[][];
@@ -126,7 +128,6 @@ export class OwnershipCheck {
   private readonly ownCode: Set<int>;
   private readonly staticWrites: Map<int, Set<int>>;
   private readonly staticCalls: Map<int, Set<int>>;
-  private readonly openCallers: Set<int>;
   private readonly staticChecks: StaticCheck[];
   private readonly writtenAnywhere: Set<int>;
   private readonly writtenInFunctions: Set<int>;
@@ -139,6 +140,7 @@ export class OwnershipCheck {
   private statementStart: int;
   private isShowingCopies: boolean;
   private areTypesKnown: boolean;
+  private readonly lentFieldPlaces: Set<string>;
   private shownCopies: Set<int>;
   private holds: Hold[];
   private heldCopies: Set<int>;
@@ -157,21 +159,24 @@ export class OwnershipCheck {
   private readonly methodIds: Map<string, int[]>;
   private readonly walked: Set<int>;
   private readonly mutCallees: Set<int>;
-  private heldOpen: Set<int>;
   private readonly keptPromises: Set<string>;
   private readonly lookHolders: Map<int, boolean>;
+  private walkedShells: Map<int, int>;
+  private replacedKey: int;
   private readonly clashed: Set<int>;
   private readonly staticLooks: Map<int, Set<int>>;
-  private readonly lookedInFunctions: Set<int>;
   private readonly lookChecks: LookCheck[];
   private readonly givenChecks: GivenCheck[];
   private readonly topMoves: TopMove[];
   private readonly movedCalls: MovedCall[];
   private readonly movedStatics: Set<int>;
   private readonly staticUses: Map<int, Set<int>>;
-  private readonly usedInOwnCode: Set<int>;
   private readonly keptCode: Set<int>;
   private readonly valueFunctions: Set<int>;
+  private readonly openFunctions: Set<int>;
+  private readonly openCodes: Map<string, OpenForm>;
+  private readonly codeForms: Map<int, CodeForm>;
+  private readonly forms: FunctionForms;
   private readonly givenCallers: Set<int>;
   private readonly givenStatics: Set<int>;
   private readonly overrideIds: Map<string, int[]>;
@@ -189,6 +194,10 @@ export class OwnershipCheck {
   private readonly steps: CodeStep[];
   private readonly earlyCalls: EarlyCall[];
   private readonly declareSteps: Map<int, int>;
+  private readonly loadedModules: Map<int, Set<int>>;
+  private readonly unknownCallers: Set<int>;
+  private readonly genericCalls: GenericCall[];
+  private genericCount: int;
   private readonly staticPlaces: Map<int, ConstantPlace>;
   private hasFreedCode: boolean;
   private hasComparedCode: boolean;
@@ -210,7 +219,7 @@ export class OwnershipCheck {
     this.partHomes = new Map<int, int>();
     this.lines = new Map<int, SourceLines>();
     this.frames = [];
-    this.hintTexts = [];
+    this.hintsFound = [];
     this.state = { moved: [], filled: [], isDead: false, at: kNoStep };
     this.jumpScopes = [];
     this.breakStates = [];
@@ -228,7 +237,6 @@ export class OwnershipCheck {
     this.ownCode = new Set<int>();
     this.staticWrites = new Map<int, Set<int>>();
     this.staticCalls = new Map<int, Set<int>>();
-    this.openCallers = new Set<int>();
     this.staticChecks = [];
     this.writtenAnywhere = new Set<int>();
     this.writtenInFunctions = new Set<int>();
@@ -241,6 +249,7 @@ export class OwnershipCheck {
     this.statementStart = -1;
     this.isShowingCopies = false;
     this.areTypesKnown = true;
+    this.lentFieldPlaces = new Set<string>();
     this.shownCopies = new Set<int>();
     this.holds = [];
     this.heldCopies = new Set<int>();
@@ -259,21 +268,24 @@ export class OwnershipCheck {
     this.methodIds = new Map<string, int[]>();
     this.walked = new Set<int>();
     this.mutCallees = new Set<int>();
-    this.heldOpen = new Set<int>();
     this.keptPromises = new Set<string>();
     this.lookHolders = new Map<int, boolean>();
+    this.walkedShells = new Map<int, int>();
+    this.replacedKey = kNoKey;
     this.clashed = new Set<int>();
     this.staticLooks = new Map<int, Set<int>>();
-    this.lookedInFunctions = new Set<int>();
     this.lookChecks = [];
     this.givenChecks = [];
     this.topMoves = [];
     this.movedCalls = [];
     this.movedStatics = new Set<int>();
     this.staticUses = new Map<int, Set<int>>();
-    this.usedInOwnCode = new Set<int>();
     this.keptCode = new Set<int>();
     this.valueFunctions = new Set<int>();
+    this.openFunctions = new Set<int>();
+    this.openCodes = new Map<string, OpenForm>();
+    this.codeForms = new Map<int, CodeForm>();
+    this.forms = new FunctionForms();
     this.givenCallers = new Set<int>();
     this.givenStatics = new Set<int>();
     this.overrideIds = new Map<string, int[]>();
@@ -291,6 +303,10 @@ export class OwnershipCheck {
     this.steps = [];
     this.earlyCalls = [];
     this.declareSteps = new Map<int, int>();
+    this.loadedModules = new Map<int, Set<int>>();
+    this.unknownCallers = new Set<int>();
+    this.genericCalls = [];
+    this.genericCount = 0;
     this.staticPlaces = new Map<int, ConstantPlace>();
     this.hasFreedCode = false;
     this.hasComparedCode = false;
@@ -368,37 +384,37 @@ export class OwnershipCheck {
       }
     }
 
+    this.linkOpenCode();
     this.settleNear();
     this.openGivenCode();
+    this.openGenericCode();
     this.reportHeld();
     this.reportStaticCalls();
     this.noteChangedLooks();
   }
 
   public readonly problems(module: int): SourceError[] {
-    return this.errors.of(module);
+    const all = this.errors.of(module);
+    if (this.areTypesKnown) {
+      return all;
+    }
+
+    return all.filter((error) => !this.isLentField(module, error));
   }
 
-  public readonly hints(): string[] {
-    return this.hintTexts.slice();
+  public readonly hints(): OwnershipHint[] {
+    return this.hintsFound.slice();
   }
 
   private hint(loc: int, kind: string, name: string): void {
     const module = this.values.types.program.modules[this.home];
-    const lines = this.sourceLines();
-    if (module == undefined || lines == undefined) {
-      return;
-    }
-    if (module.source.isLibrary) {
+    if (module == undefined || module.source.isLibrary) {
       return;
     }
 
-    const place = lines.placeOf(loc);
-    const path = module.source.path;
+    const text = `hint ${kind} ${name}`;
 
-    this.hintTexts.push(
-      `${path}:${place.line}:${place.column}: hint ${kind} ${name}`,
-    );
+    this.hintsFound.push({ module: this.home, loc, text });
   }
 
   private readonly isChecked(module: Read<Module>): boolean {
@@ -454,6 +470,7 @@ export class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     this.classes.set(this.keyOf(module, decl.loc), decl);
+    this.noteLentFields(module, decl);
     for (const method of tree.functionsOf(decl.methodsList)) {
       this.functions.set(this.keyOf(module, method.loc), method);
 
@@ -489,10 +506,6 @@ export class OwnershipCheck {
     const place = lines.placeOf(loc);
 
     return `${place.line}`;
-  }
-
-  private sourceLines(): Read<SourceLines> | undefined {
-    return this.linesIn(this.home);
   }
 
   private linesIn(home: int): Read<SourceLines> | undefined {

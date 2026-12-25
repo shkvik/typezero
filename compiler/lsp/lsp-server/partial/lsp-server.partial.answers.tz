@@ -35,6 +35,9 @@ partial class LspServer {
       case "textDocument/semanticTokens/full": {
         return this.reply(id, features.semanticTokens());
       }
+      case "textDocument/inlayHint": {
+        return this.reply(id, features.inlayHints());
+      }
       case "textDocument/hover": {
         return this.reply(id, features.hover(line, character));
       }

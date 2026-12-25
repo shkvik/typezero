@@ -407,6 +407,24 @@ theorem Fits.changed (fits : Fits frame guest origin place tag c m) {n : Nat} {r
           rw [if_no not_new]
         rw [same]
         exact fits.sized z t was
+    case choice =>
+      intro z t found
+      rcases cases_of found with ⟨new, is⟩ | ⟨not_new, stays, was⟩
+      · subst is
+        exact Shape.chosen_plain Shape.leaf_plain _
+      · by_cases here : z = place n
+        · rw [here, tag_b] at was
+          cases was
+          exact Shape.chosen_plain Shape.list_plain _
+        · have same : (m.changed (place n) goes count).cells z = m.cells z :=
+            funext fun j => other_cells j (fits.tag_low was) (fun both => here both.1)
+          rw [same]
+          exact fits.choice z t was
+    case choices =>
+      intro j now t y found frozen under
+      obtain ⟨was, old_root, _, same_shape, _, same_frozen, _⟩ := changed_root found
+      rw [same_shape] at under
+      exact fits.choices_kept kept old_root (same_frozen.symm.trans frozen) under
     case empties =>
       intro j now found live soft_j e among
       obtain ⟨was, old_root, same_alive, _, _, same_frozen, _, _, _, empty⟩ := changed_root found

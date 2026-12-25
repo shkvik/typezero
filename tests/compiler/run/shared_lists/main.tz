@@ -1,0 +1,61 @@
+type Log = { readonly write: (text: string) => void };
+
+class Counter {
+  public count: int;
+
+  public constructor() {
+    this.count = 0;
+  }
+}
+
+class Clicks {
+  public constructor(
+    public readonly counter: Shared<Counter>,
+    public readonly names: Shared<Set<string>>,
+  ) {}
+
+  public click(name: string): boolean {
+    const isNew = !this.names.has(name);
+
+    if (isNew) {
+      this.names.add(name);
+    }
+
+    this.counter.count += 1;
+
+    return isNew;
+  }
+}
+
+function total(all: Read<Clicks[]>): int {
+  let sum = 0;
+
+  for (const one of all) {
+    sum += one.counter.count;
+  }
+
+  return sum;
+}
+
+function main(): void {
+  const counter = new Shared<Counter>();
+  const names = new Shared<Set<string>>();
+  const all = [new Clicks(counter, names), new Clicks(counter, names)];
+
+  for (const one of all) {
+    console.log(one.click("a"), one.click("b"));
+  }
+
+  all.push(new Clicks(new Shared<Counter>(), names));
+  console.log(total(all), names.size, all.length);
+  all.pop();
+  all.shift();
+  console.log(total(all), counter.count);
+
+  const swapped = all.map((one) => new Clicks(one.counter, one.names));
+
+  swapped[0]?.click("c");
+  console.log(counter.count, names.size, new Set<string>(names).size);
+}
+
+main();

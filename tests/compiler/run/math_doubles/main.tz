@@ -1,0 +1,9 @@
+function main(): void {
+  const roll = Math.random();
+
+  console.log(roll >= 0 && roll < 1, Math.random() == Math.random());
+  console.log(Math.sqrt(2), Math.cbrt(27), Math.log2(8), Math.log10(1000));
+  console.log(Math.sqrt(-1), Math.atan2(0, 1), Math.PI, Math.E);
+}
+
+main();

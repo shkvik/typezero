@@ -1,0 +1,9 @@
+const g = Object.groupBy([1, 2, 3], (one) => (one % 2 == 0 ? "even" : "odd"));
+console.log(g, JSON.stringify(g));
+console.log(Object.groupBy([1], (one) => "x"));
+const none: int[] = [];
+console.log(Object.groupBy(none, (one) => "x"));
+const deep = { a: { b: { c: g } } };
+console.log(deep);
+const r: Record<string, int> = {};
+console.log(r);

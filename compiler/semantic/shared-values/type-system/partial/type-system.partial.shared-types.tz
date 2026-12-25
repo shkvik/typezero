@@ -1,0 +1,36 @@
+import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+import { kSharedName } from "../../const/shared-values.const.tz";
+
+partial class TypeSystem {
+  public readonly isShared(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Instance &&
+      type.name == kSharedName &&
+      this.isLibraryModule(type.module)
+    );
+  }
+
+  public readonly sharedContent(type: Type): Type | undefined {
+    if (!this.isShared(type)) {
+      return undefined;
+    }
+
+    return this.store.argsOf(type)[0];
+  }
+
+  private sharedNoted(ref: TypeRef, found: Type, module: int): void {
+    if (ref.name != kSharedName || this.isLibraryModule(module)) {
+      return;
+    }
+
+    const content = this.sharedContent(found);
+    if (content != undefined) {
+      this.shared.noteRef(module, ref.loc, content);
+    }
+  }
+}

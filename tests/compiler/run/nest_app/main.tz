@@ -1,0 +1,50 @@
+import { AppModule } from "./app.module.tz";
+import { createApp } from "./lib/app.tz";
+import { HttpMethod, Request } from "./lib/request.tz";
+
+function main(): void {
+  const app = createApp(AppModule);
+  const fresh = createApp(AppModule);
+
+  if (app.isErr()) {
+    console.error(app.error);
+
+    return;
+  }
+  if (fresh.isErr()) {
+    console.error(fresh.error);
+
+    return;
+  }
+
+  const requests: Request[] = [
+    new Request(HttpMethod.Post, "/notes", '{"title":"milk"}'),
+    new Request(HttpMethod.Post, "/notes", '{"title":"bread","priority":3}'),
+    new Request(HttpMethod.Post, "/notes", '{"title":"tea","priority":null}'),
+    new Request(HttpMethod.Get, "/notes/2", ""),
+    new Request(HttpMethod.Get, "/notes", ""),
+    new Request(HttpMethod.Get, "/stats", ""),
+    new Request(HttpMethod.Get, "/auth/algorithm", ""),
+    new Request(HttpMethod.Post, "/notes", '{"priority":3}'),
+    new Request(HttpMethod.Post, "/notes", '{"title":5}'),
+    new Request(HttpMethod.Post, "/notes", '{"title":"x","priority":1.5}'),
+    new Request(HttpMethod.Post, "/notes", '{"title":"x","priority":0}'),
+    new Request(HttpMethod.Post, "/notes", "{"),
+    new Request(HttpMethod.Get, "/notes/9", ""),
+    new Request(HttpMethod.Get, "/notes/first", ""),
+    new Request(HttpMethod.Get, "/users", ""),
+  ];
+
+  for (const request of requests) {
+    const reply = app.value.handle(request);
+
+    console.log(request.method, request.path, reply.status, reply.body);
+  }
+
+  const stats = new Request(HttpMethod.Get, "/stats", "");
+  const reply = fresh.value.handle(stats);
+
+  console.log("fresh", reply.status, reply.body);
+}
+
+main();

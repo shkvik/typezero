@@ -1,0 +1,53 @@
+type A = { readonly kind: "a"; readonly x: int };
+type B = { readonly kind: "b"; readonly y: string };
+type C = { readonly kind: "c"; readonly z: double };
+type Node = A | B | C;
+
+class Tree {
+  public constructor(private readonly nodes: readonly Node[]) {}
+
+  public readonly nodeOf(id: int): Node {
+    return this.nodes[id] ?? { kind: "c", z: 0.5 };
+  }
+
+  public readonly find(id: int): A | undefined {
+    const one = this.nodeOf(id);
+    if (one.kind != "a") {
+      return undefined;
+    }
+
+    return one;
+  }
+
+  public readonly loop(): B | undefined {
+    for (const item of this.nodes) {
+      if (item.kind == "b" && item.y == "q") {
+        return item;
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly last(id: int): A | undefined {
+    let at = this.nodeOf(id);
+
+    while (at.kind == "c") {
+      at = this.nodeOf(id + 1);
+    }
+
+    if (at.kind != "a") {
+      return undefined;
+    }
+
+    return at;
+  }
+}
+
+function main(): void {
+  const nodes: readonly Node[] = [{ kind: "a", x: 1 }, { kind: "b", y: "q" }];
+  const tree = new Tree(nodes);
+  console.log(tree.find(0), tree.find(1), tree.loop(), tree.last(0));
+}
+
+main();

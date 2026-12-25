@@ -1,0 +1,341 @@
+import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kFieldHeldName,
+  kFieldsHeldName,
+  kIntType,
+  kKeysLoop,
+  kObjectKeysName,
+  kPointerType,
+  kValuesLoop,
+  kValuesModule,
+} from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  FieldList,
+  Frame,
+  IrValue,
+  LayoutField,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private enumListed(
+    frame: Frame,
+    name: string,
+    source: Expr,
+    result: Type,
+  ): IrValue | undefined {
+    const rows = this.values.enumRows(source, frame.module);
+    if (rows == undefined) {
+      return undefined;
+    }
+
+    const list = this.fieldListStarted(frame, name, result);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    for (const row of rows) {
+      const text = row.text;
+      if (text == undefined && name != kKeysLoop) {
+        return undefined;
+      }
+
+      const value = this.stringValue(text ?? "");
+      const isPut = this.fieldPut(frame, list, row.name, value);
+      if (!isPut) {
+        return undefined;
+      }
+    }
+
+    return this.arrayMade(frame, list.array, result);
+  }
+
+  private fieldListStarted(
+    frame: Frame,
+    name: string,
+    result: Type,
+  ): FieldList | undefined {
+    const item = this.itemOf(result);
+    if (item == undefined || this.isLookingArray(result)) {
+      return undefined;
+    }
+
+    const descriptor = this.descriptor(item);
+    if (descriptor == undefined) {
+      return undefined;
+    }
+
+    const array = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(array, result);
+
+    return { array, item, name };
+  }
+
+  private fieldPut(
+    frame: Frame,
+    list: Read<FieldList>,
+    name: string,
+    value: IrValue,
+  ): boolean {
+    const key = this.stringValue(name);
+
+    switch (list.name) {
+      case kKeysLoop:
+        this.pushed(frame, list.array, key, list.item);
+
+        return true;
+      case kValuesLoop: {
+        const item = this.converted(frame, value, list.item, 0);
+        if (item == undefined) {
+          return false;
+        }
+
+        this.pushed(frame, list.array, item, list.item);
+
+        return true;
+      }
+      default: {
+        const pair = this.pairMade(frame, key, value, list.item);
+        if (pair == undefined) {
+          return false;
+        }
+
+        this.pushed(frame, list.array, pair, list.item);
+
+        return true;
+      }
+    }
+  }
+
+  private pairMade(
+    frame: Frame,
+    key: IrValue,
+    value: IrValue,
+    type: Type,
+  ): IrValue | undefined {
+    const layout = this.layoutOf(type);
+    const first = this.layoutField(layout, "0");
+    const second = this.layoutField(layout, "1");
+    if (layout == undefined || first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const object = this.allocated(frame, layout);
+    const item = this.converted(frame, value, second.type, 0);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    const name = this.owning(frame, key);
+    const held = this.owning(frame, item);
+    const at = this.namedField(frame.made, object, layout, first);
+    const to = this.namedField(frame.made, object, layout, second);
+
+    frame.made.store(name.value, at);
+    frame.made.store(held.value, to);
+    this.objectClosed(frame, object, type);
+
+    return { type: kPointerType, value: object, tz: type, owned: true };
+  }
+
+  private fieldsListed(
+    frame: Frame,
+    name: string,
+    source: Expr,
+    result: Type,
+  ): IrValue | undefined {
+    const given = this.value(frame, source);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const type = this.values.types.definedType(given.tz);
+    const isObject =
+      type.kind == TypeKind.Object || type.kind == TypeKind.Instance;
+    const layout = this.layoutOf(type);
+    if (!isObject || layout == undefined) {
+      return undefined;
+    }
+    if (name == kKeysLoop && !this.isInPlace(type)) {
+      const target: RuntimeTarget = {
+        module: kValuesModule,
+        name: kObjectKeysName,
+      };
+      const args = [this.rawAddress(given)];
+      const names = this.runtimeFunctionCall(frame, target, [], args, 0);
+
+      this.dropping(frame, given);
+
+      return names;
+    }
+
+    const list = this.fieldListStarted(frame, name, result);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    let isPut = false;
+
+    if (this.isInPlace(type)) {
+      isPut = this.fieldsPut(frame, list, given, layout);
+    } else {
+      isPut = this.fieldsWalked(frame, list, given, layout);
+    }
+
+    this.dropping(frame, given);
+
+    if (!isPut) {
+      return undefined;
+    }
+
+    return this.arrayMade(frame, list.array, result);
+  }
+
+  private rawAddress(given: Read<IrValue>): IrValue {
+    const tz = this.values.types.store.integer(64, false);
+
+    return { type: kPointerType, value: given.value, tz };
+  }
+
+  private fieldsPut(
+    frame: Frame,
+    list: Read<FieldList>,
+    given: IrValue,
+    layout: Read<ClassLayout>,
+  ): boolean {
+    const base = this.recordAddress(frame, given);
+
+    for (const field of this.fieldsOf(layout)) {
+      const address = this.namedField(frame.made, base, layout, field);
+      const isPut = this.fieldRowPut(frame, list, address, field);
+      if (!isPut) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private fieldRowPut(
+    frame: Frame,
+    list: Read<FieldList>,
+    address: LLVMValue,
+    field: Read<LayoutField>,
+  ): boolean {
+    const value: IrValue = {
+      type: field.ir,
+      value: frame.made.load(field.ir, address),
+      tz: field.type,
+    };
+
+    return this.fieldPut(frame, list, field.name, value);
+  }
+
+  private fieldsWalked(
+    frame: Frame,
+    list: Read<FieldList>,
+    given: IrValue,
+    layout: Read<ClassLayout>,
+  ): boolean {
+    const counting: RuntimeTarget =
+      { module: kValuesModule, name: kFieldsHeldName };
+    const objects = [this.rawAddress(given)];
+    const held = this.runtimeFunctionCall(frame, counting, [], objects, 0);
+    if (held == undefined) {
+      return false;
+    }
+
+    const counter = frame.made.slot(kIntType, "fields.index");
+    const cond = frame.made.block("fields.cond");
+    const body = frame.made.block("fields.body");
+    const step = frame.made.block("fields.step");
+    const done = frame.made.block("fields.done");
+
+    frame.made.store(this.ir.zero(kIntType), counter);
+    frame.made.open(cond);
+
+    const index = frame.made.load(kIntType, counter);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.SignedLess,
+      index,
+      held.value,
+    );
+
+    frame.made.conditionalBranch(isInside, body, done);
+    frame.made.open(body);
+
+    const isPut = this.fieldAtPut(frame, list, given, layout, index);
+    if (!isPut) {
+      return false;
+    }
+
+    frame.made.open(step);
+
+    const one = this.ir.integer(kIntType, "1");
+    const next = frame.made.binary(IrOpcode.Add, index, one);
+
+    frame.made.store(next, counter);
+    frame.made.branch(cond);
+    frame.made.open(done);
+
+    return true;
+  }
+
+  private fieldAtPut(
+    frame: Frame,
+    list: Read<FieldList>,
+    given: IrValue,
+    layout: Read<ClassLayout>,
+    index: LLVMValue,
+  ): boolean {
+    const target: RuntimeTarget =
+      { module: kValuesModule, name: kFieldHeldName };
+    const tz = this.values.types.store.integer(64, false);
+    const position: IrValue = { type: kIntType, value: index, tz };
+    const args = [this.rawAddress(given), position];
+    const place = this.runtimeFunctionCall(frame, target, [], args, 0);
+    if (place == undefined) {
+      return false;
+    }
+
+    for (const field of this.fieldsOf(layout)) {
+      const address = this.namedField(
+        frame.made,
+        given.value,
+        layout,
+        field,
+      );
+      const isField = frame.made.integerCompare(
+        IrIntPredicate.Equal,
+        place.value,
+        address,
+      );
+      const found = frame.made.block("field.found");
+      const other = frame.made.block("field.other");
+
+      frame.made.conditionalBranch(isField, found, other);
+      frame.made.open(found);
+
+      const isPut = this.fieldRowPut(frame, list, address, field);
+      if (!isPut) {
+        return false;
+      }
+
+      frame.made.open(other);
+    }
+
+    return true;
+  }
+}

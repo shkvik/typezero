@@ -3,6 +3,8 @@ import {
   CallExpr,
   ExprKind,
   NameExpr,
+  MemberExpr,
+  Expr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import {
   BodySource,
@@ -321,7 +323,8 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     const args: LLVMValue[] = [];
-    if (passed.length > shape.params.length) {
+    const hasRest = this.values.types.store.takesRest(shape);
+    if (passed.length > shape.params.length && !hasRest) {
       this.notLowered(frame.module, loc, "these arguments");
 
       return undefined;
@@ -335,6 +338,16 @@ partial class Lowering {
       }
 
       const wanted = this.passedType(param);
+      if (param.kind == ParameterKind.Rest) {
+        const rest = this.restArray(frame, passed.slice(index), wanted, loc);
+        if (rest == undefined) {
+          return undefined;
+        }
+
+        args.push(rest.value);
+
+        return args;
+      }
       if (arg == undefined) {
         const missing = this.missingArgument(frame, param, wanted, loc);
         if (missing == undefined) {
@@ -407,6 +420,42 @@ partial class Lowering {
     return args;
   }
 
+  private restArray(
+    frame: Frame,
+    passed: Read<CallArgument[]>,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const item = this.itemOf(type);
+    const descriptor = this.descriptorOfArray(type);
+    if (item == undefined || descriptor == undefined) {
+      this.notLowered(frame.module, loc, "these arguments");
+
+      return undefined;
+    }
+    if (this.isManaged(item) && !this.values.isCopy(item)) {
+      this.notLowered(
+        frame.module,
+        loc,
+        "a rest of values that are not copied",
+      );
+
+      return undefined;
+    }
+
+    const array = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(array, type);
+
+    for (const argument of passed) {
+      if (!this.itemAdded(frame, array, argument, type)) {
+        return undefined;
+      }
+    }
+
+    return this.arrayMade(frame, array, type);
+  }
+
   private readonly isLentArgument(
     rule: PassRule,
     declared: Param | undefined,
@@ -456,11 +505,30 @@ partial class Lowering {
       }
 
       const calleeObject = tree.exprOf(callee.objectId);
+      if (this.isBoxArrayTest(frame, call, callee)) {
+        return this.boxArrayTest(frame, call);
+      }
       if (this.isJsonHelper(frame, call, callee)) {
         return this.jsonHelperCall(frame, call, callee);
       }
       if (this.isBufferName(calleeObject)) {
         return this.bufferStatic(frame, call, callee);
+      }
+      if (this.isProcessCall(frame, call)) {
+        return this.processCalled(frame, call, callee.name);
+      }
+      const combining = this.combineName(call, frame.module);
+      if (combining != undefined) {
+        return this.resultsJoined(frame, call, combining);
+      }
+      if (this.isGroupBy(call, frame.module)) {
+        return this.itemsGrouped(frame, call);
+      }
+      if (this.isFromEntries(call, frame.module)) {
+        return this.tableFrom(frame, call);
+      }
+      if (this.listedObject(call, frame.module) != undefined) {
+        return this.objectListed(frame, call, callee);
       }
       if (this.isArrayFrom(callee)) {
         return this.arrayFrom(frame, call);
@@ -486,8 +554,14 @@ partial class Lowering {
       if (object != undefined && this.isFixed(object)) {
         return this.fixedCall(frame, call, callee, object);
       }
+      if (object != undefined && this.isFieldCall(object, callee)) {
+        return this.closureCall(frame, call, callee);
+      }
       if (object != undefined && object.kind == TypeKind.Instance) {
         return this.methodCall(frame, call, callee, object);
+      }
+      if (object != undefined && this.isClassUnion(object)) {
+        return this.unionMethodCall(frame, call, callee, object);
       }
       if (object != undefined && object.kind == TypeKind.Dict) {
         return this.dictCall(frame, call, callee, object);
@@ -515,6 +589,50 @@ partial class Lowering {
     this.notLowered(frame.module, call.loc, `a call of method ${name}`);
 
     return undefined;
+  }
+
+  private isFieldCall(object: Type, callee: MemberExpr): boolean {
+    const type = this.typeOf(callee) ?? this.fieldTypeIn(object, callee.name);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return false;
+    }
+
+    return this.values.types.definedParts(object).every((part) => {
+      if (part.kind != TypeKind.Instance && part.kind != TypeKind.Object) {
+        return false;
+      }
+
+      const layout = this.partLayoutOf(part);
+      const isMethod = this.ownedMethod(part, callee.name) != undefined;
+
+      return !isMethod && this.layoutField(layout, callee.name) != undefined;
+    });
+  }
+
+  private fieldTypeIn(object: Type, name: string): Type | undefined {
+    const part = this.values.types.definedParts(object)[0];
+    const isObject =
+      part?.kind == TypeKind.Instance || part?.kind == TypeKind.Object;
+    if (part == undefined || !isObject) {
+      return undefined;
+    }
+
+    return this.layoutField(this.partLayoutOf(part), name)?.type;
+  }
+
+  private calledType(frame: Frame, callee: Expr): Type | undefined {
+    const known = this.typeOf(callee);
+    if (known != undefined || callee.kind != ExprKind.Member) {
+      return known;
+    }
+
+    const holder = this.values.types.program.tree.exprOf(callee.objectId);
+    const object = this.typeIn(frame, holder);
+    if (object == undefined) {
+      return undefined;
+    }
+
+    return this.fieldTypeIn(object, callee.name);
   }
 
   private calledName(call: CallExpr): string {

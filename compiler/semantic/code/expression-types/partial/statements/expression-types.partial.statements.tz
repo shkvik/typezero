@@ -128,6 +128,9 @@ partial class ExpressionTypes {
 
           this.unusedYields.add(expr.id);
         }
+        if (exprExpr.kind == ExprKind.OptionalChain) {
+          this.types.shared.noteStatement(exprExpr.id);
+        }
 
         return this.statementUsed(
           tree.exprOf(statement.exprId),
@@ -422,11 +425,9 @@ partial class ExpressionTypes {
   private loopItem(loop: ForOfStmt, module: int): Type {
     const tree = this.types.program.tree;
 
-    const iterable = this.typed(
-      tree.exprOf(loop.iterableId),
-      undefined,
-      module,
-    );
+    const list = tree.exprOf(loop.iterableId);
+    const given = this.typed(list, undefined, module);
+    const iterable = this.sharedOpened(list, given, module);
     if (loop.keys) {
       return this.forInKeys(loop, iterable, module);
     }

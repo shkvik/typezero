@@ -1,0 +1,12 @@
+main.tz:52:20: error TZ4011: 'Shared<Job>' is passed to be changed and, in the same call, once more
+  moved(owner.job, job);
+                   ^
+main.tz:53:25: error TZ4061: 'Shared<Job>.replaced' is given a part of 'Shared<Job>' to change, but it may look into 'Shared<Job>' itself; read what it needs before the call and pass it in
+  console.log(owner.job.replaced(owner));
+                        ^
+main.tz:54:19: error TZ4061: 'Shared<Job>.cleared' is given a part of 'Shared<Job>' to change, but it may look into 'Shared<Job>' itself; read what it needs before the call and pass it in
+  console.log(job.cleared(owners));
+                  ^
+main.tz:55:19: error TZ4061: 'Shared<Job>.called' is given a part of 'Shared<Job>' to change, but it may look into 'Shared<Job>' itself; read what it needs before the call and pass it in
+  console.log(job.called(() => {
+                  ^

@@ -29,6 +29,12 @@ partial class ExpressionTypes {
     return this.hiddenKinds.has(kind);
   }
 
+  private changesWhenFreed(): boolean {
+    this.indexHiddenMethods();
+
+    return this.hasOwnFreed;
+  }
+
   public hiddenCode(type: Type, kind: HiddenKind): int[] {
     if (!this.hasHidden(kind)) {
       return [];
@@ -63,7 +69,13 @@ partial class ExpressionTypes {
     for (const module of this.ownModules()) {
       for (const decl of this.ownClasses(module)) {
         for (const method of tree.functionsOf(decl.methodsList)) {
-          this.indexHiddenMethod(method.name, method.id);
+          const { name, id } = method;
+
+          this.indexHiddenMethod(name, id);
+
+          if (kFreedKeys.includes(name) && !this.isSharedHolder(decl)) {
+            this.hasOwnFreed = true;
+          }
         }
       }
     }
@@ -118,7 +130,7 @@ partial class ExpressionTypes {
     return found;
   }
 
-  private readonly ownClasses(module: int): ClassDecl[] {
+  public readonly ownClasses(module: int): ClassDecl[] {
     const classes = this.record(module)?.classes;
     if (classes == undefined) {
       return [];
@@ -130,6 +142,41 @@ partial class ExpressionTypes {
   private addEveryHidden(kind: HiddenKind, found: Set<int>): void {
     for (const id of this.hiddenMethods(kind)) {
       found.add(id);
+    }
+  }
+
+  private addBoxedHidden(
+    kind: HiddenKind,
+    found: Set<int>,
+    seen: Set<int>,
+  ): void {
+    for (const type of this.types.boxedList()) {
+      this.addBoundHidden(type, kind, found, seen);
+    }
+  }
+
+  private addBoundHidden(
+    type: Type,
+    kind: HiddenKind,
+    found: Set<int>,
+    seen: Set<int>,
+  ): void {
+    if (type.kind != TypeKind.TypeParameter) {
+      return this.addHidden(type, kind, found, seen);
+    }
+    if (seen.has(type.id) || this.types.isLibraryModule(type.module)) {
+      return;
+    }
+
+    const bound = this.types.boundTo(type);
+    if (bound == undefined) {
+      return this.addEveryHidden(kind, found);
+    }
+
+    seen.add(type.id);
+
+    for (const one of bound) {
+      this.addBoundHidden(one, kind, found, seen);
     }
   }
 
@@ -148,6 +195,8 @@ partial class ExpressionTypes {
     switch (type.kind) {
       case TypeKind.Unknown:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return this.addBoxedHidden(kind, found, seen);
       case TypeKind.Promise:
       case TypeKind.Iterator:
       case TypeKind.Operation:

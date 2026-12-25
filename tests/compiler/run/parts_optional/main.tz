@@ -1,0 +1,57 @@
+class State {
+  public turn: int;
+  public readonly names: string[];
+
+  public constructor() {
+    this.turn = 0;
+    this.names = ["a", "b"];
+  }
+}
+
+class Bank {
+  public constructor(private readonly state: State) {}
+
+  public spend(count: int): int {
+    this.state.turn += count;
+
+    return this.state.turn;
+  }
+
+  public readonly total(): int {
+    return this.state.turn;
+  }
+}
+
+class Holder {
+  private readonly state: State;
+  private bank: Bank | undefined;
+
+  public constructor(isFull: boolean) {
+    this.state = new State();
+
+    if (isFull) {
+      this.bank = new Bank(this.state);
+    } else {
+      this.bank = undefined;
+    }
+  }
+
+  public spend(): int {
+    return this.bank?.spend(2) ?? -1;
+  }
+
+  public cut(): void {
+    this.bank = undefined;
+  }
+}
+
+function main(): void {
+  const full = new Holder(true);
+  const empty = new Holder(false);
+
+  console.log(full.spend(), empty.spend());
+  full.cut();
+  console.log(full.spend());
+}
+
+main();

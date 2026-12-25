@@ -1,0 +1,78 @@
+class User {
+  public constructor(public readonly name: string) {}
+}
+
+function listed(value: string | string[]): string[] {
+  if (typeof value == "string") {
+    return [value];
+  }
+
+  return value.slice();
+}
+
+function named(value: User | string): string {
+  if (value instanceof User) {
+    return value.name;
+  }
+
+  return value;
+}
+
+function kind(value: string | int | boolean | undefined): string {
+  switch (typeof value) {
+    case "string":
+      return "text";
+    case "int":
+      return "number";
+    case "boolean":
+      return "flag";
+    default:
+      return "nothing";
+  }
+}
+
+function same(first: string | int, second: string | int): boolean {
+  return first == second;
+}
+
+function choose(isText: boolean): string | double {
+  return isText ? "yes" : 2.5;
+}
+
+function first<T>(items: Read<T[]>): T | string {
+  const one = items[0];
+
+  if (one == undefined) {
+    return "empty";
+  }
+
+  return structuredClone(one);
+}
+
+function main(): void {
+  console.log(listed("a"), listed(["b", "c"]));
+  console.log(named("x"), named(new User("ann")));
+  console.log(kind("a"), kind(1), kind(true), kind(undefined));
+  console.log(same("a", "a"), same(1, 1), same("1", 1), same(2, 3));
+  console.log(choose(true), choose(false));
+  console.log(first([1, 2]), first<int>([]));
+
+  let current: string | int = 5;
+
+  current = current + 1;
+  console.log(current);
+  current = "now";
+  console.log(current.length);
+
+  const mixed: (string | int[])[] = ["a", [1, 2]];
+
+  for (const one of mixed) {
+    if (typeof one == "string") {
+      console.log(one);
+    } else {
+      console.log(one.length);
+    }
+  }
+}
+
+main();

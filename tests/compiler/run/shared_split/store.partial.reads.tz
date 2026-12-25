@@ -1,0 +1,11 @@
+import { Store } from "./store.tz";
+
+partial class Store {
+  public readonly all(): string {
+    return this.items.join(" ");
+  }
+
+  public readonly size(): int {
+    return this.items.length;
+  }
+}

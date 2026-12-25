@@ -1,0 +1,9 @@
+main.tz:2:19: warning TZ4107: 'Player[]' can hold itself through 'Shared', and then it is never freed: Player.room -> Room.players; keep a number in Room.players instead, and the objects in a Map
+  public readonly players: Shared<Player[]>;
+                  ^
+main.tz:14:10: warning TZ4107: 'Item' can hold itself through 'Shared', and then it is never freed: Item.next; keep a number in Item.next instead, and the objects in a Map
+  public next: Shared<Item> | undefined;
+         ^
+main.tz:36:20: warning TZ4107: '(() => void)[]' can hold itself through 'Shared', and then it is never freed: a function that uses 'same' -> Bus.handlers; keep a number in Bus.handlers instead, and the objects in a Map
+  private readonly handlers: Shared<(() => void)[]>;
+                   ^

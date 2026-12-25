@@ -1,0 +1,21 @@
+main.tz:22:20: warning TZ4107: '(() => void)[]' can hold itself through 'Shared', and then it is never freed: a function that uses 'same' -> Bus.handlers; keep a number in Bus.handlers instead, and the objects in a Map
+  private readonly handlers: Shared<(() => void)[]>;
+                   ^
+main.tz:17:24: error TZ4108: 'Box.entries[...]' belongs to everybody who holds this 'Shared', so nobody can give it away; lend it as 'Read<T>', or give a copy (structuredClone)
+    return this.entries[0];
+                       ^
+main.tz:34:7: error TZ4054: 'handler' may change 'Bus.handlers', but 'handler' still looks into it until line 34; read 'Bus.handlers' again after the call, or copy the value with structuredClone
+      handler();
+      ^
+main.tz:42:8: error TZ4054: 'blue.clear' may change 'Box.entries', but 'first' still looks into it until line 43; read 'Box.entries' again after the call, or copy the value with structuredClone
+  blue.clear();
+       ^
+main.tz:48:5: error TZ4022: 'Box.entries' cannot be changed while 'for...of' goes over it (line 47)
+    red.entries.push(new Entry(entry.text));
+    ^
+main.tz:56:13: error TZ4054: 'new Box' may change 'Box.entries', but 'first' still looks into it until line 57; read 'Box.entries' again after the call, or copy the value with structuredClone
+  red = new Box();
+            ^
+main.tz:56:13: error TZ4069: 'new Box' is freed as soon as it is used, and its '[Symbol.dispose]' may change 'Box.entries', but 'first' still looks into it until line 57; read 'Box.entries' again after that, or free the value before 'first' looks
+  red = new Box();
+            ^

@@ -1,0 +1,199 @@
+import "./partial/foreign-fields.partial.guests.tz";
+import "./partial/foreign-fields.partial.kin.tz";
+import "./partial/foreign-fields.partial.classes.tz";
+import "./partial/foreign-fields.partial.slots.tz";
+import "./partial/foreign-fields.partial.sources.tz";
+import "./partial/foreign-fields.partial.cells.tz";
+import "./partial/foreign-fields.partial.prints.tz";
+import "./partial/foreign-fields.partial.seats.tz";
+import "./partial/foreign-fields.partial.statements.tz";
+import "./partial/foreign-fields.partial.expressions.tz";
+import "./partial/foreign-fields.partial.calls.tz";
+import "./partial/foreign-fields.partial.looks.tz";
+import "./partial/foreign-fields.partial.texts.tz";
+import "./partial/foreign-fields.partial.tokens.tz";
+import "./partial/foreign-fields.partial.twins.tz";
+import { Code } from "../../diagnostic/code.tz";
+import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
+import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
+import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
+import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
+import { kEndless, kMostPasses } from "./const/foreign-fields.const.tz";
+import {
+  ClassEntry,
+  FieldChoice,
+  ForeignField,
+  NamePlace,
+  PartGap,
+  PartSeat,
+  PartSlot,
+  PartSource,
+  SlotPlace,
+} from "./types/foreign-fields.types.tz";
+
+export class ForeignFields {
+  public readonly values: ExpressionTypes;
+  private readonly errors: ErrorLog;
+  private readonly entries: Map<int, ClassEntry>;
+  private readonly classIds: Map<string, int>;
+  private readonly childIds: Map<int, int[]>;
+  private readonly kinIds: Map<int, int[]>;
+  private readonly kinRoots: Map<string, int>;
+  private readonly guestModules: Set<int>;
+  private readonly fields: Map<int, ForeignField[]>;
+  private readonly stores: Map<string, string>;
+  private readonly slots: Map<int, PartSlot[]>;
+  private readonly partIds: Map<int, int>;
+  private readonly methodHomes: Map<int, int>;
+  private readonly cells: Map<string, Map<string, PartSource>>;
+  private readonly methodNeeds: Map<string, string[]>;
+  private readonly paramNeeds: Map<string, string[]>;
+  private readonly lookKeys: Map<int, string[]>;
+  private readonly inits: Map<string, int>;
+  private readonly assigned: Set<string>;
+  private readonly named: Map<string, NamePlace[]>;
+  private readonly apart: Set<string>;
+  private readonly seats: Map<int, PartSeat>;
+  private readonly familyRoots: Map<string, int>;
+  private readonly opened: Map<string, SlotPlace>;
+  private readonly aliases: Map<string, SlotPlace>;
+  private readonly imports: Map<string, SlotPlace>;
+  private readonly moduleTexts: ModuleTexts;
+  private lookRoots: string[];
+  private readonly missing: PartGap[];
+  private readonly chosen: FieldChoice[];
+  private closureDepth: int;
+  private blockStart: int;
+  private blockEnd: int;
+  private isMoving: boolean;
+  private isParted: boolean;
+  private isLast: boolean;
+  private hasFields: boolean;
+  private hasProblems: boolean;
+
+  public constructor(values: Own<ExpressionTypes>) {
+    this.values = values;
+    this.errors = new ErrorLog();
+    this.entries = new Map<int, ClassEntry>();
+    this.classIds = new Map<string, int>();
+    this.childIds = new Map<int, int[]>();
+    this.kinIds = new Map<int, int[]>();
+    this.kinRoots = new Map<string, int>();
+    this.guestModules = new Set<int>();
+    this.fields = new Map<int, ForeignField[]>();
+    this.stores = new Map<string, string>();
+    this.slots = new Map<int, PartSlot[]>();
+    this.partIds = new Map<int, int>();
+    this.methodHomes = new Map<int, int>();
+    this.cells = new Map<string, Map<string, PartSource>>();
+    this.methodNeeds = new Map<string, string[]>();
+    this.paramNeeds = new Map<string, string[]>();
+    this.lookKeys = new Map<int, string[]>();
+    this.inits = new Map<string, int>();
+    this.assigned = new Set<string>();
+    this.named = new Map<string, NamePlace[]>();
+    this.apart = new Set<string>();
+    this.seats = new Map<int, PartSeat>();
+    this.familyRoots = new Map<string, int>();
+    this.opened = new Map<string, SlotPlace>();
+    this.aliases = new Map<string, SlotPlace>();
+    this.imports = new Map<string, SlotPlace>();
+    this.moduleTexts = new ModuleTexts();
+    this.lookRoots = [];
+    this.missing = [];
+    this.chosen = [];
+    this.closureDepth = 0;
+    this.blockStart = 0;
+    this.blockEnd = kEndless;
+    this.isMoving = false;
+    this.isParted = false;
+    this.isLast = false;
+    this.hasFields = false;
+    this.hasProblems = false;
+  }
+
+  public readonly isNeeded(): boolean {
+    return this.hasFields;
+  }
+
+  public readonly choices(): FieldChoice[] {
+    return this.chosen.slice();
+  }
+
+  public run(): void {
+    this.gathered();
+
+    if (!this.hasFields) {
+      return;
+    }
+
+    this.kinGathered();
+    this.familiesJoined();
+
+    let pass = 0;
+
+    this.isMoving = true;
+
+    while (this.isMoving && pass < kMostPasses) {
+      this.isMoving = false;
+      this.walked();
+      pass += 1;
+
+      if (this.isParted) {
+        this.forgotten();
+      }
+    }
+
+    this.isLast = true;
+    this.walked();
+    this.classesWritten();
+    this.missingReported();
+  }
+
+  public readonly problems(module: int): SourceError[] {
+    return this.errors.of(module);
+  }
+
+  public texts(): ExpandedText[] {
+    return this.moduleTexts.expanded(this.values.types.program);
+  }
+
+  public readonly wholeClasses(): string[] {
+    const found: string[] = [];
+
+    for (const [id, entry] of this.entries) {
+      const path = this.values.types.program.modules[entry.module]?.source.path;
+      if (this.fieldsOf(id).length > 0 && path != undefined) {
+        found.push(`${path} ${entry.name}`);
+      }
+    }
+
+    return found;
+  }
+
+  private missingReported(): void {
+    if (this.hasProblems) {
+      return;
+    }
+
+    for (const gap of this.missing.slice()) {
+      const { word, other } = gap;
+
+      this.report(gap.module, gap.loc, Code.PartMissing, { word, other });
+    }
+  }
+
+  private missed(module: int, loc: int, word: string, other: string): void {
+    if (this.isLast) {
+      this.missing.push({ module, loc, word, other });
+    }
+  }
+
+  private report(module: int, loc: int, code: Code, details: Details): void {
+    if (this.isLast) {
+      this.hasProblems = true;
+      this.errors.write(module, loc, code, details);
+    }
+  }
+}

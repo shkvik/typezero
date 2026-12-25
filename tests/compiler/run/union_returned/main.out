@@ -1,0 +1,1 @@
+{ kind: 'a', x: 1 } undefined { kind: 'b', y: 'q' } { kind: 'a', x: 1 }

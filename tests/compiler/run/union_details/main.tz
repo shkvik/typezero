@@ -1,0 +1,30 @@
+type First = { readonly kind: "first"; readonly details: { readonly message: string; readonly one: int } };
+type Second = { readonly kind: "second"; readonly details: { readonly message: string; readonly names: string[] } };
+type Either = First | Second;
+
+function made(isFirst: boolean): Result<int, Either> {
+  if (isFirst) {
+    return err({ kind: "first", details: { message: "one", one: 1 } });
+  }
+
+  return err({ kind: "second", details: { message: "two", names: ["a"] } });
+}
+
+function shown(result: Result<int, Either>): void {
+  if (result.isErr()) {
+    console.log(result.error.kind, result.error.details.message);
+  }
+}
+
+function looked(either: Read<Either>): void {
+  console.log(either.kind);
+  console.log(either.details.message);
+}
+
+function main(): void {
+  looked({ kind: "first", details: { message: "one", one: 1 } });
+  shown(made(true));
+  shown(made(false));
+}
+
+main();

@@ -1,0 +1,7 @@
+export class Cat {
+  public constructor(public weight: double) {}
+}
+
+export class Dog {
+  public constructor(public names: Own<string[]>) {}
+}

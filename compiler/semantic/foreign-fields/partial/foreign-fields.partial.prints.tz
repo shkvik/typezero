@@ -1,0 +1,107 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kNoClass, kPrintingNames } from "../const/foreign-fields.const.tz";
+import { Where } from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private readonly isPrinting(callee: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+
+    return object.kind == ExprKind.Name && kPrintingNames.includes(object.name);
+  }
+
+  private printedChecked(
+    callee: Expr,
+    args: Read<CallArgument[]>,
+    where: Where,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    if (!this.isLast || !this.isPrinting(callee)) {
+      return;
+    }
+
+    for (const one of args) {
+      const arg = tree.exprAt(one.exprId);
+      if (arg == undefined || this.partOfExpr(arg) != kNoClass) {
+        continue;
+      }
+
+      const held = this.heldPart(this.typeOf(arg), new Set<int>());
+      if (held != "") {
+        this.report(where.module, arg.loc, Code.PartPrinted, {
+          word: this.shownText(arg),
+          other: held,
+        });
+      }
+    }
+  }
+
+  private heldPart(type: Type | undefined, seen: Set<int>): string {
+    if (type == undefined || seen.has(type.id)) {
+      return "";
+    }
+
+    seen.add(type.id);
+
+    if (type.kind == TypeKind.Instance) {
+      const id = this.partOf(type);
+      if (id != kNoClass) {
+        return this.entryOf(id)?.name ?? "";
+      }
+
+      return this.heldAmong(this.fieldTypesOf(type), seen);
+    }
+    if (type.kind == TypeKind.Object) {
+      const fields = this.values.types.store.fieldsOf(type);
+
+      return this.heldAmong(
+        fields.map((one) => one.type),
+        seen,
+      );
+    }
+    if (type.kind == TypeKind.Array) {
+      return this.heldPart(this.values.types.store.itemOf(type), seen);
+    }
+    if (type.kind == TypeKind.Dict) {
+      return this.heldPart(this.values.types.store.valueOf(type), seen);
+    }
+    if (type.kind == TypeKind.Union) {
+      return this.heldAmong(this.values.types.store.partsOf(type), seen);
+    }
+    if (type.kind == TypeKind.Tuple) {
+      return this.heldAmong(this.values.types.store.itemsOf(type), seen);
+    }
+
+    return "";
+  }
+
+  private fieldTypesOf(type: Type): Type[] {
+    const fields = this.values.instanceFields(type)?.slice() ?? [];
+
+    return fields.map((one) => one.type);
+  }
+
+  private heldAmong(types: Read<Type[]>, seen: Set<int>): string {
+    for (const type of types) {
+      const held = this.heldPart(type, seen);
+      if (held != "") {
+        return held;
+      }
+    }
+
+    return "";
+  }
+}

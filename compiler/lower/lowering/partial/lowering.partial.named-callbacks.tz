@@ -1,0 +1,127 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  Frame,
+  IrValue,
+  PassRule,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isCallable(callee: Expr): boolean {
+    if (this.isInlineable(callee)) {
+      return true;
+    }
+    if (callee.kind == ExprKind.Function) {
+      return false;
+    }
+
+    const type = this.typeOf(callee);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return false;
+    }
+
+    const shape = this.values.types.store.functionShapeOf(type);
+
+    return !this.values.types.store.takesRest(shape);
+  }
+
+  private functionCalled(
+    frame: Frame,
+    callee: Expr,
+    given: Read<IrValue[]>,
+  ): IrValue | undefined {
+    const type = this.typeOf(callee);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      this.notLowered(frame.module, callee.loc, "this callback");
+
+      return undefined;
+    }
+
+    const shape = this.values.types.store.functionShapeOf(type);
+    const result = this.irType(shape.result);
+    const params = this.shapeTypes(shape);
+    if (result == undefined || params == undefined) {
+      this.notLowered(frame.module, callee.loc, "this callback");
+
+      return undefined;
+    }
+
+    const closure = this.value(frame, callee);
+    if (closure == undefined) {
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const args = this.callbackArguments(frame, callee, given, shape, kept);
+    if (args == undefined) {
+      this.notLowered(frame.module, callee.loc, "this callback");
+
+      return undefined;
+    }
+
+    const value = this.codeCalled(frame, closure.value, result, params, args);
+
+    this.closureNoted(value, shape, type);
+
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const isLending = this.isLendingGive(shape.give);
+    const made = this.givenResult(frame, answer, isLending, kept);
+
+    this.droppedAll(frame, kept);
+    this.dropping(frame, closure);
+
+    return made;
+  }
+
+  private callbackArguments(
+    frame: Frame,
+    callee: Expr,
+    given: Read<IrValue[]>,
+    shape: Read<FunctionShape>,
+    kept: IrValue[],
+  ): LLVMValue[] | undefined {
+    const args: LLVMValue[] = [];
+
+    for (let index = 0; index < shape.params.length; index++) {
+      const param = shape.params[index];
+      const one = given[index];
+      if (param == undefined || one == undefined) {
+        return undefined;
+      }
+
+      const wanted = this.passedType(param);
+      if (this.isMovedRecord(wanted)) {
+        return undefined;
+      }
+
+      const value = this.converted(frame, one, wanted, callee.loc);
+      if (value == undefined) {
+        return undefined;
+      }
+
+      const isLent =
+        this.isLentArgument(PassRule.Typed, undefined, param) &&
+        this.isManaged(wanted);
+      if (isLent) {
+        kept.push(this.withOwnedFlag(value, one.ownedFlag));
+        args.push(value.value);
+
+        continue;
+      }
+
+      const owned = this.owning(frame, value);
+
+      args.push(owned.value);
+    }
+
+    return args;
+  }
+}

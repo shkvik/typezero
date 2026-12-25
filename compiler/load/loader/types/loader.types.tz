@@ -46,6 +46,8 @@ export type Request = {
 export type Overlay = {
   readonly path: string;
   readonly textFile: string;
+  readonly text?: Buffer;
+  readonly isLate?: boolean;
 };
 
 export type LoadResult = {

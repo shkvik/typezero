@@ -1,0 +1,7 @@
+import { Module } from "../lib/modules.tz";
+import { AuthController } from "./auth.controller.tz";
+
+@Module({
+  controllers: [AuthController],
+})
+export class AuthModule {}

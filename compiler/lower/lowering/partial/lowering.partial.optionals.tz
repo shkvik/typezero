@@ -15,12 +15,14 @@ import {
   kBooleanType,
   kPointerType,
   kThisName,
-  kZero,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private optionalInner(type: Type): Type | undefined {
+    if (type.kind == TypeKind.Unknown) {
+      return this.boxType(false);
+    }
     if (type.kind != TypeKind.Union) {
       return undefined;
     }
@@ -214,6 +216,17 @@ partial class Lowering {
     const result = this.nullishResult(frame, expr);
     const type = this.typeOrUndefined(result);
     const lhs = tree.exprOf(expr.lhsId);
+    if (this.typeIn(frame, lhs)?.kind == TypeKind.Undefined) {
+      const rhs = tree.exprOf(expr.rhsId);
+
+      return this.convertedOrNone(
+        frame,
+        this.value(frame, rhs),
+        result ?? this.values.types.store.plain(TypeKind.Undefined),
+        expr.loc,
+      );
+    }
+
     const left = this.value(frame, lhs);
     if (result == undefined || type == undefined || left == undefined) {
       this.notLowered(frame.module, expr.loc, "this operator");
@@ -233,7 +246,9 @@ partial class Lowering {
 
     const defined = this.optionalInner(result) ?? result;
     const alone: IrValue = { type, value: left.value, tz: defined };
-    const isLooked = left.owned != true && this.isManaged(result);
+    const isMade = this.isBoxed(result) && !this.isBoxed(left.tz);
+    const isLooked =
+      left.owned != true && this.isManaged(result) && !isMade;
     const isFlagged = isLooked && (isFlagWanted || this.isAlone(alone));
     if (isFlagged && !isJson) {
       return this.flaggedNullish(frame, expr, left, inner, result);

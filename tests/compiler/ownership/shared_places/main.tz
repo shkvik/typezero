@@ -1,0 +1,32 @@
+class Note {
+  public constructor(public text: string) {}
+}
+
+class Box<T> {
+  public readonly items: Shared<T[]>;
+
+  public constructor() {
+    this.items = new Shared<T[]>();
+  }
+}
+
+function taken({ text }: Shared<Note>): string {
+  return text;
+}
+
+function counted(count: Shared<int>): boolean {
+  return count == count;
+}
+
+function main(): void {
+  const all = [new Shared<Note>("a"), new Shared<Note>("b")];
+
+  for (const { text } of all) {
+    console.log(text);
+  }
+
+  console.log(new Shared<Note>("a").text, all.pop()?.text);
+  console.log(taken(new Shared<Note>("a")), new Box<int>().items.length);
+}
+
+main();

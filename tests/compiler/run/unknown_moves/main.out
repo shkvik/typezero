@@ -1,0 +1,11 @@
+note a
+text b
+undefined true
+object [ 1, 2 ]
+int 6 not int
+x! none 0
+three
+1.5 Ok { value: '[1,2]' }
+a 1
+b two
+both

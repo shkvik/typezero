@@ -9,7 +9,6 @@ import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kImmortalName,
-  kObjectHeader,
   kPointerType,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -41,12 +40,10 @@ partial class Lowering {
     made.conditionalBranch(isObject, check, done);
     made.open(check);
 
-    const header = made.field(kObjectHeader, object, 1);
-    const kind = made.load(kPointerType, header);
     const parts = this.objectParts(type);
 
     for (const part of parts) {
-      this.variantImmortal(made, object, kind, part, done);
+      this.variantImmortal(made, object, part, done);
     }
 
     made.branch(done);
@@ -59,7 +56,6 @@ partial class Lowering {
   private variantImmortal(
     made: IrFunction,
     object: LLVMValue,
-    kind: LLVMValue,
     part: Type,
     done: LLVMBlock,
   ): void {
@@ -69,11 +65,7 @@ partial class Lowering {
       return;
     }
 
-    const isThis = made.integerCompare(
-      IrIntPredicate.Equal,
-      kind,
-      layout.descriptor,
-    );
+    const isThis = this.partTest(made, object, part, layout);
     const thisBlock = made.block("variant.immortal");
     const nextBlock = made.block("variant.next");
 

@@ -1,0 +1,65 @@
+class User {
+  public constructor(public name: string) {}
+}
+
+type Scores = { [name: string]: int[] };
+
+function total(counts: Read<Record<string, int>>): int {
+  let sum = 0;
+
+  for (const key in counts) {
+    sum += counts[key] ?? 0;
+  }
+
+  return sum;
+}
+
+function made(): Record<string, User> {
+  const users: Record<string, User> = {};
+
+  users["a"] = new User("ann");
+  users.b = new User("bob");
+
+  return users;
+}
+
+function main(): void {
+  const scores: Scores = { ann: [1, 2], "bob smith": [3] };
+  const key = "ann";
+
+  scores.cid = [];
+  scores.cid?.push(4);
+  scores[key]?.push(5);
+  console.log(scores, scores.bob, Object.keys(scores).length);
+  console.log(total({ a: 1, b: 2 }), typeof scores);
+
+  const users = made();
+
+  for (const user of Object.values(users)) {
+    console.log(user.name.length);
+  }
+  console.log(users, users.a?.name, Object.keys(users));
+
+  const nested: Record<string, Record<string, int>> = { a: { x: 1 }, b: {} };
+  const inner = nested.b;
+
+  if (inner != undefined) {
+    inner.y = 2;
+  }
+  console.log(nested);
+  console.log({ deep: { deeper: { r: nested } } });
+
+  const copy = structuredClone(scores);
+
+  copy.ann?.push(9);
+  console.log(scores.ann, copy.ann);
+
+  const back = Object.fromEntries(new Map<string, boolean>([["c", true]]));
+  const twice = { ...back, d: false };
+
+  console.log(back, twice, { ...twice });
+  delete twice.c;
+  console.log(twice, Object.keys(twice).length, "d" in twice);
+}
+
+main();

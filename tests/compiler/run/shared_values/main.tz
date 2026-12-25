@@ -1,0 +1,55 @@
+type Deps = {
+  readonly log: Shared<string[]>;
+  readonly name: string;
+};
+
+class Users {
+  private readonly deps: Deps;
+
+  public constructor(deps: Deps) {
+    this.deps = deps;
+  }
+
+  public add(name: string): void {
+    this.deps.log.push(`${this.deps.name}: ${name}`);
+  }
+}
+
+function made(name: string, log: Shared<string[]>): Users {
+  return new Users({ log, name });
+}
+
+function main(): void {
+  const log = new Shared<string[]>();
+  const users = made("users", log);
+  const admins = made("admins", log);
+
+  users.add("ann");
+  admins.add("bob");
+
+  for (const line of log) {
+    console.log(line);
+  }
+
+  const maybe: Shared<string[]> | undefined = log;
+
+  if (maybe != undefined) {
+    maybe.push("end");
+  }
+
+  console.log(log.length);
+
+  const byName = new Map<string, Shared<string[]>>();
+
+  byName.set("log", log);
+
+  const found = byName.get("log");
+
+  if (found != undefined) {
+    found.push("found");
+  }
+
+  console.log(log.join("|"), found == log);
+}
+
+main();

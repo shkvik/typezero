@@ -1,0 +1,147 @@
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+  NewKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kClassMark,
+  kClassName,
+  kNameJoin,
+} from "../const/class-values.const.tz";
+import { ProgramWalk } from "../program-walk/program-walk.tz";
+import { ClassRefKind, ValueClass } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private exprsWalked(): void {
+    const tree = this.values.types.program.tree;
+    const walk = new ProgramWalk();
+
+    walk.partsNoted(tree, this.values.types.program.modules);
+
+    for (const module of this.values.types.program.modules) {
+      if (module.source.isLibrary) {
+        continue;
+      }
+
+      walk.module(tree, module);
+
+      for (const id of walk.classes) {
+        this.walkedClasses.push({ id, module: module.id });
+      }
+      for (const id of walk.functions) {
+        const fn = tree.functionOf(id);
+
+        this.walkedFunctions.push({ id, module: module.id });
+        this.functionIds.set(`${module.id} ${fn.loc}`, id);
+      }
+      for (const id of walk.exprs) {
+        this.walked.push({ id, module: module.id });
+        this.staticNoted(tree.exprOf(id));
+      }
+    }
+  }
+
+  private staticNoted(expr: Expr): void {
+    if (expr.kind == ExprKind.Binary && expr.op == BinaryOp.InstanceOf) {
+      this.statics.add(expr.rhsId);
+    }
+    if (expr.kind == ExprKind.Member && expr.name != "name") {
+      this.statics.add(expr.objectId);
+    }
+    if (expr.kind == ExprKind.New && expr.form.kind == NewKind.Callee) {
+      this.statics.add(expr.form.calleeId);
+    }
+  }
+
+  private classesFound(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walked.slice()) {
+      const owner = this.values.classOfName(tree.exprOf(id), module);
+      if (owner != undefined && !this.statics.has(id)) {
+        this.classNoted(owner.decl, owner.module);
+      }
+    }
+  }
+
+  private classNoted(decl: ClassDecl, module: int): ValueClass {
+    const known = this.classes.get(decl.id);
+    if (known != undefined) {
+      const { number, declId, name, written } = known;
+
+      return { number, declId, module: known.module, name, written };
+    }
+
+    const name = decl.name ?? "";
+    const written = `${name}${kNameJoin}${module}`;
+    const number = this.classes.size + 1;
+    const made: ValueClass = {
+      number,
+      declId: decl.id,
+      module,
+      name,
+      written,
+    };
+
+    this.classes.set(decl.id, made);
+
+    return made;
+  }
+
+  private refsWritten(): void {
+    for (const { module, loc, kind } of this.values.types.classes.allRefs()) {
+      if (this.values.types.isLibraryModule(module)) {
+        continue;
+      }
+
+      let start = loc;
+      let end = this.wordEnd(module, loc);
+
+      if (kind == ClassRefKind.TypeOf) {
+        const index = this.tokenIndex(module, loc);
+        const isWord = this.wordAt(module, loc) == "typeof";
+        const before = this.moduleTexts.token(module, index - 1)?.start;
+        const after = this.moduleTexts.token(module, index + 1)?.end;
+
+        start = isWord ? loc : (before ?? loc);
+        end = isWord ? (after ?? end) : end;
+      }
+
+      this.nameUsed(kClassName, module);
+      this.moduleTexts.edited(module, start, end, kClassName);
+    }
+  }
+
+  private namesWritten(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Name || this.statics.has(id)) {
+        continue;
+      }
+
+      const owner = this.values.classOfName(expr, module);
+      if (owner == undefined) {
+        continue;
+      }
+
+      const known = this.classNoted(owner.decl, owner.module);
+      const text = `${known.written}${kClassMark}`;
+      const end = this.wordEnd(module, expr.loc);
+
+      this.nameUsed(text, module);
+      this.moduleTexts.edited(module, expr.loc, end, text);
+    }
+  }
+
+  private readonly isClassValue(expr: Expr): boolean {
+    const type = this.values.answers.typeOf(expr);
+
+    return type != undefined && type.kind == TypeKind.Class;
+  }
+}

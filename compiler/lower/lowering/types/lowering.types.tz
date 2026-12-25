@@ -1,5 +1,8 @@
 import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
-import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Expr,
+  CallExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
 import { FunctionShape, Type } from "../../../program/type/types/type.types.tz";
@@ -103,6 +106,13 @@ export type Frame = {
   scopes: Place[][];
   readonly self?: Place;
   readonly place?: string;
+  readonly closure?: ClosureSelf;
+};
+
+export type ClosureSelf = {
+  readonly key: string;
+  readonly name: string;
+  readonly env: LLVMValue;
 };
 
 export type CallbackStep = {
@@ -134,6 +144,7 @@ export type PopTaking = {
   readonly isGiven: boolean;
   readonly length: LLVMValue;
   readonly lengthField: LLVMValue;
+  readonly isFirst: boolean;
 };
 
 export type MovedHalf = {
@@ -155,9 +166,44 @@ export type ResultShape = {
   readonly places: ResultPlaces;
 };
 
+export type MathPick = {
+  readonly best: LLVMValue;
+  readonly seen: LLVMValue;
+  readonly item: Type;
+  readonly type: string;
+  readonly isMin: boolean;
+};
+
+export type FieldList = {
+  readonly array: LLVMValue;
+  readonly item: Type;
+  readonly name: string;
+};
+
+export type ResultPart = {
+  readonly result: IrValue;
+  readonly layout: ResultLayout;
+  readonly type: Type;
+  readonly loc: int;
+};
+
+export type ResultChain = {
+  readonly call: CallExpr;
+  readonly name: string;
+  readonly result: IrValue;
+  readonly layout: ResultLayout;
+  readonly type: Type;
+};
+
+export type SlotRow = {
+  readonly name: string;
+  readonly params: string;
+};
+
 export type EachLoop = {
   readonly item: IrValue;
   readonly index: IrValue;
+  readonly turn: LLVMValue;
   readonly counter: LLVMValue;
   readonly cond: LLVMBlock;
   readonly step: LLVMBlock;
@@ -260,6 +306,35 @@ export type MethodTarget = {
   readonly shape: FunctionShape;
 };
 
+export type UnionTarget = {
+  readonly part: Type;
+  readonly owner: Type;
+  readonly decl: ClassDecl;
+  readonly module: int;
+  readonly fn: FunctionDecl;
+  readonly target: MethodTarget;
+};
+
+export type FoldTarget = {
+  readonly isBack: boolean;
+  readonly action: Expr;
+  readonly array: IrValue;
+  readonly item: Type;
+  readonly place: Place;
+};
+
+export type ItemPlace = {
+  readonly array: LLVMValue;
+  readonly index: LLVMValue;
+  readonly item: Type;
+  readonly type: string;
+};
+
+export type ListLoop = {
+  readonly array: Expr;
+  readonly kind: string;
+};
+
 export type MapLoop = {
   readonly map: Expr;
   readonly type: Type;
@@ -293,6 +368,18 @@ export type LayoutField = {
   readonly offset: int;
   readonly type: Type;
   readonly ir: string;
+};
+
+export enum BoxWanted {
+  Word,
+  Class,
+  Array,
+}
+
+export type BoxTest = {
+  readonly name: string;
+  readonly module: int;
+  readonly decl?: ClassDecl;
 };
 
 export type ActPart = {

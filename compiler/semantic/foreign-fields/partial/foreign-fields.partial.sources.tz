@@ -1,0 +1,469 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  BinaryOp,
+  CallArgument,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kNoClass,
+  kNoFunction,
+  kThisWord,
+} from "../const/foreign-fields.const.tz";
+import {
+  PartSource,
+  SourceRoot,
+  Where,
+} from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private readonly plainSource(root: SourceRoot, key: string): PartSource {
+    return {
+      root,
+      module: 0,
+      loc: 0,
+      name: "",
+      key,
+      path: "",
+      isMoving: false,
+    };
+  }
+
+  private readonly stepped(
+    source: PartSource,
+    path: string,
+    isMoving: boolean,
+  ): PartSource {
+    return {
+      root: source.root,
+      module: source.module,
+      loc: source.loc,
+      name: source.name,
+      key: source.key,
+      path: `${source.path}${path}`,
+      isMoving: source.isMoving || isMoving,
+    };
+  }
+
+  private sourceOf(expr: Expr, where: Where): PartSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return this.nameSource(expr, where);
+      case ExprKind.Member:
+        return this.memberSource(expr, where);
+      case ExprKind.Cast:
+        return this.sourceOf(tree.exprOf(expr.operandId), where);
+      case ExprKind.IntLit:
+      case ExprKind.FloatLit:
+      case ExprKind.BoolLit:
+      case ExprKind.StringLit:
+      case ExprKind.Undefined:
+        return this.plainSource(
+          SourceRoot.Value,
+          this.tokenText(where.module, expr.loc),
+        );
+      default:
+        this.report(where.module, expr.loc, Code.PartSourceForm, {
+          word: this.shownText(expr),
+        });
+
+        return undefined;
+    }
+  }
+
+  private nameSource(expr: NameExpr, where: Where): PartSource | undefined {
+    if (expr.name == kThisWord) {
+      return this.plainSource(SourceRoot.Self, "");
+    }
+
+    const target = this.values.valueTargetOf(expr, where.module);
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (target == undefined || !isValue) {
+      this.report(where.module, expr.loc, Code.PartSourceForm, {
+        word: expr.name,
+      });
+
+      return undefined;
+    }
+
+    return {
+      root: SourceRoot.Name,
+      module: target.module,
+      loc: target.loc,
+      name: expr.name,
+      key: "",
+      path: "",
+      isMoving: this.assigned.has(`${target.module} ${target.loc}`),
+    };
+  }
+
+  private memberSource(
+    expr: MemberExpr,
+    where: Where,
+  ): PartSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const id = this.classOf(object);
+    if (id != kNoClass && this.foreignNamed(id, expr.name) != undefined) {
+      return this.slotSource(object, expr.name, where);
+    }
+
+    const base = this.sourceOf(object, where);
+    if (base == undefined) {
+      return undefined;
+    }
+
+    const isFixed = this.isFixedField(object, expr.name);
+
+    return this.stepped(base, `.${expr.name}`, !isFixed);
+  }
+
+  private readonly isFixedField(object: Expr, name: string): boolean {
+    const tree = this.values.types.program.tree;
+
+    const type = this.typeOf(object);
+    if (type == undefined) {
+      return false;
+    }
+    if (type.kind == TypeKind.Object) {
+      const fields = this.values.types.store.fieldsOf(type);
+
+      return fields.some((one) => one.name == name && one.readonly);
+    }
+
+    let at = this.classOfType(type);
+
+    while (at != kNoClass) {
+      const decl = tree.classOf(at);
+      const field = tree
+        .fieldsOf(decl.fieldsList)
+        .find((one) => one.name == name);
+      if (field != undefined) {
+        return field.readonly;
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+
+    return false;
+  }
+
+  private slotSource(
+    expr: Expr,
+    key: string,
+    where: Where,
+  ): PartSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return this.nameSlot(expr, key, where);
+      case ExprKind.Member:
+        return this.memberSlot(expr, key, where);
+      case ExprKind.Index:
+        return this.slotSource(tree.exprOf(expr.objectId), key, where);
+      case ExprKind.Cast:
+        return this.slotSource(tree.exprOf(expr.operandId), key, where);
+      case ExprKind.OptionalChain:
+        return this.slotSource(tree.exprOf(expr.chainId), key, where);
+      case ExprKind.New:
+        return this.newSlot(expr, key, where);
+      case ExprKind.Call: {
+        const callee = tree.exprOf(expr.calleeId);
+        if (callee.kind != ExprKind.Member) {
+          return undefined;
+        }
+
+        return this.slotSource(tree.exprOf(callee.objectId), key, where);
+      }
+      case ExprKind.ArrayLit: {
+        const items = tree
+          .elementsOf(expr.elementsList)
+          .map((one) => tree.exprAt(one.exprId));
+
+        return this.commonSlot(items, key, where);
+      }
+      case ExprKind.Conditional: {
+        const first = tree.exprOf(expr.thenExprId);
+        const second = tree.exprOf(expr.elseExprId);
+
+        return this.commonSlot([first, second], key, where);
+      }
+      case ExprKind.Binary: {
+        if (expr.op != BinaryOp.Nullish) {
+          return undefined;
+        }
+
+        const first = tree.exprOf(expr.lhsId);
+        const second = tree.exprOf(expr.rhsId);
+
+        return this.commonSlot([first, second], key, where);
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  private commonSlot(
+    exprs: Read<(Expr | undefined)[]>,
+    key: string,
+    where: Where,
+  ): PartSource | undefined {
+    let found: PartSource | undefined = undefined;
+
+    for (const expr of exprs) {
+      if (expr == undefined || this.partOfExpr(expr) == kNoClass) {
+        continue;
+      }
+
+      const source = this.slotSource(expr, key, where);
+      if (source == undefined) {
+        continue;
+      }
+      if (found != undefined && !this.isSame(found, source)) {
+        this.mixed(where.module, expr.loc, this.shownText(expr), found, source);
+      }
+
+      found = found ?? source;
+    }
+
+    return found;
+  }
+
+  private nameSlot(
+    expr: NameExpr,
+    key: string,
+    where: Where,
+  ): PartSource | undefined {
+    if (expr.name == kThisWord) {
+      const twin = this.twinKey(where.classId, key);
+
+      return this.plainSource(SourceRoot.Field, twin);
+    }
+
+    const target = this.values.valueTargetOf(expr, where.module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const cell = this.cells.get(`v ${target.module} ${target.loc}`);
+    if (cell != undefined) {
+      return cell.get(key);
+    }
+    if (target.kind != SymbolKind.Parameter) {
+      return undefined;
+    }
+
+    return {
+      root: SourceRoot.Parameter,
+      module: target.module,
+      loc: target.loc,
+      name: expr.name,
+      key: this.twinKey(this.partOfExpr(expr), key),
+      path: "",
+      isMoving: false,
+    };
+  }
+
+  private memberSlot(
+    expr: MemberExpr,
+    key: string,
+    where: Where,
+  ): PartSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const id = this.classOf(object);
+    if (id == kNoClass) {
+      return this.slotSource(object, key, where);
+    }
+    if (this.foreignNamed(id, expr.name) != undefined) {
+      return this.slotSource(object, `${expr.name}.${key}`, where);
+    }
+
+    const owner = this.fieldOwner(id, expr.name);
+    const inside = this.cells.get(`f ${owner} ${expr.name}`)?.get(key);
+    if (inside == undefined) {
+      return undefined;
+    }
+
+    return this.rebased(inside, object, id, where);
+  }
+
+  private rebased(
+    inside: PartSource,
+    object: Expr,
+    id: int,
+    where: Where,
+  ): PartSource | undefined {
+    if (object.kind == ExprKind.Name && object.name == kThisWord) {
+      return inside;
+    }
+
+    switch (inside.root) {
+      case SourceRoot.Self: {
+        const base = this.sourceOf(object, where);
+        if (base == undefined) {
+          return undefined;
+        }
+
+        this.fieldOpened(id, inside.path);
+
+        return this.stepped(base, inside.path, inside.isMoving);
+      }
+      case SourceRoot.Field: {
+        const base = this.slotSource(object, inside.key, where);
+        if (base == undefined) {
+          return undefined;
+        }
+
+        return this.stepped(base, inside.path, inside.isMoving);
+      }
+      default:
+        return inside;
+    }
+  }
+
+  private fieldOpened(id: int, path: string): void {
+    const name = path.split(".")[1];
+    if (name == undefined) {
+      return;
+    }
+
+    const owner = this.fieldOwner(id, name);
+
+    this.opened.set(`${owner} ${name}`, { module: 0, home: owner, name });
+  }
+
+  private readonly fieldOwner(id: int, name: string): int {
+    const tree = this.values.types.program.tree;
+
+    let at = id;
+
+    while (at != kNoClass) {
+      const decl = tree.classOf(at);
+      const isHere = tree
+        .fieldsOf(decl.fieldsList)
+        .some((one) => one.name == name);
+      if (isHere) {
+        return at;
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+
+    return id;
+  }
+
+  private newSlot(
+    expr: NewExpr,
+    key: string,
+    where: Where,
+  ): PartSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    const id = this.classOf(expr);
+    const origin = this.originOf(id, key);
+    if (origin == undefined) {
+      return undefined;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    return this.argumentSource(args, origin.index, origin.rest, where, (one) =>
+      this.stepped(one, origin.path, false),
+    );
+  }
+
+  private argumentSource(
+    args: Read<CallArgument[]>,
+    index: int,
+    rest: string,
+    where: Where,
+    finish: Read<(source: PartSource) => PartSource>,
+  ): PartSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    const arg = tree.exprAt(args[index]?.exprId);
+    if (arg == undefined) {
+      return this.plainSource(SourceRoot.Value, "undefined");
+    }
+
+    let source = this.sourceOrSlot(arg, rest, where);
+    if (source == undefined) {
+      return undefined;
+    }
+
+    source = finish(source);
+
+    return source;
+  }
+
+  private sourceOrSlot(
+    arg: Expr,
+    rest: string,
+    where: Where,
+  ): PartSource | undefined {
+    if (rest == "") {
+      return this.sourceOf(arg, where);
+    }
+
+    return this.slotSource(arg, rest, where);
+  }
+
+  private classRelative(
+    source: PartSource,
+    where: Where,
+  ): PartSource | undefined {
+    if (
+      source.root != SourceRoot.Name &&
+      source.root != SourceRoot.Parameter
+    ) {
+      return source;
+    }
+    if (!where.isConstructor || where.fnId == kNoFunction) {
+      return undefined;
+    }
+
+    const name = this.stores.get(`${where.classId} ${source.loc}`);
+    if (name == undefined || source.module != where.module) {
+      return undefined;
+    }
+
+    const isForeign = this.foreignNamed(where.classId, name) != undefined;
+    if (source.root == SourceRoot.Parameter) {
+      if (!isForeign) {
+        return undefined;
+      }
+
+      const field = this.plainSource(
+        SourceRoot.Field,
+        `${name}.${source.key}`,
+      );
+
+      return this.stepped(field, source.path, source.isMoving);
+    }
+
+    let base = this.plainSource(SourceRoot.Self, "");
+
+    if (isForeign) {
+      base = this.plainSource(SourceRoot.Field, name);
+    } else {
+      base = this.stepped(base, `.${name}`, false);
+    }
+
+    return this.stepped(base, source.path, source.isMoving);
+  }
+}

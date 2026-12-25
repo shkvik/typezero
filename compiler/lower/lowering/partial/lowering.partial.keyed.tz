@@ -29,7 +29,7 @@ partial class Lowering {
     const indexExpr = tree.exprOf(expr.indexId);
     const keyType = this.typeIn(frame, indexExpr);
     const layout = this.layoutOf(object);
-    const names = this.textLiterals(this.widenedKey(keyType));
+    const names = this.keyNames(this.widenedKey(keyType), layout);
     const first = this.layoutFieldAt(layout, 0);
     if (layout == undefined || first == undefined || names.length == 0) {
       this.notLowered(frame.module, expr.loc, "an index on type object");
@@ -158,6 +158,18 @@ partial class Lowering {
     frame.made.open(found);
 
     return next;
+  }
+
+  private readonly keyNames(
+    type: Type,
+    layout: Read<ClassLayout | undefined>,
+  ): string[] {
+    const literals = this.textLiterals(type);
+    if (literals.length > 0 || layout == undefined || !this.isString(type)) {
+      return literals;
+    }
+
+    return this.fieldsOf(layout).map((field) => field.name);
   }
 
   private readonly widenedKey(type: Type | undefined): Type {

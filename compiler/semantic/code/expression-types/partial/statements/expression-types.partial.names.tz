@@ -3,6 +3,7 @@ import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import {
+  ExprKind,
   NameExpr,
   NewExpr,
   NewKind,
@@ -16,6 +17,7 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
+import { DoorState } from "../../../../types/type-resolver/types/type-resolver.types.tz";
 import { ValueTarget } from "../../types/expression-types.types.tz";
 
 partial class ExpressionTypes {
@@ -123,6 +125,9 @@ partial class ExpressionTypes {
     if (door == undefined) {
       return this.types.store.plain(TypeKind.Error);
     }
+    if (door.state == DoorState.InWork && door.type.kind == TypeKind.Error) {
+      return this.selfFunction(target) ?? door.type;
+    }
 
     const key = `${target.module} ${target.loc}`;
     const texts = this.doorTexts.get(key)?.slice();
@@ -131,6 +136,18 @@ partial class ExpressionTypes {
     }
 
     return this.types.textChoice(texts, wanted) ?? door.type;
+  }
+
+  private selfFunction(target: ValueTarget): Type | undefined {
+    const tree = this.types.program.tree;
+
+    const variable = this.record(target.module)?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    if (init == undefined || init.kind != ExprKind.Function) {
+      return undefined;
+    }
+
+    return this.closureTypeOf(tree.functionOf(init.fnId));
   }
 
   private parameterTyped(target: ValueTarget): Type {

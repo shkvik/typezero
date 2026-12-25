@@ -108,7 +108,7 @@ partial class OwnershipCheck {
     const risks = this.staticRisks(at);
 
     this.noteHiddenCall(callees, loc, kDisposeKey);
-    this.noteRisks(risks, { code, loc, callees, isOpen: false, word });
+    this.noteRisks(risks, { code, loc, callees, word });
   }
 
   private noteHiddenCall(ids: Read<int[]>, loc: int, word: string): void {
@@ -136,7 +136,6 @@ partial class OwnershipCheck {
       home,
       loc,
       callees: ids.slice(),
-      isOpen: false,
       isRepeated: false,
       word,
     });

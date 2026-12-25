@@ -1,0 +1,144 @@
+class Doc {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function listed(values: Read<int[]>): int[][] {
+  return values.map((value) => {
+    const out: int[] = [];
+
+    out.push(value);
+    out.push(value * 2);
+
+    return out;
+  });
+}
+
+function pushed(values: Read<int[]>): int[][] {
+  const rows: int[][] = [];
+
+  values.forEach((value) => {
+    const out: int[] = [value];
+
+    rows.push(out);
+  });
+
+  return rows;
+}
+
+function nested(values: Read<int[]>): int[][][] {
+  return values.map((row) => {
+    const cells = [1, 2].map((column) => {
+      const cell: int[] = [row];
+
+      cell.push(column);
+
+      return cell;
+    });
+
+    cells.push([row, row]);
+
+    return cells;
+  });
+}
+
+function grown(values: Read<int[]>): int[][] {
+  return values.flatMap((value) => {
+    const pair: int[][] = [];
+    const first: int[] = [value];
+
+    pair.push(first);
+
+    return pair;
+  });
+}
+
+function assigned(values: Read<int[]>): int[][] {
+  return values.map((value) => {
+    let out: int[] = [];
+
+    for (let step = 0; step < value; step++) {
+      const next = out.slice();
+
+      next.push(step);
+      out = next;
+    }
+
+    return out;
+  });
+}
+
+function maybe(values: Read<int[]>): (int[] | undefined)[] {
+  return values.map((value) => {
+    if (value == 2) {
+      return undefined;
+    }
+
+    const out: int[] = [value];
+
+    return out;
+  });
+}
+
+function documents(names: Read<string[]>): Doc[] {
+  return names.map((name) => {
+    if (name == "") {
+      const empty = new Doc("empty");
+
+      empty.visits = 7;
+
+      return empty;
+    }
+
+    const doc = new Doc(name);
+    const other = new Doc("other");
+
+    for (let step = 0; step < 3; step++) {
+      if (step == 2) {
+        return doc;
+      }
+
+      doc.visits += 1;
+    }
+
+    return other;
+  });
+}
+
+function words(prefix: Read<string>, names: Read<string[]>): string[] {
+  const same = names.map((name) => {
+    return prefix;
+  });
+  const made = names.map((name) => {
+    const word = `${prefix}:${name}`;
+
+    return word;
+  });
+
+  return [...same, ...made];
+}
+
+function main(): void {
+  console.log(listed([1, 2]), pushed([3, 4]));
+  console.log(nested([1, 2]).length, nested([5])[0]);
+  console.log(grown([1, 2]), assigned([0, 1, 3]));
+
+  for (const row of maybe([1, 2, 3])) {
+    console.log(row?.length);
+  }
+
+  for (const doc of documents(["a", "", "c"])) {
+    console.log(doc.name, doc.visits);
+  }
+
+  const prefix = ["a long prefix", "of more bytes"].join("-");
+
+  console.log(words(prefix, ["x", "y"]), prefix);
+}
+
+main();

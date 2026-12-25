@@ -1,0 +1,621 @@
+import {
+  FieldForm,
+  ObjectField,
+  Type,
+  TypeKind,
+  ArrayForm,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue, LLVMBlock } from "../../llvm-api/llvm-api.tz";
+import { BoxFamily } from "../../box-family/box-family.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBoxPartName,
+  kIntType,
+  kImmortalCount,
+  kObjectHeader,
+  kPointerType,
+  kArrayModule,
+  kBoxStopText,
+  kPanicText,
+  kRuntimeModule,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  NameExpr,
+  CallExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+
+partial class Lowering {
+  public knowBoxed(any: Own<Type[]>, many: Own<Type[]>): void {
+    this.anyBoxes = new BoxFamily(any);
+    this.manyBoxes = new BoxFamily(many);
+  }
+
+  public readonly anyBoxed(): Type[] {
+    return this.anyBoxes.all();
+  }
+
+  public readonly manyBoxed(): Type[] {
+    return this.manyBoxes.all();
+  }
+
+  public readonly lacksBoxed(): boolean {
+    return this.anyBoxes.isLacking() || this.manyBoxes.isLacking();
+  }
+
+  private boxType(isMany: boolean): Type {
+    const known = this.familyShape(isMany);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.values.types.store.reserveObject();
+    const types = this.familyTypes(isMany);
+    const fields: ObjectField[] = [
+      this.boxField(0, this.values.types.store.plain(TypeKind.Boolean)),
+    ];
+
+    for (let index = 0; index < types.length; index++) {
+      const type = types[index];
+      if (type != undefined) {
+        fields.push(this.boxField(index + 1, type));
+      }
+    }
+
+    if (isMany) {
+      this.manyBoxes.shaped(made);
+    } else {
+      this.anyBoxes.shaped(made);
+    }
+
+    this.values.types.store.fillObject(made, fields);
+
+    return made;
+  }
+
+  private readonly familyShape(isMany: boolean): Type | undefined {
+    if (isMany) {
+      return this.manyBoxes.known();
+    }
+
+    return this.anyBoxes.known();
+  }
+
+  private readonly familyTypes(isMany: boolean): Type[] {
+    if (isMany) {
+      return this.manyBoxes.types.slice();
+    }
+
+    return this.anyBoxes.types.slice();
+  }
+
+  private isManyBox(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Shareable:
+        return true;
+      case TypeKind.Object:
+        return this.manyBoxes.isShape(type);
+      case TypeKind.Union:
+        if (this.isMixed(type)) {
+          return this.values.isCopy(type);
+        }
+
+        return this.values.types.store
+          .partsOf(type)
+          .some((part) => part.kind == TypeKind.Shareable);
+      default:
+        return false;
+    }
+  }
+
+  private isMixed(type: Type): boolean {
+    const known = this.mixedTypes.get(type.id);
+    if (type.kind != TypeKind.Union) {
+      return false;
+    }
+    if (known != undefined) {
+      return known;
+    }
+
+    this.mixedTypes.set(type.id, false);
+
+    const parts = this.values.types.definedParts(type);
+    const isPlain =
+      this.isNumberUnion(type) ||
+      this.isTextUnion(type) ||
+      parts.every((part) => this.isObjectLike(part));
+    const isHeld = parts.every((part) => this.isMixedPart(part));
+    const kinds = new Set<int>();
+
+    for (const part of parts) {
+      kinds.add(this.boxedAs(part).id);
+    }
+
+    const isFound = !isPlain && isHeld && kinds.size > 1;
+
+    this.mixedTypes.set(type.id, isFound);
+
+    return isFound;
+  }
+
+  private isMixedPart(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Int:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+      case TypeKind.Boolean:
+      case TypeKind.String:
+      case TypeKind.Literal:
+      case TypeKind.Array:
+      case TypeKind.Dict:
+      case TypeKind.Function:
+        return true;
+      default:
+        return this.isObjectLike(type);
+    }
+  }
+
+  private boxField(index: int, type: Type): ObjectField {
+    return {
+      name: `${kBoxPartName}${index}`,
+      type: this.values.types.optional(type),
+      optional: false,
+      readonly: true,
+      form: FieldForm.Value,
+    };
+  }
+
+  private isBoxed(type: Type | undefined): boolean {
+    if (type == undefined) {
+      return false;
+    }
+
+    switch (type.kind) {
+      case TypeKind.Unknown:
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return true;
+      case TypeKind.Object:
+        return this.anyBoxes.isShape(type) || this.manyBoxes.isShape(type);
+      case TypeKind.Union: {
+        const parts = this.values.types.store
+          .partsOf(type)
+          .filter((part) => part.kind != TypeKind.Undefined);
+        const only = parts[0];
+        if (parts.length > 1) {
+          return this.isMixed(type);
+        }
+
+        return (
+          parts.length == 1 &&
+          only != undefined &&
+          (only.kind == TypeKind.AnyObject || only.kind == TypeKind.Shareable)
+        );
+      }
+      default:
+        return false;
+    }
+  }
+
+  private boxedAs(type: Type): Type {
+    const plain = this.widened(type);
+    if (plain.kind == TypeKind.Array && plain.form == ArrayForm.Readonly) {
+      return this.values.types.store.arrayOf(
+        this.values.types.store.itemOf(plain),
+      );
+    }
+    if (plain.kind != TypeKind.Int) {
+      return plain;
+    }
+
+    const isWhole = plain.unsigned && plain.bits == 64;
+
+    return this.values.types.store.integer(64, isWhole);
+  }
+
+  private boxedPart(type: Type, isMany: boolean): string | undefined {
+    const part = this.boxedAs(type);
+    const at = isMany
+      ? this.manyBoxes.indexOf(part)
+      : this.anyBoxes.indexOf(part);
+    if (at >= 0) {
+      return `${kBoxPartName}${at + 1}`;
+    }
+    if (isMany) {
+      this.manyBoxes.missed(part);
+    } else {
+      this.anyBoxes.missed(part);
+    }
+
+    return undefined;
+  }
+
+  private boxConverted(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const isFrom = this.isBoxed(value.tz);
+    if (isFrom && this.isBoxed(target)) {
+      return this.boxRetyped(frame, value, target, loc);
+    }
+    if (isFrom) {
+      return this.unboxed(frame, value, target, loc);
+    }
+    if (this.optionalInner(value.tz) != undefined) {
+      return this.optionalShifted(frame, value, target, loc);
+    }
+
+    if (value.tz.kind == TypeKind.Json) {
+      return this.jsonBoxed(frame, value, loc);
+    }
+
+    return this.boxPut(frame, value, target, loc);
+  }
+
+  private boxPut(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const name = this.boxedPart(value.tz, this.isManyBox(target));
+    if (name == undefined) {
+      return this.boxDummy(target);
+    }
+
+    const part = this.boxedAs(value.tz);
+    const placed = this.converted(frame, value, part, loc);
+    if (placed == undefined) {
+      return undefined;
+    }
+
+    const isLent =
+      placed.owned != true &&
+      placed.ownedFlag == undefined &&
+      this.isMovable(placed);
+    if (isLent) {
+      return this.boxLooking(frame, placed, name, target);
+    }
+
+    return this.boxHolding(frame, placed, name, target);
+  }
+
+  private jsonInside(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    const given = this.value(frame, tree.exprOf(first.exprId));
+    const target = this.values.types.store.plain(TypeKind.Unknown);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    return this.boxPut(frame, given, target, call.loc);
+  }
+
+  private jsonBoxed(
+    frame: Frame,
+    value: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const target: RuntimeTarget = { module: kArrayModule, name: "jsonBoxed" };
+    let given: IrValue | undefined = value;
+
+    if (value.owned != true) {
+      given = this.jsonCloned(frame, value, loc);
+    }
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const raw = [this.jsonRaw(given)];
+    const whole = this.jsonCall(frame, "jsonWhole", raw, loc);
+    if (whole == undefined) {
+      return undefined;
+    }
+
+    return this.runtimeFunctionCall(frame, target, [], [given, whole], loc);
+  }
+
+  private boxRetyped(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (this.isManyBox(value.tz) == this.isManyBox(target)) {
+      return this.retyped(value, kPointerType, target);
+    }
+    if (this.optionalInner(value.tz) != undefined) {
+      return this.optionalShifted(frame, value, target, loc);
+    }
+
+    const made = frame.made;
+    const end = made.block("box.moved");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    const isMany = this.isManyBox(value.tz);
+
+    for (const part of this.familyTypes(isMany)) {
+      const name = this.boxedPart(part, isMany) ?? "";
+      const place = this.boxPlace(frame, value, name);
+      if (place == undefined || !this.isBoxPartOf(target, part)) {
+        continue;
+      }
+
+      const raw = this.loaded(frame, place);
+      const hit = made.block("box.hit");
+      const next = made.block("box.next");
+
+      made.conditionalBranch(this.hasValue(frame, raw), hit, next);
+      made.open(hit);
+
+      const inside = this.insideValue(frame, raw, part);
+      const boxed = this.boxConverted(frame, inside, target, loc);
+      if (boxed == undefined) {
+        return undefined;
+      }
+
+      values.push(boxed.value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    this.boxStopped(frame);
+    made.open(end);
+
+    if (values.length == 0) {
+      return this.boxDummy(target);
+    }
+
+    const found = made.phi(kPointerType, values, blocks);
+
+    this.dropping(frame, value);
+
+    return { type: kPointerType, value: found, tz: target, owned: true };
+  }
+
+  private isBoxPartOf(target: Type, part: Type): boolean {
+    if (target.kind != TypeKind.Union || !this.isMixed(target)) {
+      return true;
+    }
+
+    return this.values.types
+      .definedParts(target)
+      .some((one) => this.boxedAs(one).id == part.id);
+  }
+
+  private boxDummy(target: Type): IrValue {
+    const value = this.ir.zero(kPointerType);
+
+    return { type: kPointerType, value, tz: target };
+  }
+
+  private boxHolding(
+    frame: Read<Frame>,
+    value: IrValue,
+    name: string,
+    target: Type,
+  ): IrValue | undefined {
+    const type = this.boxType(this.isManyBox(target));
+    const layout = this.layoutOf(type);
+    const field = this.layoutField(layout, name);
+    if (layout == undefined || field == undefined) {
+      return undefined;
+    }
+
+    const object = this.allocated(frame, layout);
+    const place = this.fieldPlaceOf(frame, object, layout, field);
+
+    this.stored(frame, place, this.somewhere(frame, value, field.type));
+    this.objectClosed(frame, object, type);
+
+    return { type: kPointerType, value: object, tz: target, owned: true };
+  }
+
+  private boxLooking(
+    frame: Read<Frame>,
+    value: IrValue,
+    name: string,
+    target: Type,
+  ): IrValue | undefined {
+    const type = this.boxType(this.isManyBox(target));
+    const layout = this.layoutOf(type);
+    const field = this.layoutField(layout, name);
+    if (layout == undefined || field == undefined) {
+      return undefined;
+    }
+
+    const view = frame.made.slot(layout.struct, "box");
+    const count = frame.made.field(kObjectHeader, view, 0);
+    const kind = frame.made.field(kObjectHeader, view, 1);
+    const shape = this.viewActShape(type, layout);
+    if (shape != kNoShape) {
+      this.ledger.viewMade(view, shape);
+    }
+
+    this.emptied(frame, layout.struct, view);
+    frame.made.store(this.ir.integer(kIntType, kImmortalCount), count);
+    frame.made.store(layout.descriptor, kind);
+
+    const place = this.namedField(frame.made, view, layout, field);
+
+    frame.made.store(this.somewhere(frame, value, field.type).value, place);
+
+    return { type: kPointerType, value: view, tz: target };
+  }
+
+  private boxPlace(
+    frame: Read<Frame>,
+    box: Read<IrValue>,
+    name: string,
+  ): Place | undefined {
+    const layout = this.layoutOf(this.boxType(this.isManyBox(box.tz)));
+    const field = this.layoutField(layout, name);
+    if (layout == undefined || field == undefined) {
+      return undefined;
+    }
+
+    const pointer = this.namedField(frame.made, box.value, layout, field);
+
+    return { pointer, type: field.ir, tz: field.type, owner: -1 };
+  }
+
+  private unboxed(
+    frame: Frame,
+    box: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (target.kind == TypeKind.Undefined) {
+      this.dropping(frame, box);
+
+      return this.undefinedValue(target);
+    }
+
+    const present = this.optionalInner(target);
+    if (present != undefined && this.optionalInner(box.tz) != undefined) {
+      return this.unboxedMaybe(frame, box, target, present, loc);
+    }
+
+    const wanted = present ?? target;
+    if (this.isShiftedList(wanted)) {
+      return this.listUnboxed(frame, box, target, loc);
+    }
+
+    const name = this.boxedPart(wanted, this.isManyBox(box.tz));
+    if (name == undefined) {
+      return this.boxAbsent(target);
+    }
+
+    const place = this.boxPlace(frame, box, name);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const raw = this.loaded(frame, place);
+    const inner = this.optionalInner(place.tz) ?? place.tz;
+    const isMoved = box.owned == true && this.isMovable(raw);
+    let found = this.insideValue(frame, raw, inner);
+
+    if (isMoved) {
+      found = this.emptiedField(frame, place, found);
+    }
+    if (raw.type == kPointerType) {
+      this.boxChecked(frame, raw);
+    }
+    if (isMoved) {
+      this.dropping(frame, box);
+    } else if (box.owned == true) {
+      found = this.copiedPart(frame, box, found);
+    }
+
+    return this.converted(frame, found, target, loc);
+  }
+
+  private unboxedMaybe(
+    frame: Frame,
+    box: IrValue,
+    target: Type,
+    inner: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const made = frame.made;
+    const { type, value, owned, ownedFlag } = box;
+    const tz = this.optionalInner(box.tz) ?? box.tz;
+    const has = this.hasValue(frame, box);
+    const before = made.currentBlock();
+    const test = made.block("maybe.here");
+    const done = made.block("maybe.end");
+    const result = this.irType(target);
+    if (result == undefined) {
+      return undefined;
+    }
+
+    made.conditionalBranch(has, test, done);
+    made.open(test);
+
+    const whole: IrValue = { type, value, tz, owned, ownedFlag };
+    const found = this.unboxed(frame, whole, inner, loc);
+    const shifted = this.convertedOrNone(frame, found, target, loc);
+    if (shifted == undefined) {
+      return undefined;
+    }
+
+    const after = made.currentBlock();
+
+    made.branch(done);
+    made.open(done);
+
+    const none = this.ir.zero(result);
+
+    return {
+      type: result,
+      value: made.phi(result, [none, shifted.value], [before, after]),
+      tz: target,
+      owned: shifted.owned,
+    };
+  }
+
+  private boxChecked(frame: Read<Frame>, raw: IrValue): void {
+    const made = frame.made;
+    const has = this.hasValue(frame, raw);
+    const found = made.block("box.found");
+    const missed = made.block("box.missed");
+
+    made.conditionalBranch(has, found, missed);
+    made.open(missed);
+    this.boxStopped(frame);
+    made.open(found);
+  }
+
+  private boxStopped(frame: Read<Frame>): void {
+    const target: RuntimeTarget = { module: kRuntimeModule, name: kPanicText };
+    const text = this.stringValue(kBoxStopText);
+
+    this.runtimeFunctionCall(frame, target, [], [text], 0);
+    frame.made.unreachable();
+  }
+
+  private isCopiedOut(frame: Read<Frame>, expr: NameExpr): boolean {
+    const seen = this.typeOf(expr);
+    if (seen == undefined || this.isBoxed(seen)) {
+      return false;
+    }
+    const isPlain = this.isString(seen) || this.isDecimal(seen);
+    if (!isPlain && this.isManaged(seen) && !this.values.isCopy(seen)) {
+      return false;
+    }
+
+    const target = this.values.valueTargetOf(expr, frame.module);
+    if (target == undefined) {
+      return false;
+    }
+
+    const key = this.placeKey(target.module, target.loc);
+
+    return this.isBoxed(this.places.get(key)?.tz);
+  }
+
+  private boxAbsent(target: Type): IrValue | undefined {
+    const type = this.irType(target);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return { type, value: this.ir.zero(type), tz: target };
+  }
+}

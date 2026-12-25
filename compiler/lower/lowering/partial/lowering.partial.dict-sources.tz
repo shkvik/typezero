@@ -28,6 +28,7 @@ import {
   kMapAddText,
   kMapCopy,
   kMapCopyName,
+  kMapPairsName,
   kMapDelete,
   kMapDeleteText,
   kMapDrop,
@@ -145,6 +146,20 @@ partial class Lowering {
     return this.values.types.store.keyOf(object);
   }
 
+  private dictSource(
+    frame: Frame,
+    expr: Expr,
+    from: Type | undefined,
+  ): IrValue | undefined {
+    if (from == undefined || !this.isString(from)) {
+      return this.sourceItems(frame, expr);
+    }
+
+    const list = this.values.types.store.arrayOf(from);
+
+    return this.textSpread(frame, expr, list);
+  }
+
   private newDictFrom(
     frame: Frame,
     expr: NewExpr,
@@ -165,7 +180,7 @@ partial class Lowering {
       return this.dictCopy(frame, sourceExpr, type);
     }
 
-    const items = this.sourceItems(frame, tree.exprOf(source.exprId));
+    const items = this.dictSource(frame, exprExpr, from);
     if (items == undefined || items.tz.kind != TypeKind.Array) {
       this.notLowered(frame.module, expr.loc, "a dictionary from this source");
 
@@ -232,10 +247,23 @@ partial class Lowering {
       return this.partKept(part, given);
     }
 
+    if (source != undefined && this.isString(source)) {
+      return this.textSpread(frame, expr, object);
+    }
+    if (source?.kind == TypeKind.Tuple) {
+      return this.tupleSpread(frame, expr, object);
+    }
+    if (!isListed && source != undefined && this.isPairsMap(source)) {
+      const pairs = this.mapListed(frame, kMapPairsName, expr, source);
+
+      return this.convertedOrNone(frame, pairs, object, expr.loc);
+    }
+
     const isDict = isListed || source?.kind == TypeKind.Dict;
     const item = this.itemOf(object);
     const isCopy = item != undefined && this.values.isCopy(item);
-    if (!isDict || !isCopy) {
+    const isLooked = isDict && this.isLookingArray(object);
+    if (!isLooked && (!isDict || !isCopy)) {
       this.notLowered(frame.module, expr.loc, "a spread of this value");
 
       return undefined;
@@ -244,6 +272,12 @@ partial class Lowering {
     const items = this.loopSource(frame, expr);
 
     return this.convertedOrNone(frame, items, object, expr.loc);
+  }
+
+  private isPairsMap(type: Type): boolean {
+    const isMap = type.kind == TypeKind.Dict && type.dict == DictKind.Map;
+
+    return isMap && this.isTzMap(type) && this.isCopyEntries(type);
   }
 
   private listedDict(expr: Expr): MemberExpr | undefined {
@@ -456,6 +490,9 @@ partial class Lowering {
         tree.exprOf(listed.objectId),
         this.isKeyList(listed),
       );
+    }
+    if (type != undefined && this.isPairsMap(type)) {
+      return this.mapListed(frame, kMapPairsName, expr, type);
     }
     if (type != undefined && type.kind == TypeKind.Dict) {
       const sourceExpr = tree.exprOf(source.exprId);

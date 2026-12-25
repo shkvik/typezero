@@ -1,0 +1,33 @@
+class User {
+  public name: string;
+  public age: int;
+
+  public constructor(name: string, age: int) {
+    this.name = name;
+    this.age = age;
+  }
+}
+
+type Mixed = { b: string; a: int; c: boolean };
+type Spot = { readonly x: int; readonly y: int };
+
+function described(value: Read<Mixed>): string {
+  const parts: string[] = [];
+
+  for (const [name, item] of Object.entries(value)) {
+    parts.push(`${name}=${item}`);
+  }
+
+  return parts.join(",");
+}
+
+function main(): void {
+  const mixed: Mixed = { c: true, b: "x", a: 1 };
+  const spot: Spot = { x: 3, y: 4 };
+
+  console.log(Object.keys(mixed), Object.values(mixed), described(mixed));
+  console.log(Object.keys(new User("u", 5)), Object.values(spot), Object.keys(spot));
+  console.log(Object.values(spot).reduce((sum, one) => sum + one, 0));
+}
+
+main();

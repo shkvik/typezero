@@ -1,0 +1,13 @@
+Map(2) {
+  'a' => [ 'apple', 'avocado' ],
+  'b' => [ 'banana', 'blueberry' ]
+}
+[ 2, 4 ] Map(2) { false => [ 1, 3, 5 ], true => [ 2, 4 ] }
+[Object: null prototype] {
+  '5': [ 'apple' ],
+  '7': [ 'avocado' ],
+  '6': [ 'banana' ],
+  '9': [ 'blueberry' ]
+}
+1 [ 'a', 'c' ]
+2 [ 'bb' ]

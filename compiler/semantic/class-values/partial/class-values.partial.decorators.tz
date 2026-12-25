@@ -1,0 +1,261 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { ExprKind } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  DecorateRun,
+  DecoratorPlace,
+} from "../../code/expression-types/types/expression-types.types.tz";
+import { ClassValues } from "../class-values.tz";
+import { kClassMark, kDecoratedName } from "../const/class-values.const.tz";
+import { DecoratorUse, ValueClass } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private decoratedNoted(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walkedClasses.slice()) {
+      const decl = tree.classOf(id);
+      if (this.values.types.isDecoratedClass(decl)) {
+        this.classNoted(decl, module);
+      }
+    }
+  }
+
+  private replacedNoted(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Assign) {
+        continue;
+      }
+
+      const target = tree.exprOf(expr.targetId);
+      if (target.kind != ExprKind.Member || target.name != "value") {
+        continue;
+      }
+
+      const holder = this.values.answers.typeOf(tree.exprOf(target.objectId));
+      if (holder != undefined && this.methodPattern(holder) != undefined) {
+        this.report(module, expr.loc, Code.ClassDecoratorReplaces, {});
+      }
+    }
+  }
+
+  private decoratorsWritten(): void {
+    for (const { id, module } of this.walkedClasses.slice()) {
+      this.classDecorated(id, module);
+    }
+  }
+
+  private classDecorated(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const decl = tree.classOf(id);
+    const end = decl.source?.end;
+    if (!this.values.types.isDecoratedClass(decl) || end == undefined) {
+      return;
+    }
+
+    const one = this.classNoted(decl, module);
+    const lines: string[] = [];
+
+    this.nameUsed(`${one.written}${kClassMark}`, module);
+
+    for (const run of this.decorateRuns(decl)) {
+      const uses = this.usesOfRun(run, one);
+
+      this.usesWritten(uses, module, lines);
+    }
+
+    const name = `${kDecoratedName}${one.number}`;
+    const body = lines.join("\n");
+    const text = `function ${name}(): void {\n${body}\n}\n\n${name}();`;
+
+    this.moduleTexts.edited(module, end, end, `\n\n${text}`);
+  }
+
+  private readonly decorateRuns(decl: ClassDecl): DecorateRun[] {
+    const runs = this.values.types.memberRuns(decl);
+    const uses = this.values.types.classUses(decl);
+
+    runs.sort((first, second) => {
+      if (first.isStatic == second.isStatic) {
+        return first.at - second.at;
+      }
+      if (first.isStatic) {
+        return 1;
+      }
+
+      return -1;
+    });
+
+    if (uses.length > 0) {
+      runs.push({
+        decl,
+        target: { place: DecoratorPlace.Class },
+        uses,
+        isStatic: false,
+        at: decl.loc,
+      });
+    }
+
+    return runs;
+  }
+
+  private usesOfRun(run: Read<DecorateRun>, one: ValueClass): DecoratorUse[] {
+    const target = run.target;
+    const uses: DecoratorUse[] = [];
+    let name = "undefined";
+    let methodLoc = -1;
+
+    if (target.place == DecoratorPlace.Field) {
+      name = JSON.stringify(target.field.name);
+    }
+    if (target.place == DecoratorPlace.Method) {
+      name = JSON.stringify(target.method.name);
+      methodLoc = target.method.loc;
+    }
+
+    for (const { decorator, param } of run.uses) {
+      const given = [`${one.written}${kClassMark}`];
+
+      if (target.place != DecoratorPlace.Class || param >= 0) {
+        given.push(name);
+      }
+      if (param >= 0) {
+        given.push(`${param}`);
+      }
+
+      uses.push({
+        exprId: decorator.exprId,
+        loc: decorator.loc,
+        methodLoc: param >= 0 ? -1 : methodLoc,
+        given,
+      });
+    }
+
+    return uses.drain().map((use) => this.useFilled(use, one));
+  }
+
+  private useFilled(use: DecoratorUse, one: ValueClass): DecoratorUse {
+    const { exprId, loc, methodLoc } = use;
+    const given = use.given.slice();
+    const type = this.decoratorShape(exprId, one.module);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return { exprId, loc, methodLoc, given };
+    }
+
+    const result = this.values.types.store.returnTypeOf(type);
+    const isPlain =
+      result.kind == TypeKind.Void || result.kind == TypeKind.Undefined;
+    const wanted = this.values.types.store.paramsOf(type);
+    const third = wanted[2]?.type;
+    if (!isPlain) {
+      this.report(one.module, loc, Code.ClassDecoratorReplaces, {});
+    }
+    if (methodLoc >= 0 && third != undefined) {
+      const text = this.descriptorText(one, methodLoc);
+      const pattern = this.methodPattern(third);
+      const shape = this.methodShape(one.module, methodLoc);
+
+      given.push(text);
+
+      if (pattern != undefined && shape != undefined) {
+        this.typesGiven(exprId, one.module, pattern, shape.result);
+      }
+    }
+    if (!this.values.types.store.hasRest(type)) {
+      given.length = Math.min(given.length, wanted.length);
+    }
+
+    return { exprId, loc, methodLoc, given };
+  }
+
+  private methodPattern(type: Type): Type | undefined {
+    const wanted = this.values.types.definedType(type);
+    if (wanted.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    const held = this.values.types.store
+      .fieldsOf(wanted)
+      .find((field) => field.name == "value");
+    if (held == undefined || held.type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.values.types.store.returnTypeOf(held.type);
+  }
+
+  private typesGiven(id: int, module: int, pattern: Type, given: Type): void {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Name) {
+      return;
+    }
+
+    const target = this.values.valueTargetOf(callee, module);
+    const fnId = this.functionIds.get(`${target?.module} ${target?.loc}`);
+    if (target == undefined || fnId == undefined) {
+      return;
+    }
+
+    const found = new Map<int, Type>();
+
+    this.typesMatched(pattern, given, found);
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = tree.exprAt(args[index]?.exprId);
+      if (arg == undefined) {
+        continue;
+      }
+
+      const type = this.values.answers.typeOf(arg);
+      const wanted = this.paramAt(target.module, target.loc, index);
+      if (type != undefined && wanted != undefined) {
+        this.typesMatched(wanted, type, found);
+      }
+    }
+
+    const params = tree.typeParamsOf(tree.functionOf(fnId).typeParamsList);
+    const names: string[] = [];
+
+    for (const type of this.values.types.parameterTypes(
+      target.module,
+      params,
+    )) {
+      if (this.values.types.isListParameter(type)) {
+        continue;
+      }
+
+      const one = found.get(type.id);
+      if (one == undefined) {
+        return;
+      }
+
+      names.push(this.typeNamed(one));
+    }
+
+    const at = this.tokenIndex(module, callee.loc);
+    const end = this.moduleTexts.token(module, at)?.end ?? callee.loc;
+    const next = this.moduleTexts.kindAt(module, at + 1);
+    if (names.length == 0 || next == TokenKind.Less) {
+      return;
+    }
+
+    for (const name of names) {
+      this.callUsed(name, module);
+    }
+
+    this.moduleTexts.edited(module, end, end, `<${names.join(", ")}>`);
+  }
+}

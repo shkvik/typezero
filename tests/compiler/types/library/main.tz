@@ -21,7 +21,6 @@ let memory: ArrayBuffer = new ArrayBuffer(8);
 let view: DataView = new DataView(memory);
 let buffer: Buffer = Buffer.alloc(2);
 let node: Buffer = NodeBuffer.alloc(2);
-let weak: WeakRef<Point> = new WeakRef<Point>(new Point(1));
 let encoder: TextEncoder = new TextEncoder();
 let timer: Timeout = setTimeout((): void => {}, 1);
 let soon: Immediate = setImmediate((): void => {});
@@ -41,6 +40,6 @@ let handle: NodeJS.Timeout = timer;
 
 function digest(hash: Hash, stats: Stats, stream: Readable<string>): void {}
 
-console.log(moment, pattern, bytes, wide, memory, view, buffer, node, weak);
+console.log(moment, pattern, bytes, wide, memory, view, buffer, node);
 console.log(encoder, timer, soon, plain, steps, frozen, good, encoding);
 console.log(failure, found, format, locale, wrapped, handle, digest);

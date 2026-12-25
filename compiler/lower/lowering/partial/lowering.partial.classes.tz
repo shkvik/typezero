@@ -7,6 +7,8 @@ import {
 import {
   CallExpr,
   MemberExpr,
+  Expr,
+  ExprKind,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import {
@@ -281,7 +283,6 @@ partial class Lowering {
     const isPlain =
       !fn.isAsync &&
       !fn.isGenerator &&
-      !this.values.types.store.takesRest(shape) &&
       tree
         .paramsOf(fn.paramsList)
         .every((param) => this.isPlainParameter(param));
@@ -382,6 +383,32 @@ partial class Lowering {
     return id;
   }
 
+  private heldAsUnion(
+    frame: Read<Frame>,
+    expr: Expr,
+    self: Read<IrValue>,
+    object: Type,
+  ): Type {
+    const type = this.nameHeldType(frame, expr) ?? self.tz;
+    if (this.isClassUnion(type)) {
+      return type;
+    }
+
+    return object;
+  }
+
+  private nameHeldType(frame: Read<Frame>, expr: Expr): Type | undefined {
+    const target =
+      expr.kind == ExprKind.Name
+        ? this.values.valueTargetOf(expr, frame.module)
+        : undefined;
+    if (target == undefined) {
+      return undefined;
+    }
+
+    return this.places.get(this.placeKey(target.module, target.loc))?.tz;
+  }
+
   private methodCall(
     frame: Frame,
     call: CallExpr,
@@ -390,18 +417,8 @@ partial class Lowering {
   ): IrValue | undefined {
     const tree = this.values.types.program.tree;
 
-    const found = this.ownedMethod(object, member.name);
-    if (this.hasVariants(found)) {
-      const name = this.calledName(call);
-
-      this.notLowered(
-        frame.module,
-        call.loc,
-        `a call of overloaded method ${name}`,
-      );
-
-      return undefined;
-    }
+    const found =
+      this.chosenMethod(object, call) ?? this.ownedMethod(object, member.name);
 
     const decl = found?.decl;
     const fn = found?.fn;
@@ -461,7 +478,9 @@ partial class Lowering {
     const dispatched = this.virtualCall(frame, object, fn, self, args, target);
     const receiver = spot?.address ?? this.recordAddress(frame, self);
 
-    this.guestNoted(receiver, object, found.owner);
+    const held = this.heldAsUnion(frame, objectExpr, self, object);
+
+    this.guestNoted(receiver, held, found.owner);
 
     const made = dispatched ?? frame.made.call(callee, [receiver].concat(args));
     const answer: IrValue = { type: result, value: made, tz: shape.result };

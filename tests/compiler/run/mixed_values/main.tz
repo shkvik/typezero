@@ -1,0 +1,66 @@
+type Id = string | int;
+
+function shown(id: Id): string {
+  if (typeof id == "string") {
+    return `text ${id}`;
+  }
+
+  return `number ${id + 1}`;
+}
+
+function made(isText: boolean): Id {
+  if (isText) {
+    return "a";
+  }
+
+  return 5;
+}
+
+class Row {
+  public id: Id;
+  public readonly note: string | int | undefined;
+
+  public constructor(id: Id, note?: string | int) {
+    this.id = id;
+    this.note = note;
+  }
+}
+
+function main(): void {
+  console.log(shown("x"), shown(7), shown(made(true)), shown(made(false)));
+
+  const all: Id[] = ["a", 1, "b", 2];
+  let count = 0;
+
+  for (const id of all) {
+    if (typeof id == "int") {
+      count += id;
+    }
+  }
+
+  console.log(count, all.length, all);
+
+  const row = new Row(5, "five");
+
+  row.id = "six";
+  console.log(shown(row.id), row.note ?? "none", new Row("x").note ?? 0);
+  console.log(row);
+
+  const byId = new Map<string, Id>();
+
+  byId.set("a", 1);
+  byId.set("b", "two");
+
+  const found = byId.get("b");
+
+  if (found != undefined) {
+    console.log(shown(found), found == "two", found == 2);
+  }
+
+  const parsed = made(false);
+  const text = `id ${parsed}`;
+
+  console.log(text, JSON.stringify(all), JSON.stringify({ id: parsed }));
+}
+
+main();

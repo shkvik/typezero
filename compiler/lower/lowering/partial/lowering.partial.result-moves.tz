@@ -84,6 +84,9 @@ partial class Lowering {
     loc: int,
     isTaken: boolean,
   ): IrValue | undefined {
+    if (this.isEmptyHalf(half.tz)) {
+      return this.undefinedValue(result);
+    }
     if (!isTaken) {
       return this.branchOwned(frame, half, result, loc);
     }

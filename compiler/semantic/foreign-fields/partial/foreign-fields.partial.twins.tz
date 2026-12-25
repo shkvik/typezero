@@ -1,0 +1,118 @@
+import { ForeignFields } from "../foreign-fields.tz";
+import { NewExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { kNoClass } from "../const/foreign-fields.const.tz";
+import {
+  PartSlot,
+  PartSource,
+  Where,
+} from "../types/foreign-fields.types.tz";
+
+partial class ForeignFields {
+  private twinKey(id: int, key: string): string {
+    const slots = this.slotsOf(id);
+    const slot = slots.find((one) => one.key == key);
+    if (slot == undefined) {
+      return key;
+    }
+
+    let best = key;
+
+    for (const one of slots) {
+      const isBetter =
+        one.key.length < best.length ||
+        (one.key.length == best.length && one.key < best);
+      if (isBetter && this.areTwins(id, one, slot)) {
+        best = one.key;
+      }
+    }
+
+    return best;
+  }
+
+  private readonly areTwins(
+    id: int,
+    first: PartSlot,
+    second: PartSlot,
+  ): boolean {
+    if (first.key == second.key) {
+      return true;
+    }
+
+    const isTyped =
+      this.slotTypeId(first) == this.slotTypeId(second) &&
+      this.entryOf(first.home)?.isGeneric != true &&
+      this.entryOf(second.home)?.isGeneric != true;
+
+    return isTyped && !this.apart.has(this.pairOf(id, first.key, second.key));
+  }
+
+  private readonly slotTypeId(slot: PartSlot): int {
+    const field = this.fieldsOf(slot.home).find((one) => one.name == slot.name);
+
+    return field?.type.id ?? -1;
+  }
+
+  private readonly pairOf(id: int, first: string, second: string): string {
+    if (first < second) {
+      return `${id} ${first} ${second}`;
+    }
+
+    return `${id} ${second} ${first}`;
+  }
+
+  private twinsNoted(expr: NewExpr, where: Where): void {
+    const id = this.classOf(expr);
+    if (id == kNoClass) {
+      return;
+    }
+
+    const keys = this.slotsOf(id).map((one) => one.key);
+    const sources: (PartSource | undefined)[] = [];
+
+    for (const key of keys) {
+      sources.push(this.slotSource(expr, key, where));
+    }
+
+    for (let index = 0; index < keys.length; index++) {
+      for (let other = index + 1; other < keys.length; other++) {
+        const first = sources[index];
+        const second = sources[other];
+        if (first == undefined || second == undefined) {
+          continue;
+        }
+        if (!this.isSame(first, second)) {
+          this.twinsParted(id, keys[index] ?? "", keys[other] ?? "");
+        }
+      }
+    }
+  }
+
+  private twinsParted(id: int, first: string, second: string): void {
+    let at = id;
+
+    while (at != kNoClass) {
+      const pair = this.pairOf(at, first, second);
+      if (!this.apart.has(pair)) {
+        this.apart.add(pair);
+        this.isParted = true;
+      }
+
+      at = this.entryOf(at)?.baseId ?? kNoClass;
+    }
+  }
+
+  private isReadSlot(id: int, slot: PartSlot): boolean {
+    return this.slotsOf(id).every(
+      (one) => one.isRead || !this.areTwins(id, one, slot),
+    );
+  }
+
+  private forgotten(): void {
+    this.cells.clear();
+    this.methodNeeds.clear();
+    this.paramNeeds.clear();
+    this.lookKeys.clear();
+    this.isParted = false;
+    this.isMoving = true;
+  }
+}

@@ -309,6 +309,7 @@ partial class ExpressionTypes {
       case TypeKind.Dict:
       case TypeKind.Tuple:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
         return Code.ArrayTextObjects;
       case TypeKind.Instance:
         return this.types.instanceTextCode(held);
@@ -372,6 +373,7 @@ partial class ExpressionTypes {
       case TypeKind.Dict:
       case TypeKind.Tuple:
       case TypeKind.AnyObject:
+      case TypeKind.Shareable:
       case TypeKind.Result:
         return Code.SortObjects;
       case TypeKind.Instance:

@@ -3,6 +3,7 @@ import {
   Expr,
   ExprKind,
   MemberExpr,
+  NameExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import {
@@ -293,6 +294,42 @@ partial class ExpressionTypes {
     return this.types.store.arrayOf(item);
   }
 
+  private readonly isMadeOfOpen(
+    name: NameExpr,
+    module: int,
+    depth: int,
+  ): boolean {
+    const tree = this.types.program.tree;
+
+    const target = this.targetOfName(name, module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const key = `${target.module} ${target.loc}`;
+    if (this.initializing.some((one) => one.key == key)) {
+      return true;
+    }
+    if (this.doors.has(key) || depth > 8) {
+      return false;
+    }
+
+    const variable = this.record(target.module)?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    if (init == undefined) {
+      return false;
+    }
+
+    const exprs: Expr[] = [];
+
+    this.types.exprs(init, exprs, false);
+
+    return exprs.some(
+      (one) =>
+        one.kind == ExprKind.Name && this.isMadeOfOpen(one, module, depth + 1),
+    );
+  }
+
   private memberDestination(
     one: ArgumentDestination,
     member: MemberExpr,
@@ -302,6 +339,9 @@ partial class ExpressionTypes {
 
     const memberObject = tree.exprOf(member.objectId);
     if (memberObject.kind != ExprKind.Name) {
+      return undefined;
+    }
+    if (this.isMadeOfOpen(memberObject, module, 0)) {
       return undefined;
     }
 

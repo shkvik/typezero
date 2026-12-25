@@ -1,0 +1,18 @@
+main.tz:6:13: error TZ2501: type 'U' is not assignable to type 'T'
+  list.push(other);
+            ^
+main.tz:10:13: error TZ2501: type 'string' is not assignable to type 'T'
+  list.push("x");
+            ^
+main.tz:15:16: error TZ2501: type 'string' is not assignable to type 'V'
+  map.set(key, "x");
+               ^
+main.tz:22:15: error TZ2501: type 'V' is not assignable to type 'K' of element 0
+  pairs.push([value, key]);
+              ^
+main.tz:22:22: error TZ2501: type 'K' is not assignable to type 'V' of element 1
+  pairs.push([value, key]);
+                     ^
+main.tz:31:12: error TZ2501: type 'int' is not assignable to type 'string[] | string'
+lists.push(5);
+           ^

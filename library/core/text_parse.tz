@@ -500,6 +500,63 @@ export function numberOf(text: Read<string>): Result<double, NumberError> {
   return err({ kind: "NUMBER_ERROR", code: "ERR_INVALID_NUMBER", message });
 }
 
+function digitsEnd(text: Read<string>, from: int): int {
+  let at = from;
+
+  while (at < text.length && isDigitUnit(text.charCodeAt(at) ?? 0)) {
+    at += 1;
+  }
+
+  return at;
+}
+
+function exponentEnd(text: Read<string>, from: int): int {
+  const mark = text.charCodeAt(from) ?? 0;
+  if (mark != 101 && mark != 69) {
+    return from;
+  }
+
+  let at = from + 1;
+
+  if (isSignUnit(text.charCodeAt(at) ?? 0)) {
+    at += 1;
+  }
+
+  const end = digitsEnd(text, at);
+  if (end == at) {
+    return from;
+  }
+
+  return end;
+}
+
+function leadingNumber(text: Read<string>): string {
+  const trimmed = text.trimStart();
+  let start = 0;
+
+  if (isSignUnit(trimmed.charCodeAt(0) ?? 0)) {
+    start = 1;
+  }
+
+  const whole = digitsEnd(trimmed, start);
+  let end = whole;
+
+  if (trimmed.charCodeAt(whole) == 46) {
+    end = digitsEnd(trimmed, whole + 1);
+  }
+  if (end - start == 0 || (whole == start && end == start + 1)) {
+    return trimmed;
+  }
+
+  return trimmed.slice(0, exponentEnd(trimmed, end));
+}
+
+export function leadingNumberOf(
+  text: Read<string>,
+): Result<double, NumberError> {
+  return numberOf(leadingNumber(text));
+}
+
 export function integerOf(
   text: Read<string>,
   radix: int,

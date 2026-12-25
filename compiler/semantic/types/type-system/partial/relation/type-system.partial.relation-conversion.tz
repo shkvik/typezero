@@ -20,12 +20,17 @@ partial class TypeSystem {
     if (from.kind == TypeKind.Error || to.kind == TypeKind.Error) {
       return true;
     }
+    if (from.kind == TypeKind.Tuple && this.isOpenTuple(to)) {
+      return true;
+    }
 
     switch (to.kind) {
       case TypeKind.Unknown:
-        return from.kind != TypeKind.Void;
+        return this.boxedNoted(from, from.kind != TypeKind.Void);
       case TypeKind.AnyObject:
-        return this.isObjectValue(from);
+        return this.boxedNoted(from, this.isObjectValue(from));
+      case TypeKind.Shareable:
+        return this.boxedNoted(from, this.isClassObject(from));
       case TypeKind.Json:
         return this.jsonHolds(from);
       case TypeKind.Union:
@@ -33,6 +38,46 @@ partial class TypeSystem {
       default:
         return this.fromSource(from, to);
     }
+  }
+
+  public readonly isOpenTuple(type: Type): boolean {
+    if (type.kind != TypeKind.Tuple) {
+      return false;
+    }
+
+    const items = this.store.itemsOf(type);
+
+    return items.every((item) => item.kind == TypeKind.Error);
+  }
+
+  public readonly boxedList(): Type[] {
+    return Array.from(this.boxedTypes.values());
+  }
+
+  public boundNoted(param: Type, given: Type): void {
+    const known = this.boundTypes.get(param.id)?.slice() ?? [];
+
+    if (!known.some((one) => one.id == given.id)) {
+      known.push(given);
+    }
+
+    this.boundTypes.set(param.id, known);
+  }
+
+  public readonly boundTo(param: Type): Type[] | undefined {
+    return this.boundTypes.get(param.id)?.slice();
+  }
+
+  public viewing(isOn: boolean): void {
+    this.isViewing = isOn;
+  }
+
+  private boxedNoted(from: Type, isTaken: boolean): boolean {
+    if (isTaken && !this.isViewing) {
+      this.boxedTypes.set(from.id, from);
+    }
+
+    return isTaken;
   }
 
   public readonly baseOf(type: Type): Type | undefined {
@@ -52,8 +97,22 @@ partial class TypeSystem {
     }
   }
 
+  private readonly isClassObject(from: Type): boolean {
+    switch (from.kind) {
+      case TypeKind.Instance:
+        return true;
+      case TypeKind.TypeParameter:
+        return (
+          this.store.constraintOf(from)?.kind == TypeKind.Shareable
+        );
+      default:
+        return false;
+    }
+  }
+
   private readonly isObjectValue(from: Type): boolean {
     switch (from.kind) {
+      case TypeKind.Shareable:
       case TypeKind.Object:
       case TypeKind.Instance:
       case TypeKind.Tuple:

@@ -6,10 +6,13 @@ import {
   ClassDecl,
 } from "../../../../../program/ast/types/ast.types.classes.tz";
 import {
+  AssignExpr,
+  ExprKind,
   NewExpr,
   NewKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import { TypeMark } from "../../../../../program/ast/types/ast.types.types.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   InstanceType,
@@ -89,9 +92,10 @@ partial class ExpressionTypes {
         return regExpMade;
       }
 
-      const weakMade = this.weakRefNew(expr, form.name, target, wanted, module);
-      if (weakMade != undefined) {
-        return weakMade;
+
+      const sharedMade = this.sharedNew(expr, form.name, wanted, module);
+      if (sharedMade != undefined) {
+        return sharedMade;
       }
 
       if (this.isDeclaredLibrary(target.module, target.loc)) {
@@ -352,6 +356,43 @@ partial class ExpressionTypes {
     }
 
     return instance;
+  }
+
+  private ownerGivenMarked(assign: AssignExpr, module: int): void {
+    const tree = this.types.program.tree;
+
+    const target = tree.exprOf(assign.targetId);
+    const value = tree.exprOf(assign.valueId);
+    if (target.kind != ExprKind.Member || value.kind != ExprKind.New) {
+      return;
+    }
+    if (!this.isThisName(tree.exprOf(target.objectId), module)) {
+      return;
+    }
+
+    const self = this.selves[this.selves.length - 1];
+    const made = this.newTargetOf(value, module);
+    if (self == undefined || this.isCopy(self)) {
+      return;
+    }
+
+    const decl = this.record(made?.module ?? -1)?.classes.get(made?.loc ?? -1);
+    const maker = tree.functionsOf(decl?.constructorsList)[0];
+    const params = tree.paramsOf(maker?.paramsList);
+    const args = tree.argumentsOf(value.argsList);
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = tree.exprAt(args[index]?.exprId);
+      const param = params[index];
+      if (arg == undefined || !this.isThisName(arg, module)) {
+        continue;
+      }
+
+      const mark = tree.markOf(tree.typeRefAt(param?.typeId));
+      if (param?.property != undefined && mark != TypeMark.Own) {
+        this.thisObjects.add(arg.id);
+      }
+    }
   }
 
   private readonly makerOf(

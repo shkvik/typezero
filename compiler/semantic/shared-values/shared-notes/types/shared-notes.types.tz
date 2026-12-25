@@ -1,0 +1,26 @@
+import { Type } from "../../../../program/type/types/type.types.tz";
+
+export type SharedRef = {
+  readonly module: int;
+  readonly loc: int;
+  readonly content: Type;
+  readonly isMixed: boolean;
+};
+
+export type SharedUse = {
+  readonly id: int;
+  readonly module: int;
+  readonly content: Type;
+};
+
+export type SharedSide = {
+  readonly id: int;
+  readonly module: int;
+  readonly isMaybe: boolean;
+};
+
+export type SharedMaybe = {
+  readonly chain: int;
+  readonly object: int;
+  readonly module: int;
+};

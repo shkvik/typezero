@@ -1,0 +1,9 @@
+3: int int int true 3
+2: string string false 3: int string object true no list
+3: int string object true
+2: double double false | 1: string false | no list
+3 true -1
+true 1 false
+true 2
+1
+1 true

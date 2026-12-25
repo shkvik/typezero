@@ -1,0 +1,15 @@
+main.tz
+  1:6 enum Kind = int
+  6:6 type NameNode = { readonly kind: 0; readonly name: string }
+  7:6 type CallNode = { readonly kind: 1; readonly count: int }
+  8:6 type Node = NameNode | CallNode
+  10:10 named: (NameNode) => string
+  14:10 plain: (NameNode | CallNode) => string
+  18:10 kept: (NameNode | CallNode) => string
+  19:9 text: string
+  24:10 later: (NameNode | CallNode) => string
+  25:9 text: string
+  33:10 assigned: (NameNode | CallNode) => string
+  34:9 one: NameNode
+  39:10 strings: (string | int) => int
+  40:9 one: string

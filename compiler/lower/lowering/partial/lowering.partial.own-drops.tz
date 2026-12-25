@@ -134,6 +134,9 @@ partial class Lowering {
     if (this.isString(type) || this.isDecimal(type)) {
       return false;
     }
+    if (this.isBoxed(type)) {
+      return !this.values.isCopy(this.boxType(this.isManyBox(type)));
+    }
     if (this.optionalInner(type) != undefined || this.values.isCopy(type)) {
       return false;
     }

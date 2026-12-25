@@ -1,0 +1,17 @@
+import { ClassRef, ClassRefKind } from "../types/class-values.types.tz";
+
+export class ClassNotes {
+  private readonly refs: Map<string, ClassRef>;
+
+  public constructor() {
+    this.refs = new Map<string, ClassRef>();
+  }
+
+  public noteRef(module: int, loc: int, kind: ClassRefKind): void {
+    this.refs.set(`${module} ${loc}`, { module, loc, kind });
+  }
+
+  public readonly allRefs(): ClassRef[] {
+    return Array.from(this.refs.values());
+  }
+}

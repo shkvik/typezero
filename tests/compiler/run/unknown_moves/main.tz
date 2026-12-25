@@ -1,0 +1,119 @@
+class Note {
+  public constructor(public text: string) {}
+}
+
+class Slot {
+  public value: unknown;
+  public readonly seen: unknown[];
+
+  public constructor(value: Own<unknown>) {
+    this.value = value;
+    this.seen = [];
+  }
+
+  public put(value: Own<unknown>): void {
+    this.value = value;
+  }
+
+  public readonly shown(): string {
+    if (this.value instanceof Note) {
+      return `note ${this.value.text}`;
+    }
+    if (typeof this.value == "string") {
+      return `text ${this.value}`;
+    }
+
+    return typeof this.value;
+  }
+
+  public readonly look(): Read<unknown> {
+    return this.value;
+  }
+}
+
+type Make = (value: Own<unknown>) => Result<unknown, string>;
+
+function twice(value: Own<unknown>, make: Make): string {
+  const made = make(value);
+
+  if (made.isErr()) {
+    return made.error;
+  }
+
+  const inner = made.value;
+
+  if (typeof inner == "int") {
+    return `int ${inner}`;
+  }
+
+  return typeof inner;
+}
+
+function taken(all: unknown[]): Note {
+  const first = all.shift();
+
+  if (first instanceof Note) {
+    first.text += "!";
+
+    return first;
+  }
+
+  return new Note("none");
+}
+
+function main(): void {
+  const slot = new Slot(new Note("a"));
+
+  console.log(slot.shown());
+  slot.put("b");
+  console.log(slot.shown());
+  slot.value = 5;
+  slot.value = undefined;
+  console.log(slot.shown(), slot.look() == undefined);
+  slot.put([1, 2]);
+
+  const seen = slot.look();
+
+  console.log(typeof seen, seen);
+
+  const next: Make = (value) => {
+    if (typeof value == "int") {
+      return ok(value + 1);
+    }
+
+    return err("not int");
+  };
+
+  console.log(twice(5, next), twice("x", next));
+
+  const all: unknown[] = [new Note("x"), 7];
+  const note = taken(all);
+
+  console.log(note.text, taken(all).text, all.length);
+
+  let changing: unknown = "one";
+
+  changing = new Note("two");
+
+  if (changing instanceof Note) {
+    changing.text = "three";
+    console.log(changing.text);
+  }
+
+  changing = 1.5;
+  console.log(changing, JSON.stringify(slot.look()));
+
+  const pairs = new Map<string, unknown>([["a", 1], ["b", "two"]]);
+
+  for (const [name, value] of pairs) {
+    console.log(name, value);
+  }
+
+  const both: unknown = true;
+
+  if (typeof both == "boolean" && both) {
+    console.log("both");
+  }
+}
+
+main();

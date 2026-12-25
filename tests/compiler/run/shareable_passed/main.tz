@@ -1,0 +1,69 @@
+class Redlock {
+  private readonly names: Shared<string[]>;
+
+  public constructor(public readonly host: string) {
+    this.names = new Shared<string[]>();
+  }
+
+  public lock(name: string): int {
+    this.names.push(name);
+
+    return this.names.length;
+  }
+}
+
+class First {
+  public constructor(private readonly locks: Redlock) {}
+
+  public run(): int {
+    return this.locks.lock("first");
+  }
+}
+
+class Second {
+  public constructor(private readonly locks: Redlock) {}
+
+  public run(): int {
+    return this.locks.lock("second");
+  }
+}
+
+function lockOf(services: Read<Map<string, Shareable>>): Redlock | undefined {
+  const found = services.get("locks");
+
+  if (found instanceof Redlock) {
+    return found;
+  }
+
+  return undefined;
+}
+
+function main(): void {
+  const services = new Map<string, Shareable>();
+
+  services.set("locks", new Redlock("local"));
+
+  const locks = lockOf(services);
+
+  if (locks == undefined) {
+    return;
+  }
+
+  const first = new First(locks);
+  const second = new Second(locks);
+
+  console.log(first.run(), second.run(), first.run());
+
+  const given: unknown[] = [locks, first, 5];
+
+  for (const one of given) {
+    if (one instanceof Redlock) {
+      console.log("redlock", one.host, one.lock("again"));
+    }
+    if (one instanceof First) {
+      console.log("first", one.run());
+    }
+  }
+}
+
+main();

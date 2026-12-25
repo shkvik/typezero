@@ -1,0 +1,58 @@
+class Page<T> {
+  private readonly items: T[];
+
+  public constructor(items: Own<T[]>) {
+    this.items = items;
+  }
+
+  public readonly sizes(size: Read<(item: Read<T>) => int>): int[] {
+    return this.items.map((item) => size(item));
+  }
+
+  public readonly total(size: Read<(item: Read<T>) => int>): int {
+    return this.items.reduce((sum, item) => sum + size(item), 0);
+  }
+
+  public readonly numbered(): int[] {
+    return this.items.map((item, index) => index + 1);
+  }
+
+  public readonly picked(test: Read<(item: Read<T>) => boolean>): int {
+    return this.items.filter((item) => test(item)).length;
+  }
+}
+
+function grouped<T, K>(items: Read<T[]>, key: Read<(item: Read<T>) => K>): Map<K, int> {
+  const counts = new Map<K, int>();
+
+  for (const item of items) {
+    const word = key(item);
+
+    counts.set(structuredClone(word), (counts.get(word) ?? 0) + 1);
+  }
+
+  return counts;
+}
+
+function pairs<A, B>(first: Read<A[]>, second: Read<B[]>): [A, B][] {
+  const made: [A, B][] = [];
+
+  first.forEach((one, index) => {
+    const other = second[index];
+    if (other != undefined) {
+      made.push([structuredClone(one), structuredClone(other)]);
+    }
+  });
+
+  return made;
+}
+
+function main(): void {
+  const page = new Page<string>(["a", "bbb", "cc"]);
+
+  console.log(page.sizes((text) => text.length), page.total((text) => text.length));
+  console.log(page.numbered(), page.picked((text) => text.length > 1));
+  console.log(grouped(["a", "bb", "cc"], (text) => text.length), pairs([1, 2, 3], ["x", "y"]));
+}
+
+main();

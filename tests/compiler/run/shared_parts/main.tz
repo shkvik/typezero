@@ -1,0 +1,67 @@
+class Room {
+  public title: string;
+  public count: int;
+
+  public constructor(title: string) {
+    this.title = title;
+    this.count = 0;
+  }
+}
+
+class Doors {
+  public constructor(
+    private room: Room,
+    private readonly log: Shared<string[]>,
+  ) {}
+
+  public enter(name: string): void {
+    this.room.count += 1;
+    this.log.push(`${name} in ${this.room.title}`);
+  }
+}
+
+class Clock {
+  public constructor(
+    private room: Room,
+    private readonly log: Shared<string[]>,
+  ) {}
+
+  public tick(): void {
+    this.room.title += "!";
+    this.log.push(this.room.title);
+  }
+}
+
+class House {
+  private readonly room: Room;
+  private readonly doors: Doors;
+  private readonly clock: Clock;
+  public readonly log: Shared<string[]>;
+
+  public constructor() {
+    this.log = new Shared<string[]>();
+    this.room = new Room("hall");
+    this.doors = new Doors(this.room, this.log);
+    this.clock = new Clock(this.room, this.log);
+  }
+
+  public day(): void {
+    this.doors.enter("ann");
+    this.clock.tick();
+    this.doors.enter("bob");
+  }
+
+  public readonly shown(): string {
+    return `${this.room.title} ${this.room.count}`;
+  }
+}
+
+function main(): void {
+  const house = new House();
+
+  house.day();
+  console.log(house.shown());
+  console.log(house.log.join(", "));
+}
+
+main();

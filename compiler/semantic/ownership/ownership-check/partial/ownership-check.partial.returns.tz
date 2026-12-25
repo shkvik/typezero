@@ -6,6 +6,7 @@ import {
   Expr,
   ExprKind,
   NameExpr,
+  BinaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   CallbackMode,
@@ -16,7 +17,6 @@ import {
   OperandKind,
   ParamMode,
   Place,
-  ResultMode,
   WriteKind,
 } from "../types/ownership-check.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
@@ -31,15 +31,19 @@ partial class OwnershipCheck {
       const targetExpr = tree.exprOf(expr.targetId);
       const mark = this.holdMark();
       if (this.isCallTarget(targetExpr)) {
-        this.calledBase(targetExpr, expr);
-        this.evaluate(valueExpr);
+        const base = this.calledBase(targetExpr, expr);
+        if (base != undefined) {
+          this.hold(base, targetExpr);
+        }
+
+        this.evaluateAdded(expr, valueExpr);
         this.dropHolds(mark);
 
         return this.copyOperand(expr.loc);
       }
 
       this.holdTarget(targetExpr);
-      this.evaluate(valueExpr);
+      this.evaluateAdded(expr, valueExpr);
       this.dropHolds(mark);
       this.changeNamed(targetExpr, expr.loc);
       this.changePlaceOf(targetExpr, expr.loc);
@@ -99,6 +103,27 @@ partial class OwnershipCheck {
     this.evaluate(tree.exprOf(expr.valueId));
 
     return this.copyOperand(expr.loc);
+  }
+
+  private evaluateAdded(expr: AssignExpr, value: Expr): void {
+    const isLogical =
+      expr.op == BinaryOp.Nullish ||
+      expr.op == BinaryOp.LogOr ||
+      expr.op == BinaryOp.LogAnd;
+    if (!isLogical) {
+      this.evaluate(value);
+
+      return;
+    }
+
+    const target = this.values.types.program.tree.exprOf(expr.targetId);
+    const wanted = this.placeTypeOf(target) ?? this.ownTypeOf(target);
+
+    this.checkLooks(value, wanted, ParamMode.Own);
+
+    const operand = this.evaluateFor(value, CallbackMode.Kept);
+
+    this.takeValue(operand, value);
   }
 
   private calledBase(target: Expr, expr: AssignExpr): Operand | undefined {
@@ -254,6 +279,31 @@ partial class OwnershipCheck {
     return last;
   }
 
+  private readonly isNamedIn(value: Expr, key: int): boolean {
+    const inside: Expr[] = [];
+
+    this.values.types.exprs(value, inside, true);
+
+    return this.firstNameOf(key, inside) != undefined;
+  }
+
+  private evaluatedFor(key: int | undefined, value: Expr): Operand {
+    const isRead = key == undefined || this.isNamedIn(value, key);
+    if (key == undefined || isRead) {
+      return this.evaluate(value);
+    }
+
+    const before = this.replacedKey;
+
+    this.replacedKey = key;
+
+    const operand = this.evaluate(value);
+
+    this.replacedKey = before;
+
+    return operand;
+  }
+
   private assignName(name: string, expr: AssignExpr): void {
     const tree = this.values.types.program.tree;
 
@@ -268,7 +318,7 @@ partial class OwnershipCheck {
 
     this.widenLocal(key ?? -1, valueExpr, wanted);
 
-    const value = this.evaluate(valueExpr);
+    const value = this.evaluatedFor(key, valueExpr);
     if (key == undefined) {
       return;
     }
@@ -281,6 +331,7 @@ partial class OwnershipCheck {
 
     const old = this.replacedValue(key, name, expr);
 
+    this.checkWalkedShell(this.wholePlace(key), expr.loc);
     this.checkHeld(this.wholePlace(key), expr.loc, WriteKind.Whole);
 
     const holding = this.holdingOf(key);

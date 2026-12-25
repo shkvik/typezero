@@ -1,0 +1,82 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+
+partial class ExpressionTypes {
+  private filteredArray(
+    expr: CallExpr,
+    kept: Type,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.types.program.tree;
+
+    const callback = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (kept.kind != TypeKind.Array || callback == undefined) {
+      return kept;
+    }
+
+    const item = this.types.store.itemOf(kept);
+    const goal = this.types.definedType(wanted ?? kept);
+    const isWide =
+      wanted != undefined &&
+      goal.kind == TypeKind.Array &&
+      this.types.store.itemOf(goal).id == item.id;
+    if (isWide) {
+      return kept;
+    }
+
+    const proved = this.provedByTest(callback, module);
+    if (proved == undefined || proved.kind == TypeKind.Literal) {
+      return kept;
+    }
+
+    const narrowed = this.keptByGuard(item, proved);
+    if (narrowed == undefined) {
+      return kept;
+    }
+
+    return this.types.store.arrayOf(narrowed);
+  }
+
+  private provedByTest(callback: Expr, module: int): Type | undefined {
+    const tree = this.types.program.tree;
+
+    if (callback.kind == ExprKind.Function) {
+      return this.provedParam(tree.functionOf(callback.fnId), module);
+    }
+    if (callback.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.targetOfName(callback, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const fn = this.record(target.module)?.functions.get(target.loc);
+    if (fn == undefined || tree.typeParamsOf(fn.typeParamsList).length > 0) {
+      return undefined;
+    }
+
+    this.functionAt(target.module, fn.loc);
+
+    return this.provedParam(fn, target.module);
+  }
+
+  private provedParam(fn: FunctionDecl, home: int): Type | undefined {
+    const summary = this.summaryAt(`${home} ${fn.loc}`);
+    const param = summary?.params[0];
+    if (summary == undefined || param == undefined) {
+      return undefined;
+    }
+
+    return summary.whenTrue?.get(param);
+  }
+}

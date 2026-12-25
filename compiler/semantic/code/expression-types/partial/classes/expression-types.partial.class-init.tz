@@ -303,14 +303,16 @@ partial class ExpressionTypes {
   }
 
   private methodEarly(member: MemberExpr, code: Code, module: int): void {
+    const decl = this.initThisMember(member, module)?.decl;
+    if (decl == undefined || !this.isInitMethod(decl, member.name)) {
+      return;
+    }
+
     const frame = this.initThisMember(member, module);
     if (frame == undefined) {
       return;
     }
     if (this.types.ownValueField(frame, member.name) != undefined) {
-      return;
-    }
-    if (!this.isInitMethod(frame, member.name)) {
       return;
     }
 
@@ -324,13 +326,13 @@ partial class ExpressionTypes {
     this.errors.write(module, member.loc, code, { word, first });
   }
 
-  private readonly isInitMethod(frame: Read<InitFrame>, name: string): boolean {
+  private isInitMethod(decl: ClassDecl, name: string): boolean {
     const tree = this.types.program.tree;
 
     const self = this.selves[this.selves.length - 1];
     if (self == undefined || self.kind != TypeKind.Instance) {
       return this.types
-        .classMethodsNamed(frame.decl, name)
+        .classMethodsNamed(decl, name)
         .some((method) => !this.types.isStaticMethod(method));
     }
 

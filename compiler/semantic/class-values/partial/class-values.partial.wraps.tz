@@ -1,0 +1,282 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { TokenSpan } from "../../../load/module-texts/types/module-texts.types.tz";
+import {
+  FunctionShape,
+  ParameterKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kAppliedName,
+  kCalledName,
+  kWrappedName,
+} from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ThunkDraft } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private wrapsWritten(): void {
+    for (const { id, module } of this.walked.slice()) {
+      this.callWrapped(id, module);
+    }
+  }
+
+  private callWrapped(id: int, module: int): void {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    const type = this.functionNamed(callee, module);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return;
+    }
+
+    const shape = this.values.types.store.functionShapeOf(type);
+    const args = tree.argumentsOf(expr.argsList);
+
+    for (let index = 0; index < args.length; index++) {
+      const wanted = shape.params[index]?.type;
+      const arg = args[index];
+      if (wanted == undefined || arg == undefined) {
+        continue;
+      }
+      if (this.isListCall(wanted)) {
+        this.argumentWrapped(id, index, tree.exprOf(arg.exprId), module);
+      }
+    }
+  }
+
+  private isListCall(type: Type): boolean {
+    const plain = this.values.types.definedType(type);
+    if (plain.kind != TypeKind.Function) {
+      return false;
+    }
+
+    const params = this.values.types.store.paramsOf(plain);
+    const first = params[0];
+
+    return (
+      first != undefined &&
+      first.kind == ParameterKind.Rest &&
+      this.values.types.isListParameter(first.type)
+    );
+  }
+
+  private argumentWrapped(
+    id: int,
+    index: int,
+    arg: Expr,
+    module: int,
+  ): void {
+    const given = this.values.answers.typeOf(arg);
+    const span = this.argumentSpan(id, index, module);
+    if (given == undefined || span == undefined) {
+      return;
+    }
+
+    const plain = this.values.types.definedType(given);
+    if (plain.kind != TypeKind.Function || this.isListCall(plain)) {
+      return;
+    }
+
+    const name = this.wrappedCall(plain, this.titleOf(arg));
+
+    this.callUsed(name, module);
+    this.moduleTexts.edited(module, span.start, span.start, `${name}(`);
+    this.moduleTexts.edited(module, span.end, span.end, ")");
+  }
+
+  private readonly titleOf(expr: Expr): string {
+    if (expr.kind == ExprKind.Name || expr.kind == ExprKind.Member) {
+      return expr.name;
+    }
+
+    return "the function";
+  }
+
+  private argumentSpan(
+    id: int,
+    index: int,
+    module: int,
+  ): TokenSpan | undefined {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+    const callee = tree.exprOf(expr.calleeId);
+    const open = this.parenAfter(module, callee.loc);
+    const next = tree.exprAt(args[index + 1]?.exprId);
+    const self = tree.exprAt(args[index]?.exprId);
+    if (open < 0 || self == undefined) {
+      return undefined;
+    }
+
+    const close = this.moduleTexts.closeAt(module, open);
+    let first = open + 1;
+    let last = close - 1;
+
+    if (index > 0) {
+      first = this.commaBefore(module, open, self) + 1;
+    }
+    if (next != undefined) {
+      last = this.commaBefore(module, open, next) - 1;
+    } else if (this.moduleTexts.kindAt(module, last) == TokenKind.Comma) {
+      last -= 1;
+    }
+
+    const start = this.moduleTexts.token(module, first)?.start;
+    const end = this.moduleTexts.token(module, last)?.end;
+    if (start == undefined || end == undefined) {
+      return undefined;
+    }
+
+    return { start, end };
+  }
+
+  private commaBefore(module: int, open: int, expr: Expr): int {
+    const from = this.startOf(expr, module);
+    let limit = from;
+    let found = open;
+    let depth = 0;
+    let at = open + 1;
+
+    if (from < 0) {
+      limit = expr.loc;
+    }
+
+    while (this.moduleTexts.kindAt(module, at) != TokenKind.End) {
+      const token = this.moduleTexts.token(module, at);
+      const kind = this.moduleTexts.kindAt(module, at);
+      const isOpening =
+        kind == TokenKind.LParen ||
+        kind == TokenKind.LBracket ||
+        kind == TokenKind.LBrace;
+      const isClosing =
+        kind == TokenKind.RParen ||
+        kind == TokenKind.RBracket ||
+        kind == TokenKind.RBrace;
+      if (token == undefined || token.start >= limit) {
+        return found;
+      }
+      if (isOpening) {
+        depth += 1;
+      }
+      if (isClosing) {
+        depth -= 1;
+      }
+      if (kind == TokenKind.Comma && depth == 0) {
+        found = at;
+      }
+
+      at += 1;
+    }
+
+    return found;
+  }
+
+  private wrappedCall(type: Type, title: string): string {
+    if (type.kind != TypeKind.Function) {
+      return "";
+    }
+
+    const writer = new TypeWriter();
+    const text = writer.text(this.values.types, type);
+    const key = `wrapped ${text} ${title}`;
+
+    this.homesNoted(writer);
+
+    const known = this.wrapNames.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kWrappedName}${this.wrapNames.size + 1}`;
+    const shape = this.values.types.store.functionShapeOf(type);
+    const result = this.typeNamed(shape.result);
+
+    this.wrapNames.set(key, name);
+    this.functions.set(name, [
+      `export function ${name}(`,
+      `  call: Own<${text}>,`,
+      `): ${kCalledName}<${result}> {`,
+      "  return (",
+      "    _self: Read<unknown>,",
+      "    args: Own<unknown[]>,",
+      `  ): Result<${result}, ReflectError> => {`,
+      ...this.calledText(shape, title, "call"),
+      "  };",
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private appliedCall(type: Type, title: string): string {
+    if (type.kind != TypeKind.Function || this.isListCall(type)) {
+      return kAppliedName;
+    }
+
+    const writer = new TypeWriter();
+    const text = writer.text(this.values.types, type);
+    const key = `applied ${text} ${title}`;
+
+    this.homesNoted(writer);
+
+    const known = this.wrapNames.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kAppliedName}${this.wrapNames.size + 1}`;
+    const shape = this.values.types.store.functionShapeOf(type);
+    const result = this.typeNamed(shape.result);
+
+    this.wrapNames.set(key, name);
+    this.functions.set(name, [
+      `export function ${name}(`,
+      `  call: Read<${text}>,`,
+      "  _self: Read<unknown>,",
+      "  args: Own<unknown[]>,",
+      `): Result<${result}, ReflectError> {`,
+      ...this.calledText(shape, title, "call"),
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private calledText(
+    shape: Read<FunctionShape>,
+    title: string,
+    callee: string,
+  ): string[] {
+    const draft: ThunkDraft = { title, lines: [], given: [] };
+
+    for (const param of shape.params) {
+      this.argumentTaken(draft, param);
+    }
+
+    const count = draft.given.length;
+    const call = `${callee}(${draft.given.join(", ")})`;
+    const lines = this.countText(title, count).concat(draft.lines);
+
+    if (shape.result.kind == TypeKind.Void) {
+      return lines.concat([`  ${call};`, "", "  return ok();"]);
+    }
+
+    return lines.concat([`  return ok(${call});`]);
+  }
+}

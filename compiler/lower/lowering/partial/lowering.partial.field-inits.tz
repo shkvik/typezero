@@ -165,6 +165,8 @@ partial class Lowering {
       return this.emptyFieldValue(frame, type, field.loc);
     }
 
+    this.functionTitled(frame.module, field.name, init);
+
     const given = this.wantedValue(frame, init, type);
     if (given == undefined) {
       return undefined;

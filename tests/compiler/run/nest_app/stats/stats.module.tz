@@ -1,0 +1,9 @@
+import { Module } from "../lib/modules.tz";
+import { NotesModule } from "../notes/notes.module.tz";
+import { StatsController } from "./stats.controller.tz";
+
+@Module({
+  imports: [NotesModule],
+  controllers: [StatsController],
+})
+export class StatsModule {}

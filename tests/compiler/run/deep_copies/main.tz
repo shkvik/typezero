@@ -1,0 +1,51 @@
+class Note {
+  public text: string;
+  public tags: string[];
+  public next: Note | undefined;
+
+  public constructor(text: string, tags: Own<string[]>) {
+    this.text = text;
+    this.tags = tags;
+    this.next = undefined;
+  }
+}
+
+type Box = { name: string; notes: Note[]; size?: int };
+
+function main(): void {
+  const note = new Note("a", ["x"]);
+
+  note.next = new Note("b", ["y", "z"]);
+
+  const copy = structuredClone(note);
+
+  copy.tags.push("q");
+  copy.next = undefined;
+  console.log(note, copy, copy instanceof Note);
+
+  const box: Box = { notes: [copy], name: "n" };
+  const other = structuredClone(box);
+
+  other.notes.push(new Note("c", []));
+  other.name = "m";
+  console.log(box, other);
+
+  const lists = [[1, 2], [3]];
+  const twin = structuredClone(lists);
+
+  twin[0]?.push(5);
+  console.log(lists, twin);
+
+  const map = new Map<string, Note[]>([["k", [new Note("d", ["e"])]]]);
+  const same = structuredClone(map);
+
+  same.get("k")?.pop();
+  console.log(map, same);
+
+  const maybe: Note | undefined = map.get("k")?.at(0) == undefined ? undefined : new Note("w", []);
+  const again = structuredClone(maybe);
+
+  console.log(again, typeof 5, typeof note, typeof lists, typeof 1.5);
+}
+
+main();

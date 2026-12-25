@@ -1,0 +1,18 @@
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+
+export const kStrictKinds: readonly TypeKind[] = [
+  TypeKind.Array,
+  TypeKind.Boolean,
+  TypeKind.Class,
+  TypeKind.Decimal,
+  TypeKind.Dict,
+  TypeKind.Double,
+  TypeKind.Function,
+  TypeKind.Instance,
+  TypeKind.Int,
+  TypeKind.Literal,
+  TypeKind.Object,
+  TypeKind.Result,
+  TypeKind.String,
+  TypeKind.Tuple,
+];

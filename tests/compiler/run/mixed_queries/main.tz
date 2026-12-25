@@ -1,0 +1,64 @@
+type Value = string | int | Value[];
+
+type Filter = {
+  readonly field: string;
+  readonly value: string | int | boolean;
+  readonly limit?: int | "all";
+};
+
+class Query {
+  private readonly parts: (string | Filter)[];
+  private last: string | int | undefined;
+
+  public constructor() {
+    this.parts = [];
+    this.last = undefined;
+  }
+
+  public where(filter: Own<Filter>): void {
+    this.parts.push(filter);
+    this.last = filter.field;
+  }
+
+  public raw(text: string): void {
+    this.parts.push(text);
+    this.last = text.length;
+  }
+
+  public readonly text(): string {
+    const lines: string[] = [];
+
+    for (const part of this.parts) {
+      if (typeof part == "string") {
+        lines.push(part);
+      } else {
+        const value = part.value;
+
+        if (typeof value == "string") {
+          lines.push(`${part.field} = '${value}'`);
+        } else {
+          lines.push(`${part.field} = ${value}`);
+        }
+        if (part.limit != undefined && part.limit != "all") {
+          lines.push(`limit ${part.limit}`);
+        }
+      }
+    }
+
+    return `${lines.join(" ")} (${this.last ?? "none"})`;
+  }
+}
+
+function main(): void {
+  const query = new Query();
+
+  console.log(query.text());
+  query.raw("select");
+  console.log(query.text());
+  query.where({ field: "id", value: 5, limit: 10 });
+  query.where({ field: "name", value: "ann", limit: "all" });
+  query.where({ field: "on", value: true });
+  console.log(query.text());
+}
+
+main();

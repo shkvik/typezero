@@ -273,6 +273,7 @@ export const kLibraryModules: LibraryModule[] = [
       "printing_entries.tz",
       "printing_values.tz",
       "printing_objects.tz",
+      "printing_maps.tz",
       "printing_bytes.tz",
       "printing_json.tz",
       "values_equal.tz",
@@ -743,8 +744,8 @@ export const kLibraryModules: LibraryModule[] = [
     access: LibraryAccess.Global,
   },
   {
-    name: "tz:global/weakref",
-    file: "weakref.d.tz",
+    name: "tz:global/shared",
+    file: "shared.d.tz",
     parts: [],
     specs: [],
     access: LibraryAccess.Global,

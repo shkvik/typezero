@@ -1,0 +1,36 @@
+import { replace, take } from "tz:mem";
+
+class ListNode {
+  public next: ListNode | undefined;
+
+  public constructor(public value: int) {
+    this.next = undefined;
+  }
+}
+
+function cutAfter(head: ListNode, value: int): ListNode | undefined {
+  let node = head;
+
+  while (node.value != value && node.next != undefined) {
+    node = node.next;
+  }
+
+  const rest = take(node.next);
+
+  node.next = new ListNode(99);
+
+  return rest;
+}
+
+function main(): void {
+  const head = new ListNode(1);
+
+  head.next = new ListNode(2);
+  head.next.next = new ListNode(3);
+
+  const rest = cutAfter(head, 2);
+
+  console.log(rest?.value, head.next?.next?.value);
+}
+
+main();

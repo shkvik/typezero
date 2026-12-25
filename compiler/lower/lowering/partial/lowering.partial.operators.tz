@@ -21,6 +21,7 @@ import {
   kRuntimeModule,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 
 partial class Lowering {
   private binary(frame: Frame, expr: BinaryExpr): IrValue | undefined {
@@ -42,11 +43,16 @@ partial class Lowering {
         return this.comparison(frame, expr);
       case BinaryOp.Nullish:
         return this.nullish(frame, expr);
-      case BinaryOp.In:
       case BinaryOp.InstanceOf:
-        this.notLowered(frame.module, expr.loc, "this operator");
+        return this.instanceTest(frame, expr);
+      case BinaryOp.In: {
+        const has = this.tableHas(frame, expr);
+        if (has == undefined) {
+          this.notLowered(frame.module, expr.loc, "this operator");
+        }
 
-        return undefined;
+        return has;
+      }
       default:
         return this.arithmeticExpr(frame, expr);
     }
@@ -342,6 +348,42 @@ partial class Lowering {
     return { type: kIntType, value: made, tz };
   }
 
+  private wrapShifted(
+    frame: Read<Frame>,
+    op: BinaryOp,
+    left: IrValue,
+    right: IrValue,
+  ): IrValue {
+    const bits = this.bitsOf(left.tz);
+    const count = this.toLong(frame, right).value;
+    const most = this.ir.integer(kIntType, `${bits}`);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      count,
+      most,
+    );
+    const near = frame.made.select(isInside, count, this.ir.zero(kIntType));
+    const narrow: IrValue = { type: kIntType, value: near, tz: right.tz };
+    const steps = this.narrowed(frame, narrow, left.type);
+    const picked = op == BinaryOp.Shl ? IrOpcode.Shl : IrOpcode.LShr;
+    const moved = frame.made.binary(picked, left.value, steps);
+    const value = frame.made.select(isInside, moved, this.ir.zero(left.type));
+
+    return { type: left.type, value, tz: left.tz };
+  }
+
+  private readonly narrowed(
+    frame: Read<Frame>,
+    value: IrValue,
+    type: string,
+  ): LLVMValue {
+    if (value.type == type) {
+      return value.value;
+    }
+
+    return frame.made.cast(IrOpcode.Trunc, value.value, type);
+  }
+
   private shifted(
     frame: Read<Frame>,
     op: BinaryOp,
@@ -351,9 +393,7 @@ partial class Lowering {
   ): IrValue | undefined {
     const plain = this.widened(left.tz);
     if (plain.kind == TypeKind.Int && plain.wraps) {
-      this.notLowered(frame.module, loc, "a shift of a wrapping number");
-
-      return undefined;
+      return this.wrapShifted(frame, op, left, right);
     }
 
     const bits = this.bitsOf(left.tz);
@@ -427,6 +467,11 @@ partial class Lowering {
   }
 
   private panic(frame: Read<Frame>, message: string): void {
+    this.stopped(frame, message);
+    frame.made.unreachable();
+  }
+
+  private stopped(frame: Read<Frame>, message: string): void {
     const text = this.byteText(message);
     const tz = this.values.types.store.integer(64, false);
     const length = this.ir.integer(kIntType, `${text.length}`);
@@ -435,6 +480,5 @@ partial class Lowering {
     const target: RuntimeTarget = { module: kRuntimeModule, name: kPanic };
 
     this.runtimeFunctionCall(frame, target, [], [pointer, size], 0);
-    frame.made.unreachable();
   }
 }

@@ -1,0 +1,62 @@
+import { dtoOf } from "./dto.tz";
+import { kParams, ParamMark, ParamSource, Pipe } from "./marks.tz";
+import { badRequest, Context, HttpError } from "./request.tz";
+
+export function Param(key: string, pipe?: Constructor<Pipe>) {
+  return (controller: Constructor, name: string, index: int): void => {
+    kParams.push({ controller, name, index, source: FromPath, key, pipe });
+  };
+}
+
+export function Body() {
+  return (controller: Constructor, name: string, index: int): void => {
+    kParams.push({ controller, name, index, source: FromBody, key: "" });
+  };
+}
+
+export class ParseIntPipe implements Pipe {
+  public readonly transform(value: string): Result<unknown, HttpError> {
+    const parsed = parseInt(value);
+
+    if (parsed.isErr()) {
+      return err(badRequest(`${value} is not int`));
+    }
+
+    return ok(parsed.value);
+  }
+}
+
+class FromPath implements ParamSource {
+  public readonly read(
+    context: Read<Context>,
+    mark: ParamMark,
+    _type: Constructor,
+  ): Result<unknown, HttpError> {
+    const text = context.params.get(mark.key) ?? "";
+    const pipe = mark.pipe;
+
+    if (pipe == undefined) {
+      return ok(text);
+    }
+
+    const made = new pipe();
+
+    return made.transform(text);
+  }
+}
+
+class FromBody implements ParamSource {
+  public readonly read(
+    context: Read<Context>,
+    _mark: ParamMark,
+    type: Constructor,
+  ): Result<unknown, HttpError> {
+    const parsed = JSON.parse(context.request.body);
+
+    if (parsed.isErr()) {
+      return err(badRequest("the body is not JSON"));
+    }
+
+    return dtoOf(type, parsed.value);
+  }
+}

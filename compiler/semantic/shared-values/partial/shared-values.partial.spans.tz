@@ -1,0 +1,155 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind, Token } from "../../../load/token/types/token.types.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { SharedValues } from "../shared-values.tz";
+import { TokenSpan } from "../../../load/module-texts/types/module-texts.types.tz";
+
+partial class SharedValues {
+  private tokenAt(module: int, loc: int): int {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.tokenAt(program, module, loc);
+  }
+
+  private openParen(module: int, loc: int): int {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.openParen(program, module, loc);
+  }
+
+  private readonly token(module: int, index: int): Token | undefined {
+    return this.moduleTexts.token(module, index);
+  }
+
+  private readonly kindAt(module: int, index: int): TokenKind {
+    return this.moduleTexts.kindAt(module, index);
+  }
+
+  private readonly sliceOf(module: int, start: int, end: int): string {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.sliceOf(program, module, start, end);
+  }
+
+  private argumentSpan(module: int, loc: int): TokenSpan | undefined {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.argumentSpan(program, module, loc);
+  }
+
+  private wordEnd(module: int, loc: int): int {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.wordEnd(program, module, loc);
+  }
+
+  private parensOf(module: int, loc: int): TokenSpan | undefined {
+    const open = this.openParen(module, loc);
+    const start = this.token(module, open)?.end;
+    const close = this.moduleTexts.closeAt(module, open);
+    const end = this.token(module, close)?.start;
+    if (open < 0 || start == undefined || end == undefined) {
+      return undefined;
+    }
+
+    return { start, end };
+  }
+
+  private placeSpan(expr: Expr, module: int): TokenSpan | undefined {
+    const start = this.placeStart(expr, module);
+    const last = this.placeLast(expr, module);
+    const first = this.tokenAt(module, start);
+    const end = this.token(module, last)?.end;
+    const isKnown = start >= 0 && first >= 0 && last >= first;
+    if (!isKnown || end == undefined) {
+      return undefined;
+    }
+
+    return { start, end };
+  }
+
+  private wordAt(module: int, loc: int): string {
+    const program = this.values.types.program;
+
+    return this.moduleTexts.tokenText(program, module, loc);
+  }
+
+  private placeStart(expr: Expr, module: int): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        if (this.wordAt(module, expr.loc) != expr.name) {
+          return -1;
+        }
+
+        return expr.loc;
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return this.placeStart(tree.exprOf(expr.objectId), module);
+      default:
+        return -1;
+    }
+  }
+
+  private placeLast(expr: Expr, module: int): int {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+      case ExprKind.Member:
+        return this.tokenAt(module, expr.loc);
+      case ExprKind.Index: {
+        const before = this.placeLast(tree.exprOf(expr.objectId), module);
+        if (before < 0) {
+          return -1;
+        }
+
+        let open = before + 1;
+
+        if (this.kindAt(module, open) == TokenKind.QuestionDot) {
+          open += 1;
+        }
+        if (this.kindAt(module, open) != TokenKind.LBracket) {
+          return -1;
+        }
+
+        return this.moduleTexts.closeAt(module, open);
+      }
+      default:
+        return -1;
+    }
+  }
+
+  private isMaybePlace(expr: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return expr.optional || this.isMaybePlace(tree.exprOf(expr.objectId));
+      default:
+        return false;
+    }
+  }
+
+  private placeChecked(expr: Expr, module: int): TokenSpan | undefined {
+    const word = this.values.sharedWord(expr);
+    const span = this.placeSpan(expr, module);
+    if (span == undefined) {
+      this.report(module, expr.loc, Code.SharedLoose, { word });
+
+      return undefined;
+    }
+    if (this.isMaybePlace(expr)) {
+      this.report(module, expr.loc, Code.SharedMaybe, { word });
+
+      return undefined;
+    }
+
+    return span;
+  }
+}

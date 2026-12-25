@@ -1,0 +1,34 @@
+import { Injectable } from "../lib/marks.tz";
+import { IdService } from "./id.service.tz";
+import { CreateNoteDto } from "./notes.dto.tz";
+import { Note } from "./notes.types.tz";
+
+@Injectable()
+export class NotesService {
+  private readonly notes: Shared<Map<int, Note>>;
+
+  public constructor(private readonly ids: IdService) {
+    this.notes = new Shared<Map<int, Note>>();
+  }
+
+  public list(): Note[] {
+    return [...this.notes.values()];
+  }
+
+  public find(id: int): Note | undefined {
+    return this.notes.get(id);
+  }
+
+  public count(): int {
+    return this.notes.size;
+  }
+
+  public create(dto: CreateNoteDto): Note {
+    const id = this.ids.next();
+    const note: Note = { id, title: dto.title, priority: dto.priority };
+
+    this.notes.set(id, note);
+
+    return note;
+  }
+}

@@ -1,0 +1,169 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { CallArgument } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionParameter,
+  FunctionShape,
+  ParameterKind,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { GenericTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+
+partial class ExpressionTypes {
+  private listlessTarget(
+    target: Read<GenericTarget>,
+    args: Read<CallArgument[]>,
+    module: int,
+  ): GenericTarget | undefined {
+    const { name, params, decls, home, shape, loc, isLenient } = target;
+    const bound = new Map<int, Type>();
+    if (isLenient) {
+      return undefined;
+    }
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (param == undefined || !this.types.isListParameter(param)) {
+        continue;
+      }
+
+      const written = target.typeArgs[index];
+      let given: Type | undefined = undefined;
+
+      if (written == undefined) {
+        given = this.listGiven(param, shape, args, module);
+      } else {
+        const types = this.writtenArguments([written], module);
+
+        given = types?.[0];
+      }
+      if (given == undefined) {
+        return undefined;
+      }
+
+      bound.set(param.id, given);
+    }
+
+    const isKept: boolean[] = [];
+
+    for (const param of params) {
+      isKept.push(!bound.has(param.id));
+    }
+
+    const passed: FunctionParameter[] = [];
+
+    for (const param of shape.params) {
+      const type = this.listExpanded(param.type, bound);
+
+      passed.push(this.types.store.retyped(param, type));
+    }
+
+    const result = this.types.substitute(shape.result, bound);
+
+    return {
+      name,
+      params: params.filter((param, index) => isKept[index] == true),
+      decls: decls.filter((decl, index) => isKept[index] == true),
+      home,
+      shape: this.types.store.shaped(undefined, passed, result, shape.give),
+      loc,
+      typeArgs: target.typeArgs.filter((one, index) => isKept[index] == true),
+      isLenient,
+    };
+  }
+
+  private listExpanded(type: Type, bound: Read<Map<int, Type>>): Type {
+    const wide = this.types.substitute(type, bound);
+    if (type.kind != TypeKind.Function || wide.kind != TypeKind.Function) {
+      return wide;
+    }
+
+    const shape = this.types.store.functionShapeOf(wide);
+    const params: FunctionParameter[] = [];
+
+    for (const param of shape.params) {
+      if (
+        param.kind != ParameterKind.Rest ||
+        param.type.kind != TypeKind.Tuple
+      ) {
+        params.push(param);
+
+        continue;
+      }
+
+      for (const item of this.types.store.itemsOf(param.type)) {
+        params.push({
+          kind: ParameterKind.Required,
+          type: item,
+          pass: PassKind.Mut,
+        });
+      }
+    }
+
+    const made = this.types.store.shaped(
+      undefined,
+      params,
+      shape.result,
+      shape.give,
+    );
+
+    return this.types.store.functionOf(made);
+  }
+
+  private listGiven(
+    list: Type,
+    shape: Read<FunctionShape>,
+    args: Read<CallArgument[]>,
+    module: int,
+  ): Type | undefined {
+    const tree = this.types.program.tree;
+
+    for (let index = 0; index < shape.params.length; index++) {
+      const type = shape.params[index]?.type;
+      const arg = tree.exprAt(args[index]?.exprId);
+      if (type == undefined || arg == undefined) {
+        continue;
+      }
+      if (type.kind != TypeKind.Function || !this.isRestOf(type, list)) {
+        continue;
+      }
+
+      const given = this.types.definedType(this.peekType(arg, module));
+      if (given.kind == TypeKind.Function) {
+        const taken = this.types.store.functionShapeOf(given).params;
+
+        return this.types.store.plainTuple(taken.map((param) => param.type));
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly isRestOf(type: Type, list: Type): boolean {
+    const params = this.types.store.functionShapeOf(type).params;
+    const last = params[params.length - 1];
+
+    return (
+      last != undefined &&
+      last.kind == ParameterKind.Rest &&
+      last.type.id == list.id
+    );
+  }
+
+  private splitListsCheck(target: Read<GenericTarget>, module: int): void {
+    if (target.typeArgs.length > 0 || target.isLenient) {
+      return;
+    }
+
+    const lists = this.types.splitLists(target.shape);
+
+    for (const param of target.params) {
+      if (lists.some((one) => one.id == param.id)) {
+        const error = this.types.uninferredError(target, param);
+
+        this.errors.writeFound(module, error);
+      }
+    }
+  }
+}

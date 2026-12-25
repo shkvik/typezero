@@ -36,10 +36,11 @@ export const kLookMethods = [
 ];
 export const kUnsafeRequiresName = "requires";
 export const kStructuredCloneName = "structuredClone";
-export const kSharingNames = ["Shared", "SharedMut", "WeakRef"];
+export const kSharingNames = ["Shared", "SharedMut"];
 export const kTakeName = "take";
 export const kReplaceName = "replace";
 export const kSwapName = "swap";
+export const kMovingNames = [kTakeName, kReplaceName, kSwapName];
 export const kLengthName = "length";
 export const kViewName = "view";
 export const kConcatName = "concat";
@@ -69,6 +70,7 @@ export const kResultActions = [
   "andThrough",
 ];
 export const kPushName = "push";
+export const kProcessName = "process";
 export const kUnshiftName = "unshift";
 export const kSpliceName = "splice";
 export const kFillName = "fill";
@@ -77,7 +79,6 @@ export const kTakingMethods = ["pop", "shift", "splice", "drain"];
 export const kTakingListMethods = ["splice", "drain"];
 export const kSetName = "set";
 export const kAddName = "add";
-export const kWeakRefName = "WeakRef";
 export const kSearchMethods = ["includes", "indexOf", "lastIndexOf"];
 export const kKeepingMethods = [
   "push",
@@ -144,6 +145,8 @@ export const kCallbackMethods = [
   "retain",
 ];
 
+export const kStoringMethods = ["add", "fill", "push", "set", "unshift"];
+
 export const kElementMethods = ["at", "find", "findLast", "get"];
 
 export const kStrictModes: readonly ParamMode[] = [
@@ -163,3 +166,8 @@ export const kStrictResults: readonly ResultMode[] = [
   ResultMode.Own,
   ResultMode.Copy,
 ];
+
+export const kNoKey = -999999;
+export const kListingHolders = ["Object", "Map"];
+export const kListingNames = ["values", "entries", "groupBy"];
+export const kEnvName = "env";

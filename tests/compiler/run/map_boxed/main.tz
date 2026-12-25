@@ -1,0 +1,8 @@
+function main(): void {
+  const pairs: [string, int][] = [["a", 1], ["b", 2]];
+  const values = new Map<string, unknown>(pairs);
+
+  console.log(values.size);
+}
+
+main();

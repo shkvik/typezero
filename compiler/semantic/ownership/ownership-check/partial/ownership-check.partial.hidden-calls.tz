@@ -11,6 +11,7 @@ import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   Callee,
+  GenericCall,
   LoanKind,
   Operand,
   ParamMode,
@@ -18,9 +19,14 @@ import {
 import { Code } from "../../../../diagnostic/code.tz";
 import {
   kKeepingMethods,
+  kMovingNames,
   kSearchMethods,
 } from "../const/ownership-check.const.tz";
-import { kSymbolEqualsKey } from "../../hidden-code/const/hidden-code.const.tz";
+import {
+  kGenericCodeBase,
+  kSymbolEqualsKey,
+  kUnknownCode,
+} from "../../hidden-code/const/hidden-code.const.tz";
 import { HiddenKind } from "../../hidden-code/types/hidden-code.types.tz";
 
 partial class OwnershipCheck {
@@ -40,10 +46,72 @@ partial class OwnershipCheck {
     }
 
     const ids = this.freedIn(callee, info, args, isOwn);
+    const compared = this.comparedIn(callee, args, isOwn);
+    if (!isOwn || ids.length == 0) {
+      return ids.concat(compared);
+    }
 
-    ids.push(...this.comparedIn(callee, args, isOwn));
+    compared.push(this.genericCode(decls, ids));
 
-    return ids;
+    return compared;
+  }
+
+  private genericCode(decls: Read<FunctionDecl[]>, freed: Own<int[]>): int {
+    const code = kGenericCodeBase + this.genericCount;
+    const callees = decls.map((fn) => fn.id);
+
+    this.genericCount += 1;
+    this.genericCalls.push({ code, callees, freed });
+
+    return code;
+  }
+
+  private openGenericCode(): void {
+    const freeing = new Set<int>(this.unknownCallers);
+    let waiting = this.genericCalls.splice(0, this.genericCalls.length);
+    let count = waiting.length;
+
+    while (count > 0) {
+      this.spreadFreeing(freeing);
+
+      const closed: GenericCall[] = [];
+
+      for (const call of waiting.drain()) {
+        if (!call.callees.some((id) => freeing.has(id))) {
+          closed.push(call);
+
+          continue;
+        }
+        if (call.freed.includes(kUnknownCode)) {
+          freeing.add(call.code);
+        }
+
+        for (const id of call.freed) {
+          this.addCall(call.code, id);
+        }
+      }
+
+      count = waiting.length - closed.length;
+      waiting = closed;
+    }
+  }
+
+  private readonly spreadFreeing(freeing: Set<int>): void {
+    let isGrowing: boolean = true;
+
+    while (isGrowing) {
+      isGrowing = false;
+
+      for (const caller of this.staticCalls.keys()) {
+        const isFound =
+          !freeing.has(caller) &&
+          this.calleesOf(caller).some((id) => freeing.has(id));
+        if (isFound) {
+          freeing.add(caller);
+          isGrowing = true;
+        }
+      }
+    }
   }
 
   private freedIn(
@@ -55,6 +123,9 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
     const ids: int[] = [];
     const isKept = !isOwn && this.isKeeping(callee);
+    if (this.isMoving(callee, isOwn)) {
+      return ids;
+    }
     if (this.isHolderFreed(callee, info, isOwn, isKept)) {
       const holder = this.holderType(callee);
       const code = this.freedBy(holder);
@@ -193,6 +264,15 @@ partial class OwnershipCheck {
     );
   }
 
+  private readonly isMoving(callee: Expr, isOwn: boolean): boolean {
+    return (
+      !isOwn &&
+      callee.kind == ExprKind.Name &&
+      kMovingNames.includes(callee.name) &&
+      this.isMemFunction(callee)
+    );
+  }
+
   private readonly isOwnCode(fn: FunctionDecl): boolean {
     return this.ownCode.has(fn.id) || this.arrowCode.has(fn.id);
   }
@@ -253,7 +333,6 @@ partial class OwnershipCheck {
         home,
         loc,
         callees,
-        isOpen: false,
         key,
         word,
         other,
@@ -265,9 +344,9 @@ partial class OwnershipCheck {
     const end = this.lastLocIn(expr);
     const risks = this.staticRisks(end);
 
-    this.noteMovedCall(loc, ids, false);
+    this.noteMovedCall(loc, ids);
     this.noteHiddenCall(ids, loc, word);
-    this.noteRisks(risks, { code, loc, callees: ids, isOpen: false, word });
+    this.noteRisks(risks, { code, loc, callees: ids, word });
   }
 
   private equalsOf(side: Expr): int[] {

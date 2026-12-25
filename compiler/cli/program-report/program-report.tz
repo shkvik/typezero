@@ -1,5 +1,6 @@
 import { basename, extname } from "node:path";
 import { ErrorPrinter } from "../../diagnostic/error-printer/error-printer.tz";
+import { isWarning } from "../../diagnostic/message.tz";
 import { SourceError } from "../../diagnostic/types/message.types.tz";
 import { kSourceExtension } from "../../program/module/const/module.const.tz";
 import {
@@ -8,13 +9,52 @@ import {
 } from "../../program/module/types/module.types.tz";
 import { LoadResult } from "../../load/loader/types/loader.types.tz";
 import { kProgramName, kUsage, kUsageExitCode } from "../const/cli.const.tz";
+import { TextEdits } from "../../load/text-edits/text-edits.tz";
 import { kTypeScriptExtension } from "./const/program-report.const.tz";
+import { errorMovedBack } from "./error-moved-back.tz";
+import { OriginalText, PathProblems } from "./types/program-report.types.tz";
+import { SourceLines } from "../../program/source-lines/source-lines.tz";
+import { replace } from "tz:mem";
 
 export class ProgramReport {
   private failed: boolean;
+  private readonly originals: OriginalText[];
+  private readonly isQuiet: boolean;
+  private readonly lines: Map<string, SourceLines>;
+  private kept: PathProblems[];
 
-  public constructor() {
+  public constructor(isQuiet: boolean = false) {
     this.failed = false;
+    this.originals = [];
+    this.isQuiet = isQuiet;
+    this.lines = new Map<string, SourceLines>();
+    this.kept = [];
+  }
+
+  public problems(): PathProblems[] {
+    return replace(this.kept, []);
+  }
+
+  public placeOf(source: Read<SourceText>, loc: int): string {
+    const path = source.path;
+    const at = this.originalLoc(path, loc);
+
+    if (!this.lines.has(path)) {
+      const original = this.originals.find((one) => one.source.path == path);
+      const text = original?.source.text ?? source.text;
+
+      this.lines.set(path, new SourceLines(Buffer.from(text)));
+    }
+
+    const place = this.lines.get(path)?.placeOf(at);
+
+    return `${path}:${place?.line ?? 0}:${place?.column ?? 0}`;
+  }
+
+  public readonly originalLoc(path: string, loc: int): int {
+    const original = this.originals.find((one) => one.source.path == path);
+
+    return original?.edits.originalOf(loc) ?? loc;
   }
 
   public readonly hasFailed(): boolean {
@@ -81,10 +121,43 @@ export class ProgramReport {
       return;
     }
 
-    const printer = new ErrorPrinter(source);
+    const original = this.originals.find(
+      (one) => one.source.path == source.path,
+    );
+    const moved = errors.map((error) => errorMovedBack(error, original?.edits));
 
-    printer.print(errors);
-    this.fail();
+    const isFailing = errors.some((error) => !isWarning(error.code));
+
+    if (this.isQuiet) {
+      this.failed = this.failed || isFailing;
+      this.kept.push({ path: source.path, errors: moved });
+
+      return;
+    }
+
+    const printer = new ErrorPrinter(original?.source ?? source);
+
+    printer.print(moved);
+
+    if (isFailing) {
+      this.fail();
+    }
+  }
+
+  public keepOriginal(source: Read<SourceText>, edits: Own<TextEdits>): void {
+    const { path, isLibrary } = source;
+    const at = this.originals.findIndex((one) => one.source.path == path);
+    const known = at < 0 ? undefined : this.originals.splice(at, 1).pop();
+    if (known != undefined) {
+      edits.follow(known.edits);
+      this.originals.push({ source: known.source, edits });
+
+      return;
+    }
+
+    const text = Buffer.from(source.text);
+
+    this.originals.push({ source: { path, text, isLibrary }, edits });
   }
 
   public failure(message: string): void {

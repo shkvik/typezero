@@ -452,9 +452,26 @@ def brim (c : Check) (a i : Nat) : Check :=
   | some (n, _) => c.refilled (fun j full => if j = n then i :: full else full) c.note
   | none => c
 
+/-- The part `i` of the block the register points at is the part of the last class the
+block may be of: every other part that stands for a class is among `others`. -/
+def lone (c : Check) (a i : Nat) (others : List Nat) : Bool :=
+  match c.node a with
+  | some (_, shape) =>
+    shape.picked i &&
+      (List.range shape.width).all fun j => !shape.picked j || j == i || others.contains j
+  | none => false
+
+/-- The block may be held for a block of the shape from now on: the shape names the parts
+the locked block has, and when it says the block is of one of several classes, one of the
+parts that stand for a class holds something. -/
+def locks (root : Root) (shape : Shape) : Bool :=
+  shape.flat.plainIn == root.shape.locked.plainIn &&
+    (!shape.choice || root.full.any shape.picked)
+
 /-- One act. `none`: the ledger refuses the function. -/
 def step (c : Check) : Act → Option Check
-  | .make r shape => some (c.grown r shape (List.range shape.width))
+  | .make r shape =>
+    if shape.choice then none else some (c.grown r shape (List.range shape.width))
   | .made r => some (c.grown r (.list .leaf) [])
   | .copy r s => some (((c.set r (c.seen s)).noted r (c.firm s)).remarked r (c.note s))
   | .clear r => some (c.set r .null)
@@ -505,7 +522,8 @@ def step (c : Check) : Act → Option Check
     | some (n, list, shape) =>
       match shape.part i with
       | some (.own s) =>
-        if shape.fixed i then
+        if shape.picked i then none
+        else if shape.fixed i then
           if list.lent then none
           else
             some ((c.changed n (c.beside n a i) (c.spared n a i) (c.beside n a i)).taken r n list s)
@@ -538,7 +556,7 @@ def step (c : Check) : Act → Option Check
   | .lock a shape =>
     match c.mine a with
     | some (n, root) =>
-      if shape.flat == root.shape.locked then some (c.locked n root shape) else none
+      if locks root shape then some (c.locked n root shape) else none
     | none => none
   | .bare a i =>
     match c.reach a i with
@@ -546,6 +564,14 @@ def step (c : Check) : Act → Option Check
       match c.owner a with
       | some (n, root) => some (c.bared n root i)
       | none => some c
+    | none => none
+  | .last r a i others =>
+    match c.reach a i with
+    | some (tops, s) =>
+      if c.lone a i others then
+        some (((c.set r (.item tops s)).noted r (c.steady a i)).remarked r
+          { way := c.wayAt a i })
+      else none
     | none => none
 
 def run (c : Check) : List Act → Option Check

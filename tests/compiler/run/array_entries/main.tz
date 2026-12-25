@@ -1,0 +1,52 @@
+class Doc {
+  public readonly name: string;
+  public visits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.visits = 0;
+  }
+}
+
+function made(): Doc[] {
+  return [new Doc("a"), new Doc("b")];
+}
+
+function main(): void {
+  const docs = made();
+
+  for (const [index, doc] of docs.entries()) {
+    if (index == 1) {
+      continue;
+    }
+
+    console.log(index, doc.name);
+  }
+  for (const [index, doc] of made().entries()) {
+    console.log(index, doc.name);
+    if (index == 0) {
+      break;
+    }
+  }
+  for (const index of docs.keys()) {
+    console.log(index);
+  }
+  for (const doc of docs.values()) {
+    console.log(doc.name);
+  }
+  for (const [index] of ["x", "y"].entries()) {
+    console.log(index);
+  }
+
+  const map = new Map<string, int>([
+    ["x", 1],
+    ["y", 2],
+  ]);
+
+  for (const key of [...map.keys()]) {
+    map.delete(key);
+    console.log(key, map.size);
+  }
+}
+
+main();

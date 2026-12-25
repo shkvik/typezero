@@ -1,0 +1,2 @@
+export const kFacesFile = "class$faces.tz";
+export const kFaceMark = "$faces";

@@ -102,14 +102,49 @@ partial class Lowering {
       case TypeKind.Instance:
       case TypeKind.Object:
       case TypeKind.Tuple:
-      case TypeKind.Dict:
       case TypeKind.Json:
+      case TypeKind.Function:
         return { kind: 10, size: 8 };
+      case TypeKind.Dict:
+        return { kind: 10, size: 8, inner: this.mapDescriptor(type) };
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return { kind: 10, size: 8 };
+      case TypeKind.Unknown:
+        return this.optionalShape(type);
       case TypeKind.Union:
         return this.unionShape(type);
       default:
         return undefined;
     }
+  }
+
+  private mapDescriptor(type: Type): LLVMValue | undefined {
+    if (!this.isTzMap(type)) {
+      return undefined;
+    }
+
+    const none = this.ir.zero(kPointerType);
+    const key = this.descriptor(this.values.types.store.keyOf(type));
+    let value = none;
+
+    if (!this.isTzSet(type)) {
+      const item = this.values.types.store.valueOf(type);
+
+      value = this.descriptor(item) ?? none;
+    }
+
+    let mark = none;
+
+    if (this.isTable(type)) {
+      mark = key ?? none;
+    }
+
+    const parts = [key ?? none, value, mark];
+    const pair = this.ir.constStruct(parts);
+    const name = this.ir.uniqueName("tz.map.");
+
+    return this.ir.global(name, "{ ptr, ptr, ptr }", pair, true);
   }
 
   private unionShape(type: Type): DescriptorShape | undefined {
