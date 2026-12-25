@@ -554,6 +554,10 @@ partial class OwnershipCheck {
       return;
     }
 
+    if (isOwned && this.isGivenPart(key, place, init)) {
+      return this.partTaken(key, place, init);
+    }
+
     const kind = this.loanKindOf(isChanged);
     const frozen = this.isFrozenExpr(init);
     const isSteady = this.isReadonlyChain(init);

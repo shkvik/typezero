@@ -266,6 +266,9 @@ partial class Lowering {
     if (this.isInPlace(type)) {
       return this.recordHold(type);
     }
+    if (this.anyBoxes.isShape(type)) {
+      return TypeHold.Single;
+    }
     if (this.values.isCopy(type) && type.kind != TypeKind.Result) {
       return TypeHold.Shared;
     }

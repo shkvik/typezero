@@ -386,6 +386,7 @@ export type FunctionFrame = {
   readonly outerChanges: Map<string, OuterUse>;
   readonly replacedParams: Set<int>;
   readonly setFields: Set<string>;
+  readonly given: Set<int>;
   runs?: int;
 };
 

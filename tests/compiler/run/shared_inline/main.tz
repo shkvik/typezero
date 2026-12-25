@@ -1,0 +1,29 @@
+// The type of a shared object is written in place, with braces and nested arguments.
+class Desk {
+  private readonly state: Shared<{ count: int; name: string }>;
+  private readonly rows: Shared<Map<string, { seats: int[] }>>;
+
+  public constructor() {
+    this.state = new Shared<{ count: int; name: string }>({
+      count: 0,
+      name: "desk",
+    });
+    this.rows = new Shared<Map<string, { seats: int[] }>>();
+  }
+
+  public readonly add(name: string): void {
+    this.state.count += 1;
+    this.rows.set(name, { seats: [this.state.count] });
+  }
+
+  public readonly shown(): string {
+    return `${this.state.name} ${this.state.count} ${this.rows.size}`;
+  }
+}
+
+const desk = new Desk();
+const same = desk;
+
+same.add("a");
+same.add("b");
+console.log(desk.shown());

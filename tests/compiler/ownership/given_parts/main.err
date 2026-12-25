@@ -1,0 +1,15 @@
+main.tz:16:26: error TZ4004: 'made.value' was given away on line 14, so it cannot be used here
+  console.log(made.value.name);
+                         ^
+main.tz:30:12: error TZ4004: 'session' was given away on line 29, so it cannot be used here
+  all.push(session);
+           ^
+main.tz:40:26: error TZ4005: 'made.value' is given away inside the loop: on the next pass it is already gone
+    const session = made.value;
+                         ^
+main.tz:49:16: error TZ4012: 'the value' belongs to 'made', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+  return seats ?? [];
+               ^
+main.tz:55:10: error TZ4012: 'seats' belongs to 'session', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+  return seats;
+         ^

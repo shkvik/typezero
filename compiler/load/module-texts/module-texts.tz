@@ -137,23 +137,33 @@ export class ModuleTexts {
     }
 
     let depth = 0;
+    let braces = 0;
 
     while (this.kindAt(module, at) != TokenKind.End) {
       const kind = this.kindAt(module, at);
       if (kind == TokenKind.Less) {
         depth += 1;
-      } else if (kind == TokenKind.Greater) {
-        depth -= 1;
       } else if (kind == TokenKind.LParen && depth == 0) {
         return at;
-      } else if (kind == TokenKind.Semi || kind == TokenKind.LBrace) {
+      } else if (kind == TokenKind.LBrace && depth > 0) {
+        braces += 1;
+      } else if (kind == TokenKind.RBrace && braces > 0) {
+        braces -= 1;
+      } else if (this.isTypeEnd(kind, braces)) {
         return -1;
       }
 
+      depth -= this.closedBy(kind);
       at += 1;
     }
 
     return -1;
+  }
+
+  private readonly isTypeEnd(kind: TokenKind, braces: int): boolean {
+    const isEnd = kind == TokenKind.Semi && braces == 0;
+
+    return isEnd || kind == TokenKind.LBrace || kind == TokenKind.RBrace;
   }
 
   public argumentSpan(

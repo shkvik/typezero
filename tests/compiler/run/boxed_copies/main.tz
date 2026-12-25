@@ -1,0 +1,39 @@
+// `object` holds only classes that are copied: the box still has one owner.
+class GameController {
+  public readonly name: string = "game";
+}
+
+class UserController {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+function built(count: int): Result<object, string> {
+  if (count == 0) {
+    return err("none");
+  }
+
+  return ok(new GameController());
+}
+
+function plain(): object {
+  return new UserController("user");
+}
+
+const all: Constructor[] = [GameController, UserController];
+for (const one of all) {
+  const made = Reflect.construct(one, []);
+
+  console.log(one.name, made.isOk());
+}
+
+const named = Reflect.construct(UserController, ["Ann"]);
+if (named.isOk()) {
+  console.log(named.value.name);
+}
+
+console.log(built(0).isOk(), built(1).isOk());
+console.log(plain() instanceof UserController);

@@ -45,6 +45,7 @@ import "./partial/ownership-check.partial.static-writes.tz";
 import "./partial/ownership-check.partial.static-looks.tz";
 import "./partial/ownership-check.partial.given-statics.tz";
 import "./partial/ownership-check.partial.given-functions.tz";
+import "./partial/ownership-check.partial.given-parts.tz";
 import "./partial/ownership-check.partial.top-moves.tz";
 import "./partial/ownership-check.partial.defaults.tz";
 import "./partial/ownership-check.partial.unset.tz";

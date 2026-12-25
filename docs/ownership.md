@@ -371,6 +371,12 @@ console.log(mark.line); // tz: ошибка TZ4004 — mark отдан стро�
 - `ok(x)` и `err(x)` забирают некопируемый `x`, как параметр `Own`: дальше `x` нельзя (TZ4004),
   а поле, элемент массива или одолженный параметр в `Result` не положить (TZ4008, TZ4009,
   TZ4010). `ok(r.value)` забирает значение из своего `r`.
+- `const session = r.value`, а дальше `return ok(session)`, `list.push(session)` или
+  `this.last = session`: часть своего значения, которую потом отдают целиком, забирается сразу, в
+  строке `const`. После неё `r.value` уже нельзя (TZ4004), в цикле — TZ4005. Если `session` только
+  читают, это обычный взгляд, и `r` остаётся целым. Правило для `const` без `Read`, который не
+  берёт стрелка, и для пути из полей; элемент массива так не забрать. Код —
+  ownership-check.partial.given-parts.tz, тест — ownership/given_parts.
 - Класс без своего конструктора берёт конструктор родителя вместе с его пометками:
   `class Child extends Base {}`, `new Child(docs)` забирает `docs`, если так делает `Base`.
   Набросок — tmp/design/constructors-and-results.tz.

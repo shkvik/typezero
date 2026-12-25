@@ -1,0 +1,123 @@
+// A `const` taken from a part of an own value and given away later owns that part at once.
+type Session = { name: string; seats: int[] };
+
+type Pair = { first: Session; count: int };
+
+class Room {
+  private readonly kept: Session[];
+  private last: Session | undefined;
+
+  public constructor() {
+    this.kept = [];
+    this.last = undefined;
+  }
+
+  public keep(session: Own<Session>): int {
+    this.kept.push(session);
+
+    return this.kept.length;
+  }
+
+  public remember(name: string): void {
+    const made = found(name);
+    if (made.isErr()) {
+      return;
+    }
+
+    const session = made.value;
+
+    session.seats.push(9);
+    this.last = session;
+  }
+
+  public readonly shown(): string {
+    return `${this.kept.length} ${this.last?.seats.length}`;
+  }
+}
+
+function found(name: string): Result<Session, string> {
+  if (name == "") {
+    return err("no name");
+  }
+
+  return ok({ name, seats: [1, 2] });
+}
+
+function start(name: string): Result<Session, string> {
+  const made = found(name);
+  if (made.isErr()) {
+    return err(made.error);
+  }
+
+  const session = made.value;
+
+  session.seats.push(session.seats.length);
+  console.log("start", session.name);
+
+  return ok(session);
+}
+
+function counted(name: string): Result<Pair, string> {
+  const made = found(name);
+  if (made.isErr()) {
+    return err(made.error);
+  }
+
+  const first = made.value;
+  const count = first.seats.length;
+
+  return ok({ first, count });
+}
+
+function returned(pair: Own<Pair>): Session {
+  const session = pair.first;
+
+  return session;
+}
+
+function sometimes(room: Room, isKept: boolean): string {
+  const made = found("maybe");
+  if (made.isErr()) {
+    return made.error;
+  }
+
+  const session = made.value;
+  if (isKept) {
+    return `kept ${room.keep(session)}`;
+  }
+
+  return `left ${session.seats.length}`;
+}
+
+function onlyLooked(): int {
+  const made = found("look");
+  if (made.isErr()) {
+    return 0;
+  }
+
+  const session = made.value;
+
+  return session.seats.length + made.value.seats.length;
+}
+
+const room = new Room();
+for (const name of ["evening", ""]) {
+  const started = start(name);
+  if (started.isErr()) {
+    console.log(started.error);
+    continue;
+  }
+
+  console.log(started.value.name, started.value.seats.length);
+}
+
+const pair = counted("pair");
+if (pair.isOk()) {
+  console.log(pair.value.count, pair.value.first.name);
+}
+
+console.log(returned({ first: { name: "own", seats: [5] }, count: 1 }).name);
+console.log(sometimes(room, true), sometimes(room, false), onlyLooked());
+room.remember("last");
+room.remember("");
+console.log(room.shown());

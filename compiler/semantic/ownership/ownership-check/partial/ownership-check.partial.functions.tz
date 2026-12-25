@@ -327,6 +327,7 @@ partial class OwnershipCheck {
       outerChanges: new Map<string, OuterUse>(),
       replacedParams: new Set<int>(),
       setFields: new Set<string>(),
+      given: new Set<int>(),
       runs: this.codeIdOf(code),
     };
   }

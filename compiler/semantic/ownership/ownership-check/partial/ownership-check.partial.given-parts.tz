@@ -1,0 +1,122 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  Property,
+  PropertyKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Callee,
+  FunctionFrame,
+  Holding,
+  Loan,
+  ParamMode,
+  Place,
+} from "../types/ownership-check.types.tz";
+import { kElementStep, kThisKey } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private noteGivenArguments(
+    frame: FunctionFrame,
+    args: Read<CallArgument[]>,
+    info: Read<Callee>,
+  ): void {
+    const tree = this.values.types.program.tree;
+
+    for (let index: int = 0; index < args.length; index++) {
+      const arg = args[index];
+      const param = this.paramAt(info, index);
+      if (arg == undefined || arg.spread) {
+        continue;
+      }
+      if (param.mode == ParamMode.Own) {
+        this.noteGiven(frame, tree.exprOf(arg.exprId));
+      }
+    }
+  }
+
+  private noteGivenResults(frame: FunctionFrame, values: Read<Expr[]>): void {
+    if (this.isLendingMode(frame.result)) {
+      return;
+    }
+
+    for (const value of values) {
+      this.noteGiven(frame, value);
+    }
+  }
+
+  private noteGiven(frame: FunctionFrame, expr: Expr): void {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name: {
+        const key = this.keyOfName(expr);
+        if (key != undefined && frame.variables.has(key)) {
+          frame.given.add(key);
+        }
+
+        return;
+      }
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(expr.propsList)) {
+          if (this.isPutProperty(property)) {
+            this.noteGiven(frame, tree.exprOf(property.valueId));
+          }
+        }
+
+        return;
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(expr.elementsList)) {
+          if (!element.hole && !element.spread) {
+            this.noteGiven(frame, tree.exprOf(element.exprId));
+          }
+        }
+
+        return;
+      default:
+        return;
+    }
+  }
+
+  private readonly isPutProperty(property: Property): boolean {
+    const kind = property.form.kind;
+
+    return kind != PropertyKind.Method && kind != PropertyKind.Spread;
+  }
+
+  private readonly isGivenPart(key: int, place: Place, init: Expr): boolean {
+    const variable = this.variableOf(key);
+    const isGiven = this.frame()?.given.has(key) == true;
+    if (variable == undefined || !isGiven || place.root == kThisKey) {
+      return false;
+    }
+
+    const isPlain =
+      variable.isConst &&
+      !variable.isUsing &&
+      !variable.isReadOnly &&
+      !variable.isCaptured;
+
+    return (
+      isPlain &&
+      place.depth > 0 &&
+      init.kind == ExprKind.Member &&
+      !this.stepsOf(place).includes(kElementStep)
+    );
+  }
+
+  private partTaken(key: int, place: Place, init: Expr): void {
+    const root = this.variableOf(place.root);
+    const carried: Loan[] = root?.loans.slice() ?? [];
+    const captured = this.capturedOf(place.root);
+    const changed = this.changedOf(place.root);
+    const closures = this.closuresOf(place.root);
+
+    this.ownedTaken(place, init);
+    this.setHeld(key, Holding.Own, carried);
+    this.noteCaptured(key, captured);
+    this.noteChanged(key, changed);
+    this.noteClosures(key, closures);
+  }
+}

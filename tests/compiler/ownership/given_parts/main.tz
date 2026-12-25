@@ -1,0 +1,62 @@
+// A part that is given away later is taken at once, so its source has no such part any more.
+type Session = { name: string; seats: int[] };
+
+function found(): Result<Session, string> {
+  return ok({ name: "a", seats: [1] });
+}
+
+function usedAfter(): Result<Session, string> {
+  const made = found();
+  if (made.isErr()) {
+    return err(made.error);
+  }
+
+  const session = made.value;
+
+  console.log(made.value.name);
+
+  return ok(session);
+}
+
+function givenTwice(all: Session[]): void {
+  const made = found();
+  if (made.isErr()) {
+    return;
+  }
+
+  const session = made.value;
+
+  all.push(session);
+  all.push(session);
+}
+
+function inLoop(all: Session[]): void {
+  const made = found();
+  if (made.isErr()) {
+    return;
+  }
+
+  for (let index = 0; index < 2; index++) {
+    const session = made.value;
+
+    all.push(session);
+  }
+}
+
+function ofLent(made: Session[]): int[] {
+  const seats = made[0]?.seats;
+
+  return seats ?? [];
+}
+
+function ofLentRecord(session: Session): int[] {
+  const seats = session.seats;
+
+  return seats;
+}
+
+const all: Session[] = [];
+console.log(usedAfter().isOk());
+givenTwice(all);
+inLoop(all);
+console.log(ofLent(all).length, all.length);
