@@ -1,0 +1,9 @@
+main.tz:35:5: error TZ4022: 'bag' cannot be changed while 'for...of' goes over it (line 34)
+    bag.put(size);
+    ^
+main.tz:41:5: error TZ4022: 'lists' cannot be changed while 'for...of' goes over it (line 40)
+    lists.pop();
+    ^
+main.tz:48:29: error TZ4004: 'lists' was given away on line 47, so it cannot be used here
+    console.log(size, lists.length);
+                            ^

@@ -3,6 +3,7 @@ import "./partial/ast-flattener.partial.statements.tz";
 import "./partial/ast-flattener.partial.declarations.tz";
 import "./partial/ast-flattener.partial.types.tz";
 import "./partial/ast-flattener.partial.lists.tz";
+import "./partial/ast-flattener.partial.inner-functions.tz";
 import { replace } from "tz:mem";
 import { AstTree } from "../../program/ast/ast-tree/ast-tree.tz";
 import { AstTables } from "../../program/ast/ast-tree/types/ast-tree.types.tz";
@@ -81,6 +82,7 @@ export class AstFlattener {
   private tupleElements: TupleElement[];
   private typeParamDecls: TypeParamDecl[];
   private varDeclarators: VarDeclarator[];
+  private readonly openNames: string[][];
 
   public constructor() {
     this.exprs = [];
@@ -107,6 +109,7 @@ export class AstFlattener {
     this.tupleElements = [];
     this.typeParamDecls = [];
     this.varDeclarators = [];
+    this.openNames = [];
   }
 
   public itemIds(items: Read<readonly SyntaxStmt[]>): int[] {

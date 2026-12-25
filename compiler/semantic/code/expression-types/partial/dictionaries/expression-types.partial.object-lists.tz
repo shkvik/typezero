@@ -116,12 +116,30 @@ partial class ExpressionTypes {
       return undefined;
     }
 
+    const parsed = this.types.definedType(this.peekType(source, module));
+    if (parsed.kind == TypeKind.Json) {
+      this.typed(source, undefined, module);
+
+      return this.jsonList(parsed, isEntries);
+    }
+
     const item = this.fieldItem(source, module);
     if (item == undefined) {
       return undefined;
     }
 
     return this.fieldList(item, isEntries);
+  }
+
+  private jsonList(json: Type, isEntries: boolean): Type {
+    if (!isEntries) {
+      return this.types.store.arrayOf(json);
+    }
+
+    const text = this.types.store.plain(TypeKind.String);
+    const pair = this.types.store.plainTuple([text, json]);
+
+    return this.types.store.arrayOf(pair);
   }
 
   private spreadRecord(expr: ObjectLitExpr, module: int): Type | undefined {

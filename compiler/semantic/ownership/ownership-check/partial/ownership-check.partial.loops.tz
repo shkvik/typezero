@@ -124,6 +124,7 @@ partial class OwnershipCheck {
       this.noteBinding(key);
       this.setLastUse(key, end + 1);
       this.bindElement(key, operand, stmt);
+      this.holdGenerator(key, iterable);
       this.noteBorrowDecl(key, key);
       this.checkUsingElement(key, stmt);
     }

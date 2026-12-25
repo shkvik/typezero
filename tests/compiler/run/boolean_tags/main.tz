@@ -1,0 +1,85 @@
+// The parts of a union are told apart by a field that is true or false.
+
+type Step = { done: false; value: int } | { done: true; value: string };
+type Answer = { ok: true; items: int[] } | { ok: false; error: string };
+
+class Fib {
+  private left: int;
+  private before: int;
+  private now: int;
+
+  public constructor(left: int) {
+    this.left = left;
+    this.before = 0;
+    this.now = 1;
+  }
+
+  public next(): IteratorResult<int, undefined> {
+    if (this.left == 0) {
+      return { done: true, value: undefined };
+    }
+
+    this.left -= 1;
+
+    const value = this.before;
+    const sum = this.before + this.now;
+
+    this.before = this.now;
+    this.now = sum;
+
+    return { done: false, value };
+  }
+}
+
+function made(at: int): Step {
+  if (at > 2) {
+    return { done: true, value: "end" };
+  }
+
+  return { done: false, value: at };
+}
+
+function answered(isGood: boolean): Answer {
+  if (isGood) {
+    return { ok: true, items: [1, 2] };
+  }
+
+  return { ok: false, error: "nothing" };
+}
+
+function shown(answer: Read<Answer>): string {
+  return answer.ok ? `${answer.items.length} items` : answer.error;
+}
+
+function show(): void {
+  for (let at = 0; at < 5; at++) {
+    const step = made(at);
+
+    console.log(step.done);
+
+    if (step.done) {
+      console.log("done", step.value);
+      break;
+    }
+
+    console.log(step.value + 1);
+  }
+
+  console.log(shown(answered(true)), shown(answered(false)));
+
+  const fib = new Fib(6);
+  const found: int[] = [];
+
+  while (true) {
+    const step = fib.next();
+    if (step.done) {
+      break;
+    }
+
+    found.push(step.value);
+  }
+
+  console.log(found);
+}
+
+show();

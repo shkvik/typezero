@@ -1,0 +1,55 @@
+// A function inside another one obeys the rules of a constant with an arrow.
+type Note = { text: string };
+
+function unset(isOn: boolean): int {
+  let notes: Note[];
+  let total: int;
+
+  function count(): int {
+    return notes.length;
+  }
+
+  function walk(depth: int): void {
+    total += depth;
+
+    if (depth > 0) {
+      walk(depth - 1);
+    }
+  }
+
+  walk(2);
+
+  if (isOn) {
+    notes = [];
+  }
+
+  return count();
+}
+
+function given(notes: Own<Note[]>): Note[] {
+  function size(): int {
+    return notes.length;
+  }
+
+  const kept = notes;
+
+  console.log(size());
+
+  return kept;
+}
+
+function changed(): void {
+  const notes: Note[] = [{ text: "a" }];
+
+  function clear(): void {
+    notes.pop();
+  }
+
+  for (const note of notes) {
+    clear();
+    console.log(note.text);
+  }
+}
+
+console.log(unset(false), given([]).length);
+changed();

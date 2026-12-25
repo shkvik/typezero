@@ -1,0 +1,21 @@
+main.tz:14:20: error TZ4012: 'the value' belongs to 'this', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+    return isFirst ? this.note : one;
+                   ^
+main.tz:22:19: error TZ4004: 'one' was given away on line 21, so it cannot be used here
+  console.log(one.text);
+                  ^
+main.tz:31:25: error TZ4005: 'one' is given away inside the loop: on the next pass it is already gone
+    list.push(at == 0 ? one : two);
+                        ^
+main.tz:31:31: error TZ4005: 'two' is given away inside the loop: on the next pass it is already gone
+    list.push(at == 0 ? one : two);
+                              ^
+main.tz:38:18: error TZ4012: 'the value' belongs to 'one', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+  return isFirst ? one : two;
+                 ^
+main.tz:42:18: error TZ4012: 'the value' belongs to 'shared', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+  return isFirst ? shared : two;
+                 ^
+main.tz:50:31: error TZ4006: 'two' cannot be changed here: 'marks' still looks at it until line 51
+  other.push(isFirst ? look : two);
+                              ^

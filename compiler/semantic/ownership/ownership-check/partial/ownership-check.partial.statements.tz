@@ -214,6 +214,9 @@ partial class OwnershipCheck {
     const wanted = this.values.variableOf(this.module, key);
 
     this.widenLocal(key, init, wanted);
+    if (this.isGivenLater(key)) {
+      this.noteChoice(init);
+    }
 
     const operand = this.evaluateFor(init, CallbackMode.Local);
 

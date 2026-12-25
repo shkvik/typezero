@@ -1,0 +1,6 @@
+text a long text text
+t [ 1, 2, 3 ] 2 text
+count a long count count
+c [ 3 ] 3 plain
+flag a long flag flag
+f [] 4 plain

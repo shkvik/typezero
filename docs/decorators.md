@@ -128,6 +128,13 @@ Reflect.getMetadata(Deprecated, User, "plus")
   `Object`, и декоратор на члене не нужен. Член родителя находится и через наследника, а
   `getOwnMetadata` видит только свои. Писать и удалять эти записи нельзя (TZ3489). Код —
   class-values.partial.designs.tz, тест — run/reflect_design.
+- **Классы языка — тоже значения**: `String`, `Number`, `Boolean`, `Array`, `Object`, `Map`, `Set`,
+  `Date`, `Promise`. Их тип — `Constructor`: `type == Number`, `[String, Number].includes(type)`,
+  ключ в `Map<Constructor, string>`. Создать объект через такую переменную нельзя: `new type()`,
+  где в `type` лежит `Number`, останавливает программу. `x instanceof type` для `String`, `Number` и
+  `Boolean` даёт `false`, как в JS, а для остальных останавливает программу: это ещё не сделано.
+  В методах списка те же слова — функции: `words.filter(Boolean)`, `numbers.map(String)`,
+  `texts.map(Number)` (список `Result`). Тесты — run/class_words, run/word_callbacks.
 - **Типы из кода** — `design:type`, `design:paramtypes`, `design:returntype` — компилятор
   записывает всегда, без флага `emitDecoratorMetadata`, и тип у них точный: класс или список
   классов.

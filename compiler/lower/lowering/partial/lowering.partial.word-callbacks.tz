@@ -1,0 +1,92 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBooleanName,
+  kBooleanType,
+  kNumberName,
+  kStringName,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private readonly builtinWord(
+    frame: Read<Frame>,
+    callee: Expr,
+  ): string | undefined {
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const isWord =
+      callee.name == kBooleanName ||
+      callee.name == kNumberName ||
+      callee.name == kStringName;
+    if (!isWord) {
+      return undefined;
+    }
+
+    const target = this.values.valueTargetOf(callee, frame.module);
+    if (target == undefined) {
+      return undefined;
+    }
+    if (!this.values.types.isLibraryModule(target.module)) {
+      return undefined;
+    }
+
+    return callee.name;
+  }
+
+  private wordCalled(
+    frame: Frame,
+    callee: Expr,
+    word: string,
+    args: Read<IrValue[]>,
+  ): IrValue | undefined {
+    const type = this.typeOf(callee);
+    const given = args[0];
+    if (type == undefined || type.kind != TypeKind.Function) {
+      this.notLowered(frame.module, callee.loc, "this callback");
+
+      return undefined;
+    }
+    if (given == undefined) {
+      this.notLowered(frame.module, callee.loc, "this callback");
+
+      return undefined;
+    }
+
+    const result = this.values.types.store.functionShapeOf(type).result;
+
+    switch (word) {
+      case kNumberName:
+        return this.numberFrom(frame, given, result, callee.loc);
+      case kStringName:
+        return this.textFrom(frame, given, callee.loc);
+      default: {
+        const value = this.truthInside(frame, given, callee);
+        if (value == undefined) {
+          return undefined;
+        }
+
+        return { type: kBooleanType, value, tz: result };
+      }
+    }
+  }
+
+  private textFrom(
+    frame: Frame,
+    given: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const part = this.partOfValue(frame, given, loc);
+    if (part == undefined || this.isString(part.tz)) {
+      return part;
+    }
+
+    return this.joined(frame, [part]);
+  }
+}

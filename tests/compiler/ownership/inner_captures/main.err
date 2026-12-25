@@ -1,0 +1,12 @@
+main.tz:9:12: error TZ4062: 'notes' may have no value here yet: give it one on every path that leads here, or declare it as 'Note[] | undefined'
+    return notes.length;
+           ^
+main.tz:13:5: error TZ4062: 'total' may have no value here yet: give it one on every path that leads here, or declare it as 'int | undefined'
+    total += depth;
+    ^
+main.tz:36:15: error TZ4004: 'notes' was given away on line 34, so it cannot be used here
+  console.log(size());
+              ^
+main.tz:49:5: error TZ4022: 'notes' cannot be changed while 'for...of' goes over it (line 48)
+    clear();
+    ^

@@ -80,10 +80,15 @@ import "./partial/lowering.partial.generics.tz";
 import "./partial/lowering.partial.union-calls.tz";
 import "./partial/lowering.partial.key-hashes.tz";
 import "./partial/lowering.partial.unsafe.tz";
+import "./partial/lowering.partial.word-callbacks.tz";
+import "./partial/lowering.partial.tuple-lists.tz";
 import "./partial/lowering.partial.maps.tz";
 import "./partial/lowering.partial.set-combines.tz";
 import "./partial/lowering.partial.inheritance.tz";
 import "./partial/lowering.partial.closures.tz";
+import "./partial/lowering.partial.lifted-functions.tz";
+import "./partial/lowering.partial.generators.tz";
+import "./partial/lowering.partial.generator-sources.tz";
 import "./partial/lowering.partial.function-titles.tz";
 import "./partial/lowering.partial.faces.tz";
 import "./partial/lowering.partial.other-cells.tz";
@@ -117,6 +122,7 @@ import "./partial/lowering.partial.box-makers.tz";
 import "./partial/lowering.partial.box-kin.tz";
 import "./partial/lowering.partial.box-tests.tz";
 import "./partial/lowering.partial.box-parts.tz";
+import "./partial/lowering.partial.jumps.tz";
 import { replace } from "tz:mem";
 import { Program } from "../../program/module/types/module.types.tz";
 import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
@@ -156,6 +162,9 @@ import {
   PendingInstance,
   Place,
   Unlowered,
+  LiftedFunction,
+  GeneratorRun,
+  BindingContext,
 } from "./types/lowering.types.tz";
 import {
   kPoolsEmptied,
@@ -215,6 +224,12 @@ export class Lowering {
   private audited: string[];
   private statementLoc: int;
   private readonly pendingClosures: PendingClosure[];
+  private readonly runs: GeneratorRun[];
+  private readonly contexts: BindingContext[];
+  private yieldCount: int;
+  private runDepth: int;
+  private readonly lifted: Map<string, LiftedFunction>;
+  private readonly liftWanted: Map<int, Set<int>>;
   private readonly letKeys: Set<string>;
   private readonly selfKeys: Map<string, string>;
   private changedGlobals: Set<string>;
@@ -310,6 +325,12 @@ export class Lowering {
     this.audited = [];
     this.statementLoc = 0;
     this.pendingClosures = [];
+    this.runs = [];
+    this.contexts = [];
+    this.yieldCount = 0;
+    this.runDepth = 0;
+    this.lifted = new Map<string, LiftedFunction>();
+    this.liftWanted = new Map<int, Set<int>>();
     this.letKeys = new Set<string>();
     this.selfKeys = new Map<string, string>();
     this.changedGlobals = new Set<string>();

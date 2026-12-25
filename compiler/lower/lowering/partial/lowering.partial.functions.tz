@@ -21,6 +21,7 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kBooleanType,
+  kNoSuchMember,
   kPointerType,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -32,6 +33,7 @@ partial class Lowering {
 
     if (
       fn.bodySource == BodySource.Foreign ||
+      fn.isGenerator ||
       tree.typeParamsOf(fn.typeParamsList).length > 0
     ) {
       return;
@@ -93,7 +95,16 @@ partial class Lowering {
 
     this.statements(inner, bodyItem);
     this.closeScope(inner);
+    this.enumEnded(inner, fn);
     this.finished(made, result, shape.result);
+  }
+
+  private enumEnded(frame: Read<Frame>, fn: FunctionDecl): void {
+    if (frame.made.isClosed() || !this.values.isEnumEnded(frame.module, fn)) {
+      return;
+    }
+
+    this.panic(frame, kNoSuchMember);
   }
 
   private finished(made: IrFunction, result: string, tz?: Type): void {
@@ -218,11 +229,12 @@ partial class Lowering {
 
       const tz = this.passedType(passed);
       const position = index + this.selfOffset(frame);
+      const value = frame.given?.[index] ?? frame.made.param(position);
       const isBorrowed =
         this.isLentParameter(frame, param, passed) && this.isManaged(tz);
       const given: IrValue = {
         type,
-        value: frame.made.param(position),
+        value,
         tz,
         owned: !isBorrowed,
       };
@@ -388,6 +400,9 @@ partial class Lowering {
   }
 
   private readonly selfOffset(frame: Read<Frame>): int {
+    if (frame.isLifted == true) {
+      return 0;
+    }
     if (frame.self != undefined || this.isClosureFrame(frame)) {
       return 1;
     }

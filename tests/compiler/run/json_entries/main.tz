@@ -1,0 +1,47 @@
+// Object.keys, Object.values and Object.entries list what a parsed text holds.
+
+function shown(text: string): string[] {
+  const made = JSON.parse(text);
+  if (made.isErr()) {
+    return ["not json"];
+  }
+
+  const json = made.value;
+  const lines: string[] = [];
+
+  for (const [key, value] of Object.entries(json)) {
+    if (typeof value == "double") {
+      lines.push(`${key} is a number ${value}`);
+    } else if (Array.isArray(value)) {
+      lines.push(`${key} is a list of ${value.length}`);
+    } else {
+      lines.push(`${key} is ${typeof value}`);
+    }
+  }
+
+  return lines;
+}
+
+console.log(shown('{"a":1,"b":[2,3],"c":{"d":"x"},"e":null}'));
+console.log(shown('["first",2]'));
+console.log(shown("5"));
+console.log(shown("{"));
+
+const held = JSON.parse('{"left":{"x":1},"right":{"x":2}}');
+if (held.isOk()) {
+  const json = held.value;
+  const pairs = Object.entries(json);
+
+  console.log(pairs.length, pairs[0]?.[0]);
+  console.log(Object.values(json));
+  console.log(Object.keys(json));
+
+  for (const [side] of Object.entries(json)) {
+    console.log(side);
+  }
+  for (const [side, point] of Object.entries(json)) {
+    for (const [name, at] of Object.entries(point)) {
+      console.log(side, name, at);
+    }
+  }
+}

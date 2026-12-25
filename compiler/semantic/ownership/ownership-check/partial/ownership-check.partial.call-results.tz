@@ -3,6 +3,7 @@ import { Code } from "../../../../diagnostic/code.tz";
 import {
   Expr,
   ExprKind,
+  CallExpr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
@@ -248,7 +249,22 @@ partial class OwnershipCheck {
     return (
       isHolder &&
       kListingNames.includes(callee.name) &&
-      this.isPlainListing(type)
+      (this.isPlainListing(type) || this.isJsonListed(expr))
+    );
+  }
+
+  private isJsonListed(expr: CallExpr): boolean {
+    const tree = this.values.types.program.tree;
+    const first = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (first == undefined) {
+      return false;
+    }
+
+    const type = this.values.answers.typeOf(first);
+
+    return (
+      type != undefined &&
+      this.values.types.definedType(type).kind == TypeKind.Json
     );
   }
 
@@ -280,6 +296,9 @@ partial class OwnershipCheck {
     uses: Read<ArgumentUse[]>,
   ): Operand {
     const type = this.values.answers.typeOf(expr);
+    if (type?.kind == TypeKind.Iterator && info.kind == CalleeKind.Declared) {
+      this.noteGenerator(expr, receiver, uses);
+    }
     if (info.result == ResultMode.Copy || this.isCopyExpr(expr)) {
       this.noteCallText(info, expr, receiver, uses);
 

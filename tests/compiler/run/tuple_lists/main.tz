@@ -1,0 +1,30 @@
+// A tuple is read with the methods of a list and with a loop.
+
+const ends: [int, int] = [3, 7];
+const names: [string, string, string] = ["ann", "bob", "cid"];
+const mixed: [int, string, boolean] = [1, "a", true];
+
+for (const end of ends) {
+  console.log("end", end);
+}
+for (const name of names) {
+  console.log(name.length, name);
+}
+
+console.log(ends.every((one) => one > 2), ends.some((one) => one > 9));
+console.log(ends.includes(7), ends.indexOf(3), ends.map((one) => one * 2));
+console.log(ends.reduce((sum, one) => sum + one, 0), ends.join("-"));
+console.log(names.filter((name) => name != "bob"), names.find((name) => name > "b"));
+console.log(mixed.join("/"), names.slice(1), names.join(""));
+
+function made(): [string, string] {
+  return ["left", `right ${ends[0]}`];
+}
+
+console.log(made().map((text) => text.toUpperCase()));
+
+for (const text of made()) {
+  console.log(text);
+}
+
+console.log(ends, names, mixed);

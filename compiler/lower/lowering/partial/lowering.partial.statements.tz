@@ -5,11 +5,11 @@ import {
   ExprKind,
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import {
+  VarDeclarator,
+} from "../../../program/ast/types/ast.types.patterns.tz";
 import {
   IfStmt,
-  JumpStmt,
-  LabeledStmt,
   ReturnStmt,
   Stmt,
   StmtKind,
@@ -28,7 +28,6 @@ import {
   BodyKind,
   Frame,
   IrValue,
-  LoopTarget,
   Place,
   RuntimeTarget,
   TargetKind,
@@ -248,6 +247,9 @@ partial class Lowering {
       } else {
         this.selfNamed(frame.module, decl);
       }
+      if (statement.isConst && this.isLifted(frame, decl)) {
+        continue;
+      }
 
       this.variable(frame, decl);
     }
@@ -308,7 +310,10 @@ partial class Lowering {
     const source = this.typeIn(frame, init);
     const isOpened =
       source != undefined &&
-      (this.isString(source) || source.kind == TypeKind.Dict);
+      (this.isString(source) ||
+        source.kind == TypeKind.Dict ||
+        source.kind == TypeKind.Iterator ||
+        source.kind == TypeKind.Instance);
     if (wanted.kind == TypeKind.Array && isOpened) {
       return this.spreadItems(frame, init, wanted);
     }
@@ -494,73 +499,6 @@ partial class Lowering {
     if (!frame.made.isClosed()) {
       frame.made.branch(block);
     }
-  }
-
-  private labeled(frame: Frame, statement: LabeledStmt): void {
-    const tree = this.values.types.program.tree;
-
-    const body = tree.stmtOf(statement.bodyId);
-    const isLoop =
-      body.kind == StmtKind.While ||
-      body.kind == StmtKind.DoWhile ||
-      body.kind == StmtKind.For ||
-      body.kind == StmtKind.ForOf;
-    if (isLoop) {
-      this.pendingLabel = statement.label;
-
-      return this.statement(frame, body);
-    }
-
-    const end = frame.made.block("label.end");
-    const target: LoopTarget = {
-      kind: TargetKind.Label,
-      breakBlock: end,
-      label: statement.label,
-      depth: frame.scopes.length,
-    };
-
-    frame.loops.push(target);
-    this.statement(frame, body);
-    frame.loops.pop();
-    frame.made.open(end);
-  }
-
-  private jump(frame: Read<Frame>, statement: JumpStmt): void {
-    const isBreak = statement.kind == StmtKind.Break;
-    const target = this.jumpTarget(frame, statement.label, isBreak);
-    if (target == undefined) {
-      return this.notLowered(frame.module, statement.loc, "this jump");
-    }
-
-    this.cleanupsTo(frame, target.depth);
-
-    const goal = target.continueBlock;
-    if (isBreak || goal == undefined) {
-      return frame.made.branch(target.breakBlock);
-    }
-
-    frame.made.branch(goal);
-  }
-
-  private readonly jumpTarget(
-    frame: Read<Frame>,
-    label: string,
-    isBreak: boolean,
-  ): LoopTarget | undefined {
-    for (let index = frame.loops.length - 1; index >= 0; index--) {
-      const target = frame.loops[index];
-      if (target == undefined) {
-        continue;
-      }
-      if (label != "" && target.label == label) {
-        return target;
-      }
-      if (label == "" && this.isNearestTarget(target.kind, isBreak)) {
-        return target;
-      }
-    }
-
-    return undefined;
   }
 
   private readonly isNearestTarget(

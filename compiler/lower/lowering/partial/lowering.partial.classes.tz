@@ -52,7 +52,8 @@ partial class Lowering {
     for (const fn of tree.functionsOf(decl.methodsList)) {
       if (
         tree.blockAt(fn.bodyId) != undefined &&
-        tree.typeParamsOf(fn.typeParamsList).length == 0
+        tree.typeParamsOf(fn.typeParamsList).length == 0 &&
+        !fn.isGenerator
       ) {
         const name = this.methodName(frame.module, decl, fn);
 
@@ -344,6 +345,7 @@ partial class Lowering {
 
     this.statements(inner, bodyItem);
     this.closeScope(inner);
+    this.enumEnded(inner, fn);
     this.finished(made, result, shape.result);
   }
 

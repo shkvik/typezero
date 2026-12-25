@@ -1,0 +1,11 @@
+[ 'a is a number 1', 'b is a list of 2', 'c is object', 'e is null' ]
+[ '0 is string', '1 is a number 2' ]
+[]
+[ 'not json' ]
+2 left
+[ { x: 1 }, { x: 2 } ]
+[ 'left', 'right' ]
+left
+right
+left x 1
+right x 2

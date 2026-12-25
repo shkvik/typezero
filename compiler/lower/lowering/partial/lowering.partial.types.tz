@@ -23,6 +23,9 @@ partial class Lowering {
     if (this.isTextUnion(type)) {
       return this.values.types.store.plain(TypeKind.String);
     }
+    if (this.isLiteralUnion(type, LiteralKind.Boolean)) {
+      return this.values.types.store.plain(TypeKind.Boolean);
+    }
     if (type.kind != TypeKind.Literal) {
       return type;
     }
@@ -40,25 +43,21 @@ partial class Lowering {
   }
 
   private readonly isNumberUnion(type: Type): boolean {
-    if (type.kind != TypeKind.Union) {
-      return false;
-    }
-
-    return this.values.types.store.partsOf(type).every(
-      (part) =>
-        part.kind == TypeKind.Literal && part.literal == LiteralKind.Int,
-    );
+    return this.isLiteralUnion(type, LiteralKind.Int);
   }
 
   private readonly isTextUnion(type: Type): boolean {
+    return this.isLiteralUnion(type, LiteralKind.String);
+  }
+
+  private readonly isLiteralUnion(type: Type, kind: LiteralKind): boolean {
     if (type.kind != TypeKind.Union) {
       return false;
     }
 
-    return this.values.types.store.partsOf(type).every(
-      (part) =>
-        part.kind == TypeKind.Literal && part.literal == LiteralKind.String,
-    );
+    return this.values.types.store
+      .partsOf(type)
+      .every((part) => part.kind == TypeKind.Literal && part.literal == kind);
   }
 
   private irType(type: Type): string | undefined {

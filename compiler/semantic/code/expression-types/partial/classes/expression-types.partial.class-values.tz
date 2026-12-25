@@ -18,6 +18,7 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
+import { kPlainClasses } from "../../../../class-values/const/class-values.const.tz";
 import {
   kBusExample,
   kConstructorArgsName,
@@ -69,6 +70,48 @@ partial class ExpressionTypes {
     }
 
     return `${kIntExample}${word} extends ${word}<int>${kExampleEnd}`;
+  }
+
+  public readonly isPlainClass(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || !kPlainClasses.includes(expr.name)) {
+      return false;
+    }
+
+    const type = this.answers.typeOf(expr);
+
+    return (
+      type != undefined &&
+      type.kind == TypeKind.Class &&
+      this.isGlobalUse(expr, module)
+    );
+  }
+
+  private plainClassValue(
+    expr: NameExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const isPlain =
+      kPlainClasses.includes(expr.name) &&
+      !this.memberObjects.has(expr.id) &&
+      !this.types.isLibraryModule(module) &&
+      this.isGlobalUse(expr, module);
+    const isArgument =
+      wanted == undefined && this.argumentExprs.has(expr.id);
+    if (!isPlain || isArgument) {
+      return undefined;
+    }
+
+    const goal = this.types.definedType(
+      wanted ?? this.types.store.plain(TypeKind.Unknown),
+    );
+    if (goal.kind == TypeKind.Function || goal.kind == TypeKind.Object) {
+      return undefined;
+    }
+
+    const any = this.types.store.plain(TypeKind.AnyObject);
+
+    return this.types.store.classOf(any, false);
   }
 
   private classValue(target: ValueTarget): Type {

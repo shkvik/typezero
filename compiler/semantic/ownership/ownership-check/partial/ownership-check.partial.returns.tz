@@ -69,6 +69,7 @@ partial class OwnershipCheck {
 
       this.checkLooks(valueItem, wanted, ParamMode.Own);
       this.widenFor(valueItem, wanted);
+      this.noteChoice(valueItem);
 
       const mark = this.holdMark();
       const called = this.calledBase(target, expr);
@@ -317,6 +318,9 @@ partial class OwnershipCheck {
     const key = this.keyOfName(target);
 
     this.widenLocal(key ?? -1, valueExpr, wanted);
+    if (this.isGivenLater(key ?? -1)) {
+      this.noteChoice(valueExpr);
+    }
 
     const value = this.evaluatedFor(key, valueExpr);
     if (key == undefined) {
@@ -418,6 +422,7 @@ partial class OwnershipCheck {
     this.checkLooks(value, wanted, ParamMode.Own);
     if (!isLending) {
       this.widenFor(value, wanted);
+      this.noteChoice(value);
     } else if (wanted != undefined && this.holdsLooks(wanted)) {
       this.literalWanted.set(value.id, wanted);
     }

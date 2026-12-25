@@ -1,0 +1,95 @@
+// A switch over every member of an enum of numbers ends a function without a default.
+
+enum Kind {
+  Text,
+  Count = 5,
+  Flag,
+  Same = 5,
+}
+
+class Named {
+  public readonly kind: Kind;
+
+  public constructor(kind: Kind) {
+    this.kind = kind;
+  }
+
+  public readonly title(): string {
+    switch (this.kind) {
+      case Kind.Text:
+        return "text";
+      case Kind.Count:
+      case Kind.Flag:
+        return "plain";
+    }
+  }
+}
+
+function name(kind: Kind): string {
+  switch (kind) {
+    case Kind.Text:
+      return "text";
+    case Kind.Count:
+      return "count";
+    case Kind.Flag:
+      return "flag";
+  }
+}
+
+function inside(kind: Kind, isLong: boolean): string {
+  if (isLong) {
+    switch (kind) {
+      case Kind.Text:
+        return "a long text";
+      case Kind.Same:
+        return "a long count";
+      case Kind.Flag: {
+        return "a long flag";
+      }
+    }
+  } else {
+    return name(kind);
+  }
+}
+
+function found(kind: Kind): int[] {
+  const known = [1, 2, 3];
+
+  switch (kind) {
+    case Kind.Text:
+      return known;
+    case Kind.Count:
+      return [known.length];
+    case Kind.Flag:
+      return [];
+  }
+}
+
+const shortName = (kind: Kind): string => {
+  switch (kind) {
+    case Kind.Text:
+      return "t";
+    case Kind.Count:
+      return "c";
+    case Kind.Flag:
+      return "f";
+  }
+};
+
+const guessed = (kind: Kind) => {
+  switch (kind) {
+    case Kind.Text:
+      return 1;
+    case Kind.Count:
+      return 2;
+    case Kind.Flag:
+      return 3;
+  }
+};
+
+for (const kind of [Kind.Text, Kind.Count, Kind.Flag]) {
+  const more: int = guessed(kind) + 1;
+
+  console.log(name(kind), inside(kind, true), inside(kind, false));
+  console.log(shortName(kind), found(kind), more, new Named(kind).title());
+}

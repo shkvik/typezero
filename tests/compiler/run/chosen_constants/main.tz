@@ -1,0 +1,25 @@
+// A choice between constants of a module looks at one of them.
+
+const first: int[] = [1];
+const second: int[] = [2];
+
+function pick(isFirst: boolean): int {
+  const one = isFirst ? first : second;
+
+  return one.length;
+}
+
+function lent(isFirst: boolean): Read<int[]> {
+  return isFirst ? first : second;
+}
+
+const names = new Map<string, int[]>([["a", [1, 2]]]);
+const found = names.get("a") ?? first;
+console.log(pick(true), lent(false), found, first);
+const bigger = first.length == 1 ? first : second;
+
+function shown(): void {
+  console.log(bigger, second);
+}
+
+shown();

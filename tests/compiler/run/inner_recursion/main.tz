@@ -1,0 +1,149 @@
+// A function inside another one calls itself and changes the variables around it.
+
+class Node {
+  public readonly name: string;
+  public readonly next: string[];
+
+  public constructor(name: string, next: Own<string[]>) {
+    this.name = name;
+    this.next = next;
+  }
+}
+
+class Graph {
+  private readonly nodes: Map<string, Node>;
+  private steps: int;
+
+  public constructor(nodes: Own<Node[]>) {
+    this.nodes = new Map<string, Node>();
+    this.steps = 0;
+
+    for (const node of nodes.splice(0, nodes.length)) {
+      this.nodes.set(node.name, node);
+    }
+  }
+
+  public reached(start: string): string[] {
+    const seen = new Set<string>();
+    const order: string[] = [];
+
+    const visit = (name: string): void => {
+      if (seen.has(name)) {
+        return;
+      }
+
+      this.steps += 1;
+      seen.add(name);
+      order.push(name);
+
+      for (const next of this.nodes.get(name)?.next ?? []) {
+        visit(next);
+      }
+    };
+
+    visit(start);
+
+    return order;
+  }
+
+  public readonly count(): int {
+    return this.steps;
+  }
+}
+
+function longestOrdered(roads: Read<[int, int][]>, start: int): int {
+  let best = 0;
+  const used: boolean[] = roads.map(() => false);
+
+  function mark(index: int, isUsed: boolean): void {
+    if (index >= 0 && index < used.length) {
+      used[index] = isUsed;
+    }
+  }
+
+  function walk(at: int, length: int): void {
+    if (length > best) {
+      best = length;
+    }
+
+    for (let index = 0; index < roads.length; index++) {
+      const road = roads[index];
+      if (road == undefined || used[index] == true) {
+        continue;
+      }
+
+      const [from, to] = road;
+      if (from != at && to != at) {
+        continue;
+      }
+
+      mark(index, true);
+      walk(from == at ? to : from, length + 1);
+      mark(index, false);
+    }
+  }
+
+  walk(start, 0);
+
+  return best;
+}
+
+const graph = new Graph([
+  new Node("a", ["b", "c"]),
+  new Node("b", ["a", "d"]),
+  new Node("c", []),
+  new Node("d", ["c"]),
+]);
+
+console.log(graph.reached("a"), graph.count());
+console.log(longestOrdered([[1, 2], [2, 3], [3, 1], [3, 4]], 1));
+
+type Tree = { name: string; kids: Tree[] };
+
+function names(tree: Read<Tree>): string[] {
+  const found: string[] = [];
+
+  function walk(one: Read<Tree>): void {
+    found.push(one.name);
+    one.kids.forEach((kid) => walk(kid));
+  }
+
+  walk(tree);
+
+  return found;
+}
+
+function depth(tree: Read<Tree>): int {
+  function inner(one: Read<Tree>): int {
+    let most = 0;
+
+    for (const kid of one.kids) {
+      most = Math.max(most, inner(kid));
+    }
+
+    return most + 1;
+  }
+
+  return inner(tree);
+}
+
+function numbered(count: int, step: int): string {
+  let text = "";
+  let left = count;
+
+  function add(one: int): void {
+    left -= step;
+
+    if (one > 0) {
+      add(one - step);
+    }
+  }
+
+  add(count);
+  text += `${left}`;
+
+  return text;
+}
+
+const tree: Tree = { name: "a", kids: [{ name: "b", kids: [{ name: "c", kids: [] }] }, { name: "d", kids: [] }] };
+console.log(names(tree), depth(tree), numbered(4, 2));

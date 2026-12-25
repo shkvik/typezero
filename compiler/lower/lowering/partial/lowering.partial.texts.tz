@@ -103,12 +103,20 @@ partial class Lowering {
       return undefined;
     }
 
+    return this.partOfValue(frame, given, expr.loc);
+  }
+
+  private partOfValue(
+    frame: Frame,
+    given: IrValue,
+    loc: int,
+  ): IrValue | undefined {
     const inner = this.optionalInner(given.tz);
     if (inner == undefined) {
-      return this.textPart(frame, given, expr.loc);
+      return this.textPart(frame, given, loc);
     }
 
-    return this.optionalTextPart(frame, given, inner, expr.loc);
+    return this.optionalTextPart(frame, given, inner, loc);
   }
 
   private optionalTextPart(

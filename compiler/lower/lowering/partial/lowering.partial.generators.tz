@@ -1,0 +1,510 @@
+import { replace } from "tz:mem";
+import {
+  Expr,
+  ExprKind,
+  YieldExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kGeneratorInside,
+  kGeneratorYields,
+  kMostYields,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import {
+  BindingContext,
+  BodyKind,
+  Frame,
+  GeneratorSource,
+  IrValue,
+  KeptPlace,
+  LoopTarget,
+  PassRule,
+  Place,
+  TargetKind,
+  YieldConsumer,
+  YieldKind,
+  ListConsumer,
+  LoopConsumer,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private generatorLoop(frame: Frame, statement: ForOfStmt): boolean {
+    const iterable = this.values.types.program.tree.exprOf(
+      statement.iterableId,
+    );
+    const source = this.generatorSource(frame, iterable);
+    if (source == undefined || statement.isAwait) {
+      return false;
+    }
+
+    const end = frame.made.block("generator.end");
+    const label = this.pendingLabel;
+    const depth = frame.scopes.length;
+
+    this.pendingLabel = "";
+    this.generatorRun(frame, source, {
+      kind: YieldKind.Loop,
+      statement,
+      end,
+      label,
+      depth,
+    });
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+
+    return true;
+  }
+
+  private generatorItems(frame: Frame, expr: Expr): IrValue | undefined {
+    const source = this.generatorSource(frame, expr);
+    if (source == undefined) {
+      return undefined;
+    }
+
+    const shape = this.values.types.store.iteratorShapeOf(source.shape.result);
+    const list = this.values.types.store.arrayOf(shape.yielded);
+
+    return this.generatorListed(frame, expr, list);
+  }
+
+  private generatorListed(
+    frame: Frame,
+    expr: Expr,
+    list: Type,
+  ): IrValue | undefined {
+    const source = this.generatorSource(frame, expr);
+    const item = this.itemOf(list);
+    const descriptor = this.descriptor(item ?? list);
+    if (source == undefined || item == undefined || descriptor == undefined) {
+      return undefined;
+    }
+
+    const array = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(array, list);
+
+    const pointer = frame.made.slot(kPointerType, "generator.list");
+    const owner = frame.id;
+    const place: Place = { pointer, type: kPointerType, tz: list, owner };
+
+    this.variableNoted(pointer, list);
+    this.emptyStarted(frame, kPointerType, pointer);
+    this.openScope(frame);
+    this.keepPlace(frame, place);
+    frame.made.store(array, pointer);
+    this.generatorRun(frame, source, { kind: YieldKind.List, place, item });
+
+    const value = frame.made.load(kPointerType, pointer);
+
+    this.emptied(frame, kPointerType, pointer);
+    this.closeScope(frame);
+
+    return { type: kPointerType, value, tz: list, owned: true };
+  }
+
+  private generatorRun(
+    frame: Frame,
+    source: Read<GeneratorSource>,
+    consumer: Own<YieldConsumer>,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const { module, fn, shape } = source;
+    const key = this.placeKey(module, fn.loc);
+    const body = tree.blockAt(fn.bodyId);
+    if (body == undefined) {
+      return undefined;
+    }
+    if (this.runs.some((run) => run.key == key)) {
+      this.notLowered(frame.module, source.loc, kGeneratorInside);
+
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const self = this.generatorSelf(frame, source, kept);
+    const given = this.passedArguments(
+      frame,
+      source.args,
+      shape,
+      source.loc,
+      fn,
+      kept,
+      PassRule.Declared,
+    );
+
+    this.openScope(frame);
+
+    for (const value of kept) {
+      this.temporaryKept(frame, value);
+    }
+
+    const types = this.parameterTypes(module, fn, shape);
+    const returns = this.generatorReturn(shape.result);
+    const type = this.typeOrUndefined(returns);
+    if (given == undefined || types == undefined || type == undefined) {
+      this.closeScope(frame);
+
+      return undefined;
+    }
+
+    const result = this.inlineResult(frame, type, returns);
+    const end = frame.made.block("generator.done");
+    const outer = this.frameTaken(frame);
+    const context: BindingContext = {
+      binding: new Map<int, Type>(source.binding),
+      module,
+      start: body.loc,
+      end: body.end ?? body.loc,
+      suffix: source.suffix,
+    };
+    const before = this.contextSwapped(context);
+    const inner: Frame = {
+      made: outer.made,
+      id: outer.id,
+      module,
+      body: {
+        kind: BodyKind.Inline,
+        result: returns,
+        target: { result, end, depth: outer.scopes.length + 1 },
+      },
+      loops: [],
+      scopes: replace(outer.scopes, []),
+      self,
+      place: fn.name,
+      closure: outer.closure,
+      given,
+    };
+
+    this.runDepth += 1;
+    this.runs.push({
+      key,
+      outer,
+      consumer,
+      keys: this.keysIn(module, fn),
+    });
+    this.contexts.push(before);
+    this.openScope(inner);
+    this.parametersStored(inner, fn, shape, types);
+    this.statements(inner, tree.stmtsOf(body.bodyList));
+    inner.made.open(end);
+    this.closeScope(inner);
+
+    this.runs.pop();
+    this.contextSwapped(this.contexts.pop() ?? this.noContext());
+    this.runDepth -= 1;
+
+    if (this.runDepth == 0) {
+      this.yieldCount = 0;
+    }
+
+    frame.scopes = replace(inner.scopes, []);
+    this.closeScope(frame);
+
+    if (result == undefined) {
+      return undefined;
+    }
+
+    const value = frame.made.load(result.type, result.pointer);
+
+    this.emptied(frame, result.type, result.pointer);
+
+    return { type: result.type, value, tz: returns, owned: true };
+  }
+
+  private readonly frameTaken(frame: Frame): Frame {
+    return {
+      made: frame.made,
+      id: frame.id,
+      module: frame.module,
+      body: frame.body,
+      loops: frame.loops.slice(),
+      scopes: replace(frame.scopes, []),
+      self: frame.self,
+      place: frame.place,
+      closure: frame.closure,
+      isLifted: frame.isLifted,
+    };
+  }
+
+  private generatorSelf(
+    frame: Frame,
+    source: Read<GeneratorSource>,
+    kept: IrValue[],
+  ): Place | undefined {
+    const objectId = source.selfId;
+    if (objectId == undefined) {
+      return undefined;
+    }
+
+    const object = this.values.types.program.tree.exprOf(objectId);
+    const given = this.value(frame, object);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const pointer = frame.made.slot(kPointerType, "generator.this");
+
+    frame.made.store(given.value, pointer);
+
+    if (given.owned == true || given.ownedFlag != undefined) {
+      kept.push(given);
+    }
+
+    return { pointer, type: kPointerType, tz: given.tz, owner: -1 };
+  }
+
+  private temporaryKept(frame: Frame, value: IrValue): void {
+    const isOwned = value.owned == true || value.ownedFlag != undefined;
+    if (!isOwned || !this.isManaged(value.tz)) {
+      return;
+    }
+
+    const { type, tz } = value;
+    const pointer = frame.made.slot(type, "generator.kept");
+    const flag = this.dropFlag(frame, value.ownedFlag != undefined);
+    const keeper = this.keeperOf(frame, type, flag);
+    const owner = frame.id;
+    const place: Place = { pointer, type, tz, owner, flag, keeper };
+
+    this.variableNoted(pointer, tz);
+    this.emptyStarted(frame, type, pointer);
+    this.keepPlace(frame, place);
+    this.flaggedInitialized(frame, place, value, value.ownedFlag);
+  }
+
+  private generatorReturn(result: Type): Type {
+    const nothing = this.values.types.store.plain(TypeKind.Void);
+    if (result.kind != TypeKind.Iterator) {
+      return nothing;
+    }
+
+    const returned = this.values.types.store.iteratorShapeOf(result).returned;
+    if (returned.kind == TypeKind.Undefined) {
+      return nothing;
+    }
+
+    return returned;
+  }
+
+  private contextSwapped(next: Own<BindingContext>): BindingContext {
+    const isPlain = next.binding.size == 0 && this.binding.size == 0;
+    const before: BindingContext = {
+      binding: replace(this.binding, next.binding),
+      module: this.instanceModule,
+      start: this.instanceStart,
+      end: this.instanceEnd,
+      suffix: this.instanceSuffix,
+    };
+
+    this.instanceModule = next.module;
+    this.instanceStart = next.start;
+    this.instanceEnd = next.end;
+    this.instanceSuffix = next.suffix;
+
+    if (!isPlain) {
+      this.forgetExpressions();
+    }
+
+    return before;
+  }
+
+  private readonly noContext(): BindingContext {
+    const binding = new Map<int, Type>();
+
+    return { binding, module: -1, start: -1, end: -1, suffix: "" };
+  }
+
+  private keysIn(module: int, fn: FunctionDecl): string[] {
+    const keys = new Set<string>();
+
+    for (const expr of this.values.types.functionExprs(fn, true)) {
+      if (expr.kind != ExprKind.Name) {
+        continue;
+      }
+
+      const target = this.values.valueTargetOf(expr, module);
+      if (target != undefined) {
+        keys.add(this.placeKey(target.module, target.loc));
+      }
+    }
+
+    return Array.from(keys);
+  }
+
+  private yielded(frame: Frame, expr: YieldExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const given = tree.exprAt(expr.valueId);
+    const nothing = this.values.types.store.plain(TypeKind.Undefined);
+    if (given == undefined) {
+      this.notLowered(frame.module, expr.loc, "a yield without a value");
+
+      return undefined;
+    }
+    if (expr.delegate) {
+      return this.passedOn(frame, given, expr.loc);
+    }
+
+    const value = this.value(frame, given);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    this.delivered(frame, value, expr.loc);
+
+    return this.undefinedValue(this.typeOf(expr) ?? nothing);
+  }
+
+  private passedOn(
+    frame: Frame,
+    given: Expr,
+    loc: int,
+  ): IrValue | undefined {
+    const nothing = this.values.types.store.plain(TypeKind.Undefined);
+    const source = this.generatorSource(frame, given);
+    if (source != undefined) {
+      const made = this.generatorRun(frame, source, {
+        kind: YieldKind.Pass,
+      });
+
+      return made ?? this.undefinedValue(nothing);
+    }
+
+    const type = this.typeIn(frame, given);
+    let item = this.loopItemType(frame, given);
+
+    if (type != undefined && this.isString(type)) {
+      item = type;
+    }
+    if (item == undefined) {
+      this.notLowered(frame.module, loc, "a yield* of this value");
+
+      return undefined;
+    }
+
+    const wanted = this.values.types.store.arrayOf(item);
+    const list = this.spreadItems(frame, given, wanted);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    this.openScope(frame);
+    this.temporaryKept(frame, list);
+
+    const loop = this.eachStart(frame, list.value, item);
+    if (loop != undefined) {
+      this.delivered(frame, loop.item, loc);
+      this.eachEnd(frame, loop);
+    }
+
+    this.closeScope(frame);
+
+    return this.undefinedValue(nothing);
+  }
+
+  private delivered(frame: Frame, value: IrValue, loc: int): void {
+    const run = this.runs.pop();
+    if (run == undefined) {
+      return this.notLowered(frame.module, loc, "this yield");
+    }
+
+    const outer = run.outer;
+    const kept = this.placesKept(run.keys);
+
+    outer.scopes = replace(frame.scopes, []);
+
+    const context = this.contexts.pop() ?? this.noContext();
+    const inside = this.contextSwapped(context);
+
+    this.fed(outer, run.consumer, value, loc);
+    this.contexts.push(this.contextSwapped(inside));
+    frame.scopes = replace(outer.scopes, []);
+
+    for (const { key, place } of kept) {
+      this.places.set(key, place);
+    }
+
+    this.runs.push(run);
+  }
+
+  private fed(
+    outer: Frame,
+    consumer: YieldConsumer,
+    value: IrValue,
+    loc: int,
+  ): void {
+    switch (consumer.kind) {
+      case YieldKind.Loop:
+        return this.loopFed(outer, consumer, value);
+      case YieldKind.List:
+        return this.listFed(outer, consumer, value, loc);
+      default:
+        return this.delivered(outer, value, loc);
+    }
+  }
+
+  private readonly placesKept(keys: Read<readonly string[]>): KeptPlace[] {
+    const kept: KeptPlace[] = [];
+
+    for (const key of keys) {
+      const place = this.places.get(key);
+      if (place != undefined) {
+        kept.push({ key, place });
+      }
+    }
+
+    return kept;
+  }
+
+  private loopFed(outer: Frame, consumer: LoopConsumer, value: IrValue): void {
+    const tree = this.values.types.program.tree;
+
+    const { statement, end, label, depth } = consumer;
+    const resume = outer.made.block("generator.resume");
+    const target: LoopTarget = {
+      kind: TargetKind.Loop,
+      breakBlock: end,
+      continueBlock: resume,
+      label,
+      depth: outer.scopes.length,
+      breakDepth: depth,
+    };
+
+    this.yieldCount += 1;
+
+    if (this.yieldCount > kMostYields) {
+      return this.notLowered(outer.module, statement.loc, kGeneratorYields);
+    }
+
+    this.openScope(outer);
+    this.loopItem(outer, statement, value);
+    outer.loops.push(target);
+    this.statement(outer, tree.stmtOf(statement.bodyId));
+    outer.loops.pop();
+    this.closeScope(outer);
+    this.jumpTo(outer, resume);
+    outer.made.open(resume);
+  }
+
+  private listFed(
+    outer: Frame,
+    consumer: ListConsumer,
+    value: IrValue,
+    loc: int,
+  ): void {
+    const { place, item } = consumer;
+    const given = this.converted(outer, value, item, loc);
+    if (given == undefined) {
+      return;
+    }
+
+    const array = outer.made.load(kPointerType, place.pointer);
+
+    this.pushed(outer, array, given, item);
+  }
+}

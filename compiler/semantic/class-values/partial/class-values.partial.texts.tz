@@ -13,6 +13,7 @@ import {
   kFillText,
   kMemNames,
   kNobodyText,
+  kNotMadeLines,
   kPlainClasses,
   kReflectName,
   kStoreText,
@@ -73,7 +74,7 @@ partial class ClassValues {
       );
     }
 
-    if (this.designs.size > 0) {
+    if (this.designs.size > 0 || this.arePlainsUsed) {
       for (let index = 0; index < kPlainClasses.length; index++) {
         const name = kPlainClasses[index] ?? "";
 
@@ -163,18 +164,24 @@ partial class ClassValues {
   }
 
   private readonly casesText(cases: Read<ClassCase[]>): string[] {
-    const last = cases[cases.length - 1];
-    if (last == undefined) {
-      return ["  while (true) {}"];
-    }
-
     const lines = ["  switch (cls.number) {"];
+    const other = cases.find((one) => one.number == 0);
 
-    for (const one of cases.slice(0, -1)) {
-      lines.push(`    case ${one.number}:`, `      ${one.line}`);
+    for (const one of cases) {
+      if (one.number != 0) {
+        lines.push(`    case ${one.number}:`, `      ${one.line}`);
+      }
     }
 
-    lines.push("    default:", `      ${last.line}`, "  }");
+    lines.push("    default:");
+
+    if (other == undefined) {
+      lines.push(...kNotMadeLines);
+    } else {
+      lines.push(`      ${other.line}`);
+    }
+
+    lines.push("  }");
 
     return lines;
   }

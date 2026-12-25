@@ -6,9 +6,13 @@ import {
   FunctionExpr,
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionDecl,
+} from "../../../program/ast/types/ast.types.functions.tz";
 import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
-import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import {
+  InstanceField,
+} from "../../../program/expression-answers/types/expression-answers.types.tz";
 import {
   FunctionShape,
   GiveKind,
@@ -293,26 +297,6 @@ partial class Lowering {
     frame.made.store(owned.value, address);
   }
 
-  private bindingKeys(): int[] {
-    const keys: int[] = [];
-
-    for (const key of this.binding.keys()) {
-      keys.push(key);
-    }
-
-    return keys;
-  }
-
-  private bindingTypes(): Type[] {
-    const types: Type[] = [];
-
-    for (const type of this.binding.values()) {
-      types.push(type);
-    }
-
-    return types;
-  }
-
   private closuresLowered(): boolean {
     let next = this.pendingClosures.pop();
     let isAny = false;
@@ -348,7 +332,12 @@ partial class Lowering {
     this.instanceEnd = pending.instanceEnd;
     this.instanceSuffix = pending.instanceSuffix;
     this.forgetExpressions();
-    this.closureBody(pending);
+    if (pending.isLifted == true) {
+      this.liftedBody(pending);
+    } else {
+      this.closureBody(pending);
+    }
+
     replace(this.binding, savedBinding);
     this.instanceModule = savedModule;
     this.instanceStart = savedStart;
@@ -439,6 +428,7 @@ partial class Lowering {
 
     this.statements(inner, bodyItem);
     this.closeScope(inner);
+    this.enumEnded(inner, fn);
     this.finished(made, result, shape.result);
   }
 
@@ -482,6 +472,11 @@ partial class Lowering {
     const self = this.selfCalled(frame, callee);
     if (self != undefined) {
       return this.selfCall(frame, call, self, shape);
+    }
+
+    const lifted = this.liftedOf(frame, callee);
+    if (lifted != undefined) {
+      return this.liftedCall(frame, call, lifted, shape);
     }
 
     const closure = this.value(frame, callee);

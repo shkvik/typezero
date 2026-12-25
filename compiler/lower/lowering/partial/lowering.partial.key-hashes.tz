@@ -7,7 +7,12 @@ import {
 import { Type } from "../../../program/type/types/type.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import {
+  Frame,
+  IrValue,
+  OwnedMethod,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
 import {
   IrOpcode,
   IrRealPredicate,
@@ -16,6 +21,7 @@ import {
   kBooleanType,
   kDoubleHashName,
   kHashMask,
+  kHashMethod,
   kHashMultiplier,
   kIntType,
   kMapModule,
@@ -78,10 +84,42 @@ partial class Lowering {
       return this.runtimeFunctionCall(frame, target, [], [given], loc)?.value;
     }
 
+    const found = this.ownedMethod(item, kHashMethod);
+    if (found != undefined) {
+      return this.methodHash(frame, given, found);
+    }
+
     const bits = this.keyBits(frame, given, item);
     if (bits == undefined) {
       return undefined;
     }
+
+    return this.mixedBits(frame, bits);
+  }
+
+  private methodHash(
+    frame: Frame,
+    given: IrValue,
+    found: Read<OwnedMethod>,
+  ): LLVMValue | undefined {
+    const target = this.targetOfFound(found);
+    const params = this.shapeTypesOf(target?.shape);
+    const result = target?.shape.result;
+    const type = this.typeOrUndefined(result);
+    if (target == undefined || result == undefined || type == undefined) {
+      return undefined;
+    }
+    if (params?.length != 0 || !this.isInteger(result)) {
+      return undefined;
+    }
+
+    const callee = this.ir.declare(target.name, type, [kPointerType]);
+    const self = this.recordAddress(frame, given);
+
+    this.guestNoted(self, given.tz, found.owner);
+
+    const value = frame.made.call(callee, [self]);
+    const bits = this.wideInteger(frame, { type, value, tz: result }, result);
 
     return this.mixedBits(frame, bits);
   }

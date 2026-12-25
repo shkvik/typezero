@@ -4493,7 +4493,7 @@ export const kMessages: Record<Code, Message> = {
     text: "'{word}' is copied, so it has no address to compare by; give it a [Symbol.equals](other) method",
   },
   [Code.OwnKeyHash]: {
-    text: "'{word}' is copied, so a key of it needs both [Symbol.equals](other) and [Symbol.hash](hasher)",
+    text: "'{word}' is copied, so a key of it needs both [Symbol.equals](other) and [Symbol.hash]()",
   },
   [Code.OwnUnsafeOutside]: {
     text: "'{word}' of tz:unsafe is a dangerous operation: call it only inside a function or method marked @Unsafe({ uses, reason })",

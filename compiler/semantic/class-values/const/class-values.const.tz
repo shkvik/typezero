@@ -125,6 +125,14 @@ function selfError$(name: string): ReflectError {
   };
 }
 
+function plainTest$(cls: Class$): boolean {
+  if (cls.number < -3) {
+    stopped(\`instanceof with the class \${cls.name} is not supported\`);
+  }
+
+  return false;
+}
+
 function classError$(name: string): ReflectError {
   return {
     kind: "REFLECT_ERROR",
@@ -446,3 +454,7 @@ function jsonOf$(value: Read<unknown>): Json | undefined {
   return heldJson(value);
 }
 `;
+export const kNotMadeLines: readonly string[] = [
+  "      stopped(`an object of the class ${cls.name} cannot be made here`);",
+  "      while (true) {}",
+];

@@ -10,7 +10,7 @@ import {
   kLeafShape,
   kNoDecl,
 } from "../../../ledger/const/ledger.const.tz";
-import { PassKind, TypeKind } from "../../../program/type/types/type.types.tz";
+import { PassKind, Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { kJsonsModule } from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
 import { JsonPart, JsonSign } from "../types/lowering.types.tz";
@@ -68,9 +68,19 @@ partial class Lowering {
           params: [JsonPart.Seen, JsonPart.Plain],
           result: JsonPart.GivenItems,
         };
+      case "jsonEntries":
+        return { params: [JsonPart.Seen], result: JsonPart.GivenPairs };
       default:
         return undefined;
     }
+  }
+
+  private jsonPairs(): Type {
+    const json = this.values.types.store.plain(TypeKind.Json);
+    const text = this.values.types.store.plain(TypeKind.String);
+    const pair = this.values.types.store.plainTuple([text, json]);
+
+    return this.values.types.store.arrayOf(pair);
   }
 
   private jsonLedgerType(part: JsonPart): LedgerType {
@@ -89,6 +99,8 @@ partial class Lowering {
       case JsonPart.GivenItems:
       case JsonPart.SeenItems:
         return this.ledgerType(this.values.types.store.arrayOf(json));
+      case JsonPart.GivenPairs:
+        return this.ledgerType(this.jsonPairs());
       default:
         return this.ledgerType(json);
     }

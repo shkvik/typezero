@@ -559,6 +559,10 @@ partial class OwnershipCheck {
         this.literalWanted.set(exprExpr.id, wanted);
       }
 
+      if (isMoving && param.mode == ParamMode.Own && !arg.spread) {
+        this.noteChoice(exprExpr);
+      }
+
       const operand = this.argumentOperand(exprExpr, callback, isMoving);
       if (arg.spread && this.isSpreadOfCopies(tree.exprOf(arg.exprId))) {
         const argExpr = tree.exprOf(arg.exprId);

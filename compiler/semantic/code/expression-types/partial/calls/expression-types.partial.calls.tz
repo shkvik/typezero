@@ -158,6 +158,12 @@ partial class ExpressionTypes {
 
     const exprExpr = tree.exprOf(arg.exprId);
     const given = this.typed(exprExpr, undefined, module);
+
+    return this.numberFor(given);
+  }
+
+  private numberFor(given: Type): Type {
+    const double = this.types.store.plain(TypeKind.Double);
     if (!this.types.isDecimalTextType(given)) {
       return double;
     }

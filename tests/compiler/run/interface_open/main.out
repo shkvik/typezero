@@ -1,0 +1,7 @@
+count 4
+print knows 1
+LOUD 4
+made knows 1
+pair knows 1
+other knows 1
+[ 'count', 'texts', 'pairs', 'loud' ]

@@ -1,5 +1,6 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import {
+  BinaryOp,
   CallArgument,
   Expr,
   ExprKind,
@@ -58,6 +59,28 @@ partial class OwnershipCheck {
 
         return;
       }
+      case ExprKind.Conditional: {
+        const first = tree.exprOf(expr.thenExprId);
+        const second = tree.exprOf(expr.elseExprId);
+
+        this.noteGiven(frame, first);
+        this.noteGiven(frame, second);
+
+        return;
+      }
+      case ExprKind.Binary: {
+        if (expr.op != BinaryOp.Nullish && expr.op != BinaryOp.LogOr) {
+          return;
+        }
+
+        const first = tree.exprOf(expr.lhsId);
+        const second = tree.exprOf(expr.rhsId);
+
+        this.noteGiven(frame, first);
+        this.noteGiven(frame, second);
+
+        return;
+      }
       case ExprKind.ObjectLit:
         for (const property of tree.propertiesOf(expr.propsList)) {
           if (this.isPutProperty(property)) {
@@ -85,21 +108,23 @@ partial class OwnershipCheck {
     return kind != PropertyKind.Method && kind != PropertyKind.Spread;
   }
 
-  private readonly isGivenPart(key: int, place: Place, init: Expr): boolean {
+  private readonly isGivenLater(key: int): boolean {
     const variable = this.variableOf(key);
     const isGiven = this.frame()?.given.has(key) == true;
-    if (variable == undefined || !isGiven || place.root == kThisKey) {
+    if (variable == undefined || !isGiven) {
       return false;
     }
 
-    const isPlain =
-      variable.isConst &&
-      !variable.isUsing &&
-      !variable.isReadOnly &&
-      !variable.isCaptured;
-
     return (
-      isPlain &&
+      !variable.isUsing && !variable.isReadOnly && !variable.isCaptured
+    );
+  }
+
+  private readonly isGivenPart(key: int, place: Place, init: Expr): boolean {
+    return (
+      this.isGivenLater(key) &&
+      this.variableOf(key)?.isConst == true &&
+      place.root != kThisKey &&
       place.depth > 0 &&
       init.kind == ExprKind.Member &&
       !this.stepsOf(place).includes(kElementStep)

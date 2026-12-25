@@ -2,6 +2,7 @@ import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import {
   Expr,
   CallExpr,
+  CallArgument,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
@@ -12,6 +13,7 @@ import {
 } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
 
 export enum PassRule {
   Declared,
@@ -70,6 +72,7 @@ export type LoopTarget = {
   readonly continueBlock?: LLVMBlock;
   readonly label: string;
   readonly depth: int;
+  readonly breakDepth?: int;
 };
 
 export enum BodyKind {
@@ -107,6 +110,70 @@ export type Frame = {
   readonly self?: Place;
   readonly place?: string;
   readonly closure?: ClosureSelf;
+  readonly isLifted?: boolean;
+  readonly given?: readonly LLVMValue[];
+};
+
+export type BindingContext = {
+  readonly binding: Map<int, Type>;
+  readonly module: int;
+  readonly start: int;
+  readonly end: int;
+  readonly suffix: string;
+};
+
+export type GeneratorSource = {
+  readonly module: int;
+  readonly fn: FunctionDecl;
+  readonly shape: FunctionShape;
+  readonly args: readonly CallArgument[];
+  readonly loc: int;
+  readonly binding: Map<int, Type>;
+  readonly suffix: string;
+  readonly selfId?: int;
+};
+
+export enum YieldKind {
+  Loop,
+  List,
+  Pass,
+}
+
+export type LoopConsumer = {
+  readonly kind: YieldKind.Loop;
+  readonly statement: ForOfStmt;
+  readonly end: LLVMBlock;
+  readonly label: string;
+  readonly depth: int;
+};
+
+export type ListConsumer = {
+  readonly kind: YieldKind.List;
+  readonly place: Place;
+  readonly item: Type;
+};
+
+export type PassConsumer = {
+  readonly kind: YieldKind.Pass;
+};
+
+export type YieldConsumer = LoopConsumer | ListConsumer | PassConsumer;
+
+export type GeneratorRun = {
+  readonly key: string;
+  readonly outer: Frame;
+  readonly consumer: YieldConsumer;
+  readonly keys: readonly string[];
+};
+
+export type KeptPlace = {
+  readonly key: string;
+  readonly place: Place;
+};
+
+export type LiftedFunction = {
+  readonly name: string;
+  readonly captures: readonly ClosureCapture[];
 };
 
 export type ClosureSelf = {
@@ -247,6 +314,7 @@ export enum JsonPart {
   Changed,
   Given,
   GivenItems,
+  GivenPairs,
   Maybe,
 }
 
@@ -271,6 +339,7 @@ export type PendingClosure = {
   readonly shape: FunctionShape;
   readonly captures: readonly ClosureCapture[];
   readonly struct: string;
+  readonly isLifted?: boolean;
   readonly bindingKeys: readonly int[];
   readonly bindingTypes: readonly Type[];
   readonly instanceModule: int;

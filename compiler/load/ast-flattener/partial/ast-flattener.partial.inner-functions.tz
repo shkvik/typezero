@@ -1,0 +1,237 @@
+import { AstFlattener } from "../ast-flattener.tz";
+import {
+  Expr,
+  ExprKind,
+  FunctionExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  BindingKind,
+  NameOrigin,
+} from "../../../program/ast/types/ast.types.patterns.tz";
+import {
+  StmtKind,
+  VarDeclStmt,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  Stmt as SyntaxStmt,
+} from "../../../program/syntax/types/syntax.types.statements.tz";
+import {
+  FunctionDecl as SyntaxFunctionDecl,
+} from "../../../program/syntax/types/syntax.types.functions.tz";
+import { kArgumentsWord, kThisWord } from "../const/ast-flattener.const.tz";
+import { InnerFunction } from "../types/ast-flattener.types.tz";
+
+partial class AstFlattener {
+  private blockIds(nodes: Read<readonly SyntaxStmt[]>): int[] {
+    const later: string[] = [];
+    const passed: string[] = [];
+    const inner: InnerFunction[] = [];
+    const ids: int[] = [];
+
+    for (const node of nodes) {
+      later.push(...this.declaredNames(node));
+    }
+
+    this.openNames.push(later.slice());
+
+    const hasInner = nodes.some((node) => node.kind == StmtKind.Function);
+    if (!hasInner) {
+      for (const node of nodes) {
+        ids.push(this.stmt(node));
+      }
+
+      this.openNames.pop();
+
+      return ids;
+    }
+
+    for (const node of nodes) {
+      const start = this.exprs.length;
+      const params = this.params.length;
+      const declarators = this.varDeclarators.length;
+      const id = this.stmt(node);
+      const names = this.namesUsed(start);
+
+      later.splice(0, this.declaredNames(node).length);
+
+      if (node.kind == StmtKind.Function && this.isPlainInner(node, nodes)) {
+        const own = this.namesFrom(params, declarators);
+        const used = names.filter((name) => !own.includes(name));
+        const isEarly =
+          passed.includes(node.name) ||
+          used.some((name) => later.includes(name));
+
+        inner.push({ id, at: ids.length, name: node.name, used, isEarly });
+      }
+
+      passed.push(...names);
+      ids.push(id);
+    }
+
+    for (const one of this.capturing(inner)) {
+      const { id, at } = one;
+      if (at < 0 || at >= ids.length) {
+        continue;
+      }
+
+      ids[at] = this.heldFunction(id);
+    }
+
+    this.openNames.pop();
+
+    return ids;
+  }
+
+  private readonly declaredNames(node: Read<SyntaxStmt>): string[] {
+    if (node.kind != StmtKind.VarDecl) {
+      return [];
+    }
+
+    return node.decls.map((decl) => decl.name);
+  }
+
+  private readonly isPlainInner(
+    node: Read<SyntaxFunctionDecl>,
+    nodes: Read<readonly SyntaxStmt[]>,
+  ): boolean {
+    const isOverloaded = nodes.some(
+      (one) =>
+        one.kind == StmtKind.Function &&
+        one.name == node.name &&
+        one.loc != node.loc,
+    );
+
+    return (
+      !isOverloaded &&
+      !node.isAsync &&
+      !node.isGenerator &&
+      node.typeParams.length == 0 &&
+      node.body != undefined
+    );
+  }
+
+  private readonly namesFrom(params: int, declarators: int): string[] {
+    const names = this.params.slice(params).map((param) => param.name);
+
+    for (const one of this.varDeclarators.slice(declarators)) {
+      names.push(one.name);
+    }
+
+    return names;
+  }
+
+  private readonly namesUsed(start: int): string[] {
+    const names: string[] = [];
+
+    for (let index = start; index < this.exprs.length; index++) {
+      const expr = this.exprs[index];
+      if (expr != undefined && expr.kind == ExprKind.Name) {
+        names.push(expr.name);
+      }
+    }
+
+    return names;
+  }
+
+  private readonly capturing(inner: Read<InnerFunction[]>): InnerFunction[] {
+    const found: InnerFunction[] = [];
+    const names: string[] = [];
+    let isGrowing = true;
+
+    while (isGrowing) {
+      isGrowing = false;
+
+      for (const one of inner) {
+        if (names.includes(one.name) || !this.isCapturing(one, names)) {
+          continue;
+        }
+
+        const { id, at, name, isEarly } = one;
+
+        found.push({ id, at, name, used: one.used.slice(), isEarly });
+        names.push(name);
+        isGrowing = true;
+      }
+    }
+
+    return found;
+  }
+
+  private readonly isCapturing(
+    one: Read<InnerFunction>,
+    names: Read<string[]>,
+  ): boolean {
+    const isOwn =
+      one.used.includes(kThisWord) || one.used.includes(kArgumentsWord);
+    if (isOwn || one.isEarly) {
+      return false;
+    }
+
+    return one.used.some(
+      (name) =>
+        name != one.name &&
+        (names.includes(name) ||
+          this.openNames.some((open) => open.includes(name))),
+    );
+  }
+
+  private heldFunction(id: int): int {
+    if (id < 0 || id >= this.stmts.length) {
+      return id;
+    }
+
+    const fn = this.stmts[id];
+    if (fn == undefined || fn.kind != StmtKind.Function) {
+      return id;
+    }
+
+    const loc = fn.source?.start ?? fn.loc;
+    const held: FunctionDecl = {
+      ...fn,
+      loc,
+      isArrow: true,
+      place: FunctionPlace.Expression,
+    };
+
+    this.stmts[id] = held;
+
+    const exprId = this.exprs.length;
+    const value: FunctionExpr = {
+      kind: ExprKind.Function,
+      id: exprId,
+      loc,
+      fnId: id,
+    };
+    const made: Expr = value;
+
+    this.exprs.push(made);
+
+    const start = this.varDeclarators.length;
+
+    this.varDeclarators.push({
+      name: fn.name,
+      origin: NameOrigin.Written,
+      loc: fn.loc,
+      initId: exprId,
+      form: { kind: BindingKind.Plain },
+    });
+
+    const stmtId = this.stmts.length;
+    const record: VarDeclStmt = {
+      kind: StmtKind.VarDecl,
+      id: stmtId,
+      loc,
+      isConst: true,
+      isUsing: false,
+      declsList: { start, end: start + 1 },
+    };
+
+    this.stmts.push(record);
+
+    return stmtId;
+  }
+}

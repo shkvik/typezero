@@ -51,6 +51,7 @@ export class ClassValues {
   private areTargetsMade: boolean;
   private areFillsMade: boolean;
   private isReflecting: boolean;
+  private arePlainsUsed: boolean;
 
   public constructor(values: Own<ExpressionTypes>) {
     this.values = values;
@@ -74,11 +75,13 @@ export class ClassValues {
     this.areTargetsMade = false;
     this.areFillsMade = false;
     this.isReflecting = false;
+    this.arePlainsUsed = false;
   }
 
   public readonly isNeeded(): boolean {
     return (
       this.isReflecting ||
+      this.arePlainsUsed ||
       this.classes.size > 0 ||
       this.values.types.classes
         .allRefs()

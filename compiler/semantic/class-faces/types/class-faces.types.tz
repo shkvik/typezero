@@ -10,7 +10,7 @@ export type ClassFace = {
   readonly home: NameHome;
   readonly name: string;
   readonly text: string;
-  readonly classes: NameHome[];
+  readonly classes: int[];
   readonly isGeneric: boolean;
   hasPlain: boolean;
 };

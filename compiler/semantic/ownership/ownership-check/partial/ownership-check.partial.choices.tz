@@ -1,0 +1,144 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ClosureLinks,
+  FlowState,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+  Place,
+} from "../types/ownership-check.types.tz";
+import { kElementStep, kThisKey } from "../const/ownership-check.const.tz";
+
+partial class OwnershipCheck {
+  private noteChoice(expr: Expr): void {
+    const tree = this.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Conditional: {
+        const first = tree.exprOf(expr.thenExprId);
+        const second = tree.exprOf(expr.elseExprId);
+
+        this.givenChoices.add(expr.id);
+        this.noteChoice(first);
+        this.noteChoice(second);
+
+        return;
+      }
+      case ExprKind.Binary: {
+        if (expr.op != BinaryOp.Nullish && expr.op != BinaryOp.LogOr) {
+          return;
+        }
+
+        const first = tree.exprOf(expr.lhsId);
+        const second = tree.exprOf(expr.rhsId);
+
+        this.givenChoices.add(expr.id);
+        this.noteChoice(first);
+        this.noteChoice(second);
+
+        return;
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.noteChoice(operand);
+      }
+      case ExprKind.Unary: {
+        if (expr.op != UnaryOp.NonNull) {
+          return;
+        }
+
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.noteChoice(operand);
+      }
+      default:
+        return;
+    }
+  }
+
+  private isGivenChoice(
+    expr: Expr,
+    first: Read<Operand>,
+    second: Read<Operand>,
+  ): boolean {
+    if (!this.givenChoices.has(expr.id) || this.isCopyExpr(expr)) {
+      return false;
+    }
+
+    const type = this.literalType(expr);
+
+    return (
+      !this.holdsLooks(type) &&
+      this.isOwnChoice(first) &&
+      this.isOwnChoice(second)
+    );
+  }
+
+  private isOwnChoice(operand: Read<Operand>): boolean {
+    const place = this.placeIn(operand);
+    if (place == undefined) {
+      return false;
+    }
+    if (place.root == kThisKey || this.stepsOf(place).includes(kElementStep)) {
+      return false;
+    }
+
+    const holding = this.holdingOf(place.root);
+    if (holding == Holding.Own) {
+      return true;
+    }
+
+    return holding == Holding.Copy && this.isOwnedCopyRoot(place.root);
+  }
+
+  private choiceTaken(
+    first: Read<Operand>,
+    firstExpr: Expr,
+    afterFirst: Own<FlowState>,
+    second: Read<Operand>,
+    secondExpr: Expr,
+    loc: int,
+  ): Operand {
+    const loans: Loan[] = this.carriedLoans(first).concat(
+      this.carriedLoans(second),
+    );
+    const one = this.placeLinks(first);
+    const two = this.placeLinks(second);
+    const links: ClosureLinks = {
+      captured: one.captured.concat(two.captured),
+      changed: one.changed.concat(two.changed),
+      closures: one.closures.concat(two.closures),
+    };
+
+    this.take(second, secondExpr);
+
+    const afterSecond = this.snapshot();
+
+    this.enter(afterFirst);
+    this.take(first, firstExpr);
+    this.joinWith(afterSecond);
+
+    return { kind: OperandKind.Fresh, loans, loc, links };
+  }
+
+  private placeLinks(operand: Read<Operand>): ClosureLinks {
+    const place: Place | undefined = this.placeIn(operand);
+    if (place == undefined) {
+      return { captured: [], changed: [], closures: [] };
+    }
+
+    return {
+      captured: this.capturedOf(place.root),
+      changed: this.changedOf(place.root),
+      closures: this.closuresOf(place.root),
+    };
+  }
+}

@@ -1,0 +1,179 @@
+// A generator read by a loop, a list or another generator becomes part of the code that reads it.
+
+function* naturals(): Generator<int> {
+  let next = 0;
+
+  while (true) {
+    yield next;
+    next += 1;
+  }
+}
+
+function* evens(limit: int): Generator<int> {
+  for (let one = 0; one < limit; one += 2) {
+    yield one;
+  }
+}
+
+function* words(prefix: string): Generator<string> {
+  const local = `${prefix}-local`;
+
+  yield `${prefix}1`;
+  yield local;
+  yield `${prefix}3`.toUpperCase();
+}
+
+function* joined(): Generator<int> {
+  yield 0;
+  yield* evens(5);
+  yield* [20, 30];
+
+  for (const one of evens(3)) {
+    yield one * 100;
+  }
+}
+
+function* letters(): Generator<string> {
+  yield* "héllo😀";
+}
+
+function* lists(count: int): Generator<int[]> {
+  for (let one = 0; one < count; one++) {
+    const list: int[] = [one];
+
+    list.push(one * 10);
+    yield list;
+  }
+}
+
+class Range {
+  private readonly from: int;
+  private readonly to: int;
+
+  public constructor(from: int, to: int) {
+    this.from = from;
+    this.to = to;
+  }
+
+  public readonly *[Symbol.iterator](): Generator<int> {
+    for (let one = this.from; one < this.to; one++) {
+      yield one;
+    }
+  }
+
+  public readonly *stepped(step: int): Generator<int> {
+    for (let one = this.from; one < this.to; one += step) {
+      yield one;
+    }
+  }
+}
+
+class Shelf<T> {
+  private readonly items: T[];
+
+  public constructor(items: Own<T[]>) {
+    this.items = items;
+  }
+
+  public readonly *numbered(): Generator<string> {
+    let at = 0;
+
+    for (const item of this.items) {
+      at += 1;
+      yield `${at} of ${this.items.length}`;
+    }
+  }
+}
+
+function* repeated<T>(item: T, times: int): Generator<int> {
+  for (let one = 0; one < times; one++) {
+    yield one;
+  }
+}
+
+function firstOver(limit: int): int {
+  const held = [1, 2, 3];
+
+  for (const one of naturals()) {
+    if (one * one > limit) {
+      return one + held.length;
+    }
+  }
+
+  return -1;
+}
+
+function pairs(limit: int): string[] {
+  const found: string[] = [];
+
+  for (const one of evens(limit)) {
+    for (const other of evens(limit)) {
+      if (one == other) {
+        continue;
+      }
+
+      found.push(`${one}${other}`);
+    }
+  }
+
+  return found;
+}
+
+function early(): string[] {
+  const seen: string[] = [];
+
+  outer: for (const word of words("a")) {
+    for (const one of naturals()) {
+      if (one == 2) {
+        continue outer;
+      }
+      if (word == "a-local") {
+        break outer;
+      }
+
+      seen.push(`${word}${one}`);
+    }
+  }
+
+  return seen;
+}
+
+function show(): void {
+  for (const one of evens(6)) {
+    console.log("even", one);
+  }
+  for (const word of words("w")) {
+    console.log(word);
+  }
+
+  console.log(firstOver(50), pairs(6), early());
+  console.log([...joined()], [...letters()]);
+
+  const kept: int[][] = [];
+
+  for (const list of lists(3)) {
+    if (list[0] != 1) {
+      kept.push(list);
+    }
+  }
+
+  console.log(kept, [...lists(2)]);
+
+  const range = new Range(1, 4);
+
+  for (const one of range) {
+    console.log("range", one);
+  }
+
+  console.log([...range], [...new Range(5, 7)], [...range.stepped(2)]);
+  console.log([...new Shelf<string>(["a", "b"]).numbered()]);
+  console.log([...repeated<string>("x", 3)], Array.from(evens(5)));
+  console.log(evens(7).toArray(), range.stepped(1).toArray().length);
+  console.log(new Set<int>(joined()).size);
+
+  const [first, second] = words("d");
+
+  console.log(first, second);
+}
+
+show();

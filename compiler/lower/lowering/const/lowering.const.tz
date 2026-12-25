@@ -33,6 +33,20 @@ export const kTrue = "true";
 export const kFalse = "false";
 export const kZero = "zeroinitializer";
 export const kDivisionByZero = "Division by zero";
+export const kCapturedAbove =
+  "a local variable in a function that is used above its declaration";
+export const kLiftedInside =
+  "a call of a function that calls itself from a function kept as a value";
+export const kLiftedValue =
+  "a function that calls itself and is used as a value";
+export const kJoinName = "join";
+export const kIteratorMethod = "[Symbol.iterator]";
+export const kMostYields = 100;
+export const kGeneratorInside = "a generator that calls itself";
+export const kGeneratorYields = "a loop over a generator with so many yields";
+export const kGeneratorValue = "a generator kept as a value";
+export const kToArrayName = "toArray";
+export const kNoSuchMember = "a value that is not a member of its enum";
 export const kLengthMask = "3FFFFFFF";
 export const kFlagAscii = 1;
 export const kFlagTwoBytes = 2;
@@ -521,6 +535,7 @@ export const kHandleKind = 24;
 export const kRecordKind = 25;
 export const kHeaderSize = 16;
 export const kEqualsMethod = "[Symbol.equals]";
+export const kHashMethod = "[Symbol.hash]";
 export const kHandleLayout = "{ { i32, i32, ptr }, ptr, i32 }";
 export const kHexPrefix = "0x";
 export const kZeroCode = 48;

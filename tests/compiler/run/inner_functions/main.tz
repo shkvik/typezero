@@ -1,0 +1,37 @@
+// A function declared inside another one uses the variables around it.
+
+type Note = { text: string; marks: int[] };
+
+function outer(size: int, notes: Own<Note[]>): string {
+  let total = 0;
+  const seen: string[] = [];
+
+  function add(one: int): void {
+    total += one;
+    seen.push(`${one}`);
+  }
+
+  function twice(one: int): void {
+    add(one);
+    add(one);
+  }
+
+  function plain(one: int): int {
+    return one * 2;
+  }
+
+  for (let index = 0; index < size; index++) {
+    function texts(): string {
+      return notes.map((note) => note.text + `${index}`).join(" ");
+    }
+
+    seen.push(texts());
+  }
+
+  twice(size);
+  add(plain(5));
+
+  return `${total} ${seen.join(",")}`;
+}
+
+console.log(outer(2, [{ text: "a", marks: [] }, { text: "b", marks: [1] }]));

@@ -1,0 +1,94 @@
+// A choice between two values given away: each branch gives its own one.
+
+class Note {
+  public readonly text: string;
+  public readonly marks: int[];
+
+  public constructor(text: string, marks: Own<int[]>) {
+    this.text = text;
+    this.marks = marks;
+  }
+
+  public [Symbol.dispose](): void {
+    console.log(`freed ${this.text}`);
+  }
+}
+
+type Pair = { left: Note; right: Note };
+
+class Shelf {
+  private readonly notes: Note[];
+
+  public constructor() {
+    this.notes = [];
+  }
+
+  public put(isFirst: boolean, one: Own<Note>, two: Own<Note>): void {
+    this.notes.push(isFirst ? one : two);
+  }
+
+  public readonly texts(): string[] {
+    return this.notes.map((note) => note.text);
+  }
+}
+
+function pick(isFirst: boolean, one: Own<Note>, two: Own<Note>): Note {
+  return isFirst ? one : two;
+}
+
+function known(one: Own<Note> | undefined, two: Own<Note>): Note {
+  return one ?? two;
+}
+
+function oneOf(at: int, one: Own<Note>, two: Own<Note>, three: Own<Note>): Note {
+  return at == 0 ? one : at == 1 ? two : three;
+}
+
+function named(isFirst: boolean, one: Own<Note>, two: Own<Note>): Note {
+  const made = isFirst ? one : two;
+
+  console.log(`picked ${made.text}`);
+
+  return made;
+}
+
+function side(isLeft: boolean, pair: Own<Pair>): Note {
+  return isLeft ? pair.left : pair.right;
+}
+
+function kept(isFirst: boolean, one: Own<Note>, two: Own<Note>): { note: Note } {
+  return { note: isFirst ? one : two };
+}
+
+function listed(isFirst: boolean, one: Own<Note>, two: Own<Note>): Note[] {
+  return [isFirst ? one : two];
+}
+
+function note(text: string): Note {
+  return new Note(text, [1, 2]);
+}
+
+function show(): void {
+  for (const isFirst of [true, false]) {
+    console.log(pick(isFirst, note("a"), note("b")).text);
+    console.log(named(isFirst, note("c"), note("d")).text);
+    console.log(kept(isFirst, note("e"), note("f")).note.text);
+    console.log(listed(isFirst, note("g"), note("h")).length);
+    console.log(side(isFirst, { left: note("i"), right: note("j") }).text);
+  }
+
+  console.log(known(note("k"), note("l")).text);
+  console.log(known(undefined, note("m")).text);
+
+  for (const at of [0, 1, 2]) {
+    console.log(oneOf(at, note("n"), note("o"), note("p")).text);
+  }
+
+  const shelf = new Shelf();
+
+  shelf.put(true, note("q"), note("r"));
+  shelf.put(false, note("s"), note("t"));
+  console.log(shelf.texts());
+}
+
+show();

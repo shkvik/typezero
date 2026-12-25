@@ -47,6 +47,7 @@ export const kAtName = "at";
 export const kFilterName = "filter";
 export const kSuperName = "super";
 export const kTupleJoin = "join";
+export const kFoldNames: readonly string[] = ["reduce", "reduceRight"];
 export const kToStringName = "toString";
 export const kAsyncWord = "async ";
 export const kCatchName = "catch";

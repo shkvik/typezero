@@ -56,7 +56,8 @@ partial class AstFlattener {
   }
 
   private blockStmt(node: Read<SyntaxBlockStmt>): int {
-    const bodyList = this.stmtList(node.body);
+    const ids = this.blockIds(node.body);
+    const bodyList = this.pushStmtIds(ids);
     const id = this.stmts.length;
     const record: BlockStmt = {
       kind: node.kind,
@@ -152,10 +153,22 @@ partial class AstFlattener {
   }
 
   private forStmt(node: Read<SyntaxForStmt>): int {
+    const init = node.init;
+    let names: string[] = [];
+    if (init != undefined) {
+      names = this.declaredNames(init);
+    }
+
     const initId = this.stmtAt(node.init);
     const condId = this.exprAt(node.cond);
     const stepId = this.exprAt(node.step);
+
+    this.openNames.push(names);
+
     const bodyId = this.stmtAt(node.body);
+
+    this.openNames.pop();
+
     const id = this.stmts.length;
     const record: ForStmt = {
       kind: node.kind,
@@ -175,7 +188,13 @@ partial class AstFlattener {
   private forOfStmt(node: Read<SyntaxForOfStmt>): int {
     const bindingFlat = this.varDeclarator(node.binding);
     const iterableId = this.expr(node.iterable);
+
+    this.openNames.push([node.binding.name]);
+
     const bodyId = this.stmt(node.body);
+
+    this.openNames.pop();
+
     const id = this.stmts.length;
     const record: ForOfStmt = {
       kind: node.kind,
@@ -197,7 +216,8 @@ partial class AstFlattener {
 
   private switchCase(node: Read<SyntaxSwitchCase>): SwitchCase {
     const testId = this.exprAt(node.test);
-    const bodyList = this.stmtList(node.body);
+    const ids = this.blockIds(node.body);
+    const bodyList = this.pushStmtIds(ids);
 
     return { loc: node.loc, testId, bodyList };
   }

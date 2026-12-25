@@ -9,10 +9,12 @@ import { ExprKind } from "../../program/ast/types/ast.types.expressions.tz";
 import { AstList } from "../../program/ast/types/ast.types.span.tz";
 import { StmtKind } from "../../program/ast/types/ast.types.statements.tz";
 import { ProgramWalk } from "../class-values/program-walk/program-walk.tz";
+import { TypeWriter } from "../class-values/type-writer/type-writer.tz";
 import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
 import { kFaceMark, kFacesFile } from "./const/class-faces.const.tz";
 import { ClassFace } from "./types/class-faces.types.tz";
 import { NameHome } from "../../load/module-links/types/module-links.types.tz";
+import { Type, TypeKind } from "../../program/type/types/type.types.tz";
 
 export class ClassFaces {
   public readonly values: ExpressionTypes;
@@ -22,6 +24,8 @@ export class ClassFaces {
   private readonly written: Set<int>;
   private readonly heritage: Set<string>;
   private readonly lone: Set<string>;
+  private readonly noted: Set<int>;
+  private hasOpen: boolean;
 
   public constructor(values: Own<ExpressionTypes>) {
     this.values = values;
@@ -31,6 +35,8 @@ export class ClassFaces {
     this.written = new Set<int>();
     this.heritage = new Set<string>();
     this.lone = new Set<string>();
+    this.noted = new Set<int>();
+    this.hasOpen = false;
   }
 
   public readonly isNeeded(): boolean {
@@ -44,10 +50,6 @@ export class ClassFaces {
       }
     }
 
-    if (this.faces.size == 0) {
-      return;
-    }
-
     const walk = new ProgramWalk();
 
     walk.partsNoted(
@@ -55,16 +57,26 @@ export class ClassFaces {
       this.values.types.program.modules,
     );
 
+    if (this.hasOpen) {
+      this.instancesFound(walk);
+    }
+    if (this.faces.size == 0) {
+      return;
+    }
+
     for (const module of this.ownModules()) {
       this.moduleWalked(walk, module);
     }
 
     this.refsWritten();
 
+    const writer = new TypeWriter();
+
     for (const key of this.written) {
-      for (const part of this.partsOf(key)) {
-        this.links.homeNoted(part);
-      }
+      this.partsOf(key, writer);
+    }
+    for (const home of writer.used()) {
+      this.links.homeNoted(home);
     }
 
     if (this.isNeeded()) {
@@ -102,23 +114,74 @@ export class ClassFaces {
 
   private classNoted(decl: ClassDecl, module: int): void {
     const tree = this.values.types.program.tree;
-    const type = this.values.types.classInstance(module, decl, []);
-    const base = this.values.types.baseClassOf(type);
-    const isOpen = tree.countOf(decl.typeParamsList) > 0;
-    const inherited = base == undefined ? [] : this.facesOf(base.id);
 
     for (const parent of tree.typeRefsOf(decl.interfacesList)) {
       this.heritage.add(`${module} ${parent.loc}`);
     }
-    if (isOpen) {
+    if (tree.countOf(decl.typeParamsList) > 0) {
+      this.hasOpen = true;
+
       return;
     }
 
-    for (const id of this.facesOf(type.id)) {
-      if (!inherited.includes(id)) {
-        this.faces.get(id)?.classes.push({ module, name: decl.name ?? "" });
+    const type = this.values.types.classInstance(module, decl, []);
+
+    this.instanceNoted(type.id);
+  }
+
+  private instanceNoted(id: int): void {
+    if (this.noted.has(id)) {
+      return;
+    }
+
+    this.noted.add(id);
+
+    const type = this.values.types.store.typeOf(id);
+    const base = this.values.types.baseClassOf(type);
+    let inherited: int[] = [];
+
+    if (base != undefined) {
+      inherited = this.facesOf(base.id);
+      this.instanceNoted(base.id);
+    }
+
+    for (const face of this.facesOf(id)) {
+      if (!inherited.includes(face)) {
+        this.faces.get(face)?.classes.push(id);
       }
     }
+  }
+
+  private instancesFound(walk: ProgramWalk): void {
+    const tree = this.values.types.program.tree;
+
+    for (const module of this.ownModules()) {
+      const opened = this.values.types.program.modules[module];
+      if (opened == undefined) {
+        continue;
+      }
+
+      walk.module(tree, opened);
+
+      for (const id of walk.exprs) {
+        const type = this.values.answers.typeOf(tree.exprOf(id));
+        if (type != undefined) {
+          this.openNoted(this.values.types.definedType(type));
+        }
+      }
+    }
+  }
+
+  private openNoted(type: Type): void {
+    const types = this.values.types;
+    if (type.kind != TypeKind.Instance) {
+      return;
+    }
+    if (types.store.argsOf(type).length == 0 || types.mentionsParameter(type)) {
+      return;
+    }
+
+    this.instanceNoted(type.id);
   }
 
   private facesOf(id: int): int[] {
@@ -216,11 +279,16 @@ export class ClassFaces {
   private refsWritten(): void {
     this.loneFound();
 
+    const writer = new TypeWriter();
+
     for (const { module, loc, typeId } of this.values.types.faces.allRefs()) {
       const name = this.faces.get(typeId)?.name;
       const isSkipped =
         this.isLibrary(module) || this.heritage.has(`${module} ${loc}`);
-      if (name == undefined || isSkipped || this.partsOf(typeId).length == 0) {
+      if (name == undefined || isSkipped) {
+        continue;
+      }
+      if (this.partsOf(typeId, writer).length == 0) {
         continue;
       }
 
@@ -243,20 +311,25 @@ export class ClassFaces {
     this.moduleTexts.edited(module, loc, end, name);
   }
 
-  private readonly partsOf(typeId: int): NameHome[] {
+  private readonly partsOf(typeId: int, writer: TypeWriter): string[] {
     const face = this.faces.get(typeId);
     if (face == undefined) {
       return [];
     }
 
     const { module, name } = face.home;
-    const parts = face.classes.slice();
     const isMixed = face.hasPlain || this.lone.has(`${module} ${name}`);
     if (face.isGeneric && isMixed) {
       return [];
     }
+
+    const types = this.values.types;
+    const parts = face.classes.map((id) =>
+      writer.text(types, types.store.typeOf(id)),
+    );
+
     if (face.hasPlain) {
-      parts.push({ module, name });
+      parts.push(writer.named({ module, name }));
     }
 
     return parts;
@@ -265,12 +338,11 @@ export class ClassFaces {
   private readonly facesText(entry: string): ExpandedText {
     const path = this.links.pathOf(entry, kFacesFile);
     const lines: string[] = [];
+    const writer = new TypeWriter();
 
     for (const typeId of this.written) {
       const name = this.faces.get(typeId)?.name ?? "";
-      const parts = this.partsOf(typeId).map(
-        (part) => `${part.name}$${part.module}`,
-      );
+      const parts = this.partsOf(typeId, writer);
 
       lines.push(`export type ${name} = ${parts.join(" | ")};`);
     }

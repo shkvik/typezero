@@ -151,6 +151,10 @@ partial class Lowering {
     expr: Expr,
     from: Type | undefined,
   ): IrValue | undefined {
+    const generated = this.generatorItems(frame, expr);
+    if (generated != undefined) {
+      return generated;
+    }
     if (from == undefined || !this.isString(from)) {
       return this.sourceItems(frame, expr);
     }
@@ -235,6 +239,11 @@ partial class Lowering {
     expr: Expr,
     object: Type,
   ): IrValue | undefined {
+    const generated = this.generatorListed(frame, expr, object);
+    if (generated != undefined) {
+      return generated;
+    }
+
     const source = this.typeIn(frame, expr);
     const isListed = this.listedDict(expr) != undefined;
     if (!isListed && source?.kind == TypeKind.Array) {
@@ -483,6 +492,11 @@ partial class Lowering {
     const expr = tree.exprOf(source.exprId);
     const type = this.typeIn(frame, expr);
     const exprExpr = tree.exprOf(source.exprId);
+    const generated = this.generatorItems(frame, expr);
+    if (generated != undefined) {
+      return generated;
+    }
+
     const listed = this.listedDict(exprExpr);
     if (listed != undefined) {
       return this.dictItems(

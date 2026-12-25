@@ -189,7 +189,10 @@ partial class ExpressionTypes {
     );
     const isListed =
       !this.types.isOptional(subject) && this.types.isLiteralSet(subject);
-    if (hasDefault || !isListed) {
+    if (!hasDefault && !isListed) {
+      return this.noteEnumSwitch(statement, module);
+    }
+    if (hasDefault) {
       return;
     }
 

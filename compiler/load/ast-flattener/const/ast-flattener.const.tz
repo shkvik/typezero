@@ -1,0 +1,2 @@
+export const kThisWord = "this";
+export const kArgumentsWord = "arguments";

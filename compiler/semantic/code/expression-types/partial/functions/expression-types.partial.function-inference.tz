@@ -245,7 +245,7 @@ partial class ExpressionTypes {
       inner.kind == TypeKind.Unknown ||
       inner.kind == TypeKind.Undefined ||
       this.types.isOptional(inner);
-    if (isOpen || this.isAlwaysReturning(body, module)) {
+    if (isOpen || this.isEnding(fn, module)) {
       return;
     }
 
@@ -328,10 +328,7 @@ partial class ExpressionTypes {
       return common;
     }
 
-    const isFallingOff = !this.isAlwaysReturning(
-      tree.blockAt(fn.bodyId),
-      module,
-    );
+    const isFallingOff = !this.isEnding(fn, module);
     const isUndefined =
       isFallingOff ||
       frame.hasEmptyReturn ||

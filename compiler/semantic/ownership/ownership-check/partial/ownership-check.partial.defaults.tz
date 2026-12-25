@@ -193,6 +193,7 @@ partial class OwnershipCheck {
 
       this.widenFor(value, known.type);
       this.checkLooks(value, known.type, ParamMode.Own);
+      this.noteChoice(value);
 
       const operand = this.evaluateFor(value, CallbackMode.Kept);
 

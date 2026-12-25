@@ -1,0 +1,153 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kIteratorMethod } from "../const/lowering.const.tz";
+import { Frame, GeneratorSource } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private generatorSource(
+    frame: Frame,
+    expr: Expr,
+  ): GeneratorSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      const type = this.typeIn(frame, expr);
+      if (type == undefined || type.kind != TypeKind.Instance) {
+        return undefined;
+      }
+
+      return this.methodSource(type, kIteratorMethod, undefined, expr);
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind == ExprKind.Name) {
+      return this.functionSource(frame, expr, callee);
+    }
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const type = this.typeIn(frame, object);
+    if (type == undefined || type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return this.methodSource(type, callee.name, expr, object);
+  }
+
+  private functionSource(
+    frame: Read<Frame>,
+    call: CallExpr,
+    callee: NameExpr,
+  ): GeneratorSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    const target = this.values.valueTargetOf(callee, frame.module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const module = target.module;
+    const fn = this.values.functionDeclAt(module, target.loc);
+    if (fn == undefined || !fn.isGenerator || fn.isAsync) {
+      return undefined;
+    }
+
+    const args = tree.argumentsOf(call.argsList).slice();
+    const params = this.values.types.parameterTypes(
+      module,
+      tree.typeParamsOf(fn.typeParamsList),
+    );
+    if (params.length == 0) {
+      const shape = this.shapeOf(module, fn.loc);
+      if (shape == undefined) {
+        return undefined;
+      }
+
+      const binding = new Map<int, Type>(this.binding);
+      const suffix = this.instanceSuffix;
+
+      return { module, fn, shape, args, loc: call.loc, binding, suffix };
+    }
+
+    const written = this.values
+      .typeArgumentsOf(frame.module, callee.loc)
+      ?.slice();
+    const declared = this.values.functionOf(module, fn.loc);
+    if (written == undefined || declared.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const types = written.map((type) => this.bound(type));
+    const binding = this.bindingOf(params, types);
+    const shape = this.shapeWith(
+      this.values.types.store.functionShapeOf(declared),
+      binding,
+    );
+    const suffix = this.sourceSuffix(types);
+
+    return { module, fn, shape, args, loc: call.loc, binding, suffix };
+  }
+
+  private readonly sourceSuffix(types: Read<Type[]>): string {
+    return `i${types.map((type) => `${type.id}`).join("_")}`;
+  }
+
+  private methodSource(
+    type: Type,
+    name: string,
+    call: CallExpr | undefined,
+    object: Expr,
+  ): GeneratorSource | undefined {
+    const tree = this.values.types.program.tree;
+
+    const found = this.ownedMethod(type, name);
+    if (found == undefined || type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const { owner, decl, fn } = found;
+    if (!fn.isGenerator || fn.isAsync || owner.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const shape = this.methodShape(owner.module, decl, fn);
+    const home = this.values.classDeclOf(type);
+    const hasMany = home != undefined && this.hasChildren(home);
+    if (shape == undefined || hasMany) {
+      return undefined;
+    }
+
+    const module = this.methodHome(owner.module, decl, fn);
+    const params = this.values.types.parameterTypes(
+      owner.module,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+    const types = this.values.types.store.argsOf(owner).slice();
+    const binding = this.bindingOf(params, types);
+    const bound = this.shapeWith(shape, binding);
+    const args = tree.argumentsOf(call?.argsList).slice();
+    const suffix = this.sourceSuffix(types);
+    const loc = call?.loc ?? object.loc;
+    const selfId = object.id;
+
+    return {
+      module,
+      fn,
+      shape: bound,
+      args,
+      loc,
+      binding,
+      suffix,
+      selfId,
+    };
+  }
+}

@@ -64,8 +64,15 @@ partial class ClassValues {
     const tree = this.values.types.program.tree;
 
     for (const { id, module } of this.walked.slice()) {
-      const owner = this.values.classOfName(tree.exprOf(id), module);
-      if (owner != undefined && !this.statics.has(id)) {
+      const expr = tree.exprOf(id);
+      const owner = this.values.classOfName(expr, module);
+      if (this.statics.has(id)) {
+        continue;
+      }
+      if (this.values.isPlainClass(expr, module)) {
+        this.arePlainsUsed = true;
+      }
+      if (owner != undefined) {
         this.classNoted(owner.decl, owner.module);
       }
     }
@@ -128,18 +135,28 @@ partial class ClassValues {
         continue;
       }
 
+      if (this.values.isPlainClass(expr, module)) {
+        this.nameWritten(expr, `${expr.name}${kClassMark}`, module);
+
+        continue;
+      }
+
       const owner = this.values.classOfName(expr, module);
       if (owner == undefined) {
         continue;
       }
 
       const known = this.classNoted(owner.decl, owner.module);
-      const text = `${known.written}${kClassMark}`;
-      const end = this.wordEnd(module, expr.loc);
 
-      this.nameUsed(text, module);
-      this.moduleTexts.edited(module, expr.loc, end, text);
+      this.nameWritten(expr, `${known.written}${kClassMark}`, module);
     }
+  }
+
+  private nameWritten(expr: Expr, text: string, module: int): void {
+    const end = this.wordEnd(module, expr.loc);
+
+    this.nameUsed(text, module);
+    this.moduleTexts.edited(module, expr.loc, end, text);
   }
 
   private readonly isClassValue(expr: Expr): boolean {

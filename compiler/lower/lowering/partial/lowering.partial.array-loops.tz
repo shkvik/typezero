@@ -53,6 +53,10 @@ partial class Lowering {
       return this.textLoop(frame, statement);
     }
 
+    if (this.generatorLoop(frame, statement)) {
+      return;
+    }
+
     const mapLoop = this.mapLoopOf(frame, statement);
     if (mapLoop != undefined) {
       return this.mapLoop(frame, statement, mapLoop);
@@ -88,6 +92,10 @@ partial class Lowering {
 
     if (isJsonKeys && source != undefined) {
       source = this.jsonLoopKeys(frame, source, statement.loc);
+    }
+
+    if (source != undefined && source.tz.kind == TypeKind.Tuple) {
+      source = this.tupleListed(frame, source, itemType, statement.loc);
     }
 
     const element = this.irType(itemType);
@@ -281,6 +289,9 @@ partial class Lowering {
     }
     if (type.kind == TypeKind.Array) {
       return this.values.types.store.itemOf(type);
+    }
+    if (type.kind == TypeKind.Tuple) {
+      return this.tupleItem(type);
     }
     if (type.kind == TypeKind.Dict && type.dict == DictKind.Set) {
       return this.values.types.store.keyOf(type);

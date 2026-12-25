@@ -48,6 +48,11 @@ export type DeclaredVariable = {
   readonly loop?: ForOfStmt;
 };
 
+export type ConstFunction = {
+  readonly loc: int;
+  readonly fn: FunctionDecl;
+};
+
 export type ParamSlot = {
   readonly fn: FunctionDecl;
   readonly param: Param;

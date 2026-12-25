@@ -1,0 +1,39 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ArgumentUse,
+  Loan,
+  Operand,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private noteGenerator(
+    expr: Expr,
+    receiver: Read<Operand | undefined>,
+    uses: Read<ArgumentUse[]>,
+  ): void {
+    const loans: Loan[] = [];
+
+    if (receiver != undefined) {
+      loans.push(...this.loansOf(receiver));
+    }
+
+    for (const use of uses) {
+      const isGiven =
+        use.mode == ParamMode.Own || use.mode == ParamMode.Once;
+      if (!isGiven) {
+        loans.push(...this.loansOf(use.operand));
+      }
+    }
+
+    this.generatorLooks.set(expr.id, this.sharedLoans(loans));
+  }
+
+  private holdGenerator(key: int, iterable: Expr): void {
+    const loans = this.generatorLooks.get(iterable.id)?.slice();
+    if (loans != undefined) {
+      this.addLoans(key, loans);
+    }
+  }
+}

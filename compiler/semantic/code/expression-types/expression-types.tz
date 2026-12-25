@@ -29,6 +29,7 @@ import "./partial/functions/expression-types.partial.function-inference.tz";
 import "./partial/statements/expression-types.partial.statements.tz";
 import "./partial/branches/expression-types.partial.switches.tz";
 import "./partial/returns/expression-types.partial.returns.tz";
+import "../../flow/expression-types/partial/expression-types.partial.enum-ends.tz";
 import "../../flow/expression-types/partial/expression-types.partial.reachability.tz";
 import "../../flow/expression-types/partial/expression-types.partial.narrowing.tz";
 import "./partial/members/expression-types.partial.members.tz";
@@ -187,10 +188,12 @@ import {
   ValueRecord,
   ValueTarget,
   VariableDoor,
+  ConstFunction,
 } from "./types/expression-types.types.tz";
 import { HiddenKind } from "../../ownership/hidden-code/types/hidden-code.types.tz";
 import {
   MemberExpr,
+  ExprKind,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
@@ -241,6 +244,9 @@ export class ExpressionTypes {
   private paramTypes: Map<string, Type>;
   private checkedModules: Set<int>;
   private coveredSwitches: Set<string>;
+  private readonly enumSwitches: Set<string>;
+  private readonly enumEnds: Set<string>;
+  private readonly wordItems: Map<int, Type>;
   private recursions: string[];
   private assumedCalls: string[];
   private doorOrder: string[];
@@ -366,6 +372,9 @@ export class ExpressionTypes {
     this.paramTypes = new Map<string, Type>();
     this.checkedModules = new Set<int>();
     this.coveredSwitches = new Set<string>();
+    this.enumSwitches = new Set<string>();
+    this.enumEnds = new Set<string>();
+    this.wordItems = new Map<int, Type>();
     this.recursions = [];
     this.assumedCalls = [];
     this.doorOrder = [];
@@ -463,6 +472,28 @@ export class ExpressionTypes {
         this.indexPart(part, opened.id);
       }
     }
+  }
+
+  public readonly constFunctions(module: int): ConstFunction[] {
+    const tree = this.types.program.tree;
+    const found: ConstFunction[] = [];
+
+    const variables = this.record(module)?.variables;
+    if (variables == undefined) {
+      return found;
+    }
+
+    for (const [loc, variable] of variables) {
+      const init = tree.exprAt(variable.decl.initId);
+      if (!variable.isConst || init == undefined) {
+        continue;
+      }
+      if (init.kind == ExprKind.Function) {
+        found.push({ loc, fn: tree.functionOf(init.fnId) });
+      }
+    }
+
+    return found;
   }
 
   public readonly functionDeclAt(

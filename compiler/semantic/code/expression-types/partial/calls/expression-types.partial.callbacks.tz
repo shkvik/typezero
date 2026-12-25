@@ -1,3 +1,4 @@
+import { kPlainClasses } from "../../../../class-values/const/class-values.const.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
@@ -15,6 +16,9 @@ import {
   ParameterKind,
   Type,
   TypeKind,
+  FunctionParameter,
+  GiveKind,
+  PassKind,
 } from "../../../../../program/type/types/type.types.tz";
 import {
   kArgumentsName,
@@ -59,6 +63,11 @@ partial class ExpressionTypes {
     const first = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
     if (first != undefined) {
       plan.isValue = this.functionValueCheck(first, plan, module);
+      const item = plan.params[0];
+      if (plan.isValue && item != undefined) {
+        this.wordItems.set(first.id, item);
+      }
+
       this.booleanCallbackCheck(first, plan, module);
     }
   }
@@ -407,7 +416,15 @@ partial class ExpressionTypes {
     const name = expr.name;
     const isBuiltin =
       kFunctionValueNames.has(name) && !kOkValueNames.includes(name);
-    if (wanted == undefined || !isBuiltin) {
+    if (!isBuiltin) {
+      return undefined;
+    }
+
+    const item = this.wordItems.get(expr.id);
+    if (item != undefined && kPlainClasses.includes(name)) {
+      return this.wordFunction(name, item);
+    }
+    if (wanted == undefined) {
       return undefined;
     }
 
@@ -417,6 +434,14 @@ partial class ExpressionTypes {
     }
 
     const target = this.targetOfName(expr, module);
+    if (target != undefined && target.kind == SymbolKind.Variable) {
+      const param = this.types.store.functionShapeOf(goal).params[0];
+      if (param == undefined) {
+        return undefined;
+      }
+
+      return this.wordFunction(name, param.type);
+    }
     if (target == undefined || target.kind != SymbolKind.Function) {
       return undefined;
     }
@@ -435,6 +460,36 @@ partial class ExpressionTypes {
     this.errors.writeFound(module, forwardedResultError);
 
     return goal;
+  }
+
+  private wordFunction(name: string, item: Type): Type {
+    const first: FunctionParameter = {
+      kind: ParameterKind.Required,
+      type: item,
+      pass: PassKind.Read,
+    };
+    const result = this.wordResult(name, item);
+    const made = this.types.store.shaped(
+      undefined,
+      [first],
+      result,
+      GiveKind.Own,
+    );
+
+    return this.types.store.functionOf(made);
+  }
+
+  private wordResult(name: string, given: Type): Type {
+    const store = this.types.store;
+
+    switch (name) {
+      case "Boolean":
+        return store.plain(TypeKind.Boolean);
+      case "String":
+        return store.plain(TypeKind.String);
+      default:
+        return this.numberFor(given);
+    }
   }
 
   private isHolderFunction(

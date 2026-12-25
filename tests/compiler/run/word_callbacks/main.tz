@@ -1,0 +1,20 @@
+// Boolean, String and Number are given to the methods of a list as functions.
+
+const words: (string | undefined)[] = ["a", "", undefined, "b"];
+const lists: (int[] | undefined)[] = [[1], undefined, [2, 3]];
+
+console.log(words.filter(Boolean));
+console.log(lists.filter(Boolean).length);
+console.log(["", "x"].some(Boolean), ["", "x"].every(Boolean));
+console.log(["", "x"].find(Boolean), ["", "x"].findIndex(Boolean));
+console.log([1, 2.5].map(String), [true, false].map(String));
+console.log(["a", "b"].map(String), words.map(String));
+console.log([true, false].map(Number), [1, 2].map(Number));
+
+for (const one of ["1.5", "x"].map(Number)) {
+  console.log(one.isOk() ? one.value : one.error.code);
+}
+
+const total: int = [1, 2].map(String).join("").length;
+
+console.log(total);

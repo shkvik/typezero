@@ -281,12 +281,19 @@ partial class ExpressionTypes {
   }
 
   private listedItem(type: Type): Type | undefined {
-    const isDict = type.kind == TypeKind.Dict;
-    if (!isDict && type.kind != TypeKind.Iterator) {
-      return undefined;
-    }
+    switch (type.kind) {
+      case TypeKind.Dict:
+      case TypeKind.Iterator:
+        return this.iteratedItem(type);
+      case TypeKind.Instance:
+        if (this.types.isLibraryModule(type.module)) {
+          return undefined;
+        }
 
-    return this.iteratedItem(type);
+        return this.instanceItem(type);
+      default:
+        return undefined;
+    }
   }
 
   private refusedSpread(expr: Expr, type: Type, code: Code, module: int): Type {

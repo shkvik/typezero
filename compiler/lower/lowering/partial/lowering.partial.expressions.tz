@@ -27,6 +27,8 @@ import {
   kNullName,
   kThisName,
   kZeroCode,
+  kCapturedAbove,
+  kLiftedValue,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, Place } from "../types/lowering.types.tz";
 
@@ -117,6 +119,8 @@ partial class Lowering {
         return this.chainValue(frame, expr);
       case ExprKind.Function:
         return this.closureMade(frame, expr);
+      case ExprKind.Yield:
+        return this.yielded(frame, expr);
       default:
         this.notLowered(frame.module, expr.loc, `an expression #${expr.kind}`);
 
@@ -240,6 +244,12 @@ partial class Lowering {
     }
 
     const key = this.placeKey(target.module, target.loc);
+    if (this.lifted.has(key)) {
+      this.notLowered(frame.module, expr.loc, kLiftedValue);
+
+      return undefined;
+    }
+
     const place = this.places.get(key);
     if (place == undefined) {
       this.notLowered(frame.module, expr.loc, "this variable");
@@ -247,7 +257,7 @@ partial class Lowering {
       return undefined;
     }
     if (place.owner != kNoOwner && place.owner != frame.id) {
-      this.notLowered(frame.module, expr.loc, "a captured variable");
+      this.notLowered(frame.module, expr.loc, kCapturedAbove);
 
       return undefined;
     }
@@ -472,6 +482,14 @@ partial class Lowering {
       return undefined;
     }
 
+    return this.truthInside(frame, value, expr);
+  }
+
+  private truthInside(
+    frame: Frame,
+    value: IrValue,
+    expr: Expr,
+  ): LLVMValue | undefined {
     const inner = this.optionalInner(value.tz);
     const isMarked =
       inner != undefined &&

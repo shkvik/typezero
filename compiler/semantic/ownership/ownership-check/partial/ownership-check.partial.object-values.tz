@@ -68,6 +68,7 @@ partial class OwnershipCheck {
 
         this.widenFor(valueExpr, wanted);
         this.checkLooks(valueExpr, wanted, ParamMode.Own);
+        this.noteChoice(valueExpr);
       }
 
       const operand = this.evaluateFor(

@@ -170,13 +170,18 @@ partial class ClassValues {
   }
 
   private classesOf(made: Type): ValueClass[] {
+    const tree = this.values.types.program.tree;
+
+    return this.classesUnder(made).filter(
+      (one) => !tree.classOf(one.declId).isAbstract,
+    );
+  }
+
+  private classesUnder(made: Type): ValueClass[] {
     const found: ValueClass[] = [];
 
     for (const one of Array.from(this.classes.values())) {
       const decl = this.values.types.program.tree.classOf(one.declId);
-      if (decl.isAbstract) {
-        continue;
-      }
 
       const type = this.values.types.classInstance(one.module, decl, []);
       const isKept =

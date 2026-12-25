@@ -1,0 +1,140 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+  SwitchStmt,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { EnumHome } from "../../../types/type-resolver/types/type-resolver.types.tz";
+
+partial class ExpressionTypes {
+  public readonly isEnumEnded(module: int, fn: FunctionDecl): boolean {
+    return this.enumEnds.has(`${module} ${fn.loc}`);
+  }
+
+  private isEnding(fn: FunctionDecl, module: int): boolean {
+    const body = this.types.program.tree.blockAt(fn.bodyId);
+    if (this.isAlwaysReturning(body, module)) {
+      return true;
+    }
+    if (body == undefined || !this.isEnumEnd(body, module)) {
+      return false;
+    }
+
+    this.enumEnds.add(`${module} ${fn.loc}`);
+
+    return true;
+  }
+
+  private readonly isEnumEnd(statement: Stmt, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    if (this.isAlwaysReturning(statement, module)) {
+      return true;
+    }
+
+    switch (statement.kind) {
+      case StmtKind.Block: {
+        const body = tree.stmtsOf(statement.bodyList);
+        const last = body[body.length - 1];
+
+        return last != undefined && this.isEnumEnd(last, module);
+      }
+      case StmtKind.If: {
+        const thenStmt = tree.stmtOf(statement.thenStmtId);
+        const elseStmt = tree.stmtAt(statement.elseStmtId);
+
+        return (
+          elseStmt != undefined &&
+          this.isEnumEnd(thenStmt, module) &&
+          this.isEnumEnd(elseStmt, module)
+        );
+      }
+      case StmtKind.Switch:
+        return this.isSwitchEnd(statement, module);
+      default:
+        return false;
+    }
+  }
+
+  private readonly isSwitchEnd(statement: SwitchStmt, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    const cases = tree.casesOf(statement.casesList);
+    const last = cases[cases.length - 1];
+    const isWhole =
+      this.enumSwitches.has(`${module} ${statement.loc}`) ||
+      this.isCoveredSwitch(statement, module);
+    if (last == undefined || !isWhole) {
+      return false;
+    }
+
+    const isLeaving = cases.some((option) =>
+      tree.stmtsOf(option.bodyList).some((one) => this.types.hasBreak(one)),
+    );
+    if (isLeaving) {
+      return false;
+    }
+
+    const body = tree.stmtsOf(last.bodyList);
+    const end = body[body.length - 1];
+
+    return end != undefined && this.isEnumEnd(end, module);
+  }
+
+  private noteEnumSwitch(statement: SwitchStmt, module: int): void {
+    if (this.hasEveryMember(statement, module)) {
+      this.enumSwitches.add(`${module} ${statement.loc}`);
+    }
+  }
+
+  private hasEveryMember(statement: SwitchStmt, module: int): boolean {
+    const tree = this.types.program.tree;
+
+    const tested = new Set<string>();
+    let whole: EnumHome | undefined = undefined;
+
+    for (const option of tree.casesOf(statement.casesList)) {
+      const test = tree.exprAt(option.testId);
+      if (test == undefined || test.kind != ExprKind.Member) {
+        return false;
+      }
+
+      const object = tree.exprOf(test.objectId);
+      const home = this.enumHomeOf(object, module);
+      const known: EnumHome | undefined = whole ?? home;
+      const isSame =
+        home != undefined &&
+        known != undefined &&
+        known.module == home.module &&
+        known.decl.loc == home.decl.loc;
+      if (home == undefined || !isSame) {
+        return false;
+      }
+
+      whole = home;
+      tested.add(this.memberValue(home, test.name));
+    }
+
+    if (whole == undefined) {
+      return false;
+    }
+
+    const found: EnumHome = whole;
+
+    return tree
+      .enumMembersOf(found.decl.membersList)
+      .every((member) => tested.has(this.memberValue(found, member.name)));
+  }
+
+  private memberValue(home: EnumHome, name: string): string {
+    const step = this.types.enumMember(home.module, home.decl, name);
+    const number = step?.number;
+    if (number == undefined) {
+      return name;
+    }
+
+    return `${number}`;
+  }
+}

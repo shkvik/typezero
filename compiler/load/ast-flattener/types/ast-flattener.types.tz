@@ -1,0 +1,7 @@
+export type InnerFunction = {
+  readonly id: int;
+  readonly at: int;
+  readonly name: string;
+  readonly used: readonly string[];
+  readonly isEarly: boolean;
+};

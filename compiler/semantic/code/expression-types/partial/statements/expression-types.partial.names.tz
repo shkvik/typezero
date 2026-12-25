@@ -39,6 +39,11 @@ partial class ExpressionTypes {
     if (this.builtinValueCheck(expr, wanted, module)) {
       return this.types.store.plain(TypeKind.Error);
     }
+
+    const plain = this.plainClassValue(expr, wanted, module);
+    if (plain != undefined) {
+      return plain;
+    }
     if (this.objectValueCheck(expr, module)) {
       return this.types.store.plain(TypeKind.Error);
     }

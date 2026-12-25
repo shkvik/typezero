@@ -1,0 +1,52 @@
+// What a generator reads is not changed while a loop goes over it.
+class Bag {
+  public items: int[];
+
+  public constructor() {
+    this.items = [1, 2];
+  }
+
+  public readonly *each(): Generator<int> {
+    for (const item of this.items) {
+      yield item;
+    }
+  }
+
+  public put(one: int): void {
+    this.items.push(one);
+  }
+}
+
+function* sizes(items: Read<int[][]>): Generator<int> {
+  for (const item of items) {
+    yield item.length;
+  }
+}
+
+function* taken(items: Own<int[][]>): Generator<int> {
+  yield items.length;
+}
+
+function show(): void {
+  const bag = new Bag();
+  const lists: int[][] = [[1], [2, 3]];
+
+  for (const size of bag.each()) {
+    bag.put(size);
+  }
+  for (const size of bag.each()) {
+    console.log(size, bag.items.length);
+  }
+  for (const size of sizes(lists)) {
+    lists.pop();
+    console.log(size);
+  }
+
+  lists.pop();
+
+  for (const size of taken(lists)) {
+    console.log(size, lists.length);
+  }
+}
+
+show();

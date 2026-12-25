@@ -418,12 +418,18 @@ partial class Lowering {
     blocks: Read<LLVMBlock[]>,
   ): IrValue {
     const isOwned = this.isOwnedBranch(first) && this.isOwnedBranch(second);
+    const { type, value, tz } = joined;
+    if (first.isStatic == true && second.isStatic == true) {
+      return { type, value, tz, isStatic: true };
+    }
     if (isOwned) {
       return joined;
     }
+    if (this.isLookBranch(first) && this.isLookBranch(second)) {
+      return { type, value, tz, owned: false };
+    }
 
     const flags = [this.branchBit(first), this.branchBit(second)];
-    const { type, value, tz } = joined;
     const ownedFlag = this.flagsMet(frame, flags, blocks, tz);
 
     return { type, value, tz, owned: false, ownedFlag };
@@ -444,6 +450,14 @@ partial class Lowering {
     return flag;
   }
 
+  private readonly isLookBranch(value: Read<IrValue>): boolean {
+    if (value.ownedFlag != undefined) {
+      return false;
+    }
+
+    return value.isStatic == true || !this.isOwnedBranch(value);
+  }
+
   private readonly isOwnedBranch(value: Read<IrValue>): boolean {
     if (value.ownedFlag != undefined) {
       return false;
@@ -460,7 +474,7 @@ partial class Lowering {
     if (flag != undefined) {
       return flag;
     }
-    if (this.isOwnedBranch(value)) {
+    if (value.isStatic != true && this.isOwnedBranch(value)) {
       return this.ir.integer(kBooleanType, "1");
     }
 

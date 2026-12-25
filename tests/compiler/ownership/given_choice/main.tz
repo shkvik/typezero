@@ -1,0 +1,60 @@
+// A choice between two values given away gives each one in its own branch.
+type Note = { text: string; marks: int[] };
+
+const shared: Note = { text: "s", marks: [] };
+
+class Box {
+  private readonly note: Note;
+
+  public constructor(note: Own<Note>) {
+    this.note = note;
+  }
+
+  public pick(isFirst: boolean, one: Own<Note>): Note {
+    return isFirst ? this.note : one;
+  }
+}
+
+function usedAfter(isFirst: boolean, one: Own<Note>, two: Own<Note>): Note[] {
+  const list: Note[] = [];
+
+  list.push(isFirst ? one : two);
+  console.log(one.text);
+
+  return list;
+}
+
+function inLoop(one: Own<Note>, two: Own<Note>): Note[] {
+  const list: Note[] = [];
+
+  for (let at: int = 0; at < 2; at++) {
+    list.push(at == 0 ? one : two);
+  }
+
+  return list;
+}
+
+function lentOne(isFirst: boolean, one: Read<Note>, two: Own<Note>): Note {
+  return isFirst ? one : two;
+}
+
+function global(isFirst: boolean, two: Own<Note>): Note {
+  return isFirst ? shared : two;
+}
+
+function looked(isFirst: boolean, one: Own<Note>, two: Own<Note>): Note[] {
+  const look = one;
+  const other: Note[] = [];
+  const marks = two.marks;
+
+  other.push(isFirst ? look : two);
+  console.log(marks.length);
+
+  return other;
+}
+
+function stays(isFirst: boolean, one: Own<Note>, two: Own<Note>): string {
+  const seen = isFirst ? one : two;
+
+  return `${seen.text} ${one.text} ${two.text}`;
+}

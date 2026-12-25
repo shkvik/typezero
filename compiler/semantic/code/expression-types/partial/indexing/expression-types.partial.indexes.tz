@@ -16,6 +16,7 @@ import {
 } from "../../../../../program/type/types/type.types.tz";
 import {
   kResizingMethods,
+  kFoldNames,
   kTupleJoin,
 } from "../../const/expression-types.const.tz";
 import { kSharedSlotName } from "../../../../shared-values/const/shared-values.const.tz";
@@ -310,7 +311,15 @@ partial class ExpressionTypes {
     const isResizing = kResizingMethods.includes(word);
     const isRewriting = kRewritingMethods.includes(word);
 
-    if (word == kTupleJoin || !this.isArrayMethod(word, tuple)) {
+    if (word == kTupleJoin) {
+      const text = this.types.store.plain(TypeKind.String);
+      const list = this.types.store.arrayOf(element ?? text);
+
+      this.tupleCalls.add(expr.id);
+
+      return this.receiverCall(expr, member, list, undefined, module);
+    }
+    if (!this.isArrayMethod(word, tuple)) {
       return error;
     }
     if (element != undefined && !isResizing && !isRewriting) {
@@ -364,6 +373,10 @@ partial class ExpressionTypes {
   }
 
   private isArrayMethod(name: string, tuple: TupleType): boolean {
+    if (kFoldNames.includes(name)) {
+      return true;
+    }
+
     const item =
       this.types.store.itemsOf(tuple)[0] ??
       this.types.store.plain(TypeKind.Error);

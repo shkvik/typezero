@@ -312,7 +312,14 @@ partial class AstFlattener {
     const typeParamsList = this.typeParamDeclList(node.typeParams);
     const paramsList = this.paramList(node.params);
     const returnTypeId = this.typeRefAt(node.returnType);
+    const names = node.params.map((param) => param.name);
+
+    this.openNames.push(names);
+
     const bodyId = this.blockStmtAt(node.body);
+
+    this.openNames.pop();
+
     const roleFlat = this.classMemberAt(node.role);
     const unsafeFlat = this.unsafeMarkAt(node.unsafe);
     const id = this.stmts.length;

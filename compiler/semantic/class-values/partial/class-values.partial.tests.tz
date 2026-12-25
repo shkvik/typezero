@@ -62,7 +62,7 @@ partial class ClassValues {
     const text = writer.text(this.values.types, given);
     const cases: ClassCase[] = [];
 
-    for (const one of this.classesOf(wanted)) {
+    for (const one of this.classesUnder(wanted)) {
       const name = writer.named({ module: one.module, name: one.name });
 
       cases.push({
@@ -71,6 +71,7 @@ partial class ClassValues {
       });
     }
 
+    cases.push({ number: 0, line: "return plainTest$(cls);" });
     this.homesNoted(writer);
 
     return this.callNamed(`test ${text} ${wanted.id}`, kTestName, {

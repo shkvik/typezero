@@ -366,6 +366,12 @@ partial class OwnershipCheck {
     const before = this.snapshot();
     const exprRhs = tree.exprOf(expr.rhsId);
     const rhs = this.evaluate(exprRhs);
+    if (this.isGivenChoice(expr, lhs, rhs)) {
+      this.checkEither(expr, exprLhs, lhs);
+      this.checkEither(expr, exprRhs, rhs);
+
+      return this.choiceTaken(lhs, exprLhs, before, rhs, exprRhs, expr.loc);
+    }
 
     this.joinWith(before);
     this.checkEither(expr, exprLhs, lhs);
@@ -438,6 +444,19 @@ partial class OwnershipCheck {
 
     const elseExpr = tree.exprOf(expr.elseExprId);
     const second = this.evaluate(elseExpr);
+    if (this.isGivenChoice(expr, first, second)) {
+      this.checkEither(expr, thenExpr, first);
+      this.checkEither(expr, elseExpr, second);
+
+      return this.choiceTaken(
+        first,
+        thenExpr,
+        afterThen,
+        second,
+        elseExpr,
+        expr.loc,
+      );
+    }
 
     this.joinWith(afterThen);
     this.checkEither(expr, thenExpr, first);
@@ -496,6 +515,10 @@ partial class OwnershipCheck {
 
       this.widenFor(item, wanted);
       this.checkLooks(item, wanted, ParamMode.Own);
+
+      if (!element.spread) {
+        this.noteChoice(item);
+      }
 
       const operand = this.evaluateFor(item, CallbackMode.Kept);
       if (

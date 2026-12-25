@@ -1,0 +1,84 @@
+// The classes of the language are values: they are compared, listed and kept in a Map.
+
+function Column(target: Constructor, key: string): void {}
+
+abstract class Animal {
+  public abstract sound(): string;
+}
+
+class Dog extends Animal {
+  public sound(): string {
+    return "woof";
+  }
+}
+
+class User {
+  @Column
+  public name: string;
+
+  @Column
+  public born: number;
+
+  @Column
+  public tags: string[];
+
+  @Column
+  public dog: Dog;
+
+  @Column
+  public seen: Map<string, number>;
+
+  public constructor() {
+    this.name = "a";
+    this.born = 1;
+    this.tags = [];
+    this.dog = new Dog();
+    this.seen = new Map<string, number>();
+  }
+}
+
+function show(type: Constructor): string {
+  if (type == Number) {
+    return "number";
+  }
+  if (type == User) {
+    return "user";
+  }
+  if ([String, Boolean].includes(type)) {
+    return "plain";
+  }
+
+  return type.name;
+}
+
+function isKind(value: Read<unknown>, type: Constructor): boolean {
+  return value instanceof type;
+}
+
+const plains: Constructor[] = [String, Boolean, Number, Array, Object];
+const all: Constructor[] = [Number, User, Date, Map, Dog];
+const one: unknown = Number;
+
+console.log(all.map((type) => show(type)));
+console.log(one == Number, Number == Number, Number != String);
+
+for (const key of ["name", "born", "tags", "dog", "seen"]) {
+  const type = Reflect.getMetadata("design:type", User, key);
+  if (type == undefined) {
+    continue;
+  }
+
+  console.log(key, show(type), plains.includes(type), type == Map);
+}
+
+console.log(isKind(new Dog(), Animal), isKind(new Dog(), Dog));
+console.log(isKind(5, Number), isKind(new Dog(), User));
+console.log(Number("12"), String(5), Boolean(""), Number.parseInt("7"));
+console.log(Array.from([1]), Object.keys({ a: 1 }));
+
+const names = new Map<Constructor, string>([
+  [String, "text"],
+  [Number, "count"],
+]);
+
+console.log(names.get(Number), names.get(String), names.get(User));

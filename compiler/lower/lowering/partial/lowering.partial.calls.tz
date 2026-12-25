@@ -32,6 +32,8 @@ import {
   kPointerType,
   kRuntimeModules,
   kSystemModulePrefix,
+  kGeneratorValue,
+  kToArrayName,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, PassRule } from "../types/lowering.types.tz";
 
@@ -42,6 +44,11 @@ partial class Lowering {
     const callee = tree.exprOf(call.calleeId);
     if (this.isSuperName(call)) {
       return this.superCall(frame, call);
+    }
+    if (this.generatorSource(frame, call) != undefined) {
+      this.notLowered(frame.module, call.loc, kGeneratorValue);
+
+      return undefined;
     }
 
     const superMember = this.isSuperMember(call);
@@ -547,6 +554,15 @@ partial class Lowering {
       }
       if (object != undefined && object.kind == TypeKind.Array) {
         return this.arrayMethod(frame, call, callee, object);
+      }
+      if (object != undefined && object.kind == TypeKind.Tuple) {
+        return this.tupleMethod(frame, call, callee, object);
+      }
+      if (callee.name == kToArrayName) {
+        const items = this.generatorItems(frame, objectExpr);
+        if (items != undefined) {
+          return items;
+        }
       }
       if (object != undefined && this.isFileKindCall(object, callee)) {
         return this.fileKindCall(frame, callee);

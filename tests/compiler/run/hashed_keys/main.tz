@@ -1,0 +1,34 @@
+// A key of a class with its own equals and hash is found by them, not by its address.
+
+class Key {
+  public constructor(
+    public readonly number: int,
+    public readonly name: string,
+  ) {}
+
+  public readonly [Symbol.equals](other: Read<Key>): boolean {
+    return this.number == other.number;
+  }
+
+  public readonly [Symbol.hash](): int {
+    return this.number;
+  }
+}
+
+const one = new Key(1, "one");
+const two = new Key(2, "two");
+const names = new Map<Key, string>([
+  [one, "text"],
+  [two, "count"],
+]);
+
+console.log(names.get(one), names.get(two), names.get(new Key(1, "x")), names.has(two), names.size);
+const all = new Set<Key>([one, two]);
+console.log(all.has(one), all.has(two), all.size);
+const empty = new Set<Key>();
+empty.add(one);
+empty.add(two);
+console.log(empty.has(one), empty.has(two), empty.size);
+const pairs: [Key, string][] = [[one, "a"], [two, "b"]];
+const made = new Map<Key, string>(pairs);
+console.log(made.get(one), made.get(two));

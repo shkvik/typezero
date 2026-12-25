@@ -1,0 +1,113 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kJoinName, kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private tupleMethod(
+    frame: Frame,
+    call: CallExpr,
+    callee: MemberExpr,
+    tuple: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const text = this.values.types.store.plain(TypeKind.String);
+    let item = this.tupleItem(tuple);
+
+    if (item == undefined && callee.name == kJoinName) {
+      item = text;
+    }
+    if (item == undefined) {
+      const word = `a call of method tuple.${callee.name}`;
+
+      this.notLowered(frame.module, call.loc, word);
+
+      return undefined;
+    }
+
+    const given = this.value(frame, objectExpr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const list = this.tupleListed(frame, given, item, call.loc);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    this.evaluated.set(objectExpr.id, list);
+
+    return this.arrayMethod(frame, call, callee, list.tz);
+  }
+
+  private tupleItem(tuple: Type): Type | undefined {
+    if (tuple.kind != TypeKind.Tuple) {
+      return undefined;
+    }
+
+    const item = this.values.types.tupleElement(tuple);
+    if (item == undefined || !this.values.isCopy(item)) {
+      return undefined;
+    }
+
+    return item;
+  }
+
+  private tupleListed(
+    frame: Frame,
+    given: IrValue,
+    item: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const type = this.values.types.store.arrayOf(item);
+    const descriptor = this.descriptor(item);
+    if (given.tz.kind != TypeKind.Tuple || descriptor == undefined) {
+      this.notLowered(frame.module, loc, "a list of this tuple");
+
+      return undefined;
+    }
+
+    const count = this.values.types.store.itemsOf(given.tz).length;
+    const array = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(array, type);
+
+    for (let index = 0; index < count; index++) {
+      const name = `${index}`;
+      const place = this.fieldAt(frame, given.value, given.tz, name, loc);
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const part = this.tuplePart(frame, this.loaded(frame, place), item, loc);
+      if (part == undefined) {
+        return undefined;
+      }
+
+      this.pushed(frame, array, part, item);
+    }
+
+    this.dropping(frame, given);
+
+    return { type: kPointerType, value: array, tz: type, owned: true };
+  }
+
+  private tuplePart(
+    frame: Frame,
+    part: IrValue,
+    item: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (this.isString(item) && !this.isString(part.tz)) {
+      return this.textFrom(frame, part, loc);
+    }
+
+    return this.converted(frame, part, item, loc);
+  }
+}

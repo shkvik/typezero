@@ -73,7 +73,6 @@ partial class Lowering {
 
     const type = this.typeOf(call);
     const argument = tree.argumentsOf(call.argsList)[0];
-    const double = this.values.types.store.plain(TypeKind.Double);
     if (argument == undefined) {
       return this.doubleValue(0.0);
     }
@@ -83,6 +82,17 @@ partial class Lowering {
     if (given == undefined || type == undefined) {
       return undefined;
     }
+
+    return this.numberFrom(frame, given, type, call.loc);
+  }
+
+  private numberFrom(
+    frame: Frame,
+    given: IrValue,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const double = this.values.types.store.plain(TypeKind.Double);
     if (this.isBoolean(given.tz)) {
       const opcode = IrOpcode.UIToFP;
       const value = frame.made.cast(opcode, given.value, kDoubleType);
@@ -90,11 +100,10 @@ partial class Lowering {
       return { type: kDoubleType, value, tz: double };
     }
     if (!this.isString(given.tz) || type.kind != TypeKind.Result) {
-      return this.converted(frame, given, double, call.loc);
+      return this.converted(frame, given, double, loc);
     }
 
     const target: RuntimeTarget = { module: kTextModule, name: "numberOf" };
-    const loc = call.loc;
     const found = this.runtimeFunctionCall(frame, target, [], [given], loc);
 
     this.dropping(frame, given);

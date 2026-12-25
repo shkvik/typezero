@@ -1,0 +1,12 @@
+[ 'number', 'user', 'Date', 'Map', 'Dog' ]
+true true true
+name plain true false
+born number true false
+tags Array true false
+dog Dog false false
+seen Map false true
+true true
+false false
+Ok { value: 12 } 5 false Ok { value: 7 }
+[ 1 ] [ 'a' ]
+count text undefined

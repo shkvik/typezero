@@ -1,0 +1,80 @@
+// Instances of a generic class stand behind an interface together with plain classes.
+
+interface Handler<T> {
+  readonly handle(one: T): string;
+}
+
+interface Named {
+  readonly title(): string;
+}
+
+type Pair = { left: int; right: int };
+
+class Count implements Handler<int>, Named {
+  public readonly handle(one: int): string {
+    return `count ${one}`;
+  }
+
+  public readonly title(): string {
+    return "count";
+  }
+}
+
+class Print<T> implements Handler<T>, Named {
+  private readonly name: string;
+  private readonly known: T[];
+
+  public constructor(name: string, known: Own<T[]>) {
+    this.name = name;
+    this.known = known;
+  }
+
+  public readonly handle(one: T): string {
+    return `${this.name} knows ${this.known.length}`;
+  }
+
+  public readonly title(): string {
+    return this.name;
+  }
+}
+
+class Loud extends Print<int> {
+  public constructor() {
+    super("loud", [1, 2, 3]);
+  }
+
+  public readonly handle(one: int): string {
+    return `LOUD ${one}`;
+  }
+}
+
+function used(one: Read<Handler<int>>): string {
+  return one.handle(4);
+}
+
+function made<T>(name: string, one: Own<T>): Print<T> {
+  return new Print<T>(name, [one]);
+}
+
+console.log(used(new Count()));
+console.log(used(new Print<int>("print", [1])));
+console.log(used(new Loud()));
+console.log(used(made<int>("made", 1)));
+
+const pairs: Handler<Pair>[] = [
+  new Print<Pair>("pair", [{ left: 1, right: 2 }]),
+  made<Pair>("other", { left: 1, right: 2 }),
+];
+
+for (const one of pairs) {
+  console.log(one.handle({ left: 3, right: 4 }));
+}
+
+const all: Named[] = [
+  new Count(),
+  new Print<string>("texts", ["a"]),
+  new Print<Pair>("pairs", []),
+  new Loud(),
+];
+
+console.log(all.map((one) => one.title()));
