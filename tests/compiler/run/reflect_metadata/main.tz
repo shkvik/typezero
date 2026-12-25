@@ -1,0 +1,132 @@
+// Records that decorators write on classes and members, and code that reads them.
+import { kAccess, kRole, Roles, SetMetadata } from "./marks.tz";
+
+type Route = { path: string; method: string };
+
+function Table(name: string) {
+  return (target: Constructor): void => {
+    Reflect.defineMetadata(Table, name, target);
+  };
+}
+
+function Column(target: Constructor, name: string): void {
+  const known: string[] = Reflect.getOwnMetadata(Column, target) ?? [];
+
+  Reflect.defineMetadata(Column, [...known, name], target);
+}
+
+function Deprecated(why: string) {
+  return (target: Constructor, name: string): void => {
+    Reflect.defineMetadata(Deprecated, why, target, name);
+  };
+}
+
+function Get(path: string) {
+  return (target: Constructor, method: string): void => {
+    const known: Route[] = Reflect.getOwnMetadata(Get, target) ?? [];
+    const routes: Route[] = structuredClone(known);
+
+    routes.push({ path, method });
+    Reflect.defineMetadata(Get, routes, target);
+  };
+}
+
+@Table("users")
+@Roles("admin", "owner")
+class User {
+  @Column
+  public name: string = "";
+  @Column
+  public age: int = 0;
+
+  @Deprecated("use add")
+  public readonly plus(first: int, second: int): int {
+    return first + second;
+  }
+
+  @Get("/users")
+  public readonly list(): int {
+    return 1;
+  }
+
+  @Get("/users/:id")
+  @SetMetadata(kRole, "reader")
+  @Reflect.metadata("level", 3)
+  public readonly one(): int {
+    return 2;
+  }
+}
+
+@SetMetadata(kRole, "root")
+class Admin extends User {
+  @Column
+  public level: int = 1;
+}
+
+class Guest extends User {}
+
+class Plain {
+  public name: string = "";
+}
+
+function Kind(kind: string) {
+  return (target: object): void => {
+    Reflect.defineMetadata(Kind, kind, target);
+  };
+}
+
+@Kind("small")
+class Leaf {
+  public name: string = "";
+}
+
+function tableOf(target: Read<object>): string {
+  return Reflect.getMetadata(Table, target) ?? "none";
+}
+
+console.log(Reflect.getMetadata(Table, User));
+console.log(Reflect.getMetadata(Table, User)?.toUpperCase());
+console.log(Reflect.getMetadata(Column, User));
+console.log(Reflect.getMetadata(Deprecated, User, "plus"));
+console.log(Reflect.getMetadata(Deprecated, User, "list"));
+
+for (const route of Reflect.getMetadata(Get, User) ?? []) {
+  console.log(route.method, route.path);
+}
+
+const role = Reflect.getMetadata(kRole, User, "one");
+if (typeof role == "string") {
+  console.log(role.length, role);
+}
+
+const level = Reflect.getMetadata("level", User, "one");
+if (typeof level == "int") {
+  console.log(level + 1);
+}
+
+console.log(Reflect.getMetadata(kRole, User) == undefined);
+console.log(Reflect.getMetadata(kAccess, User)?.roles.join("+"));
+
+console.log(Reflect.getMetadata(Table, Admin));
+console.log(Reflect.getOwnMetadata(Table, Admin));
+console.log(Reflect.getMetadata(Column, Admin));
+console.log(Reflect.hasMetadata(Table, Admin));
+console.log(Reflect.hasOwnMetadata(Table, Admin));
+console.log(Reflect.hasMetadata(Deprecated, User, "plus"));
+console.log(Reflect.hasMetadata(Deprecated, User));
+
+const all: Constructor[] = [User, Admin, Guest, Plain];
+for (const one of all) {
+  console.log(one.name, Reflect.getMetadata(Table, one));
+}
+
+console.log(tableOf(User), tableOf(new Admin()), tableOf(new Plain()));
+console.log(Reflect.getMetadata(Table, new User()));
+console.log(Reflect.getOwnMetadata(Table, new User()));
+
+console.log(Reflect.deleteMetadata(Table, User));
+console.log(Reflect.getMetadata(Table, User));
+console.log(Reflect.deleteMetadata(Table, User));
+Reflect.defineMetadata(Table, "people", User);
+console.log(Reflect.getMetadata(Table, Guest));
+console.log(Reflect.getMetadata(Kind, Leaf), Reflect.getMetadata(Kind, new Leaf()));

@@ -7,6 +7,7 @@ import "./partial/class-values.partial.names.tz";
 import "./partial/class-values.partial.news.tz";
 import "./partial/class-values.partial.makers.tz";
 import "./partial/class-values.partial.readers.tz";
+import "./partial/class-values.partial.records.tz";
 import "./partial/class-values.partial.reflects.tz";
 import "./partial/class-values.partial.tests.tz";
 import "./partial/class-values.partial.texts.tz";
@@ -43,6 +44,7 @@ export class ClassValues {
   private readonly wrapNames: Map<string, string>;
   private readonly readNames: Map<string, string>;
   private readonly filled: Map<int, int>;
+  private readonly stores: Map<string, string>;
   private areParamsRead: boolean;
   private areFillsMade: boolean;
   private isReflecting: boolean;
@@ -64,6 +66,7 @@ export class ClassValues {
     this.wrapNames = new Map<string, string>();
     this.readNames = new Map<string, string>();
     this.filled = new Map<int, int>();
+    this.stores = new Map<string, string>();
     this.areParamsRead = false;
     this.areFillsMade = false;
     this.isReflecting = false;

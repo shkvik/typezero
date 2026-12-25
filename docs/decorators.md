@@ -103,6 +103,23 @@ Reflect.getMetadata(Deprecated, User, "plus")
   первую.
 - **Все записи — на самом классе.** Если один и тот же декоратор стоит на `static`-члене и на
   обычном члене с тем же именем, их записи совпали бы — это ошибка компиляции.
+- **Сначала запись, потом чтение.** Если ключ читают раньше, чем пишут, тип указывают сами:
+  `const known: string[] = Reflect.getOwnMetadata(Column, target) ?? []` (иначе TZ3563).
+- **Прочитанное — взгляд на запись**, а не своё значение: дополняют копией,
+  `Reflect.defineMetadata(Column, [...known, name], target)`. Пока на запись смотрят, менять записи
+  этого типа нельзя (TZ4006).
+- **Ключ известен при сборке**: декоратор, класс, константа модуля с объектом — или строка, хоть из
+  переменной. Ключ-параметр другого типа — ошибка TZ3488.
+- **Пишут только на класс.** Записать на объект класса нельзя (TZ4120), читать через объект можно:
+  `Reflect.getMetadata(Table, user)` ищет в его классе и в родителях, а `getOwnMetadata` и
+  `hasOwnMetadata` у объекта ничего не находят. Если в `object` при записи лежит не класс, программа
+  останавливается с сообщением.
+- **Как сделано.** На каждый тип значения компилятор пишет своё хранилище (`Records$<T>`) в файл,
+  который загружается раньше остальных; `Reflect.defineMetadata(Table, name, cls)` становится
+  `records$1.define("…", name, cls)`. Текст покажет `tz types main.tz --ownership --expanded`. Код —
+  compiler/semantic/class-values/partial/class-values.partial.records.tz, тесты —
+  run/reflect_metadata, ownership/metadata_wrong, ownership/metadata_keys.
+- Пока нет: `design:type` и `design:returntype` (есть `design:paramtypes`).
 - **Типы из кода** — `design:type`, `design:paramtypes`, `design:returntype` — компилятор
   записывает всегда, без флага `emitDecoratorMetadata`, и тип у них точный: класс или список
   классов.

@@ -1,0 +1,19 @@
+// Decorators of a library: a key that is a text, and a key that is a constant.
+export const kRole = "role";
+export const kAccess = { name: "access" };
+
+type Access = { roles: string[] };
+
+export function SetMetadata(key: string, value: string) {
+  return (target: Constructor, name?: string): void => {
+    Reflect.defineMetadata(key, value, target, name);
+  };
+}
+
+export function Roles(...roles: Own<string[]>) {
+  return (target: Constructor): void => {
+    const access: Access = { roles: roles.slice() };
+
+    Reflect.defineMetadata(kAccess, access, target);
+  };
+}

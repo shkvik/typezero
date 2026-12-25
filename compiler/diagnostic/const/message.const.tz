@@ -4744,6 +4744,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.ClassValueGeneric]: {
     text: "an object of a class known only when the program runs cannot be made for a type parameter; write the type",
   },
+  [Code.MetadataObject]: {
+    text: "metadata is written on a class, and '{word}' is an object of one; write it on the class, or keep the value in a field of the object",
+  },
   [Code.ClassValueNew]: {
     text: "this 'new' of a class known only when the program runs is not supported; use 'Reflect.construct(cls, args)'",
   },

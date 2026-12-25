@@ -1,0 +1,292 @@
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kClassMark,
+  kClassName,
+  kMetadataMaker,
+  kRecordCalls,
+  kReflectName,
+  kStoreName,
+  kTargetName,
+} from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { RecordCall, RecordReach } from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private recordKeyNoted(call: CallExpr): void {
+    const tree = this.values.types.program.tree;
+    const callee = tree.exprOf(call.calleeId);
+    const key = tree.argumentsOf(call.argsList)[0];
+    if (callee.kind != ExprKind.Member || key == undefined) {
+      return;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+    const isRecord = kRecordCalls.some((one) => one.name == callee.name);
+    if (isRecord && owner.kind == ExprKind.Name && owner.name == kReflectName) {
+      this.statics.add(key.exprId);
+    }
+  }
+
+  private readonly recordCallOf(
+    call: CallExpr,
+    name: string,
+  ): RecordCall | undefined {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const key = tree.exprAt(args[0]?.exprId);
+    const isDesign =
+      key?.kind == ExprKind.StringLit && key.value.startsWith("design:");
+    if (isDesign || args.some((one) => one.spread)) {
+      return undefined;
+    }
+
+    return kRecordCalls.find((one) => one.name == name);
+  }
+
+  private recordWritten(
+    call: CallExpr,
+    callee: MemberExpr,
+    used: RecordCall,
+    module: int,
+  ): void {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const key = tree.exprAt(args[0]?.exprId);
+    const target = tree.exprAt(args[used.targetAt]?.exprId);
+    const start = tree.exprOf(callee.objectId).loc;
+    const end = this.endOf(callee, module);
+    if (key == undefined || end < 0) {
+      return;
+    }
+
+    const record = this.values.recordOf(key, module);
+    if (record == undefined && !this.isTextKey(key)) {
+      const type = this.values.answers.typeOf(key);
+      const word = type == undefined ? "" : this.values.types.typeText(type);
+
+      return this.report(module, key.loc, Code.MetadataKeyType, { word });
+    }
+
+    const any = this.values.types.store.plain(TypeKind.Unknown);
+    const store = this.storeOf(record?.type ?? any);
+
+    this.callUsed(store, module);
+    this.moduleTexts.edited(module, start, end, `${store}.${used.method}`);
+
+    if (record != undefined) {
+      const last = this.endOf(key, module);
+
+      this.moduleTexts.edited(module, key.loc, last, `"${record.title}"`);
+    }
+    if (target != undefined) {
+      this.targetWritten(target, used, module);
+    }
+  }
+
+  private readonly isTextKey(key: Expr): boolean {
+    const type = this.values.answers.typeOf(key);
+
+    return (
+      type != undefined &&
+      this.values.types.apparent(type).kind == TypeKind.String
+    );
+  }
+
+  private storeOf(type: Type): string {
+    const text = this.typeNamed(type);
+    const known = this.stores.get(text);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kStoreName}${this.stores.size + 1}`;
+
+    this.stores.set(text, name);
+
+    return name;
+  }
+
+  private targetWritten(target: Expr, used: RecordCall, module: int): void {
+    const given = this.values.answers.typeOf(target);
+    if (given == undefined) {
+      return;
+    }
+
+    const type = this.values.types.definedType(given);
+    const isObject =
+      type.kind == TypeKind.Instance && used.reach == RecordReach.Written;
+    const word = this.values.types.typeText(type);
+    if (type.kind == TypeKind.Class) {
+      return;
+    }
+    if (!this.isTargetKind(type.kind)) {
+      return this.report(module, target.loc, Code.MetadataTarget, { word });
+    }
+    if (isObject) {
+      return this.report(module, target.loc, Code.MetadataObject, { word });
+    }
+
+    const start = this.startOf(target, module);
+    const end = this.endOf(target, module);
+    if (start < 0 || end < 0) {
+      return this.report(module, target.loc, Code.MetadataTarget, { word });
+    }
+
+    const name = this.targetCall(type, used.reach);
+
+    this.callUsed(name, module);
+    this.moduleTexts.edited(module, start, start, `${name}(`);
+    this.moduleTexts.edited(module, end, end, ")");
+  }
+
+  private readonly isTargetKind(kind: TypeKind): boolean {
+    return (
+      kind == TypeKind.Instance ||
+      kind == TypeKind.AnyObject ||
+      kind == TypeKind.Shareable
+    );
+  }
+
+  private targetCall(type: Type, reach: RecordReach): string {
+    const writer = new TypeWriter();
+    const text = writer.text(this.values.types, type);
+    const key = `target ${reach} ${text}`;
+
+    this.homesNoted(writer);
+
+    const known = this.wrapNames.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = `${kTargetName}${this.wrapNames.size + 1}`;
+
+    this.wrapNames.set(key, name);
+    this.functions.set(name, [
+      `export function ${name}(target: Read<${text}>): ${kClassName} {`,
+      ...this.targetBody(type, reach),
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+
+  private targetBody(type: Type, reach: RecordReach): string[] {
+    const lines: string[] = [];
+
+    if (type.kind != TypeKind.Instance) {
+      lines.push(
+        `  if (target instanceof ${kClassName}) {`,
+        "    return target;",
+        "  }",
+      );
+    }
+    if (reach == RecordReach.Written) {
+      const text = "Reflect.defineMetadata: the target is not a class";
+
+      lines.push(`  stopped("${text}");`);
+    }
+    if (reach == RecordReach.Whole) {
+      for (const one of this.classesDown(type)) {
+        lines.push(
+          `  if (target instanceof ${this.classUsed(one)}) {`,
+          `    return ${one.written}${kClassMark};`,
+          "  }",
+        );
+      }
+    }
+
+    return lines.concat(["", "  return nobody$;"]);
+  }
+
+  private isRecordUse(id: int, module: int): boolean {
+    const tree = this.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+
+    return (
+      callee.kind == ExprKind.Member &&
+      callee.name == kMetadataMaker &&
+      this.isReflect(callee, module)
+    );
+  }
+
+  private readonly recordGiven(text: string, given: Read<string[]>): string {
+    const end = text.lastIndexOf(")");
+    const head = text.slice(0, end).trimEnd();
+    const args = given.slice(0, 2).join(", ");
+    if (head.endsWith(",")) {
+      return `${head} ${args})`;
+    }
+
+    return `${head}, ${args})`;
+  }
+
+  private storesText(): string[] {
+    const lines: string[] = [];
+
+    for (const [type, name] of this.stores) {
+      lines.push(`export const ${name} = new Records$<${type}>();`);
+    }
+
+    lines.push("", ...this.parentLines(), "}", "");
+
+    return lines;
+  }
+
+  private parentLines(): string[] {
+    const cases: string[] = [];
+
+    for (const one of Array.from(this.classes.values())) {
+      const parent = this.parentNumber(one.module, one.declId);
+      if (parent != 0) {
+        cases.push(`    case ${one.number}:`, `      return ${parent};`);
+      }
+    }
+
+    if (cases.length == 0) {
+      return ["function parentOf$(_number: int): int {", "  return 0;"];
+    }
+
+    return [
+      "function parentOf$(number: int): int {",
+      "  switch (number) {",
+      ...cases,
+      "    default:",
+      "      return 0;",
+      "  }",
+    ];
+  }
+
+  private parentNumber(module: int, declId: int): int {
+    const decl = this.values.types.program.tree.classOf(declId);
+    const type = this.values.types.classInstance(module, decl, []);
+    let current = this.values.types.baseClassOf(type);
+
+    while (current != undefined) {
+      const base = this.values.classDeclOf(current);
+      const known =
+        base == undefined ? undefined : this.classes.get(base.id)?.number;
+      if (known != undefined) {
+        return known;
+      }
+
+      current = this.values.types.baseClassOf(current);
+    }
+
+    return 0;
+  }
+}

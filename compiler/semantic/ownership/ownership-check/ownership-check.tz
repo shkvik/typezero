@@ -51,6 +51,7 @@ import "./partial/ownership-check.partial.defaults.tz";
 import "./partial/ownership-check.partial.unset.tz";
 import "./partial/ownership-check.partial.union-callees.tz";
 import "./partial/ownership-check.partial.move-uses.tz";
+import "./partial/ownership-check.partial.settled-calls.tz";
 import "./partial/ownership-check.partial.shared-looks.tz";
 import "./partial/ownership-check.partial.code-steps.tz";
 import "./partial/ownership-check.partial.stale-looks.tz";

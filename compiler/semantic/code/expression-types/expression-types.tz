@@ -82,6 +82,7 @@ import "../../library/expression-types/partial/expression-types.partial.promise-
 import "../../library/expression-types/partial/expression-types.partial.promise-statics.tz";
 import "../../library/expression-types/partial/expression-types.partial.embeds.tz";
 import "./partial/statements/expression-types.partial.for-await.tz";
+import "../../library/expression-types/partial/expression-types.partial.record-keys.tz";
 import "../../library/expression-types/partial/expression-types.partial.reflect-calls.tz";
 import "../../library/expression-types/partial/expression-types.partial.reflected-news.tz";
 import "../../library/expression-types/partial/regex/expression-types.partial.matches.tz";

@@ -157,6 +157,11 @@ export type ValueTarget = {
   readonly loc: int;
 };
 
+export type MetadataRecord = {
+  readonly title: string;
+  readonly type: Type | undefined;
+};
+
 export type FunctionDoor = {
   readonly state: DoorState;
   readonly type: Type;

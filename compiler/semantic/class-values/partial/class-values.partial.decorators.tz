@@ -70,10 +70,10 @@ partial class ClassValues {
     }
 
     const name = `${kDecoratedName}${one.number}`;
-    const body = lines.join("\n");
-    const text = `function ${name}(): void {\n${body}\n}\n\n${name}();`;
+    const body = lines.join("");
+    const text = ` function ${name}(): void {${body} } ${name}();`;
 
-    this.moduleTexts.edited(module, end, end, `\n\n${text}`);
+    this.moduleTexts.edited(module, end, end, text);
   }
 
   private readonly decorateRuns(decl: ClassDecl): DecorateRun[] {

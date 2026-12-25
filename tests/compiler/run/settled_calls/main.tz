@@ -1,0 +1,62 @@
+// The arguments are ready before the call changes anything, so what they looked at is free.
+class Store {
+  private readonly items: Map<string, string[]>;
+
+  public constructor() {
+    this.items = new Map<string, string[]>();
+  }
+
+  public define(key: string, value: Own<string[]>, count: int): void {
+    this.items.set(`${key}${count}`, value);
+  }
+
+  public readonly own(key: string): Read<string[] | undefined> {
+    return this.items.get(key);
+  }
+}
+
+const rows = new Map<string, string[]>();
+
+function added(name: string): void {
+  const known = rows.get("a") ?? [];
+
+  rows.set("a", [...known, name]);
+}
+
+function stored(store: Store, name: string): void {
+  const known = store.own("a1") ?? [];
+
+  store.define("a", [...known, name], 1);
+}
+
+function counted(list: string[]): void {
+  const first = list[0] ?? "";
+  const words = list.slice();
+
+  list.push(`${first}${words.length}`);
+}
+
+function lengths(lists: int[][]): void {
+  const last = lists[lists.length - 1];
+  if (last == undefined) {
+    return;
+  }
+
+  lists.push([...last, last.length]);
+}
+
+const store = new Store();
+const list = ["x"];
+const lists = [[7]];
+
+added("one");
+added("two");
+stored(store, "three");
+stored(store, "four");
+counted(list);
+lengths(lists);
+lengths(lists);
+console.log(rows.get("a"));
+console.log(store.own("a1"));
+console.log(list);
+console.log(lists);

@@ -1,0 +1,30 @@
+users
+USERS
+[ 'name', 'age' ]
+use add
+undefined
+list /users
+one /users/:id
+6 reader
+4
+true
+admin+owner
+users
+undefined
+[ 'level' ]
+true
+false
+true
+false
+User users
+Admin users
+Guest users
+Plain undefined
+users users none
+users
+undefined
+true
+undefined
+false
+people
+small small

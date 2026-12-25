@@ -156,6 +156,11 @@ partial class ClassValues {
         return this.startOf(tree.exprOf(expr.calleeId), module);
       case ExprKind.OptionalChain:
         return this.startOf(tree.exprOf(expr.chainId), module);
+      case ExprKind.New: {
+        const at = this.tokenIndex(module, expr.loc);
+
+        return this.moduleTexts.token(module, at - 1)?.start ?? -1;
+      }
       case ExprKind.Name:
       case ExprKind.StringLit:
         return expr.loc;
@@ -184,6 +189,12 @@ partial class ClassValues {
         const inner = this.endOf(tree.exprOf(expr.calleeId), module);
 
         return this.closedAfter(module, inner, TokenKind.LParen);
+      }
+      case ExprKind.New: {
+        const open = this.parenAfter(module, expr.loc);
+        const close = this.moduleTexts.closeAt(module, open);
+
+        return this.moduleTexts.token(module, close)?.end ?? -1;
       }
       case ExprKind.OptionalChain:
         return this.endOf(tree.exprOf(expr.chainId), module);

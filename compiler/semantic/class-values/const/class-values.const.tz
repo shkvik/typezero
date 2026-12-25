@@ -1,4 +1,8 @@
-import { WholeRange } from "../types/class-values.types.tz";
+import {
+  RecordCall,
+  RecordReach,
+  WholeRange,
+} from "../types/class-values.types.tz";
 
 export const kClassName = "Class$";
 export const kPlainClasses: readonly string[] = [
@@ -102,6 +106,123 @@ function classError$(name: string): ReflectError {
     code: "ERR_NOT_REFLECTED",
     message: \`an object of the class \${name} cannot be made here\`,
   };
+}
+`;
+export const kStoreName = "records$";
+export const kTargetName = "target$";
+export const kMetadataMaker = "metadata";
+export const kRecordCalls: readonly RecordCall[] = [
+  {
+    name: "defineMetadata",
+    method: "define",
+    reach: RecordReach.Written,
+    targetAt: 2,
+  },
+  {
+    name: kMetadataMaker,
+    method: "define",
+    reach: RecordReach.Written,
+    targetAt: 2,
+  },
+  {
+    name: "getMetadata",
+    method: "found",
+    reach: RecordReach.Whole,
+    targetAt: 1,
+  },
+  {
+    name: "getOwnMetadata",
+    method: "own",
+    reach: RecordReach.Own,
+    targetAt: 1,
+  },
+  {
+    name: "hasMetadata",
+    method: "has",
+    reach: RecordReach.Whole,
+    targetAt: 1,
+  },
+  {
+    name: "hasOwnMetadata",
+    method: "hasOwn",
+    reach: RecordReach.Own,
+    targetAt: 1,
+  },
+  {
+    name: "deleteMetadata",
+    method: "delete",
+    reach: RecordReach.Written,
+    targetAt: 1,
+  },
+];
+export const kStoreText = `const nobody$ = new Class$(0, "");
+
+export class Records$<T> {
+  private readonly items: Map<string, T>;
+
+  public constructor() {
+    this.items = new Map<string, T>();
+  }
+
+  public define(key: string, value: Own<T>, cls: Class$, name?: string): void {
+    this.items.set(this.placeOf(key, cls.number, name), value);
+  }
+
+  public delete(key: string, cls: Class$, name?: string): boolean {
+    return this.items.delete(this.placeOf(key, cls.number, name));
+  }
+
+  public readonly own(
+    key: string,
+    cls: Class$,
+    name?: string,
+  ): Read<T | undefined> {
+    return this.items.get(this.placeOf(key, cls.number, name));
+  }
+
+  public readonly found(
+    key: string,
+    cls: Class$,
+    name?: string,
+  ): Read<T | undefined> {
+    const number = this.holderOf(key, cls, name);
+
+    return this.items.get(this.placeOf(key, number, name));
+  }
+
+  public readonly hasOwn(key: string, cls: Class$, name?: string): boolean {
+    return this.items.has(this.placeOf(key, cls.number, name));
+  }
+
+  public readonly has(key: string, cls: Class$, name?: string): boolean {
+    return this.holderOf(key, cls, name) != 0;
+  }
+
+  private readonly holderOf(
+    key: string,
+    cls: Class$,
+    name: string | undefined,
+  ): int {
+    let number = cls.number;
+
+    while (number != 0) {
+      if (this.items.has(this.placeOf(key, number, name))) {
+        return number;
+      }
+
+      number = parentOf$(number);
+    }
+
+    return 0;
+  }
+
+  private readonly placeOf(
+    key: string,
+    number: int,
+    name: string | undefined,
+  ): string {
+    return \`\${number} \${key.length} \${key}\${name ?? ""}\`;
+  }
 }
 `;
 export const kTypeName = "Type$";

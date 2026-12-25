@@ -1,0 +1,40 @@
+// Records of metadata that are still looked at, or that are kept without a copy.
+type Route = { path: string };
+
+function Get(path: string) {
+  return (target: Constructor): void => {
+    Reflect.defineMetadata(Get, [{ path }], target);
+  };
+}
+
+function Marks(first: string, second: string) {
+  return (target: Constructor): void => {
+    Reflect.defineMetadata(Marks, `${first} ${second}`, target);
+  };
+}
+
+@Get("/users")
+@Marks(
+  "one",
+  "two",
+)
+class User {
+  @Reflect.metadata("role", "admin")
+  public name: string = "";
+}
+
+function stillLooked(): void {
+  const routes = Reflect.getMetadata(Get, User) ?? [];
+
+  Reflect.deleteMetadata(Get, User);
+  console.log(routes.length);
+}
+
+function kept(all: Route[][]): void {
+  const routes = Reflect.getMetadata(Get, User) ?? [];
+
+  all.push(routes);
+}
+
+stillLooked();
+kept([]);

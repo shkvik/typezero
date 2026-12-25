@@ -89,7 +89,11 @@ partial class OwnershipCheck {
     this.checkCalledChanges(callee, expr.loc);
     this.noteOwnStatics(mark, expr, callee, info);
     this.dropValueHolds(mark);
+
+    const before = this.settleCall(uses);
+
     this.applyArguments(uses, info);
+    this.liveFrom = before;
 
     if (!this.isItemSwap(callee, uses)) {
       this.checkTwice(undefined, undefined, LoanKind.Shared, uses, isOwn);
@@ -320,6 +324,7 @@ partial class OwnershipCheck {
     this.noteOwnStatics(mark, expr, callee, info);
     this.dropValueHolds(mark);
 
+    const before = this.settleCall(uses);
     if (isLooks) {
       this.checkGuestsAdded(uses, args, types);
     }
@@ -332,6 +337,7 @@ partial class OwnershipCheck {
     }
 
     this.applyReceiver(receiver, kind, callee);
+    this.liveFrom = before;
 
     const isItemsChanged =
       this.applyCallback(receiver, expr, callee) ||
@@ -401,7 +407,11 @@ partial class OwnershipCheck {
 
     this.noteOwnStatics(mark, expr, expr, info);
     this.dropValueHolds(mark);
+
+    const before = this.settleCall(uses);
+
     this.applyArguments(uses, info);
+    this.liveFrom = before;
     this.checkTwice(undefined, undefined, LoanKind.Shared, uses, false);
 
     const accesses = this.checkClosures(

@@ -1,0 +1,6 @@
+main.tz:7:26: error TZ3488: a key of metadata is a decorator, a class or a constant, whose records have the type of what is written, or a string, whose records are 'unknown'; found 'Constructor'
+  Reflect.defineMetadata(key, "x", User);
+                         ^
+main.tz:11:43: error TZ4120: metadata is written on a class, and 'User' is an object of one; write it on the class, or keep the value in a field of the object
+  Reflect.defineMetadata("role", "admin", user);
+                                          ^

@@ -38,6 +38,11 @@ partial class ClassValues {
       return;
     }
 
+    const used = this.recordCallOf(expr, callee.name);
+    if (used != undefined) {
+      return this.recordWritten(expr, callee, used, module);
+    }
+
     const name = this.reflectName(expr, callee.name, module);
     const start = tree.exprOf(callee.objectId).loc;
     const end = this.endOf(callee, module);

@@ -1,0 +1,38 @@
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  MetadataRecord,
+  ValueTarget,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+
+partial class ExpressionTypes {
+  public recordOf(key: Expr, module: int): MetadataRecord | undefined {
+    const title = this.metadataIdentity(key, module);
+    if (title == undefined) {
+      return undefined;
+    }
+
+    const type = this.metadataRecords.get(title);
+
+    return { title, type };
+  }
+
+  private isRecordKey(target: ValueTarget): boolean {
+    if (
+      target.kind == SymbolKind.Function ||
+      target.kind == SymbolKind.Class
+    ) {
+      return true;
+    }
+    if (!this.isGlobalTarget(target)) {
+      return false;
+    }
+
+    const type = this.declaredOf(target);
+    const kind = type == undefined ? undefined : this.types.apparent(type).kind;
+
+    return kind == TypeKind.Object || kind == TypeKind.Instance;
+  }
+}

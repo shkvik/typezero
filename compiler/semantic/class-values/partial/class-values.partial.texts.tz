@@ -13,6 +13,8 @@ import {
   kFillText,
   kMemNames,
   kPlainClasses,
+  kReflectName,
+  kStoreText,
 } from "../const/class-values.const.tz";
 import { TypeWriter } from "../type-writer/type-writer.tz";
 import { ClassCase } from "../types/class-values.types.tz";
@@ -94,9 +96,7 @@ partial class ClassValues {
     const lines = this.links.homesText(this.values.types.program, path);
     const names = [kClassName];
 
-    if (this.areParamsRead) {
-      names.push(...this.markNames());
-    }
+    names.push(...this.markNames());
 
     lines.push(`import { ${kMemNames} } from "tz:mem";`);
 
@@ -116,6 +116,9 @@ partial class ClassValues {
 
     for (const [text, name] of this.typeNames) {
       lines.push(`export type ${name} = ${text};`, "");
+    }
+    if (this.stores.size > 0) {
+      lines.push(kStoreText, ...this.storesText());
     }
     for (const text of this.functions.values()) {
       lines.push(...text);
@@ -141,7 +144,14 @@ partial class ClassValues {
   }
 
   private readonly markNames(): string[] {
-    const names = kPlainClasses.map((name) => `${name}${kClassMark}`);
+    const names: string[] = [];
+
+    if (this.areParamsRead) {
+      names.push(...kPlainClasses.map((name) => `${name}${kClassMark}`));
+    }
+    if (!this.areParamsRead && this.stores.size == 0) {
+      return names;
+    }
 
     for (const { written } of this.classes.values()) {
       names.push(`${written}${kClassMark}`);
@@ -173,6 +183,10 @@ partial class ClassValues {
     for (const { name, written } of this.classes.values()) {
       names.push({ from: `${written}${kClassMark}`, to: name });
       names.push({ from: written, to: name });
+    }
+
+    for (const name of this.stores.values()) {
+      names.push({ from: name, to: kReflectName });
     }
 
     for (const one of made) {

@@ -133,7 +133,7 @@ partial class ExpressionTypes {
     }
   }
 
-  private readonly metadataIdentity(
+  private metadataIdentity(
     key: Expr,
     module: int,
   ): string | undefined {
@@ -142,9 +142,7 @@ partial class ExpressionTypes {
     }
 
     const target = this.targetOfUse(key.loc, key.name, module);
-    const isNamed =
-      target?.kind == SymbolKind.Function || target?.kind == SymbolKind.Class;
-    if (target == undefined || !isNamed) {
+    if (target == undefined || !this.isRecordKey(target)) {
       return undefined;
     }
 

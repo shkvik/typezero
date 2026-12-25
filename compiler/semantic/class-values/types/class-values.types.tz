@@ -52,6 +52,19 @@ export type FillField = {
   readonly isOptional: boolean;
 };
 
+export enum RecordReach {
+  Whole,
+  Own,
+  Written,
+}
+
+export type RecordCall = {
+  readonly name: string;
+  readonly method: string;
+  readonly reach: RecordReach;
+  readonly targetAt: int;
+};
+
 export type WholeRange = {
   readonly word: string;
   readonly least: string;

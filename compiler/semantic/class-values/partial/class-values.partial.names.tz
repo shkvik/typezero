@@ -55,6 +55,9 @@ partial class ClassValues {
     if (expr.kind == ExprKind.New && expr.form.kind == NewKind.Callee) {
       this.statics.add(expr.form.calleeId);
     }
+    if (expr.kind == ExprKind.Call) {
+      this.recordKeyNoted(expr);
+    }
   }
 
   private classesFound(): void {

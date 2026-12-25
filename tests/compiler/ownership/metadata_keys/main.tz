@@ -1,0 +1,15 @@
+// A key that is known only when the program runs, and a record written on an object.
+class User {
+  public name: string = "";
+}
+
+function byKey(key: Constructor): void {
+  Reflect.defineMetadata(key, "x", User);
+}
+
+function onObject(user: User): void {
+  Reflect.defineMetadata("role", "admin", user);
+}
+
+byKey(User);
+onObject(new User());

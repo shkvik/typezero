@@ -1582,4 +1582,5 @@ export enum Code {
   ClassDecorator = "TZ4116",
   ClassDecoratorReplaces = "TZ4117",
   ClassValueGeneric = "TZ4118",
+  MetadataObject = "TZ4120",
 }

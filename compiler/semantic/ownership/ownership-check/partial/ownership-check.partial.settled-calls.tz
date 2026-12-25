@@ -1,0 +1,47 @@
+import { OwnershipCheck } from "../ownership-check.tz";
+import {
+  ArgumentUse,
+  Holding,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
+
+partial class OwnershipCheck {
+  private settleCall(uses: Read<ArgumentUse[]>): int {
+    const before = this.liveFrom;
+    const isSettled = uses.every((use) => this.isSettled(use.operand));
+    if (!isSettled) {
+      return before;
+    }
+
+    for (const use of uses) {
+      const last = this.lastLocIn(use.expr);
+      if (last > this.liveFrom) {
+        this.liveFrom = last;
+      }
+    }
+
+    return before;
+  }
+
+  private readonly isSettled(operand: Read<Operand>): boolean {
+    switch (operand.kind) {
+      case OperandKind.Borrowed:
+        return false;
+      case OperandKind.Fresh:
+        return operand.loans.length == 0 && operand.links == undefined;
+      case OperandKind.Place: {
+        const variable = this.variableOf(operand.place.root);
+
+        return (
+          variable != undefined &&
+          variable.holding != Holding.Borrow &&
+          variable.loans.length == 0 &&
+          variable.captured.length == 0
+        );
+      }
+      default:
+        return true;
+    }
+  }
+}

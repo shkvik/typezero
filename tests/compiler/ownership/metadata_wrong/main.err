@@ -1,0 +1,6 @@
+main.tz:29:3: error TZ4006: 'Reflect' cannot be changed here: 'routes' still looks at it until line 30
+  Reflect.deleteMetadata(Get, User);
+  ^
+main.tz:36:12: error TZ4009: 'routes' only looks at a value it does not own, and a borrow cannot be kept; keep the value itself or a copy
+  all.push(routes);
+           ^

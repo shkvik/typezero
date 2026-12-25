@@ -1,0 +1,76 @@
+// A look that goes into the call, or that is used after it, still holds its source.
+type Note = { title: string; words: string[] };
+
+class Store {
+  private readonly items: Map<string, Note>;
+
+  public constructor() {
+    this.items = new Map<string, Note>();
+  }
+
+  public put(key: string, words: Own<string[]>): void {
+    this.items.set(key, { title: key, words });
+  }
+
+  public same(note: Read<Note>, count: int): int {
+    this.items.clear();
+
+    return note.words.length + count;
+  }
+
+  public called(count: () => int): int {
+    this.items.clear();
+
+    return count();
+  }
+
+  public readonly own(key: string): Read<Note | undefined> {
+    return this.items.get(key);
+  }
+}
+
+function usedAfter(store: Store): void {
+  const known = store.own("a");
+  if (known == undefined) {
+    return;
+  }
+
+  store.put("a", [...known.words, "b"]);
+  console.log(known.title);
+}
+
+function givenAsLook(store: Store): void {
+  const known = store.own("a");
+  if (known == undefined) {
+    return;
+  }
+
+  console.log(store.same(known, known.words.length));
+}
+
+function takenByArrow(store: Store): void {
+  const known = store.own("a");
+  if (known == undefined) {
+    return;
+  }
+
+  console.log(store.called(() => known.words.length));
+}
+
+function inLoop(store: Store): void {
+  const known = store.own("a");
+  if (known == undefined) {
+    return;
+  }
+
+  for (let index = 0; index < 2; index++) {
+    store.put("a", [...known.words, "b"]);
+  }
+}
+
+const store = new Store();
+
+usedAfter(store);
+givenAsLook(store);
+takenByArrow(store);
+inLoop(store);

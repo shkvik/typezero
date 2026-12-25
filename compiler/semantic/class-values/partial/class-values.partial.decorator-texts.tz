@@ -136,7 +136,9 @@ partial class ClassValues {
       const text = this.decoratorTaken(use.loc, module);
       const isName = this.isPlainName(use.exprId);
 
-      if (isName) {
+      if (this.isRecordUse(use.exprId, module)) {
+        calls.push(`  ${this.recordGiven(text, use.given)};`);
+      } else if (isName) {
         calls.push(`  ${text}(${given});`);
       } else {
         lines.push(`  const mark${first + index} = ${text};`);
@@ -179,11 +181,24 @@ partial class ClassValues {
 
     const program = this.values.types.program;
     const { start: at } = start;
+    const { start: first } = from;
+    const { start: after } = next;
     const text = this.moduleTexts.movedText(program, module, at, end.end);
+    const taken = this.moduleTexts.sliceOf(program, module, first, after);
+    const rest = taken.split("\n").slice(1);
+    const lines = rest.map(() => "\n").join("");
 
-    this.moduleTexts.edited(module, from.start, next.start, "");
+    this.moduleTexts.edited(module, first, after, lines);
 
-    return text;
+    return this.inOneLine(text);
+  }
+
+  private readonly inOneLine(text: string): string {
+    if (text.includes("//") || text.includes("`")) {
+      return text;
+    }
+
+    return text.replaceAll("\r", "").replaceAll("\n", " ");
   }
 
   private decoratorEnd(module: int, mark: int): int {
