@@ -113,6 +113,8 @@ import "./partial/lowering.partial.constants.tz";
 import "./partial/lowering.partial.class-tests.tz";
 import "./partial/lowering.partial.boxes.tz";
 import "./partial/lowering.partial.box-lists.tz";
+import "./partial/lowering.partial.box-makers.tz";
+import "./partial/lowering.partial.box-kin.tz";
 import "./partial/lowering.partial.box-tests.tz";
 import "./partial/lowering.partial.box-parts.tz";
 import { replace } from "tz:mem";
@@ -176,6 +178,7 @@ export class Lowering {
   private readonly layoutSlots: Map<int, LLVMValue[]>;
   private readonly layoutMarks: Map<int, LLVMValue>;
   private readonly classMarks: Map<int, LLVMValue>;
+  private readonly marksBelow: Map<int, LLVMValue[]>;
   private readonly dictLayouts: Map<int, DictLayout>;
   private readonly cTexts: Map<string, LLVMValue>;
   private knownTypes: Map<int, Type>;
@@ -270,6 +273,7 @@ export class Lowering {
     this.layoutSlots = new Map<int, LLVMValue[]>();
     this.layoutMarks = new Map<int, LLVMValue>();
     this.classMarks = new Map<int, LLVMValue>();
+    this.marksBelow = new Map<int, LLVMValue[]>();
     this.dictLayouts = new Map<int, DictLayout>();
     this.cTexts = new Map<string, LLVMValue>();
     this.knownTypes = new Map<int, Type>();

@@ -65,10 +65,14 @@ partial class OwnershipCheck {
   private readonly frameFunctions(): int[] {
     const ids: int[] = [];
 
-    for (const frame of this.frames) {
-      const id = frame.runs;
+    for (let index = this.frames.length - 1; index >= 0; index--) {
+      const frame = this.frames[index];
+      const id = frame?.runs;
       if (id != undefined) {
         ids.push(id);
+      }
+      if (this.isKeptMode(frame?.callback)) {
+        break;
       }
     }
 
@@ -157,6 +161,7 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const ids = this.declaredIds(info).concat(this.arrowIds(callee));
+    const own = ids.slice();
     const owner = this.paramOwner(callee);
     if (owner != undefined) {
       ids.push(this.givenCode(owner.id));
@@ -166,13 +171,16 @@ partial class OwnershipCheck {
       return ids.concat(this.hiddenIn(callee, info, args));
     }
 
+    const given = this.openArguments(args);
+
     for (const arg of args) {
       const value = tree.exprOf(arg.exprId);
 
-      ids.push(...this.argumentIds(value));
+      given.push(...this.argumentIds(value));
     }
 
-    ids.push(...this.valueCodeIn(callee, args));
+    ids.push(...this.givenIds(callee, args, own, given));
+    ids.push(...this.valueCodeIn(callee));
     ids.push(...this.hiddenIn(callee, info, args));
 
     return ids;
@@ -191,28 +199,25 @@ partial class OwnershipCheck {
     return isList && kStoringMethods.includes(callee.name);
   }
 
-  private valueCodeIn(callee: Expr, args: Read<CallArgument[]>): int[] {
-    const isNew = callee.kind == ExprKind.New;
+  private valueCodeIn(callee: Expr): int[] {
     if (callee.kind == ExprKind.Member) {
-      return this.memberCodeIn(callee, args);
+      return this.memberCodeIn(callee);
     }
-    const ids = this.openArguments(args);
-    if (!isNew && this.isOpenCallee(callee)) {
-      ids.push(this.openCodeOf(this.ownTypeOf(callee)));
+    if (callee.kind == ExprKind.New || !this.isOpenCallee(callee)) {
+      return [];
     }
 
-    return ids;
+    return [this.openCodeOf(this.ownTypeOf(callee))];
   }
 
-  private memberCodeIn(callee: MemberExpr, args: Read<CallArgument[]>): int[] {
-    const ids = this.openArguments(args);
-    if (this.isOpenMethod(callee)) {
-      const code = this.openCodeOf(this.ownTypeOf(callee));
-
-      return ids.concat([code], this.methodsNamed(callee.name));
+  private memberCodeIn(callee: MemberExpr): int[] {
+    if (!this.isOpenMethod(callee)) {
+      return [];
     }
 
-    return ids;
+    const code = this.openCodeOf(this.ownTypeOf(callee));
+
+    return [code].concat(this.methodsNamed(callee.name));
   }
 
   private readonly declaredIds(info: Read<Callee>): int[] {

@@ -1,0 +1,658 @@
+class Item0 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "0";
+  }
+}
+
+class Item1 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "1";
+  }
+}
+
+class Item2 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "2";
+  }
+}
+
+class Item3 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "3";
+  }
+}
+
+class Item4 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "4";
+  }
+}
+
+class Item5 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "5";
+  }
+}
+
+class Item6 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "6";
+  }
+}
+
+class Item7 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "7";
+  }
+}
+
+class Item8 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "8";
+  }
+}
+
+class Item9 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "9";
+  }
+}
+
+class Item10 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "10";
+  }
+}
+
+class Item11 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "11";
+  }
+}
+
+class Item12 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "12";
+  }
+}
+
+class Item13 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "13";
+  }
+}
+
+class Item14 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "14";
+  }
+}
+
+class Item15 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "15";
+  }
+}
+
+class Item16 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "16";
+  }
+}
+
+class Item17 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "17";
+  }
+}
+
+class Item18 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "18";
+  }
+}
+
+class Item19 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "19";
+  }
+}
+
+class Item20 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "20";
+  }
+}
+
+class Item21 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "21";
+  }
+}
+
+class Item22 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "22";
+  }
+}
+
+class Item23 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "23";
+  }
+}
+
+class Item24 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "24";
+  }
+}
+
+class Item25 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "25";
+  }
+}
+
+class Item26 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "26";
+  }
+}
+
+class Item27 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "27";
+  }
+}
+
+class Item28 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "28";
+  }
+}
+
+class Item29 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "29";
+  }
+}
+
+class Item30 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "30";
+  }
+}
+
+class Item31 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "31";
+  }
+}
+
+class Item32 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "32";
+  }
+}
+
+class Item33 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "33";
+  }
+}
+
+class Item34 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "34";
+  }
+}
+
+class Item35 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "35";
+  }
+}
+
+class Item36 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "36";
+  }
+}
+
+class Item37 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "37";
+  }
+}
+
+class Item38 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "38";
+  }
+}
+
+class Item39 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "39";
+  }
+}
+
+class Item40 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "40";
+  }
+}
+
+class Item41 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "41";
+  }
+}
+
+class Item42 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "42";
+  }
+}
+
+class Item43 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "43";
+  }
+}
+
+class Item44 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "44";
+  }
+}
+
+class Item45 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "45";
+  }
+}
+
+class Item46 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "46";
+  }
+}
+
+class Item47 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "47";
+  }
+}
+
+class Item48 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "48";
+  }
+}
+
+class Item49 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "49";
+  }
+}
+
+class Item50 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "50";
+  }
+}
+
+class Item51 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "51";
+  }
+}
+
+class Item52 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "52";
+  }
+}
+
+class Item53 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "53";
+  }
+}
+
+class Item54 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "54";
+  }
+}
+
+class Item55 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "55";
+  }
+}
+
+class Item56 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "56";
+  }
+}
+
+class Item57 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "57";
+  }
+}
+
+class Item58 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "58";
+  }
+}
+
+class Item59 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "59";
+  }
+}
+
+class Item60 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "60";
+  }
+}
+
+class Item61 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "61";
+  }
+}
+
+class Item62 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "62";
+  }
+}
+
+class Item63 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "63";
+  }
+}
+
+class Item64 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "64";
+  }
+}
+
+class Item65 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "65";
+  }
+}
+
+class Item66 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "66";
+  }
+}
+
+class Item67 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "67";
+  }
+}
+
+class Item68 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "68";
+  }
+}
+
+class Item69 {
+  public readonly name: string;
+
+  public constructor() {
+    this.name = "69";
+  }
+}
+
+type Make = () => Shareable;
+
+const kMakes: Make[] = [
+  () => new Item0(),
+  () => new Item1(),
+  () => new Item2(),
+  () => new Item3(),
+  () => new Item4(),
+  () => new Item5(),
+  () => new Item6(),
+  () => new Item7(),
+  () => new Item8(),
+  () => new Item9(),
+  () => new Item10(),
+  () => new Item11(),
+  () => new Item12(),
+  () => new Item13(),
+  () => new Item14(),
+  () => new Item15(),
+  () => new Item16(),
+  () => new Item17(),
+  () => new Item18(),
+  () => new Item19(),
+  () => new Item20(),
+  () => new Item21(),
+  () => new Item22(),
+  () => new Item23(),
+  () => new Item24(),
+  () => new Item25(),
+  () => new Item26(),
+  () => new Item27(),
+  () => new Item28(),
+  () => new Item29(),
+  () => new Item30(),
+  () => new Item31(),
+  () => new Item32(),
+  () => new Item33(),
+  () => new Item34(),
+  () => new Item35(),
+  () => new Item36(),
+  () => new Item37(),
+  () => new Item38(),
+  () => new Item39(),
+  () => new Item40(),
+  () => new Item41(),
+  () => new Item42(),
+  () => new Item43(),
+  () => new Item44(),
+  () => new Item45(),
+  () => new Item46(),
+  () => new Item47(),
+  () => new Item48(),
+  () => new Item49(),
+  () => new Item50(),
+  () => new Item51(),
+  () => new Item52(),
+  () => new Item53(),
+  () => new Item54(),
+  () => new Item55(),
+  () => new Item56(),
+  () => new Item57(),
+  () => new Item58(),
+  () => new Item59(),
+  () => new Item60(),
+  () => new Item61(),
+  () => new Item62(),
+  () => new Item63(),
+  () => new Item64(),
+  () => new Item65(),
+  () => new Item66(),
+  () => new Item67(),
+  () => new Item68(),
+  () => new Item69(),
+];
+
+function shown(boxes: Read<unknown[]>): int {
+  let length = 0;
+
+  for (const box of boxes) {
+    if (box instanceof Item3 || box instanceof Item69) {
+      console.log(box.name);
+    }
+    if (typeof box == "string") {
+      length += box.length;
+    }
+  }
+
+  return length;
+}
+
+const boxes: unknown[] = [];
+
+for (const make of kMakes) {
+  boxes.push(make());
+}
+
+boxes.push(1, "text", [1, 2]);
+console.log(shown(boxes), boxes.length);

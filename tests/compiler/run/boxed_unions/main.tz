@@ -1,0 +1,60 @@
+class Cat {
+  public constructor(public readonly name: string) {}
+}
+
+class Dog {
+  public constructor(public readonly name: string) {}
+}
+
+class Stone {
+  public constructor(public readonly weight: int) {}
+}
+
+class Crowd {
+  public readonly names: string[];
+
+  public constructor() {
+    this.names = ["x", "y"];
+  }
+}
+
+class Pair {
+  public readonly names: string[];
+
+  public constructor() {
+    this.names = ["z"];
+  }
+}
+
+function named(box: Read<unknown>): string {
+  if (box instanceof Cat || box instanceof Dog) {
+    return box.name;
+  }
+
+  return "nobody";
+}
+
+function taken(box: Own<unknown>): string {
+  if (box instanceof Crowd || box instanceof Pair) {
+    const one: Crowd | Pair = box;
+
+    return one.names.join("+");
+  }
+
+  return "nothing";
+}
+
+function kept(box: Shareable): string {
+  if (box instanceof Cat || box instanceof Dog) {
+    const pet: Cat | Dog = box;
+
+    return pet.name;
+  }
+
+  return "none";
+}
+
+console.log(named(new Cat("cat")), named(new Dog("dog")));
+console.log(named(new Stone(1)), named("text"));
+console.log(kept(new Cat("cat")), kept(new Dog("dog")), kept(new Stone(2)));
+console.log(taken(new Crowd()), taken(new Pair()), taken(new Cat("c")));

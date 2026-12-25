@@ -1,0 +1,43 @@
+type Call = (target: Read<Shareable>, args: Own<unknown[]>) => string;
+
+class Handler {
+  private readonly call: Call;
+
+  public constructor(call: Own<Call>) {
+    this.call = call;
+  }
+
+  public readonly run(target: Read<Shareable>): string {
+    const call = this.call;
+
+    return call(target, []);
+  }
+}
+
+export type Mark = {
+  readonly controller: Constructor;
+  readonly name: string;
+  readonly handler: Shared<Handler>;
+};
+
+export const kMarks: Mark[] = [];
+
+export function Route<A extends unknown[]>() {
+  return (
+    controller: Constructor,
+    name: string,
+    descriptor: Own<MethodDescriptor<A, string>>,
+  ): void => {
+    const handler = new Shared<Handler>((target, args) => {
+      const applied = Reflect.apply(descriptor.value, target, args);
+
+      if (applied.isErr()) {
+        return applied.error.message;
+      }
+
+      return applied.value;
+    });
+
+    kMarks.push({ controller, name, handler });
+  };
+}

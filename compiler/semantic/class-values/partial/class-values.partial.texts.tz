@@ -110,7 +110,7 @@ partial class ClassValues {
       kCallsText,
     );
 
-    if (this.readNames.size > 0) {
+    if (this.areFillsMade) {
       lines.push(kFillText);
     }
 

@@ -1,0 +1,10 @@
+import { Route } from "./marks.tz";
+
+const kGreeting = "second";
+
+export class SecondController {
+  @Route()
+  public show(): string {
+    return kGreeting;
+  }
+}

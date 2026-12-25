@@ -294,6 +294,7 @@ partial class OwnershipCheck {
     const owner = this.paramOwner(value);
     if (owner != undefined) {
       this.givenCallers.add(owner.id);
+      this.noteGivenRun(owner.id);
     }
   }
 

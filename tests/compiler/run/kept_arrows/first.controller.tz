@@ -1,0 +1,8 @@
+import { Route } from "./marks.tz";
+
+export class FirstController {
+  @Route()
+  public show(): string {
+    return "first";
+  }
+}

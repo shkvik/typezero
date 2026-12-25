@@ -1,0 +1,8 @@
+main.tz
+  1:6 type User = { readonly id: string }
+  3:7 mixed: (string | User)[][]
+  4:7 words: string[]
+  5:7 users: Map<string, User>
+  6:7 counts: Map<string, int>
+  7:7 numbers: Set<int>
+  8:7 right: Set<string>

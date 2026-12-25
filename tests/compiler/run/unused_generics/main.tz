@@ -1,0 +1,34 @@
+type Make = (args: Own<unknown[]>) => string;
+
+class Holder {
+  private readonly make: Make;
+
+  public constructor(make: Own<Make>) {
+    this.make = make;
+  }
+
+  public readonly run(args: Own<unknown[]>): string {
+    const make = this.make;
+
+    return make(args);
+  }
+}
+
+class Empty {}
+
+const kKept = new Map<string, unknown>();
+
+function kept<T>(name: string, value: Own<T>): void {
+  kKept.set(name, value);
+}
+
+const holder = new Shared<Holder>((args) => `made ${args.length}`);
+const other = holder;
+
+console.log(holder.run([1]), other.run([]), kKept.size);
+
+const filled = Reflect.fill(Empty, new Map<string, unknown>([["a", 1]]));
+
+if (filled.isErr()) {
+  console.log(filled.error.details.message);
+}

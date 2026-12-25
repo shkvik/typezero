@@ -30,6 +30,7 @@ export class IrTypes {
   private readonly nothing: LLVMType;
   private readonly text: LLVMType;
   private readonly pair: LLVMType;
+  private readonly made: Shared<Map<string, LLVMType>>;
 
   public constructor(context: LLVMContext) {
     const pointer = LLVMPointerTypeInContext(context, 0);
@@ -46,6 +47,7 @@ export class IrTypes {
     this.text = LLVMStructTypeInContext(context, [pointer, word], 2, 0);
     this.narrow = LLVMFloatTypeInContext(context);
     this.pair = LLVMStructTypeInContext(context, [word, word], 2, 0);
+    this.made = new Shared<Map<string, LLVMType>>();
   }
 
   public readonly parsed(key: string): LLVMType {
@@ -71,8 +73,21 @@ export class IrTypes {
       case "{ i64, i64 }":
         return this.pair;
       default:
-        return this.composed(key);
+        return this.known(key);
     }
+  }
+
+  private readonly known(key: string): LLVMType {
+    const known = this.made.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.composed(key);
+
+    this.made.set(key, made);
+
+    return made;
   }
 
   private readonly composed(key: string): LLVMType {

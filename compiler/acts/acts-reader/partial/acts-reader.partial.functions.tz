@@ -45,12 +45,16 @@ partial class ActsReader {
   }
 
   private readonly fitting(type: int): int[] {
+    return this.fittingOnes(type, false);
+  }
+
+  private readonly fittingOnes(type: int, isLent: boolean): int[] {
     const found: int[] = [];
 
     for (let index = 0; index < this.fns.length; index++) {
       const fn = this.fns[index];
       const isOpen = this.opens[index] == true;
-      if (fn == undefined || isOpen) {
+      if (fn == undefined || isOpen != isLent) {
         continue;
       }
       if (this.ledger.closures.isFitting(type, fn)) {

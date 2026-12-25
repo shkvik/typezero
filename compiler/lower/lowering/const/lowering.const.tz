@@ -422,6 +422,7 @@ export const kJsonTypeName = "Json";
 export const kNullName = "null";
 export const kWideName = "wstring";
 export const kWideCells = "cells";
+export const kBoxMakerName = "tz.box.made";
 export const kImmortalName = "tz.immortal";
 export const kImmortalCount = "1152921504606846976";
 

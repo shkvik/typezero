@@ -28,6 +28,14 @@ partial class TypeSystem {
     return undefined;
   }
 
+  public readonly writtenArgsOf(type: Type): Type[] {
+    if (type.kind == TypeKind.Instance) {
+      return this.store.argsOf(type);
+    }
+
+    return this.aliasOrigins.get(type.id)?.args.slice() ?? [];
+  }
+
   private readonly ownHome(module: int, name: string): NameHome | undefined {
     if (this.isLibraryModule(module)) {
       return undefined;

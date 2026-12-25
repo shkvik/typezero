@@ -1,0 +1,10 @@
+type User = { readonly id: string };
+
+const mixed: (string | User)[][] = [["a", { id: "b" }]];
+const words: string[] = ["a"];
+const users = new Map<string, User>(mixed);
+const counts = new Map<string, int>(words);
+const numbers = new Set<int>(words);
+const right = new Set<string>(words);
+
+console.log(users.size, counts.size, numbers.size, right.size);

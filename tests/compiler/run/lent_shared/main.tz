@@ -1,0 +1,102 @@
+class Rows {
+  private readonly rows: Shared<int[]>;
+
+  public constructor() {
+    this.rows = new Shared<int[]>();
+  }
+
+  public add(row: int): Result<int, "DOWN"> {
+    this.rows.push(row);
+
+    return ok(this.rows.length);
+  }
+
+  public count(): int {
+    return this.rows.length;
+  }
+}
+
+class Lock {
+  private readonly keys: Shared<Set<string>>;
+
+  public constructor() {
+    this.keys = new Shared<Set<string>>();
+  }
+
+  public using<T, E>(
+    key: string,
+    work: () => Result<T, E>,
+  ): Result<T, E | "TAKEN"> {
+    if (this.keys.has(key)) {
+      return err("TAKEN");
+    }
+
+    this.keys.add(key);
+
+    const done = work();
+
+    this.keys.delete(key);
+
+    if (done.isErr()) {
+      return err(done.error);
+    }
+
+    return ok(done.value);
+  }
+}
+
+class Job {
+  public constructor(
+    private readonly lock: Lock,
+    private readonly rows: Rows,
+  ) {}
+
+  public run(row: int): void {
+    const added = this.lock.using("a", () => this.rows.add(row));
+
+    if (added.isErr()) {
+      console.log(added.error);
+
+      return;
+    }
+
+    console.log(added.value, counted(() => this.rows.count()));
+  }
+
+  public twice(): string {
+    const inside = this.lock.using("a", () => {
+      const again = this.lock.using("a", () => this.rows.add(0));
+
+      if (again.isErr()) {
+        return err(again.error);
+      }
+
+      return ok("free");
+    });
+
+    if (inside.isErr()) {
+      return inside.error;
+    }
+
+    return inside.value;
+  }
+}
+
+function counted(work: () => int): int {
+  return work();
+}
+
+function local(): int {
+  const rows = new Rows();
+  const other = rows;
+
+  counted(() => rows.add(5).unwrapOr(0));
+
+  return counted(() => other.count());
+}
+
+const job = new Job(new Lock(), new Rows());
+
+job.run(1);
+job.run(2);
+console.log(job.twice(), local());

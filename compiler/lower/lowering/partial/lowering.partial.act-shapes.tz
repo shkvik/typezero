@@ -532,19 +532,21 @@ partial class Lowering {
     }
 
     const home = this.layoutHomes.get(layout.classId);
-    let parts = this.partsAmong(undefined, this.shapeFieldsOf(layout));
-    let mine = this.topField(undefined, field);
-    if (home != undefined) {
-      this.familiesScanned();
+    if (home == undefined) {
+      const own = this.partsAmong(undefined, this.shapeFieldsOf(layout));
+      const part = this.topField(undefined, field);
 
-      const key = this.familyRoots.get(home) ?? home;
-      const type = this.values.types.store.typeOf(home);
-
-      parts = this.partsOfKey(key) ?? [];
-      mine = this.topField(type, field);
+      return own.findIndex((one) => this.isSamePart(one, part));
     }
 
-    return parts.findIndex((part) => this.isSamePart(part, mine));
+    this.familiesScanned();
+
+    const key = this.familyRoots.get(home) ?? home;
+    const type = this.values.types.store.typeOf(home);
+    const parts = this.partsOfKey(key) ?? [];
+    const mine = this.topField(type, field);
+
+    return parts.findIndex((one) => this.isSamePart(one, mine));
   }
 
   private namedField(

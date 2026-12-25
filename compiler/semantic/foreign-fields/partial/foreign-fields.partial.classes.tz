@@ -13,10 +13,10 @@ import {
 import { TypeMark } from "../../../program/ast/types/ast.types.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import {
-  kCopiedChoice,
   kLentChoice,
   kNoClass,
   kNoFunction,
+  kSharedChoice,
   kThisWord,
 } from "../const/foreign-fields.const.tz";
 import { ClassEntry, ForeignField } from "../types/foreign-fields.types.tz";
@@ -137,7 +137,7 @@ partial class ForeignFields {
     if (this.isForeign(field, type)) {
       this.chosen.push({ module, loc: ref.loc, text: kLentChoice });
     } else if (isObject && this.values.isCopy(type)) {
-      this.chosen.push({ module, loc: ref.loc, text: kCopiedChoice });
+      this.chosen.push({ module, loc: ref.loc, text: kSharedChoice });
     }
   }
 

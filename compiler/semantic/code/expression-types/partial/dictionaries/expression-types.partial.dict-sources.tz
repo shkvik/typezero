@@ -14,7 +14,12 @@ import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
-import { kNoPlace, kSetCombiners } from "../../const/expression-types.const.tz";
+import {
+  kNoPlace,
+  kSetCombiners,
+  kSetClass,
+} from "../../const/expression-types.const.tz";
+import { kMapClass } from "../../../class-rules/const/class-rules.const.tz";
 
 partial class ExpressionTypes {
   private dictSourceTyped(
@@ -70,14 +75,65 @@ partial class ExpressionTypes {
     value: Type,
     module: int,
   ): void {
-    if (source == undefined || source.kind != ExprKind.ArrayLit) {
+    if (source == undefined) {
       return;
     }
 
     const element = this.types.dictElement(dict, key, value);
     const list = this.types.store.arrayOf(element);
+    if (source.kind != ExprKind.ArrayLit) {
+      const given = this.typed(source, list, module);
+
+      return this.dictGivenCheck(source, dict, given, element, module);
+    }
 
     this.checked(source, list, module, kNoPlace);
+  }
+
+  private dictGivenCheck(
+    source: Expr,
+    dict: DictKind,
+    given: Type,
+    element: Type,
+    module: int,
+  ): void {
+    const item = this.iteratedItem(given);
+    if (item == undefined || item.kind == TypeKind.Error) {
+      return;
+    }
+    if (this.types.converts(item, element) || this.isPairFor(item, element)) {
+      return;
+    }
+
+    let second = `new ${kMapClass}`;
+    if (dict == DictKind.Set) {
+      second = `new ${kSetClass}`;
+    }
+
+    this.errors.write(module, source.loc, Code.IterableElements, {
+      word: this.types.typeText(given),
+      first: this.types.typeText(item),
+      other: this.types.typeText(element),
+      second,
+    });
+  }
+
+  private isPairFor(item: Type, element: Type): boolean {
+    if (item.kind != TypeKind.Tuple || element.kind != TypeKind.Tuple) {
+      return false;
+    }
+
+    const given = this.types.store.itemsOf(item);
+    const wanted = this.types.store.itemsOf(element);
+
+    return (
+      given.length == wanted.length &&
+      given.every((one, index) => {
+        const part = wanted[index];
+
+        return part != undefined && this.types.converts(one, part);
+      })
+    );
   }
 
   private mapFromPairs(source: Expr, module: int): Type {

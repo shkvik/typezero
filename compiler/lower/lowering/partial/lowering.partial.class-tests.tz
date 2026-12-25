@@ -157,6 +157,19 @@ partial class Lowering {
   }
 
   private marksUnder(decl: ClassDecl, module: int): LLVMValue[] {
+    const known = this.marksBelow.get(decl.id);
+    if (known != undefined) {
+      return known.slice();
+    }
+
+    const marks = this.marksFound(decl, module);
+
+    this.marksBelow.set(decl.id, marks.slice());
+
+    return marks;
+  }
+
+  private marksFound(decl: ClassDecl, module: int): LLVMValue[] {
     const tree = this.values.types.program.tree;
     const marks: LLVMValue[] = [this.classMark(decl)];
 

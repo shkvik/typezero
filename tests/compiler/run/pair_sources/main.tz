@@ -1,0 +1,30 @@
+type User = { readonly id: string; readonly name?: string };
+type Sources = {
+  readonly users: Map<string, User>;
+  readonly ages: Map<string, int>;
+};
+
+function byId(users: Read<User[]>): Map<string, User> {
+  return new Map(users.map((user) => [user.id, user]));
+}
+
+function sourcesOf(users: Read<User[]>): Result<Sources, string> {
+  return ok({
+    users: new Map(users.map((user) => [user.id, user])),
+    ages: new Map(users.map((user) => [user.id, user.id.length])),
+  });
+}
+
+const users: User[] = [{ id: "a", name: "ann" }, { id: "bo" }];
+const found = byId(users);
+const sources = sourcesOf(users);
+const pairs: [string, int][] = [["x", 1]];
+const boxed = new Map<string, unknown>(pairs);
+const ids = new Set<string>(users.map((user) => user.id));
+
+console.log(found.get("a")?.name, found.get("bo")?.name, found.size);
+console.log(boxed, ids);
+
+if (sources.isOk()) {
+  console.log(sources.value.users.size, sources.value.ages);
+}

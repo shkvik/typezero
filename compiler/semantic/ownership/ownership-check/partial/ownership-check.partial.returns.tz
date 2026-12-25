@@ -423,6 +423,9 @@ partial class OwnershipCheck {
     }
 
     const mark = this.looseValues.length;
+
+    this.noteReturnedArrow(value);
+
     const operand = this.evaluateFor(value, CallbackMode.Kept);
 
     if (isLending) {

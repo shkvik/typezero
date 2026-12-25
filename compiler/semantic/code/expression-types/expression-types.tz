@@ -167,6 +167,7 @@ import "./partial/calls/expression-types.partial.this-calls.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.copy-places.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.type-traits.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.hidden-code.tz";
+import "../../ownership/expression-types/partial/expression-types.partial.free-parameters.tz";
 import {
   ConstructorCast,
   FunctionDoor,
@@ -322,8 +323,10 @@ export class ExpressionTypes {
   private readonly hiddenKinds: Set<HiddenKind>;
   private hasOwnFreed: boolean;
   private readonly extendedClasses: Set<string>;
+  private readonly freeParameters: Set<string>;
   private isHiddenKnown: boolean;
   private areExtendedKnown: boolean;
+  private areFreeKnown: boolean;
   private freedMade: int;
   private placeFits: Map<int, PlaceFit>;
 
@@ -432,8 +435,10 @@ export class ExpressionTypes {
     this.hiddenKinds = new Set<HiddenKind>();
     this.hasOwnFreed = false;
     this.extendedClasses = new Set<string>();
+    this.freeParameters = new Set<string>();
     this.isHiddenKnown = false;
     this.areExtendedKnown = false;
+    this.areFreeKnown = false;
     this.freedMade = 0;
     this.placeFits = new Map<int, PlaceFit>();
     this.writtenFields = new Set<string>();

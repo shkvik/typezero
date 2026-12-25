@@ -1,0 +1,14 @@
+import { FirstController } from "./first.controller.tz";
+import { kMarks } from "./marks.tz";
+import { SecondController } from "./second.controller.tz";
+
+const first = new FirstController();
+const second = new SecondController();
+
+for (const mark of kMarks) {
+  if (mark.controller == FirstController) {
+    console.log(mark.name, mark.handler.run(first));
+  } else {
+    console.log(mark.name, mark.handler.run(second));
+  }
+}

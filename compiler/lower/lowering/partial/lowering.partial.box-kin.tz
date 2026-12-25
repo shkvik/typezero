@@ -1,0 +1,121 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private boxKin(wanted: Type, isMany: boolean): Type[] | undefined {
+    const parts = this.values.types.definedParts(wanted);
+    if (!parts.every((part) => part.kind == TypeKind.Instance)) {
+      return undefined;
+    }
+
+    const kin: Type[] = [];
+
+    for (const part of this.familyTypes(isMany)) {
+      const isClass = part.kind == TypeKind.Instance;
+      if (isClass && this.values.types.converts(part, wanted)) {
+        kin.push(part);
+      }
+    }
+
+    if (parts.length == 1 && kin.length < 2) {
+      return undefined;
+    }
+
+    return kin;
+  }
+
+  private kinUnboxed(
+    frame: Frame,
+    box: IrValue,
+    target: Type,
+    kin: Read<Type[]>,
+    loc: int,
+  ): IrValue | undefined {
+    if (kin.length == 0) {
+      return this.boxAbsent(target);
+    }
+
+    const made = frame.made;
+    const isMany = this.isManyBox(box.tz);
+    const end = made.block("box.kin");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    for (const part of kin) {
+      const name = this.boxedPart(part, isMany) ?? "";
+      const place = this.boxPlace(frame, box, name);
+      if (place == undefined) {
+        continue;
+      }
+
+      const raw = this.loaded(frame, place);
+      const opened = this.partOpened(frame, box, place, raw);
+      const hit = made.block("box.hit");
+      const next = made.block("box.next");
+
+      made.conditionalBranch(this.hasValue(frame, raw), hit, next);
+      made.open(hit);
+
+      const taken = this.partTaken(frame, box, raw, opened);
+      const found = this.converted(frame, taken, target, loc);
+      if (found == undefined) {
+        return undefined;
+      }
+
+      values.push(found.value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    this.boxStopped(frame);
+    made.open(end);
+
+    const value = made.phi(kPointerType, values, blocks);
+
+    return { type: kPointerType, value, tz: target, owned: box.owned };
+  }
+
+  private isKinAlike(kin: Read<Type[]>, wanted: Type): boolean {
+    const parts = this.values.types.definedParts(wanted);
+    const isShared = parts.every((part) => this.isSharedType(part));
+
+    return kin.every((one) => this.isSharedType(one) == isShared);
+  }
+
+  private partOpened(
+    frame: Frame,
+    box: Read<IrValue>,
+    place: Place,
+    raw: IrValue,
+  ): IrValue {
+    const inner = this.optionalInner(place.tz) ?? place.tz;
+    const found = this.insideValue(frame, raw, inner);
+    if (box.owned == true && this.isMovable(raw)) {
+      return this.emptiedField(frame, place, found);
+    }
+
+    return found;
+  }
+
+  private partTaken(
+    frame: Frame,
+    box: IrValue,
+    raw: IrValue,
+    found: IrValue,
+  ): IrValue {
+    if (box.owned != true) {
+      return found;
+    }
+    if (this.isMovable(raw)) {
+      this.dropping(frame, box);
+
+      return found;
+    }
+
+    return this.copiedPart(frame, box, found);
+  }
+}

@@ -72,11 +72,7 @@ export class TypeWriter {
   }
 
   private argsText(types: Read<TypeSystem>, type: Type): string {
-    if (type.kind != TypeKind.Instance) {
-      return "";
-    }
-
-    const args = types.store.argsOf(type);
+    const args = types.writtenArgsOf(type);
     if (args.length == 0) {
       return "";
     }

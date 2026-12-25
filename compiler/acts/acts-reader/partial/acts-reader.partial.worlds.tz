@@ -17,6 +17,7 @@ import {
   ActShapeKind,
   CalleeKind,
   LedgerGlobal,
+  NoteKind,
 } from "../../../ledger/types/ledger.types.notes.tz";
 import {
   LLVMBlock,
@@ -216,6 +217,10 @@ partial class ActsReader {
         this.calledFrom(target, index);
       }
 
+      for (const target of this.lentTargets(instruction)) {
+        this.calledFrom(target, index);
+      }
+
       const bound = this.ledger.closures.boundOf(instruction);
       if (bound != undefined) {
         this.calledFrom(this.indexes.get(bound.code) ?? -1, index);
@@ -239,6 +244,15 @@ partial class ActsReader {
     if (world != undefined) {
       this.users[world]?.push(index);
     }
+  }
+
+  private readonly lentTargets(call: LLVMValue): int[] {
+    const note = this.ledger.noteAt(this.ledger.noteOf(call));
+    if (note == undefined || note.kind != NoteKind.Closure) {
+      return [];
+    }
+
+    return this.fittingOnes(note.type, true);
   }
 
   private calledFrom(target: int, caller: int): void {

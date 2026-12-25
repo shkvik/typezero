@@ -389,6 +389,22 @@ export type FunctionFrame = {
   runs?: int;
 };
 
+export type KeptEdge = {
+  readonly callers: readonly int[];
+  readonly id: int;
+};
+
+export type GivenRun = {
+  readonly owner: int;
+  readonly within: readonly int[];
+};
+
+export type GivenCall = {
+  readonly code: int;
+  readonly callees: readonly int[];
+  readonly ids: readonly int[];
+};
+
 export type LoopSpan = {
   readonly start: int;
   readonly again: int;

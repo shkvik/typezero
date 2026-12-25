@@ -1,0 +1,143 @@
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Expr,
+  ExprKind,
+  CallArgument,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+import { CallbackMode } from "../types/ownership-check.types.tz";
+import { kTakenCodeBase } from "../../hidden-code/const/hidden-code.const.tz";
+
+partial class OwnershipCheck {
+  private readonly isKeptMode(mode: CallbackMode | undefined): boolean {
+    return mode == CallbackMode.Kept || mode == CallbackMode.Once;
+  }
+
+  private noteKeptEdge(fn: FunctionDecl): void {
+    const callers = this.frameFunctions();
+    if (callers.length > 0) {
+      this.keptEdges.push({ callers, id: fn.id });
+    }
+  }
+
+  private noteReturnedArrow(value: Expr): void {
+    if (value.kind == ExprKind.Function) {
+      this.returnedArrows.add(value.fnId);
+    }
+  }
+
+  private noteGivenRun(owner: int): void {
+    const within: int[] = [];
+
+    for (let index = this.frames.length - 1; index >= 0; index--) {
+      const frame = this.frames[index];
+      const id = this.functionIn(frame)?.id;
+      if (id == undefined || id == owner) {
+        break;
+      }
+
+      within.push(id);
+    }
+
+    this.givenRuns.push({ owner, within });
+  }
+
+  private givenIds(
+    callee: Expr,
+    args: Read<CallArgument[]>,
+    callees: Read<int[]>,
+    given: Own<int[]>,
+  ): int[] {
+    const tree = this.values.types.program.tree;
+    const isSpread = args.some((arg) => arg.spread);
+    if (given.length == 0 || isSpread || !this.isOwnCallee(callee, callees)) {
+      return given;
+    }
+
+    for (const arg of args) {
+      const value = tree.exprOf(arg.exprId);
+      if (value.kind == ExprKind.Function) {
+        this.takenArrows.set(value.fnId, callees.slice());
+      }
+    }
+
+    const code = kTakenCodeBase + callee.id;
+
+    this.givenCalls.push({ code, callees: callees.slice(), ids: given });
+
+    return [code];
+  }
+
+  private isOwnCallee(callee: Expr, callees: Read<int[]>): boolean {
+    if (callee.kind == ExprKind.Member && this.isOpenMethod(callee)) {
+      return false;
+    }
+    if (callee.kind != ExprKind.New && this.isOpenValue(callee)) {
+      return false;
+    }
+
+    const own = callees.filter((id) => id >= 0);
+
+    return own.length > 0 && own.every((id) => this.ownCode.has(id));
+  }
+
+  private isOpenValue(callee: Expr): boolean {
+    return callee.kind != ExprKind.Member && this.isOpenCallee(callee);
+  }
+
+  private linkKeptCode(): void {
+    const running = this.runningOwners();
+    const edges = this.keptEdges.splice(0, this.keptEdges.length);
+    const calls = this.givenCalls.splice(0, this.givenCalls.length);
+
+    for (const { callers, id } of edges) {
+      if (this.returnedArrows.has(id) || this.takenArrows.has(id)) {
+        continue;
+      }
+
+      for (const caller of callers) {
+        this.addCall(caller, id);
+      }
+    }
+    for (const { code, callees, ids } of calls) {
+      if (!callees.some((one) => running.has(one))) {
+        continue;
+      }
+
+      for (const id of ids) {
+        this.addCall(code, id);
+      }
+    }
+  }
+
+  private readonly runningOwners(): Set<int> {
+    const running = new Set<int>();
+    let isGrowing: boolean = true;
+
+    while (isGrowing) {
+      isGrowing = false;
+
+      for (const { owner, within } of this.givenRuns) {
+        const isRun = within.every((id) => this.isReached(id, running));
+        if (isRun && !running.has(owner)) {
+          running.add(owner);
+          isGrowing = true;
+        }
+      }
+    }
+
+    return running;
+  }
+
+  private readonly isReached(id: int, running: Read<Set<int>>): boolean {
+    if (this.returnedArrows.has(id)) {
+      return false;
+    }
+
+    const callees = this.takenArrows.get(id);
+
+    return (
+      callees == undefined || callees.some((callee) => running.has(callee))
+    );
+  }
+}

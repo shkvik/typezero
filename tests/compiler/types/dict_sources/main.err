@@ -1,0 +1,9 @@
+main.tz:5:37: error TZ3031: '(string | User)[][]' gives values of type '(string | User)[]', and the parameter 'Iterable<[string, User]>' of 'new Map' takes values of type '[string, User]'
+const users = new Map<string, User>(mixed);
+                                    ^
+main.tz:6:37: error TZ3031: 'string[]' gives values of type 'string', and the parameter 'Iterable<[string, int]>' of 'new Map' takes values of type '[string, int]'
+const counts = new Map<string, int>(words);
+                                    ^
+main.tz:7:30: error TZ3031: 'string[]' gives values of type 'string', and the parameter 'Iterable<int>' of 'new Set' takes values of type 'int'
+const numbers = new Set<int>(words);
+                             ^

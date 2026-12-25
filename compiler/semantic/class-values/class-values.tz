@@ -44,6 +44,7 @@ export class ClassValues {
   private readonly readNames: Map<string, string>;
   private readonly filled: Map<int, int>;
   private areParamsRead: boolean;
+  private areFillsMade: boolean;
   private isReflecting: boolean;
 
   public constructor(values: Own<ExpressionTypes>) {
@@ -64,6 +65,7 @@ export class ClassValues {
     this.readNames = new Map<string, string>();
     this.filled = new Map<int, int>();
     this.areParamsRead = false;
+    this.areFillsMade = false;
     this.isReflecting = false;
   }
 

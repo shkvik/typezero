@@ -222,6 +222,8 @@ partial class ClassValues {
       "",
     ];
 
+    this.areFillsMade = true;
+
     for (const field of fields) {
       lines.push(...this.partRead(field, owner));
     }

@@ -11,6 +11,7 @@ import "./partial/ownership-check.partial.expressions.tz";
 import "./partial/ownership-check.partial.object-values.tz";
 import "./partial/ownership-check.partial.chains.tz";
 import "./partial/ownership-check.partial.open-code.tz";
+import "./partial/ownership-check.partial.kept-code.tz";
 import "./partial/ownership-check.partial.places.tz";
 import "./partial/ownership-check.partial.flow.tz";
 import "./partial/ownership-check.partial.lent-fields.tz";
@@ -98,6 +99,9 @@ import {
   OwnershipHint,
   CodeForm,
   OpenForm,
+  KeptEdge,
+  GivenCall,
+  GivenRun,
 } from "./types/ownership-check.types.tz";
 
 export class OwnershipCheck {
@@ -178,6 +182,11 @@ export class OwnershipCheck {
   private readonly codeForms: Map<int, CodeForm>;
   private readonly forms: FunctionForms;
   private readonly givenCallers: Set<int>;
+  private readonly givenRuns: GivenRun[];
+  private readonly keptEdges: KeptEdge[];
+  private readonly returnedArrows: Set<int>;
+  private readonly takenArrows: Map<int, int[]>;
+  private readonly givenCalls: GivenCall[];
   private readonly givenStatics: Set<int>;
   private readonly overrideIds: Map<string, int[]>;
   private readonly closureFacts: Map<int, ClosureFacts>;
@@ -287,6 +296,11 @@ export class OwnershipCheck {
     this.codeForms = new Map<int, CodeForm>();
     this.forms = new FunctionForms();
     this.givenCallers = new Set<int>();
+    this.givenRuns = [];
+    this.keptEdges = [];
+    this.returnedArrows = new Set<int>();
+    this.takenArrows = new Map<int, int[]>();
+    this.givenCalls = [];
     this.givenStatics = new Set<int>();
     this.overrideIds = new Map<string, int[]>();
     this.closureFacts = new Map<int, ClosureFacts>();
@@ -384,6 +398,7 @@ export class OwnershipCheck {
       }
     }
 
+    this.linkKeptCode();
     this.linkOpenCode();
     this.settleNear();
     this.openGivenCode();

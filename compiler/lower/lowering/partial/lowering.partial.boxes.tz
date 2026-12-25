@@ -417,13 +417,18 @@ partial class Lowering {
       return undefined;
     }
 
-    const object = this.allocated(frame, layout);
-    const place = this.fieldPlaceOf(frame, object, layout, field);
+    const whole = this.somewhere(frame, value, field.type);
+    const maker = this.boxMaker(type, layout, field);
+    if (maker == undefined) {
+      const object = this.boxWritten(frame, type, layout, field, whole);
 
-    this.stored(frame, place, this.somewhere(frame, value, field.type));
-    this.objectClosed(frame, object, type);
+      return { type: kPointerType, value: object, tz: target, owned: true };
+    }
 
-    return { type: kPointerType, value: object, tz: target, owned: true };
+    const given = this.owning(frame, whole);
+    const made = frame.made.call(maker, [given.value]);
+
+    return { type: kPointerType, value: made, tz: target, owned: true };
   }
 
   private boxLooking(
@@ -496,6 +501,19 @@ partial class Lowering {
       return this.listUnboxed(frame, box, target, loc);
     }
 
+    const kin = this.boxKin(wanted, this.isManyBox(box.tz));
+    if (kin != undefined && !this.isKinAlike(kin, wanted)) {
+      const word = this.values.types.typeText(wanted);
+      const form = `a child of a class taken out of unknown as '${word}'`;
+
+      this.notLowered(frame.module, loc, form);
+
+      return undefined;
+    }
+    if (kin != undefined) {
+      return this.kinUnboxed(frame, box, target, kin, loc);
+    }
+
     const name = this.boxedPart(wanted, this.isManyBox(box.tz));
     if (name == undefined) {
       return this.boxAbsent(target);
@@ -507,23 +525,14 @@ partial class Lowering {
     }
 
     const raw = this.loaded(frame, place);
-    const inner = this.optionalInner(place.tz) ?? place.tz;
-    const isMoved = box.owned == true && this.isMovable(raw);
-    let found = this.insideValue(frame, raw, inner);
-
-    if (isMoved) {
-      found = this.emptiedField(frame, place, found);
-    }
+    const found = this.partOpened(frame, box, place, raw);
     if (raw.type == kPointerType) {
       this.boxChecked(frame, raw);
     }
-    if (isMoved) {
-      this.dropping(frame, box);
-    } else if (box.owned == true) {
-      found = this.copiedPart(frame, box, found);
-    }
 
-    return this.converted(frame, found, target, loc);
+    const taken = this.partTaken(frame, box, raw, found);
+
+    return this.converted(frame, taken, target, loc);
   }
 
   private unboxedMaybe(

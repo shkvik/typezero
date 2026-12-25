@@ -20,6 +20,7 @@ import {
   kEntryModule,
   kGivenCodeBase,
 } from "../const/ownership-check.const.tz";
+import { kTakenCodeBase } from "../../hidden-code/const/hidden-code.const.tz";
 
 partial class OwnershipCheck {
   private readonly isTopFrame(): boolean {
@@ -201,6 +202,9 @@ partial class OwnershipCheck {
   }
 
   private readonly isPassingCode(id: int): boolean {
+    if (id >= kTakenCodeBase) {
+      return true;
+    }
     if (id >= 0) {
       return this.lentClosures.has(id) && !this.arrowCode.has(id);
     }

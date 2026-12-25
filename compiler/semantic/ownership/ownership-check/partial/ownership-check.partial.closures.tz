@@ -60,9 +60,10 @@ partial class OwnershipCheck {
     const owner = this.ownerIn(frame);
     const exprs = this.closureExprs(fn);
     const captured = this.capturedKeys(frame, exprs);
-    const isKept = mode == CallbackMode.Kept || mode == CallbackMode.Once;
+    const isKept = this.isKeptMode(mode);
     if (isKept) {
       this.keptCode.add(fn.id);
+      this.noteKeptEdge(fn);
     } else {
       this.lentClosures.add(fn.id);
     }
