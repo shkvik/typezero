@@ -1,0 +1,9 @@
+main.tz:8:24: error TZ3489: the records 'design:*' are what the compiler writes for decorated members; write a key of your own
+Reflect.defineMetadata("design:type", User, User, "name");
+                       ^
+main.tz:9:24: error TZ3489: the records 'design:*' are what the compiler writes for decorated members; write a key of your own
+Reflect.defineMetadata(kType, User, User, "name");
+                       ^
+main.tz:10:39: error TZ3489: the records 'design:*' are what the compiler writes for decorated members; write a key of your own
+const isGone = Reflect.deleteMetadata("design:returntype", User, "name");
+                                      ^

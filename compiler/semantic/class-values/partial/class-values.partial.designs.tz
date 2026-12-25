@@ -1,0 +1,332 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  DictKind,
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { ClassValues } from "../class-values.tz";
+import {
+  kClassMark,
+  kClassName,
+  kDesignNames,
+  kObjectName,
+  kOwnMark,
+  kPlainClasses,
+  kRecordCalls,
+} from "../const/class-values.const.tz";
+import {
+  DesignCall,
+  DesignCase,
+  DesignKey,
+  RecordReach,
+  ValueClass,
+} from "../types/class-values.types.tz";
+
+partial class ClassValues {
+  private designCallOf(
+    call: CallExpr,
+    word: string,
+    module: int,
+  ): DesignCall | undefined {
+    const tree = this.values.types.program.tree;
+    const key = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    const used = kRecordCalls.find((one) => one.name == word);
+    if (key == undefined || used == undefined) {
+      return undefined;
+    }
+
+    const text = this.values.keyWord(key, module);
+    const known = kDesignNames.find((one) => one.word == text);
+    if (known == undefined || used.reach == RecordReach.Written) {
+      return undefined;
+    }
+
+    const isOwn = used.reach == RecordReach.Own;
+    const isAsked = used.method == "has" || used.method == "hasOwn";
+    const mark = isOwn ? kOwnMark : "";
+
+    return { key: known.key, name: known.name + mark, used, isOwn, isAsked };
+  }
+
+  private designsFound(): void {
+    const tree = this.values.types.program.tree;
+
+    for (const { id, module } of this.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Call) {
+        continue;
+      }
+
+      const callee = tree.exprOf(expr.calleeId);
+      if (callee.kind != ExprKind.Member || !this.isReflect(callee, module)) {
+        continue;
+      }
+
+      const design = this.designCallOf(expr, callee.name, module);
+      if (design != undefined) {
+        this.designs.set(design.name, design);
+      }
+    }
+  }
+
+  private designClassesFound(): void {
+    let count = -1;
+
+    while (count != this.classes.size) {
+      count = this.classes.size;
+
+      for (const design of Array.from(this.designs.values())) {
+        for (const one of Array.from(this.classes.values())) {
+          this.designCases(one, design);
+        }
+      }
+    }
+  }
+
+  private designWritten(
+    call: CallExpr,
+    callee: MemberExpr,
+    design: DesignCall,
+    module: int,
+  ): void {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const key = tree.exprAt(args[0]?.exprId);
+    const target = tree.exprAt(args[design.used.targetAt]?.exprId);
+    const start = tree.exprOf(callee.objectId).loc;
+    const end = this.endOf(callee, module);
+    const last = this.endOf(call, module);
+    if (key == undefined || target == undefined || end < 0 || last < 0) {
+      return;
+    }
+
+    let head = design.name;
+    if (design.isAsked) {
+      head = `(${design.name}`;
+
+      this.moduleTexts.edited(module, last, last, " != undefined)");
+    }
+
+    this.callUsed(design.name, module);
+    this.moduleTexts.edited(module, start, end, head);
+    this.keyDropped(key, module);
+    this.targetWritten(target, design.used, module);
+  }
+
+  private keyDropped(key: Expr, module: int): void {
+    const at = this.tokenIndex(module, key.loc);
+    const start = this.moduleTexts.token(module, at)?.start;
+    const end = this.moduleTexts.token(module, at + 2)?.start;
+    if (start != undefined && end != undefined) {
+      this.moduleTexts.edited(module, start, end, "");
+    }
+  }
+
+  private designTexts(): string[] {
+    const lines: string[] = [];
+
+    for (const design of Array.from(this.designs.values())) {
+      const isList = design.key == DesignKey.Params;
+      const result = isList ? `readonly ${kClassName}[]` : kClassName;
+
+      lines.push(
+        `export function ${design.name}(`,
+        `  cls: ${kClassName},`,
+        "  name: string = \"\",",
+        `): ${result} | undefined {`,
+        "  switch (`${cls.number} ${name}`) {",
+      );
+
+      for (const one of Array.from(this.classes.values())) {
+        for (const { name, text } of this.designCases(one, design)) {
+          const place = JSON.stringify(`${one.number} ${name}`);
+
+          lines.push(`    case ${place}:`, `      return ${text};`);
+        }
+      }
+
+      lines.push("    default:", "      return undefined;", "  }", "}", "");
+    }
+
+    return lines;
+  }
+
+  private designCases(one: ValueClass, design: DesignCall): DesignCase[] {
+    const cases: DesignCase[] = [];
+    let current: Type | undefined = this.instanceOf(one);
+
+    while (current != undefined) {
+      for (const made of this.ownCases(current, design.key)) {
+        if (!cases.some((known) => known.name == made.name)) {
+          cases.push(made);
+        }
+      }
+
+      current = design.isOwn
+        ? undefined
+        : this.values.types.baseClassOf(current);
+    }
+
+    return cases.filter((made) => made.text != "undefined");
+  }
+
+  private ownCases(type: Type, key: DesignKey): DesignCase[] {
+    const tree = this.values.types.program.tree;
+    const decl = this.values.classDeclOf(type);
+    if (decl == undefined || type.kind != TypeKind.Instance) {
+      return [];
+    }
+
+    const cases: DesignCase[] = [];
+    if (key == DesignKey.Params) {
+      const maker = this.makerShape(type.module, decl.id);
+
+      cases.push({ name: "", text: this.classList(maker) });
+    }
+    if (key == DesignKey.Member) {
+      cases.push(...this.fieldCases(type, decl, type.module));
+    }
+
+    for (const fn of tree.functionsOf(decl.methodsList)) {
+      const shape = this.methodShape(type.module, fn.loc);
+      const text = this.methodText(shape, key);
+
+      cases.push({ name: fn.name, text });
+    }
+
+    return cases;
+  }
+
+  private methodText(
+    shape: Read<FunctionShape | undefined>,
+    key: DesignKey,
+  ): string {
+    if (shape == undefined) {
+      return "undefined";
+    }
+
+    switch (key) {
+      case DesignKey.Params:
+        return this.classList(shape);
+      case DesignKey.Member:
+        return `Function${kClassMark}`;
+      default:
+        return this.classOfType(shape.result);
+    }
+  }
+
+  private fieldCases(type: Type, decl: ClassDecl, module: int): DesignCase[] {
+    const tree = this.values.types.program.tree;
+    const held = this.values.instanceFields(type) ?? [];
+    const statics = this.values.staticFieldsOf(module, decl);
+    const cases: DesignCase[] = [];
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const found =
+        statics.find((one) => one.loc == field.loc)?.type ??
+        held.find((one) => one.name == field.name)?.type;
+      if (found != undefined) {
+        cases.push({ name: field.name, text: this.classOfType(found) });
+      }
+    }
+
+    return cases;
+  }
+
+  private classList(shape: Read<FunctionShape | undefined>): string {
+    if (shape == undefined) {
+      return "undefined";
+    }
+
+    const names = shape.params.map((param) => this.classOfType(param.type));
+
+    return `[${names.join(", ")}]`;
+  }
+
+  private classOfType(given: Type): string {
+    const found: string[] = [];
+
+    for (const part of this.values.types.definedParts(given)) {
+      const name = this.classOfPart(part);
+      if (!found.includes(name)) {
+        found.push(name);
+      }
+    }
+    if (found.length == 0) {
+      return "undefined";
+    }
+
+    const name = found[0] ?? kObjectName;
+    if (found.length > 1) {
+      return `${kObjectName}${kClassMark}`;
+    }
+    if (name == "undefined") {
+      return name;
+    }
+
+    return `${name}${kClassMark}`;
+  }
+
+  private classOfPart(given: Type): string {
+    const type = this.values.types.baseOf(given) ?? given;
+    const decl = this.shownClass(type);
+    if (type.kind == TypeKind.Instance && decl != undefined) {
+      return this.classNoted(decl, type.module).written;
+    }
+
+    switch (type.kind) {
+      case TypeKind.Void:
+      case TypeKind.Undefined:
+      case TypeKind.Never:
+        return "undefined";
+      case TypeKind.String:
+      case TypeKind.Template:
+        return "String";
+      case TypeKind.Int:
+      case TypeKind.Double:
+        return "Number";
+      case TypeKind.Boolean:
+        return "Boolean";
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+        return "Array";
+      case TypeKind.Function:
+        return "Function";
+      case TypeKind.Promise:
+        return "Promise";
+      case TypeKind.Dict:
+        return this.classOfDict(type.dict);
+      case TypeKind.Instance:
+        return kPlainClasses.includes(type.name) ? type.name : kObjectName;
+      default:
+        return kObjectName;
+    }
+  }
+
+  private readonly classOfDict(kind: DictKind): string {
+    switch (kind) {
+      case DictKind.Map:
+        return "Map";
+      case DictKind.Set:
+        return "Set";
+      default:
+        return kObjectName;
+    }
+  }
+
+  private shownClass(type: Type): ClassDecl | undefined {
+    const decl = this.values.classDeclOf(type);
+    if (decl == undefined || this.values.isSharedHolder(decl)) {
+      return undefined;
+    }
+
+    return decl;
+  }
+}

@@ -119,7 +119,15 @@ Reflect.getMetadata(Deprecated, User, "plus")
   `records$1.define("…", name, cls)`. Текст покажет `tz types main.tz --ownership --expanded`. Код —
   compiler/semantic/class-values/partial/class-values.partial.records.tz, тесты —
   run/reflect_metadata, ownership/metadata_wrong, ownership/metadata_keys.
-- Пока нет: `design:type` и `design:returntype` (есть `design:paramtypes`).
+- **Что дают типы из кода.** `design:type` — класс поля (у метода `Function`), `design:returntype` —
+  класс результата метода, `design:paramtypes` — классы параметров метода, а без имени — параметров
+  конструктора. Правила как в TypeScript: числа и числовые перечисления — `Number`, строки, их
+  перечисления и `"a" | "b"` — `String`, список и кортеж — `Array`, `Map`, `Set`, `Date`,
+  `Promise`, `Function` — они сами, простой объект, интерфейс, `unknown` и смесь разных типов —
+  `Object`, `void` — `undefined`. В отличие от TypeScript, `string | undefined` — это `String`, а не
+  `Object`, и декоратор на члене не нужен. Член родителя находится и через наследника, а
+  `getOwnMetadata` видит только свои. Писать и удалять эти записи нельзя (TZ3489). Код —
+  class-values.partial.designs.tz, тест — run/reflect_design.
 - **Типы из кода** — `design:type`, `design:paramtypes`, `design:returntype` — компилятор
   записывает всегда, без флага `emitDecoratorMetadata`, и тип у них точный: класс или список
   классов.

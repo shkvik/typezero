@@ -1,0 +1,6 @@
+main.tz
+  2:7 kType: string
+  10:7 isGone: boolean
+  11:7 type: Constructor | undefined
+  12:7 params: readonly Constructor[] | undefined
+  13:7 other: unknown

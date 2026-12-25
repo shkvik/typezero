@@ -97,7 +97,8 @@ partial class ExpressionTypes {
 
     const isDefine = name == "defineMetadata";
     const key = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
-    if (key != undefined && !this.metadataKeyFine(key, isDefine, module)) {
+    const isWritten = isDefine || name == "deleteMetadata";
+    if (key != undefined && !this.metadataKeyFine(key, isWritten, module)) {
       return;
     }
 
@@ -267,10 +268,13 @@ partial class ExpressionTypes {
     return 1;
   }
 
-  private metadataKeyFine(key: Expr, isDefine: boolean, module: int): boolean {
-    const isDesign =
-      key.kind == ExprKind.StringLit && key.value.startsWith("design:");
-    if (isDefine && isDesign) {
+  private metadataKeyFine(
+    key: Expr,
+    isWritten: boolean,
+    module: int,
+  ): boolean {
+    const isDesign = this.keyWord(key, module)?.startsWith("design:") == true;
+    if (isWritten && isDesign) {
       this.errors.write(module, key.loc, Code.MetadataKeyDesign, kNoDetails);
 
       return false;
@@ -440,8 +444,9 @@ partial class ExpressionTypes {
 
     this.looseArguments(args, module);
 
-    if (key.kind == ExprKind.StringLit) {
-      return this.designType(key.value);
+    const word = this.keyWord(key, module);
+    if (word != undefined) {
+      return this.designType(word);
     }
 
     return this.types.store.plain(TypeKind.Unknown);

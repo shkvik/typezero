@@ -1,0 +1,146 @@
+// The classes the compiler writes for members: of a field, of a result, of parameters.
+const kType = "design:type";
+
+function Mark(target: Constructor, name: string): void {}
+
+function Injectable(target: Constructor): void {}
+
+enum Level {
+  Low,
+  High,
+}
+
+enum Color {
+  Red = "red",
+  Blue = "blue",
+}
+
+type Point = { x: int; y: int };
+
+@Injectable
+class Owner {
+  @Mark
+  public title: string;
+
+  public constructor(first: string, second: Color) {
+    this.title = `${first} ${second}`;
+  }
+
+  @Mark
+  public readonly kind(level: Level): string {
+    return `${level}`;
+  }
+
+  @Mark
+  public readonly same(count: int): Owner {
+    return new Owner(`${count}`, Color.Red);
+  }
+}
+
+@Injectable
+class Child extends Owner {
+  @Mark
+  public age: int;
+
+  public constructor(first: string, second: Color) {
+    super(first, second);
+    this.age = 1;
+  }
+
+  @Mark
+  public readonly kind(level: Level): string {
+    return `child ${level}`;
+  }
+}
+
+class Item {
+  @Mark
+  public static total: double = 0;
+  @Mark
+  public count: int;
+  @Mark
+  public isOpen: boolean;
+  @Mark
+  public color: Color;
+  @Mark
+  public size: "s" | "m";
+  @Mark
+  public tags: string[];
+  @Mark
+  public pair: [int, string];
+  @Mark
+  public held: Map<string, int>;
+  @Mark
+  public seen: Set<int>;
+  @Mark
+  public place: Point;
+  @Mark
+  public mixed: string | int;
+  @Mark
+  public call: () => int;
+
+  public constructor() {
+    this.count = 0;
+    this.isOpen = false;
+    this.color = Color.Red;
+    this.size = "s";
+    this.tags = [];
+    this.pair = [1, "a"];
+    this.held = new Map<string, int>();
+    this.seen = new Set<int>();
+    this.place = { x: 0, y: 0 };
+    this.mixed = 1;
+    this.call = (): int => 1;
+  }
+
+  @Mark
+  public static create(): Item {
+    return new Item();
+  }
+
+  @Mark
+  public readonly nothing(call: () => void, date: Date): void {}
+
+  @Mark
+  public readonly list(map: Map<string, int>, point: Point): Owner[] {
+    return [];
+  }
+}
+
+const members = [
+  "total", "count", "isOpen", "color", "size", "tags", "pair", "held", "seen",
+  "place", "mixed", "call", "create", "nothing", "list", "missing",
+];
+
+function nameOf(cls: Constructor | undefined): string {
+  return cls?.name ?? "-";
+}
+
+function shown(target: Constructor, name: string): string {
+  const own = Reflect.getOwnMetadata("design:type", target, name);
+  const type = Reflect.getMetadata("design:type", target, name);
+  const result = Reflect.getMetadata("design:returntype", target, name);
+  const params = Reflect.getMetadata("design:paramtypes", target, name) ?? [];
+  const list = params.map((one) => one.name).join(" ");
+
+  return `${nameOf(own)} ${nameOf(type)} ${nameOf(result)} [${list}]`;
+}
+
+for (const member of members) {
+  console.log(member, shown(Item, member));
+}
+for (const member of ["title", "kind", "same", "age"]) {
+  console.log(member, shown(Owner, member), "|", shown(Child, member));
+}
+
+const made = Reflect.getMetadata("design:paramtypes", Owner) ?? [];
+console.log(made.map((one) => one.name).join(" "));
+console.log(nameOf(Reflect.getMetadata(kType, Item, "count")));
+console.log(Reflect.getMetadata("design:returntype", Owner, "same") == Owner);
+console.log(Reflect.getMetadata("design:returntype", Child, "same") == Owner);
+console.log(Reflect.hasMetadata("design:type", Child, "title"));
+console.log(Reflect.hasOwnMetadata("design:type", Child, "title"));
+console.log(Reflect.hasMetadata("design:returntype", Item, "count"));
+
+const child = new Child("a", Color.Red);
+console.log(nameOf(Reflect.getMetadata("design:type", child, "title")));

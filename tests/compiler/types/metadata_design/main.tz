@@ -1,0 +1,13 @@
+// The records 'design:*' are written by the compiler only.
+const kType = "design:type";
+
+class User {
+  public name: string = "";
+}
+
+Reflect.defineMetadata("design:type", User, User, "name");
+Reflect.defineMetadata(kType, User, User, "name");
+const isGone = Reflect.deleteMetadata("design:returntype", User, "name");
+const type = Reflect.getMetadata(kType, User, "name");
+const params = Reflect.getMetadata("design:paramtypes", User);
+const other = Reflect.getMetadata("design", User);

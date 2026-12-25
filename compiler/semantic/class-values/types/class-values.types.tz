@@ -65,6 +65,31 @@ export type RecordCall = {
   readonly targetAt: int;
 };
 
+export enum DesignKey {
+  Params,
+  Member,
+  Result,
+}
+
+export type DesignName = {
+  readonly word: string;
+  readonly key: DesignKey;
+  readonly name: string;
+};
+
+export type DesignCall = {
+  readonly key: DesignKey;
+  readonly name: string;
+  readonly used: RecordCall;
+  readonly isOwn: boolean;
+  readonly isAsked: boolean;
+};
+
+export type DesignCase = {
+  readonly name: string;
+  readonly text: string;
+};
+
 export type WholeRange = {
   readonly word: string;
   readonly least: string;

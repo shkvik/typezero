@@ -1,4 +1,6 @@
 import {
+  DesignKey,
+  DesignName,
   RecordCall,
   RecordReach,
   WholeRange,
@@ -11,7 +13,14 @@ export const kPlainClasses: readonly string[] = [
   "Boolean",
   "Array",
   "Object",
+  "Function",
+  "Map",
+  "Set",
+  "Date",
+  "Promise",
 ];
+export const kObjectName = "Object";
+export const kOwnMark = "own$";
 export const kTypeMarks: readonly string[] = [
   "Own",
   "Read",
@@ -47,7 +56,23 @@ export const kMethodName = "Method$";
 export const kDescriptorName = "MethodDescriptor";
 export const kAppliedName = "applied$";
 export const kErrorName = "reflectError$";
-export const kParamTypesName = "paramTypes$";
+export const kDesignNames: readonly DesignName[] = [
+  {
+    word: "design:paramtypes",
+    key: DesignKey.Params,
+    name: "paramTypes$",
+  },
+  {
+    word: "design:type",
+    key: DesignKey.Member,
+    name: "memberType$",
+  },
+  {
+    word: "design:returntype",
+    key: DesignKey.Result,
+    name: "resultType$",
+  },
+];
 export const kConstructedName = "constructed$";
 export const kBuiltName = "built$";
 export const kThunkName = "called$";
@@ -155,9 +180,9 @@ export const kRecordCalls: readonly RecordCall[] = [
     targetAt: 1,
   },
 ];
-export const kStoreText = `const nobody$ = new Class$(0, "");
-
-export class Records$<T> {
+export const kNobodyText = `const nobody$ = new Class$(0, "");
+`;
+export const kStoreText = `export class Records$<T> {
   private readonly items: Map<string, T>;
 
   public constructor() {

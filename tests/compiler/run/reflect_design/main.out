@@ -1,0 +1,28 @@
+total Number Number - []
+count Number Number - []
+isOpen Boolean Boolean - []
+color String String - []
+size String String - []
+tags Array Array - []
+pair Array Array - []
+held Map Map - []
+seen Set Set - []
+place Object Object - []
+mixed Object Object - []
+call Function Function - []
+create Function Function Item []
+nothing Function Function - [Function Date]
+list Function Function Array [Map Object]
+missing - - - []
+title String String - [] | - String - []
+kind Function Function String [Number] | Function Function String [Number]
+same Function Function Owner [Number] | - Function Owner [Number]
+age - - - [] | Number Number - []
+String String
+Number
+true
+true
+true
+false
+false
+String

@@ -12,6 +12,7 @@ import {
   kConstructorName,
   kFillText,
   kMemNames,
+  kNobodyText,
   kPlainClasses,
   kReflectName,
   kStoreText,
@@ -72,7 +73,7 @@ partial class ClassValues {
       );
     }
 
-    if (this.areParamsRead) {
+    if (this.designs.size > 0) {
       for (let index = 0; index < kPlainClasses.length; index++) {
         const name = kPlainClasses[index] ?? "";
 
@@ -117,15 +118,16 @@ partial class ClassValues {
     for (const [text, name] of this.typeNames) {
       lines.push(`export type ${name} = ${text};`, "");
     }
+    if (this.areTargetsMade) {
+      lines.push(kNobodyText);
+    }
     if (this.stores.size > 0) {
       lines.push(kStoreText, ...this.storesText());
     }
     for (const text of this.functions.values()) {
       lines.push(...text);
     }
-    if (this.areParamsRead) {
-      lines.push(...this.paramTypesText());
-    }
+    lines.push(...this.designTexts());
 
     for (const call of this.calls.values()) {
       const params = call.params.join(", ");
@@ -146,10 +148,10 @@ partial class ClassValues {
   private readonly markNames(): string[] {
     const names: string[] = [];
 
-    if (this.areParamsRead) {
+    if (this.designs.size > 0) {
       names.push(...kPlainClasses.map((name) => `${name}${kClassMark}`));
     }
-    if (!this.areParamsRead && this.stores.size == 0) {
+    if (this.designs.size + this.stores.size == 0 && !this.areTargetsMade) {
       return names;
     }
 

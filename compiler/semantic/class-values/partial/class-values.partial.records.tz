@@ -41,10 +41,7 @@ partial class ClassValues {
   ): RecordCall | undefined {
     const tree = this.values.types.program.tree;
     const args = tree.argumentsOf(call.argsList);
-    const key = tree.exprAt(args[0]?.exprId);
-    const isDesign =
-      key?.kind == ExprKind.StringLit && key.value.startsWith("design:");
-    if (isDesign || args.some((one) => one.spread)) {
+    if (args.some((one) => one.spread)) {
       return undefined;
     }
 
@@ -169,6 +166,7 @@ partial class ClassValues {
 
     const name = `${kTargetName}${this.wrapNames.size + 1}`;
 
+    this.areTargetsMade = true;
     this.wrapNames.set(key, name);
     this.functions.set(name, [
       `export function ${name}(target: Read<${text}>): ${kClassName} {`,
