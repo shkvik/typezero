@@ -5,6 +5,6 @@ interface Tool {
 }
 
 // Only a class implements several signatures of a method.
-const tool: Tool = { use() { return 1; } };
+const tool: Tool = { use() { console.log(this); return 1; } };
 
 console.log(tool);

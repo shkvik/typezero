@@ -15,6 +15,7 @@ import {
   ObjectField,
   Type,
   TypeKind,
+  OperationKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { kResultMakers } from "../../const/expression-types.const.tz";
 
@@ -172,8 +173,18 @@ partial class ExpressionTypes {
     if (this.types.hasAliasOrigin(type)) {
       return false;
     }
-    if (type.kind == TypeKind.Operation || type.kind == TypeKind.Template) {
+    if (type.kind == TypeKind.Template) {
       return true;
+    }
+    if (type.kind == TypeKind.Operation) {
+      const shape = this.types.store.operationShapeOf(type);
+      const isRead =
+        shape.op == OperationKind.Indexed || shape.op == OperationKind.KeyOf;
+
+      return (
+        !isRead ||
+        shape.operands.some((one) => this.isOperationInside(one, seen))
+      );
     }
 
     const parts = this.types.typeParts(type);

@@ -61,6 +61,9 @@ partial class ExpressionTypes {
   }
 
   private inferInside(set: InferenceSet, pattern: Type, actual: Type): void {
+    if (pattern.kind == TypeKind.Operation) {
+      return;
+    }
     if (!this.types.isSameShape(pattern, actual)) {
       set.isUnmatched = true;
 
@@ -230,6 +233,20 @@ partial class ExpressionTypes {
     for (const member of open) {
       if (this.types.isInstanceOfMember(value, member)) {
         return this.inferPair(set, member, value);
+      }
+    }
+
+    const list = open.find((member) => member.kind == TypeKind.Array);
+    const bare = open.find((member) => member.kind == TypeKind.TypeParameter);
+    if (open.length != 2 || list == undefined || bare == undefined) {
+      return;
+    }
+
+    for (const part of this.types.partsOfType(value)) {
+      if (part.kind == TypeKind.Array) {
+        this.inferPair(set, list, part);
+      } else {
+        this.inferPair(set, bare, part);
       }
     }
   }

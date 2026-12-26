@@ -4,6 +4,7 @@ import "./partial/ast-flattener.partial.declarations.tz";
 import "./partial/ast-flattener.partial.types.tz";
 import "./partial/ast-flattener.partial.lists.tz";
 import "./partial/ast-flattener.partial.inner-functions.tz";
+import "./partial/ast-flattener.partial.rewrites.tz";
 import { replace } from "tz:mem";
 import { AstTree } from "../../program/ast/ast-tree/ast-tree.tz";
 import { AstTables } from "../../program/ast/ast-tree/types/ast-tree.types.tz";

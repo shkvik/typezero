@@ -1,0 +1,51 @@
+// `Array.from` with a function: from a length and from what is iterated.
+
+class Note {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+function counted(size: int): int[] {
+  return Array.from({ length: size }, (_, index) => index * 2);
+}
+
+function grids(): void {
+  const grid = Array.from({ length: 2 }, () => new Array<int>(3).fill(0));
+
+  grid[0]?.push(5);
+  console.log(grid);
+
+  const items = Array.from({ length: 2 }, (_, id) => ({
+    id,
+    tags: [`t${id}`],
+  }));
+
+  console.log(items);
+}
+
+function owned(): void {
+  const notes = Array.from({ length: 2 }, (_, index) => new Note(`n${index}`));
+
+  notes.push(new Note("last"));
+  console.log(Array.from(notes, (note) => note.text));
+}
+
+function iterated(): void {
+  const map = new Map<string, int>([
+    ["a", 1],
+    ["b", 2],
+  ]);
+
+  console.log(Array.from(map.values(), (value) => value + 1));
+  console.log(Array.from(map, ([key, value]) => `${key}${value}`));
+  console.log(Array.from(new Set(["x", "y"]), (text, at) => `${text}${at}`));
+  console.log(Array.from("abc"), Array.from("abc", (one) => one.toUpperCase()));
+}
+
+console.log(counted(3), counted(0), counted(-1));
+grids();
+owned();
+iterated();

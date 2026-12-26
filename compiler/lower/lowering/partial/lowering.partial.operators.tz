@@ -46,7 +46,7 @@ partial class Lowering {
       case BinaryOp.InstanceOf:
         return this.instanceTest(frame, expr);
       case BinaryOp.In: {
-        const has = this.tableHas(frame, expr);
+        const has = this.tableHas(frame, expr) ?? this.partHas(frame, expr);
         if (has == undefined) {
           this.notLowered(frame.module, expr.loc, "this operator");
         }

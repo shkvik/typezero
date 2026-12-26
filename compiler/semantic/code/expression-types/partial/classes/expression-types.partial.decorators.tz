@@ -460,7 +460,8 @@ partial class ExpressionTypes {
       }
 
       const type = this.staticHeldType(field, owner);
-      if (type != undefined && this.isHolding(type, own)) {
+      const seen = new Set<int>();
+      if (type != undefined && this.isHolding(type, own, seen)) {
         return this.errors.write(module, field.loc, Code.DecoratorOldObject, {
           word: decl.name ?? "",
           other: field.name,
@@ -491,12 +492,19 @@ partial class ExpressionTypes {
     return this.peekType(init, owner.module);
   }
 
-  private readonly isHolding(type: Type, own: Type): boolean {
+  private readonly isHolding(type: Type, own: Type, seen: Set<int>): boolean {
     if (type.id == own.id) {
       return true;
     }
+    if (seen.has(type.id)) {
+      return false;
+    }
 
-    return this.types.typeParts(type).some((part) => this.isHolding(part, own));
+    seen.add(type.id);
+
+    const parts = this.types.typeParts(type);
+
+    return parts.some((part) => this.isHolding(part, own, seen));
   }
 
   private isReplacing(decl: ClassDecl, result: Type, module: int): boolean {

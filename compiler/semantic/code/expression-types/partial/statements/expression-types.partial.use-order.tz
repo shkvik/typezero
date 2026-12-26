@@ -23,6 +23,7 @@ import {
   kFunctionMethods,
   kNotLoadedYet,
   kTextMethods,
+  kSortingMethods,
 } from "../../const/expression-types.const.tz";
 import { LinkKind } from "../../../../../program/module/types/module.types.tz";
 import { DoorState } from "../../../../types/type-resolver/types/type-resolver.types.tz";
@@ -340,7 +341,8 @@ partial class ExpressionTypes {
     const tree = this.types.program.tree;
 
     const isPlainSort =
-      member.name == "sort" && tree.argumentsOf(expr.argsList).length == 0;
+      kSortingMethods.includes(member.name) &&
+      tree.argumentsOf(expr.argsList).length == 0;
     if (object.kind != TypeKind.Array || !isPlainSort) {
       return;
     }

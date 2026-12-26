@@ -608,7 +608,9 @@ partial class Lowering {
   }
 
   private isFieldCall(object: Type, callee: MemberExpr): boolean {
-    const type = this.typeOf(callee) ?? this.fieldTypeIn(object, callee.name);
+    const type = this.functionInside(
+      this.typeOf(callee) ?? this.fieldTypeIn(object, callee.name),
+    );
     if (type == undefined || type.kind != TypeKind.Function) {
       return false;
     }

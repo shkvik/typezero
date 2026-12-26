@@ -208,7 +208,9 @@ partial class ExpressionTypes {
     const isThenWaiting = this.types.isWaiting(thenExpr);
     const elseExpr = tree.exprOf(expr.elseExprId);
     const isElseWaiting = this.types.isWaiting(elseExpr);
-    if (isThenWaiting && !isElseWaiting) {
+    const isThenEmpty = this.types.isEmptyList(thenExpr);
+    const isElseEmpty = this.types.isEmptyList(elseExpr);
+    if (isThenWaiting && (!isElseWaiting || (isThenEmpty && !isElseEmpty))) {
       const elseType = this.branchTyped(expr, false, wanted, module);
       const thenHint = this.types.branchHint(
         tree.exprOf(expr.thenExprId),
@@ -225,7 +227,7 @@ partial class ExpressionTypes {
       expr,
       thenType,
       wanted,
-      isElseWaiting && !isThenWaiting,
+      isElseWaiting && (!isThenWaiting || (isElseEmpty && !isThenEmpty)),
     );
     const elseType = this.branchTyped(expr, false, elseHint, module);
 

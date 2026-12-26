@@ -123,6 +123,11 @@ partial class Lowering {
         return this.concatArrays(frame, call, member, object);
       case "sort":
         return this.sortedArray(frame, call, member, object);
+      case "toSorted":
+      case "toReversed":
+        return this.orderedCopy(frame, call, member, object);
+      case "flat":
+        return this.flattened(frame, call, member, object);
       case "reverse":
         return this.reversedArray(frame, call, member, object);
       case "splice":

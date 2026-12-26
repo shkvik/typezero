@@ -1,0 +1,15 @@
+main.tz:4:24: error TZ2942: argument of type 'int | undefined' is not assignable to parameter of type 'double'; the value may be undefined: check it first or give a default with '??'
+  console.log(Math.max(value, 0));
+                       ^
+main.tz:8:24: error TZ2941: argument of type 'string' is not assignable to parameter of type 'double'
+  console.log(Math.max(value, 0));
+                       ^
+main.tz:12:27: error TZ2941: argument of type 'Json' is not assignable to parameter of type 'double'
+  console.log(Math.min(1, value));
+                          ^
+main.tz:13:27: error TZ2941: argument of type 'boolean' is not assignable to parameter of type 'double'
+  console.log(Math.min(1, isOn));
+                          ^
+main.tz:14:32: error TZ2941: argument of type 'int[]' is not assignable to parameter of type 'double'
+  console.log(Math.clamp(1, 0, list));
+                               ^

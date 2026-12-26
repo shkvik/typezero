@@ -102,6 +102,10 @@ partial class ExpressionTypes {
 
     this.errors.endTrial();
 
+    if (this.isMathRefused(expr, types, module)) {
+      return;
+    }
+
     const first = tree.argumentsOf(expr.argsList).findIndex(
       (arg) => !this.types.isNumberLiteral(tree.exprOf(arg.exprId)),
     );
@@ -134,6 +138,44 @@ partial class ExpressionTypes {
 
       return;
     }
+  }
+
+  private isMathRefused(
+    expr: CallExpr,
+    types: Read<Type[]>,
+    module: int,
+  ): boolean {
+    const tree = this.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      const type = types[index];
+      if (arg == undefined || type == undefined || arg.spread) {
+        continue;
+      }
+
+      const base = this.types.definedType(type);
+      const isOpen =
+        type.kind == TypeKind.Error ||
+        type.kind == TypeKind.TypeParameter ||
+        type.kind == TypeKind.Operation ||
+        base.kind == TypeKind.Decimal ||
+        this.types.isMathNumber(type);
+      if (isOpen) {
+        continue;
+      }
+
+      const code = this.types.mathArgumentCode(type, base);
+      const word = this.types.typeText(type);
+
+      this.errors.write(module, tree.exprOf(arg.exprId).loc, code, { word });
+
+      return true;
+    }
+
+    return false;
   }
 
   private mathSpreadCall(expr: CallExpr, module: int): Type | undefined {

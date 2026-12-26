@@ -1,0 +1,110 @@
+// A function in a field that may be missing is called with `?.()` or after a
+// check; without a function neither the call nor its arguments run.
+
+type Hooks = {
+  done?: (count: int) => int;
+  label?: (count: int) => string;
+  print?: (text: string) => void;
+  list?: () => string[];
+  inner?: { size?: (text: string) => string };
+};
+
+class Note {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+type Makers = {
+  make?: (text: string) => Note;
+  take?: (note: Own<Note>) => int;
+};
+
+class Bus {
+  private heard: ((count: int) => void) | undefined;
+
+  public constructor() {
+    this.heard = undefined;
+  }
+
+  public on(heard: Own<(count: int) => void>): void {
+    this.heard = heard;
+  }
+
+  public emit(count: int): void {
+    this.heard?.(count);
+
+    if (this.heard != undefined) {
+      this.heard(count + 1);
+    }
+  }
+}
+
+function given(word: string): int {
+  console.log("argument", word);
+
+  return 5;
+}
+
+function hooked(hooks: Hooks): void {
+  console.log(hooks.done?.(given("done")), hooks.label?.(2) ?? "none");
+  hooks.print?.("printed");
+
+  const list = hooks.list?.() ?? [];
+
+  console.log(list, hooks.inner?.size?.("abc")?.length);
+
+  if (hooks.done == undefined) {
+    return;
+  }
+
+  console.log("checked", hooks.done(7));
+}
+
+function owned(makers: Makers): void {
+  const note = makers.make?.("made");
+  const size = makers.take?.(new Note("four"));
+
+  console.log(note?.text, size);
+}
+
+function called(change?: (count: int) => int): void {
+  console.log(change?.(1));
+}
+
+function found(name: string): void {
+  const table: Record<string, (count: int) => int> = {
+    twice: (count) => count * 2,
+  };
+  const map = new Map<string, (count: int) => int>();
+
+  map.set("next", (count) => count + 1);
+  console.log(table[name]?.(4), map.get(name)?.(4));
+}
+
+hooked({
+  done: (count) => count * 10,
+  label: (count) => `n${count}`,
+  print: (text) => {
+    console.log(text);
+  },
+  list: () => ["a", "b"],
+  inner: { size: (text) => `${text}!` },
+});
+hooked({});
+owned({ make: (text) => new Note(text), take: (note) => note.text.length });
+owned({});
+called((count) => count + 1);
+called();
+found("twice");
+found("next");
+
+const bus = new Bus();
+
+bus.emit(1);
+bus.on((count) => {
+  console.log("heard", count);
+});
+bus.emit(2);

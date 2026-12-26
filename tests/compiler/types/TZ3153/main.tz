@@ -1,4 +1,4 @@
 // The values of an object with methods are read by name.
-const counter = { n: 1, get() { return 1; } };
+const counter = { n: 1, get() { return this.n; } };
 
 console.log(Object.values(counter));

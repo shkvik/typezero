@@ -1,0 +1,67 @@
+// `toSorted`, `toReversed` and `flat` give a new list and leave the old one.
+
+class Note {
+  public readonly text: string;
+
+  public constructor(text: string) {
+    this.text = text;
+  }
+}
+
+function texts(notes: Read<Note[]>): string {
+  return notes.map((note) => note.text).join(",");
+}
+
+function numbers(): void {
+  const list: int[] = [3, 1, 2];
+
+  console.log(list.toSorted((one, two) => one - two), list.toReversed(), list);
+  console.log(
+    list
+      .filter((item) => item > 1)
+      .toSorted((one, two) => one - two)
+      .toReversed(),
+  );
+}
+
+function strings(): void {
+  const names = ["b", "a"];
+  const sorted = names.toSorted();
+
+  sorted.push("z");
+  console.log(sorted, names, names.toReversed());
+}
+
+function owners(): void {
+  const notes = [new Note("b"), new Note("a"), new Note("c")];
+  const sorted = notes.toSorted((one, two) => (one.text < two.text ? -1 : 1));
+
+  console.log(texts(sorted), texts(notes.toReversed()), texts(notes));
+}
+
+function rows(): void {
+  const grid = [[1, 2], [], [3]];
+  const words = [["a"], ["b", "c"]];
+  const all = words.flat();
+  const notes = [[new Note("x")], [new Note("y"), new Note("z")]];
+
+  all.push("d");
+  console.log(grid.flat(), grid, all, words);
+  console.log([[[1], [2]], [[3]]].flat(), texts(notes.flat()));
+}
+
+function spread(): void {
+  const list: int[] = [1, 2, 3];
+  const twice = list.flatMap((item) => [item, item * 10]);
+  const words = ["a b", "c"].flatMap((text) => text.split(" "));
+
+  console.log(twice, words);
+  console.log(list.flatMap((item) => (item == 2 ? [] : [item])));
+  console.log(list.flatMap((item) => (item == 2 ? [0, 0] : [])));
+}
+
+numbers();
+strings();
+owners();
+rows();
+spread();

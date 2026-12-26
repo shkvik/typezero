@@ -332,7 +332,15 @@ export const kReverseName = "reverse";
 export const kSliceName = "slice";
 export const kAppendName = "append";
 export const kAppendTakenName = "appendTaken";
-export const kSameArrayMethods = ["drain", "slice", "filter", "concat"];
+export const kToSortedName = "toSorted";
+export const kSameArrayMethods = [
+  "drain",
+  "slice",
+  "filter",
+  "concat",
+  "toSorted",
+  "toReversed",
+];
 export const kFreshArrayMethods = ["drain", "map", "concat"];
 export const kKeysLoop = "keys";
 export const kValuesLoop = "values";
@@ -549,3 +557,5 @@ export const kLostPart = -2;
 
 export const kSharedDropText =
   "an own value is freed while something else still counts it";
+export const kKeptByObject =
+  "a value of a field given away by its key (write the result as 'Read<T[K]>' and the object as 'Lent<T>')";

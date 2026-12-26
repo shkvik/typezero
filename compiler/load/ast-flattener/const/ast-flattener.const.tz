@@ -1,2 +1,10 @@
 export const kThisWord = "this";
 export const kArgumentsWord = "arguments";
+export const kArrayWord = "Array";
+export const kBooleanWord = "boolean";
+export const kFromWord = "from";
+export const kLengthWord = "length";
+export const kMapWord = "map";
+export const kMathWord = "Math";
+export const kMaxWord = "max";
+export const kUndefinedWord = "undefined";

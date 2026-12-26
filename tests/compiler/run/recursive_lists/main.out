@@ -1,0 +1,7 @@
+a,b,c,d [ 'a', [ 'b', [ 'c', 'd' ] ] ]
+[ [ 'x' ], 'end' ]
+[1 a flag [b] x/y]
+3 3
+[ [ 'z' ], [ 'b', 'c' ], 'd' ]
+d 2
+deep true

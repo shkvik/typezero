@@ -1,0 +1,10 @@
+3 4
+Riga 1200
+1 ann
+[ 'bob', 'ann' ] [ 1, 2 ]
+2 bob
+name=ann ann
+age=3 3
+{ name: 'eve', age: 9 } { width: 1, height: 16 } { first: 'a', last: 'smith!' } { tags: [ 'x' ], words: [ 'p', 'q' ] }
+[ 'ann', 'bob' ]
+[ 'bob', 'ann' ]

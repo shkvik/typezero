@@ -142,6 +142,7 @@ export const kCallbackMethods = [
   "reduce",
   "reduceRight",
   "sort",
+  "toSorted",
   "retain",
 ];
 

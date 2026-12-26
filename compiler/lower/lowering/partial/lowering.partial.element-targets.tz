@@ -70,6 +70,10 @@ partial class Lowering {
 
     const object = tree.exprOf(target.objectId);
     const type = this.typeIn(frame, object);
+    if (type != undefined && this.isKeyedObject(type)) {
+      return this.keyedNumberPlace(frame, target, type);
+    }
+
     const item = type == undefined ? undefined : this.itemOf(type);
     const element = this.typeOrUndefined(item);
     const isNumber =

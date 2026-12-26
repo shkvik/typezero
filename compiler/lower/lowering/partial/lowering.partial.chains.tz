@@ -11,7 +11,11 @@ import {
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMBlock } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import { kSameArrayMethods, kThisName } from "../const/lowering.const.tz";
+import {
+  kSameArrayMethods,
+  kThisName,
+  kPointerType,
+} from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -324,6 +328,12 @@ partial class Lowering {
     }
 
     const inner = this.optionalInner(given.tz);
+    if (inner == undefined && given.type != kPointerType) {
+      this.evaluated.set(object.id, given);
+
+      return true;
+    }
+
     const has = this.hasValue(frame, given);
     const present = frame.made.block("chain.present");
 
@@ -342,6 +352,41 @@ partial class Lowering {
     this.knownTypes.set(object.id, inner);
 
     return true;
+  }
+
+  private functionInside(type: Type | undefined): Type | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.definedOf(type);
+  }
+
+  private presentCode(
+    frame: Frame,
+    call: CallExpr,
+    callee: Expr,
+  ): IrValue | undefined {
+    const closure = this.value(frame, callee);
+    if (closure == undefined) {
+      return undefined;
+    }
+
+    const inner = this.optionalInner(closure.tz);
+    if (inner == undefined) {
+      return closure;
+    }
+
+    const exit = this.chainExits[this.chainExits.length - 1];
+    if (call.optional && exit != undefined) {
+      const has = this.hasValue(frame, closure);
+      const present = frame.made.block("chain.present");
+
+      frame.made.conditionalBranch(has, present, exit);
+      frame.made.open(present);
+    }
+
+    return this.insideValue(frame, closure, inner);
   }
 
   private readonly optionalObject(expr: Expr): Expr | undefined {

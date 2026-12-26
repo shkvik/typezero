@@ -1,0 +1,19 @@
+// `Math.min`, `Math.max` and `Math.clamp` take numbers only.
+
+function maybe(value: int | undefined): void {
+  console.log(Math.max(value, 0));
+}
+
+function text(value: string): void {
+  console.log(Math.max(value, 0));
+}
+
+function mixed(value: Json, isOn: boolean, list: int[]): void {
+  console.log(Math.min(1, value));
+  console.log(Math.min(1, isOn));
+  console.log(Math.clamp(1, 0, list));
+}
+
+function right(value: int, part: number, list: int[]): void {
+  console.log(Math.max(value, 0), Math.min(part, 1.5), Math.max(...list));
+}

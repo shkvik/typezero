@@ -33,6 +33,20 @@ export interface Array<T> {
   sort(compare?: Read<(first: T, second: T) => int | double>): Mut<T[]>;
   /** Reverses the array itself. */
   reverse(): Mut<T[]>;
+  /**
+   * A new array of the same items, sorted; this one stays as it is.
+   * @example const byAge = users.toSorted((a, b) => a.age - b.age)
+   */
+  readonly toSorted(
+    compare?: Read<(first: T, second: T) => int | double>,
+  ): Read<T[]>;
+  /** A new array of the same items from the last to the first. */
+  readonly toReversed(): Read<T[]>;
+  /**
+   * A new array of the items of the arrays in this one, one level deep.
+   * @example [[1, 2], [3]].flat() // [1, 2, 3]
+   */
+  readonly flat(): Read<(T extends readonly (infer U)[] ? U : T)[]>;
 
   /** The item at the index; a negative index counts from the end. */
   readonly at(index: int): Read<T> | undefined;

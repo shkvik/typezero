@@ -53,6 +53,17 @@ partial class Lowering {
       return undefined;
     }
 
+    return this.itemsSliced(frame, call, array, object, start, end);
+  }
+
+  private itemsSliced(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+    start: GivenNumber,
+    end: GivenNumber,
+  ): IrValue | undefined {
     if (
       object.kind == TypeKind.Array &&
       this.isPlainElement(this.values.types.store.itemOf(object))

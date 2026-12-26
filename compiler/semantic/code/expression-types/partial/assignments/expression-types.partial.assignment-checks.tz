@@ -385,6 +385,12 @@ partial class ExpressionTypes {
     if (this.types.isClamped(base)) {
       return this.types.store.integer(64, false);
     }
+    if (base.kind == TypeKind.Object && !this.types.isLibraryShape(base)) {
+      const index = tree.exprOf(target.indexId);
+      const key = this.peekType(index, module);
+
+      return this.chosenField(base, this.keyChoices(index, key, module));
+    }
 
     return this.types.elementOf(base);
   }

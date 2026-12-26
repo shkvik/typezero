@@ -1,0 +1,15 @@
+main.tz:8:15: error TZ4012: 'lists[...]' belongs to 'lists', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+  return lists[key];
+              ^
+main.tz:16:8: error TZ4021: 'lists[...]' is only lent for reading here, so it cannot be changed
+  lists[key] = [];
+       ^
+main.tz:22:15: error TZ4004: 'list' was given away on line 20, so it cannot be used here
+  return list.length;
+              ^
+main.tz:30:15: error TZ4004: 'note' was given away on line 28, so it cannot be used here
+  return note.text;
+              ^
+main.tz:41:20: error TZ4004: 'note' was given away on line 36, so it cannot be used here
+  return note.text.length + box.size();
+                   ^

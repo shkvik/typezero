@@ -405,7 +405,7 @@ partial class Lowering {
     if (object.kind == TypeKind.Tuple) {
       return this.tupleIndexed(frame, expr);
     }
-    if (object.kind == TypeKind.Object) {
+    if (this.isKeyedObject(object)) {
       return this.keyedIndexed(frame, expr, object);
     }
     if (this.isTable(object)) {

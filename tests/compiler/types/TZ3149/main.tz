@@ -4,6 +4,6 @@ interface Shape {
 }
 
 // A literal gives every member of its type.
-const shape: Shape = { area() { return 1.0; } };
+const shape: Shape = { area() { console.log(this); return 1.0; } };
 
 console.log(shape.area());

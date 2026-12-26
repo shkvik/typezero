@@ -1,0 +1,146 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kFlagType,
+  kPointerType,
+  kThisName,
+  kValuesModule,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private isCapturing(frame: Read<Frame>, callback: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
+    if (callback.kind == ExprKind.Name) {
+      const target = this.values.valueTargetOf(callback, frame.module);
+      const key = this.placeKey(target?.module ?? -1, target?.loc ?? -1);
+
+      return this.places.get(key)?.owner == frame.id;
+    }
+    if (callback.kind != ExprKind.Function) {
+      return false;
+    }
+
+    const fn = tree.functionOf(callback.fnId);
+
+    return this.capturesOf(frame, fn, true).some(
+      (capture) => capture.key != kThisName,
+    );
+  }
+
+  private sortedByCode(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+    callback: Expr,
+  ): IrValue | undefined {
+    const closure = this.value(frame, callback);
+    if (closure == undefined) {
+      return undefined;
+    }
+    if (closure.tz.kind != TypeKind.Function) {
+      this.notLowered(frame.module, callback.loc, "this comparison");
+
+      return undefined;
+    }
+
+    const item = this.values.types.store.itemOf(object);
+    const compare = this.codeComparator(frame, closure.tz, item, callback.loc);
+    if (compare == undefined) {
+      return undefined;
+    }
+
+    const int = this.values.types.store.integer(64, false);
+    const args: IrValue[] = [
+      { type: kPointerType, value: array.value, tz: int },
+      { type: kPointerType, value: compare, tz: int },
+      { type: kPointerType, value: closure.value, tz: int },
+    ];
+    const target: RuntimeTarget = { module: kValuesModule, name: "sortedWith" };
+
+    this.runtimeFunctionCall(frame, target, [], args, call.loc);
+    this.dropping(frame, closure);
+
+    return array;
+  }
+
+  private codeComparator(
+    frame: Read<Frame>,
+    type: Type,
+    item: Type,
+    loc: int,
+  ): LLVMValue | undefined {
+    const shape = this.values.types.store.functionShapeOf(type);
+    const element = this.irType(item);
+    const result = this.irType(shape.result);
+    const params = this.shapeTypes(shape);
+    if (element == undefined || result == undefined || params == undefined) {
+      this.notLowered(frame.module, loc, "this comparison");
+
+      return undefined;
+    }
+
+    const name = this.ir.uniqueName("tz.compare.");
+    const made = this.roleFunction(
+      name,
+      kFlagType,
+      [kPointerType, kPointerType, kPointerType],
+      CalleeKind.Plain,
+    );
+    const inner: Frame = {
+      made,
+      id: this.frameId(),
+      module: frame.module,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+      place: frame.place,
+    };
+    const args: LLVMValue[] = [];
+
+    this.openScope(inner);
+
+    for (let index = 0; index < params.length; index++) {
+      const param = shape.params[index];
+      const given: IrValue = {
+        type: element,
+        value: made.load(element, made.param(index + 1)),
+        tz: item,
+      };
+      const wanted = param?.type ?? item;
+      const value = this.converted(inner, given, wanted, loc);
+      if (value == undefined) {
+        return undefined;
+      }
+
+      args.push(value.value);
+    }
+
+    const value = this.codeCalled(inner, made.param(0), result, params, args);
+
+    this.closureNoted(value, shape, type);
+
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const sign = this.signOf(inner, answer);
+
+    this.dropping(inner, answer);
+    this.closeScope(inner);
+    made.finishValue(sign);
+
+    return made.callee.fn;
+  }
+}

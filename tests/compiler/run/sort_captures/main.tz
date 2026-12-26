@@ -1,0 +1,88 @@
+// A comparison may use the variables around it: a number, a table, another
+// function, the object of the method.
+
+type User = { name: string; age: int };
+
+const byAge = (one: User, two: User): int => one.age - two.age;
+
+class Board {
+  private readonly weights: Record<string, int>;
+
+  public constructor() {
+    this.weights = { a: 2, b: 1, c: 3 };
+  }
+
+  public sorted(names: string[], sign: int): string {
+    names.sort((one, two) => sign * (this.weightOf(one) - this.weightOf(two)));
+
+    return names.join(",");
+  }
+
+  private readonly weightOf(name: string): int {
+    return this.weights[name] ?? 0;
+  }
+}
+
+function signed(sign: int): void {
+  const list: int[] = [1, 3, 2];
+
+  list.sort((one, two) => (one - two) * sign);
+  console.log(list);
+}
+
+function ranked(): void {
+  const ranks = new Map<string, int>([
+    ["low", 3],
+    ["high", 1],
+    ["mid", 2],
+  ]);
+  const names = ["low", "high", "mid"];
+
+  names.sort((one, two) => (ranks.get(one) ?? 0) - (ranks.get(two) ?? 0));
+  console.log(names, ranks.size);
+}
+
+function given(users: User[], compare: Read<(a: User, b: User) => int>): void {
+  users.sort(compare);
+  console.log(users.map((user) => user.name).join(","));
+}
+
+function counted(): void {
+  let calls = 0;
+  const list = [3, 1, 2];
+
+  list.sort((one, two) => {
+    calls++;
+
+    return one - two;
+  });
+  console.log(list, calls > 0);
+}
+
+function first(name: string): string[] {
+  return ["b", "a", "x"].toSorted((one, two) => {
+    if (one == name) {
+      return -1;
+    }
+    if (two == name) {
+      return 1;
+    }
+
+    return one < two ? -1 : 1;
+  });
+}
+
+const users: User[] = [
+  { name: "ann", age: 2 },
+  { name: "bob", age: 1 },
+];
+const board = new Board();
+
+signed(1);
+signed(-1);
+ranked();
+given(users, (one, two) => (one.name < two.name ? -1 : 1));
+given(users, byAge);
+counted();
+console.log(first("x"));
+console.log(board.sorted(["a", "b", "c"], 1), board.sorted(["a", "b"], -1));

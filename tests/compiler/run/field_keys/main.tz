@@ -1,0 +1,95 @@
+// `keyof` and `T[K]`: a field is read and written by a key that is a value.
+
+type User = { name: string; age: int };
+type Sizes = { width: int; height: int };
+type Names = { first: string; last: string };
+type Lists = { tags: string[]; words: string[] };
+
+class City {
+  public readonly title: string;
+  public readonly people: int;
+
+  public constructor(title: string, people: int) {
+    this.title = title;
+    this.people = people;
+  }
+}
+
+function get<T, K extends keyof T>(object: Read<T>, key: K): T[K] {
+  return object[key];
+}
+
+function look<T, K extends keyof T>(object: Lent<T>, key: K): Read<T[K]> {
+  return object[key];
+}
+
+function set<T, K extends keyof T>(object: T, key: K, value: Own<T[K]>): void {
+  object[key] = value;
+}
+
+function pluck<T, K extends keyof T>(items: Read<T[]>, key: K): T[K][] {
+  return items.map((item) => item[key]);
+}
+
+function find<T, K extends keyof T>(
+  items: Lent<T[]>,
+  key: K,
+  value: Read<T[K]>,
+): Read<T> | undefined {
+  return items.find((item) => item[key] == value);
+}
+
+function sortBy<K extends keyof User>(users: User[], key: K): void {
+  users.sort((one, two) => (one[key] < two[key] ? -1 : 1));
+}
+
+function shown(user: Read<User>, key: keyof User): string {
+  return `${key}=${user[key]}`;
+}
+
+function resized(sizes: Sizes, key: keyof Sizes): void {
+  sizes[key] = 10;
+  sizes[key] += 5;
+  sizes[key]++;
+}
+
+function renamed(names: Names, key: keyof Names, name: string): void {
+  names[key] = name;
+  names[key] = `${names[key]}!`;
+}
+
+function listed(lists: Lists, key: keyof Lists, list: Own<string[]>): void {
+  lists[key] = list;
+}
+
+const user: User = { name: "ann", age: 3 };
+const users: User[] = [
+  { name: "bob", age: 1 },
+  { name: "ann", age: 2 },
+];
+const city = new City("Riga", 600);
+const sizes: Sizes = { width: 1, height: 2 };
+const names: Names = { first: "a", last: "b" };
+const lists: Lists = { tags: ["x"], words: [] };
+const keys: (keyof User)[] = ["name", "age"];
+
+console.log(get(user, "name").length, get(user, "age") + 1);
+console.log(get(city, "title"), get(city, "people") * 2);
+console.log(look(lists, "tags").length, look(user, "name"));
+console.log(pluck(users, "name"), pluck(users, "age"));
+console.log(find(users, "name", "ann")?.age, find(users, "age", 1)?.name);
+
+for (const key of keys) {
+  console.log(shown(user, key), user[key]);
+}
+
+set(user, "name", "eve");
+set(user, "age", 9);
+resized(sizes, "height");
+renamed(names, "last", "smith");
+listed(lists, "words", ["p", "q"]);
+console.log(user, sizes, names, lists);
+sortBy(users, "name");
+console.log(pluck(users, "name"));
+sortBy(users, "age");
+console.log(pluck(users, "name"));

@@ -4,6 +4,6 @@ interface Shape {
 }
 
 // A method has the type of the method it fills.
-const shape: Shape = { name: "b", area(scale: double) { return scale; } };
+const shape: Shape = { name: "b", area(scale: double) { return this.name == "" ? 1.0 : scale; } };
 
 console.log(shape.name);

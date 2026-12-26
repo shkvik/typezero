@@ -1,0 +1,155 @@
+import {
+  AssignExpr,
+  IndexExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private readonly isKeyedObject(object: Type): boolean {
+    return (
+      object.kind == TypeKind.Object ||
+      this.values.classDeclOf(object) != undefined
+    );
+  }
+
+  private keyedNumberPlace(
+    frame: Frame,
+    target: IndexExpr,
+    object: Type,
+  ): Place | undefined {
+    const tree = this.values.types.program.tree;
+
+    const indexExpr = tree.exprOf(target.indexId);
+    const keyType = this.widenedKey(this.typeIn(frame, indexExpr));
+    const layout = this.layoutOf(object);
+    const names = this.keyNames(keyType, layout);
+    const fields = this.namedFields(layout, names);
+    const first = fields[0];
+    const isSame = fields.every((field) => field.type.id == first?.type.id);
+    const isNumber =
+      first != undefined &&
+      (this.isInteger(first.type) || this.isDouble(first.type));
+    if (layout == undefined || first == undefined || !isSame || !isNumber) {
+      this.notLowered(frame.module, target.loc, "an update of this target");
+
+      return undefined;
+    }
+
+    const holder = this.value(frame, tree.exprOf(target.objectId));
+    const key = this.value(frame, indexExpr);
+    if (holder == undefined || key == undefined) {
+      return undefined;
+    }
+    if (holder.type != kPointerType || holder.owned == true) {
+      this.notLowered(frame.module, target.loc, "an update of this target");
+
+      return undefined;
+    }
+
+    const finder = this.keyedFinder(frame.module, layout, names);
+    const text = frame.made.extract(key.value, 0);
+    const meta = frame.made.extract(key.value, 1);
+    const address = this.recordAddress(frame, holder);
+    const pointer = frame.made.call(finder, [address, text, meta]);
+
+    this.dropping(frame, key);
+
+    return { pointer, type: first.ir, tz: first.type, owner: frame.id };
+  }
+
+  private keyedUpdated(
+    frame: Frame,
+    expr: AssignExpr,
+    target: IndexExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const place = this.keyedNumberPlace(frame, target, object);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const updated = this.assignedValue(frame, expr, place);
+    if (updated == undefined) {
+      return undefined;
+    }
+
+    this.stored(frame, place, updated);
+
+    return { type: updated.type, value: updated.value, tz: updated.tz };
+  }
+
+  private keyedWritten(
+    frame: Frame,
+    expr: AssignExpr,
+    target: IndexExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const indexExpr = tree.exprOf(target.indexId);
+    const keyType = this.widenedKey(this.typeIn(frame, indexExpr));
+    const layout = this.layoutOf(object);
+    const names = this.keyNames(keyType, layout);
+    const fields = this.namedFields(layout, names);
+    const first = fields[0];
+    const isSame = fields.every((field) => field.type.id == first?.type.id);
+    if (first == undefined || !isSame || fields.length != names.length) {
+      this.notLowered(frame.module, expr.loc, "an assignment to this element");
+
+      return undefined;
+    }
+
+    const holder = this.value(frame, tree.exprOf(target.objectId));
+    const key = this.value(frame, indexExpr);
+    const valueExpr = tree.exprOf(expr.valueId);
+    const given = this.wantedValue(frame, valueExpr, first.type);
+    if (holder == undefined || key == undefined || given == undefined) {
+      return undefined;
+    }
+    if (holder.type != kPointerType || holder.owned == true) {
+      this.notLowered(frame.module, expr.loc, "an assignment to this element");
+
+      return undefined;
+    }
+
+    const placed = this.converted(frame, given, first.type, valueExpr.loc);
+    if (placed == undefined) {
+      return undefined;
+    }
+
+    const value = this.owning(frame, placed);
+    const address = this.recordAddress(frame, holder);
+    const end = frame.made.block("keyed.end");
+    let count = 0;
+
+    for (const field of fields) {
+      count += 1;
+
+      const isLast = count == fields.length;
+      let next = end;
+      if (!isLast) {
+        next = this.keyTested(frame, key, field.name);
+      }
+
+      const name = field.name;
+      const place = this.fieldAt(frame, address, holder.tz, name, expr.loc);
+      if (place == undefined) {
+        return undefined;
+      }
+
+      this.stored(frame, place, value);
+      frame.made.branch(end);
+      if (!isLast) {
+        frame.made.open(next);
+      }
+    }
+
+    frame.made.open(end);
+    this.dropping(frame, key);
+
+    return { type: value.type, value: value.value, tz: value.tz };
+  }
+}

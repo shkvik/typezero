@@ -38,14 +38,25 @@ partial class Lowering {
   ): IrValue | undefined {
     const tree = this.values.types.program.tree;
 
-    const callback = tree.argumentsOf(call.argsList)[0];
-    if (object.kind != TypeKind.Array) {
-      return undefined;
-    }
-
     const objectExpr = tree.exprOf(member.objectId);
     const array = this.value(frame, objectExpr);
     if (array == undefined) {
+      return undefined;
+    }
+
+    return this.itemsSorted(frame, call, array, object);
+  }
+
+  private itemsSorted(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const callback = tree.argumentsOf(call.argsList)[0];
+    if (object.kind != TypeKind.Array) {
       return undefined;
     }
 
@@ -61,9 +72,14 @@ partial class Lowering {
       return array;
     }
 
+    const callbackExpr = tree.exprOf(callback.exprId);
+    if (this.isCapturing(frame, callbackExpr)) {
+      return this.sortedByCode(frame, call, array, object, callbackExpr);
+    }
+
     const compare = this.comparator(
       frame,
-      tree.exprOf(callback.exprId),
+      callbackExpr,
       this.values.types.store.itemOf(object),
     );
     if (compare == undefined) {
@@ -212,6 +228,16 @@ partial class Lowering {
     if (array == undefined) {
       return undefined;
     }
+
+    return this.itemsReversed(frame, call, array, object);
+  }
+
+  private itemsReversed(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+  ): IrValue | undefined {
     if (
       object.kind == TypeKind.Array &&
       this.isPlainElement(this.values.types.store.itemOf(object))

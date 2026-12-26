@@ -1,0 +1,15 @@
+main.tz:8:5: error TZ4011: 'list' is passed to be changed and, in the same call, once more
+    list.push(1);
+    ^
+main.tz:16:5: error TZ4011: 'notes' is passed to be changed and, in the same call, once more
+    notes.pop();
+    ^
+main.tz:27:3: error TZ4006: 'notes' cannot be changed here: 'back' still looks at it until line 29
+  notes.push({ text: "x" });
+  ^
+main.tz:35:3: error TZ4006: 'rows' cannot be changed here: 'all' still looks at it until line 37
+  rows.pop();
+  ^
+main.tz:41:16: error TZ4070: 'notes.toSorted(...)' only looks at its items ('Read<Note>[]'), and as 'Note[]' they would be freed twice; write 'Read<Note>[]' for a variable or a result, 'Read<Note[]>' for a parameter that only reads them, or fill 'Note[]' with values of its own
+  return notes.toSorted((one, two) => one.text.length - two.text.length);
+               ^

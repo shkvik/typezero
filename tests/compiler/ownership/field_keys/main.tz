@@ -1,0 +1,42 @@
+// A value read or written by a key follows the rules of a field.
+
+type Lists = { tags: string[]; words: string[] };
+type Note = { text: string };
+type Hooks = { take?: (note: Own<Note>) => int };
+
+function given(lists: Read<Lists>, key: keyof Lists): string[] {
+  return lists[key];
+}
+
+function lent(lists: Lent<Lists>, key: keyof Lists): Read<string[]> {
+  return lists[key];
+}
+
+function changed(lists: Read<Lists>, key: keyof Lists): void {
+  lists[key] = [];
+}
+
+function put(lists: Lists, key: keyof Lists, list: Own<string[]>): int {
+  lists[key] = list;
+
+  return list.length;
+}
+
+function taken(hooks: Hooks): string {
+  const note: Note = { text: "a" };
+
+  hooks.take?.(note);
+
+  return note.text;
+}
+
+function captured(): int {
+  const note: Note = { text: "a" };
+  const box = {
+    size(): int {
+      return note.text.length;
+    },
+  };
+
+  return note.text.length + box.size();
+}

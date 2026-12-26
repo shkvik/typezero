@@ -10,7 +10,11 @@ import {
   TypeKind,
 } from "../../../program/type/types/type.types.tz";
 import { Lowering } from "../lowering.tz";
-import { kBooleanType, kVoidType } from "../const/lowering.const.tz";
+import {
+  kBooleanType,
+  kVoidType,
+  kKeptByObject,
+} from "../const/lowering.const.tz";
 import {
   BodyKind,
   Frame,
@@ -268,6 +272,10 @@ partial class Lowering {
     const returned = this.converted(frame, value, result, given.loc);
     if (returned == undefined) {
       return;
+    }
+
+    if (this.isKeptByObject(frame, given, returned)) {
+      return this.notLowered(frame.module, given.loc, kKeptByObject);
     }
 
     const owned = this.owning(frame, returned);

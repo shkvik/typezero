@@ -1,0 +1,6 @@
+> one
+> two
+create 1 remove 2 { create: [Function: create], remove: [Function: remove] }
+first v3
+true false
+2 deep

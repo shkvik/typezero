@@ -409,7 +409,15 @@ export const kUnsafeForeign = "Foreign";
 export const kUnsafeUsesName = "uses";
 export const kUnsafeMemory = "Memory";
 export const kUnsafeUses = ["Memory", "Foreign"];
-export const kLentArrayMethods = ["slice", "filter", "view"];
+export const kSortingMethods = ["sort", "toSorted"];
+export const kLentArrayMethods = [
+  "slice",
+  "filter",
+  "view",
+  "toSorted",
+  "toReversed",
+  "flat",
+];
 export const kLookListMethods = [
   "splice",
   "drain",

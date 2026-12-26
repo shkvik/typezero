@@ -1,0 +1,80 @@
+// A method of an object literal that does not say `this` is a field with a
+// function: it fits an interface and sees the variables around it.
+
+type Rule = { check(value: int): boolean };
+
+interface Logger {
+  log(text: string): void;
+}
+
+type Handler = { readonly name: string; handle(value: int): string };
+
+const handlers = {
+  create(id: int): string {
+    return `create ${id}`;
+  },
+  remove(id: int): string {
+    return `remove ${id}`;
+  },
+};
+
+function made(prefix: string): Logger {
+  return {
+    log(text: string): void {
+      console.log(prefix, text);
+    },
+  };
+}
+
+function handled(handler: Handler): void {
+  console.log(handler.name, handler.handle(3));
+}
+
+function rules(): void {
+  const list: Rule[] = [
+    {
+      check(value) {
+        return value > 1;
+      },
+    },
+    { check: (value) => value < 5 },
+  ];
+
+  console.log(
+    list.every((rule) => rule.check(3)),
+    list.every((rule) => rule.check(7)),
+  );
+}
+
+function kept(): void {
+  const lines: string[] = [];
+  const box = {
+    add(text: string): int {
+      lines.push(text);
+
+      return lines.length;
+    },
+    inner: {
+      value(): string {
+        return "deep";
+      },
+    },
+  };
+
+  box.add("a");
+  console.log(box.add("b"), box.inner.value());
+}
+
+const logger = made(">");
+
+logger.log("one");
+logger.log("two");
+console.log(handlers.create(1), handlers.remove(2), handlers);
+handled({
+  name: "first",
+  handle(value) {
+    return `v${value}`;
+  },
+});
+rules();
+kept();

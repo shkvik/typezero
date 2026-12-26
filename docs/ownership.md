@@ -136,7 +136,8 @@ function some(one: Read<Doc> | Box): void {} // tz: ошибка TZ4075 — Read
   нет. У только что сделанного значения (`items.slice().sort()`, `new Map().set("a", 1)`)
   результат свой.
 - `Read<T>` у результата — он смотрит в получатель или в `Lent`-параметр: `slice`, `filter`,
-  `values`, `subarray`, `Array.from`, `Object.values`. Если элементы копируются, массив новый.
+  `toSorted`, `toReversed`, `flat`, `values`, `subarray`, `Array.from`, `Object.values`. Если
+  элементы копируются, массив новый.
 - `Own<T>[]` у параметра — забирают элементы, а не сам массив (`concat`, `Result.combine`,
   `Promise.all`): массив строк или чисел при этом только читают.
 - Найденное через `at`, `find`, `findLast`, `get` можно менять, если можно менять сам массив или

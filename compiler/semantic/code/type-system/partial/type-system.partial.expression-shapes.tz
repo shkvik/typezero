@@ -526,6 +526,15 @@ partial class TypeSystem {
     return op == BinaryOp.Div || this.isWholeArithmetic(op);
   }
 
+  public readonly isEmptyList(expr: Expr): boolean {
+    const tree = this.program.tree;
+
+    return (
+      expr.kind == ExprKind.ArrayLit &&
+      tree.elementsOf(expr.elementsList).length == 0
+    );
+  }
+
   private readonly isShapedBranch(branch: Expr): boolean {
     const tree = this.program.tree;
 

@@ -218,15 +218,20 @@ partial class AstFlattener {
   }
 
   private property(node: Read<SyntaxProperty>): Property {
+    const start = this.exprs.length;
     const valueId = this.expr(node.value);
     const formFlat = this.propertyForm(node.form);
-
-    return {
+    const made: Property = {
       name: node.name,
       loc: node.loc,
       valueId,
       form: formFlat,
     };
+    if (node.form.kind != PropertyKind.Method) {
+      return made;
+    }
+
+    return this.freeMethod(made, start);
   }
 
   private objectLitExpr(node: Read<SyntaxObjectLitExpr>): int {
@@ -377,6 +382,11 @@ partial class AstFlattener {
   }
 
   private callExpr(node: Read<SyntaxCallExpr>): int {
+    const changed = this.changedFrom(node);
+    if (changed != undefined) {
+      return changed;
+    }
+
     const calleeId = this.expr(node.callee);
     const argsList = this.callArgumentList(node.args);
     const id = this.exprs.length;

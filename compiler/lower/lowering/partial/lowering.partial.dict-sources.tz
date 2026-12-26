@@ -513,6 +513,12 @@ partial class Lowering {
 
       return this.dictItems(frame, sourceExpr, true);
     }
+    if (type != undefined && this.isString(type)) {
+      const string = this.values.types.store.plain(TypeKind.String);
+      const units = this.values.types.store.arrayOf(string);
+
+      return this.textSpread(frame, tree.exprOf(source.exprId), units);
+    }
     if (type == undefined || type.kind != TypeKind.Array) {
       this.notLowered(frame.module, call.loc, "this call of Array.from");
 

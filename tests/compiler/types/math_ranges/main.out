@@ -1,0 +1,5 @@
+main.tz
+  3:10 maybe: (int | undefined) => void
+  7:10 text: (string) => void
+  11:10 mixed: (Json, boolean, int[]) => void
+  17:10 right: (int, double, int[]) => void

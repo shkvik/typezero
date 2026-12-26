@@ -1,0 +1,54 @@
+// A comparison with captures cannot touch the list it sorts, and a sorted or
+// flat copy only looks at the values of the old list.
+
+type Note = { text: string };
+
+function pushing(list: int[]): void {
+  list.sort((one, two) => {
+    list.push(1);
+
+    return one - two;
+  });
+}
+
+function popping(notes: Note[]): int {
+  const sorted = notes.toSorted((one, two) => {
+    notes.pop();
+
+    return one.text.length - two.text.length;
+  });
+
+  return sorted.length;
+}
+
+function changedLater(notes: Note[]): int {
+  const back = notes.toReversed();
+
+  notes.push({ text: "x" });
+
+  return back.length;
+}
+
+function flatLater(rows: Note[][]): int {
+  const all = rows.flat();
+
+  rows.pop();
+
+  return all.length;
+}
+
+function given(notes: Read<Note[]>): Note[] {
+  return notes.toSorted((one, two) => one.text.length - two.text.length);
+}
+
+function lent(notes: Lent<Note[]>): Read<Note>[] {
+  return notes.toReversed();
+}
+
+function copied(list: int[]): int[] {
+  const sorted = list.toSorted((one, two) => one - two);
+
+  list.push(4);
+
+  return sorted;
+}

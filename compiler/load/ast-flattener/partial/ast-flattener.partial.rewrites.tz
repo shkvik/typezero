@@ -1,0 +1,304 @@
+import { AstFlattener } from "../ast-flattener.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  IntLitExpr,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+  NewKind,
+  Property,
+  PropertyForm,
+  PropertyKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  TypeForm,
+  TypeRef,
+  TypeRefKind,
+} from "../../../program/ast/types/ast.types.types.tz";
+import { AstList } from "../../../program/ast/types/ast.types.span.tz";
+import {
+  CallExpr as SyntaxCallExpr,
+  Expr as SyntaxExpr,
+} from "../../../program/syntax/types/syntax.types.expressions.tz";
+import { KnownName } from "../../token/types/token.types.tz";
+import {
+  kArgumentsWord,
+  kArrayWord,
+  kBooleanWord,
+  kFromWord,
+  kLengthWord,
+  kMapWord,
+  kMathWord,
+  kMaxWord,
+  kThisWord,
+  kUndefinedWord,
+} from "../const/ast-flattener.const.tz";
+
+partial class AstFlattener {
+  private changedFrom(node: Read<SyntaxCallExpr>): int | undefined {
+    const source = node.args[0];
+    const change = node.args[1];
+    const isChanged =
+      node.args.length == 2 &&
+      !node.optional &&
+      this.isArrayFrom(node.callee) &&
+      !node.args.some((one) => one.spread);
+    if (!isChanged || source == undefined || change == undefined) {
+      return undefined;
+    }
+
+    const start = this.holderLoc(node);
+    const size = this.lengthOnly(source.expr);
+    const listId = this.listFrom(node, source.expr, size);
+    const memberId = this.memberMade(listId, kMapWord, start);
+    const changeId = this.expr(change.expr);
+
+    return this.callMade(memberId, [changeId], start);
+  }
+
+  private listFrom(
+    node: Read<SyntaxCallExpr>,
+    source: Read<SyntaxExpr>,
+    size: Read<SyntaxExpr> | undefined,
+  ): int {
+    const loc = node.loc;
+    if (size == undefined) {
+      const calleeId = this.expr(node.callee);
+      const sourceId = this.expr(source);
+
+      return this.callMade(calleeId, [sourceId], loc);
+    }
+
+    const sizeId = this.countedSize(size, source.loc);
+    const id = this.exprs.length;
+    const record: NewExpr = {
+      kind: ExprKind.New,
+      id,
+      loc,
+      form: { kind: NewKind.Named, name: kArrayWord },
+      typeArgsList: this.emptyCells(loc),
+      argsList: this.argumentsMade([sizeId]),
+    };
+    const made: Expr = record;
+
+    this.exprs.push(made);
+
+    return id;
+  }
+
+  private readonly holderLoc(node: Read<SyntaxCallExpr>): int {
+    if (node.callee.kind != ExprKind.Member) {
+      return node.loc;
+    }
+
+    return node.callee.object.loc;
+  }
+
+  private countedSize(size: Read<SyntaxExpr>, loc: int): int {
+    const sizeId = this.expr(size);
+    if (size.kind == ExprKind.IntLit) {
+      return sizeId;
+    }
+
+    const zeroId = this.exprs.length;
+    const zero: IntLitExpr = {
+      kind: ExprKind.IntLit,
+      id: zeroId,
+      loc,
+      value: 0,
+    };
+    const made: Expr = zero;
+
+    this.exprs.push(made);
+
+    const mathId = this.nameMade(kMathWord, loc);
+    const maxId = this.memberMade(mathId, kMaxWord, loc);
+
+    return this.callMade(maxId, [sizeId, zeroId], loc);
+  }
+
+  private emptyCells(loc: int): AstList {
+    const plainId = this.typeRefMade(
+      { kind: TypeRefKind.Name },
+      kBooleanWord,
+      [],
+      loc,
+    );
+    const missingId = this.typeRefMade(
+      { kind: TypeRefKind.Name },
+      kUndefinedWord,
+      [],
+      loc,
+    );
+    const unionId = this.typeRefMade(
+      { kind: TypeRefKind.Union },
+      "",
+      [plainId, missingId],
+      loc,
+    );
+
+    return this.pushTypeRefIds([unionId]);
+  }
+
+  private typeRefMade(
+    form: Own<TypeForm>,
+    name: string,
+    args: Read<int[]>,
+    loc: int,
+  ): int {
+    const argsList = this.pushTypeRefIds(args);
+    const id = this.typeRefs.length;
+    const record: TypeRef = { id, form, name, loc, argsList };
+
+    this.typeRefs.push(record);
+
+    return id;
+  }
+
+  private readonly isArrayFrom(callee: Read<SyntaxExpr>): boolean {
+    if (callee.kind != ExprKind.Member || callee.optional) {
+      return false;
+    }
+
+    const holder = callee.object;
+
+    return (
+      callee.name == kFromWord &&
+      holder.kind == ExprKind.Name &&
+      holder.name == kArrayWord
+    );
+  }
+
+  private readonly lengthOnly(
+    source: Lent<SyntaxExpr>,
+  ): Read<SyntaxExpr> | undefined {
+    if (source.kind != ExprKind.ObjectLit || source.props.length != 1) {
+      return undefined;
+    }
+
+    const only = source.props[0];
+    const isLength =
+      only != undefined &&
+      only.name == kLengthWord &&
+      only.form.kind == PropertyKind.Value;
+    if (!isLength || only == undefined) {
+      return undefined;
+    }
+
+    return only.value;
+  }
+
+  private nameMade(name: string, loc: int): int {
+    const id = this.exprs.length;
+    const record: NameExpr = {
+      kind: ExprKind.Name,
+      id,
+      loc,
+      name,
+      known: KnownName.None,
+      typeArgsList: this.pushTypeRefIds([]),
+    };
+    const made: Expr = record;
+
+    this.exprs.push(made);
+
+    return id;
+  }
+
+  private memberMade(objectId: int, name: string, loc: int): int {
+    const id = this.exprs.length;
+    const record: MemberExpr = {
+      kind: ExprKind.Member,
+      id,
+      loc,
+      objectId,
+      name,
+      known: KnownName.None,
+      optional: false,
+      typeArgsList: this.pushTypeRefIds([]),
+    };
+    const made: Expr = record;
+
+    this.exprs.push(made);
+
+    return id;
+  }
+
+  private callMade(calleeId: int, args: Read<int[]>, loc: int): int {
+    const argsList = this.argumentsMade(args);
+    const id = this.exprs.length;
+    const record: CallExpr = {
+      kind: ExprKind.Call,
+      id,
+      loc,
+      calleeId,
+      argsList,
+      optional: false,
+      tagged: false,
+    };
+    const made: Expr = record;
+
+    this.exprs.push(made);
+
+    return id;
+  }
+
+  private argumentsMade(ids: Read<int[]>): AstList {
+    const start = this.arrayElements.length;
+
+    for (const exprId of ids) {
+      const argument: CallArgument = { exprId, spread: false, hole: false };
+
+      this.arrayElements.push(argument);
+    }
+
+    return { start, end: this.arrayElements.length };
+  }
+
+  private freeMethod(property: Own<Property>, start: int): Property {
+    const value = this.exprs[property.valueId];
+    if (value == undefined || value.kind != ExprKind.Function) {
+      return property;
+    }
+
+    const names = this.namesUsed(start);
+    const isBound =
+      names.includes(kThisWord) || names.includes(kArgumentsWord);
+    const fnId = value.fnId;
+    if (fnId < 0 || fnId >= this.stmts.length) {
+      return property;
+    }
+
+    const fn = this.stmts[fnId];
+    if (fn == undefined || fn.kind != StmtKind.Function || isBound) {
+      return property;
+    }
+
+    const isPlain =
+      !fn.isGenerator &&
+      !fn.isAsync &&
+      fn.typeParamsList.start == fn.typeParamsList.end;
+    if (!isPlain) {
+      return property;
+    }
+
+    const arrow: FunctionDecl = { ...fn, isArrow: true };
+    const form: PropertyForm = { kind: PropertyKind.Value };
+
+    this.stmts[fnId] = arrow;
+
+    return {
+      name: property.name,
+      loc: property.loc,
+      valueId: property.valueId,
+      form,
+    };
+  }
+}

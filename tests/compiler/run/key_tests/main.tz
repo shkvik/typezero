@@ -1,0 +1,86 @@
+// `"x" in value` tells the members of a union apart by a field or a method.
+
+type Good = { data: string[] };
+type Bad = { error: string };
+type First = { x: int; z: int };
+type Second = { y: string; z: int };
+type Third = { w: boolean };
+type Maybe = { kind: "maybe"; size?: int };
+type Never = { kind: "never" };
+
+class Cat {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public readonly meow(): string {
+    return `${this.name} says meow`;
+  }
+}
+
+class Dog {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public readonly bark(): string {
+    return `${this.name} says bark`;
+  }
+}
+
+function loaded(isGood: boolean): Good | Bad {
+  if (isGood) {
+    return { data: ["a"] };
+  }
+
+  return { error: "broken" };
+}
+
+function shown(value: Read<First | Second | Third>): string {
+  if (!("z" in value)) {
+    return `third ${value.w}`;
+  }
+  if ("x" in value) {
+    return `first ${value.x}`;
+  }
+
+  return `second ${value.y}`;
+}
+
+function talk(pet: Read<Cat | Dog>): string {
+  if ("meow" in pet) {
+    return pet.meow();
+  }
+
+  return pet.bark();
+}
+
+function sized(value: Read<Maybe | Never>): boolean {
+  return "size" in value;
+}
+
+function run(isGood: boolean): void {
+  const answer = loaded(isGood);
+  if ("error" in answer) {
+    console.log(answer.error);
+
+    return;
+  }
+
+  console.log(answer.data);
+}
+
+run(true);
+run(false);
+console.log("error" in loaded(true), "error" in loaded(false));
+console.log(shown({ x: 1, z: 1 }), shown({ y: "q", z: 2 }), shown({ w: true }));
+console.log(talk(new Cat("tom")), talk(new Dog("rex")));
+console.log(
+  sized({ kind: "maybe", size: 1 }),
+  sized({ kind: "maybe" }),
+  sized({ kind: "never" }),
+);

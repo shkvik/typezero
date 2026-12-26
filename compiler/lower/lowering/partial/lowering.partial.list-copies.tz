@@ -1,0 +1,119 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kIntType,
+  kPointerType,
+  kToSortedName,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  GivenNumber,
+  IrValue,
+  Place,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private orderedCopy(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const copy = this.wholeCopy(frame, call, member, object);
+    if (copy == undefined) {
+      return undefined;
+    }
+    if (member.name == kToSortedName) {
+      return this.itemsSorted(frame, call, copy, object);
+    }
+
+    return this.itemsReversed(frame, call, copy, object);
+  }
+
+  private wholeCopy(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.value(frame, objectExpr);
+    if (array == undefined) {
+      return undefined;
+    }
+
+    const start: GivenNumber = { value: this.ir.zero(kIntType), given: 0 };
+    const end: GivenNumber = { value: this.ir.zero(kIntType), given: 0 };
+
+    return this.itemsSliced(frame, call, array, object, start, end);
+  }
+
+  private flattened(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const rows = this.itemOf(object);
+    if (rows == undefined || rows.kind != TypeKind.Array) {
+      this.notLowered(frame.module, call.loc, "a flat list of these items");
+
+      return undefined;
+    }
+
+    const item = this.values.types.store.itemOf(rows);
+    const result = this.typeOf(call) ?? rows;
+    const descriptor = this.descriptor(item);
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.value(frame, objectExpr);
+    if (descriptor == undefined || array == undefined) {
+      return undefined;
+    }
+
+    const slot = frame.made.slot(kPointerType, "flat.result");
+    const place: Place = {
+      pointer: slot,
+      type: kPointerType,
+      tz: result,
+      owner: frame.id,
+    };
+
+    this.emptyStarted(frame, kPointerType, slot);
+
+    const made = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(made, result);
+    frame.made.store(made, place.pointer);
+
+    const outer = this.eachStart(frame, array.value, rows);
+    if (outer == undefined) {
+      return undefined;
+    }
+
+    const inner = this.eachStart(frame, outer.item.value, item);
+    if (inner == undefined) {
+      return undefined;
+    }
+
+    const list = frame.made.load(kPointerType, place.pointer);
+
+    this.pushed(frame, list, inner.item, item);
+    this.eachEnd(frame, inner);
+    this.eachEnd(frame, outer);
+
+    const value = frame.made.load(kPointerType, slot);
+
+    this.emptied(frame, kPointerType, slot);
+    this.dropping(frame, array);
+
+    return { type: kPointerType, value, tz: result, owned: true };
+  }
+}

@@ -73,7 +73,13 @@ partial class TypeSystem {
     if (item != undefined) {
       return item;
     }
-    if (seen == undefined || !this.holdsObjects(seen)) {
+    if (seen == undefined) {
+      return undefined;
+    }
+    if (this.isEmptyList(expr) && seen.kind == TypeKind.Array) {
+      return seen;
+    }
+    if (!this.holdsObjects(seen)) {
       return undefined;
     }
     if (!this.isLiteralShaped(expr)) {

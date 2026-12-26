@@ -5,9 +5,7 @@ import {
   ExprKind,
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import {
-  VarDeclarator,
-} from "../../../program/ast/types/ast.types.patterns.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
 import {
   IfStmt,
   ReturnStmt,
@@ -23,6 +21,7 @@ import {
   kNoOwner,
   kPointerType,
   kProcessModule,
+  kKeptByObject,
 } from "../const/lowering.const.tz";
 import {
   BodyKind,
@@ -545,6 +544,9 @@ partial class Lowering {
     }
     if (body.isLending) {
       return this.lentReturned(frame, returned);
+    }
+    if (this.isKeptByObject(frame, given, returned)) {
+      return this.notLowered(frame.module, given.loc, kKeptByObject);
     }
 
     const owned = this.owning(frame, returned);

@@ -1,0 +1,104 @@
+import {
+  BinaryExpr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import { kBooleanType, kPointerType } from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private partHas(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const word = tree.exprOf(expr.lhsId);
+    const objectExpr = tree.exprOf(expr.rhsId);
+    const type = this.typeIn(frame, objectExpr);
+    if (word.kind != ExprKind.StringLit || type == undefined) {
+      return undefined;
+    }
+
+    const parts = this.values.types.unionMembers(type);
+    const isKnown = parts.every(
+      (part) => part.kind == TypeKind.Object || part.kind == TypeKind.Instance,
+    );
+    if (!isKnown) {
+      return undefined;
+    }
+
+    const object = this.value(frame, objectExpr);
+    if (object == undefined || object.type != kPointerType) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const slot = made.slot(kBooleanType, "key.found");
+    const end = made.block("key.end");
+
+    made.store(this.ir.zero(kBooleanType), slot);
+
+    for (const part of parts) {
+      const layout = this.partLayoutOf(part);
+      const field = this.layoutField(layout, word.value);
+      const isMethod = this.ownedMethod(part, word.value) != undefined;
+      if (layout == undefined || (field == undefined && !isMethod)) {
+        continue;
+      }
+
+      const next = made.block("key.next");
+      if (parts.length > 1) {
+        const here = made.block("key.here");
+        const test = this.partTest(made, object.value, part, layout);
+
+        made.conditionalBranch(test, here, next);
+        made.open(here);
+      }
+
+      const found = this.fieldGiven(frame, object, layout, field);
+
+      made.store(found, slot);
+      made.branch(end);
+      made.open(next);
+    }
+
+    made.branch(end);
+    made.open(end);
+
+    const value = made.load(kBooleanType, slot);
+    const tz = this.values.types.store.plain(TypeKind.Boolean);
+
+    this.dropping(frame, object);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  private fieldGiven(
+    frame: Frame,
+    object: Read<IrValue>,
+    layout: Read<ClassLayout>,
+    field: LayoutField | undefined,
+  ): LLVMValue {
+    if (field == undefined || !this.isMaybeType(field.type)) {
+      return this.ir.integer(kBooleanType, "1");
+    }
+
+    const pointer = this.namedField(frame.made, object.value, layout, field);
+    const loaded: IrValue = {
+      type: field.ir,
+      value: frame.made.load(field.ir, pointer),
+      tz: field.type,
+    };
+
+    return this.hasValue(frame, loaded);
+  }
+
+  private isMaybeType(type: Type): boolean {
+    return this.optionalInner(type) != undefined;
+  }
+}

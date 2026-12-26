@@ -1,10 +1,10 @@
 // Methods in object literals: each literal with methods is an instance of a
 // class of its own.
-// expect-error: parameter 'x' needs a type annotation
+// expect-error: parameter 'x' needs a type: nothing here says what the function is called with
 const untyped = { f(x) { return x } }
-// expect-error: the object literal does not fit '{ f: () => int }': 'f' is a field there that code may replace, which a method cannot be; write it as a field: 'f: (...) => ...'
-const typed: { f: () => int } = { f() { return 1 } }
-// expect-error: the object literal does not fit '{ g: () => int }': it has no field 'f'; an object must have exactly the fields of its type
+// expect-error: the object literal does not fit '{ n: int; f: () => int }': 'f' is a field there that code may replace, which a method cannot be; write it as a field: 'f: (...) => ...'
+const typed: { n: int; f: () => int } = { n: 1, f() { return this.n } }
+// expect-error: type '{ g: () => int }' has no field 'f'; an object must have exactly the fields of its type
 const other: { g: () => int } = { f() { return 1 } }
 const a = { n: 1, get() { return this.n } }
 const b = { n: 2, get() { return this.n } }
@@ -17,7 +17,7 @@ const copy = { ...a }
 // expect-error: 'Object.values' of an object with methods is not supported; read the fields by name
 const values = Object.values(a)
 // expect-error: an object literal with methods cannot take the fields of another object with '...'; write them out
-const spread = { ...{ n: 1 }, get() { return 1 } }
+const spread = { ...{ n: 1 }, get() { return this.n } }
 // expect-error: 'get' is a method of '{ n: int; get() }' and cannot be replaced
 a.get = () => 5
 const o = {

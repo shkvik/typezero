@@ -9,4 +9,5 @@ main.tz
   11:7 second: int
   12:7 viaKey: int
   13:7 viaConst: int
+  14:7 chosen: int | string
   15:7 entry: int | undefined

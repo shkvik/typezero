@@ -1,4 +1,8 @@
-import { IndexExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  IndexExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
@@ -16,6 +20,7 @@ import {
   Frame,
   IrValue,
   RuntimeTarget,
+  LayoutField,
 } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -30,20 +35,17 @@ partial class Lowering {
     const keyType = this.typeIn(frame, indexExpr);
     const layout = this.layoutOf(object);
     const names = this.keyNames(this.widenedKey(keyType), layout);
-    const first = this.layoutFieldAt(layout, 0);
-    if (layout == undefined || first == undefined || names.length == 0) {
+    const fields = this.namedFields(layout, names);
+    const first = fields[0];
+    if (layout == undefined || first == undefined) {
       this.notLowered(frame.module, expr.loc, "an index on type object");
 
       return undefined;
     }
 
-    const isSameKind = this.fieldsOf(layout).every(
-      (field) => field.ir == first.ir,
-    );
+    const isSameKind = fields.every((field) => field.ir == first.ir);
     if (!isSameKind) {
-      this.notLowered(frame.module, expr.loc, "an index on these fields");
-
-      return undefined;
+      return this.keyedMixed(frame, expr, fields);
     }
 
     const objectExpr = tree.exprOf(expr.objectId);
@@ -54,7 +56,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const isHolding = this.fieldsOf(layout).some(
+    const isHolding = fields.some(
       (field) => this.heldByField(field.type) != undefined,
     );
     if (isHolding) {
@@ -76,6 +78,102 @@ partial class Lowering {
     this.dropping(frame, holder);
 
     return loaded;
+  }
+
+  private isKeptByObject(
+    frame: Frame,
+    given: Expr,
+    value: Read<IrValue>,
+  ): boolean {
+    if (given.kind != ExprKind.Index || this.binding.size == 0) {
+      return false;
+    }
+
+    const tree = this.values.types.program.tree;
+    const object = this.typeIn(frame, tree.exprOf(given.objectId));
+    const isLook = value.owned != true && value.ownedFlag == undefined;
+
+    return (
+      isLook &&
+      object != undefined &&
+      this.isKeyedObject(object) &&
+      value.isStatic != true &&
+      this.isManaged(value.tz) &&
+      !this.values.isCopy(value.tz)
+    );
+  }
+
+  private readonly namedFields(
+    layout: Read<ClassLayout | undefined>,
+    names: Read<string[]>,
+  ): LayoutField[] {
+    if (layout == undefined) {
+      return [];
+    }
+
+    return this.fieldsOf(layout).filter((field) => names.includes(field.name));
+  }
+
+  private keyedMixed(
+    frame: Frame,
+    expr: IndexExpr,
+    fields: Read<LayoutField[]>,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const wanted = this.typeIn(frame, expr);
+    const isCopied = fields.every((field) => this.values.isCopy(field.type));
+    if (wanted == undefined || !this.isBoxed(wanted) || !isCopied) {
+      this.notLowered(frame.module, expr.loc, "an index on these fields");
+
+      return undefined;
+    }
+
+    const holder = this.value(frame, tree.exprOf(expr.objectId));
+    const key = this.value(frame, tree.exprOf(expr.indexId));
+    if (holder == undefined || key == undefined) {
+      return undefined;
+    }
+
+    const address = this.recordAddress(frame, holder);
+    const end = frame.made.block("keyed.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    for (const field of fields) {
+      const isLast = values.length == fields.length - 1;
+      let next = end;
+      if (!isLast) {
+        next = this.keyTested(frame, key, field.name);
+      }
+
+      const name = field.name;
+      const place = this.fieldAt(frame, address, holder.tz, name, expr.loc);
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const own = this.owning(frame, this.loaded(frame, place));
+      const boxed = this.converted(frame, own, wanted, expr.loc);
+      if (boxed == undefined) {
+        return undefined;
+      }
+
+      values.push(boxed.value);
+      blocks.push(frame.made.currentBlock());
+      frame.made.branch(end);
+      if (!isLast) {
+        frame.made.open(next);
+      }
+    }
+
+    frame.made.open(end);
+    this.dropping(frame, key);
+    this.dropping(frame, holder);
+
+    const value = frame.made.phi(kPointerType, values, blocks);
+
+    return { type: kPointerType, value, tz: wanted, owned: true };
   }
 
   private keyedField(

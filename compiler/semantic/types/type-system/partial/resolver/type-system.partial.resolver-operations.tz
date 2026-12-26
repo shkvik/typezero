@@ -29,6 +29,14 @@ partial class TypeSystem {
       return this.store.plain(TypeKind.Error);
     }
 
+    return this.keysOf(operand, ref.loc, context);
+  }
+
+  private keysOf(
+    operand: Type,
+    loc: int,
+    context: Read<TypeContext>,
+  ): Type {
     switch (operand.kind) {
       case TypeKind.TypeParameter:
       case TypeKind.Operation:
@@ -41,7 +49,7 @@ partial class TypeSystem {
         return this.namesOf(fields);
       }
       default:
-        return this.keysOfOther(operand, ref.loc, context);
+        return this.keysOfOther(operand, loc, context);
     }
   }
 

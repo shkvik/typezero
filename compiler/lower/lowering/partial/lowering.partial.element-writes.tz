@@ -29,6 +29,13 @@ partial class Lowering {
       return this.byteAssigned(frame, expr, target);
     }
 
+    if (this.isKeyedObject(object) && expr.op == undefined) {
+      return this.keyedWritten(frame, expr, target, object);
+    }
+    if (this.isKeyedObject(object)) {
+      return this.keyedUpdated(frame, expr, target, object);
+    }
+
     const item = this.itemOf(object);
     const element = this.typeOrUndefined(item);
     if (item == undefined || element == undefined) {

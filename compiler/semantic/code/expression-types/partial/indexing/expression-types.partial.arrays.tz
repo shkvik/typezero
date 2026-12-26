@@ -169,12 +169,23 @@ partial class ExpressionTypes {
   ): void {
     const tree = this.types.program.tree;
 
-    let index = 0;
+    const elements = tree.elementsOf(expr.elementsList);
+    const isEmpty = elements.map((element) =>
+      this.types.isEmptyList(tree.exprOf(element.exprId)),
+    );
 
-    for (const element of tree.elementsOf(expr.elementsList)) {
-      this.firstPassElement(element, index, item, draft, module);
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (element != undefined && isEmpty[index] != true) {
+        this.firstPassElement(element, index, item, draft, module);
+      }
+    }
 
-      index += 1;
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (element != undefined && isEmpty[index] == true) {
+        this.firstPassElement(element, index, item, draft, module);
+      }
     }
   }
 

@@ -1,0 +1,114 @@
+// A union that holds a list of itself: a tree without a class of its own.
+
+type Tree = string | Tree[];
+type Branch = Leaf | Branch[];
+type Leaf = { readonly text: string };
+type Nested<T> = T | Nested<T>[];
+type Value = string | int | boolean | Value[] | Record<string, Value>;
+
+function flatten(tree: Read<Tree>, into: string[]): void {
+  if (typeof tree == "string") {
+    into.push(tree);
+
+    return;
+  }
+
+  for (const one of tree) {
+    flatten(one, into);
+  }
+}
+
+function depth(value: Read<Nested<int>>): int {
+  if (!Array.isArray(value)) {
+    return 0;
+  }
+
+  let best = 0;
+
+  for (const one of value) {
+    best = Math.max(best, depth(one));
+  }
+
+  return best + 1;
+}
+
+function letters(branch: Read<Branch>): int {
+  if (!Array.isArray(branch)) {
+    return branch.text.length;
+  }
+
+  let sum = 0;
+
+  for (const one of branch) {
+    sum += letters(one);
+  }
+
+  return sum;
+}
+
+function shown(value: Read<Value>): string {
+  if (typeof value == "string") {
+    return value;
+  }
+  if (typeof value == "int") {
+    return `${value}`;
+  }
+  if (typeof value == "boolean") {
+    return "flag";
+  }
+  if (Array.isArray(value)) {
+    const parts = value.map((one) => shown(one));
+
+    return `[${parts.join(" ")}]`;
+  }
+
+  return Object.keys(value).join("/");
+}
+
+function grown(first: Own<Tree>): Tree {
+  const made: Tree[] = [first, "end"];
+
+  return made;
+}
+
+function changed(): void {
+  const list: Tree[] = ["a", ["b", "c"]];
+
+  list[0] = ["z"];
+  list.push("d");
+  console.log(list);
+
+  const last = list.pop();
+
+  console.log(last, list.length);
+}
+
+function deep(): void {
+  let tree: Tree = "a";
+
+  for (let index = 0; index < 100000; index++) {
+    const next: Tree = [tree];
+
+    tree = next;
+  }
+
+  console.log("deep", Array.isArray(tree));
+}
+
+function main(): void {
+  const tree: Tree = ["a", ["b", ["c", "d"]]];
+  const words: string[] = [];
+
+  flatten(tree, words);
+  console.log(words.join(","), tree);
+  console.log(grown(["x"]));
+
+  const value: Value = [1, "a", true, ["b"], { x: 1, y: ["z"] }];
+
+  console.log(shown(value));
+  console.log(depth([1, [2, [3]]]), letters([{ text: "ab" }, [{ text: "c" }]]));
+  changed();
+  deep();
+}
+
+main();

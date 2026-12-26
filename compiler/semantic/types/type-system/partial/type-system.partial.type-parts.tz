@@ -73,46 +73,58 @@ partial class TypeSystem {
   }
 
   public readonly mentionsParameter(type: Type): boolean {
+    const seen = new Set<int>();
+
+    return this.isGenericInside(type, seen);
+  }
+
+  private readonly isGenericInside(type: Type, seen: Set<int>): boolean {
+    if (seen.has(type.id)) {
+      return false;
+    }
+
+    seen.add(type.id);
+
     switch (type.kind) {
       case TypeKind.TypeParameter:
       case TypeKind.Operation:
       case TypeKind.Error:
         return true;
       case TypeKind.Array:
-        return this.mentionsParameter(this.store.itemOf(type));
+        return this.isGenericInside(this.store.itemOf(type), seen);
       case TypeKind.Tuple:
         return this.store
           .itemsOf(type)
-          .some((item) => this.mentionsParameter(item));
+          .some((item) => this.isGenericInside(item, seen));
       case TypeKind.Union:
         return this.store
           .partsOf(type)
-          .some((part) => this.mentionsParameter(part));
+          .some((part) => this.isGenericInside(part, seen));
       case TypeKind.Function: {
         const shape = this.store.functionShapeOf(type);
         const params = shape.params.map((param) => param.type);
 
         return (
-          this.mentionsParameter(shape.result) ||
-          params.some((param) => this.mentionsParameter(param))
+          this.isGenericInside(shape.result, seen) ||
+          params.some((param) => this.isGenericInside(param, seen))
         );
       }
       case TypeKind.Result:
         return (
-          this.mentionsParameter(this.store.valueOf(type)) ||
-          this.mentionsParameter(this.store.errorOf(type))
+          this.isGenericInside(this.store.valueOf(type), seen) ||
+          this.isGenericInside(this.store.errorOf(type), seen)
         );
       case TypeKind.Promise:
-        return this.mentionsParameter(this.store.valueOf(type));
+        return this.isGenericInside(this.store.valueOf(type), seen);
       case TypeKind.Dict:
         return (
-          this.mentionsParameter(this.store.keyOf(type)) ||
-          this.mentionsParameter(this.store.valueOf(type))
+          this.isGenericInside(this.store.keyOf(type), seen) ||
+          this.isGenericInside(this.store.valueOf(type), seen)
         );
       case TypeKind.Instance:
         return this.store
           .argsOf(type)
-          .some((arg) => this.mentionsParameter(arg));
+          .some((arg) => this.isGenericInside(arg, seen));
       default:
         return false;
     }

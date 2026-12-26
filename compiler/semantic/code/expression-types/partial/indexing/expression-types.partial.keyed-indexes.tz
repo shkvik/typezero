@@ -43,7 +43,7 @@ partial class ExpressionTypes {
 
     const exprIndex = tree.exprOf(expr.indexId);
     const choices = this.keyChoices(exprIndex, key, module);
-    const chosen = this.chosenField(object, choices);
+    const chosen = this.readChoice(object, choices);
     if (chosen != undefined) {
       return chosen;
     }
@@ -85,6 +85,29 @@ partial class ExpressionTypes {
     }
 
     return this.keyedFieldType(object, choices);
+  }
+
+  private readChoice(
+    object: ObjectType,
+    choices: Type | undefined,
+  ): Type | undefined {
+    const same = this.chosenField(object, choices);
+    if (same != undefined || choices == undefined) {
+      return same;
+    }
+
+    const types: Type[] = [];
+
+    for (const part of this.types.partsOfType(choices)) {
+      const type = this.keyedFieldType(object, part);
+      if (type == undefined) {
+        return undefined;
+      }
+
+      types.push(type);
+    }
+
+    return this.types.store.unionOf(types);
   }
 
   private keyChoices(index: Expr, key: Type, module: int): Type | undefined {
