@@ -573,6 +573,9 @@ partial class Lowering {
       if (object != undefined && this.isFieldCall(object, callee)) {
         return this.closureCall(frame, call, callee);
       }
+      if (this.isDateType(object)) {
+        return this.dateMethod(frame, call, callee);
+      }
       if (object != undefined && object.kind == TypeKind.Instance) {
         return this.methodCall(frame, call, callee, object);
       }

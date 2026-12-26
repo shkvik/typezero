@@ -4,7 +4,7 @@
 // 1970 that JavaScript has, where node would make an Invalid Date. Only
 // texts keep to the dates of JavaScript, as Date.parse of node does.
 const last = new Date(8640000000000000)
-console.log(last, last.toJSON(), JSON.stringify([last]))
+console.log(last, last.toJSON(), JSON.stringify([new Date(last)]))
 last.setUTCDate(last.getUTCDate() + 1)
 console.log(last.toISOString(), last.getTime(), last.toUTCString())
 const far = new Date(9000000000000000)
@@ -34,14 +34,6 @@ const summer = new Date(2026 + 400000, 6, 1, 12, 0)
 console.log(summer.getFullYear(), summer.getMonth(), summer.getHours(), summer.getTimezoneOffset())
 const winter = new Date(2026 + 400000, 0, 1, 12, 0)
 console.log(winter.getHours(), winter.getTimezoneOffset(), winter.toISOString())
-
-// Intl writes them too, in any digits.
-const shown = new Date(200000000000000000)
-const utc = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "long", timeStyle: "medium" })
-console.log(utc.format(shown), "|", utc.format(far), "|", utc.format(start))
-console.log(new Intl.DateTimeFormat("ar-EG", { timeZone: "UTC", dateStyle: "full" }).format(shown))
-console.log(new Intl.DateTimeFormat("en", { timeZone: "UTC", year: "2-digit", month: "2-digit" }).format(shown))
-console.log(utc.formatToParts(shown).filter((p) => p.type == "year"))
 
 // Texts stay within the dates of JavaScript.
 const text = process.argv[2] ?? "+275760-09-14T00:00:00Z"

@@ -1,0 +1,371 @@
+const kFarTime = 8640000000000000;
+const kLastSecond = 2147483647000;
+const kCycle = 12622780800000;
+const kNearStart = 1893456000000;
+const kZoneField = 15;
+const kSavingField = 16;
+const kNextChange = 0;
+const kPreviousChange = 3;
+const kFarNumber = 9000000000000000.0;
+
+class ZoneClock {
+  private calendar: Raw<uint8>;
+  private isOpen: boolean;
+  private from: int;
+  private to: int;
+  private offset: int;
+  private saving: int;
+
+  @Unsafe({
+    uses: [UnsafeUse.Memory],
+    reason: "a zero address is never read while the clock is not open",
+  })
+  public constructor() {
+    this.calendar = bitsRaw(0);
+    this.isOpen = false;
+    this.from = 0;
+    this.to = 0;
+    this.offset = 0;
+    this.saving = 0;
+  }
+
+  public offsetAt(time: int): int {
+    this.move(time);
+
+    return this.offset;
+  }
+
+  public isSavingAt(time: int): boolean {
+    this.move(time);
+
+    return this.saving != 0;
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+    reason: "the name has room for as many units as the call is told",
+  })
+  public nameAt(time: int): string {
+    const isSaving = this.isSavingAt(namedTime(time));
+    const status = new IcuStatus();
+    const cells = allocate<uint16>(128);
+    let kind: int32 = 0;
+
+    if (isSaving) {
+      kind = 2;
+    }
+
+    const none = bitsRaw(0);
+    const calendar = this.calendar;
+    const written = ucal_getTimeZoneDisplayName(
+      calendar,
+      kind,
+      none,
+      cells,
+      128,
+      status,
+    );
+    const count = Math.max(Math.min(written.toInt(), 127), 0);
+    const room = textRoom<uint16>(count);
+
+    copyCells(cells, 0, room, 0, count);
+    release(cells);
+
+    return textClosed(room, count, false);
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Foreign],
+    reason: "the calendar is open, and the status is a whole record",
+  })
+  private move(time: int): void {
+    const near = nearTime(time);
+
+    if (!this.isOpen) {
+      this.open();
+    } else if (near >= this.from && near < this.to) {
+      return;
+    }
+
+    const status = new IcuStatus();
+    const calendar = this.calendar;
+
+    ucal_setMillis(calendar, near.toDouble(), status);
+
+    const zone = ucal_get(calendar, kZoneField, status).toInt();
+    const saving = ucal_get(calendar, kSavingField, status).toInt();
+
+    this.saving = saving;
+    this.offset = zone + saving;
+    this.from = this.changeAt(kPreviousChange, -kMostTime);
+    this.to = this.changeAt(kNextChange, kMostTime);
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Foreign],
+    reason: "the calendar is open, and the moment is a whole record",
+  })
+  private changeAt(kind: int32, missing: int): int {
+    const status = new IcuStatus();
+    const moment = new IcuMoment();
+    const calendar = this.calendar;
+    const isFound = ucal_getTimeZoneTransitionDate(
+      calendar,
+      kind,
+      moment,
+      status,
+    );
+    const isWritten = isFound != 0 && status.code <= 0;
+    const time = moment.time;
+
+    if (!isWritten || !(time > -kFarNumber && time < kFarNumber)) {
+      return missing;
+    }
+
+    return Math.round(time).toInt();
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+    reason: "the name of the zone is alive until the calendar has it",
+  })
+  private open(): void {
+    const status = new IcuStatus();
+    const name = environmentValue("TZ") ?? systemZone();
+    const count = name.length;
+    const cells = zoneCells(name);
+    const none = bitsRaw(0);
+
+    if (count == 0) {
+      const system = cellsAt<uint16>(none, 0);
+
+      this.calendar = ucal_open(system, 0, none, 0, status);
+    } else {
+      this.calendar = ucal_open(cells, count.toInt32(), none, 0, status);
+    }
+
+    release(cells);
+    this.isOpen = true;
+  }
+}
+
+const kMiddleAsia = "Central Asia Standard Time";
+const kZoneRecordSize = 432;
+const kStandardBias = 84;
+const kZoneKeyPlace = 172;
+const kZoneKeySize = 128;
+const kFixedPlace = 428;
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the callers give cells that hold size units",
+})
+function unitsText(cells: Raw<uint16>, size: int): string {
+  let count = 0;
+
+  while (count < size && unitAt(cells, count) != 0) {
+    count += 1;
+  }
+
+  const room = textRoom<uint16>(count);
+
+  copyCells(cells, 0, room, 0, count);
+
+  return textClosed(room, count, false);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the name has room for as many units as the call is told",
+})
+function countryCode(): string {
+  const cells = allocate<uint16>(8);
+  const written = GetGeoInfoW(GetUserGeoID(16), 4, cells, 8, 0);
+  let code = "";
+
+  if (written > 0) {
+    code = unitsText(cells, 8);
+  }
+
+  release(cells);
+
+  return code;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the new cells have name.length + 1 places, all of them written",
+})
+function byteCells(name: Read<string>): Raw<uint8> {
+  const count = name.length;
+  const cells = allocate<uint8>(count + 1);
+
+  for (let index = 0; index < count; index++) {
+    putUnit(cells, index, name.charCodeAt(index));
+  }
+
+  putUnit(cells, count, 0);
+
+  return cells;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the texts end with a zero, and the answer has room for 128 units",
+})
+function zoneOfKey(key: Read<string>, country: Read<string>): string {
+  const status = new IcuStatus();
+  const units = zoneCells(key);
+  const region = byteCells(country);
+  const cells = allocate<uint16>(128);
+  const size = key.length.toInt32();
+  const written = ucal_getTimeZoneIDForWindowsID(
+    units,
+    size,
+    region,
+    cells,
+    128,
+    status,
+  );
+  let name = "";
+
+  if (written > 0 && status.code <= 0) {
+    name = unitsText(cells, 128);
+  }
+
+  release(cells);
+  release(region);
+  release(units);
+
+  return name;
+}
+
+function fixedZone(bias: int): string {
+  const hours = bias / 60;
+
+  if (bias % 60 != 0) {
+    return "";
+  }
+  if (hours < 0) {
+    return `Etc/GMT${hours}`;
+  }
+
+  return `Etc/GMT+${hours}`;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the record of the system has 432 bytes, and it is filled whole",
+})
+function systemZone(): string {
+  const record = allocate<uint8>(kZoneRecordSize);
+
+  GetDynamicTimeZoneInformation(record);
+
+  const place = cellsAt<uint16>(record, kZoneKeyPlace);
+  const key = unitsText(place, kZoneKeySize);
+  const bias = peekAt(cellsAt<int32>(record, 0), 0).toInt();
+  const standard = peekAt(cellsAt<int32>(record, kStandardBias), 0).toInt();
+  const isFixed = unitAt(record, kFixedPlace) != 0;
+
+  release(record);
+
+  if (isFixed) {
+    return fixedZone(bias + standard);
+  }
+
+  const country = countryCode();
+  let name = zoneOfKey(key, country);
+
+  if (name == "") {
+    name = zoneOfKey(key, "001");
+  }
+  if (name == "Asia/Almaty" && key == kMiddleAsia) {
+    return "Asia/Bishkek";
+  }
+
+  return name;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the new cells have name.length + 1 places, all of them written",
+})
+function zoneCells(name: Read<string>): Raw<uint16> {
+  const count = name.length;
+  const cells = allocate<uint16>(count + 1);
+  const narrow = textCells<uint8>(name);
+  const wide = textCells<uint16>(name);
+
+  if (narrow != undefined) {
+    copyCells(narrow, 0, cells, 0, count);
+  } else if (wide != undefined) {
+    copyCells(wide, 0, cells, 0, count);
+  }
+
+  putUnit(cells, count, 0);
+
+  return cells;
+}
+
+const kZoneClock = new ZoneClock();
+
+function nearTime(time: int): int {
+  if (time >= -kFarTime && time <= kFarTime) {
+    return time;
+  }
+
+  return floorRest(added(time, -kNearStart), kCycle) + kNearStart;
+}
+
+function isLeapYear(year: int): boolean {
+  return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+}
+
+function sameYear(year: int): int {
+  const weekday = floorRest(daysOf(year, 1, 1) + 4, 7);
+  let near = 1967;
+
+  if (isLeapYear(year)) {
+    near = 1956;
+  }
+
+  return 2008 + ((near + (weekday * 12) % 28 + 84 - 2008) % 28);
+}
+
+function namedTime(time: int): int {
+  if (time >= 0 && time <= kLastSecond) {
+    return time;
+  }
+
+  const year = sameYear(yearIn(time));
+  const days = daysOf(year, monthIn(time) + 1, dateIn(time));
+
+  return days * kDay + floorRest(time, kDay);
+}
+
+function offsetOf(time: int): int {
+  return kZoneClock.offsetAt(time);
+}
+
+function localOf(time: int): int {
+  return added(time, offsetOf(time));
+}
+
+function utcOf(local: int): int {
+  const before = offsetOf(added(local, -kDay));
+  const first = added(local, -before);
+
+  if (offsetOf(first) == before) {
+    return first;
+  }
+
+  const after = offsetOf(added(local, kDay));
+  const second = added(local, -after);
+
+  if (offsetOf(second) == after) {
+    return second;
+  }
+
+  return first;
+}

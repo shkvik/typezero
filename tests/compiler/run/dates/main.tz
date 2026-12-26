@@ -1,0 +1,159 @@
+// Dates: the moments, their fields and texts in UTC, the setters, the order,
+// and dates inside objects, tables, `unknown` and copies.
+
+type Task = { name: string; due?: Date };
+
+class Meeting {
+  public readonly title: string;
+  private readonly at: Date;
+
+  public constructor(title: string, at: Own<Date>) {
+    this.title = title;
+    this.at = at;
+  }
+
+  public postpone(days: int): void {
+    this.at.setUTCDate(this.at.getUTCDate() + days);
+  }
+
+  public readonly when(): string {
+    return this.at.toISOString();
+  }
+}
+
+function fields(date: Read<Date>): void {
+  console.log(date, date.getTime(), date.valueOf(), +date, Number(date));
+  console.log(date.toISOString(), date.toJSON(), date.toUTCString());
+  console.log(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCDay(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds(),
+    date.getUTCMilliseconds(),
+  );
+}
+
+function setters(): void {
+  const date = new Date(Date.UTC(2026, 0, 31, 10, 20, 30, 40));
+
+  date.setUTCMonth(date.getUTCMonth() + 1);
+  console.log(date);
+  console.log(date.setUTCDate(0), date);
+  date.setUTCHours(date.getUTCHours() - 30, 5);
+  console.log(date);
+  date.setUTCFullYear(2028, 1, 29);
+  date.setUTCMinutes(1, 2, 3);
+  console.log(date);
+  date.setUTCSeconds(59);
+  date.setUTCMilliseconds(999);
+  console.log(date, date.setTime(5), date);
+}
+
+function order(): void {
+  const first = new Date(Date.UTC(2026, 0, 1));
+  const last = new Date(Date.UTC(2026, 11, 31, 23, 59, 59, 999));
+  const dates = [new Date(last), new Date(first), new Date(0)];
+
+  console.log(last - first, first < last, first >= last, first <= first);
+  console.log(first == first, first == new Date(first));
+  dates.sort((one, two) => one.getTime() - two.getTime());
+  console.log(dates, dates.filter((one) => one > first).length);
+}
+
+function shown(value: unknown): string {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (typeof value == "string") {
+    return value;
+  }
+
+  return "other";
+}
+
+function read(value: Read<Date | string>): string {
+  if (value instanceof Date) {
+    return `date ${value.getTime()}`;
+  }
+
+  return value;
+}
+
+function parsed(text: string): void {
+  const time = Date.parse(text);
+  if (time.isErr()) {
+    console.log(time.error.code, time.error.text);
+
+    return;
+  }
+
+  console.log(time.value, new Date(time.value));
+}
+
+function holders(): void {
+  const meeting = new Meeting("plan", new Date(Date.UTC(2026, 9, 23, 9)));
+  const tasks: Task[] = [{ name: "write", due: new Date(1) }, { name: "rest" }];
+  const map = new Map<string, Date>();
+
+  meeting.postpone(10);
+  map.set("start", new Date(2));
+  console.log(meeting, meeting.when(), map, map.get("start")?.getTime());
+  console.log(JSON.stringify(tasks), JSON.stringify({ at: new Date(3) }));
+
+  for (const task of tasks) {
+    console.log(task, task.due?.getUTCDate(), task.due == undefined);
+  }
+}
+
+function copies(): void {
+  const date = new Date(5);
+  const same = structuredClone(date);
+  const task: Task = { name: "copy", due: new Date(6) };
+  const other = structuredClone(task);
+
+  same.setTime(7);
+  other.due?.setTime(8);
+  console.log(date, same, task, other);
+}
+
+function local(): void {
+  const date = new Date(2026, 5, 15, 10, 30, 20, 7);
+
+  console.log(date.getFullYear(), date.getMonth(), date.getDate());
+  console.log(date.getDay(), date.getHours(), date.getMinutes());
+  console.log(date.getSeconds(), date.getMilliseconds());
+  console.log(date.toDateString(), date.toString().slice(0, 24));
+  date.setDate(date.getDate() + 20);
+  date.setHours(1, 2, 3, 4);
+  console.log(date.toDateString(), date.toTimeString().slice(0, 8));
+
+  const back = Date.parse(date.toString());
+
+  console.log(back.unwrapOr(0) == date.getTime() - 4);
+  console.log(`${date}` == date.toString(), String(date) == date.toString());
+}
+
+function now(): void {
+  const before = Date.now();
+  const date = new Date();
+
+  console.log(date.getTime() >= before, date.getTime() <= Date.now());
+}
+
+fields(new Date(1792692000123));
+fields(new Date(-1));
+fields(new Date(-62198755200000));
+setters();
+order();
+console.log(shown(new Date(0)), shown("text"), shown(5));
+console.log(read(new Date(9)), read("text"));
+parsed("2026-10-23T10:00:00Z");
+parsed("Fri, 23 Oct 2026 10:00:00 GMT");
+parsed("someday");
+holders();
+copies();
+local();
+now();

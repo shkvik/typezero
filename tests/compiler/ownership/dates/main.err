@@ -1,0 +1,9 @@
+main.tz:9:10: error TZ4004: 'date' was given away on line 7, so it cannot be used here
+  return date.getTime() + other.getTime();
+         ^
+main.tz:20:16: error TZ4012: 'event.at' belongs to 'event', so it cannot be returned as a value of its own; return 'Read<T>' to lend it, or a copy
+  return event.at;
+               ^
+main.tz:24:9: error TZ4021: 'event.at' is only lent for reading here, so it cannot be changed
+  event.at.setTime(5);
+        ^

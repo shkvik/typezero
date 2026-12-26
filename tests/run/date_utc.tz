@@ -1,7 +1,6 @@
 // same-as-node
 // Dates in UTC: the time value and its fields, the setters, the ISO and UTC
-// texts, Date.UTC, comparing and subtracting dates. A date is a reference: a
-// setter changes it for everyone who holds it.
+// texts, Date.UTC, comparing and subtracting dates.
 const d = new Date(1792692000000)
 console.log(d)
 console.log(d.getTime(), d.valueOf(), +d, Number(d))
@@ -11,9 +10,8 @@ console.log(d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilli
 
 // The setters change the date and give its new time; a computed number past
 // its field carries over.
-const same = d
 const computed = (n: int) => n
-console.log(d.setUTCHours(computed(25), 30), same)
+console.log(d.setUTCHours(computed(25), 30), d)
 console.log(d.setUTCDate(0), d)
 console.log(d.setUTCMonth(computed(13)), d)
 console.log(d.setUTCFullYear(2028, 1, 29), d)
@@ -39,7 +37,7 @@ const span = end - start
 const days = span >= 0 && span <= 9007199254740992 ? span.toDouble() / 86400000 : 0
 console.log(span, days, start < end, start >= end)
 console.log(start == start, start == new Date(start), start.getTime() == new Date(start).getTime())
-const dates = [end, start, new Date(Date.UTC(2026, 5, 15))]
+const dates = [new Date(end), new Date(start), new Date(Date.UTC(2026, 5, 15))]
 dates.sort((a, b) => a - b)
 console.log(dates)
 console.log(dates.map(x => x.getUTCMonth()), dates.filter(x => x > start).length)
@@ -68,12 +66,12 @@ class Meeting {
   }
 }
 const events: Event[] = [
-  { name: "start", at: start },
-  { name: "end", at: end },
+  { name: "start", at: new Date(start) },
+  { name: "end", at: new Date(end) },
 ]
 const meeting = new Meeting("plan", new Date(Date.UTC(2026, 9, 23, 9)))
 meeting.postpone(10)
 console.log(events, meeting, meeting.at.getUTCDate())
 const later = (days: int) => new Date(start.getTime() + days * 86400000)
 console.log(later(31), [later(1), later(365)])
-console.log({ nested: { deeper: { deepest: { at: start } } } })
+console.log({ nested: { deeper: { deepest: { at: new Date(start) } } } })

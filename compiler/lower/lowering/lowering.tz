@@ -86,6 +86,7 @@ import "./partial/lowering.partial.tuple-lists.tz";
 import "./partial/lowering.partial.list-copies.tz";
 import "./partial/lowering.partial.keyed-writes.tz";
 import "./partial/lowering.partial.key-tests.tz";
+import "./partial/lowering.partial.dates.tz";
 import "./partial/lowering.partial.maps.tz";
 import "./partial/lowering.partial.set-combines.tz";
 import "./partial/lowering.partial.inheritance.tz";

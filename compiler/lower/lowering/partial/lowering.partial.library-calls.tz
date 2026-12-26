@@ -43,6 +43,7 @@ import {
   kGuestShownName,
   kGuestsClearedName,
   kParseFloatName,
+  kDateName,
 } from "../const/lowering.const.tz";
 import {
   Frame,
@@ -386,6 +387,9 @@ partial class Lowering {
   ): IrValue | undefined {
     if (callee.name == kNumberName) {
       return this.numberOf(frame, call);
+    }
+    if (callee.name == kDateName) {
+      return this.dateNamedCall(frame, call);
     }
     if (callee.name == kParseIntName) {
       return this.parsedInteger(frame, call);

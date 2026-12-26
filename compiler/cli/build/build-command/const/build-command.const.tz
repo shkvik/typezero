@@ -18,6 +18,12 @@ export const kLinkerArguments = [
   "/machine:x64",
 ];
 export const kSystemLibraries = ["/defaultlib:libcmt", "/defaultlib:kernel32"];
+export const kZoneOpening = "ucal_open";
+export const kZoneLibraries = [
+  "/defaultlib:icu",
+  "/defaultlib:delayimp",
+  "/delayload:icu.dll",
+];
 export const kModelNote =
   "the memory model could not prove that the program never breaks memory: " +
   "the program is not built";

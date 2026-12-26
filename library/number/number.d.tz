@@ -70,14 +70,16 @@ export interface NumberConstructor {
    * numbers is taken too.
    * @example Number(true) // 1
    */
-  (value: MathNumber | Bit.Wrap32 | Bit.Wrap64 | boolean | decimal): double;
+  (
+    value: Read<MathNumber | Bit.Wrap32 | Bit.Wrap64 | boolean | decimal>,
+  ): double;
   /**
    * Reads a number from a text; an error when the text is not a number.
    * @example Number("2.5") // ok(2.5)
    */
-  (value: string): Result<double, NumberError>;
+  (value: Read<string>): Result<double, NumberError>;
   /** The milliseconds of the date since the start of 1970. */
-  (value: Date): int;
+  (value: Read<Date>): int;
 
   /** The largest integer a double holds exactly: 2 ** 53 - 1. */
   readonly MAX_SAFE_INTEGER: double;

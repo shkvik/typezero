@@ -31,6 +31,8 @@ import {
   kUnsafeModuleName,
   kOpenKinds,
   kReflectName,
+  kBooleanName,
+  kStringClass,
 } from "../../const/expression-types.const.tz";
 import { DoorState } from "../../../../types/type-resolver/types/type-resolver.types.tz";
 import {
@@ -123,6 +125,20 @@ partial class ExpressionTypes {
     }
     if (isLibrary && callee.name == kNumberName) {
       return this.numberCall(expr, module);
+    }
+    if (isLibrary && callee.name == kStringClass) {
+      const given = tree.argumentsOf(expr.argsList);
+
+      this.looseArguments(given, module);
+
+      return this.types.store.plain(TypeKind.String);
+    }
+    if (isLibrary && callee.name == kBooleanName) {
+      const given = tree.argumentsOf(expr.argsList);
+
+      this.looseArguments(given, module);
+
+      return this.types.store.plain(TypeKind.Boolean);
     }
     if (isLibrary && target.kind != SymbolKind.Function) {
       return this.types.store.plain(TypeKind.Error);

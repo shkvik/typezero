@@ -361,6 +361,14 @@ partial class Lowering {
     if (this.isTextArray(array.tz)) {
       return this.textsJoined(frame, call, array, separator);
     }
+    if (this.isDateType(this.itemOf(array.tz))) {
+      const texts = this.dateTexts(frame, array, call.loc);
+      if (texts == undefined) {
+        return undefined;
+      }
+
+      return this.textsJoined(frame, call, texts, separator);
+    }
 
     return this.valuesJoined(frame, call, array, separator);
   }

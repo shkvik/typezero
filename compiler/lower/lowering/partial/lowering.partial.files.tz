@@ -386,6 +386,7 @@ partial class Lowering {
     }
 
     this.fixedFields(frame, object, layout, order);
+    this.statusDates(frame, object, layout);
     made.finishValue(object);
     this.orderMakers.set(key, made.callee.fn);
 

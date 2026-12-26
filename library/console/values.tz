@@ -25,6 +25,7 @@ import {
   jsonOrder,
   jsonValueAt,
 } from "tz:jsons";
+import { toISOString } from "tz:dates";
 import { panic } from "tz:intrinsics";
 import {
   TextBuilder,
@@ -115,6 +116,8 @@ function objectFormatted(
     formatted(context, out, type, boxedPlace(object, layout), depth);
   } else if ((flags & holderFlag()) != 0) {
     formatted(context, out, heldType(layout), heldPlace(object, layout), depth);
+  } else if ((flags & dateFlag()) != 0) {
+    out.add(dateText(object, layout));
   } else if ((flags & 1) != 0) {
     tupleFormatted(context, out, object, layout, depth);
   } else if ((flags & 262144) != 0) {

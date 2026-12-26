@@ -398,6 +398,7 @@ export const kRuntimeModules = [
   "tz:paths",
   "tz:maths",
   "tz:time",
+  "tz:dates",
   "tz:process",
   "tz:decimals",
   "tz:children",
@@ -414,6 +415,7 @@ export const kFilesModule = "tz:files";
 export const kPathsModule = "tz:paths";
 export const kMathsModule = "tz:maths";
 export const kTimeModule = "tz:time";
+export const kDatesModule = "tz:dates";
 export const kProcessModule = "tz:process";
 export const kProcessCalls = ["exit", "cwd", "uptime"];
 export const kEnvName = "env";
@@ -559,3 +561,16 @@ export const kSharedDropText =
   "an own value is freed while something else still counts it";
 export const kKeptByObject =
   "a value of a field given away by its key (write the result as 'Read<T[K]>' and the object as 'Lent<T>')";
+export const kDateLayoutFlag = 1048576;
+export const kDateName = "Date";
+export const kDateTime = "time";
+export const kDateFields = 7;
+export const kDateTimeMethods = ["getTime", "valueOf"];
+export const kDateTextMethods = [
+  "toISOString",
+  "toJSON",
+  "toUTCString",
+  "toString",
+  "toDateString",
+  "toTimeString",
+];

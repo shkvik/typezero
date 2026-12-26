@@ -1,0 +1,241 @@
+import { environmentValue } from "tz:files";
+import { replace } from "tz:mem";
+import {
+  Raw,
+  allocate,
+  bitsRaw,
+  cellsAt,
+  copyCells,
+  peekAt,
+  putUnit,
+  rawBits,
+  release,
+  textCells,
+  textClosed,
+  textRoom,
+  unitAt,
+} from "tz:unsafe";
+import {
+  IcuMoment,
+  IcuStatus,
+  ucal_get,
+  ucal_getTimeZoneDisplayName,
+  ucal_getTimeZoneIDForWindowsID,
+  ucal_getTimeZoneTransitionDate,
+  ucal_open,
+  ucal_setMillis,
+} from "tz:win32/icu";
+import {
+  GetDynamicTimeZoneInformation,
+  GetGeoInfoW,
+  GetUserGeoID,
+} from "tz:win32/kernel32";
+
+const kSecond = 1000;
+const kMinute = 60000;
+const kHour = 3600000;
+const kDay = 86400000;
+const kMostTime = 9223372036854775807;
+const kMostYear = 400000000;
+const kMostMonth = 4800000000;
+
+function floorDivided(value: int, by: int): int {
+  if (by <= 0) {
+    return 0;
+  }
+
+  const quotient = value / by;
+
+  if (value % by < 0) {
+    return quotient - 1;
+  }
+
+  return quotient;
+}
+
+function floorRest(value: int, by: int): int {
+  if (by <= 0) {
+    return 0;
+  }
+
+  const rest = value % by;
+
+  if (rest < 0) {
+    return rest + by;
+  }
+
+  return rest;
+}
+
+function limited(value: int, most: int): int {
+  return Math.max(Math.min(value, most), -most);
+}
+
+function added(first: int, second: int): int {
+  if (second > 0 && first > kMostTime - second) {
+    return kMostTime;
+  }
+  if (second < 0 && first < -kMostTime - 1 - second) {
+    return -kMostTime - 1;
+  }
+
+  return first + second;
+}
+
+function scaled(value: int, unit: int): int {
+  if (unit <= 0) {
+    return 0;
+  }
+
+  const most = kMostTime / unit;
+
+  if (value > most) {
+    return kMostTime;
+  }
+  if (value < -most) {
+    return -kMostTime - 1;
+  }
+
+  return value * unit;
+}
+
+function daysOf(year: int, month: int, day: int): int {
+  let counted = year;
+
+  if (month <= 2) {
+    counted -= 1;
+  }
+
+  const era = floorDivided(counted, 400);
+  const inEra = counted - era * 400;
+  const shifted = (month + 9) % 12;
+  const inYear = (153 * shifted + 2) / 5 + day - 1;
+  const inCycle = inEra * 365 + inEra / 4 - inEra / 100 + inYear;
+
+  return era * 146097 + inCycle - 719468;
+}
+
+function civilOf(days: int): int {
+  const shifted = days + 719468;
+  const era = floorDivided(shifted, 146097);
+  const inEra = shifted - era * 146097;
+  const past = inEra - inEra / 1460 + inEra / 36524 - inEra / 146096;
+  const years = past / 365;
+  const inYear = inEra - (365 * years + years / 4 - years / 100);
+  const part = (5 * inYear + 2) / 153;
+  const day = inYear - (153 * part + 2) / 5 + 1;
+  let month = part + 3;
+  let year = years + era * 400;
+
+  if (month > 12) {
+    month -= 12;
+    year += 1;
+  }
+
+  return (year * 16 + month) * 32 + day;
+}
+
+function dayOf(time: int): int {
+  return floorDivided(time, kDay);
+}
+
+function yearIn(time: int): int {
+  return floorDivided(civilOf(dayOf(time)), 512);
+}
+
+function monthIn(time: int): int {
+  return floorRest(civilOf(dayOf(time)), 512) / 32 - 1;
+}
+
+function dateIn(time: int): int {
+  return floorRest(civilOf(dayOf(time)), 32);
+}
+
+function weekdayIn(time: int): int {
+  return floorRest(dayOf(time) + 4, 7);
+}
+
+function hoursIn(time: int): int {
+  return floorRest(time, kDay) / kHour;
+}
+
+function minutesIn(time: int): int {
+  return (floorRest(time, kHour) / kMinute) % 60;
+}
+
+function secondsIn(time: int): int {
+  return floorRest(time, kMinute) / kSecond;
+}
+
+function millisecondsIn(time: int): int {
+  return floorRest(time, kSecond);
+}
+
+function daysFrom(year: int, month: int, day: int): int {
+  const months = limited(month, kMostMonth);
+  const full = limited(year, kMostYear) + floorDivided(months, 12);
+  const first = daysOf(full, floorRest(months, 12) + 1, 1);
+
+  return added(added(first, day), -1);
+}
+
+function clockTime(
+  days: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const start = scaled(days, kDay);
+  const atHour = added(start, scaled(hours, kHour));
+  const atMinute = added(atHour, scaled(minutes, kMinute));
+  const atSecond = added(atMinute, scaled(seconds, kSecond));
+
+  return added(atSecond, milliseconds);
+}
+
+function chosen(isGiven: boolean, given: int, kept: int): int {
+  if (isGiven) {
+    return given;
+  }
+
+  return kept;
+}
+
+function fullYear(year: int): int {
+  if (year >= 0 && year <= 99) {
+    return year + 1900;
+  }
+
+  return year;
+}
+
+export function dateUTC(
+  count: int,
+  year: int,
+  month: int,
+  day: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const days = daysFrom(fullYear(year), month, chosen(count > 2, day, 1));
+
+  return clockTime(days, hours, minutes, seconds, milliseconds);
+}
+
+export function dateLocal(
+  count: int,
+  year: int,
+  month: int,
+  day: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const days = daysFrom(fullYear(year), month, chosen(count > 2, day, 1));
+
+  return utcOf(clockTime(days, hours, minutes, seconds, milliseconds));
+}

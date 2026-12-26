@@ -17,6 +17,7 @@ export const kTypedLibraries = [
   "tz:paths",
   "tz:maths",
   "tz:time",
+  "tz:dates",
   "tz:process",
   "tz:decimals",
   "tz:children",
@@ -28,6 +29,7 @@ export const kTypedLibraries = [
   "tz:jsons",
   "tz:memory",
   "tz:win32/ucrt",
+  "tz:win32/icu",
 ];
 
 export const kCheckedLibraries = [
@@ -41,6 +43,7 @@ export const kCheckedLibraries = [
   "tz:paths",
   "tz:maths",
   "tz:time",
+  "tz:dates",
   "tz:process",
   "tz:decimals",
   "tz:children",

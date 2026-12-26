@@ -437,3 +437,17 @@ export declare function VirtualFree(
   size: uint64,
   kind: uint32,
 ): int32;
+
+export declare function GetDynamicTimeZoneInformation(
+  zone: Raw<uint8>,
+): uint32;
+
+export declare function GetUserGeoID(kind: int32): int32;
+
+export declare function GetGeoInfoW(
+  place: int32,
+  kind: int32,
+  name: Raw<uint16>,
+  size: int32,
+  language: uint16,
+): int32;

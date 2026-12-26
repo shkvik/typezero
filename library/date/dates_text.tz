@@ -1,0 +1,96 @@
+const kDayNames = "SunMonTueWedThuFriSat";
+const kMonthNames = "JanFebMarAprMayJunJulAugSepOctNovDec";
+
+function digits(value: int, count: int): string {
+  return `${value}`.padStart(count, "0");
+}
+
+function shortName(names: Read<string>, index: int): string {
+  return names.slice(index * 3, index * 3 + 3);
+}
+
+function isoYear(year: int): string {
+  if (year < 0) {
+    return `-${digits(-year, 6)}`;
+  }
+  if (year > 9999) {
+    return `+${digits(year, 6)}`;
+  }
+
+  return digits(year, 4);
+}
+
+function plainYear(year: int): string {
+  if (year < 0) {
+    return `-${digits(-year, 4)}`;
+  }
+
+  return digits(year, 4);
+}
+
+function clockText(time: int): string {
+  const hours = digits(hoursIn(time), 2);
+  const minutes = digits(minutesIn(time), 2);
+  const seconds = digits(secondsIn(time), 2);
+
+  return `${hours}:${minutes}:${seconds}`;
+}
+
+export function toISOString(time: int): string {
+  const year = isoYear(yearIn(time));
+  const month = digits(monthIn(time) + 1, 2);
+  const day = digits(dateIn(time), 2);
+  const rest = digits(millisecondsIn(time), 3);
+
+  return `${year}-${month}-${day}T${clockText(time)}.${rest}Z`;
+}
+
+export function toJSON(time: int): string {
+  return toISOString(time);
+}
+
+export function toUTCString(time: int): string {
+  const weekday = shortName(kDayNames, weekdayIn(time));
+  const month = shortName(kMonthNames, monthIn(time));
+  const day = digits(dateIn(time), 2);
+  const year = plainYear(yearIn(time));
+
+  return `${weekday}, ${day} ${month} ${year} ${clockText(time)} GMT`;
+}
+
+function dayText(local: int): string {
+  const weekday = shortName(kDayNames, weekdayIn(local));
+  const month = shortName(kMonthNames, monthIn(local));
+  const day = digits(dateIn(local), 2);
+
+  return `${weekday} ${month} ${day} ${plainYear(yearIn(local))}`;
+}
+
+function zoneText(time: int): string {
+  const offset = offsetOf(time);
+  const minutes = Math.abs(offset) / kMinute;
+  const hours = digits(minutes / 60, 2);
+  const rest = digits(minutes % 60, 2);
+  const name = kZoneClock.nameAt(time);
+  let sign = "+";
+
+  if (offset < 0) {
+    sign = "-";
+  }
+
+  return `GMT${sign}${hours}${rest} (${name})`;
+}
+
+export function toDateString(time: int): string {
+  return dayText(localOf(time));
+}
+
+export function toTimeString(time: int): string {
+  return `${clockText(localOf(time))} ${zoneText(time)}`;
+}
+
+export function toString(time: int): string {
+  const local = localOf(time);
+
+  return `${dayText(local)} ${clockText(local)} ${zoneText(time)}`;
+}

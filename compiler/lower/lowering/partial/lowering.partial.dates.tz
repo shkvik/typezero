@@ -1,0 +1,537 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+  CallArgument,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBooleanType,
+  kDateFields,
+  kDateTextMethods,
+  kDateTime,
+  kDateTimeMethods,
+  kDatesModule,
+  kIntType,
+  kPointerType,
+  kTimeModule,
+  kBoxPartName,
+} from "../const/lowering.const.tz";
+import {
+  BoxTest,
+  Frame,
+  IrValue,
+  RuntimeTarget,
+  ClassLayout,
+  LayoutShape,
+} from "../types/lowering.types.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+
+partial class Lowering {
+  private readonly isDateType(type: Type | undefined): boolean {
+    return (
+      type != undefined &&
+      this.values.types.isDate(type) &&
+      this.values.classDeclOf(type) == undefined
+    );
+  }
+
+  private dateNow(frame: Read<Frame>, loc: int): IrValue | undefined {
+    const target: RuntimeTarget = { module: kTimeModule, name: "dateNow" };
+
+    return this.runtimeFunctionCall(frame, target, [], [], loc);
+  }
+
+  private dateCall(
+    frame: Read<Frame>,
+    name: string,
+    args: Read<IrValue[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const target: RuntimeTarget = { module: kDatesModule, name };
+
+    return this.runtimeFunctionCall(frame, target, [], args, loc);
+  }
+
+  private dateTime(
+    frame: Frame,
+    date: Read<IrValue>,
+    loc: int,
+  ): IrValue | undefined {
+    const place = this.fieldAt(frame, date.value, date.tz, kDateTime, loc);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    return this.loaded(frame, place);
+  }
+
+  private dateTaken(
+    frame: Frame,
+    date: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const time = this.dateTime(frame, date, loc);
+
+    this.dropping(frame, date);
+
+    return time;
+  }
+
+  private timeOrSame(
+    frame: Frame,
+    value: IrValue | undefined,
+    loc: int,
+  ): IrValue | undefined {
+    if (value == undefined || !this.isDateType(value.tz)) {
+      return value;
+    }
+
+    return this.dateTaken(frame, value, loc);
+  }
+
+  private dateMade(
+    frame: Frame,
+    type: Type,
+    time: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const layout = this.layoutOf(type);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const object = this.allocated(frame, layout);
+    const place = this.fieldAt(frame, object, type, kDateTime, loc);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.stored(frame, place, time);
+
+    return this.newMade(frame, object, layout, type);
+  }
+
+  private newDate(
+    frame: Frame,
+    expr: NewExpr,
+    type: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+    const time = this.newDateTime(frame, args, expr.loc);
+    if (time == undefined) {
+      return undefined;
+    }
+
+    return this.dateMade(frame, type, time, expr.loc);
+  }
+
+  private newDateTime(
+    frame: Frame,
+    args: Read<CallArgument[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const first = tree.exprAt(args[0]?.exprId);
+    if (first == undefined) {
+      return this.dateNow(frame, loc);
+    }
+    if (args.length > 1) {
+      return this.dateOfFields(frame, "dateLocal", args, loc);
+    }
+
+    const given = this.value(frame, first);
+    if (given == undefined) {
+      return undefined;
+    }
+    if (this.isDateType(given.tz)) {
+      return this.dateTaken(frame, given, loc);
+    }
+    if (this.isString(given.tz)) {
+      const time = this.dateCall(frame, "textTime", [given], loc);
+
+      this.dropping(frame, given);
+
+      return time;
+    }
+
+    const int = this.values.types.store.integer(64, false);
+
+    return this.converted(frame, given, int, first.loc);
+  }
+
+  private dateOfFields(
+    frame: Frame,
+    name: string,
+    args: Read<CallArgument[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const values = this.dateNumbers(frame, args, kDateFields);
+    if (values == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, name, values, loc);
+  }
+
+  private dateNumbers(
+    frame: Frame,
+    args: Read<CallArgument[]>,
+    size: int,
+  ): IrValue[] | undefined {
+    const tree = this.values.types.program.tree;
+
+    const int = this.values.types.store.integer(64, false);
+    const values: IrValue[] = [this.longValue(args.length)];
+
+    for (let index = 0; index < size; index++) {
+      const expr = tree.exprAt(args[index]?.exprId);
+      if (expr == undefined) {
+        values.push(this.longValue(0));
+
+        continue;
+      }
+
+      const given = this.wantedValue(frame, expr, int);
+      const number = this.convertedOrNone(frame, given, int, expr.loc);
+      if (number == undefined) {
+        return undefined;
+      }
+
+      values.push(number);
+    }
+
+    return values;
+  }
+
+  private longValue(value: int): IrValue {
+    const tz = this.values.types.store.integer(64, false);
+    const number = this.ir.integer(kIntType, `${value}`);
+
+    return { type: kIntType, value: number, tz };
+  }
+
+  private dateStatic(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+    if (name == "UTC") {
+      return this.dateOfFields(frame, "dateUTC", args, call.loc);
+    }
+
+    const text = tree.exprAt(args[0]?.exprId);
+    if (name != "parse" || text == undefined) {
+      this.notLowered(frame.module, call.loc, `a call of Date.${name}`);
+
+      return undefined;
+    }
+
+    const given = this.value(frame, text);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const parsed = this.dateCall(frame, "dateParsed", [given], call.loc);
+
+    this.dropping(frame, given);
+
+    return parsed;
+  }
+
+  private dateNamedCall(frame: Frame, call: CallExpr): IrValue | undefined {
+    const now = this.dateNow(frame, call.loc);
+    if (now == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, "toString", [now], call.loc);
+  }
+
+  private dateMethod(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const name = member.name;
+    const date = this.value(frame, tree.exprOf(member.objectId));
+    if (date == undefined) {
+      return undefined;
+    }
+    if (kDateTimeMethods.includes(name)) {
+      return this.dateTaken(frame, date, call.loc);
+    }
+    if (name.startsWith("set")) {
+      return this.dateSet(frame, call, name, date);
+    }
+
+    const isRead = name.startsWith("get") || kDateTextMethods.includes(name);
+    if (!isRead) {
+      this.notLowered(frame.module, call.loc, `a call of Date.${name}`);
+
+      return undefined;
+    }
+
+    const time = this.dateTaken(frame, date, call.loc);
+    if (time == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, name, [time], call.loc);
+  }
+
+  private dateSet(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+    date: IrValue,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+    const size = this.setterSize(name);
+    const values = this.dateNumbers(frame, args, size);
+    const place = this.fieldAt(
+      frame,
+      date.value,
+      date.tz,
+      kDateTime,
+      call.loc,
+    );
+    if (values == undefined || place == undefined) {
+      return undefined;
+    }
+
+    const time = this.loaded(frame, place);
+    const changed = this.dateCall(frame, name, [time].concat(values), call.loc);
+    if (changed == undefined) {
+      return undefined;
+    }
+
+    this.stored(frame, place, changed);
+    this.dropping(frame, date);
+
+    return changed;
+  }
+
+  private readonly setterSize(name: string): int {
+    if (name.endsWith("Hours")) {
+      return 4;
+    }
+    if (name.endsWith("Minutes") || name.endsWith("FullYear")) {
+      return 3;
+    }
+    if (name.endsWith("Month") || name == "setSeconds") {
+      return 2;
+    }
+    if (name == "setUTCSeconds") {
+      return 2;
+    }
+
+    return 1;
+  }
+
+  private dateText(
+    frame: Frame,
+    date: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const time = this.dateTaken(frame, date, loc);
+    if (time == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, "toString", [time], loc);
+  }
+
+  private datesSubtracted(
+    frame: Frame,
+    expr: BinaryExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const rhs = tree.exprOf(expr.rhsId);
+    const isDates =
+      expr.op == BinaryOp.Sub &&
+      this.isDateType(this.typeIn(frame, lhs)) &&
+      this.isDateType(this.typeIn(frame, rhs));
+    if (!isDates) {
+      return undefined;
+    }
+
+    const later = this.timeOrSame(frame, this.value(frame, lhs), lhs.loc);
+    const earlier = this.timeOrSame(frame, this.value(frame, rhs), rhs.loc);
+    if (later == undefined || earlier == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, "timeBetween", [later, earlier], expr.loc);
+  }
+
+  private readonly isDateName(frame: Read<Frame>, expr: Expr): boolean {
+    return (
+      expr.kind == ExprKind.Name &&
+      expr.name == "Date" &&
+      this.values.classOfName(expr, frame.module) == undefined
+    );
+  }
+
+  private dateTest(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const value = this.rawValue(frame, tree.exprOf(expr.lhsId));
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const tz = this.values.types.store.plain(TypeKind.Boolean);
+    const answer = this.dateFound(frame, value);
+    if (answer == undefined) {
+      this.notLowered(frame.module, expr.loc, "a test of this date");
+
+      return undefined;
+    }
+
+    this.dropping(frame, value);
+
+    return { type: kBooleanType, value: answer, tz };
+  }
+
+  private dateFound(frame: Frame, value: IrValue): LLVMValue | undefined {
+    if (this.isBoxed(value.tz)) {
+      const tests = this.boxDateTests(value);
+
+      return this.boxTested(frame, value, tests);
+    }
+
+    const inner = this.optionalInner(value.tz) ?? value.tz;
+    if (this.isDateType(inner)) {
+      return this.hasValue(frame, value);
+    }
+
+    const parts = this.values.types.unionMembers(inner);
+    const date = parts.find((part) => this.isDateType(part));
+    const layout = this.layoutOf(date ?? inner);
+    const isPlain =
+      value.type == kPointerType && this.optionalInner(value.tz) == undefined;
+    if (date == undefined || layout == undefined || !isPlain) {
+      return undefined;
+    }
+
+    return this.partTest(frame.made, value.value, date, layout);
+  }
+
+  private boxDateTests(box: Read<IrValue>): BoxTest[] {
+    const tests: BoxTest[] = [];
+    const types = this.familyTypes(this.isManyBox(box.tz));
+
+    for (let index = 0; index < types.length; index++) {
+      if (this.isDateType(types[index])) {
+        tests.push({ name: `${kBoxPartName}${index + 1}`, module: 0 });
+      }
+    }
+
+    return tests;
+  }
+
+  private dateTexts(
+    frame: Frame,
+    dates: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const string = this.values.types.store.plain(TypeKind.String);
+    const result = this.values.types.store.arrayOf(string);
+    const item = this.itemOf(dates.tz);
+    const descriptor = this.descriptor(string);
+    if (item == undefined || descriptor == undefined) {
+      return undefined;
+    }
+
+    const slot = frame.made.slot(kPointerType, "dates.texts");
+
+    this.emptyStarted(frame, kPointerType, slot);
+
+    const made = this.emptyArray(frame, descriptor);
+
+    this.arrayNoted(made, result);
+    frame.made.store(made, slot);
+
+    const loop = this.eachStart(frame, dates.value, item);
+    if (loop == undefined) {
+      return undefined;
+    }
+
+    const text = this.dateText(frame, loop.item, loc);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const list = frame.made.load(kPointerType, slot);
+
+    this.pushed(frame, list, text, string);
+    this.eachEnd(frame, loop);
+
+    const value = frame.made.load(kPointerType, slot);
+
+    this.emptied(frame, kPointerType, slot);
+    this.dropping(frame, dates);
+
+    return { type: kPointerType, value, tz: result, owned: true };
+  }
+
+  private readonly isStatusDate(
+    shape: Read<LayoutShape>,
+    field: Read<InstanceField>,
+  ): boolean {
+    return (
+      this.isDateType(field.type) &&
+      shape.fields.some((one) => one.name == `${field.name}Ms`)
+    );
+  }
+
+  private statusDates(
+    frame: Frame,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+  ): void {
+    for (const field of this.fieldsOf(layout)) {
+      const source = this.layoutField(layout, `${field.name}Ms`);
+      if (source == undefined || !this.isDateType(field.type)) {
+        continue;
+      }
+
+      const from = frame.made.field(layout.struct, object, source.index);
+      const given: IrValue = {
+        type: source.ir,
+        value: frame.made.load(source.ir, from),
+        tz: source.type,
+      };
+      const time = this.dateCall(frame, "nearestTime", [given], 0);
+      if (time == undefined) {
+        continue;
+      }
+
+      const date = this.dateMade(frame, field.type, time, 0);
+      if (date != undefined) {
+        const into = frame.made.field(layout.struct, object, field.index);
+
+        frame.made.store(date.value, into);
+      }
+    }
+  }
+}

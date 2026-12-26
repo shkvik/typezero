@@ -120,7 +120,7 @@ export interface StringConstructor {
    * and a `Json`, which may hold an object.
    * @example String(255) // "255"
    */
-  (value?: unknown): string;
+  (value?: Read<unknown>): string;
 
   /** A template without its escapes processed: String.raw`a\n` is `a\n`. */
   readonly raw(

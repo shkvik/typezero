@@ -1,0 +1,56 @@
+import { Raw } from "tz:unsafe";
+
+@InPlace({ layout: Layout.C })
+export class IcuStatus {
+  public code: int32;
+}
+
+@InPlace({ layout: Layout.C })
+export class IcuMoment {
+  public time: double;
+}
+
+export declare function ucal_open(
+  zone: Raw<uint16>,
+  length: int32,
+  locale: Raw<uint8>,
+  kind: int32,
+  status: IcuStatus,
+): Raw<uint8>;
+
+export declare function ucal_setMillis(
+  calendar: Raw<uint8>,
+  time: double,
+  status: IcuStatus,
+): void;
+
+export declare function ucal_get(
+  calendar: Raw<uint8>,
+  field: int32,
+  status: IcuStatus,
+): int32;
+
+export declare function ucal_getTimeZoneDisplayName(
+  calendar: Raw<uint8>,
+  kind: int32,
+  locale: Raw<uint8>,
+  name: Raw<uint16>,
+  size: int32,
+  status: IcuStatus,
+): int32;
+
+export declare function ucal_getTimeZoneIDForWindowsID(
+  zone: Raw<uint16>,
+  length: int32,
+  region: Raw<uint8>,
+  name: Raw<uint16>,
+  size: int32,
+  status: IcuStatus,
+): int32;
+
+export declare function ucal_getTimeZoneTransitionDate(
+  calendar: Raw<uint8>,
+  kind: int32,
+  transition: IcuMoment,
+  status: IcuStatus,
+): int8;

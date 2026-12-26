@@ -50,6 +50,8 @@ import {
   kModelNote,
   kBoxedNote,
   kBoxedPasses,
+  kZoneLibraries,
+  kZoneOpening,
 } from "./const/build-command.const.tz";
 import { BuildOptions, LoweringNotes } from "./types/build-command.types.tz";
 import { NativeLibraries } from "../native-libraries/native-libraries.tz";
@@ -467,6 +469,10 @@ export class BuildCommand {
 
     const objectPath = join(folder.value, kObjectFile);
     const inputs = this.linkInputs(links.inputs, map);
+    if (ir.callee(kZoneOpening) != undefined) {
+      inputs.push(...kZoneLibraries);
+    }
+
     const isMade =
       this.objectMade(ir, objectPath, options.isOptimizing) &&
       this.linked(objectPath, output, inputs) &&

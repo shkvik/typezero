@@ -12,7 +12,7 @@ export interface BooleanConstructor {
    * they are compared as meant: `n != 0`.
    * @example Boolean("") // false
    */
-  (value?: unknown): boolean;
+  (value?: Read<unknown>): boolean;
 }
 
 export declare const Boolean: BooleanConstructor;

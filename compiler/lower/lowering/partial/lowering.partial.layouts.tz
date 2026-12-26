@@ -20,6 +20,9 @@ import {
   kVoidType,
   kHolderLayoutFlag,
   kBoxLayoutFlag,
+  kDateLayoutFlag,
+  kDateName,
+  kDateTime,
 } from "../const/lowering.const.tz";
 import {
   BodyKind,
@@ -246,6 +249,13 @@ partial class Lowering {
         }));
 
       return { name: "", fields, flags: kTupleFlag };
+    }
+
+    if (this.isDateType(type)) {
+      const time = this.values.types.store.integer(64, false);
+      const fields = [{ name: kDateTime, loc: 0, type: time }];
+
+      return { name: kDateName, fields, flags: kDateLayoutFlag };
     }
 
     const declared = this.libraryShape(type);
@@ -576,6 +586,10 @@ partial class Lowering {
     const title = this.layoutTitle(name);
 
     for (const field of shape.fields) {
+      if (this.isStatusDate(shape, field)) {
+        continue;
+      }
+
       const spot = placed.find((one) => one.name == field.name);
       const type = this.descriptor(field.type) ?? this.ir.zero(kPointerType);
       const offset = spot?.offset ?? 0;

@@ -14,24 +14,20 @@ const parsed = Result.combine(texts.slice(0, 1).map(parseDate))
 console.log(parsed)
 
 // Generic functions see a date as any object.
-function latest<T>(items: T[], time: (item: T) => int): T | undefined {
-  let best: T | undefined = undefined
+function latest<T>(items: Read<T[]>, time: Read<(item: Read<T>) => int>): int | undefined {
   let bestTime: int | undefined = undefined
   for (const item of items) {
     const t = time(item)
-    if (bestTime == undefined || t > bestTime) {
-      best = item
-      bestTime = t
-    }
+    if (bestTime == undefined || t > bestTime) bestTime = t
   }
-  return best
+  return bestTime
 }
 const days = [new Date(Date.UTC(2026, 0, 5)), new Date(Date.UTC(2026, 6, 1)), new Date(Date.UTC(2025, 11, 31))]
 console.log(latest(days, d => d.getTime()), latest<Date>([], d => d.getTime()))
 function pair<T>(a: Own<T>, b: Own<T>): T[] {
   return [a, b]
 }
-const [day0, day1] = days
+const day0 = days.shift(), day1 = days.shift()
 if (day0 != undefined && day1 != undefined) console.log(pair(day0, day1))
 
 // `Date | undefined`.
@@ -46,15 +42,15 @@ for (const task of tasks) {
 }
 console.log(tasks[0].due)
 
-// A date is shared: what one holder changes, the others see.
-const shared = new Date(0)
-const holders = [{ at: shared }, { at: shared }]
+// A date has one owner; a copy goes its own way.
+const own = new Date(0)
+const holders = [{ at: new Date(own) }, { at: new Date(own) }]
 holders[0].at.setUTCFullYear(2000)
 console.log(holders[1].at, holders[0].at == holders[1].at)
-const bump = () => shared.setUTCHours(shared.getUTCHours() + 1)
-bump()
-bump()
-console.log(shared)
+const bump = (at: Date) => at.setUTCHours(at.getUTCHours() + 1)
+bump(own)
+bump(own)
+console.log(own)
 
 const json: string = new Date(0).toJSON()
 console.log(json, new Date(0).toJSON("key"))

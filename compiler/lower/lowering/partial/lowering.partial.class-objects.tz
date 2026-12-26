@@ -53,6 +53,10 @@ partial class Lowering {
       return this.fixedMade(type);
     }
 
+    if (this.isDateType(type)) {
+      return this.newDate(frame, expr, type);
+    }
+
     const decl = this.values.classDeclOf(type);
     const layout = this.layoutOf(type);
     if (decl == undefined || layout == undefined) {

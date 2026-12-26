@@ -26,6 +26,7 @@ import {
   kStaticHolders,
   kTextModule,
   kTimeModule,
+  kDateName,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
 
@@ -100,6 +101,9 @@ partial class Lowering {
       case "Math.hypot":
         return this.mathLength(frame, call);
       default:
+        if (holderName == kDateName) {
+          return this.dateStatic(frame, call, member.name);
+        }
         if (holderName == "Math" && kMathOfDoubles.includes(member.name)) {
           return this.mathOfDoubles(frame, call, member.name);
         }

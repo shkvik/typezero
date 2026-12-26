@@ -183,6 +183,9 @@ partial class Lowering {
     if (this.isBoxed(value.tz)) {
       return this.boxText(frame, value, loc);
     }
+    if (this.isDateType(value.tz)) {
+      return this.dateText(frame, value, loc);
+    }
     if (this.isBoolean(value.tz)) {
       const yes = this.stringValue(kTrue);
       const no = this.stringValue(kFalse);

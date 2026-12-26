@@ -22,6 +22,10 @@ import { IrFunction } from "../../ir-function/ir-function.tz";
 partial class Lowering {
   private instanceTest(frame: Frame, expr: BinaryExpr): IrValue | undefined {
     const tree = this.values.types.program.tree;
+    if (this.isDateName(frame, tree.exprOf(expr.rhsId))) {
+      return this.dateTest(frame, expr);
+    }
+
     const wanted = this.values.classOfName(
       tree.exprOf(expr.rhsId),
       frame.module,

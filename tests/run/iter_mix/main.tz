@@ -40,7 +40,7 @@ function sumQuantities(lines: string[]) {
 }
 
 class Ticker {
-  ticks: int = 0
+  ticks: int = 0;
   *run(n: int) {
     for (let i = 0; i < n; i++) yield ++this.ticks
   }

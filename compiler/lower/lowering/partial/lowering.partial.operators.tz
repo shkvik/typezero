@@ -123,6 +123,11 @@ partial class Lowering {
       return this.decimalArithmetic(frame, expr);
     }
 
+    const span = this.datesSubtracted(frame, expr);
+    if (span != undefined) {
+      return span;
+    }
+
     const isNumber = this.isInteger(type) || this.isDouble(type);
     if (!isNumber) {
       const kind = this.kindName(type);

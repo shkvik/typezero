@@ -70,7 +70,7 @@ abstract class Shape<T> {
   // expect-error: abstract method 'area' of generic class 'Shape' needs a return type, e.g. '): T'
   abstract area()
 }
-// expect-error: a method of an object literal cannot be generic; declare a class, whose methods can
+// expect-error: a generic arrow or function expression can only be the value of a top-level constant for now
 const literal = { m<T>(x: T) { return 1 } }
 class Box<T> {
   constructor(public v: T) {}

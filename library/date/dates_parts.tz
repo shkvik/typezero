@@ -1,0 +1,303 @@
+export function getUTCFullYear(time: int): int {
+  return yearIn(time);
+}
+
+export function getUTCMonth(time: int): int {
+  return monthIn(time);
+}
+
+export function getUTCDate(time: int): int {
+  return dateIn(time);
+}
+
+export function getUTCDay(time: int): int {
+  return weekdayIn(time);
+}
+
+export function getUTCHours(time: int): int {
+  return hoursIn(time);
+}
+
+export function getUTCMinutes(time: int): int {
+  return minutesIn(time);
+}
+
+export function getUTCSeconds(time: int): int {
+  return secondsIn(time);
+}
+
+export function getUTCMilliseconds(time: int): int {
+  return millisecondsIn(time);
+}
+
+export function getFullYear(time: int): int {
+  return yearIn(localOf(time));
+}
+
+export function getMonth(time: int): int {
+  return monthIn(localOf(time));
+}
+
+export function getDate(time: int): int {
+  return dateIn(localOf(time));
+}
+
+export function getDay(time: int): int {
+  return weekdayIn(localOf(time));
+}
+
+export function getHours(time: int): int {
+  return hoursIn(localOf(time));
+}
+
+export function getMinutes(time: int): int {
+  return minutesIn(localOf(time));
+}
+
+export function getSeconds(time: int): int {
+  return secondsIn(localOf(time));
+}
+
+export function getMilliseconds(time: int): int {
+  return millisecondsIn(localOf(time));
+}
+
+export function getTimezoneOffset(time: int): int {
+  return -offsetOf(time) / kMinute;
+}
+
+function clockSet(
+  time: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  return clockTime(dayOf(time), hours, minutes, seconds, milliseconds);
+}
+
+function daySet(time: int, year: int, month: int, day: int): int {
+  const days = daysFrom(year, month, day);
+
+  return added(scaled(days, kDay), floorRest(time, kDay));
+}
+
+function withMilliseconds(time: int, milliseconds: int): int {
+  const hours = hoursIn(time);
+
+  return clockSet(time, hours, minutesIn(time), secondsIn(time), milliseconds);
+}
+
+function withSeconds(
+  time: int,
+  count: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const rest = chosen(count > 1, milliseconds, millisecondsIn(time));
+
+  return clockSet(time, hoursIn(time), minutesIn(time), seconds, rest);
+}
+
+function withMinutes(
+  time: int,
+  count: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const second = chosen(count > 1, seconds, secondsIn(time));
+  const rest = chosen(count > 2, milliseconds, millisecondsIn(time));
+
+  return clockSet(time, hoursIn(time), minutes, second, rest);
+}
+
+function withHours(
+  time: int,
+  count: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const minute = chosen(count > 1, minutes, minutesIn(time));
+  const second = chosen(count > 2, seconds, secondsIn(time));
+  const rest = chosen(count > 3, milliseconds, millisecondsIn(time));
+
+  return clockSet(time, hours, minute, second, rest);
+}
+
+function withDate(time: int, day: int): int {
+  return daySet(time, yearIn(time), monthIn(time), day);
+}
+
+function withMonth(time: int, count: int, month: int, day: int): int {
+  const date = chosen(count > 1, day, dateIn(time));
+
+  return daySet(time, yearIn(time), month, date);
+}
+
+function withFullYear(
+  time: int,
+  count: int,
+  year: int,
+  month: int,
+  day: int,
+): int {
+  const chosenMonth = chosen(count > 1, month, monthIn(time));
+  const date = chosen(count > 2, day, dateIn(time));
+
+  return daySet(time, year, chosenMonth, date);
+}
+
+export function setTime(time: int, count: int, given: int): int {
+  return given;
+}
+
+export function setUTCMilliseconds(
+  time: int,
+  count: int,
+  milliseconds: int,
+): int {
+  return withMilliseconds(time, milliseconds);
+}
+
+export function setUTCSeconds(
+  time: int,
+  count: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  return withSeconds(time, count, seconds, milliseconds);
+}
+
+export function setUTCMinutes(
+  time: int,
+  count: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  return withMinutes(time, count, minutes, seconds, milliseconds);
+}
+
+export function setUTCHours(
+  time: int,
+  count: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  return withHours(time, count, hours, minutes, seconds, milliseconds);
+}
+
+export function setUTCDate(time: int, count: int, day: int): int {
+  return withDate(time, day);
+}
+
+export function setUTCMonth(time: int, count: int, month: int, day: int): int {
+  return withMonth(time, count, month, day);
+}
+
+export function setUTCFullYear(
+  time: int,
+  count: int,
+  year: int,
+  month: int,
+  day: int,
+): int {
+  return withFullYear(time, count, year, month, day);
+}
+
+export function setMilliseconds(time: int, count: int, milliseconds: int): int {
+  const local = localOf(time);
+  const changed = withMilliseconds(local, milliseconds);
+
+  return utcOf(changed);
+}
+
+export function setSeconds(
+  time: int,
+  count: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const local = localOf(time);
+  const changed = withSeconds(local, count, seconds, milliseconds);
+
+  return utcOf(changed);
+}
+
+export function setMinutes(
+  time: int,
+  count: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const local = localOf(time);
+  const changed = withMinutes(local, count, minutes, seconds, milliseconds);
+
+  return utcOf(changed);
+}
+
+export function setHours(
+  time: int,
+  count: int,
+  hours: int,
+  minutes: int,
+  seconds: int,
+  milliseconds: int,
+): int {
+  const local = localOf(time);
+  const changed = withHours(
+    local,
+    count,
+    hours,
+    minutes,
+    seconds,
+    milliseconds,
+  );
+
+  return utcOf(changed);
+}
+
+export function setDate(time: int, count: int, day: int): int {
+  const local = localOf(time);
+  const changed = withDate(local, day);
+
+  return utcOf(changed);
+}
+
+export function setMonth(time: int, count: int, month: int, day: int): int {
+  const local = localOf(time);
+  const changed = withMonth(local, count, month, day);
+
+  return utcOf(changed);
+}
+
+export function setFullYear(
+  time: int,
+  count: int,
+  year: int,
+  month: int,
+  day: int,
+): int {
+  const local = localOf(time);
+  const changed = withFullYear(local, count, year, month, day);
+
+  return utcOf(changed);
+}
+
+export function timeBetween(later: int, earlier: int): int {
+  if (earlier < -kMostTime) {
+    return added(added(later, kMostTime), 1);
+  }
+
+  return added(later, -earlier);
+}
+
+export function nearestTime(milliseconds: double): int {
+  return Math.round(milliseconds).toInt();
+}

@@ -1,0 +1,29 @@
+// A date has one owner, and a setter changes it.
+
+type Event = { name: string; at: Date };
+
+function moved(): int {
+  const date = new Date(0);
+  const other = date;
+
+  return date.getTime() + other.getTime();
+}
+
+function copied(): int {
+  const date = new Date(0);
+  const other = new Date(date);
+
+  return date.getTime() + other.getTime();
+}
+
+function given(event: Read<Event>): Date {
+  return event.at;
+}
+
+function changed(event: Read<Event>): void {
+  event.at.setTime(5);
+}
+
+function late(event: Event): void {
+  event.at.setTime(event.at.getTime() + 5);
+}

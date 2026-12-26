@@ -538,6 +538,11 @@ function jsonObject(
   if ((flags & functionFlag()) != 0) {
     return false;
   }
+  if ((flags & dateFlag()) != 0) {
+    jsonQuoted(out, dateText(object, layout));
+
+    return true;
+  }
   if ((flags & 524288) != 0 && kind <= 11) {
     return jsonBytes(writer, out, object, kind);
   }

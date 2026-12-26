@@ -273,7 +273,7 @@ partial class Lowering {
       case UnaryOp.NonNull:
         const operand = tree.exprOf(expr.operandId);
 
-        return this.value(frame, operand);
+        return this.unaryValue(frame, expr, operand);
       case UnaryOp.Not:
         const operandExpr = tree.exprOf(expr.operandId);
 
@@ -298,6 +298,19 @@ partial class Lowering {
 
         return undefined;
     }
+  }
+
+  private unaryValue(
+    frame: Frame,
+    expr: UnaryExpr,
+    operand: Expr,
+  ): IrValue | undefined {
+    const value = this.value(frame, operand);
+    if (expr.op != UnaryOp.Plus) {
+      return value;
+    }
+
+    return this.timeOrSame(frame, value, operand.loc);
   }
 
   private negated(frame: Frame, operand: Expr): IrValue | undefined {

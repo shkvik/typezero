@@ -47,6 +47,21 @@ function heldType(layout: Raw<uint8>): Raw<uint8> {
   return viewAt<ArrayHead>(heldList(layout), 0).type;
 }
 
+function dateFlag(): uint32 {
+  return 1048576;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a date has its time in its only field",
+})
+function dateText(object: Raw<uint8>, layout: Raw<uint8>): string {
+  const offset = viewAt<FieldHead>(fieldAt(layout, 0), 0).offset;
+  const cell = cellsAt<int>(object, offset.toInt());
+
+  return toISOString(peekAt(cell, 0));
+}
+
 function functionFlag(): uint32 {
   return 2097152;
 }

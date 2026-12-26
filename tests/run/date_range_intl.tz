@@ -1,0 +1,11 @@
+// A date far past the edge of JavaScript in the words of a language.
+const far = new Date(9000000000000000)
+const start = new Date(-9223372036854775807 - 1)
+
+// Intl writes them too, in any digits.
+const shown = new Date(200000000000000000)
+const utc = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "long", timeStyle: "medium" })
+console.log(utc.format(shown), "|", utc.format(far), "|", utc.format(start))
+console.log(new Intl.DateTimeFormat("ar-EG", { timeZone: "UTC", dateStyle: "full" }).format(shown))
+console.log(new Intl.DateTimeFormat("en", { timeZone: "UTC", year: "2-digit", month: "2-digit" }).format(shown))
+console.log(utc.formatToParts(shown).filter((p) => p.type == "year"))

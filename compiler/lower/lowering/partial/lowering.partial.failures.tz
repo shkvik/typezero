@@ -82,6 +82,11 @@ partial class Lowering {
     if (given == undefined || type == undefined) {
       return undefined;
     }
+    if (this.isDateType(given.tz)) {
+      const time = this.dateTaken(frame, given, call.loc);
+
+      return this.convertedOrNone(frame, time, type, call.loc);
+    }
 
     return this.numberFrom(frame, given, type, call.loc);
   }

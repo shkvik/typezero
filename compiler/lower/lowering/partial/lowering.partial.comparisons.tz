@@ -29,10 +29,20 @@ partial class Lowering {
 
     const tree = this.values.types.program.tree;
 
+    const isOrder = expr.op != BinaryOp.Eq && expr.op != BinaryOp.Ne;
     const lhs = tree.exprOf(expr.lhsId);
-    const left = this.value(frame, lhs);
+    let left = this.value(frame, lhs);
     const rhs = tree.exprOf(expr.rhsId);
-    const right = this.value(frame, rhs);
+
+    if (isOrder) {
+      left = this.timeOrSame(frame, left, lhs.loc);
+    }
+
+    let right = this.value(frame, rhs);
+
+    if (isOrder) {
+      right = this.timeOrSame(frame, right, rhs.loc);
+    }
     if (left == undefined || right == undefined) {
       return undefined;
     }

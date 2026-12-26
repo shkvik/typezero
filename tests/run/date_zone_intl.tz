@@ -1,0 +1,4 @@
+// same-as-node
+// env: TZ=Etc/GMT-6
+// The zone of the program by its name in the database.
+console.log(new Intl.DateTimeFormat().resolvedOptions().timeZone)

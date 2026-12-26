@@ -52,6 +52,10 @@ partial class Lowering {
       case TypeKind.Tuple:
         return this.isLayoutCopied(type, seen);
       case TypeKind.Instance: {
+        if (this.isDateType(type)) {
+          return true;
+        }
+
         const decl = this.values.classDeclOf(type);
         if (decl == undefined || this.hasChildren(decl)) {
           return false;
