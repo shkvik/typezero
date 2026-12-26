@@ -59,9 +59,6 @@ partial class OwnershipCheck {
 
         this.evaluate(key);
       }
-      if (form.kind == PropertyKind.Method) {
-        continue;
-      }
       if (form.kind != PropertyKind.Spread) {
         const valueExpr = tree.exprOf(property.valueId);
         const wanted = this.propertyWanted(expr, property.name);

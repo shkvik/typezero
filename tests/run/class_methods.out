@@ -15,12 +15,7 @@ count 0 [ 'count', 'step', 'reset', 'format' ]
 [ 1, 4, 9 ] 81
 [ 5, 11 ] 11
 3 main: 4 items after 3 pushes
-{
-  items: [ 0, 1, 2, 3 ],
-  push: [Function: push],
-  top: [Function: top],
-  describe: [Function: describe]
-}
+Stack { items: [ 0, 1, 2, 3 ], pushes: 3, name: 'main' }
 main: 4 items after 3 pushes
 hi, Ann [ 'hi, Bob', 'hi, Cid' ]
 hello, Ann

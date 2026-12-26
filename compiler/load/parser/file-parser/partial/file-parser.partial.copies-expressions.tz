@@ -132,7 +132,6 @@ partial class FileParser {
   private readonly copyPropertyForm(node: Read<PropertyForm>): PropertyForm {
     switch (node.kind) {
       case PropertyKind.Value:
-      case PropertyKind.Method:
       case PropertyKind.Defaulted:
         return this.copyPlainProperty(node);
       case PropertyKind.Computed:

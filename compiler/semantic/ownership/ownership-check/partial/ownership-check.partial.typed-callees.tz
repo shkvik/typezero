@@ -9,7 +9,6 @@ import {
   Param,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
-  FieldForm,
   FunctionShape,
   GiveKind,
   ParameterKind,
@@ -60,26 +59,8 @@ partial class OwnershipCheck {
     if (shaped == undefined) {
       return this.unknownCallee(call);
     }
-    if (!this.isLiteralMethod(owner, callee.name)) {
-      return shaped;
-    }
 
-    return {
-      kind: CalleeKind.Typed,
-      params: shaped.params.slice(),
-      receiver: LoanKind.Exclusive,
-      result: shaped.result,
-    };
-  }
-
-  private readonly isLiteralMethod(owner: Type, name: string): boolean {
-    if (owner.kind != TypeKind.Object) {
-      return false;
-    }
-
-    const field = this.values.types.store.fieldNamed(owner, name);
-
-    return field != undefined && field.form == FieldForm.LiteralMethod;
+    return shaped;
   }
 
   private fieldTypeNamed(

@@ -369,17 +369,6 @@ partial class ExpressionTypes {
     const value = tree.exprOf(property.valueId);
     const type = this.peekType(value, module);
 
-    if (this.types.hasMethodFields(type)) {
-      this.errors.write(
-        module,
-        tree.exprOf(property.valueId).loc,
-        Code.SpreadMethods,
-        kNoDetails,
-      );
-
-      return;
-    }
-
     const code = this.types.spreadCode(type);
     if (code == undefined) {
       return;

@@ -6,7 +6,6 @@ import {
   ClassType,
   DictKind,
   DictType,
-  FieldForm,
   FunctionParameter,
   FunctionShape,
   InstanceType,
@@ -339,10 +338,6 @@ partial class TypeSystem {
   }
 
   private readonly fieldText(field: ObjectField): string {
-    if (field.form == FieldForm.LiteralMethod) {
-      return `${field.name}()`;
-    }
-
     const type = this.typeText(field.type);
     const name = this.fieldName(field);
 

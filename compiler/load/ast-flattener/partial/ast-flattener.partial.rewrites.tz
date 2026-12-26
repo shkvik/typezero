@@ -9,14 +9,8 @@ import {
   NameExpr,
   NewExpr,
   NewKind,
-  Property,
-  PropertyForm,
   PropertyKind,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import {
-  FunctionDecl,
-} from "../../../program/ast/types/ast.types.functions.tz";
-import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
 import {
   TypeForm,
   TypeRef,
@@ -29,7 +23,6 @@ import {
 } from "../../../program/syntax/types/syntax.types.expressions.tz";
 import { KnownName } from "../../token/types/token.types.tz";
 import {
-  kArgumentsWord,
   kArrayWord,
   kBooleanWord,
   kFromWord,
@@ -37,7 +30,6 @@ import {
   kMapWord,
   kMathWord,
   kMaxWord,
-  kThisWord,
   kUndefinedWord,
 } from "../const/ast-flattener.const.tz";
 
@@ -260,45 +252,5 @@ partial class AstFlattener {
     }
 
     return { start, end: this.arrayElements.length };
-  }
-
-  private freeMethod(property: Own<Property>, start: int): Property {
-    const value = this.exprs[property.valueId];
-    if (value == undefined || value.kind != ExprKind.Function) {
-      return property;
-    }
-
-    const names = this.namesUsed(start);
-    const isBound =
-      names.includes(kThisWord) || names.includes(kArgumentsWord);
-    const fnId = value.fnId;
-    if (fnId < 0 || fnId >= this.stmts.length) {
-      return property;
-    }
-
-    const fn = this.stmts[fnId];
-    if (fn == undefined || fn.kind != StmtKind.Function || isBound) {
-      return property;
-    }
-
-    const isPlain =
-      !fn.isGenerator &&
-      !fn.isAsync &&
-      fn.typeParamsList.start == fn.typeParamsList.end;
-    if (!isPlain) {
-      return property;
-    }
-
-    const arrow: FunctionDecl = { ...fn, isArrow: true };
-    const form: PropertyForm = { kind: PropertyKind.Value };
-
-    this.stmts[fnId] = arrow;
-
-    return {
-      name: property.name,
-      loc: property.loc,
-      valueId: property.valueId,
-      form,
-    };
   }
 }

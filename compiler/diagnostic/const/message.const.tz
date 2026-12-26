@@ -277,6 +277,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.PatternAssignmentNotStatement]: {
     text: "destructuring assignment can only be a statement, e.g. '[a, b] = [b, a]'",
   },
+  [Code.ThisInObjectMethod]: {
+    text: "'this' is only for classes, and this method is written in an object literal; write a class, or use the variable by its name",
+  },
   [Code.ExpectedAfterExtendsClause]: {
     text: "expected {expected} after the 'extends' clause of the conditional type, e.g. 'T extends string ? A : B', found {found}",
   },
@@ -1150,9 +1153,6 @@ export const kMessages: Record<Code, Message> = {
   [Code.RecordDefaulted]: {
     text: "'{word} = ...' gives a default value, which only a destructuring pattern has; in an object literal write '{word}: ...'",
   },
-  [Code.RecordMethod]: {
-    text: "a Record holds values, not methods; store a function, '{word}: (...) => ...'",
-  },
   [Code.RecordNumberKey]: {
     text: "the keys of a Record are strings, and JavaScript would turn this '{first}' into one, so 1 and \"1\" would be one key; convert it, 'String(i)', or use a Map, whose keys may be numbers",
   },
@@ -1604,7 +1604,7 @@ export const kMessages: Record<Code, Message> = {
     text: "parameter '{word}' is declared as '{first}', but the function gets '{second}' here",
   },
   [Code.ThisOutsideMethod]: {
-    text: "'this' is used outside of a method; it exists in the methods of classes and object literals",
+    text: "'this' is used outside of a method; it exists only in the methods of classes",
   },
   [Code.StaticMissing]: {
     text: "class '{first}' has no static member '{word}'",
@@ -2518,9 +2518,6 @@ export const kMessages: Record<Code, Message> = {
   [Code.AbstractGenericReturn]: {
     text: "abstract method '{word}' of generic class '{other}' needs a return type, e.g. '): T'",
   },
-  [Code.LiteralGenericMethod]: {
-    text: "a method of an object literal cannot be generic; declare a class, whose methods can",
-  },
   [Code.GenericMethodValue]: {
     text: "'{word}' is a generic method, so it can only be called: each call runs a copy of it made for its types; wrap it in an arrow, e.g. '(x) => o.{word}(x)'",
   },
@@ -2958,33 +2955,6 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.TaggedArgumentCount]: {
     text: "expected {word}, but the tagged template passes {other}: the array of its texts{place}",
-  },
-  [Code.LiteralFitNoField]: {
-    text: "the object literal does not fit '{first}': it has no field '{word}'; an object must have exactly the fields of its type",
-  },
-  [Code.LiteralFitNotMethod]: {
-    text: "the object literal does not fit '{first}': '{word}' is a field of type '{second}' there, not a method",
-  },
-  [Code.LiteralFitReplaceable]: {
-    text: "the object literal does not fit '{first}': '{word}' is a field there that code may replace, which a method cannot be; write it as a field: '{word}: (...) => ...'",
-  },
-  [Code.LiteralFitOtherType]: {
-    text: "the object literal does not fit '{first}': '{word}' is '{second}' here and '{other}' there",
-  },
-  [Code.LiteralFitMissing]: {
-    text: "the object literal does not fit '{first}': it has no '{word}'",
-  },
-  [Code.LiteralFitOverloads]: {
-    text: "the object literal does not fit '{first}': its method '{word}' has several signatures, and only a class implements those, each with a variant of its own",
-  },
-  [Code.LiteralMethodsSpread]: {
-    text: "an object literal with methods cannot take the fields of another object with '...'; write them out",
-  },
-  [Code.SpreadMethods]: {
-    text: "an object with methods cannot be spread into an object literal yet; copy the fields by name",
-  },
-  [Code.ObjectListingMethods]: {
-    text: "'Object.{word}' of an object with methods is not supported; read the fields by name",
   },
   [Code.UnionMethodsDiffer]: {
     text: "the members of '{first}' have methods '{word}' of different types, '{second}' and '{other}'; narrow it first",
@@ -4077,9 +4047,6 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.ClassUsedEarly]: {
     text: "class '{word}' is used before its declaration, which JavaScript has not run yet here (a ReferenceError); move the class up",
-  },
-  [Code.GenericLiteralClass]: {
-    text: "generic function '{word}' cannot return an object literal with methods yet: each copy of it makes a class of its own; declare a class, or give the object function fields, 'f: () => ...'",
   },
   [Code.PrintSpread]: {
     text: "only an array can be spread into console.log, found '{word}'",

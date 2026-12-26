@@ -6,7 +6,6 @@ import {
 import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import {
   ArrayForm,
-  FieldForm,
   ObjectField,
   Type,
   TypeKind,
@@ -103,7 +102,7 @@ partial class ExpressionTypes {
 
   private isCopyObject(fields: Read<ObjectField[]>): boolean {
     for (const field of fields) {
-      if (!field.readonly || field.form == FieldForm.LiteralMethod) {
+      if (!field.readonly) {
         return false;
       }
       if (field.type.kind == TypeKind.Function) {
@@ -223,10 +222,7 @@ partial class ExpressionTypes {
       if (!field.readonly) {
         return false;
       }
-      if (
-        field.form == FieldForm.LiteralMethod ||
-        field.type.kind == TypeKind.Function
-      ) {
+      if (field.type.kind == TypeKind.Function) {
         continue;
       }
       if (!this.isDeepImmutable(field.type)) {

@@ -26,10 +26,8 @@ import {
   MethodKind,
 } from "../../../../program/ast/types/ast.types.classes.tz";
 import {
-  ExprKind,
   FunctionExpr,
   MemberExpr,
-  Property,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   FunctionDecl,
@@ -109,26 +107,6 @@ partial class TypeSystem {
     }
 
     return errors;
-  }
-
-  public readonly literalMethodCheck(
-    property: Property,
-  ): SourceError | undefined {
-    const tree = this.program.tree;
-
-    const value = tree.exprOf(property.valueId);
-    if (
-      value.kind != ExprKind.Function ||
-      tree.typeParamsOf(tree.functionOf(value.fnId).typeParamsList).length == 0
-    ) {
-      return undefined;
-    }
-
-    return {
-      code: Code.LiteralGenericMethod,
-      loc: property.loc,
-      details: kNoDetails,
-    };
   }
 
   public readonly nestedGenericCheck(

@@ -23,7 +23,7 @@ Polite false false false
 800 8
 -20 20
 [
-  { n: 4, inc: [Function: inc], get: [Function: get] },
-  { n: 8, inc: [Function: inc], get: [Function: get] },
+  Up { n: 4, step: 2 },
+  Down { n: 8 },
   Real { n: 20 }
 ]

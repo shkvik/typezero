@@ -1,2 +1,0 @@
-main.tz
-  2:7 counter: { n: int; get() }

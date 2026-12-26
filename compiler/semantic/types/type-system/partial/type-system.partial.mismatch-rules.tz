@@ -196,11 +196,10 @@ partial class TypeSystem {
 
     const isShape =
       source.kind == TypeKind.Object || source.kind == TypeKind.Tuple;
-    const isPlainObject = isShape && !this.hasMethodFields(source);
-    if (isPlainObject && target.kind == TypeKind.Instance) {
+    if (isShape && target.kind == TypeKind.Instance) {
       return Code.LiteralNotInstance;
     }
-    if (isPlainObject && this.hasObjectMember(target)) {
+    if (isShape && this.hasObjectMember(target)) {
       return this.unionCode(target);
     }
     if (source.kind == TypeKind.Tuple && target.kind == TypeKind.Array) {

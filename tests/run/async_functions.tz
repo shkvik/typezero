@@ -55,11 +55,11 @@ async function retPromise(): Promise<string> {
 console.log(await retPromise())
 
 
+const count = 10
 const obj = {
-  n: 10,
   async double() {
     await undefined
-    return this.n * 2
+    return count * 2
   },
 }
 console.log(await obj.double())

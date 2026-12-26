@@ -1,3 +1,0 @@
-main.tz:7:22: error TZ3149: the object literal does not fit 'Shape': it has no 'name'
-const shape: Shape = { area() { console.log(this); return 1.0; } };
-                     ^

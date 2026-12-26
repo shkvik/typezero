@@ -218,6 +218,10 @@ partial class FileParser {
       return declaration;
     }
 
+    const outer = this.context;
+
+    this.context = { ...outer, isObjectMethod: false };
+
     while (this.cursor.insideList(TokenKind.RBrace)) {
       this.classMember(declaration);
       if (this.cursor.isRecovering()) {
@@ -226,6 +230,7 @@ partial class FileParser {
       }
     }
 
+    this.context = outer;
     this.cursor.expect(TokenKind.RBrace, Code.ExpectedClassClose);
     declaration.source = this.cursor.spanFrom(keyword.start);
 

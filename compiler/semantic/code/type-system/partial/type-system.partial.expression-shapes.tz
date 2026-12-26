@@ -165,9 +165,7 @@ partial class TypeSystem {
     const hasOther = tree
       .propertiesOf(expr.propsList)
       .some(
-        (property) =>
-          property.form.kind == PropertyKind.Method ||
-          property.form.kind == PropertyKind.Computed,
+        (property) => property.form.kind == PropertyKind.Computed,
       );
 
     return hasSpread && !hasOther;

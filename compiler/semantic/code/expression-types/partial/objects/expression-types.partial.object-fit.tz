@@ -16,7 +16,6 @@ import {
 } from "../../const/expression-types.const.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
-  FieldForm,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -114,13 +113,6 @@ partial class ExpressionTypes {
       .find((one) => one.name == word);
     if (field == undefined) {
       return this.errors.write(module, target.loc, Code.PropertyMissing, {
-        word,
-        first,
-      });
-    }
-
-    if (field.form == FieldForm.LiteralMethod) {
-      return this.errors.write(module, target.loc, Code.MethodReplaced, {
         word,
         first,
       });

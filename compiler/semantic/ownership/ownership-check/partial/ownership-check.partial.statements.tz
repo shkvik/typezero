@@ -5,7 +5,6 @@ import {
   Expr,
   ExprKind,
   NameExpr,
-  PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   ForOfStmt,
@@ -333,9 +332,7 @@ partial class OwnershipCheck {
     }
     if (expr.kind == ExprKind.ObjectLit) {
       for (const property of tree.propertiesOf(expr.propsList)) {
-        if (property.form.kind != PropertyKind.Method) {
-          parts.push(tree.exprOf(property.valueId));
-        }
+        parts.push(tree.exprOf(property.valueId));
       }
     }
 

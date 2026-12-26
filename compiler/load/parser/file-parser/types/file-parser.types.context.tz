@@ -23,6 +23,7 @@ export type ParseContext = {
   readonly functionKind: FunctionKind;
   readonly expressionPlace: ExpressionPlace;
   readonly typePlace: TypePlace;
+  readonly isObjectMethod: boolean;
 };
 
 export type TypeRefDraft = {

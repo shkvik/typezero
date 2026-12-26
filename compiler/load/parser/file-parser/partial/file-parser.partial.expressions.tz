@@ -262,6 +262,9 @@ partial class FileParser {
       case TokenKind.Async:
         return this.tryAsyncFunction() ?? this.identifierPrimary(token);
       case TokenKind.This:
+        this.objectThisCheck(token);
+
+        return this.identifierPrimary(token);
       case TokenKind.Super:
       case TokenKind.Identifier:
         return this.identifierPrimary(token);

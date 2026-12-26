@@ -91,7 +91,7 @@ console.log(opened.level)
 opened.opened = 1
 
 // `this` exists in methods, and arrows see the method's.
-// expect-error: 'this' is used outside of a method; it exists in the methods of classes and object literals
+// expect-error: 'this' is used outside of a method; it exists only in the methods of classes
 const self = this
 class Box {
   static size = 1

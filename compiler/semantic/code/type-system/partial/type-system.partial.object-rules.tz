@@ -7,9 +7,7 @@ import { Code } from "../../../../diagnostic/code.tz";
 import {
   Expr,
   ExprKind,
-  ObjectLitExpr,
   Property,
-  PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   LiteralKind,
@@ -72,34 +70,6 @@ partial class TypeSystem {
     }
 
     return this.store.fieldsOf(part).some((field) => field.name == name);
-  }
-
-  public readonly hasMethods(expr: ObjectLitExpr): boolean {
-    const tree = this.program.tree;
-
-    return tree
-      .propertiesOf(expr.propsList)
-      .some((property) => property.form.kind == PropertyKind.Method);
-  }
-
-  public readonly methodGoal(target: Type | undefined): ObjectType | undefined {
-    if (target == undefined || target.kind != TypeKind.Object) {
-      return undefined;
-    }
-
-    return target;
-  }
-
-  public goalField(
-    goal: ObjectType | undefined,
-    name: string,
-  ): Type | undefined {
-    const field = this.store.fieldsOf(goal).find((one) => one.name == name);
-    if (field == undefined) {
-      return undefined;
-    }
-
-    return this.fieldWanted(field);
   }
 
   public readonly hasZeroValue(type: Type): boolean {

@@ -75,6 +75,31 @@ class Real implements Counter {
   }
 }
 
+class Up implements Counter {
+  n: int
+  private readonly step: int
+  constructor(step: int) {
+    this.n = 0
+    this.step = step
+  }
+  inc() {
+    this.n += this.step
+  }
+  get() {
+    return this.n
+  }
+}
+
+class Down implements Counter {
+  n: int = 10
+  inc() {
+    this.n--
+  }
+  get() {
+    return this.n * 100
+  }
+}
+
 function main(): void {
   const ann = new Person("Ann", 30)
   const r2 = new Robot("R2")
@@ -85,7 +110,7 @@ function main(): void {
   const polite: Greeter = {
     name: "Polite",
     greet(other) {
-      return `${this.name} bows to ${other}`
+      return `Polite bows to ${other}`
     },
   }
   console.log(talk(ann))
@@ -108,8 +133,8 @@ function main(): void {
 
   let step = 2
   const counters: Counter[] = [
-    { n: 0, inc() { this.n += step }, get() { return this.n } },
-    { n: 10, inc() { this.n-- }, get() { return this.n * 100 } },
+    new Up(step),
+    new Down(),
   ]
   counters.push(new Real())
   for (const c of counters) {

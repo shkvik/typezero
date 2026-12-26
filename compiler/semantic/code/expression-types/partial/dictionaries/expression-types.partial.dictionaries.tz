@@ -6,6 +6,7 @@ import {
   ObjectLitExpr,
   Property,
   PropertyKind,
+  ExprKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import {
   Type,
@@ -53,15 +54,6 @@ partial class ExpressionTypes {
     const place = this.types.keyPlace(name);
 
     switch (form.kind) {
-      case PropertyKind.Method:
-        this.errors.write(module, property.loc, Code.RecordMethod, {
-          word: name,
-        });
-        const valueExpr = tree.exprOf(property.valueId);
-
-        this.typed(valueExpr, undefined, module);
-
-        return true;
       case PropertyKind.Spread: {
         if (this.recordSpreadCheck(property, module)) {
           return true;
@@ -140,10 +132,9 @@ partial class ExpressionTypes {
 
       return;
     }
-    if (form.kind == PropertyKind.Method) {
+    const valueExpr = tree.exprOf(property.valueId);
+    if (valueExpr.kind == ExprKind.Function) {
       this.errors.write(module, loc, Code.JsonFunction, kNoDetails);
-      const valueExpr = tree.exprOf(property.valueId);
-
       this.typed(valueExpr, undefined, module);
 
       return;

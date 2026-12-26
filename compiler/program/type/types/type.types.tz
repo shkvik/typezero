@@ -126,7 +126,6 @@ export type TupleType = {
 
 export enum FieldForm {
   Value,
-  LiteralMethod,
   ReadonlyMethod,
 }
 

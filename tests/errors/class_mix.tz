@@ -52,13 +52,12 @@ const big: int32 = 2
 // expect-error: no variant of 'scale' fits these arguments; scale(k: double) takes 'double' as argument 1, which is 'int32'
 console.log(store.scale(big))
 
-// Each copy of a generic function would make its own class for the literal.
+// A method of an object literal is a field with a function.
 function counter<T>(start: T) {
-  // expect-error: generic function 'counter' cannot return an object literal with methods yet
   return {
     value: start,
     get() {
-      return this.value
+      return 1
     },
   }
 }

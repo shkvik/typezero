@@ -91,6 +91,7 @@ export class FileParser {
       functionKind: FunctionKind.Plain,
       expressionPlace: ExpressionPlace.Plain,
       typePlace: TypePlace.Plain,
+      isObjectMethod: false,
     };
     this.names = 0;
     this.statementStart = kNoStatement;

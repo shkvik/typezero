@@ -80,37 +80,42 @@ const square = MathUtil.square
 console.log([1, 2, 3].map(MathUtil.square), square(9))
 console.log([5, 6].map(MathUtil.add), MathUtil.total)
 
-// Methods in object literals: the object is `this`, and the methods may use
-// the variables around the literal.
-function makeStack(name: string) {
-  let pushes = 0
-  return {
-    items: [0],
-    push(n: int) {
-      this.items.push(n)
-      pushes++
-      return this
-    },
-    top() {
-      return this.items[this.items.length - 1] ?? -1
-    },
-    describe() {
-      return `${name}: ${this.items.length} items after ${pushes} pushes`
-    },
+// An object with methods and a state of its own is a class: a method of an
+// object literal has no `this`.
+class Stack {
+  items: int[]
+  pushes: int
+  name: string
+  constructor(name: string) {
+    this.items = [0]
+    this.pushes = 0
+    this.name = name
+  }
+  push(n: int) {
+    this.items.push(n)
+    this.pushes++
+    return this
+  }
+  top() {
+    return this.items[this.items.length - 1] ?? -1
+  }
+  describe() {
+    return `${this.name}: ${this.items.length} items after ${this.pushes} pushes`
   }
 }
-const stack = makeStack("main")
+const stack = new Stack("main")
 stack.push(1).push(2).push(3)
 console.log(stack.top(), stack.describe())
 console.log(stack)
 const describe = stack.describe
 console.log(describe())
-const greeter = {
-  greeting: "hi",
+class Greeter {
+  greeting: string = "hi"
   greet(who: string) {
     return `${this.greeting}, ${who}`
-  },
+  }
 }
+const greeter = new Greeter()
 console.log(greeter.greet("Ann"), ["Bob", "Cid"].map(greeter.greet))
 greeter.greeting = "hello"
 console.log(greeter.greet("Ann"))

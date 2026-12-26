@@ -1,3 +1,6 @@
 main.tz:3:3: error TZ2544: a Json holds no functions
-  *run() {
+  run() {
   ^
+main.tz:7:20: error TZ2544: a Json holds no functions
+const a2: Json = { run: () => 1 };
+                   ^

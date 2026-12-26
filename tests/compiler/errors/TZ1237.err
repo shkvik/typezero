@@ -1,0 +1,3 @@
+TZ1237.tz:1:34: error TZ1237: 'this' is only for classes, and this method is written in an object literal; write a class, or use the variable by its name
+const o = { n: 1, get() { return this.n; } };
+                                 ^

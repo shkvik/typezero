@@ -1,3 +1,0 @@
-main.tz
-  2:7 counter: { n: int; get() }
-  3:7 copy: { n: int; get: () => int }

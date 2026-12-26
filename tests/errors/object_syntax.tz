@@ -4,6 +4,8 @@ const p = { x: 1, y: 2 }
 const computedMethod = { ["f"]() { return 1 } }
 // expect-error: getters and setters are not supported: reading or writing a field never runs code; write a function instead
 const withGetter = { get x() { return 1 } }
+// expect-error: 'this' is only for classes, and this method is written in an object literal; write a class, or use the variable by its name
+const withThis = { n: 1, get() { return this.n } }
 // expect-error: a number cannot name a field; an object with numbered entries is an array
 const numbered = { 1: "one" }
 // expect-error: an index signature cannot stand next to fields

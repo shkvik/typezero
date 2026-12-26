@@ -26,7 +26,7 @@ const nothing = JSON.stringify(maybe)
 console.log(nothing, JSON.stringify("x"), JSON.stringify(5), JSON.stringify(true))
 console.log(JSON.stringify([1, 2], null, 20).length, JSON.stringify({ a: [1] }, null, 1))
 console.log(JSON.stringify([[1], [2, 3]], null, 2), JSON.stringify({}, null, 2))
-const counter = { n: 0, inc() { this.n++ } }
+const counter = { n: 0, next(n: int) { return n + 1 } }
 console.log(JSON.stringify(counter))
 function* numbers() { yield 1 }
 console.log(JSON.stringify(numbers()))

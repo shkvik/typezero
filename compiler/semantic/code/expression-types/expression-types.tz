@@ -160,7 +160,6 @@ import "../../library/expression-types/partial/result/expression-types.partial.r
 import "../../library/expression-types/partial/expression-types.partial.json-uses.tz";
 import "../../library/expression-types/partial/decimal/expression-types.partial.decimal-calls.tz";
 import "./partial/statements/expression-types.partial.js-forms.tz";
-import "./partial/objects/expression-types.partial.method-objects.tz";
 import "./partial/calls/expression-types.partial.signatures.tz";
 import "./partial/calls/expression-types.partial.union-methods.tz";
 import "./partial/classes/expression-types.partial.class-values.tz";
@@ -266,7 +265,6 @@ export class ExpressionTypes {
   private lenientCalls: Set<int>;
   private constKeys: Set<string>;
   private selves: Type[];
-  private literalOwners: Map<int, Type>;
   private lentWanted: Map<int, Type>;
   private ownerClasses: StaticOwner[];
   public readonly answers: ExpressionAnswers;
@@ -394,7 +392,6 @@ export class ExpressionTypes {
     this.lenientCalls = new Set<int>();
     this.constKeys = new Set<string>();
     this.selves = [];
-    this.literalOwners = new Map<int, Type>();
     this.lentWanted = new Map<int, Type>();
     this.ownerClasses = [];
     this.answers = new ExpressionAnswers();

@@ -36,8 +36,6 @@ partial class Dumper {
     switch (form.kind) {
       case PropertyKind.Value:
         return "Value";
-      case PropertyKind.Method:
-        return "Method";
       case PropertyKind.Defaulted:
         return "Defaulted";
       case PropertyKind.Computed:

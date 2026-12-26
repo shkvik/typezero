@@ -58,7 +58,7 @@ partial class ExpressionTypes {
     this.enterInitClosure(isInitClosure);
     this.facts = this.constFacts(before);
 
-    const owner = shape.self ?? this.literalOwners.get(fn.id);
+    const owner = shape.self;
     const place = this.types.functionPlace(fn, owner);
 
     if (place != undefined) {

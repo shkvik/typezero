@@ -1,3 +1,0 @@
-main.tz
-  1:11 type Clicky = { onClick: () => void }
-  6:7 clicky: Clicky

@@ -1,5 +1,5 @@
-const whole = { n: 1, get() { return this.n; } };
-const text = { n: 2, get() { return `${this.n}`; } };
+const whole = { n: 1, get() { return 1; } };
+const text = { n: 2, get() { return "a"; } };
 const both = [whole, text];
 
 // The members of a union have methods of one type.

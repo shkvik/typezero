@@ -8,13 +8,8 @@ import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
 import {
   Expr,
   MemberExpr,
-  ObjectLitExpr,
-  Property,
-  PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
-  ObjectField,
-  ObjectType,
   TupleType,
   Type,
   TypeKind,
@@ -63,38 +58,6 @@ partial class TypeSystem {
       type.kind == TypeKind.Array &&
       this.store.itemOf(type).kind == TypeKind.String
     );
-  }
-
-  public methodObjectName(
-    expr: ObjectLitExpr,
-    fields: Own<ObjectField[]>,
-  ): string {
-    const tree = this.program.tree;
-
-    const calls = tree.propertiesOf(expr.propsList)
-      .filter((property) => property.form.kind == PropertyKind.Method)
-      .map((property) => `${property.name}()`)
-      .join("; ");
-    if (fields.length == 0) {
-      return `{ ${calls} }`;
-    }
-
-    const plain = this.typeText(this.store.objectOf(fields));
-
-    return `${plain.slice(0, plain.length - 2)}; ${calls} }`;
-  }
-
-  public readonly plainMember(
-    goal: ObjectType | undefined,
-    name: string,
-  ): ObjectField | undefined {
-    const same =
-      this.store.fieldsOf(goal).filter((one) => one.name == name) ?? [];
-    if (same.length != 1) {
-      return undefined;
-    }
-
-    return same[0];
   }
 
   public objectMemberKeyError(
@@ -229,81 +192,6 @@ partial class TypeSystem {
     };
   }
 
-  public methodPropertyFits(
-    property: Property,
-    goal: ObjectType,
-    methods: Read<ObjectField[]>,
-    first: string,
-  ): Checked<boolean> {
-    const word = property.name;
-    const member = this.plainMember(goal, word);
-    if (member == undefined) {
-      return {
-        value: false,
-        error: {
-          code: Code.LiteralFitNoField,
-          loc: property.loc,
-          details: {
-            first,
-            word,
-          },
-        },
-      };
-    }
-    if (property.form.kind != PropertyKind.Method) {
-      return { value: true };
-    }
-    if (member.type.kind != TypeKind.Function) {
-      return {
-        value: false,
-        error: {
-          code: Code.LiteralFitNotMethod,
-          loc: property.loc,
-          details: {
-            first,
-            word,
-            second: this.typeText(member.type),
-          },
-        },
-      };
-    }
-    if (!member.readonly) {
-      return {
-        value: false,
-        error: {
-          code: Code.LiteralFitReplaceable,
-          loc: property.loc,
-          details: {
-            first,
-            word,
-          },
-        },
-      };
-    }
-
-    const mine = methods.find((one) => one.name == word)?.type;
-    if (mine == undefined || mine.kind == TypeKind.Error) {
-      return { value: true };
-    }
-    if (this.converts(mine, member.type)) {
-      return { value: true };
-    }
-
-    return {
-      value: false,
-      error: {
-        code: Code.LiteralFitOtherType,
-        loc: property.loc,
-        details: {
-          first,
-          word,
-          second: this.typeText(mine),
-          other: this.typeText(member.type),
-        },
-      },
-    };
-  }
-
   public readonly objectMemberTupleMember(
     expr: MemberExpr,
     tuple: TupleType,
@@ -426,59 +314,5 @@ partial class TypeSystem {
       type.kind == TypeKind.AnyObject ||
       type.kind == TypeKind.Shareable
     );
-  }
-
-  public methodTargetCheck(
-    expr: ObjectLitExpr,
-    goal: ObjectType,
-    methods: Read<ObjectField[]>,
-  ): Checked<boolean> {
-    const tree = this.program.tree;
-
-    const first = this.typeText(goal);
-
-    for (const property of tree.propertiesOf(expr.propsList)) {
-      const fitting = this.methodPropertyFits(property, goal, methods, first);
-      if (!fitting.value) {
-        return fitting;
-      }
-    }
-
-    for (const member of this.store.fieldsOf(goal)) {
-      const isGiven = tree.propertiesOf(expr.propsList).some(
-        (property) => property.name == member.name,
-      );
-      const isPlain = this.plainMember(goal, member.name) != undefined;
-      if (!isGiven && isPlain) {
-        return {
-          value: false,
-          error: {
-            code: Code.LiteralFitMissing,
-            loc: expr.loc,
-            details: { first, word: member.name },
-          },
-        };
-      }
-    }
-
-    const overloaded = this.store
-      .fieldsOf(goal)
-      .find(
-        (member) =>
-          this.store.fieldsOf(goal).filter((other) => other.name == member.name)
-            .length > 1,
-      );
-    if (overloaded != undefined) {
-      return {
-        value: false,
-        error: {
-          code: Code.LiteralFitOverloads,
-          loc: expr.loc,
-          details: { first, word: overloaded.name },
-        },
-      };
-    }
-
-    return { value: true };
   }
 }

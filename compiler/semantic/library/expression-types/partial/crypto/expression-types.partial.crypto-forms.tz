@@ -113,7 +113,6 @@ partial class ExpressionTypes {
       const isNamed =
         kind != PropertyKind.Spread &&
         kind != PropertyKind.Computed &&
-        kind != PropertyKind.Method &&
         property.name != "";
       if (!isNamed) {
         const byNameError = this.types.optionsByNameError(

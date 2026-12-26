@@ -1,3 +1,0 @@
-main.tz:3:3: error TZ2541: a Record holds values, not methods; store a function, 'size: (...) => ...'
-  *size() {
-  ^

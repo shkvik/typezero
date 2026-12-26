@@ -1,3 +1,0 @@
-main.tz
-  1:11 type Shape = { name: string; readonly area: () => double }
-  7:7 shape: Shape

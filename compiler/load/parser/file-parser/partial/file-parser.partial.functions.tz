@@ -101,7 +101,7 @@ partial class FileParser {
     const outer = this.context;
     const functionKind = this.functionKindOf(generator);
 
-    this.context = { ...outer, functionKind };
+    this.context = { ...outer, functionKind, isObjectMethod: false };
     const patterns: ParamPattern[] = [];
     const params = this.params(false, false, patterns);
     const returnType = this.returnTypeAnnotation();
@@ -501,8 +501,9 @@ partial class FileParser {
   ): FunctionDecl {
     const outer = this.context;
     const functionKind = this.functionKindOf(generator);
+    const isObjectMethod = role == undefined;
 
-    this.context = { ...outer, functionKind };
+    this.context = { ...outer, functionKind, isObjectMethod };
     const typeParams = this.optionalTypeParams();
     const patterns: ParamPattern[] = [];
     const constructor =

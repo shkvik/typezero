@@ -1,3 +1,0 @@
-main.tz
-  1:11 type Named = { name: string }
-  6:7 named: Named

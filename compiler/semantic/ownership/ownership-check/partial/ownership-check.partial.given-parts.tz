@@ -103,9 +103,7 @@ partial class OwnershipCheck {
   }
 
   private readonly isPutProperty(property: Property): boolean {
-    const kind = property.form.kind;
-
-    return kind != PropertyKind.Method && kind != PropertyKind.Spread;
+    return property.form.kind != PropertyKind.Spread;
   }
 
   private readonly isGivenLater(key: int): boolean {

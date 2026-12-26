@@ -43,9 +43,6 @@ partial class ExpressionTypes {
 
     this.errors.writeAll(module, uniqueErrors);
 
-    if (draft.deferred && this.types.hasMethods(expr)) {
-      return this.methodObject(expr, target, module);
-    }
     if (draft.deferred && this.types.isSpreadOnly(expr)) {
       return this.spreadObject(expr, target, module);
     }
@@ -127,13 +124,6 @@ partial class ExpressionTypes {
         this.spreadCheck(property, module);
 
         return { property, name, value, named: false };
-      case PropertyKind.Method:
-        draft.deferred = true;
-        const literalMethodError = this.types.literalMethodCheck(property);
-
-        this.errors.writeFound(module, literalMethodError);
-
-        return { property, name, value, named: true };
       case PropertyKind.Defaulted: {
         const fallback = this.types.fallbackOf(value);
 

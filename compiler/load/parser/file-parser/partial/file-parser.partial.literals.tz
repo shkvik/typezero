@@ -404,14 +404,24 @@ partial class FileParser {
       return undefined;
     }
 
-    const value: Expr = { kind: ExprKind.Function, loc, fn: method };
+    const value: Expr = {
+      kind: ExprKind.Function,
+      loc,
+      fn: { ...method, isArrow: !generator },
+    };
 
     return {
       name,
       loc,
       value,
-      form: { kind: PropertyKind.Method },
+      form: { kind: PropertyKind.Value },
     };
+  }
+
+  private objectThisCheck(token: Read<Token>): void {
+    if (this.context.isObjectMethod) {
+      this.cursor.report(token.start, Code.ThisInObjectMethod);
+    }
   }
 
   private intLiteral(): Expr {

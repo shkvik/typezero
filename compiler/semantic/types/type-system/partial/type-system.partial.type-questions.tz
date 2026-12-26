@@ -1,9 +1,5 @@
 import { TypeSystem } from "../type-system.tz";
-import {
-  FieldForm,
-  Type,
-  TypeKind,
-} from "../../../../program/type/types/type.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
   kDateName,
   kIteratorKey,
@@ -206,17 +202,6 @@ partial class TypeSystem {
     }
 
     return only;
-  }
-
-  public hasMethodFields(type: Type): boolean {
-    const base = this.definedType(type);
-    if (base.kind != TypeKind.Object) {
-      return false;
-    }
-
-    return this.store
-      .fieldsOf(base)
-      .some((field) => field.form == FieldForm.LiteralMethod);
   }
 
   public isIterableTarget(wanted: Type): boolean {

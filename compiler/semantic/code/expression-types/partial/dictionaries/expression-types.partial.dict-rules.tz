@@ -225,11 +225,6 @@ partial class ExpressionTypes {
 
       return;
     }
-    if (isValues && this.types.hasMethodFields(type)) {
-      this.errors.write(module, arg.loc, Code.ObjectListingMethods, { word });
-
-      return;
-    }
     if (!isValues || base.kind != TypeKind.Object) {
       return;
     }

@@ -40,7 +40,6 @@ export enum BinaryOp {
 
 export enum PropertyKind {
   Value,
-  Method,
   Defaulted,
   Computed,
   Spread,
@@ -139,8 +138,7 @@ export type ArrayLitExpr = {
 };
 
 export type PlainProperty = {
-  readonly kind:
-    PropertyKind.Value | PropertyKind.Method | PropertyKind.Defaulted;
+  readonly kind: PropertyKind.Value | PropertyKind.Defaulted;
 };
 
 export type ComputedProperty = {

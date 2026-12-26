@@ -1,6 +1,7 @@
 // A Json holds data, not functions.
 const a1: Json = {
-  *run() {
-    yield 1;
+  run() {
+    return 1;
   },
 };
+const a2: Json = { run: () => 1 };

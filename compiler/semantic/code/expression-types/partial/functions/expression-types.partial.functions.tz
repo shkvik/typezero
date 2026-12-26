@@ -290,7 +290,7 @@ partial class ExpressionTypes {
 
     this.foreignCheck(fn, shape, context, module);
 
-    const self = shape.self ?? this.literalOwners.get(fn.id);
+    const self = shape.self;
     const place = this.types.functionPlace(fn, self);
 
     if (self != undefined) {
