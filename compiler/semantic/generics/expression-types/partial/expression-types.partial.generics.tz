@@ -179,6 +179,7 @@ partial class ExpressionTypes {
     };
 
     this.argumentsCheck(draft.argsList, draft.args, call, module);
+    this.requireFollowing(draft, module);
 
     return shape.result;
   }
@@ -442,6 +443,11 @@ partial class ExpressionTypes {
 
         this.boundArgument(draft, expr, { given, wanted: to }, module);
       }
+
+      const param = shape.params[index];
+      if (arg != undefined && param != undefined) {
+        this.classGivenCheck(tree.exprOf(arg.exprId), param, module);
+      }
     }
   }
 
@@ -495,6 +501,7 @@ partial class ExpressionTypes {
       }
     }
 
+    this.genericUseNoted(target, types, module);
     this.typeArguments.set(`${module} ${target.loc}`, types);
   }
 

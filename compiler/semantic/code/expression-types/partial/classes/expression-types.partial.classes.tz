@@ -303,7 +303,7 @@ partial class ExpressionTypes {
     if (found == undefined) {
       return this.types.store.plain(TypeKind.Error);
     }
-    if (found.kind == TypeKind.Function) {
+    if (found.kind == TypeKind.Function && this.isOpenFunction(found)) {
       return this.types.store.plain(TypeKind.Error);
     }
     if (this.staticOrderCheck(expr, owner, module)) {
@@ -311,6 +311,10 @@ partial class ExpressionTypes {
     }
 
     return found;
+  }
+
+  private isOpenFunction(type: Type): boolean {
+    return this.types.mentionsParameter(type);
   }
 
   private staticOrderCheck(
@@ -333,7 +337,6 @@ partial class ExpressionTypes {
     const isTopLevel = this.openFunctions.length == 0;
     const isEarly =
       isTopLevel &&
-      !decl.expression &&
       owner.module == module &&
       !this.walkedClasses.has(decl.id);
     if (isEarly) {
@@ -465,11 +468,7 @@ partial class ExpressionTypes {
 
       return undefined;
     }
-    if (
-      isMissing &&
-      tree.typeRefAt(decl.baseId) == undefined &&
-      tree.exprAt(decl.baseExprId) == undefined
-    ) {
+    if (isMissing && tree.typeRefAt(decl.baseId) == undefined) {
       const word = name;
       const first = decl.name ?? "";
 

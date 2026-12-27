@@ -1,0 +1,9 @@
+TZ1338.tz:2:24: error TZ1338: a class whose objects are 'T' is written 'Constructor<T>', not 'new () => T'; what its constructor takes is checked where 'new' stands
+function made<T>(type: new () => T): string {
+                       ^
+TZ1338.tz:6:25: error TZ1338: a class whose objects are 'T' is written 'Constructor<T>', not 'new () => T'; what its constructor takes is checked where 'new' stands
+function built<T>(type: new (...args: unknown[]) => T, count: int): void {}
+                        ^
+TZ1338.tz:8:23: error TZ1338: a class whose objects are 'T' is written 'Constructor<T>', not 'new () => T'; what its constructor takes is checked where 'new' stands
+type Maker = abstract new (name: string) => User;
+                      ^

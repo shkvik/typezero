@@ -154,6 +154,8 @@ export class TypeSystem {
   private enumCache: Map<string, readonly EnumStep[]>;
   private enumWholes: Map<string, Type>;
   private enumOpen: Set<string>;
+  private readonly typeofTargets: Map<string, string>;
+  private readonly typeofTypes: Map<string, Type>;
 
   public constructor(
     store: Own<TypeStore>,
@@ -201,6 +203,8 @@ export class TypeSystem {
     this.enumCache = new Map<string, readonly EnumStep[]>();
     this.enumWholes = new Map<string, Type>();
     this.enumOpen = new Set<string>();
+    this.typeofTargets = new Map<string, string>();
+    this.typeofTypes = new Map<string, Type>();
 
     for (const scopes of resolved.drain()) {
       this.scopes.set(scopes.module, scopes);

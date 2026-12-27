@@ -11,6 +11,10 @@ export class ClassNotes {
     this.refs.set(`${module} ${loc}`, { module, loc, kind });
   }
 
+  public readonly isUsed(): boolean {
+    return this.refs.size > 0;
+  }
+
   public readonly allRefs(): ClassRef[] {
     return Array.from(this.refs.values());
   }

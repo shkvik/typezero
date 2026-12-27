@@ -9,7 +9,6 @@ import {
   UnaryOp,
 } from "../../ast/types/ast.types.expressions.tz";
 import { Span } from "../../ast/types/ast.types.span.tz";
-import { ClassDecl } from "./syntax.types.classes.tz";
 import { FunctionDecl } from "./syntax.types.functions.tz";
 import { TypeRef } from "./syntax.types.types.tz";
 
@@ -229,12 +228,6 @@ export type AwaitExpr = {
   readonly value: Expr;
 };
 
-export type ClassExpr = {
-  readonly kind: ExprKind.Class;
-  readonly loc: int;
-  readonly decl: ClassDecl;
-};
-
 export type Expr =
   | IntLitExpr
   | FloatLitExpr
@@ -260,5 +253,4 @@ export type Expr =
   | FunctionExpr
   | YieldExpr
   | RegexLitExpr
-  | AwaitExpr
-  | ClassExpr;
+  | AwaitExpr;

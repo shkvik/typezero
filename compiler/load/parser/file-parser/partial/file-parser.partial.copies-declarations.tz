@@ -123,8 +123,6 @@ partial class FileParser {
 
   private readonly copyClassDecl(node: Read<ClassDecl>): ClassDecl {
     const base = this.copyTypeRefAt(node.base);
-    const baseExpr = this.copyExprAt(node.baseExpr);
-    const baseArgs = node.baseArgs.map((one) => this.copyTypeRef(one));
     const interfaces = node.interfaces.map((one) => this.copyTypeRef(one));
     const fields = node.fields.map((one) => this.copyClassField(one));
     const methods = node.methods.map((one) => this.copyFunctionDecl(one));
@@ -145,13 +143,10 @@ partial class FileParser {
       isInPlace: node.isInPlace,
       isCLayout: node.isCLayout,
       base,
-      baseExpr,
-      baseArgs,
       interfaces,
       fields,
       methods,
       constructors,
-      expression: node.expression,
       decorators,
       typeParams,
       source: node.source,

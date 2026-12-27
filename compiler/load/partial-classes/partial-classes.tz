@@ -250,22 +250,10 @@ export class PartialClasses {
         problem: { code: Code.PartNotListed, loc, details },
       };
     }
-    if (this.extendsValue(classModule, declared)) {
-      const details = { word };
-
-      return {
-        kind: SearchKind.Failed,
-        problem: { code: Code.PartOfClassExtendingValue, loc, details },
-      };
-    }
 
     const target: PartTarget = { module: classModule, item: declared };
 
     return { kind: SearchKind.Found, target };
-  }
-
-  private readonly extendsValue(id: int, item: int): boolean {
-    return this.classAt(id, item)?.baseExpr != undefined;
   }
 
   private readonly isLibraryModule(id: int): boolean {
@@ -356,10 +344,7 @@ export class PartialClasses {
       found.push({ code: Code.PartHasConstructor, loc: made.loc, details });
     }
 
-    const hasHeader =
-      part.base != undefined ||
-      part.baseExpr != undefined ||
-      part.interfaces.length > 0;
+    const hasHeader = part.base != undefined || part.interfaces.length > 0;
     if (hasHeader) {
       const details = { word };
 

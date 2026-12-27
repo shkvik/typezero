@@ -374,13 +374,6 @@ partial class Dumper {
         const valueExpr = this.tree.exprOf(expr.valueId);
 
         return this.dumpChildren([valueExpr]);
-      case ExprKind.Class:
-        this.line(`ClassExpr ${loc}`);
-        this.nested();
-        const decl = this.tree.classOf(expr.declId);
-
-        this.dumpClass(decl);
-        return this.back();
       default:
         return this.line(`Unknown ${loc}`);
     }

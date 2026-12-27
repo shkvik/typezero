@@ -76,7 +76,6 @@ export enum ExprKind {
   Yield,
   RegexLit,
   Await,
-  Class,
 }
 
 export type IntLitExpr = {
@@ -334,13 +333,6 @@ export type AwaitExpr = {
   readonly valueId: int;
 };
 
-export type ClassExpr = {
-  readonly kind: ExprKind.Class;
-  readonly id: int;
-  readonly loc: int;
-  readonly declId: int;
-};
-
 export type Expr =
   | IntLitExpr
   | FloatLitExpr
@@ -366,5 +358,4 @@ export type Expr =
   | FunctionExpr
   | YieldExpr
   | RegexLitExpr
-  | AwaitExpr
-  | ClassExpr;
+  | AwaitExpr;

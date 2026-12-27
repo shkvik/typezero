@@ -1,0 +1,9 @@
+TZ1240.tz:2:33: error TZ1240: there is no 'as' in tz, and no 'as const'; name the values in a type and write it: 'type Role = "admin" | "user"' and 'const roles: readonly Role[] = ["admin", "user"]'
+const roles = ["admin", "user"] as const;
+                                ^
+TZ1240.tz:3:25: error TZ1240: there is no 'as' in tz, and no 'as const'; name the values in a type and write it: 'type Role = "admin" | "user"' and 'const roles: readonly Role[] = ["admin", "user"]'
+const port = { port: 80 as const, host: "local" } as const;
+                        ^
+TZ1240.tz:3:51: error TZ1240: there is no 'as' in tz, and no 'as const'; name the values in a type and write it: 'type Role = "admin" | "user"' and 'const roles: readonly Role[] = ["admin", "user"]'
+const port = { port: 80 as const, host: "local" } as const;
+                                                  ^

@@ -1,0 +1,9 @@
+TZ1239.tz:2:21: error TZ1239: a class extends a class by its name, not the result of a call or another expression: there are no functions that make classes; put the common fields into a generic class and write 'extends Base<User>', and give a decorator what it must know about the class
+class Timed extends stamped<Entry>(Base) {}
+                    ^
+TZ1239.tz:4:26: error TZ1239: a class extends a class by its name, not the result of a call or another expression: there are no functions that make classes; put the common fields into a generic class and write 'extends Base<User>', and give a decorator what it must know about the class
+class Counted<T> extends counted<T, int>(Base, 0) implements Sized {}
+                         ^
+TZ1239.tz:6:22: error TZ1239: a class extends a class by its name, not the result of a call or another expression: there are no functions that make classes; put the common fields into a generic class and write 'extends Base<User>', and give a decorator what it must know about the class
+class Scoped extends shapes.Box<int> implements Sized {}
+                     ^

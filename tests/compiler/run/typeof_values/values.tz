@@ -1,0 +1,11 @@
+export const kRoles: readonly ["admin", "user"] = ["admin", "user"];
+export const kPort = { port: 80 };
+
+export class Dog {
+  public name: string = "rex";
+}
+
+export enum Level {
+  Low,
+  High,
+}

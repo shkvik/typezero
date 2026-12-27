@@ -8,9 +8,6 @@ import {
   Decorator,
 } from "../../../../program/syntax/types/syntax.types.classes.tz";
 import {
-  Expr,
-} from "../../../../program/syntax/types/syntax.types.expressions.tz";
-import {
   FunctionDecl,
 } from "../../../../program/syntax/types/syntax.types.functions.tz";
 import {
@@ -38,12 +35,6 @@ export type MemberName = {
   readonly constructorName: boolean;
 };
 
-export type ClassBase = {
-  readonly base?: TypeRef;
-  readonly baseExpr?: Expr;
-  readonly baseArgs: TypeRef[];
-};
-
 export type ClassDeclDraft = {
   readonly kind: StmtKind.Class;
   readonly loc: int;
@@ -53,13 +44,10 @@ export type ClassDeclDraft = {
   readonly isInPlace: boolean;
   readonly isCLayout: boolean;
   readonly base?: TypeRef;
-  readonly baseExpr?: Expr;
-  readonly baseArgs: TypeRef[];
   readonly interfaces: TypeRef[];
   readonly fields: ClassField[];
   readonly methods: FunctionDecl[];
   readonly constructors: FunctionDecl[];
-  readonly expression: boolean;
   decorators: Decorator[];
   readonly typeParams: TypeParamDecl[];
   source?: Span;

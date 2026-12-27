@@ -70,8 +70,16 @@ partial class ScopeTraversal {
       }
       case TypeRefKind.Function:
         return this.traverseFunctionType(program, form);
-      case TypeRefKind.TypeOf:
-        return this.useValue(tree.textsOf(form.namesList)[0] ?? "", ref.loc);
+      case TypeRefKind.TypeOf: {
+        const name = tree.textsOf(form.namesList)[0] ?? "";
+
+        this.typeofs.push({ loc: ref.loc, name });
+        this.isTypeofUse = true;
+        this.useValue(name, ref.loc);
+        this.isTypeofUse = false;
+
+        return;
+      }
       case TypeRefKind.Mapped:
         return this.traverseMapped(program, ref);
       case TypeRefKind.Conditional:

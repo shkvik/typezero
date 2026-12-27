@@ -34,12 +34,14 @@ export const kNameJoin = "$";
 export const kClassesFile = "class$values.tz";
 export const kCallsFile = "class$calls.tz";
 export const kMadeName = "made$";
+export const kOpenName = "open$";
 export const kTestName = "isOf$";
 export const kReflectName = "Reflect";
 export const kClassText = `export class Class$ {
   public constructor(
     public readonly number: int,
     public readonly name: string,
+    public readonly parent: string = "",
   ) {}
 
   public readonly [Symbol.equals](other: Read<Class$>): boolean {

@@ -6,6 +6,9 @@ import "../../types/expression-types/partial/expression-types.partial.mismatch.t
 import "./partial/indexing/expression-types.partial.arrays.tz";
 import "./partial/objects/expression-types.partial.objects.tz";
 import "./partial/objects/expression-types.partial.keyed-objects.tz";
+import "./partial/classes/expression-types.partial.class-places.tz";
+import "./partial/classes/expression-types.partial.method-values.tz";
+import "./partial/classes/expression-types.partial.typeof-uses.tz";
 import "./partial/classes/expression-types.partial.disposal.tz";
 import "./partial/dictionaries/expression-types.partial.dictionaries.tz";
 import "./partial/operators/expression-types.partial.arithmetic.tz";
@@ -109,6 +112,7 @@ import "../../generics/expression-types/partial/expression-types.partial.generic
 import "../../generics/expression-types/partial/expression-types.partial.bindings.tz";
 import "./partial/objects/expression-types.partial.shapes.tz";
 import "../../generics/expression-types/partial/expression-types.partial.generic-classes.tz";
+import "../../generics/expression-types/partial/expression-types.partial.generic-uses.tz";
 import "./partial/statements/expression-types.partial.walks.tz";
 import "./partial/classes/expression-types.partial.class-rules.tz";
 import "./partial/classes/expression-types.partial.class-fields.tz";
@@ -177,6 +181,7 @@ import {
   InitFrame,
   InitializingVariable,
   PendingCall,
+  GenericUse,
   ReflectedNew,
   Requirement,
   StalledFunction,
@@ -301,6 +306,7 @@ export class ExpressionTypes {
   private constructorCasts: ConstructorCast[];
   private constructorWidenings: Map<int, Type[]>;
   private reflectedNews: ReflectedNew[];
+  private readonly genericUses: GenericUse[];
   private ownedCalls: Map<string, int[]>;
   private waitingCalls: int[];
   private writtenFields: Set<string>;
@@ -428,6 +434,7 @@ export class ExpressionTypes {
     this.constructorCasts = [];
     this.constructorWidenings = new Map<int, Type[]>();
     this.reflectedNews = [];
+    this.genericUses = [];
     this.ownedCalls = new Map<string, int[]>();
     this.waitingCalls = [];
     this.methodParts = new Map<int, ClassDecl>();

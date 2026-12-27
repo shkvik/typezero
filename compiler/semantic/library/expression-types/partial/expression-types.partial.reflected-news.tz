@@ -72,17 +72,37 @@ partial class ExpressionTypes {
   private reflectedNewNote(expr: NewExpr, made: Type, module: int): void {
     const tree = this.types.program.tree;
 
-    const exprs = tree
+    const args = tree
       .argumentsOf(expr.argsList)
-      .map((arg) => tree.exprOf(arg.exprId));
-    const args = exprs.map((one) => this.peekType(one, module));
+      .map((arg) => this.peekType(tree.exprOf(arg.exprId), module));
     const loc = expr.loc;
 
-    this.reflectedNews.push({ loc, made, exprs, args, module });
+    this.reflectedNews.push({ loc, made, args, module });
+  }
+
+  public constructsWith(
+    declId: int,
+    instance: Type,
+    args: Read<Type[]>,
+  ): boolean {
+    if (instance.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const decl = this.types.program.tree.classOf(declId);
+
+    return this.constructibleReason(decl, instance, args) == "";
   }
 
   private reflectedNewsCheck(module: int): void {
     const news = replace(this.reflectedNews, []);
+    const isOpen = news.some(
+      (one) => one.module == module && this.types.mentionsParameter(one.made),
+    );
+
+    if (isOpen) {
+      this.parameterWideningsNoted();
+    }
 
     for (const reflected of news) {
       if (reflected.module == module) {
@@ -111,9 +131,9 @@ partial class ExpressionTypes {
       const reason = this.constructibleReason(
         cast.decl,
         cast.instance,
-        reflected,
+        reflected.args,
       );
-      if (reason != "") {
+      if (reason != "" && !this.isRefusedAtCall(cast, reflected.made)) {
         this.errors.write(
           reflected.module,
           reflected.loc,
@@ -178,7 +198,7 @@ partial class ExpressionTypes {
   private constructibleReason(
     decl: ClassDecl,
     instance: InstanceType,
-    reflected: Read<ReflectedNew>,
+    args: Read<Type[]>,
   ): string {
     const tree = this.types.program.tree;
 
@@ -196,7 +216,7 @@ partial class ExpressionTypes {
 
     const constructors = tree.functionsOf(maker.owner.constructorsList);
     if (constructors.length == 0) {
-      return this.noConstructorReason(reflected.args.length);
+      return this.noConstructorReason(args.length);
     }
 
     const targets: CallTarget[] = [];
@@ -214,13 +234,13 @@ partial class ExpressionTypes {
     let exact: int = 0;
 
     for (const target of targets) {
-      if (!this.isConstructing(target, reflected)) {
+      if (!this.isConstructing(target, args)) {
         continue;
       }
 
       fitting += 1;
 
-      if (this.isExactConstructor(target, reflected.args)) {
+      if (this.isExactConstructor(target, args)) {
         exact += 1;
       }
     }
@@ -244,9 +264,8 @@ partial class ExpressionTypes {
 
   private isConstructing(
     target: Read<CallTarget>,
-    reflected: Read<ReflectedNew>,
+    args: Read<Type[]>,
   ): boolean {
-    const args = reflected.args;
     const least = this.types.leastArguments(target);
     const isTooMany = !target.rest && args.length > target.params.length;
     if (args.length < least || isTooMany) {
@@ -255,15 +274,8 @@ partial class ExpressionTypes {
 
     return args.every((arg, index) => {
       const param = this.constructorParam(target, index);
-      const expr = reflected.exprs[index];
-      if (param == undefined || expr == undefined) {
-        return false;
-      }
-      if (this.types.converts(arg, param)) {
-        return true;
-      }
 
-      return this.isAdaptingLiteral(expr, arg, param, reflected.module);
+      return param != undefined && this.types.converts(arg, param);
     });
   }
 

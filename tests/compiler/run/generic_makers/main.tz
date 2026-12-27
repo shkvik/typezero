@@ -1,0 +1,141 @@
+// A generic function that makes an object of the class it gets.
+class Pet {
+  public id: int = 1;
+
+  public name(): string {
+    return "pet";
+  }
+}
+
+class Cat extends Pet {
+  public readonly names: string[];
+
+  public constructor() {
+    super();
+    this.names = ["a".repeat(40)];
+  }
+
+  public name(): string {
+    return `cat ${this.names.length}`;
+  }
+}
+
+class Point {
+  public constructor(
+    public readonly x: int,
+    public readonly y: int,
+  ) {}
+}
+
+class NoteDto {
+  public readonly name: string;
+  public readonly note?: string;
+  public readonly take: int = 10;
+}
+
+type Box = { readonly type: Constructor<Pet> };
+
+class Maker<T> {
+  private readonly type: Constructor<T>;
+
+  public constructor(type: Constructor<T>) {
+    this.type = type;
+  }
+
+  public readonly make(): T {
+    return new this.type();
+  }
+}
+
+class Cats extends Maker<Cat> {
+  public constructor() {
+    super(Cat);
+  }
+}
+
+function create<T>(type: Constructor<T>): T {
+  return new type();
+}
+
+function pairOf<T>(type: Constructor<T>): T[] {
+  return [create(type), create<T>(type)];
+}
+
+function placed<T>(type: Constructor<T>, x: int, y: int): T {
+  return new type(x, y);
+}
+
+function built<T>(type: Constructor<T>, args: Own<unknown[]>): string {
+  const made = Reflect.construct(type, args);
+  if (made.isErr()) {
+    return made.error.message;
+  }
+
+  return "built";
+}
+
+function filled<T>(type: Constructor<T>, value: Json): Result<T, string> {
+  if (typeof value != "object") {
+    return err("not an object");
+  }
+
+  const fields = new Map<string, unknown>(Object.entries(value));
+  const made = Reflect.fill(type, fields);
+  if (made.isErr()) {
+    return err(made.error.details.message);
+  }
+
+  return ok(made.value);
+}
+
+function isOf<T>(value: unknown, type: Constructor<T>): boolean {
+  return value instanceof type;
+}
+
+function idOf(value: unknown, type: Constructor<Pet>): int {
+  if (value instanceof type) {
+    return value.id;
+  }
+
+  return 0;
+}
+
+function showNote(text: string): void {
+  const parsed = JSON.parse(text);
+  if (parsed.isErr()) {
+    return;
+  }
+
+  const note = filled(NoteDto, parsed.value);
+  if (note.isErr()) {
+    console.log(note.error);
+  } else {
+    console.log(note.value.name, note.value.take);
+  }
+}
+
+function main(): void {
+  const kinds: Constructor<Pet>[] = [Cat, Pet];
+  const any: Constructor[] = [Point];
+  const box: Box = { type: Cat };
+  const held: unknown = new Cat();
+
+  console.log(create(Pet).id, create(Cat).names.length, pairOf(Cat).length);
+
+  for (const kind of kinds) {
+    console.log(create(kind).name(), create<Pet>(kind).id);
+  }
+  for (const kind of any) {
+    console.log(placed(kind, 7, 8));
+  }
+
+  console.log(placed(Point, 1, 2).y, new box.type().name());
+  console.log(new Maker(Pet).make().name(), new Cats().make().name());
+  console.log(built(Point, [1, 2]), built(Point, ["1", 2]), built(Pet, []));
+  console.log(isOf(held, Cat), isOf(held, Pet), isOf(held, Point));
+  console.log(idOf(held, Pet), idOf("text", Pet));
+  showNote('{"name":"a"}');
+  showNote('{"name":5}');
+}
+
+main();

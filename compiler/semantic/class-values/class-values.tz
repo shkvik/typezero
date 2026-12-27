@@ -7,6 +7,8 @@ import "./partial/class-values.partial.lists.tz";
 import "./partial/class-values.partial.names.tz";
 import "./partial/class-values.partial.news.tz";
 import "./partial/class-values.partial.makers.tz";
+import "./partial/class-values.partial.method-values.tz";
+import "./partial/class-values.partial.open-makers.tz";
 import "./partial/class-values.partial.readers.tz";
 import "./partial/class-values.partial.records.tz";
 import "./partial/class-values.partial.reflects.tz";
@@ -39,7 +41,11 @@ export class ClassValues {
   private readonly walkedFunctions: WalkedExpr[];
   private readonly functionIds: Map<string, int>;
   private readonly classes: Map<int, ValueClass>;
+  private readonly parents: Map<int, string>;
   private readonly statics: Set<int>;
+  private readonly callees: Set<int>;
+  private readonly compared: Set<int>;
+  private readonly methods: WalkedExpr[];
   private readonly calls: Map<string, MadeCall>;
   private readonly functions: Map<string, string[]>;
   private readonly typeNames: Map<string, string>;
@@ -63,7 +69,11 @@ export class ClassValues {
     this.walkedFunctions = [];
     this.functionIds = new Map<string, int>();
     this.classes = new Map<int, ValueClass>();
+    this.parents = new Map<int, string>();
     this.statics = new Set<int>();
+    this.callees = new Set<int>();
+    this.compared = new Set<int>();
+    this.methods = [];
     this.calls = new Map<string, MadeCall>();
     this.functions = new Map<string, string[]>();
     this.typeNames = new Map<string, string>();
@@ -83,6 +93,7 @@ export class ClassValues {
       this.isReflecting ||
       this.arePlainsUsed ||
       this.classes.size > 0 ||
+      this.methods.length > 0 ||
       this.values.types.classes
         .allRefs()
         .some((ref) => !this.values.types.isLibraryModule(ref.module))
@@ -92,6 +103,7 @@ export class ClassValues {
   public run(entry: string): void {
     this.exprsWalked();
     this.classesFound();
+    this.methodsFound();
     this.decoratedNoted();
     this.reflectsFound();
 
@@ -107,7 +119,9 @@ export class ClassValues {
     this.namesWritten();
     this.newsWritten();
     this.testsWritten();
+    this.methodsWritten();
     this.reflectsWritten();
+    this.givensWritten();
     this.wrapsWritten();
     this.makersWritten();
     this.decoratorsWritten();

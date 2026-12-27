@@ -479,10 +479,6 @@ partial class ExpressionTypes {
         const exprValue = tree.exprOf(expr.valueId);
 
         return this.indexExpression(exprValue, record);
-      case ExprKind.Class:
-        const decl = tree.classOf(expr.declId);
-
-        return this.indexClass(decl, record);
       case ExprKind.Template:
         const exprsItem = tree.exprsOf(expr.exprsList);
 

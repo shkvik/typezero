@@ -141,8 +141,6 @@ partial class ExpressionTypes {
 
         return type;
       }
-      case ExprKind.Class:
-        return this.classExprTyped(expr, module);
       case ExprKind.Function:
         this.genericClosureCheck(expr, module);
         const fn = tree.functionOf(expr.fnId);

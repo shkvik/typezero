@@ -69,7 +69,7 @@ partial class ScopeTraversal {
       case StmtKind.Enum:
         return this.traverseEnum(program, statement);
       case StmtKind.Class:
-        return this.traverseClass(program, statement, false);
+        return this.traverseClass(program, statement);
       default:
         return;
     }

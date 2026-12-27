@@ -487,8 +487,7 @@ partial class Lowering {
     wanted: Type,
     isLent: boolean,
   ): IrValue | undefined {
-    const isNullish =
-      expr.kind == ExprKind.Binary && expr.op == BinaryOp.Nullish;
+    const isNullish = this.isChoiceExpr(frame, expr);
     const isPlain = !isLent || !isNullish || this.heldCopies.has(expr.id);
     if (isPlain || expr.kind != ExprKind.Binary) {
       return this.wantedValue(frame, expr, wanted);
@@ -535,7 +534,7 @@ partial class Lowering {
   }
 
   private loopSourceValue(frame: Frame, expr: Expr): IrValue | undefined {
-    if (expr.kind == ExprKind.Binary && expr.op == BinaryOp.Nullish) {
+    if (expr.kind == ExprKind.Binary && this.isChoiceExpr(frame, expr)) {
       return this.nullishValue(frame, expr, true);
     }
 

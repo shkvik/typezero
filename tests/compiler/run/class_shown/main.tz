@@ -1,0 +1,23 @@
+// A class that is a value is printed as in JavaScript, and JSON leaves it out.
+class Animal {
+  public id: int = 1;
+}
+
+class Dog extends Animal {
+  public lives: int = 9;
+}
+
+type Route = { readonly type: Constructor; readonly path: string };
+
+function main(): void {
+  const box: unknown = Dog;
+  const plain: unknown = String;
+  const route: Route = { type: Dog, path: "/" };
+
+  console.log(Animal, Dog, box, plain);
+  console.log(route, [Animal, Dog]);
+  console.log(new Map<string, Constructor>([["a", Dog]]));
+  console.log(JSON.stringify(route));
+}
+
+main();

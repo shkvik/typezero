@@ -18,8 +18,8 @@ import {
   kTupleFlag,
   kPointerType,
   kVoidType,
-  kHolderLayoutFlag,
   kBoxLayoutFlag,
+  kHolderLayoutFlag,
   kDateLayoutFlag,
   kDateName,
   kDateTime,
@@ -269,13 +269,7 @@ partial class Lowering {
       return undefined;
     }
 
-    let flags = 0;
-
-    if (this.values.isSharedHolder(decl)) {
-      flags = kHolderLayoutFlag;
-    }
-
-    return { name: decl.name ?? "", fields, flags };
+    return { name: decl.name ?? "", fields, flags: this.classFlags(decl) };
   }
 
   private libraryShape(type: Type): LayoutShape | undefined {

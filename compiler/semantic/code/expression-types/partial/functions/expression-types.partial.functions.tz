@@ -279,9 +279,7 @@ partial class ExpressionTypes {
     const typeParams = tree.typeParamsOf(fn.typeParamsList);
 
     this.types.typeParameters(module, typeParams);
-    this.captureRequirements(fn, module);
     this.iterablePlaceCheck(fn, module);
-    this.constructorArgsCheck(fn, module);
     const parameterPlaceErrors = this.types.parameterPlaceCheck(fn);
 
     this.errors.writeAll(module, parameterPlaceErrors);
@@ -370,6 +368,7 @@ partial class ExpressionTypes {
       const inside = this.types.insideType(type, kind);
 
       this.paramTypes.set(`${module} ${param.loc}`, inside);
+      this.types.typeofKnown(`${module} ${param.loc}`, inside);
 
       if (param.name == kThisParameter) {
         const thisParameterErrors = this.types.thisParameterCheck(fn, param);

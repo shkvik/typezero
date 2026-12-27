@@ -22,9 +22,7 @@ partial class ExpressionTypes {
   private redeclareChecks(decl: ClassDecl, module: int): void {
     const tree = this.types.program.tree;
 
-    const hasParent =
-      tree.typeRefAt(decl.baseId) != undefined ||
-      tree.exprAt(decl.baseExprId) != undefined;
+    const hasParent = tree.typeRefAt(decl.baseId) != undefined;
     const self = this.declaredInstance(decl, module);
     if (self == undefined) {
       return;

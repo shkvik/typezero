@@ -486,6 +486,8 @@ export const kFunctionLayoutFlag = 2097152;
 export const kBoxPartName = "part";
 export const kBoxStopText =
   "internal error: an unknown value is not what its test said";
+export const kPathStopText =
+  "internal error: a union value is none of its members";
 export const kBytesLayoutShift = 16777216;
 export const kBytesClassBase = 1073741568;
 export const kBytesDropped = "bytesDropped";
@@ -562,6 +564,7 @@ export const kSharedDropText =
 export const kKeptByObject =
   "a value of a field given away by its key (write the result as 'Read<T[K]>' and the object as 'Lent<T>')";
 export const kDateLayoutFlag = 1048576;
+export const kClassLayoutFlag = 65536;
 export const kDateName = "Date";
 export const kDateTime = "time";
 export const kDateFields = 7;

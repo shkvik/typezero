@@ -19,7 +19,8 @@
 `any`, `as`, `satisfies`, `x!`, `var`, `===` / `!==`, `throw`, `try` / `catch` / `finally`,
 `Error` и его виды, `null` (кроме значений `Json`), `NaN`, `Infinity`, `eval`, `new Function`,
 `Proxy`, геттеры и сеттеры (`get x()`), `#x` (пиши `private x`), `this` в обычной `function`,
-`arguments`, `export default` и импорт по умолчанию (кроме JSON), `import * as`, `AbortSignal`.
+`arguments`, `const C = class {}`, `extends Mixin(Base)`, `new () => T` (пиши `Constructor<T>`),
+`InstanceType`, `export default` и импорт по умолчанию (кроме JSON), `import * as`, `AbortSignal`.
 
 ## Модули
 

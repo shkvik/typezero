@@ -1,5 +1,5 @@
 // What main.tz builds on: a registry of classes that a class decorator fills,
-// a method decorator for async methods and async generators, a mixin over an
+// a method decorator for async methods and async generators, a class over an
 // emitter class, and a generic store whose items Reflect.construct makes from
 // the fields of a Json.
 import { EventEmitter } from "node:events"
@@ -26,20 +26,18 @@ export class Bus extends EventEmitter {
   }
 }
 
-// A mixin of buses: the class it gives counts the notes it emits.
-export function Counting<B extends Constructor<Bus>>(Base: B) {
-  return class extends Base {
-    emitted: int
+// A bus that counts the notes it emits.
+export class CountingBus extends Bus {
+  emitted: int
 
-    constructor(...args: ConstructorArgs) {
-      super(...args)
-      this.emitted = 0
-    }
+  constructor() {
+    super()
+    this.emitted = 0
+  }
 
-    note(what: string) {
-      this.emitted++
-      this.emit("note", { what: what, count: this.emitted })
-    }
+  note(what: string) {
+    this.emitted++
+    this.emit("note", { what: what, count: this.emitted })
   }
 }
 

@@ -1,0 +1,10 @@
+// There are no class expressions: a class is declared by name.
+const Point = class { public x: int = 1; };
+
+function made(): int {
+  return new (class Inner extends Point {})().x;
+}
+
+class Fine {
+  public x: int = 1;
+}

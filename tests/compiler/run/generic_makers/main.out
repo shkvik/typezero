@@ -1,0 +1,11 @@
+1 1 2
+cat 1 1
+pet 1
+Point { x: 7, y: 8 }
+2 cat 1
+pet cat 1
+built argument 1 of Point must be int built
+true true false
+1 0
+a 10
+could not fill NoteDto: field name is string, and the value given is double 5

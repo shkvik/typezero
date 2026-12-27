@@ -1,0 +1,6 @@
+main.tz:27:34: error TZ4122: 'add' is taken as a value from an object that is made here or may be replaced later; put the object into a 'const' first, or write an arrow: '(x) => object.add(x)'
+    return list.map(this.counter.add);
+                                 ^
+main.tz:36:30: error TZ4122: 'add' is taken as a value from an object that is made here or may be replaced later; put the object into a 'const' first, or write an arrow: '(x) => object.add(x)'
+  console.log([1].map(made().add), new Holder().sums([1]));
+                             ^

@@ -62,12 +62,10 @@ export const kMissingClassDecl: ClassDecl = {
   isPartial: false,
   isInPlace: false,
   isCLayout: false,
-  baseArgsList: kEmptyList,
   interfacesList: kEmptyList,
   fieldsList: kEmptyList,
   methodsList: kEmptyList,
   constructorsList: kEmptyList,
-  expression: false,
   decoratorsList: kEmptyList,
   typeParamsList: kEmptyList,
 };

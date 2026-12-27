@@ -1,0 +1,7 @@
+main.tz
+  2:7 kDefaults: { port: int }
+  4:6 type Port = int
+  5:6 type Host = ?
+  7:10 run: (int, int) => int
+  8:9 second: int
+  13:7 port: int

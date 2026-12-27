@@ -157,8 +157,6 @@ partial class AstFlattener {
 
   private classDecl(node: Read<SyntaxClassDecl>): int {
     const baseId = this.typeRefAt(node.base);
-    const baseExprId = this.exprAt(node.baseExpr);
-    const baseArgsList = this.typeRefList(node.baseArgs);
     const interfacesList = this.typeRefList(node.interfaces);
     const fieldsList = this.classFieldList(node.fields);
     const methodsList = this.functionDeclList(node.methods);
@@ -176,13 +174,10 @@ partial class AstFlattener {
       isInPlace: node.isInPlace,
       isCLayout: node.isCLayout,
       baseId,
-      baseExprId,
-      baseArgsList,
       interfacesList,
       fieldsList,
       methodsList,
       constructorsList,
-      expression: node.expression,
       decoratorsList,
       typeParamsList,
       source: node.source,

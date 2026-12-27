@@ -183,8 +183,6 @@ partial class KnowledgePass {
       this.walkExprAt(source, module, decorator.exprId);
     }
 
-    this.walkExprAt(source, module, decl.baseExprId);
-
     for (const field of tree.fieldsOf(decl.fieldsList)) {
       for (const decorator of tree.decoratorsOf(field.decoratorsList)) {
         this.walkExprAt(source, module, decorator.exprId);

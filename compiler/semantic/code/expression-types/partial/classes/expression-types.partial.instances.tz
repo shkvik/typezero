@@ -256,9 +256,7 @@ partial class ExpressionTypes {
 
     const parent = this.types.parentOf(instance, decl);
     if (parent == undefined) {
-      const isKnown =
-        tree.typeRefAt(decl.baseId) == undefined &&
-        tree.exprAt(decl.baseExprId) == undefined;
+      const isKnown = tree.typeRefAt(decl.baseId) == undefined;
 
       return { isKnown };
     }

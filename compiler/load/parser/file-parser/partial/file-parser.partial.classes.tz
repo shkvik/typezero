@@ -2,7 +2,6 @@ import { FileParser } from "../file-parser.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import { Token, TokenKind } from "../../../token/types/token.types.tz";
 import { kTokenTable } from "../../../token/const/token.const.tz";
-import { TypeRefKind } from "../../../../program/ast/types/ast.types.types.tz";
 import {
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
@@ -18,7 +17,6 @@ import {
   MethodKind,
 } from "../../../../program/ast/types/ast.types.classes.tz";
 import {
-  ClassBase,
   ClassDeclDraft,
   MemberName,
   Modifiers,
@@ -58,7 +56,7 @@ partial class FileParser {
       this.cursor.report(next.start, Code.ClassNeedsName);
     }
 
-    return this.classDecl(false);
+    return this.classDecl();
   }
 
   private readonly finishedClass(draft: Own<ClassDeclDraft>): ClassDecl {
@@ -71,42 +69,13 @@ partial class FileParser {
       isInPlace: draft.isInPlace,
       isCLayout: draft.isCLayout,
       base: draft.base,
-      baseExpr: draft.baseExpr,
-      baseArgs: draft.baseArgs,
       interfaces: draft.interfaces,
       fields: draft.fields,
       methods: draft.methods,
       constructors: draft.constructors,
-      expression: draft.expression,
       decorators: draft.decorators,
       typeParams: draft.typeParams,
       source: draft.source,
-    };
-  }
-
-  private readonly namedClassDecl(
-    decl: Own<ClassDecl>,
-    name: string,
-  ): ClassDecl {
-    return {
-      kind: StmtKind.Class,
-      loc: decl.loc,
-      name,
-      isAbstract: decl.isAbstract,
-      isPartial: decl.isPartial,
-      isInPlace: decl.isInPlace,
-      isCLayout: decl.isCLayout,
-      base: decl.base,
-      baseExpr: decl.baseExpr,
-      baseArgs: decl.baseArgs,
-      interfaces: decl.interfaces,
-      fields: decl.fields,
-      methods: decl.methods,
-      constructors: decl.constructors,
-      expression: decl.expression,
-      decorators: decl.decorators,
-      typeParams: decl.typeParams,
-      source: decl.source,
     };
   }
 
@@ -142,13 +111,10 @@ partial class FileParser {
       isInPlace: isMarked,
       isCLayout,
       base: decl.base,
-      baseExpr: decl.baseExpr,
-      baseArgs: decl.baseArgs,
       interfaces: decl.interfaces,
       fields: decl.fields,
       methods: decl.methods,
       constructors: decl.constructors,
-      expression: decl.expression,
       decorators: kept,
       typeParams: decl.typeParams,
       source: decl.source,
@@ -187,12 +153,12 @@ partial class FileParser {
     return kTokenTable.isName(next.kind);
   }
 
-  private classDecl(expression: boolean): ClassDeclDraft {
+  private classDecl(): ClassDeclDraft {
     const keyword = this.cursor.next();
     const word = this.classNameWord();
     const named = word ?? keyword;
     const typeParams = this.optionalTypeParams();
-    const extended = this.classBase(expression);
+    const base = this.classBase();
     const interfaces = this.implementedTypes();
     const declaration: ClassDeclDraft = {
       kind: StmtKind.Class,
@@ -202,14 +168,11 @@ partial class FileParser {
       isPartial: false,
       isInPlace: false,
       isCLayout: false,
-      base: extended.base,
-      baseExpr: extended.baseExpr,
-      baseArgs: extended.baseArgs,
+      base,
       interfaces,
       fields: [],
       methods: [],
       constructors: [],
-      expression,
       decorators: [],
       typeParams,
     };
@@ -237,33 +200,23 @@ partial class FileParser {
     return declaration;
   }
 
-  private classBase(expression: boolean): ClassBase {
+  private classBase(): TypeRef | undefined {
     if (!this.cursor.accept(TokenKind.Extends)) {
-      return { baseArgs: [] };
+      return undefined;
+    }
+    if (!this.valueBaseAhead()) {
+      return this.primaryType();
     }
 
-    if (this.valueBaseAhead()) {
-      const baseExpr = this.callOrMember();
-      const baseArgs = this.baseTypeArguments();
-
-      return { baseExpr, baseArgs };
+    const token = this.cursor.peek();
+    if (token.kind != TokenKind.LBrace) {
+      this.cursor.report(token.start, Code.ExtendsExpression);
     }
 
-    const word = this.cursor.peek();
-    const base = this.primaryType();
-    if (!expression || base.form.kind != TypeRefKind.Name) {
-      return { base, baseArgs: [] };
-    }
+    this.callOrMember();
+    this.baseTypeArguments();
 
-    const baseExpr: Expr = {
-      kind: ExprKind.Name,
-      loc: word.start,
-      name: word.text,
-      known: word.known,
-      typeArgs: [],
-    };
-
-    return { base, baseExpr, baseArgs: [] };
+    return undefined;
   }
 
   private baseTypeArguments(): TypeRef[] {

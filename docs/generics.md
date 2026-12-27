@@ -257,7 +257,13 @@ const loggedAdd = logged("add", add)   // A = [int, int], R = int
   значение для него — новый объект: `const p: Preview = user` — ошибка (лишнее поле).
 - Свои отображённые типы: `{ [K in keyof T]: (value: T[K]) => boolean }`, с модификаторами `?`,
   `readonly`, `-?`, `-readonly`.
-- `typeof` в позиции типа: `type Config = typeof defaults`, `keyof typeof defaults`.
+- `typeof` в позиции типа: `type Config = typeof defaults`, `keyof typeof defaults`, поле
+  (`typeof defaults.nested`), `enum` (`keyof typeof Level` — имена членов). Порядок объявлений не
+  важен.
+- Тип элемента — `T[number]`: `User["tags"][number]`, у кортежа — объединение его частей:
+  `const kErrors: readonly ["LIMIT", "EMPTY"] = [...]`, `(typeof kErrors)[number]` —
+  `"LIMIT" | "EMPTY"`. У списка без написанного типа это `string`. `as const` нет и не будет (слова
+  пользователя 27 декабря: «as вообще нельзя»), ошибка TZ1240 показывает, что писать.
 - **Значения вычисленных типов приходят только снаружи** (решение 20.12.2026). Внутри
   обобщённого кода о `T` ничего не известно, поэтому значение типа, вычисленного из `T`
   (`Partial<T>`, `Pick<T, K>`, `keyof T`, свои отображённые), там не создаётся — ни литералом,

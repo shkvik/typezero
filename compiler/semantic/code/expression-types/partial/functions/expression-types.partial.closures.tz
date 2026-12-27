@@ -132,6 +132,7 @@ partial class ExpressionTypes {
       const inside = this.closureInside(type, kind, isTaken);
 
       this.paramTypes.set(`${module} ${param.loc}`, inside);
+      this.types.typeofKnown(`${module} ${param.loc}`, inside);
 
       if (param.name == kThisParameter) {
         const thisParameterErrors = this.types.thisParameterCheck(fn, param);

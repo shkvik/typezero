@@ -1,0 +1,9 @@
+main.tz:29:31: error TZ3224: cannot call 'create' with T = Dog: 'new' of a class known only when the program runs may fail: 'Dog' can be here, and its constructor takes (string); write 'Reflect.construct(cls, [...])', which gives a Result
+  console.log(create(Cat).id, create(Dog).name);
+                              ^
+main.tz:30:15: error TZ3224: cannot call 'outer' with T = Dog: 'new' of a class known only when the program runs may fail: 'Dog' can be here, and its constructor takes (string); write 'Reflect.construct(cls, [...])', which gives a Result
+  console.log(outer(Dog).name, create<Dog>(Dog).name, widened(Dog));
+              ^
+main.tz:30:32: error TZ3224: cannot call 'create' with T = Dog: 'new' of a class known only when the program runs may fail: 'Dog' can be here, and its constructor takes (string); write 'Reflect.construct(cls, [...])', which gives a Result
+  console.log(outer(Dog).name, create<Dog>(Dog).name, widened(Dog));
+                               ^

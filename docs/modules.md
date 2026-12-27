@@ -211,7 +211,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
   `double`, `Bit`, методы `toInt32()` и другие), `decimal` с методами, `Json`,
   `JSON.parse<T>`, `fromJson`, `embedJson`, `embedText`, `embedBytes`, `Result` (свой, без
   neverthrow), типы ошибок (`FetchError`, `DateError`, `QuestionError`…), `HttpStatus` и
-  `isHttpStatus`, `Constructor`, `ConstructorArgs`, `MethodDescriptor`,
+  `isHttpStatus`, `Constructor`, `MethodDescriptor`,
   `Reflect.defineMetadata` и `getMetadata`, `Timeout`, типы Web Crypto, — и модуль `"tz:io"`;
   `"tz:http"` — из его объявления `http.d.tz` (раздел 7). С `Result` объявлены `node:fs`, `node:fs/promises`, `node:child_process`,
   `JSON.parse`, `RegExp.parse`, `Date.parse`, `decimal(текст)` и web: `fetch`, чтение тел,

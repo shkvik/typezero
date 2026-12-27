@@ -86,11 +86,9 @@ partial class FileParser {
       return false;
     }
 
-    const written = this.initializer();
-    const name = binding.name;
-    const init = this.namedClass(written, name);
+    const init = this.initializer();
     if (isConst && init != undefined) {
-      this.recordConstant(name, init);
+      this.recordConstant(binding.name, init);
     }
 
     decls.push({
@@ -103,22 +101,6 @@ partial class FileParser {
     });
 
     return true;
-  }
-
-  private readonly namedClass(
-    init: Own<Expr | undefined>,
-    name: string,
-  ): Expr | undefined {
-    if (init == undefined || init.kind != ExprKind.Class) {
-      return init;
-    }
-    if (init.decl.name != undefined) {
-      return init;
-    }
-
-    const decl = this.namedClassDecl(init.decl, name);
-
-    return { kind: ExprKind.Class, loc: init.loc, decl };
   }
 
   private recordConstant(name: string, init: Expr): void {

@@ -2,7 +2,6 @@
 // itself, known when compiling, in a variable, a parameter, a field; `new` of
 // it and its static members are the class's. `Constructor<T>` is some class
 // whose objects are T: arrays and maps of classes, `new` of one, instanceof.
-// Class expressions make classes too.
 
 class Animal {
   static made = 0
@@ -66,8 +65,8 @@ const both: Read<Animal>[] = [rex, kit]
 const alone: Read<Animal>[] = [rex]
 console.log(find(both, Cat), find(alone, Cat))
 
-// Class expressions: named by the constant, by themselves, or not at all.
-const Point = class {
+// A class is printed by its name and what it extends.
+class Point {
   x: int
   y: int
 
@@ -82,14 +81,14 @@ const Point = class {
 }
 const p = new Point()
 console.log(p, p.sum(), Point.name, Point)
-const Named = class Inner {
+class Named {
   static count = 7
   hello() {
     return "hi"
   }
 }
 console.log(new Named().hello(), Named.name, Named.count, Named)
-const Puppy = class extends Dog {
+class Puppy extends Dog {
   sound() {
     return `small ${super.sound()}`
   }

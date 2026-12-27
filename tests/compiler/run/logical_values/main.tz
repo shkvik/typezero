@@ -1,0 +1,84 @@
+// '||' and '&&' that give a value: texts, objects and lists.
+type User = { name?: string; nick: string; tags: string[] };
+type Pet = { name: string; owner?: User };
+
+class Log {
+  public count: int;
+
+  public constructor() {
+    this.count = 0;
+  }
+
+  public next(text: string): string {
+    this.count += 1;
+
+    return text;
+  }
+}
+
+function shown(name: string | undefined): string {
+  return name || "none";
+}
+
+function chained(first: string, second: string | undefined): string {
+  return first || second || "both empty";
+}
+
+function trimmed(first: string, second: string): string {
+  return first.trim() || second.trim() || "empty ".repeat(2);
+}
+
+function maybe(name: string): string | undefined {
+  return name || undefined;
+}
+
+function marked(name: string | undefined): string | undefined {
+  return name && `<${name}>`;
+}
+
+function labelOf(user: Read<User>): string {
+  return user.name || user.nick || user.tags[0] || "?";
+}
+
+function sizeOf(list: Read<string[] | undefined>): int | undefined {
+  return list && list.length;
+}
+
+function filled(list: Own<string[]> | undefined): string[] {
+  return list || ["none"];
+}
+
+function ownerOf(pet: Read<Pet | undefined>): string {
+  const owner = pet && pet.owner;
+  if (owner == undefined) {
+    return "nobody";
+  }
+
+  return owner.nick;
+}
+
+function both(first: boolean | undefined, second: boolean): string {
+  const made = first && second;
+
+  return `${made}`;
+}
+
+function main(): void {
+  const log = new Log();
+  const first = log.next("a") || log.next("b");
+  const second = log.next("") || log.next("c");
+  const user: User = { nick: "k".repeat(20), tags: [] };
+
+  console.log(shown(undefined), shown(""), shown("a"));
+  console.log(chained("", undefined), chained("", "b"), chained("a", "b"));
+  console.log(trimmed(" ", " b "), trimmed(" a ", ""), trimmed("", " "));
+  console.log(maybe(""), maybe("a"), marked(undefined), marked("a"));
+  console.log(labelOf({ nick: "n", tags: [] }), labelOf({ nick: "", tags: ["t"] }));
+  console.log(sizeOf(undefined), sizeOf(["a"]), filled(undefined).length);
+  console.log(ownerOf(undefined), ownerOf({ name: "a" }));
+  console.log(ownerOf({ name: "b", owner: user }).length);
+  console.log(both(undefined, true), both(true, true), both(false, true));
+  console.log(first, second, log.count);
+}
+
+main();

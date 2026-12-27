@@ -1,0 +1,10 @@
+// There is no InstanceType: the objects of a class have its name as a type.
+class Ticket {
+  public id: int = 1;
+}
+
+type Made = InstanceType<typeof Ticket>;
+
+const one: Made = new Ticket();
+
+console.log(one.id);

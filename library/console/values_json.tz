@@ -212,7 +212,7 @@ function hasObjectJson(object: Raw<uint8>): boolean {
     return hasJson(boxedType(object, layout), boxedPlace(object, layout));
   }
 
-  return (flags & functionFlag()) == 0;
+  return (flags & (functionFlag() | classFlag())) == 0;
 }
 
 @Unsafe({
@@ -535,7 +535,7 @@ function jsonObject(
   if (isJsonNode(object)) {
     return nodeWritten(writer, out, object);
   }
-  if ((flags & functionFlag()) != 0) {
+  if ((flags & (functionFlag() | classFlag())) != 0) {
     return false;
   }
   if ((flags & dateFlag()) != 0) {

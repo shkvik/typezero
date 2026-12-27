@@ -422,11 +422,7 @@ partial class Lowering {
 
     const result = this.typeOf(expr);
     if (result != undefined && !this.isBoolean(result)) {
-      const kind = this.kindName(result);
-
-      this.notLowered(frame.module, expr.loc, `a logical of type ${kind}`);
-
-      return undefined;
+      return this.logicalValue(frame, expr, result);
     }
 
     const lhs = tree.exprOf(expr.lhsId);

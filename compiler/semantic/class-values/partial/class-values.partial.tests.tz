@@ -8,7 +8,7 @@ import { TokenKind } from "../../../load/token/types/token.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { ClassValues } from "../class-values.tz";
 import { TypeWriter } from "../type-writer/type-writer.tz";
-import { ClassCase } from "../types/class-values.types.tz";
+import { ClassCase, ValueClass } from "../types/class-values.types.tz";
 import { kClassName, kTestName } from "../const/class-values.const.tz";
 
 partial class ClassValues {
@@ -46,6 +46,10 @@ partial class ClassValues {
       return;
     }
 
+    if (this.isLooseMade(given, module, expr.loc)) {
+      return;
+    }
+
     const name = this.testCall(
       given,
       this.values.types.store.classInstanceOf(type),
@@ -62,7 +66,7 @@ partial class ClassValues {
     const text = writer.text(this.values.types, given);
     const cases: ClassCase[] = [];
 
-    for (const one of this.classesUnder(wanted)) {
+    for (const one of this.classesTested(given, wanted)) {
       const name = writer.named({ module: one.module, name: one.name });
 
       cases.push({
@@ -71,15 +75,59 @@ partial class ClassValues {
       });
     }
 
-    cases.push({ number: 0, line: "return plainTest$(cls);" });
+    const first = cases[0]?.line;
+    let last = "return plainTest$(cls);";
+
+    if (first != undefined && this.isOpaque(given)) {
+      last = `${first.slice(0, first.length - 1)} && plainTest$(cls);`;
+    }
+
+    cases.push({ number: 0, line: last });
     this.homesNoted(writer);
 
     return this.callNamed(`test ${text} ${wanted.id}`, kTestName, {
       name: "",
-      result: "boolean",
+      result: this.testResult(given, wanted),
       params: [`value: Read<${text}>`, `cls: ${kClassName}`],
       cases,
     });
+  }
+
+  private testResult(given: Type, wanted: Type): string {
+    const hasClasses = this.classesUnder(wanted).length > 0;
+    const isGuard = this.isOpaque(given) && hasClasses;
+    if (!isGuard || wanted.kind != TypeKind.Instance) {
+      return "boolean";
+    }
+
+    return `value is ${this.typeNamed(wanted)}`;
+  }
+
+  private classesTested(given: Type, wanted: Type): ValueClass[] {
+    if (wanted.kind != TypeKind.TypeParameter) {
+      return this.classesUnder(wanted);
+    }
+
+    const parts = this.values.types.unionMembers(given);
+    const all = this.classesUnder(this.closedMade(wanted));
+
+    return all.filter((one) => {
+      const type = this.instanceOf(one);
+
+      return parts.some((part) => this.isTestable(part, type));
+    });
+  }
+
+  private readonly isOpaque(given: Type): boolean {
+    return given.kind == TypeKind.Unknown || given.kind == TypeKind.AnyObject;
+  }
+
+  private isTestable(part: Type, type: Type): boolean {
+    return (
+      part.kind == TypeKind.Unknown ||
+      this.values.types.converts(type, part) ||
+      this.values.types.converts(part, type)
+    );
   }
 
   private wordWritten(id: int, module: int): void {

@@ -8,7 +8,7 @@ woof meow ...
 [class Cat extends Animal] Cat [ [class Dog extends Animal], [class Cat extends Animal] ]
 kit none
 Point { x: 1, y: 2 } 3 Point [class Point]
-hi Inner 7 [class Inner] { count: 7 }
+hi Named 7 [class Named] { count: 7 }
 Puppy { name: 'bit' } small woof true [class Puppy extends Dog]
 [ 'woof', 'small woof', 'meow' ]
 12

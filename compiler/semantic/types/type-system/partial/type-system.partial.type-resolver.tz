@@ -1,6 +1,9 @@
 import { TypeSystem } from "../type-system.tz";
 import { kNoUses } from "../../../../program/scopes/const/scopes.const.tz";
-import { NameUse } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  NameUse,
+  TypeofUse,
+} from "../../../../program/scopes/types/scopes.types.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import {
   Details,
@@ -16,7 +19,6 @@ import {
 } from "../../../../program/ast/types/ast.types.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { TypeContext } from "../../type-resolver/types/type-resolver.types.tz";
-import { ClassRefKind } from "../../../class-values/types/class-values.types.tz";
 
 partial class TypeSystem {
   public readonly scopeErrors(module: int): SourceError[] {
@@ -35,6 +37,10 @@ partial class TypeSystem {
     }
 
     return uses;
+  }
+
+  public readonly typeofsOf(module: int): TypeofUse[] {
+    return this.scopes.get(module)?.typeofs.slice() ?? [];
   }
 
   public readonly problems(module: int): SourceError[] {
@@ -88,9 +94,7 @@ partial class TypeSystem {
       case TypeRefKind.Infer:
         return this.inferred(ref, context);
       case TypeRefKind.TypeOf:
-        this.classes.noteRef(context.module, ref.loc, ClassRefKind.TypeOf);
-
-        return this.typeOfClass(ref, context);
+        return this.typeOfNamed(ref, form, context);
       default:
         return this.store.plain(TypeKind.Error);
     }

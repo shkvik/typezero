@@ -11,6 +11,7 @@ import {
   NewKind,
   UnaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { kIntlOwnerName } from "../const/file-parser.const.classes.tz";
 import { ExpressionPlace } from "../types/file-parser.types.context.tz";
 import {
   ArrayElement,
@@ -426,7 +427,9 @@ partial class FileParser {
   }
 
   private newForm(name: Token, member: Token | undefined): NewForm {
-    const isPath = name.kind == TokenKind.This || this.newPathAhead();
+    const isValue = member != undefined && name.text != kIntlOwnerName;
+    const isPath =
+      isValue || name.kind == TokenKind.This || this.newPathAhead();
     if (isPath) {
       const callee = this.newCallee(name, member);
 

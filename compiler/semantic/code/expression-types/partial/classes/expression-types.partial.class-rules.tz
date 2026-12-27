@@ -410,10 +410,7 @@ partial class ExpressionTypes {
 
       return this.types.store.plain(TypeKind.Error);
     }
-    if (
-      tree.typeRefAt(decl.baseId) == undefined &&
-      tree.exprAt(decl.baseExprId) == undefined
-    ) {
+    if (tree.typeRefAt(decl.baseId) == undefined) {
       this.errors.write(module, target.loc, Code.StaticFieldMissing, {
         word: name,
         first,

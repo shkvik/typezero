@@ -1,0 +1,6 @@
+TZ1238.tz:2:15: error TZ1238: a class is not a value made in an expression: declare it by name at the top level of the file, 'class Name { ... }', and use the name; without 'export' no other file sees it
+const Point = class { public x: int = 1; };
+              ^
+TZ1238.tz:5:15: error TZ1238: a class is not a value made in an expression: declare it by name at the top level of the file, 'class Name { ... }', and use the name; without 'export' no other file sees it
+  return new (class Inner extends Point {})().x;
+              ^

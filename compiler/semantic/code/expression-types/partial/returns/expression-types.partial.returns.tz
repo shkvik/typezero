@@ -86,6 +86,9 @@ partial class ExpressionTypes {
     } else {
       this.coerce(value, given, result, module, kNoPlace);
     }
+    if (this.types.giveOf(ref) == GiveKind.Mut) {
+      this.widerClassCheck(value, result, Code.OwnWiderLook, module);
+    }
 
     this.predicateReturnCheck(fn, value, module);
   }

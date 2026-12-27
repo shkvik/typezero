@@ -31,7 +31,9 @@ VarDecl 434 const=1 using=0 n=1
 VarDecl 467 const=1 using=0 n=1
   Declarator 473 "d" form=plain
     -
-    New 481 "shapes" "default" targs=0 n=1 callee=0 spread=-
+    New 481 "" "" targs=0 n=1 callee=1 spread=-
+      Member 488 "default" opt=0 targs=0
+        Name 481 "shapes" targs=0
       IntLit 496 1 "1"
 VarDecl 500 const=1 using=0 n=1
   Declarator 506 "e" form=plain

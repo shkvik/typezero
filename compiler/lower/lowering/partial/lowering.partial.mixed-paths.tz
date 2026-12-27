@@ -5,7 +5,7 @@ import {
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
-import { kPointerType } from "../const/lowering.const.tz";
+import { kPathStopText, kPointerType } from "../const/lowering.const.tz";
 import {
   ClassLayout,
   Frame,
@@ -119,11 +119,7 @@ partial class Lowering {
       made.open(next);
     }
 
-    const none = this.ir.zero(resultIr);
-
-    values.push(none);
-    blocks.push(made.currentBlock());
-    made.branch(end);
+    this.panic(frame, kPathStopText);
     made.open(end);
 
     const value = made.phi(resultIr, values, blocks);

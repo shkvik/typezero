@@ -158,6 +158,13 @@ partial class FileParser {
   }
 
   private castTo(operand: Own<Expr>, loc: int): Expr {
+    if (this.cursor.is(TokenKind.Const)) {
+      this.cursor.next();
+      this.cursor.report(loc, Code.AsConst);
+
+      return operand;
+    }
+
     const target = this.type();
 
     return { kind: ExprKind.Cast, loc, operand, target };

@@ -1,0 +1,20 @@
+// A class is declared by name at the top level of a file: there are no class
+// expressions, no functions that make classes, and no 'new () => T'.
+class User {
+  public name: string = "ann";
+}
+
+// expect-error: a class is not a value made in an expression: declare it by name at the top level of the file
+const Point = class { public x: int = 1; };
+function mixed(title: string): Constructor {
+  // expect-error: a class is not a value made in an expression
+  return class extends User { public title: string = "t"; };
+}
+// expect-error: a class extends a class by its name, not the result of a call or another expression
+class Titled extends mixed("a") {}
+// expect-error: a class extends a class by its name
+class Inside extends shapes.Box<int> {}
+// expect-error: a class whose objects are 'T' is written 'Constructor<T>', not 'new () => T'
+function made<T>(type: new () => T): string { return "made"; }
+// expect-error: is written 'Constructor<T>', not 'new () => T'
+type Maker = abstract new (...args: unknown[]) => User;

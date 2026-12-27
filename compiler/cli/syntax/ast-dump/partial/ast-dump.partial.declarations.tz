@@ -127,7 +127,6 @@ partial class Dumper {
     const name = this.quote(written);
     const isAbstract = this.flag(declaration.isAbstract);
     const isPartial = this.flag(declaration.isPartial);
-    const expression = this.flag(declaration.expression);
     const generic = this.flag(
       this.tree.typeParamsOf(declaration.typeParamsList).length > 0,
     );
@@ -135,15 +134,11 @@ partial class Dumper {
     const hasBase = this.flag(
       this.tree.typeRefAt(declaration.baseId) != undefined,
     );
-    const hasBaseExpr = this.flag(
-      this.tree.exprAt(declaration.baseExprId) != undefined,
-    );
 
     this.line(
       `Class ${declaration.loc} ${name} abstract=${isAbstract} partial=${isPartial} ` +
-        `expr=${expression} generic=${generic} src=${source} ` +
+        `generic=${generic} src=${source} ` +
         `tp=${this.tree.typeParamsOf(declaration.typeParamsList).length} base=${hasBase} ` +
-        `baseExpr=${hasBaseExpr} baseArgs=${this.tree.typeRefsOf(declaration.baseArgsList).length} ` +
         `ifaces=${this.tree.typeRefsOf(declaration.interfacesList).length} dec=${this.tree.decoratorsOf(declaration.decoratorsList).length} ` +
         `fields=${this.tree.fieldsOf(declaration.fieldsList).length} methods=${this.tree.functionsOf(declaration.methodsList).length} ` +
         `ctors=${this.tree.functionsOf(declaration.constructorsList).length}`,
@@ -160,14 +155,6 @@ partial class Dumper {
       this.dumpType(base);
     }
 
-    const baseExpr = this.tree.exprAt(declaration.baseExprId);
-    if (baseExpr != undefined) {
-      this.dumpExpr(baseExpr);
-    }
-
-    const baseArgsItem = this.tree.typeRefsOf(declaration.baseArgsList);
-
-    this.dumpTypes(baseArgsItem);
     const interfaces = this.tree.typeRefsOf(declaration.interfacesList);
 
     this.dumpTypes(interfaces);

@@ -1,0 +1,7 @@
+// There is no 'as const': the exact values are written in a type.
+const roles = ["admin", "user"] as const;
+const port = { port: 80 as const, host: "local" } as const;
+
+type Role = "admin" | "user";
+
+const fine: readonly Role[] = ["admin", "user"];

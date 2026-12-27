@@ -1,0 +1,39 @@
+// A method taken as a value needs an object that stays; what keeps the
+// function takes the object.
+class Counter {
+  private total: int;
+
+  public constructor() {
+    this.total = 0;
+  }
+
+  public add(step: int): int {
+    if (this.total < 9) {
+      this.total += 1;
+    }
+
+    return this.total + step;
+  }
+}
+
+class Holder {
+  public counter: Counter;
+
+  public constructor() {
+    this.counter = new Counter();
+  }
+
+  public sums(list: Read<int[]>): int[] {
+    return list.map(this.counter.add);
+  }
+}
+
+function made(): Counter {
+  return new Counter();
+}
+
+function main(): void {
+  console.log([1].map(made().add), new Holder().sums([1]));
+}
+
+main();

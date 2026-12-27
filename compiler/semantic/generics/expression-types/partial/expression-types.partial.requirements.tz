@@ -6,11 +6,6 @@ import {
   BinaryExpr,
   BinaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
-import {
-  CapturePlace,
-  NameUse,
-} from "../../../../program/scopes/types/scopes.types.tz";
 import {
   CallTarget,
   GenericDraft,
@@ -26,6 +21,10 @@ import { messageText } from "../../../../diagnostic/message.tz";
 import { Finding } from "../../../../diagnostic/types/message.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { kToStringName } from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  kNoArgumentsReason,
+  kTakesReason,
+} from "../../../library/library-rules/const/library-rules.const.tz";
 
 partial class ExpressionTypes {
   private requireOf(type: Type, kind: RequirementKind, word: string): void {
@@ -44,48 +43,6 @@ partial class ExpressionTypes {
     const kind = RequirementKind.Construct;
 
     this.addRequirement(type.id, { kind, word: "", other: count });
-  }
-
-  private captureRequirements(fn: FunctionDecl, module: int): void {
-    const tree = this.types.program.tree;
-
-    const uses = this.records.get(module)?.uses;
-    if (tree.typeParamsOf(fn.typeParamsList).length == 0 || uses == undefined) {
-      return;
-    }
-
-    const params = this.types.parameterTypes(
-      module,
-      tree.typeParamsOf(fn.typeParamsList),
-    );
-    const first = params[0];
-    if (first == undefined) {
-      return;
-    }
-
-    const captured: NameUse[] = [];
-
-    for (const use of uses.values()) {
-      const capture = use.capture;
-      const isInside = this.types.isInsideFunction(fn, use.loc);
-      if (capture != CapturePlace.None && isInside) {
-        captured.push(use);
-      }
-    }
-
-    for (const use of captured) {
-      const capture = use.capture;
-
-      this.requireOf(first, this.captureKind(capture), use.name);
-    }
-  }
-
-  private readonly captureKind(capture: CapturePlace): RequirementKind {
-    if (capture == CapturePlace.StaticInit) {
-      return RequirementKind.StaticCapture;
-    }
-
-    return RequirementKind.LaterCapture;
   }
 
   private addRequirement(id: int, requirement: Requirement): void {
@@ -433,16 +390,6 @@ partial class ExpressionTypes {
         return this.unusedFinding(type);
       case RequirementKind.Construct:
         return this.constructFinding(type, one.other);
-      case RequirementKind.LaterCapture:
-        return {
-          code: Code.ClassExprLaterCapture,
-          details: { word: one.word },
-        };
-      case RequirementKind.StaticCapture:
-        return {
-          code: Code.ClassExprStaticCapture,
-          details: { word: one.word },
-        };
       default:
         return this.parameterFinding(one.other, type, seen);
     }
@@ -546,7 +493,10 @@ partial class ExpressionTypes {
     }
 
     const decl = this.classOf(base);
-    if (decl == undefined) {
+    const isGiven = this.constructorCasts.some(
+      (cast) => cast.instance.id == base.id,
+    );
+    if (decl == undefined || !isGiven) {
       return undefined;
     }
 
@@ -555,41 +505,36 @@ partial class ExpressionTypes {
       return undefined;
     }
 
+    const word = decl.name ?? "";
     const constructors = tree.functionsOf(maker.owner.constructorsList);
     const chosen = constructors[0];
     if (chosen == undefined && count > 0) {
-      return { code: Code.NoConstructor, details: { word: decl.name ?? "" } };
+      const other = kNoArgumentsReason;
+
+      return { code: Code.ReflectNewMayFail, details: { word, other } };
     }
     if (chosen == undefined || constructors.length > 1) {
       return undefined;
     }
 
     const target = this.constructorTarget(maker, chosen, decl.loc);
-    if (target == undefined) {
+    if (target == undefined || this.isTakingCount(target, count)) {
       return undefined;
     }
 
-    return this.countFinding(target, count);
+    const other = `${kTakesReason}${this.takesText([target])}`;
+
+    return { code: Code.ReflectNewMayFail, details: { word, other } };
   }
 
-  private readonly countFinding(
+  private readonly isTakingCount(
     target: Read<CallTarget>,
     count: int,
-  ): Finding | undefined {
-    const params = target.params;
+  ): boolean {
     const least = this.types.leastArguments(target);
-    const isTooMany = !target.rest && count > params.length;
-    if (count >= least && !isTooMany) {
-      return undefined;
-    }
+    const isTooMany = !target.rest && count > target.params.length;
 
-    const word = this.types.argumentCountText(
-      least,
-      params.length,
-      target.rest,
-    );
-
-    return { code: Code.ArgumentCount, details: { word, other: `${count}` } };
+    return count >= least && !isTooMany;
   }
 
   private unusedFinding(type: Type): Finding | undefined {

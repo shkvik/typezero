@@ -46,9 +46,7 @@ partial class ExpressionTypes {
     const roots = new Set<int>();
     const parent = this.parentClassName(decl, module);
     const isMaker = fn.role?.method == MethodKind.Constructor;
-    const isDerived =
-      tree.typeRefAt(decl.baseId) != undefined ||
-      tree.exprAt(decl.baseExprId) != undefined;
+    const isDerived = tree.typeRefAt(decl.baseId) != undefined;
     const isConstructor = isMaker && isDerived;
 
     for (const statement of tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList) ??

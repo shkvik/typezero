@@ -255,8 +255,6 @@ export class ProgramWalk {
         return this.maybe(tree, tree.exprAt(expr.valueId));
       case ExprKind.Await:
         return this.expr(tree, tree.exprOf(expr.valueId));
-      case ExprKind.Class:
-        return this.classWalked(tree, tree.classOf(expr.declId));
       default:
         return;
     }

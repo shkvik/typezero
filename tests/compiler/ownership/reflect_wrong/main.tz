@@ -46,8 +46,20 @@ function listed<A extends unknown[]>(args: Own<A>): int {
   return args.length;
 }
 
-function made<T extends object>(cls: Constructor<T>): Result<T, ReflectError> {
-  return Reflect.construct(cls, []);
+interface Holder<T> {
+  held(): T;
+}
+
+class Name implements Holder<string> {
+  public held(): string {
+    return "name";
+  }
+}
+
+function made<T>(cls: Constructor<Holder<T>>): string {
+  const holder = Reflect.construct(cls, []);
+
+  return holder.isOk() ? "made" : "not made";
 }
 
 function main(): void {
@@ -55,7 +67,7 @@ function main(): void {
   const names = new Names();
 
   console.log(counter.next(), names.list().length, listed([1, 2]));
-  console.log(made(Counter).isOk());
+  console.log(made<string>(Name));
 }
 
 main();

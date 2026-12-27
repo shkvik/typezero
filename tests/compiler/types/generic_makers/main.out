@@ -1,0 +1,5 @@
+main.tz
+  16:10 create: (Constructor<T>) => T
+  20:10 outer: (Constructor<T>) => T
+  24:10 widened: (Constructor<Pet>) => int
+  28:10 main: () => void

@@ -117,7 +117,8 @@ partial class TypeSystem {
   }
 
   private keepHome(module: int, decl: TypeAliasDecl, result: Type): void {
-    if (!this.aliasHomes.has(result.id)) {
+    const isKnown = result.kind != TypeKind.Error;
+    if (isKnown && !this.aliasHomes.has(result.id)) {
       this.aliasHomes.set(result.id, { module, decl });
     }
   }

@@ -120,11 +120,6 @@ partial class KnowledgePass {
       case ExprKind.Await: {
         return this.walkExprAt(source, module, expr.valueId);
       }
-      case ExprKind.Class: {
-        const decl = tree.classOf(expr.declId);
-
-        return this.walkClass(source, module, decl);
-      }
       default: {
         return;
       }

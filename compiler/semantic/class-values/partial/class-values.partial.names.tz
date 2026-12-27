@@ -57,6 +57,7 @@ partial class ClassValues {
     }
     if (expr.kind == ExprKind.Call) {
       this.recordKeyNoted(expr);
+      this.callees.add(expr.calleeId);
     }
   }
 
@@ -98,8 +99,17 @@ partial class ClassValues {
     };
 
     this.classes.set(decl.id, made);
+    this.parentNoted(decl, module, number);
 
     return made;
+  }
+
+  private parentNoted(decl: ClassDecl, module: int, number: int): void {
+    const type = this.values.types.classInstance(module, decl, []);
+    const base = this.values.types.baseClassOf(type);
+    if (base != undefined && base.kind == TypeKind.Instance) {
+      this.parents.set(number, base.name);
+    }
   }
 
   private refsWritten(): void {

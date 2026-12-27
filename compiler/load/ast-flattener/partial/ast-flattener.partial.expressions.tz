@@ -10,7 +10,6 @@ import {
   CallExpr,
   CalleeNew,
   CastExpr,
-  ClassExpr,
   ComputedProperty,
   ConditionalExpr,
   ExprKind,
@@ -49,7 +48,6 @@ import {
   CallExpr as SyntaxCallExpr,
   CalleeNew as SyntaxCalleeNew,
   CastExpr as SyntaxCastExpr,
-  ClassExpr as SyntaxClassExpr,
   ComputedProperty as SyntaxComputedProperty,
   ConditionalExpr as SyntaxConditionalExpr,
   Expr as SyntaxExpr,
@@ -558,16 +556,6 @@ partial class AstFlattener {
     return id;
   }
 
-  private classExpr(node: Read<SyntaxClassExpr>): int {
-    const declId = this.classDecl(node.decl);
-    const id = this.exprs.length;
-    const record: ClassExpr = { kind: node.kind, id, loc: node.loc, declId };
-
-    this.exprs.push(record);
-
-    return id;
-  }
-
   private expr(node: Read<SyntaxExpr>): int {
     switch (node.kind) {
       case ExprKind.IntLit:
@@ -620,8 +608,6 @@ partial class AstFlattener {
         return this.regexLitExpr(node);
       case ExprKind.Await:
         return this.awaitExpr(node);
-      case ExprKind.Class:
-        return this.classExpr(node);
     }
 
     return -1;

@@ -13,10 +13,6 @@ import {
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
-  Stmt,
-  StmtKind,
-} from "../../../../../program/ast/types/ast.types.statements.tz";
-import {
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -273,13 +269,7 @@ partial class ExpressionTypes {
     const result = this.types.store.returnTypeOf(type);
     const place = this.types.usePlace(run, use);
     const isClassPlace = place == DecoratorPlace.Class;
-    const isReplacing =
-      this.isReplacement(run.decl, type, module) ||
-      this.isExtendingDecorator(
-        tree.exprOf(use.decorator.exprId),
-        result,
-        module,
-      );
+    const isReplacing = this.isReplacement(run.decl, type, module);
     if (isClassPlace && isReplacing) {
       return this.oldObjectCheck(run.decl, module);
     }
@@ -360,92 +350,10 @@ partial class ExpressionTypes {
 
     const given = this.types.store.paramsOf(decorator)[0]?.type;
     if (given?.kind == TypeKind.TypeParameter) {
-      return this.isBuiltOnGiven(this.types.store.classInstanceOf(result));
+      return false;
     }
 
     return this.types.converts(this.types.store.classInstanceOf(result), own);
-  }
-
-  private readonly isExtendingDecorator(
-    expr: Expr,
-    result: Type,
-    module: int,
-  ): boolean {
-    const tree = this.types.program.tree;
-
-    if (result.kind != TypeKind.Error || expr.kind != ExprKind.Name) {
-      return false;
-    }
-
-    const target = this.targetOfName(expr, module);
-    if (target == undefined || target.kind != SymbolKind.Function) {
-      return false;
-    }
-
-    const fn = this.record(target.module)?.functions.get(target.loc);
-    const given = tree.paramsOf(fn?.paramsList)[0]?.name;
-    const body = tree.blockAt(fn?.bodyId);
-    if (
-      given == undefined ||
-      body == undefined ||
-      tree.typeParamsOf(fn?.typeParamsList).length == 0
-    ) {
-      return false;
-    }
-
-    const returned = tree
-      .stmtsOf(body.bodyList)
-      .filter((one) => one.kind == StmtKind.Return);
-
-    return (
-      returned.length > 0 &&
-      returned.every((one) => this.isGivenSubclass(one, given))
-    );
-  }
-
-  private readonly isGivenSubclass(statement: Stmt, given: string): boolean {
-    const tree = this.types.program.tree;
-
-    if (statement.kind != StmtKind.Return) {
-      return false;
-    }
-
-    const value = tree.exprAt(statement.valueId);
-    if (value == undefined || value.kind != ExprKind.Class) {
-      return false;
-    }
-
-    const decl = tree.classOf(value.declId);
-    const base = tree.exprAt(decl.baseExprId);
-    if (base != undefined && base.kind == ExprKind.Name) {
-      return base.name == given;
-    }
-
-    return tree.typeRefAt(decl.baseId)?.name == given;
-  }
-
-  private readonly isBuiltOnGiven(instance: Type): boolean {
-    const tree = this.types.program.tree;
-
-    if (instance.kind != TypeKind.Instance) {
-      return false;
-    }
-
-    const made = this.classOf(instance);
-    const module = instance.module;
-    const base = tree.typeRefAt(made?.baseId);
-    if (base != undefined) {
-      const target = this.targetOfUse(base.loc, base.name, module);
-
-      return target?.kind == SymbolKind.Parameter;
-    }
-
-    const expr = tree.exprAt(made?.baseExprId);
-    if (expr == undefined || expr.kind != ExprKind.Name) {
-      return false;
-    }
-
-    return this.targetOfName(expr, module)?.kind == SymbolKind.Parameter;
   }
 
   private oldObjectCheck(decl: ClassDecl, module: int): void {

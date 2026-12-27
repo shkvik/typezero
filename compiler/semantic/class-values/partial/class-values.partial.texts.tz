@@ -68,9 +68,11 @@ partial class ClassValues {
     const lines: string[] = [kClassText];
 
     for (const { number, name, written } of this.classes.values()) {
+      const parent = this.parents.get(number) ?? "";
+
       lines.push(
         `export const ${written}${kClassMark} = ` +
-          `new ${kClassName}(${number}, "${name}");`,
+          `new ${kClassName}(${number}, "${name}", "${parent}");`,
       );
     }
 

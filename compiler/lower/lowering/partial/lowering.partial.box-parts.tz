@@ -32,6 +32,12 @@ partial class Lowering {
       return undefined;
     }
 
+    const isWhole =
+      inner.kind == TypeKind.AnyObject || inner.kind == TypeKind.Unknown;
+    if (isWhole) {
+      return { type, value: box.value, tz: result, owned: true };
+    }
+
     const made = frame.made;
     const end = made.block("held.end");
     const next = made.block("held.next");

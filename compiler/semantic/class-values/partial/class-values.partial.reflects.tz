@@ -48,7 +48,7 @@ partial class ClassValues {
       return;
     }
 
-    this.callUsed(name, module);
+    this.callUsed(this.nameOnly(name), module);
     this.moduleTexts.edited(module, start, end, name);
   }
 
@@ -135,7 +135,8 @@ partial class ClassValues {
       return "";
     }
 
-    const made = this.values.types.store.valueOf(type);
+    const wanted = this.values.types.store.valueOf(type);
+    const made = this.closedMade(wanted);
     if (this.isLooseMade(made, module, call.loc)) {
       return "";
     }
@@ -153,11 +154,13 @@ partial class ClassValues {
 
     cases.push({ number: 0, line: "return err(classError$(cls.name));" });
 
-    return this.callNamed(`construct ${result}`, kConstructedName, {
+    const name = this.callNamed(`construct ${result}`, kConstructedName, {
       name: "",
       result,
       params: [`cls: ${kClassName}`, "args: Own<unknown[]>"],
       cases,
     });
+
+    return this.openedCall(name, wanted);
   }
 }

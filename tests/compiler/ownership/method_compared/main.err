@@ -1,0 +1,9 @@
+main.tz:14:23: error TZ4125: 'now' is a method, and taken as a value it is a new function each time, equal to nothing; keep the function in a 'const' and compare that, or compare the objects
+  console.log(counter.now == counter.now, now != counter.now, now == now);
+                      ^
+main.tz:14:38: error TZ4125: 'now' is a method, and taken as a value it is a new function each time, equal to nothing; keep the function in a 'const' and compare that, or compare the objects
+  console.log(counter.now == counter.now, now != counter.now, now == now);
+                                     ^
+main.tz:14:58: error TZ4125: 'now' is a method, and taken as a value it is a new function each time, equal to nothing; keep the function in a 'const' and compare that, or compare the objects
+  console.log(counter.now == counter.now, now != counter.now, now == now);
+                                                         ^

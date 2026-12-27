@@ -397,10 +397,10 @@ partial class FileParser {
   }
 
   private classPrimary(token: Token): Expr {
-    const draft = this.classDecl(true);
-    const decl = this.finishedClass(draft);
+    this.cursor.report(token.start, Code.ClassExpression);
+    this.classDecl();
 
-    return { kind: ExprKind.Class, loc: token.start, decl };
+    return this.invalid(token.start);
   }
 
   private identifierPrimary(token: Token): Expr {

@@ -93,13 +93,10 @@ export type ClassDecl = {
   readonly isInPlace: boolean;
   readonly isCLayout: boolean;
   readonly baseId?: int;
-  readonly baseExprId?: int;
-  readonly baseArgsList: AstList;
   readonly interfacesList: AstList;
   readonly fieldsList: AstList;
   readonly methodsList: AstList;
   readonly constructorsList: AstList;
-  readonly expression: boolean;
   readonly decoratorsList: AstList;
   readonly typeParamsList: AstList;
   readonly source?: Span;

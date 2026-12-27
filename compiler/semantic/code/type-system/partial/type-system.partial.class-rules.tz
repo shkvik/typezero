@@ -127,9 +127,7 @@ partial class TypeSystem {
     const tree = this.program.tree;
 
     const isConstructor = fn.role?.method == MethodKind.Constructor;
-    const isDerived =
-      tree.typeRefAt(decl.baseId) != undefined ||
-      tree.exprAt(decl.baseExprId) != undefined;
+    const isDerived = tree.typeRefAt(decl.baseId) != undefined;
 
     return { isConstructor, fn, decl, isDerived, closures: [] };
   }

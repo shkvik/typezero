@@ -248,6 +248,8 @@ partial class FileParser {
 
       case TokenKind.Typeof:
         return this.typeOfType();
+      case TokenKind.New:
+        return this.constructorType();
 
       case TokenKind.Infer:
         if (kTokenTable.isName(next.kind)) {
@@ -259,11 +261,25 @@ partial class FileParser {
       case TokenKind.Void:
         return this.namedType();
       default:
+        if (token.kind == TokenKind.Abstract && next.kind == TokenKind.New) {
+          this.cursor.next();
+
+          return this.constructorType();
+        }
         if (this.cursor.atName()) {
           return this.namedType();
         }
         return this.missingType();
     }
+  }
+
+  private constructorType(): TypeRef {
+    const keyword = this.cursor.next();
+
+    this.cursor.report(keyword.start, Code.ConstructorTypeWritten);
+    this.primaryType();
+
+    return this.invalidType(keyword.start);
   }
 
   private readonly signatureAhead(): boolean {

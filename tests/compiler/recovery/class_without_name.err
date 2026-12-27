@@ -1,12 +1,15 @@
-class_without_name.tz:1:7: error TZ1556: a class needs a name here: write 'class Name { ... }'; only a class used as a value, as in 'const Name = class { ... }', goes without one
+class_without_name.tz:1:7: error TZ1556: a class needs a name: write 'class Name { ... }'
 class {
       ^
-class_without_name.tz:5:16: error TZ1556: a class needs a name here: write 'class Name { ... }'; only a class used as a value, as in 'const Name = class { ... }', goes without one
+class_without_name.tz:5:16: error TZ1556: a class needs a name: write 'class Name { ... }'
 abstract class {
                ^
-class_without_name.tz:10:7: error TZ1556: a class needs a name here: write 'class Name { ... }'; only a class used as a value, as in 'const Name = class { ... }', goes without one
+class_without_name.tz:10:7: error TZ1556: a class needs a name: write 'class Name { ... }'
 class extends Shape {
       ^
-class_without_name.tz:16:23: error TZ1556: a class needs a name here: write 'class Name { ... }'; only a class used as a value, as in 'const Name = class { ... }', goes without one
+class_without_name.tz:16:23: error TZ1556: a class needs a name: write 'class Name { ... }'
 export abstract class implements Sized { }
                       ^
+class_without_name.tz:18:14: error TZ1238: a class is not a value made in an expression: declare it by name at the top level of the file, 'class Name { ... }', and use the name; without 'export' no other file sees it
+const last = class { };
+             ^

@@ -135,7 +135,12 @@ partial class ExpressionTypes {
     const tree = this.types.program.tree;
 
     if (this.types.isLogical(expr) && expr.kind == ExprKind.Binary) {
-      return this.logicalTyped(expr, expected, LogicSide.Tested, module);
+      const side = LogicSide.Tested;
+      const type = this.logicalTyped(expr, expected, side, module);
+
+      this.answers.answer(expr, type);
+
+      return type;
     }
     if (expr.kind == ExprKind.Unary && expr.op == UnaryOp.Not) {
       const operand = tree.exprOf(expr.operandId);

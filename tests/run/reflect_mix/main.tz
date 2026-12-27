@@ -1,12 +1,12 @@
 // Classes as values, reflection and decorators with the rest of the language,
 // across files: a decorated registry of classes, Reflect.construct of a class
 // known only when the program runs, Reflect.get / apply and Reflect.construct
-// from the fields of a Json in a generic class; decorated async methods and async generators; a mixin
+// from the fields of a Json in a generic class; decorated async methods and async generators; a class
 // over an EventEmitter subclass whose event map comes from the emits, and
 // decorated methods of one; and classes of the library (EventTarget,
 // Headers) as values.
 import { EventEmitter, on } from "node:events"
-import { Bus, Counting, Entity, Logged, Names, Store, calls, registered } from "./registry.tz"
+import { Bus, CountingBus, Entity, Logged, Names, Store, calls, registered } from "./registry.tz"
 
 @Entity
 class User {
@@ -66,7 +66,6 @@ for await (const name of names.from(1)) console.log(name)
 console.log(calls)
 
 // 4. A mixin over an emitter subclass; its events are those of its emits.
-const CountingBus = Counting(Bus)
 const bus = new CountingBus()
 bus.on("note", (n) => console.log(`note ${n.what} #${n.count}`))
 bus.on("data", (n) => console.log(`data ${n}`))

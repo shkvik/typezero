@@ -1,0 +1,9 @@
+main.tz
+  11:6 type Box = { type: Constructor<Cat> }
+  12:6 type Wide = { type: Constructor<Pet> }
+  14:10 put: (Wide) => void
+  18:10 putMore: (Wide, T) => T
+  24:10 look: (Read<Wide>) => string
+  28:10 at: (Lent<Box>) => Mut<Wide>
+  32:10 main: () => void
+  33:9 box: Box

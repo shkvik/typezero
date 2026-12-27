@@ -155,7 +155,7 @@ partial class Lowering {
       [presentEnd, absent],
     );
 
-    if (!this.isManaged(part.tz)) {
+    if (!this.isManaged(part.tz) || this.isBoolean(inner)) {
       this.bareNoted(value, none.tz);
 
       return { type: kStringType, value, tz: part.tz };

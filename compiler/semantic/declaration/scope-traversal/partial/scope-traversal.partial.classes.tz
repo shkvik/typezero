@@ -4,7 +4,6 @@ import { Code } from "../../../../diagnostic/code.tz";
 import {
   ClassDecl,
   Decorator,
-  FieldKind,
   MethodKind,
 } from "../../../../program/ast/types/ast.types.classes.tz";
 import {
@@ -18,12 +17,8 @@ import {
   ParamKind,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
-import {
-  CapturePlace,
-  NameSymbol,
-  SymbolKind,
-} from "../../../../program/scopes/types/scopes.types.tz";
-import { ClassFrame, MarkPlace } from "../types/scope-traversal.types.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
 import { Program } from "../../../../program/module/types/module.types.tz";
 
 partial class ScopeTraversal {
@@ -37,10 +32,6 @@ partial class ScopeTraversal {
 
     this.scopes.open();
     this.scopes.enterFunction();
-    this.genericFunctions += this.genericMark(
-      tree.typeParamsOf(fn.typeParamsList).length,
-    );
-
     this.declareOwnName(fn);
     const typeParams = tree.typeParamsOf(fn.typeParamsList);
 
@@ -75,19 +66,8 @@ partial class ScopeTraversal {
     }
 
     this.jumpTargets = targets;
-    this.genericFunctions -= this.genericMark(
-      tree.typeParamsOf(fn.typeParamsList).length,
-    );
     this.scopes.leaveFunction();
     this.scopes.close();
-  }
-
-  private readonly genericMark(count: int): int {
-    if (count > 0) {
-      return 1;
-    }
-
-    return 0;
   }
 
   private declareOwnName(fn: FunctionDecl): void {
@@ -137,23 +117,15 @@ partial class ScopeTraversal {
     }
   }
 
-  private traverseClass(
-    program: Read<Program>,
-    decl: ClassDecl,
-    isExpression: boolean,
-  ): void {
+  private traverseClass(program: Read<Program>, decl: ClassDecl): void {
     const tree = program.tree;
 
     const decorators = tree.decoratorsOf(decl.decoratorsList);
 
     this.traverseDecorators(program, decorators);
 
-    const frame = this.classFrameOf(isExpression);
-
     this.scopes.open();
     this.scopes.enterFunction();
-
-    this.declareExpressionName(decl);
 
     const methods = this.ownMethods(program, decl);
 
@@ -162,23 +134,11 @@ partial class ScopeTraversal {
 
     this.declareTypeParams(program, typeParams);
     this.traverseBase(program, tree.typeRefAt(decl.baseId), decl.name ?? "");
-    const baseExpr = tree.exprAt(decl.baseExprId);
-
-    this.traverseOptionalExpr(program, baseExpr);
-    const baseArgs = tree.typeRefsOf(decl.baseArgsList);
-
-    this.traverseTypes(program, baseArgs);
     const interfaces = tree.typeRefsOf(decl.interfacesList);
 
     this.traverseTypes(program, interfaces);
 
-    const outer = frame.outer;
-
-    this.classFrames.push(frame);
-
     for (const field of tree.fieldsOf(decl.fieldsList)) {
-      const place = this.fieldPlace(outer, field.form);
-
       const decoratorsItem = tree.decoratorsOf(field.decoratorsList);
 
       this.traverseDecorators(program, decoratorsItem);
@@ -187,15 +147,10 @@ partial class ScopeTraversal {
       const mark = this.fieldMarkPlace(field.form);
 
       this.traverseOptionalType(program, typeRef, mark);
-      this.setClassPlace(place);
       const init = tree.exprAt(field.initId);
 
       this.traverseOptionalExpr(program, init);
     }
-
-    const body = this.bodyPlace(outer);
-
-    this.setClassPlace(body);
 
     for (const made of tree.functionsOf(decl.constructorsList)) {
       this.traverseFunction(program, made);
@@ -215,45 +170,8 @@ partial class ScopeTraversal {
       }
     }
 
-    this.classFrames.pop();
     this.scopes.leaveFunction();
     this.scopes.close();
-  }
-
-  private readonly classFrameOf(isExpression: boolean): ClassFrame {
-    const outer = this.scopes.currentDepth();
-    const isGeneric = this.genericFunctions > 0;
-    if (!isExpression || outer == 0) {
-      return { outer: 0, place: CapturePlace.None, isGeneric };
-    }
-
-    return { outer, place: CapturePlace.None, isGeneric };
-  }
-
-  private setClassPlace(place: CapturePlace): void {
-    const frame = this.classFrames[this.classFrames.length - 1];
-    if (frame != undefined) {
-      frame.place = place;
-    }
-  }
-
-  private readonly fieldPlace(outer: int, form: FieldKind): CapturePlace {
-    if (outer == 0) {
-      return CapturePlace.None;
-    }
-    if (form == FieldKind.Static) {
-      return CapturePlace.StaticInit;
-    }
-
-    return CapturePlace.Later;
-  }
-
-  private readonly bodyPlace(outer: int): CapturePlace {
-    if (outer == 0) {
-      return CapturePlace.None;
-    }
-
-    return CapturePlace.Later;
   }
 
   private readonly ownMethods(
@@ -360,21 +278,5 @@ partial class ScopeTraversal {
     const argsItem = tree.typeRefsOf(base.argsList);
 
     this.traverseTypes(program, argsItem);
-  }
-
-  private declareExpressionName(decl: ClassDecl): void {
-    const name = decl.name ?? "";
-    if (!decl.expression || name == "") {
-      return;
-    }
-
-    const symbol: NameSymbol = {
-      name,
-      kind: SymbolKind.Class,
-      loc: decl.loc,
-    };
-
-    this.scopes.declareValue(symbol, true);
-    this.scopes.declareType(symbol);
   }
 }

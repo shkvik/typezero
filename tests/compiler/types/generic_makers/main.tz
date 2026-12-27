@@ -1,0 +1,33 @@
+// What a constructor takes is checked for every class that may be given.
+class Cat {
+  public id: int = 1;
+}
+
+class Pet {
+  public id: int = 1;
+}
+
+class Dog extends Pet {
+  public constructor(public readonly name: string) {
+    super();
+  }
+}
+
+function create<T>(type: Constructor<T>): T {
+  return new type();
+}
+
+function outer<T>(type: Constructor<T>): T {
+  return create(type);
+}
+
+function widened(type: Constructor<Pet>): int {
+  return create(type).id;
+}
+
+function main(): void {
+  console.log(create(Cat).id, create(Dog).name);
+  console.log(outer(Dog).name, create<Dog>(Dog).name, widened(Dog));
+}
+
+main();

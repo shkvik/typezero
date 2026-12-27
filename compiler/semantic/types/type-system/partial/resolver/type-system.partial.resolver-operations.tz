@@ -172,7 +172,7 @@ partial class TypeSystem {
   }
 
   private tupleMember(tuple: TupleType, index: Type): Type | undefined {
-    if (index.kind == TypeKind.Int) {
+    if (index.kind == TypeKind.Int || index.kind == TypeKind.Double) {
       return this.store.unionOf(this.store.itemsOf(tuple));
     }
     if (index.kind != TypeKind.Literal) {
@@ -195,6 +195,7 @@ partial class TypeSystem {
   private readonly atNumber(index: Type, item: Type): Type | undefined {
     const isNumber =
       index.kind == TypeKind.Int ||
+      index.kind == TypeKind.Double ||
       (index.kind == TypeKind.Literal && index.literal == LiteralKind.Int);
     if (isNumber) {
       return item;

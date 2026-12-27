@@ -177,7 +177,8 @@ partial class ExpressionTypes {
       return summary;
     }
 
-    const predicate = this.predicateFacts(call, fn, target.module, isTrue);
+    const home = target.module;
+    const predicate = this.predicateFacts(call, fn, home, isTrue, module);
     if (predicate != undefined) {
       return predicate;
     }
@@ -193,6 +194,7 @@ partial class ExpressionTypes {
     fn: FunctionDecl,
     home: int,
     isTrue: boolean,
+    module: int,
   ): Map<string, Type> | undefined {
     const tree = this.types.program.tree;
 
@@ -227,7 +229,7 @@ partial class ExpressionTypes {
 
     const expr = tree.exprOf(arg.exprId);
 
-    return this.guardedFacts(expr, guarded, isTrue, home);
+    return this.guardedFacts(expr, guarded, isTrue, module);
   }
 
   private guardedFacts(

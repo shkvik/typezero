@@ -1,0 +1,3 @@
+main.tz:5:13: error TZ4121: 'typeof kDefaults.host' names nothing whose type is known here; write the type itself, or declare 'kDefaults.host' before this place
+type Host = typeof kDefaults.host;
+            ^

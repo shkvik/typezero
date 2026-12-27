@@ -7,7 +7,6 @@ import {
 import {
   DeclaredVariable,
   Destination,
-  UnknownType,
   DestinationKind,
   HiddenName,
   ParamSlot,
@@ -58,6 +57,7 @@ partial class ExpressionTypes {
     }
 
     this.indexGlobalValues();
+    this.typeofsSettled();
   }
 
   private readonly record(module: int): Read<ValueRecord> | undefined {
@@ -354,6 +354,10 @@ partial class ExpressionTypes {
     const done: VariableDoor = { ...door, state: DoorState.Done };
 
     this.doors.set(key, done);
+
+    if (done.type.kind != TypeKind.Error) {
+      this.types.typeofKnown(key, done.type);
+    }
 
     return done;
   }

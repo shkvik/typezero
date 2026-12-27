@@ -71,7 +71,6 @@ partial class Lowering {
 
     return (
       isSimpleBase &&
-      tree.exprAt(decl.baseExprId) == undefined &&
       tree.decoratorsOf(decl.decoratorsList).length == 0 &&
       !decl.isPartial
     );

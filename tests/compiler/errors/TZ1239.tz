@@ -1,0 +1,8 @@
+// A class extends a class by its name.
+class Timed extends stamped<Entry>(Base) {}
+
+class Counted<T> extends counted<T, int>(Base, 0) implements Sized {}
+
+class Scoped extends shapes.Box<int> implements Sized {}
+
+class Fine extends Box<int> {}

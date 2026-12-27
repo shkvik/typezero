@@ -1,5 +1,5 @@
-// Classes as values, class expressions, mixins and reflection: what tz
-// cannot do with them, and why.
+// Classes as values and reflection: what tz cannot do with them, and why.
+// A class made in an expression is an error of the parser: class_expressions.tz.
 class User {
   constructor(public name: string) {}
 }
@@ -24,75 +24,22 @@ console.log(some.prototype, some.length)
 // expect-error: is some class known only when the program runs, whose static members are not known
 some.create()
 
-// The class a class expression extends is known when compiling.
-function Bad(cls: Constructor) {
-  // expect-error: the class extended must be known when compiling: the fields of an object lie at places fixed then
-  return class extends cls {}
-}
-function NotAClass(x: int) {
-  // expect-error: a class can extend only a class, and this is a 'int'
-  return class extends x {}
-}
-// A class expression is made once, not at each call: it cannot use the
-// variables of the function around it.
-function Tag<B extends Constructor>(Base: B, tag: string) {
-  return class extends Base {
-    t: string
-    constructor(...args: ConstructorArgs) {
-      super(...args)
-      this.t = tag
-    }
-  }
-}
-// expect-error: cannot call 'Tag' with B = typeof User: a class expression cannot use 'tag', a variable of the function around it
-const Tagged = Tag(User, "x")
-// expect-error: 'ConstructorArgs' is the list of the parameters of the constructor of the class extended
-function plain(...args: ConstructorArgs) {}
-function Labeled(label: string) {
-  return class {
-    // expect-error: a class expression cannot use 'label', a variable of the function around it: the class is made once, not at each call, and its static fields get their values the first time
-    static label: string = label
-  }
-}
-
 // A class known when compiling, given where `Constructor<T>` is taken, is
 // made directly in the copy for it: what its constructor takes is checked
 // then.
 function make<T extends object>(cls: Constructor<T>, a: int, b: int): T {
   return new cls(a, b)
 }
-// expect-error: cannot call 'make' with T = User: expected 1 argument, but got 2
+// expect-error: cannot call 'make' with T = User: 'new' of a class known only when the program runs may fail: 'User' can be here, and its constructor takes (string)
 make(User, 1, 2)
 
-// A class decorator gives back the class it got or one that extends it.
-function Unrelated<T extends Constructor>(cls: T) {
-  return class Elsewhere {}
-}
-// expect-error: 'Unrelated' returns 'typeof Elsewhere': a class decorator gives back nothing, the class it got, or a class that extends it
-@Unrelated
-class Decorated {}
+// A class decorator gives back nothing or the class it got.
 function Runtime(cls: Constructor) {
   return cls
 }
 // expect-error: 'Runtime' returns 'Constructor', some class known only when the program runs, and the class it gives in place of 'Kept' must be known when compiling
 @Runtime
 class Kept {}
-let ids = 1
-function WithId<T extends Constructor>(cls: T) {
-  return class extends cls {
-    id: int
-    constructor(...args: ConstructorArgs) {
-      super(...args)
-      this.id = ids++
-    }
-  }
-}
-@WithId
-class Stored {
-  // expect-error: static field 'last' holds an object made before, of the class as declared
-  // expect-error: static field 'last' needs a type
-  static last = new Stored()
-}
 
 // Reflection takes objects, functions and arrays of arguments.
 // expect-error: Reflect.get takes an object, and this is a 'int'

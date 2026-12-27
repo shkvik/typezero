@@ -68,6 +68,7 @@ import "./partial/lowering.partial.field-lists.tz";
 import "./partial/lowering.partial.deep-copies.tz";
 import "./partial/lowering.partial.object-lists.tz";
 import "./partial/lowering.partial.logical-assigns.tz";
+import "./partial/lowering.partial.logical-values.tz";
 import "./partial/lowering.partial.files.tz";
 import "./partial/lowering.partial.process.tz";
 import "./partial/lowering.partial.array-edits.tz";

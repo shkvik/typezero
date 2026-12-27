@@ -36,7 +36,8 @@ partial class ClassValues {
       return "";
     }
 
-    const made = this.values.types.store.classInstanceOf(given);
+    const wanted = this.values.types.store.classInstanceOf(given);
+    const made = this.closedMade(wanted);
     if (this.isLooseMade(made, module, call.loc)) {
       return "";
     }
@@ -63,12 +64,14 @@ partial class ClassValues {
 
     const result = `Result<${madeName}, ${failure}>`;
 
-    return this.callNamed(`fill ${result}`, kFilledName, {
+    const name = this.callNamed(`fill ${result}`, kFilledName, {
       name: "",
       result,
       params: [`cls: ${kClassName}`, "values: Own<Map<string, unknown>>"],
       cases,
     });
+
+    return this.openedCall(name, wanted);
   }
 
   private classTypeOf(expr: Expr, module: int): Type | undefined {

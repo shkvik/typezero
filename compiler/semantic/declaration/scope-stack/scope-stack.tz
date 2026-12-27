@@ -88,10 +88,6 @@ export class ScopeStack {
     }
   }
 
-  public readonly currentDepth(): int {
-    return this.depth;
-  }
-
   public readonly isReadable(entry: Read<ScopeEntry>): boolean {
     return entry.live || entry.depth != this.depth;
   }

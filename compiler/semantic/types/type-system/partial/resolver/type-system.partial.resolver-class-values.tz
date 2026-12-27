@@ -1,6 +1,10 @@
 import { TypeSystem } from "../../type-system.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
-import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  TypeOfTypeForm,
+  TypeRef,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import { ClassRefKind } from "../../../../class-values/types/class-values.types.tz";
 import {
   SymbolKind,
 } from "../../../../../program/scopes/types/scopes.types.tz";
@@ -53,6 +57,86 @@ partial class TypeSystem {
       default:
         return false;
     }
+  }
+
+  public typeofNoted(ref: string, target: string): void {
+    this.typeofTargets.set(ref, target);
+  }
+
+  public typeofKnown(target: string, type: Type): void {
+    if (this.typeofTargets.size > 0) {
+      this.typeofTypes.set(target, type);
+    }
+  }
+
+  public readonly isTypeofKnown(target: string): boolean {
+    return this.typeofTypes.has(target);
+  }
+
+  public readonly aliasCount(): int {
+    return this.doors.size;
+  }
+
+  public beginTrial(): void {
+    this.errors.beginTrial();
+  }
+
+  public endTrial(aliases: int): void {
+    const keys = Array.from(this.doors.keys());
+
+    this.errors.endTrial();
+
+    for (const key of keys.slice(Math.max(aliases, 0))) {
+      this.doors.delete(key);
+    }
+  }
+
+  private typeOfNamed(
+    ref: TypeRef,
+    form: TypeOfTypeForm,
+    context: Read<TypeContext>,
+  ): Type {
+    const names = this.program.tree.textsOf(form.namesList);
+    const target = this.typeofTargets.get(`${context.module} ${ref.loc}`);
+    if (target == undefined) {
+      this.classes.noteRef(context.module, ref.loc, ClassRefKind.TypeOf);
+
+      return this.typeOfClass(ref, context);
+    }
+
+    let type = this.typeofTypes.get(target);
+
+    for (const name of names.slice(1)) {
+      type = this.typeofField(type, name);
+    }
+
+    if (type != undefined) {
+      return type;
+    }
+
+    const word = names.join(".");
+
+    this.report(context.module, ref.loc, Code.TypeofUnknown, { word });
+
+    return this.store.plain(TypeKind.Error);
+  }
+
+  private typeofField(
+    type: Type | undefined,
+    name: string,
+  ): Type | undefined {
+    if (type == undefined || type.kind == TypeKind.Error) {
+      return type;
+    }
+    if (type.kind == TypeKind.Instance) {
+      const fields = this.memberFields(type);
+
+      return fields.find((field) => field.name == name)?.type;
+    }
+
+    const fields = this.store.fieldsOf(type);
+
+    return fields.find((field) => field.name == name)?.type;
   }
 
   private typeOfClass(ref: TypeRef, context: Read<TypeContext>): Type {

@@ -17,7 +17,6 @@ import {
   CallExpr,
   CalleeNew,
   CastExpr,
-  ClassExpr,
   ComputedProperty,
   ConditionalExpr,
   Expr,
@@ -386,12 +385,6 @@ partial class FileParser {
     return { kind: node.kind, loc: node.loc, value };
   }
 
-  private readonly copyClassExpr(node: Read<ClassExpr>): ClassExpr {
-    const decl = this.copyClassDecl(node.decl);
-
-    return { kind: node.kind, loc: node.loc, decl };
-  }
-
   private readonly copyExpr(node: Read<Expr>): Expr {
     switch (node.kind) {
       case ExprKind.IntLit:
@@ -444,8 +437,6 @@ partial class FileParser {
         return this.copyRegexLitExpr(node);
       case ExprKind.Await:
         return this.copyAwaitExpr(node);
-      case ExprKind.Class:
-        return this.copyClassExpr(node);
     }
 
     return { kind: ExprKind.Undefined, loc: node.loc };

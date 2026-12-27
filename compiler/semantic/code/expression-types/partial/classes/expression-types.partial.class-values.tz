@@ -1,17 +1,13 @@
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
-import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import {
   CallExpr,
-  ClassExpr,
   Expr,
   ExprKind,
   MemberExpr,
   NameExpr,
   NewExpr,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
-import { TypeRefKind } from "../../../../../program/ast/types/ast.types.types.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   ClassType,
@@ -21,7 +17,6 @@ import {
 import { kPlainClasses } from "../../../../class-values/const/class-values.const.tz";
 import {
   kBusExample,
-  kConstructorArgsName,
   kExampleEnd,
   kIntExample,
 } from "../../const/expression-types.const.tz";
@@ -312,122 +307,5 @@ partial class ExpressionTypes {
     }
 
     return type;
-  }
-
-  private classExprTyped(expr: ClassExpr, module: int): Type {
-    const tree = this.types.program.tree;
-
-    const error = this.types.store.plain(TypeKind.Error);
-    const decl = tree.classOf(expr.declId);
-    const base = tree.exprAt(decl.baseExprId);
-    const parent = this.baseValue(base, module);
-    if (
-      tree.typeParamsOf(decl.typeParamsList).length > 0 ||
-      parent == undefined
-    ) {
-      return error;
-    }
-
-    const instance = this.types.classInstance(module, decl, []);
-    if (instance.kind != TypeKind.Instance) {
-      return error;
-    }
-    if (parent.kind == TypeKind.Instance) {
-      const known = this.types.store.parentsOf(instance);
-      const parents: Type[] = [parent];
-
-      this.types.store.inherit(instance, parents.concat(known));
-      this.types.store.markBase(parent);
-    }
-
-    const name = this.classExprName(expr, module);
-    if (name != undefined) {
-      this.types.store.label(instance, name);
-    }
-
-    return this.types.store.classOf(instance, true);
-  }
-
-  private readonly classExprName(
-    expr: ClassExpr,
-    module: int,
-  ): string | undefined {
-    const tree = this.types.program.tree;
-
-    const declClass = tree.classOf(expr.declId);
-    if (declClass.name != undefined) {
-      return undefined;
-    }
-
-    const variables = this.record(module)?.variables;
-    if (variables == undefined) {
-      return undefined;
-    }
-
-    for (const variable of variables.values()) {
-      if (variable.decl.initId == expr.id) {
-        return variable.decl.name;
-      }
-    }
-
-    return undefined;
-  }
-
-  private baseValue(base: Expr | undefined, module: int): Type | undefined {
-    if (base == undefined) {
-      return this.types.store.plain(TypeKind.Void);
-    }
-
-    const type = this.typed(base, undefined, module);
-    const isOpen =
-      type.kind == TypeKind.Error || type.kind == TypeKind.TypeParameter;
-    if (isOpen) {
-      return undefined;
-    }
-
-    const word = this.types.typeText(type);
-    if (type.kind != TypeKind.Class) {
-      this.errors.write(module, base.loc, Code.ExtendsNotClassValue, { word });
-
-      return undefined;
-    }
-    if (!type.exact) {
-      this.errors.write(module, base.loc, Code.ExtendsRuntimeClass, { word });
-
-      return undefined;
-    }
-
-    return this.types.store.classInstanceOf(type);
-  }
-
-  private constructorArgsCheck(fn: FunctionDecl, module: int): void {
-    const tree = this.types.program.tree;
-
-    const owner = this.ownerClasses[this.ownerClasses.length - 1]?.decl;
-    const isDerived =
-      owner != undefined &&
-      (tree.typeRefAt(owner.baseId) != undefined ||
-        tree.exprAt(owner.baseExprId) != undefined);
-    const isConstructor =
-      tree.holdsStmt(owner?.constructorsList, fn.id) == true;
-    if (isDerived && isConstructor) {
-      return;
-    }
-
-    for (const param of tree.paramsOf(fn.paramsList)) {
-      const ref = tree.typeRefAt(param.typeId);
-      const isArgs =
-        ref != undefined &&
-        ref.form.kind == TypeRefKind.Name &&
-        ref.name == kConstructorArgsName;
-      if (isArgs && ref != undefined) {
-        this.errors.write(
-          module,
-          ref.loc,
-          Code.ConstructorArgsSubclass,
-          kNoDetails,
-        );
-      }
-    }
   }
 }

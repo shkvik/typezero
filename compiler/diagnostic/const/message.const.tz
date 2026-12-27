@@ -280,6 +280,15 @@ export const kMessages: Record<Code, Message> = {
   [Code.ThisInObjectMethod]: {
     text: "'this' is only for classes, and this method is written in an object literal; write a class, or use the variable by its name",
   },
+  [Code.ClassExpression]: {
+    text: "a class is not a value made in an expression: declare it by name at the top level of the file, 'class Name { ... }', and use the name; without 'export' no other file sees it",
+  },
+  [Code.ExtendsExpression]: {
+    text: "a class extends a class by its name, not the result of a call or another expression: there are no functions that make classes; put the common fields into a generic class and write 'extends Base<User>', and give a decorator what it must know about the class",
+  },
+  [Code.AsConst]: {
+    text: "there is no 'as' in tz, and no 'as const'; name the values in a type and write it: 'type Role = \"admin\" | \"user\"' and 'const roles: readonly Role[] = [\"admin\", \"user\"]'",
+  },
   [Code.ExpectedAfterExtendsClause]: {
     text: "expected {expected} after the 'extends' clause of the conditional type, e.g. 'T extends string ? A : B', found {found}",
   },
@@ -327,6 +336,9 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.ReadonlyOnlyArrays]: {
     text: "'readonly' applies only to array and tuple types",
+  },
+  [Code.ConstructorTypeWritten]: {
+    text: "a class whose objects are 'T' is written 'Constructor<T>', not 'new () => T'; what its constructor takes is checked where 'new' stands",
   },
   [Code.ExpectedType]: {
     text: "expected a type, found {found}",
@@ -575,7 +587,7 @@ export const kMessages: Record<Code, Message> = {
     text: "expected the name of the interface after 'interface', found {found}",
   },
   [Code.ClassNeedsName]: {
-    text: "a class needs a name here: write 'class Name { ... }'; only a class used as a value, as in 'const Name = class { ... }', goes without one",
+    text: "a class needs a name: write 'class Name { ... }'",
   },
   [Code.ExpectedClassAfterAbstract]: {
     text: "expected 'class' after 'abstract', found {found}: an abstract class is declared as 'abstract class {word} { ... }'",
@@ -819,9 +831,6 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.PartNotListed]: {
     text: "'partial class {word}': {other} does not list this file among the parts of '{word}'; add 'import \"{path}\"' to {other}",
-  },
-  [Code.PartOfClassExtendingValue]: {
-    text: "'partial class {word}': class '{word}' extends a value; parts are written for a class that extends a class by name",
   },
   [Code.PartHasField]: {
     text: "'partial class {word}' has only methods: declare the field '{other}' where '{word}' is declared",
@@ -3010,21 +3019,6 @@ export const kMessages: Record<Code, Message> = {
   [Code.ClassNameNot]: {
     text: "{first} is always truthy, so '!' always gives false; drop the check",
   },
-  [Code.ExtendsRuntimeClass]: {
-    text: "the class extended must be known when compiling: the fields of an object lie at places fixed then, and '{word}' is some class known only when the program runs (docs/decorators.md, section 5); extend a class by its name, or take it in a generic function, 'function Mixin<B extends Constructor>(Base: B)'",
-  },
-  [Code.ExtendsNotClassValue]: {
-    text: "a class can extend only a class, and this is a '{word}'",
-  },
-  [Code.ConstructorArgsSubclass]: {
-    text: "'ConstructorArgs' is the list of the parameters of the constructor of the class extended, for the constructor of a class that extends another: 'constructor(...args: ConstructorArgs) { super(...args) }'",
-  },
-  [Code.ClassExprStaticCapture]: {
-    text: "a class expression cannot use '{word}', a variable of the function around it: the class is made once, not at each call, and its static fields get their values the first time; pass the value to its constructor, or keep it in a global",
-  },
-  [Code.ClassExprLaterCapture]: {
-    text: "a class expression cannot use '{word}', a variable of the function around it: the class is made once, not at each call, and its code runs later; pass the value to its constructor, or keep it in a global",
-  },
   [Code.DecoratorAccessor]: {
     text: "a decorator cannot decorate an 'accessor' field: in tz it is an ordinary field, and reading or writing it never runs code",
   },
@@ -3830,7 +3824,7 @@ export const kMessages: Record<Code, Message> = {
     text: "enum '{word}' has no member '{other}'",
   },
   [Code.ClassNotTopLevel]: {
-    text: "a class can be declared only at the top level of a file; here, make it with a class expression, 'const {word} = class { ... }'",
+    text: "a class can be declared only at the top level of a file; move '{word}' there: without 'export' no other file sees it",
   },
   [Code.TemplateHole]: {
     text: "a template literal type holds strings, numbers, booleans and undefined, not '{word}'",
@@ -4713,6 +4707,21 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.MetadataObject]: {
     text: "metadata is written on a class, and '{word}' is an object of one; write it on the class, or keep the value in a field of the object",
+  },
+  [Code.TypeofUnknown]: {
+    text: "'typeof {word}' names nothing whose type is known here; write the type itself, or declare '{word}' before this place",
+  },
+  [Code.MethodOfMoment]: {
+    text: "'{word}' is taken as a value from an object that is made here or may be replaced later; put the object into a 'const' first, or write an arrow: '(x) => object.{word}(x)'",
+  },
+  [Code.MethodCompared]: {
+    text: "'{word}' is a method, and taken as a value it is a new function each time, equal to nothing; keep the function in a 'const' and compare that, or compare the objects",
+  },
+  [Code.NoInstanceType]: {
+    text: "there is no 'InstanceType' in tz: the type of the objects of a class is the name of the class, 'Ticket'; for a class that comes as a parameter write 'type: Constructor<T>', and its objects are 'T'",
+  },
+  [Code.MethodOpenTypes]: {
+    text: "'{word}' is taken as a value inside generic code, and its types depend on a type parameter; write an arrow that calls it",
   },
   [Code.ClassValueNew]: {
     text: "this 'new' of a class known only when the program runs is not supported; use 'Reflect.construct(cls, args)'",

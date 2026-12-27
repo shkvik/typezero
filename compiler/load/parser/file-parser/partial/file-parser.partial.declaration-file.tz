@@ -230,7 +230,7 @@ partial class FileParser {
 
     this.checkClassBase();
 
-    const extended = this.classBase(false);
+    const base = this.classBase();
     const implemented = this.implementedTypes();
 
     if (!this.cursor.expect(TokenKind.LBrace, Code.ExpectedClassMembersStart)) {
@@ -255,7 +255,7 @@ partial class FileParser {
       loc: name.start,
       isAbstract,
       typeParams,
-      base: extended.base,
+      base,
       implemented,
       members,
     });

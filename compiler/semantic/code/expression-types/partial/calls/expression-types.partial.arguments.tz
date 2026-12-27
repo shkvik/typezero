@@ -99,6 +99,7 @@ partial class ExpressionTypes {
       const param = params[index];
       if (slot != undefined && param != undefined) {
         this.kindArgumentCheck(slot, param, index, target, module);
+        this.classGivenCheck(slot.expr, param, module);
       }
     }
 
@@ -154,13 +155,30 @@ partial class ExpressionTypes {
 
     for (let index = 0; index < args.length; index++) {
       const arg = args[index];
-      const param = target.params[index];
-      if (arg != undefined && param != undefined && !arg.spread) {
+      const wanted = this.wantedArgument(target, index);
+      if (arg != undefined && wanted != undefined && !arg.spread) {
         const expr = tree.exprOf(arg.exprId);
 
-        this.lenientClosure(expr, param.type, module);
+        this.lenientClosure(expr, wanted, module);
       }
     }
+  }
+
+  private readonly wantedArgument(
+    target: Read<CallTarget>,
+    index: int,
+  ): Type | undefined {
+    const last = target.params.length - 1;
+    if (!target.rest || index < last) {
+      return target.params[index]?.type;
+    }
+
+    const rest = target.params[last]?.type;
+    if (rest == undefined || rest.kind != TypeKind.Array) {
+      return rest;
+    }
+
+    return this.types.store.itemOf(rest);
   }
 
   private literalPlaces(args: Read<CallArgument[]>, module: int): void {

@@ -1,0 +1,15 @@
+// 'typeof' in a type names a value whose type is known.
+const kDefaults = { port: 80 };
+
+type Port = typeof kDefaults.port;
+type Host = typeof kDefaults.host;
+
+function run(first: int, more: typeof first): int {
+  const second: typeof more = 1;
+
+  return more + first + second;
+}
+
+const port: Port = 1;
+
+console.log(run(1, 2), port);

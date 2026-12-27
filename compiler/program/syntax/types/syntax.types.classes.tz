@@ -72,13 +72,10 @@ export type ClassDecl = {
   readonly isInPlace: boolean;
   readonly isCLayout: boolean;
   readonly base?: TypeRef;
-  readonly baseExpr?: Expr;
-  readonly baseArgs: readonly TypeRef[];
   readonly interfaces: readonly TypeRef[];
   readonly fields: readonly ClassField[];
   readonly methods: readonly FunctionDecl[];
   readonly constructors: readonly FunctionDecl[];
-  readonly expression: boolean;
   readonly decorators: readonly Decorator[];
   readonly typeParams: readonly TypeParamDecl[];
   readonly source?: Span;

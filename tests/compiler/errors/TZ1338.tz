@@ -1,0 +1,10 @@
+// The type of a class whose objects are T is 'Constructor<T>'.
+function made<T>(type: new () => T): string {
+  return "made";
+}
+
+function built<T>(type: new (...args: unknown[]) => T, count: int): void {}
+
+type Maker = abstract new (name: string) => User;
+
+type Fine = Constructor<User>;

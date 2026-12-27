@@ -130,10 +130,6 @@ partial class ScopeTraversal {
         const exprValue = tree.exprOf(expr.valueId);
 
         return this.traverseExpr(program, exprValue);
-      case ExprKind.Class:
-        const decl = tree.classOf(expr.declId);
-
-        return this.traverseClass(program, decl, true);
       case ExprKind.Template:
         const exprsItem = tree.exprsOf(expr.exprsList);
 

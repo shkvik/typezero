@@ -1,0 +1,4 @@
+[class Animal] [class Dog extends Animal] [class Dog extends Animal] [Function: String]
+{ type: [class Dog extends Animal], path: '/' } [ [class Animal], [class Dog extends Animal] ]
+Map(1) { 'a' => [class Dog extends Animal] }
+{"path":"/"}

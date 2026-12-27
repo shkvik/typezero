@@ -1,0 +1,103 @@
+// A method taken as a value keeps its object.
+class Price {
+  public constructor(private readonly tax: int) {}
+
+  public readonly add(cost: int): int {
+    return this.tax + cost;
+  }
+
+  public readonly label(cost: int, unit: string = "eur"): string {
+    return `${cost} ${unit}`;
+  }
+
+  public static twice(cost: int): int {
+    if (cost > 100) {
+      return cost;
+    }
+
+    return cost * 2;
+  }
+}
+
+class Counter {
+  private total: int;
+
+  public constructor() {
+    this.total = 0;
+  }
+
+  public add(step: int): void {
+    if (this.total < 1000 && step > 0 && step < 1000) {
+      this.total += step;
+    }
+  }
+
+  public readonly now(): int {
+    return this.total;
+  }
+}
+
+class Formatter {
+  public constructor(private readonly mark: string) {}
+
+  public readonly format(text: string): string {
+    return `${this.mark}${text}`;
+  }
+}
+
+class Report {
+  public constructor(private readonly formatter: Formatter) {}
+
+  public readonly lines(list: Read<string[]>): string[] {
+    return list.map(this.formatter.format);
+  }
+
+  public readonly own(text: string): string {
+    return `[${text}]`;
+  }
+
+  public readonly both(list: Read<string[]>): string {
+    return list.map(this.own).join("");
+  }
+}
+
+class Animal {
+  public name(): string {
+    return "animal";
+  }
+}
+
+class Dog extends Animal {
+  public name(): string {
+    return "dog";
+  }
+}
+
+function adderOf(price: Price): (cost: int) => int {
+  return price.add;
+}
+
+function called(run: () => string): string {
+  return run();
+}
+
+function main(): void {
+  const price = new Price(3);
+  const counter = new Counter();
+  const report = new Report(new Formatter("- "));
+  const dog: Animal = new Dog();
+  const kept: ((cost: int) => int)[] = [];
+  const add = price.add;
+  const label = price.label;
+
+  [1, 2, 3].forEach(counter.add);
+  kept.push(price.add, Price.twice, (cost) => cost + 1);
+
+  console.log([1, 2].map(price.add), [1, 2].map(Price.twice), add(1));
+  console.log(counter.now(), label(1), label(2, "usd"));
+  console.log(report.lines(["a", "b"]), report.both(["c", "d"]));
+  console.log(kept.map((one) => one(5)), adderOf(new Price(7))(1));
+  console.log(called(dog.name));
+}
+
+main();

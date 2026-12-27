@@ -62,6 +62,31 @@ function dateText(object: Raw<uint8>, layout: Raw<uint8>): string {
   return toISOString(peekAt(cell, 0));
 }
 
+function classFlag(): uint32 {
+  return 65536;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a class value has its number and two names in its fields",
+})
+function classText(object: Raw<uint8>, layout: Raw<uint8>): string {
+  const number = viewAt<FieldHead>(fieldAt(layout, 0), 0).offset;
+  const name = viewAt<FieldHead>(fieldAt(layout, 1), 0).offset;
+  const parent = viewAt<FieldHead>(fieldAt(layout, 2), 0).offset;
+  const word = stringAt(placeAt(object, name.toInt()));
+  const base = stringAt(placeAt(object, parent.toInt()));
+
+  if (peekAt(cellsAt<int>(object, number.toInt()), 0) < 0) {
+    return `[Function: ${word}]`;
+  }
+  if (base == "") {
+    return `[class ${word}]`;
+  }
+
+  return `[class ${word} extends ${base}]`;
+}
+
 function functionFlag(): uint32 {
   return 2097152;
 }

@@ -1,0 +1,39 @@
+// A class value in a field that may change: a wider type would let another
+// class in.
+class Pet {
+  public id: int = 1;
+}
+
+class Cat extends Pet {
+  public lives: int = 9;
+}
+
+type Box = { type: Constructor<Cat> };
+type Wide = { type: Constructor<Pet> };
+
+function put(box: Mut<Wide>): void {
+  box.type = Pet;
+}
+
+function putMore<T>(box: Mut<Wide>, value: T): T {
+  box.type = Pet;
+
+  return value;
+}
+
+function look(box: Read<Wide>): string {
+  return box.type.name;
+}
+
+function at(box: Lent<Box>): Mut<Wide> {
+  return box;
+}
+
+function main(): void {
+  const box: Box = { type: Cat };
+
+  put(box);
+  console.log(putMore(box, 1), look(box), at(box).type.name);
+}
+
+main();

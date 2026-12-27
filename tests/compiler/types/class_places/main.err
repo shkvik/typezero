@@ -1,0 +1,9 @@
+main.tz:29:10: error TZ4079: 'box' is seen here as 'Wide', a wider type, and may be changed through it, so another kind of value could be put into it; use its own type, or only read it
+  return box;
+         ^
+main.tz:35:7: error TZ4038: 'box' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  put(box);
+      ^
+main.tz:36:23: error TZ4038: 'box' is passed to be changed as a wider type, so the function may put another kind of value into it; take Read<...> if it only reads, or pass a copy
+  console.log(putMore(box, 1), look(box), at(box).type.name);
+                      ^

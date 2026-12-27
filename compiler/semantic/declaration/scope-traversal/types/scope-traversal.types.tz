@@ -1,5 +1,3 @@
-import { CapturePlace } from "../../../../program/scopes/types/scopes.types.tz";
-
 export enum JumpKind {
   Loop,
   Switch,
@@ -15,12 +13,6 @@ export enum MarkPlace {
   Item,
   Inside,
 }
-
-export type ClassFrame = {
-  readonly outer: int;
-  place: CapturePlace;
-  readonly isGeneric: boolean;
-};
 
 export type JumpTarget = {
   readonly kind: JumpKind;

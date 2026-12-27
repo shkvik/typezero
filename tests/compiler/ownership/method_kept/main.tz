@@ -1,0 +1,27 @@
+// A list that keeps a method keeps its object.
+class Counter {
+  private total: int;
+
+  public constructor() {
+    this.total = 0;
+  }
+
+  public add(step: int): int {
+    if (this.total < 9) {
+      this.total += 1;
+    }
+
+    return this.total + step;
+  }
+}
+
+function main(): void {
+  const counter = new Counter();
+  const kept: ((step: int) => int)[] = [];
+
+  kept.push(counter.add);
+
+  console.log(counter.add(1), kept.length);
+}
+
+main();

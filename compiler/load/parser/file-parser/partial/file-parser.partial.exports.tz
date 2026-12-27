@@ -80,7 +80,7 @@ partial class FileParser {
 
       this.cursor.report(next.start, Code.ExportedClassNeedsName);
 
-      const draft = this.classDecl(false);
+      const draft = this.classDecl();
 
       return this.finishedClass(draft);
     }

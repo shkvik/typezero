@@ -1,7 +1,6 @@
 import { SourceError } from "../../../diagnostic/types/message.types.tz";
 import { TypeRef } from "../../ast/types/ast.types.types.tz";
 import { NameTarget } from "../../module-names/types/module-names.types.tz";
-import { Module } from "../../module/types/module.types.tz";
 
 export enum SymbolKind {
   Variable,
@@ -46,22 +45,21 @@ export type TypeParamSymbol = {
 
 export type NameSymbol = PlainSymbol | ImportSymbol | TypeParamSymbol;
 
-export enum CapturePlace {
-  None,
-  StaticInit,
-  Later,
-}
-
 export type NameUse = {
   readonly loc: int;
   readonly name: string;
   readonly isType: boolean;
   readonly symbol?: NameSymbol;
-  readonly capture: CapturePlace;
+};
+
+export type TypeofUse = {
+  readonly loc: int;
+  readonly name: string;
 };
 
 export type ModuleScopes = {
   readonly module: int;
   readonly uses: readonly NameUse[];
+  readonly typeofs: readonly TypeofUse[];
   readonly errors: readonly SourceError[];
 };

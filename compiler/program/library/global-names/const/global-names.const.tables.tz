@@ -132,6 +132,12 @@ export const kAbsentNames: AbsentName[] = [
     asValue: true,
     asType: true,
   },
+  {
+    name: "InstanceType",
+    reason: AbsentReason.InstanceType,
+    asValue: false,
+    asType: true,
+  },
 ];
 
 export const kGlobalValues = ["escape", "Symbol", "unescape"];
@@ -145,8 +151,6 @@ export const kGlobalTypes = [
   "Read",
   "Capitalize",
   "Constructor",
-  "ConstructorArgs",
-  "InstanceType",
   "Json",
   "Lowercase",
   "never",

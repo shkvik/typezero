@@ -600,8 +600,6 @@ export enum RequirementKind {
   Unused,
   Follows,
   Construct,
-  LaterCapture,
-  StaticCapture,
 }
 
 export type ModuleClass = {
@@ -651,9 +649,16 @@ export type ConstructorCast = {
 export type ReflectedNew = {
   readonly loc: int;
   readonly made: Type;
-  readonly exprs: Expr[];
   readonly args: Type[];
   readonly module: int;
+};
+
+export type GenericUse = {
+  readonly module: int;
+  readonly loc: int;
+  readonly params: readonly Type[];
+  readonly types: readonly Type[];
+  readonly isWritten: boolean;
 };
 
 export type PromiseValues = {

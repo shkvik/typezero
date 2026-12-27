@@ -1,0 +1,3 @@
+main.tz:6:13: error TZ4124: there is no 'InstanceType' in tz: the type of the objects of a class is the name of the class, 'Ticket'; for a class that comes as a parameter write 'type: Constructor<T>', and its objects are 'T'
+type Made = InstanceType<typeof Ticket>;
+            ^

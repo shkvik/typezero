@@ -1,0 +1,18 @@
+// Two takings of a method are two functions, so comparing them tells nothing.
+class Counter {
+  public total: int = 0;
+
+  public readonly now(): int {
+    return this.total;
+  }
+}
+
+function main(): void {
+  const counter = new Counter();
+  const now = counter.now;
+
+  console.log(counter.now == counter.now, now != counter.now, now == now);
+  console.log(counter.now != undefined);
+}
+
+main();

@@ -35,7 +35,8 @@ partial class ClassValues {
       return;
     }
 
-    const made = this.values.types.store.classInstanceOf(callee);
+    const wanted = this.values.types.store.classInstanceOf(callee);
+    const made = this.closedMade(wanted);
     const args: Type[] = [];
     if (this.isLooseMade(made, module, expr.loc)) {
       return;
@@ -46,11 +47,14 @@ partial class ClassValues {
       if (type == undefined || arg.spread) {
         return this.report(module, expr.loc, Code.ClassValueNew, {});
       }
+      if (this.isLooseMade(type, module, expr.loc)) {
+        return;
+      }
 
       args.push(type);
     }
 
-    const name = this.madeCall(made, args);
+    const name = this.openedCall(this.madeCall(made, args), wanted);
     const open = this.parenAfter(module, expr.loc);
     const first = this.tokenIndex(module, expr.loc);
     const paren = this.moduleTexts.token(module, open);
@@ -65,13 +69,13 @@ partial class ClassValues {
       join = "";
     }
 
-    this.callUsed(name, module);
+    this.callUsed(this.nameOnly(name), module);
     this.moduleTexts.edited(module, word.start, word.end, `${name}(`);
     this.moduleTexts.edited(module, paren.start, paren.end, join);
   }
 
   private isLooseMade(made: Type, module: int, loc: int): boolean {
-    if (!this.values.types.mentionsParameter(made)) {
+    if (!this.isOpenType(made)) {
       return false;
     }
 
@@ -136,6 +140,11 @@ partial class ClassValues {
     }
 
     for (const one of this.classesOf(made)) {
+      const instance = this.instanceOf(one);
+      if (!this.values.constructsWith(one.declId, instance, args)) {
+        continue;
+      }
+
       const name = writer.named({ module: one.module, name: one.name });
 
       cases.push({

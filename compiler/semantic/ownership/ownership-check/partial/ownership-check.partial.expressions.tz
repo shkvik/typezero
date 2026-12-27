@@ -96,7 +96,6 @@ partial class OwnershipCheck {
 
         return this.evaluateYield(valueExpr, expr.loc);
       case ExprKind.RegexLit:
-      case ExprKind.Class:
         return this.freshOperand(expr.loc);
       default:
         return this.copyOperand(expr.loc);

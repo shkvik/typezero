@@ -1,0 +1,76 @@
+// 'typeof' of a value in a type, and the type of an element.
+import { Dog, kPort, kRoles, Level } from "./values.tz";
+
+const kErrors: readonly ["LIMIT", "EMPTY"] = ["LIMIT", "EMPTY"];
+const kOverlay = {
+  LIMIT: { code: 401, text: "limit" },
+  EMPTY: { code: 502, text: "empty" },
+};
+const kDefaults = { port: 80, tags: ["a"], nested: { deep: true } };
+
+type Code = (typeof kErrors)[number];
+type OverlayCode = keyof typeof kOverlay;
+type Config = typeof kDefaults;
+type Nested = typeof kDefaults.nested;
+type User = { id: int; tags: string[]; owners: { name: string }[] };
+type Tag = User["tags"][number];
+type Owner = User["owners"][number];
+type Role = (typeof kRoles)[number];
+type Port = typeof kPort;
+type LevelName = keyof typeof Level;
+type Made = ReturnType<typeof make>;
+type Later = typeof kLater;
+
+const kLater: Code = "EMPTY";
+
+function make(id: int, title: string): { id: int; title: string } {
+  return { id, title };
+}
+
+function textOf(code: Code): string {
+  switch (code) {
+    case "LIMIT":
+      return kOverlay.LIMIT.text;
+    case "EMPTY":
+      return kOverlay.EMPTY.text;
+  }
+}
+
+function shown(config: Config): string {
+  return `${config.port} ${config.tags.length} ${config.nested.deep}`;
+}
+
+function isDeep(nested: Nested): boolean {
+  return nested.deep;
+}
+
+function titled(made: Made): string {
+  return `${made.id} ${made.title}`;
+}
+
+function counted<T>(value: T, list: Read<T[]>): int {
+  const rest: (typeof value)[] = [];
+
+  return rest.length + list.length;
+}
+
+function main(): void {
+  const code: OverlayCode = "LIMIT";
+  const tag: Tag = "t";
+  const owner: Owner = { name: "ann" };
+  const role: Role = "user";
+  const port: Port = { port: 3 };
+  const level: LevelName = "High";
+  const later: Later = "LIMIT";
+  const kind: typeof Dog = Dog;
+  const dog = new kind();
+  const other: typeof dog = new Dog();
+  const empty: Config = { port: 1, tags: [], nested: { deep: false } };
+
+  console.log(textOf(code), textOf(later), kLater);
+  console.log(shown(kDefaults), shown(empty), isDeep(kDefaults.nested));
+  console.log(tag, owner.name, role, port.port, level, other.name);
+  console.log(titled(make(2, "b")), counted(1, [2, 3]));
+}
+
+main();
