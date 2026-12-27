@@ -1,0 +1,4 @@
+[ { at: 2, name: 'b' }, { at: 1, name: 'aaa' } ]
+[ { at: 2, name: 'b' }, { at: 1, name: 'aaa' } ]
+[ { at: 1, name: 'a' }, { at: 2, name: 'b' }, { at: 3, name: 'c' } ]
+[ [ 2 ], [ 1 ] ] [ 2, 1 ] [ 'y', 'xx' ] { left: [ 'b' ], right: [ 'a' ] }

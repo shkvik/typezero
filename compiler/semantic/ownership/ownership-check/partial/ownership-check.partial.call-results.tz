@@ -295,6 +295,10 @@ partial class OwnershipCheck {
     receiver: Read<Operand | undefined>,
     uses: Read<ArgumentUse[]>,
   ): Operand {
+    if (expr.kind == ExprKind.Call && this.values.isOwnFilter(expr.id)) {
+      return this.ownFilterResult(expr, receiver);
+    }
+
     const type = this.values.answers.typeOf(expr);
     if (type?.kind == TypeKind.Iterator && info.kind == CalleeKind.Declared) {
       this.noteGenerator(expr, receiver, uses);

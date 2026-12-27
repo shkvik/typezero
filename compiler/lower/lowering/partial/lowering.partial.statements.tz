@@ -40,12 +40,19 @@ partial class Lowering {
     switch (statement.kind) {
       case StmtKind.Expr:
         const expr = tree.exprOf(statement.exprId);
+        const isKept = this.values.isKeptFilter(expr.id);
+        if (isKept && expr.kind == ExprKind.Assign) {
+          return this.listFiltered(frame, expr);
+        }
 
         return this.discarded(frame, expr);
       case StmtKind.VarDecl:
         return this.variables(frame, statement);
       case StmtKind.Block:
         const body = tree.stmtsOf(statement.bodyList);
+        if (this.itemsSwappedIn(frame, statement)) {
+          return;
+        }
 
         return this.block(frame, body);
       case StmtKind.If:

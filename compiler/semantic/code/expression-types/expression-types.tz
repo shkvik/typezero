@@ -171,6 +171,7 @@ import "./partial/classes/expression-types.partial.class-values.tz";
 import "./partial/classes/expression-types.partial.decorators.tz";
 import "./partial/calls/expression-types.partial.this-calls.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.copy-places.tz";
+import "../../ownership/expression-types/partial/expression-types.partial.kept-lists.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.type-traits.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.hidden-code.tz";
 import "../../ownership/expression-types/partial/expression-types.partial.free-parameters.tz";
@@ -183,6 +184,7 @@ import {
   InitializingVariable,
   PendingCall,
   GenericUse,
+  ItemSwap,
   KeyedWrite,
   ReflectedNew,
   Requirement,
@@ -318,6 +320,9 @@ export class ExpressionTypes {
   private readonly survivedNames: Set<string>;
   private readonly recordPaths: Set<string>;
   private readonly filledArrays: Map<int, Type>;
+  private readonly ownFilters: Set<int>;
+  private readonly keptFilters: Set<int>;
+  private readonly itemSwaps: Map<int, ItemSwap>;
   private readonly keyedWrites: KeyedWrite[];
   private ownNames: Set<string>;
   private ownKnown: boolean;
@@ -469,6 +474,9 @@ export class ExpressionTypes {
     this.survivedNames = new Set<string>();
     this.recordPaths = new Set<string>();
     this.filledArrays = new Map<int, Type>();
+    this.ownFilters = new Set<int>();
+    this.keptFilters = new Set<int>();
+    this.itemSwaps = new Map<int, ItemSwap>();
     this.keyedWrites = [];
     this.ownNames = new Set<string>();
     this.ownKnown = false;

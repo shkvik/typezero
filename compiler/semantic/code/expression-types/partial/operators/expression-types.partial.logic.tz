@@ -235,8 +235,10 @@ partial class ExpressionTypes {
       isElseWaiting && (!isThenWaiting || (isElseEmpty && !isThenEmpty)),
     );
     const elseType = this.branchTyped(expr, false, elseHint, module);
+    const thenSeen = this.lookedBranch(expr, true, thenType, elseType, module);
+    const elseSeen = this.lookedBranch(expr, false, elseType, thenType, module);
 
-    return this.joinedBranches(expr, thenType, elseType, start, module);
+    return this.joinedBranches(expr, thenSeen, elseSeen, start, module);
   }
 
   private branchTyped(

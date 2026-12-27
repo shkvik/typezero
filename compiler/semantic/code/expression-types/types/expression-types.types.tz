@@ -53,6 +53,10 @@ export type ConstFunction = {
   readonly fn: FunctionDecl;
 };
 
+export type SwappedPlaces = { readonly first: Expr; readonly second: Expr };
+
+export type ItemSwap = { readonly firstId: int; readonly secondId: int };
+
 export type KeyedWrite = {
   readonly module: int;
   readonly loc: int;

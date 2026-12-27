@@ -38,6 +38,7 @@ import "./partial/ownership-check.partial.variables.tz";
 import "./partial/ownership-check.partial.statics.tz";
 import "./partial/ownership-check.partial.look-arrays.tz";
 import "./partial/ownership-check.partial.look-flows.tz";
+import "./partial/ownership-check.partial.kept-lists.tz";
 import "./partial/ownership-check.partial.look-lists.tz";
 import "./partial/ownership-check.partial.lent-shares.tz";
 import "./partial/ownership-check.partial.promises.tz";

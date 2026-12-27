@@ -176,6 +176,7 @@ partial class Lowering {
     array: IrValue,
     places: IrValue,
     object: Type,
+    isDropped: boolean,
   ): IrValue {
     const name = this.countsHelper(kArrayKeep);
     const keeping = this.ir.declare(name, kPointerType, [
@@ -192,7 +193,9 @@ partial class Lowering {
       owned: true,
     });
     this.dropping(frame, places);
-    this.dropping(frame, array);
+    if (isDropped) {
+      this.dropping(frame, array);
+    }
 
     return this.nothing();
   }

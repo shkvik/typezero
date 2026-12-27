@@ -1,0 +1,15 @@
+3 [ 'bb', 'cc', 'dd' ]
+2 [ 'bb', 'dd' ]
+[ { title: 'bb', tags: [ 'b' ] }, { title: 'dd', tags: [ 'd' ] } ]
+0 []
+[ { title: 'bb', tags: [ 'b' ] } ]
+{ docs: [ { title: 'aa', tags: [Array] } ], last: 'bb', more: [] }
+[ { title: 'bb', tags: [ 'b' ] }, { title: 'n', tags: [] } ] [ { at: 1, name: 'b' } ]
+1 2
+[ 2, 3 ]
+[ 'a' ]
+{
+  docs: [ { title: 'bb', tags: [Array] }, { title: 'ee', tags: [Array] } ],
+  at: 1
+} 1 { title: 'dd', tags: [ 'd' ] }
+3

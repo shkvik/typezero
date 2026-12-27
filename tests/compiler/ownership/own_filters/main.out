@@ -1,0 +1,2 @@
+main.tz:12:10: hint readonly-method all
+main.tz:25:19: hint read-param state

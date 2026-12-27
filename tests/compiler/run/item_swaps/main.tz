@@ -1,0 +1,68 @@
+// Two values that have an owner change places by a pattern.
+type Doc = { at: int; name: string };
+type Pair = { left: string[]; right: string[] };
+
+function sorted(docs: Mut<Doc[]>): void {
+  for (let i = 0; i < docs.length; i++) {
+    for (let j = i + 1; j < docs.length; j++) {
+      if (docs[i].at > docs[j].at) {
+        [docs[i], docs[j]] = [docs[j], docs[i]];
+      }
+    }
+  }
+}
+
+function turned<T>(items: Mut<T[]>): void {
+  if (items.length > 1) {
+    [items[0], items[1]] = [items[1], items[0]];
+  }
+}
+
+function crossed(pair: Mut<Pair>): void {
+  [pair.left, pair.right] = [pair.right, pair.left];
+}
+
+class Heap {
+  private readonly docs: Doc[];
+
+  public constructor() {
+    this.docs = [
+      { at: 1, name: "a".repeat(3) },
+      { at: 2, name: "b" },
+    ];
+  }
+
+  public swap(i: int, j: int): void {
+    const size = this.docs.length;
+    if (i >= 0 && j >= 0 && i < size && j < size) {
+      [this.docs[i], this.docs[j]] = [this.docs[j], this.docs[i]];
+    }
+  }
+
+  public show(): void {
+    console.log(this.docs);
+  }
+}
+
+const docs: Doc[] = [
+  { at: 3, name: "c" },
+  { at: 1, name: "a" },
+  { at: 2, name: "b" },
+];
+const lists = [[1], [2]];
+const numbers = [1, 2];
+const texts = ["x".repeat(2), "y"];
+const pair: Pair = { left: ["a"], right: ["b"] };
+const heap = new Heap();
+
+sorted(docs);
+turned(lists);
+turned(numbers);
+turned(texts);
+crossed(pair);
+heap.swap(0, 1);
+heap.show();
+heap.swap(1, 1);
+heap.show();
+console.log(docs);
+console.log(lists, numbers, texts, pair);

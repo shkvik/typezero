@@ -1,0 +1,63 @@
+// 'filter' only looks at the items when somebody else still has the list.
+type Doc = { title: string };
+type State = { docs: Doc[]; more: Doc[] };
+
+class Shelf {
+  private readonly docs: Doc[];
+
+  public constructor() {
+    this.docs = [{ title: "a" }];
+  }
+
+  public all(): Read<Doc[]> {
+    return this.docs;
+  }
+
+  public some(): Doc[] {
+    return this.all().filter((doc) => doc.title != "a");
+  }
+}
+
+function other(state: Mut<State>): void {
+  state.docs = state.more.filter((doc) => doc.title != "a");
+}
+
+function variable(state: Mut<State>): int {
+  let some = state.docs;
+
+  some = some.filter((doc) => doc.title != "a");
+
+  return some.length;
+}
+
+function lent(state: Read<State>): void {
+  state.docs = state.docs.filter((doc) => doc.title != "a");
+}
+
+function list(state: Mut<State>): void {
+  const old = state.docs;
+
+  state.docs = state.docs.filter((doc) => doc.title != "a");
+  console.log(old.length);
+}
+
+function item(state: Mut<State>): void {
+  const first = state.docs[0];
+
+  state.docs = state.docs.filter((doc) => doc.title != "a");
+  console.log(first);
+}
+
+function used(state: Mut<State>): int {
+  const all = (state.docs = state.docs.filter((doc) => doc.title != "a"));
+
+  return all.length;
+}
+
+function changing(state: Mut<State>): void {
+  state.docs = state.docs.filter((doc) => {
+    state.docs.pop();
+
+    return doc.title != "a";
+  });
+}

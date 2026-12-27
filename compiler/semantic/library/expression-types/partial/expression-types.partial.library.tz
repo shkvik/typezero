@@ -254,7 +254,7 @@ partial class ExpressionTypes {
     if (isFilter) {
       const kept = this.filteredArray(expr, called, wanted, module);
 
-      return this.lentResult(member, object, kept);
+      return this.filterResult(expr, member, object, kept, wanted, module);
     }
 
     return this.lentResult(member, object, called);

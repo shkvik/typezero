@@ -1,0 +1,24 @@
+// Values change places only where nobody looks at them and they may change.
+type Doc = { title: string };
+
+function looked(docs: Mut<Doc[]>): void {
+  const first = docs[0];
+
+  if (docs.length > 1) {
+    [docs[0], docs[1]] = [docs[1], docs[0]];
+  }
+
+  console.log(first);
+}
+
+function lent(docs: Read<Doc[]>): void {
+  if (docs.length > 1) {
+    [docs[0], docs[1]] = [docs[1], docs[0]];
+  }
+}
+
+function three(docs: Mut<Doc[]>): void {
+  if (docs.length > 2) {
+    [docs[0], docs[1], docs[2]] = [docs[1], docs[2], docs[0]];
+  }
+}

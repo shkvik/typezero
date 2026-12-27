@@ -180,7 +180,13 @@ partial class Lowering {
         owned: true,
       };
 
-      return this.itemsKept(frame, array, places, object);
+      const isGiven = this.values.isOwnFilter(call.id);
+      const kept = this.itemsKept(frame, array, places, object, !isGiven);
+      if (isGiven) {
+        return this.listGiven(frame, call, array, object);
+      }
+
+      return kept;
     }
 
     this.dropping(frame, array);

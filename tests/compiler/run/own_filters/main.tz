@@ -1,0 +1,112 @@
+// 'filter' keeps the items themselves when its list ends here: the list is
+// made by a call, or gets its own filter back.
+type Doc = { title: string; tags: string[] };
+type Row = { at: int; name: string };
+type State = { docs: Doc[]; last: string; more?: Doc[] };
+
+function made(titles: Read<string[]>): Doc[] {
+  return titles.map((title) => ({ title: title.repeat(2), tags: [title] }));
+}
+
+function isKept(doc: Read<Doc>): boolean {
+  return doc.title != "aa";
+}
+
+class Shelf {
+  public static all: Doc[] = made(["a", "b"]);
+  private docs: Doc[];
+  private readonly low: int;
+
+  public constructor() {
+    this.docs = made(["a", "b", "c", "d"]);
+    this.low = 1;
+  }
+
+  public cut(): void {
+    this.docs = this.docs.filter((doc, at) => at >= this.low);
+  }
+
+  public drop(title: string): void {
+    this.docs = this.docs.filter((doc) => doc.title != title);
+  }
+
+  public copy(): Doc[] {
+    return structuredClone(this.docs).filter(isKept);
+  }
+
+  public show(): void {
+    console.log(this.docs.length, this.docs.map((doc) => doc.title));
+  }
+}
+
+function dropped(state: Mut<State>): void {
+  state.docs = state.docs.filter(
+    (doc) => doc.title != state.last && state.docs.length > 0,
+  );
+
+  if (state.more != undefined) {
+    state.more = state.more.filter(isKept);
+  }
+}
+
+function local(): Doc[] {
+  let docs = made(["a", "b"]);
+
+  docs = docs.filter(isKept);
+  docs.push({ title: "n", tags: [] });
+
+  return docs;
+}
+
+function numbered(names: Read<string[]>): Row[] {
+  return names
+    .map((name, at): Row => ({ at, name }))
+    .filter((row) => row.at > 0)
+    .filter((row) => row.name != "c");
+}
+
+function either(isNew: boolean, docs: Lent<Doc[]>): int {
+  const some = isNew ? made(["a", "b"]).filter(isKept) : docs.filter(isKept);
+
+  return some.length;
+}
+
+function copied<T>(items: Read<T[]>, test: (item: T) => boolean): T[] {
+  return structuredClone(items).filter((item) => test(item));
+}
+
+const shelf = new Shelf();
+
+shelf.cut();
+shelf.show();
+shelf.drop("none");
+shelf.drop("cc");
+shelf.show();
+console.log(shelf.copy());
+shelf.drop("bb");
+shelf.drop("dd");
+shelf.show();
+Shelf.all = Shelf.all.filter(isKept);
+console.log(Shelf.all);
+
+const state: State = { docs: made(["a", "b"]), last: "bb", more: made(["a"]) };
+
+dropped(state);
+console.log(state);
+console.log(local(), numbered(["a", "b", "c"]));
+console.log(either(true, []), either(false, made(["a", "b", "c"])));
+console.log(copied([1, 2, 3], (item) => item > 1));
+console.log(copied(["a", "b"], (item) => item == "a"));
+
+const kept = { docs: made(["a", "b"]).filter(isKept), at: 1 };
+const views: Read<Doc>[] = made(["a", "c"]).filter(isKept);
+const last = made(["a", "d"]).filter(isKept).pop();
+
+kept.docs.push(...made(["a", "e"]).filter(isKept));
+console.log(kept, views.length, last);
+
+for (const doc of made(["a", "f"]).filter(isKept)) {
+  kept.docs.push(doc);
+}
+
+console.log(kept.docs.length);

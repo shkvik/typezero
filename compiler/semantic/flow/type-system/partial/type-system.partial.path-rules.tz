@@ -62,6 +62,44 @@ partial class TypeSystem {
     }
   }
 
+  public readonly isSamePath(first: Expr, second: Expr): boolean {
+    const tree = this.program.tree;
+
+    if (first.kind == ExprKind.Name && second.kind == ExprKind.Name) {
+      return first.name == second.name;
+    }
+    if (first.kind == ExprKind.IntLit && second.kind == ExprKind.IntLit) {
+      return first.value == second.value;
+    }
+    if (first.kind == ExprKind.Member && second.kind == ExprKind.Member) {
+      const object = tree.exprOf(first.objectId);
+      const other = tree.exprOf(second.objectId);
+      const isPlain = !first.optional && !second.optional;
+
+      return (
+        isPlain && first.name == second.name && this.isSamePath(object, other)
+      );
+    }
+    if (first.kind == ExprKind.Index && second.kind == ExprKind.Index) {
+      const object = tree.exprOf(first.objectId);
+      const other = tree.exprOf(second.objectId);
+      const index = tree.exprOf(first.indexId);
+      const position = tree.exprOf(second.indexId);
+
+      return this.isSamePath(object, other) && this.isSamePath(index, position);
+    }
+    if (first.kind == ExprKind.Binary && second.kind == ExprKind.Binary) {
+      const left = tree.exprOf(first.lhsId);
+      const right = tree.exprOf(first.rhsId);
+      const isSameLeft = this.isSamePath(left, tree.exprOf(second.lhsId));
+      const isSameRight = this.isSamePath(right, tree.exprOf(second.rhsId));
+
+      return first.op == second.op && isSameLeft && isSameRight;
+    }
+
+    return false;
+  }
+
   public readonly isPlaceShape(expr: Expr): boolean {
     switch (expr.kind) {
       case ExprKind.Name:

@@ -60,6 +60,9 @@ partial class OwnershipCheck {
     switch (stmt.kind) {
       case StmtKind.Block:
         const body = tree.stmtsOf(stmt.bodyList);
+        if (this.walkedItemSwap(stmt)) {
+          return;
+        }
 
         this.walkStatements(body);
         return this.endScope(stmt);
@@ -73,6 +76,10 @@ partial class OwnershipCheck {
         const expr = tree.exprOf(stmt.exprId);
 
         this.unusedResult = expr.id;
+        if (expr.kind == ExprKind.Assign && this.walkedKeptFilter(expr)) {
+          return;
+        }
+
         this.evaluateWhole(expr);
 
         if (this.values.isExitCall(expr, this.module)) {

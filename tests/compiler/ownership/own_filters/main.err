@@ -1,0 +1,27 @@
+main.tz:17:23: error TZ4070: 'this.all(...).filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+    return this.all().filter((doc) => doc.title != "a");
+                      ^
+main.tz:22:27: error TZ4070: 'state.more.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  state.docs = state.more.filter((doc) => doc.title != "a");
+                          ^
+main.tz:28:15: error TZ4070: 'some.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  some = some.filter((doc) => doc.title != "a");
+              ^
+main.tz:34:9: error TZ4021: 'state.docs' is only lent for reading here, so it cannot be changed
+  state.docs = state.docs.filter((doc) => doc.title != "a");
+        ^
+main.tz:40:9: error TZ4006: 'state.docs' cannot be changed here: 'old' still looks at it until line 41
+  state.docs = state.docs.filter((doc) => doc.title != "a");
+        ^
+main.tz:47:9: error TZ4006: 'state.docs' cannot be changed here: 'first' still looks at it until line 48
+  state.docs = state.docs.filter((doc) => doc.title != "a");
+        ^
+main.tz:52:40: error TZ4070: 'state.docs.filter(...)' only looks at its items ('Read<Doc>[]'), and as 'Doc[]' they would be freed twice; write 'Read<Doc>[]' for a variable or a result, 'Read<Doc[]>' for a parameter that only reads them, or fill 'Doc[]' with values of its own
+  const all = (state.docs = state.docs.filter((doc) => doc.title != "a"));
+                                       ^
+main.tz:59:5: error TZ4011: 'state' is passed to be changed and, in the same call, once more
+    state.docs.pop();
+    ^
+main.tz:59:11: error TZ4011: 'state.docs' is passed to be changed and, in the same call, once more
+    state.docs.pop();
+          ^

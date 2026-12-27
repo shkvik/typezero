@@ -1,0 +1,86 @@
+import {
+  AssignExpr,
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { BlockStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+import { kPointerType, kRetainName } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private filteredList(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    if (!this.values.isOwnFilter(call.id)) {
+      return this.callbackMethod(frame, call, member, object);
+    }
+
+    const keeping: MemberExpr = { ...member, name: kRetainName };
+
+    return this.callbackMethod(frame, call, keeping, object);
+  }
+
+  private listFiltered(frame: Frame, expr: AssignExpr): void {
+    const tree = this.values.types.program.tree;
+
+    const call = tree.exprOf(expr.valueId);
+    if (call.kind != ExprKind.Call) {
+      return;
+    }
+
+    const member = tree.exprOf(call.calleeId);
+    if (member.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = this.typeIn(frame, tree.exprOf(member.objectId));
+    if (object == undefined) {
+      this.notLowered(frame.module, expr.loc, "a filter of this list");
+
+      return;
+    }
+
+    const keeping: MemberExpr = { ...member, name: kRetainName };
+
+    this.callbackMethod(frame, call, keeping, object);
+  }
+
+  private listGiven(
+    frame: Read<Frame>,
+    call: CallExpr,
+    array: Read<IrValue>,
+    object: Type,
+  ): IrValue | undefined {
+    if (array.owned != true || array.ownedFlag != undefined) {
+      this.notLowered(frame.module, call.loc, "a filter of this list");
+
+      return undefined;
+    }
+
+    const value = array.value;
+
+    return { type: kPointerType, value, tz: object, owned: true };
+  }
+
+  private itemsSwappedIn(frame: Frame, stmt: BlockStmt): boolean {
+    const tree = this.values.types.program.tree;
+
+    const swap = this.values.itemSwapOf(stmt.id);
+    if (swap == undefined) {
+      return false;
+    }
+
+    const first = tree.exprOf(swap.firstId);
+    const second = tree.exprOf(swap.secondId);
+
+    this.memSwapped(frame, stmt.loc, first, second);
+
+    return true;
+  }
+}
