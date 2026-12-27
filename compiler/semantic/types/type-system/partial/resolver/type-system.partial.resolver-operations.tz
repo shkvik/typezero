@@ -42,11 +42,11 @@ partial class TypeSystem {
       case TypeKind.Operation:
         return this.operation(OperationKind.KeyOf, [operand], "");
       case TypeKind.Object:
-        return this.namesOf(this.store.fieldsOf(operand));
+        return this.namesOf(this.fieldNames(operand));
       case TypeKind.Instance: {
         const fields = this.memberFields(operand);
 
-        return this.namesOf(fields);
+        return this.namesOf(fields.map((field) => field.name));
       }
       default:
         return this.keysOfOther(operand, loc, context);
@@ -72,11 +72,11 @@ partial class TypeSystem {
     return this.store.plain(TypeKind.Error);
   }
 
-  private namesOf(fields: Read<ObjectField[]>): Type {
+  private namesOf(texts: Read<string[]>): Type {
     const names: Type[] = [];
 
-    for (const field of fields) {
-      const name = this.store.literal(LiteralKind.String, field.name);
+    for (const text of texts) {
+      const name = this.store.literal(LiteralKind.String, text);
 
       names.push(name);
     }
@@ -138,7 +138,7 @@ partial class TypeSystem {
   private memberOf(object: Type, index: Type): Type | undefined {
     switch (object.kind) {
       case TypeKind.Object:
-        return this.fieldOf(this.store.fieldsOf(object), index);
+        return this.objectMember(object, index);
       case TypeKind.Instance: {
         const fields = this.memberFields(object);
 
@@ -153,6 +153,19 @@ partial class TypeSystem {
       default:
         return undefined;
     }
+  }
+
+  private objectMember(object: Type, index: Type): Type | undefined {
+    if (index.kind != TypeKind.Literal) {
+      return undefined;
+    }
+
+    const field = this.fieldNamed(object, index.text);
+    if (field == undefined) {
+      return undefined;
+    }
+
+    return this.fieldOf([field], index);
   }
 
   private fieldOf(fields: Read<ObjectField[]>, index: Type): Type | undefined {

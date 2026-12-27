@@ -4,11 +4,13 @@ import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import {
+  CallExpr,
   Expr,
   ExprKind,
   MemberExpr,
   NameExpr,
   NewExpr,
+  NewKind,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import { ForOfStmt } from "../../../../../program/ast/types/ast.types.statements.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
@@ -21,7 +23,11 @@ import {
   TypeContext,
   TypePlace,
 } from "../../../../types/type-resolver/types/type-resolver.types.tz";
-import { kArrayClass, kThisName } from "../../const/expression-types.const.tz";
+import {
+  kArrayClass,
+  kFillMethod,
+  kThisName,
+} from "../../const/expression-types.const.tz";
 import {
   DeclaredVariable,
   ValueTarget,
@@ -141,12 +147,70 @@ partial class ExpressionTypes {
       return this.types.value(written, context);
     }
 
+    const filled = this.filledArrays.get(expr.id);
+    if (filled != undefined) {
+      return filled;
+    }
+
     const goal = this.types.wantedPart(wanted);
     if (goal == undefined || goal.kind != TypeKind.Array) {
       return undefined;
     }
 
     return this.types.store.itemOf(goal);
+  }
+
+  private readonly filledArrayOf(value: Expr): NewExpr | undefined {
+    const tree = this.types.program.tree;
+
+    if (value.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(value.calleeId);
+    const args = tree.argumentsOf(value.argsList);
+    if (callee.kind != ExprKind.Member || callee.name != kFillMethod) {
+      return undefined;
+    }
+
+    const made = tree.exprOf(callee.objectId);
+    if (made.kind != ExprKind.New || args.length != 1) {
+      return undefined;
+    }
+
+    const form = made.form;
+    const isArray = form.kind == NewKind.Named && form.name == kArrayClass;
+    if (!isArray || tree.argumentsOf(made.argsList).length != 1) {
+      return undefined;
+    }
+
+    return made;
+  }
+
+  private filledArrayNote(
+    expr: CallExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
+    const made = this.filledArrayOf(expr);
+    const first = tree.argumentsOf(expr.argsList)[0];
+    if (made == undefined || first == undefined || first.spread) {
+      return;
+    }
+
+    const element = this.arrayNewElement(made, wanted, module);
+    if (element != undefined) {
+      this.filledArrays.set(made.id, element);
+
+      return;
+    }
+
+    const given = this.peekType(tree.exprOf(first.exprId), module);
+    if (given.kind != TypeKind.Error && given.kind != TypeKind.Undefined) {
+      this.filledArrays.set(made.id, given);
+    }
   }
 
   private newArrayCheck(
@@ -160,9 +224,9 @@ partial class ExpressionTypes {
     if (name != kArrayClass) {
       return;
     }
-    const goal = this.types.wantedPart(wanted);
-    const isFromExpected = goal != undefined && goal.kind == TypeKind.Array;
-    if (tree.typeRefsOf(expr.typeArgsList).length == 0 && !isFromExpected) {
+
+    const element = this.arrayNewElement(expr, wanted, module);
+    if (element == undefined) {
       this.errors.write(
         module,
         expr.loc,
@@ -173,22 +237,14 @@ partial class ExpressionTypes {
       return;
     }
 
-    const written = tree.typeRefsOf(expr.typeArgsList)[0];
     const length = tree.argumentsOf(expr.argsList)[0];
-    const isSized =
-      tree.argumentsOf(expr.argsList).length == 1 &&
-      tree.typeRefsOf(expr.typeArgsList).length == 1;
-    if (!isSized || written == undefined || length == undefined) {
+    if (tree.argumentsOf(expr.argsList).length != 1 || length == undefined) {
       return;
     }
 
-    const context: TypeContext = {
-      module,
-      bindings: new Map<int, Type>(),
-      place: TypePlace.Plain,
-    };
-    const element = this.types.value(written, context);
-    if (!this.types.hasZeroValue(element)) {
+    const isFilled =
+      this.filledArrays.has(expr.id) && this.types.isLiteralSet(element);
+    if (!isFilled && !this.types.hasZeroValue(element)) {
       this.errors.write(module, expr.loc, Code.NewArrayNoDefault, {
         word: this.types.typeText(element),
       });
@@ -272,56 +328,5 @@ partial class ExpressionTypes {
     this.errors.write(module, expr.loc, Code.OwnInitializer, {
       word: expr.name,
     });
-  }
-
-  private assignedFieldNames(): Read<Set<string>> {
-    if (this.writtenKnown) {
-      return this.writtenFields;
-    }
-
-    const names = new Set<string>();
-
-    for (let index = 0; index < this.types.program.modules.length; index++) {
-      const opened = this.types.program.modules[index];
-      if (opened != undefined && !opened.source.isLibrary) {
-        this.collectWrittenFields(index, names);
-      }
-    }
-
-    this.writtenFields = names;
-    this.writtenKnown = true;
-
-    return this.writtenFields;
-  }
-
-  private readonly collectWrittenFields(module: int, names: Set<string>): void {
-    const record = this.record(module);
-    if (record == undefined) {
-      return;
-    }
-
-    for (const change of record.changes) {
-      const target = this.types.changedTarget(change);
-      if (target != undefined && target.kind == ExprKind.Member) {
-        names.add(target.name);
-      }
-    }
-  }
-
-  private forgetFieldsNamed(target: Expr): void {
-    if (target.kind != ExprKind.Member) {
-      return;
-    }
-
-    const names = new Set<string>([target.name]);
-    const kept = new Map<string, Type>();
-
-    for (const [key, type] of this.facts) {
-      if (!this.types.isCalledPath(key, names)) {
-        kept.set(key, type);
-      }
-    }
-
-    this.facts = kept;
   }
 }

@@ -1,0 +1,32 @@
+// 'new Array(n).fill(value)' takes the element type from the value.
+enum Side {
+  Left = "left",
+  Right = "right",
+}
+
+function ways(count: int): int {
+  if (count < 0) {
+    return 0;
+  }
+
+  const table = new Array(count + 1).fill(0);
+
+  table[0] = 1;
+
+  for (let index = 1; index <= count; index++) {
+    table[index] = (table[index - 1] ?? 0) + 1;
+  }
+
+  return table[count] ?? 0;
+}
+
+const words = new Array(2).fill("ab");
+const flags = new Array(2).fill(false);
+const halves = new Array(2).fill(0.5);
+const grid = new Array(2).fill(0).map(() => new Array(3).fill(-1));
+const typed: double[] = new Array(2).fill(1);
+const sides = new Array<Side>(2).fill(Side.Left);
+
+typed[0] = 1.5;
+console.log(ways(5), words, flags, halves);
+console.log(grid, typed, sides);

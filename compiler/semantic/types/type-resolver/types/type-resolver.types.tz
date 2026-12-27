@@ -175,11 +175,19 @@ export type AliasDoor = {
   readonly reserved?: Type;
 };
 
+export type OpenObject = {
+  readonly decl: TypeAliasDecl;
+  readonly context: TypeContext;
+  readonly inherited?: ObjectField[];
+};
+
+export type OpenJoin = { readonly type: Type; readonly isEntered: boolean };
+
 export type MappedPlan = {
   readonly form: MappedTypeForm;
   readonly value: TypeRef;
   readonly rename?: TypeRef;
-  readonly source: ObjectField[];
+  readonly source?: Type;
   readonly identity: boolean;
 };
 

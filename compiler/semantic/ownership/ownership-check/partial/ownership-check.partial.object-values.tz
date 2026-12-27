@@ -83,7 +83,8 @@ partial class OwnershipCheck {
       }
       if (form.kind != PropertyKind.Spread) {
         const valueExpr = tree.exprOf(property.valueId);
-        const wanted = this.propertyWanted(expr, property.name);
+        const name = this.computedName(property);
+        const wanted = this.propertyWanted(expr, name);
 
         this.widenFor(valueExpr, wanted);
         this.checkLooks(valueExpr, wanted, ParamMode.Own);
@@ -111,6 +112,28 @@ partial class OwnershipCheck {
     }
 
     return this.freshOperand(expr.loc);
+  }
+
+  private readonly computedName(property: Property): string {
+    const tree = this.values.types.program.tree;
+
+    const form = property.form;
+    if (form.kind != PropertyKind.Computed) {
+      return property.name;
+    }
+
+    const key = tree.exprOf(form.keyId);
+    const type = this.values.answers.typeOf(key);
+    if (type == undefined) {
+      return property.name;
+    }
+
+    const first = this.values.types.partsOfType(type)[0];
+    if (first == undefined || first.kind != TypeKind.Literal) {
+      return property.name;
+    }
+
+    return first.text;
   }
 
   private takeFields(

@@ -117,7 +117,7 @@ export class AstFlattener {
     const ids: int[] = [];
 
     for (const item of items) {
-      const id = this.stmt(item);
+      const id = this.item(item);
 
       ids.push(id);
     }

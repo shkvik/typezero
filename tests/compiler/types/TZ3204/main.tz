@@ -1,0 +1,11 @@
+// 'new Array(n)' without anything that shows the element.
+type Box = { size: int };
+
+const nothing = new Array(3);
+const empty = new Array(3).fill(undefined);
+const boxes: Box[] = new Array(3);
+const same = new Array<Box>(3).fill({ size: 1 });
+
+function sized(count: int): int[] {
+  return new Array(count).fill(0);
+}

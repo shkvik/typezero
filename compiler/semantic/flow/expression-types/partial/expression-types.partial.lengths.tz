@@ -41,8 +41,10 @@ partial class ExpressionTypes {
     this.facts = facts;
   }
 
-  private arrayMadeLength(key: string, value: Expr, module: int): void {
+  private arrayMadeLength(key: string, given: Expr, module: int): void {
     const tree = this.types.program.tree;
+
+    const value = this.filledArrayOf(given) ?? given;
 
     if (
       value.kind != ExprKind.New ||

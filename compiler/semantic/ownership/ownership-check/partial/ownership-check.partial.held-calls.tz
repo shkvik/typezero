@@ -97,6 +97,10 @@ partial class OwnershipCheck {
       case ExprKind.Index: {
         const step = this.indexStep(target);
 
+        for (const text of this.indexTexts(target)) {
+          this.noteStep(text);
+        }
+
         return this.noteStep(step);
       }
       case ExprKind.Cast: {

@@ -1709,7 +1709,7 @@ export const kMessages: Record<Code, Message> = {
     text: "static field '{word}' needs a value, e.g. 'static {word}: {first} = ...', or make it optional: 'static {word}?: {first}'",
   },
   [Code.StaticNeedsType]: {
-    text: "static field '{word}' needs a type: only a literal shows it without checking the value, e.g. 'static {word}: int = ...'",
+    text: "static field '{word}' needs a type: its value does not show it without checking other code, e.g. 'static {word}: int = ...'",
   },
   [Code.SetLater]: {
     text: "'{word}!' (\"set later\") is not supported: a field gets its value in the constructor; if it may have none, make it optional: '{word}?: T'",
@@ -3986,7 +3986,7 @@ export const kMessages: Record<Code, Message> = {
     text: "a readonly field cannot be assigned through a key",
   },
   [Code.KeyedByName]: {
-    text: "fields of type '{word}' are assigned by name, as in 'o.name = v'; through a key of literals only fields of a plain type are, or fields named by the members of a string enum",
+    text: "this key may name the field '{word}', which is checked before a call elsewhere and must not change unseen; give the key a written type, e.g. a parameter 'key: Card', or assign the field by name, as in 'o.{word} = v'",
   },
   [Code.BodyDeclared]: {
     text: "a declaration cannot be the whole body here; wrap it in '{ }'",

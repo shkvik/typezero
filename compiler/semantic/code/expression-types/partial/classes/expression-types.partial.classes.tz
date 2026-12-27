@@ -267,6 +267,10 @@ partial class ExpressionTypes {
       return shown;
     }
 
+    if (this.types.isShownValue(init)) {
+      return this.peekType(init, owner.module);
+    }
+
     return this.staticFieldType(written, field.presence, owner);
   }
 

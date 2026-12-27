@@ -1,0 +1,14 @@
+main.tz
+  2:6 type Loot = { wood?: string; ore?: int }
+  3:6 type Same = { wood?: int; ore?: int }
+  4:6 type Fixed = { readonly at: int; more: int }
+  16:10 written: (Loot, Same, Fixed, Shelf, "wood" | "ore", string) => void
+  35:10 made: ("wood" | "ore", "wood" | "stone") => void
+  36:9 first: { wood: int; ore: int }
+  37:9 second: { wood?: int }
+  38:9 third: Loot
+  39:9 fourth: Same
+  40:9 fifth: Same
+  45:7 part: { readonly at: int }
+  46:7 shown: { readonly wood?: int; readonly ore?: int }
+  47:7 loose: { readonly at?: int; more?: int }

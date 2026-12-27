@@ -1,0 +1,5 @@
+main.tz
+  2:6 type Loop = { a: ? }
+  3:6 type Bad = ?
+  4:6 type Way = { a: int; b?: ? }
+  6:11 type Self = { x: int }

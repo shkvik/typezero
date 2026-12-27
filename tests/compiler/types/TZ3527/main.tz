@@ -1,0 +1,25 @@
+// The key comes from a call, so the check of 'wood' outside cannot know that
+// this function writes it.
+type Name = "wood" | "ore";
+type Loot = { wood?: string[]; ore?: string[] };
+
+function picked(isWood: boolean): Name {
+  if (isWood) {
+    return "wood";
+  }
+
+  return "ore";
+}
+
+function wipe(loot: Mut<Loot>): void {
+  const name = picked(true);
+
+  loot[name] = undefined;
+}
+
+const loot: Loot = { wood: ["x"] };
+
+if (loot.wood != undefined) {
+  wipe(loot);
+  console.log(loot.wood.length);
+}

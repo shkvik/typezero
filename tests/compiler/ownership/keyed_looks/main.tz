@@ -1,0 +1,35 @@
+// Writing through a key changes the field that is still looked at.
+enum Card {
+  Wood = "wood",
+  Ore = "ore",
+}
+
+type Loot = { wood?: string[]; ore?: string[] };
+
+function byName(loot: Mut<Loot>): void {
+  const wood = loot.wood;
+
+  loot["wood"] = undefined;
+  console.log(wood);
+}
+
+function byCard(loot: Mut<Loot>, card: Card): void {
+  const wood = loot.wood;
+
+  loot[card] = undefined;
+  console.log(wood);
+}
+
+function looked(loot: Mut<Loot>, card: Card): void {
+  const one = loot[card];
+
+  loot.wood = undefined;
+  console.log(one);
+}
+
+function other(loot: Mut<Loot>): void {
+  const ore = loot["ore"];
+
+  loot["wood"] = undefined;
+  console.log(ore);
+}

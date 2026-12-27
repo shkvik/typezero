@@ -107,7 +107,7 @@ partial class ExpressionTypes {
       case StmtKind.Function:
         const nestedGenericError = this.types.nestedGenericCheck(
           statement,
-          frame,
+          this.isTopFunction(statement, module),
         );
 
         this.errors.writeFound(module, nestedGenericError);

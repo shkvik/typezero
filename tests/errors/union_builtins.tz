@@ -13,11 +13,14 @@ console.log(new Set<int>() instanceof Set)
 // expect-error: the keys of a Record are strings, found '1 | 2'
 const byNumber: Record<1 | 2, string> = {}
 console.log(byNumber, test)
-// A key of literals reads any field, and assigns only fields of a plain type,
-// which Sema knows nothing of from assignments by name.
-function setOpt(o: Record<"a" | "b", int | undefined>, k: "a" | "b") {
+// A key of literals reads and assigns any field; a check of the field before
+// the assignment says nothing after it.
+function setOpt(o: Mut<Record<"a" | "b", int | undefined>>, k: "a" | "b") {
   console.log(o[k])
-  // expect-error: fields of type 'int | undefined' are assigned by name
-  o[k] = 1
+  if (o.a != undefined) {
+    o[k] = undefined
+    // expect-error: operator '+' cannot be applied to types 'int | undefined' and 'int'
+    console.log(o.a + 1)
+  }
 }
 console.log(setOpt)

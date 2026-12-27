@@ -43,13 +43,8 @@ partial class ExpressionTypes {
 
     this.errors.writeAll(module, uniqueErrors);
 
-    if (draft.deferred && this.types.isSpreadOnly(expr)) {
-      return this.spreadObject(expr, target, module);
-    }
     if (draft.deferred) {
-      this.keyedLiteralCheck(expr, target, module);
-
-      return this.types.store.plain(TypeKind.Error);
+      return this.deferredObject(expr, target, module);
     }
     if (target == undefined) {
       return this.inferredObject(draft, module);
@@ -62,6 +57,20 @@ partial class ExpressionTypes {
     }
 
     return this.inferredObject(draft, module);
+  }
+
+  private deferredObject(
+    expr: ObjectLitExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const target = this.spreadTarget(expr, wanted, module);
+    const isPlain = !this.types.hasSpread(expr);
+    if (isPlain && this.keyedLiteralFails(expr, target, module)) {
+      return this.types.store.plain(TypeKind.Error);
+    }
+
+    return this.spreadObject(expr, target, module);
   }
 
   private unionObject(
@@ -159,6 +168,13 @@ partial class ExpressionTypes {
     const constant = this.constantKey(key, module);
     if (constant != undefined) {
       return { property, name: constant, value, named: true };
+    }
+
+    if (keyType.kind == TypeKind.Literal) {
+      const isText = keyType.literal == LiteralKind.String;
+      if (isText) {
+        return { property, name: keyType.text, value, named: true };
+      }
     }
 
     const entry: FieldEntry = { property, name: "", value, named: false };

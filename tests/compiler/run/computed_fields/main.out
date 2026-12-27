@@ -1,0 +1,10 @@
+{ wood: 1 } { ore: 1 } { title: 'loot', ore: 7 }
+{ wood: 3 } { wood: 2, ore: 1 }
+{ wood: [ 'b', 'wood' ] }
+{ wood: [ 'firstfirst' ], ore: [ 'b', 'ore' ] }
+{ wood: [ 'firstfirst' ], wheat: [ 'b', 'wheat' ] }
+{ wood: 1, ore: 10, wheat: 3 } { wood: 1, ore: 2, wheat: 3 }
+{ wood: 5, ore: 1 }
+[ 't', 'tt' ] [ 't' ] 1
+1 [ 'xxx' ]
+2 { ore: [ 'xxx', 'y' ] }

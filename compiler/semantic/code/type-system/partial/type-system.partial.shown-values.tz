@@ -1,0 +1,96 @@
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+import {
+  ArrayElement,
+  Expr,
+  ExprKind,
+  Property,
+  PropertyKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { AstList } from "../../../../program/ast/types/ast.types.span.tz";
+import { kMathName } from "../../expression-types/const/expression-types.const.tz";
+
+partial class TypeSystem {
+  public readonly isShownValue(expr: Expr): boolean {
+    const tree = this.program.tree;
+
+    if (this.isFieldLiteral(expr)) {
+      return true;
+    }
+
+    switch (expr.kind) {
+      case ExprKind.ArrayLit: {
+        const elements = tree.elementsOf(expr.elementsList);
+
+        return (
+          elements.length > 0 &&
+          elements.every((one) => this.isShownElement(one))
+        );
+      }
+      case ExprKind.ObjectLit:
+        return tree
+          .propertiesOf(expr.propsList)
+          .every((one) => this.isShownProperty(one));
+      case ExprKind.Unary:
+        return this.isShownValue(tree.exprOf(expr.operandId));
+      case ExprKind.Binary:
+        return (
+          this.isShownValue(tree.exprOf(expr.lhsId)) &&
+          this.isShownValue(tree.exprOf(expr.rhsId))
+        );
+      case ExprKind.Member:
+        return this.isMathMember(expr);
+      case ExprKind.New:
+        return (
+          tree.typeRefsOf(expr.typeArgsList).length > 0 &&
+          this.areShown(expr.argsList)
+        );
+      case ExprKind.Call:
+        return (
+          this.isMathMember(tree.exprOf(expr.calleeId)) &&
+          this.areShown(expr.argsList)
+        );
+      default:
+        return false;
+    }
+  }
+
+  private readonly areShown(args: AstList): boolean {
+    const tree = this.program.tree;
+
+    return tree
+      .argumentsOf(args)
+      .every((one) => this.isShownValue(tree.exprOf(one.exprId)));
+  }
+
+  private readonly isShownElement(element: ArrayElement): boolean {
+    const tree = this.program.tree;
+
+    if (element.spread || element.hole) {
+      return false;
+    }
+
+    return this.isShownValue(tree.exprOf(element.exprId));
+  }
+
+  private readonly isShownProperty(property: Property): boolean {
+    const tree = this.program.tree;
+
+    if (property.form.kind != PropertyKind.Value) {
+      return false;
+    }
+
+    return this.isShownValue(tree.exprOf(property.valueId));
+  }
+
+  private readonly isMathMember(expr: Expr): boolean {
+    const tree = this.program.tree;
+
+    if (expr.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+
+    return object.kind == ExprKind.Name && object.name == kMathName;
+  }
+}

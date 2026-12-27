@@ -17,6 +17,9 @@ import {
   VarDeclStmt,
 } from "../../../program/ast/types/ast.types.statements.tz";
 import {
+  VarDeclarator as SyntaxVarDeclarator,
+} from "../../../program/syntax/types/syntax.types.patterns.tz";
+import {
   Stmt as SyntaxStmt,
 } from "../../../program/syntax/types/syntax.types.statements.tz";
 import {
@@ -84,6 +87,53 @@ partial class AstFlattener {
     this.openNames.pop();
 
     return ids;
+  }
+
+  private item(node: Read<SyntaxStmt>): int {
+    if (node.kind != StmtKind.VarDecl || !node.isConst) {
+      return this.stmt(node);
+    }
+    if (node.isUsing || node.decls.length != 1) {
+      return this.stmt(node);
+    }
+
+    const decl = node.decls[0];
+    const init = decl?.init;
+    if (decl == undefined || init == undefined || decl.typeAnn != undefined) {
+      return this.stmt(node);
+    }
+    if (init.kind != ExprKind.Function || init.fn.typeParams.length == 0) {
+      return this.stmt(node);
+    }
+
+    return this.genericConstant(decl, init.fn);
+  }
+
+  private genericConstant(
+    decl: Read<SyntaxVarDeclarator>,
+    fn: Read<SyntaxFunctionDecl>,
+  ): int {
+    const id = this.functionDecl(fn);
+    if (id < 0 || id >= this.stmts.length) {
+      return id;
+    }
+
+    const made = this.stmts[id];
+    if (made == undefined || made.kind != StmtKind.Function) {
+      return id;
+    }
+
+    const named: FunctionDecl = {
+      ...made,
+      name: decl.name,
+      loc: decl.loc,
+      isArrow: false,
+      place: FunctionPlace.Constant,
+    };
+
+    this.stmts[id] = named;
+
+    return id;
   }
 
   private readonly declaredNames(node: Read<SyntaxStmt>): string[] {

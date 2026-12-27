@@ -1,0 +1,27 @@
+main.tz:14:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(loot.wood.length);
+                     ^
+main.tz:55:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(loot.wood.length);
+                   ^
+main.tz:59:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(loot.wood.length);
+                   ^
+main.tz:63:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(loot.wood.length);
+                   ^
+main.tz:67:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(loot.wood.length);
+                   ^
+main.tz:71:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(loot.wood.length);
+                   ^
+main.tz:75:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(loot.wood.length);
+                   ^
+main.tz:79:21: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(names.a.length);
+                    ^
+main.tz:83:21: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(names.a.length);
+                    ^

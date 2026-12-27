@@ -161,6 +161,7 @@ export const kTextMethods = ["join", "toString"];
 export const kFunctionMethods = ["call", "apply", "bind"];
 export const kStringClass = "String";
 export const kArrayClass = "Array";
+export const kFillMethod = "fill";
 export const kIsJsonName = "isJson";
 export const kJsonName = "Json";
 export const kBooleanName = "Boolean";

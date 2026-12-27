@@ -1,0 +1,28 @@
+// Types made from the fields of a type that is still being described.
+type Deadline = { at: int; key: string; paused?: Omit<Deadline, "paused"> };
+type Deep = { at: int; less?: Partial<Deep> };
+type Both = { at: int; more?: Both & { name: string } };
+type Seen = { at: int; how?: Seen["at"]; keys?: (keyof Seen)[] };
+type Node<T> = { value: T; rest?: Omit<Node<T>, "rest"> };
+type Left = { right?: Right; size: int };
+type Right = { left: Omit<Left, "right"> };
+
+interface Base {
+  readonly id: int;
+}
+
+interface Leaf extends Base {
+  name: string;
+  copy?: Pick<Leaf, "id" | "name">;
+}
+
+const one: Deadline = { at: 1, key: "a", paused: { at: 2, key: "b" } };
+const two: Deep = { at: 1, less: { less: { at: 3 } } };
+const three: Both = { at: 1, more: { at: 2, name: "a" } };
+const four: Seen = { at: 1, how: 2, keys: ["at", "how", "keys"] };
+const five: Node<string> = { value: "x", rest: { value: "y" } };
+const six: Left = { size: 1, right: { left: { size: 2 } } };
+const seven: Leaf = { id: 1, name: "l", copy: { id: 2, name: "c" } };
+
+console.log(one.paused?.key, two, three);
+console.log(four, five, six, seven);

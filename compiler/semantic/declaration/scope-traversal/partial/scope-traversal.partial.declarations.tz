@@ -1,7 +1,10 @@
 import { ScopeTraversal } from "../scope-traversal.tz";
 import { Code } from "../../../../diagnostic/code.tz";
 import { DeclaredClass } from "../../../../program/ast/types/ast.types.declarations.tz";
-import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
 import { ImportDecl } from "../../../../program/ast/types/ast.types.modules.tz";
 import {
   Stmt,
@@ -133,7 +136,7 @@ partial class ScopeTraversal {
       this.declareValue(
         program,
         { name, kind: SymbolKind.Function, loc: fn.loc },
-        true,
+        fn.place != FunctionPlace.Constant,
       );
     }
   }

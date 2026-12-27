@@ -1,0 +1,8 @@
+// A type that needs its own field to describe that field has no end.
+type Loop = { a: Loop["a"] };
+type Bad = Omit<Bad, "x">;
+type Way = { a: int; b?: Way extends { a: int } ? int : string };
+
+interface Self extends Omit<Self, "x"> {
+  x: int;
+}

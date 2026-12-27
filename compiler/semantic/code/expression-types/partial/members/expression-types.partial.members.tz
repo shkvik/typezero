@@ -85,6 +85,9 @@ partial class ExpressionTypes {
       expr.optional,
       module,
     );
+
+    this.recordPathNote(expr, object, module);
+
     if (this.dictMemberCheck(expr, object, false, module)) {
       return this.types.store.plain(TypeKind.Error);
     }

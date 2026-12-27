@@ -83,6 +83,9 @@ partial class ExpressionTypes {
     if (this.genericIndexCheck(expr, object, module)) {
       return this.types.store.plain(TypeKind.Error);
     }
+    if (object.kind == TypeKind.Instance && this.isKeyedHolder(object)) {
+      return this.instanceIndexed(expr, object, module);
+    }
 
     const index = tree.exprOf(expr.indexId);
 

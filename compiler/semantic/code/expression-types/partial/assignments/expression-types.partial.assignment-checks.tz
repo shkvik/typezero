@@ -385,14 +385,13 @@ partial class ExpressionTypes {
     if (this.types.isClamped(base)) {
       return this.types.store.integer(64, false);
     }
-    if (base.kind == TypeKind.Object && !this.types.isLibraryShape(base)) {
-      const index = tree.exprOf(target.indexId);
-      const key = this.peekType(index, module);
 
-      return this.chosenField(base, this.keyChoices(index, key, module));
+    const element = this.types.elementOf(base);
+    if (element != undefined || !this.isKeyedHolder(base)) {
+      return element;
     }
 
-    return this.types.elementOf(base);
+    return this.keyedDeclared(target, base, module);
   }
 
   private fieldDeclared(target: MemberExpr, module: int): Type | undefined {

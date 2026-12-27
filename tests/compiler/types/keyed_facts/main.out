@@ -1,0 +1,15 @@
+main.tz
+  3:6 enum Card = "wood" | "ore"
+  8:6 type Loot = { wood?: string[]; ore?: string[] }
+  9:6 type Names = Record<string, string[] | undefined>
+  11:10 byParameter: (Loot, Card) => void
+  18:10 byName: (Loot) => void
+  22:10 byKeys: (Loot, Card) => void
+  26:10 byLoop: (Loot) => void
+  27:14 card: Card
+  32:10 byChoice: (Loot, boolean) => void
+  33:9 key: string
+  38:10 byAnyKey: (T, K, Own<T[K]>) => void
+  46:10 inRecord: (Record<string, string[] | undefined>, string) => void
+  50:7 loot: Loot
+  51:7 names: Record<string, string[] | undefined>

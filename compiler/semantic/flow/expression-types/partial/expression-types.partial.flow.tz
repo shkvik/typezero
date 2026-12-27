@@ -35,7 +35,11 @@ partial class ExpressionTypes {
       return object + kDot + expr.name;
     }
     if (expr.kind == ExprKind.Index) {
-      return this.matchPath(expr, module) ?? this.slotPath(expr, module);
+      return (
+        this.matchPath(expr, module) ??
+        this.slotPath(expr, module) ??
+        this.keyedPath(expr, module)
+      );
     }
     if (expr.kind != ExprKind.Name) {
       return undefined;
@@ -170,6 +174,7 @@ partial class ExpressionTypes {
       this.typed(source, undefined, module);
       this.forgetPatterned(target, module);
       this.fieldSetMark(target, module);
+      this.forgetKeyed(target, module);
 
       return this.types.store.plain(TypeKind.Error);
     }
@@ -201,6 +206,7 @@ partial class ExpressionTypes {
 
     this.forgetPatterned(target, module);
     this.fieldSetMark(target, module);
+    this.forgetKeyed(target, module);
 
     if (key == undefined) {
       this.freedEffects(declared, module);
@@ -212,11 +218,12 @@ partial class ExpressionTypes {
     const fact = this.types.assignedFact(expr.op, declared, current, placed);
 
     this.forgetPath(key);
-    this.forgetFieldsNamed(target);
+    this.forgetFieldsNamed(target, module);
     this.forgetCutLength(target, module);
 
     if (fact != undefined) {
       this.facts = this.types.withFact(this.facts, key, fact);
+      this.recordTargetNote(target, module);
     }
 
     this.assignedBounds(expr, module);
@@ -308,6 +315,9 @@ partial class ExpressionTypes {
 
     this.updateTargetCheck(target, module);
 
+    if (target.kind == ExprKind.Index) {
+      this.elementDeclared(target, module);
+    }
     if (this.fixedUpdateCheck(target, module)) {
       return this.types.store.plain(TypeKind.Error);
     }
@@ -317,6 +327,8 @@ partial class ExpressionTypes {
     if (key != undefined) {
       this.forgetPath(key);
     }
+
+    this.forgetKeyed(target, module);
 
     return type;
   }

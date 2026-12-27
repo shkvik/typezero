@@ -53,6 +53,12 @@ export type ConstFunction = {
   readonly fn: FunctionDecl;
 };
 
+export type KeyedWrite = {
+  readonly module: int;
+  readonly loc: int;
+  readonly names: string[];
+};
+
 export type ParamSlot = {
   readonly fn: FunctionDecl;
   readonly param: Param;

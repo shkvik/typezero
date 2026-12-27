@@ -4,10 +4,12 @@ import {
 } from "../../../program/ast/types/ast.types.classes.tz";
 import {
   CallExpr,
+  Expr,
+  ExprKind,
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
-import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import {
   StaticField,
   StaticOwner,
@@ -143,6 +145,35 @@ partial class Lowering {
     const methods = this.values.types.classMethodsNamed(owner.decl, name);
 
     return methods.find((one) => this.values.types.isStaticMethod(one));
+  }
+
+  private isStaticFunction(frame: Read<Frame>, callee: MemberExpr): boolean {
+    const field = this.values.staticFieldOf(callee, frame.module);
+    if (field == undefined) {
+      return false;
+    }
+
+    return this.functionInside(field.type)?.kind == TypeKind.Function;
+  }
+
+  private calledType(frame: Frame, callee: Expr): Type | undefined {
+    const known = this.typeOf(callee);
+    if (known != undefined || callee.kind != ExprKind.Member) {
+      return known;
+    }
+
+    const field = this.values.staticFieldOf(callee, frame.module);
+    if (field != undefined) {
+      return field.type;
+    }
+
+    const holder = this.values.types.program.tree.exprOf(callee.objectId);
+    const object = this.typeIn(frame, holder);
+    if (object == undefined) {
+      return undefined;
+    }
+
+    return this.fieldTypeIn(object, callee.name);
   }
 
   private staticMethodCall(

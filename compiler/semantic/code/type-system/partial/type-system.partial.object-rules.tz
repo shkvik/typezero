@@ -64,6 +64,17 @@ partial class TypeSystem {
     return `${chain}["${field}"]`;
   }
 
+  public readonly fieldNamedIn(
+    type: Type,
+    name: string,
+  ): ObjectField | undefined {
+    if (type.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    return this.store.fieldsOf(type).find((field) => field.name == name);
+  }
+
   public readonly hasFieldNamed(part: Type, name: string): boolean {
     if (part.kind != TypeKind.Object) {
       return false;
@@ -88,34 +99,33 @@ partial class TypeSystem {
   }
 
   public readonly isCalledPath(key: string, names: Read<Set<string>>): boolean {
+    return this.pathParts(key).some((part) => names.has(part));
+  }
+
+  public readonly pathParts(key: string): string[] {
     const edge = this.edgeOf(key);
-    if (edge != undefined) {
-      return (
-        this.isCalledTerm(edge.upper, names) ||
-        this.isCalledTerm(edge.lower, names)
-      );
+    if (edge == undefined) {
+      return this.innerParts(key);
     }
+
+    const parts: string[] = [];
+    const terms = this.termParts(edge.upper);
+
+    terms.push(...this.termParts(edge.lower));
+
+    for (const term of terms) {
+      parts.push(...term.split(kDot).slice(1));
+    }
+
+    return parts;
+  }
+
+  private readonly innerParts(key: string): string[] {
     if (key.startsWith("#")) {
-      return false;
+      return [];
     }
 
-    return this.hasNamedPart(key, names);
-  }
-
-  private readonly isCalledTerm(
-    term: string,
-    names: Read<Set<string>>,
-  ): boolean {
-    return this.termParts(term).some((part) => this.hasNamedPart(part, names));
-  }
-
-  private readonly hasNamedPart(
-    key: string,
-    names: Read<Set<string>>,
-  ): boolean {
-    const parts = key.split(kDot).slice(1);
-
-    return parts.some((part) => names.has(part));
+    return key.split(kDot).slice(1);
   }
 
   public spreadFieldHint(

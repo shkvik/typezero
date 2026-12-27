@@ -1,0 +1,9 @@
+main.tz:12:7: error TZ4006: 'loot.wood' cannot be changed here: 'wood' still looks at it until line 13
+  loot["wood"] = undefined;
+      ^
+main.tz:19:7: error TZ4006: 'loot[...]' cannot be changed here: 'wood' still looks at it until line 20
+  loot[card] = undefined;
+      ^
+main.tz:26:8: error TZ4006: 'loot.wood' cannot be changed here: 'one' still looks at it until line 27
+  loot.wood = undefined;
+       ^

@@ -5,6 +5,7 @@ import { StmtKind } from "./ast.types.statements.tz";
 export enum FunctionPlace {
   Declared,
   Expression,
+  Constant,
   Lifted,
 }
 

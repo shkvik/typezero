@@ -1,6 +1,7 @@
 import "./partial/type-system.partial.class-places.tz";
 import "./partial/type-system.partial.method-index.tz";
 import "../../code/type-system/partial/type-system.partial.expression-shapes.tz";
+import "../../code/type-system/partial/type-system.partial.shown-values.tz";
 import "../../code/type-system/partial/type-system.partial.expression-collector.tz";
 import "../../code/type-system/partial/type-system.partial.source-texts.tz";
 import "../../declaration/type-system/partial/type-system.partial.module-questions.tz";
@@ -72,6 +73,7 @@ import "./partial/resolver/type-system.partial.resolver-mapped.tz";
 import "./partial/resolver/type-system.partial.resolver-members.tz";
 import "./partial/resolver/type-system.partial.resolver-methods.tz";
 import "./partial/resolver/type-system.partial.resolver-modules.tz";
+import "./partial/resolver/type-system.partial.resolver-open-objects.tz";
 import "./partial/resolver/type-system.partial.resolver-operations.tz";
 import "./partial/resolver/type-system.partial.resolver-rules.tz";
 import "./partial/resolver/type-system.partial.resolver-marks.tz";
@@ -109,6 +111,8 @@ import {
   AliasOrigin,
   EnumStep,
   ModuleRecord,
+  OpenJoin,
+  OpenObject,
 } from "../type-resolver/types/type-resolver.types.tz";
 import { ClassNotes } from "../../class-values/class-notes/class-notes.tz";
 
@@ -132,6 +136,9 @@ export class TypeSystem {
   private scopes: Map<int, ModuleScopes>;
   private records: Map<int, ModuleRecord>;
   private doors: Map<string, AliasDoor>;
+  private readonly openObjects: Map<int, OpenObject>;
+  private readonly openFields: Set<string>;
+  private readonly openJoins: Map<string, OpenJoin>;
   private working: Map<string, int>;
   private nesting: Map<string, int>;
   private tailUses: Set<int>;
@@ -181,6 +188,9 @@ export class TypeSystem {
     this.scopes = new Map<int, ModuleScopes>();
     this.records = new Map<int, ModuleRecord>();
     this.doors = new Map<string, AliasDoor>();
+    this.openObjects = new Map<int, OpenObject>();
+    this.openFields = new Set<string>();
+    this.openJoins = new Map<string, OpenJoin>();
     this.working = new Map<string, int>();
     this.nesting = new Map<string, int>();
     this.tailUses = new Set<int>();

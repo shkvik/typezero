@@ -1,0 +1,51 @@
+// Fields through a key follow the same rules as by name.
+type Loot = { wood?: string; ore?: int };
+type Same = { wood?: int; ore?: int };
+type Fixed = { readonly at: int; more: int };
+
+class Shelf {
+  public readonly wood: int;
+  private ore: int;
+
+  public constructor() {
+    this.wood = 1;
+    this.ore = 2;
+  }
+}
+
+function written(
+  loot: Mut<Loot>,
+  same: Mut<Same>,
+  fixed: Mut<Fixed>,
+  shelf: Mut<Shelf>,
+  name: "wood" | "ore",
+  text: string,
+): void {
+  loot[name] = "x";
+  same[text] = 1;
+  same["other"] = 1;
+  fixed["at"] = 2;
+  fixed["at"]++;
+  fixed["more"] = "x";
+  shelf["wood"] = 4;
+  shelf["ore"] = 4;
+  shelf[text] = 4;
+}
+
+function made(name: "wood" | "ore", other: "wood" | "stone"): void {
+  const first: { wood: int; ore: int } = { [name]: 1 };
+  const second: { wood?: int } = { [other]: 1 };
+  const third: Loot = { [name]: 1 };
+  const fourth: Same = { [name]: "x" };
+  const fifth: Same = { [name]: 1, more: 2 };
+
+  console.log(first, second, third, fourth, fifth);
+}
+
+const part: Omit<Fixed, "more"> = { at: 1 };
+const shown: Readonly<Same> = { wood: 1 };
+const loose: Partial<Fixed> = {};
+
+part.at = 2;
+shown.wood = 2;
+loose.other = 3;

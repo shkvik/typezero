@@ -1,0 +1,84 @@
+// A field written through a key is no longer known to be there: in the same
+// function, through a call, and in a record.
+enum Card {
+  Wood = "wood",
+  Ore = "ore",
+}
+
+type Loot = { wood?: string[]; ore?: string[] };
+type Names = Record<string, string[] | undefined>;
+
+function byParameter(loot: Mut<Loot>, card: Card): void {
+  if (loot.wood != undefined) {
+    loot[card] = undefined;
+    console.log(loot.wood.length);
+  }
+}
+
+function byName(loot: Mut<Loot>): void {
+  loot["wood"] = undefined;
+}
+
+function byKeys(loot: Mut<Loot>, card: keyof Loot): void {
+  loot[card] = undefined;
+}
+
+function byLoop(loot: Mut<Loot>): void {
+  for (const card of [Card.Wood, Card.Ore]) {
+    loot[card] = undefined;
+  }
+}
+
+function byChoice(loot: Mut<Loot>, isWood: boolean): void {
+  const key = isWood ? "wood" : "ore";
+
+  loot[key] = undefined;
+}
+
+function byAnyKey<T, K extends keyof T>(
+  holder: Mut<T>,
+  key: K,
+  value: Own<T[K]>,
+): void {
+  holder[key] = value;
+}
+
+function inRecord(names: Mut<Names>, key: string): void {
+  names[key] = undefined;
+}
+
+const loot: Loot = { wood: ["x"] };
+const names: Names = { a: ["x"] };
+
+if (loot.wood != undefined) {
+  byParameter(loot, Card.Wood);
+  console.log(loot.wood.length);
+}
+if (loot.wood != undefined) {
+  byName(loot);
+  console.log(loot.wood.length);
+}
+if (loot.wood != undefined) {
+  byKeys(loot, "wood");
+  console.log(loot.wood.length);
+}
+if (loot.wood != undefined) {
+  byLoop(loot);
+  console.log(loot.wood.length);
+}
+if (loot.wood != undefined) {
+  byChoice(loot, true);
+  console.log(loot.wood.length);
+}
+if (loot.wood != undefined) {
+  byAnyKey(loot, "wood", undefined);
+  console.log(loot.wood.length);
+}
+if (names.a != undefined) {
+  inRecord(names, "a");
+  console.log(names.a.length);
+}
+if (names.a != undefined) {
+  delete names["a"];
+  console.log(names.a.length);
+}

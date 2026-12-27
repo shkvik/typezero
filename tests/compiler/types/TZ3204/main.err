@@ -1,0 +1,15 @@
+main.tz:4:21: error TZ3204: 'new Array' needs an element type, e.g. 'new Array<int>(n)'
+const nothing = new Array(3);
+                    ^
+main.tz:5:19: error TZ3204: 'new Array' needs an element type, e.g. 'new Array<int>(n)'
+const empty = new Array(3).fill(undefined);
+                  ^
+main.tz:6:26: error TZ2844: 'new Array<T>(n)' fills the array with a default value, and 'Box' has none; start from '[]' and use push()
+const boxes: Box[] = new Array(3);
+                         ^
+main.tz:7:18: error TZ2844: 'new Array<T>(n)' fills the array with a default value, and 'Box' has none; start from '[]' and use push()
+const same = new Array<Box>(3).fill({ size: 1 });
+                 ^
+main.tz:10:20: error TZ3203: cannot prove that an array length is not negative, and JavaScript would throw a RangeError; check it first, e.g. 'if (count >= 0)'
+  return new Array(count).fill(0);
+                   ^

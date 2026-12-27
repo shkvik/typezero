@@ -45,6 +45,7 @@ import "./partial/calls/expression-types.partial.arguments.tz";
 import "../../flow/expression-types/partial/expression-types.partial.flow.tz";
 import "../../flow/expression-types/partial/expression-types.partial.freed-facts.tz";
 import "../../flow/expression-types/partial/expression-types.partial.changes.tz";
+import "../../flow/expression-types/partial/expression-types.partial.written-names.tz";
 import "../../flow/expression-types/partial/expression-types.partial.effects.tz";
 import "../../flow/expression-types/partial/expression-types.partial.steps.tz";
 import "../../flow/expression-types/partial/expression-types.partial.sources.tz";
@@ -182,6 +183,7 @@ import {
   InitializingVariable,
   PendingCall,
   GenericUse,
+  KeyedWrite,
   ReflectedNew,
   Requirement,
   StalledFunction,
@@ -313,6 +315,10 @@ export class ExpressionTypes {
   private writtenFields: Set<string>;
   private movedPlaces: Set<string>;
   private writtenKnown: boolean;
+  private readonly survivedNames: Set<string>;
+  private readonly recordPaths: Set<string>;
+  private readonly filledArrays: Map<int, Type>;
+  private readonly keyedWrites: KeyedWrite[];
   private ownNames: Set<string>;
   private ownKnown: boolean;
   private ownFields: Set<string>;
@@ -460,6 +466,10 @@ export class ExpressionTypes {
     this.writtenFields = new Set<string>();
     this.movedPlaces = new Set<string>();
     this.writtenKnown = false;
+    this.survivedNames = new Set<string>();
+    this.recordPaths = new Set<string>();
+    this.filledArrays = new Map<int, Type>();
+    this.keyedWrites = [];
     this.ownNames = new Set<string>();
     this.ownKnown = false;
     this.ownFields = new Set<string>();
@@ -521,6 +531,7 @@ export class ExpressionTypes {
       this.moduleChecksDone(module.id);
     }
 
+    this.keyedWritesCheck();
     this.reportUnknownTypes();
     this.isFinished = true;
   }

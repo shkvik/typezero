@@ -1,0 +1,4 @@
+{ kind: 'discard', payload: { player: 1 }, seq: 3 } { kind: 'roll', payload: { dice: 0 }, seq: 4 }
+{ kind: 'discard', payload: { player: 9 }, seq: 4 } { kind: 'roll', payload: { dice: 6 }, seq: 4 }
+{ kind: 'a', deep: { x: 4 } }
+{ kind: 'c', deep: { z: 4 } }

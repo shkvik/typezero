@@ -402,14 +402,18 @@ partial class ExpressionTypes {
 
   private constFacts(facts: Read<Map<string, Type>>): Map<string, Type> {
     const names = this.assignedFieldNames();
+    const survived: string[] = [];
     const kept = new Map<string, Type>();
 
     for (const [key, type] of facts) {
       const isKnown = this.isConstPath(key) || this.isConstBound(key);
-      if (isKnown && !this.types.isCalledPath(key, names)) {
+      if (isKnown && !this.isWrittenPath(key, names)) {
+        survived.push(key);
         kept.set(key, type);
       }
     }
+
+    this.noteSurvived(survived);
 
     return kept;
   }

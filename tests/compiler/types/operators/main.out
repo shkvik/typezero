@@ -32,7 +32,7 @@ main.tz
   51:6 type D02 = { id: int; name: string; email: string; readonly tag: boolean }
   52:6 type D03 = { readonly id: int; readonly name: string; readonly email?: string; readonly tag: boolean }
   53:6 type D04 = { id: int; name: string }
-  54:6 type D05 = { id: int; name: string; tag: boolean }
+  54:6 type D05 = { id: int; name: string; readonly tag: boolean }
   56:6 type E01 = "onClick" | "onHover"
   57:6 type E02 = "a1" | "a2" | "b1" | "b2"
   58:6 type E03 = `${number}px`

@@ -157,19 +157,12 @@ partial class TypeSystem {
     }
   }
 
-  public readonly isSpreadOnly(expr: ObjectLitExpr): boolean {
+  public readonly hasSpread(expr: ObjectLitExpr): boolean {
     const tree = this.program.tree;
 
-    const hasSpread = tree
+    return tree
       .propertiesOf(expr.propsList)
       .some((property) => property.form.kind == PropertyKind.Spread);
-    const hasOther = tree
-      .propertiesOf(expr.propsList)
-      .some(
-        (property) => property.form.kind == PropertyKind.Computed,
-      );
-
-    return hasSpread && !hasOther;
   }
 
   public readonly isNeedingContext(expr: Expr): boolean {

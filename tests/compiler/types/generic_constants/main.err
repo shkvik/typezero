@@ -1,0 +1,6 @@
+main.tz:2:15: error TZ2307: 'countOf' is used before it is declared
+const early = countOf([1]);
+              ^
+main.tz:6:12: error TZ2987: a generic function can be declared only at the top level for now
+  function inner<T>(items: readonly T[]): int {
+           ^

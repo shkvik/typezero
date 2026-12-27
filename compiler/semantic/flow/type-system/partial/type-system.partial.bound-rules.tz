@@ -13,6 +13,7 @@ import {
   BinaryOp,
   Expr,
   ExprKind,
+  UnaryOp,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
 import { kValueTerm } from "../../../code/expression-types/const/expression-types.const.tz";
@@ -156,6 +157,9 @@ partial class TypeSystem {
 
     if (change.kind == ExprKind.Update || change.kind == ExprKind.Assign) {
       return tree.exprOf(change.targetId);
+    }
+    if (change.kind == ExprKind.Unary && change.op == UnaryOp.Delete) {
+      return tree.exprOf(change.operandId);
     }
 
     return undefined;

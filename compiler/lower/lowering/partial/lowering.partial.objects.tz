@@ -54,7 +54,7 @@ partial class Lowering {
         (property) =>
           property.form.kind == PropertyKind.Value ||
           property.form.kind == PropertyKind.Spread ||
-          this.isConstantKey(frame, property),
+          this.isKnownKey(frame, property),
       );
     if (!isPlain) {
       const form = "an object with these properties";
@@ -195,12 +195,26 @@ partial class Lowering {
     return `${number}`;
   }
 
-  private isConstantKey(frame: Read<Frame>, property: Property): boolean {
-    if (property.form.kind != PropertyKind.Computed) {
-      return false;
+  private isKnownKey(frame: Read<Frame>, property: Property): boolean {
+    return this.keyTexts(frame, property).length > 0;
+  }
+
+  private keyTexts(frame: Read<Frame>, property: Property): string[] {
+    const tree = this.values.types.program.tree;
+
+    const form = property.form;
+    if (form.kind != PropertyKind.Computed) {
+      return [];
     }
 
-    return this.propertyKey(frame, property) != undefined;
+    const known = this.propertyKey(frame, property);
+    if (known != undefined) {
+      return [known];
+    }
+
+    const type = this.typeOf(tree.exprOf(form.keyId));
+
+    return this.textLiterals(this.widenedKey(type));
   }
 
   private propertyKey(
@@ -219,7 +233,17 @@ partial class Lowering {
       return key.value;
     }
 
-    return this.values.enumText(key, frame.module);
+    const text = this.values.enumText(key, frame.module);
+    if (text != undefined) {
+      return text;
+    }
+
+    const texts = this.textLiterals(this.widenedKey(this.typeOf(key)));
+    if (texts.length != 1) {
+      return undefined;
+    }
+
+    return texts[0];
   }
 
   private literalOrder(
@@ -254,7 +278,7 @@ partial class Lowering {
     if (property.form.kind != PropertyKind.Spread) {
       const key = this.propertyKey(frame, property);
       if (key == undefined) {
-        return [];
+        return this.keyTexts(frame, property);
       }
 
       return [key];
@@ -319,6 +343,13 @@ partial class Lowering {
     }
 
     const key = this.propertyKey(frame, property);
+    const form = property.form;
+    if (key == undefined && form.kind == PropertyKind.Computed) {
+      const keyExpr = tree.exprOf(form.keyId);
+
+      return this.keyedPropertyStored(frame, object, layout, property, keyExpr);
+    }
+
     const field = this.layoutField(layout, key);
     if (field == undefined) {
       this.notLowered(frame.module, property.loc, "this property");

@@ -1,0 +1,49 @@
+// A spread of one member of a union with some fields given anew.
+type Discard = {
+  kind: "discard";
+  payload: { player: int; cards?: string[] };
+  seq: int;
+};
+type Roll = { kind: "roll"; payload: { dice: int }; seq: int };
+type Action = Discard | Roll;
+
+function hidden(action: Read<Action>): Action {
+  if (action.kind == "discard") {
+    return { ...action, payload: { player: action.payload.player } };
+  }
+
+  return { ...action, payload: { dice: 0 } };
+}
+
+function later(action: Read<Action>): Action {
+  switch (action.kind) {
+    case "discard":
+      return { ...action, payload: { player: 9 }, seq: action.seq + 1 };
+    case "roll":
+      return { ...action, payload: { dice: 6 } };
+  }
+}
+
+type Wide =
+  | { kind: "a" | "b"; deep: { x: int; y?: int } }
+  | { kind: "c"; deep: { z: int } };
+
+function wide(value: Read<Wide>): Wide {
+  if (value.kind == "c") {
+    return { ...value, deep: { z: 4 } };
+  }
+
+  return { ...value, deep: { x: 4 } };
+}
+
+const discard: Action = {
+  kind: "discard",
+  payload: { player: 1, cards: ["a"] },
+  seq: 3,
+};
+const roll: Action = { kind: "roll", payload: { dice: 3 }, seq: 4 };
+
+console.log(hidden(discard), hidden(roll));
+console.log(later(discard), later(roll));
+console.log(wide({ kind: "a", deep: { x: 1, y: 2 } }));
+console.log(wide({ kind: "c", deep: { z: 1 } }));

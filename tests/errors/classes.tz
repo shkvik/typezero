@@ -154,7 +154,7 @@ class Dup {
   c
   // expect-error: static field 'd' needs a value, e.g. 'static d: int = ...', or make it optional: 'static d?: int'
   static d: int
-  // expect-error: static field 'made' needs a type: only a literal shows it without checking the value, e.g. 'static made: int = ...'
+  // expect-error: static field 'made' needs a type: its value does not show it without checking other code, e.g. 'static made: int = ...'
   static made = new Date(0)
 }
 class Built {

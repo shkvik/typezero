@@ -52,6 +52,79 @@ partial class ExpressionTypes {
     return result;
   }
 
+  private spreadTarget(
+    expr: ObjectLitExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    if (wanted == undefined || wanted.kind != TypeKind.Union) {
+      return wanted;
+    }
+
+    const fitting: Type[] = [];
+
+    for (const part of this.types.store.partsOf(wanted)) {
+      if (this.isSpreadMember(expr, part, module)) {
+        fitting.push(part);
+      }
+    }
+
+    if (fitting.length != 1) {
+      return wanted;
+    }
+
+    return fitting[0];
+  }
+
+  private isSpreadMember(
+    expr: ObjectLitExpr,
+    member: Type,
+    module: int,
+  ): boolean {
+    if (member.kind != TypeKind.Object) {
+      return false;
+    }
+
+    for (const field of this.types.store.fieldsOf(member)) {
+      if (field.type.kind != TypeKind.Literal) {
+        continue;
+      }
+
+      const given = this.spreadTag(expr, field.name, module);
+      if (given == undefined || given.id != field.type.id) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private spreadTag(
+    expr: ObjectLitExpr,
+    name: string,
+    module: int,
+  ): Type | undefined {
+    const tree = this.types.program.tree;
+
+    let tag: Type | undefined = undefined;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const value = tree.exprOf(property.valueId);
+      if (property.form.kind == PropertyKind.Spread) {
+        const type = this.peekType(value, module);
+        const given = this.types.apparent(type);
+        const field = this.types.fieldNamedIn(given, name);
+
+        tag = field?.type ?? tag;
+      }
+      if (property.form.kind == PropertyKind.Value && property.name == name) {
+        tag = this.propertyTag(value, module);
+      }
+    }
+
+    return tag;
+  }
+
   private spreadProperty(
     property: Property,
     target: Type | undefined,
@@ -64,21 +137,26 @@ partial class ExpressionTypes {
       return this.spreadMerged(property, slots, module);
     }
 
-    const hint = this.types.spreadFieldHint(target, property.name);
+    const names = this.computedNames(property, module);
+    const name = names[0];
+    if (name == undefined) {
+      return false;
+    }
+    if (names.length > 1) {
+      return this.keyedMerged(property, names, target, slots, module);
+    }
+
+    const hint = this.types.spreadFieldHint(target, name);
     const value = tree.exprOf(property.valueId);
     const type = this.typed(value, hint, module);
     if (type.kind == TypeKind.Error) {
       return false;
     }
 
-    if (!slots.some((one) => one.name == property.name)) {
-      slots.push({ name: property.name, type: type });
-
-      return true;
-    }
-
-    const slot = slots.find((one) => one.name == property.name);
+    const slot = slots.find((one) => one.name == name);
     if (slot == undefined) {
+      slots.push({ name, type });
+
       return true;
     }
     if (type.kind == TypeKind.Undefined) {

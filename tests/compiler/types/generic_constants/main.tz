@@ -1,0 +1,11 @@
+// A generic constant is not there before its line, and only at the top level.
+const early = countOf([1]);
+const countOf = <T>(items: readonly T[]): int => items.length;
+
+{
+  function inner<T>(items: readonly T[]): int {
+    return items.length;
+  }
+
+  console.log(inner(["a"]));
+}

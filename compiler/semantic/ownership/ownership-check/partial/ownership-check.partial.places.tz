@@ -66,8 +66,27 @@ partial class OwnershipCheck {
     if (shorter.depth == 0 || shorter.path == longer.path) {
       return true;
     }
+    if (longer.path.startsWith(`${shorter.path}${kStepJoin}`)) {
+      return true;
+    }
 
-    return longer.path.startsWith(`${shorter.path}${kStepJoin}`);
+    const hasElement =
+      shorter.path.includes(kElementStep) || longer.path.includes(kElementStep);
+    if (!hasElement) {
+      return false;
+    }
+
+    const steps = this.stepsOf(longer);
+
+    return this.stepsOf(shorter).every((step, index) =>
+      this.isSameStep(step, steps[index] ?? ""),
+    );
+  }
+
+  private readonly isSameStep(first: string, second: string): boolean {
+    return (
+      first == second || first == kElementStep || second == kElementStep
+    );
   }
 
   private readonly overlaps(first: Place, second: Place): boolean {

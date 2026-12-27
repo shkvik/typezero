@@ -1,0 +1,19 @@
+// Static fields whose value shows their type.
+class Limits {
+  public static readonly ladder = [5, 15, 60];
+  public static readonly window = 15 * 60 * 1000;
+  public static readonly unit = Math.sqrt(4) / 2;
+  public static readonly names = new Map<string, int>([["a", 1]]);
+  public static readonly options = { size: 4, words: ["a", "b"] };
+  public static readonly twice: (value: int) => int = (value) => value * 2;
+  public static counts = [0, 0];
+
+  public static add(value: int): void {
+    Limits.counts.push(value);
+    Limits.names.set("b", value);
+  }
+}
+
+Limits.add(4);
+console.log(Limits.ladder, Limits.window, Limits.unit, Limits.names);
+console.log(Limits.options, Limits.counts, Limits.twice(4));

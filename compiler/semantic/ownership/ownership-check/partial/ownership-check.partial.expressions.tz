@@ -221,6 +221,11 @@ partial class OwnershipCheck {
     const tree = this.values.types.program.tree;
 
     const index = tree.exprOf(expr.indexId);
+    const texts = this.indexTexts(expr);
+    const only = texts[0];
+    if (only != undefined && texts.length == 1) {
+      return only;
+    }
     if (index.kind != ExprKind.IntLit || !this.isTupleItem(expr)) {
       return kElementStep;
     }
@@ -228,6 +233,32 @@ partial class OwnershipCheck {
     const position = index.value.toInt();
 
     return `${position}`;
+  }
+
+  private readonly indexTexts(expr: IndexExpr): string[] {
+    const tree = this.values.types.program.tree;
+
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind == ExprKind.StringLit) {
+      return [index.value];
+    }
+
+    const type = this.values.answers.typeOf(index);
+    const texts: string[] = [];
+    if (type == undefined) {
+      return texts;
+    }
+
+    for (const part of this.values.types.partsOfType(type)) {
+      const isText = this.values.types.isLiteralKeys(part);
+      if (!isText || part.kind != TypeKind.Literal) {
+        return [];
+      }
+
+      texts.push(part.text);
+    }
+
+    return texts;
   }
 
   private evaluateIndex(expr: IndexExpr, isChecked: boolean): Operand {

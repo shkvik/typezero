@@ -39,6 +39,10 @@ partial class TypeSystem {
       return this.mappedLater(ref, form, keys, context);
     }
 
+    if (keys.kind == TypeKind.Error) {
+      return keys;
+    }
+
     const names = this.resolverPartsOf(keys);
     const named = names.every((name) => name.kind == TypeKind.Literal);
     if (keys.kind != TypeKind.Never && !named) {
@@ -49,12 +53,15 @@ partial class TypeSystem {
       return this.store.plain(TypeKind.Error);
     }
 
+    const identity =
+      this.isIdentity(keysRef, value, ref.name) ||
+      this.isLibraryIdentity(value, ref.name, context.module);
     const plan: MappedPlan = {
       form,
       value,
       rename: tree.typeRefsOf(ref.argsList)[2],
-      source: this.mappedSource(keysRef, context),
-      identity: this.isIdentity(keysRef, value, ref.name),
+      source: this.mappedSource(keysRef, value, identity, context),
+      identity,
     };
     const fields: ObjectField[] = [];
 
@@ -104,24 +111,56 @@ partial class TypeSystem {
 
   private mappedSource(
     keys: TypeRef,
+    value: TypeRef,
+    identity: boolean,
     context: Read<TypeContext>,
-  ): ObjectField[] {
+  ): Type | undefined {
     const tree = this.program.tree;
 
+    const isOfKeys = keys.form.kind == TypeRefKind.KeyOf;
     const of = tree.typeRefsOf(keys.argsList)[0];
-    if (keys.form.kind != TypeRefKind.KeyOf || of == undefined) {
-      return [];
+    const object = tree.typeRefsOf(value.argsList)[0];
+    if (isOfKeys && of != undefined) {
+      return this.resolve(of, context);
+    }
+    if (identity && object != undefined) {
+      return this.resolve(object, context);
     }
 
-    const source = this.resolve(of, context);
+    return undefined;
+  }
+
+  private isLibraryIdentity(
+    value: TypeRef,
+    variable: string,
+    module: int,
+  ): boolean {
+    const tree = this.program.tree;
+
+    const index = tree.typeRefsOf(value.argsList)[1];
+
+    return (
+      this.isLibrary(module) &&
+      value.form.kind == TypeRefKind.Indexed &&
+      index?.name == variable
+    );
+  }
+
+  private sourceField(
+    source: Type | undefined,
+    name: string,
+  ): ObjectField | undefined {
+    if (source == undefined) {
+      return undefined;
+    }
     if (source.kind == TypeKind.Object) {
-      return this.store.fieldsOf(source).slice();
+      return this.fieldNamed(source, name);
     }
     if (source.kind == TypeKind.Instance) {
-      return this.memberFields(source);
+      return this.memberFields(source).find((field) => field.name == name);
     }
 
-    return [];
+    return undefined;
   }
 
   private readonly isIdentity(
@@ -161,7 +200,7 @@ partial class TypeSystem {
       return undefined;
     }
 
-    const origin = plan.source.find((field) => field.name == written);
+    const origin = this.sourceField(plan.source, written);
     const type = this.mappedValue(plan, origin, inner);
     const wasReadonly = origin?.readonly ?? false;
     const wasOptional = plan.identity && (origin?.optional ?? false);

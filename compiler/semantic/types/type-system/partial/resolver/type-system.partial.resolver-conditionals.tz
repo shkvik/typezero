@@ -86,6 +86,10 @@ partial class TypeSystem {
     const pattern = this.placed(context, TypePlace.Pattern);
     const check = this.resolve(checkRef, context);
     const wanted = this.resolve(wantedRef, pattern);
+    if (this.isStillOpen(check) || this.isStillOpen(wanted)) {
+      return this.store.plain(TypeKind.Error);
+    }
+
     const seen = new Set<int>(holes.keys());
     if (this.depends(check, seen) || this.depends(wanted, seen)) {
       const branches = this.resolveAll(

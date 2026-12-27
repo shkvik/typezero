@@ -1,0 +1,7 @@
+main.tz
+  3:6 type Name = "wood" | "ore"
+  4:6 type Loot = { wood?: string[]; ore?: string[] }
+  6:10 picked: (boolean) => "wood" | "ore"
+  14:10 wipe: (Loot) => void
+  15:9 name: "wood" | "ore"
+  20:7 loot: Loot

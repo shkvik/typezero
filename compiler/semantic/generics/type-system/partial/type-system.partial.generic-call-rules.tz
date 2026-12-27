@@ -17,7 +17,6 @@ import {
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
 import {
-  FunctionFrame,
   GenericDraft,
   GenericTarget,
 } from "../../../code/expression-types/types/expression-types.types.tz";
@@ -111,14 +110,11 @@ partial class TypeSystem {
 
   public readonly nestedGenericCheck(
     fn: FunctionDecl,
-    frame: Read<FunctionFrame>,
+    isTop: boolean,
   ): SourceError | undefined {
     const tree = this.program.tree;
 
-    if (
-      frame.fn == undefined ||
-      tree.typeParamsOf(fn.typeParamsList).length == 0
-    ) {
+    if (isTop || tree.typeParamsOf(fn.typeParamsList).length == 0) {
       return undefined;
     }
 

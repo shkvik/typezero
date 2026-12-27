@@ -65,7 +65,7 @@ partial class ExpressionTypes {
 
     const init = tree.exprAt(field.initId);
     const isStatic = field.form == FieldKind.Static;
-    const isShown = init == undefined || this.types.isFieldLiteral(init);
+    const isShown = init == undefined || this.types.isShownValue(init);
     if (isStatic && tree.typeRefAt(field.typeId) == undefined && !isShown) {
       this.errors.write(module, field.loc, Code.StaticNeedsType, { word });
 

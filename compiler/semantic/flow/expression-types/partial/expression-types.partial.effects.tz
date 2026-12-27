@@ -175,7 +175,7 @@ partial class ExpressionTypes {
 
     switch (target.kind) {
       case ExprKind.Member:
-        this.forgetFieldsNamed(target);
+        this.forgetFieldsNamed(target, module);
         this.forgetCutLength(target, module);
 
         return;
@@ -185,6 +185,8 @@ partial class ExpressionTypes {
         if (key != undefined) {
           this.forgetFacts(key);
         }
+
+        this.forgetKeyed(target, module);
 
         return;
       }
@@ -247,38 +249,46 @@ partial class ExpressionTypes {
 
   private forgetReached(reached: Read<string[]>): void {
     const names = this.assignedFieldNames();
+    const survived: string[] = [];
     const kept = new Map<string, Type>();
 
     for (const [key, type] of this.facts) {
-      const isReached =
-        this.types.isCalledPath(key, names) &&
-        this.types.isUnderAny(key, reached);
-      if (!isReached) {
-        kept.set(key, type);
+      const isUnder = this.types.isUnderAny(key, reached);
+      if (isUnder && this.isWrittenPath(key, names)) {
+        continue;
       }
+      if (isUnder) {
+        survived.push(key);
+      }
+
+      kept.set(key, type);
     }
 
     this.facts = kept;
+    this.noteSurvived(survived);
     this.forgetLengths(reached);
   }
 
   private forgetExposed(): void {
     const names = this.assignedFieldNames();
+    const survived: string[] = [];
     const kept = new Map<string, Type>();
 
     for (const [key, type] of this.facts) {
       const edge = this.types.edgeOf(key);
       const isWritten =
-        edge == undefined && this.types.isCalledPath(key, names);
+        edge == undefined && this.isWrittenPath(key, names);
       const isExposed =
         (isWritten && this.isShared(key)) ||
         (edge != undefined && !this.isEdgeHeld(edge));
       if (!isExposed) {
+        survived.push(key);
         kept.set(key, type);
       }
     }
 
     this.facts = kept;
+    this.noteSurvived(survived);
   }
 
   private readonly isEdgeHeld(edge: BoundEdge): boolean {

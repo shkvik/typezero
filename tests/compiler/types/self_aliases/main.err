@@ -1,0 +1,15 @@
+main.tz:2:6: error TZ2403: type alias 'Loop' refers to itself
+type Loop = { a: Loop["a"] };
+     ^
+main.tz:2:18: error TZ2406: 'Loop' has no member '"a"'
+type Loop = { a: Loop["a"] };
+                 ^
+main.tz:3:6: error TZ2403: type alias 'Bad' refers to itself
+type Bad = Omit<Bad, "x">;
+     ^
+main.tz:4:6: error TZ2403: type alias 'Way' refers to itself
+type Way = { a: int; b?: Way extends { a: int } ? int : string };
+     ^
+main.tz:6:11: error TZ2403: type alias 'Self' refers to itself
+interface Self extends Omit<Self, "x"> {
+          ^

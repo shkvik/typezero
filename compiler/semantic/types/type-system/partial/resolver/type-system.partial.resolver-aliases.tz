@@ -75,7 +75,7 @@ partial class TypeSystem {
     this.markTailUses(typeRef);
 
     const declType = tree.typeRefOf(decl.typeId);
-    const reserved = this.reserve(declType, label);
+    const reserved = this.reserve(declType, args, label);
     const door: AliasDoor = {
       state: DoorState.InWork,
       entered: false,
@@ -89,12 +89,15 @@ partial class TypeSystem {
     this.working.set(home, depth + 1);
     this.nesting.set(home, nested + step);
 
-    const body = this.aliasBody(decl, {
-      module,
-      bindings,
-      place: TypePlace.Plain,
-    });
+    const body = this.aliasBody(
+      decl,
+      { module, bindings, place: TypePlace.Plain },
+      reserved,
+    );
     const settled = this.settle(module, decl, key, body);
+
+    this.closeObject(reserved);
+
     const result = this.endedOr(home, settled);
 
     this.working.set(home, depth);
@@ -105,11 +108,18 @@ partial class TypeSystem {
     this.keepOrigin(module, decl, written, result);
     this.keepHome(module, decl, result);
 
-    if (this.record(module)?.library == true) {
+    if (this.isLibrary(module) && this.isWrittenShape(declType)) {
       this.libraryShapes.add(result.id);
     }
 
     return result;
+  }
+
+  private readonly isWrittenShape(ref: TypeRef): boolean {
+    return (
+      ref.form.kind != TypeRefKind.Mapped &&
+      ref.form.kind != TypeRefKind.Conditional
+    );
   }
 
   public readonly aliasHomeOf(type: Type): AliasHome | undefined {
@@ -269,8 +279,25 @@ partial class TypeSystem {
     return this.store.plain(TypeKind.Error);
   }
 
-  private reserve(ref: TypeRef, label: string): Type | undefined {
+  private reserve(
+    ref: TypeRef,
+    args: Read<Type[]>,
+    label: string,
+  ): Type | undefined {
+    const seen = new Set<int>();
+
     switch (ref.form.kind) {
+      case TypeRefKind.Mapped: {
+        if (this.anyDepends(args, seen)) {
+          return undefined;
+        }
+
+        const reserved = this.store.reserveObject();
+
+        this.store.label(reserved, label);
+
+        return reserved;
+      }
       case TypeRefKind.Object: {
         const reserved = this.store.reserveObject();
 
@@ -293,11 +320,14 @@ partial class TypeSystem {
   private aliasBody(
     decl: TypeAliasDecl,
     context: Read<TypeContext>,
+    reserved: Type | undefined,
   ): Type {
     const tree = this.program.tree;
 
     const bases = tree.typeRefsOf(decl.basesList);
     if (bases.length == 0) {
+      this.openObject(reserved, decl, context, []);
+
       const typeRef = tree.typeRefOf(decl.typeId);
 
       return this.ownBody(typeRef, context);
@@ -307,6 +337,7 @@ partial class TypeSystem {
     const owners = new Map<string, string>();
     const parents: Type[] = [];
 
+    this.openObject(reserved, decl, context, undefined);
     this.extending.push(decl);
 
     for (const base of tree.typeRefsOf(decl.basesList)) {
@@ -314,6 +345,10 @@ partial class TypeSystem {
     }
 
     this.extending.pop();
+
+    const inherited = Array.from(fields.values());
+
+    this.openObject(reserved, decl, context, inherited);
 
     const declType = tree.typeRefOf(decl.typeId);
     const own = this.ownBody(declType, context);

@@ -510,6 +510,9 @@ partial class Lowering {
       if (fixed != undefined) {
         return this.staticMethodCall(frame, call, callee, fixed);
       }
+      if (this.isStaticFunction(frame, callee)) {
+        return this.closureCall(frame, call, callee);
+      }
 
       const calleeObject = tree.exprOf(callee.objectId);
       if (this.isBoxArrayTest(frame, call, callee)) {
@@ -646,21 +649,6 @@ partial class Lowering {
     }
 
     return this.layoutField(this.partLayoutOf(part), name)?.type;
-  }
-
-  private calledType(frame: Frame, callee: Expr): Type | undefined {
-    const known = this.typeOf(callee);
-    if (known != undefined || callee.kind != ExprKind.Member) {
-      return known;
-    }
-
-    const holder = this.values.types.program.tree.exprOf(callee.objectId);
-    const object = this.typeIn(frame, holder);
-    if (object == undefined) {
-      return undefined;
-    }
-
-    return this.fieldTypeIn(object, callee.name);
   }
 
   private calledName(call: CallExpr): string {

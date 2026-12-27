@@ -1,0 +1,27 @@
+// A generic arrow or function expression as the value of a top-level constant.
+type Params<Item> = { items: Item[]; page: int };
+
+export const pageOf = <Item>(opts: Params<Item>): int => opts.page;
+const sizeOf = <T>(items: readonly T[]) => items.length;
+const joined = function <T extends string | int>(one: T, two: T): string {
+  return `${one}${two}`;
+};
+const depth = <T>(items: Read<T[]>, left: int): int => {
+  if (left <= 0) {
+    return items.length;
+  }
+
+  return depth(items, left - 1) + 1;
+};
+const isIn = <T extends string | int>(items: readonly T[], one: T): boolean =>
+  items.includes(one);
+
+function used(): int {
+  return laterSize(["a", "b"]);
+}
+
+const laterSize = <T>(items: readonly T[]): int => items.length;
+
+console.log(pageOf({ items: ["a"], page: 4 }), sizeOf([1, 2]));
+console.log(joined("a", "b"), joined(1, 2), joined<int>(3, 4));
+console.log(depth([1, 2], 3), isIn([1], 7), isIn(["x"], "x"), used());

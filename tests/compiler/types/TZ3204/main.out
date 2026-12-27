@@ -1,0 +1,5 @@
+main.tz
+  2:6 type Box = { size: int }
+  6:7 boxes: Box[]
+  7:7 same: Box[]
+  9:10 sized: (int) => int[]

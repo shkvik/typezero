@@ -1,11 +1,21 @@
 import {
   AssignExpr,
+  Expr,
+  ExprKind,
   IndexExpr,
+  Property,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import { kPointerType } from "../const/lowering.const.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+  Place,
+} from "../types/lowering.types.tz";
 
 partial class Lowering {
   private readonly isKeyedObject(object: Type): boolean {
@@ -13,6 +23,41 @@ partial class Lowering {
       object.kind == TypeKind.Object ||
       this.values.classDeclOf(object) != undefined
     );
+  }
+
+  private namedTarget(frame: Frame, target: Expr): Expr {
+    if (target.kind != ExprKind.Index) {
+      return target;
+    }
+
+    const tree = this.values.types.program.tree;
+    const object = this.typeIn(frame, tree.exprOf(target.objectId));
+    if (object == undefined || !this.isKeyedObject(object)) {
+      return target;
+    }
+
+    const index = tree.exprOf(target.indexId);
+    const text = this.values.enumText(index, frame.module);
+    const name = text ?? this.keyNamed(index);
+    if (name == undefined) {
+      return target;
+    }
+
+    return this.values.types.keyedMember(target, name);
+  }
+
+  private keyNamed(index: Expr): string | undefined {
+    if (index.kind == ExprKind.StringLit) {
+      return index.value;
+    }
+
+    const key = this.widenedKey(this.typeOf(index));
+    const names = this.textLiterals(key);
+    if (names.length != 1) {
+      return undefined;
+    }
+
+    return names[0];
   }
 
   private keyedNumberPlace(
@@ -96,7 +141,8 @@ partial class Lowering {
     const fields = this.namedFields(layout, names);
     const first = fields[0];
     const isSame = fields.every((field) => field.type.id == first?.type.id);
-    if (first == undefined || !isSame || fields.length != names.length) {
+    const isEvery = isSame && fields.length == names.length;
+    if (layout == undefined || first == undefined || !isEvery) {
       this.notLowered(frame.module, expr.loc, "an assignment to this element");
 
       return undefined;
@@ -122,6 +168,20 @@ partial class Lowering {
 
     const value = this.owning(frame, placed);
     const address = this.recordAddress(frame, holder);
+
+    this.keyedStored(frame, address, layout, key, fields, value);
+
+    return { type: value.type, value: value.value, tz: value.tz };
+  }
+
+  private keyedStored(
+    frame: Read<Frame>,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    key: IrValue,
+    fields: Read<LayoutField[]>,
+    value: Read<IrValue>,
+  ): void {
     const end = frame.made.block("keyed.end");
     let count = 0;
 
@@ -134,11 +194,7 @@ partial class Lowering {
         next = this.keyTested(frame, key, field.name);
       }
 
-      const name = field.name;
-      const place = this.fieldAt(frame, address, holder.tz, name, expr.loc);
-      if (place == undefined) {
-        return undefined;
-      }
+      const place = this.fieldPlaceOf(frame, object, layout, field);
 
       this.stored(frame, place, value);
       frame.made.branch(end);
@@ -149,7 +205,44 @@ partial class Lowering {
 
     frame.made.open(end);
     this.dropping(frame, key);
+  }
 
-    return { type: value.type, value: value.value, tz: value.tz };
+  private keyedPropertyStored(
+    frame: Frame,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    property: Property,
+    keyExpr: Expr,
+  ): boolean {
+    const tree = this.values.types.program.tree;
+
+    const keyType = this.widenedKey(this.typeIn(frame, keyExpr));
+    const names = this.textLiterals(keyType);
+    const fields = this.namedFields(layout, names);
+    const first = fields[0];
+    const isSame = fields.every((field) => field.type.id == first?.type.id);
+    if (first == undefined || !isSame || fields.length != names.length) {
+      this.notLowered(frame.module, property.loc, "this property");
+
+      return false;
+    }
+
+    const key = this.value(frame, keyExpr);
+    const valueExpr = tree.exprOf(property.valueId);
+    const given = this.wantedValue(frame, valueExpr, first.type);
+    if (key == undefined || given == undefined) {
+      return false;
+    }
+
+    const placed = this.converted(frame, given, first.type, valueExpr.loc);
+    if (placed == undefined) {
+      return false;
+    }
+
+    const value = this.owning(frame, placed);
+
+    this.keyedStored(frame, object, layout, key, fields, value);
+
+    return true;
   }
 }

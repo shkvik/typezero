@@ -1,0 +1,93 @@
+// A key that is one of several names: in a literal, written and read.
+enum Card {
+  Wood = "wood",
+  Ore = "ore",
+  Wheat = "wheat",
+}
+
+type Name = "wood" | "ore";
+type Loot = Partial<Record<Name, int>>;
+type Bag = Partial<Record<Card, string[]>>;
+type Full = Record<Card, int>;
+
+function inferred(name: Name): Loot {
+  const loot = { [name]: 1 };
+
+  return loot;
+}
+
+function added(loot: Read<Loot>, name: Name): Loot {
+  return { ...loot, [name]: (loot[name] ?? 0) + 1 };
+}
+
+function mixed(name: Name): { title: string; wood?: int; ore?: int } {
+  return { title: "loot", [name]: 7 };
+}
+
+function both(card: Card, names: Own<string[]>): Bag {
+  return { [Card.Wood]: ["first".repeat(2)], [card]: names };
+}
+
+function changed(full: Read<Full>, card: Card): Full {
+  return { ...full, [card]: 10 };
+}
+
+function put(loot: Mut<Loot>, name: Name): void {
+  loot[name] = 5;
+  loot["ore"] = (loot["ore"] ?? 0) + 1;
+}
+
+class Shelf {
+  public wood: string[];
+  public ore: string[];
+
+  public constructor() {
+    this.wood = [];
+    this.ore = [];
+  }
+
+  public set(name: Name, text: string): void {
+    this[name] = [text];
+    this["wood"] = [text, text.repeat(2)];
+  }
+}
+
+function kept(bag: Mut<Bag>): void {
+  const ore = bag.ore;
+
+  bag["wood"] = undefined;
+
+  if (ore != undefined) {
+    console.log(ore.length, ore);
+  }
+}
+
+console.log(inferred("wood"), inferred("ore"), mixed("ore"));
+console.log(added({ wood: 2 }, "wood"), added({ wood: 2 }, "ore"));
+
+for (const card of [Card.Wood, Card.Ore, Card.Wheat]) {
+  console.log(both(card, ["b", card]));
+}
+
+const full: Full = { wood: 1, ore: 2, wheat: 3 };
+
+console.log(changed(full, Card.Ore), full);
+
+const loot: Loot = {};
+
+put(loot, "wood");
+console.log(loot);
+
+const shelf = new Shelf();
+
+shelf.set("ore", "t");
+console.log(shelf.wood, shelf.ore, shelf["ore"].length);
+
+const bag: Bag = { [Card.Ore]: ["x".repeat(3)] };
+
+kept(bag);
+
+if (bag[Card.Ore] != undefined && bag["ore"] != undefined) {
+  bag[Card.Ore].push("y");
+  console.log(bag["ore"].length, bag);
+}

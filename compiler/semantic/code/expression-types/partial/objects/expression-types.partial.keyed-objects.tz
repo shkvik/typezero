@@ -13,13 +13,14 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { kNoPlace } from "../../const/expression-types.const.tz";
+import { SpreadSlot } from "../../types/expression-types.types.tz";
 
 partial class ExpressionTypes {
-  private keyedLiteralCheck(
+  private keyedLiteralFails(
     expr: ObjectLitExpr,
     target: Type | undefined,
     module: int,
-  ): void {
+  ): boolean {
     const tree = this.types.program.tree;
 
     const seen = new Map<string, Type>();
@@ -55,9 +56,80 @@ partial class ExpressionTypes {
         module,
       );
       if (isFailed) {
-        return;
+        return true;
       }
     }
+
+    return false;
+  }
+
+  private computedNames(property: Property, module: int): string[] {
+    const tree = this.types.program.tree;
+
+    const form = property.form;
+    if (form.kind != PropertyKind.Computed) {
+      return [property.name];
+    }
+
+    const key = tree.exprOf(form.keyId);
+    const constant = this.constantKey(key, module);
+    if (constant != undefined) {
+      return [constant];
+    }
+
+    const type = this.peekType(key, module);
+    const names: string[] = [];
+
+    for (const part of this.types.partsOfType(type)) {
+      if (part.kind != TypeKind.Literal || !this.types.isLiteralKeys(part)) {
+        return [];
+      }
+
+      names.push(part.text);
+    }
+
+    return names;
+  }
+
+  private keyedMerged(
+    property: Property,
+    names: Read<string[]>,
+    target: Type | undefined,
+    slots: SpreadSlot[],
+    module: int,
+  ): boolean {
+    const tree = this.types.program.tree;
+
+    const hint = this.types.spreadFieldHint(target, names[0] ?? "");
+    const value = tree.exprOf(property.valueId);
+    const type = this.typed(value, hint, module);
+    if (type.kind == TypeKind.Error) {
+      return false;
+    }
+
+    const optional = this.types.optional(type);
+
+    for (const name of names) {
+      const slot = slots.find((one) => one.name == name);
+      if (slot == undefined) {
+        slots.push({ name, type: optional });
+
+        continue;
+      }
+
+      const joined = this.types.unify(slot.type, type);
+      if (joined == undefined || joined.kind == TypeKind.Error) {
+        this.errors.write(module, property.loc, Code.KeyedValuesDiffer, {
+          word: name,
+        });
+
+        return false;
+      }
+
+      slot.type = joined;
+    }
+
+    return true;
   }
 
   private readonly isEnumMemberKey(key: Expr, module: int): boolean {

@@ -1,0 +1,54 @@
+main.tz:24:7: error TZ3534: the fields that '"wood" | "ore"' names must all be in 'Loot' and have one type
+  loot[name] = "x";
+      ^
+main.tz:25:7: error TZ2754: type 'Same' can be indexed only by a key known when compiling: a string literal, or a constant declared with one, such as 'const key = "name"'; keys computed when the program runs need a dictionary: declare it as one, e.g. 'const d: Record<string, int> = {}'
+  same[text] = 1;
+      ^
+main.tz:26:7: error TZ2647: property 'other' does not exist on type 'Same'
+  same["other"] = 1;
+      ^
+main.tz:27:8: error TZ2838: cannot assign to 'at' because it is a read-only field of 'Fixed'
+  fixed["at"] = 2;
+       ^
+main.tz:28:8: error TZ2838: cannot assign to 'at' because it is a read-only field of 'Fixed'
+  fixed["at"]++;
+       ^
+main.tz:29:19: error TZ2501: type 'string' is not assignable to type 'int'
+  fixed["more"] = "x";
+                  ^
+main.tz:30:8: error TZ2704: cannot assign to 'wood' because it is a read-only field of 'Shelf'; only its constructor can set it
+  shelf["wood"] = 4;
+       ^
+main.tz:31:8: error TZ2652: 'ore' is private in class 'Shelf'
+  shelf["ore"] = 4;
+       ^
+main.tz:32:8: error TZ2754: type 'Shelf' can be indexed only by a key known when compiling: a string literal, or a constant declared with one, such as 'const key = "name"'; keys computed when the program runs need a dictionary: declare it as one, e.g. 'const d: Record<string, int> = {}'
+  shelf[text] = 4;
+       ^
+main.tz:36:45: error TZ3535: the fields that '"wood" | "ore"' names are of type 'int', not optional; the object gets only one of them, so the others would be missing
+  const first: { wood: int; ore: int } = { [name]: 1 };
+                                            ^
+main.tz:37:37: error TZ3534: the fields that '"wood" | "stone"' names must all be in '{ wood?: int }' and have one type
+  const second: { wood?: int } = { [other]: 1 };
+                                    ^
+main.tz:38:26: error TZ3534: the fields that '"wood" | "ore"' names must all be in 'Loot' and have one type
+  const third: Loot = { [name]: 1 };
+                         ^
+main.tz:39:24: error TZ2501: type '{ wood: string | undefined; ore: string | undefined }' is not assignable to type 'Same'
+  const fourth: Same = { [name]: "x" };
+                       ^
+main.tz:39:34: error TZ2501: type 'string' is not assignable to type 'int | undefined'
+  const fourth: Same = { [name]: "x" };
+                                 ^
+main.tz:40:23: error TZ2501: type '{ wood: int | undefined; ore: int | undefined; more: int }' is not assignable to type 'Same'
+  const fifth: Same = { [name]: 1, more: 2 };
+                      ^
+main.tz:49:6: error TZ2838: cannot assign to 'at' because it is a read-only field of '{ readonly at: int }'
+part.at = 2;
+     ^
+main.tz:50:7: error TZ2838: cannot assign to 'wood' because it is a read-only field of '{ readonly wood?: int; readonly ore?: int }'
+shown.wood = 2;
+      ^
+main.tz:51:7: error TZ2647: property 'other' does not exist on type '{ readonly at?: int; more?: int }'
+loose.other = 3;
+      ^

@@ -1,0 +1,3 @@
+main.tz
+  2:7 early: int
+  3:7 countOf: (readonly T[]) => int

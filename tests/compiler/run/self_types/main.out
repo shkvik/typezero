@@ -1,0 +1,2 @@
+b { at: 1, less: { less: { at: 3 } } } { at: 1, more: { at: 2, name: 'a' } }
+{ at: 1, how: 2, keys: [ 'at', 'how', 'keys' ] } { value: 'x', rest: { value: 'y' } } { size: 1, right: { left: { size: 2 } } } { id: 1, name: 'l', copy: { id: 2, name: 'c' } }

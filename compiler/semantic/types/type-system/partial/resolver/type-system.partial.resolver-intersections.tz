@@ -16,12 +16,61 @@ partial class TypeSystem {
 
     const args = tree.typeRefsOf(ref.argsList);
     const parts = this.resolveAll(args, context);
+    if (parts.some((part) => this.openObjects.has(part.id))) {
+      return this.openIntersection(ref, parts, context);
+    }
+
+    return this.joinedAll(parts, ref.loc, context);
+  }
+
+  private openIntersection(
+    ref: TypeRef,
+    parts: Read<Type[]>,
+    context: Read<TypeContext>,
+  ): Type {
+    const ids = parts.map((part) => `${part.id}`);
+    const key = `${context.module} ${ref.loc} ${ids.join(" ")}`;
+    const known = this.openJoins.get(key);
+    if (known != undefined) {
+      this.openJoins.set(key, { type: known.type, isEntered: true });
+
+      return known.type;
+    }
+
+    const type = this.store.reserveObject();
+    const label = parts.map((part) => this.typeText(part)).join(" & ");
+
+    this.store.label(type, label);
+    this.openJoins.set(key, { type, isEntered: false });
+
+    const joined = this.joinedAll(parts, ref.loc, context);
+    const isEntered = this.openJoins.get(key)?.isEntered == true;
+
+    this.openJoins.delete(key);
+
+    if (!isEntered || joined.kind == TypeKind.Error) {
+      return joined;
+    }
+    if (joined.kind != TypeKind.Object) {
+      return this.store.plain(TypeKind.Error);
+    }
+
+    this.store.fillObject(type, this.store.fieldsOf(joined));
+
+    return type;
+  }
+
+  private joinedAll(
+    parts: Read<Type[]>,
+    loc: int,
+    context: Read<TypeContext>,
+  ): Type {
     let joined = parts[0] ?? this.store.plain(TypeKind.Error);
 
     for (let index = 1; index < parts.length; index++) {
       const part = parts[index];
 
-      joined = this.joined(joined, part, ref.loc, context);
+      joined = this.joined(joined, part, loc, context);
     }
 
     return joined;
@@ -47,7 +96,7 @@ partial class TypeSystem {
     }
     if (
       second.kind == TypeKind.Object &&
-      this.store.fieldsOf(second).length == 0
+      this.fieldNames(second).length == 0
     ) {
       return this.withoutUndefined(first);
     }
@@ -108,11 +157,11 @@ partial class TypeSystem {
     }
 
     const fields: ObjectField[] = [];
+    const first = this.shownFields(left);
+    const second = this.shownFields(right);
 
-    for (const own of this.store.fieldsOf(left)) {
-      const other = this.store
-        .fieldsOf(right)
-        .find((one) => one.name == own.name);
+    for (const own of first) {
+      const other = second.find((one) => one.name == own.name);
       const both = this.sameField(own, other, loc, context);
       if (both == undefined) {
         return undefined;
@@ -121,8 +170,8 @@ partial class TypeSystem {
       fields.push(both);
     }
 
-    for (const added of this.store.fieldsOf(right)) {
-      if (!this.store.fieldsOf(left).some((one) => one.name == added.name)) {
+    for (const added of second) {
+      if (!first.some((one) => one.name == added.name)) {
         fields.push(added);
       }
     }

@@ -1,0 +1,3 @@
+main.tz:17:7: error TZ3527: this key may name the field 'wood', which is checked before a call elsewhere and must not change unseen; give the key a written type, e.g. a parameter 'key: Card', or assign the field by name, as in 'o.wood = v'
+  loot[name] = undefined;
+      ^

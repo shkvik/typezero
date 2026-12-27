@@ -11,11 +11,13 @@ import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import {
   DictKind,
   DictType,
+  InstanceType,
   LiteralKind,
   ObjectType,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
+import { kDot } from "../../../source-texts/const/source-texts.const.tz";
 
 partial class ExpressionTypes {
   private objectIndexed(
@@ -36,9 +38,7 @@ partial class ExpressionTypes {
     const indexExpr = tree.exprOf(expr.indexId);
     const name = this.constantKeyOf(indexExpr, key, module);
     if (name != undefined) {
-      const member = this.types.keyedMember(expr, name);
-
-      return this.memberOf(member, object, module);
+      return this.namedIndexed(expr, name, object, module);
     }
 
     const exprIndex = tree.exprOf(expr.indexId);
@@ -48,32 +48,189 @@ partial class ExpressionTypes {
       return chosen;
     }
 
+    this.runtimeKeyReport(expr, object, key, module);
+
+    return error;
+  }
+
+  private namedIndexed(
+    expr: IndexExpr,
+    name: string,
+    object: Type,
+    module: int,
+  ): Type {
+    const tree = this.types.program.tree;
+
+    const member = this.types.keyedMember(expr, name);
+    const holder = tree.exprOf(expr.objectId);
+    if (this.pathKey(holder, module) == undefined) {
+      return this.memberOf(member, object, module);
+    }
+
+    return this.typed(member, undefined, module);
+  }
+
+  private keyedPath(expr: IndexExpr, module: int): string | undefined {
+    const tree = this.types.program.tree;
+
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind != ExprKind.StringLit && index.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const name = this.constantKey(index, module);
+    if (name == undefined || name.includes(kDot)) {
+      return undefined;
+    }
+
+    const object = this.pathKey(tree.exprOf(expr.objectId), module);
+    if (object == undefined) {
+      return undefined;
+    }
+
+    return object + kDot + name;
+  }
+
+  private runtimeKeyReport(
+    expr: IndexExpr,
+    object: Type,
+    key: Type,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
     const first = this.types.typeText(object);
     const defined = this.types.definedType(key);
     if (this.types.isNumber(defined)) {
       this.errors.write(module, expr.loc, Code.ObjectNumberedKey, { first });
 
-      return error;
+      return;
     }
     if (defined.kind == TypeKind.String || defined.kind == TypeKind.Template) {
       this.errors.write(module, expr.loc, Code.ObjectRuntimeKey, { first });
 
-      return error;
+      return;
     }
     if (defined.kind == TypeKind.Boolean) {
+      const index = tree.exprOf(expr.indexId);
       const shown = this.types.typeText(key);
 
-      this.errors.write(
-        module,
-        tree.exprOf(expr.indexId).loc,
-        Code.ObjectKeyNotString,
-        {
-          first: shown,
-        },
-      );
+      this.errors.write(module, index.loc, Code.ObjectKeyNotString, {
+        first: shown,
+      });
+    }
+  }
+
+  private readonly isKeyedHolder(holder: Type): boolean {
+    if (holder.kind == TypeKind.Instance) {
+      return !this.types.isLibraryModule(holder.module);
     }
 
-    return error;
+    return holder.kind == TypeKind.Object && !this.types.isLibraryShape(holder);
+  }
+
+  private keyedDeclared(
+    target: IndexExpr,
+    holder: Type,
+    module: int,
+  ): Type | undefined {
+    const tree = this.types.program.tree;
+
+    const index = tree.exprOf(target.indexId);
+    const key = this.peekType(index, module);
+    const name = this.constantKeyOf(index, key, module);
+    if (name != undefined) {
+      const member = this.types.keyedMember(target, name);
+
+      return this.assignedDeclared(member, module);
+    }
+
+    const choices = this.keyChoices(index, key, module);
+    if (choices == undefined) {
+      this.runtimeKeyReport(target, holder, key, module);
+
+      return undefined;
+    }
+
+    return this.choicesDeclared(target, holder, choices, module);
+  }
+
+  private choicesDeclared(
+    target: IndexExpr,
+    holder: Type,
+    choices: Type,
+    module: int,
+  ): Type | undefined {
+    let common: Type | undefined = undefined;
+
+    for (const part of this.types.partsOfType(choices)) {
+      if (part.kind != TypeKind.Literal) {
+        return undefined;
+      }
+
+      const member = this.types.keyedMember(target, part.text);
+      const declared = this.assignedDeclared(member, module);
+      if (declared == undefined || declared.kind == TypeKind.Error) {
+        return undefined;
+      }
+      if (common != undefined && common.id != declared.id) {
+        this.errors.write(module, target.loc, Code.KeyedFieldsDiffer, {
+          word: this.types.typeText(choices),
+          other: this.types.typeText(holder),
+        });
+
+        return undefined;
+      }
+
+      common = declared;
+    }
+
+    return common;
+  }
+
+  private instanceIndexed(
+    expr: IndexExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type {
+    const tree = this.types.program.tree;
+
+    const index = tree.exprOf(expr.indexId);
+    const key = this.typed(index, undefined, module);
+    const error = this.types.store.plain(TypeKind.Error);
+    if (key.kind == TypeKind.Error) {
+      return error;
+    }
+
+    const name = this.constantKeyOf(index, key, module);
+    if (name != undefined) {
+      return this.namedIndexed(expr, name, instance, module);
+    }
+
+    const choices = this.keyChoices(index, key, module);
+    if (choices == undefined) {
+      this.runtimeKeyReport(expr, instance, key, module);
+
+      return error;
+    }
+
+    const types: Type[] = [];
+
+    for (const part of this.types.partsOfType(choices)) {
+      if (part.kind != TypeKind.Literal) {
+        return error;
+      }
+
+      const member = this.types.keyedMember(expr, part.text);
+      const type = this.memberOf(member, instance, module);
+      if (type.kind == TypeKind.Error) {
+        return error;
+      }
+
+      types.push(type);
+    }
+
+    return this.types.store.unionOf(types);
   }
 
   private chosenField(
@@ -187,10 +344,6 @@ partial class ExpressionTypes {
     ) {
       return false;
     }
-    if (this.isEnumKey(key)) {
-      return false;
-    }
-
     const indexExpr = tree.exprOf(target.indexId);
     const choices = this.keyChoices(indexExpr, key, module);
     const field = this.chosenField(object, choices);
@@ -206,40 +359,12 @@ partial class ExpressionTypes {
       }
     }
 
-    return this.keyedFieldWrite(target, object, field, names, module);
+    return this.keyedReadonlyCheck(target, object, names, module);
   }
 
-  private readonly isEnumKey(key: Type): boolean {
-    const label = this.types.store.labelOf(key);
-    if (label == undefined) {
-      return false;
-    }
-
-    for (let index = 0; index < this.types.program.modules.length; index++) {
-      const opened = this.types.program.modules[index];
-      if (opened == undefined || opened.source.isLibrary) {
-        continue;
-      }
-
-      const record = this.record(index);
-      if (record == undefined) {
-        continue;
-      }
-
-      for (const decl of record.enums.values()) {
-        if (decl.name == label) {
-          return true;
-        }
-      }
-    }
-
-    return false;
-  }
-
-  private keyedFieldWrite(
+  private keyedReadonlyCheck(
     target: Expr,
     object: ObjectType,
-    field: Type,
     names: Read<string[]>,
     module: int,
   ): boolean {
@@ -248,25 +373,9 @@ partial class ExpressionTypes {
     );
     if (isReadonly) {
       this.errors.write(module, target.loc, Code.KeyedReadonly, kNoDetails);
-
-      return true;
     }
 
-    const assigned = this.assignedFieldNames();
-    const isKnown = names.every((name) => assigned.has(name));
-    const isLoose =
-      this.types.isOptional(field) ||
-      field.kind == TypeKind.Union ||
-      field.kind == TypeKind.Literal;
-    if (!isLoose || isKnown) {
-      return false;
-    }
-
-    this.errors.write(module, target.loc, Code.KeyedByName, {
-      word: this.types.typeText(field),
-    });
-
-    return true;
+    return isReadonly;
   }
 
   private constantKeyOf(
@@ -276,6 +385,12 @@ partial class ExpressionTypes {
   ): string | undefined {
     if (index.kind == ExprKind.StringLit) {
       return index.value;
+    }
+    if (index.kind == ExprKind.Member) {
+      const member = this.constantKey(index, module);
+      if (member != undefined) {
+        return member;
+      }
     }
     if (key.kind == TypeKind.Literal && key.literal == LiteralKind.String) {
       return key.text;
@@ -411,6 +526,8 @@ partial class ExpressionTypes {
 
     const target = tree.exprOf(expr.operandId);
     const boolean = this.types.store.plain(TypeKind.Boolean);
+
+    this.forgetFieldsNamed(target, module);
 
     if (this.dictDeleteCheck(expr, module)) {
       return boolean;

@@ -40,7 +40,9 @@ partial class ScopeTraversal {
           tree.declaratorsOf(statement.declsList),
         );
       case StmtKind.Function:
-        return this.traverseFunction(program, statement);
+        this.traverseFunction(program, statement);
+
+        return this.scopes.markLive(statement.name);
       case StmtKind.Expr:
         const expr = tree.exprOf(statement.exprId);
 

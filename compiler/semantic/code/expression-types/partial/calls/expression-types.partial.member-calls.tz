@@ -167,6 +167,8 @@ partial class ExpressionTypes {
       return this.fieldValueCall(expr, member, fact, CallKind.Own, module);
     }
 
+    this.filledArrayNote(expr, wanted, module);
+
     const object = this.receiverOf(
       tree.exprOf(member.objectId),
       member.optional,
