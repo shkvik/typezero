@@ -10,7 +10,53 @@ import {
 } from "../../program/syntax/types/syntax.types.modules.tz";
 import { Stmt } from "../../program/syntax/types/syntax.types.statements.tz";
 
+const kRegexName = "RegExp";
+const kParseName = "parse";
+
 export class LibraryMentions {
+  private isRegexSeen: boolean;
+  private isRegexRead: boolean;
+
+  public constructor() {
+    this.isRegexSeen = false;
+    this.isRegexRead = false;
+  }
+
+  public readonly hasRegex(): boolean {
+    return this.isRegexSeen;
+  }
+
+  public readonly hasRegexText(): boolean {
+    return this.isRegexRead;
+  }
+
+  public regexNoted(tokens: Read<Token[]>): void {
+    for (let index = 0; index < tokens.length; index++) {
+      const token = tokens[index];
+      const isNamed =
+        token.kind == TokenKind.Identifier && token.text == kRegexName;
+      if (isNamed || token.kind == TokenKind.Regex) {
+        this.isRegexSeen = true;
+      }
+      if (isNamed && this.isReading(tokens, index)) {
+        this.isRegexRead = true;
+      }
+    }
+  }
+
+  private readonly isReading(tokens: Read<Token[]>, index: int): boolean {
+    const next = tokens[index + 1];
+    const after = tokens[index + 2];
+    if (next == undefined || after == undefined) {
+      return false;
+    }
+    if (next.kind == TokenKind.Dot) {
+      return after.text == kParseName;
+    }
+
+    return next.kind == TokenKind.LParen && after.kind != TokenKind.String;
+  }
+
   private readonly grouped(
     groups: Map<string, ModuleName[]>,
     module: string,

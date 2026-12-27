@@ -1,0 +1,240 @@
+import {
+  RegexFold,
+  isLeadUnit,
+  isTrailUnit,
+  kLastPoint,
+  pairJoined,
+} from "./regex_codes.tz";
+
+export const kNoUnit = -1;
+
+const kDigits = "0123456789";
+const kHexDigits = "0123456789abcdef";
+
+export class RegexCursor {
+  public readonly text: string;
+  public readonly isSets: boolean;
+  public readonly isUnicode: boolean;
+  public index: int;
+  public depth: int;
+  public hasNames: boolean;
+  public isIgnoringCase: boolean;
+  public isMultiline: boolean;
+  public isDotAll: boolean;
+  public error: string;
+  public errorAt: int;
+
+  public constructor(text: string, flags: Read<string>) {
+    this.text = text;
+    this.isSets = flags.includes("v");
+    this.isUnicode = this.isSets || flags.includes("u");
+    this.index = 0;
+    this.depth = 0;
+    this.hasNames = false;
+    this.isIgnoringCase = flags.includes("i");
+    this.isMultiline = flags.includes("m");
+    this.isDotAll = flags.includes("s");
+    this.error = "";
+    this.errorAt = 0;
+  }
+
+  public readonly fold(): RegexFold {
+    if (!this.isIgnoringCase) {
+      return RegexFold.Exact;
+    }
+    if (this.isUnicode) {
+      return RegexFold.Unicode;
+    }
+
+    return RegexFold.Plain;
+  }
+
+  public readonly isFailed(): boolean {
+    return this.error != "";
+  }
+
+  public fail(message: string): boolean {
+    if (this.error == "") {
+      this.error = message;
+      this.errorAt = this.index;
+    }
+
+    return false;
+  }
+
+  public failedUnit(message: string): int {
+    this.fail(message);
+
+    return kNoUnit;
+  }
+
+  public renameError(message: string): void {
+    this.error = message;
+  }
+
+  public readonly isAtEnd(): boolean {
+    return this.index >= this.text.length;
+  }
+
+  public readonly charAt(at: int): string {
+    return this.text.slice(at, at + 1);
+  }
+
+  public readonly current(): string {
+    return this.charAt(this.index);
+  }
+
+  public readonly isAt(char: Read<string>): boolean {
+    return this.current() == char;
+  }
+
+  public readonly isNextAt(char: Read<string>): boolean {
+    return this.charAt(this.index + 1) == char;
+  }
+
+  public readonly isDoubleAt(char: Read<string>): boolean {
+    return this.isAt(char) && this.isNextAt(char);
+  }
+
+  public accept(char: Read<string>): boolean {
+    if (!this.isAt(char)) {
+      return false;
+    }
+
+    this.index += 1;
+
+    return true;
+  }
+
+  public readonly unitAt(at: int): int {
+    if (at < 0 || at >= this.text.length) {
+      return kNoUnit;
+    }
+
+    return this.text.charCodeAt(at);
+  }
+
+  public readonly isDigitAt(at: int): boolean {
+    const char = this.charAt(at);
+
+    return char != "" && kDigits.includes(char);
+  }
+
+  public readonly digitAt(at: int): int {
+    return kDigits.indexOf(this.charAt(at));
+  }
+
+  public readonly hexAt(at: int): int {
+    const char = this.charAt(at).toLowerCase();
+    if (char == "") {
+      return kNoUnit;
+    }
+
+    return kHexDigits.indexOf(char);
+  }
+
+  public readonly pairAt(at: int): int {
+    const lead = this.unitAt(at);
+    const trail = this.unitAt(at + 1);
+    if (!isLeadUnit(lead) || !isTrailUnit(trail)) {
+      return kNoUnit;
+    }
+
+    return pairJoined(lead, trail);
+  }
+
+  public nextChar(): int {
+    const pair = this.pairAt(this.index);
+    if (this.isUnicode && pair != kNoUnit) {
+      this.index += 2;
+
+      return pair;
+    }
+
+    const unit = this.unitAt(this.index);
+
+    this.index += 1;
+
+    return unit;
+  }
+
+  public readHex(count: int): int {
+    let value = 0;
+
+    for (let offset = 0; offset < count; offset++) {
+      const digit = this.hexAt(this.index + offset);
+      if (digit < 0) {
+        return kNoUnit;
+      }
+
+      value = value * 16 + digit;
+    }
+
+    this.index += count;
+
+    return value;
+  }
+
+  public unicodeEscape(isUnicode: boolean): int {
+    if (isUnicode && this.isAt("{")) {
+      return this.bracedCodePoint();
+    }
+
+    const value = this.readHex(4);
+    if (value < 0 || !isUnicode || !isLeadUnit(value)) {
+      return value;
+    }
+
+    return this.trailedEscape(value);
+  }
+
+  private bracedCodePoint(): int {
+    const start = this.index;
+    let value = 0;
+    let digits = 0;
+
+    this.index += 1;
+
+    let digit = this.hexAt(this.index);
+
+    while (digit >= 0) {
+      value = value * 16 + digit;
+      this.index += 1;
+      digits += 1;
+
+      if (value > kLastPoint) {
+        this.index = start;
+
+        return kNoUnit;
+      }
+
+      digit = this.hexAt(this.index);
+    }
+
+    if (digits == 0 || !this.accept("}")) {
+      this.index = start;
+
+      return kNoUnit;
+    }
+
+    return value;
+  }
+
+  private trailedEscape(lead: int): int {
+    const before = this.index;
+    if (!this.isAt("\\") || !this.isNextAt("u")) {
+      return lead;
+    }
+
+    this.index += 2;
+
+    const trail = this.readHex(4);
+    if (trail >= 0 && isTrailUnit(trail)) {
+      return pairJoined(lead, trail);
+    }
+
+    this.index = before;
+
+    return lead;
+  }
+}

@@ -3,7 +3,10 @@ import { Loader } from "../loader.tz";
 import { ModulePath } from "../../../program/ast/types/ast.types.modules.tz";
 import { kLibrary } from "../../../program/library/library-modules/const/library-modules.const.tz";
 import { kBuiltinSources } from "../../../program/library/library-modules/const/library-modules.const.tables.tz";
-import { LibraryModule } from "../../../program/library/library-modules/types/library-modules.types.tz";
+import {
+  LibraryAccess,
+  LibraryModule,
+} from "../../../program/library/library-modules/types/library-modules.types.tz";
 import { kDeclarationExtension } from "../../../program/module/const/module.const.tz";
 import {
   BuiltinFile,
@@ -90,9 +93,22 @@ partial class Loader {
       this.runtimeVisited(library);
     }
 
+    if (this.mentions.hasRegex()) {
+      this.accessVisited(LibraryAccess.Mentioned);
+    }
+    if (this.mentions.hasRegexText()) {
+      this.accessVisited(LibraryAccess.Parsed);
+    }
+
     const map = kLibrary.named(kMapLibrary);
     if (map != undefined) {
       this.runtimeVisited(map);
+    }
+  }
+
+  private accessVisited(access: LibraryAccess): void {
+    for (const library of kLibrary.modulesOf(access)) {
+      this.runtimeVisited(library);
     }
   }
 
@@ -200,11 +216,13 @@ partial class Loader {
     return { path, text, isLibrary: true, pieces };
   }
 
-  private readonly implicitImports(
+  private implicitImports(
     isLibrary: boolean,
     file: Read<SourceFile>,
     tokens: Read<Token[]>,
   ): ImportDecl[] {
+    this.mentions.regexNoted(tokens);
+
     if (isLibrary) {
       return [];
     }

@@ -1,0 +1,144 @@
+import { Raw, peekAt, unitAt } from "tz:unsafe";
+import {
+  RegexEdge,
+  isLeadUnit,
+  isTrailUnit,
+  pairJoined,
+} from "./regex_codes.tz";
+
+export const kNoPlace = -1;
+
+@InPlace()
+export class RegexCells<C> {
+  public readonly start: Raw<C>;
+  public readonly size: int;
+
+  public constructor(start: Raw<C>, size: int) {
+    this.start = start;
+    this.size = size;
+  }
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the writer puts into a program only places inside of it",
+})
+export function codeAt(program: Raw<int>, at: int): int {
+  return peekAt(program, at);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the place is checked against the size of the text",
+})
+export function unitOf<C>(text: RegexCells<C>, at: int): int {
+  if (at < 0 || at >= text.size) {
+    return kNoPlace;
+  }
+
+  return unitAt(text.start, at);
+}
+
+export function isInsidePair<C>(text: RegexCells<C>, at: int): boolean {
+  if (at <= 0 || at >= text.size) {
+    return false;
+  }
+
+  return (
+    isTrailUnit(unitOf(text, at)) && isLeadUnit(unitOf(text, at - 1))
+  );
+}
+
+export function isUnitIn(program: Raw<int>, set: int, unit: int): boolean {
+  if (unit < 0) {
+    return false;
+  }
+  if (unit < 256) {
+    return ((codeAt(program, set + (unit >> 5)) >> (unit & 31)) & 1) == 1;
+  }
+
+  const start = set + 9;
+  let low = 0;
+  let high = codeAt(program, set + 8) / 2 - 1;
+
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (unit < codeAt(program, start + middle * 2)) {
+      high = middle - 1;
+    } else if (unit > codeAt(program, start + middle * 2 + 1)) {
+      low = middle + 1;
+    } else {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function pointAfter<C>(text: RegexCells<C>, at: int): int {
+  const unit = unitOf(text, at);
+  if (isTrailUnit(unit) && isInsidePair(text, at)) {
+    return kNoPlace;
+  }
+  if (isLeadUnit(unit) && isInsidePair(text, at + 1)) {
+    return pairJoined(unit, unitOf(text, at + 1));
+  }
+
+  return unit;
+}
+
+export function pointBefore<C>(text: RegexCells<C>, at: int): int {
+  const unit = unitOf(text, at - 1);
+  if (isLeadUnit(unit) && isInsidePair(text, at)) {
+    return kNoPlace;
+  }
+  if (isTrailUnit(unit) && isInsidePair(text, at - 1)) {
+    return pairJoined(unitOf(text, at - 2), unit);
+  }
+
+  return unit;
+}
+
+function isWordUnit(unit: int): boolean {
+  return (
+    (unit >= 97 && unit <= 122) ||
+    (unit >= 65 && unit <= 90) ||
+    (unit >= 48 && unit <= 57) ||
+    unit == 95
+  );
+}
+
+function isWordAt<C>(text: RegexCells<C>, at: int, isWide: boolean): boolean {
+  if (at < 0 || at >= text.size) {
+    return false;
+  }
+
+  const unit = unitOf(text, at);
+
+  return isWordUnit(unit) || (isWide && (unit == 383 || unit == 8490));
+}
+
+function isLineBreak(unit: int): boolean {
+  return unit == 10 || unit == 13 || unit == 8232 || unit == 8233;
+}
+
+export function isEdgeAt<C>(text: RegexCells<C>, edge: int, at: int): boolean {
+  switch (edge) {
+    case RegexEdge.Start:
+      return at == 0;
+    case RegexEdge.End:
+      return at == text.size;
+    case RegexEdge.LineStart:
+      return at == 0 || isLineBreak(unitOf(text, at - 1));
+    case RegexEdge.LineEnd:
+      return at == text.size || isLineBreak(unitOf(text, at));
+    case RegexEdge.Word:
+      return isWordAt(text, at - 1, false) != isWordAt(text, at, false);
+    case RegexEdge.Inner:
+      return isWordAt(text, at - 1, false) == isWordAt(text, at, false);
+    case RegexEdge.WideWord:
+      return isWordAt(text, at - 1, true) != isWordAt(text, at, true);
+    default:
+      return isWordAt(text, at - 1, true) == isWordAt(text, at, true);
+  }
+}

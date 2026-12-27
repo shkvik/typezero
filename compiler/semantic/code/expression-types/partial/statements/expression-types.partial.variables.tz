@@ -458,8 +458,9 @@ partial class ExpressionTypes {
 
       const given = this.checked(init, type, module, kNoPlace);
       const constant = this.keptConstant(variable, init, given, module);
+      const placed = this.placedNumber(init, given, type, module);
 
-      this.setDoorGiven(key, given);
+      this.setDoorGiven(key, placed);
 
       return this.setDoorConstant(key, constant);
     }

@@ -1,0 +1,8 @@
+main.tz
+  2:10 pick: (int) => string[] | undefined
+  10:10 either: (int) => string[] | int
+  18:10 main: () => void
+  19:9 list: string[] | undefined
+  20:9 match: RegExpMatchArray | undefined
+  21:9 other: string[] | int
+  36:14 part: string

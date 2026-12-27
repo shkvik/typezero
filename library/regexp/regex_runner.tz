@@ -1,0 +1,526 @@
+import { Raw } from "tz:unsafe";
+import {
+  RegexFold,
+  RegexHead,
+  RegexOp,
+  kRegexInfinity,
+} from "./regex_codes.tz";
+import { foldRuns, isFoldedSame } from "./regex_folds.tz";
+import {
+  RegexEntry,
+  RegexState,
+  entryHigh,
+  entryKind,
+  entryLow,
+} from "./regex_state.tz";
+import {
+  charPassed,
+  isProgressed,
+  runBack,
+  runEnd,
+  runFailed,
+  runMore,
+  runStarted,
+} from "./regex_runs.tz";
+import {
+  RegexCells,
+  codeAt,
+  isEdgeAt,
+  isInsidePair,
+  isUnitIn,
+  kNoPlace,
+  pointAfter,
+  unitOf,
+} from "./regex_texts.tz";
+
+const kNoteSize = 3;
+
+@InPlace()
+class Spot {
+  public readonly pc: int;
+  public readonly at: int;
+
+  public constructor(pc: int, at: int) {
+    this.pc = pc;
+    this.at = at;
+  }
+}
+
+function backed<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  base: int,
+): Spot {
+  const row = text.size + 1;
+
+  while (state.stack.length > base) {
+    const entry = state.taken();
+    const high = entryHigh(entry);
+    const low = entryLow(entry);
+    let next = kNoPlace;
+
+    switch (entryKind(entry)) {
+      case RegexEntry.Go:
+        state.worked(1, text.size);
+
+        return new Spot(high, low);
+      case RegexEntry.Restore:
+        state.put(high, low - 1);
+        break;
+      case RegexEntry.Failed:
+        state.failed(high * row + low);
+        break;
+      case RegexEntry.RunBack:
+        next = runBack(program, text, state, high, low);
+        break;
+      case RegexEntry.RunMore:
+        next = runMore(program, text, state, high, low);
+        break;
+      case RegexEntry.RunFailed:
+        runFailed(program, text, state, high, low);
+        break;
+      default:
+        break;
+    }
+
+    if (next != kNoPlace) {
+      state.worked(1, text.size);
+
+      return new Spot(runEnd(program, high), next);
+    }
+  }
+
+  return new Spot(0, kNoPlace);
+}
+
+function referencePassed<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): int {
+  const isBack = codeAt(program, pc + 1) == 1;
+  const isUnicode = codeAt(program, pc + 2) == 1;
+  const fold = codeAt(program, pc + 3);
+  const count = codeAt(program, pc + 4);
+  let from = -1;
+  let to = -1;
+
+  for (let index = 0; index < count; index++) {
+    const group = codeAt(program, pc + 5 + index);
+    const start = state.cell(group * 2);
+    const end = state.cell(group * 2 + 1);
+
+    if (start >= 0 && end >= 0) {
+      from = start;
+      to = end;
+    }
+  }
+
+  const size = Math.max(to - from, 0);
+  let next = at + size;
+  let first = at;
+
+  if (isBack) {
+    next = at - size;
+    first = next;
+  }
+
+  const isOutside = next < 0 || next > text.size;
+  if (isOutside || !isSameText(text, state, from, first, size, fold)) {
+    return kNoPlace;
+  }
+  if (isUnicode && isInsidePair(text, next)) {
+    return kNoPlace;
+  }
+
+  return next;
+}
+
+function isSameText<C>(
+  text: RegexCells<C>,
+  state: RegexState,
+  from: int,
+  first: int,
+  size: int,
+  fold: int,
+): boolean {
+  if (fold != RegexFold.Exact && size > 0 && state.folds.length == 0) {
+    state.folds = foldRuns(fold);
+  }
+
+  let index = 0;
+
+  while (index < size) {
+    const own = unitOf(text, from + index);
+    const other = unitOf(text, first + index);
+    let width = 1;
+
+    if (fold == RegexFold.Unicode && index + 1 < size) {
+      const ownPoint = pointAfter(text, from + index);
+      const otherPoint = pointAfter(text, first + index);
+
+      if (ownPoint > 65535 && otherPoint > 65535) {
+        if (!isFoldedSame(state.folds, ownPoint, otherPoint)) {
+          return false;
+        }
+
+        width = 2;
+      }
+    }
+    if (width == 1 && !isUnitSame(state, own, other, fold)) {
+      return false;
+    }
+
+    index += width;
+  }
+
+  return true;
+}
+
+function isUnitSame(
+  state: Read<RegexState>,
+  own: int,
+  other: int,
+  fold: int,
+): boolean {
+  if (own == other) {
+    return true;
+  }
+
+  return fold != RegexFold.Exact && isFoldedSame(state.folds, own, other);
+}
+
+function noted<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): boolean {
+  if (!state.isNoting || !isProgressed(program, state, pc + 2, at)) {
+    return true;
+  }
+
+  const note = codeAt(program, pc + 1);
+  if (state.isFailed(note * (text.size + 1) + at)) {
+    return false;
+  }
+
+  state.pushed(RegexEntry.Failed, note, at);
+
+  return true;
+}
+
+function looked<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): boolean {
+  const base = state.stack.length;
+  const isNegated = codeAt(program, pc + 1) == 1;
+  const end = matched(program, text, state, pc + 3, at);
+  if (!isNegated) {
+    if (end != kNoPlace) {
+      state.optionsDropped(base);
+    }
+
+    return end != kNoPlace;
+  }
+
+  while (state.stack.length > base) {
+    const entry = state.taken();
+    if (entryKind(entry) == RegexEntry.Restore) {
+      state.put(entryHigh(entry), entryLow(entry) - 1);
+    }
+  }
+
+  return end == kNoPlace;
+}
+
+function looped(
+  program: Raw<int>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): int {
+  const count = state.cell(codeAt(program, pc + 1));
+  const exit = codeAt(program, pc + 5);
+  const body = pc + 6;
+  if (count < codeAt(program, pc + 2)) {
+    return body;
+  }
+  if (count >= codeAt(program, pc + 3)) {
+    return exit;
+  }
+  if (codeAt(program, pc + 4) == 1) {
+    state.pushed(RegexEntry.Go, body, at);
+
+    return exit;
+  }
+
+  state.pushed(RegexEntry.Go, exit, at);
+
+  return body;
+}
+
+function stepped(
+  program: Raw<int>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): boolean {
+  const counter = codeAt(program, pc + 1);
+  const count = state.cell(counter) + 1;
+  const isStill = state.cell(codeAt(program, pc + 2)) == at;
+  if (isStill && count > codeAt(program, pc + 3)) {
+    return false;
+  }
+
+  state.kept(counter, Math.min(count, kRegexInfinity - 1));
+
+  return true;
+}
+
+function setPassed<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  pc: int,
+  isPoint: boolean,
+  isBack: boolean,
+  at: int,
+): int {
+  const set = codeAt(program, pc + 1);
+
+  return charPassed(program, text, set, isPoint, isBack, at);
+}
+
+function matched<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  entry: int,
+  start: int,
+): int {
+  const base = state.stack.length;
+  const size = text.size;
+  let pc = entry;
+  let at = start;
+
+  while (true) {
+    let next = at;
+
+    switch (codeAt(program, pc)) {
+      case RegexOp.Unit:
+        if (at < size && unitOf(text, at) == codeAt(program, pc + 1)) {
+          next = at + 1;
+          pc += 2;
+        } else {
+          next = kNoPlace;
+        }
+
+        break;
+      case RegexOp.UnitBack:
+        if (at > 0 && unitOf(text, at - 1) == codeAt(program, pc + 1)) {
+          next = at - 1;
+          pc += 2;
+        } else {
+          next = kNoPlace;
+        }
+
+        break;
+      case RegexOp.Set:
+        next = setPassed(program, text, pc, false, false, at);
+        pc += 2;
+        break;
+      case RegexOp.SetBack:
+        next = setPassed(program, text, pc, false, true, at);
+        pc += 2;
+        break;
+      case RegexOp.Point:
+        next = setPassed(program, text, pc, true, false, at);
+        pc += 2;
+        break;
+      case RegexOp.PointBack:
+        next = setPassed(program, text, pc, true, true, at);
+        pc += 2;
+        break;
+      case RegexOp.Edge:
+        if (!isEdgeAt(text, codeAt(program, pc + 1), at)) {
+          next = kNoPlace;
+        }
+
+        pc += 2;
+        break;
+      case RegexOp.Fork:
+        state.pushed(RegexEntry.Go, codeAt(program, pc + 1), at);
+        pc += 2;
+        break;
+      case RegexOp.Jump:
+        pc = codeAt(program, pc + 1);
+        break;
+      case RegexOp.Save:
+        if (state.isKeeping) {
+          state.kept(codeAt(program, pc + 1), at);
+        }
+
+        pc += 2;
+        break;
+      case RegexOp.Clear:
+        const end = codeAt(program, pc + 2);
+
+        for (let cell = codeAt(program, pc + 1); cell < end; cell++) {
+          state.kept(cell, -1);
+        }
+
+        pc += 3;
+        break;
+      case RegexOp.Mark:
+        state.kept(codeAt(program, pc + 1), at);
+        pc += 2;
+        break;
+      case RegexOp.Moved:
+        if (state.cell(codeAt(program, pc + 1)) == at) {
+          next = kNoPlace;
+        }
+
+        pc += 2;
+        break;
+      case RegexOp.Note:
+        if (!noted(program, text, state, pc, at)) {
+          next = kNoPlace;
+        }
+
+        pc += kNoteSize + codeAt(program, pc + 2);
+        break;
+      case RegexOp.Run:
+        next = runStarted(program, text, state, pc, at);
+        pc = runEnd(program, pc);
+        break;
+      case RegexOp.Reference:
+        next = referencePassed(program, text, state, pc, at);
+        pc += 5 + codeAt(program, pc + 4);
+        break;
+      case RegexOp.Look:
+        if (!looked(program, text, state, pc, at)) {
+          next = kNoPlace;
+        }
+
+        pc = codeAt(program, pc + 2);
+        break;
+      case RegexOp.Zero:
+        state.kept(codeAt(program, pc + 1), 0);
+        pc += 2;
+        break;
+      case RegexOp.Loop:
+        pc = looped(program, state, pc, at);
+        break;
+      case RegexOp.Step:
+        if (!stepped(program, state, pc, at)) {
+          next = kNoPlace;
+        }
+
+        pc = codeAt(program, pc + 4);
+        break;
+      default:
+        return at;
+    }
+
+    if (next == kNoPlace) {
+      const spot = backed(program, text, state, base);
+      if (spot.at == kNoPlace) {
+        return kNoPlace;
+      }
+
+      pc = spot.pc;
+      next = spot.at;
+    }
+
+    at = next;
+  }
+}
+
+function firstPlace<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  set: int,
+  from: int,
+): int {
+  for (let at = from; at < text.size; at++) {
+    if (isUnitIn(program, set, unitOf(text, at))) {
+      return at;
+    }
+  }
+
+  return kNoPlace;
+}
+
+function triedAt<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  at: int,
+): boolean {
+  const end = matched(program, text, state, RegexHead.Entry, at);
+  if (end == kNoPlace) {
+    return false;
+  }
+
+  state.put(0, at);
+  state.put(1, end);
+
+  return true;
+}
+
+export function regexState(
+  program: Raw<int>,
+  isKeeping: boolean,
+): RegexState {
+  const hasBacks = codeAt(program, RegexHead.Backs) == 1;
+
+  const cells = codeAt(program, RegexHead.Cells);
+
+  return new RegexState(cells, isKeeping || hasBacks);
+}
+
+export function regexFound<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  from: int,
+  isSticky: boolean,
+): boolean {
+  const first = codeAt(program, RegexHead.First);
+  const size = text.size;
+  let at = from;
+
+  state.emptied();
+  state.limited(codeAt(program, RegexHead.Notes), size);
+
+  if (codeAt(program, RegexHead.Anchored) == 1 && from > 0) {
+    return false;
+  }
+
+  while (at >= 0 && at <= size) {
+    if (first > 0 && !isSticky) {
+      at = firstPlace(program, text, first, at);
+
+      if (at == kNoPlace) {
+        return false;
+      }
+    }
+    if (triedAt(program, text, state, at)) {
+      return true;
+    }
+    if (isSticky || codeAt(program, RegexHead.Anchored) == 1) {
+      return false;
+    }
+    at += 1;
+  }
+
+  return false;
+}

@@ -322,7 +322,7 @@ partial class ExpressionTypes {
     const lhs = tree.exprOf(expr.lhsId);
     const given = this.typed(lhs, expected, module);
     const rhs = tree.exprOf(expr.rhsId);
-    const left = this.matchBeforeList(given, rhs);
+    const left = this.matchBeforeList(lhs, given, rhs);
     if (left.kind == TypeKind.Error) {
       return left;
     }

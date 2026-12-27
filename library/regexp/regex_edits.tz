@@ -1,0 +1,333 @@
+import { TextBuilder } from "tz:text";
+import { Raw } from "tz:unsafe";
+import { RegexHead, kBitGlobal, kBitSticky } from "./regex_codes.tz";
+import { codeAt } from "./regex_texts.tz";
+import {
+  RegexWalk,
+  groupCount,
+  groupName,
+  hasBits,
+  placeAfter,
+  walkFound,
+  walkMoved,
+  walkRestarted,
+  walkStepped,
+} from "./regex_walk.tz";
+
+export class RegexEdit {
+  public readonly builder: TextBuilder;
+  public kept: int;
+
+  public constructor() {
+    this.builder = new TextBuilder();
+    this.kept = 0;
+  }
+}
+
+export function editMade(): RegexEdit {
+  return new RegexEdit();
+}
+
+export function editPut(
+  edit: RegexEdit,
+  walk: Read<RegexWalk>,
+  text: Read<string>,
+  given: Read<string>,
+): void {
+  edit.builder.addPart(text, edit.kept, walk.from);
+  edit.builder.add(given);
+  edit.kept = walk.to;
+}
+
+export function editDone(edit: RegexEdit, text: Read<string>): string {
+  edit.builder.addPart(text, edit.kept, text.length);
+
+  return edit.builder.taken();
+}
+
+export function editStarted(
+  walk: RegexWalk,
+  program: Raw<int>,
+  isAll: boolean,
+): boolean {
+  const isWhole = isAll || hasBits(program, kBitGlobal);
+
+  if (isWhole) {
+    walkRestarted(walk);
+  }
+
+  return isWhole;
+}
+
+export function editMoved(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+  isWhole: boolean,
+): boolean {
+  if (isWhole) {
+    return walkMoved(walk, program, text);
+  }
+
+  return walkStepped(walk, program, text);
+}
+
+function digitAt(template: Read<string>, at: int): int {
+  const unit = template.charCodeAt(at) ?? 0;
+  if (unit < 48 || unit > 57) {
+    return -1;
+  }
+
+  return unit - 48;
+}
+
+function groupAdded(
+  edit: RegexEdit,
+  walk: Read<RegexWalk>,
+  program: Raw<int>,
+  text: Read<string>,
+  template: Read<string>,
+  at: int,
+): int {
+  const count = groupCount(program);
+  const first = digitAt(template, at);
+  const second = digitAt(template, at + 1);
+  const pair = first * 10 + second;
+  if (second >= 0 && pair > 0 && pair < count) {
+    edit.builder.addPart(text, walk.start(pair), walk.end(pair));
+
+    return at + 2;
+  }
+  if (first > 0 && first < count) {
+    edit.builder.addPart(text, walk.start(first), walk.end(first));
+
+    return at + 1;
+  }
+
+  edit.builder.addUnit(36);
+
+  return at;
+}
+
+function namedAdded(
+  edit: RegexEdit,
+  walk: Read<RegexWalk>,
+  program: Raw<int>,
+  text: Read<string>,
+  template: Read<string>,
+  at: int,
+): int {
+  const end = template.indexOf(">", at);
+  if (codeAt(program, RegexHead.Names) == 0 || end < 0) {
+    edit.builder.addUnit(36);
+
+    return at;
+  }
+
+  const name = template.slice(at + 1, end);
+
+  for (let group = 1; group < groupCount(program); group++) {
+    if (groupName(program, group) == name) {
+      edit.builder.addPart(text, walk.start(group), walk.end(group));
+    }
+  }
+
+  return end + 1;
+}
+
+function templateAdded(
+  edit: RegexEdit,
+  walk: Read<RegexWalk>,
+  program: Raw<int>,
+  text: Read<string>,
+  template: Read<string>,
+): void {
+  let at = 0;
+
+  while (at < template.length) {
+    const mark = template.indexOf("$", at);
+    if (mark < 0 || mark + 1 >= template.length) {
+      edit.builder.addPart(template, at, template.length);
+
+      return;
+    }
+
+    edit.builder.addPart(template, at, mark);
+    at = mark + 1;
+
+    switch (template.charCodeAt(at) ?? 0) {
+      case 36:
+        edit.builder.addUnit(36);
+        at += 1;
+        break;
+      case 38:
+        edit.builder.addPart(text, walk.from, walk.to);
+        at += 1;
+        break;
+      case 96:
+        edit.builder.addPart(text, 0, walk.from);
+        at += 1;
+        break;
+      case 39:
+        edit.builder.addPart(text, walk.to, text.length);
+        at += 1;
+        break;
+      case 60:
+        at = namedAdded(edit, walk, program, text, template, at);
+        break;
+      default:
+        at = groupAdded(edit, walk, program, text, template, at);
+        break;
+    }
+  }
+}
+
+export function walkReplace(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+  template: Read<string>,
+  isAll: boolean,
+): string {
+  const isWhole = editStarted(walk, program, isAll);
+  const isPlain = !template.includes("$");
+  const edit = editMade();
+  let isMore = true;
+
+  while (isMore && editMoved(walk, program, text, isWhole)) {
+    edit.builder.addPart(text, edit.kept, walk.from);
+
+    if (isPlain) {
+      edit.builder.add(template);
+    } else {
+      templateAdded(edit, walk, program, text, template);
+    }
+
+    edit.kept = walk.to;
+    isMore = isWhole;
+  }
+
+  return editDone(edit, text);
+}
+
+function splitPlaces(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+  most: int,
+): int[] {
+  const places: int[] = [];
+  const size = text.length;
+  let kept = 0;
+  let at = 0;
+
+  if (size == 0) {
+    walk.at = 0;
+
+    if (!walkFound(walk, program, text)) {
+      return [0, 0];
+    }
+
+    return places;
+  }
+
+  while (at < size) {
+    walk.at = at;
+
+    if (!splitFound(walk, program, text) || walk.from >= size) {
+      break;
+    }
+    if (walk.to == kept) {
+      at = placeAfter(program, text, Math.max(walk.from, at));
+
+      continue;
+    }
+
+    places.push(kept);
+    places.push(walk.from);
+
+    for (let group = 1; group < groupCount(program); group++) {
+      places.push(walk.start(group));
+      places.push(walk.end(group));
+    }
+
+    kept = walk.to;
+    at = kept;
+
+    if (most >= 0 && places.length >= most * 2) {
+      return places;
+    }
+  }
+
+  places.push(kept);
+  places.push(size);
+
+  return places;
+}
+
+function splitFound(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): boolean {
+  const size = text.length;
+
+  while (walk.at < size) {
+    if (walkFound(walk, program, text)) {
+      return true;
+    }
+
+    if (!hasBits(program, kBitSticky)) {
+      return false;
+    }
+
+    walk.at = placeAfter(program, text, walk.at);
+  }
+
+  return false;
+}
+
+export function walkSplitTexts(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+  most: int,
+): string[] {
+  const texts: string[] = [];
+  const places = splitPlaces(walk, program, text, most);
+
+  for (let index = 0; index + 1 < places.length; index += 2) {
+    const isFull = most >= 0 && texts.length >= most;
+    if (!isFull) {
+      texts.push(text.slice(places[index], places[index + 1]));
+    }
+  }
+
+  return texts;
+}
+
+export function walkSplitParts(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+  most: int,
+): (string | undefined)[] {
+  const texts: (string | undefined)[] = [];
+  const places = splitPlaces(walk, program, text, most);
+
+  for (let index = 0; index + 1 < places.length; index += 2) {
+    const isFull = most >= 0 && texts.length >= most;
+    if (isFull) {
+      break;
+    }
+
+    const from = places[index];
+    if (from < 0) {
+      texts.push(undefined);
+    } else {
+      texts.push(text.slice(from, places[index + 1]));
+    }
+  }
+
+  return texts;
+}

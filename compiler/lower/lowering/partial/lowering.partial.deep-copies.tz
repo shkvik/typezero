@@ -3,6 +3,7 @@ import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { Lowering } from "../lowering.tz";
 import {
+  kRegexModule,
   kArrayModule,
   kDeepCopy,
   kItemCopiesName,
@@ -52,7 +53,7 @@ partial class Lowering {
       case TypeKind.Tuple:
         return this.isLayoutCopied(type, seen);
       case TypeKind.Instance: {
-        if (this.isDateType(type)) {
+        if (this.isDateType(type) || this.isRegexType(type)) {
           return true;
         }
 
@@ -136,6 +137,18 @@ partial class Lowering {
       const items = [key, this.mapValueType(type)];
 
       return this.runtimeFunctionCall(frame, target, items, [looked], 0);
+    }
+
+    if (this.isRegexType(type)) {
+      const copied = this.regexCall(
+        frame,
+        kRegexModule,
+        "regexCopied",
+        [looked],
+        0,
+      );
+
+      return this.regexRetyped(copied, type);
     }
 
     const helper = this.deepHelper(type);

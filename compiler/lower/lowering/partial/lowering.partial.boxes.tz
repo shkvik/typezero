@@ -266,12 +266,14 @@ partial class Lowering {
     target: Type,
     loc: int,
   ): IrValue | undefined {
-    const name = this.boxedPart(value.tz, this.isManyBox(target));
+    const wide = this.wideNumber(value.tz, target);
+    const given = wide ?? value.tz;
+    const name = this.boxedPart(given, this.isManyBox(target));
     if (name == undefined) {
       return this.boxDummy(target);
     }
 
-    const part = this.boxedAs(value.tz);
+    const part = this.boxedAs(given);
     const placed = this.converted(frame, value, part, loc);
     if (placed == undefined) {
       return undefined;
@@ -286,6 +288,20 @@ partial class Lowering {
     }
 
     return this.boxHolding(frame, placed, name, target);
+  }
+
+  private wideNumber(given: Type, target: Type): Type | undefined {
+    const goal = this.values.types.definedType(target);
+    if (!this.isInteger(given) || goal.kind != TypeKind.Union) {
+      return undefined;
+    }
+
+    const parts = this.values.types.store.partsOf(goal);
+    if (parts.some((part) => this.isInteger(part))) {
+      return undefined;
+    }
+
+    return parts.find((part) => this.isDouble(part) || this.isDecimal(part));
   }
 
   private jsonInside(frame: Frame, call: CallExpr): IrValue | undefined {

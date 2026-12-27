@@ -1,0 +1,312 @@
+import {
+  RegexKind,
+  RegexNode,
+  kRegexInfinity,
+} from "../../../../library/regexp/regex_codes.tz";
+import {
+  rangesCommon,
+  rangesSorted,
+} from "../../../../library/regexp/regex_ranges.tz";
+import {
+  canBeEmpty,
+  hasSurrogates,
+  leadingAdded,
+} from "../../../../library/regexp/regex_looks.tz";
+import { RegexPrefix } from "../types/regex-native.types.tz";
+
+const kMostPrefix = 3;
+
+export class RegexLooks {
+  private readonly isWide: boolean;
+  private readonly isUnicode: boolean;
+
+  public constructor(isWide: boolean, isUnicode: boolean) {
+    this.isWide = isWide;
+    this.isUnicode = isUnicode;
+  }
+
+  public readonly isSupported(node: Read<RegexNode>): boolean {
+    switch (node.kind) {
+      case RegexKind.Set:
+        return !this.isPoint(node.ranges);
+      case RegexKind.Group:
+      case RegexKind.Look:
+        return this.isSupported(node.inner);
+      case RegexKind.Row:
+      case RegexKind.Choice:
+        return node.parts.every((part) => this.isSupported(part));
+      case RegexKind.Repeat:
+        if (node.most > 1 && canBeEmpty(node.inner)) {
+          return false;
+        }
+
+        return this.isSupported(node.inner);
+      case RegexKind.Back:
+        return false;
+      default:
+        return true;
+    }
+  }
+
+  private readonly isPoint(ranges: Read<int[]>): boolean {
+    return this.isWide && this.isUnicode && hasSurrogates(ranges);
+  }
+
+  public readonly last(): int {
+    if (this.isWide) {
+      return 65535;
+    }
+
+    return 255;
+  }
+
+  public readonly clipped(ranges: Read<int[]>): int[] {
+    return rangesCommon(ranges, [0, this.last()]);
+  }
+
+  public readonly isApart(
+    ranges: Read<int[]>,
+    follow: Read<int[] | undefined>,
+  ): boolean {
+    if (follow == undefined) {
+      return false;
+    }
+
+    return rangesCommon(this.clipped(ranges), follow).length == 0;
+  }
+
+  public readonly leading(node: Read<RegexNode>): int[] | undefined {
+    const units: int[] = [];
+    if (leadingAdded(node, units)) {
+      return undefined;
+    }
+
+    return rangesSorted(units);
+  }
+
+  public readonly after(
+    parts: Read<RegexNode[]>,
+    index: int,
+    outer: Read<int[] | undefined>,
+  ): int[] | undefined {
+    const units: int[] = [];
+
+    for (let next = index + 1; next < parts.length; next++) {
+      const part = parts[next];
+      if (part != undefined && !leadingAdded(part, units)) {
+        return rangesSorted(units);
+      }
+    }
+
+    if (outer == undefined) {
+      return undefined;
+    }
+
+    units.push(...outer);
+
+    return rangesSorted(units);
+  }
+
+  public readonly inLoop(
+    body: Read<RegexNode>,
+    outer: Read<int[] | undefined>,
+  ): int[] | undefined {
+    const units: int[] = [];
+    if (outer == undefined || leadingAdded(body, units)) {
+      return undefined;
+    }
+
+    units.push(...outer);
+
+    return rangesSorted(units);
+  }
+
+  public readonly isFixed(
+    node: Read<RegexNode>,
+    follow: Read<int[] | undefined>,
+  ): boolean {
+    switch (node.kind) {
+      case RegexKind.Set:
+      case RegexKind.Edge:
+      case RegexKind.Look:
+        return true;
+      case RegexKind.Row:
+        return this.isRowFixed(node.parts, follow);
+      case RegexKind.Repeat:
+        if (node.inner.kind != RegexKind.Set) {
+          return false;
+        }
+
+        return (
+          node.least == node.most ||
+          (!node.isLazy && this.isApart(node.inner.ranges, follow))
+        );
+      default:
+        return false;
+    }
+  }
+
+  private readonly isRowFixed(
+    parts: Read<RegexNode[]>,
+    follow: Read<int[] | undefined>,
+  ): boolean {
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index];
+      const next = this.after(parts, index, follow);
+      if (part != undefined && !this.isFixed(part, next)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly groupsIn(node: Read<RegexNode>): int[] {
+    const groups: int[] = [];
+
+    this.groupsAdded(node, groups);
+
+    return groups;
+  }
+
+  private readonly groupsAdded(node: Read<RegexNode>, groups: int[]): void {
+    switch (node.kind) {
+      case RegexKind.Group:
+        groups.push(node.group);
+        this.groupsAdded(node.inner, groups);
+        break;
+      case RegexKind.Look:
+      case RegexKind.Repeat:
+        this.groupsAdded(node.inner, groups);
+        break;
+      case RegexKind.Row:
+      case RegexKind.Choice:
+        for (const part of node.parts) {
+          this.groupsAdded(part, groups);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  public readonly isRunFirst(node: Read<RegexNode>): boolean {
+    switch (node.kind) {
+      case RegexKind.Group:
+        return this.isRunFirst(node.inner);
+      case RegexKind.Row:
+        const first = node.parts.find(
+          (part) =>
+            part.kind != RegexKind.Edge &&
+            !(part.kind == RegexKind.Look && !part.isBehind),
+        );
+
+        return first != undefined && this.isRunFirst(first);
+      case RegexKind.Repeat:
+        return (
+          node.inner.kind == RegexKind.Set &&
+          node.most == kRegexInfinity &&
+          !node.isLazy
+        );
+      default:
+        return false;
+    }
+  }
+
+  public readonly prefix(node: Read<RegexNode>): RegexPrefix {
+    switch (node.kind) {
+      case RegexKind.Set:
+        return { sets: [this.clipped(node.ranges)], isExact: true };
+      case RegexKind.Edge:
+      case RegexKind.Look:
+        return { sets: [], isExact: true };
+      case RegexKind.Group:
+        return this.prefix(node.inner);
+      case RegexKind.Row:
+        return this.rowPrefix(node.parts);
+      case RegexKind.Choice:
+        return this.choicePrefix(node.parts);
+      case RegexKind.Repeat:
+        return this.repeatPrefix(node.inner, node.least, node.most);
+      default:
+        return { sets: [], isExact: false };
+    }
+  }
+
+  private readonly rowPrefix(parts: Read<RegexNode[]>): RegexPrefix {
+    const sets: int[][] = [];
+
+    for (const part of parts) {
+      const found = this.prefix(part);
+
+      for (const one of found.sets) {
+        if (sets.length == kMostPrefix) {
+          return { sets, isExact: false };
+        }
+
+        sets.push(one.slice());
+      }
+
+      if (!found.isExact) {
+        return { sets, isExact: false };
+      }
+    }
+
+    return { sets, isExact: true };
+  }
+
+  private readonly choicePrefix(parts: Read<RegexNode[]>): RegexPrefix {
+    const found = parts.map((part) => this.prefix(part));
+    const counts = found.map((one) => one.sets.length);
+    let least = kMostPrefix;
+
+    for (const count of counts) {
+      least = Math.min(least, count);
+    }
+
+    const isExact =
+      found.every((one) => one.isExact) &&
+      counts.every((count) => count == least);
+    const sets: int[][] = [];
+
+    for (let index = 0; index < least; index++) {
+      const units: int[] = [];
+
+      for (const one of found) {
+        units.push(...(one.sets[index] ?? []));
+      }
+
+      sets.push(rangesSorted(units));
+    }
+
+    return { sets, isExact };
+  }
+
+  private readonly repeatPrefix(
+    inner: Read<RegexNode>,
+    least: int,
+    most: int,
+  ): RegexPrefix {
+    if (least == 0) {
+      return { sets: [], isExact: false };
+    }
+
+    const found = this.prefix(inner);
+    if (inner.kind != RegexKind.Set) {
+      const isOnce = least == 1 && most == 1;
+
+      return {
+        sets: found.sets.map((one) => one.slice()),
+        isExact: found.isExact && isOnce,
+      };
+    }
+
+    const sets: int[][] = [];
+
+    while (sets.length < Math.min(least, kMostPrefix)) {
+      sets.push(found.sets[0]?.slice() ?? []);
+    }
+
+    return { sets, isExact: least == most && least <= kMostPrefix };
+  }
+}

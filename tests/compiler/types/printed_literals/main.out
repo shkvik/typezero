@@ -1,0 +1,3 @@
+main.tz
+  2:10 main: () => void
+  3:9 word: string

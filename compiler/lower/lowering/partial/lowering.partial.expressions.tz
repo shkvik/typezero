@@ -56,6 +56,9 @@ partial class Lowering {
     if (ready != undefined) {
       return ready;
     }
+    if (this.values.isListedMatch(expr) && !this.openedMatches.has(expr.id)) {
+      return this.matchListed(frame, expr);
+    }
 
     const isChained = this.chainedObject(frame, expr);
     if (!isChained) {
@@ -81,6 +84,13 @@ partial class Lowering {
         return this.booleanValue(expr.value);
       case ExprKind.StringLit:
         return this.stringValue(expr.value);
+      case ExprKind.RegexLit:
+        return this.regexLiteral(
+          frame,
+          { pattern: expr.pattern, flags: expr.flags },
+          this.values.regexType(),
+          expr.loc,
+        );
       case ExprKind.Name:
         return this.nameValue(frame, expr);
       case ExprKind.Binary:
@@ -181,6 +191,8 @@ partial class Lowering {
       (this.isJsonish(loaded.tz) && !this.isJsonish(seen)) ||
       this.isBoxed(loaded.tz) != this.isBoxed(seen);
     if (seenType == place.type && !isRead) {
+      this.guestNoted(loaded.value, loaded.tz, seen);
+
       return this.retyped(loaded, loaded.type, seen);
     }
 

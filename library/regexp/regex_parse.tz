@@ -1,0 +1,75 @@
+import { panic } from "tz:intrinsics";
+import { Raw, allocate, putAt } from "tz:unsafe";
+import { RegexProblem, isRegexFlags } from "./regex_codes.tz";
+import { RegexReader } from "./regex_reader.tz";
+import { RegexValue } from "./regex_walk.tz";
+import { regexProgram } from "./regex_writer.tz";
+import { sourceWritten } from "./regex_written.tz";
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the new cells are as many as the numbers put into them",
+})
+function programKept(numbers: Read<int[]>): Raw<int> {
+  const cells = allocate<int>(numbers.length);
+
+  for (let index = 0; index < numbers.length; index++) {
+    putAt(cells, index, numbers[index]);
+  }
+
+  return cells;
+}
+
+function regexError(
+  source: Read<string>,
+  flags: Read<string>,
+  problem: Read<RegexProblem>,
+): RegexError {
+  const shown = `/${source}/${flags}: ${problem.message}`;
+
+  return {
+    kind: "REGEX_ERROR",
+    code: "ERR_INVALID_REGEX",
+    message: `Invalid regular expression: ${shown}`,
+  };
+}
+
+function flagsError(flags: Read<string>): RegexError {
+  return {
+    kind: "REGEX_ERROR",
+    code: "ERR_INVALID_REGEX",
+    message: `Invalid flags supplied to RegExp constructor '${flags}'`,
+  };
+}
+
+export function regexParsed(
+  source: Read<string>,
+  flags: Read<string>,
+): Result<RegexValue, RegexError> {
+  if (!isRegexFlags(flags)) {
+    return err(flagsError(flags));
+  }
+
+  const reader = new RegexReader(source.slice(0), flags.slice(0));
+  const pattern = reader.pattern();
+  if (pattern == undefined) {
+    return err(regexError(source, flags, reader.problem()));
+  }
+
+  const program = programKept(regexProgram(pattern));
+  const written = sourceWritten(source);
+
+  return ok(new RegexValue(written, flags.slice(0), program, true));
+}
+
+export function regexEscaped(
+  source: Read<string>,
+  flags: Read<string>,
+): RegexValue {
+  const parsed = regexParsed(source, flags);
+  if (parsed.isErr()) {
+    panic("internal error: an escaped regex was not read");
+  }
+
+  return parsed.value;
+}

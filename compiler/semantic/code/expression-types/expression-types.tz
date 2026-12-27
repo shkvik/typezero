@@ -238,6 +238,7 @@ export class ExpressionTypes {
   private readonly errors: ErrorLog;
   private memberObjects: Set<int>;
   private readonly sharedObjects: Set<int>;
+  private readonly listedMatches: Set<int>;
   private walkedClasses: Set<int>;
   private readonly replacedClasses: Map<int, boolean>;
   private staticFields: ClassField[];
@@ -366,6 +367,7 @@ export class ExpressionTypes {
     this.errors = new ErrorLog();
     this.memberObjects = new Set<int>();
     this.sharedObjects = new Set<int>();
+    this.listedMatches = new Set<int>();
     this.walkedClasses = new Set<int>();
     this.replacedClasses = new Map<int, boolean>();
     this.staticFields = [];

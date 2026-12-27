@@ -248,7 +248,7 @@ partial class Lowering {
       return this.boxType(this.isManyBox(type));
     }
     if (!this.isTzMap(type)) {
-      return type;
+      return this.regexInstance(type) ?? type;
     }
 
     return this.mapInstance(type) ?? type;

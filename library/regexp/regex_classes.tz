@@ -1,0 +1,616 @@
+import {
+  RegexKind,
+  RegexNode,
+  isLeadUnit,
+  isTrailUnit,
+  kLastPoint,
+} from "./regex_codes.tz";
+import { RegexCursor, kNoUnit } from "./regex_cursor.tz";
+import {
+  kBackslashEndText,
+  kEscapeText,
+  kInvalidClassText,
+  kNegatedStringsText,
+  kRangeOrderText,
+  kSetCharacterText,
+  kSetOperationText,
+  kTooLargeText,
+  kTwoUnitsText,
+  kUnterminatedClassText,
+} from "./regex_errors.tz";
+import {
+  characterEscape,
+  isPropertyEscape,
+  isSetEscape,
+  lastPoint,
+  propertyEscape,
+  setEscapeRanges,
+} from "./regex_escapes.tz";
+import { rangesFolded } from "./regex_folds.tz";
+import {
+  rangesCommon,
+  rangesOutside,
+  rangesSorted,
+  rangesWithout,
+} from "./regex_ranges.tz";
+
+const kMaxDepth = 500;
+const kReservedDoubles = "&!#$%*+,.:;<=>?@^`~";
+const kSetSyntaxChars = "()[]{}/-\\|";
+
+enum ElementKind {
+  Failed,
+  Operand,
+  Range,
+}
+
+type ClassAtom = {
+  readonly char: int;
+  readonly ranges: int[];
+};
+
+type ClassContent = {
+  ranges: int[];
+  strings: int[][];
+};
+
+export function legacyClass(cursor: RegexCursor): RegexNode | undefined {
+  const isNegated = cursor.accept("^");
+  const ranges: int[] = [];
+  let isAfterLead = false;
+
+  while (!cursor.accept("]")) {
+    if (cursor.isAtEnd()) {
+      return failedNode(cursor, kUnterminatedClassText);
+    }
+
+    const first = classAtom(cursor);
+    if (first == undefined) {
+      return undefined;
+    }
+
+    const isChar = first.char != kNoUnit;
+    const isHalf =
+      !cursor.isUnicode && isChar && isAfterLead && isTrailUnit(first.char);
+    if (isHalf) {
+      return failedNode(cursor, kTwoUnitsText);
+    }
+
+    isAfterLead = isChar && isLeadUnit(first.char);
+
+    if (!isRangeNext(cursor)) {
+      atomAdded(ranges, first);
+
+      continue;
+    }
+    if (!rangeAdded(cursor, ranges, first)) {
+      return undefined;
+    }
+  }
+
+  const folded = rangesFolded(ranges, cursor.fold());
+  if (isNegated) {
+    const outside = rangesOutside(folded, lastPoint(cursor.isUnicode));
+
+    return { kind: RegexKind.Set, ranges: outside };
+  }
+
+  return { kind: RegexKind.Set, ranges: folded };
+}
+
+function failedNode(
+  cursor: RegexCursor,
+  message: string,
+): RegexNode | undefined {
+  cursor.fail(message);
+
+  return undefined;
+}
+
+function atomAdded(ranges: int[], atom: Read<ClassAtom>): void {
+  if (atom.char != kNoUnit) {
+    ranges.push(atom.char);
+    ranges.push(atom.char);
+
+    return;
+  }
+
+  ranges.push(...atom.ranges);
+}
+
+function isRangeNext(cursor: Read<RegexCursor>): boolean {
+  const next = cursor.index + 1;
+
+  return (
+    cursor.isAt("-") &&
+    cursor.charAt(next) != "]" &&
+    next < cursor.text.length
+  );
+}
+
+function rangeAdded(
+  cursor: RegexCursor,
+  ranges: int[],
+  first: Read<ClassAtom>,
+): boolean {
+  cursor.index += 1;
+
+  const last = classAtom(cursor);
+  if (last == undefined) {
+    return false;
+  }
+  if (first.char == kNoUnit || last.char == kNoUnit) {
+    if (cursor.isUnicode) {
+      return cursor.fail(kInvalidClassText);
+    }
+
+    atomAdded(ranges, first);
+    ranges.push(45);
+    ranges.push(45);
+    atomAdded(ranges, last);
+
+    return true;
+  }
+  if (first.char > last.char) {
+    return cursor.fail(kRangeOrderText);
+  }
+
+  ranges.push(first.char);
+  ranges.push(last.char);
+
+  return true;
+}
+
+function charAtom(char: int): ClassAtom | undefined {
+  if (char == kNoUnit) {
+    return undefined;
+  }
+
+  return { char, ranges: [] };
+}
+
+function setAtom(ranges: Own<int[]>): ClassAtom {
+  return { char: kNoUnit, ranges };
+}
+
+function failedAtom(
+  cursor: RegexCursor,
+  message: string,
+): ClassAtom | undefined {
+  cursor.fail(message);
+
+  return undefined;
+}
+
+function propertyAtom(cursor: RegexCursor): ClassAtom | undefined {
+  const ranges = propertyEscape(cursor);
+  if (ranges == undefined) {
+    return undefined;
+  }
+
+  return setAtom(ranges);
+}
+
+function classAtom(cursor: RegexCursor): ClassAtom | undefined {
+  if (cursor.isAtEnd()) {
+    return failedAtom(cursor, kUnterminatedClassText);
+  }
+  if (!cursor.accept("\\")) {
+    return charAtom(cursor.nextChar());
+  }
+  if (cursor.isAtEnd()) {
+    return failedAtom(cursor, kBackslashEndText);
+  }
+
+  const letter = cursor.current();
+  if (isSetEscape(letter)) {
+    return setAtom(setEscapeRanges(cursor));
+  }
+  if (isPropertyEscape(letter) && cursor.isUnicode) {
+    return propertyAtom(cursor);
+  }
+  if (letter == "k" && !cursor.isUnicode && !cursor.hasNames) {
+    cursor.index += 1;
+
+    return charAtom(107);
+  }
+
+  return charAtom(characterEscape(cursor, true));
+}
+
+export function setClass(cursor: RegexCursor): RegexNode | undefined {
+  const content = classContents(cursor);
+  if (content == undefined) {
+    return undefined;
+  }
+
+  return contentNode(cursor, content);
+}
+
+function contentNode(
+  cursor: Read<RegexCursor>,
+  content: Read<ClassContent>,
+): RegexNode {
+  const ranges = content.ranges.slice();
+  if (content.strings.length == 0) {
+    return { kind: RegexKind.Set, ranges };
+  }
+
+  const strings = content.strings.map((one) => one.slice());
+  const parts: RegexNode[] = [];
+  let hasEmpty = false;
+
+  strings.sort((first, second) => second.length - first.length);
+
+  for (const text of strings) {
+    if (text.length == 0) {
+      hasEmpty = true;
+
+      continue;
+    }
+
+    const chars = text.map((char): RegexNode => charNode(cursor, char));
+
+    parts.push({ kind: RegexKind.Row, parts: chars });
+  }
+
+  if (ranges.length > 0) {
+    parts.push({ kind: RegexKind.Set, ranges });
+  }
+  if (hasEmpty) {
+    parts.push({ kind: RegexKind.Row, parts: [] });
+  }
+
+  return { kind: RegexKind.Choice, parts };
+}
+
+export function charNode(cursor: Read<RegexCursor>, char: int): RegexNode {
+  const ranges = rangesFolded([char, char], cursor.fold());
+
+  return { kind: RegexKind.Set, ranges };
+}
+
+function classContents(cursor: RegexCursor): ClassContent | undefined {
+  const isNegated = cursor.accept("^");
+  const content: ClassContent = { ranges: [], strings: [] };
+
+  if (!cursor.accept("]") && !isContentFine(cursor, content)) {
+    return undefined;
+  }
+
+  content.ranges = rangesSorted(content.ranges);
+
+  if (!isNegated) {
+    return content;
+  }
+  if (content.strings.length > 0) {
+    cursor.fail(kNegatedStringsText);
+
+    return undefined;
+  }
+
+  content.ranges = rangesOutside(content.ranges, kLastPoint);
+
+  return content;
+}
+
+function isContentFine(cursor: RegexCursor, content: ClassContent): boolean {
+  const first = classElement(cursor, content, true);
+  if (first == ElementKind.Failed) {
+    return false;
+  }
+
+  const operator = setOperator(cursor);
+  if (operator == "") {
+    return isUnionFine(cursor, content);
+  }
+  if (first == ElementKind.Range) {
+    return cursor.fail(kSetOperationText);
+  }
+
+  return isOperationFine(cursor, content, operator);
+}
+
+function isUnionFine(cursor: RegexCursor, content: ClassContent): boolean {
+  while (!cursor.accept("]")) {
+    if (cursor.isAtEnd()) {
+      return cursor.fail(kUnterminatedClassText);
+    }
+    if (setOperator(cursor) != "") {
+      return cursor.fail(kSetOperationText);
+    }
+    if (classElement(cursor, content, true) == ElementKind.Failed) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isOperationFine(
+  cursor: RegexCursor,
+  content: ClassContent,
+  operator: Read<string>,
+): boolean {
+  while (cursor.isDoubleAt(operator)) {
+    cursor.index += 2;
+
+    if (operator == "&" && cursor.isAt("&")) {
+      return cursor.fail(kSetCharacterText);
+    }
+
+    const operand: ClassContent = { ranges: [], strings: [] };
+    if (classElement(cursor, operand, false) == ElementKind.Failed) {
+      return false;
+    }
+
+    contentCombined(content, operand, operator == "&");
+  }
+
+  if (cursor.accept("]")) {
+    return true;
+  }
+  if (cursor.isAtEnd()) {
+    return cursor.fail(kUnterminatedClassText);
+  }
+
+  return cursor.fail(kSetOperationText);
+}
+
+function contentCombined(
+  content: ClassContent,
+  operand: Read<ClassContent>,
+  isCommon: boolean,
+): void {
+  const left = rangesSorted(content.ranges);
+  const right = rangesSorted(operand.ranges);
+  const kept: int[][] = [];
+
+  if (isCommon) {
+    content.ranges = rangesCommon(left, right);
+  } else {
+    content.ranges = rangesWithout(left, right);
+  }
+
+  for (const text of content.strings) {
+    if (hasString(operand.strings, text) == isCommon) {
+      kept.push(text.slice());
+    }
+  }
+
+  content.strings = kept;
+}
+
+function hasString(strings: Read<int[][]>, text: Read<int[]>): boolean {
+  for (const one of strings) {
+    if (isSameString(one, text)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function isSameString(first: Read<int[]>, second: Read<int[]>): boolean {
+  if (first.length != second.length) {
+    return false;
+  }
+
+  for (let index = 0; index < first.length; index++) {
+    if (first[index] != second[index]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function setOperator(cursor: Read<RegexCursor>): string {
+  if (cursor.isDoubleAt("&")) {
+    return "&";
+  }
+  if (cursor.isDoubleAt("-")) {
+    return "-";
+  }
+
+  return "";
+}
+
+function classElement(
+  cursor: RegexCursor,
+  content: ClassContent,
+  isRangeAllowed: boolean,
+): ElementKind {
+  const first = classOperand(cursor, content);
+  if (first == undefined) {
+    return ElementKind.Failed;
+  }
+
+  const isPlain =
+    first.char == kNoUnit || !cursor.isAt("-") || cursor.isNextAt("-");
+  if (isPlain) {
+    atomFolded(cursor, content, first);
+
+    return ElementKind.Operand;
+  }
+  if (!isRangeAllowed) {
+    cursor.fail(kSetOperationText);
+
+    return ElementKind.Failed;
+  }
+
+  cursor.index += 1;
+
+  const unused: ClassContent = { ranges: [], strings: [] };
+  const last = classOperand(cursor, unused);
+  if (last == undefined) {
+    return ElementKind.Failed;
+  }
+  if (last.char == kNoUnit) {
+    cursor.fail(kInvalidClassText);
+
+    return ElementKind.Failed;
+  }
+  if (first.char > last.char) {
+    cursor.fail(kRangeOrderText);
+
+    return ElementKind.Failed;
+  }
+
+  content.ranges.push(...rangesFolded([first.char, last.char], cursor.fold()));
+
+  return ElementKind.Range;
+}
+
+function atomFolded(
+  cursor: Read<RegexCursor>,
+  content: ClassContent,
+  atom: Read<ClassAtom>,
+): void {
+  const ranges: int[] = [];
+
+  atomAdded(ranges, atom);
+  content.ranges.push(...rangesFolded(ranges, cursor.fold()));
+}
+
+function classOperand(
+  cursor: RegexCursor,
+  content: ClassContent,
+): ClassAtom | undefined {
+  if (cursor.accept("[")) {
+    return nestedOperand(cursor, content);
+  }
+  if (cursor.accept("\\")) {
+    return escapedOperand(cursor, content);
+  }
+  if (cursor.isAtEnd()) {
+    return failedAtom(cursor, kUnterminatedClassText);
+  }
+
+  const char = cursor.current();
+  if (kReservedDoubles.includes(char) && cursor.isNextAt(char)) {
+    return failedAtom(cursor, kSetOperationText);
+  }
+  if (kSetSyntaxChars.includes(char)) {
+    return failedAtom(cursor, kSetCharacterText);
+  }
+
+  return charAtom(cursor.nextChar());
+}
+
+function nestedOperand(
+  cursor: RegexCursor,
+  content: ClassContent,
+): ClassAtom | undefined {
+  cursor.depth += 1;
+
+  if (cursor.depth > kMaxDepth) {
+    return failedAtom(cursor, kTooLargeText);
+  }
+
+  const inner = classContents(cursor);
+
+  cursor.depth -= 1;
+
+  if (inner == undefined) {
+    return undefined;
+  }
+
+  for (const text of inner.strings) {
+    stringAdded(content, text.slice());
+  }
+
+  return setAtom(inner.ranges.slice());
+}
+
+function escapedOperand(
+  cursor: RegexCursor,
+  content: ClassContent,
+): ClassAtom | undefined {
+  if (cursor.isAtEnd()) {
+    return failedAtom(cursor, kBackslashEndText);
+  }
+
+  const letter = cursor.current();
+  if (letter == "q") {
+    cursor.index += 1;
+
+    return stringsOperand(cursor, content);
+  }
+  if (isSetEscape(letter)) {
+    return setAtom(setEscapeRanges(cursor));
+  }
+  if (isPropertyEscape(letter)) {
+    return propertyAtom(cursor);
+  }
+
+  return charAtom(characterEscape(cursor, true));
+}
+
+function stringsOperand(
+  cursor: RegexCursor,
+  content: ClassContent,
+): ClassAtom | undefined {
+  if (!cursor.accept("{")) {
+    return failedAtom(cursor, kEscapeText);
+  }
+
+  const ranges: int[] = [];
+  let text: int[] = [];
+
+  while (!cursor.accept("}")) {
+    if (cursor.isAtEnd()) {
+      return failedAtom(cursor, kUnterminatedClassText);
+    }
+    if (cursor.accept("|")) {
+      writtenAdded(content, ranges, text);
+      text = [];
+
+      continue;
+    }
+
+    const char = stringChar(cursor);
+    if (char == kNoUnit) {
+      return undefined;
+    }
+
+    text.push(rangesFolded([char, char], cursor.fold())[0] ?? char);
+  }
+
+  writtenAdded(content, ranges, text);
+
+  return setAtom(ranges);
+}
+
+function writtenAdded(
+  content: ClassContent,
+  ranges: int[],
+  text: Read<int[]>,
+): void {
+  if (text.length != 1) {
+    stringAdded(content, text.slice());
+
+    return;
+  }
+
+  ranges.push(text[0]);
+  ranges.push(text[0]);
+}
+
+function stringAdded(content: ClassContent, text: Own<int[]>): void {
+  if (!hasString(content.strings, text)) {
+    content.strings.push(text);
+  }
+}
+
+function stringChar(cursor: RegexCursor): int {
+  if (cursor.accept("\\")) {
+    if (cursor.isAtEnd()) {
+      return cursor.failedUnit(kBackslashEndText);
+    }
+
+    return characterEscape(cursor, true);
+  }
+
+  return cursor.nextChar();
+}

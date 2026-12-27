@@ -494,3 +494,17 @@ export type BytesCall = {
   readonly params: string[];
   readonly args: LLVMValue[];
 };
+
+export type RegexGiven = {
+  readonly program: IrValue;
+  readonly object?: IrValue;
+  readonly loc: int;
+  readonly isQuick: boolean;
+};
+
+export type PatternEdit = {
+  readonly given: RegexGiven;
+  readonly walk: IrValue;
+  readonly pattern: Expr;
+  readonly replacement: Expr;
+};

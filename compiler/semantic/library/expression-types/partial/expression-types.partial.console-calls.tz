@@ -34,6 +34,13 @@ partial class ExpressionTypes {
         continue;
       }
       const argExpr = tree.exprOf(arg.exprId);
+      const isLiteral =
+        argExpr.kind == ExprKind.ArrayLit ||
+        argExpr.kind == ExprKind.ObjectLit;
+      if (isLiteral) {
+        this.typed(argExpr, undefined, module);
+        continue;
+      }
       if (argExpr.kind != ExprKind.Call) {
         continue;
       }

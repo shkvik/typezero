@@ -1,0 +1,598 @@
+export const kScriptTables = `
+#sc:Adlam sc:Adlm
+go6DrCEJEB
+#sc:Aghb sc:Caucasian_Albanian
+wphCzBLA
+#sc:Ahom sx:Ahom
+g4lCaCOEW
+#sc:Anatolian_Hieroglyphs sc:Hluw sx:Anatolian_Hieroglyphs sx:Hluw
+ggxCmS
+#sc:Arab sc:Arabic
+gwBEBFBNBCBfBJLZBrDBhBwCvBwHhBFqCBcwy8BtPCvEgBPwDEBmEj7DejCFIIhBFg43BDBaBBBACAB
+JBDBABAGAEABABABCBBBACABABABABABBBACDBGBDBDBABJBQFCBEBQ0BB
+#sc:Armenian sc:Armn
+xpBlBCxBCCjs9BE
+#sc:Armi sc:Imperial_Aramaic sx:Armi sx:Imperial_Aramaic
+giiCVBI
+#sc:Avestan sc:Avst
+g4iC1BDG
+#sc:Bali sc:Balinese sx:Bali sx:Balinese
+g4GsCBxB
+#sc:Bamu sc:Bamum sx:Bamu sx:Bamum
+g1pB3CoowB4R
+#sc:Bass sc:Bassa_Vah sx:Bass sx:Bassa_Vah
+w26CdCF
+#sc:Batak sc:Batk sx:Batak sx:Batk
+g+GzBID
+#sc:Beng sc:Bengali
+gsCDBHCBCVBGBADDCICBCDIAEBBECY
+#sc:Berf sc:Beria_Erfe sx:Berf sx:Beria_Erfe
+g17CYCY
+#sc:Bhaiksuki sc:Bhks sx:Bhaiksuki sx:Bhks
+ggnCIBsBBNKc
+#sc:Bopo sc:Bopomofo
+qXB5wLqBwDf
+#sc:Brah sc:Brahmi sx:Brah sx:Brahmi
+ggkCtCEjBJA
+#sc:Brai sc:Braille sx:Brai sx:Braille
+ggK-H
+#sc:Bugi sc:Buginese
+gwGbCB
+#sc:Buhd sc:Buhid
+g6FT
+#sc:Cakm sc:Chakma
+gokC0BBR
+#sc:Canadian_Aboriginal sc:Cans sx:Canadian_Aboriginal sx:Cans
+ggF-TwRlC6tgCP
+#sc:Cari sc:Carian
+g1gCwB
+#sc:Cham sx:Cham
+gwqB2BJNCJCD
+#sc:Cher sc:Cherokee
+g9E1CCFy7lBvC
+#sc:Chorasmian sc:Chrs sx:Chorasmian sx:Chrs
+w9jCb
+#sc:Common sc:Zyyy
+AgCaFauBBOBEXAfAhOmBFECT0DAJAGABA9TAGAOADAgBA8EAkQAhEB5mBA1MDiJAvvBCnCBrGBBAtmB
+ANAHDBFBCCAlYLC2CBKDKBORhB+BlBBCCFBaBQpBCE5UWKV-cgIzTCpEgQ9CyMUBABYPHED7CBDA6CB
+zEPgBlBJAwB-BfwCvBA4CnFguG-BgoWhBmDClFJ0HAgFArMAOByuUBwGJWiBBSBDzEABfaFaKKAtBBg
+CGBGKEiICEsBDIwCMzBsBkHaktuBD86D8HDzNGWPQ-CzD8B1HKmBC9BDQIBHdE8B1GTMTM2CJYnE0CB
+mCBBCACBCDBLBABGBgCBDCHBGBbBDBEBADGBzKCjJCxBxjFjCsC8BiWrBEjDMOCOBOBkBKtF4BZBBNr
+BEIHBOF6E4eDQDMD5GGLEAPLE3BIJGnBIdCLEBOInB3KINCMDKD4BBAEPCLEJHyEBmDmghYAe-C
+#sc:Copt sc:Coptic sc:Qaac
+ifNwkKzDFG
+#sc:Cpmn sc:Cypro_Minoan
+w8rCiD
+#sc:Cprt sc:Cypriot
+ggiCFCABrBBBDACA
+#sc:Cuneiform sc:Xsux sx:Cuneiform sx:Xsux
+ggoC5cmDuDBELjG
+#sc:Cyrillic sc:Cyrl
+ggBkECoFw6FKgFAsCAnjEfgie-Cu8VBgw4B9BhBA
+#sc:Deseret sc:Dsrt sx:Deseret sx:Dsrt
+gghCvC
+#sc:Deva sc:Devanagari
+goCwCEOCZg7nBfgwcJ
+#sc:Diak sc:Dives_Akuru sx:Diak sx:Dives_Akuru
+gomCGCACHBBBdBBCLJJ
+#sc:Dogr sc:Dogra
+ggmC7B
+#sc:Dupl sc:Duployan
+ggvDqDFMDIHJCD
+#sc:Egyp sc:Egyptian_Hieroglyphs sx:Egyp sx:Egyptian_Hieroglyphs
+ggsC1iBK68D
+#sc:Elba sc:Elbasan
+gohCnB
+#sc:Elym sc:Elymaic sx:Elym sx:Elymaic
+g-jCW
+#sc:Ethi sc:Ethiopic
+gwEoCBDCGBABDCoBBDCgBBDCGBABDCOB4BBDCiCCfDZmvGWJGBGBGBGBGBGBGBGipfFCFCFJGBGxlvC
+GBDBBBO
+#sc:Gara sc:Garay
+gqjClBDcIB
+#sc:Geor sc:Georgian
+glElBBAFACqBBDw8CqBCCgiElBBAFA
+#sc:Glag sc:Glagolitic
+ggL-Cg9sDGBQCGBBBE
+#sc:Gong sc:Gunjala_Gondi
+grnCFBBBkBBBBFHJ
+#sc:Gonm sc:Masaram_Gondi
+gonCGBBBrBDABBBIIJ
+#sc:Goth sc:Gothic
+w5gCa
+#sc:Gran sc:Grantha
+g4kCDBHCBCVBGBBBECICBCCCAGAFGCGDE
+#sc:Greek sc:Grek
+wbDBCCDBAEABABCBABTB+BOPmpGEyBEEE0CAgKVCFClBCFCHBABABABeC0BBOBNCFBSCCBInJA+xiBA
+6uVuCRA-i0BlC
+#sc:Gujarati sc:Gujr
+h0CCBIBCBVBGBBBECJBCBCCAPDCLHG
+#sc:Gukh sc:Gurung_Khema
+go4C5B
+#sc:Gurmukhi sc:Guru
+hwCCBFEBCVBGBBBBBBCABEEBCCDAHDBAHQ
+#sc:Han sc:Hani
+g0LZB4CM1GvBABAZIODke-tGgC-vUgoWtLCpDoodBMGpgkB-2pBgB9oECt0FCwpHPtTitC9QivBq6EF
+ppI
+#sc:Hang sc:Hangul
+goE-HuxHBhI9CxDehCeh3dcjUj9KMWEwBk9JeDFCFCFCC
+#sc:Hanifi_Rohingya sc:Rohg
+gojCnBIJ
+#sc:Hano sc:Hanunoo
+g5FU
+#sc:Hatr sc:Hatran sx:Hatr sx:Hatran
+gniCSBBFE
+#sc:Hebr sc:Hebrew
+xsB2BIaEFop9BZBEBABBBBBJ
+#sc:Hira sc:Hiragana
+hiM1CGCh7-C+ISAdCtlQA
+#sc:Hmng sc:Pahawh_Hmong sx:Hmng sx:Pahawh_Hmong
+g46ClCKJBGBUFS
+#sc:Hmnp sc:Nyiakeng_Puachue_Hmong sx:Hmnp sx:Nyiakeng_Puachue_Hmong
+go4DsBDNCJEB
+#sc:Hung sc:Old_Hungarian
+gkjCyBNyBHF
+#sc:Inherited sc:Qaai sc:Zinh
+gYvD1IBkOKaAgXD7qEtBCLkPCBMBGEAGADBmG-BsQBiGgB55DDrDBlrzBPQNveAiHA6iEAk+uBtBCWg
+RCRHCGeDy6rYvH
+#sc:Inscriptional_Pahlavi sc:Phli sx:Inscriptional_Pahlavi sx:Phli
+g7iCSFH
+#sc:Inscriptional_Parthian sc:Prti sx:Inscriptional_Parthian sx:Prti
+g6iCVCH
+#sc:Ital sc:Old_Italic sx:Ital sx:Old_Italic
+g4gCjBJC
+#sc:Java sc:Javanese
+gsqBtCCJEB
+#sc:Kaithi sc:Kthi
+gkkCiCKA
+#sc:Kali sc:Kayah_Li
+goqBtBBA
+#sc:Kana sc:Katakana
+hlM5CCCwHPwGuBB3CugzBJBsByisBDBGBBBA-ICyBAOD
+#sc:Kannada sc:Knda
+gkDMBCBWBJBECIBCBDHBFCBDCJBC
+#sc:Kawi sx:Kawi
+g4nCQBoBDc
+#sc:Khar sc:Kharoshthi sx:Khar sx:Kharoshthi
+gwiCDBBFHBCBcCCEJHI
+#sc:Khitan_Small_Script sc:Kits sx:Khitan_Small_Script sx:Kits
+k-7CA74G1OpBA
+#sc:Khmer sc:Khmr sx:Khmer sx:Khmr
+g8F9CCJGJmPf
+#sc:Khoj sc:Khojki
+gwkCRBuB
+#sc:Khudawadi sc:Sind
+w1kC6BFJ
+#sc:Kirat_Rai sc:Krai sx:Kirat_Rai sx:Krai
+gq7C5B
+#sc:Lana sc:Tai_Tham sx:Lana sx:Tai_Tham
+gxG+BBcCKGJGN
+#sc:Lao sc:Laoo sx:Lao sx:Laoo
+h0DBBABEBXBABWCEBABGBJCD
+#sc:Latin sc:Latn
+hCZGZvBAPAFWBeBgOnBE7wGlBGwBFDFMBlChC-HxLANAQMtEBGAbARoB32Cfi1elDDxCUOwZqBBIBD2
+8TG6gBZGZlhCFBpBBIl61BeGF
+#sc:Lepc sc:Lepcha sx:Lepc sx:Lepcha
+ggH3BDODC
+#sc:Limb sc:Limbu
+goGeBLELEADL
+#sc:Lina sc:Linear_A
+gwhC2JJVKH
+#sc:Linb sc:Linear_B
+gggCLBZBSBBBOCNiB6D
+#sc:Lisu
+wmpBvBw1eA
+#sc:Lyci sc:Lycian
+g0gCc
+#sc:Lydi sc:Lydian
+gpiCZFA
+#sc:Mahajani sc:Mahj
+wqkCmB
+#sc:Maka sc:Makasar sx:Maka sx:Makasar
+g3nCY
+#sc:Malayalam sc:Mlym
+goDMBCByBBCBFEPCZ
+#sc:Mand sc:Mandaic
+giCbCA
+#sc:Mani sc:Manichaean
+g2iCmBEL
+#sc:Marc sc:Marchen sx:Marc sx:Marchen
+wjnCfCVBN
+#sc:Medefaidrin sc:Medf sx:Medefaidrin sx:Medf
+gy7C6C
+#sc:Meetei_Mayek sc:Mtei sx:Meetei_Mayek sx:Mtei
+g3qBWpGtBCJ
+#sc:Mend sc:Mende_Kikakui sx:Mend sx:Mende_Kikakui
+gg6DkGCP
+#sc:Merc sc:Meroitic_Cursive sx:Merc sx:Meroitic_Cursive
+gtiCXETCtB
+#sc:Mero sc:Meroitic_Hieroglyphs
+gsiCf
+#sc:Miao sc:Plrd sx:Miao sx:Plrd
+g47CqCE4BHQ
+#sc:Modi
+gwlCkCLJ
+#sc:Mong sc:Mongolian
+ggGBCABTG4CHqB1t-BM
+#sc:Mro sc:Mroo sx:Mro sx:Mroo
+gy6CeBJEB
+#sc:Mult sc:Multani
+g0kCGBABDBOBK
+#sc:Myanmar sc:Mymr
+ggE-EgqmBehDfwibT
+#sc:Nabataean sc:Nbat sx:Nabataean sx:Nbat
+gkiCeII
+#sc:Nag_Mundari sc:Nagm sx:Nag_Mundari sx:Nagm
+wm5DpB
+#sc:Nand sc:Nandinagari
+gtmCHCtBCK
+#sc:Narb sc:Old_North_Arabian sx:Narb sx:Old_North_Arabian
+g0iCf
+#sc:New_Tai_Lue sc:Talu sx:New_Tai_Lue sx:Talu
+gsGrBEZGKDB
+#sc:Newa
+gglC7CBE
+#sc:Nko sc:Nkoo
+g+B6BCC
+#sc:Nshu sc:Nushu sx:Nshu sx:Nushu
+h-7CAusQrM
+#sc:Ogam sc:Ogham sx:Ogam sx:Ogham
+g0Fc
+#sc:Ol_Chiki sc:Olck sx:Ol_Chiki sx:Olck
+wiHvB
+#sc:Ol_Onal sc:Onao
+wu5DqBEA
+#sc:Old_Permic sc:Perm
+w6gCqB
+#sc:Old_Persian sc:Xpeo sx:Old_Persian sx:Xpeo
+g9gCjBEN
+#sc:Old_Sogdian sc:Sogo sx:Old_Sogdian sx:Sogo
+g4jCnB
+#sc:Old_South_Arabian sc:Sarb sx:Old_South_Arabian sx:Sarb
+gziCf
+#sc:Old_Turkic sc:Orkh
+ggjCoC
+#sc:Old_Uyghur sc:Ougr
+w7jCZ
+#sc:Oriya sc:Orya
+h4CCBHCBCVBGBBBECICBCCHCEBBECR
+#sc:Osage sc:Osge
+wlhCjBEjB
+#sc:Osma sc:Osmanya sx:Osma sx:Osmanya
+gkhCdCJ
+#sc:Palm sc:Palmyrene sx:Palm sx:Palmyrene
+gjiCf
+#sc:Pau_Cin_Hau sc:Pauc sx:Pau_Cin_Hau sx:Pauc
+g2mC4B
+#sc:Phag sc:Phags_Pa
+giqB3B
+#sc:Phlp sc:Psalter_Pahlavi
+g8iCRHDMG
+#sc:Phnx sc:Phoenician sx:Phnx sx:Phoenician
+goiCbDA
+#sc:Rejang sc:Rjng sx:Rejang sx:Rjng
+wpqBjBLA
+#sc:Runic sc:Runr
+g1FqCDK
+#sc:Samaritan sc:Samr
+ggCtBCO
+#sc:Saur sc:Saurashtra sx:Saur sx:Saurashtra
+gkqBlCIL
+#sc:Sgnw sc:SignWriting sx:Sgnw sx:SignWriting
+gg2DrUPEBO
+#sc:Sharada sc:Shrd
+gskC-CgsCH
+#sc:Shavian sc:Shaw
+wihCvB
+#sc:Sidd sc:Siddham sx:Sidd sx:Siddham
+gslC1BClB
+#sc:Sidetic sc:Sidt sx:Sidetic sx:Sidt
+gqiCZ
+#sc:Sinh sc:Sinhala
+hsDCBRDXBIBACGDAEFBABHGJCCs-gCT
+#sc:Sogd sc:Sogdian
+w5jCpB
+#sc:Sora sc:Sora_Sompeng sx:Sora sx:Sora_Sompeng
+wmkCYHJ
+#sc:Soyo sc:Soyombo sx:Soyo sx:Soyombo
+wymCyC
+#sc:Sund sc:Sundanese sx:Sund sx:Sundanese
+g8G-BgIH
+#sc:Sunu sc:Sunuwar
+g+mChBOJ
+#sc:Sylo sc:Syloti_Nagri
+ggqBsB
+#sc:Syrc sc:Syriac
+g4BNB7BCCwIK
+#sc:Tagalog sc:Tglg
+g4FVJA
+#sc:Tagb sc:Tagbanwa
+g7FMBCBB
+#sc:Tai_Le sc:Tale
+wqGdCE
+#sc:Tai_Viet sc:Tavt sx:Tai_Viet sx:Tavt
+g0qBiCYE
+#sc:Tai_Yo sc:Tayo sx:Tai_Yo sx:Tayo
+g25DeBVIB
+#sc:Takr sc:Takri
+g0lC5BGJ
+#sc:Tamil sc:Taml
+i8CBBFDCBDDBBABBDBDCDLEEDCBDCAGAOUl+kCxBNA
+#sc:Tang sc:Tangut
+g-7CAf-3GgQehDyD
+#sc:Tangsa sc:Tnsa sx:Tangsa sx:Tnsa
+wz6CuCBJ
+#sc:Telu sc:Telugu
+ggDMBCBWBPCIBCBDHBBCBBCDCJHI
+#sc:Tfng sc:Tifinagh
+wpL3BHBOA
+#sc:Thaa sc:Thaana
+g8BxB
+#sc:Thai
+hwD5BFb
+#sc:Tibetan sc:Tibt
+g4DnCBjBEmBBjBBOBGEB
+#sc:Tirh sc:Tirhuta
+gklCnCIJ
+#sc:Todhri sc:Todr
+guhCzB
+#sc:Tolong_Siki sc:Tols sx:Tolong_Siki sx:Tols
+wtnCrBEJ
+#sc:Toto
+w04De
+#sc:Tulu_Tigalari sc:Tutg
+g8kCJBACABlBBJBACABDBJBBIB
+#sc:Ugar sc:Ugaritic sx:Ugar sx:Ugaritic
+g8gCdBA
+#sc:Unknown sc:Zzzz sx:Unknown sx:Zzzz
+4bBGDHABAUAtMAmBByBBDA3BHbDGKuIA8BBlDN7BBxBBPAcBBALEiBEtHAIBCBWAHABCEBJBCBEHBDC
+AFBZBDAGDCBWAHACACACBBAFDCBDCBGEABGRJDAJADAWAHACAFBKADADBBOEBMGHADAIBCBWAHACAFB
+JBCBDGDDCAFBSJCAGCDAECCABACCCCDCMDFCDAEBBFBNVENADAXAQBJADAEGCADACBEBKGWADAXAKAF
+BJADAEGCEDAEBKADLNADAzBADAGDQBaADASCYAJABBHCBDGABAIFKBDL6BDdkBCABAFAYABAXBFABAH
+AKBEfoCAkBDnBAkBAPANkBmGABEBB5LAEBHABAEBpBAEBhBAEBHABAEBPA5BAEBjCBgBCaF2CBGB9UC
+5CGWIYIULNADACL+CBKFKFaF5CGrBEmCJfAMDMDBCqBBFKsBDaFLC+BBhCAdBLFKFOBuBBMTtCAmFH8
+BCPC+BErBBLHrBE2QBGBmBBGBIABABABAfB1BAPAOBGATBDAJAlDAMBbANCiBNhBOsED6UVLU04BB+L
+EtBABEBB4BGCNYIHAHAHAHAHAHAHAHA+DhBaA5CL2GZwCA2CBnDErBA+CA2CIwBAtzcC3BI8KT4FH9G
+T8BCKF4BHmCHMF0DKeCuCALDhBA3BIOBKBnDXcJGBGBGIHAHA8BD+DBKFk9KLXDxBjoIuLBqDlBHLFE
+aAFABACACAqUfqBFzBATAEDFAnEBBA+FCGBGBGBDCHAHJFBMAaATACAPBOhB7DEDDtBC4CANCBuBuBh
+EdCxBOcDkBIeErBEeAlBDOpB+EBKFkBDkBDoBH0BKMAPAHACALAPAHACC0BL3JIWJIXGAqBAJkCGBBA
+sBACCBBXAoCHJvBTACEhBCbEblB4BDUByBACEIADAdBDDKGJGgCfnBDMI2BCdBbEaGELHvCpC2BzBMz
+BGuBHKFmBCdHCvGfAqBADBCPGHJgBuBHqBValBcTXIuCDkBIkCJBBZGKF1BASHnBIgDAUKSAvB9BHAB
+AEAPALF7BEKFEAIBCBWAHACAFAKBCBDBBFBEHBHCFKKABBBAmBAKABBBAEAKACHCc8CAFdoCHKlF2BB
+mBhBlCKKFNS6BFKFUbbBPDX4F8BjDzCLIBBBIACAeACBMIKlCIBuBBLaoCHzCMpCGK1CI3CiBNKFJAt
+BAOJdCgBBWAOoCHACAsBCBACAJHKFGACAlBACAGGKFsBDK1HZGRApBCd0CBOyBM7clDvDAFKkGryCjD
+M2iBJ78DEnS41G6Bl2B5RGfAKDxCAKFeBGJmCJKAHAVETvN6BlG7CEZBZrBrCD5BGR-BFKHI2mHoBgB
+gDzD8vIEAHACAjJOBcDBBNEHsMjoCrDENCJGKBI76D9HC0NFXOROuBBXI0D7B2HJnBBiGUmC5DULUL3
+CIZmE1CAnCACBBBCBEAMABAHAhCAEBIAHAcAEAFABCHA0KBkJB+VOFAPviBfFG0GHARBHACAFE+BgBB
+vDtBCOBKDC-JfQ6BEBvOqB1GrBDB-FfAWHC-GHAEACAPAlGBQoBsCDKDCwYkCrC9BhGEAbACABBBAKA
+EABABFBDBABABADACABBBABABABABACABBEAHAEAEABAKAREDAFARzBCtIsBDkDLPBPAPAlBJuF3BdM
+sBDJGCNG5E5eCRCNC6GFMDBOMD4BHKFoBHeBMDCNJmB4KHOBNCLC5BABDQBMDKGzEAnDkgBg3pBf+oE
+Bu0FBxpHOuThtC+QhvBr6EEqpIm8yVBdgD-DwHvw-F
+#sc:Vai sc:Vaii sx:Vai sx:Vaii
+gopBrJ
+#sc:Vith sc:Vithkuqi sx:Vith sx:Vithkuqi
+wrhCKBOBGBBBKBOBGBB
+#sc:Wancho sc:Wcho sx:Wancho sx:Wcho
+g24D5BFA
+#sc:Wara sc:Warang_Citi sx:Wara sx:Warang_Citi
+glmCyCMA
+#sc:Yezi sc:Yezidi
+g0jCpBBCCB
+#sc:Yi sc:Yiii
+ggoBskBD2B
+#sc:Zanabazar_Square sc:Zanb sx:Zanabazar_Square sx:Zanb
+gwmCnC
+#sx:Adlam sx:Adlm
+-wBAgBAuwGAxvDA+1uDrCEJEB
+#sx:Aghb sx:Caucasian_Albanian
+kYAsBAsBAxugCzBLA
+#sx:Arab sx:Arabic
+gwBEB2GBhBwCvBwHhBFqCBcv6FAxvDAuozB-TgBPwDEBmEjfbk7CejCFIIhBFg43BDBaBBBACABJBDB
+ABAGAEABABABCBBBACABABABABABBBACDBGBDBDBABJBQFCBEBQ0BB
+#sx:Armenian sx:Armn
+oYAoRlBCxBCCjs9BE
+#sx:Avestan sx:Avst
+3FA4rLBum3B1BDG
+#sx:Beng sx:Bengali
+8VA00BBRBaDBHCBCVBGBADDCICBCDIAEBBECYx2EABACBBAIAIACAEACC5-iBA
+#sx:Bopo sx:Bopomofo
+nWABCNAQB1oLCEJBMKDCAGAjGAJqBwDflkzBB6IE
+#sx:Bugi sx:Buginese
+gwGbCBv9jBA
+#sx:Buhd sx:Buhid
+15FBJT
+#sx:Cakm sx:Chakma
+mvCJwyBJ2lgC0BBR
+#sx:Cari sx:Carian
+3FAi9HACAzuDAuj1BwB
+#sx:Cher sx:Cherokee
+gYCBAGBWBLBujE1CCFy7lBvC
+#sx:Common sx:Zyyy
+AgCaFauBBLBBBEXAfAhOCBJBADABIBABFFECT+DAGABA9TA3GAkQA8qBA1MDnhELCgBBeBJBBBGBKDK
+BORhB+BlBBCCFBaBQpBCE5UWKV-cgIzTCpEgQWBXCJBDBABZiNADANANAVAxQXfAxBOMDhFJF-CfAgu
+G-BooWZmDCweAOBk1UJWUCLBSBDzEABfaFaF-DGBGKEyMMzBsBjwyB8HDzNGWPQ-CzD8B1HKmBC9BDQ
+IBHdE8B1GTMTM2CbGnE0CBmCBBCACBCDBLBABGBgCBDCHBGBbBDBEBADGBzKCjJCxBxjFjCsC8BiWrB
+EjDMOCOBOBkBKtF4BZBBNrBEIXF6E4eDQDMD5GGLEAPLE3BIJGnBIdCLEBOInB3KINCMDKD4BBAEPCL
+EJHyEBmDmghYAe-C
+#sx:Copt sx:Coptic sx:Qaac
+3FAoSADBBAsDBsDNwkKzDFG3IAom1Bb
+#sx:Cpmn sx:Cypro_Minoan
+gogCBu0LiD
+#sx:Cprt sx:Cypriot
+gogCCEsBDIg2BFCABrBBBDACA
+#sx:Cyrillic sx:Cyrl
+8VAjCCBABABACAFAuHvJw6FKgFAsCA-DAn-DfjCA8-d-Cu8VBgw4B9BhBA
+#sx:Deva sx:Devanagari
+8VAjyByCCqBw6EmBBB2fA-5hBJmFfgwcJ
+#sx:Dogr sx:Dogra
+krCLg2nBJm+b7B
+#sx:Dupl sx:Duployan
+3FAvSBBAYB34KAjujDqDFMDIHJCH
+#sx:Elba sx:Elbasan
+3FAtSA6vgCnB
+#sx:Ethi sx:Ethiopic
+uYAx3DoCBDCGBABDCoBBDCgBBDCGBABDCOB4BBDCiCCfDZmvGWJGBGBGBGBGBGBGBGipfFCFCFJGBGx
+lvCGBDBBBO
+#sx:Gara sx:Garay
+swBAOADAg5hClBDcIB
+#sx:Geor sx:Georgian
+3FAxmBA24ClBBAFACvBw8CqBCC6cAllDlBBAFAjIA
+#sx:Glag sx:Glagolitic
+3FArSABA+LACAhIAx7CA+6DAl9C-CjPArheAwsuCGBQCGBBBE
+#sx:Gong sx:Gunjala_Gondi
+3FAslCB6-kCFBBBkBBBBFHJ
+#sx:Gonm sx:Masaram_Gondi
+krCB68kCGBBBrBDABBBIIJ
+#sx:Goth sx:Gothic
+3FAsSBCAoBA+--Ba
+#sx:Gran sx:Grantha
+xqCBRBgUN8mEABBeCDB2fAvw8BDBHCBCVBGBBBEBJCBCCCAGAFGCGDE7iDBBA
+#sx:Greek sx:Grek
+3FAoSBCABABAKAuBACAqBHCDBAEABABCBABTB+BOPmpGEyBEEE0CC+JVCFClBCFCHBABABABeC0BBOB
+NCFBSCCBI+CAoGA+xiBA6uVuCRA-i0BlC
+#sx:Gujarati sx:Gujr
+xqCBRB7ICBIBCBVBGBBBECJBCBCCAPDCLHGwpnBJ
+#sx:Gukh sx:Gurung_Khema
+lrCA681C5B
+#sx:Gurmukhi sx:Guru
+xqCBRB7ECBFEBCVBGBBBBBBCABEEBCCDAHDBAHQ5tnBJ
+#sx:Han sx:Hani
+3FAouLZB4CM1GaPBCBMBMBMCAGI7FA0EPgBlBJAwBnB4BwBPLzBA4CYKEgDeB-tGgC-vUg4BH4vUtLC
+pDrbB6IE8jcBMGp7YR+2HButD-2pBgB9oECt0FCwpHPtTitC9QivBq6EFppI
+#sx:Hang sx:Hangul
+goE-HhwHCEJBMOCGAjGA1B9CxDehCeh3dcjUj9KMWEwBpyJB6IE6BeDFCFCFCC
+#sx:Hanifi_Rohingya sx:Rohg
+swBAOADAgBAzEArxhCnBIJ
+#sx:Hano sx:Hanunoo
+g5FW
+#sx:Hebr sx:Hebrew
+nYBoU2BIaEFop9BZBEBABBBBBJ
+#sx:Hira sx:Hiragana
+hgMCEJBMQFBAEBD1CCH6CBoqzBB6IEKAtBBhjsB+ISAdCtlQA
+#sx:Hung sx:Old_Hungarian
+6iIACAzuDAPA+x3ByBNyBHF
+#sx:Inherited sx:Qaai sx:Zinh
+vYACABODGCACPBBBRBEBDwvBB7qEtBCL2W1BBABEsQBiGfwo3BPQNveAiozBtBCWgRCRHCGeDy6rYvH
+#sx:Java sx:Javanese
+gsqBtCBKEB
+#sx:Kaithi sx:Kthi
+mrCJhmJA+veJmiaiCKA
+#sx:Kali sx:Kayah_Li
+goqBvB
+#sx:Kana sx:Katakana
+lYAdA9mLCEJBMQFBAEB7CDD-CwHPwGuBB3Ct3yBB6I+BwisBDBGBBBA-ICyBAOD
+#sx:Kannada sx:Knda
+xqCBRB6YMBCBWBJBECIBCBDHBFCBDCJBC8+DABBGAXABA75iBF
+#sx:Khoj sx:Khojki
+m3CJgqnBJmuaRBuB
+#sx:Khudawadi sx:Sind
+krCBq2nBJ2za6BFJ
+#sx:Latin sx:Latn
+hCZGZvBAMACAFWBeBgODAKABCBAJABAGEbOBBBAPCHBBBmBAFAEM1IBqmBBo9BAkgDlBGwBFDFMBlC5
+BAH-HvJAhCANAQMzCA5BBGAbARoB32Cf3MAoneHalDDxCUOuJAhQqBBIBD28TG6gBZGZlhCFBpBBIl6
+1BeGF
+#sx:Limb sx:Limbu
+lrCA68DeBLELEADL
+#sx:Lina sx:Linear_A
+nogCsBsmB2JJVKH
+#sx:Linb sx:Linear_B
+gggCLBZBSBBBOCNiB6DFCEsBDI
+#sx:Lisu
+8VAQA8pLBkmdvBw1eA
+#sx:Lyci sx:Lycian
+6iIAlx4Bc
+#sx:Lydi sx:Lydian
+3FA5rLAu32BZFA
+#sx:Mahajani sx:Mahj
+3FAslCLg2nBJ2oamB
+#sx:Malayalam sx:Mlym
+xqCBRB6cMBCByBBCBFEPCZ66DAXA95iBC
+#sx:Mand sx:Mandaic
+gyBA-PbCA
+#sx:Mani sx:Manichaean
+gyBA-jhCmBEL
+#sx:Mero sx:Meroitic_Hieroglyphs
+9iIAip6Bf
+#sx:Modi
+whqBJmubkCLJ
+#sx:Mong sx:Mongolian
+ggGZG4CHqBk8BAx+DBFD0y5BM
+#sx:Mult sx:Multani
+mzCJwgiCGBABDBOBK
+#sx:Myanmar sx:Mymr
+ggE-EukmBAxFehDfwibT
+#sx:Nand sx:Nandinagari
+xqCASBgcJ5-DAIAHA15iBFqrcHCtBCK
+#sx:Newa
+xqCBi8EABBJAGABABAy49B7CBE
+#sx:Nko sx:Nkoo
+swBAOADAgN6BCC+p9BB
+#sx:Ol_Onal sx:Onao
+krCBqj3DqBEA
+#sx:Old_Permic sx:Perm
+3FAoSAFCKAvLAs2-BqB
+#sx:Old_Turkic sx:Orkh
+6iIA1uDAvu3BoC
+#sx:Old_Uyghur sx:Ougr
+gyBAxlhCA9jBZ
+#sx:Oriya sx:Orya
+xqCBRB7MCBHCBCVBGBBBECICBCCHCEBBECRirEAXA
+#sx:Osage sx:Osge
+hYACAGAsCA3qgCjBEjB
+#sx:Phag sx:Phags_Pa
+igGBBAphCAy+DA9he3B
+#sx:Phlp sx:Psalter_Pahlavi
+gyBA-phCRHDMG
+#sx:Runic sx:Runr
+g1F4C
+#sx:Samaritan sx:Samr
+ggCtBCOyvJA
+#sx:Sharada sx:Shrd
+xqCAl8EABACBCAJACAi6iBFCAnqa-CgsCH
+#sx:Shavian sx:Shaw
+3FA48gCvB
+#sx:Sinh sx:Sinhala
+krCB7gBCBRDXBIBACGDAEFBABHGJCC93DAun9BT
+#sx:Sogd sx:Sogdian
+gyBAvniCpB
+#sx:Sunu sx:Sunuwar
+gYBBAJACAcADAukmChBOJ
+#sx:Sylo sx:Syloti_Nagri
+krCBgEJwwnBsB
+#sx:Syrc sx:Syriac
+jYBCBBAYCHBBB6WAOBCAgBAKKaAvENB7BCCwIKtsFABA
+#sx:Tagalog sx:Tglg
+g4FVJAVB
+#sx:Tagb sx:Tagbanwa
+15FBpBMBCBB
+#sx:Tai_Le sx:Tale
+gYBFBDAzpDJmoCdCE
+#sx:Takr sx:Takri
+krCBq2nBJmyb5BGJ
+#sx:Tamil sx:Taml
+xqCBRB8QBBFDCBDDBBABBDBDCDLEEDCBDCAGAOU-mEA4gjBAtwaABA3BBjkDxBNA
+#sx:Tang sx:Tangut
+w-LPvPAwvvCAf-3GgQehDyD
+#sx:Telu sx:Telugu
+xqCBRB6UMBCBWBPCIBCBDHBBCBBCDCJHI1iEBBABAXA
+#sx:Tfng sx:Tifinagh
+iYABABDZAswK3BHBOA
+#sx:Thaa sx:Thaana
+swBAOBCAgCJ2IxBgy9BAKA
+#sx:Thai
+8VAaArBAtBAv2C5BFb
+#sx:Tibetan sx:Tibt
+g4DnCBjBEmBBjBBOBGEBthID
+#sx:Tirh sx:Tirhuta
+xqCBRBv7EAMAPA95iBJmibnCIJ
+#sx:Todhri sx:Todr
+hYACACAJABAqCAhzgCzB
+#sx:Toto
+8VAz+3De
+#sx:Tulu_Tigalari sx:Tutg
+mnDJigEABA75iBF7FAu0aJBACABlBBJBACABDBJBBIB
+#sx:Yezi sx:Yezidi
+swBAOADAgCJ2giCpBBCCB
+#sx:Yi sx:Yiii
+hgMBFJCH-GAk4bskBD2B60WE
+`;

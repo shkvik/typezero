@@ -1,0 +1,694 @@
+import { legacyClass, charNode, setClass } from "./regex_classes.tz";
+import {
+  RegexEdge,
+  RegexFold,
+  RegexKind,
+  RegexNode,
+  RegexPattern,
+  RegexProblem,
+} from "./regex_codes.tz";
+import { RegexCursor, kNoUnit } from "./regex_cursor.tz";
+import {
+  kBackslashEndText,
+  kDuplicateNameText,
+  kEscapeText,
+  kIncompleteQuantifierText,
+  kInvalidGroupText,
+  kInvalidQuantifierText,
+  kLoneBracketsText,
+  kNamedReferenceText,
+  kNoSuchGroupText,
+  kNothingToRepeatText,
+  kPropertyFlagText,
+  kQuantifierOrderText,
+  kTooLargeText,
+  kTooManyCapturesText,
+  kUnknownNameText,
+  kUnmatchedCloseText,
+  kUnterminatedGroupText,
+} from "./regex_errors.tz";
+import {
+  characterEscape,
+  groupName,
+  isPropertyEscape,
+  isSetEscape,
+  lastPoint,
+  lineBreakRanges,
+  propertyEscape,
+  setEscapeRanges,
+} from "./regex_escapes.tz";
+import { rangesFolded } from "./regex_folds.tz";
+import {
+  bracesRead,
+  isQuantifierStart,
+  isRepeatChar,
+  modifiers,
+} from "./regex_quantifiers.tz";
+import { pathsMeet, rangesOutside } from "./regex_ranges.tz";
+
+const kMaxDepth = 500;
+const kMaxCaptures = 65535;
+
+type NamedReference = {
+  readonly name: string;
+  readonly at: int;
+};
+
+export class RegexReader {
+  private readonly cursor: RegexCursor;
+  private readonly flags: string;
+  private readonly names: string[];
+  private readonly paths: int[][];
+  private readonly path: int[];
+  private readonly open: int[];
+  private readonly references: NamedReference[];
+  private captures: int;
+  private totalCaptures: int;
+  private disjunctions: int;
+
+  public constructor(text: string, flags: string) {
+    this.cursor = new RegexCursor(text, flags);
+    this.flags = flags;
+    this.names = [""];
+    this.paths = [[]];
+    this.path = [];
+    this.open = [];
+    this.references = [];
+    this.captures = 0;
+    this.totalCaptures = 0;
+    this.disjunctions = 0;
+  }
+
+  public pattern(): RegexPattern | undefined {
+    this.scanCaptures();
+
+    const root = this.disjunction();
+    if (root != undefined && !this.cursor.isAtEnd()) {
+      this.cursor.fail(this.leftoverText());
+    }
+    if (!this.cursor.isFailed()) {
+      this.resolveNames();
+    }
+    if (root == undefined || this.cursor.isFailed()) {
+      return undefined;
+    }
+
+    return {
+      root,
+      names: this.names.slice(),
+      called: this.references.map((one) => one.name),
+      flags: this.flags,
+    };
+  }
+
+  public readonly problem(): RegexProblem {
+    return { message: this.cursor.error, at: this.cursor.errorAt };
+  }
+
+  private readonly leftoverText(): string {
+    if (this.cursor.isAt(")")) {
+      return kUnmatchedCloseText;
+    }
+
+    return kUnterminatedGroupText;
+  }
+
+  private scanCaptures(): void {
+    const size = this.cursor.text.length;
+    let depth = 0;
+    let index = 0;
+
+    while (index < size) {
+      const char = this.cursor.charAt(index);
+      if (char == "\\") {
+        index += 2;
+
+        continue;
+      }
+      if (char == "[" && (depth == 0 || this.cursor.isSets)) {
+        depth += 1;
+      }
+      if (char == "]" && depth > 0) {
+        depth -= 1;
+      }
+      if (char == "(" && depth == 0) {
+        this.countGroupAt(index);
+      }
+
+      index += 1;
+    }
+  }
+
+  private countGroupAt(index: int): void {
+    if (this.cursor.charAt(index + 1) != "?") {
+      this.totalCaptures += 1;
+
+      return;
+    }
+
+    const third = this.cursor.charAt(index + 3);
+    const isNamed =
+      this.cursor.charAt(index + 2) == "<" && third != "=" && third != "!";
+    if (isNamed) {
+      this.totalCaptures += 1;
+      this.cursor.hasNames = true;
+    }
+  }
+
+  private failed(message: string): RegexNode | undefined {
+    this.cursor.fail(message);
+
+    return undefined;
+  }
+
+  private disjunction(): RegexNode | undefined {
+    const id = this.disjunctions;
+
+    this.disjunctions += 1;
+    this.path.push(id);
+
+    const branches: RegexNode[] = [];
+    let branch = 0;
+
+    while (branch == 0 || this.cursor.accept("|")) {
+      this.path.push(branch);
+
+      const part = this.alternative();
+      if (part == undefined) {
+        return undefined;
+      }
+
+      this.path.pop();
+      branches.push(part);
+      branch += 1;
+    }
+
+    this.path.pop();
+
+    if (branches.length == 1) {
+      return branches.pop();
+    }
+
+    return { kind: RegexKind.Choice, parts: branches };
+  }
+
+  private alternative(): RegexNode | undefined {
+    const parts: RegexNode[] = [];
+
+    while (this.isTermNext()) {
+      const part = this.term();
+      if (part == undefined) {
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    if (parts.length == 1) {
+      return parts.pop();
+    }
+
+    return { kind: RegexKind.Row, parts };
+  }
+
+  private readonly isTermNext(): boolean {
+    return (
+      !this.cursor.isAtEnd() &&
+      !this.cursor.isAt("|") &&
+      !this.cursor.isAt(")")
+    );
+  }
+
+  private term(): RegexNode | undefined {
+    const first = this.captures;
+    const char = this.cursor.current();
+
+    switch (char) {
+      case "^":
+        this.cursor.index += 1;
+
+        return this.fixed(this.startEdge(), false);
+      case "$":
+        this.cursor.index += 1;
+
+        return this.fixed(this.endEdge(), false);
+      case "(":
+        return this.groupTerm(first);
+      case "[":
+        this.cursor.index += 1;
+
+        return this.quantified(this.classNode(), first);
+      case "\\":
+        return this.escapeTerm();
+      case "*":
+      case "+":
+      case "?":
+        return this.failed(kNothingToRepeatText);
+      case "{":
+      case "}":
+      case "]":
+        return this.bracketTerm(char);
+      case ".":
+        this.cursor.index += 1;
+
+        return this.quantified(this.dotNode(), first);
+      default:
+        const unit = this.cursor.nextChar();
+
+        return this.quantified(charNode(this.cursor, unit), first);
+    }
+  }
+
+  private readonly startEdge(): RegexEdge {
+    if (this.cursor.isMultiline) {
+      return RegexEdge.LineStart;
+    }
+
+    return RegexEdge.Start;
+  }
+
+  private readonly endEdge(): RegexEdge {
+    if (this.cursor.isMultiline) {
+      return RegexEdge.LineEnd;
+    }
+
+    return RegexEdge.End;
+  }
+
+  private readonly dotNode(): RegexNode {
+    const last = lastPoint(this.cursor.isUnicode);
+    if (this.cursor.isDotAll) {
+      return { kind: RegexKind.Set, ranges: [0, last] };
+    }
+
+    const ranges = rangesOutside(lineBreakRanges(), last);
+
+    return { kind: RegexKind.Set, ranges };
+  }
+
+  private classNode(): RegexNode | undefined {
+    if (this.cursor.isSets) {
+      return setClass(this.cursor);
+    }
+
+    return legacyClass(this.cursor);
+  }
+
+  private fixed(edge: RegexEdge, isLook: boolean): RegexNode | undefined {
+    if (!this.isFixedFine(isLook)) {
+      return undefined;
+    }
+
+    return { kind: RegexKind.Edge, edge };
+  }
+
+  private isFixedFine(isLook: boolean): boolean {
+    if (!isQuantifierStart(this.cursor)) {
+      return true;
+    }
+    if (isLook) {
+      return this.cursor.fail(kInvalidQuantifierText);
+    }
+
+    return this.cursor.fail(kNothingToRepeatText);
+  }
+
+  private groupTerm(first: int): RegexNode | undefined {
+    this.cursor.index += 1;
+    this.cursor.depth += 1;
+
+    if (this.cursor.depth > kMaxDepth) {
+      return this.failed(kTooLargeText);
+    }
+
+    const node = this.group();
+
+    this.cursor.depth -= 1;
+
+    if (node == undefined) {
+      return undefined;
+    }
+
+    const isFixed =
+      node.kind == RegexKind.Look &&
+      (node.isBehind || this.cursor.isUnicode);
+    if (!isFixed) {
+      return this.quantified(node, first);
+    }
+    if (!this.isFixedFine(true)) {
+      return undefined;
+    }
+
+    return node;
+  }
+
+  private bracketTerm(char: string): RegexNode | undefined {
+    const first = this.captures;
+    if (char == "{" && isQuantifierStart(this.cursor)) {
+      return this.failed(kNothingToRepeatText);
+    }
+    if (this.cursor.isUnicode) {
+      return this.failed(kLoneBracketsText);
+    }
+
+    const unit = this.cursor.nextChar();
+
+    return this.quantified(charNode(this.cursor, unit), first);
+  }
+
+  private group(): RegexNode | undefined {
+    const at = this.cursor.index - 1;
+    if (!this.cursor.accept("?")) {
+      return this.captureGroup("", at);
+    }
+
+    const char = this.cursor.current();
+    const isBehind =
+      char == "<" && (this.cursor.isNextAt("=") || this.cursor.isNextAt("!"));
+    if (char == "=" || char == "!") {
+      this.cursor.index += 1;
+
+      return this.lookGroup(false, char == "!");
+    }
+    if (isBehind) {
+      const isNegated = this.cursor.isNextAt("!");
+
+      this.cursor.index += 2;
+
+      return this.lookGroup(true, isNegated);
+    }
+    if (char == "<") {
+      this.cursor.index += 1;
+
+      return this.namedGroup(at);
+    }
+    if (this.cursor.accept(":")) {
+      return this.plainGroup();
+    }
+
+    return this.modifiedGroup();
+  }
+
+  private plainGroup(): RegexNode | undefined {
+    const node = this.closed(this.disjunction());
+    if (node == undefined || node.kind != RegexKind.Look) {
+      return node;
+    }
+
+    return { kind: RegexKind.Row, parts: [node] };
+  }
+
+  private modifiedGroup(): RegexNode | undefined {
+    const isIgnoringCase = this.cursor.isIgnoringCase;
+    const isMultiline = this.cursor.isMultiline;
+    const isDotAll = this.cursor.isDotAll;
+    if (!modifiers(this.cursor)) {
+      return this.failed(kInvalidGroupText);
+    }
+
+    const node = this.plainGroup();
+
+    this.cursor.isIgnoringCase = isIgnoringCase;
+    this.cursor.isMultiline = isMultiline;
+    this.cursor.isDotAll = isDotAll;
+
+    return node;
+  }
+
+  private captureGroup(name: string, at: int): RegexNode | undefined {
+    this.captures += 1;
+
+    const group = this.captures;
+    if (group > kMaxCaptures) {
+      return this.failed(kTooManyCapturesText);
+    }
+
+    const path = this.path.slice();
+    if (this.isDuplicateName(name, path)) {
+      this.cursor.index = at;
+
+      return this.failed(kDuplicateNameText);
+    }
+
+    this.names.push(name);
+    this.paths.push(path);
+    this.open.push(group);
+
+    const inner = this.closed(this.disjunction());
+    if (inner == undefined) {
+      return undefined;
+    }
+
+    this.open.pop();
+
+    return { kind: RegexKind.Group, group, inner };
+  }
+
+  private namedGroup(at: int): RegexNode | undefined {
+    if (this.captures + 1 > kMaxCaptures) {
+      return this.failed(kTooManyCapturesText);
+    }
+
+    const name = groupName(this.cursor);
+    if (name == undefined) {
+      return undefined;
+    }
+
+    return this.captureGroup(name, at);
+  }
+
+  private lookGroup(
+    isBehind: boolean,
+    isNegated: boolean,
+  ): RegexNode | undefined {
+    const inner = this.closed(this.disjunction());
+    if (inner == undefined) {
+      return undefined;
+    }
+
+    return { kind: RegexKind.Look, isBehind, isNegated, inner };
+  }
+
+  private closed(node: Own<RegexNode | undefined>): RegexNode | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+    if (!this.cursor.accept(")")) {
+      return this.failed(kUnterminatedGroupText);
+    }
+
+    return node;
+  }
+
+  private readonly isDuplicateName(
+    name: Read<string>,
+    path: Read<int[]>,
+  ): boolean {
+    if (name == "") {
+      return false;
+    }
+
+    for (let index = 1; index < this.names.length; index++) {
+      const other = this.paths[index];
+      const isSame = this.names[index] == name;
+      if (other != undefined && isSame && pathsMeet(other, path)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private escapeTerm(): RegexNode | undefined {
+    const at = this.cursor.index;
+
+    this.cursor.index += 1;
+
+    if (this.cursor.isAtEnd()) {
+      return this.failed(kBackslashEndText);
+    }
+
+    const char = this.cursor.current();
+    const isNamed = this.cursor.isUnicode || this.cursor.hasNames;
+    if (char == "b" || char == "B") {
+      this.cursor.index += 1;
+
+      return this.fixed(this.wordEdge(char == "b"), false);
+    }
+    if (char >= "1" && char <= "9") {
+      return this.numberedReference(at);
+    }
+    if (char == "k" && isNamed) {
+      return this.namedReference(at);
+    }
+
+    const first = this.captures;
+    if (isSetEscape(char)) {
+      const ranges = setEscapeRanges(this.cursor);
+
+      return this.quantified(this.foldedNode(ranges), first);
+    }
+    if (isPropertyEscape(char)) {
+      return this.propertyTerm();
+    }
+
+    const unit = characterEscape(this.cursor, false);
+    if (unit == kNoUnit) {
+      return undefined;
+    }
+
+    return this.quantified(charNode(this.cursor, unit), first);
+  }
+
+  private readonly foldedNode(ranges: Read<int[]>): RegexNode {
+    const folded = rangesFolded(ranges, this.cursor.fold());
+
+    return { kind: RegexKind.Set, ranges: folded };
+  }
+
+  private readonly wordEdge(isWord: boolean): RegexEdge {
+    const isWide = this.cursor.fold() == RegexFold.Unicode;
+    if (isWide && isWord) {
+      return RegexEdge.WideWord;
+    }
+    if (isWide) {
+      return RegexEdge.WideInner;
+    }
+    if (isWord) {
+      return RegexEdge.Word;
+    }
+
+    return RegexEdge.Inner;
+  }
+
+  private propertyTerm(): RegexNode | undefined {
+    if (!this.cursor.isUnicode) {
+      return this.failed(kPropertyFlagText);
+    }
+
+    const first = this.captures;
+    const ranges = propertyEscape(this.cursor);
+    if (ranges == undefined) {
+      return undefined;
+    }
+
+    return this.quantified(this.foldedNode(ranges), first);
+  }
+
+  private numberedReference(at: int): RegexNode | undefined {
+    const first = this.captures;
+    const start = this.cursor.index;
+    let group = 0;
+
+    while (this.cursor.isDigitAt(this.cursor.index) && group <= kMaxCaptures) {
+      group = group * 10 + this.cursor.digitAt(this.cursor.index);
+      this.cursor.index += 1;
+    }
+
+    if (this.open.includes(group)) {
+      return this.quantified({ kind: RegexKind.Row, parts: [] }, first);
+    }
+    if (group <= this.totalCaptures) {
+      const fold = this.cursor.fold();
+
+      return this.quantified(
+        { kind: RegexKind.Back, group, naming: -1, fold },
+        first,
+      );
+    }
+
+    this.cursor.index = start;
+
+    if (this.cursor.isUnicode) {
+      return this.failed(kEscapeText);
+    }
+
+    this.cursor.index = at;
+
+    return this.failed(kNoSuchGroupText);
+  }
+
+  private namedReference(at: int): RegexNode | undefined {
+    const first = this.captures;
+
+    this.cursor.index += 1;
+
+    if (!this.cursor.accept("<")) {
+      return this.failed(kNamedReferenceText);
+    }
+
+    const name = groupName(this.cursor);
+    if (name == undefined) {
+      this.cursor.renameError(kNamedReferenceText);
+
+      return undefined;
+    }
+
+    if (this.open.some((group) => this.names[group] == name)) {
+      return this.quantified({ kind: RegexKind.Row, parts: [] }, first);
+    }
+
+    const naming = this.references.length;
+    const fold = this.cursor.fold();
+
+    this.references.push({ name, at });
+
+    return this.quantified(
+      { kind: RegexKind.Back, group: 0, naming, fold },
+      first,
+    );
+  }
+
+  private resolveNames(): void {
+    for (const reference of this.references) {
+      if (!this.names.includes(reference.name)) {
+        this.cursor.index = reference.at;
+        this.cursor.fail(kUnknownNameText);
+
+        return;
+      }
+    }
+  }
+
+  private quantified(
+    node: Own<RegexNode | undefined>,
+    first: int,
+  ): RegexNode | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    const at = this.cursor.index;
+    const isBraced = this.cursor.isAt("{");
+    if (!isRepeatChar(this.cursor) && !isBraced) {
+      return node;
+    }
+
+    const braces = bracesRead(this.cursor);
+    if (braces == undefined) {
+      if (this.cursor.isUnicode) {
+        return this.failed(kIncompleteQuantifierText);
+      }
+
+      return node;
+    }
+    if (braces.least > braces.most) {
+      this.cursor.index = at;
+
+      return this.failed(kQuantifierOrderText);
+    }
+
+    const isLazy = this.cursor.accept("?");
+
+    return {
+      kind: RegexKind.Repeat,
+      inner: node,
+      least: braces.least,
+      most: braces.most,
+      isLazy,
+      first: first + 1,
+      last: this.captures,
+    };
+  }
+
+}

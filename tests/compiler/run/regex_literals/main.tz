@@ -1,0 +1,500 @@
+// same-as-node
+// Random regex literals (tmp/selfhost/tools/regex/fuzz-literals.cjs): their machine code finds what node finds.
+function shown(match: RegExpMatchArray | undefined): string {
+  if (match == undefined) {
+    return "none";
+  }
+  const parts: string[] = [`${match.index}`];
+  for (const part of match) {
+    if (part == undefined) {
+      parts.push("-");
+    } else {
+      parts.push(JSON.stringify(part));
+    }
+  }
+  return parts.join(" ");
+}
+function case0(): void {
+  for (const text of [" Bc\n1Bb-_ss1bA-","é-\ud83dÉ","K1𐐀ß𐐨😁😁","ςBé_ß1\ude00ς\n "]) {
+    console.log(shown(/s(?<!Яσ\w.*?)^/i.exec(text)), JSON.stringify(text.replace(/s(?<!Яσ\w.*?)^/ig, "<$&>")));
+  }
+}
+function case1(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~1__sa-csk k\n-\nc\n-~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~-~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aca1B1Asc\nBa1k-s~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aKb😁\nab1ſk1éK~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/(k{1,2}1(?:\1(Bc\1_)(?:c\2)|B.a){1,2})/sm.exec(text)), JSON.stringify(text.replace(/(k{1,2}1(?:\1(Bc\1_)(?:c\2)|B.a){1,2})/smg, "<$&>")));
+  }
+}
+function case2(): void {
+  for (const text of ["_AAcc","z~z~z~z~z~z~z~z~ _cas-_~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~b_kbA-_cA  c\n\nBc~z~z~z~z~z~z","ΣB😁µμ1\ude00𐐀ßÉé😀Σ1μ"]) {
+    console.log(shown(/-(_k[^0-9]|){1,2}?/.exec(text)), JSON.stringify(text.replace(/-(_k[^0-9]|){1,2}?/g, "<$&>")));
+  }
+}
+function case3(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~ac_b1-bAsA1 Bc~z~z~z","z~z~я~z~z~z~z~z~z~z","-","\ude00µ cΣµ_K😁\n"]) {
+    console.log(shown(/c((?:(?:\ud83d[\ud83d]𐐀?|😀*?)😁[k😀](?!b{2,}[^Aμ]😁+|𐐀[^яςя]a|B))|.ς+)??(?<!ς?)/iv.exec(text)), JSON.stringify(text.replace(/c((?:(?:\ud83d[\ud83d]𐐀?|😀*?)😁[k😀](?!b{2,}[^Aμ]😁+|𐐀[^яςя]a|B))|.ς+)??(?<!ς?)/ivg, "<$&>")));
+  }
+}
+function case4(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~1_--Ackbss~z~z~z~z~z~z~z~z~z~z~z~z~z~z","B\n B-sAkB-a"," -","~z~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/-{0,1}[^sk]{1,2}AA/.exec(text)), JSON.stringify(text.replace(/-{0,1}[^sk]{1,2}AA/g, "<$&>")));
+  }
+}
+function case5(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~BBAaB\n aa~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~AΣÉa\ud83dAµμΣ𐐀Bc\nµσA~z","я_\ud83dΣß1😀\né\nяЯμkb😁K","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ka-𐐀😀σſ~z~z~z~z~z~z"]) {
+    console.log(shown(/😀?/.exec(text)), JSON.stringify(text.replace(/😀?/g, "<$&>")));
+  }
+}
+function case6(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~A1kkaa_b\n-Bc~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","ascs-\n1_BB-","-c1-Bs_k B_b1c","𐐀яK\ude00\ud83d𐐀K"]) {
+    console.log(shown(/s{0,1}?/is.exec(text)), JSON.stringify(text.replace(/s{0,1}?/isg, "<$&>")));
+  }
+}
+function case7(): void {
+  for (const text of [" \nA ","ks-_s\n\nc","BBas\nB Akb-  ","éé😁BΣμſ𐐨σΣяkAaſ-"]) {
+    console.log(shown(/(?:b(B??|)k(?:$(?:-\1{0,3}|\1b{2}?.-*|A*|)|Bs1{2}))A{0,1}/mu.exec(text)), JSON.stringify(text.replace(/(?:b(B??|)k(?:$(?:-\1{0,3}|\1b{2}?.-*|A*|)|Bs1{2}))A{0,1}/mug, "<$&>")));
+  }
+}
+function case8(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~\nc\nAaba_a\ncsAb-~z~z~z~z~z~z~z~z~z~z~z~z~z","𐐀𐐨μ😀-ÉkÉμ","µ\ud83dσΣσk","ςßЯςßßſσ"]) {
+    console.log(shown(/ac+?(([\q{ab|a|}&&\q{ab|a|}]ß{0,1}?\n𐐨)[\p{L}&&[a-k]]{2,}|1(é[μ😀A-Z]\s)s)+|1{0,3}?c*([[0-9\p{Lu}]--[a-k]])/mv.exec(text)), JSON.stringify(text.replace(/ac+?(([\q{ab|a|}&&\q{ab|a|}]ß{0,1}?\n𐐨)[\p{L}&&[a-k]]{2,}|1(é[μ😀A-Z]\s)s)+|1{0,3}?c*([[0-9\p{Lu}]--[a-k]])/mvg, "<$&>")));
+  }
+}
+function case9(): void {
+  for (const text of ["\n a1_","k11a1k-csb-- bA","a b_","σ-c"]) {
+    console.log(shown(/$(?:b?(?:B(?:1{1,2}-{1,2}?|\n??bs)[b-k]*?_))/u.exec(text)), JSON.stringify(text.replace(/$(?:b?(?:B(?:1{1,2}-{1,2}?|\n??bs)[b-k]*?_))/ug, "<$&>")));
+  }
+}
+function case10(): void {
+  for (const text of ["a \n-Ab-B -abAkka~z~z","ΣBμ\nμcb\ude00ſ ","\ud83d😀b😁ЯAς-b","ſ"]) {
+    console.log(shown(/éc.{2}./mv.exec(text)), JSON.stringify(text.replace(/éc.{2}./mvg, "<$&>")));
+  }
+}
+function case11(): void {
+  for (const text of ["c \n~z~z~z~z~z~z~z~z~z~z~z~z~z","cb𐐀b","É __Kk1Яς-","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~sμÉAB😀~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/K{2}/sm.exec(text)), JSON.stringify(text.replace(/K{2}/smg, "<$&>")));
+  }
+}
+function case12(): void {
+  for (const text of ["b\nk\ns--Bsc","z~z~z~z~z~- -k ~z~z~z~z~z~z~z~z","Bssc-b\n","_μ_яK_яÉµ😁μKſ\nKa𐐨"]) {
+    console.log(shown(/./m.exec(text)), JSON.stringify(text.replace(/./mg, "<$&>")));
+  }
+}
+function case13(): void {
+  for (const text of ["1","-bca","_aa","μσBς\nbσ😀1k"]) {
+    console.log(shown(/(?<=B{0,3}[_c][\-b-k])/su.exec(text)), JSON.stringify(text.replace(/(?<=B{0,3}[_c][\-b-k])/sug, "<$&>")));
+  }
+}
+function case14(): void {
+  for (const text of ["scaAA1BAA_sAc_sA","KéÉ-😀K😁sσ😀Σς𐐀","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~\ud83dkcÉ\ude00bяΣσ\ude00😀 é𐐨~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","σc"]) {
+    console.log(shown(/(?<=\s{2,}?B)/mv.exec(text)), JSON.stringify(text.replace(/(?<=\s{2,}?B)/mvg, "<$&>")));
+  }
+}
+function case15(): void {
+  for (const text of ["-b1A1sAA","A kc1\n","Bkc_Aa AA","z~z~z~z~z~z~z~z~z~z~z~z~z~µ\ud83da😀KµΣμ~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/A+[c\-]{2}?s[k]/s.exec(text)), JSON.stringify(text.replace(/A+[c\-]{2}?s[k]/sg, "<$&>")));
+  }
+}
+function case16(): void {
+  for (const text of ["b a1","\n-_s- _\n_1_kk","s 11kabAkAkbA\nbk","-\ude00ß𐐀c_µb-µſk"]) {
+    console.log(shown(/(?:[_k]ka{1,2}|(?<=A)[_\n\-])$\d|.[b-k]/.exec(text)), JSON.stringify(text.replace(/(?:[_k]ka{1,2}|(?<=A)[_\n\-])$\d|.[b-k]/g, "<$&>")));
+  }
+}
+function case17(): void {
+  for (const text of ["c\naA","1","\n\nB As k_BkBk ","bs"]) {
+    console.log(shown(/(?:b[^ck])[^\W ](1*)/.exec(text)), JSON.stringify(text.replace(/(?:b[^ck])[^\W ](1*)/g, "<$&>")));
+  }
+}
+function case18(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ca A~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","","aſ яkſAß","\ude00😁ΣéςA\n\n1bb_"]) {
+    console.log(shown(/\d{0,1}?\p{Script=Greek}k|^é((?:\P{L}{0,3}(\1\p{L}μ{2}A)*σ(?:😁я\p{Emoji}{1,2}|\B.AB))+\2{1,2}?É\2)/u.exec(text)), JSON.stringify(text.replace(/\d{0,1}?\p{Script=Greek}k|^é((?:\P{L}{0,3}(\1\p{L}μ{2}A)*σ(?:😁я\p{Emoji}{1,2}|\B.AB))+\2{1,2}?É\2)/ug, "<$&>")));
+  }
+}
+function case19(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~kA1~z","sc","k cb a","z~z~z~z~z~z~z~z~z~z~𐐨aA\ud83dBµ😀ßЯß𐐨\ude00ß~z~z~z"]) {
+    console.log(shown(/\w{2,}?[s\n]|\B\D{1,2}(?:ac{0,3}?$|a)?s{0,3}?/.exec(text)), JSON.stringify(text.replace(/\w{2,}?[s\n]|\B\D{1,2}(?:ac{0,3}?$|a)?s{0,3}?/g, "<$&>")));
+  }
+}
+function case20(): void {
+  for (const text of ["k\ncakc","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~k😀σſ-b𐐀Я😀sμσμ~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~k\ud83d😀~z~z~z~z","Éя"]) {
+    console.log(shown(/\p{Emoji}^/iu.exec(text)), JSON.stringify(text.replace(/\p{Emoji}^/iug, "<$&>")));
+  }
+}
+function case21(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~a- \nb~z~z~z~z~z~z~z~z~z~z~z~z~z","B \nB  kAsa","\na-k-1\nAAkB\nsB\nk","σ"]) {
+    console.log(shown(/[^0-9a ](?:\p{Lu})/sv.exec(text)), JSON.stringify(text.replace(/[^0-9a ](?:\p{Lu})/svg, "<$&>")));
+  }
+}
+function case22(): void {
+  for (const text of ["b\ns1ksA1cBaB","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~b--_   scA-a~z","  \nckAa k1_ss","Я1aς1BB-😀"]) {
+    console.log(shown(/c.|(?:(?:([\-s]k{0,3}?-){0,3}?.{1,2}?(..b?)(?:1-1*?))\n(?:(?!.)(?:_{2,}?.+[\wka-c])[^A][s]{0,1}?|-{0,1}\n)(k[^B]{1,2}[^1B]){0,3}?){0,3}?\d{0,3}?A\b/i.exec(text)), JSON.stringify(text.replace(/c.|(?:(?:([\-s]k{0,3}?-){0,3}?.{1,2}?(..b?)(?:1-1*?))\n(?:(?!.)(?:_{2,}?.+[\wka-c])[^A][s]{0,1}?|-{0,1}\n)(k[^B]{1,2}[^1B]){0,3}?){0,3}?\d{0,3}?A\b/ig, "<$&>")));
+  }
+}
+function case23(): void {
+  for (const text of ["Bkbsk","aяſςµ_","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~\ud83dK~z~z~z~z~z~z~z~z~z~z~z~z~z","Яéςſ"]) {
+    console.log(shown(/É+\S{1,2}A||/u.exec(text)), JSON.stringify(text.replace(/É+\S{1,2}A||/ug, "<$&>")));
+  }
+}
+function case24(): void {
+  for (const text of ["B\nk_-aks\nbb_ kA","z~μя-bb~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aß-ςa~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","σ𐐀σcΣµcЯςΣB😁µ\ud83dK𐐨"]) {
+    console.log(shown(/(a\W{0,1}😀(\1))[\sa-cé]+/.exec(text)), JSON.stringify(text.replace(/(a\W{0,1}😀(\1))[\sa-cé]+/g, "<$&>")));
+  }
+}
+function case25(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bkA1B1-~z~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~_~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~-AB~z~z~z","\nsKσΣ\n"]) {
+    console.log(shown(/a[^_].*? |(?:((?![^s])\W|ab[\d](?:ask^)){0,3}(._|(?:AB)+\b {0,1}?[^1\-]{2,}){0,3}1)k(?:k-{1,2}|[\n]+?(c{0,3}(c{0,1}c?-{0,3}|[1]c{0,1}?\bc+?)|[c]{0,1}?)?A{2}?)/im.exec(text)), JSON.stringify(text.replace(/a[^_].*? |(?:((?![^s])\W|ab[\d](?:ask^)){0,3}(._|(?:AB)+\b {0,1}?[^1\-]{2,}){0,3}1)k(?:k-{1,2}|[\n]+?(c{0,3}(c{0,1}c?-{0,3}|[1]c{0,1}?\bc+?)|[c]{0,1}?)?A{2}?)/img, "<$&>")));
+  }
+}
+function case26(): void {
+  for (const text of ["1s11a1c1","k","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~\ude00Я\ude00😀😀","ſя𐐀bµ_"]) {
+    console.log(shown(/A/mv.exec(text)), JSON.stringify(text.replace(/A/mvg, "<$&>")));
+  }
+}
+function case27(): void {
+  for (const text of ["_1BcB_s","\nbs","_bb-1-sc11c\nk1k"," μµßяaB\ude00😁ß\nſσΣ𐐨éc"]) {
+    console.log(shown(/a{2,}(A|\B)((?! (?<![^\n\w]\2{0,1}b?\1)B)\w1){0,1}?/u.exec(text)), JSON.stringify(text.replace(/a{2,}(A|\B)((?! (?<![^\n\w]\2{0,1}b?\1)B)\w1){0,1}?/ug, "<$&>")));
+  }
+}
+function case28(): void {
+  for (const text of ["-\n_-kk-1","ſſkKc𐐀Я𐐨µ\nbé\n","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ſ~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~_𐐨1_σΣ~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/ςЯk/y.exec(text)), JSON.stringify(text.replace(/ςЯk/y, "<$&>")));
+  }
+}
+function case29(): void {
+  for (const text of ["\n\n1Bcba-kBks_1bB","z~z~z~z~z~Bb\n1s \n1~z~z~z~z~z~z","\nkkcc","ſ"]) {
+    console.log(shown(/(k{2,}1{1,2})/m.exec(text)), JSON.stringify(text.replace(/(k{2,}1{1,2})/mg, "<$&>")));
+  }
+}
+function case30(): void {
+  for (const text of ["c\nb  a","cba_kB"," -a1A1bk ","σ_é😁"]) {
+    console.log(shown(/.*a?/s.exec(text)), JSON.stringify(text.replace(/.*a?/sg, "<$&>")));
+  }
+}
+function case31(): void {
+  for (const text of ["","b-\n_\n-\nA \n k1- A","bb","\ude00ς😀μ-1kµ_1-ßΣЯB𐐀"]) {
+    console.log(shown(/\p{Cs}(((B1{1,2}))$B(?<![s] ??k)){1,2}?_/mu.exec(text)), JSON.stringify(text.replace(/\p{Cs}(((B1{1,2}))$B(?<![s] ??k)){1,2}?_/mug, "<$&>")));
+  }
+}
+function case32(): void {
+  for (const text of ["_\nks bac\nab -","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~cBaA_AsBbb1___cA\n","aB_Babb\nk",""]) {
+    console.log(shown(/ {2,}?(?:([^\-1]kc|^||)+\b(b(?:-)?(?:_+a))(?:\n[^s](\3{0,1})(\n)))?s(A{0,3}[k1]{2}([s]\w[b-k\w]|))|(1)+s (?:(?:[1]-(?:\7k$c|b11)B))/.exec(text)), JSON.stringify(text.replace(/ {2,}?(?:([^\-1]kc|^||)+\b(b(?:-)?(?:_+a))(?:\n[^s](\3{0,1})(\n)))?s(A{0,3}[k1]{2}([s]\w[b-k\w]|))|(1)+s (?:(?:[1]-(?:\7k$c|b11)B))/g, "<$&>")));
+  }
+}
+function case33(): void {
+  for (const text of ["a Ac1b c_A-B","µb𐐨\n kaBéſc😁𐐨μſ𐐨","z~z~z~z~z~z~z~z~z~z~z~z~z~µЯbµ\ude00μk\ud83d~z~z~z~z","μß_csÉ𐐨K"]) {
+    console.log(shown(/[\w](?:(?:([^ſσ]+😁μ{0,3}\w|µ𐐀?)*.(?:_\ude00+?😁[a-c]){0,1}ß))+/sy.exec(text)), JSON.stringify(text.replace(/[\w](?:(?:([^ſσ]+😁μ{0,3}\w|µ𐐀?)*.(?:_\ude00+?😁[a-c]){0,1}ß))+/sy, "<$&>")));
+  }
+}
+function case34(): void {
+  for (const text of ["c\n  ","1A1A","Ak_ac1b--\nkA ","Éß\ud83d"]) {
+    console.log(shown(/\n((\1(?!a[^0-9b]\1+))??)/i.exec(text)), JSON.stringify(text.replace(/\n((\1(?!a[^0-9b]\1+))??)/ig, "<$&>")));
+  }
+}
+function case35(): void {
+  for (const text of ["aa-_c1aa1c","É\ud83d𐐨cé_ aß-𐐀_é","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~_cμAé1~z~z~z~z~z~z~z~z~z","K\n"]) {
+    console.log(shown(/(-\w{0,3}\B[\ud83d0-9]{0,1})/i.exec(text)), JSON.stringify(text.replace(/(-\w{0,3}\B[\ud83d0-9]{0,1})/ig, "<$&>")));
+  }
+}
+function case36(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ba\ncBBs  -A~z~z~z~z~z~z~z~z~z~z~z~z","s","é𐐨ßk😀",""]) {
+    console.log(shown(/[σ](?:ſЯ{2}(?:([^\n ]ſ?Σ*s|😀Kµ)(?:[^ſ]{2}?a ))+µ{0,1}?)+?\ude00/ism.exec(text)), JSON.stringify(text.replace(/[σ](?:ſЯ{2}(?:([^\n ]ſ?Σ*s|😀Kµ)(?:[^ſ]{2}?a ))+µ{0,1}?)+?\ude00/ismg, "<$&>")));
+  }
+}
+function case37(): void {
+  for (const text of ["kkk_  _-kBak\nb","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~cμ_Éa\n ſ_😁𐐀\ncé𐐨~z~z~z~z~z~z","AЯςσBAſ😁A\ude00𐐀😁 bé_s","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~µΣſµ😀ſμ~z~z~z~z~z~z~z"]) {
+    console.log(shown(/𐐀{0,1}(?:[^É ]\w+?a(?<!b(_{0,3}μ)))𐐨{0,3}?B|σ{1,2}?([^1]É)(?:ſß(😁(𐐀Éя)[σ]))Σ*|^(?:k*?sσ{1,2})\s{2,}é??|É{0,3}[^µÉ]{2}/m.exec(text)), JSON.stringify(text.replace(/𐐀{0,1}(?:[^É ]\w+?a(?<!b(_{0,3}μ)))𐐨{0,3}?B|σ{1,2}?([^1]É)(?:ſß(😁(𐐀Éя)[σ]))Σ*|^(?:k*?sσ{1,2})\s{2,}é??|É{0,3}[^µÉ]{2}/mg, "<$&>")));
+  }
+}
+function case38(): void {
+  for (const text of ["ckc_s","ßk--\n\nЯbcΣЯµΣ","z~z~z~z~z~z~z~z~z~z~z~z~z~µя\ud83dk\ude00_-Σ~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","sς\ud83dbμ😀"]) {
+    console.log(shown(/a($){0,1}μ{0,1}?(𐐨.µ??)|-[\ude00\w][\d]/m.exec(text)), JSON.stringify(text.replace(/a($){0,1}μ{0,1}?(𐐨.µ??)|-[\ude00\w][\d]/mg, "<$&>")));
+  }
+}
+function case39(): void {
+  for (const text of ["A\ncB--","k😀Σ-éb_µ😁ς_Я ","ßB😀ſaaμſµμk","ÉéckBЯ-μς😁Bſ\ud83dcc"]) {
+    console.log(shown(/(?:\n)|[^A-ZΣB][^0-9]$A/u.exec(text)), JSON.stringify(text.replace(/(?:\n)|[^A-ZΣB][^0-9]$A/ug, "<$&>")));
+  }
+}
+function case40(): void {
+  for (const text of [" -bkb_BAssB ","kbBa1A","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~sa\n-ca_ask_Ac-c~z~z~z~z~z~z~z~z~z~z~z~z~z","B"]) {
+    console.log(shown(/(\n{1,2}(?=[k]?(?:\n?[\d ]+\B)\B|-{2,}?(?:_{1,2}B{2,}){0,3}$ +?))k{0,1}|11([a]\2[\n\n]{0,1}?)+\2|s/.exec(text)), JSON.stringify(text.replace(/(\n{1,2}(?=[k]?(?:\n?[\d ]+\B)\B|-{2,}?(?:_{1,2}B{2,}){0,3}$ +?))k{0,1}|11([a]\2[\n\n]{0,1}?)+\2|s/g, "<$&>")));
+  }
+}
+function case41(): void {
+  for (const text of ["c_B~z~z~z~z~z~z","B\n1A __","k kscb1 -sB","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~-éé\n😀A𐐨As~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/((?:.[_]?[1\w](?=A.{2} \n|1A-{0,3}))\W){2,}$(.1{0,3}c*?)|/.exec(text)), JSON.stringify(text.replace(/((?:.[_]?[1\w](?=A.{2} \n|1A-{0,3}))\W){2,}$(.1{0,3}c*?)|/g, "<$&>")));
+  }
+}
+function case42(): void {
+  for (const text of ["_k","s😁BяµkßÉABΣ","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~K😀𐐀~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~sµ😀\ud83d😁ςΣя_ſ bb~z~z"]) {
+    console.log(shown(/[^a]/.exec(text)), JSON.stringify(text.replace(/[^a]/g, "<$&>")));
+  }
+}
+function case43(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~Bsb-b~z~z~z~z~z~z~z~z~z~z~z~z~z~z","-Baa\n_kc_B\nss1cA"," 1  -1","😀Я\ude00Σ𐐀 ЯΣsÉ_ßbA-"]) {
+    console.log(shown(/./ismu.exec(text)), JSON.stringify(text.replace(/./ismug, "<$&>")));
+  }
+}
+function case44(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~cB-sb_bkb\nk\na_~z~z","ЯЯ𐐨BéKb😁b𐐀\nB~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~σÉςЯK--kkΣſßé~z~z~z~z~z","a "]) {
+    console.log(shown(/A\ud83d(?=(?=\B)(?:µяA))µ/is.exec(text)), JSON.stringify(text.replace(/A\ud83d(?=(?=\B)(?:µяA))µ/isg, "<$&>")));
+  }
+}
+function other0(): void {
+  for (const text of ["aaaaaaaabbbaabbbbbbaababbbabb","aaabbaaabbbaaaaaabbabaababa","bbbbababbaaaaaabя","babaabbaaabbabaaabbbbbabbaaabababa"]) {
+    console.log(shown(/ba/im.exec(text)), JSON.stringify(text.replace(/ba/img, "<$&>")));
+  }
+}
+function other1(): void {
+  for (const text of ["babbaaabaa","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~babbba~z~z","abbbababaababbbbbbbbbbbaabbaaaaя","bbab"]) {
+    console.log(shown(/a?/u.exec(text)), JSON.stringify(text.replace(/a?/ug, "<$&>")));
+  }
+}
+function other2(): void {
+  for (const text of ["aaababaaabaaaa","bbaaaabaabbbaabaabaaababaabbabaabbabba","baaabbbaabbaabbaaabbabaaaaabя","abbbaabaaaababaabb"]) {
+    console.log(shown(/[^aaa]\W{2}(\B)|b/.exec(text)), JSON.stringify(text.replace(/[^aaa]\W{2}(\B)|b/g, "<$&>")));
+  }
+}
+function other3(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~aabaabbbbabababaaaababbabbbabbaaa~z~z~z~z","babbbabaaaabaabbba","babbbbbbbbaabbbabbaaaabaaabbbbabaabbaaя","babbbbbbbaaaababaaaabbaba"]) {
+    console.log(shown(/[b\da]b/v.exec(text)), JSON.stringify(text.replace(/[b\da]b/vg, "<$&>")));
+  }
+}
+function other4(): void {
+  for (const text of ["bbbbababbbbaaaabbab","z~z~z~z~z~z~z~z~z~z~z~babababaaaaaabbaba~z~z~z~z~z~z~z~z~z~z~z~z","abbaabbabbabbabaabbbbaabbababaaabbя","aaaabbaabaabbaaabbbaaaa"]) {
+    console.log(shown(/(?:(?:a(b[\P{L}a]{0,1}?){1,2}?(a{2,}?){2,}){1,2}?(b{1,2}b.b)a)b/sv.exec(text)), JSON.stringify(text.replace(/(?:(?:a(b[\P{L}a]{0,1}?){1,2}?(a{2,}?){2,}){1,2}?(b{1,2}b.b)a)b/svg, "<$&>")));
+  }
+}
+function other5(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abbabbaabaaabaaabaabab~z~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~abbabaaaaaabbaaaababaabababaaabaaa~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","abbbbbaaaabbabbaaaaя","bbaabb"]) {
+    console.log(shown(/(?:aab{1,2}){2,}ab\b|a{2}?|(?:$\w+b)a/vy.exec(text)), JSON.stringify(text.replace(/(?:aab{1,2}){2,}ab\b|a{2}?|(?:$\w+b)a/vy, "<$&>")));
+  }
+}
+function other6(): void {
+  for (const text of ["bababbbabb","aababaaaababaababbaabaa","abbя","ababbaaaaababbbbbbbabbbabbaba"]) {
+    console.log(shown(/a{0,1}/s.exec(text)), JSON.stringify(text.replace(/a{0,1}/sg, "<$&>")));
+  }
+}
+function other7(): void {
+  for (const text of ["baaabbbbabaabbbbbaaabbaaabbabbababa","bbbaabababbbbaabbb","aabbbbbaabaaababbbbbbbbababbaaя","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ababaabbbaabbbbaaabaabbab~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/(((?:a+[^[^a]&&[^a]]+a{1,2}?a){2})?[[a-k]&&[ab]]{2}?)+?/sv.exec(text)), JSON.stringify(text.replace(/(((?:a+[^[^a]&&[^a]]+a{1,2}?a){2})?[[a-k]&&[ab]]{2}?)+?/svg, "<$&>")));
+  }
+}
+function other8(): void {
+  for (const text of ["abaaabababbaaaababaaab","abaaabaaababba","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abaabbbabaabbbbbabaabaabbababaaabbbbbaя","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bbbbabbbbabaaabaaabaaaabaabab~z~z~z~z~z~z"]) {
+    console.log(shown(/[b0-9\P{L}]||a{0,3}?\d{1,2}\p{Lu}{2}?/u.exec(text)), JSON.stringify(text.replace(/[b0-9\P{L}]||a{0,3}?\d{1,2}\p{Lu}{2}?/ug, "<$&>")));
+  }
+}
+function other9(): void {
+  for (const text of ["aabbabbabbaaaabaaabbbbbaaabaabaaabba","aabbab","aaabbbbabaaaabababaaaabя","aabbbaabbabbb"]) {
+    console.log(shown(/.[^b0-9]b/.exec(text)), JSON.stringify(text.replace(/.[^b0-9]b/g, "<$&>")));
+  }
+}
+function other10(): void {
+  for (const text of ["aaabaaaabbababaababbbaaabaabaa","ababbabbabb","z~z~z~z~z~z~bbabaaaabaabbbaaaя~z","ababbbbb"]) {
+    console.log(shown(/b(b{2}?\D{0,1}[aa]?b{0,1}?)+?[^aba]*|[bA-Z](?:a(.+)a|[0-9]{1,2}b(ba{0,3}bb)){2,}.+/m.exec(text)), JSON.stringify(text.replace(/b(b{2}?\D{0,1}[aa]?b{0,1}?)+?[^aba]*|[bA-Z](?:a(.+)a|[0-9]{1,2}b(ba{0,3}bb)){2,}.+/mg, "<$&>")));
+  }
+}
+function other11(): void {
+  for (const text of ["aabaaabbbabaababbabaaaabbababba","babbbbbabab","abbbabbbababaaaaababя","bbbbabaaabbabbbbabbaba"]) {
+    console.log(shown(/aa/isu.exec(text)), JSON.stringify(text.replace(/aa/isug, "<$&>")));
+  }
+}
+function other12(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abbbaababbbabaababaaaabbabbbabbbaba~z","bbbbabbbababbb","aababbbbabbaaabbaaabbaaaabaaaabaabbbя","aabbbbabbabaaaaaaaabbaaaaaaabaa"]) {
+    console.log(shown(/a{1,2}(?:(?:b{0,3}a{0,3}?[b\s])*)a/smu.exec(text)), JSON.stringify(text.replace(/a{1,2}(?:(?:b{0,3}a{0,3}?[b\s])*)a/smug, "<$&>")));
+  }
+}
+function other13(): void {
+  for (const text of ["aababbbbbbbabbaaabbbaba","z~z~z~z~z~z~z~z~z~z~z~abaabaabbaaaaababab~z~z~z~z","abbababbbaabbaabababя","babba"]) {
+    console.log(shown(/(?:[^0-9a]ab*)?(b??bb{1,2}?)[^ab0-9]{2,}b/sm.exec(text)), JSON.stringify(text.replace(/(?:[^0-9a]ab*)?(b??bb{1,2}?)[^ab0-9]{2,}b/smg, "<$&>")));
+  }
+}
+function other14(): void {
+  for (const text of ["abaabbbbbabaaa","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bbaabbbbbabbbbababa~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","aaaaabaaaabaaaabbbbabbaaababbbя","z~z~z~baaaabaaa~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/\Bb{2,}[^bb\W]{0,3}\S/i.exec(text)), JSON.stringify(text.replace(/\Bb{2,}[^bb\W]{0,3}\S/ig, "<$&>")));
+  }
+}
+function other15(): void {
+  for (const text of ["bbabaababbaaababbbbaab","z~z~z~z~z~z~z~z~z~bbaa~z~z~z~z~z~z~z~z~z~z~z~z","baabbbbbaaaя","abbabbabbababbbbaaaabbbaabbaaaabba"]) {
+    console.log(shown(/a/is.exec(text)), JSON.stringify(text.replace(/a/isg, "<$&>")));
+  }
+}
+function other16(): void {
+  for (const text of ["ababaaaa","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bbaababbbaabaabaaa~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","bababaaabaaabbabaabbabaabbbя","babbbbbabaabaaa"]) {
+    console.log(shown(/b/im.exec(text)), JSON.stringify(text.replace(/b/img, "<$&>")));
+  }
+}
+function other17(): void {
+  for (const text of ["aaabbaababaaababa","bbaaa","bbbbaabbabbbbaabababaabbbababaaaabaaabя","abaaaaabbbbbbbbbbbabaabaabbabaabbbbb~z~z~z~z~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/(?:b{1,2}((\d+ab+[b]??)[a0-9]*.)\d*)a*/imv.exec(text)), JSON.stringify(text.replace(/(?:b{1,2}((\d+ab+[b]??)[a0-9]*.)\d*)a*/imvg, "<$&>")));
+  }
+}
+function other18(): void {
+  for (const text of ["bbbabbabababababbbaabaabbbbb","baaabbbaba","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bя~z~z~z~z~z~z~z~z","bbabbabbba"]) {
+    console.log(shown(/b(?:b(?:(?:aa){1,2}?(\p{Lu}){0,3}?aa|a{0,3}|abb.{0,1})b+)/sv.exec(text)), JSON.stringify(text.replace(/b(?:b(?:(?:aa){1,2}?(\p{Lu}){0,3}?aa|a{0,3}|abb.{0,1})b+)/svg, "<$&>")));
+  }
+}
+function other19(): void {
+  for (const text of ["z~z~z~babbaaabaabbaaabaabaabbaab~z~z~z","aaaabbbbab~z~z~z","baя","z~z~z~z~z~z~z~z~z~z~z~z~z~bab~z~z"]) {
+    console.log(shown(/b{2}|b+((?:a?(?!b{2}|bb{0,1}?|ba)|[^ba\d]??){0,1}?)*?/.exec(text)), JSON.stringify(text.replace(/b{2}|b+((?:a?(?!b{2}|bb{0,1}?|ba)|[^ba\d]??){0,1}?)*?/g, "<$&>")));
+  }
+}
+function other20(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abbb~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~bbaabaabaaabaaaabbbabab~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bbbbbbabbя~z~z~z~z~z","ba"]) {
+    console.log(shown(/bb{2}?a\P{L}|.|(((?:.)?(b{0,1}?aa{0,3}?a)(?:aaa){0,3}?(?:a|\D{2,}?bb){2,}|(?:aa{0,3})[\da\d](b?){0,3}?a??)a(?!(aa){2}b(?:\bbb{2}?b{0,1}|b??a*a*){0,1}b)|([ba]b(?:b{0,3}?|b{0,3}){0,3}b|)b{2}?)b*(?<!a{2}|ab{0,3})/imu.exec(text)), JSON.stringify(text.replace(/bb{2}?a\P{L}|.|(((?:.)?(b{0,1}?aa{0,3}?a)(?:aaa){0,3}?(?:a|\D{2,}?bb){2,}|(?:aa{0,3})[\da\d](b?){0,3}?a??)a(?!(aa){2}b(?:\bbb{2}?b{0,1}|b??a*a*){0,1}b)|([ba]b(?:b{0,3}?|b{0,3}){0,3}b|)b{2}?)b*(?<!a{2}|ab{0,3})/imug, "<$&>")));
+  }
+}
+function other21(): void {
+  for (const text of ["a","z~z~z~z~z~z~z~z~aaabab~z","aaabbbaaababbabababaabaя","babaaabaaaabbaabaababaaabab"]) {
+    console.log(shown(/a{0,3}/.exec(text)), JSON.stringify(text.replace(/a{0,3}/g, "<$&>")));
+  }
+}
+function other22(): void {
+  for (const text of ["bbbbbabbbbabababba","z~z~z~z~z~z~z~z~z~z~z~z~abbbaab~z","bababbbababbbя","ababbbaaaaaababba"]) {
+    console.log(shown(/[α-ωb]*(?=^(?:(?:[aa-ca]baa{0,3}){1,2}?[^aa]||\Wb+?|b{0,3}(a+^[^a]{0,1}?b)b[a]|b{1,2}.(?:ab){0,1}?b+?|b.+b+|\b|(?:[a\sa]{1,2}?b*)(b{2}a{2,}b??)?aa{1,2}|(?:a)){0,3})/s.exec(text)), JSON.stringify(text.replace(/[α-ωb]*(?=^(?:(?:[aa-ca]baa{0,3}){1,2}?[^aa]||\Wb+?|b{0,3}(a+^[^a]{0,1}?b)b[a]|b{1,2}.(?:ab){0,1}?b+?|b.+b+|\b|(?:[a\sa]{1,2}?b*)(b{2}a{2,}b??)?aa{1,2}|(?:a)){0,3})/sg, "<$&>")));
+  }
+}
+function other23(): void {
+  for (const text of ["aaabbaaabbabbabbababababbababbabaaaabb~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~baababaa~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aя~z~z~z","bbaabbbaabbbbaaaaabaabaababa"]) {
+    console.log(shown(/(b[ab\W])b(?:((?:a?b)+?)(?:[b\w](?:aa{0,1}a)b(?:a{0,3}?[aa][A-Zab]{2}?[^b]|a{1,2}b?b)?|$(?:ab+?b{2,}b|)[^aaA-Z]+)\S{2,})a{0,1}|/m.exec(text)), JSON.stringify(text.replace(/(b[ab\W])b(?:((?:a?b)+?)(?:[b\w](?:aa{0,1}a)b(?:a{0,3}?[aa][A-Zab]{2}?[^b]|a{1,2}b?b)?|$(?:ab+?b{2,}b|)[^aaA-Z]+)\S{2,})a{0,1}|/mg, "<$&>")));
+  }
+}
+function other24(): void {
+  for (const text of ["aaaababaabbbabaabab","bbbaaaabaaba","aaaabababbaaabbabbbbabababaaя","bbbba"]) {
+    console.log(shown(/([a])|ba(?![ab-k]|a(?=ba(a*))((?:aa{0,3}\S|[a]*|.b)*?ab*)?)/.exec(text)), JSON.stringify(text.replace(/([a])|ba(?![ab-k]|a(?=ba(a*))((?:aa{0,3}\S|[a]*|.b)*?ab*)?)/g, "<$&>")));
+  }
+}
+function other25(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aa~z~z~z~z~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ababbbabababababb~z~z~z~z~z~z~z","babbaabbbbaaabaя","abbbabbbbaabbabaabab"]) {
+    console.log(shown(/(?:(?:\S\b[\p{L}&&[^b]]\p{Script=Greek}{1,2}|b{0,3}\p{Emoji}(?!ba))??){2,}b|/sv.exec(text)), JSON.stringify(text.replace(/(?:(?:\S\b[\p{L}&&[^b]]\p{Script=Greek}{1,2}|b{0,3}\p{Emoji}(?!ba))??){2,}b|/svg, "<$&>")));
+  }
+}
+function other26(): void {
+  for (const text of ["bbaaaa","aaaababbab","babaabbabaaababbbabaabbя","baabaaaaaaababbaaaabbaaaaa"]) {
+    console.log(shown(/b/v.exec(text)), JSON.stringify(text.replace(/b/vg, "<$&>")));
+  }
+}
+function other27(): void {
+  for (const text of ["baaaa","aababaabaaabbaaababbabba","bbbbbbabababababbbbbbaaaя","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~~z~z~z~z~z"]) {
+    console.log(shown(/b+/v.exec(text)), JSON.stringify(text.replace(/b+/vg, "<$&>")));
+  }
+}
+function other28(): void {
+  for (const text of ["bbaaaabbbabaabbbabb","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abaaaababbaabbabababaaabba~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aaaabbbbaaaabaaabaabbbabaaabbя~z","z~z~z~z~z~z~z~z~z~z~z~z~bababaabbbbbababbb~z~z~z~z~z~z~z~z~z"]) {
+    console.log(shown(/a{0,1}b{1,2}?a{0,3}(?=baa)/.exec(text)), JSON.stringify(text.replace(/a{0,1}b{1,2}?a{0,3}(?=baa)/g, "<$&>")));
+  }
+}
+function other29(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~bbbaabbbbabbbbbbaaabbb~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","aababba","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~aabbabaaaaaaaaabbaaabbbaababbaababbbbaя~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","bbabaaabb"]) {
+    console.log(shown(/a{0,3}/.exec(text)), JSON.stringify(text.replace(/a{0,3}/g, "<$&>")));
+  }
+}
+function other30(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~a~z~z~z~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~baaabbbbaaabbababaaaaabaaabbbaaaaabbaa~z~z~z","z~z~z~z~z~z~z~abbbabaaя~z~z~z~z~z~z~z~z~z~z~z~z","babbabbbbababa"]) {
+    console.log(shown(/(?:(?<!(a[A-Z]{0,1}?b{1,2}?b{0,1})a(?=bb)[^\sa-c0-9]|(?:bb{2}?b{2,}?a)[\Wb]*(b{1,2}?)a)[b](b+(b{1,2}.*b{2,}?a{0,3}?)b{1,2}?)*)(a)+\ba{2,}?|(a{2}[b]{2,}a{2}?){0,3}/imy.exec(text)), JSON.stringify(text.replace(/(?:(?<!(a[A-Z]{0,1}?b{1,2}?b{0,1})a(?=bb)[^\sa-c0-9]|(?:bb{2}?b{2,}?a)[\Wb]*(b{1,2}?)a)[b](b+(b{1,2}.*b{2,}?a{0,3}?)b{1,2}?)*)(a)+\ba{2,}?|(a{2}[b]{2,}a{2}?){0,3}/imy, "<$&>")));
+  }
+}
+function other31(): void {
+  for (const text of ["baabbbbabaaaaaabbbaaabaa","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~a~z~z~z~z~z~z~z~z~z~z~z~z","bbя","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abaabaabbbbbbbbbbabbaabaabbaa~z"]) {
+    console.log(shown(/((?:[aaa]a(a*a{2}?)(?:.*a+?){2,}|([^aaa]{0,3}?b{1,2}|)))(a){0,1}?(?:(?:\s+)*?a(?<=bb+[ab]{2,})){2,}?[\s]/iy.exec(text)), JSON.stringify(text.replace(/((?:[aaa]a(a*a{2}?)(?:.*a+?){2,}|([^aaa]{0,3}?b{1,2}|)))(a){0,1}?(?:(?:\s+)*?a(?<=bb+[ab]{2,})){2,}?[\s]/iy, "<$&>")));
+  }
+}
+function other32(): void {
+  for (const text of ["bbaaaaabbabbabaaaabbbbabbaaba~z~z~z~z","aaabb","z~z~babbbbя~z~z~z~z~z~z~z~z","abaa"]) {
+    console.log(shown(/(.*b{0,3}){0,1}a*/is.exec(text)), JSON.stringify(text.replace(/(.*b{0,3}){0,1}a*/isg, "<$&>")));
+  }
+}
+function other33(): void {
+  for (const text of ["z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~abbbaaababbbb~z~z~z~z~z~z","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~bbabaaabbaabbbbbbbabbaabaaaabba~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z","abbbbbababbaaaя","bbabbbababaa"]) {
+    console.log(shown(/b(?:a{2}?(?:(a[ab]*ba){2,}b{2}?){1,2}[^ba]b{0,3}){2,}?/sm.exec(text)), JSON.stringify(text.replace(/b(?:a{2}?(?:(a[ab]*ba){2,}b{2}?){1,2}[^ba]b{0,3}){2,}?/smg, "<$&>")));
+  }
+}
+function other34(): void {
+  for (const text of ["bbaaaabaababbbbbbababb","bababbbbabbbbababbaa","aя","z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~z~ababa~z~z~z~z~z~z~z"]) {
+    console.log(shown(/(b{0,3}?.{0,3}?){0,1}?\p{Ll}/v.exec(text)), JSON.stringify(text.replace(/(b{0,3}?.{0,3}?){0,1}?\p{Ll}/vg, "<$&>")));
+  }
+}
+function main(): void {
+  case0();
+  case1();
+  case2();
+  case3();
+  case4();
+  case5();
+  case6();
+  case7();
+  case8();
+  case9();
+  case10();
+  case11();
+  case12();
+  case13();
+  case14();
+  case15();
+  case16();
+  case17();
+  case18();
+  case19();
+  case20();
+  case21();
+  case22();
+  case23();
+  case24();
+  case25();
+  case26();
+  case27();
+  case28();
+  case29();
+  case30();
+  case31();
+  case32();
+  case33();
+  case34();
+  case35();
+  case36();
+  case37();
+  case38();
+  case39();
+  case40();
+  case41();
+  case42();
+  case43();
+  case44();
+  other0();
+  other1();
+  other2();
+  other3();
+  other4();
+  other5();
+  other6();
+  other7();
+  other8();
+  other9();
+  other10();
+  other11();
+  other12();
+  other13();
+  other14();
+  other15();
+  other16();
+  other17();
+  other18();
+  other19();
+  other20();
+  other21();
+  other22();
+  other23();
+  other24();
+  other25();
+  other26();
+  other27();
+  other28();
+  other29();
+  other30();
+  other31();
+  other32();
+  other33();
+  other34();
+}
+
+main();

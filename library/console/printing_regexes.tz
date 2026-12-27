@@ -1,0 +1,128 @@
+function regexFlag(): uint32 {
+  return 131072;
+}
+
+function matchFlag(): uint32 {
+  return 16384;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the index is one of the fields of the class",
+})
+function partType(layout: Raw<uint8>, index: int): Raw<uint8> {
+  return viewAt<FieldHead>(fieldAt(layout, index), 0).type;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the index is one of the fields of the class",
+})
+function partPlace(
+  object: Raw<uint8>,
+  layout: Raw<uint8>,
+  index: int,
+): Raw<uint8> {
+  const offset = viewAt<FieldHead>(fieldAt(layout, index), 0).offset;
+
+  return placeAt(object, offset.toInt());
+}
+
+function regexShown(object: Raw<uint8>, layout: Raw<uint8>): string {
+  const source = stringAt(partPlace(object, layout, 1));
+  const flags = stringAt(partPlace(object, layout, 2));
+
+  return `/${source}/${flags}`;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the last field of a match is a number",
+})
+function matchMarks(object: Raw<uint8>, layout: Raw<uint8>): int {
+  return peekAt(cellsAt<int>(partPlace(object, layout, 5), 0), 0);
+}
+
+function matchPartInto(
+  context: Mut<PrintContext>,
+  entry: Mut<TextBuilder>,
+  object: Raw<uint8>,
+  layout: Raw<uint8>,
+  index: int,
+  depth: int,
+): void {
+  const type = partType(layout, index);
+
+  context.indentation += 2;
+  formatted(context, entry, type, partPlace(object, layout, index), depth);
+  context.indentation -= 2;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the first field of a match is the list of its groups",
+})
+function matchFormatted(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  object: Raw<uint8>,
+  layout: Raw<uint8>,
+  depth: int,
+): void {
+  if (depth > depthLimit()) {
+    out.add("[Array]");
+
+    return;
+  }
+
+  const items = pointerAt(partPlace(object, layout, 0), 0);
+  const head = viewAt<ArrayHead>(items, 0);
+  const count = head.length.toInt();
+  const size = sizeOf(head.type);
+  const marks = matchMarks(object, layout);
+  const next = depth + 1;
+  const key = keyOf(object);
+  const output: string[] = [];
+  const entry = new TextBuilder();
+
+  context.seen.push(key);
+  context.currentDepth = next;
+
+  for (let index = 0; index < count; index++) {
+    const place = placeAt(head.data, index * size);
+
+    context.indentation += 2;
+    formatted(context, entry, head.type, place, next);
+    context.indentation -= 2;
+    output.push(entry.taken());
+  }
+
+  entry.add("index: ");
+  matchPartInto(context, entry, object, layout, 1, next);
+  output.push(entry.taken());
+  entry.add("input: ");
+  matchPartInto(context, entry, object, layout, 2, next);
+  output.push(entry.taken());
+  entry.add("groups: ");
+
+  if ((marks & 1) == 0) {
+    entry.add("undefined");
+  } else {
+    entry.add("[Object: null prototype] ");
+    matchPartInto(context, entry, object, layout, 3, next);
+  }
+
+  output.push(entry.taken());
+
+  if ((marks & 2) != 0) {
+    entry.add("indices: ");
+    matchPartInto(context, entry, object, layout, 4, next);
+    output.push(entry.taken());
+  }
+
+  context.seen.pop();
+
+  const braces = arrayBraces("[", context.baseOf(key), false);
+
+  singleString(context, out, output, next, braces);
+}

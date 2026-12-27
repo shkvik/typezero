@@ -1,0 +1,21 @@
+// What a list can hold to be made into a text by 'join'.
+type Point = { readonly x: int };
+
+function plain(dates: Read<Date[]>, words: Read<(string | int)[]>): string {
+  return dates.join() + words.join();
+}
+
+function main(): void {
+  const points: (string | Point)[] = ["a"];
+  const found: (string | RegExp)[] = [/a/g];
+  const dates: (string | Date)[] = ["a"];
+  const gaps: (Date | undefined)[] = [];
+  const nested: Date[][] = [];
+  const calls: (string | (() => int))[] = ["a"];
+
+  console.log(points.join(), found.join(), dates.join());
+  console.log(gaps.join(), nested.toString(), calls.join());
+  console.log(plain([], []), [[1], [2]].join());
+}
+
+main();

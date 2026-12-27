@@ -2026,6 +2026,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.ArrayTextJson]: {
     text: "Json values cannot be converted to strings: an object would be '[object Object]'; map them to text first, e.g. 'a.map(x => JSON.stringify(x)).{word}()'",
   },
+  [Code.ArrayTextDates]: {
+    text: "'{word}' makes texts only of a plain list of dates; map the values to text first, e.g. 'a.map((date) => date.toISOString()).{word}()'",
+  },
   [Code.ArrayTextObjects]: {
     text: "objects cannot be converted to strings: JavaScript would give '[object Object]'; map them to text first, e.g. 'a.map(o => o.name).{word}()'",
   },
@@ -2064,6 +2067,9 @@ export const kMessages: Record<Code, Message> = {
   },
   [Code.ForOfCannot]: {
     text: "cannot iterate over a value of type '{word}'",
+  },
+  [Code.ForOfMaybeUndefined]: {
+    text: "the value may be undefined; check it before looping over it",
   },
   [Code.RecordNotIterable]: {
     text: "a Record is not iterable, as an object is not in JavaScript; walk its keys with 'for...in', or its entries with 'for (const [k, v] of Object.entries(r))'",

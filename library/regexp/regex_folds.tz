@@ -1,0 +1,215 @@
+import { kCaseTables } from "./regex_cases.tz";
+import { RegexFold } from "./regex_codes.tz";
+import { rangesSorted } from "./regex_ranges.tz";
+
+const kDigitBits = 5;
+const kDigitMore = 32;
+
+export function tableDigit(code: int): int {
+  if (code >= 97) {
+    return code - 71;
+  }
+  if (code >= 65) {
+    return code - 65;
+  }
+  if (code >= 48) {
+    return code + 4;
+  }
+  if (code == 43) {
+    return 62;
+  }
+
+  return 63;
+}
+
+export function tableNumbers(
+  tables: Read<string>,
+  title: Read<string>,
+): int[] | undefined {
+  let isFound = false;
+  let at = 0;
+  let value = 0;
+  let shift = 0;
+  const numbers: int[] = [];
+
+  while (at < tables.length) {
+    const next = tables.indexOf("\n", at);
+    let end = next;
+
+    if (next < 0) {
+      end = tables.length;
+    }
+
+    const line = tables.slice(at, end);
+
+    at = end + 1;
+
+    if (line.startsWith("#")) {
+      if (numbers.length > 0) {
+        return numbers;
+      }
+
+      isFound = isFound || line.slice(1).trimEnd().split(" ").includes(title);
+
+      continue;
+    }
+    if (!isFound) {
+      continue;
+    }
+
+    for (let index = 0; index < line.length; index++) {
+      const code = line.charCodeAt(index) ?? 0;
+      if (code < 43) {
+        continue;
+      }
+
+      const digit = tableDigit(code);
+
+      value += (digit & 31) << shift;
+      shift += kDigitBits;
+
+      if (digit < kDigitMore) {
+        numbers.push(value);
+        value = 0;
+        shift = 0;
+      }
+    }
+  }
+
+  if (!isFound) {
+    return undefined;
+  }
+
+  return numbers;
+}
+
+function foldTitle(fold: RegexFold): string {
+  if (fold == RegexFold.Unicode) {
+    return "case:unicode";
+  }
+
+  return "case:plain";
+}
+
+export function foldRuns(fold: RegexFold): int[] {
+  const numbers = tableNumbers(kCaseTables, foldTitle(fold)) ?? [];
+  const runs: int[] = [];
+  let from = 0;
+
+  for (let index = 0; index + 2 < numbers.length; index += 3) {
+    const size = numbers[index + 1];
+    const signed = numbers[index + 2];
+    const step = (size & 1) + 1;
+    let delta = signed >> 1;
+
+    if ((signed & 1) == 1) {
+      delta = -delta - 1;
+    }
+
+    from += numbers[index];
+    runs.push(from);
+    runs.push(from + (size >> 1) * step);
+    runs.push(step);
+    runs.push(delta);
+  }
+
+  return runs;
+}
+
+function runFolded(
+  folded: int[],
+  from: int,
+  to: int,
+  step: int,
+  delta: int,
+): void {
+  if (step == 1) {
+    folded.push(from + delta);
+    folded.push(to + delta);
+
+    return;
+  }
+
+  for (let point = from; point <= to; point += step) {
+    folded.push(point + delta);
+    folded.push(point + delta);
+  }
+}
+
+function lettersFolded(folded: int[], from: int, to: int): void {
+  const upperFrom = Math.max(from, 65);
+  const upperTo = Math.min(to, 90);
+  const lowerFrom = Math.max(from, 97);
+  const lowerTo = Math.min(to, 122);
+
+  if (upperFrom <= upperTo) {
+    folded.push(upperFrom + 32);
+    folded.push(upperTo + 32);
+  }
+  if (lowerFrom <= lowerTo) {
+    folded.push(lowerFrom - 32);
+    folded.push(lowerTo - 32);
+  }
+}
+
+export function rangesFolded(ranges: Read<int[]>, fold: RegexFold): int[] {
+  if (fold == RegexFold.Exact || ranges.length == 0) {
+    return rangesSorted(ranges);
+  }
+
+  const base = rangesSorted(ranges);
+  const folded = base.slice();
+  const last = base[base.length - 1] ?? 0;
+
+  if (fold == RegexFold.Plain && last < 128) {
+    for (let at = 0; at + 1 < base.length; at += 2) {
+      lettersFolded(folded, base[at], base[at + 1]);
+    }
+
+    return rangesSorted(folded);
+  }
+
+  const runs = foldRuns(fold);
+
+  for (let index = 0; index + 3 < runs.length; index += 4) {
+    const step = runs[index + 2];
+
+    for (let at = 0; at + 1 < base.length; at += 2) {
+      let from = Math.max(base[at], runs[index]);
+      const to = Math.min(base[at + 1], runs[index + 1]);
+
+      if (step == 2 && ((from - runs[index]) & 1) == 1) {
+        from += 1;
+      }
+      if (from <= to) {
+        runFolded(folded, from, to, step, runs[index + 3]);
+      }
+    }
+  }
+
+  return rangesSorted(folded);
+}
+
+export function isFoldedSame(
+  runs: Read<int[]>,
+  first: int,
+  second: int,
+): boolean {
+  if (first == second) {
+    return true;
+  }
+
+  const delta = second - first;
+
+  for (let index = 0; index + 3 < runs.length; index += 4) {
+    const isInside = first >= runs[index] && first <= runs[index + 1];
+    if (!isInside || runs[index + 3] != delta) {
+      continue;
+    }
+    if ((first - runs[index]) % runs[index + 2] == 0) {
+      return true;
+    }
+  }
+
+  return false;
+}

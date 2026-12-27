@@ -7,6 +7,7 @@ import {
   LLVMPointerTypeInContext,
   LLVMStructTypeInContext,
   LLVMType,
+  LLVMVectorType,
   LLVMVoidTypeInContext,
 } from "../llvm-api/llvm-api.tz";
 import {
@@ -88,11 +89,14 @@ export class IrTypes {
         0,
       );
     }
-    if (key.startsWith("[")) {
+    if (key.startsWith("[") || key.startsWith("<")) {
       const inner = key.slice(1, key.length - 1);
       const at = inner.indexOf(" x ");
       const count = this.digits(inner.slice(0, at));
       const element = this.parsed(inner.slice(at + 3).trim());
+      if (key.startsWith("<")) {
+        return LLVMVectorType(element, count.toUint32());
+      }
 
       return LLVMArrayType2(element, count.toUint64());
     }

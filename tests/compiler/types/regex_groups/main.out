@@ -1,0 +1,8 @@
+main.tz
+  2:10 first: (Read<RegExpMatchArray>) => string
+  10:10 main: () => void
+  11:7 match: RegExpMatchArray | undefined
+  16:11 kept: string
+  17:11 words: string[]
+  21:11 other: string
+  28:11 lost: string

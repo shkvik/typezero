@@ -1,5 +1,6 @@
 import { cstring } from "tz:string";
 import {
+  LLVMAddGlobal,
   LLVMAddIncoming,
   LLVMAppendBasicBlockInContext,
   LLVMBlock,
@@ -24,17 +25,26 @@ import {
   LLVMBuildStructGEP2,
   LLVMBuildUnreachable,
   LLVMBuilder,
+  LLVMConstArray2,
+  LLVMConstIntOfString,
+  LLVMConstVector,
   LLVMContext,
   LLVMCreateBuilderInContext,
   LLVMGetBasicBlockTerminator,
+  LLVMGetGlobalParent,
   LLVMGetInsertBlock,
   LLVMGetParam,
   LLVMPositionBuilderAtEnd,
+  LLVMSetAlignment,
+  LLVMSetGlobalConstant,
+  LLVMSetInitializer,
+  LLVMSetLinkage,
   LLVMType,
   LLVMValue,
 } from "../llvm-api/llvm-api.tz";
 import { LLVMGetLastInstruction } from "../llvm-api/llvm-read.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
+import { kPrivateLinkage } from "../ir-module/const/ir-module.const.tz";
 import { IrTypes } from "../ir-types/ir-types.tz";
 import {
   kDeadLabel,
@@ -212,6 +222,44 @@ export class IrFunction {
     this.alive();
 
     return LLVMBuildLoad2(this.builder, this.typeOf(type), pointer, "");
+  }
+
+  public readonly loadLoose(type: string, pointer: LLVMValue): LLVMValue {
+    const made = this.load(type, pointer);
+
+    LLVMSetAlignment(made, 1);
+
+    return made;
+  }
+
+  public readonly integer(type: string, text: string): LLVMValue {
+    return LLVMConstIntOfString(this.typeOf(type), this.cname(text), 10);
+  }
+
+  public readonly table(numbers: Read<int[]>): LLVMValue {
+    const values = numbers.map((one) => this.integer("i64", `${one}`));
+    const count = values.length.toUint64();
+    const content = LLVMConstArray2(this.typeOf("i64"), values, count);
+    const module = LLVMGetGlobalParent(this.callee.fn);
+    const type = this.typeOf(`[${values.length} x i64]`);
+    const made = LLVMAddGlobal(module, type, this.cname("tz.table"));
+
+    LLVMSetInitializer(made, content);
+    LLVMSetGlobalConstant(made, 1);
+    LLVMSetLinkage(made, kPrivateLinkage);
+    LLVMSetAlignment(made, 8);
+
+    return made;
+  }
+
+  public readonly spread(value: LLVMValue, count: int): LLVMValue {
+    const values: LLVMValue[] = [];
+
+    while (values.length < count) {
+      values.push(value);
+    }
+
+    return LLVMConstVector(values, count.toUint32());
   }
 
   public readonly store(value: LLVMValue, pointer: LLVMValue): LLVMValue {

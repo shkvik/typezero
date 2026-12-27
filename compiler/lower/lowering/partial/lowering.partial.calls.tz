@@ -576,6 +576,9 @@ partial class Lowering {
       if (this.isDateType(object)) {
         return this.dateMethod(frame, call, callee);
       }
+      if (this.isRegexType(object)) {
+        return this.regexMethod(frame, call, callee);
+      }
       if (object != undefined && object.kind == TypeKind.Instance) {
         return this.methodCall(frame, call, callee, object);
       }
@@ -586,6 +589,10 @@ partial class Lowering {
         return this.dictCall(frame, call, callee, object);
       }
       if (object != undefined && this.isString(object)) {
+        if (this.isPatternCall(call)) {
+          return this.patternCall(frame, call, callee);
+        }
+
         return this.stringMethod(frame, call, callee);
       }
       if (object != undefined && this.isDecimal(object)) {

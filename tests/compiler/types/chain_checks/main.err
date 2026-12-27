@@ -1,0 +1,9 @@
+main.tz:10:15: error TZ2748: the value may be undefined; check it before indexing
+  console.log(match[1], match.index);
+              ^
+main.tz:10:25: error TZ2650: the value may be undefined; check it before reading 'index'
+  console.log(match[1], match.index);
+                        ^
+main.tz:13:17: error TZ2650: the value may be undefined; check it before reading 'index'
+    console.log(match.index);
+                ^

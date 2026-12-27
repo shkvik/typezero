@@ -1,0 +1,162 @@
+export enum RegexKind {
+  Set,
+  Edge,
+  Group,
+  Look,
+  Back,
+  Row,
+  Choice,
+  Repeat,
+}
+
+export enum RegexEdge {
+  Start,
+  End,
+  LineStart,
+  LineEnd,
+  Word,
+  Inner,
+  WideWord,
+  WideInner,
+}
+
+export enum RegexFold {
+  Exact,
+  Plain,
+  Unicode,
+}
+
+export enum RegexOp {
+  Unit,
+  UnitBack,
+  Set,
+  SetBack,
+  Point,
+  PointBack,
+  Edge,
+  Fork,
+  Jump,
+  Save,
+  Clear,
+  Mark,
+  Moved,
+  Note,
+  Run,
+  Reference,
+  Look,
+  Found,
+  Zero,
+  Loop,
+  Step,
+}
+
+export enum RegexHead {
+  Bits,
+  Groups,
+  Cells,
+  Notes,
+  Anchored,
+  First,
+  Backs,
+  Names,
+  Narrow,
+  Wide,
+  Size,
+  Entry,
+}
+
+export type RegexNode =
+  | { readonly kind: RegexKind.Set; readonly ranges: int[] }
+  | { readonly kind: RegexKind.Edge; readonly edge: RegexEdge }
+  | {
+      readonly kind: RegexKind.Group;
+      readonly group: int;
+      readonly inner: RegexNode;
+    }
+  | {
+      readonly kind: RegexKind.Look;
+      readonly isBehind: boolean;
+      readonly isNegated: boolean;
+      readonly inner: RegexNode;
+    }
+  | {
+      readonly kind: RegexKind.Back;
+      readonly group: int;
+      readonly naming: int;
+      readonly fold: RegexFold;
+    }
+  | { readonly kind: RegexKind.Row; readonly parts: RegexNode[] }
+  | { readonly kind: RegexKind.Choice; readonly parts: RegexNode[] }
+  | {
+      readonly kind: RegexKind.Repeat;
+      readonly inner: RegexNode;
+      readonly least: int;
+      readonly most: int;
+      readonly isLazy: boolean;
+      readonly first: int;
+      readonly last: int;
+    };
+
+export type RegexPattern = {
+  readonly root: RegexNode;
+  readonly names: string[];
+  readonly called: string[];
+  readonly flags: string;
+};
+
+export type RegexProblem = {
+  readonly message: string;
+  readonly at: int;
+};
+
+export const kRegexInfinity = 4294967295;
+export const kRegexFlagLetters = "dgimsuvy";
+export const kBitIndices = 1;
+export const kBitGlobal = 2;
+export const kBitUnicode = 32;
+export const kBitSets = 64;
+export const kBitSticky = 128;
+export const kLastPoint = 1114111;
+export const kLastUnit = 65535;
+export const kLeadFirst = 55296;
+export const kLeadLast = 56319;
+export const kTrailFirst = 56320;
+export const kTrailLast = 57343;
+
+export function isLeadUnit(unit: int): boolean {
+  return unit >= kLeadFirst && unit <= kLeadLast;
+}
+
+export function isTrailUnit(unit: int): boolean {
+  return unit >= kTrailFirst && unit <= kTrailLast;
+}
+
+export function pairJoined(lead: int, trail: int): int {
+  return 65536 + (lead - kLeadFirst) * 1024 + (trail - kTrailFirst);
+}
+
+export function regexBits(flags: Read<string>): int {
+  let bits = 0;
+
+  for (let index = 0; index < kRegexFlagLetters.length; index++) {
+    if (flags.includes(kRegexFlagLetters.charAt(index))) {
+      bits += 1 << index;
+    }
+  }
+
+  return bits;
+}
+
+export function isRegexFlags(flags: Read<string>): boolean {
+  for (let index = 0; index < flags.length; index++) {
+    const letter = flags.charAt(index);
+    if (!kRegexFlagLetters.includes(letter)) {
+      return false;
+    }
+    if (flags.indexOf(letter) != index) {
+      return false;
+    }
+  }
+
+  return !(flags.includes("u") && flags.includes("v"));
+}

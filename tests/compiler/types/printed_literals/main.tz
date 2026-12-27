@@ -1,0 +1,11 @@
+// Mistakes inside a list or an object that is only printed.
+function main(): void {
+  const word = "a";
+
+  console.log([1, word.nope]);
+  console.log({ first: word.nope, other: [word.lost] });
+  console.log("text", [], { gone: undefined });
+  console.log([[], [1]], [1, "a", undefined], {});
+}
+
+main();

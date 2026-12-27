@@ -107,6 +107,14 @@ function isCText(object: Raw<uint8>): boolean {
   return (flagsOf(layoutOfObject(object)) & 512) != 0;
 }
 
+function isBoxed(object: Raw<uint8>): boolean {
+  if (keyOf(object) == 0) {
+    return false;
+  }
+
+  return (flagsOf(layoutOfObject(object)) & boxFlag()) != 0;
+}
+
 @Unsafe({
   uses: [UnsafeUse.Memory],
   reason: "the value holds what the type says",
@@ -140,6 +148,11 @@ function valueInto(
 
     if (isCText(object)) {
       out.add(cTextOf(object));
+    } else if (isBoxed(object)) {
+      const layout = layoutOfObject(object);
+      const held = boxedType(object, layout);
+
+      valueInto(out, held, boxedPlace(object, layout), isJoin);
     }
   } else if (kind == 24) {
     const handle = viewAt<HandleTypeHead>(type, 0);

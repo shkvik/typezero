@@ -22,6 +22,9 @@ partial class Lowering {
     if (value.tz.kind == TypeKind.Undefined) {
       return { type, value: this.ir.zero(type), tz: target };
     }
+    if (this.isRegexSame(value.tz, target)) {
+      return this.retyped(value, value.type, target);
+    }
     if (this.isMisread(value.tz, target, 0)) {
       return this.misreadReport(frame, value.tz, target, loc);
     }

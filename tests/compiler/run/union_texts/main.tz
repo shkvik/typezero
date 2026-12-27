@@ -1,0 +1,47 @@
+// same-as-node
+// A text read from one member of a union whose other members hold lists or objects at that place.
+type Node =
+  | { readonly kind: "list"; readonly items: int[] }
+  | { readonly kind: "wrap"; readonly depth: int; readonly inner: Node }
+  | { readonly kind: "name"; readonly depth: int; readonly name: string };
+
+function isKnown(names: Read<string[]>, name: Read<string>): boolean {
+  return names.includes(name);
+}
+
+function known(names: Read<string[]>, node: Read<Node>): boolean {
+  switch (node.kind) {
+    case "name":
+      return isKnown(names, node.name);
+    case "wrap":
+      return known(names, node.inner);
+    default:
+      return node.items.length > 1;
+  }
+}
+
+function longest(node: Read<Node>, name: Read<string>): string {
+  if (node.kind == "name" && node.name.length > name.length) {
+    return `${node.name}!`;
+  }
+
+  return `${name}?`;
+}
+
+function main(): void {
+  const names = ["abc", "a longer name than eight"];
+
+  console.log(known(names, { kind: "name", depth: 1, name: "abc" }));
+  console.log(known(names, { kind: "list", items: [1] }));
+  console.log(
+    known(names, {
+      kind: "wrap",
+      depth: 2,
+      inner: { kind: "name", depth: 1, name: "a longer name than eight" },
+    }),
+  );
+  console.log(longest({ kind: "name", depth: 1, name: "abcd" }, "abc"));
+  console.log(longest({ kind: "list", items: [] }, "abc"));
+}
+
+main();

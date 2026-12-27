@@ -1,0 +1,128 @@
+import {
+  Raw,
+  bitsRaw,
+  frameCells,
+  invoked,
+  peekAt,
+  rawBits,
+  textCells,
+} from "tz:unsafe";
+import { RegexHead } from "./regex_codes.tz";
+import { controlEnded, controlStarted } from "./regex_stack.tz";
+import { codeAt } from "./regex_texts.tz";
+import {
+  RegexMatch,
+  matchMade,
+  walkExec,
+  walkMade,
+  walkStepped,
+} from "./regex_walk.tz";
+
+const kFrameCells = 64;
+const kSpent = 0;
+const kNone = 1;
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the cells of the text and of the frame live until the call ends",
+})
+function quickFound(
+  program: Raw<int>,
+  text: Read<string>,
+  cells: Raw<int>,
+): int {
+  let units = bitsRaw(0);
+  let entry = codeAt(program, RegexHead.Narrow);
+  const narrow = textCells<uint8>(text);
+
+  if (narrow != undefined) {
+    units = narrow;
+  } else {
+    const wide = textCells<uint16>(text);
+    if (wide != undefined) {
+      units = bitsRaw(rawBits(wide));
+      entry = codeAt(program, RegexHead.Wide);
+    }
+  }
+  if (entry == 0 || codeAt(program, RegexHead.Cells) > kFrameCells) {
+    return kSpent;
+  }
+
+  const control = frameCells<int>(64);
+  const size = text.length.toUint64();
+
+  controlStarted(control);
+
+  const found = invoked(
+    bitsRaw(entry.toUint64()),
+    rawBits(units),
+    size,
+    0,
+    rawBits(cells),
+    rawBits(control),
+  );
+
+  controlEnded(control);
+
+  return found.toInt();
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the frame has a cell for every place the code writes",
+})
+export function quickTested(program: Raw<int>, text: Read<string>): boolean {
+  const cells = frameCells<int>(64);
+  const found = quickFound(program, text, cells);
+  if (found != kSpent) {
+    return found != kNone;
+  }
+
+  const walk = walkMade(program, 0, false);
+
+  return walkStepped(walk, program, text);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the frame has a cell for every place the code writes",
+})
+export function quickMatched(
+  program: Raw<int>,
+  text: Read<string>,
+): RegexMatch | undefined {
+  const cells = frameCells<int>(64);
+  const found = quickFound(program, text, cells);
+  if (found == kNone) {
+    return undefined;
+  }
+  if (found != kSpent) {
+    return matchMade(cells, program, text);
+  }
+
+  const walk = walkMade(program, 0, true);
+
+  return walkExec(walk, program, text);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the frame has a cell for every place the code writes",
+})
+export function quickSearched(program: Raw<int>, text: Read<string>): int {
+  const cells = frameCells<int>(64);
+  const found = quickFound(program, text, cells);
+  if (found == kNone) {
+    return -1;
+  }
+  if (found != kSpent) {
+    return peekAt(cells, 0);
+  }
+
+  const walk = walkMade(program, 0, false);
+  if (!walkStepped(walk, program, text)) {
+    return -1;
+  }
+
+  return walk.from;
+}

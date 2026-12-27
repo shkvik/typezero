@@ -1,0 +1,244 @@
+import { kRegexInfinity } from "../../../../library/regexp/regex_codes.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { RegexNative } from "../regex-native.tz";
+import { NativeRepeat } from "../types/regex-native.types.tz";
+
+const kMostWritten = 8;
+
+partial class RegexNative {
+  private run(
+    ranges: Read<int[]>,
+    repeat: NativeRepeat,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    this.leastPassed(ranges, repeat.least, fail);
+
+    if (repeat.least == repeat.most) {
+      return fail;
+    }
+
+    const from = this.loaded(this.at);
+    const bound = this.boundOf(from, repeat);
+    if (repeat.isLazy) {
+      return this.lazyRun(ranges, bound, fail, follow);
+    }
+
+    this.scanned(ranges, bound);
+
+    if (this.isTopWanted && repeat.most == kRegexInfinity) {
+      this.isTopWanted = false;
+      this.made.store(this.loaded(this.at), this.top);
+    }
+
+    const size = this.distance(from, this.loaded(this.at));
+
+    this.worked(this.added(size, 1));
+
+    if (!this.isBack && this.looks.isApart(ranges, follow)) {
+      return fail;
+    }
+
+    return this.runRetried(from, fail, follow);
+  }
+
+  private leastPassed(
+    ranges: Read<int[]>,
+    least: int,
+    fail: LLVMBlock,
+  ): void {
+    if (least <= kMostWritten) {
+      for (let count = 0; count < least; count++) {
+        const next = this.unitTested(this.loaded(this.at), ranges, fail);
+
+        this.made.store(next, this.at);
+      }
+
+      return;
+    }
+
+    const left = this.made.slot("i64", "run.left");
+    const head = this.made.block("run.least");
+    const done = this.made.block("run.enough");
+
+    this.made.store(this.number(least), left);
+    this.made.open(head);
+
+    const next = this.unitTested(this.loaded(this.at), ranges, fail);
+    const rest = this.added(this.loaded(left), -1);
+    const isMore = this.compared(
+      IrIntPredicate.SignedGreater,
+      rest,
+      this.number(0),
+    );
+
+    this.made.store(next, this.at);
+    this.made.store(rest, left);
+    this.made.conditionalBranch(isMore, head, done);
+    this.made.open(done);
+  }
+
+  private readonly boundOf(
+    from: LLVMValue,
+    repeat: NativeRepeat,
+  ): LLVMValue | undefined {
+    if (repeat.most == kRegexInfinity) {
+      return undefined;
+    }
+
+    const count = repeat.most - repeat.least;
+    if (this.isBack) {
+      return this.added(from, -count);
+    }
+
+    return this.added(from, count);
+  }
+
+  private readonly distance(from: LLVMValue, to: LLVMValue): LLVMValue {
+    if (this.isBack) {
+      return this.made.binary(IrOpcode.Sub, from, to);
+    }
+
+    return this.made.binary(IrOpcode.Sub, to, from);
+  }
+
+  private readonly unlessBound(
+    place: LLVMValue,
+    bound: LLVMValue | undefined,
+    done: LLVMBlock,
+  ): void {
+    if (bound == undefined) {
+      return;
+    }
+
+    const more = this.made.block("run.more");
+
+    this.made.conditionalBranch(this.isPlace(place, bound), done, more);
+    this.made.open(more);
+  }
+
+  private scanned(
+    ranges: Read<int[]>,
+    bound: LLVMValue | undefined,
+  ): void {
+    const head = this.made.block("run.head");
+    const done = this.made.block("run.done");
+
+    this.made.open(head);
+
+    const place = this.loaded(this.at);
+
+    this.unlessBound(place, bound, done);
+    this.made.store(this.unitTested(place, ranges, done), this.at);
+    this.made.branch(head);
+    this.made.open(done);
+  }
+
+  private runRetried(
+    from: LLVMValue,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const low = this.newSlot("run.low");
+    const last = this.newSlot("run.last");
+    const passed = this.made.block("run.passed");
+    const retry = this.made.block("run.retry");
+    const back = this.made.block("run.back");
+
+    this.made.store(from, low);
+    this.made.store(this.loaded(this.at), last);
+    this.made.branch(passed);
+    this.made.open(retry);
+
+    const place = this.loaded(last);
+    const isDone = this.isPlace(place, this.loaded(low));
+
+    this.made.conditionalBranch(isDone, fail, back);
+    this.made.open(back);
+
+    const next = this.returnedPlace(place);
+
+    this.made.store(next, last);
+    this.made.store(next, this.at);
+
+    if (follow == undefined || this.isBack) {
+      this.made.branch(passed);
+    } else {
+      const isNear = this.isIn(this.unitAt(next), follow);
+
+      this.made.conditionalBranch(isNear, passed, retry);
+    }
+
+    this.made.open(passed);
+
+    return retry;
+  }
+
+  private readonly returnedPlace(place: LLVMValue): LLVMValue {
+    if (this.isBack) {
+      return this.added(place, 1);
+    }
+
+    return this.added(place, -1);
+  }
+
+  private lazyRun(
+    ranges: Read<int[]>,
+    bound: LLVMValue | undefined,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const last = this.newSlot("lazy.last");
+    const stop = this.newSlot("lazy.stop");
+    const passed = this.made.block("lazy.passed");
+    const retry = this.made.block("lazy.retry");
+
+    this.made.store(this.loaded(this.at), last);
+    this.made.store(bound ?? this.number(-1), stop);
+    this.made.branch(passed);
+    this.made.open(retry);
+
+    const place = this.loaded(last);
+
+    if (bound != undefined) {
+      this.unlessBound(place, this.loaded(stop), fail);
+    }
+
+    const next = this.unitTested(place, ranges, fail);
+
+    this.made.store(next, last);
+    this.made.store(next, this.at);
+    this.worked(this.number(1));
+
+    if (follow == undefined || this.isBack) {
+      this.made.branch(passed);
+    } else {
+      this.lazyNear(next, follow, passed, retry);
+    }
+
+    this.made.open(passed);
+
+    return retry;
+  }
+
+  private lazyNear(
+    next: LLVMValue,
+    follow: Read<int[]>,
+    passed: LLVMBlock,
+    retry: LLVMBlock,
+  ): void {
+    const inside = this.made.block("lazy.inside");
+
+    this.made.conditionalBranch(this.hasUnit(next), inside, passed);
+    this.made.open(inside);
+    this.made.conditionalBranch(
+      this.isIn(this.unitAt(next), follow),
+      passed,
+      retry,
+    );
+  }
+}

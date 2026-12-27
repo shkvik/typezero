@@ -1,0 +1,468 @@
+import { RegexFold, kLastPoint, kLastUnit } from "./regex_codes.tz";
+import { RegexCursor, kNoUnit } from "./regex_cursor.tz";
+import {
+  kClassEscapeText,
+  kDecimalEscapeText,
+  kEscapeText,
+  kGroupNameText,
+  kInvalidPropertyText,
+  kNamedReferenceText,
+  kStringPropertyText,
+  kUnicodeEscapeText,
+} from "./regex_errors.tz";
+import { rangesFolded } from "./regex_folds.tz";
+import { kindRanges, markRanges, propertyRanges } from "./regex_properties.tz";
+import { rangesHave, rangesOutside } from "./regex_ranges.tz";
+
+const kMaxPropertyText = 63;
+const kSetEscapes = "dDsSwW";
+const kOctalDigits = "01234567";
+const kSmallOctalDigits = "0123";
+const kSyntaxChars = "^$\\.*+?()[]{}|";
+const kSetPunctuators = "&-!#%,:;<=>@`~";
+const kStringProperties = [
+  "Basic_Emoji",
+  "Emoji_Keycap_Sequence",
+  "RGI_Emoji_Modifier_Sequence",
+  "RGI_Emoji_Flag_Sequence",
+  "RGI_Emoji_Tag_Sequence",
+  "RGI_Emoji_ZWJ_Sequence",
+  "RGI_Emoji",
+];
+
+export function isLetterChar(char: Read<string>): boolean {
+  return (char >= "a" && char <= "z") || (char >= "A" && char <= "Z");
+}
+
+function isOneOf(char: Read<string>, chars: Read<string>): boolean {
+  return char != "" && chars.includes(char);
+}
+
+export function isSetEscape(letter: Read<string>): boolean {
+  return isOneOf(letter, kSetEscapes);
+}
+
+export function isPropertyEscape(letter: Read<string>): boolean {
+  return letter == "p" || letter == "P";
+}
+
+export function lastPoint(isUnicode: boolean): int {
+  if (isUnicode) {
+    return kLastPoint;
+  }
+
+  return kLastUnit;
+}
+
+function spaceRanges(): int[] {
+  return [
+    9, 13, 32, 32, 160, 160, 5760, 5760, 8192, 8202, 8232, 8233, 8239, 8239,
+    8287, 8287, 12288, 12288, 65279, 65279,
+  ];
+}
+
+export function wordRanges(isWide: boolean): int[] {
+  const ranges = [48, 57, 65, 90, 95, 95, 97, 122];
+
+  if (isWide) {
+    ranges.push(383);
+    ranges.push(383);
+    ranges.push(8490);
+    ranges.push(8490);
+  }
+
+  return ranges;
+}
+
+export function lineBreakRanges(): int[] {
+  return [10, 10, 13, 13, 8232, 8233];
+}
+
+function setLetterRanges(letter: Read<string>, isWide: boolean): int[] {
+  switch (letter) {
+    case "d":
+    case "D":
+      return [48, 57];
+    case "s":
+    case "S":
+      return spaceRanges();
+    default:
+      return wordRanges(isWide);
+  }
+}
+
+export function setEscapeRanges(cursor: RegexCursor): int[] {
+  const letter = cursor.current();
+  const isWide = cursor.fold() == RegexFold.Unicode;
+  const ranges = setLetterRanges(letter, isWide);
+
+  cursor.index += 1;
+
+  if (letter == "D" || letter == "S" || letter == "W") {
+    return rangesOutside(ranges, lastPoint(cursor.isUnicode));
+  }
+
+  return ranges;
+}
+
+function isPropertyChar(char: Read<string>, hasValue: boolean): boolean {
+  const isDigit = hasValue && char >= "0" && char <= "9";
+
+  return char != "" && (isLetterChar(char) || isDigit || char == "_");
+}
+
+function propertyFound(
+  name: Read<string>,
+  value: Read<string>,
+  hasValue: boolean,
+): int[] | undefined {
+  if (hasValue) {
+    return propertyRanges(name, value);
+  }
+
+  return kindRanges(name) ?? markRanges(name);
+}
+
+function propertyFailed(
+  cursor: RegexCursor,
+  message: string,
+): int[] | undefined {
+  cursor.fail(message);
+
+  return undefined;
+}
+
+export function propertyEscape(cursor: RegexCursor): int[] | undefined {
+  const isNegated = cursor.current() == "P";
+
+  cursor.index += 1;
+
+  if (!cursor.accept("{")) {
+    return propertyFailed(cursor, kInvalidPropertyText);
+  }
+
+  let name = "";
+  let value = "";
+  let hasValue = false;
+
+  while (!cursor.isAt("}")) {
+    const char = cursor.current();
+    if (char == "=" && !hasValue) {
+      hasValue = true;
+      cursor.index += 1;
+
+      continue;
+    }
+
+    const isTooLong =
+      name.length >= kMaxPropertyText || value.length >= kMaxPropertyText;
+    if (!isPropertyChar(char, hasValue) || isTooLong) {
+      return propertyFailed(cursor, kInvalidPropertyText);
+    }
+
+    if (hasValue) {
+      value += char;
+    } else {
+      name += char;
+    }
+
+    cursor.index += 1;
+  }
+
+  cursor.index += 1;
+
+  const isOfStrings = cursor.isSets && !hasValue && !isNegated;
+  if (isOfStrings && kStringProperties.includes(name)) {
+    return propertyFailed(cursor, kStringPropertyText);
+  }
+
+  const ranges = propertyFound(name, value, hasValue);
+  if (ranges == undefined) {
+    return propertyFailed(cursor, kInvalidPropertyText);
+  }
+  if (!isNegated) {
+    return ranges;
+  }
+  if (cursor.isSets) {
+    return rangesOutside(rangesFolded(ranges, cursor.fold()), kLastPoint);
+  }
+
+  return rangesOutside(ranges, kLastPoint);
+}
+
+export function characterEscape(cursor: RegexCursor, isInClass: boolean): int {
+  const start = cursor.index;
+  const char = cursor.current();
+  const code = cursor.nextChar();
+  const simple = simpleEscape(char, isInClass);
+  if (simple != kNoUnit) {
+    return simple;
+  }
+
+  switch (char) {
+    case "c":
+      return controlEscape(cursor, start, isInClass);
+    case "0":
+      if (!cursor.isDigitAt(cursor.index)) {
+        return 0;
+      }
+      if (cursor.isUnicode) {
+        return cursor.failedUnit(zeroEscapeText(isInClass));
+      }
+
+      break;
+    case "x":
+      return hexEscape(cursor);
+    case "u":
+      return unicodeLetterEscape(cursor);
+    default:
+      break;
+  }
+
+  return otherEscape(cursor, start, char, code, isInClass);
+}
+
+function simpleEscape(char: Read<string>, isInClass: boolean): int {
+  switch (char) {
+    case "f":
+      return 12;
+    case "n":
+      return 10;
+    case "r":
+      return 13;
+    case "t":
+      return 9;
+    case "v":
+      return 11;
+    case "b":
+      if (isInClass) {
+        return 8;
+      }
+
+      return kNoUnit;
+    default:
+      return kNoUnit;
+  }
+}
+
+function controlEscape(
+  cursor: RegexCursor,
+  start: int,
+  isInClass: boolean,
+): int {
+  const letter = cursor.current();
+  const isLetter = letter != "" && isLetterChar(letter);
+  const isLegacyClassChar =
+    isInClass &&
+    !cursor.isUnicode &&
+    (cursor.isDigitAt(cursor.index) || letter == "_");
+  if (isLetter || isLegacyClassChar) {
+    const unit = cursor.unitAt(cursor.index);
+
+    cursor.index += 1;
+
+    return unit % 32;
+  }
+  if (cursor.isUnicode) {
+    return cursor.failedUnit(kUnicodeEscapeText);
+  }
+
+  cursor.index = start;
+
+  return 92;
+}
+
+function hexEscape(cursor: RegexCursor): int {
+  const value = cursor.readHex(2);
+  if (value >= 0) {
+    return value;
+  }
+  if (cursor.isUnicode) {
+    return cursor.failedUnit(kEscapeText);
+  }
+
+  return cursor.unitAt(cursor.index - 1);
+}
+
+function unicodeLetterEscape(cursor: RegexCursor): int {
+  const value = cursor.unicodeEscape(cursor.isUnicode);
+  if (value >= 0) {
+    return value;
+  }
+  if (cursor.isUnicode) {
+    return cursor.failedUnit(kUnicodeEscapeText);
+  }
+
+  return cursor.unitAt(cursor.index - 1);
+}
+
+function otherEscape(
+  cursor: RegexCursor,
+  start: int,
+  char: Read<string>,
+  code: int,
+  isInClass: boolean,
+): int {
+  if (cursor.isUnicode) {
+    return unicodeOtherEscape(cursor, start, char, code, isInClass);
+  }
+  if (isOneOf(char, kOctalDigits)) {
+    return octalEscape(cursor, char);
+  }
+  if (char == "k" && cursor.hasNames) {
+    cursor.index = start;
+
+    return cursor.failedUnit(namedEscapeText(isInClass));
+  }
+
+  return code;
+}
+
+function unicodeOtherEscape(
+  cursor: RegexCursor,
+  start: int,
+  char: Read<string>,
+  code: int,
+  isInClass: boolean,
+): int {
+  const isSyntax =
+    isOneOf(char, kSyntaxChars) || char == "/" || (isInClass && char == "-");
+  if (isSyntax) {
+    return code;
+  }
+  if (cursor.isSets && isInClass && isOneOf(char, kSetPunctuators)) {
+    return code;
+  }
+
+  cursor.index = start;
+
+  if (isInClass) {
+    return cursor.failedUnit(kClassEscapeText);
+  }
+
+  return cursor.failedUnit(kEscapeText);
+}
+
+function octalEscape(cursor: RegexCursor, char: Read<string>): int {
+  let value = cursor.digitAt(cursor.index - 1);
+  if (!isOneOf(cursor.current(), kOctalDigits)) {
+    return value;
+  }
+
+  value = value * 8 + cursor.digitAt(cursor.index);
+  cursor.index += 1;
+
+  const isThird =
+    isOneOf(char, kSmallOctalDigits) &&
+    isOneOf(cursor.current(), kOctalDigits);
+  if (isThird) {
+    value = value * 8 + cursor.digitAt(cursor.index);
+    cursor.index += 1;
+  }
+
+  return value;
+}
+
+function zeroEscapeText(isInClass: boolean): string {
+  if (isInClass) {
+    return kClassEscapeText;
+  }
+
+  return kDecimalEscapeText;
+}
+
+function namedEscapeText(isInClass: boolean): string {
+  if (isInClass) {
+    return kEscapeText;
+  }
+
+  return kNamedReferenceText;
+}
+
+export function groupName(cursor: RegexCursor): string | undefined {
+  let name = "";
+
+  while (!cursor.accept(">")) {
+    if (cursor.isAtEnd()) {
+      return failedName(cursor);
+    }
+
+    const char = nameChar(cursor);
+    if (char < 0) {
+      return undefined;
+    }
+    if (char > kLastPoint || !isNameChar(char, name == "")) {
+      return failedName(cursor);
+    }
+
+    name += String.fromCodePoint(char);
+  }
+
+  if (name == "") {
+    return failedName(cursor);
+  }
+
+  return name;
+}
+
+function failedName(cursor: RegexCursor): string | undefined {
+  cursor.fail(kGroupNameText);
+
+  return undefined;
+}
+
+function nameChar(cursor: RegexCursor): int {
+  if (cursor.accept("\\")) {
+    if (!cursor.accept("u")) {
+      return cursor.failedUnit(kUnicodeEscapeText);
+    }
+
+    const value = cursor.unicodeEscape(true);
+    if (value < 0) {
+      return cursor.failedUnit(kUnicodeEscapeText);
+    }
+
+    return value;
+  }
+
+  const pair = cursor.pairAt(cursor.index);
+  if (pair != kNoUnit) {
+    cursor.index += 2;
+
+    return pair;
+  }
+
+  const unit = cursor.unitAt(cursor.index);
+
+  cursor.index += 1;
+
+  return unit;
+}
+
+function isNameChar(char: int, isFirst: boolean): boolean {
+  if (char == 36) {
+    return true;
+  }
+  if (char < 128) {
+    const isDigit = char >= 48 && char <= 57;
+
+    return rangesHave(wordRanges(false), char) && !(isFirst && isDigit);
+  }
+  if (isFirst) {
+    return isMarked("ID_Start", char);
+  }
+  if (char == 8204 || char == 8205) {
+    return true;
+  }
+
+  return isMarked("ID_Continue", char);
+}
+
+function isMarked(name: Read<string>, char: int): boolean {
+  const ranges = markRanges(name);
+  if (ranges == undefined) {
+    return false;
+  }
+
+  return rangesHave(ranges, char);
+}

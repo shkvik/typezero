@@ -1,0 +1,577 @@
+import {
+  RegexHead,
+  RegexKind,
+  RegexNode,
+  RegexOp,
+  RegexPattern,
+  kBitUnicode,
+  kBitSets,
+  kLastUnit,
+  kRegexInfinity,
+  regexBits,
+} from "./regex_codes.tz";
+import {
+  canBeEmpty,
+  copiesOf,
+  hasSurrogates,
+  isAnchored,
+  leadingAdded,
+  weightOf,
+} from "./regex_looks.tz";
+import { rangesSorted } from "./regex_ranges.tz";
+
+const kMostWeight = 4000;
+const kBitmapWords = 8;
+const kWordMask = 4294967295;
+
+type RegexRepeat = {
+  readonly least: int;
+  readonly most: int;
+  readonly isLazy: boolean;
+  readonly first: int;
+  readonly last: int;
+};
+
+function placed(list: int[], place: int, value: int): void {
+  if (place >= 0 && place < list.length) {
+    list[place] = value;
+  }
+}
+
+export function regexProgram(pattern: Read<RegexPattern>): int[] {
+  const bits = regexBits(pattern.flags);
+  const isUnicode = (bits & (kBitUnicode | kBitSets)) != 0;
+  const writer = new RegexWriter(pattern.names, pattern.called, isUnicode);
+
+  return writer.program(pattern.root, bits);
+}
+
+export function setNumbers(ranges: Read<int[]>): int[] {
+  const words: int[] = [];
+
+  for (let index = 0; index < kBitmapWords; index++) {
+    words.push(0);
+  }
+
+  const wide: int[] = [];
+
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    const from = ranges[index];
+    const to = ranges[index + 1];
+
+    for (let unit = from; unit <= to && unit < 256; unit++) {
+      const word = unit >> 5;
+      const filled = (words[word] ?? 0) | (1 << (unit & 31));
+
+      placed(words, word, filled & kWordMask);
+    }
+
+    if (to > 255) {
+      wide.push(Math.max(from, 256));
+      wide.push(to);
+    }
+  }
+
+  words.push(wide.length);
+  words.push(...wide);
+
+  return words;
+}
+
+class RegexWriter {
+  private readonly names: string[];
+  private readonly called: string[];
+  private readonly isUnicode: boolean;
+  private readonly code: int[];
+  private readonly sets: int[];
+  private readonly setPlaces: int[];
+  private readonly open: int[];
+  private isBack: boolean;
+  private isCounted: boolean;
+  private hasBacks: boolean;
+  private cells: int;
+  private notes: int;
+
+  public constructor(
+    names: Read<string[]>,
+    called: Read<string[]>,
+    isUnicode: boolean,
+  ) {
+    this.names = names.slice();
+    this.called = called.slice();
+    this.isUnicode = isUnicode;
+    this.code = [];
+    this.sets = [];
+    this.setPlaces = [];
+    this.open = [];
+    this.isBack = false;
+    this.isCounted = false;
+    this.hasBacks = false;
+    this.cells = names.length * 2;
+    this.notes = 0;
+  }
+
+  public program(root: Read<RegexNode>, bits: int): int[] {
+    for (let index = 0; index < RegexHead.Entry; index++) {
+      this.code.push(0);
+    }
+
+    this.node(root);
+    this.code.push(RegexOp.Found);
+
+    const first = this.firstSet(root);
+    const base = this.code.length;
+    const made = this.code.slice();
+
+    for (const place of this.setPlaces) {
+      placed(made, place, (made[place] ?? 0) + base);
+    }
+
+    made.push(...this.sets);
+
+    const names = this.namesWritten(made);
+
+    placed(made, RegexHead.Bits, bits);
+    placed(made, RegexHead.Groups, this.names.length);
+    placed(made, RegexHead.Cells, this.cells);
+    placed(made, RegexHead.Notes, this.notes);
+    placed(made, RegexHead.Names, names);
+    placed(made, RegexHead.Size, made.length);
+
+    if (this.isCounted) {
+      placed(made, RegexHead.Notes, 0);
+    }
+    if (this.hasBacks) {
+      placed(made, RegexHead.Backs, 1);
+    }
+    if (isAnchored(root)) {
+      placed(made, RegexHead.Anchored, 1);
+    }
+    if (first >= 0) {
+      placed(made, RegexHead.First, first + base);
+    }
+
+    return made;
+  }
+
+  private firstSet(root: Read<RegexNode>): int {
+    const units: int[] = [];
+    if (leadingAdded(root, units)) {
+      return -1;
+    }
+
+    const ranges = rangesSorted(units);
+    const isAll = ranges[0] == 0 && ranges[1] == kLastUnit;
+    if (isAll) {
+      return -1;
+    }
+
+    return this.setWritten(ranges);
+  }
+
+  private readonly namesWritten(made: int[]): int {
+    if (this.names.every((name) => name == "")) {
+      return 0;
+    }
+
+    const at = made.length;
+
+    for (const name of this.names) {
+      made.push(name.length);
+
+      for (let index = 0; index < name.length; index++) {
+        made.push(name.charCodeAt(index));
+      }
+    }
+
+    return at;
+  }
+
+  private setWritten(ranges: Read<int[]>): int {
+    const at = this.sets.length;
+
+    this.sets.push(...setNumbers(ranges));
+
+    return at;
+  }
+
+  private setPlaced(ranges: Read<int[]>): void {
+    const set = this.setWritten(ranges);
+
+    this.setPlaces.push(this.code.length);
+    this.code.push(set);
+  }
+
+  private patched(place: int): void {
+    placed(this.code, place, this.code.length);
+  }
+
+  private node(node: Read<RegexNode>): void {
+    switch (node.kind) {
+      case RegexKind.Set:
+        this.set(node.ranges);
+        break;
+      case RegexKind.Edge:
+        this.code.push(RegexOp.Edge);
+        this.code.push(node.edge);
+        break;
+      case RegexKind.Group:
+        this.saved(node.group, this.isBack);
+        this.node(node.inner);
+        this.saved(node.group, !this.isBack);
+        break;
+      case RegexKind.Look:
+        this.look(node.inner, node.isBehind, node.isNegated);
+        break;
+      case RegexKind.Back:
+        this.reference(node.group, node.naming, node.fold);
+        break;
+      case RegexKind.Row:
+        this.row(node.parts);
+        break;
+      case RegexKind.Choice:
+        this.choice(node.parts);
+        break;
+      case RegexKind.Repeat:
+        this.repeated(node.inner, {
+          least: node.least,
+          most: node.most,
+          isLazy: node.isLazy,
+          first: node.first,
+          last: node.last,
+        });
+        break;
+      default:
+        break;
+    }
+  }
+
+  private saved(group: int, isEnd: boolean): void {
+    this.code.push(RegexOp.Save);
+
+    if (isEnd) {
+      this.code.push(group * 2 + 1);
+    } else {
+      this.code.push(group * 2);
+    }
+  }
+
+  private set(ranges: Read<int[]>): void {
+    if (this.isUnicode && hasSurrogates(ranges)) {
+      this.directed(RegexOp.Point, RegexOp.PointBack);
+      this.setPlaced(ranges);
+
+      return;
+    }
+    if (ranges.length == 2 && ranges[0] == ranges[1]) {
+      this.directed(RegexOp.Unit, RegexOp.UnitBack);
+      this.code.push(ranges[0]);
+
+      return;
+    }
+
+    this.directed(RegexOp.Set, RegexOp.SetBack);
+    this.setPlaced(ranges);
+  }
+
+  private directed(ahead: RegexOp, back: RegexOp): void {
+    if (this.isBack) {
+      this.code.push(back);
+    } else {
+      this.code.push(ahead);
+    }
+  }
+
+  private look(
+    inner: Read<RegexNode>,
+    isBehind: boolean,
+    isNegated: boolean,
+  ): void {
+    const isBack = this.isBack;
+    const open = this.open.splice(0, this.open.length);
+
+    this.code.push(RegexOp.Look);
+    this.flagged(isNegated);
+
+    const place = this.code.length;
+
+    this.code.push(0);
+    this.isBack = isBehind;
+    this.node(inner);
+    this.code.push(RegexOp.Found);
+    this.patched(place);
+    this.isBack = isBack;
+    this.open.push(...open);
+  }
+
+  private flagged(isOn: boolean): void {
+    if (isOn) {
+      this.code.push(1);
+    } else {
+      this.code.push(0);
+    }
+  }
+
+  private reference(group: int, naming: int, fold: int): void {
+    this.isCounted = true;
+    this.hasBacks = true;
+    this.code.push(RegexOp.Reference);
+    this.flagged(this.isBack);
+    this.flagged(this.isUnicode);
+    this.code.push(fold);
+
+    if (naming < 0) {
+      this.code.push(1);
+      this.code.push(group);
+
+      return;
+    }
+
+    const name = this.called[naming] ?? "";
+    const place = this.code.length;
+    let count = 0;
+
+    this.code.push(0);
+
+    for (let index = 1; index < this.names.length; index++) {
+      if (this.names[index] == name) {
+        this.code.push(index);
+        count += 1;
+      }
+    }
+
+    placed(this.code, place, count);
+  }
+
+  private row(parts: Read<RegexNode[]>): void {
+    if (!this.isBack) {
+      for (const part of parts) {
+        this.node(part);
+      }
+
+      return;
+    }
+
+    for (let index = parts.length - 1; index >= 0; index--) {
+      this.node(parts[index]);
+    }
+  }
+
+  private choice(parts: Read<RegexNode[]>): void {
+    const ends: int[] = [];
+
+    for (let index = 0; index < parts.length; index++) {
+      if (index == parts.length - 1) {
+        this.node(parts[index]);
+
+        break;
+      }
+
+      const next = this.forked();
+
+      this.node(parts[index]);
+      this.code.push(RegexOp.Jump);
+      ends.push(this.code.length);
+      this.code.push(0);
+      this.patched(next);
+    }
+
+    for (const end of ends) {
+      this.patched(end);
+    }
+  }
+
+  private forked(): int {
+    this.code.push(RegexOp.Fork);
+    this.code.push(0);
+
+    return this.code.length - 1;
+  }
+
+  private repeated(inner: Read<RegexNode>, repeat: Read<RegexRepeat>): void {
+    const { least, most } = repeat;
+    if (most == 0) {
+      return;
+    }
+    if (inner.kind == RegexKind.Set) {
+      this.run(inner.ranges, repeat);
+
+      return;
+    }
+
+    const weight = copiesOf(least, most) * weightOf(inner);
+    if (weight > kMostWeight) {
+      this.counted(inner, repeat);
+
+      return;
+    }
+
+    for (let copy = 0; copy < least; copy++) {
+      this.cleared(repeat);
+      this.node(inner);
+    }
+
+    if (most == kRegexInfinity) {
+      this.star(inner, repeat);
+    } else {
+      this.extras(inner, repeat);
+    }
+  }
+
+  private run(ranges: Read<int[]>, repeat: Read<RegexRepeat>): void {
+    const { least, most, isLazy } = repeat;
+    if (least == 1 && most == 1) {
+      this.set(ranges);
+
+      return;
+    }
+
+    this.code.push(RegexOp.Run);
+    this.setPlaced(ranges);
+    this.flagged(this.isUnicode && hasSurrogates(ranges));
+    this.flagged(this.isBack);
+    this.code.push(least);
+    this.code.push(most);
+    this.flagged(isLazy);
+
+    if (most == kRegexInfinity) {
+      this.noted();
+    } else {
+      this.code.push(-1);
+      this.code.push(0);
+    }
+  }
+
+  private noted(): void {
+    this.code.push(this.notes);
+    this.code.push(this.open.length);
+    this.code.push(...this.open);
+    this.notes += 1;
+  }
+
+  private cleared(repeat: Read<RegexRepeat>): void {
+    if (repeat.first > repeat.last) {
+      return;
+    }
+
+    this.code.push(RegexOp.Clear);
+    this.code.push(repeat.first * 2);
+    this.code.push(repeat.last * 2 + 2);
+  }
+
+  private newCell(): int {
+    const cell = this.cells;
+
+    this.cells += 1;
+
+    return cell;
+  }
+
+  private iteration(
+    inner: Read<RegexNode>,
+    repeat: Read<RegexRepeat>,
+    cell: int,
+  ): void {
+    if (cell < 0) {
+      this.cleared(repeat);
+      this.node(inner);
+
+      return;
+    }
+
+    this.code.push(RegexOp.Mark);
+    this.code.push(cell);
+    this.open.push(cell);
+    this.cleared(repeat);
+    this.node(inner);
+    this.open.pop();
+    this.code.push(RegexOp.Moved);
+    this.code.push(cell);
+  }
+
+  private cellFor(inner: Read<RegexNode>): int {
+    if (canBeEmpty(inner)) {
+      return this.newCell();
+    }
+
+    return -1;
+  }
+
+  private exitForked(isLazy: boolean): int {
+    const place = this.forked();
+    if (!isLazy) {
+      return place;
+    }
+
+    this.code.push(RegexOp.Jump);
+    this.code.push(0);
+    this.patched(place);
+
+    return this.code.length - 1;
+  }
+
+  private star(inner: Read<RegexNode>, repeat: Read<RegexRepeat>): void {
+    const cell = this.cellFor(inner);
+    const top = this.code.length;
+
+    this.code.push(RegexOp.Note);
+    this.noted();
+
+    const exit = this.exitForked(repeat.isLazy);
+
+    this.iteration(inner, repeat, cell);
+    this.code.push(RegexOp.Jump);
+    this.code.push(top);
+    this.patched(exit);
+  }
+
+  private extras(inner: Read<RegexNode>, repeat: Read<RegexRepeat>): void {
+    const count = repeat.most - repeat.least;
+    if (count <= 0) {
+      return;
+    }
+
+    const cell = this.cellFor(inner);
+    const exits: int[] = [];
+
+    for (let copy = 0; copy < count; copy++) {
+      exits.push(this.exitForked(repeat.isLazy));
+      this.iteration(inner, repeat, cell);
+    }
+
+    for (const exit of exits) {
+      this.patched(exit);
+    }
+  }
+
+  private counted(inner: Read<RegexNode>, repeat: Read<RegexRepeat>): void {
+    const counter = this.newCell();
+    const mark = this.newCell();
+
+    this.isCounted = true;
+    this.code.push(RegexOp.Zero);
+    this.code.push(counter);
+
+    const top = this.code.length;
+
+    this.code.push(RegexOp.Loop);
+    this.code.push(counter);
+    this.code.push(repeat.least);
+    this.code.push(repeat.most);
+    this.flagged(repeat.isLazy);
+
+    const exit = this.code.length;
+
+    this.code.push(0);
+    this.code.push(RegexOp.Mark);
+    this.code.push(mark);
+    this.cleared(repeat);
+    this.node(inner);
+    this.code.push(RegexOp.Step);
+    this.code.push(counter);
+    this.code.push(mark);
+    this.code.push(repeat.least);
+    this.code.push(top);
+    this.patched(exit);
+  }
+}

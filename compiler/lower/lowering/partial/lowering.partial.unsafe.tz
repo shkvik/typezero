@@ -30,6 +30,9 @@ partial class Lowering {
     if (callee.name == "textObject" || callee.name == "textMeta") {
       return this.textPiece(frame, call, callee.name == "textMeta");
     }
+    if (callee.name == "isInputRead") {
+      return this.inputAsked(frame);
+    }
     if (callee.name == "textOf") {
       return this.textJoined(frame, call);
     }

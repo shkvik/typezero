@@ -90,7 +90,9 @@ partial class ExpressionTypes {
 
     const defined = this.types.definedType(object);
     const isList =
-      defined.kind == TypeKind.Array || defined.kind == TypeKind.String;
+      defined.kind == TypeKind.Array ||
+      defined.kind == TypeKind.String ||
+      this.matchItem(defined) != undefined;
     if (this.types.isOptional(object) && isList) {
       this.errors.write(
         module,

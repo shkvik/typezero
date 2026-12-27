@@ -1,0 +1,115 @@
+// same-as-node
+// Regexes as values: fields, lists, maps, constants of a module, closures, copies.
+const kWord = /\w+/g;
+const kDate = /(?<year>\d{4})-(?<month>\d{2})/;
+
+type Rule = { readonly name: string; readonly pattern: RegExp };
+
+class Router {
+  private readonly routes: Map<string, RegExp>;
+
+  public constructor() {
+    this.routes = new Map<string, RegExp>();
+  }
+
+  public add(name: string, pattern: Own<RegExp>): void {
+    this.routes.set(name, pattern);
+  }
+
+  public find(path: string): string {
+    for (const [name, pattern] of this.routes) {
+      if (pattern.test(path)) {
+        return name;
+      }
+    }
+
+    return "none";
+  }
+}
+
+function rules(): Rule[] {
+  return [
+    { name: "number", pattern: /^\d+$/ },
+    { name: "word", pattern: /^[a-z]+$/i },
+  ];
+}
+
+function classify(list: Read<Rule[]>, token: string): string {
+  for (const rule of list) {
+    if (rule.pattern.test(token)) {
+      return rule.name;
+    }
+  }
+
+  return "other";
+}
+
+function firstGroup(pattern: Read<RegExp>, text: string): string {
+  return pattern.exec(text)?.[1] ?? "nothing";
+}
+
+function counter(pattern: Own<RegExp>): (text: string) => int {
+  return (text: string) => text.split(pattern).length;
+}
+
+function shown<T>(label: string, value: Read<T>): void {
+  console.log(label, value);
+}
+
+function wordsOf(text: string): string[] {
+  return text.match(kWord) ?? [];
+}
+
+function main(): void {
+  const list = rules();
+
+  console.log(["42", "Hello", "a1"].map((token) => classify(list, token)));
+  console.log(firstGroup(/(\d+)/, "abc 123"), firstGroup(/(x)/, "abc"));
+
+  const router = new Router();
+
+  router.add("user", /^\/users\/(\d+)$/);
+  router.add("post", new RegExp("^/posts/[a-z-]+$"));
+  console.log(router.find("/users/12"), router.find("/posts/a-b"));
+  console.log(router.find("/x"));
+
+  const commas = counter(/,/);
+
+  console.log(commas("a,b,c"), commas(""));
+  shown("regex", /a+b/gi);
+  shown("match", /(?<x>\d)/.exec("5"));
+  shown("list", [/a/, /b/g]);
+
+  console.log(wordsOf("one two"), wordsOf("!"), kWord.lastIndex);
+  console.log(kDate.exec("on 2024-05")?.groups.month, kDate.source);
+
+  const holder = { pattern: /o/g };
+
+  holder.pattern.exec("foo boo");
+  console.log(holder.pattern.lastIndex);
+  holder.pattern.lastIndex = 5;
+  console.log(holder.pattern.exec("foo boo")?.index);
+
+  const same = holder.pattern;
+
+  console.log(same.global, same.sticky, same.flags, `${same}`);
+  console.log(JSON.stringify({ pattern: /x/, list: "ab".match(/(a)(c)?/) }));
+
+  let total = 0;
+
+  for (let index = 0; index < 100; index++) {
+    const parsed = RegExp.parse(`${index % 10}+`, "g");
+    if (parsed.isOk()) {
+      total += `1223334444${index}`.replace(parsed.value, "").length;
+    }
+  }
+
+  console.log(total);
+
+  const wrong = RegExp.parse("(", "g");
+  if (wrong.isErr()) {
+    console.log(wrong.error.code, wrong.error.message);
+  }
+}
+
+main();

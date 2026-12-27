@@ -10,9 +10,16 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
-import { kMatchArrayName } from "../../../regex-rules/const/regex-rules.const.tz";
+import {
+  kMatchArrayName,
+  kMatchSlotMark,
+} from "../../../regex-rules/const/regex-rules.const.tz";
 
 partial class ExpressionTypes {
+  public matchType(): Type {
+    return this.matchShape();
+  }
+
   private matchShape(): Type {
     return this.namedLibraryType(kMatchArrayName, 0, 0);
   }
@@ -32,6 +39,20 @@ partial class ExpressionTypes {
     });
   }
 
+  public readonly isListedMatch(expr: Read<Expr>): boolean {
+    return this.listedMatches.has(expr.id);
+  }
+
+  public matchTexts(type: Type | undefined): Type {
+    const text = this.types.store.plain(TypeKind.String);
+    const list = this.types.store.readonlyArrayOf(this.types.optional(text));
+    if (type != undefined && this.types.isOptional(type)) {
+      return this.types.optional(list);
+    }
+
+    return list;
+  }
+
   private matchItem(type: Type): Type | undefined {
     if (type.kind != TypeKind.Object || type.id != this.matchShape().id) {
       return undefined;
@@ -48,7 +69,7 @@ partial class ExpressionTypes {
       return undefined;
     }
 
-    return this.types.store.arrayOf(item);
+    return this.types.store.readonlyArrayOf(item);
   }
 
   private matchListFor(type: Type, name: string): Type | undefined {
@@ -63,16 +84,37 @@ partial class ExpressionTypes {
     return list;
   }
 
-  private matchBeforeList(given: Type, other: Expr): Type {
+  private matchBeforeList(lhs: Expr, given: Type, other: Expr): Type {
     const list = this.matchList(this.types.definedType(given));
     if (list == undefined || other.kind != ExprKind.ArrayLit) {
       return given;
     }
+
+    this.listedMatches.add(lhs.id);
+
     if (this.types.isOptional(given)) {
       return this.types.optional(list);
     }
 
     return list;
+  }
+
+  private matchPart(expr: IndexExpr, object: Type): Type | undefined {
+    const tree = this.types.program.tree;
+
+    const item = this.matchItem(object);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    this.listedMatches.add(expr.objectId);
+
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind == ExprKind.IntLit && index.value == 0) {
+      return this.types.store.plain(TypeKind.String);
+    }
+
+    return item;
   }
 
   private matchIndexed(
@@ -87,12 +129,56 @@ partial class ExpressionTypes {
       return undefined;
     }
 
+    this.listedMatches.add(expr.objectId);
+
     const index = tree.exprOf(expr.indexId);
     if (index.kind == ExprKind.IntLit && index.value == 0) {
       return this.types.store.plain(TypeKind.String);
     }
 
-    return this.listIndexed(expr, list, module);
+    const given = this.listIndexed(expr, list, module);
+
+    return this.pathFact(expr, module) ?? given;
+  }
+
+  private matchTargetMarked(target: Expr, module: int): void {
+    const tree = this.types.program.tree;
+
+    if (target.kind != ExprKind.Index && target.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const isField = target.kind == ExprKind.Member && target.name != "length";
+    if (object.kind != ExprKind.Name || isField) {
+      return;
+    }
+
+    const type = this.typed(object, undefined, module);
+    if (this.matchItem(this.types.definedType(type)) != undefined) {
+      this.listedMatches.add(object.id);
+    }
+  }
+
+  private matchPath(expr: IndexExpr, module: int): string | undefined {
+    const tree = this.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const index = tree.exprOf(expr.indexId);
+    const type = this.answers.typeOf(object);
+    if (type == undefined || index.kind != ExprKind.IntLit) {
+      return undefined;
+    }
+    if (this.matchItem(this.types.definedType(type)) == undefined) {
+      return undefined;
+    }
+
+    const key = this.pathKey(object, module);
+    if (key == undefined) {
+      return undefined;
+    }
+
+    return `${key}${kMatchSlotMark}${index.value}`;
   }
 
   private matchMemberRead(
@@ -104,6 +190,8 @@ partial class ExpressionTypes {
     if (list == undefined) {
       return undefined;
     }
+
+    this.listedMatches.add(expr.objectId);
 
     return this.valueMember(expr, list, module);
   }
@@ -119,6 +207,8 @@ partial class ExpressionTypes {
     if (list == undefined) {
       return undefined;
     }
+
+    this.listedMatches.add(member.objectId);
 
     return this.otherCall(expr, member, list, wanted, module);
   }

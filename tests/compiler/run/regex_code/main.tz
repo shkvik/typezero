@@ -1,0 +1,97 @@
+// same-as-node
+// Regexes the way programs use them: a tokenizer, names, slugs, parts of a line, static fields.
+type Token = { readonly kind: string; readonly text: string };
+
+class Names {
+  public static readonly kWord = /^[a-z]+$/;
+
+  public static isWord(text: string): boolean {
+    return Names.kWord.test(text);
+  }
+}
+
+const kPatterns: Record<string, RegExp> = { num: /^\d+$/, word: /^\w+$/ };
+
+function tokens(source: string): Token[] {
+  const found: Token[] = [];
+  const pattern = /\s*(?:(\d+)|([a-z]\w*)|(.))/gy;
+  let match = pattern.exec(source);
+
+  while (match != undefined) {
+    if (match[1] != undefined) {
+      found.push({ kind: "number", text: match[1] });
+    } else if (match[2] != undefined) {
+      found.push({ kind: "name", text: match[2] });
+    } else {
+      found.push({ kind: "sign", text: match[3] ?? "" });
+    }
+
+    match = pattern.exec(source);
+  }
+
+  return found;
+}
+
+function slug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function camel(name: string): string {
+  return name.replace(/-([a-z])/g, (all, letter) => letter.toUpperCase());
+}
+
+function pick(isBig: boolean): RegExp {
+  if (isBig) {
+    return /[A-Z]+/;
+  }
+
+  return /[a-z]+/;
+}
+
+function check(text: string, pattern?: RegExp): boolean {
+  return pattern?.test(text) ?? true;
+}
+
+function age(line: string): string {
+  const match = /^(?<name>\w+):(?<age>\d+)$/.exec(line);
+  if (match == undefined) {
+    return "none";
+  }
+
+  const { name, age } = match.groups;
+
+  return `${name} is ${age}`;
+}
+
+function main(): void {
+  console.log(tokens("sum = a1 + 42;"));
+  console.log(Names.isWord("abc"), Names.isWord("a1"), Names.kWord);
+
+  for (const [name, pattern] of Object.entries(kPatterns)) {
+    console.log(name, pattern.test("a1"), pattern);
+  }
+
+  console.log(slug("  Hello, World! It is me "), camel("border-top-width"));
+  console.log(pick(true).exec("abCD")?.[0], pick(false).exec("abCD")?.[0]);
+  console.log(check("a"), check("a", /b/), check("b", /b/));
+  console.log(age("ann:33"), age("ann"));
+
+  const copy = structuredClone(/a+/g);
+
+  console.log(copy, copy.exec("caat")?.index, copy.lastIndex);
+
+  const lines = ["a1", "b", "c3", ""];
+
+  console.log(
+    lines.filter((line) => /\d/.test(line)),
+    lines.some((line) => /^$/.test(line)),
+  );
+  console.log("one two".replace(/(?<a>\w+) (?<b>\w+)/, "$<b> $<a>"));
+  console.log("тест ТЕСТ".match(/тест/gi), "naïve café".match(/\w+/g));
+  console.log("a\tb  c".replace(/\s+/g, " "), "a.b".split(/\./));
+}
+
+main();

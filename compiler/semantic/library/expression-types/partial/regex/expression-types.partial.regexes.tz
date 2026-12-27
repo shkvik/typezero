@@ -20,7 +20,7 @@ import { ExpressionTypes } from "../../../../code/expression-types/expression-ty
 import {
   RegexShape,
   RegexText,
-} from "../../../regex-parser/types/regex-parser.types.tz";
+} from "../../../regex-rules/types/regex-rules.types.tz";
 import {
   kCompileName,
   kEscapeName,
@@ -57,6 +57,27 @@ partial class ExpressionTypes {
     if (error != undefined) {
       this.errors.writeFound(module, error);
     }
+  }
+
+  public readonly regexWritten(
+    expr: Expr,
+    module: int,
+  ): RegexText | undefined {
+    return this.regexTextOf(expr, module);
+  }
+
+  public readonly regexConstant(
+    args: Read<CallArgument[]>,
+  ): RegexText | undefined {
+    return this.constantRegexText(args);
+  }
+
+  public readonly regexShape(expr: Expr, module: int): RegexShape | undefined {
+    return this.knownRegex(expr, module);
+  }
+
+  public regexType(): Type {
+    return this.regExpType();
   }
 
   private regExpType(): Type {

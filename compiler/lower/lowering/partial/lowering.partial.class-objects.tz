@@ -15,6 +15,7 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { kClassName } from "../../../semantic/class-values/const/class-values.const.tz";
 import { Lowering } from "../lowering.tz";
 import {
+  kRegexInput,
   kClassLayoutFlag,
   kHolderLayoutFlag,
   kIntType,
@@ -42,7 +43,7 @@ partial class Lowering {
       return kClassLayoutFlag;
     }
 
-    return 0;
+    return this.regexFlags(decl);
   }
 
   private newValue(frame: Frame, expr: NewExpr): IrValue | undefined {
@@ -70,6 +71,11 @@ partial class Lowering {
 
     if (this.isDateType(type)) {
       return this.newDate(frame, expr, type);
+    }
+    if (this.isRegexType(type)) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      return this.regexNew(frame, expr, args, type);
     }
 
     const decl = this.values.classDeclOf(type);
@@ -279,6 +285,10 @@ partial class Lowering {
       }
 
       return this.unionFieldAt(frame, object, parts, name, loc);
+    }
+
+    if (name == kRegexInput && this.isMatchType(type)) {
+      this.inputKept();
     }
 
     const layout = this.layoutOf(type);

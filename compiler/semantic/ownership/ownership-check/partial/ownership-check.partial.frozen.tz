@@ -240,6 +240,10 @@ partial class OwnershipCheck {
   }
 
   private readonly isReadonlyArrayExpr(object: Expr): boolean {
+    if (this.values.isListedMatch(object)) {
+      return true;
+    }
+
     const type = this.receiverTypeOf(object);
     if (type == undefined || type.kind != TypeKind.Array) {
       return false;

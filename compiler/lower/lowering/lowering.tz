@@ -63,6 +63,11 @@ import "./partial/lowering.partial.math-spreads.tz";
 import "./partial/lowering.partial.number-statics.tz";
 import "./partial/lowering.partial.record-tables.tz";
 import "./partial/lowering.partial.element-targets.tz";
+import "./partial/lowering.partial.regex-classes.tz";
+import "./partial/lowering.partial.regex-code.tz";
+import "./partial/lowering.partial.regex-edits.tz";
+import "./partial/lowering.partial.regex-matches.tz";
+import "./partial/lowering.partial.regexes.tz";
 import "./partial/lowering.partial.result-chains.tz";
 import "./partial/lowering.partial.field-lists.tz";
 import "./partial/lowering.partial.deep-copies.tz";
@@ -271,6 +276,9 @@ export class Lowering {
   private isLooseObject: boolean;
   private readonly mixedTypes: Map<int, boolean>;
   private missedPart: LLVMBlock | undefined;
+  private readonly regexTables: Map<string, LLVMValue>;
+  private inputFlag: LLVMValue | undefined;
+  private readonly openedMatches: Set<int>;
 
   public constructor(
     values: Own<ExpressionTypes>,
@@ -285,6 +293,9 @@ export class Lowering {
     this.ledger = new MemoryLedger();
     this.unlowered = [];
     this.places = new Map<string, Place>();
+    this.regexTables = new Map<string, LLVMValue>();
+    this.inputFlag = undefined;
+    this.openedMatches = new Set<int>();
     this.managedGlobals = [];
     this.strings = new Map<string, LLVMValue>();
     this.descriptors = new Map<int, LLVMValue>();

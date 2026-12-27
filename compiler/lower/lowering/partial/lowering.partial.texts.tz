@@ -10,6 +10,7 @@ import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
+  kRegexBits,
   kFalse,
   kIntType,
   kLengthMask,
@@ -185,6 +186,9 @@ partial class Lowering {
     }
     if (this.isDateType(value.tz)) {
       return this.dateText(frame, value, loc);
+    }
+    if (this.isRegexType(value.tz)) {
+      return this.regexTextOf(frame, value, loc);
     }
     if (this.isBoolean(value.tz)) {
       const yes = this.stringValue(kTrue);
@@ -406,6 +410,9 @@ partial class Lowering {
 
     if (this.isTable(object)) {
       return this.tableRead(frame, expr);
+    }
+    if (this.isRegexType(object) && kRegexBits.has(expr.name)) {
+      return this.regexFlag(frame, expr);
     }
 
     if (object?.kind == TypeKind.Tuple && expr.name == "length") {

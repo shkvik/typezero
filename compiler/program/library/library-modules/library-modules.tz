@@ -53,6 +53,10 @@ export class LibraryModules {
     return kLibraryModules.filter((one) => one.access == LibraryAccess.Runtime);
   }
 
+  public readonly modulesOf(access: LibraryAccess): Read<LibraryModule>[] {
+    return kLibraryModules.filter((one) => one.access == access);
+  }
+
   public readonly global(name: string): LibraryGlobal | undefined {
     return this.globalsByName.get(name);
   }

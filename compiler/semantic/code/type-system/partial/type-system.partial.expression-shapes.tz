@@ -65,6 +65,7 @@ partial class TypeSystem {
       case ExprKind.StringLit:
       case ExprKind.Template:
       case ExprKind.BoolLit:
+      case ExprKind.RegexLit:
         return true;
       default:
         return false;

@@ -1,0 +1,156 @@
+import { isLeadUnit, isTrailUnit } from "./regex_codes.tz";
+
+const kEscapedChars = "^$\\.*+?()[]{}|/";
+const kHexedChars = ",-=<>#&!%:;@~'`\"";
+const kHexDigits = "0123456789abcdef";
+
+export function sourceWritten(source: Read<string>): string {
+  if (source == "") {
+    return "(?:)";
+  }
+
+  let written = "";
+  let isInClass = false;
+
+  for (let index = 0; index < source.length; index++) {
+    const char = source.charAt(index);
+    if (char == "\\") {
+      const next = source.charAt(index + 1);
+
+      written += `\\${breakWritten(next, true)}`;
+      index += 1;
+
+      continue;
+    }
+    if (char == "[") {
+      isInClass = true;
+    }
+    if (char == "]") {
+      isInClass = false;
+    }
+    if (char == "/" && !isInClass) {
+      written += "\\/";
+    } else {
+      written += breakWritten(char, false);
+    }
+  }
+
+  return written;
+}
+
+function breakWritten(char: Read<string>, isEscaped: boolean): string {
+  let name = "";
+
+  switch (char.charCodeAt(0) ?? 0) {
+    case 10:
+      name = "n";
+      break;
+    case 13:
+      name = "r";
+      break;
+    case 8232:
+      name = "u2028";
+      break;
+    case 8233:
+      name = "u2029";
+      break;
+    default:
+      return char.slice(0);
+  }
+
+  if (isEscaped) {
+    return name;
+  }
+
+  return `\\${name}`;
+}
+
+function hexText(value: int, digits: int): string {
+  let text = "";
+
+  for (let index = digits - 1; index >= 0; index--) {
+    text += kHexDigits.charAt((value >> (index * 4)) & 15);
+  }
+
+  return text;
+}
+
+function isAlphanumeric(unit: int): boolean {
+  return (
+    (unit >= 97 && unit <= 122) ||
+    (unit >= 65 && unit <= 90) ||
+    (unit >= 48 && unit <= 57)
+  );
+}
+
+function controlName(unit: int): string {
+  switch (unit) {
+    case 9:
+      return "t";
+    case 10:
+      return "n";
+    case 11:
+      return "v";
+    case 12:
+      return "f";
+    case 13:
+      return "r";
+    default:
+      return "";
+  }
+}
+
+function isSpaceUnit(unit: int): boolean {
+  return (
+    unit == 32 ||
+    unit == 160 ||
+    unit == 5760 ||
+    (unit >= 8192 && unit <= 8202) ||
+    unit == 8232 ||
+    unit == 8233 ||
+    unit == 8239 ||
+    unit == 8287 ||
+    unit == 12288 ||
+    unit == 65279
+  );
+}
+
+function isLoneUnit(text: Read<string>, index: int, unit: int): boolean {
+  if (isLeadUnit(unit)) {
+    return !isTrailUnit(text.charCodeAt(index + 1) ?? 0);
+  }
+  if (isTrailUnit(unit)) {
+    return !isLeadUnit(text.charCodeAt(index - 1) ?? 0);
+  }
+
+  return false;
+}
+
+export function textEscaped(text: Read<string>): string {
+  let escaped = "";
+
+  for (let index = 0; index < text.length; index++) {
+    const char = text.charAt(index);
+    const unit = text.charCodeAt(index) ?? 0;
+    const name = controlName(unit);
+    const isHexed =
+      kHexedChars.includes(char) ||
+      isSpaceUnit(unit) ||
+      isLoneUnit(text, index, unit);
+    if (index == 0 && isAlphanumeric(unit)) {
+      escaped += `\\x${hexText(unit, 2)}`;
+    } else if (kEscapedChars.includes(char)) {
+      escaped += `\\${char}`;
+    } else if (name != "") {
+      escaped += `\\${name}`;
+    } else if (isHexed && unit < 256) {
+      escaped += `\\x${hexText(unit, 2)}`;
+    } else if (isHexed) {
+      escaped += `\\u${hexText(unit, 4)}`;
+    } else {
+      escaped += char;
+    }
+  }
+
+  return escaped;
+}

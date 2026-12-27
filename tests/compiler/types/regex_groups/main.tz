@@ -1,0 +1,34 @@
+// A check of a group holds as long as the match does: another group and a new match know nothing of it.
+function first(match: Read<RegExpMatchArray>): string {
+  if (match[1] != undefined) {
+    return match[1];
+  }
+
+  return "";
+}
+
+function main(): void {
+  let match = /(a)(b)?/.exec("ab");
+  if (match == undefined) {
+    return;
+  }
+  if (match[1] != undefined) {
+    const kept: string = match[1];
+    const words = match.map((part) => part ?? "");
+
+    console.log(kept, words, match[1].length, first(match));
+
+    const other: string = match[2];
+
+    console.log(other);
+  }
+  if (match[1] != undefined) {
+    match = /(x)?/.exec("y");
+
+    const lost: string = match?.[1];
+
+    console.log(lost);
+  }
+}
+
+main();

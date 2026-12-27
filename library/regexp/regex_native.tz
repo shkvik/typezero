@@ -1,0 +1,36 @@
+import {
+  Raw,
+  arrayCells,
+  bitsRaw,
+  invoked,
+  rawBits,
+} from "tz:unsafe";
+import { RegexState } from "./regex_state.tz";
+
+export const kNativeSpent = -2;
+
+const kFoundShift = 2;
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the code of a regex reads only the text and writes only its cells",
+})
+export function nativeFound(
+  entry: int,
+  text: Raw<uint8>,
+  size: int,
+  from: int,
+  state: RegexState,
+): int {
+  const cells = arrayCells(state.cells);
+  const found = invoked(
+    bitsRaw(entry.toUint64()),
+    rawBits(text),
+    size.toUint64(),
+    from.toUint64(),
+    rawBits(cells),
+    rawBits(state.controlled()),
+  );
+
+  return found.toInt() - kFoundShift;
+}

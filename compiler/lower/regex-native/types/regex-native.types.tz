@@ -1,0 +1,38 @@
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+
+export type NativeParts = {
+  readonly finder: IrCallee;
+  readonly grower: IrCallee;
+  readonly zeros: IrCallee;
+};
+
+export type NativeHead = {
+  readonly isSticky: boolean;
+  readonly isAnchored: boolean;
+};
+
+export type NativeRepeat = {
+  readonly least: int;
+  readonly most: int;
+  readonly isLazy: boolean;
+};
+
+export type RegexPrefix = {
+  readonly sets: int[][];
+  readonly isExact: boolean;
+};
+
+export type NativeFrame = {
+  readonly slots: LLVMValue[];
+  readonly groups: int[];
+};
+
+export type NativeLoop = {
+  readonly base: LLVMValue;
+  readonly push: LLVMBlock;
+  readonly body: LLVMBlock;
+  readonly popped: LLVMBlock;
+  readonly exit: LLVMBlock;
+  readonly fail: LLVMBlock;
+};

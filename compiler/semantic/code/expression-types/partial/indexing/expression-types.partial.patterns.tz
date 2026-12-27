@@ -157,6 +157,11 @@ partial class ExpressionTypes {
       return this.types.optional(this.types.store.plain(TypeKind.Json));
     }
 
+    const matched = this.matchPart(expr, base);
+    if (matched != undefined) {
+      return matched;
+    }
+
     switch (base.kind) {
       case TypeKind.Array:
         return this.patternItem(expr, base, module);

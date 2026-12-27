@@ -383,6 +383,9 @@ partial class ExpressionTypes {
 
         continue;
       }
+      if (source.id != spread.id) {
+        this.listedMatches.add(item.exprId);
+      }
       if (!this.types.spreadFits(source, element, array)) {
         const first = this.types.typeText(source);
         const second = this.types.typeText(array);

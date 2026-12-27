@@ -1,0 +1,579 @@
+import { replace } from "tz:mem";
+import {
+  Raw,
+  arrayCells,
+  bitsRaw,
+  isInputRead,
+  peekAt,
+  rawBits,
+  release,
+  textCells,
+} from "tz:unsafe";
+import {
+  RegexHead,
+  kBitGlobal,
+  kBitIndices,
+  kBitSets,
+  kBitSticky,
+  kBitUnicode,
+} from "./regex_codes.tz";
+import { kNativeSpent, nativeFound } from "./regex_native.tz";
+import { regexFound, regexState } from "./regex_runner.tz";
+import { RegexState } from "./regex_state.tz";
+import { RegexCells, codeAt, isInsidePair } from "./regex_texts.tz";
+
+export class RegexValue {
+  public lastIndex: int;
+  public readonly source: string;
+  public readonly flags: string;
+  public readonly program: Raw<int>;
+  public readonly isHeld: boolean;
+
+  public constructor(
+    source: Own<string>,
+    flags: Own<string>,
+    program: Raw<int>,
+    isHeld: boolean,
+  ) {
+    this.lastIndex = 0;
+    this.source = source;
+    this.flags = flags;
+    this.program = program;
+    this.isHeld = isHeld;
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Memory],
+    reason: "a program read when the program runs belongs to its regex only",
+  })
+  public [Symbol.dispose](): void {
+    if (this.isHeld) {
+      release(this.program);
+    }
+  }
+}
+
+export class RegexMatch {
+  public items: readonly (string | undefined)[];
+  public readonly index: int;
+  public readonly input: string;
+  public readonly groups: Record<string, string | undefined>;
+  public readonly indices: ([int, int] | undefined)[];
+  public readonly marks: int;
+
+  public constructor(
+    items: Own<(string | undefined)[]>,
+    index: int,
+    input: Own<string>,
+    groups: Own<Record<string, string | undefined>>,
+    indices: Own<([int, int] | undefined)[]>,
+    marks: int,
+  ) {
+    this.items = items;
+    this.index = index;
+    this.input = input;
+    this.groups = groups;
+    this.indices = indices;
+    this.marks = marks;
+  }
+}
+
+export class RegexWalk {
+  public readonly state: RegexState;
+  public at: int;
+  public last: int;
+  public from: int;
+  public to: int;
+
+  public constructor(state: Own<RegexState>, at: int, last: int) {
+    this.state = state;
+    this.at = at;
+    this.last = last;
+    this.from = 0;
+    this.to = 0;
+  }
+
+  public readonly start(group: int): int {
+    const from = this.state.cell(group * 2);
+    if (this.state.cell(group * 2 + 1) < 0) {
+      return -1;
+    }
+
+    return from;
+  }
+
+  public readonly end(group: int): int {
+    if (this.state.cell(group * 2) < 0) {
+      return -1;
+    }
+
+    return this.state.cell(group * 2 + 1);
+  }
+}
+
+export function hasBits(program: Raw<int>, bits: int): boolean {
+  return (codeAt(program, RegexHead.Bits) & bits) != 0;
+}
+
+export function groupCount(program: Raw<int>): int {
+  return codeAt(program, RegexHead.Groups);
+}
+
+export function isRegexBit(program: Raw<int>, bit: int): boolean {
+  return hasBits(program, bit);
+}
+
+export function walkMade(
+  program: Raw<int>,
+  lastIndex: int,
+  isKeeping: boolean,
+): RegexWalk {
+  const state = regexState(program, isKeeping);
+  let at = 0;
+
+  if (hasBits(program, kBitGlobal | kBitSticky)) {
+    at = lastIndex;
+  }
+
+  return new RegexWalk(state, at, lastIndex);
+}
+
+export function walkRestarted(walk: RegexWalk): void {
+  walk.at = 0;
+  walk.last = 0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the cells live as long as the borrowed text",
+})
+function isPairSplit(text: Read<string>, at: int): boolean {
+  const wide = textCells<uint16>(text);
+  if (wide == undefined) {
+    return false;
+  }
+
+  return isInsidePair(new RegexCells<uint16>(wide, text.length), at);
+}
+
+function isNativeDone(
+  state: RegexState,
+  entry: int,
+  text: Raw<uint8>,
+  size: int,
+  from: int,
+): boolean {
+  if (entry == 0 || state.isSpent) {
+    return false;
+  }
+
+  const found = nativeFound(entry, text, size, from, state);
+  if (found == kNativeSpent) {
+    state.isSpent = true;
+    state.emptied();
+
+    return false;
+  }
+  if (found < 0) {
+    state.put(0, -1);
+  }
+
+  return true;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the cells live as long as the borrowed text",
+})
+function placeFound(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+  from: int,
+  isSticky: boolean,
+): boolean {
+  const size = text.length;
+  const wide = textCells<uint16>(text);
+  if (wide != undefined) {
+    const units = new RegexCells<uint16>(wide, size);
+    const bits = bitsRaw(rawBits(wide));
+    const entry = codeAt(program, RegexHead.Wide);
+    const isDone = isNativeDone(walk.state, entry, bits, size, from);
+    if (isDone) {
+      return walk.state.cell(0) >= 0;
+    }
+
+    return regexFound(program, units, walk.state, from, isSticky);
+  }
+
+  const narrow = textCells<uint8>(text) ?? bitsRaw(0);
+  const bytes = new RegexCells<uint8>(narrow, size);
+  const entry = codeAt(program, RegexHead.Narrow);
+  if (isNativeDone(walk.state, entry, narrow, size, from)) {
+    return walk.state.cell(0) >= 0;
+  }
+
+  return regexFound(program, bytes, walk.state, from, isSticky);
+}
+
+export function walkFound(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): boolean {
+  if (walk.at < 0 || walk.at > text.length) {
+    return false;
+  }
+
+  const isMoving = hasBits(program, kBitGlobal | kBitSticky);
+  const isUnicode = hasBits(program, kBitUnicode | kBitSets);
+  let from = walk.at;
+
+  if (isMoving && isUnicode && isPairSplit(text, from)) {
+    from -= 1;
+  }
+
+  const isSticky = hasBits(program, kBitSticky);
+  if (!placeFound(walk, program, text, from, isSticky)) {
+    return false;
+  }
+
+  walk.from = walk.state.cell(0);
+  walk.to = walk.state.cell(1);
+
+  return true;
+}
+
+export function placeAfter(
+  program: Raw<int>,
+  text: Read<string>,
+  at: int,
+): int {
+  const isUnicode = hasBits(program, kBitUnicode | kBitSets);
+  if (isUnicode && isPairSplit(text, at + 1)) {
+    return at + 2;
+  }
+
+  return at + 1;
+}
+
+export function walkMoved(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): boolean {
+  if (!walkFound(walk, program, text)) {
+    walk.at = -1;
+
+    return false;
+  }
+
+  walk.at = walk.to;
+
+  if (walk.from == walk.to) {
+    walk.at = placeAfter(program, text, walk.to);
+  }
+
+  return true;
+}
+
+export function walkStepped(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): boolean {
+  const isFound = walkFound(walk, program, text);
+  if (!hasBits(program, kBitGlobal | kBitSticky)) {
+    return isFound;
+  }
+
+  walk.last = 0;
+
+  if (isFound) {
+    walk.last = walk.to;
+  }
+
+  return isFound;
+}
+
+export function walkLast(walk: Read<RegexWalk>): int {
+  return walk.last;
+}
+
+export function walkPlace(walk: Read<RegexWalk>): int {
+  return walk.from;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a program has two cells for each of its groups",
+})
+export function groupStart(cells: Raw<int>, group: int): int {
+  if (peekAt(cells, group * 2 + 1) < 0) {
+    return -1;
+  }
+
+  return peekAt(cells, group * 2);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a program has two cells for each of its groups",
+})
+export function groupEnd(cells: Raw<int>, group: int): int {
+  return peekAt(cells, group * 2 + 1);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the cells live as long as the borrowed walk",
+})
+function cellsOf(walk: Read<RegexWalk>): Raw<int> {
+  return arrayCells(walk.state.cells);
+}
+
+function partText(cells: Raw<int>, text: Read<string>, group: int): string {
+  const from = groupStart(cells, group);
+  if (from < 0) {
+    return "";
+  }
+
+  return text.slice(from, groupEnd(cells, group));
+}
+
+function partTaken(
+  cells: Raw<int>,
+  text: Read<string>,
+  group: int,
+): string | undefined {
+  if (groupStart(cells, group) < 0) {
+    return undefined;
+  }
+
+  return partText(cells, text, group);
+}
+
+export function groupText(
+  walk: Read<RegexWalk>,
+  text: Read<string>,
+  group: int,
+): string {
+  return partText(cellsOf(walk), text, group);
+}
+
+export function groupTaken(
+  walk: Read<RegexWalk>,
+  text: Read<string>,
+  group: int,
+): string | undefined {
+  return partTaken(cellsOf(walk), text, group);
+}
+
+export function groupName(program: Raw<int>, group: int): string {
+  let place = codeAt(program, RegexHead.Names);
+  if (place == 0) {
+    return "";
+  }
+
+  for (let index = 0; index < group; index++) {
+    place += codeAt(program, place) + 1;
+  }
+
+  const size = codeAt(program, place);
+  let name = "";
+
+  for (let index = 1; index <= size; index++) {
+    name += String.fromCharCode(codeAt(program, place + index));
+  }
+
+  return name;
+}
+
+export function namedTaken(
+  walk: Read<RegexWalk>,
+  program: Raw<int>,
+  text: Read<string>,
+  name: Read<string>,
+): string | undefined {
+  for (let group = 1; group < groupCount(program); group++) {
+    if (walk.start(group) >= 0 && groupName(program, group) == name) {
+      return groupText(walk, text, group);
+    }
+  }
+
+  return undefined;
+}
+
+export function namedText(
+  walk: Read<RegexWalk>,
+  program: Raw<int>,
+  text: Read<string>,
+  name: Read<string>,
+): string {
+  return namedTaken(walk, program, text, name) ?? "";
+}
+
+export function itemsTaken(
+  match: Own<RegexMatch>,
+): readonly (string | undefined)[] {
+  return replace(match.items, []);
+}
+
+export function itemsGiven(
+  match: Own<RegexMatch | undefined>,
+): readonly (string | undefined)[] | undefined {
+  if (match == undefined) {
+    return undefined;
+  }
+
+  return replace(match.items, []);
+}
+
+export function itemsSeen(
+  match: Lent<RegexMatch | undefined>,
+): Read<readonly (string | undefined)[]> | undefined {
+  if (match == undefined) {
+    return undefined;
+  }
+
+  return match.items;
+}
+
+function groupsNamed(
+  cells: Raw<int>,
+  program: Raw<int>,
+  text: Read<string>,
+): Record<string, string | undefined> {
+  const groups: Record<string, string | undefined> = {};
+  if (codeAt(program, RegexHead.Names) == 0) {
+    return groups;
+  }
+
+  for (let group = 1; group < groupCount(program); group++) {
+    const name = groupName(program, group);
+    const value = partTaken(cells, text, group);
+    const isKnown = value == undefined && groups[name] != undefined;
+
+    if (name != "" && !isKnown) {
+      groups[name] = value;
+    }
+  }
+
+  return groups;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "it only asks whether the program reads 'input' of a match",
+})
+function isInputKept(): boolean {
+  return isInputRead();
+}
+
+export function matchMade(
+  cells: Raw<int>,
+  program: Raw<int>,
+  text: Read<string>,
+): RegexMatch {
+  const items: (string | undefined)[] = [];
+  const indices: ([int, int] | undefined)[] = [];
+  const hasIndices = hasBits(program, kBitIndices);
+  let input = "";
+  let marks = 0;
+
+  for (let group = 0; group < groupCount(program); group++) {
+    items.push(partTaken(cells, text, group));
+
+    if (!hasIndices) {
+      continue;
+    }
+
+    const from = groupStart(cells, group);
+    if (from < 0) {
+      indices.push(undefined);
+    } else {
+      indices.push([from, groupEnd(cells, group)]);
+    }
+  }
+
+  if (isInputKept()) {
+    input = text.slice(0);
+  }
+  if (codeAt(program, RegexHead.Names) != 0) {
+    marks += 1;
+  }
+  if (hasIndices) {
+    marks += 2;
+  }
+
+  const groups = groupsNamed(cells, program, text);
+  const index = groupStart(cells, 0);
+
+  return new RegexMatch(items, index, input, groups, indices, marks);
+}
+
+export function walkMatch(
+  walk: Read<RegexWalk>,
+  program: Raw<int>,
+  text: Read<string>,
+): RegexMatch {
+  return matchMade(cellsOf(walk), program, text);
+}
+
+export function walkExec(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): RegexMatch | undefined {
+  if (!walkStepped(walk, program, text)) {
+    return undefined;
+  }
+
+  return walkMatch(walk, program, text);
+}
+
+export function walkTexts(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): string[] | undefined {
+  const texts: string[] = [];
+
+  walkRestarted(walk);
+
+  while (walkMoved(walk, program, text)) {
+    texts.push(text.slice(walk.from, walk.to));
+  }
+
+  if (texts.length == 0) {
+    return undefined;
+  }
+
+  return texts;
+}
+
+export function walkSearch(
+  walk: RegexWalk,
+  program: Raw<int>,
+  text: Read<string>,
+): int {
+  walk.at = 0;
+
+  if (!walkFound(walk, program, text)) {
+    return -1;
+  }
+
+  return walk.from;
+}
+
+export function* walkAll(
+  text: Read<string>,
+  regex: Read<RegexValue>,
+): Generator<RegexMatch> {
+  const program = regex.program;
+  const walk = walkMade(program, regex.lastIndex, true);
+
+  while (walkMoved(walk, program, text)) {
+    yield walkMatch(walk, program, text);
+  }
+}

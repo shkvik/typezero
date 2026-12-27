@@ -368,6 +368,9 @@ partial class OwnershipCheck {
 
     const object = tree.exprOf(target.objectId);
     const type = this.values.answers.typeOf(object);
+    if (this.values.isListedMatch(object)) {
+      return true;
+    }
 
     return type != undefined && type.kind == TypeKind.Array;
   }
@@ -385,10 +388,12 @@ partial class OwnershipCheck {
 
     const object = tree.exprOf(target.objectId);
     const type = this.values.answers.typeOf(object);
-    if (type == undefined || type.kind != TypeKind.Array) {
-      return;
-    }
-    if (type.form == ArrayForm.Readonly) {
+    const isMatch = this.values.isListedMatch(object);
+    const isReadonly =
+      type != undefined &&
+      type.kind == TypeKind.Array &&
+      type.form == ArrayForm.Readonly;
+    if (isMatch || isReadonly) {
       const objectExpr = tree.exprOf(target.objectId);
       const word = this.exprText(objectExpr);
 

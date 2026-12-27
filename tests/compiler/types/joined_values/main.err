@@ -1,0 +1,18 @@
+main.tz:16:22: error TZ2830: objects cannot be converted to strings: JavaScript would give '[object Object]'; map them to text first, e.g. 'a.map(o => o.name).join()'
+  console.log(points.join(), found.join(), dates.join());
+                     ^
+main.tz:16:36: error TZ2830: objects cannot be converted to strings: JavaScript would give '[object Object]'; map them to text first, e.g. 'a.map(o => o.name).join()'
+  console.log(points.join(), found.join(), dates.join());
+                                   ^
+main.tz:16:50: error TZ4127: 'join' makes texts only of a plain list of dates; map the values to text first, e.g. 'a.map((date) => date.toISOString()).join()'
+  console.log(points.join(), found.join(), dates.join());
+                                                 ^
+main.tz:17:20: error TZ4127: 'join' makes texts only of a plain list of dates; map the values to text first, e.g. 'a.map((date) => date.toISOString()).join()'
+  console.log(gaps.join(), nested.toString(), calls.join());
+                   ^
+main.tz:17:35: error TZ4127: 'toString' makes texts only of a plain list of dates; map the values to text first, e.g. 'a.map((date) => date.toISOString()).toString()'
+  console.log(gaps.join(), nested.toString(), calls.join());
+                                  ^
+main.tz:17:53: error TZ2826: functions cannot be converted to strings
+  console.log(gaps.join(), nested.toString(), calls.join());
+                                                    ^

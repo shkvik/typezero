@@ -1,0 +1,10 @@
+main.tz
+  2:6 type Point = { readonly x: int }
+  4:10 plain: (Read<Date[]>, Read<(string | int)[]>) => string
+  8:10 main: () => void
+  9:9 points: (string | Point)[]
+  10:9 found: (string | RegExp)[]
+  11:9 dates: (string | Date)[]
+  12:9 gaps: (Date | undefined)[]
+  13:9 nested: Date[][]
+  14:9 calls: (string | (() => int))[]

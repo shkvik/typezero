@@ -122,7 +122,7 @@ partial class ExpressionTypes {
 
       return this.linkFacts(chain, facts, module);
     }
-    if (expr.kind != ExprKind.Member) {
+    if (expr.kind != ExprKind.Member && expr.kind != ExprKind.Index) {
       return;
     }
 
@@ -318,6 +318,10 @@ partial class ExpressionTypes {
     const other = this.types.sideOf(isPathLeft, right, left);
     const slot = this.narrowable(name, module);
     if (slot == undefined) {
+      if (!isEqual && right.kind == ExprKind.Undefined) {
+        this.linkFacts(left, facts, module);
+      }
+
       return facts;
     }
 

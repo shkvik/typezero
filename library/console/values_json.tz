@@ -543,6 +543,16 @@ function jsonObject(
 
     return true;
   }
+  if ((flags & regexFlag()) != 0) {
+    out.add("{}");
+
+    return true;
+  }
+  if ((flags & matchFlag()) != 0) {
+    const place = partPlace(object, layout, 0);
+
+    return jsonValue(writer, out, partType(layout, 0), place);
+  }
   if ((flags & 524288) != 0 && kind <= 11) {
     return jsonBytes(writer, out, object, kind);
   }

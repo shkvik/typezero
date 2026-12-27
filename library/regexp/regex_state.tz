@@ -1,0 +1,180 @@
+import { Raw, bitsRaw, cellsAt } from "tz:unsafe";
+import { controlFreed, controlMade } from "./regex_stack.tz";
+
+export enum RegexEntry {
+  Go,
+  Restore,
+  Failed,
+  RunBack,
+  RunMore,
+  RunFailed,
+  Raw,
+}
+
+const kEntryBits = 3;
+const kLowBits = 32;
+const kLowMask = 4294967295;
+
+export class RegexState {
+  private control: Raw<int>;
+  private isControlled: boolean;
+  public isSpent: boolean;
+  public readonly cells: int[];
+  public readonly stack: int[];
+  public readonly fails: int[];
+  public folds: int[];
+  private work: int;
+  private limit: int;
+  private notes: int;
+  public isKeeping: boolean;
+  public isNoting: boolean;
+
+  @Unsafe({
+    uses: [UnsafeUse.Memory],
+    reason: "the empty pointer is replaced before its first use",
+  })
+  public constructor(cells: int, isKeeping: boolean) {
+    this.control = cellsAt<int>(bitsRaw(0), 0);
+    this.isControlled = false;
+    this.isSpent = false;
+    this.cells = [];
+    this.stack = [];
+    this.fails = [];
+    this.folds = [];
+    this.work = 0;
+    this.limit = -1;
+    this.notes = 0;
+    this.isKeeping = isKeeping;
+    this.isNoting = false;
+
+    for (let index = 0; index < cells; index++) {
+      this.cells.push(-1);
+    }
+  }
+
+  public controlled(): Raw<int> {
+    if (!this.isControlled) {
+      this.control = controlMade();
+      this.isControlled = true;
+    }
+
+    return this.control;
+  }
+
+  public [Symbol.dispose](): void {
+    if (this.isControlled) {
+      controlFreed(this.control);
+    }
+  }
+
+  public readonly cell(index: int): int {
+    return this.cells[index] ?? -1;
+  }
+
+  public put(index: int, value: int): void {
+    if (index >= 0 && index < this.cells.length) {
+      this.cells[index] = value;
+    }
+  }
+
+  public kept(index: int, value: int): void {
+    const old = this.cell(index);
+    if (old == value) {
+      return;
+    }
+
+    this.pushed(RegexEntry.Restore, index, old + 1);
+    this.put(index, value);
+  }
+
+  public pushed(kind: RegexEntry, high: int, low: int): void {
+    this.stack.push((((high << kLowBits) | low) << kEntryBits) | kind);
+  }
+
+  public raw(value: int): void {
+    this.stack.push((value << kEntryBits) | RegexEntry.Raw);
+  }
+
+  public taken(): int {
+    return this.stack.pop() ?? 0;
+  }
+
+  public rawTaken(): int {
+    return this.taken() >> kEntryBits;
+  }
+
+  public emptied(): void {
+    this.stack.length = 0;
+
+    for (let index = 0; index < this.cells.length; index++) {
+      this.cells[index] = -1;
+    }
+  }
+
+  public limited(notes: int, size: int): void {
+    if (this.limit >= 0) {
+      return;
+    }
+
+    this.notes = notes;
+    this.limit = 1000 + size * 4 + (notes * size) / 16;
+  }
+
+  public worked(steps: int, size: int): void {
+    this.work += steps;
+
+    if (this.work > this.limit && !this.isNoting && this.notes > 0) {
+      this.noteStarted(this.notes, size);
+    }
+  }
+
+  public noteStarted(notes: int, size: int): void {
+    const words = ((notes * (size + 1)) >> 6) + 1;
+
+    for (let word = 0; word < words; word++) {
+      this.fails.push(0);
+    }
+
+    this.isNoting = true;
+  }
+
+  public readonly isFailed(place: int): boolean {
+    return (((this.fails[place >> 6] ?? 0) >> (place & 63)) & 1) == 1;
+  }
+
+  public failed(place: int): void {
+    const word = place >> 6;
+    if (word >= 0 && word < this.fails.length) {
+      this.fails[word] = (this.fails[word] ?? 0) | (1 << (place & 63));
+    }
+  }
+
+  public optionsDropped(base: int): void {
+    let kept = Math.max(base, 0);
+
+    for (let index = kept; index < this.stack.length; index++) {
+      const entry = this.stack[index] ?? 0;
+      const isRestoring = entryKind(entry) == RegexEntry.Restore;
+      if (isRestoring && kept >= 0 && kept < this.stack.length) {
+        this.stack[kept] = entry;
+        kept += 1;
+      }
+    }
+
+    if (kept >= 0 && kept <= this.stack.length) {
+      this.stack.length = kept;
+    }
+  }
+}
+
+export function entryKind(entry: int): int {
+  return entry & 7;
+}
+
+export function entryHigh(entry: int): int {
+  return entry >> (kEntryBits + kLowBits);
+}
+
+export function entryLow(entry: int): int {
+  return (entry >> kEntryBits) & kLowMask;
+}

@@ -53,6 +53,11 @@ partial class Lowering {
       return known;
     }
 
+    const regex = this.regexInstance(type);
+    if (regex != undefined) {
+      return this.layoutOf(regex);
+    }
+
     const made = this.madeLayout(type);
     if (made != undefined) {
       this.layouts.set(type.id, made);

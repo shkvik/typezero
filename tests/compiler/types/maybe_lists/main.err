@@ -1,0 +1,24 @@
+main.tz:23:22: error TZ4126: the value may be undefined; check it before looping over it
+  for (const part of list) {
+                     ^
+main.tz:26:22: error TZ4126: the value may be undefined; check it before looping over it
+  for (const part of match) {
+                     ^
+main.tz:29:22: error TZ2842: cannot iterate over a value of type 'string[] | int'
+  for (const part of other) {
+                     ^
+main.tz:33:15: error TZ2748: the value may be undefined; check it before indexing
+  console.log(list[0], match[0], match[1]);
+              ^
+main.tz:33:24: error TZ2748: the value may be undefined; check it before indexing
+  console.log(list[0], match[0], match[1]);
+                       ^
+main.tz:33:34: error TZ2748: the value may be undefined; check it before indexing
+  console.log(list[0], match[0], match[1]);
+                                 ^
+main.tz:34:19: error TZ2528: only arrays, strings, iterators, Maps and Sets can be spread here, found 'string[] | undefined'
+  console.log([...list], [...match]);
+                  ^
+main.tz:34:30: error TZ2528: only arrays, strings, iterators, Maps and Sets can be spread here, found 'RegExpMatchArray | undefined'
+  console.log([...list], [...match]);
+                             ^

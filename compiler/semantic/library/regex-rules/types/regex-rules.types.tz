@@ -1,0 +1,13 @@
+export type RegexShape = {
+  readonly pattern: string;
+  readonly flags: string;
+  readonly groups: int;
+  readonly names: string[];
+  readonly mandatory: boolean[];
+  readonly namedMandatory: boolean[];
+};
+
+export type RegexText = {
+  readonly pattern: string;
+  readonly flags: string;
+};

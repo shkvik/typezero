@@ -44,6 +44,7 @@ import {
   kGuestsClearedName,
   kParseFloatName,
   kDateName,
+  kRegExpName,
 } from "../const/lowering.const.tz";
 import {
   Frame,
@@ -390,6 +391,11 @@ partial class Lowering {
     }
     if (callee.name == kDateName) {
       return this.dateNamedCall(frame, call);
+    }
+    if (callee.name == kRegExpName) {
+      const args = this.values.types.program.tree.argumentsOf(call.argsList);
+
+      return this.regexNew(frame, call, args, this.values.regexType());
     }
     if (callee.name == kParseIntName) {
       return this.parsedInteger(frame, call);

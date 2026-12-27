@@ -1,0 +1,78 @@
+import {
+  Raw,
+  allocate,
+  bitsRaw,
+  cellsAt,
+  copyCells,
+  peekAt,
+  putAt,
+  rawBits,
+  release,
+} from "tz:unsafe";
+
+const kFirstRoom = 61;
+const kControlSize = 3;
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the block holds the three numbers of the stack and its first cells",
+})
+export function controlMade(): Raw<int> {
+  const control = allocate<int>(kControlSize + kFirstRoom);
+
+  controlStarted(control);
+
+  return control;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the block holds the three numbers of the stack and its first cells",
+})
+export function controlStarted(control: Raw<int>): void {
+  const cells = cellsAt<int>(bitsRaw(rawBits(control)), kControlSize * 8);
+
+  putAt(control, 0, rawBits(cells).toInt());
+  putAt(control, 1, kFirstRoom);
+  putAt(control, 2, 0);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the cells of a grown stack belong to its control block only",
+})
+export function controlEnded(control: Raw<int>): void {
+  if (peekAt(control, 2) == 1) {
+    release(cellsAt<int>(bitsRaw(peekAt(control, 0).toUint64()), 0));
+  }
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the block was made by controlMade and is freed once",
+})
+export function controlFreed(control: Raw<int>): void {
+  controlEnded(control);
+  release(control);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the new cells take all the old ones, and the old ones are freed once",
+})
+export function stackGrown(control: Raw<int>, needed: int): void {
+  const room = peekAt(control, 1);
+  const wanted = Math.max(room * 2, needed);
+  const old = cellsAt<int>(bitsRaw(peekAt(control, 0).toUint64()), 0);
+  const cells = allocate<int>(wanted);
+
+  copyCells(old, 0, cells, 0, room);
+
+  if (peekAt(control, 2) == 1) {
+    release(old);
+  }
+
+  putAt(control, 0, rawBits(cells).toInt());
+  putAt(control, 1, wanted);
+  putAt(control, 2, 1);
+}

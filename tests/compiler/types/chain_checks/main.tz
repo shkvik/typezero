@@ -1,0 +1,17 @@
+// What a check through '?.' does not say.
+function main(): void {
+  const list: string[] | undefined = "a b".split(" ").slice(1);
+  const match = /(a)/.exec("a");
+
+  if (list?.[0] == undefined) {
+    console.log(list.length);
+  }
+
+  console.log(match[1], match.index);
+
+  if (match?.[1] != undefined || list?.[0] != undefined) {
+    console.log(match.index);
+  }
+}
+
+main();

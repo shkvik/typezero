@@ -1,0 +1,55 @@
+import { tableNumbers } from "./regex_folds.tz";
+import { kKindTables } from "./regex_kinds.tz";
+import { kMarkTables } from "./regex_marks.tz";
+import { kScriptTables } from "./regex_scripts.tz";
+
+function tableRanges(
+  tables: Read<string>,
+  title: Read<string>,
+): int[] | undefined {
+  const numbers = tableNumbers(tables, title);
+  if (numbers == undefined) {
+    return undefined;
+  }
+
+  const ranges: int[] = [];
+  let at = 0;
+
+  for (let index = 0; index + 1 < numbers.length; index += 2) {
+    const from = at + numbers[index];
+    const to = from + numbers[index + 1];
+
+    ranges.push(from);
+    ranges.push(to);
+    at = to + 1;
+  }
+
+  return ranges;
+}
+
+export function kindRanges(name: Read<string>): int[] | undefined {
+  return tableRanges(kKindTables, `gc:${name}`);
+}
+
+export function markRanges(name: Read<string>): int[] | undefined {
+  return tableRanges(kMarkTables, `is:${name}`);
+}
+
+export function propertyRanges(
+  name: Read<string>,
+  value: Read<string>,
+): int[] | undefined {
+  switch (name) {
+    case "General_Category":
+    case "gc":
+      return kindRanges(value);
+    case "Script":
+    case "sc":
+      return tableRanges(kScriptTables, `sc:${value}`);
+    case "Script_Extensions":
+    case "scx":
+      return tableRanges(kScriptTables, `sx:${value}`);
+    default:
+      return undefined;
+  }
+}

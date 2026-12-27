@@ -6,6 +6,8 @@ export enum LibraryAccess {
   Implicit,
   Global,
   Runtime,
+  Mentioned,
+  Parsed,
 }
 
 export type LibraryModule = {

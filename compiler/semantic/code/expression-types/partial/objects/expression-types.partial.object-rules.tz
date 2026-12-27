@@ -60,6 +60,8 @@ partial class ExpressionTypes {
         });
 
         return;
+      case TypeKind.Union:
+        return this.unionLoopCheck(loc, base, module);
       case TypeKind.Int:
       case TypeKind.Double:
       case TypeKind.Decimal:
@@ -75,6 +77,18 @@ partial class ExpressionTypes {
       default:
         return;
     }
+  }
+
+  private unionLoopCheck(loc: int, base: Type, module: int): void {
+    if (this.types.isOptional(base)) {
+      this.errors.write(module, loc, Code.ForOfMaybeUndefined, kNoDetails);
+
+      return;
+    }
+
+    this.errors.write(module, loc, Code.ForOfCannot, {
+      word: this.types.typeText(base),
+    });
   }
 
   private arrayNew(

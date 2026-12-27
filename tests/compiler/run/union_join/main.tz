@@ -1,0 +1,30 @@
+// A list of a choice is made into a text by its values.
+function rest(...values: (string | number)[]): string {
+  return values.join(" ");
+}
+
+function whole(values: Read<(string | number)[]>): string {
+  return values.join(" ");
+}
+
+function main(): void {
+  const list: (string | number)[] = [1, "x", 2.5];
+  console.log(list.join("-"));
+  console.log(whole(list), rest("a", "b"), rest(1.5), rest(1, 2 * 2, "x"));
+  const ids: (string | int)[] = [1, "x"];
+  console.log(ids.join("-"), ids.toString());
+  const flags: (boolean | string)[] = [true, "x"];
+  console.log(flags.join("-"));
+  const gaps: (int | string | undefined)[] = [1, undefined, "x"];
+  console.log(gaps.join("-"));
+  const mixed: (int | string)[] = [10, "9", 1, "b", "a", 100];
+  console.log(mixed.join());
+  const nested: (int | string)[][] = [[1, "a"], [2]];
+  console.log(nested.join(";"));
+  const pair: [string | number, int] = ["a", 1];
+  console.log(pair.join("+"));
+  const many: (string | int[])[] = ["a", [1, 2]];
+  console.log(many.join("+"));
+}
+
+main();

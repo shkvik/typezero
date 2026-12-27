@@ -1,7 +1,7 @@
 import { Code } from "../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../diagnostic/const/message.const.tz";
 import { SourceError } from "../../../diagnostic/types/message.types.tz";
-import { kDigits } from "../regex-parser/const/regex-parser.const.tz";
+import { kDigits } from "../regex-rules/const/regex-rules.const.tz";
 import {
   kAddressMarks,
   kAuthorityEnds,

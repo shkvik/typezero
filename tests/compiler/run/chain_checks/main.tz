@@ -1,0 +1,36 @@
+// same-as-node
+// A check through '?.' says that the object before it is there: for fields and for items.
+type Holder = { readonly items: string[]; readonly name?: string };
+
+function second(list: Read<string[] | undefined>): string {
+  if (list?.[1] != undefined) {
+    return `${list.length} ${list[0] ?? "-"}`;
+  }
+
+  return "none";
+}
+
+function inner(holder: Read<Holder | undefined>): string {
+  if (holder?.items[0] != undefined) {
+    return `${holder.items.length} ${holder.name ?? "no name"}`;
+  }
+
+  return "none";
+}
+
+function group(text: string): string {
+  const match = /(\w)(\d)?/.exec(text);
+  if (match?.[2] != undefined) {
+    return `${match[2]} at ${match.index}`;
+  }
+
+  return "none";
+}
+
+function main(): void {
+  console.log(second(["a", "b"]), second(["a"]), second(undefined));
+  console.log(inner({ items: ["x"] }), inner({ items: [] }));
+  console.log(inner(undefined), group("-a1"), group("a"), group("-"));
+}
+
+main();

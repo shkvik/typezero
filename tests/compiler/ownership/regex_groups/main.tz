@@ -1,0 +1,15 @@
+// The groups of a match are only read.
+function main(): void {
+  const match = /(a)(b)?/.exec("ab");
+  if (match == undefined) {
+    return;
+  }
+
+  match.pop();
+  match[1] = "c";
+  match.length = 0;
+  match.sort();
+  console.log(match);
+}
+
+main();

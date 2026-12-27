@@ -42,12 +42,12 @@ export declare class RegExp {
    * Whether the text has a match. With the flag `g` it is an error: the
    * answer would depend on the call before.
    */
-  public test(text: string): boolean;
+  public readonly test(text: string): boolean;
   /**
    * The next match with its groups; with the flags `g` and `y` it goes on
    * from `lastIndex`.
    */
-  public exec(text: string): RegExpMatchArray | undefined;
+  public readonly exec(text: string): RegExpMatchArray | undefined;
   /** The regex as it is written: `/…/flags`. */
   public readonly toString(): string;
 

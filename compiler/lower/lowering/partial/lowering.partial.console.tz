@@ -287,6 +287,8 @@ partial class Lowering {
   }
 
   private printedWhole(frame: Read<Frame>, value: IrValue): void {
+    this.inputPrinted(value.tz);
+
     const descriptor = this.descriptor(value.tz);
     if (descriptor == undefined) {
       return;

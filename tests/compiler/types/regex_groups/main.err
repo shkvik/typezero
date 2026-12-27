@@ -1,0 +1,6 @@
+main.tz:21:32: error TZ2673: type 'string | undefined' is not assignable to type 'string'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const other: string = match[2];
+                               ^
+main.tz:28:33: error TZ2673: type 'string | undefined' is not assignable to type 'string'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+    const lost: string = match?.[1];
+                                ^

@@ -41,6 +41,10 @@ export declare function LLVMArrayType2(
   element: LLVMType,
   count: uint64,
 ): LLVMType;
+export declare function LLVMVectorType(
+  element: LLVMType,
+  count: uint32,
+): LLVMType;
 export declare function LLVMFunctionType(
   result: LLVMType,
   params: Read<LLVMType[]>,
@@ -67,6 +71,14 @@ export declare function LLVMConstStructInContext(
   count: uint32,
   packed: int32,
 ): LLVMValue;
+export declare function LLVMConstVector(
+  values: Read<LLVMValue[]>,
+  count: uint32,
+): LLVMValue;
+export declare function LLVMConstPtrToInt(
+  value: LLVMValue,
+  type: LLVMType,
+): LLVMValue;
 export declare function LLVMConstArray2(
   element: LLVMType,
   values: Read<LLVMValue[]>,
@@ -89,6 +101,7 @@ export declare function LLVMAddGlobal(
   type: LLVMType,
   name: Read<cstring>,
 ): LLVMValue;
+export declare function LLVMGetGlobalParent(global: LLVMValue): LLVMModule;
 export declare function LLVMSetInitializer(
   global: LLVMValue,
   value: LLVMValue,

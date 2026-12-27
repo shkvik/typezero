@@ -1,0 +1,44 @@
+// A list that may be missing is checked before a loop, an index or a spread.
+function pick(count: int): string[] | undefined {
+  if (count > 1) {
+    return ["a"];
+  }
+
+  return undefined;
+}
+
+function either(count: int): string[] | int {
+  if (count > 1) {
+    return ["a"];
+  }
+
+  return count;
+}
+
+function main(): void {
+  const list = pick(1);
+  const match = /(a)/.exec("b");
+  const other = either(1);
+
+  for (const part of list) {
+    console.log(part);
+  }
+  for (const part of match) {
+    console.log(part);
+  }
+  for (const part of other) {
+    console.log(part);
+  }
+
+  console.log(list[0], match[0], match[1]);
+  console.log([...list], [...match]);
+
+  for (const part of list ?? []) {
+    console.log(part);
+  }
+  if (match != undefined) {
+    console.log(match[1], [...match]);
+  }
+}
+
+main();

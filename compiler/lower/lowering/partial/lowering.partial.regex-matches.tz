@@ -1,0 +1,177 @@
+import {
+  CallExpr,
+  Expr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kBooleanType,
+  kRegexInputFlag,
+  kRegexItems,
+  kRegexWalkModule,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  GeneratorSource,
+  IrValue,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private matchListed(frame: Frame, expr: Expr): IrValue | undefined {
+    this.openedMatches.add(expr.id);
+
+    const match = this.plainValue(frame, expr);
+
+    this.openedMatches.delete(expr.id);
+
+    if (match == undefined) {
+      return undefined;
+    }
+
+    return this.matchItems(frame, match, expr.loc);
+  }
+
+  private matchItems(
+    frame: Frame,
+    match: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const list = this.values.matchTexts(match.tz);
+    const isMaybe = this.optionalInner(match.tz) != undefined;
+    const isOwned = match.owned == true && match.isStatic != true;
+    if (!isOwned && !isMaybe) {
+      const place = this.fieldAt(
+        frame,
+        match.value,
+        match.tz,
+        kRegexItems,
+        loc,
+      );
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const items = this.loaded(frame, place);
+
+      return { type: items.type, value: items.value, tz: list };
+    }
+
+    const name = this.itemsReader(isOwned, isMaybe);
+    const items = this.regexCall(frame, kRegexWalkModule, name, [match], loc);
+
+    return this.regexRetyped(items, list);
+  }
+
+  private readonly itemsReader(isOwned: boolean, isMaybe: boolean): string {
+    if (!isOwned) {
+      return "itemsSeen";
+    }
+    if (isMaybe) {
+      return "itemsGiven";
+    }
+
+    return "itemsTaken";
+  }
+
+  private matchesSource(
+    call: CallExpr,
+    text: Expr,
+  ): GeneratorSource | undefined {
+    const tree = this.values.types.program.tree;
+    const module = this.moduleIdNamed(kRegexWalkModule);
+    const fn = this.functionNamed(module, "walkAll");
+    const pattern = tree.argumentsOf(call.argsList)[0];
+    if (module == undefined || fn == undefined || pattern == undefined) {
+      return undefined;
+    }
+
+    const shape = this.shapeOf(module, fn.loc);
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    const args = [{ exprId: text.id, spread: false, hole: false }, pattern];
+    const binding = new Map<int, Type>();
+
+    return { module, fn, shape, args, loc: call.loc, binding, suffix: "" };
+  }
+
+  private inputGlobal(): LLVMValue {
+    const known = this.inputFlag;
+    if (known != undefined) {
+      return known;
+    }
+
+    const none = this.ir.integer(kBooleanType, "0");
+    const made = this.ir.global(kRegexInputFlag, kBooleanType, none, true);
+
+    this.inputFlag = made;
+
+    return made;
+  }
+
+  private inputAsked(frame: Read<Frame>): IrValue {
+    const value = frame.made.load(kBooleanType, this.inputGlobal());
+    const tz = this.values.types.store.plain(TypeKind.Boolean);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  private inputKept(): void {
+    const yes = this.ir.integer(kBooleanType, "1");
+
+    this.ir.refilled(this.inputGlobal(), yes);
+  }
+
+  private inputPrinted(type: Type): void {
+    if (this.moduleIdNamed(kRegexWalkModule) == undefined) {
+      return;
+    }
+    if (this.isMatchInside(type, new Set<int>())) {
+      this.inputKept();
+    }
+  }
+
+  private isMatchInside(type: Type, seen: Set<int>): boolean {
+    if (seen.has(type.id)) {
+      return false;
+    }
+
+    seen.add(type.id);
+
+    if (type.kind == TypeKind.AnyObject || type.kind == TypeKind.Shareable) {
+      return true;
+    }
+    if (this.isMatchType(type)) {
+      return true;
+    }
+
+    for (const part of this.typesInside(type)) {
+      if (this.isMatchInside(part, seen)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private typesInside(type: Type): Type[] {
+    switch (type.kind) {
+      case TypeKind.Object:
+        return this.values.types.store.fieldsOf(type).map((one) => one.type);
+      case TypeKind.Array:
+        return [this.values.types.store.itemOf(type)];
+      case TypeKind.Union:
+        return this.values.types.store.partsOf(type).slice();
+      case TypeKind.Tuple:
+        return this.values.types.store.itemsOf(type).slice();
+      case TypeKind.Dict:
+        return [this.values.types.store.valueOf(type)];
+      case TypeKind.Instance:
+        return (this.values.instanceFields(type) ?? []).map((one) => one.type);
+      default:
+        return [];
+    }
+  }
+}

@@ -13,48 +13,44 @@ import {
   Type,
   TypeKind,
 } from "../../../../program/type/types/type.types.tz";
+import { isRegexFlags } from "../../../../../library/regexp/regex_codes.tz";
 import {
-  kDigits,
-  kSetsFlag,
-} from "../../regex-parser/const/regex-parser.const.tz";
-import { RegexParser } from "../../regex-parser/regex-parser.tz";
-import {
-  kLeadFirst,
   kLoneBracketsText,
   kNothingToRepeatText,
-  kOneByteEnd,
-  kRepeatHint,
-  kTrailLast,
-  kTwoBytesEnd,
-} from "../../regex-syntax/const/regex-syntax.const.tz";
-import { RegexSyntax } from "../../regex-syntax/regex-syntax.tz";
+} from "../../../../../library/regexp/regex_errors.tz";
+import { RegexReader } from "../../../../../library/regexp/regex_reader.tz";
+import { RegexGroups } from "../../regex-groups/regex-groups.tz";
 import {
   RegexShape,
   RegexText,
-} from "../../regex-parser/types/regex-parser.types.tz";
+} from "../../regex-rules/types/regex-rules.types.tz";
 import {
+  kDigits,
   kEscapeName,
   kFlagsArgument,
   kGlobalFlag,
+  kLeadFirst,
   kLegacyPrefix,
   kLegacyStatics,
   kMatchAllName,
   kMethodsCalled,
   kNamedGroupsHint,
+  kOneByteEnd,
   kOrString,
   kParseName,
   kPlainQuoted,
   kPatternMethods,
   kRegexFields,
-  kRegexFlagLetters,
   kRegexSpecials,
+  kRepeatHint,
   kReplaceAllName,
   kReplaceName,
   kRunMethods,
   kSearchName,
   kSplitName,
   kTextPlaceholder,
-  kUnicodeFlag,
+  kTrailLast,
+  kTwoBytesEnd,
 } from "../../regex-rules/const/regex-rules.const.tz";
 
 partial class TypeSystem {
@@ -64,15 +60,17 @@ partial class TypeSystem {
       return undefined;
     }
 
-    const parser = new RegexParser(written.pattern, flags.includes(kSetsFlag));
-    const root = parser.parse();
-    if (root == undefined) {
+    const reader = new RegexReader(written.pattern, flags);
+    const pattern = reader.pattern();
+    if (pattern == undefined) {
       return undefined;
     }
 
-    const names = parser.groupNames();
-    const required = parser.requiredGroups(root, false);
-    const namedRequired = parser.requiredGroups(root, true);
+    const names = pattern.names.slice();
+    const byNumber = new RegexGroups(pattern.names.slice(), false);
+    const byName = new RegexGroups(pattern.names.slice(), true);
+    const required = byNumber.requiredIn(pattern.root);
+    const namedRequired = byName.requiredIn(pattern.root);
     const mandatory: boolean[] = [];
     const namedMandatory: boolean[] = [];
 
@@ -92,17 +90,7 @@ partial class TypeSystem {
   }
 
   public readonly isFlagsValid(flags: string): boolean {
-    const letters = flags.split("");
-    const isKnown = letters.every((letter) =>
-      kRegexFlagLetters.includes(letter),
-    );
-    const isOnce = letters.every(
-      (letter, index) => letters.indexOf(letter) == index,
-    );
-    const isBothUnicode =
-      letters.includes(kUnicodeFlag) && letters.includes(kSetsFlag);
-
-    return isKnown && isOnce && !isBothUnicode;
+    return isRegexFlags(flags);
   }
 
   public readonly isGlobal(shape: Read<RegexShape>): boolean {
@@ -295,12 +283,12 @@ partial class TypeSystem {
     loc: int,
     isWritten: boolean,
   ): SourceError | undefined {
-    const syntax = new RegexSyntax(written.pattern, written.flags);
-    const found = syntax.check();
-    if (found == undefined) {
+    const reader = new RegexReader(written.pattern, written.flags);
+    if (reader.pattern() != undefined) {
       return undefined;
     }
 
+    const found = reader.problem();
     const word = this.syntaxText(found.message);
     const at = this.syntaxLoc(written.pattern, found.at, loc, isWritten);
 

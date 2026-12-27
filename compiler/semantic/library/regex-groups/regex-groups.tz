@@ -1,0 +1,94 @@
+import {
+  RegexKind,
+  RegexNode,
+} from "../../../../library/regexp/regex_codes.tz";
+
+export class RegexGroups {
+  private readonly names: string[];
+  private readonly isByName: boolean;
+
+  public constructor(names: Own<string[]>, isByName: boolean) {
+    this.names = names;
+    this.isByName = isByName;
+  }
+
+  public readonly requiredIn(node: Read<RegexNode>): Set<int> {
+    switch (node.kind) {
+      case RegexKind.Group:
+        return this.captured(node.group, node.inner);
+      case RegexKind.Look:
+        if (node.isNegated) {
+          return new Set<int>();
+        }
+
+        return this.requiredIn(node.inner);
+      case RegexKind.Row:
+        return this.together(node.parts);
+      case RegexKind.Choice:
+        return this.common(node.parts);
+      case RegexKind.Repeat:
+        if (node.least == 0) {
+          return new Set<int>();
+        }
+
+        return this.requiredIn(node.inner);
+      default:
+        return new Set<int>();
+    }
+  }
+
+  private readonly captured(group: int, inner: Read<RegexNode>): Set<int> {
+    const found = this.requiredIn(inner);
+    const name = this.names[group] ?? "";
+
+    found.add(group);
+
+    if (!this.isByName || name == "") {
+      return found;
+    }
+
+    for (let other = 1; other < this.names.length; other++) {
+      if (this.names[other] == name) {
+        found.add(other);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly together(parts: Read<RegexNode[]>): Set<int> {
+    const found = new Set<int>();
+
+    for (const part of parts) {
+      for (const group of this.requiredIn(part)) {
+        found.add(group);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly common(branches: Read<RegexNode[]>): Set<int> {
+    const first = branches[0];
+    if (first == undefined) {
+      return new Set<int>();
+    }
+
+    let shared = this.requiredIn(first);
+
+    for (const branch of branches.slice(1)) {
+      const found = this.requiredIn(branch);
+      const kept = new Set<int>();
+
+      for (const group of shared) {
+        if (found.has(group)) {
+          kept.add(group);
+        }
+      }
+
+      shared = kept;
+    }
+
+    return shared;
+  }
+}

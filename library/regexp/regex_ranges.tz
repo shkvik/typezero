@@ -1,0 +1,140 @@
+import { kLastPoint } from "./regex_codes.tz";
+
+const kShift = 21;
+const kMask = 2097151;
+
+export function rangesSorted(ranges: Read<int[]>): int[] {
+  if (isRangesSorted(ranges)) {
+    return ranges.slice();
+  }
+
+  const packed: int[] = [];
+
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    packed.push((ranges[index] << kShift) + ranges[index + 1]);
+  }
+
+  packed.sort((first, second) => first - second);
+
+  const merged: int[] = [];
+
+  for (const pair of packed) {
+    const from = pair >> kShift;
+    const to = pair & kMask;
+    const last = merged.length - 1;
+    const end = merged[last] ?? -2;
+
+    if (last < 0 || from > end + 1) {
+      merged.push(from);
+      merged.push(to);
+    } else if (to > end) {
+      merged[last] = to;
+    }
+  }
+
+  return merged;
+}
+
+function isRangesSorted(ranges: Read<int[]>): boolean {
+  let last = -2;
+
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    if (ranges[index] <= last + 1) {
+      return false;
+    }
+
+    last = ranges[index + 1];
+  }
+
+  return true;
+}
+
+export function rangesOutside(ranges: Read<int[]>, end: int): int[] {
+  const outside: int[] = [];
+  let from = 0;
+
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    const start = ranges[index];
+    if (start > end) {
+      break;
+    }
+    if (start > from) {
+      outside.push(from);
+      outside.push(start - 1);
+    }
+
+    from = ranges[index + 1] + 1;
+  }
+
+  if (from <= end) {
+    outside.push(from);
+    outside.push(end);
+  }
+
+  return outside;
+}
+
+export function rangesCommon(
+  first: Read<int[]>,
+  second: Read<int[]>,
+): int[] {
+  const common: int[] = [];
+  let left = 0;
+  let right = 0;
+
+  while (left + 1 < first.length && right + 1 < second.length) {
+    const from = Math.max(first[left], second[right]);
+    const to = Math.min(first[left + 1], second[right + 1]);
+
+    if (from <= to) {
+      common.push(from);
+      common.push(to);
+    }
+    if (first[left + 1] < second[right + 1]) {
+      left += 2;
+    } else {
+      right += 2;
+    }
+  }
+
+  return common;
+}
+
+export function rangesWithout(
+  first: Read<int[]>,
+  second: Read<int[]>,
+): int[] {
+  const outside = rangesOutside(second, kLastPoint);
+
+  return rangesCommon(first, outside);
+}
+
+export function rangesHave(ranges: Read<int[]>, point: int): boolean {
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    if (point >= ranges[index] && point <= ranges[index + 1]) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function pathsMeet(
+  first: Read<int[]>,
+  second: Read<int[]>,
+): boolean {
+  let index = 0;
+
+  while (index + 1 < first.length && index + 1 < second.length) {
+    if (first[index] != second[index]) {
+      return true;
+    }
+    if (first[index + 1] != second[index + 1]) {
+      return false;
+    }
+
+    index += 2;
+  }
+
+  return true;
+}

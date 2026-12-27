@@ -1,0 +1,82 @@
+// same-as-node
+// What a match gives: the list of its groups, names, places, and loops over matches.
+function pairs(text: string): Map<string, string> {
+  const found = new Map<string, string>();
+
+  for (const [, key, value] of text.matchAll(/(\w+)=(\w+)/g)) {
+    found.set(key ?? "", value ?? "");
+  }
+
+  return found;
+}
+
+function kept(text: string): RegExpMatchArray | undefined {
+  const match = text.match(/(\w)(\d)?/);
+  if (match == undefined) {
+    return undefined;
+  }
+
+  return match;
+}
+
+function main(): void {
+  const text = "a=1, bb=22, ccc=333";
+
+  console.log(pairs(text));
+
+  for (const { groups, index } of text.matchAll(/(?<name>\w+)=/g)) {
+    console.log(index, groups.name);
+  }
+
+  const match = kept("x7");
+  if (match != undefined) {
+    const [all, letter, digit] = match;
+
+    console.log(all, letter, digit, match.length, match.index);
+    console.log(match.slice(1), match.map((part) => part ?? "-").join("|"));
+    console.log(match.includes("7"), [...match], match.input);
+
+    for (const part of match) {
+      console.log(part);
+    }
+  }
+
+  console.log(kept("-") == undefined, kept("y")?.[2], (kept("y") ?? []).length);
+
+  const all = [...text.matchAll(/\d+/g)];
+
+  console.log(all.length, all.map((one) => one[0]).join(), all[1]?.index);
+  console.log(Array.from(text.matchAll(/=/g), (one) => one.index));
+
+  const words = /\w+/g;
+  const places: int[] = [];
+  let word = words.exec("one two  three");
+
+  while (word != undefined) {
+    places.push(word.index);
+    word = words.exec("one two  three");
+  }
+
+  console.log(places, words.lastIndex);
+
+  const swapped = "John Smith, Ann Lee".replace(
+    /(?<first>\w+) (?<last>\w+)/g,
+    (whole, first, last, at: int, source, groups) =>
+      `${last} ${first[0]}. ${at} ${source.length} ${groups.first}`,
+  );
+
+  console.log(swapped);
+
+  let seen = 0;
+  const numbered = "a-b-c".replace(/-/g, () => {
+    seen += 1;
+
+    return `<${seen}>`;
+  });
+
+  console.log(numbered, seen);
+  console.log("aXbXc".split(/x/i), "a1b2".split(/(\d)/), "abc".split(/b/, 1));
+  console.log(/(a)|(b)/d.exec("cb")?.indices[0]);
+}
+
+main();

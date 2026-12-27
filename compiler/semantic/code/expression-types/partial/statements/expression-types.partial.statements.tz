@@ -448,6 +448,8 @@ partial class ExpressionTypes {
 
     const matched = this.matchItem(base);
     if (matched != undefined) {
+      this.listedMatches.add(list.id);
+
       return matched;
     }
 

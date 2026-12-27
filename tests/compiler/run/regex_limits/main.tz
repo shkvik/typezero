@@ -1,0 +1,33 @@
+// Patterns that make backtracking blow up end at once: a match that takes too much work
+// is finished with a memory of failures (docs/regex.md, section 1). Node does not finish them.
+function main(): void {
+  const run = "a".repeat(100000);
+  const evil = `${run}!`;
+  const words = `${"word ".repeat(20000)}!`;
+  const pairs = "ab".repeat(50000);
+
+  console.log(/(a+)+$/.test(evil), /^(a|aa)+$/.test(evil));
+  console.log(/(a*)*b/.test(evil), /(x+x+)+y/.test("x".repeat(20000)));
+  console.log(/(\w+\s?)+$/.test(words), /(a+?)+$/.test(evil));
+  console.log(/(?=(a+)+$)a/.test(evil), /(?<=(a+)+)b/.test(evil));
+  console.log(/a.*x/.test(run), /(?:a|b)*c/.test(pairs));
+
+  const match = /(a+)+!/.exec(evil);
+
+  console.log(match?.index, match?.[1]?.length);
+  console.log(/((a)|b)+c/.exec(`${pairs}c`)?.[0].length);
+
+  const runs = `${"a".repeat(22)}b`.repeat(2000);
+
+  console.log(runs.match(/(a|a)*c|b/g)?.length);
+  console.log(runs.replace(/(a|a)*c|b/g, "-").length);
+  console.log(runs.split(/(?:a|a)*c|b/).length);
+  console.log(/^(?:(\w+)\s)*(\d+)$/.exec(`${"one two ".repeat(20000)}7`)?.[1]);
+
+  const parsed = RegExp.parse("(a+)+$");
+  if (parsed.isOk()) {
+    console.log(parsed.value.test(evil), parsed.value.test(run));
+  }
+}
+
+main();

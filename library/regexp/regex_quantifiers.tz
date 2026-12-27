@@ -1,0 +1,156 @@
+import { kRegexInfinity } from "./regex_codes.tz";
+import { RegexCursor } from "./regex_cursor.tz";
+import {
+  kInvalidFlagGroupText,
+  kInvalidGroupText,
+  kMultipleDashesText,
+  kRepeatedFlagText,
+} from "./regex_errors.tz";
+
+type Braces = {
+  readonly least: int;
+  readonly most: int;
+};
+
+export function modifiers(cursor: RegexCursor): boolean {
+  let added = "";
+  let removed = "";
+  let hasDash = false;
+
+  while (!cursor.accept(":")) {
+    const char = cursor.current();
+    if (char == "-") {
+      if (hasDash) {
+        return cursor.fail(kMultipleDashesText);
+      }
+
+      hasDash = true;
+      cursor.index += 1;
+
+      continue;
+    }
+    if (char != "i" && char != "m" && char != "s") {
+      return cursor.fail(kInvalidGroupText);
+    }
+    if (added.includes(char) || removed.includes(char)) {
+      return cursor.fail(kRepeatedFlagText);
+    }
+
+    if (hasDash) {
+      removed += char;
+    } else {
+      added += char;
+    }
+
+    modified(cursor, char, !hasDash);
+    cursor.index += 1;
+  }
+
+  if (hasDash && removed == "" && added == "") {
+    return cursor.fail(kInvalidFlagGroupText);
+  }
+
+  return true;
+}
+
+function modified(
+  cursor: RegexCursor,
+  char: Read<string>,
+  isOn: boolean,
+): void {
+  switch (char) {
+    case "i":
+      cursor.isIgnoringCase = isOn;
+      break;
+    case "m":
+      cursor.isMultiline = isOn;
+      break;
+    default:
+      cursor.isDotAll = isOn;
+      break;
+  }
+}
+
+export function isRepeatChar(cursor: Read<RegexCursor>): boolean {
+  return (
+    cursor.isAt("*") || cursor.isAt("+") || cursor.isAt("?")
+  );
+}
+
+export function isQuantifierStart(cursor: RegexCursor): boolean {
+  if (isRepeatChar(cursor)) {
+    return true;
+  }
+  if (!cursor.isAt("{")) {
+    return false;
+  }
+
+  const start = cursor.index;
+  const braces = bracesRead(cursor);
+
+  cursor.index = start;
+
+  return braces != undefined;
+}
+
+export function bracesRead(cursor: RegexCursor): Braces | undefined {
+  const start = cursor.index;
+  const char = cursor.current();
+
+  cursor.index += 1;
+
+  switch (char) {
+    case "*":
+      return { least: 0, most: kRegexInfinity };
+    case "+":
+      return { least: 1, most: kRegexInfinity };
+    case "?":
+      return { least: 0, most: 1 };
+    default:
+      break;
+  }
+
+  const least = number(cursor);
+  if (least < 0) {
+    cursor.index = start;
+
+    return undefined;
+  }
+
+  const most = mostCount(cursor, least);
+  if (!cursor.accept("}")) {
+    cursor.index = start;
+
+    return undefined;
+  }
+
+  return { least, most };
+}
+
+function mostCount(cursor: RegexCursor, least: int): int {
+  if (!cursor.accept(",")) {
+    return least;
+  }
+  if (!cursor.isDigitAt(cursor.index)) {
+    return kRegexInfinity;
+  }
+
+  return number(cursor);
+}
+
+function number(cursor: RegexCursor): int {
+  if (!cursor.isDigitAt(cursor.index)) {
+    return -1;
+  }
+
+  let value = 0;
+
+  while (cursor.isDigitAt(cursor.index)) {
+    const digit = cursor.digitAt(cursor.index);
+
+    value = Math.min(value * 10 + digit, kRegexInfinity - 1);
+    cursor.index += 1;
+  }
+
+  return value;
+}

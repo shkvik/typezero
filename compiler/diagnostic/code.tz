@@ -1575,4 +1575,6 @@ export enum Code {
   MethodOpenTypes = "TZ4123",
   NoInstanceType = "TZ4124",
   MethodCompared = "TZ4125",
+  ForOfMaybeUndefined = "TZ4126",
+  ArrayTextDates = "TZ4127",
 }

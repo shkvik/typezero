@@ -1,0 +1,613 @@
+import {
+  RegexHead,
+  regexBits,
+} from "../../../../library/regexp/regex_codes.tz";
+import { RegexReader } from "../../../../library/regexp/regex_reader.tz";
+import { regexProgram } from "../../../../library/regexp/regex_writer.tz";
+import { sourceWritten } from "../../../../library/regexp/regex_written.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { RegexText } from "../../../semantic/library/regex-rules/types/regex-rules.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+import {
+  kIntType,
+  kPointerType,
+  kRegexBits,
+  kRegexEditModule,
+  kRegexLastIndex,
+  kRegexModule,
+  kRegexParseModule,
+  kRegexProgram,
+  kRegexQuickModule,
+  kRegexWalkModule,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  RegexGiven,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private regexCall(
+    frame: Frame,
+    module: string,
+    name: string,
+    args: Read<IrValue[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const target: RuntimeTarget = { module, name };
+
+    return this.runtimeFunctionCall(frame, target, [], args, loc);
+  }
+
+  private regexTable(written: RegexText): LLVMValue | undefined {
+    const key = `${written.flags}/${written.pattern}`;
+    const known = this.regexTables.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const reader = new RegexReader(written.pattern, written.flags);
+    const pattern = reader.pattern();
+    if (pattern == undefined) {
+      return undefined;
+    }
+
+    const values = regexProgram(pattern).map((one) =>
+      this.ir.integer(kIntType, `${one}`),
+    );
+
+    this.nativePut(values, RegexHead.Narrow, pattern, false);
+    this.nativePut(values, RegexHead.Wide, pattern, true);
+
+    const content = this.ir.constArray(kIntType, values);
+    const name = this.ir.uniqueName("tz.regex.");
+    const cells = `[${values.length} x ${kIntType}]`;
+    const made = this.ir.global(name, cells, content, true);
+
+    this.regexTables.set(key, made);
+
+    return made;
+  }
+
+  private regexStatic(
+    written: RegexText,
+    expr: Read<Expr>,
+  ): RegexGiven | undefined {
+    const table = this.regexTable(written);
+    const layout = this.layoutOf(this.values.regexType());
+    const tz = this.layoutField(layout, kRegexProgram)?.type;
+    if (table == undefined || tz == undefined) {
+      return undefined;
+    }
+
+    const program: IrValue = { type: kPointerType, value: table, tz };
+    const isMoving = written.flags.includes("g") || written.flags.includes("y");
+
+    return { program, loc: expr.loc, isQuick: !isMoving };
+  }
+
+  private regexGiven(frame: Frame, expr: Expr): RegexGiven | undefined {
+    const given = this.regexRead(frame, expr);
+    if (given == undefined) {
+      this.notLowered(frame.module, expr.loc, "this regex");
+    }
+
+    return given;
+  }
+
+  private regexRead(frame: Frame, expr: Expr): RegexGiven | undefined {
+    const written = this.values.regexWritten(expr, frame.module);
+    const isMoving =
+      written != undefined &&
+      expr.kind == ExprKind.Name &&
+      (written.flags.includes("g") || written.flags.includes("y"));
+    if (written != undefined && !isMoving) {
+      return this.regexStatic(written, expr);
+    }
+
+    const object = this.value(frame, expr);
+    if (object == undefined) {
+      return undefined;
+    }
+
+    const program = this.regexField(frame, object, kRegexProgram, expr.loc);
+    if (program == undefined) {
+      return undefined;
+    }
+
+    return { program, object, loc: expr.loc, isQuick: false };
+  }
+
+  private regexField(
+    frame: Frame,
+    object: IrValue,
+    name: string,
+    loc: int,
+  ): IrValue | undefined {
+    const place = this.fieldAt(frame, object.value, object.tz, name, loc);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    return this.loaded(frame, place);
+  }
+
+  private regexWalk(
+    frame: Frame,
+    given: Read<RegexGiven>,
+    isKeeping: boolean,
+  ): IrValue | undefined {
+    const object = given.object;
+    let last = this.longValue(0);
+
+    if (object != undefined) {
+      last =
+        this.regexField(frame, object, kRegexLastIndex, given.loc) ?? last;
+    }
+
+    const args = [given.program, last, this.booleanValue(isKeeping)];
+
+    return this.regexCall(frame, kRegexWalkModule, "walkMade", args, given.loc);
+  }
+
+  private regexFinished(
+    frame: Frame,
+    given: Read<RegexGiven>,
+    walk: IrValue,
+    isMoved: boolean,
+  ): void {
+    const object = given.object;
+    if (object != undefined && isMoved) {
+      const last = this.regexCall(
+        frame,
+        kRegexWalkModule,
+        "walkLast",
+        [walk],
+        given.loc,
+      );
+      const place = this.fieldAt(
+        frame,
+        object.value,
+        object.tz,
+        kRegexLastIndex,
+        given.loc,
+      );
+
+      if (last != undefined && place != undefined) {
+        this.stored(frame, place, last);
+      }
+    }
+
+    this.dropping(frame, walk);
+
+    if (object != undefined) {
+      this.dropping(frame, object);
+    }
+  }
+
+  private regexLiteral(
+    frame: Frame,
+    written: RegexText,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const table = this.regexTable(written);
+    const layout = this.layoutOf(type);
+    const tz = this.layoutField(layout, kRegexProgram)?.type;
+    if (table == undefined || tz == undefined) {
+      this.notLowered(frame.module, loc, "this regex");
+
+      return undefined;
+    }
+
+    const program: IrValue = { type: kPointerType, value: table, tz };
+    const source = this.stringValue(sourceWritten(written.pattern));
+    const flags = this.stringValue(written.flags);
+    const args = [source, flags, program];
+    const made = this.regexCall(frame, kRegexModule, "regexMade", args, loc);
+
+    return this.regexRetyped(made, type);
+  }
+
+  private regexRetyped(
+    value: IrValue | undefined,
+    type: Type,
+  ): IrValue | undefined {
+    if (value == undefined) {
+      return undefined;
+    }
+
+    return {
+      type: value.type,
+      value: value.value,
+      tz: type,
+      owned: value.owned,
+    };
+  }
+
+  private regexNew(
+    frame: Frame,
+    expr: Read<Expr>,
+    args: Read<CallArgument[]>,
+    type: Type,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+
+    const written = this.values.regexConstant(args);
+    if (written != undefined) {
+      return this.regexLiteral(frame, written, type, expr.loc);
+    }
+
+    const source = tree.exprAt(args[0]?.exprId);
+    if (source == undefined) {
+      return undefined;
+    }
+
+    const text = this.value(frame, source);
+    const flags = this.flagsText(frame, tree.exprAt(args[1]?.exprId));
+    if (text == undefined || flags == undefined) {
+      return undefined;
+    }
+
+    const made = this.regexCall(
+      frame,
+      kRegexParseModule,
+      "regexEscaped",
+      [text, flags],
+      expr.loc,
+    );
+
+    this.dropping(frame, text);
+    this.dropping(frame, flags);
+
+    return this.regexRetyped(made, type);
+  }
+
+  private flagsText(
+    frame: Frame,
+    expr: Expr | undefined,
+  ): IrValue | undefined {
+    if (expr == undefined) {
+      return this.stringValue("");
+    }
+
+    return this.value(frame, expr);
+  }
+
+  private regexStaticCall(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const first = tree.exprAt(args[0]?.exprId);
+    const result = this.typeOf(call);
+    if (first == undefined || result == undefined) {
+      return undefined;
+    }
+
+    const text = this.value(frame, first);
+    if (text == undefined) {
+      return undefined;
+    }
+    if (name == "escape") {
+      const escaped = this.regexCall(
+        frame,
+        kRegexModule,
+        "regexTextEscaped",
+        [text],
+        call.loc,
+      );
+
+      this.dropping(frame, text);
+
+      return escaped;
+    }
+
+    const flags = this.flagsText(frame, tree.exprAt(args[1]?.exprId));
+    if (flags == undefined) {
+      return undefined;
+    }
+
+    const parsed = this.regexCall(
+      frame,
+      kRegexParseModule,
+      "regexParsed",
+      [text, flags],
+      call.loc,
+    );
+
+    this.dropping(frame, text);
+    this.dropping(frame, flags);
+
+    return this.regexRetyped(parsed, result);
+  }
+
+  private regexMethod(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const object = tree.exprOf(member.objectId);
+    if (member.name == "toString") {
+      const regex = this.value(frame, object);
+      if (regex == undefined) {
+        return undefined;
+      }
+
+      return this.regexTextOf(frame, regex, call.loc);
+    }
+
+    const first = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    const given = this.regexGiven(frame, object);
+    if (given == undefined || first == undefined) {
+      return undefined;
+    }
+
+    const text = this.value(frame, first);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const isTest = member.name == "test";
+    if (given.isQuick) {
+      return this.regexQuick(frame, given, text, this.quickName(isTest), call);
+    }
+
+    const walk = this.regexWalk(frame, given, !isTest);
+    if (walk == undefined) {
+      return undefined;
+    }
+
+    const name = this.regexRunName(isTest);
+    const args = [walk, given.program, text];
+    const answer = this.regexCall(frame, kRegexWalkModule, name, args, call.loc);
+
+    this.regexFinished(frame, given, walk, true);
+    this.dropping(frame, text);
+
+    return this.regexAnswer(answer, call);
+  }
+
+  private regexQuick(
+    frame: Frame,
+    given: Read<RegexGiven>,
+    text: IrValue,
+    name: string,
+    call: CallExpr,
+  ): IrValue | undefined {
+    const args = [given.program, text];
+    const answer = this.regexCall(
+      frame,
+      kRegexQuickModule,
+      name,
+      args,
+      call.loc,
+    );
+
+    this.dropping(frame, text);
+
+    return this.regexAnswer(answer, call);
+  }
+
+  private readonly quickName(isTest: boolean): string {
+    if (isTest) {
+      return "quickTested";
+    }
+
+    return "quickMatched";
+  }
+
+  private readonly regexRunName(isTest: boolean): string {
+    if (isTest) {
+      return "walkStepped";
+    }
+
+    return "walkExec";
+  }
+
+  private regexAnswer(
+    answer: IrValue | undefined,
+    call: CallExpr,
+  ): IrValue | undefined {
+    const result = this.typeOf(call);
+    if (result == undefined) {
+      return answer;
+    }
+
+    return this.regexRetyped(answer, result);
+  }
+
+  private regexTextOf(
+    frame: Frame,
+    regex: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const text = this.regexCall(frame, kRegexModule, "regexText", [regex], loc);
+
+    this.dropping(frame, regex);
+
+    return text;
+  }
+
+  private regexFlag(
+    frame: Frame,
+    expr: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const letter = kRegexBits.get(expr.name);
+    const given = this.regexGiven(frame, tree.exprOf(expr.objectId));
+    if (letter == undefined || given == undefined) {
+      return undefined;
+    }
+
+    const args = [given.program, this.longValue(regexBits(letter))];
+    const answer = this.regexCall(
+      frame,
+      kRegexWalkModule,
+      "isRegexBit",
+      args,
+      expr.loc,
+    );
+    if (given.object != undefined) {
+      this.dropping(frame, given.object);
+    }
+
+    return answer;
+  }
+
+  private isPatternCall(call: CallExpr): boolean {
+    const tree = this.values.types.program.tree;
+    const first = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    if (first == undefined) {
+      return false;
+    }
+
+    return (
+      first.kind == ExprKind.RegexLit || this.isRegexType(this.typeOf(first))
+    );
+  }
+
+  private patternCall(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const first = tree.exprAt(args[0]?.exprId);
+    const second = tree.exprAt(args[1]?.exprId);
+    const text = this.value(frame, tree.exprOf(member.objectId));
+    if (first == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const given = this.regexGiven(frame, first);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const result = this.typeOf(call);
+    const isKeeping = this.isKeepingGroups(member.name, result);
+    if (given.isQuick && member.name == "search") {
+      return this.regexQuick(frame, given, text, "quickSearched", call);
+    }
+    if (given.isQuick && member.name == "match" && isKeeping) {
+      return this.regexQuick(frame, given, text, "quickMatched", call);
+    }
+
+    const walk = this.regexWalk(frame, given, isKeeping);
+    if (walk == undefined || result == undefined) {
+      return undefined;
+    }
+
+    const isReplace = member.name.startsWith("replace");
+    let answer: IrValue | undefined = undefined;
+
+    if (isReplace && second != undefined) {
+      answer = this.patternReplaced(frame, call, member, text, {
+        given,
+        walk,
+        pattern: first,
+        replacement: second,
+      });
+    } else {
+      answer = this.patternFound(frame, member, result, second, [
+        walk,
+        given.program,
+        text,
+      ]);
+    }
+
+    const isMoved = member.name == "match" || isReplace;
+
+    this.regexFinished(frame, given, walk, isMoved);
+    this.dropping(frame, text);
+
+    return this.regexRetyped(answer, result);
+  }
+
+  private isKeepingGroups(name: string, result: Type | undefined): boolean {
+    if (name == "search") {
+      return false;
+    }
+
+    const inner = this.optionalInner(result ?? this.values.regexType());
+
+    return name != "match" || inner?.kind != TypeKind.Array;
+  }
+
+  private patternFound(
+    frame: Frame,
+    member: MemberExpr,
+    result: Type,
+    limit: Expr | undefined,
+    args: Own<IrValue[]>,
+  ): IrValue | undefined {
+    const loc = member.loc;
+
+    switch (member.name) {
+      case "search":
+        return this.regexCall(frame, kRegexWalkModule, "walkSearch", args, loc);
+      case "match":
+        if (this.isKeepingGroups("match", result)) {
+          return this.regexCall(frame, kRegexWalkModule, "walkExec", args, loc);
+        }
+
+        return this.regexCall(frame, kRegexWalkModule, "walkTexts", args, loc);
+      case "split":
+        const most = this.splitMost(frame, limit);
+        if (most == undefined) {
+          return undefined;
+        }
+
+        args.push(most);
+
+        return this.regexCall(
+          frame,
+          kRegexEditModule,
+          this.splitName(result),
+          args,
+          loc,
+        );
+      default:
+        this.notLowered(frame.module, loc, `a call of ${member.name}`);
+
+        return undefined;
+    }
+  }
+
+  private splitName(result: Type): string {
+    const item = this.itemOf(result);
+    if (item != undefined && this.optionalInner(item) != undefined) {
+      return "walkSplitParts";
+    }
+
+    return "walkSplitTexts";
+  }
+
+  private splitMost(
+    frame: Frame,
+    limit: Expr | undefined,
+  ): IrValue | undefined {
+    if (limit == undefined) {
+      return this.longValue(-1);
+    }
+
+    const int = this.values.types.store.integer(64, false);
+    const given = this.wantedValue(frame, limit, int);
+
+    return this.convertedOrNone(frame, given, int, limit.loc);
+  }
+}

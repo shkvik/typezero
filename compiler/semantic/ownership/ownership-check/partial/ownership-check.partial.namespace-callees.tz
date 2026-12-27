@@ -28,6 +28,7 @@ import {
   Signature,
 } from "../types/ownership-check.types.tz";
 import { kMaxParents } from "../const/ownership-check.const.tz";
+import { kRegExpName } from "../../../library/regex-rules/const/regex-rules.const.tz";
 
 partial class OwnershipCheck {
   private readonly namespaceSignatures(
@@ -159,6 +160,13 @@ partial class OwnershipCheck {
 
   private readonly valueSignatures(callee: NameExpr): Signature[] {
     const target = this.values.valueTargetOf(callee, this.module);
+    const isLibrary =
+      target == undefined || this.isLibraryModule(target.module);
+    if (isLibrary && callee.name == kRegExpName) {
+      const declared = this.values.types.libraryClass(kRegExpName)?.declared;
+
+      return this.constructorSignatures(declared);
+    }
     if (target == undefined) {
       return this.globalSignatures(callee.name);
     }

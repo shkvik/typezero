@@ -35,7 +35,7 @@ partial class ExpressionTypes {
       return object + kDot + expr.name;
     }
     if (expr.kind == ExprKind.Index) {
-      return this.slotPath(expr, module);
+      return this.matchPath(expr, module) ?? this.slotPath(expr, module);
     }
     if (expr.kind != ExprKind.Name) {
       return undefined;
@@ -153,6 +153,7 @@ partial class ExpressionTypes {
     }
 
     this.targetObjectTyped(target, module);
+    this.matchTargetMarked(target, module);
 
     const source = tree.exprOf(expr.valueId);
     const isMade =
@@ -207,7 +208,8 @@ partial class ExpressionTypes {
       return given;
     }
 
-    const fact = this.types.assignedFact(expr.op, declared, current, given);
+    const placed = this.placedNumber(source, given, declared, module);
+    const fact = this.types.assignedFact(expr.op, declared, current, placed);
 
     this.forgetPath(key);
     this.forgetFieldsNamed(target);

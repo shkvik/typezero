@@ -1,0 +1,265 @@
+import { Raw } from "tz:unsafe";
+import { RegexEntry, RegexState } from "./regex_state.tz";
+import {
+  RegexCells,
+  codeAt,
+  isInsidePair,
+  isUnitIn,
+  kNoPlace,
+  pointAfter,
+  pointBefore,
+  unitOf,
+} from "./regex_texts.tz";
+
+const kRunSize = 9;
+
+function widthOf(point: int): int {
+  if (point > 65535) {
+    return 2;
+  }
+
+  return 1;
+}
+
+export function charPassed<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  set: int,
+  isPoint: boolean,
+  isBack: boolean,
+  at: int,
+): int {
+  if (isBack) {
+    if (at <= 0) {
+      return kNoPlace;
+    }
+    if (!isPoint) {
+      if (isUnitIn(program, set, unitOf(text, at - 1))) {
+        return at - 1;
+      }
+
+      return kNoPlace;
+    }
+
+    const before = pointBefore(text, at);
+    if (before != kNoPlace && isUnitIn(program, set, before)) {
+      return at - widthOf(before);
+    }
+
+    return kNoPlace;
+  }
+  if (at >= text.size) {
+    return kNoPlace;
+  }
+  if (!isPoint) {
+    if (isUnitIn(program, set, unitOf(text, at))) {
+      return at + 1;
+    }
+
+    return kNoPlace;
+  }
+
+  const point = pointAfter(text, at);
+  if (point != kNoPlace && isUnitIn(program, set, point)) {
+    return at + widthOf(point);
+  }
+
+  return kNoPlace;
+}
+
+function charReturned<C>(
+  text: RegexCells<C>,
+  isPoint: boolean,
+  isBack: boolean,
+  at: int,
+): int {
+  if (isBack) {
+    if (isPoint && isInsidePair(text, at + 1)) {
+      return at + 2;
+    }
+
+    return at + 1;
+  }
+  if (isPoint && isInsidePair(text, at - 1)) {
+    return at - 2;
+  }
+
+  return at - 1;
+}
+
+export function isProgressed(
+  program: Raw<int>,
+  state: Read<RegexState>,
+  countAt: int,
+  at: int,
+): boolean {
+  const count = codeAt(program, countAt);
+
+  for (let index = 1; index <= count; index++) {
+    if (state.cell(codeAt(program, countAt + index)) == at) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function runStarted<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  start: int,
+): int {
+  const set = codeAt(program, pc + 1);
+  const isPoint = codeAt(program, pc + 2) == 1;
+  const isBack = codeAt(program, pc + 3) == 1;
+  const least = codeAt(program, pc + 4);
+  const most = codeAt(program, pc + 5);
+  const note = codeAt(program, pc + 7);
+  let low = start;
+
+  for (let count = 0; count < least; count++) {
+    low = charPassed(program, text, set, isPoint, isBack, low);
+
+    if (low == kNoPlace) {
+      return kNoPlace;
+    }
+  }
+
+  const row = note * (text.size + 1);
+  const isNoted = state.isNoting && note >= 0;
+  const isLowNoted = isNoted && isProgressed(program, state, pc + 8, low);
+  if (isLowNoted && state.isFailed(row + low)) {
+    return kNoPlace;
+  }
+  if (codeAt(program, pc + 6) == 1) {
+    lazyStarted(state, pc, low, most - least);
+
+    return low;
+  }
+
+  let first = kNoPlace;
+  let high = low;
+  let left = most - least;
+
+  if (isLowNoted) {
+    first = low;
+  }
+
+  while (left > 0) {
+    const next = charPassed(program, text, set, isPoint, isBack, high);
+    if (next == kNoPlace || (isNoted && state.isFailed(row + next))) {
+      break;
+    }
+
+    if (first == kNoPlace) {
+      first = next;
+    }
+
+    high = next;
+    left -= 1;
+  }
+
+  if (isNoted && first != kNoPlace) {
+    state.raw(high);
+    state.pushed(RegexEntry.RunFailed, pc, first);
+  }
+
+  state.worked(Math.abs(high - low), text.size);
+
+  if (high != low) {
+    state.raw(low);
+    state.pushed(RegexEntry.RunBack, pc, high);
+  }
+
+  return high;
+}
+
+function lazyStarted(
+  state: RegexState,
+  pc: int,
+  at: int,
+  left: int,
+): void {
+  if (left > 0) {
+    state.raw(left);
+    state.pushed(RegexEntry.RunMore, pc, at);
+  }
+}
+
+export function runMore<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): int {
+  const left = state.rawTaken();
+  const set = codeAt(program, pc + 1);
+  const isPoint = codeAt(program, pc + 2) == 1;
+  const isBack = codeAt(program, pc + 3) == 1;
+  const next = charPassed(program, text, set, isPoint, isBack, at);
+  if (next == kNoPlace) {
+    return kNoPlace;
+  }
+
+  const note = codeAt(program, pc + 7);
+  const place = note * (text.size + 1) + next;
+  if (state.isNoting && note >= 0) {
+    if (state.isFailed(place)) {
+      return kNoPlace;
+    }
+
+    state.pushed(RegexEntry.Failed, note, next);
+  }
+  if (left > 1) {
+    state.raw(left - 1);
+    state.pushed(RegexEntry.RunMore, pc, next);
+  }
+
+  return next;
+}
+
+export function runBack<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  at: int,
+): int {
+  const low = state.rawTaken();
+  const isPoint = codeAt(program, pc + 2) == 1;
+  const isBack = codeAt(program, pc + 3) == 1;
+  const next = charReturned(text, isPoint, isBack, at);
+  if (next != low) {
+    state.raw(low);
+    state.pushed(RegexEntry.RunBack, pc, next);
+  }
+
+  return next;
+}
+
+export function runEnd(program: Raw<int>, pc: int): int {
+  return pc + kRunSize + codeAt(program, pc + 8);
+}
+
+export function runFailed<C>(
+  program: Raw<int>,
+  text: RegexCells<C>,
+  state: RegexState,
+  pc: int,
+  first: int,
+): void {
+  const isPoint = codeAt(program, pc + 2) == 1;
+  const isBack = codeAt(program, pc + 3) == 1;
+  const row = codeAt(program, pc + 7) * (text.size + 1);
+  let at = state.rawTaken();
+
+  while (at != first) {
+    state.failed(row + at);
+    at = charReturned(text, isPoint, isBack, at);
+  }
+
+  state.failed(row + first);
+}

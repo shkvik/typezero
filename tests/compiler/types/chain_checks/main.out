@@ -1,0 +1,4 @@
+main.tz
+  2:10 main: () => void
+  3:9 list: string[] | undefined
+  4:9 match: RegExpMatchArray | undefined

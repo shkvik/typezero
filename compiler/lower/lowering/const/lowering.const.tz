@@ -214,6 +214,7 @@ export const kStaticHolders = [
   "Math",
   "String",
   "Date",
+  "RegExp",
   "performance",
   "JSON",
   "Number",
@@ -409,6 +410,34 @@ export const kRuntimeModules = [
   "tz:runtime",
   "tz:jsons",
   "tz:memory",
+  "tz:regexps",
+  "tz:regex/codes",
+  "tz:regex/errors",
+  "tz:regex/ranges",
+  "tz:regex/cases",
+  "tz:regex/folds",
+  "tz:regex/kinds",
+  "tz:regex/marks",
+  "tz:regex/scripts",
+  "tz:regex/properties",
+  "tz:regex/cursor",
+  "tz:regex/escapes",
+  "tz:regex/classes",
+  "tz:regex/reader",
+  "tz:regex/quantifiers",
+  "tz:regex/writer",
+  "tz:regex/looks",
+  "tz:regex/written",
+  "tz:regex/texts",
+  "tz:regex/state",
+  "tz:regex/runner",
+  "tz:regex/runs",
+  "tz:regex/stack",
+  "tz:regex/native",
+  "tz:regex/walk",
+  "tz:regex/parse",
+  "tz:regex/quick",
+  "tz:regex/edits",
 ];
 export const kSystemModulePrefix = "tz:win32/";
 export const kFilesModule = "tz:files";
@@ -416,6 +445,30 @@ export const kPathsModule = "tz:paths";
 export const kMathsModule = "tz:maths";
 export const kTimeModule = "tz:time";
 export const kDatesModule = "tz:dates";
+export const kRegexModule = "tz:regexps";
+export const kRegexTextModule = "tz:regex/texts";
+export const kRegexParseModule = "tz:regex/parse";
+export const kRegexQuickModule = "tz:regex/quick";
+export const kRegexStackModule = "tz:regex/stack";
+export const kRegexProgram = "program";
+export const kRegexLastIndex = "lastIndex";
+export const kRegexItems = "items";
+export const kRegexInput = "input";
+export const kRegexInputFlag = "tz.regex.input";
+export const kMatchAllName = "matchAll";
+export const kRegExpName = "RegExp";
+export const kRegexBits = new Map<string, string>([
+  ["hasIndices", "d"],
+  ["global", "g"],
+  ["ignoreCase", "i"],
+  ["multiline", "m"],
+  ["dotAll", "s"],
+  ["unicode", "u"],
+  ["unicodeSets", "v"],
+  ["sticky", "y"],
+]);
+export const kRegexWalkModule = "tz:regex/walk";
+export const kRegexEditModule = "tz:regex/edits";
 export const kProcessModule = "tz:process";
 export const kProcessCalls = ["exit", "cwd", "uptime"];
 export const kEnvName = "env";
@@ -564,6 +617,8 @@ export const kSharedDropText =
 export const kKeptByObject =
   "a value of a field given away by its key (write the result as 'Read<T[K]>' and the object as 'Lent<T>')";
 export const kDateLayoutFlag = 1048576;
+export const kRegexLayoutFlag = 131072;
+export const kMatchLayoutFlag = 16384;
 export const kClassLayoutFlag = 65536;
 export const kDateName = "Date";
 export const kDateTime = "time";

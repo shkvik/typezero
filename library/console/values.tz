@@ -120,6 +120,10 @@ function objectFormatted(
     out.add(dateText(object, layout));
   } else if ((flags & classFlag()) != 0) {
     out.add(classText(object, layout));
+  } else if ((flags & regexFlag()) != 0) {
+    out.add(regexShown(object, layout));
+  } else if ((flags & matchFlag()) != 0) {
+    matchFormatted(context, out, object, layout, depth);
   } else if ((flags & 1) != 0) {
     tupleFormatted(context, out, object, layout, depth);
   } else if ((flags & 262144) != 0) {

@@ -7,6 +7,7 @@ import {
   LLVMConstArray2,
   LLVMConstIntOfString,
   LLVMConstIntToPtr,
+  LLVMConstPtrToInt,
   LLVMConsumeError,
   LLVMCreatePassBuilderOptions,
   LLVMDisposePassBuilderOptions,
@@ -203,6 +204,14 @@ export class IrModule {
 
   public readonly isConstant(value: LLVMValue): boolean {
     return LLVMIsConstant(value) != 0;
+  }
+
+  public bitsOfPointer(value: LLVMValue): LLVMValue {
+    return LLVMConstPtrToInt(value, this.type("i64"));
+  }
+
+  public refilled(global: LLVMValue, init: LLVMValue): void {
+    LLVMSetInitializer(global, init);
   }
 
   public global(

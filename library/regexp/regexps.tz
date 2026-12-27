@@ -1,0 +1,40 @@
+import { Raw, allocate, copyCells } from "tz:unsafe";
+import { RegexHead } from "./regex_codes.tz";
+import { codeAt } from "./regex_texts.tz";
+import { RegexValue } from "./regex_walk.tz";
+import { textEscaped } from "./regex_written.tz";
+
+export function regexMade(
+  source: Own<string>,
+  flags: Own<string>,
+  program: Raw<int>,
+): RegexValue {
+  return new RegexValue(source, flags, program, false);
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "a program knows how many cells it has, and the copy has as many",
+})
+export function regexCopied(regex: Read<RegexValue>): RegexValue {
+  const source = regex.source.slice(0);
+  const flags = regex.flags.slice(0);
+  if (!regex.isHeld) {
+    return new RegexValue(source, flags, regex.program, false);
+  }
+
+  const size = codeAt(regex.program, RegexHead.Size);
+  const cells = allocate<int>(size);
+
+  copyCells(regex.program, 0, cells, 0, size);
+
+  return new RegexValue(source, flags, cells, true);
+}
+
+export function regexText(regex: Read<RegexValue>): string {
+  return `/${regex.source}/${regex.flags}`;
+}
+
+export function regexTextEscaped(text: Read<string>): string {
+  return textEscaped(text);
+}

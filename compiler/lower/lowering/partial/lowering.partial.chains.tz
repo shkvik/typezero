@@ -32,6 +32,9 @@ partial class Lowering {
 
   private typeIn(frame: Frame, expr: Expr): Type | undefined {
     const known = this.typeOf(expr);
+    if (this.values.isListedMatch(expr) && !this.openedMatches.has(expr.id)) {
+      return this.values.matchTexts(known);
+    }
     if (known != undefined && known.kind != TypeKind.Error) {
       return known;
     }

@@ -240,6 +240,24 @@ partial class ExpressionTypes {
     }
   }
 
+  private placedNumber(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): Type {
+    const goal = this.types.definedType(wanted);
+    const isOther =
+      given.kind == TypeKind.Int &&
+      goal.kind == TypeKind.Union &&
+      !this.types.converts(given, wanted);
+    if (!isOther) {
+      return given;
+    }
+
+    return this.literalTarget(expr, given, wanted, module) ?? given;
+  }
+
   private numberTarget(to: Type): Type | undefined {
     const target = this.types.definedType(to);
     if (target.kind != TypeKind.Union) {

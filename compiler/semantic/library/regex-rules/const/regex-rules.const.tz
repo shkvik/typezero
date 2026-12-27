@@ -1,6 +1,11 @@
-export const kRegexFlagLetters = ["d", "g", "i", "m", "s", "u", "v", "y"];
+export const kDigits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+export const kLeadFirst = 55296;
+export const kTrailLast = 57343;
+export const kOneByteEnd = 128;
+export const kTwoBytesEnd = 2048;
+export const kRepeatHint =
+  "; to match the character itself, escape it with '\\'";
 export const kGlobalFlag = "g";
-export const kUnicodeFlag = "u";
 export const kRegexFields = [
   "lastIndex",
   "source",
@@ -42,6 +47,7 @@ export const kReplaceAllName = "replaceAll";
 export const kSplitName = "split";
 export const kMatchName = "match";
 export const kMatchArrayName = "RegExpMatchArray";
+export const kMatchSlotMark = ".%";
 export const kMatchAllName = "matchAll";
 export const kSearchName = "search";
 export const kRegexSpecials = "^$\\.*+?()[]{}|/";

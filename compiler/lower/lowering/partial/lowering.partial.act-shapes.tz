@@ -151,7 +151,7 @@ partial class Lowering {
     }
 
     if (!this.isTzMap(type)) {
-      return type;
+      return this.regexInstance(type) ?? type;
     }
 
     return this.mapInstance(type) ?? type;

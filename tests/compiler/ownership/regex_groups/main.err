@@ -1,0 +1,12 @@
+main.tz:8:9: error TZ4023: 'match' is a readonly array, so it cannot be changed
+  match.pop();
+        ^
+main.tz:9:12: error TZ4023: 'match' is a readonly array, so it cannot be changed
+  match[1] = "c";
+           ^
+main.tz:10:16: error TZ4023: 'match' is a readonly array, so it cannot be changed
+  match.length = 0;
+               ^
+main.tz:11:9: error TZ4023: 'match' is a readonly array, so it cannot be changed
+  match.sort();
+        ^

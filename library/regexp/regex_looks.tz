@@ -1,0 +1,154 @@
+import {
+  RegexEdge,
+  RegexKind,
+  RegexNode,
+  kLastUnit,
+  kLeadFirst,
+  kLeadLast,
+  kRegexInfinity,
+  kTrailLast,
+} from "./regex_codes.tz";
+
+export function isAnchored(node: Read<RegexNode>): boolean {
+  switch (node.kind) {
+    case RegexKind.Edge:
+      return node.edge == RegexEdge.Start;
+    case RegexKind.Group:
+      return isAnchored(node.inner);
+    case RegexKind.Row:
+      const first = node.parts[0];
+
+      return first != undefined && isAnchored(first);
+    case RegexKind.Choice:
+      return node.parts.every((part) => isAnchored(part));
+    case RegexKind.Repeat:
+      return node.least > 0 && isAnchored(node.inner);
+    default:
+      return false;
+  }
+}
+
+export function canBeEmpty(node: Read<RegexNode>): boolean {
+  switch (node.kind) {
+    case RegexKind.Set:
+      return false;
+    case RegexKind.Group:
+      return canBeEmpty(node.inner);
+    case RegexKind.Row:
+      return node.parts.every((part) => canBeEmpty(part));
+    case RegexKind.Choice:
+      return node.parts.some((part) => canBeEmpty(part));
+    case RegexKind.Repeat:
+      return node.least == 0 || canBeEmpty(node.inner);
+    default:
+      return true;
+  }
+}
+
+export function weightOf(node: Read<RegexNode>): int {
+  switch (node.kind) {
+    case RegexKind.Set:
+    case RegexKind.Edge:
+      return 1;
+    case RegexKind.Group:
+    case RegexKind.Look:
+      return weightOf(node.inner) + 2;
+    case RegexKind.Row:
+    case RegexKind.Choice:
+      let sum = 1;
+
+      for (const part of node.parts) {
+        sum += weightOf(part);
+      }
+
+      return Math.min(sum, kRegexInfinity);
+    case RegexKind.Repeat:
+      if (node.inner.kind == RegexKind.Set) {
+        return 2;
+      }
+
+      const copies = copiesOf(node.least, node.most);
+
+      return Math.min(copies * (weightOf(node.inner) + 2), kRegexInfinity);
+    default:
+      return 2;
+  }
+}
+
+export function copiesOf(least: int, most: int): int {
+  if (most == kRegexInfinity) {
+    return Math.min(least + 1, 1000000);
+  }
+
+  return Math.min(most, 1000000);
+}
+
+export function leadingAdded(node: Read<RegexNode>, units: int[]): boolean {
+  switch (node.kind) {
+    case RegexKind.Set:
+      unitsAdded(node.ranges, units);
+
+      return false;
+    case RegexKind.Back:
+      units.push(0);
+      units.push(kLastUnit);
+
+      return true;
+    case RegexKind.Group:
+      return leadingAdded(node.inner, units);
+    case RegexKind.Row:
+      for (const part of node.parts) {
+        if (!leadingAdded(part, units)) {
+          return false;
+        }
+      }
+
+      return true;
+    case RegexKind.Choice:
+      let isEmpty = false;
+
+      for (const part of node.parts) {
+        if (leadingAdded(part, units)) {
+          isEmpty = true;
+        }
+      }
+
+      return isEmpty;
+    case RegexKind.Repeat:
+      if (node.most == 0) {
+        return true;
+      }
+
+      return leadingAdded(node.inner, units) || node.least == 0;
+    default:
+      return true;
+  }
+}
+
+function unitsAdded(ranges: Read<int[]>, units: int[]): void {
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    const from = ranges[index];
+    const to = ranges[index + 1];
+    if (from <= kLastUnit) {
+      units.push(from);
+      units.push(Math.min(to, kLastUnit));
+    }
+    if (to > kLastUnit) {
+      units.push(kLeadFirst);
+      units.push(kLeadLast);
+    }
+  }
+}
+
+export function hasSurrogates(ranges: Read<int[]>): boolean {
+  for (let index = 0; index + 1 < ranges.length; index += 2) {
+    const isBefore = ranges[index + 1] < kLeadFirst;
+    const isBetween =
+      ranges[index] > kTrailLast && ranges[index + 1] <= kLastUnit;
+    if (!isBefore && !isBetween) {
+      return true;
+    }
+  }
+
+  return false;
+}

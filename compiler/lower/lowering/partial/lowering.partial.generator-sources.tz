@@ -7,7 +7,7 @@ import {
 import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
 import { Lowering } from "../lowering.tz";
-import { kIteratorMethod } from "../const/lowering.const.tz";
+import { kIteratorMethod, kMatchAllName } from "../const/lowering.const.tz";
 import { Frame, GeneratorSource } from "../types/lowering.types.tz";
 
 partial class Lowering {
@@ -36,6 +36,9 @@ partial class Lowering {
 
     const object = tree.exprOf(callee.objectId);
     const type = this.typeIn(frame, object);
+    if (callee.name == kMatchAllName && this.isPatternCall(expr)) {
+      return this.matchesSource(expr, object);
+    }
     if (type == undefined || type.kind != TypeKind.Instance) {
       return undefined;
     }

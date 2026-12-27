@@ -1,0 +1,156 @@
+import "./partial/regex-native.partial.loops.tz";
+import "./partial/regex-native.partial.nodes.tz";
+import "./partial/regex-native.partial.runs.tz";
+import "./partial/regex-native.partial.search.tz";
+import "./partial/regex-native.partial.units.tz";
+import { RegexNode } from "../../../library/regexp/regex_codes.tz";
+import { IrFunction } from "../ir-function/ir-function.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../ir-function/types/ir-function.types.tz";
+import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
+import { RegexLooks } from "./regex-looks/regex-looks.tz";
+import { NativeHead, NativeParts } from "./types/regex-native.types.tz";
+
+const kWorkBase = 20000;
+const kWorkShift = 6;
+const kFoundShift = 2;
+
+export class RegexNative {
+  private readonly made: IrFunction;
+  private readonly looks: RegexLooks;
+  private readonly parts: NativeParts;
+  private readonly isWide: boolean;
+  private readonly at: LLVMValue;
+  private readonly work: LLVMValue;
+  private readonly height: LLVMValue;
+  private readonly start: LLVMValue;
+  private readonly top: LLVMValue;
+  private readonly most: LLVMValue;
+  private readonly spent: LLVMBlock;
+  private readonly search: LLVMBlock;
+  private readonly slots: LLVMValue[];
+  private readonly tables: Map<string, LLVMValue>;
+  private isBack: boolean;
+  private isTopWanted: boolean;
+
+  public constructor(
+    made: Own<IrFunction>,
+    looks: Own<RegexLooks>,
+    parts: Own<NativeParts>,
+    isWide: boolean,
+  ) {
+    const zero = made.integer("i64", "0");
+    const shift = made.integer("i64", `${kWorkShift}`);
+    const base = made.integer("i64", `${kWorkBase}`);
+    const scaled = made.binary(IrOpcode.Shl, made.param(2), shift);
+
+    this.at = made.slot("i64", "at");
+    this.work = made.slot("i64", "work");
+    this.height = made.slot("i64", "height");
+    this.start = made.slot("i64", "start");
+    this.top = made.slot("i64", "top");
+    this.most = made.binary(IrOpcode.Sub, scaled, base);
+    this.spent = made.block("spent");
+    this.search = made.block("search");
+    made.store(zero, this.work);
+    made.store(zero, this.height);
+    made.store(made.param(2), this.start);
+    this.made = made;
+    this.looks = looks;
+    this.parts = parts;
+    this.isWide = isWide;
+    this.slots = [];
+    this.tables = new Map<string, LLVMValue>();
+    this.isBack = false;
+    this.isTopWanted = false;
+  }
+
+  public finished(root: Read<RegexNode>, head: Read<NativeHead>): LLVMValue {
+    const next = this.made.block("next");
+    const none = this.made.block("none");
+    const isRunFirst = this.looks.isRunFirst(root);
+
+    this.isTopWanted = isRunFirst;
+
+    this.candidateFound(root, head, none);
+
+    const start = this.loaded(this.start);
+
+    this.made.store(start, this.at);
+    this.made.store(start, this.top);
+    this.node(root, next, undefined);
+    this.cellPut(0, this.loaded(this.start));
+    this.cellPut(1, this.loaded(this.at));
+    this.made.returned(this.added(this.loaded(this.start), kFoundShift));
+    this.made.open(next);
+    this.nextTried(head, isRunFirst, none);
+    this.made.open(none);
+    this.made.returned(this.number(1));
+    this.made.open(this.spent);
+    this.made.returned(this.number(0));
+    this.made.finishUnreachable();
+
+    return this.made.callee.fn;
+  }
+
+  private readonly number(value: int): LLVMValue {
+    return this.made.integer("i64", `${value}`);
+  }
+
+  private readonly loaded(slot: LLVMValue): LLVMValue {
+    return this.made.load("i64", slot);
+  }
+
+  private newSlot(name: string): LLVMValue {
+    const slot = this.made.slot("i64", name);
+
+    this.slots.push(slot);
+
+    return slot;
+  }
+
+  private readonly added(value: LLVMValue, by: int): LLVMValue {
+    return this.made.binary(IrOpcode.Add, value, this.number(by));
+  }
+
+  private readonly compared(
+    predicate: IrIntPredicate,
+    first: LLVMValue,
+    second: LLVMValue,
+  ): LLVMValue {
+    return this.made.integerCompare(predicate, first, second);
+  }
+
+  private readonly cellAt(cell: int): LLVMValue {
+    return this.made.element("i64", this.made.param(3), this.number(cell));
+  }
+
+  private readonly cellPut(cell: int, value: LLVMValue): void {
+    this.made.store(value, this.cellAt(cell));
+  }
+
+  private readonly cleared(groups: Read<int[]>): void {
+    for (const group of groups) {
+      this.cellPut(group * 2, this.number(-1));
+      this.cellPut(group * 2 + 1, this.number(-1));
+    }
+  }
+
+  private readonly worked(amount: LLVMValue): void {
+    const sum = this.made.binary(IrOpcode.Add, this.loaded(this.work), amount);
+    const next = this.made.block("worked");
+    const place = this.made.binary(
+      IrOpcode.Shl,
+      this.loaded(this.at),
+      this.number(kWorkShift),
+    );
+    const most = this.made.binary(IrOpcode.Sub, place, this.most);
+    const isOver = this.compared(IrIntPredicate.SignedGreater, sum, most);
+
+    this.made.store(sum, this.work);
+    this.made.conditionalBranch(isOver, this.spent, next);
+    this.made.open(next);
+  }
+}
