@@ -1,0 +1,114 @@
+URL {
+  href: 'https://user:pw@example.com:8080/a/b?x=1&y=2#frag',
+  origin: 'https://example.com:8080',
+  protocol: 'https:',
+  username: 'user',
+  password: 'pw',
+  host: 'example.com:8080',
+  hostname: 'example.com',
+  port: '8080',
+  pathname: '/a/b',
+  search: '?x=1&y=2',
+  searchParams: URLSearchParams { 'x' => '1', 'y' => '2' },
+  hash: '#frag'
+}
+URLSearchParams { 'x' => '1', 'y' => '2' } URLSearchParams {}
+{
+  url: URL {
+    href: 'https://user:pw@example.com:8080/a/b?x=1&y=2#frag',
+    origin: 'https://example.com:8080',
+    protocol: 'https:',
+    username: 'user',
+    password: 'pw',
+    host: 'example.com:8080',
+    hostname: 'example.com',
+    port: '8080',
+    pathname: '/a/b',
+    search: '?x=1&y=2',
+    searchParams: URLSearchParams { 'x' => '1', 'y' => '2' },
+    hash: '#frag'
+  }
+} [ 'x=1&y=2' ]
+{"url":"https://user:pw@example.com:8080/a/b?x=1&y=2#frag"} "https://user:pw@example.com:8080/a/b?x=1&y=2#frag"
+[ 'a%20b', 'c%2Fd' ]
+URL {
+  href: 'blob:https://a.com/uuid',
+  origin: 'https://a.com',
+  protocol: 'blob:',
+  username: '',
+  password: '',
+  host: '',
+  hostname: '',
+  port: '',
+  pathname: 'https://a.com/uuid',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+} URL {
+  href: 'mailto:a@b.c',
+  origin: 'null',
+  protocol: 'mailto:',
+  username: '',
+  password: '',
+  host: '',
+  hostname: '',
+  port: '',
+  pathname: 'a@b.c',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+[
+  URL {
+    href: "file:///C:/a'b",
+    origin: 'null',
+    protocol: 'file:',
+    username: '',
+    password: '',
+    host: '',
+    hostname: '',
+    port: '',
+    pathname: "/C:/a'b",
+    search: '',
+    searchParams: URLSearchParams {},
+    hash: ''
+  }
+] {
+  deep: {
+    url: URL {
+      href: 'https://user:pw@example.com:8080/a/b?x=1&y=2#frag',
+      origin: 'https://example.com:8080',
+      protocol: 'https:',
+      username: 'user',
+      password: 'pw',
+      host: 'example.com:8080',
+      hostname: 'example.com',
+      port: '8080',
+      pathname: '/a/b',
+      search: '?x=1&y=2',
+      searchParams: URLSearchParams { 'x' => '1', 'y' => '2' },
+      hash: '#frag'
+    }
+  }
+}
+URLSearchParams {
+  'name0' => 'value 0',
+  'name1' => 'value 1',
+  'name2' => 'value 2',
+  'name3' => 'value 3',
+  'name4' => 'value 4',
+  'name5' => 'value 5',
+  'name6' => 'value 6',
+  'name7' => 'value 7',
+  'name8' => 'value 8' } {
+  long: URLSearchParams {
+    'name0' => 'value 0',
+    'name1' => 'value 1',
+    'name2' => 'value 2',
+    'name3' => 'value 3',
+    'name4' => 'value 4',
+    'name5' => 'value 5',
+    'name6' => 'value 6',
+    'name7' => 'value 7',
+    'name8' => 'value 8' }
+}

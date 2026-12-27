@@ -54,3 +54,30 @@ export declare function ucal_getTimeZoneTransitionDate(
   transition: IcuMoment,
   status: IcuStatus,
 ): int8;
+
+@InPlace({ layout: Layout.C })
+export class IcuDomainInfo {
+  public size: int16;
+  public isTransitional: int8;
+  public reserved: int8;
+  public errors: int32;
+  public second: int32;
+  public third: int32;
+}
+
+export declare function uidna_openUTS46(
+  options: int32,
+  status: IcuStatus,
+): Raw<uint8>;
+
+export declare function uidna_nameToASCII(
+  domains: Raw<uint8>,
+  name: Raw<uint16>,
+  length: int32,
+  answer: Raw<uint16>,
+  capacity: int32,
+  info: IcuDomainInfo,
+  status: IcuStatus,
+): int32;
+
+export declare function uidna_close(domains: Raw<uint8>): void;

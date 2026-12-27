@@ -120,7 +120,7 @@ partial class Lowering {
     if (seenType == undefined) {
       return loaded;
     }
-    if (seenType == place.type) {
+    if (seenType == place.type && !this.isOtherForm(loaded.tz, seen)) {
       return this.retyped(loaded, loaded.type, seen);
     }
 
@@ -204,6 +204,10 @@ partial class Lowering {
     const all = [kPointerType].concat(params);
     const declared = this.ir.declare(name, result, all);
     const none = this.ir.zero(kPointerType);
+    const self = this.values.declaredClassType(owner.module, owner.decl);
+
+    this.runtimeMethodWanted(self, owner.decl, fn, name);
+
     const value = frame.made.call(declared, [none].concat(args));
     const answer: IrValue = { type: result, value, tz: shape.result };
     const made = this.callResult(frame, answer, fn, kept);

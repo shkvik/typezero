@@ -1,0 +1,9 @@
+main.tz:23:21: error TZ4021: 'counter' is only lent for reading here, so it cannot be changed
+  for (const one of counter) {
+                    ^
+main.tz:26:19: error TZ4021: 'counter' is only lent for reading here, so it cannot be changed
+  console.log([...counter]);
+                  ^
+main.tz:27:27: error TZ4021: 'counter' is only lent for reading here, so it cannot be changed
+  console.log(Math.max(...counter));
+                          ^

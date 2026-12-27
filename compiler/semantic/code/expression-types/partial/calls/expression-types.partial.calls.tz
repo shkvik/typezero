@@ -140,7 +140,8 @@ partial class ExpressionTypes {
 
       return this.types.store.plain(TypeKind.Boolean);
     }
-    if (isLibrary && target.kind != SymbolKind.Function) {
+    const isInside = target.module == module;
+    if (isLibrary && !isInside && target.kind != SymbolKind.Function) {
       return this.types.store.plain(TypeKind.Error);
     }
 

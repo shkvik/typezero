@@ -21,8 +21,8 @@ class Sneaky extends Event {
 }
 
 const url = new URL("https://example.com/?y=1")
-// expect-error: 'applyQuery' is private in class 'URL'
-url.applyQuery("z=2")
+// expect-error: 'hostSet' is private in class 'URL'
+url.hostSet("z=2", true)
 
 // expect-error: expected 2 arguments, but got 4
 const server = new Server({}, "x", () => new Response("hi"), "http")

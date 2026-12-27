@@ -1,0 +1,72 @@
+import { allocate, putUnit, release, unitAt } from "tz:unsafe";
+import {
+  IcuDomainInfo,
+  IcuStatus,
+  uidna_close,
+  uidna_nameToASCII,
+  uidna_openUTS46,
+} from "tz:win32/icu";
+
+const kDomainRules = 60;
+const kSkippedErrors = 63;
+const kInfoSize = 16;
+const kMostUnits = 16384;
+
+@Unsafe({
+  uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
+  reason: "the cells hold the whole name, and the answer has its size given",
+})
+export function domainAscii(domain: Read<string>): string | undefined {
+  const count = domain.length;
+  if (count == 0 || count > kMostUnits) {
+    return undefined;
+  }
+
+  const status = new IcuStatus();
+  const info = new IcuDomainInfo();
+  const rules = uidna_openUTS46(kDomainRules, status);
+  if (status.code > 0) {
+    return undefined;
+  }
+
+  const capacity = count * 8 + 64;
+  const cells = allocate<uint16>(count + 1);
+  const answer = allocate<uint16>(capacity);
+
+  for (let at = 0; at < count; at++) {
+    putUnit(cells, at, domain.charCodeAt(at));
+  }
+
+  info.size = kInfoSize;
+
+  const written = uidna_nameToASCII(
+    rules,
+    cells,
+    count.toInt32(),
+    answer,
+    capacity.toInt32(),
+    info,
+    status,
+  );
+  const size = written.toInt();
+  const isMade =
+    status.code <= 0 && size > 0 && size <= capacity &&
+    info.errors.toInt() / (kSkippedErrors + 1) == 0;
+  let text = "";
+
+  if (isMade) {
+    for (let at = 0; at < size; at++) {
+      text += String.fromCharCode(unitAt(answer, at));
+    }
+  }
+
+  release(answer);
+  release(cells);
+  uidna_close(rules);
+
+  if (!isMade) {
+    return undefined;
+  }
+
+  return text;
+}

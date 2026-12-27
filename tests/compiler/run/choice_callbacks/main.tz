@@ -1,0 +1,16 @@
+// A function that takes a choice may be given where one of its types comes.
+function shown(value: Read<string | int>): string {
+  if (typeof value == "string") {
+    return `<${value}>`;
+  }
+
+  return `${value + 1}`;
+}
+
+function isWord(value: Read<string | int>): boolean {
+  return typeof value == "string" && value.length > 1;
+}
+
+const words = ["a", "bc", `d${"ef".length}`];
+console.log(words.map(shown), words.filter(isWord), [1, 2].map(shown));
+console.log(words.some(isWord), [1, 2].every(isWord), words.length);

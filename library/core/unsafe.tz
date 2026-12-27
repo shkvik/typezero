@@ -80,3 +80,4 @@ export declare function entryOf<F>(handler: F): Raw<uint8>;
 export declare function jsonOf(raw: Raw<uint8>): Json;
 export declare function invoked(entry: Raw<uint8>, ...values: uint64[]): uint64;
 export declare function isInputRead(): boolean;
+export declare function isUrlKnown(): boolean;

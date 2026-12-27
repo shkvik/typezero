@@ -1,0 +1,741 @@
+import { panic } from "tz:intrinsics";
+import {
+  hasServer,
+  hostChanged,
+  pathChanged,
+  portChanged,
+  schemeChanged,
+} from "./url_changes.tz";
+import { domainAscii } from "./url_domains.tz";
+import { UrlDraft, UrlKind, kNoPort } from "./url_draft.tz";
+import { escapedText } from "./url_escapes.tz";
+import { quickEscaped } from "./url_fast.tz";
+import { UrlHead, headMade } from "./url_head.tz";
+import { domainPlaced } from "./url_hosts.tz";
+import {
+  QueryWalk,
+  pairWritten,
+  queryJoined,
+  queryWritten,
+} from "./url_queries.tz";
+import { UrlScan } from "./url_quick.tz";
+import { UrlReader, urlCleaned, urlJoined } from "./url_reader.tz";
+import { UrlSet, hexOfUnit, kNoUnit } from "./url_sets.tz";
+
+const kNoOrigin = "null";
+const kInvalidText = "Invalid URL";
+const kProtocolText = "Invalid protocol for this URL";
+const kHostText = "Invalid host";
+const kNoHostText = "This URL cannot have a host";
+const kPortText = "Invalid port";
+const kNoPortText = "This URL cannot have a port";
+
+export type URLSearchParamsInit =
+  | string
+  | [string, string][]
+  | Record<string, string>
+  | URLSearchParams;
+
+export class URLSearchParams {
+  private text: string;
+  private isGiven: boolean;
+  private isWritten: boolean;
+
+  public constructor(init?: Read<URLSearchParamsInit>) {
+    this.text = "";
+    this.isGiven = false;
+    this.isWritten = true;
+
+    if (init == undefined) {
+      return;
+    }
+    if (typeof init == "string") {
+      this.replace(withoutMark(init, "?"));
+    } else if (init instanceof URLSearchParams) {
+      this.replace(init.toString());
+    } else if (Array.isArray(init)) {
+      for (const pair of init) {
+        this.append(pair[0], pair[1]);
+      }
+    } else {
+      for (const [name, value] of Object.entries(init)) {
+        this.append(name, value);
+      }
+    }
+  }
+
+  public replace(query: string | undefined): void {
+    this.text = query ?? "";
+    this.isGiven = query != undefined;
+    this.isWritten = false;
+  }
+
+  public readonly query(): string | undefined {
+    if (!this.isGiven) {
+      return undefined;
+    }
+
+    return this.text;
+  }
+
+  private settle(): void {
+    if (!this.isWritten) {
+      this.text = queryWritten(this.text);
+      this.isWritten = true;
+    }
+  }
+
+  private place(text: string): void {
+    this.isGiven = text != "";
+    this.text = text;
+  }
+
+  public readonly size(): int {
+    const query = this.text;
+    const walk = new QueryWalk();
+    let count = 0;
+
+    while (walk.step(query)) {
+      count += 1;
+    }
+
+    return count;
+  }
+
+  public append(name: Read<string>, value: Read<string>): void {
+    const pair = pairWritten(name, value);
+
+    this.settle();
+
+    if (this.text != "") {
+      this.text += "&";
+    }
+
+    this.text += pair;
+    this.isGiven = true;
+  }
+
+  public delete(name: Read<string>, value?: Read<string>): void {
+    this.settle();
+
+    const text = this.text;
+    const walk = new QueryWalk();
+    let kept = "";
+
+    while (walk.step(text)) {
+      const isGone =
+        walk.isNamed(text, name) &&
+        (value == undefined || walk.isValued(text, value));
+      if (!isGone) {
+        kept = queryJoined(kept, walk.pair(text));
+      }
+    }
+
+    this.place(kept);
+  }
+
+  public readonly get(name: Read<string>): string | undefined {
+    const query = this.text;
+    const walk = new QueryWalk();
+
+    while (walk.step(query)) {
+      if (walk.isNamed(query, name)) {
+        return walk.value(query);
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly getAll(name: Read<string>): string[] {
+    const query = this.text;
+    const walk = new QueryWalk();
+    const values: string[] = [];
+
+    while (walk.step(query)) {
+      if (walk.isNamed(query, name)) {
+        values.push(walk.value(query));
+      }
+    }
+
+    return values;
+  }
+
+  public readonly has(name: Read<string>, value?: Read<string>): boolean {
+    const query = this.text;
+    const walk = new QueryWalk();
+
+    while (walk.step(query)) {
+      const isFound =
+        walk.isNamed(query, name) &&
+        (value == undefined || walk.isValued(query, value));
+      if (isFound) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public set(name: Read<string>, value: Read<string>): void {
+    this.settle();
+
+    const text = this.text;
+    const walk = new QueryWalk();
+    const pair = pairWritten(name, value);
+    let kept = "";
+    let isPlaced = false;
+
+    while (walk.step(text)) {
+      if (!walk.isNamed(text, name)) {
+        kept = queryJoined(kept, walk.pair(text));
+      } else if (!isPlaced) {
+        kept = queryJoined(kept, pair);
+        isPlaced = true;
+      }
+    }
+
+    if (!isPlaced) {
+      kept = queryJoined(kept, pair);
+    }
+
+    this.place(kept);
+  }
+
+  public sort(): void {
+    const pairs = this.pairs();
+    let text = "";
+
+    pairs.sort((left, right) => nameCompared(left[0], right[0]));
+
+    for (const [name, value] of pairs) {
+      text = queryJoined(text, pairWritten(name, value));
+    }
+
+    this.isWritten = true;
+    this.place(text);
+  }
+
+  private readonly pairs(): [string, string][] {
+    const query = this.text;
+    const walk = new QueryWalk();
+    const pairs: [string, string][] = [];
+
+    while (walk.step(query)) {
+      pairs.push([walk.name(query), walk.value(query)]);
+    }
+
+    return pairs;
+  }
+
+  public readonly toString(): string {
+    if (this.isWritten) {
+      return this.text;
+    }
+
+    return queryWritten(this.text);
+  }
+
+  public readonly forEach(
+    callback: (
+      value: string,
+      key: string,
+      parent: Read<URLSearchParams>,
+    ) => void,
+  ): void {
+    for (const [name, value] of this.pairs()) {
+      callback(value, name, this);
+    }
+  }
+
+  public readonly *keys(): Generator<string> {
+    for (const [name] of this.pairs()) {
+      yield name;
+    }
+  }
+
+  public readonly *values(): Generator<string> {
+    for (const [, value] of this.pairs()) {
+      yield value;
+    }
+  }
+
+  public readonly *entries(): Generator<[string, string]> {
+    for (const pair of this.pairs()) {
+      yield pair;
+    }
+  }
+
+  public readonly *[Symbol.iterator](): Generator<[string, string]> {
+    for (const pair of this.pairs()) {
+      yield pair;
+    }
+  }
+}
+
+function nameCompared(left: Read<string>, right: Read<string>): int {
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+
+  return 0;
+}
+
+function withoutMark(text: Read<string>, mark: Read<string>): string {
+  if (text.startsWith(mark)) {
+    return text.slice(1);
+  }
+
+  return text.slice(0);
+}
+
+class UrlParts {
+  public head: UrlHead;
+  public query: string | undefined;
+  public hash: string | undefined;
+
+  public constructor(
+    head: Own<UrlHead>,
+    query: string | undefined,
+    hash: string | undefined,
+  ) {
+    this.head = head;
+    this.query = query;
+    this.hash = hash;
+  }
+}
+
+function isSettled(draft: Mut<UrlDraft>): boolean {
+  const domain = draft.domain;
+  if (domain == undefined) {
+    return true;
+  }
+
+  const ascii = domainAscii(domain);
+
+  return domainPlaced(draft, ascii);
+}
+
+function readerMade(
+  text: Read<string>,
+  base: Read<UrlDraft> | undefined,
+): UrlReader | undefined {
+  const reader = new UrlReader(urlCleaned(text));
+  if (!reader.read(base) || !isSettled(reader.draft)) {
+    return undefined;
+  }
+
+  return reader;
+}
+
+function hasWideUnit(text: Read<string>): boolean {
+  for (let at = 0; at < text.length; at++) {
+    if (text.charCodeAt(at) > 127) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function partsRead(
+  text: Read<string>,
+  base: Read<UrlDraft> | undefined,
+): UrlParts | undefined {
+  const scan = new UrlScan();
+  if (scan.isPlain(text)) {
+    const query = scan.query(text);
+    const hash = scan.hash(text);
+
+    return new UrlParts(scan.headTaken(), query, hash);
+  }
+
+  if (hasWideUnit(text)) {
+    return partsRead(quickEscaped(text, UrlSet.Wide), base);
+  }
+
+  const reader = readerMade(text, base);
+  if (reader == undefined) {
+    return undefined;
+  }
+
+  const draft = reader.draft;
+
+  return new UrlParts(headMade(draft), draft.query, draft.hash);
+}
+
+function inputText(input: Read<string | URL>): string {
+  if (typeof input == "string") {
+    return input;
+  }
+
+  return input.href();
+}
+
+export function addressText(url: Read<URL>): string {
+  return url.href();
+}
+
+export function paramsText(params: Read<URLSearchParams>): string {
+  return params.toString();
+}
+
+function refused(
+  message: string,
+  input: Read<string>,
+): Result<void, UrlError> {
+  return err({
+    kind: "URL_ERROR",
+    code: "ERR_INVALID_URL",
+    message,
+    input: input.slice(0),
+  });
+}
+
+export class URL {
+  public readonly searchParams: URLSearchParams;
+  private head: UrlHead;
+  private fragment: string | undefined;
+
+  public constructor(
+    input: Read<string | URL>,
+    base?: Read<string | URL>,
+  ) {
+    const text = inputText(input);
+    const parts = URL.partsAgainst(text, base);
+    if (parts == undefined) {
+      panic(`TypeError: ${kInvalidText}: ${text}`);
+    }
+
+    this.searchParams = new URLSearchParams();
+    this.searchParams.replace(parts.query);
+    this.head = parts.head;
+    this.fragment = parts.hash;
+  }
+
+  private constructor(parts: Own<UrlParts>) {
+    this.searchParams = new URLSearchParams();
+    this.searchParams.replace(parts.query);
+    this.head = parts.head;
+    this.fragment = parts.hash;
+  }
+
+  private readonly drafted(): UrlDraft {
+    const draft = this.head.drafted();
+
+    draft.query = this.searchParams.query();
+
+    return draft;
+  }
+
+  private static baseRead(base: Read<string | URL>): UrlDraft | undefined {
+    if (typeof base != "string") {
+      return base.drafted();
+    }
+
+    const parts = partsRead(base, undefined);
+    if (parts == undefined) {
+      return undefined;
+    }
+
+    const draft = parts.head.drafted();
+
+    draft.query = parts.query;
+
+    return draft;
+  }
+
+  private static partsAgainst(
+    input: Read<string>,
+    base: Read<string | URL> | undefined,
+  ): UrlParts | undefined {
+    if (base == undefined) {
+      return partsRead(input, undefined);
+    }
+
+    const known = URL.baseRead(base);
+    if (known == undefined) {
+      return undefined;
+    }
+
+    return partsRead(input, known);
+  }
+
+  public static canParse(
+    input: Read<string>,
+    base?: Read<string | URL>,
+  ): boolean {
+    return URL.partsAgainst(input, base) != undefined;
+  }
+
+  public static parse(
+    input: Read<string>,
+    base?: Read<string | URL>,
+  ): Result<URL, UrlError> {
+    const parts = URL.partsAgainst(input, base);
+    if (parts == undefined) {
+      return err({
+        kind: "URL_ERROR",
+        code: "ERR_INVALID_URL",
+        message: kInvalidText,
+        input: input.slice(0),
+      });
+    }
+
+    return ok(new URL(parts));
+  }
+
+  public readonly href(): string {
+    let text = this.head.text;
+    const query = this.searchParams.query();
+    if (query != undefined) {
+      text += "?";
+      text += query;
+    }
+
+    const fragment = this.fragment;
+    if (fragment != undefined) {
+      text += "#";
+      text += fragment;
+    }
+
+    return text;
+  }
+
+  public readonly origin(): string {
+    const kind = this.head.kind();
+    if (kind == UrlKind.File) {
+      return kNoOrigin;
+    }
+    if (kind != UrlKind.Other) {
+      return `${this.head.protocol()}//${this.head.host()}`;
+    }
+    if (this.head.protocol() != "blob:") {
+      return kNoOrigin;
+    }
+
+    const inner = partsRead(this.head.pathname(), undefined);
+    if (inner == undefined) {
+      return kNoOrigin;
+    }
+
+    const under = inner.head.kind();
+    if (under != UrlKind.Http && under != UrlKind.Https) {
+      return kNoOrigin;
+    }
+
+    return `${inner.head.protocol()}//${inner.head.host()}`;
+  }
+
+  public readonly protocol(): string {
+    return this.head.protocol();
+  }
+
+  public readonly username(): string {
+    return this.head.user();
+  }
+
+  public readonly password(): string {
+    return this.head.secret();
+  }
+
+  public readonly host(): string {
+    return this.head.host();
+  }
+
+  public readonly hostname(): string {
+    return this.head.hostname();
+  }
+
+  public readonly port(): string {
+    return this.head.portText();
+  }
+
+  public readonly portNumber(): int | undefined {
+    if (this.head.port == kNoPort) {
+      return undefined;
+    }
+
+    return this.head.port;
+  }
+
+  public readonly pathname(): string {
+    return this.head.pathname();
+  }
+
+  public readonly search(): string {
+    const query = this.searchParams.query() ?? "";
+    if (query == "") {
+      return "";
+    }
+
+    return `?${query}`;
+  }
+
+  public readonly hash(): string {
+    const fragment = this.fragment ?? "";
+    if (fragment == "") {
+      return "";
+    }
+
+    return `#${fragment}`;
+  }
+
+  public readonly toString(): string {
+    return this.href();
+  }
+
+  public readonly toJSON(): string {
+    return this.href();
+  }
+
+  public setHref(value: Read<string>): Result<void, UrlError> {
+    const parts = partsRead(value, undefined);
+    if (parts == undefined) {
+      return refused(kInvalidText, value);
+    }
+
+    this.searchParams.replace(parts.query);
+    this.head = parts.head;
+    this.fragment = parts.hash;
+
+    return ok();
+  }
+
+  public setProtocol(value: Read<string>): Result<void, UrlError> {
+    const draft = this.head.drafted();
+    if (!schemeChanged(draft, value)) {
+      return refused(kProtocolText, value);
+    }
+
+    this.head = headMade(draft);
+
+    return ok();
+  }
+
+  public setUsername(value: Read<string>): void {
+    const draft = this.head.drafted();
+    if (hasServer(draft)) {
+      draft.user = escapedText(value, UrlSet.User);
+      this.head = headMade(draft);
+    }
+  }
+
+  public setPassword(value: Read<string>): void {
+    const draft = this.head.drafted();
+    if (hasServer(draft)) {
+      draft.secret = escapedText(value, UrlSet.User);
+      this.head = headMade(draft);
+    }
+  }
+
+  public setHost(value: Read<string>): Result<void, UrlError> {
+    return this.hostSet(value, true);
+  }
+
+  public setHostname(value: Read<string>): Result<void, UrlError> {
+    return this.hostSet(value, false);
+  }
+
+  private hostSet(
+    value: Read<string>,
+    hasPort: boolean,
+  ): Result<void, UrlError> {
+    const draft = this.head.drafted();
+    if (draft.isOpaque) {
+      return refused(kNoHostText, value);
+    }
+    if (!hostChanged(draft, value, hasPort) || !isSettled(draft)) {
+      return refused(kHostText, value);
+    }
+
+    this.head = headMade(draft);
+
+    return ok();
+  }
+
+  public setPort(value: Read<string>): Result<void, UrlError> {
+    const draft = this.head.drafted();
+    if (!hasServer(draft)) {
+      return refused(kNoPortText, value);
+    }
+    if (!portChanged(draft, value)) {
+      return refused(kPortText, value);
+    }
+
+    this.head = headMade(draft);
+
+    return ok();
+  }
+
+  public setPathname(value: Read<string>): void {
+    const draft = this.head.drafted();
+    if (!draft.isOpaque) {
+      pathChanged(draft, value);
+      this.head = headMade(draft);
+    }
+  }
+
+  public setSearch(value: Read<string>): void {
+    if (value == "") {
+      return this.searchParams.replace(undefined);
+    }
+
+    const text = urlJoined(withoutMark(value, "?"));
+    if (this.head.kind() == UrlKind.Other) {
+      this.searchParams.replace(escapedText(text, UrlSet.Query));
+
+      return;
+    }
+
+    this.searchParams.replace(escapedText(text, UrlSet.SpecialQuery));
+  }
+
+  public setHash(value: Read<string>): void {
+    if (value == "") {
+      this.fragment = undefined;
+
+      return;
+    }
+
+    const text = urlJoined(withoutMark(value, "#"));
+
+    this.fragment = escapedText(text, UrlSet.Fragment);
+  }
+}
+
+
+export function percentDecode(text: Read<string>): Uint8Array {
+  const input = new TextEncoder().encode(text);
+  const bytes: uint8[] = [];
+  let at = 0;
+
+  while (at < input.length) {
+    const byte = decodedByteAt(input, at);
+    if (byte >= 0) {
+      bytes.push(byte.toUint8());
+      at += 3;
+    } else {
+      bytes.push(input[at] ?? 0);
+      at += 1;
+    }
+  }
+
+  return new Uint8Array(bytes);
+}
+
+function decodedByteAt(input: Read<Uint8Array>, at: int): int {
+  const mark = input[at] ?? 0;
+  const first = input[at + 1] ?? 0;
+  const second = input[at + 2] ?? 0;
+  const high = hexOfUnit(first.toInt());
+  const low = hexOfUnit(second.toInt());
+  if (mark != 37 || high < 0 || low < 0) {
+    return kNoUnit;
+  }
+
+  return high * 16 + low;
+}

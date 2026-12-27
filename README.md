@@ -3258,12 +3258,11 @@ await listening.stop()
   совсем: тело — `BodyData` (строка, байты, `URLSearchParams`, `FormData`), настройки —
   `RequestOptions` (docs/net.md, раздел 3). **`FormData`** — поля-строки
   (файлов пока нет), разбор `application/x-www-form-urlencoded` и `multipart/form-data`.
-- **`URL` и `URLSearchParams`** — по стандарту WHATWG, тем же автоматом состояний, что у ada в
-  node: особые схемы, IPv4 во всех формах (`0x7f.1`), IPv6, `.` и `..` в путях, процентное
-  кодирование, относительные адреса, `canParse`, `parse`, `url.searchParams`, который читает и
-  меняет запрос адреса (`url.href()` после `url.searchParams.set(...)` — уже новый: параметры
-  сообщают адресу о переменах подпиской, `params.watch(f)`, а `params.replace(text)` заменяет
-  их разбором текста), `params.size()`. Части адреса
+- **`URL` и `URLSearchParams`** — по стандарту WHATWG, как в node: особые схемы, IPv4 во всех
+  формах (`0x7f.1`), IPv6, `.` и `..` в путях, процентное кодирование, относительные адреса,
+  `canParse`, `parse`, `url.searchParams`, который читает и меняет запрос адреса (`url.href()`
+  после `url.searchParams.set(...)` — уже новый: строка запроса лежит в самих параметрах, адрес
+  её только читает; `params.replace(text)` заменяет её целиком), `params.size()`. Части адреса
   читаются методами (`url.pathname()`, `url.href()`; в node — свойства), меняют их методы: `setPathname`, `setSearch`, `setHash`, `setUsername`,
   `setPassword`; `setHref`, `setProtocol`, `setHost`, `setHostname` и `setPort`, значение которых
   адрес может не принять, дают `Result<void, UrlError>` (node молча оставляет старое), а литерал
@@ -3271,23 +3270,26 @@ await listening.stop()
   "/x"` — ошибка с подсказкой `setPathname(...)`. `url.portNumber()` — порт числом, `int |
   undefined` (`undefined`, если порта в адресе нет; порт схемы по умолчанию разбор убирает:
   `https://a:443/` → `undefined`): разбор его уже проверил, так что ошибки нет и в типе, а
-  `parseInt(url.port())` не нужен. Имена хостов не в ASCII — через NFKC,
-  нижний регистр и Punycode, без таблиц UTS #46 (несколько символов они отображают иначе).
+  `parseInt(url.port())` не нужен. Имена хостов не в ASCII переводит система по UTS #46
+  (`icu.dll` Windows, как у дат; грузится, только когда такое имя встретилось).
+  Скорость, нс на адрес, tz / node: `http://127.0.0.1:3000/users/42` 71 / 200, с запросом
+  100 / 186, с логином и портом 116 / 305, русский путь 549 / 589, `encodeURIComponent` 50 / 77,
+  `new URL` + `searchParams.set` + `href` 120 / 600.
 - **`new URL` не может не получиться.** Адрес из строки, известной только при выполнении,
   разбирает `URL.parse(input, base?)` — он отдаёт `Result<URL, UrlError>`, где `UrlError =
   { kind: "URL_ERROR"; code: "ERR_INVALID_URL"; message: string; input: string }`. `new URL(text)` с переменной — ошибка
   компиляции с подсказкой `URL.parse`. В `new URL` можно передать литерал (он проверяется при
-  сборке: схема, хост особых схем, порт до 65535), готовый `URL`, `url.href()` и `req.url` запроса;
+  сборке тем же разбором, что при работе), готовый `URL`, `url.href()` и `req.url` запроса;
   относительный литерал — только с таким же основанием: `new URL("/path", req.url)`.
 - **Геттеров и сеттеров нет и у встроенных модулей** ([objects.md](docs/objects.md), раздел 6):
   значение, которое не меняется, — `readonly`-поле, его задаёт только конструктор (`res.status`,
   `req.url`, `server.port`); которое объект меняет сам, — закрытое поле и метод с именем
   значения (`url.pathname()`, `stream.locked()`, `params.size()`, `res.body()`,
   `res.bodyUsed()`).
-- Печать: `Headers { 'content-type': '...' }` и `URLSearchParams { 'a' => '1' }` — как в node, а
-  `URL`, `Response`, `Request`, потоки и эмиттеры печатают все свои поля, и внутренние
-  (`URL { state: { href: ... }, record: UrlRecord {...} }`): печать — для отладки, а отладке нужно всё
-  состояние (в node часть их скрыта).
+- Печать: `URL { href: ..., origin: ... }`, `URLSearchParams { 'a' => '1' }` и
+  `Headers { 'content-type': '...' }` — как в node, `JSON.stringify(url)` — строка адреса, `${url}`
+  тоже. `Response`, `Request`, потоки и эмиттеры печатают все свои поля, и внутренние: печать —
+  для отладки, а отладке нужно всё состояние (в node часть их скрыта).
 - **Отличия:** `headers.get(name)`, `params.get(name)` и `form.get(name)` без значения — `undefined`
   (в JS `null`); `null` как тело — `undefined`: `new Response(undefined, { status: 204 })`;
   источник `ReadableStream` пишется

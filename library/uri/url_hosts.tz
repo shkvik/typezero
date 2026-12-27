@@ -1,0 +1,164 @@
+import {
+  isNumberDomain,
+  longAddress,
+  shortAddress,
+} from "./url_addresses.tz";
+import { UrlDraft, UrlKind } from "./url_draft.tz";
+import { decodedPart, escapedText } from "./url_escapes.tz";
+import { UrlSet, isUpperUnit, unitAt } from "./url_sets.tz";
+
+const kPunyMark = "xn--";
+const kLocalHost = "localhost";
+const kDashUnit = 45;
+
+function isForbidden(unit: int): boolean {
+  switch (unit) {
+    case 0:
+    case 9:
+    case 10:
+    case 13:
+    case 32:
+    case 35:
+    case 47:
+    case 58:
+    case 60:
+    case 62:
+    case 63:
+    case 64:
+    case 91:
+    case 92:
+    case 93:
+    case 94:
+    case 124:
+      return true;
+    default:
+      return false;
+  }
+}
+
+function isForbiddenInDomain(unit: int): boolean {
+  return unit < 32 || unit == 37 || unit == 127 || isForbidden(unit);
+}
+
+function isPlainDomain(domain: Read<string>): boolean {
+  let dashes = 0;
+
+  for (let at = 0; at < domain.length; at++) {
+    const unit = unitAt(domain, at);
+    if (unit > 127 || isUpperUnit(unit)) {
+      return false;
+    }
+    if (unit == kDashUnit) {
+      dashes += 1;
+    }
+  }
+
+  return dashes < 2 || !domain.includes(kPunyMark);
+}
+
+function isAsciiDomain(domain: Read<string>): boolean {
+  for (let at = 0; at < domain.length; at++) {
+    if (unitAt(domain, at) > 127) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function hasForbidden(text: Read<string>): boolean {
+  for (let at = 0; at < text.length; at++) {
+    if (isForbidden(unitAt(text, at))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function hasForbiddenInDomain(text: Read<string>): boolean {
+  for (let at = 0; at < text.length; at++) {
+    if (isForbiddenInDomain(unitAt(text, at))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function hostOfDomain(domain: Read<string>): string | undefined {
+  if (domain == "" || hasForbiddenInDomain(domain)) {
+    return undefined;
+  }
+  if (isNumberDomain(domain)) {
+    return shortAddress(domain);
+  }
+
+  return domain.slice(0);
+}
+
+function hostKept(
+  draft: Mut<UrlDraft>,
+  host: Read<string> | undefined,
+): boolean {
+  if (host == undefined) {
+    return false;
+  }
+  if (draft.kind == UrlKind.File && host == kLocalHost) {
+    draft.host = "";
+
+    return true;
+  }
+
+  draft.host = host;
+
+  return true;
+}
+
+export function hostPlaced(
+  draft: Mut<UrlDraft>,
+  text: Read<string>,
+): boolean {
+  if (text.startsWith("[")) {
+    return text.endsWith("]") && hostKept(draft, longAddress(text));
+  }
+  if (!draft.isSpecial()) {
+    if (hasForbidden(text)) {
+      return false;
+    }
+
+    return hostKept(draft, escapedText(text, UrlSet.Control));
+  }
+
+  const domain = decodedPart(text, 0, text.length, false);
+  if (isPlainDomain(domain)) {
+    return hostKept(draft, hostOfDomain(domain));
+  }
+
+  const lower = domain.toLowerCase();
+  if (isAsciiDomain(domain) && !lower.includes(kPunyMark)) {
+    return hostKept(draft, hostOfDomain(lower));
+  }
+
+  draft.host = "";
+  draft.domain = domain;
+
+  return true;
+}
+
+export function domainPlaced(
+  draft: Mut<UrlDraft>,
+  ascii: Read<string> | undefined,
+): boolean {
+  draft.domain = undefined;
+
+  if (ascii == undefined) {
+    return false;
+  }
+
+  return hostKept(draft, hostOfDomain(ascii));
+}
+
+export function isDomainPossible(domain: Read<string>): boolean {
+  return domain != "" && !hasForbiddenInDomain(domain);
+}

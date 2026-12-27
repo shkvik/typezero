@@ -28,26 +28,6 @@ export const kHeaderValueMethods = ["append", "set"];
 export const kBodilessMethods = ["GET", "HEAD"];
 export const kForbiddenMethods = ["CONNECT", "TRACE", "TRACK"];
 export const kEmptyStatuses = [204, 205, 304];
-export const kSpecialSchemes = ["http", "https", "ws", "wss", "ftp"];
-export const kUrlSpaces = [" ", "\t", "\n", "\r", "\f", "\v"];
-export const kHostForbidden = [
-  "#",
-  "%",
-  "/",
-  ":",
-  "<",
-  ">",
-  "?",
-  "@",
-  "[",
-  "\\",
-  "]",
-  "^",
-  "|",
-];
-export const kAuthorityEnds = ["/", "\\", "?", "#"];
-export const kSchemeMarks = ["+", "-", "."];
-export const kAddressMarks = [":", "."];
 export const kTokenSymbols = [
   "!",
   "#",
@@ -65,11 +45,7 @@ export const kTokenSymbols = [
   "|",
   "~",
 ];
-export const kSchemeEnd = "://";
-export const kHighestPort = 65535;
-export const kPortDigits = 5;
 export const kSpaceCode = 32;
-export const kDeleteCode = 127;
 export const kTabCode = 9;
 export const kNewlineCode = 10;
 export const kReturnCode = 13;
@@ -89,3 +65,4 @@ export const kStreamBodyHint =
 export const kRequestInitHint =
   "; 'new Request' takes 'RequestOptions', whose body is never a stream; a 'RequestInit' goes to 'fetch(url, init)'";
 export const kConcurrentMapName = "ConcurrentMap";
+export const kKnownAddress = "http://h/";

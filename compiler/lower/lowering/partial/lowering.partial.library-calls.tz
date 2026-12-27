@@ -6,6 +6,7 @@ import {
   NameExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kUriValueNames } from "../../../semantic/code/callback-rules/const/callback-rules.const.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kBooleanType,
@@ -405,6 +406,9 @@ partial class Lowering {
     }
     if (callee.name == kStructuredCloneName) {
       return this.clonedValue(frame, call);
+    }
+    if (kUriValueNames.includes(callee.name)) {
+      return this.uriCalled(frame, call, callee.name);
     }
     if (callee.name == kStringName) {
       return this.stringCalled(frame, call);

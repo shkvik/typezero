@@ -1,0 +1,110 @@
+export enum UrlSet {
+  Control = 1,
+  Fragment = 2,
+  Query = 4,
+  SpecialQuery = 8,
+  Path = 16,
+  User = 32,
+  Component = 64,
+  Form = 128,
+  Address = 256,
+  Wide = 512,
+}
+
+export const kNoUnit = -1;
+export const kPercentUnit = 37;
+
+const kUpperToLower = 32;
+
+export function unitAt(text: Read<string>, at: int): int {
+  if (at < 0 || at >= text.length) {
+    return kNoUnit;
+  }
+
+  return text.charCodeAt(at);
+}
+
+export function isDigitUnit(unit: int): boolean {
+  return unit >= 48 && unit <= 57;
+}
+
+export function isLetterUnit(unit: int): boolean {
+  const lower = unit | kUpperToLower;
+
+  return lower >= 97 && lower <= 122;
+}
+
+export function isUpperUnit(unit: int): boolean {
+  return unit >= 65 && unit <= 90;
+}
+
+export function hexOfUnit(unit: int): int {
+  if (isDigitUnit(unit)) {
+    return unit - 48;
+  }
+
+  const lower = unit | kUpperToLower;
+  if (lower >= 97 && lower <= 102) {
+    return lower - 87;
+  }
+
+  return kNoUnit;
+}
+
+function setsOfUnit(unit: int): int {
+  switch (unit) {
+    case 32:
+    case 34:
+    case 60:
+    case 62:
+      return 510;
+    case 35:
+      return 252;
+    case 39:
+      return 136;
+    case 33:
+    case 40:
+    case 41:
+    case 126:
+      return 128;
+    case 36:
+    case 38:
+    case 43:
+    case 44:
+      return 192;
+    case 37:
+      return 448;
+    case 47:
+    case 58:
+    case 59:
+    case 61:
+    case 64:
+      return 224;
+    case 63:
+      return 240;
+    case 91:
+    case 92:
+    case 93:
+    case 124:
+      return 480;
+    case 94:
+    case 123:
+    case 125:
+      return 496;
+    case 96:
+      return 498;
+    default:
+      return 0;
+  }
+}
+
+export function isEscaped(unit: int, set: UrlSet): boolean {
+  if (isLetterUnit(unit) || isDigitUnit(unit)) {
+    return false;
+  }
+  if (unit < 32 || unit > 126) {
+    return set != UrlSet.Wide || unit > 127;
+  }
+
+  return (setsOfUnit(unit) & set) != 0;
+}

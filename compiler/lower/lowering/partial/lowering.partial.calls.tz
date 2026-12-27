@@ -77,7 +77,7 @@ partial class Lowering {
     const isValue =
       target != undefined &&
       opened != undefined &&
-      !opened.source.isLibrary &&
+      (!opened.source.isLibrary || target.module == frame.module) &&
       (target.kind == SymbolKind.Variable ||
         target.kind == SymbolKind.Parameter);
     if (isValue) {

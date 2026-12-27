@@ -34,7 +34,8 @@ import { Frame, IrValue, Place } from "../types/lowering.types.tz";
 
 partial class Lowering {
   private value(frame: Frame, expr: Expr): IrValue | undefined {
-    const made = this.plainValue(frame, expr);
+    const plain = this.plainValue(frame, expr);
+    const made = this.formChecked(frame, expr, plain);
     if (made == undefined) {
       return made;
     }

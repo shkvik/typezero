@@ -1,5 +1,6 @@
 import {
   CallExpr,
+  Expr,
   IndexExpr,
   MemberExpr,
   NameExpr,
@@ -251,6 +252,27 @@ partial class Lowering {
     const made = frame.made.cast(opcode, value.value, kDoubleType);
 
     return { type: kDoubleType, value: made, tz };
+  }
+
+  private formChecked(
+    frame: Read<Frame>,
+    expr: Expr,
+    made: IrValue | undefined,
+  ): IrValue | undefined {
+    const seen = this.typeOf(expr);
+    if (made == undefined || seen == undefined) {
+      return made;
+    }
+
+    const isNode = this.isJsonish(made.tz) && seen.kind == TypeKind.Array;
+    const isList = made.tz.kind == TypeKind.Array && this.isJsonish(seen);
+    if (isNode || isList) {
+      this.notLowered(frame.module, expr.loc, "a Json read as a list here");
+
+      return undefined;
+    }
+
+    return made;
   }
 
   private jsonConverted(

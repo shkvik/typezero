@@ -1,0 +1,54 @@
+https://user:pw@example.com:8080/a/b?x=1&y=2#frag | https://example.com:8080 | https:
+user pw example.com:8080 example.com
+8080 8080 /a/b ?x=1&y=2
+#frag true
+http://example.com/c%20d | http://example.com | http:
+  example.com example.com
+ undefined /c%20d 
+ true
+http://[2001:db8::1:0:0:1]:3000/x | http://[2001:db8::1:0:0:1]:3000 | http:
+  [2001:db8::1:0:0:1]:3000 [2001:db8::1:0:0:1]
+3000 3000 /x 
+ true
+http://127.0.0.1/ | http://127.0.0.1 | http:
+  127.0.0.1 127.0.0.1
+ undefined / 
+ true
+https://xn--e1afmkfd.xn--p1ai/%D0%BF%D1%83%D1%82%D1%8C?%D0%B7%D0%B0%D0%BF%D1%80%D0%BE%D1%81=%D0%B7%D0%BD%D0%B0%D1%87%D0%B5%D0%BD%D0%B8%D0%B5#%D1%87%D0%B0%D1%81%D1%82%D1%8C | https://xn--e1afmkfd.xn--p1ai | https:
+  xn--e1afmkfd.xn--p1ai xn--e1afmkfd.xn--p1ai
+ undefined /%D0%BF%D1%83%D1%82%D1%8C ?%D0%B7%D0%B0%D0%BF%D1%80%D0%BE%D1%81=%D0%B7%D0%BD%D0%B0%D1%87%D0%B5%D0%BD%D0%B8%D0%B5
+#%D1%87%D0%B0%D1%81%D1%82%D1%8C true
+https://xn--fa-hia.de/ | https://xn--fa-hia.de | https:
+  xn--fa-hia.de xn--fa-hia.de
+ undefined / 
+ true
+file:///C:/Users/y.txt | null | file:
+   
+ undefined /C:/Users/y.txt 
+ true
+mailto:someone@example.com | null | mailto:
+   
+ undefined someone@example.com 
+ true
+blob:https://a.com/uuid | https://a.com | blob:
+   
+ undefined https://a.com/uuid 
+ true
+ERR_INVALID_URL http://a b/ false
+ERR_INVALID_URL http://h:65536/ false
+ERR_INVALID_URL nope false
+http://base.com/dir/file?q
+http://base.com/dir/file?x
+http://base.com/dir/file?q#y
+http://base.com/abs
+http://base.com/up
+http://o.com/p
+http://base.com/dir/a/b
+http://base.com/dir/c http://base.com/dir/file?q#f
+true false
+http://me:s3%20cret@other.org:8080/new%20path?a=1#end
+https://me:s3%20cret@example.com:9000/new%20path?q=1%202#end 9000
+true example.com:81
+false example.com:81
+true mailto:a@b.c
+true true

@@ -1,0 +1,332 @@
+import { hexOfUnit, isDigitUnit, kNoUnit, unitAt } from "./url_sets.tz";
+
+const kColonUnit = 58;
+const kDotUnit = 46;
+const kPieces = 8;
+const kNoPiece = -1;
+const kNoNumber = -1;
+const kTooBig = 1099511627776;
+const kWholeAddress = 4294967296;
+const kLowerHex = "0123456789abcdef";
+
+class AddressReader {
+  private readonly text: string;
+  private index: int;
+  private readonly pieces: int[];
+  private gap: int;
+
+  public constructor(text: string) {
+    this.text = text;
+    this.index = 0;
+    this.pieces = [];
+    this.gap = kNoPiece;
+  }
+
+  private readonly current(): int {
+    return unitAt(this.text, this.index);
+  }
+
+  public read(): int[] | undefined {
+    if (this.current() == kColonUnit) {
+      if (unitAt(this.text, 1) != kColonUnit) {
+        return undefined;
+      }
+
+      this.index = 2;
+      this.gap = 0;
+    }
+
+    while (this.current() != kNoUnit) {
+      if (!this.pieceRead()) {
+        return undefined;
+      }
+    }
+
+    return this.filled();
+  }
+
+  private pieceRead(): boolean {
+    if (this.pieces.length >= kPieces) {
+      return false;
+    }
+    if (this.current() == kColonUnit) {
+      if (this.gap != kNoPiece) {
+        return false;
+      }
+
+      this.index += 1;
+      this.gap = this.pieces.length;
+
+      return true;
+    }
+
+    const start = this.index;
+    let value = 0;
+
+    while (this.index < start + 4 && hexOfUnit(this.current()) >= 0) {
+      value = value * 16 + hexOfUnit(this.current());
+      this.index += 1;
+    }
+
+    if (this.current() == kDotUnit) {
+      const isEmpty = this.index == start;
+
+      this.index = start;
+
+      return !isEmpty && this.numbersRead();
+    }
+
+    this.pieces.push(value);
+
+    if (this.current() == kColonUnit) {
+      this.index += 1;
+
+      return this.current() != kNoUnit;
+    }
+
+    return this.current() == kNoUnit;
+  }
+
+  private numbersRead(): boolean {
+    if (this.pieces.length > kPieces - 2) {
+      return false;
+    }
+
+    let joined = 0;
+
+    for (let count = 0; count < 4; count++) {
+      if (count > 0) {
+        if (this.current() != kDotUnit) {
+          return false;
+        }
+
+        this.index += 1;
+      }
+
+      const number = this.numberRead();
+      if (number == kNoNumber) {
+        return false;
+      }
+
+      joined = joined * 256 + number;
+    }
+
+    this.pieces.push((joined >> 16) & 65535);
+    this.pieces.push(joined & 65535);
+
+    return this.current() == kNoUnit;
+  }
+
+  private numberRead(): int {
+    let number = kNoNumber;
+
+    while (isDigitUnit(this.current())) {
+      const digit = this.current() - 48;
+      if (number == 0) {
+        return kNoNumber;
+      }
+
+      number = Math.max(number, 0) * 10 + digit;
+      if (number > 255) {
+        return kNoNumber;
+      }
+
+      this.index += 1;
+    }
+
+    return number;
+  }
+
+  private readonly filled(): int[] | undefined {
+    const missing = kPieces - this.pieces.length;
+    if (this.gap == kNoPiece) {
+      if (missing != 0) {
+        return undefined;
+      }
+
+      return this.pieces.slice();
+    }
+
+    if (missing < 1) {
+      return undefined;
+    }
+
+    const all: int[] = this.pieces.slice(0, this.gap);
+
+    for (let index = 0; index < missing; index++) {
+      all.push(0);
+    }
+
+    for (const piece of this.pieces.slice(this.gap)) {
+      all.push(piece);
+    }
+
+    return all;
+  }
+}
+
+function hexText(value: int): string {
+  let text = "";
+  let rest = value;
+
+  while (rest > 0) {
+    const digit = rest & 15;
+
+    text = kLowerHex.slice(digit, digit + 1) + text;
+    rest = rest >> 4;
+  }
+
+  if (text == "") {
+    return "0";
+  }
+
+  return text;
+}
+
+function zerosFrom(pieces: Read<int[]>, from: int): int {
+  let count = 0;
+
+  while (from + count < pieces.length && pieces[from + count] == 0) {
+    count += 1;
+  }
+
+  return count;
+}
+
+function longestZeros(pieces: Read<int[]>): int {
+  let best = kNoPiece;
+  let longest = 1;
+
+  for (let index = 0; index < pieces.length; index++) {
+    const count = zerosFrom(pieces, index);
+    if (count > longest) {
+      best = index;
+      longest = count;
+    }
+  }
+
+  return best;
+}
+
+function longAddressText(pieces: Read<int[]>): string {
+  const gap = longestZeros(pieces);
+  let text = "";
+  let index = 0;
+
+  while (index < pieces.length) {
+    if (index == gap) {
+      text += "::";
+      index += zerosFrom(pieces, index);
+      continue;
+    }
+    if (index > 0 && !text.endsWith(":")) {
+      text += ":";
+    }
+
+    text += hexText(pieces[index] ?? 0);
+    index += 1;
+  }
+
+  return `[${text}]`;
+}
+
+export function longAddress(text: Read<string>): string | undefined {
+  const reader = new AddressReader(text.slice(1, text.length - 1));
+  const pieces = reader.read();
+  if (pieces == undefined) {
+    return undefined;
+  }
+
+  return longAddressText(pieces);
+}
+
+function digitsRead(text: Read<string>, from: int, radix: int): int {
+  let number = 0;
+
+  for (let at = from; at < text.length; at++) {
+    const digit = hexOfUnit(unitAt(text, at));
+    if (digit < 0 || digit >= radix) {
+      return kNoNumber;
+    }
+
+    number = Math.min(number * radix + digit, kTooBig);
+  }
+
+  return number;
+}
+
+function shortNumber(text: Read<string>): int {
+  if (text == "") {
+    return kNoNumber;
+  }
+  if (text.startsWith("0x") || text.startsWith("0X")) {
+    return digitsRead(text, 2, 16);
+  }
+  if (text.length > 1 && text.startsWith("0")) {
+    return digitsRead(text, 1, 8);
+  }
+
+  return digitsRead(text, 0, 10);
+}
+
+function dotParts(domain: Read<string>): string[] {
+  const parts = domain.split(".");
+  if (parts.length > 1 && parts[parts.length - 1] == "") {
+    parts.pop();
+  }
+
+  return parts;
+}
+
+export function isNumberDomain(domain: Read<string>): boolean {
+  let end = domain.length;
+  if (end > 1 && unitAt(domain, end - 1) == kDotUnit) {
+    end -= 1;
+  }
+
+  const start = domain.slice(0, end).lastIndexOf(".") + 1;
+  if (!isDigitUnit(unitAt(domain, start))) {
+    return false;
+  }
+
+  const last = domain.slice(start, end);
+  if (digitsRead(last, 0, 10) != kNoNumber) {
+    return true;
+  }
+  const isHex = last.startsWith("0x") || last.startsWith("0X");
+
+  return isHex && shortNumber(last) != kNoNumber;
+}
+
+export function shortAddress(domain: Read<string>): string | undefined {
+  const parts = dotParts(domain);
+  if (parts.length > 4) {
+    return undefined;
+  }
+
+  let address = 0;
+  let limit = kWholeAddress;
+
+  for (let index = 0; index < parts.length; index++) {
+    const number = shortNumber(parts[index] ?? "");
+    const isLast = index == parts.length - 1;
+    const isRefused =
+      number == kNoNumber || (isLast && number >= limit) ||
+      (!isLast && number > 255);
+    if (isRefused) {
+      return undefined;
+    }
+    if (isLast) {
+      address += number;
+    } else {
+      limit = limit >> 8;
+      address += number * limit;
+    }
+  }
+
+  const first = address >> 24;
+  const second = (address >> 16) & 255;
+  const third = (address >> 8) & 255;
+
+  return `${first}.${second}.${third}.${address & 255}`;
+}

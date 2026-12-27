@@ -1,6 +1,7 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import {
   CallbackMode,
+  LoanKind,
   Operand,
   OperandKind,
   ParamMode,
@@ -31,6 +32,21 @@ partial class OwnershipCheck {
     return home != undefined && home.source.isLibrary;
   }
 
+  private walkedIterator(
+    isWalked: boolean,
+    expr: Expr,
+    operand: Read<Operand>,
+  ): void {
+    if (!isWalked) {
+      return;
+    }
+
+    const type = this.values.answers.typeOf(expr);
+    if (type != undefined && this.values.isChangingWalk(type)) {
+      this.access(operand, LoanKind.Exclusive, expr);
+    }
+  }
+
   private isSpreadOfCopies(expr: Expr): boolean {
     const type = this.values.answers.typeOf(expr);
     if (type == undefined) {
@@ -45,8 +61,14 @@ partial class OwnershipCheck {
     }
 
     const item = this.values.iteratedItem(type);
+    if (item == undefined) {
+      return false;
+    }
+    if (type.kind == TypeKind.Instance && !this.holdsLooks(item)) {
+      return true;
+    }
 
-    return item != undefined && this.values.isCopy(item);
+    return this.values.isCopy(item);
   }
 
   private evaluateObject(expr: ObjectLitExpr): Operand {

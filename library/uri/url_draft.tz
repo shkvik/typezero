@@ -1,0 +1,107 @@
+export enum UrlKind {
+  Other,
+  Http,
+  Https,
+  Ws,
+  Wss,
+  Ftp,
+  File,
+}
+
+export const kNoPort = -1;
+
+export class UrlDraft {
+  public scheme: string;
+  public kind: UrlKind;
+  public user: string;
+  public secret: string;
+  public host: string | undefined;
+  public domain: string | undefined;
+  public port: int;
+  public path: string;
+  public isOpaque: boolean;
+  public query: string | undefined;
+  public hash: string | undefined;
+
+  public constructor() {
+    this.scheme = "";
+    this.kind = UrlKind.Other;
+    this.user = "";
+    this.secret = "";
+    this.host = undefined;
+    this.domain = undefined;
+    this.port = kNoPort;
+    this.path = "";
+    this.isOpaque = false;
+    this.query = undefined;
+    this.hash = undefined;
+  }
+
+  public readonly isSpecial(): boolean {
+    return this.kind != UrlKind.Other;
+  }
+
+  public readonly isSlash(unit: int): boolean {
+    return unit == 47 || (unit == 92 && this.isSpecial());
+  }
+
+  public readonly hasUser(): boolean {
+    return this.user != "" || this.secret != "";
+  }
+
+  public setScheme(scheme: string): void {
+    this.kind = kindOfScheme(scheme);
+    this.scheme = scheme;
+  }
+
+  public setPort(port: int): void {
+    if (port == portOfKind(this.kind)) {
+      this.port = kNoPort;
+
+      return;
+    }
+
+    this.port = port;
+  }
+
+  public takeHost(other: Read<UrlDraft>): void {
+    this.user = other.user;
+    this.secret = other.secret;
+    this.host = other.host;
+    this.port = other.port;
+  }
+}
+
+export function kindOfScheme(scheme: Read<string>): UrlKind {
+  switch (scheme) {
+    case "https":
+      return UrlKind.Https;
+    case "http":
+      return UrlKind.Http;
+    case "file":
+      return UrlKind.File;
+    case "ws":
+      return UrlKind.Ws;
+    case "wss":
+      return UrlKind.Wss;
+    case "ftp":
+      return UrlKind.Ftp;
+    default:
+      return UrlKind.Other;
+  }
+}
+
+export function portOfKind(kind: UrlKind): int {
+  switch (kind) {
+    case UrlKind.Http:
+    case UrlKind.Ws:
+      return 80;
+    case UrlKind.Https:
+    case UrlKind.Wss:
+      return 443;
+    case UrlKind.Ftp:
+      return 21;
+    default:
+      return kNoPort;
+  }
+}

@@ -190,6 +190,9 @@ partial class Lowering {
     if (this.isRegexType(value.tz)) {
       return this.regexTextOf(frame, value, loc);
     }
+    if (this.isUrlType(value.tz)) {
+      return this.urlTextOf(frame, value, loc);
+    }
     if (this.isBoolean(value.tz)) {
       const yes = this.stringValue(kTrue);
       const no = this.stringValue(kFalse);

@@ -1,0 +1,21 @@
+// An address and its parameters are printed as node prints them.
+function made(): URL {
+  return new URL("https://user:pw@example.com:8080/a/b?x=1&y=2#frag");
+}
+
+function main(): void {
+  console.log(made());
+  console.log(made().searchParams, new URLSearchParams());
+  console.log({ url: made() }, [made().searchParams.toString()]);
+  console.log(JSON.stringify({ url: made() }), JSON.stringify(made()));
+  console.log(["a b", "c/d"].map(encodeURIComponent));
+  console.log(new URL("blob:https://a.com/uuid"), new URL("mailto:a@b.c"));
+  console.log([new URL("file:///C:/a'b")], { deep: { url: made() } });
+  const long = new URLSearchParams();
+  for (let index = 0; index < 9; index++) {
+    long.append(`name${index}`, `value ${index}`);
+  }
+  console.log(long, { long: new URLSearchParams(long) });
+}
+
+main();

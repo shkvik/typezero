@@ -205,7 +205,7 @@ partial class Lowering {
 
   private boxedAs(type: Type): Type {
     const plain = this.widened(type);
-    if (plain.kind == TypeKind.Array && plain.form == ArrayForm.Readonly) {
+    if (plain.kind == TypeKind.Array && plain.form != ArrayForm.Plain) {
       return this.values.types.store.arrayOf(
         this.values.types.store.itemOf(plain),
       );
@@ -266,6 +266,17 @@ partial class Lowering {
     target: Type,
     loc: int,
   ): IrValue | undefined {
+    if (this.isLookingArray(value.tz)) {
+      const item = this.values.types.store.itemOf(value.tz);
+      const plain = this.values.types.store.arrayOf(item);
+      const copied = this.deepCopied(frame, value, plain, loc);
+      if (copied == undefined) {
+        return undefined;
+      }
+
+      return this.boxPut(frame, copied, target, loc);
+    }
+
     const wide = this.wideNumber(value.tz, target);
     const given = wide ?? value.tz;
     const name = this.boxedPart(given, this.isManyBox(target));

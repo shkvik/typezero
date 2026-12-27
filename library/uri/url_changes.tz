@@ -1,0 +1,146 @@
+import {
+  UrlDraft,
+  UrlKind,
+  kNoPort,
+  kindOfScheme,
+} from "./url_draft.tz";
+import { hostPlaced } from "./url_hosts.tz";
+import { pathStarted } from "./url_paths.tz";
+import {
+  hostEndIn,
+  kMostPort,
+  schemeEnd,
+  urlJoined,
+} from "./url_reader.tz";
+import { isDigitUnit, unitAt } from "./url_sets.tz";
+
+export function hasServer(draft: Read<UrlDraft>): boolean {
+  const host = draft.host;
+
+  return host != undefined && host != "" && draft.kind != UrlKind.File;
+}
+
+export function schemeChanged(
+  draft: Mut<UrlDraft>,
+  value: Read<string>,
+): boolean {
+  const text = `${urlJoined(value)}:`;
+  const colon = schemeEnd(text);
+  if (colon < 0) {
+    return false;
+  }
+
+  const scheme = text.slice(0, colon).toLowerCase();
+  const kind = kindOfScheme(scheme);
+  const isSpecial = kind != UrlKind.Other;
+  const isFile = kind == UrlKind.File;
+  const isBusy = draft.hasUser() || draft.port != kNoPort;
+  const isEmptyFile = draft.kind == UrlKind.File && draft.host == "";
+  if (isSpecial != draft.isSpecial() || (isFile && isBusy) || isEmptyFile) {
+    return scheme == draft.scheme;
+  }
+
+  draft.setScheme(scheme);
+  draft.setPort(draft.port);
+
+  return true;
+}
+
+function portChangedFrom(
+  draft: Mut<UrlDraft>,
+  text: Read<string>,
+  from: int,
+): boolean {
+  let port = 0;
+  let at = from;
+
+  while (isDigitUnit(unitAt(text, at)) && port <= kMostPort) {
+    port = port * 10 + unitAt(text, at) - 48;
+    at += 1;
+  }
+
+  if (at == from || port > kMostPort) {
+    return false;
+  }
+
+  draft.setPort(port);
+
+  return true;
+}
+
+export function portChanged(
+  draft: Mut<UrlDraft>,
+  value: Read<string>,
+): boolean {
+  if (value == "") {
+    draft.port = kNoPort;
+
+    return true;
+  }
+
+  return portChangedFrom(draft, urlJoined(value), 0);
+}
+
+export function hostChanged(
+  draft: Mut<UrlDraft>,
+  value: Read<string>,
+  hasPort: boolean,
+): boolean {
+  const text = urlJoined(value);
+  let end = 0;
+
+  while (end < text.length) {
+    const unit = unitAt(text, end);
+    if (draft.isSlash(unit) || unit == 63 || unit == 35) {
+      break;
+    }
+
+    end += 1;
+  }
+
+  const isFile = draft.kind == UrlKind.File;
+  let hostEnd = end;
+  if (!isFile) {
+    hostEnd = hostEndIn(text, 0, end);
+  }
+
+  const isPorted = hostEnd < end;
+  if (isPorted && (hostEnd == 0 || !hasPort)) {
+    return false;
+  }
+  if (hostEnd == 0) {
+    const isKept =
+      (draft.isSpecial() && !isFile) || draft.hasUser() ||
+      draft.port != kNoPort;
+    if (isKept) {
+      return false;
+    }
+
+    draft.host = "";
+
+    return true;
+  }
+
+  if (!hostPlaced(draft, text.slice(0, hostEnd))) {
+    return false;
+  }
+  if (isPorted) {
+    portChangedFrom(draft, text, hostEnd + 1);
+  }
+
+  return true;
+}
+
+export function pathChanged(
+  draft: Mut<UrlDraft>,
+  value: Read<string>,
+): void {
+  const text = urlJoined(value);
+
+  draft.path = "";
+  pathStarted(draft, text, 0, text.length);
+
+  if (draft.path == "" && draft.host == undefined) {
+    draft.path = "/";
+  }
+}

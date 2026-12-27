@@ -1,0 +1,42 @@
+main.tz:3:25: error TZ3591: 'https://a b/' is not a valid URL
+  const first = new URL("https://a b/");
+                        ^
+main.tz:4:26: error TZ3591: 'https://h:70000/' is not a valid URL
+  const second = new URL("https://h:70000/");
+                         ^
+main.tz:5:25: error TZ3591: '/x' is not a valid URL without a base
+  const third = new URL("/x");
+                        ^
+main.tz:6:26: error TZ3591: '//h:1x/' is not a valid URL
+  const fourth = new URL("//h:1x/", "https://h/");
+                         ^
+main.tz:7:25: error TZ3591: 'https://[::1' is not a valid URL
+  const fifth = new URL("https://[::1");
+                        ^
+main.tz:8:25: error TZ3591: 'http://256.1.1.1/' is not a valid URL
+  const sixth = new URL("http://256.1.1.1/");
+                        ^
+main.tz:9:27: error TZ3591: 'http://user@/' is not a valid URL
+  const seventh = new URL("http://user@/");
+                          ^
+main.tz:10:26: error TZ3595: 'new URL' of a text known only when the program runs may fail, and 'new' gives no Result; write 'URL.parse(text)', which gives a Result<URL, UrlError>
+  const eighth = new URL(text);
+                         ^
+main.tz:13:8: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  good.setPort("99999");
+       ^
+main.tz:13:16: error TZ3593: '99999' is not a port: a port is digits from 0 to 65535, or '' for none
+  good.setPort("99999");
+               ^
+main.tz:14:8: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  good.setHostname("a b");
+       ^
+main.tz:14:20: error TZ3594: 'a b' is not a host
+  good.setHostname("a b");
+                   ^
+main.tz:15:8: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  good.setProtocol("1x");
+       ^
+main.tz:15:20: error TZ3592: '1x' is not a protocol: a protocol is a letter, then letters, digits and +-., e.g. 'https:'
+  good.setProtocol("1x");
+                   ^

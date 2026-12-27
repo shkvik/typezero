@@ -214,6 +214,22 @@ partial class ExpressionTypes {
     return this.types.store.iteratorShapeOf(result).yielded;
   }
 
+  public isChangingWalk(type: Type): boolean {
+    const isOwn =
+      type.kind == TypeKind.Instance &&
+      !this.isDeclaredLibrary(type.module, type.loc);
+    if (type.kind != TypeKind.Instance || !isOwn) {
+      return false;
+    }
+
+    const method = this.classMember(type, kIteratorKey).entry?.methods[0];
+    if (method == undefined) {
+      return false;
+    }
+
+    return method.role?.isReadonly != true;
+  }
+
   private instanceLoopCheck(
     loop: Expr,
     instance: InstanceType,

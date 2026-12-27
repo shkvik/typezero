@@ -297,7 +297,7 @@ partial class ExpressionTypes {
       case TypeKind.Iterator:
         return this.iteratedItem(type);
       case TypeKind.Instance:
-        if (this.types.isLibraryModule(type.module)) {
+        if (this.isDeclaredLibrary(type.module, type.loc)) {
           return undefined;
         }
 

@@ -1,0 +1,36 @@
+// A spread of an object with an iterator only looks at the object.
+class Pairs {
+  private readonly names: string[];
+
+  public constructor(names: Own<string[]>) {
+    this.names = names;
+  }
+
+  public readonly *[Symbol.iterator](): Generator<[string, int]> {
+    for (const name of this.names) {
+      yield [name.slice(0), name.length];
+    }
+  }
+}
+
+class Box {
+  public readonly pairs: Pairs;
+
+  public constructor() {
+    this.pairs = new Pairs(["one", "four"]);
+  }
+}
+
+function main(): void {
+  const box = new Box();
+  const all = [...box.pairs];
+  console.log(all, [...box.pairs].length);
+
+  const pairs = new Pairs(["x"]);
+  console.log([...pairs], [...pairs, ...box.pairs].length);
+  for (const [name, size] of pairs) {
+    console.log(name, size);
+  }
+}
+
+main();

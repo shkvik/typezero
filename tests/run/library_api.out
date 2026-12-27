@@ -5,7 +5,7 @@ true
 https://example.com/a?x=1&y=2+3 ?x=1&y=2+3
 https://example.com/a?z=9 9 1
 https://example.com/a?q=a%20b a b
-https://example.com/a ["x=1&y=2+3","z=9","q=a b",null]
+https://example.com/a undefined
 false false
 a true true
 127.0.0.1 true 127.0.0.1

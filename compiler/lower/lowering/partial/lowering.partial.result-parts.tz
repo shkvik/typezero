@@ -13,10 +13,13 @@ partial class Lowering {
     if (half == undefined || seen == undefined) {
       return half;
     }
-    if (seen.kind == TypeKind.Error || this.irType(seen) != half.type) {
+    if (seen.kind == TypeKind.Error) {
       return half;
     }
-    if (this.isBoxed(seen) != this.isBoxed(half.tz)) {
+    if (this.isOtherForm(half.tz, seen)) {
+      return this.converted(frame, half, seen, expr.loc);
+    }
+    if (this.irType(seen) != half.type) {
       return half;
     }
 

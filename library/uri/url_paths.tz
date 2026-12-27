@@ -1,0 +1,150 @@
+import { UrlDraft, UrlKind } from "./url_draft.tz";
+import { escapedByteAt, escapedPart } from "./url_escapes.tz";
+import { UrlSet, isLetterUnit, unitAt } from "./url_sets.tz";
+
+const kSlashUnit = 47;
+const kColonUnit = 58;
+const kBarUnit = 124;
+const kDotUnit = 46;
+const kPercentUnit = 37;
+const kLongestDots = 6;
+
+enum Dots {
+  None,
+  Same,
+  Up,
+}
+
+export function isDriveAt(text: Read<string>, at: int): boolean {
+  const mark = unitAt(text, at + 1);
+
+  return isLetterUnit(unitAt(text, at)) &&
+    (mark == kColonUnit || mark == kBarUnit);
+}
+
+export function startsWithDrive(text: Read<string>, at: int): boolean {
+  if (!isDriveAt(text, at)) {
+    return false;
+  }
+
+  const after = unitAt(text, at + 2);
+
+  return after < 0 || after == kSlashUnit || after == 92 || after == 63 ||
+    after == 35;
+}
+
+export function isDrivePath(path: Read<string>): boolean {
+  return path.length == 3 && unitAt(path, 2) == kColonUnit &&
+    isLetterUnit(unitAt(path, 1));
+}
+
+export function pathShorten(draft: Mut<UrlDraft>): void {
+  if (draft.kind == UrlKind.File && isDrivePath(draft.path)) {
+    return;
+  }
+
+  const last = draft.path.lastIndexOf("/");
+
+  draft.path = draft.path.slice(0, Math.max(last, 0));
+}
+
+function dotsIn(text: Read<string>, from: int, to: int): Dots {
+  const size = to - from;
+  const first = unitAt(text, from);
+  const isPossible = first == kDotUnit || first == kPercentUnit;
+  if (size < 1 || size > kLongestDots || !isPossible) {
+    return Dots.None;
+  }
+
+  let count = 0;
+  let at = from;
+
+  while (at < to) {
+    if (unitAt(text, at) == kDotUnit) {
+      at += 1;
+    } else if (escapedByteAt(text, at, to) == kDotUnit) {
+      at += 3;
+    } else {
+      return Dots.None;
+    }
+
+    count += 1;
+  }
+
+  if (count == 1) {
+    return Dots.Same;
+  }
+  if (count == 2) {
+    return Dots.Up;
+  }
+
+  return Dots.None;
+}
+
+function partAdded(
+  draft: Mut<UrlDraft>,
+  text: Read<string>,
+  from: int,
+  to: int,
+): void {
+  const isDrive =
+    draft.kind == UrlKind.File && draft.path == "" && to - from == 2 &&
+    isDriveAt(text, from);
+
+  draft.path += "/";
+
+  if (isDrive) {
+    draft.path += text.slice(from, from + 1);
+    draft.path += ":";
+
+    return;
+  }
+
+  draft.path += escapedPart(text, from, to, UrlSet.Path);
+}
+
+export function pathAdded(
+  draft: Mut<UrlDraft>,
+  text: Read<string>,
+  from: int,
+  to: int,
+): void {
+  let start = from;
+
+  while (start <= to) {
+    let end = start;
+
+    while (end < to && !draft.isSlash(unitAt(text, end))) {
+      end += 1;
+    }
+
+    const dots = dotsIn(text, start, end);
+    if (dots == Dots.Up) {
+      pathShorten(draft);
+    }
+    if (dots == Dots.None) {
+      partAdded(draft, text, start, end);
+    } else if (end >= to) {
+      draft.path += "/";
+    }
+
+    start = end + 1;
+  }
+}
+
+export function pathStarted(
+  draft: Mut<UrlDraft>,
+  text: Read<string>,
+  from: int,
+  to: int,
+): void {
+  const isEmpty = from >= to;
+  if (isEmpty && !draft.isSpecial()) {
+    return;
+  }
+  if (!isEmpty && draft.isSlash(unitAt(text, from))) {
+    return pathAdded(draft, text, from + 1, to);
+  }
+
+  pathAdded(draft, text, from, to);
+}

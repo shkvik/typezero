@@ -1,0 +1,328 @@
+import { replace } from "tz:mem";
+import {
+  UrlSet,
+  hexOfUnit,
+  isEscaped,
+  kNoUnit,
+  kPercentUnit,
+  unitAt,
+} from "./url_sets.tz";
+
+export const kSpaceUnit = 32;
+
+const kPlusUnit = 43;
+const kBadPoint = 65533;
+const kEscapes =
+  "%00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F%10%11%12%13%14%15%16%17" +
+  "%18%19%1A%1B%1C%1D%1E%1F%20%21%22%23%24%25%26%27%28%29%2A%2B%2C%2D%2E%2F" +
+  "%30%31%32%33%34%35%36%37%38%39%3A%3B%3C%3D%3E%3F%40%41%42%43%44%45%46%47" +
+  "%48%49%4A%4B%4C%4D%4E%4F%50%51%52%53%54%55%56%57%58%59%5A%5B%5C%5D%5E%5F" +
+  "%60%61%62%63%64%65%66%67%68%69%6A%6B%6C%6D%6E%6F%70%71%72%73%74%75%76%77" +
+  "%78%79%7A%7B%7C%7D%7E%7F%80%81%82%83%84%85%86%87%88%89%8A%8B%8C%8D%8E%8F" +
+  "%90%91%92%93%94%95%96%97%98%99%9A%9B%9C%9D%9E%9F%A0%A1%A2%A3%A4%A5%A6%A7" +
+  "%A8%A9%AA%AB%AC%AD%AE%AF%B0%B1%B2%B3%B4%B5%B6%B7%B8%B9%BA%BB%BC%BD%BE%BF" +
+  "%C0%C1%C2%C3%C4%C5%C6%C7%C8%C9%CA%CB%CC%CD%CE%CF%D0%D1%D2%D3%D4%D5%D6%D7" +
+  "%D8%D9%DA%DB%DC%DD%DE%DF%E0%E1%E2%E3%E4%E5%E6%E7%E8%E9%EA%EB%EC%ED%EE%EF" +
+  "%F0%F1%F2%F3%F4%F5%F6%F7%F8%F9%FA%FB%FC%FD%FE%FF";
+const kFirstLead = 55296;
+const kFirstTrail = 56320;
+const kLastTrail = 57343;
+export const kPairBase = 65536;
+const kLastPoint = 1114111;
+
+export function pointAt(text: Read<string>, at: int): int {
+  const unit = unitAt(text, at);
+  if (unit < kFirstLead || unit > kLastTrail) {
+    return unit;
+  }
+
+  const next = unitAt(text, at + 1);
+  const isPair =
+    unit < kFirstTrail && next >= kFirstTrail && next <= kLastTrail;
+  if (!isPair) {
+    return kBadPoint;
+  }
+
+  return ((unit - kFirstLead) << 10) + (next - kFirstTrail) + kPairBase;
+}
+
+export function isPairAt(text: Read<string>, at: int): boolean {
+  return pointAt(text, at) >= kPairBase;
+}
+
+function byteEscaped(byte: int): string {
+  const at = (byte & 255) * 3;
+
+  return kEscapes.slice(at, at + 3);
+}
+
+export function bytesOfPoint(point: int): int {
+  const last = 128 | (point & 63);
+  if (point < 128) {
+    return point;
+  }
+  if (point < 2048) {
+    return (192 | (point >> 6)) | (last << 8);
+  }
+
+  const third = 128 | ((point >> 6) & 63);
+  if (point < kPairBase) {
+    return (224 | (point >> 12)) | (third << 8) | (last << 16);
+  }
+
+  const second = 128 | ((point >> 12) & 63);
+
+  return (
+    (240 | (point >> 18)) | (second << 8) | (third << 16) | (last << 24)
+  );
+}
+
+function escapedFrom(
+  text: Read<string>,
+  from: int,
+  to: int,
+  set: UrlSet,
+): int {
+  for (let at = from; at < to; at++) {
+    if (isEscaped(unitAt(text, at), set)) {
+      return at;
+    }
+  }
+
+  return to;
+}
+
+export function escapedPart(
+  text: Read<string>,
+  from: int,
+  to: int,
+  set: UrlSet,
+): string {
+  let at = escapedFrom(text, from, to, set);
+  if (at >= to) {
+    return text.slice(from, to);
+  }
+
+  const isForm = set == UrlSet.Form;
+  let out = text.slice(from, at);
+
+  while (at < to) {
+    const point = pointAt(text, at);
+    if (isForm && point == kSpaceUnit) {
+      out += "+";
+    } else {
+      let bytes = bytesOfPoint(point);
+
+      out += byteEscaped(bytes & 255);
+      bytes = bytes >> 8;
+
+      while (bytes != 0) {
+        out += byteEscaped(bytes & 255);
+        bytes = bytes >> 8;
+      }
+    }
+    if (point >= kPairBase) {
+      at += 1;
+    }
+
+    const start = at + 1;
+    at = escapedFrom(text, start, to, set);
+    if (at > start) {
+      out += text.slice(start, at);
+    }
+  }
+
+  return out;
+}
+
+export function escapedText(text: Read<string>, set: UrlSet): string {
+  return escapedPart(text, 0, text.length, set);
+}
+
+export function escapedByteAt(text: Read<string>, at: int, to: int): int {
+  if (at + 2 >= to || unitAt(text, at) != kPercentUnit) {
+    return kNoUnit;
+  }
+
+  const high = hexOfUnit(unitAt(text, at + 1));
+  const low = hexOfUnit(unitAt(text, at + 2));
+  if (high < 0 || low < 0) {
+    return kNoUnit;
+  }
+
+  return high * 16 + low;
+}
+
+export class UrlDecoder {
+  private text: string;
+  private point: int;
+  private needed: int;
+  private least: int;
+  private most: int;
+  private isBroken: boolean;
+
+  public constructor(text: string) {
+    this.text = text;
+    this.point = 0;
+    this.needed = 0;
+    this.least = 128;
+    this.most = 191;
+    this.isBroken = false;
+  }
+
+  public readonly isWhole(): boolean {
+    return !this.isBroken && this.needed == 0;
+  }
+
+  public readonly isBad(): boolean {
+    return this.isBroken;
+  }
+
+  public add(part: Read<string>): void {
+    this.finish();
+    this.text += part;
+  }
+
+  public finish(): void {
+    if (this.needed > 0) {
+      this.refuse();
+    }
+  }
+
+  private refuse(): void {
+    this.isBroken = true;
+    this.needed = 0;
+    this.least = 128;
+    this.most = 191;
+    this.text += "\ufffd";
+  }
+
+  public addByte(byte: int): void {
+    if (this.needed == 0) {
+      return this.startByte(byte);
+    }
+    if (byte < this.least || byte > this.most) {
+      this.refuse();
+
+      return this.startByte(byte);
+    }
+
+    this.point = this.point * 64 + (byte & 63);
+    this.needed -= 1;
+    this.least = 128;
+    this.most = 191;
+
+    const point = this.point;
+    if (this.needed == 0 && point >= 0 && point <= kLastPoint) {
+      this.text += String.fromCodePoint(point);
+    }
+  }
+
+  private startByte(byte: int): void {
+    if (byte < 128) {
+      this.text += String.fromCharCode(byte);
+
+      return;
+    }
+    if (byte < 194 || byte > 244) {
+      return this.refuse();
+    }
+    if (byte < 224) {
+      this.needed = 1;
+      this.point = byte & 31;
+
+      return;
+    }
+    if (byte < 240) {
+      this.needed = 2;
+      this.point = byte & 15;
+
+      if (byte == 224) {
+        this.least = 160;
+      }
+      if (byte == 237) {
+        this.most = 159;
+      }
+
+      return;
+    }
+
+    this.needed = 3;
+    this.point = byte & 7;
+
+    if (byte == 240) {
+      this.least = 144;
+    }
+    if (byte == 244) {
+      this.most = 143;
+    }
+  }
+
+  public taken(): string {
+    this.finish();
+
+    return replace(this.text, "");
+  }
+}
+
+function decodedFrom(
+  text: Read<string>,
+  from: int,
+  to: int,
+  isForm: boolean,
+): int {
+  for (let at = from; at < to; at++) {
+    const unit = unitAt(text, at);
+    const isLone =
+      unit >= kFirstLead && unit <= kLastTrail && !isPairAt(text, at);
+    if (unit == kPercentUnit || isLone) {
+      return at;
+    }
+    if (isForm && unit == kPlusUnit) {
+      return at;
+    }
+    if (unit >= kFirstLead && unit <= kLastTrail) {
+      at += 1;
+    }
+  }
+
+  return to;
+}
+
+export function decodedPart(
+  text: Read<string>,
+  from: int,
+  to: int,
+  isForm: boolean,
+): string {
+  let at = decodedFrom(text, from, to, isForm);
+  if (at >= to) {
+    return text.slice(from, to);
+  }
+
+  const out = new UrlDecoder(text.slice(from, at));
+
+  while (at < to) {
+    const byte = escapedByteAt(text, at, to);
+    const unit = unitAt(text, at);
+
+    if (byte >= 0) {
+      out.addByte(byte);
+      at += 2;
+    } else if (unit == kPlusUnit) {
+      out.add(" ");
+    } else if (unit == kPercentUnit) {
+      out.add("%");
+    } else {
+      out.add("\ufffd");
+    }
+
+    const start = at + 1;
+    at = decodedFrom(text, start, to, isForm);
+    if (at > start) {
+      out.add(text.slice(start, at));
+    }
+  }
+
+  return out.taken();
+}

@@ -1,0 +1,92 @@
+// A field checked in place is read as what the check said: a Json, a choice.
+type Box = {
+  readonly value: Json;
+  readonly choice: string | string[];
+  readonly more: unknown;
+};
+
+class Holder {
+  public value: Json;
+  public choice: string | int;
+
+  public constructor(value: Own<Json>) {
+    this.value = value;
+    this.choice = "word";
+  }
+
+  public readonly size(): int {
+    if (Array.isArray(this.value)) {
+      return this.value.length;
+    }
+
+    return -1;
+  }
+}
+
+function made(count: int): Result<string | int, string> {
+  if (count > 1) {
+    return ok("many");
+  }
+
+  return ok(count);
+}
+
+function boxed(box: Read<Box>): void {
+  if (Array.isArray(box.value)) {
+    console.log(box.value.length, box.value[1]);
+    for (const one of box.value) {
+      console.log(one);
+    }
+  }
+  if (Array.isArray(box.choice)) {
+    console.log(box.choice.length);
+  }
+  if (Array.isArray(box.more)) {
+    console.log(box.more.length);
+  }
+}
+
+function read(text: string): void {
+  const found = JSON.parse(text);
+  if (found.isOk() && Array.isArray(found.value)) {
+    for (const one of found.value) {
+      console.log("item", one);
+    }
+    console.log(found.value.length);
+  }
+  if (found.isOk() && typeof found.value == "string") {
+    console.log(found.value.length, found.value.toUpperCase());
+  }
+}
+
+function results(): void {
+  for (const count of [1, 2]) {
+    const one = made(count);
+    if (one.isOk() && typeof one.value == "string") {
+      console.log(one.value.length);
+    } else if (one.isOk()) {
+      console.log(one.value);
+    }
+  }
+}
+
+function main(): void {
+  const text = '["code",[1,2],{"a":7}]';
+  const value = JSON.parse(text).unwrapOr([]);
+
+  boxed({ value, choice: ["a", "b"], more: ["z"] });
+  read(text);
+  read('"word"');
+  results();
+
+  const holder = new Holder(JSON.parse(text).unwrapOr([]));
+  console.log(holder.size());
+  if (Array.isArray(holder.value)) {
+    console.log(holder.value.length);
+  }
+  if (typeof holder.choice == "string") {
+    console.log(holder.choice.length, holder.choice.toUpperCase());
+  }
+}
+
+main();

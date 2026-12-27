@@ -33,6 +33,10 @@ import {
   ArrayCallback,
   CallbackPlan,
 } from "../../types/expression-types.types.tz";
+import {
+  kUriErrorName,
+  kUriValueNames,
+} from "../../../callback-rules/const/callback-rules.const.tz";
 
 partial class ExpressionTypes {
   private callbackArgumentsCheck(
@@ -284,6 +288,15 @@ partial class ExpressionTypes {
     return variable?.isConst == true && init?.kind == ExprKind.Function;
   }
 
+  private isChoiceWith(wanted: Type, given: Type): boolean {
+    const choice = this.types.definedType(wanted);
+    if (choice.kind != TypeKind.Union) {
+      return false;
+    }
+
+    return this.types.store.partsOf(choice).some((one) => one.id == given.id);
+  }
+
   private callbackParamsCheck(
     arg: Expr,
     type: FunctionType,
@@ -306,6 +319,7 @@ partial class ExpressionTypes {
 
       const isFitting =
         param.type.id == given.id ||
+        this.isChoiceWith(param.type, given) ||
         (param.kind == ParameterKind.Optional &&
           this.types.definedType(param.type).id == given.id);
       if (!isFitting) {
@@ -424,6 +438,13 @@ partial class ExpressionTypes {
     if (item != undefined && kPlainClasses.includes(name)) {
       return this.wordFunction(name, item);
     }
+
+    const isText = item != undefined && item.kind == TypeKind.String;
+    const isUri = kUriValueNames.includes(name);
+    const isGiven = isText && isUri && this.isGlobalUse(expr, module);
+    if (item != undefined && isGiven) {
+      return this.wordFunction(name, item);
+    }
     if (wanted == undefined) {
       return undefined;
     }
@@ -479,6 +500,17 @@ partial class ExpressionTypes {
     return this.types.store.functionOf(made);
   }
 
+  private uriResult(): Type {
+    const error = this.types.libraryShape(kUriErrorName, []);
+    if (error == undefined) {
+      return this.types.store.plain(TypeKind.Error);
+    }
+
+    const text = this.types.store.plain(TypeKind.String);
+
+    return this.types.store.resultOf(text, error);
+  }
+
   private wordResult(name: string, given: Type): Type {
     const store = this.types.store;
 
@@ -486,7 +518,12 @@ partial class ExpressionTypes {
       case "Boolean":
         return store.plain(TypeKind.Boolean);
       case "String":
+      case "encodeURI":
+      case "encodeURIComponent":
         return store.plain(TypeKind.String);
+      case "decodeURI":
+      case "decodeURIComponent":
+        return this.uriResult();
       default:
         return this.numberFor(given);
     }

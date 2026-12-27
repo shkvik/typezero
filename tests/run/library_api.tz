@@ -17,18 +17,16 @@ console.log(target.dispatchEvent(ping), ping.immediateStopped(), ping.eventPhase
 const again = new Event("again")
 console.log(again.dispatchOn(target, () => console.log("inside", again.dispatchOn(target, () => {}))))
 
-// The parameters of a URL tell it what changed; replace sets them from a text.
+// The parameters of a URL are its query; replace sets them from a text.
 const url = new URL("https://example.com/a?x=1")
-const seen: (string | undefined)[] = []
-url.searchParams.watch((query) => seen.push(query))
 url.searchParams.append("y", "2 3")
 console.log(url.href(), url.search())
 url.searchParams.replace("z=9")
 console.log(url.href(), url.searchParams.get("z"), url.searchParams.size())
 url.setSearch("?q=a b")
 console.log(url.href(), url.searchParams.get("q"))
-url.searchParams.replace()
-console.log(url.href(), JSON.stringify(seen))
+url.searchParams.replace(undefined)
+console.log(url.href(), url.searchParams.query())
 
 // A stream says whether it was read.
 const stream = new ReadableStream<string>({ start: (c) => { c.enqueue("a"); c.close() } })

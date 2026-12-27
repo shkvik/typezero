@@ -463,6 +463,8 @@ partial class ExpressionTypes {
         return this.types.store.plain(TypeKind.String);
       case TypeKind.Iterator:
         return this.types.store.iteratorShapeOf(base).yielded;
+      case TypeKind.Instance:
+        return this.instanceItem(base) ?? this.types.store.plain(TypeKind.Error);
       case TypeKind.Dict:
         return this.types.dictItem(
           base.dict,

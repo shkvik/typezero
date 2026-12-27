@@ -365,7 +365,10 @@ partial class OwnershipCheck {
 
       for (const key of this.usesOf(code)) {
         const at = this.declareSteps.get(key) ?? kNoStep;
-        if (at > call.order) {
+        const place = this.constants.get(key) ?? this.staticPlaces.get(key);
+        const isReady =
+          place != undefined && this.isLibraryModule(place.module);
+        if (at > call.order && !isReady) {
           return key;
         }
       }

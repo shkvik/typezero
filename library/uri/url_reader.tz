@@ -1,0 +1,437 @@
+import {
+  UrlDraft,
+  UrlKind,
+} from "./url_draft.tz";
+import { escapedPart } from "./url_escapes.tz";
+import { hostPlaced } from "./url_hosts.tz";
+import {
+  isDrivePath,
+  isDriveAt,
+  pathAdded,
+  pathShorten,
+  pathStarted,
+  startsWithDrive,
+} from "./url_paths.tz";
+import { UrlSet, isDigitUnit, isLetterUnit, unitAt } from "./url_sets.tz";
+
+export const kMostPort = 65535;
+
+const kSlashUnit = 47;
+const kHashUnit = 35;
+const kQueryUnit = 63;
+const kColonUnit = 58;
+
+export function portRead(text: Read<string>, from: int, to: int): int {
+  let port = 0;
+
+  for (let at = from; at < to; at++) {
+    const unit = unitAt(text, at);
+    if (!isDigitUnit(unit)) {
+      return -1;
+    }
+
+    port = port * 10 + unit - 48;
+    if (port > kMostPort) {
+      return -1;
+    }
+  }
+
+  return port;
+}
+
+export function urlCleaned(text: Read<string>): string {
+  let from = 0;
+  let to = text.length;
+
+  while (from < to && unitAt(text, from) <= 32) {
+    from += 1;
+  }
+
+  while (to > from && unitAt(text, to - 1) <= 32) {
+    to -= 1;
+  }
+
+  const inner = text.slice(from, to);
+  const isClean =
+    !inner.includes("\t") && !inner.includes("\n") && !inner.includes("\r");
+  if (isClean) {
+    return inner;
+  }
+
+  return urlJoined(inner);
+}
+
+export function urlJoined(text: Read<string>): string {
+  return text.replaceAll("\t", "").replaceAll("\n", "").replaceAll("\r", "");
+}
+
+export function schemeEnd(text: Read<string>): int {
+  if (!isLetterUnit(unitAt(text, 0))) {
+    return -1;
+  }
+
+  for (let at = 1; at < text.length; at++) {
+    const unit = unitAt(text, at);
+    if (unit == kColonUnit) {
+      return at;
+    }
+
+    const isInScheme =
+      isLetterUnit(unit) || isDigitUnit(unit) || unit == 43 || unit == 45 ||
+      unit == 46;
+    if (!isInScheme) {
+      return -1;
+    }
+  }
+
+  return -1;
+}
+
+export function hostEndIn(text: Read<string>, from: int, to: int): int {
+  let isInside = false;
+
+  for (let at = from; at < to; at++) {
+    const unit = unitAt(text, at);
+    if (unit == kColonUnit && !isInside) {
+      return at;
+    }
+    if (unit == 91) {
+      isInside = true;
+    }
+    if (unit == 93) {
+      isInside = false;
+    }
+  }
+
+  return to;
+}
+
+export class UrlReader {
+  private readonly text: string;
+  public readonly draft: UrlDraft;
+
+  public constructor(text: string) {
+    this.text = text;
+    this.draft = new UrlDraft();
+  }
+
+  public read(base: Read<UrlDraft> | undefined): boolean {
+    const colon = schemeEnd(this.text);
+    if (colon < 0) {
+      return this.withoutScheme(base);
+    }
+
+    const scheme = this.text.slice(0, colon).toLowerCase();
+    const isSame = base != undefined && base.scheme == scheme;
+    const from = colon + 1;
+
+    this.draft.setScheme(scheme);
+
+    if (this.draft.kind == UrlKind.File) {
+      return this.fileRead(from, base);
+    }
+
+    const isRooted =
+      unitAt(this.text, from) == kSlashUnit &&
+      unitAt(this.text, from + 1) == kSlashUnit;
+    if (this.draft.isSpecial()) {
+      if (isSame && !isRooted) {
+        return this.relativeRead(from, base);
+      }
+
+      return this.authorityRead(this.slashesAfter(from));
+    }
+    if (isRooted) {
+      return this.authorityRead(from + 2);
+    }
+    if (unitAt(this.text, from) == kSlashUnit) {
+      return this.pathRead(from);
+    }
+
+    return this.opaqueRead(from);
+  }
+
+  private withoutScheme(base: Read<UrlDraft> | undefined): boolean {
+    if (base == undefined) {
+      return false;
+    }
+
+    const isHash = unitAt(this.text, 0) == kHashUnit;
+    if (base.isOpaque && !isHash) {
+      return false;
+    }
+
+    this.draft.setScheme(base.scheme);
+
+    if (base.isOpaque) {
+      this.draft.isOpaque = true;
+      this.draft.path = base.path;
+      this.draft.query = base.query;
+
+      return this.tailRead(0);
+    }
+    if (base.kind == UrlKind.File) {
+      return this.fileRead(0, base);
+    }
+
+    return this.relativeRead(0, base);
+  }
+
+  private readonly slashesAfter(from: int): int {
+    let at = from;
+
+    while (this.draft.isSlash(unitAt(this.text, at))) {
+      at += 1;
+    }
+
+    return at;
+  }
+
+  private readonly pathEnd(from: int): int {
+    for (let at = from; at < this.text.length; at++) {
+      const unit = unitAt(this.text, at);
+      if (unit == kQueryUnit || unit == kHashUnit) {
+        return at;
+      }
+    }
+
+    return this.text.length;
+  }
+
+  private tailRead(from: int): boolean {
+    let hash = from;
+
+    if (unitAt(this.text, from) == kQueryUnit) {
+      hash = this.text.indexOf("#", from);
+      if (hash < 0) {
+        hash = this.text.length;
+      }
+
+      this.draft.query = queryEscaped(this.draft, this.text, from + 1, hash);
+    }
+    if (unitAt(this.text, hash) == kHashUnit) {
+      const end = this.text.length;
+
+      this.draft.hash = escapedPart(
+        this.text,
+        hash + 1,
+        end,
+        UrlSet.Fragment,
+      );
+    }
+
+    return true;
+  }
+
+  private pathRead(from: int): boolean {
+    const end = this.pathEnd(from);
+
+    pathStarted(this.draft, this.text, from, end);
+
+    return this.tailRead(end);
+  }
+
+  private opaqueRead(from: int): boolean {
+    const end = this.pathEnd(from);
+
+    this.draft.isOpaque = true;
+    this.draft.path = escapedPart(this.text, from, end, UrlSet.Control);
+
+    if (end < this.text.length && this.draft.path.endsWith(" ")) {
+      const last = this.draft.path.length - 1;
+
+      this.draft.path = `${this.draft.path.slice(0, last)}%20`;
+    }
+
+    return this.tailRead(end);
+  }
+
+  private relativeRead(
+    from: int,
+    base: Read<UrlDraft> | undefined,
+  ): boolean {
+    if (base == undefined) {
+      return false;
+    }
+
+    const first = unitAt(this.text, from);
+    if (this.draft.isSlash(first)) {
+      if (this.draft.isSlash(unitAt(this.text, from + 1))) {
+        if (this.draft.isSpecial()) {
+          return this.authorityRead(this.slashesAfter(from));
+        }
+
+        return this.authorityRead(from + 2);
+      }
+
+      this.draft.takeHost(base);
+
+      return this.pathRead(from);
+    }
+
+    this.draft.takeHost(base);
+    this.draft.path = base.path;
+
+    return this.besideRead(from, base);
+  }
+
+  private besideRead(from: int, base: Read<UrlDraft>): boolean {
+    const end = this.pathEnd(from);
+    if (end > from) {
+      pathShorten(this.draft);
+      pathAdded(this.draft, this.text, from, end);
+
+      return this.tailRead(end);
+    }
+    if (unitAt(this.text, from) != kQueryUnit) {
+      this.draft.query = base.query;
+    }
+
+    return this.tailRead(from);
+  }
+
+  private authorityRead(from: int): boolean {
+    let end = this.pathEnd(from);
+
+    for (let at = from; at < end; at++) {
+      if (this.draft.isSlash(unitAt(this.text, at))) {
+        end = at;
+      }
+    }
+
+    const mark = this.text.slice(from, end).lastIndexOf("@");
+    let start = from;
+
+    if (mark >= 0) {
+      start = from + mark + 1;
+      this.userRead(from, from + mark);
+
+      if (start >= end) {
+        return false;
+      }
+    }
+
+    const hostEnd = hostEndIn(this.text, start, end);
+    const isEmpty = hostEnd == start;
+    if (isEmpty && (this.draft.isSpecial() || hostEnd < end)) {
+      return false;
+    }
+
+    if (!hostPlaced(this.draft, this.text.slice(start, hostEnd))) {
+      return false;
+    }
+
+    if (hostEnd + 1 < end) {
+      const port = portRead(this.text, hostEnd + 1, end);
+      if (port < 0) {
+        return false;
+      }
+
+      this.draft.setPort(port);
+    }
+
+    return this.pathRead(end);
+  }
+
+  private userRead(from: int, to: int): void {
+    const colon = this.text.slice(from, to).indexOf(":");
+    if (colon < 0) {
+      this.draft.user = escapedPart(this.text, from, to, UrlSet.User);
+
+      return;
+    }
+
+    const split = from + colon;
+
+    this.draft.user = escapedPart(this.text, from, split, UrlSet.User);
+    this.draft.secret = escapedPart(this.text, split + 1, to, UrlSet.User);
+  }
+
+  private fileRead(from: int, base: Read<UrlDraft> | undefined): boolean {
+    this.draft.host = "";
+
+    const first = unitAt(this.text, from);
+    if (this.draft.isSlash(first)) {
+      if (this.draft.isSlash(unitAt(this.text, from + 1))) {
+        return this.fileHostRead(from + 2);
+      }
+
+      return this.fileRootRead(from + 1, base);
+    }
+    if (base == undefined || base.kind != UrlKind.File) {
+      return this.fileRest(from);
+    }
+
+    this.draft.host = base.host;
+    this.draft.path = base.path;
+
+    if (startsWithDrive(this.text, from)) {
+      this.draft.path = "";
+
+      return this.fileRest(from);
+    }
+
+    return this.besideRead(from, base);
+  }
+
+  private fileRest(from: int): boolean {
+    const end = this.pathEnd(from);
+
+    pathAdded(this.draft, this.text, from, end);
+
+    return this.tailRead(end);
+  }
+
+  private fileRootRead(
+    from: int,
+    base: Read<UrlDraft> | undefined,
+  ): boolean {
+    if (base != undefined && base.kind == UrlKind.File) {
+      const drive = base.path.slice(0, 3);
+      const isDriveKept =
+        isDrivePath(drive) &&
+        (base.path.length == 3 || unitAt(base.path, 3) == kSlashUnit) &&
+        !startsWithDrive(this.text, from);
+
+      this.draft.host = base.host;
+
+      if (isDriveKept) {
+        this.draft.path = drive;
+      }
+    }
+
+    return this.fileRest(from);
+  }
+
+  private fileHostRead(from: int): boolean {
+    let end = this.pathEnd(from);
+
+    for (let at = from; at < end; at++) {
+      if (this.draft.isSlash(unitAt(this.text, at))) {
+        end = at;
+      }
+    }
+
+    if (end - from == 2 && isDriveAt(this.text, from)) {
+      return this.fileRest(from);
+    }
+    if (end > from && !hostPlaced(this.draft, this.text.slice(from, end))) {
+      return false;
+    }
+
+    return this.pathRead(end);
+  }
+}
+
+export function queryEscaped(
+  draft: Read<UrlDraft>,
+  text: Read<string>,
+  from: int,
+  to: int,
+): string {
+  if (draft.isSpecial()) {
+    return escapedPart(text, from, to, UrlSet.SpecialQuery);
+  }
+
+  return escapedPart(text, from, to, UrlSet.Query);
+}

@@ -543,7 +543,12 @@ function jsonObject(
 
     return true;
   }
-  if ((flags & regexFlag()) != 0) {
+  if (hasUrlFlag(flags, urlFlag())) {
+    jsonQuoted(out, urlText(object, layout));
+
+    return true;
+  }
+  if ((flags & regexFlag()) != 0 || hasUrlFlag(flags, paramsFlag())) {
     out.add("{}");
 
     return true;

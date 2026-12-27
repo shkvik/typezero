@@ -438,9 +438,44 @@ export const kRuntimeModules = [
   "tz:regex/parse",
   "tz:regex/quick",
   "tz:regex/edits",
+  "tz:url",
+  "tz:url/sets",
+  "tz:url/escapes",
+  "tz:url/addresses",
+  "tz:url/draft",
+  "tz:url/paths",
+  "tz:url/hosts",
+  "tz:url/reader",
+  "tz:url/head",
+  "tz:url/quick",
+  "tz:url/queries",
+  "tz:url/changes",
+  "tz:url/domains",
+  "tz:url/fast",
+  "tz:uris",
+];
+export const kProvenLibraries = [
+  "tz:url",
+  "tz:url/sets",
+  "tz:url/escapes",
+  "tz:url/addresses",
+  "tz:url/draft",
+  "tz:url/paths",
+  "tz:url/hosts",
+  "tz:url/reader",
+  "tz:url/head",
+  "tz:url/quick",
+  "tz:url/queries",
+  "tz:url/changes",
+  "tz:uris",
 ];
 export const kSystemModulePrefix = "tz:win32/";
 export const kFilesModule = "tz:files";
+export const kUrlModule = "tz:url";
+export const kUriModule = "tz:uris";
+export const kUriGlobalModule = "tz:global/uri";
+export const kUrlTextName = "addressText";
+export const kUrlParamsTextName = "paramsText";
 export const kPathsModule = "tz:paths";
 export const kMathsModule = "tz:maths";
 export const kTimeModule = "tz:time";
@@ -619,6 +654,8 @@ export const kKeptByObject =
 export const kDateLayoutFlag = 1048576;
 export const kRegexLayoutFlag = 131072;
 export const kMatchLayoutFlag = 16384;
+export const kUrlLayoutFlag = 33554432;
+export const kUrlParamsLayoutFlag = 67108864;
 export const kClassLayoutFlag = 65536;
 export const kDateName = "Date";
 export const kDateTime = "time";

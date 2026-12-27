@@ -1,0 +1,71 @@
+// The parts of an address, the ways to change them, and a base.
+function shown(url: Read<URL>): void {
+  console.log(url.href(), "|", url.origin(), "|", url.protocol());
+  console.log(url.username(), url.password(), url.host(), url.hostname());
+  console.log(url.port(), url.portNumber(), url.pathname(), url.search());
+  console.log(url.hash(), `${url}` == url.toString());
+}
+
+function parsed(): void {
+  for (const text of [
+    "https://user:pw@example.com:8080/a/b?x=1&y=2#frag",
+    "HTTP://EXAMPLE.com:80/./a/../b/%2e%2E/c d",
+    "http://[2001:db8:0:0:1:0:0:1]:3000/x",
+    "http://0x7f.1/",
+    "https://пример.рф/путь?запрос=значение#часть",
+    "https://faß.de/",
+    "file:///C:/Users/x/../y.txt",
+    "mailto:someone@example.com",
+    "blob:https://a.com/uuid",
+    "http://a b/",
+    "http://h:65536/",
+    "nope",
+  ]) {
+    const url = URL.parse(text);
+    if (url.isOk()) {
+      shown(url.value);
+    } else {
+      console.log(url.error.code, url.error.input, URL.canParse(text));
+    }
+  }
+}
+
+function based(): void {
+  const base = new URL("http://base.com/dir/file?q#f");
+  for (const text of ["", "?x", "#y", "/abs", "../up", "//o.com/p", "./a/b"]) {
+    console.log(URL.parse(text, base).map((url) => url.href()).unwrapOr("?"));
+  }
+  console.log(new URL("c", base).href(), new URL(base).href());
+  console.log(URL.canParse("/x", "http://h"), URL.canParse("/x", "mailto:a"));
+}
+
+function changed(): void {
+  const url = new URL("http://h/p?a=1#top");
+  url.setPathname("/new path");
+  url.setHash("end");
+  url.setPort("8080");
+  url.setHostname("other.org");
+  url.setUsername("me");
+  url.setPassword("s3 cret");
+  console.log(url.href());
+  url.setProtocol("https");
+  url.setPort("443");
+  url.setHost("example.com:9000");
+  url.setSearch("q=1 2");
+  console.log(url.href(), url.portNumber());
+
+  const given = ["81", "x81"];
+  for (const port of given) {
+    const set = url.setPort(port);
+    console.log(set.isOk(), url.host());
+  }
+
+  const mail = new URL("mailto:a@b.c");
+  const host = given.join("");
+  console.log(mail.setHost(host).isErr(), mail.href());
+  console.log(url.setHref(host).isErr(), url.setProtocol(host).isErr());
+}
+
+parsed();
+based();
+changed();

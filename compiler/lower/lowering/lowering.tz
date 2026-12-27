@@ -87,6 +87,7 @@ import "./partial/lowering.partial.generics.tz";
 import "./partial/lowering.partial.union-calls.tz";
 import "./partial/lowering.partial.key-hashes.tz";
 import "./partial/lowering.partial.unsafe.tz";
+import "./partial/lowering.partial.urls.tz";
 import "./partial/lowering.partial.word-callbacks.tz";
 import "./partial/lowering.partial.tuple-lists.tz";
 import "./partial/lowering.partial.list-copies.tz";

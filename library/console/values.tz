@@ -37,6 +37,7 @@ import {
   orderWord,
   textOfBytes,
 } from "tz:text";
+import { QueryWalk } from "tz:url/queries";
 import { sqrt } from "tz:win32/ucrt";
 import {
   Raw,
@@ -48,6 +49,7 @@ import {
   copyCells,
   destroyAt,
   doubleBits,
+  isUrlKnown,
   peekAt,
   putAt,
   putUnit,
@@ -124,6 +126,10 @@ function objectFormatted(
     out.add(regexShown(object, layout));
   } else if ((flags & matchFlag()) != 0) {
     matchFormatted(context, out, object, layout, depth);
+  } else if (hasUrlFlag(flags, urlFlag())) {
+    urlFormatted(context, out, object, layout, depth);
+  } else if (hasUrlFlag(flags, paramsFlag())) {
+    paramsFormatted(context, out, object);
   } else if ((flags & 1) != 0) {
     tupleFormatted(context, out, object, layout, depth);
   } else if ((flags & 262144) != 0) {

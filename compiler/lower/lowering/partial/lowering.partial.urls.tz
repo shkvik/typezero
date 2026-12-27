@@ -1,0 +1,101 @@
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kUriValueNames } from "../../../semantic/code/callback-rules/const/callback-rules.const.tz";
+import { ValueTarget } from "../../../semantic/code/expression-types/types/expression-types.types.tz";
+import {
+  kUriGlobalModule,
+  kUriModule,
+  kUrlLayoutFlag,
+  kUrlModule,
+  kUrlParamsLayoutFlag,
+  kUrlParamsTextName,
+  kUrlTextName,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+
+partial class Lowering {
+  private uriCalled(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const text = this.stringCalled(frame, call);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kUriModule, name };
+    const made = this.runtimeFunctionCall(frame, target, [], [text], call.loc);
+
+    this.dropping(frame, text);
+
+    return made;
+  }
+
+  private isUrlType(type: Type): boolean {
+    if (type.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const home = this.values.types.program.modules[type.module];
+
+    return home?.name == kUrlModule;
+  }
+
+  private urlTextOf(
+    frame: Frame,
+    value: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const isUrl = value.tz.kind == TypeKind.Instance && value.tz.name == "URL";
+    const name = this.pick(isUrl, kUrlTextName, kUrlParamsTextName);
+    const target: RuntimeTarget = { module: kUrlModule, name };
+    const text = this.runtimeFunctionCall(frame, target, [], [value], loc);
+
+    this.dropping(frame, value);
+
+    return text;
+  }
+
+  private urlFlags(decl: ClassDecl): int {
+    const url = this.classNamedIn(kUrlModule, "URL");
+    const params = this.classNamedIn(kUrlModule, "URLSearchParams");
+    if (url != undefined && decl.id == url.id) {
+      return kUrlLayoutFlag;
+    }
+    if (params != undefined && decl.id == params.id) {
+      return kUrlParamsLayoutFlag;
+    }
+
+    return 0;
+  }
+
+  private valueFunctionOf(
+    frame: Read<Frame>,
+    expr: NameExpr,
+  ): ValueTarget | undefined {
+    const target = this.values.valueTargetOf(expr, frame.module);
+    const home = this.values.types.program.modules[target?.module ?? -1];
+    const isBuiltin =
+      home != undefined &&
+      home.name == kUriGlobalModule &&
+      kUriValueNames.includes(expr.name);
+    if (!isBuiltin) {
+      return target;
+    }
+
+    const module = this.moduleIdNamed(kUriModule);
+    const fn = this.functionNamed(module, expr.name);
+    if (module == undefined || fn == undefined) {
+      return target;
+    }
+
+    return { module, kind: SymbolKind.Function, loc: fn.loc };
+  }
+}

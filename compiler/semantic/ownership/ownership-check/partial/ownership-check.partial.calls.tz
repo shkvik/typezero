@@ -564,6 +564,9 @@ partial class OwnershipCheck {
       }
 
       const operand = this.argumentOperand(exprExpr, callback, isMoving);
+
+      this.walkedIterator(arg.spread, exprExpr, operand);
+
       if (arg.spread && this.isSpreadOfCopies(tree.exprOf(arg.exprId))) {
         const argExpr = tree.exprOf(arg.exprId);
         const copy = this.copyOperand(argExpr.loc);

@@ -1,0 +1,92 @@
+import { UrlDecoder, escapedByteAt } from "tz:url/escapes";
+import { quickEscaped } from "tz:url/fast";
+import { UrlSet, unitAt } from "tz:url/sets";
+
+const kBrokenText = "URI malformed";
+const kPercentUnit = 37;
+const kKeptUnits = ";/?:@&=+$,#";
+
+export function encodeURI(text: Read<string>): string {
+  return quickEscaped(text, UrlSet.Address);
+}
+
+export function encodeURIComponent(text: Read<string>): string {
+  return quickEscaped(text, UrlSet.Component);
+}
+
+export function decodeURI(text: Read<string>): Result<string, UriError> {
+  return textRead(text, true);
+}
+
+export function decodeURIComponent(
+  text: Read<string>,
+): Result<string, UriError> {
+  return textRead(text, false);
+}
+
+function textRead(
+  text: Read<string>,
+  isKeeping: boolean,
+): Result<string, UriError> {
+  let at = text.indexOf("%");
+  if (at < 0) {
+    return ok(text.slice(0));
+  }
+
+  const out = new UrlDecoder(text.slice(0, at));
+
+  while (at < text.length) {
+    const byte = escapedByteAt(text, at, text.length);
+    if (byte < 0) {
+      return broken();
+    }
+
+    if (isKeeping && isKept(byte)) {
+      out.add(text.slice(at, at + 3));
+    } else {
+      out.addByte(byte);
+    }
+
+    at += 3;
+
+    if (unitAt(text, at) != kPercentUnit) {
+      const next = text.indexOf("%", at);
+      const end = endOr(next, text.length);
+
+      if (end > at || !out.isWhole()) {
+        out.add(text.slice(at, end));
+      }
+
+      at = end;
+    }
+    if (out.isBad()) {
+      return broken();
+    }
+  }
+
+  return ok(out.taken());
+}
+
+function endOr(found: int, size: int): int {
+  if (found < 0) {
+    return size;
+  }
+
+  return found;
+}
+
+function isKept(byte: int): boolean {
+  if (byte > 127) {
+    return false;
+  }
+
+  return kKeptUnits.includes(String.fromCharCode(byte));
+}
+
+function broken(): Result<string, UriError> {
+  return err({
+    kind: "URI_ERROR",
+    code: "ERR_INVALID_URI",
+    message: kBrokenText,
+  });
+}

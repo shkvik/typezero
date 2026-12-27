@@ -1,0 +1,318 @@
+import { replace } from "tz:mem";
+import { UrlKind, kindOfScheme, portOfKind } from "./url_draft.tz";
+import { escapedByteAt } from "./url_escapes.tz";
+import { UrlHead } from "./url_head.tz";
+import {
+  UrlSet,
+  isDigitUnit,
+  isEscaped,
+  kNoUnit,
+  unitAt,
+} from "./url_sets.tz";
+
+const kSlashUnit = 47;
+const kDotUnit = 46;
+const kDashUnit = 45;
+const kColonUnit = 58;
+const kAtUnit = 64;
+const kQueryUnit = 63;
+const kHashUnit = 35;
+const kPercentUnit = 37;
+const kMostPort = 65535;
+
+export class UrlScan {
+  private head: UrlHead;
+  private queryStart: int;
+  private hashStart: int;
+
+  public constructor() {
+    this.head = new UrlHead();
+    this.queryStart = 0;
+    this.hashStart = 0;
+  }
+
+  public readonly query(text: Read<string>): string | undefined {
+    if (this.queryStart >= this.hashStart) {
+      return undefined;
+    }
+
+    return text.slice(this.queryStart + 1, this.hashStart);
+  }
+
+  public readonly hash(text: Read<string>): string | undefined {
+    if (this.hashStart >= text.length) {
+      return undefined;
+    }
+
+    return text.slice(this.hashStart + 1);
+  }
+
+  public headTaken(): UrlHead {
+    return replace(this.head, new UrlHead());
+  }
+
+  public isPlain(text: Read<string>): boolean {
+    const colon = this.schemeEnd(text);
+    if (colon < 0) {
+      return false;
+    }
+
+    const kind = kindOfScheme(text.slice(0, colon));
+    if (kind == UrlKind.Other || kind == UrlKind.File) {
+      return false;
+    }
+
+    this.head.schemeEnd = colon;
+    this.head.userEnd = colon + 3;
+    this.head.hostStart = colon + 3;
+    this.head.hasHost = true;
+
+    if (this.isServerPlain(text, kind)) {
+      return this.isRestPlain(text);
+    }
+    if (!this.isUserPlain(text) || !this.isServerPlain(text, kind)) {
+      return false;
+    }
+
+    return this.isRestPlain(text);
+  }
+
+  private isServerPlain(text: Read<string>, kind: UrlKind): boolean {
+    if (!this.isHostPlain(text) || !this.isPortPlain(text, kind)) {
+      return false;
+    }
+
+    const after = unitAt(text, this.head.pathStart);
+
+    return (
+      after == kSlashUnit ||
+      after == kQueryUnit ||
+      after == kHashUnit ||
+      after == kNoUnit
+    );
+  }
+
+  private isUserPlain(text: Read<string>): boolean {
+    let colon = -1;
+
+    for (let at = this.head.hostStart; at < text.length; at++) {
+      const unit = unitAt(text, at);
+      if (unit == kAtUnit) {
+        return this.userTaken(at, colon);
+      }
+      if (unit == kColonUnit && colon < 0) {
+        colon = at;
+      } else if (isEscaped(unit, UrlSet.User)) {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  private userTaken(end: int, colon: int): boolean {
+    if (colon == end - 1 || end == this.head.hostStart) {
+      return false;
+    }
+
+    this.head.userEnd = end;
+    this.head.hostStart = end + 1;
+
+    if (colon >= 0) {
+      this.head.userEnd = colon;
+    }
+
+    return true;
+  }
+
+  private readonly schemeEnd(text: Read<string>): int {
+    for (let at = 0; at < 6; at++) {
+      const unit = unitAt(text, at);
+      if (unit == kColonUnit) {
+        const isRooted =
+          unitAt(text, at + 1) == kSlashUnit &&
+          unitAt(text, at + 2) == kSlashUnit;
+        if (isRooted) {
+          return at;
+        }
+
+        return -1;
+      }
+      if (unit < 97 || unit > 122) {
+        return -1;
+      }
+    }
+
+    return -1;
+  }
+
+  private isHostPlain(text: Read<string>): boolean {
+    const start = this.head.hostStart;
+    let at = start;
+    let label = start;
+
+    while (at < text.length) {
+      const unit = unitAt(text, at);
+      const isLetter = unit >= 97 && unit <= 122;
+      if (unit == kDotUnit) {
+        if (at == label) {
+          return false;
+        }
+
+        label = at + 1;
+      } else if (!isLetter && !isDigitUnit(unit) && unit != kDashUnit) {
+        break;
+      }
+
+      at += 1;
+    }
+
+    if (at == start || at == label) {
+      return false;
+    }
+
+    this.head.hostEnd = at;
+
+    if (isDigitUnit(unitAt(text, label))) {
+      return this.isAddressPlain(text, start, at);
+    }
+
+    return !text.slice(start, at).includes("xn--");
+  }
+
+  private readonly isAddressPlain(
+    text: Read<string>,
+    from: int,
+    to: int,
+  ): boolean {
+    let numbers = 0;
+    let value = 0;
+    let digits = 0;
+
+    for (let at = from; at < to; at++) {
+      const unit = unitAt(text, at);
+      if (unit == kDotUnit) {
+        numbers += 1;
+        value = 0;
+        digits = 0;
+        continue;
+      }
+      if (!isDigitUnit(unit) || (digits > 0 && value == 0)) {
+        return false;
+      }
+
+      digits += 1;
+      value = value * 10 + unit - 48;
+
+      if (value > 255) {
+        return false;
+      }
+    }
+
+    return numbers == 3;
+  }
+
+  private isPortPlain(text: Read<string>, kind: UrlKind): boolean {
+    const start = this.head.hostEnd;
+
+    this.head.portEnd = start;
+    this.head.pathStart = start;
+
+    if (unitAt(text, start) != kColonUnit) {
+      return true;
+    }
+
+    let at = start + 1;
+    let port = 0;
+
+    while (isDigitUnit(unitAt(text, at)) && port <= kMostPort) {
+      if (at > start + 1 && port == 0) {
+        return false;
+      }
+
+      port = port * 10 + unitAt(text, at) - 48;
+      at += 1;
+    }
+
+    const isSkipped =
+      at == start + 1 || port > kMostPort || port == portOfKind(kind);
+    if (isSkipped) {
+      return false;
+    }
+
+    this.head.port = port;
+    this.head.portEnd = at;
+    this.head.pathStart = at;
+
+    return true;
+  }
+
+  private isRestPlain(text: Read<string>): boolean {
+    const size = text.length;
+    let at = this.head.pathStart;
+    while (at < size) {
+      const unit = unitAt(text, at);
+      if (unit == kQueryUnit || unit == kHashUnit) {
+        break;
+      }
+      if (isEscaped(unit, UrlSet.Path) || unit == 92) {
+        return false;
+      }
+      if (unit == kSlashUnit && this.isDotted(text, at + 1)) {
+        return false;
+      }
+
+      at += 1;
+    }
+
+    const pathEnd = at;
+
+    this.queryStart = at;
+
+    if (unitAt(text, at) == kQueryUnit) {
+      at += 1;
+
+      while (at < size && unitAt(text, at) != kHashUnit) {
+        if (isEscaped(unitAt(text, at), UrlSet.SpecialQuery)) {
+          return false;
+        }
+
+        at += 1;
+      }
+    }
+
+    this.hashStart = at;
+    this.pathTaken(text, pathEnd);
+
+    return this.isHashPlain(text, at + 1);
+  }
+
+  private readonly isDotted(text: Read<string>, at: int): boolean {
+    const unit = unitAt(text, at);
+    if (unit == kPercentUnit) {
+      return escapedByteAt(text, at, text.length) == kDotUnit;
+    }
+
+    return unit == kDotUnit;
+  }
+
+  private pathTaken(text: Read<string>, end: int): void {
+    if (end == this.head.pathStart) {
+      this.head.text = `${text.slice(0, end)}/`;
+
+      return;
+    }
+
+    this.head.text = text.slice(0, end);
+  }
+
+  private readonly isHashPlain(text: Read<string>, from: int): boolean {
+    for (let at = from; at < text.length; at++) {
+      if (isEscaped(unitAt(text, at), UrlSet.Fragment)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+}

@@ -1,0 +1,41 @@
+// The parameters of an address are its own query: a change of one is seen in the other.
+function linked(): void {
+  const url = new URL("https://trocador.app/api/coin?a=1&b=2#top");
+  url.searchParams.set("id", "x y");
+  url.searchParams.append("a", "3&4");
+  console.log(url.href(), url.search());
+  url.searchParams.delete("a");
+  console.log(url.href(), url.searchParams.get("b"), url.searchParams.size());
+  url.setSearch("?z=9&я=é");
+  console.log(url.searchParams.get("z"), url.searchParams.has("b"), url.href());
+  for (const name of ["z", "я"]) {
+    url.searchParams.delete(name);
+  }
+  console.log(url.href(), url.search() == "", [...url.searchParams]);
+}
+
+function made(): void {
+  const params = new URLSearchParams("?a=1&b=%20x+y&a=2&c=%E2%82%AC&&=&d");
+  console.log(params.getAll("a"), params.get("b"), params.get("c"));
+  console.log(params.has("a"), params.has("a", "3"), params.get("none"));
+  console.log(params.toString(), params.size());
+  params.sort();
+  params.set("a", "9");
+  params.delete("b", "other");
+  params.append("e", "é&=+");
+  console.log(params.toString(), [...params.keys()], [...params.values()]);
+  params.forEach((value, key) => console.log(key, value));
+  for (const [name, value] of params) {
+    console.log(name, value.length);
+  }
+
+  const copy = new URLSearchParams(params);
+  copy.append("only", "here");
+  console.log(copy.size() - params.size());
+  console.log(new URLSearchParams({ x: "1", y: "two words" }).toString());
+  console.log(new URLSearchParams([["k", "v"], ["k", "w"]]).toString());
+  console.log(`${copy}` == copy.toString());
+}
+
+linked();
+made();

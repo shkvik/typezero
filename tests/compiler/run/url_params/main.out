@@ -1,0 +1,24 @@
+https://trocador.app/api/coin?a=1&b=2&id=x+y&a=3%264#top ?a=1&b=2&id=x+y&a=3%264
+https://trocador.app/api/coin?b=2&id=x+y#top 2 2
+9 false https://trocador.app/api/coin?z=9&%D1%8F=%C3%A9#top
+https://trocador.app/api/coin#top true []
+[ '1', '2' ]  x y €
+true false undefined
+a=1&b=+x+y&a=2&c=%E2%82%AC&=&d= 6
+=&a=9&b=+x+y&c=%E2%82%AC&d=&e=%C3%A9%26%3D%2B [ '', 'a', 'b', 'c', 'd', 'e' ] [ '', '9', ' x y', '€', '', 'é&=+' ]
+ 
+a 9
+b  x y
+c €
+d 
+e é&=+
+ 0
+a 1
+b 4
+c 1
+d 0
+e 4
+1
+x=1&y=two+words
+k=v&k=w
+true

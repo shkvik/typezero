@@ -1,0 +1,41 @@
+// An iterator that is not 'readonly' may change its object, so it cannot
+// walk over what is only lent for reading.
+class Counter {
+  private count: int;
+
+  public constructor() {
+    this.count = 0;
+  }
+
+  public *[Symbol.iterator](): Generator<int> {
+    this.count += 1;
+    yield this.count;
+  }
+}
+
+class Fixed {
+  public readonly *[Symbol.iterator](): Generator<int> {
+    yield 1;
+  }
+}
+
+function lent(counter: Read<Counter>, fixed: Read<Fixed>): void {
+  for (const one of counter) {
+    console.log(one);
+  }
+  console.log([...counter]);
+  console.log(Math.max(...counter));
+
+  for (const one of fixed) {
+    console.log(one);
+  }
+  console.log([...fixed]);
+}
+
+function changed(counter: Mut<Counter>): void {
+  console.log([...counter]);
+}
+
+const counter = new Counter();
+lent(counter, new Fixed());
+changed(counter);

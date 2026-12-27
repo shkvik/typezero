@@ -1,0 +1,25 @@
+// encodeURIComponent and its family, also as functions given to 'map'.
+function decoded(text: Read<string>): string {
+  return decodeURIComponent(text).unwrapOr("broken");
+}
+
+function main(): void {
+  console.log(encodeURIComponent("a b/ü€😀&=+'~"), encodeURI("а b/?#[]"));
+  console.log(encodeURIComponent(5), encodeURIComponent(true));
+  console.log(encodeURIComponent(1.5), encodeURIComponent(""));
+  console.log(["a b", "c/d"].map(encodeURIComponent), ["é"].map(encodeURI));
+  console.log(decoded("%D0%B0%20b"), decoded("%F0%9F%98%80!"), decoded("+"));
+  for (const text of ["%", "%zz", "%C3", "%C3%28", "%ED%A0%80", "%FF"]) {
+    console.log(decoded(text), decodeURI(text).isErr());
+  }
+  console.log(decodeURI("%2f%20%23%C3%A9").unwrapOr("broken"));
+
+  let ascii = "";
+  for (let code = 0; code < 128; code++) {
+    ascii += String.fromCharCode(code);
+  }
+  console.log(encodeURIComponent(ascii), encodeURI(ascii));
+  console.log(decoded(encodeURIComponent(ascii)) == ascii);
+}
+
+main();

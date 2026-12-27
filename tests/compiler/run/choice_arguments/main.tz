@@ -1,0 +1,46 @@
+// What a call makes on the way goes into a parameter that takes a choice.
+class Dog {
+  public readonly name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+}
+
+function sized(value?: Read<string | string[]>): int {
+  if (value == undefined) {
+    return 0;
+  }
+  if (typeof value == "string") {
+    return value.length;
+  }
+
+  return value.length * 10;
+}
+
+function packed(value: Read<string | Dog[]>): int {
+  if (typeof value == "string") {
+    return value.length;
+  }
+
+  return value.length * 10;
+}
+
+class Holder {
+  public readonly size: int;
+
+  public constructor(value?: Read<string | string[]>) {
+    this.size = sized(value);
+  }
+}
+
+function run(words: Read<string[]>, pack: Read<Dog[]>): void {
+  console.log(sized(words[1] ?? ""), sized(words[9] ?? "none"));
+  console.log(sized(words[1]), sized(words[9]), sized(`${words.length}`));
+  console.log(sized(words.slice(1)), sized(words.concat(["d"])));
+  console.log(new Holder(words[1] ?? "").size, new Holder(words).size);
+  console.log(packed(pack), packed(pack.slice(1)), packed("abc"));
+  console.log(packed(pack.filter((one) => one.name != "a")));
+}
+
+run(["a", "bc", "c"], [new Dog("a"), new Dog("b")]);

@@ -43,7 +43,12 @@ partial class Lowering {
       return kClassLayoutFlag;
     }
 
-    return this.regexFlags(decl);
+    const flags = this.regexFlags(decl);
+    if (flags != 0) {
+      return flags;
+    }
+
+    return this.urlFlags(decl);
   }
 
   private newValue(frame: Frame, expr: NewExpr): IrValue | undefined {
@@ -384,6 +389,13 @@ partial class Lowering {
     }
   }
 
+  private isOtherForm(given: Type, seen: Type): boolean {
+    const isJson = this.isJsonish(given) && !this.isJsonish(seen);
+    const isBox = this.isBoxed(given) && !this.isBoxed(seen);
+
+    return isJson || isBox;
+  }
+
   private seenAs(frame: Frame, loaded: IrValue, expr: Expr): IrValue {
     const seen = this.typeOf(expr);
     if (seen == undefined || seen.kind == TypeKind.Error) {
@@ -396,7 +408,7 @@ partial class Lowering {
     const isNarrowed =
       this.optionalInner(loaded.tz) != undefined &&
       this.optionalInner(seen) == undefined;
-    if (!isNarrowed) {
+    if (!isNarrowed && !this.isOtherForm(loaded.tz, seen)) {
       return loaded;
     }
 

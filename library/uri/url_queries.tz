@@ -1,0 +1,139 @@
+import { decodedPart } from "./url_escapes.tz";
+import { quickEscaped } from "./url_fast.tz";
+import { UrlSet, kPercentUnit, unitAt } from "./url_sets.tz";
+
+const kAndUnit = 38;
+const kEqualUnit = 61;
+const kPlusUnit = 43;
+
+export class QueryWalk {
+  private next: int;
+  private nameStart: int;
+  private nameEnd: int;
+  private end: int;
+
+  public constructor() {
+    this.next = 0;
+    this.nameStart = 0;
+    this.nameEnd = 0;
+    this.end = 0;
+  }
+
+  public step(query: Read<string>): boolean {
+    while (unitAt(query, this.next) == kAndUnit) {
+      this.next += 1;
+    }
+
+    if (this.next >= query.length) {
+      return false;
+    }
+
+    const start = this.next;
+    let at = start;
+    let equal = -1;
+
+    while (at < query.length) {
+      const unit = unitAt(query, at);
+      if (unit == kAndUnit) {
+        break;
+      }
+      if (unit == kEqualUnit && equal < 0) {
+        equal = at;
+      }
+
+      at += 1;
+    }
+
+    this.nameStart = start;
+    this.nameEnd = at;
+    this.end = at;
+    this.next = at + 1;
+
+    if (equal >= 0) {
+      this.nameEnd = equal;
+    }
+
+    return true;
+  }
+
+  public readonly name(query: Read<string>): string {
+    return decodedPart(query, this.nameStart, this.nameEnd, true);
+  }
+
+  public readonly value(query: Read<string>): string {
+    return decodedPart(query, this.nameEnd + 1, this.end, true);
+  }
+
+  public readonly pair(query: Read<string>): string {
+    return query.slice(this.nameStart, this.end);
+  }
+
+  public readonly isNamed(query: Read<string>, name: Read<string>): boolean {
+    return this.isPart(query, this.nameStart, this.nameEnd, name);
+  }
+
+  public readonly isValued(
+    query: Read<string>,
+    value: Read<string>,
+  ): boolean {
+    return this.isPart(query, this.nameEnd + 1, this.end, value);
+  }
+
+  private readonly isPart(
+    query: Read<string>,
+    from: int,
+    to: int,
+    wanted: Read<string>,
+  ): boolean {
+    for (let at = from; at < to; at++) {
+      const unit = unitAt(query, at);
+      if (unit == kPercentUnit || unit == kPlusUnit || unit > 127) {
+        return decodedPart(query, from, to, true) == wanted;
+      }
+      if (unit != unitAt(wanted, at - from)) {
+        return false;
+      }
+    }
+
+    return wanted.length == Math.max(to - from, 0);
+  }
+}
+
+export function pairWritten(
+  name: Read<string>,
+  value: Read<string>,
+): string {
+  const left = quickEscaped(name, UrlSet.Form);
+  const right = quickEscaped(value, UrlSet.Form);
+
+  return `${left}=${right}`;
+}
+
+export function queryJoined(
+  query: Read<string>,
+  pair: Read<string>,
+): string {
+  if (query == "") {
+    return pair.slice(0);
+  }
+
+  return `${query}&${pair}`;
+}
+
+export function queryWritten(query: Read<string>): string {
+  const walk = new QueryWalk();
+  let text = "";
+
+  while (walk.step(query)) {
+    if (text != "") {
+      text += "&";
+    }
+
+    const name = walk.name(query);
+    const value = walk.value(query);
+
+    text += pairWritten(name, value);
+  }
+
+  return text;
+}

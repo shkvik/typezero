@@ -1,0 +1,203 @@
+function urlFlag(): uint32 {
+  return 33554432;
+}
+
+function paramsFlag(): uint32 {
+  return 67108864;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the answer is known when the program is built",
+})
+function hasUrlFlag(flags: uint32, wanted: uint32): boolean {
+  return isUrlKnown() && (flags & 524288) == 0 && (flags & wanted) != 0;
+}
+
+@Unsafe({
+  uses: [UnsafeUse.Memory],
+  reason: "the field of the class is a whole number",
+})
+function partNumber(
+  object: Raw<uint8>,
+  layout: Raw<uint8>,
+  index: int,
+): int {
+  return peekAt(cellsAt<int>(partPlace(object, layout, index), 0), 0);
+}
+
+function paramsQuery(object: Raw<uint8>): string | undefined {
+  const layout = layoutOfObject(object);
+  if (byteAt(partPlace(object, layout, 1), 0) == 0) {
+    return undefined;
+  }
+
+  return stringAt(partPlace(object, layout, 0)).slice(0);
+}
+
+function urlQuery(object: Raw<uint8>, layout: Raw<uint8>): string {
+  const query = paramsQuery(pointerAt(partPlace(object, layout, 0), 0));
+  if (query == undefined) {
+    return "";
+  }
+
+  return `?${query}`;
+}
+
+function urlHash(object: Raw<uint8>, layout: Raw<uint8>): string {
+  const place = partPlace(object, layout, 2);
+  if (!isPresent(partType(layout, 2), place)) {
+    return "";
+  }
+
+  return `#${stringAt(place)}`;
+}
+
+function urlText(object: Raw<uint8>, layout: Raw<uint8>): string {
+  const head = pointerAt(partPlace(object, layout, 1), 0);
+  const text = stringAt(partPlace(head, layoutOfObject(head), 0));
+  const query = urlQuery(object, layout);
+  const hash = urlHash(object, layout);
+
+  return `${text}${query}${hash}`;
+}
+
+function urlOrigin(protocol: string, host: string, path: string): string {
+  switch (protocol) {
+    case "http:":
+    case "https:":
+    case "ws:":
+    case "wss:":
+    case "ftp:":
+      return `${protocol}//${host}`;
+    default:
+      break;
+  }
+
+  const isBlob = protocol == "blob:";
+  if (isBlob && (path.startsWith("http://") || path.startsWith("https://"))) {
+    const start = path.indexOf("//") + 2;
+    const end = path.indexOf("/", start);
+    if (end < 0) {
+      return path;
+    }
+
+    return path.slice(0, end);
+  }
+
+  return "null";
+}
+
+function longerThanMark(text: string): string {
+  if (text.length > 1) {
+    return text;
+  }
+
+  return "";
+}
+
+function urlLine(
+  context: Read<PrintContext>,
+  out: Mut<TextBuilder>,
+  name: string,
+  text: string,
+): void {
+  out.add(name);
+  out.add(": ");
+  stringFormatted(context, out, text);
+  out.add(",\n");
+  out.addSpaces(context.indentation);
+}
+
+function urlFormatted(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  object: Raw<uint8>,
+  layout: Raw<uint8>,
+  depth: int,
+): void {
+  if (depth > depthLimit()) {
+    out.add("[URL]");
+
+    return;
+  }
+
+  const head = pointerAt(partPlace(object, layout, 1), 0);
+  const parts = layoutOfObject(head);
+  const text = stringAt(partPlace(head, parts, 0));
+  const schemeEnd = partNumber(head, parts, 1);
+  const userEnd = partNumber(head, parts, 2);
+  const hostStart = partNumber(head, parts, 3);
+  const hostEnd = partNumber(head, parts, 4);
+  const portEnd = partNumber(head, parts, 5);
+  const protocol = text.slice(0, schemeEnd + 1);
+  const host = text.slice(hostStart, portEnd);
+  const path = text.slice(partNumber(head, parts, 6));
+  const origin = urlOrigin(protocol, host, path);
+  const params = pointerAt(partPlace(object, layout, 0), 0);
+  const search = longerThanMark(urlQuery(object, layout));
+  const hash = longerThanMark(urlHash(object, layout));
+
+  context.indentation += 2;
+  out.add("URL {\n");
+  out.addSpaces(context.indentation);
+  urlLine(context, out, "href", urlText(object, layout));
+  urlLine(context, out, "origin", origin);
+  urlLine(context, out, "protocol", protocol);
+  urlLine(context, out, "username", text.slice(schemeEnd + 3, userEnd));
+  urlLine(context, out, "password", text.slice(userEnd + 1, hostStart - 1));
+  urlLine(context, out, "host", host);
+  urlLine(context, out, "hostname", text.slice(hostStart, hostEnd));
+  urlLine(context, out, "port", text.slice(hostEnd + 1, portEnd));
+  urlLine(context, out, "pathname", path);
+  urlLine(context, out, "search", search);
+  out.add("searchParams: ");
+  paramsFormatted(context, out, params);
+  out.add(",\n");
+  out.addSpaces(context.indentation);
+  out.add("hash: ");
+  stringFormatted(context, out, hash);
+  context.indentation -= 2;
+  out.addUnit(10);
+  out.addSpaces(context.indentation);
+  out.addUnit(125);
+}
+
+function paramsFormatted(
+  context: Mut<PrintContext>,
+  out: Mut<TextBuilder>,
+  object: Raw<uint8>,
+): void {
+  const query = paramsQuery(object) ?? "";
+  const walk = new QueryWalk();
+  const entry = new TextBuilder();
+  const output: string[] = [];
+  let length = -2;
+
+  while (walk.step(query)) {
+    stringFormatted(context, entry, walk.name(query));
+    entry.add(" => ");
+    stringFormatted(context, entry, walk.value(query));
+    length += entry.length() + 2;
+    output.push(entry.taken());
+  }
+
+  if (output.length == 0) {
+    out.add("URLSearchParams {}");
+
+    return;
+  }
+
+  out.add("URLSearchParams {");
+
+  if (length > breakLength()) {
+    out.addUnit(10);
+    out.addSpaces(context.indentation + 2);
+    joinedInto(out, output, ",\n", context.indentation + 2);
+  } else {
+    out.addUnit(32);
+    joinedInto(out, output, ", ", 0);
+  }
+
+  out.add(" }");
+}

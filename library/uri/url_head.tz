@@ -1,0 +1,139 @@
+import { UrlDraft, UrlKind, kNoPort, kindOfScheme } from "./url_draft.tz";
+import { unitAt } from "./url_sets.tz";
+
+const kSlashUnit = 47;
+
+export class UrlHead {
+  public text: string;
+  public schemeEnd: int;
+  public userEnd: int;
+  public hostStart: int;
+  public hostEnd: int;
+  public portEnd: int;
+  public pathStart: int;
+  public port: int;
+  public hasHost: boolean;
+
+  public constructor() {
+    this.text = "";
+    this.schemeEnd = 0;
+    this.userEnd = 0;
+    this.hostStart = 0;
+    this.hostEnd = 0;
+    this.portEnd = 0;
+    this.pathStart = 0;
+    this.port = kNoPort;
+    this.hasHost = false;
+  }
+
+  public readonly protocol(): string {
+    return this.text.slice(0, this.schemeEnd + 1);
+  }
+
+  public readonly user(): string {
+    if (!this.hasHost) {
+      return "";
+    }
+
+    return this.text.slice(this.schemeEnd + 3, this.userEnd);
+  }
+
+  public readonly secret(): string {
+    if (this.userEnd + 1 >= this.hostStart) {
+      return "";
+    }
+
+    return this.text.slice(this.userEnd + 1, this.hostStart - 1);
+  }
+
+  public readonly hostname(): string {
+    return this.text.slice(this.hostStart, this.hostEnd);
+  }
+
+  public readonly host(): string {
+    return this.text.slice(this.hostStart, this.portEnd);
+  }
+
+  public readonly portText(): string {
+    return this.text.slice(this.hostEnd + 1, this.portEnd);
+  }
+
+  public readonly pathname(): string {
+    return this.text.slice(this.pathStart);
+  }
+
+  public readonly isOpaque(): boolean {
+    return !this.hasHost && unitAt(this.text, this.pathStart) != kSlashUnit;
+  }
+
+  public readonly drafted(): UrlDraft {
+    const draft = new UrlDraft();
+
+    draft.setScheme(this.text.slice(0, this.schemeEnd));
+    draft.user = this.user();
+    draft.secret = this.secret();
+
+    if (this.hasHost) {
+      draft.host = this.hostname();
+    }
+
+    draft.port = this.port;
+    draft.path = this.pathname();
+    draft.isOpaque = this.isOpaque();
+
+    return draft;
+  }
+
+  public readonly kind(): UrlKind {
+    return kindOfScheme(this.text.slice(0, this.schemeEnd));
+  }
+}
+
+export function headMade(draft: Read<UrlDraft>): UrlHead {
+  const head = new UrlHead();
+  let text = `${draft.scheme}:`;
+
+  head.schemeEnd = draft.scheme.length;
+
+  const host = draft.host;
+  if (host == undefined) {
+    head.userEnd = text.length;
+    head.hostStart = text.length;
+    head.hostEnd = text.length;
+    head.portEnd = text.length;
+
+    if (!draft.isOpaque && draft.path.startsWith("//")) {
+      text += "/.";
+    }
+  } else {
+    text += "//";
+    text += draft.user;
+    head.hasHost = true;
+    head.userEnd = text.length;
+
+    if (draft.secret != "") {
+      text += ":";
+      text += draft.secret;
+    }
+    if (draft.hasUser()) {
+      text += "@";
+    }
+
+    head.hostStart = text.length;
+    text += host;
+    head.hostEnd = text.length;
+
+    if (draft.port != kNoPort) {
+      text += `:${draft.port}`;
+      head.port = draft.port;
+    }
+
+    head.portEnd = text.length;
+  }
+
+  head.pathStart = text.length;
+  text += draft.path;
+  head.text = text;
+
+  return head;
+}

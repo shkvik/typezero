@@ -14,6 +14,7 @@ import {
   kMemoryMove,
   kMemoryResize,
   kPointerType,
+  kUrlModule,
   kVoidType,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
@@ -32,6 +33,9 @@ partial class Lowering {
     }
     if (callee.name == "isInputRead") {
       return this.inputAsked(frame);
+    }
+    if (callee.name == "isUrlKnown") {
+      return this.booleanValue(this.moduleIdNamed(kUrlModule) != undefined);
     }
     if (callee.name == "textOf") {
       return this.textJoined(frame, call);

@@ -16,6 +16,7 @@ export const kCallbackMethods = new Map<string, ArrayCallback>([
   ["sort", ArrayCallback.Compare],
   ["toSorted", ArrayCallback.Compare],
 ]);
+export const kUriErrorName = "UriError";
 export const kUriValueNames = [
   "encodeURIComponent",
   "encodeURI",

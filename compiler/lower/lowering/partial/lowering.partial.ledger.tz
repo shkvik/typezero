@@ -31,6 +31,7 @@ import {
   kArrayModule,
   kObjectHeader,
   kPointerType,
+  kProvenLibraries,
 } from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
 import {
@@ -94,7 +95,8 @@ partial class Lowering {
 
     const home = this.values.types.program.modules[module];
     let origin = LedgerOrigin.Program;
-    if (home?.source.isLibrary == true) {
+    const isProven = kProvenLibraries.includes(home?.name ?? "");
+    if (home?.source.isLibrary == true && !isProven) {
       origin = LedgerOrigin.Library;
     }
 

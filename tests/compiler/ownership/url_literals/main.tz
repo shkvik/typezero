@@ -1,0 +1,21 @@
+// An address written in the code is read when the program is built.
+function known(text: string): void {
+  const first = new URL("https://a b/");
+  const second = new URL("https://h:70000/");
+  const third = new URL("/x");
+  const fourth = new URL("//h:1x/", "https://h/");
+  const fifth = new URL("https://[::1");
+  const sixth = new URL("http://256.1.1.1/");
+  const seventh = new URL("http://user@/");
+  const eighth = new URL(text);
+  const good = new URL("https://пример.рф/a b");
+  const near = new URL("../x", "https://a.b/c/d?e");
+  good.setPort("99999");
+  good.setHostname("a b");
+  good.setProtocol("1x");
+  good.setPort("8080");
+  console.log(first, second, third, fourth, fifth, sixth, seventh);
+  console.log(eighth, good, near);
+}
+
+known("x");

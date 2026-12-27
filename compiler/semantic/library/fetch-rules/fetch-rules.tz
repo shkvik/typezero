@@ -3,33 +3,35 @@ import { kNoDetails } from "../../../diagnostic/const/message.const.tz";
 import { SourceError } from "../../../diagnostic/types/message.types.tz";
 import { kDigits } from "../regex-rules/const/regex-rules.const.tz";
 import {
-  kAddressMarks,
-  kAuthorityEnds,
+  hostChanged,
+  portChanged,
+} from "../../../../library/uri/url_changes.tz";
+import { UrlDraft } from "../../../../library/uri/url_draft.tz";
+import { isDomainPossible } from "../../../../library/uri/url_hosts.tz";
+import {
+  UrlReader,
+  schemeEnd,
+  urlCleaned,
+} from "../../../../library/uri/url_reader.tz";
+import {
   kBodilessMethods,
-  kDeleteCode,
   kForbiddenMethods,
   kHighFirstCode,
   kHighLastCode,
-  kHighestPort,
-  kHostForbidden,
   kHostSetter,
   kHostnameSetter,
   kHrefSetter,
   kImplicitGet,
+  kKnownAddress,
   kLastVisibleCode,
   kNewlineCode,
   kNoBase,
-  kPortDigits,
   kPortSetter,
   kProtocolSetter,
   kReturnCode,
-  kSchemeEnd,
-  kSchemeMarks,
   kSpaceCode,
-  kSpecialSchemes,
   kTabCode,
   kTokenSymbols,
-  kUrlSpaces,
   kWithBase,
   kWithPort,
 } from "./const/fetch-rules.const.tz";
@@ -44,7 +46,8 @@ export class FetchRules {
       return undefined;
     }
 
-    const other = this.baseHint(isBased);
+    const hasScheme = schemeEnd(urlCleaned(text)) > 0;
+    const other = this.baseHint(isBased || hasScheme);
 
     return { code: Code.UrlNotValid, loc, details: { word: text, other } };
   }
@@ -59,9 +62,14 @@ export class FetchRules {
     return { code: Code.UrlNewBase, loc, details: kNoDetails };
   }
 
-  public readonly requestUrlError(loc: int, text: string): SourceError | undefined {
+  public readonly requestUrlError(
+    loc: int,
+    text: string,
+  ): SourceError | undefined {
     if (!this.isValidUrlText(text, false)) {
-      return { code: Code.UrlNotValid, loc, details: { word: text, other: "" } };
+      const details = { word: text, other: "" };
+
+      return { code: Code.UrlNotValid, loc, details };
     }
     if (this.hasCredentials(text)) {
       return { code: Code.RequestCredentials, loc, details: kNoDetails };
@@ -74,7 +82,10 @@ export class FetchRules {
     return { code: Code.RequestUnknownInput, loc, details: kNoDetails };
   }
 
-  public readonly methodError(loc: int, method: string): SourceError | undefined {
+  public readonly methodError(
+    loc: int,
+    method: string,
+  ): SourceError | undefined {
     if (!this.isToken(method)) {
       return {
         code: Code.RequestMethodInvalid,
@@ -99,7 +110,11 @@ export class FetchRules {
     return kBodilessMethods.includes(method);
   }
 
-  public readonly getBodyError(loc: int, method: string, isGiven: boolean): SourceError {
+  public readonly getBodyError(
+    loc: int,
+    method: string,
+    isGiven: boolean,
+  ): SourceError {
     const other = this.implicitHint(isGiven);
 
     return {
@@ -109,7 +124,10 @@ export class FetchRules {
     };
   }
 
-  public readonly headerNameError(loc: int, name: string): SourceError | undefined {
+  public readonly headerNameError(
+    loc: int,
+    name: string,
+  ): SourceError | undefined {
     if (this.isToken(name)) {
       return undefined;
     }
@@ -117,7 +135,10 @@ export class FetchRules {
     return { code: Code.HeaderNameNotToken, loc, details: { word: name } };
   }
 
-  public readonly headerValueError(loc: int, text: string): SourceError | undefined {
+  public readonly headerValueError(
+    loc: int,
+    text: string,
+  ): SourceError | undefined {
     if (this.isValidHeaderValue(text)) {
       return undefined;
     }
@@ -133,7 +154,10 @@ export class FetchRules {
     };
   }
 
-  public readonly statusTextError(loc: int, text: string): SourceError | undefined {
+  public readonly statusTextError(
+    loc: int,
+    text: string,
+  ): SourceError | undefined {
     const units = this.unitsOf(text);
     if (units.every((unit) => this.isReasonUnit(unit))) {
       return undefined;
@@ -163,66 +187,64 @@ export class FetchRules {
     }
   }
 
-  public readonly isValidUrlText(text: string, isRelative: boolean): boolean {
-    const trimmed = this.trimmed(text);
-    const colon = trimmed.indexOf(":");
-    if (!this.hasScheme(trimmed, colon)) {
-      return isRelative;
+  public isValidUrlText(text: Read<string>, isRelative: boolean): boolean {
+    const known = new UrlReader(kKnownAddress);
+    const reader = new UrlReader(urlCleaned(text));
+    let isRead = false;
+
+    if (isRelative && known.read(undefined)) {
+      isRead = reader.read(known.draft);
+    } else {
+      isRead = reader.read(undefined);
     }
 
-    const scheme = trimmed.slice(0, colon).toLowerCase();
-    if (!kSpecialSchemes.includes(scheme)) {
-      return true;
+    const domain = reader.draft.domain;
+    if (!isRead || domain == undefined) {
+      return isRead;
     }
 
-    const rest = this.withoutSlashes(trimmed.slice(colon + 1));
-    const authority = this.authorityOf(rest);
-    const at = authority.lastIndexOf("@");
-    const hostPort = authority.slice(at + 1);
-
-    return this.isHostPortValid(hostPort);
+    return isDomainPossible(domain);
   }
 
-  private readonly requestHrefError(loc: int, value: string): SourceError | undefined {
-    if (this.isValidUrlText(value, false)) {
-      return undefined;
-    }
+  private hasCredentials(text: Read<string>): boolean {
+    const reader = new UrlReader(urlCleaned(text));
 
-    return { code: Code.UrlNotValid, loc, details: { word: value, other: "" } };
+    return reader.read(undefined) && reader.draft.hasUser();
   }
 
-  private readonly protocolError(loc: int, value: string): SourceError | undefined {
-    const scheme = this.withoutColon(value);
-    const first = scheme.slice(0, 1);
-    const isGood =
-      scheme != "" &&
-      this.isLetter(first) &&
-      scheme.split("").every((char) => this.isSchemeChar(char));
-    if (isGood) {
+  private knownDraft(): UrlDraft {
+    const draft = new UrlDraft();
+
+    draft.setScheme("http");
+    draft.host = "h";
+
+    return draft;
+  }
+
+  private protocolError(loc: int, value: string): SourceError | undefined {
+    if (schemeEnd(`${value}:`) > 0) {
       return undefined;
     }
 
     return { code: Code.UrlNotProtocol, loc, details: { word: value } };
   }
 
-  private readonly portError(loc: int, value: string): SourceError | undefined {
-    if (value == "" || this.isValidPort(value)) {
+  private portError(loc: int, value: string): SourceError | undefined {
+    const draft = this.knownDraft();
+    if (portChanged(draft, value)) {
       return undefined;
     }
 
     return { code: Code.UrlNotPort, loc, details: { word: value } };
   }
 
-  private readonly hostError(
+  private hostError(
     loc: int,
     value: string,
     hasPort: boolean,
   ): SourceError | undefined {
-    const host = this.settableHost(value, hasPort);
-    const port = this.portAfter(value.slice(host.length));
-    const isWrong =
-      !this.isValidHost(host) || (port != "" && !this.isValidPort(port));
-    if (!isWrong) {
+    const draft = this.knownDraft();
+    if (hostChanged(draft, value, hasPort)) {
       return undefined;
     }
 
@@ -231,127 +253,17 @@ export class FetchRules {
     return { code: Code.UrlNotHost, loc, details: { word: value, other } };
   }
 
-  private readonly settableHost(value: string, hasPort: boolean): string {
-    if (!hasPort) {
-      return value;
-    }
-    if (!value.startsWith("[")) {
-      return this.beforeColon(value);
-    }
-
-    const close = value.indexOf("]");
-    if (close < 0) {
-      return value;
+  private readonly requestHrefError(
+    loc: int,
+    value: string,
+  ): SourceError | undefined {
+    if (this.isValidUrlText(value, false)) {
+      return undefined;
     }
 
-    return value.slice(0, close + 1);
-  }
+    const details = { word: value, other: "" };
 
-  private readonly portAfter(tail: string): string {
-    if (tail.startsWith(":")) {
-      return tail.slice(1);
-    }
-
-    return tail;
-  }
-
-  private readonly isHostPortValid(hostPort: string): boolean {
-    if (!hostPort.startsWith("[")) {
-      const host = this.beforeColon(hostPort);
-      const port = hostPort.slice(host.length + 1);
-
-      return this.isValidHost(host) && (port == "" || this.isValidPort(port));
-    }
-
-    const close = hostPort.indexOf("]");
-    if (close < 0) {
-      return this.isValidHost(hostPort);
-    }
-
-    const host = hostPort.slice(0, close + 1);
-    const tail = hostPort.slice(close + 1);
-    if (tail != "" && !tail.startsWith(":")) {
-      return false;
-    }
-
-    const port = tail.slice(1);
-
-    return this.isValidHost(host) && (port == "" || this.isValidPort(port));
-  }
-
-  private readonly isValidHost(host: string): boolean {
-    if (host == "") {
-      return false;
-    }
-    if (host.startsWith("[")) {
-      return this.isBracketHost(host);
-    }
-
-    return this.unitsOf(host).every((unit) => this.isHostUnit(unit));
-  }
-
-  private readonly isBracketHost(host: string): boolean {
-    if (!host.endsWith("]") || host.length < 3) {
-      return false;
-    }
-
-    const inner = host.slice(1, host.length - 1);
-
-    return inner.split("").every((char) => this.isAddressChar(char));
-  }
-
-  private readonly isAddressChar(char: string): boolean {
-    const lowered = char.toLowerCase();
-    const isHex = kDigits.includes(char) || (lowered >= "a" && lowered <= "f");
-
-    return isHex || kAddressMarks.includes(char);
-  }
-
-  private readonly isHostUnit(unit: int): boolean {
-    const char = String.fromCharCode(unit);
-
-    return (
-      unit > kSpaceCode && unit != kDeleteCode && !kHostForbidden.includes(char)
-    );
-  }
-
-  private readonly isValidPort(port: string): boolean {
-    const isDigits = port.split("").every((char) => kDigits.includes(char));
-    if (!isDigits || port.length > kPortDigits) {
-      return false;
-    }
-
-    return this.portNumber(port) <= kHighestPort;
-  }
-
-  private readonly portNumber(port: string): int {
-    let value = 0;
-
-    for (let index = 0; index < port.length && index < kPortDigits; index++) {
-      const digit = kDigits.indexOf(port.slice(index, index + 1));
-
-      value = value * 10 + digit;
-    }
-
-    return value;
-  }
-
-  private readonly hasScheme(text: string, colon: int): boolean {
-    if (colon <= 0 || !this.isLetter(text.slice(0, 1))) {
-      return false;
-    }
-
-    const scheme = text.slice(0, colon);
-
-    return scheme.split("").every((char) => this.isSchemeChar(char));
-  }
-
-  private readonly isSchemeChar(char: string): boolean {
-    return (
-      this.isLetter(char) ||
-      kDigits.includes(char) ||
-      kSchemeMarks.includes(char)
-    );
+    return { code: Code.UrlNotValid, loc, details };
   }
 
   private readonly isLetter(char: string): boolean {
@@ -410,77 +322,6 @@ export class FetchRules {
     const isHigh = unit >= kHighFirstCode && unit <= kHighLastCode;
 
     return unit == kTabCode || isVisible || isHigh;
-  }
-
-  private readonly hasCredentials(url: string): boolean {
-    const scheme = url.indexOf(kSchemeEnd);
-    if (scheme < 0) {
-      return false;
-    }
-
-    const rest = url.slice(scheme + kSchemeEnd.length);
-
-    return this.authorityOf(rest).includes("@");
-  }
-
-  private readonly authorityOf(rest: string): string {
-    let end = 0;
-
-    while (end < rest.length && !this.isAuthorityEnd(rest, end)) {
-      end += 1;
-    }
-
-    return rest.slice(0, end);
-  }
-
-  private readonly isAuthorityEnd(text: string, at: int): boolean {
-    return kAuthorityEnds.includes(text.slice(at, at + 1));
-  }
-
-  private readonly withoutSlashes(text: string): string {
-    let start = 0;
-
-    while (start < text.length && this.isSlash(text.slice(start, start + 1))) {
-      start += 1;
-    }
-
-    return text.slice(start);
-  }
-
-  private readonly isSlash(char: string): boolean {
-    return char == "/" || char == "\\";
-  }
-
-  private readonly trimmed(text: string): string {
-    let start = 0;
-    let end = text.length;
-
-    while (start < end && kUrlSpaces.includes(text.slice(start, start + 1))) {
-      start += 1;
-    }
-
-    while (end > start && kUrlSpaces.includes(text.slice(end - 1, end))) {
-      end -= 1;
-    }
-
-    return text.slice(start, end);
-  }
-
-  private readonly beforeColon(text: string): string {
-    const colon = text.indexOf(":");
-    if (colon < 0) {
-      return text;
-    }
-
-    return text.slice(0, colon);
-  }
-
-  private readonly withoutColon(text: string): string {
-    if (text.endsWith(":")) {
-      return text.slice(0, text.length - 1);
-    }
-
-    return text;
   }
 
   private readonly unitsOf(text: string): int[] {

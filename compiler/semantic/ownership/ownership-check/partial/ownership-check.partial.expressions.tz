@@ -520,6 +520,8 @@ partial class OwnershipCheck {
       }
 
       const operand = this.evaluateFor(item, CallbackMode.Kept);
+      this.walkedIterator(element.spread, item, operand);
+
       if (
         element.spread &&
         this.isSpreadOfCopies(tree.exprOf(element.exprId))

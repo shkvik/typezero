@@ -114,6 +114,7 @@ partial class OwnershipCheck {
     const iterable = tree.exprOf(stmt.iterableId);
     const operand = this.evaluate(iterable);
 
+    this.walkedIterator(true, iterable, operand);
     this.fillIterable(iterable);
 
     if (isBound) {

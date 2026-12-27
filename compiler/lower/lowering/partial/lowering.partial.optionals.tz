@@ -516,11 +516,12 @@ partial class Lowering {
     return this.flagsMet(frame, [ownedFlag, no], blocks, type);
   }
 
-  private readonly withOwnedFlag(
+  private withOwnedFlag(
     value: IrValue,
     ownedFlag: LLVMValue | undefined,
   ): IrValue {
-    if (ownedFlag == undefined) {
+    const isNewBox = value.owned == true && this.isBoxed(value.tz);
+    if (ownedFlag == undefined || isNewBox) {
       return value;
     }
 
