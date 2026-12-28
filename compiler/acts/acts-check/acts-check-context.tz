@@ -1,0 +1,43 @@
+import { kNoCallee } from "../const/acts.const.tz";
+import { ActsLists } from "../acts-lists/acts-lists.tz";
+import {
+  ActsPlace,
+  CheckGives,
+  CheckParam,
+} from "../types/acts.types.check.tz";
+
+export class ActsCheckContext {
+  work: int;
+  given: int;
+  width: int;
+  why: string;
+  note: string;
+  isSpent: boolean;
+  lists: ActsLists;
+  place: ActsPlace;
+  gives: CheckGives[];
+  places: ActsPlace[];
+  orNothing: boolean[];
+  params: CheckParam[][];
+
+  constructor() {
+    this.work = 0;
+    this.given = 0;
+    this.width = 0;
+    this.why = "";
+    this.note = "";
+    this.isSpent = false;
+    this.lists = new ActsLists();
+    this.place = {
+      block: -1,
+      piece: -1,
+      register: -1,
+      callee: kNoCallee,
+      wrong: undefined,
+    };
+    this.gives = [];
+    this.places = [];
+    this.orNothing = [];
+    this.params = [];
+  }
+}

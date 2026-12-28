@@ -1,0 +1,17 @@
+export class ActsColorsContext {
+  lasts: int[];
+  names: int[];
+  firsts: int[];
+  writes: int[];
+  sources: int[];
+  isEntered: boolean[];
+
+  constructor() {
+    this.lasts = [];
+    this.names = [];
+    this.firsts = [];
+    this.writes = [];
+    this.sources = [];
+    this.isEntered = [];
+  }
+}

@@ -31,7 +31,7 @@ export class SyntaxCommand {
   private readonly target?: string;
   private readonly repeatText: string;
 
-  public constructor(args: Read<string[]>) {
+  constructor(args: Read<string[]>) {
     this.modeWord = args[2];
     this.target = args[3];
     this.repeatText = args[4] ?? "";

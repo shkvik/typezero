@@ -1,0 +1,42 @@
+import { Cursor } from "../cursor/cursor.tz";
+import { Token } from "../../token/types/token.types.tz";
+import { kNoStatement } from "./const/file-parser.const.statements.tz";
+import {
+  ExportDecl,
+  ImportDecl,
+} from "../../../program/syntax/types/syntax.types.modules.tz";
+import {
+  ExpressionPlace,
+  FunctionKind,
+  ParsePlace,
+  TypePlace,
+} from "./types/file-parser.types.place.tz";
+
+export class ParserContext {
+  statementStart: int;
+  place: ParsePlace;
+  exports: ExportDecl[];
+  imports: ImportDecl[];
+  fieldNames: Set<string>;
+  readonly cursor: Cursor;
+  readonly library: boolean;
+  readonly bracesMissing: boolean;
+  stringConstants: Map<string, string[]>;
+
+  constructor(tokens: Own<Token[]>, library: boolean) {
+    this.statementStart = kNoStatement;
+    this.place = {
+      functionKind: FunctionKind.Plain,
+      expressionPlace: ExpressionPlace.Plain,
+      typePlace: TypePlace.Plain,
+      isObjectMethod: false,
+    };
+    this.exports = [];
+    this.imports = [];
+    this.fieldNames = new Set<string>();
+    this.cursor = new Cursor(tokens);
+    this.library = library;
+    this.bracesMissing = this.cursor.bracesMissing();
+    this.stringConstants = new Map<string, string[]>();
+  }
+}

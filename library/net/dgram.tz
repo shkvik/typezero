@@ -415,8 +415,8 @@ type Resolved = {
 };
 
 export class Socket extends EventEmitter<SocketEvents> {
-  public readonly type?: SocketType;
-  public readonly transport: DgramTransport;
+  readonly type?: SocketType;
+  readonly transport: DgramTransport;
 
   private readonly host: string;
   private readonly port: int;
@@ -433,7 +433,7 @@ export class Socket extends EventEmitter<SocketEvents> {
   private receiving?: Promise<void>;
   private secured: boolean;
 
-  public constructor(options?: SocketOptions) {
+  constructor(options?: SocketOptions) {
     super();
     this.type = options?.type;
     this.transport = options?.transport ?? { secure: false };

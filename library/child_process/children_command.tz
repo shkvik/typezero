@@ -130,7 +130,7 @@ class ChildEnvironment {
   private readonly names: int[];
   private order: int[];
 
-  public constructor() {
+  constructor() {
     this.pool = new UnitBuffer();
     this.starts = [];
     this.lengths = [];

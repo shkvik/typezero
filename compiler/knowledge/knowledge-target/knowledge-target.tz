@@ -3,12 +3,12 @@ import { KnownType } from "../knowledge-records/types/knowledge-records.types.tz
 import { kDigits, kNone, kPlaceMark } from "./const/knowledge-target.const.tz";
 
 export class KnowledgeTarget {
-  public readonly text: string;
-  public file: string;
-  public line: int;
-  public column: int;
+  readonly text: string;
+  file: string;
+  line: int;
+  column: int;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.text = text;
     this.file = "";
     this.line = 0;

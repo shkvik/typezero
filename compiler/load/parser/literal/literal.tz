@@ -46,7 +46,7 @@ import {
 export class LiteralReader {
   private readonly source: Buffer;
 
-  public constructor(source: Read<Buffer>) {
+  constructor(source: Read<Buffer>) {
     this.source = Buffer.from(source);
   }
 

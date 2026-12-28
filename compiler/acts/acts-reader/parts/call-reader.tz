@@ -1,0 +1,546 @@
+import {
+  kLeafShape,
+  kNoShape,
+  kNoTrack,
+} from "../../../ledger/const/ledger.const.tz";
+import {
+  CalleeKind,
+  LedgerType,
+  NoteKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetCalledValue,
+  LLVMGetNumArgOperands,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { kNoCallee } from "../../const/acts.const.tz";
+import {
+  ActsPass,
+  ActsPiece,
+  GivesKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class CallReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public readonly isTrackedCall(call: LLVMValue): boolean {
+    const target = this.actsReaderComposition.actsReaderContext.indexes.get(
+      LLVMGetCalledValue(call),
+    );
+    if (target == undefined) {
+      return this.actsReaderComposition.targetReader.isTrackedDispatch(call);
+    }
+
+    const kind = this.actsReaderComposition.actsReaderContext.kinds[target];
+    if (kind == CalleeKind.ObjectMade) {
+      return (
+        this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call) !=
+        kNoTrack
+      );
+    }
+    if (kind == CalleeKind.ArrayMade) {
+      return true;
+    }
+    if (kind == CalleeKind.Unique) {
+      return (
+        this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call) !=
+        kNoShape
+      );
+    }
+    const isCut =
+      this.actsReaderComposition.actsReaderContext.ledger.texts.cutOf(call) !=
+      undefined;
+    if (isCut || kind == CalleeKind.TextAppended) {
+      return true;
+    }
+    if (kind != undefined && this.isPlainCopy(call, kind)) {
+      return true;
+    }
+    if (
+      kind != undefined &&
+      this.actsReaderComposition.listReader.isListMaking(kind)
+    ) {
+      return (
+        this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call) !=
+        kNoShape
+      );
+    }
+
+    const gives =
+      this.actsReaderComposition.actsReaderContext.signatures[target]?.gives
+        .kind ?? GivesKind.Nothing;
+
+    return this.isBySignature(kind) && gives != GivesKind.Nothing;
+  }
+
+  private readonly isPlainCopy(call: LLVMValue, kind: CalleeKind): boolean {
+    const shape =
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call);
+    if (kind == CalleeKind.Copy || kind == CalleeKind.Retain) {
+      return shape != kNoShape;
+    }
+
+    return (
+      this.actsReaderComposition.listReader.isListMaking(kind) &&
+      shape == kLeafShape
+    );
+  }
+
+  private copyCalled(call: LLVMValue, into: int): void {
+    const source = LLVMGetOperand(call, 0);
+    const shape =
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call);
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.texts.isMaybe(call)
+    ) {
+      return this.actsReaderComposition.textReader.copiedIfAny(
+        source,
+        into,
+        shape,
+      );
+    }
+
+    const count = LLVMGetNumArgOperands(call).toInt();
+
+    for (let index = 0; index < count; index++) {
+      const value = LLVMGetOperand(call, index.toUint32());
+      if (this.actsReaderComposition.registerReader.isTracked(value)) {
+        this.actsReaderComposition.pieceWriter.act(
+          PieceKind.Read,
+          this.actsReaderComposition.registerReader.registerOf(value),
+          0,
+          0,
+        );
+      }
+    }
+
+    this.made(into, shape);
+  }
+
+  private readonly isBySignature(kind: CalleeKind | undefined): boolean {
+    switch (kind) {
+      case CalleeKind.Signed:
+      case CalleeKind.Copy:
+      case CalleeKind.Unique:
+      case CalleeKind.ArrayLentSliced:
+      case CalleeKind.ArrayAppended:
+      case CalleeKind.ArrayLentAppended:
+      case CalleeKind.ArrayTakenAppended:
+      case CalleeKind.ArrayLengthSet:
+      case CalleeKind.ArrayUnshifted:
+      case CalleeKind.ArraySpliced:
+      case CalleeKind.ArrayKept:
+      case CalleeKind.LastTaken:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public callEmitted(call: LLVMValue): void {
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.isCountCheck(call)
+    ) {
+      return;
+    }
+
+    const into = this.actsReaderComposition.registerReader.registerOf(call);
+    const target = this.actsReaderComposition.actsReaderContext.indexes.get(
+      LLVMGetCalledValue(call),
+    );
+    if (target == undefined) {
+      return this.actsReaderComposition.targetReader.dispatched(call, into);
+    }
+
+    const kind =
+      this.actsReaderComposition.actsReaderContext.kinds[target] ??
+      CalleeKind.Plain;
+    const isSigned =
+      this.actsReaderComposition.actsReaderContext.signatures[target] !=
+      undefined;
+
+    this.actsReaderComposition.textReader.partsRead(call);
+
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.texts.cutOf(call) !=
+      undefined
+    ) {
+      return this.actsReaderComposition.textReader.cutCalled(call, into);
+    }
+    if (kind == CalleeKind.TextAppended) {
+      return this.actsReaderComposition.textReader.appendedCalled(call, into);
+    }
+    if (this.isPlainCopy(call, kind)) {
+      return this.copyCalled(call, into);
+    }
+    if (
+      this.actsReaderComposition.listReader.isListMaking(kind) &&
+      this.actsReaderComposition.actsReaderContext.tracked.has(into)
+    ) {
+      return this.actsReaderComposition.listReader.listMade(call, kind, into);
+    }
+    if (this.actsReaderComposition.listReader.isListFilling(kind)) {
+      return this.actsReaderComposition.listReader.listFilled(call, kind);
+    }
+    if (isSigned && this.isBySignature(kind)) {
+      return this.signedCalled(call, target, into);
+    }
+
+    this.helperCalled(call, kind, into);
+  }
+
+  public signedCalled(call: LLVMValue, target: int, into: int): void {
+    const count = LLVMGetNumArgOperands(call).toInt();
+    const args: int[] = [];
+    const places = this.actsReaderComposition.signReader.placesOf(target);
+    const gaps =
+      this.actsReaderComposition.actsReaderContext.signatures[target]?.gaps
+        .length ?? 0;
+    if (
+      gaps > 0 &&
+      this.actsReaderComposition.actsReaderContext.opens[target] != true
+    ) {
+      const title =
+        this.actsReaderComposition.actsReaderContext.titles[target] ?? "";
+
+      this.actsReaderComposition.pieceWriter.gap(
+        `the function '${title}' has a signature out of the model`,
+      );
+    }
+
+    const left: ActsPiece[] = [];
+    const maybes: int[] = [];
+
+    for (let index = 0; index < count; index++) {
+      const value = LLVMGetOperand(call, index.toUint32());
+      const place = places[index] ?? -1;
+      const isTracked =
+        this.actsReaderComposition.registerReader.isTracked(value);
+      if (place >= 0 && isTracked && this.isMaybe(target, place)) {
+        maybes.push(
+          this.actsReaderComposition.registerReader.registerOf(value),
+        );
+      }
+      const isGuest = this.isGuest(value) && !this.isTaken(target, place);
+      if (place >= 0 && isGuest) {
+        this.actsReaderComposition.textReader.guestRead(value, left);
+      }
+      if (
+        place >= 0 &&
+        (isGuest || this.actsReaderComposition.resultReader.isBare(value))
+      ) {
+        args.push(
+          this.actsReaderComposition.resultReader.bareGiven(
+            value,
+            target,
+            place,
+            left,
+          ),
+        );
+      } else if (place >= 0) {
+        args.push(this.argumentOf(value));
+      } else if (this.actsReaderComposition.resultReader.isHeld(value)) {
+        this.actsReaderComposition.pieceWriter.act(
+          PieceKind.Read,
+          this.actsReaderComposition.registerReader.registerOf(value),
+          0,
+          0,
+        );
+      }
+    }
+
+    this.actsReaderComposition.worldReader.worldPassed(target, args);
+
+    for (const register of maybes) {
+      this.eitherTested(register);
+    }
+
+    this.callAdded(into, target, args);
+    this.actsReaderComposition.functionReader.leftAdded(left);
+  }
+
+  public readonly isGuest(value: LLVMValue): boolean {
+    const isInside = this.actsReaderComposition.actsReaderContext.insides.has(
+      this.actsReaderComposition.registerReader.registerOf(value),
+    );
+
+    return (
+      isInside ||
+      this.actsReaderComposition.actsReaderContext.ledger.values.isGuest(value)
+    );
+  }
+
+  private readonly isTaken(target: int, place: int): boolean {
+    return (
+      this.actsReaderComposition.actsReaderContext.signatures[target]?.params[
+        place
+      ]?.pass == ActsPass.Own
+    );
+  }
+
+  private readonly isMaybe(target: int, place: int): boolean {
+    return (
+      this.actsReaderComposition.actsReaderContext.signatures[target]?.params[
+        place
+      ]?.isNullable ?? false
+    );
+  }
+
+  private callAdded(into: int, target: int, args: Own<int[]>): void {
+    this.actsReaderComposition.functionReader.sharedShaken();
+    this.actsReaderComposition.pieceWriter.added({
+      kind: PieceKind.Call,
+      first: into,
+      second: 0,
+      third: 0,
+      shape: 0,
+      callee: target,
+      args,
+    });
+  }
+
+  public eitherTested(register: int): void {
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.edgeReader.tested(register, after, after);
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  public argumentOf(value: LLVMValue): int {
+    if (this.actsReaderComposition.registerReader.isTracked(value)) {
+      return this.actsReaderComposition.registerReader.registerOf(value);
+    }
+
+    const empty = this.actsReaderComposition.registerReader.scratch();
+
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, empty, 0, 0);
+
+    if (!this.actsReaderComposition.registerReader.isNull(value)) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "an unknown pointer is passed for a tracked parameter",
+      );
+    }
+
+    return empty;
+  }
+
+  private helperCalled(call: LLVMValue, kind: CalleeKind, into: int): void {
+    switch (kind) {
+      case CalleeKind.ObjectMade:
+        return this.actsReaderComposition.functionReader.objectMade(call, into);
+      case CalleeKind.ArrayMade:
+        return this.made(into, this.arrayShapeOf(call));
+      case CalleeKind.Unique:
+        return this.uniqueCalled(call, into);
+      case CalleeKind.Drop:
+      case CalleeKind.ObjectDrop:
+      case CalleeKind.SealedDrop:
+      case CalleeKind.Release:
+      case CalleeKind.Freed:
+        return this.dropCalled(call);
+      case CalleeKind.ArrayGrown:
+      case CalleeKind.Retain:
+      case CalleeKind.Lasting:
+      case CalleeKind.FieldFound:
+        return this.firstRead(call);
+      default:
+        return this.plainCalled(call, kind);
+    }
+  }
+
+  private uniqueCalled(call: LLVMValue, into: int): void {
+    const shape =
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call);
+    if (shape == kNoShape) {
+      return this.plainCalled(call, CalleeKind.Unique);
+    }
+
+    const source = LLVMGetOperand(call, 0);
+    const given = this.actsReaderComposition.registerReader.registerOf(source);
+    if (this.actsReaderComposition.registerReader.isTracked(source)) {
+      this.actsReaderComposition.pieceWriter.added(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.DropIf,
+          given,
+          0,
+          0,
+          kLeafShape,
+        ),
+      );
+    }
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.texts.isMaybe(call)
+    ) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "nothing or a counted value becomes a value alone",
+      );
+    }
+
+    this.made(into, shape);
+  }
+
+  public made(into: int, shape: int): void {
+    this.boundMade(into, shape, kNoCallee, []);
+  }
+
+  public boundMade(into: int, shape: int, callee: int, args: Own<int[]>): void {
+    this.actsReaderComposition.actsReaderContext.mades.add(into);
+
+    if (shape == kNoTrack) {
+      return;
+    }
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.soundShape(shape) ==
+      kNoShape
+    ) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "a value of a shape the model does not know is made",
+      );
+
+      return this.actsReaderComposition.pieceWriter.added(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.Make,
+          into,
+          0,
+          0,
+          0,
+        ),
+      );
+    }
+
+    this.actsReaderComposition.pieceWriter.added({
+      kind: PieceKind.Make,
+      first: into,
+      second: 0,
+      third: 0,
+      shape,
+      callee,
+      args,
+    });
+  }
+
+  private readonly arrayShapeOf(call: LLVMValue): int {
+    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
+    );
+    if (note == undefined || note.kind != NoteKind.Array) {
+      return kNoShape;
+    }
+
+    return note.type.shape;
+  }
+
+  private dropCalled(call: LLVMValue): void {
+    const value = LLVMGetOperand(call, 0);
+    const type = this.dropTypeOf(call);
+    if (type == undefined) {
+      if (this.actsReaderComposition.registerReader.isTracked(value)) {
+        this.actsReaderComposition.pieceWriter.gap(
+          "a tracked value is freed without a note",
+        );
+      }
+
+      return;
+    }
+    if (
+      !this.actsReaderComposition.signReader.isTrackedHold(type.hold) ||
+      this.actsReaderComposition.registerReader.isNull(value)
+    ) {
+      return;
+    }
+    if (this.actsReaderComposition.resultReader.isNeverFilled(value)) {
+      return;
+    }
+    if (!this.actsReaderComposition.registerReader.isTracked(value)) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "an unknown pointer is freed as a tracked value",
+      );
+    }
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.soundShape(
+        type.shape,
+      ) == kNoShape
+    ) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "a value of a shape the model does not know is freed",
+      );
+    }
+
+    const freed = this.actsReaderComposition.registerReader.registerOf(value);
+
+    this.actsReaderComposition.pieceWriter.added(
+      this.actsReaderComposition.pieceWriter.piece(
+        PieceKind.DropIf,
+        freed,
+        0,
+        0,
+        type.shape,
+      ),
+    );
+  }
+
+  private readonly dropTypeOf(call: LLVMValue): LedgerType | undefined {
+    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
+    );
+    if (note == undefined || note.kind != NoteKind.Drop) {
+      return undefined;
+    }
+
+    return {
+      id: note.type.id,
+      hold: note.type.hold,
+      isNullable: note.type.isNullable,
+      shape: note.type.shape,
+    };
+  }
+
+  private firstRead(call: LLVMValue): void {
+    const value = LLVMGetOperand(call, 0);
+    if (this.actsReaderComposition.registerReader.isTracked(value)) {
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Read,
+        this.actsReaderComposition.registerReader.registerOf(value),
+        0,
+        0,
+      );
+    }
+  }
+
+  private plainCalled(call: LLVMValue, kind: CalleeKind): void {
+    const count = LLVMGetNumArgOperands(call).toInt();
+    const code: int = kind;
+    const callee = LLVMGetCalledValue(call);
+    const target =
+      this.actsReaderComposition.actsReaderContext.indexes.get(callee) ?? -1;
+    const name =
+      this.actsReaderComposition.actsReaderContext.names[target] ?? "";
+    const text = `a helper of kind ${code} gets a tracked value: '${name}'`;
+    const isOutside =
+      this.actsReaderComposition.actsReaderContext.ledger.isOutsider(callee);
+
+    for (let index = 0; index < count; index++) {
+      const given = LLVMGetOperand(call, index.toUint32());
+      if (!this.actsReaderComposition.registerReader.isTracked(given)) {
+        continue;
+      }
+      if (!isOutside) {
+        return this.actsReaderComposition.pieceWriter.gap(text);
+      }
+
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Read,
+        this.actsReaderComposition.registerReader.registerOf(given),
+        0,
+        0,
+      );
+    }
+  }
+}

@@ -212,10 +212,10 @@ function base64Group(
 }
 
 class GroupPlace {
-  public read: int;
-  public written: int;
+  read: int;
+  written: int;
 
-  public constructor() {
+  constructor() {
     this.read = 0;
     this.written = 0;
   }

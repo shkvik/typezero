@@ -1,0 +1,21 @@
+export class HiddenNames {
+  private names: int;
+
+  constructor() {
+    this.names = 0;
+  }
+
+  public hiddenName(): string {
+    const name = `%${this.names}`;
+
+    this.names += 1;
+
+    return name;
+  }
+
+  public keepName(name: string): string {
+    this.names += 1;
+
+    return name;
+  }
+}

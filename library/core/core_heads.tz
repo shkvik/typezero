@@ -2,22 +2,22 @@ import { Raw } from "tz:unsafe";
 
 @InPlace({ layout: Layout.C })
 export class TextHead {
-  public capacity: uint32;
-  public used: uint32;
+  capacity: uint32;
+  used: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class TextValue {
-  public object: Raw<uint8>;
-  public meta: uint64;
+  object: Raw<uint8>;
+  meta: uint64;
 }
 
 @InPlace({ layout: Layout.C })
 export class DecimalHead {
-  public count: int;
-  public exponent: int;
-  public negative: int32;
-  public used: uint32;
+  count: int;
+  exponent: int;
+  negative: int32;
+  used: uint32;
 }
 
 export function textLengthBits(): uint64 {
@@ -50,175 +50,175 @@ export function isTextHeld(meta: uint64): boolean {
 
 @InPlace({ layout: Layout.C })
 export class TypeHead {
-  public kind: uint32;
-  public size: uint32;
-  public inner: Raw<uint8>;
+  kind: uint32;
+  size: uint32;
+  inner: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 export class HandleTypeHead {
-  public kind: uint32;
-  public size: uint32;
-  public inner: Raw<uint8>;
-  public name: Raw<uint8>;
-  public nameLength: uint32;
+  kind: uint32;
+  size: uint32;
+  inner: Raw<uint8>;
+  name: Raw<uint8>;
+  nameLength: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class ResultTypeHead {
-  public kind: uint32;
-  public size: uint32;
-  public inner: Raw<uint8>;
-  public error: Raw<uint8>;
-  public valueOffset: uint32;
-  public errorOffset: uint32;
-  public okOffset: uint32;
-  public siteOffset: uint32;
+  kind: uint32;
+  size: uint32;
+  inner: Raw<uint8>;
+  error: Raw<uint8>;
+  valueOffset: uint32;
+  errorOffset: uint32;
+  okOffset: uint32;
+  siteOffset: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class FieldHead {
-  public name: Raw<uint8>;
-  public nameLength: uint32;
-  public offset: uint32;
-  public type: Raw<uint8>;
+  name: Raw<uint8>;
+  nameLength: uint32;
+  offset: uint32;
+  type: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 export class LayoutHead {
-  public drop: Raw<uint8>;
-  public fields: Raw<uint8>;
-  public count: uint32;
-  public flags: uint32;
-  public name: Raw<uint8>;
-  public nameLength: uint32;
-  public classId: uint32;
+  drop: Raw<uint8>;
+  fields: Raw<uint8>;
+  count: uint32;
+  flags: uint32;
+  name: Raw<uint8>;
+  nameLength: uint32;
+  classId: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class MapLayoutHead {
-  public drop: Raw<uint8>;
-  public fields: Raw<uint8>;
-  public count: uint32;
-  public flags: uint32;
-  public name: Raw<uint8>;
-  public nameLength: uint32;
-  public classId: uint32;
-  public key: Raw<uint8>;
-  public value: Raw<uint8>;
-  public kind: uint32;
-  public entrySize: uint32;
-  public keyOffset: uint32;
-  public valueOffset: uint32;
+  drop: Raw<uint8>;
+  fields: Raw<uint8>;
+  count: uint32;
+  flags: uint32;
+  name: Raw<uint8>;
+  nameLength: uint32;
+  classId: uint32;
+  key: Raw<uint8>;
+  value: Raw<uint8>;
+  kind: uint32;
+  entrySize: uint32;
+  keyOffset: uint32;
+  valueOffset: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class ObjectHead {
-  public count: int;
-  public layout: Raw<uint8>;
+  count: int;
+  layout: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 export class ArrayHead {
-  public count: int;
-  public type: Raw<uint8>;
-  public data: Raw<uint8>;
-  public length: uint32;
-  public capacity: uint32;
-  public alloc: Raw<uint8>;
+  count: int;
+  type: Raw<uint8>;
+  data: Raw<uint8>;
+  length: uint32;
+  capacity: uint32;
+  alloc: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 export class MapHead {
-  public count: int;
-  public layout: Raw<uint8>;
-  public entries: Raw<uint8>;
-  public index: Raw<uint8>;
-  public size: uint32;
-  public used: uint32;
-  public capacity: uint32;
-  public indexMask: uint32;
-  public iterating: uint32;
-  public flags: uint32;
-  public nextDead: Raw<uint8>;
+  count: int;
+  layout: Raw<uint8>;
+  entries: Raw<uint8>;
+  index: Raw<uint8>;
+  size: uint32;
+  used: uint32;
+  capacity: uint32;
+  indexMask: uint32;
+  iterating: uint32;
+  flags: uint32;
+  nextDead: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 export class BytesHead {
-  public count: int;
-  public layout: Raw<uint8>;
-  public data: Raw<uint8>;
-  public length: int32;
-  public offset: int32;
-  public buffer: Raw<uint8>;
+  count: int;
+  layout: Raw<uint8>;
+  data: Raw<uint8>;
+  length: int32;
+  offset: int32;
+  buffer: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 export class ArrayBufferHead {
-  public count: int;
-  public layout: Raw<uint8>;
-  public data: Raw<uint8>;
-  public length: int32;
-  public flags: uint32;
+  count: int;
+  layout: Raw<uint8>;
+  data: Raw<uint8>;
+  length: int32;
+  flags: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class CStringHead {
-  public count: int;
-  public layout: Raw<uint8>;
-  public length: int;
+  count: int;
+  layout: Raw<uint8>;
+  length: int;
 }
 
 @InPlace({ layout: Layout.C })
 export class SiteHead {
-  public text: Raw<uint8>;
-  public length: uint32;
+  text: Raw<uint8>;
+  length: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class ThreadHead {
-  public failed: Raw<uint8>;
-  public liveObjects: int;
-  public liveArrays: int;
-  public liveStrings: int;
-  public liveDecimals: int;
-  public liveJson: int;
+  failed: Raw<uint8>;
+  liveObjects: int;
+  liveArrays: int;
+  liveStrings: int;
+  liveDecimals: int;
+  liveJson: int;
 }
 
 @InPlace({ layout: Layout.C })
 export class JsonHead {
-  public count: int;
-  public layout: Raw<uint8>;
-  public kind: uint32;
-  public flags: uint32;
-  public first: uint64;
-  public second: uint64;
-  public third: uint64;
-  public fourth: uint64;
+  count: int;
+  layout: Raw<uint8>;
+  kind: uint32;
+  flags: uint32;
+  first: uint64;
+  second: uint64;
+  third: uint64;
+  fourth: uint64;
 }
 
 @InPlace({ layout: Layout.C })
 export class JsonTableHead {
-  public count: int;
-  public layout: Raw<uint8>;
-  public kind: uint32;
-  public flags: uint32;
-  public entries: Raw<uint8>;
-  public used: uint32;
-  public capacity: uint32;
-  public index: Raw<uint32>;
-  public indexSize: uint32;
+  count: int;
+  layout: Raw<uint8>;
+  kind: uint32;
+  flags: uint32;
+  entries: Raw<uint8>;
+  used: uint32;
+  capacity: uint32;
+  index: Raw<uint32>;
+  indexSize: uint32;
 }
 
 @InPlace({ layout: Layout.C })
 export class JsonLayoutHead {
-  public drop: Raw<uint8>;
-  public fields: Raw<uint8>;
-  public count: uint32;
-  public flags: uint32;
-  public name: Raw<uint8>;
-  public nameLength: uint32;
-  public classId: uint32;
-  public itemType: Raw<uint8>;
-  public textType: Raw<uint8>;
+  drop: Raw<uint8>;
+  fields: Raw<uint8>;
+  count: uint32;
+  flags: uint32;
+  name: Raw<uint8>;
+  nameLength: uint32;
+  classId: uint32;
+  itemType: Raw<uint8>;
+  textType: Raw<uint8>;
 }

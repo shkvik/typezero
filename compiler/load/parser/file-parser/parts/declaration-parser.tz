@@ -1,0 +1,239 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { EnumMember } from "../../../../program/syntax/types/syntax.types.classes.tz";
+import { Stmt } from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { TypeRef } from "../../../../program/syntax/types/syntax.types.types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class DeclarationParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public typeAlias(): Stmt {
+    this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.next();
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.Assign,
+      Code.ExpectedAfterTypeName,
+    );
+    const type = this.parserComposition.typeParser.type();
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    return {
+      kind: StmtKind.TypeAlias,
+      loc: name.start,
+      name: name.text,
+      typeParams,
+      type,
+      bases: [],
+    };
+  }
+
+  public handleClass(): Stmt {
+    this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.peek();
+
+    if (
+      !this.parserComposition.parserContext.cursor.expectName(
+        Code.ExpectedAfterDeclareClass,
+      )
+    ) {
+      this.parserComposition.parserContext.cursor.synchronize();
+
+      return this.parserComposition.statementParser.marker(
+        StmtKind.Empty,
+        name.start,
+      );
+    }
+
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+    const handle: Stmt = {
+      kind: StmtKind.Handle,
+      loc: name.start,
+      name: name.text,
+      typeParams,
+    };
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const hasBody =
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBrace) &&
+      next.kind == TokenKind.RBrace;
+    if (!hasBody) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.HandleClass,
+        {
+          word: name.text,
+        },
+      );
+      this.skipHandleBody();
+
+      return handle;
+    }
+
+    this.parserComposition.parserContext.cursor.skip(2);
+
+    return handle;
+  }
+
+  private skipHandleBody(): void {
+    while (!this.endsHandleHead()) {
+      this.parserComposition.parserContext.cursor.next();
+    }
+
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.LBrace)) {
+      this.parserComposition.parserContext.cursor.skipToClosingBrace();
+    }
+  }
+
+  private readonly endsHandleHead(): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    switch (token.kind) {
+      case TokenKind.LBrace:
+      case TokenKind.RBrace:
+      case TokenKind.Semi:
+      case TokenKind.End:
+        return true;
+      default:
+        return token.newline;
+    }
+  }
+
+  public interfaceDecl(): Stmt {
+    this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.next();
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+    const bases = this.interfaceBases();
+
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.LBrace)) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedInterfaceFields,
+        {
+          found: token.kind,
+        },
+      );
+
+      return this.parserComposition.statementParser.marker(
+        StmtKind.Empty,
+        name.start,
+      );
+    }
+
+    const type = this.parserComposition.objectTypeParser.objectType();
+
+    this.parserComposition.parserContext.cursor.accept(TokenKind.Semi);
+
+    return {
+      kind: StmtKind.TypeAlias,
+      loc: name.start,
+      name: name.text,
+      typeParams,
+      type,
+      bases,
+    };
+  }
+
+  private interfaceBases(): TypeRef[] {
+    const bases: TypeRef[] = [];
+
+    if (
+      !this.parserComposition.parserContext.cursor.accept(TokenKind.Extends)
+    ) {
+      return bases;
+    }
+
+    do {
+      const base = this.parserComposition.typeParser.type();
+
+      bases.push(base);
+    } while (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    );
+
+    return bases;
+  }
+
+  public enumDecl(): Stmt {
+    this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.peek();
+    if (!kTokenTable.isName(name.kind)) {
+      this.parserComposition.parserContext.cursor.error(
+        name.start,
+        Code.ExpectedEnumName,
+      );
+
+      return this.parserComposition.statementParser.marker(
+        StmtKind.Empty,
+        name.start,
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const members: EnumMember[] = [];
+    const opened = this.parserComposition.parserContext.cursor.expect(
+      TokenKind.LBrace,
+      Code.ExpectedEnumMembersStart,
+    );
+    if (!opened) {
+      return { kind: StmtKind.Enum, loc: name.start, name: name.text, members };
+    }
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RBrace)
+    ) {
+      const member = this.enumMember(name.text);
+      if (member == undefined) {
+        break;
+      }
+
+      members.push(member);
+      if (
+        !this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+      ) {
+        break;
+      }
+    }
+
+    this.parserComposition.objectTypeParser.closeBraced(Code.ExpectedEnumClose);
+
+    return { kind: StmtKind.Enum, loc: name.start, name: name.text, members };
+  }
+
+  private enumMember(enumName: string): EnumMember | undefined {
+    const member = this.parserComposition.parserContext.cursor.peek();
+    if (!kTokenTable.isName(member.kind)) {
+      this.parserComposition.parserContext.cursor.error(
+        member.start,
+        Code.ExpectedEnumMember,
+        {
+          found: member.kind,
+        },
+      );
+
+      return undefined;
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const init = this.parserComposition.variableParser.initializer();
+    if (init != undefined) {
+      this.parserComposition.variableParser.recordConstant(
+        `${enumName}.${member.text}`,
+        init,
+      );
+    }
+
+    return { name: member.text, loc: member.start, init };
+  }
+}

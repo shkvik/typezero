@@ -358,8 +358,8 @@ export function objectKeys(object: Raw<uint8>): string[] {
 }
 
 class PrintGuests {
-  public static cells: uint64 = 0;
-  public static count: int = 0;
+  static cells: uint64 = 0;
+  static count: int = 0;
 }
 
 function guestSize(): int {

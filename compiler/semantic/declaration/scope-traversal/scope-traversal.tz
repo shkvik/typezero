@@ -1,51 +1,25 @@
 import { replace } from "tz:mem";
-import "./partial/scope-traversal.partial.imports.tz";
-import "./partial/scope-traversal.partial.declarations.tz";
-import "./partial/scope-traversal.partial.statements.tz";
-import "./partial/scope-traversal.partial.expressions.tz";
-import "./partial/scope-traversal.partial.types.tz";
-import "./partial/scope-traversal.partial.marks.tz";
-import "./partial/scope-traversal.partial.classes.tz";
-import "./partial/scope-traversal.partial.missing.tz";
-import "./partial/scope-traversal.partial.jumps.tz";
-import { Code } from "../../../diagnostic/code.tz";
-import {
-  Details,
-  SourceError,
-} from "../../../diagnostic/types/message.types.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
-import { kGlobalNames } from "../../../program/library/global-names/const/global-names.const.tz";
-import { kLibrary } from "../../../program/library/library-modules/const/library-modules.const.tz";
 import { ModuleNames } from "../../../program/module-names/types/module-names.types.tz";
 import { Program } from "../../../program/module/types/module.types.tz";
-import {
-  ModuleScopes,
-  NameSymbol,
-  NameUse,
-  SymbolKind,
-  TypeofUse,
-} from "../../../program/scopes/types/scopes.types.tz";
-import { SourceLines } from "../../../program/source-lines/source-lines.tz";
+import { ModuleScopes } from "../../../program/scopes/types/scopes.types.tz";
 import { GlobalScope } from "../name-resolver/types/name-resolver.types.tz";
-import { ScopeStack } from "../scope-stack/scope-stack.tz";
-import { kHiddenPrefix, kNamePoint } from "./const/scope-traversal.const.tz";
-import { JumpTarget } from "./types/scope-traversal.types.tz";
+import { ScopeTraversalComposition } from "./scope-traversal-composition.tz";
 
 export class ScopeTraversal {
-  private readonly module: int;
-  private readonly names: ModuleNames;
-  private globals: GlobalScope;
-  private readonly partMethods: FunctionDecl[];
-  private readonly scopes: ScopeStack;
-  private uses: NameUse[];
-  private typeofs: TypeofUse[];
-  private isTypeofUse: boolean;
-  private errors: SourceError[];
-  private readonly otherCaseVariables: Set<int>;
-  private jumpTargets: JumpTarget[];
-  private pendingLabels: string[];
-  private defaultOf: string;
-  private readonly memberUses: Map<string, string[]>;
+  private readonly scopeTraversalComposition: ScopeTraversalComposition;
+
+  constructor(
+    names: Own<ModuleNames>,
+    globals: Own<GlobalScope>,
+    partMethods: Own<FunctionDecl[]>,
+  ) {
+    this.scopeTraversalComposition = new ScopeTraversalComposition(
+      names,
+      globals,
+      partMethods,
+    );
+  }
 
   public takeGlobals(): GlobalScope {
     const empty: GlobalScope = {
@@ -54,223 +28,90 @@ export class ScopeTraversal {
       namespaces: new Map<string, Set<string>>(),
     };
 
-    return replace(this.globals, empty);
-  }
-
-  public constructor(
-    names: Own<ModuleNames>,
-    globals: Own<GlobalScope>,
-    partMethods: Own<FunctionDecl[]>,
-  ) {
-    this.module = names.module;
-    this.names = names;
-    this.globals = globals;
-    this.partMethods = partMethods;
-    this.scopes = new ScopeStack();
-    this.uses = [];
-    this.typeofs = [];
-    this.isTypeofUse = false;
-    this.errors = [];
-    this.otherCaseVariables = new Set<int>();
-    this.jumpTargets = [];
-    this.pendingLabels = [];
-    this.defaultOf = "";
-    this.memberUses = new Map<string, string[]>();
+    return replace(
+      this.scopeTraversalComposition.scopeTraversalContext.globals,
+      empty,
+    );
   }
 
   public run(program: Read<Program>): ModuleScopes {
     const tree = program.tree;
 
-    const items = tree.stmtsOf(program.modules[this.module]?.file.itemsList);
-
-    this.scopes.open();
-    this.declareImports(program);
-    this.declareStatements(program, items);
-    this.declareClasses(
-      program,
-      tree.declaredClassesOf(program.modules[this.module]?.declaredList),
+    const items = tree.stmtsOf(
+      program.modules[
+        this.scopeTraversalComposition.scopeTraversalContext.module
+      ]?.file.itemsList,
     );
-    this.traverseStatements(program, items);
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    this.scopeTraversalComposition.declarationTraversal.declareImports(program);
+    this.scopeTraversalComposition.declarationTraversal.declareStatements(
+      program,
+      items,
+    );
+    this.scopeTraversalComposition.declarationTraversal.declareClasses(
+      program,
+      tree.declaredClassesOf(
+        program.modules[
+          this.scopeTraversalComposition.scopeTraversalContext.module
+        ]?.declaredList,
+      ),
+    );
+    this.scopeTraversalComposition.statementTraversal.traverseStatements(
+      program,
+      items,
+    );
 
     for (const one of tree.declaredClassesOf(
-      program.modules[this.module]?.declaredList,
+      program.modules[
+        this.scopeTraversalComposition.scopeTraversalContext.module
+      ]?.declaredList,
     )) {
-      this.traverseDeclaredClass(program, one);
+      this.scopeTraversalComposition.classTraversal.traverseDeclaredClass(
+        program,
+        one,
+      );
     }
 
     for (const part of tree.classesOf(
-      program.modules[this.module]?.partsList,
+      program.modules[
+        this.scopeTraversalComposition.scopeTraversalContext.module
+      ]?.partsList,
     )) {
-      this.traverseClass(program, part);
+      this.scopeTraversalComposition.classTraversal.traverseClass(
+        program,
+        part,
+      );
     }
 
-    this.scopes.close();
-    this.wholeImportsCheck(program);
-    this.errors.sort((first, second) => first.loc - second.loc);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+    this.scopeTraversalComposition.importTraversal.wholeImportsCheck(program);
+    this.scopeTraversalComposition.scopeTraversalContext.errors.sort(
+      (first, second) => first.loc - second.loc,
+    );
 
-    const count = this.names.errors.length;
-    const nameErrors = this.names.errors.splice(0, count);
-    const errors = nameErrors.concat(replace(this.errors, []));
+    const count =
+      this.scopeTraversalComposition.scopeTraversalContext.names.errors.length;
+    const nameErrors =
+      this.scopeTraversalComposition.scopeTraversalContext.names.errors.splice(
+        0,
+        count,
+      );
+    const errors = nameErrors.concat(
+      replace(this.scopeTraversalComposition.scopeTraversalContext.errors, []),
+    );
 
     return {
-      module: this.module,
-      uses: replace(this.uses, []),
-      typeofs: replace(this.typeofs, []),
+      module: this.scopeTraversalComposition.scopeTraversalContext.module,
+      uses: replace(
+        this.scopeTraversalComposition.scopeTraversalContext.uses,
+        [],
+      ),
+      typeofs: replace(
+        this.scopeTraversalComposition.scopeTraversalContext.typeofs,
+        [],
+      ),
       errors,
     };
-  }
-
-  private useValue(
-    name: string,
-    loc: int,
-    missing: Code = Code.NameNotFound,
-  ): void {
-    if (kGlobalNames.isUnbound(name)) {
-      return;
-    }
-
-    const entry = this.scopes.findValue(name);
-    if (entry != undefined) {
-      const symbol = entry.symbol;
-      const isReadable = this.scopes.isReadable(entry);
-
-      if (!isReadable && !this.isTypeofUse) {
-        this.reportEarlyUse(symbol, loc);
-      }
-      if (this.otherCaseVariables.has(symbol.loc)) {
-        this.report(loc, Code.OtherCaseVariable, { word: name });
-      }
-
-      this.noteUse({ loc, name, isType: false, symbol });
-
-      return;
-    }
-    if (this.globals.values.has(name) || kGlobalNames.hasValue(name)) {
-      this.noteUse({
-        loc,
-        name,
-        isType: false,
-      });
-
-      return;
-    }
-
-    this.reportMissingValue(name, loc, missing);
-  }
-
-  private reportEarlyUse(symbol: NameSymbol, loc: int): void {
-    const parameter = this.defaultOf;
-    const name = symbol.name;
-
-    if (parameter != "" && symbol.kind == SymbolKind.Parameter) {
-      this.report(loc, Code.DefaultUsesLaterParameter, {
-        word: parameter,
-        other: name,
-      });
-
-      return;
-    }
-
-    this.report(loc, Code.UsedBeforeDeclaration, { word: name });
-  }
-
-  private useType(
-    name: string,
-    loc: int,
-    missing: Code = Code.TypeNotFound,
-  ): void {
-    const point = name.indexOf(kNamePoint);
-    const first = this.firstPart(name, point);
-    if (kGlobalNames.isUnbound(first)) {
-      return;
-    }
-
-    const entry = this.scopes.findType(first);
-    if (entry != undefined) {
-      const symbol = entry.symbol;
-
-      this.noteUse({
-        loc,
-        name,
-        isType: true,
-        symbol,
-      });
-
-      return;
-    }
-    if (this.globals.types.has(first) || kGlobalNames.hasType(first)) {
-      this.noteUse({
-        loc,
-        name,
-        isType: true,
-      });
-
-      return;
-    }
-    if (point >= 0 && this.ownsType(first, name.slice(point + 1))) {
-      this.noteUse({
-        loc,
-        name,
-        isType: true,
-      });
-
-      return;
-    }
-
-    this.reportMissingType(name, loc, missing);
-  }
-
-  private readonly ownsType(owner: string, member: string): boolean {
-    const declared = this.globals.namespaces.get(owner);
-    if (declared != undefined) {
-      return declared.has(member) || kLibrary.hasMember(owner, member);
-    }
-
-    return this.ownsNames(owner);
-  }
-
-  private readonly isValueName(name: string): boolean {
-    const typed = this.scopes.findType(name) != undefined;
-    const valued = this.scopes.findValue(name) != undefined;
-
-    return valued && !typed;
-  }
-
-  private readonly firstPart(name: string, point: int): string {
-    if (point < 0) {
-      return name;
-    }
-
-    return name.slice(0, point);
-  }
-
-  private readonly ownsNames(owner: string): boolean {
-    return (
-      this.scopes.findValue(owner) != undefined ||
-      this.globals.values.has(owner) ||
-      kGlobalNames.hasValue(owner)
-    );
-  }
-
-  private noteUse(use: NameUse): void {
-    if (!use.name.startsWith(kHiddenPrefix)) {
-      this.uses.push(use);
-    }
-  }
-
-  private report(loc: int, code: Code, details: Details): void {
-    this.errors.push({ code, loc, details });
-  }
-
-  private readonly lineOf(program: Read<Program>, loc: int): string {
-    const module = program.modules[this.module];
-    if (module == undefined) {
-      return "?";
-    }
-
-    const lines = new SourceLines(module.source.text);
-    const place = lines.placeOf(loc);
-
-    return `${place.line}`;
   }
 }

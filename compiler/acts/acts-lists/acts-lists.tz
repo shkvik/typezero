@@ -2,7 +2,7 @@ export class ActsLists {
   private readonly lists: int[][];
   private readonly ids: Map<string, int>;
 
-  public constructor() {
+  constructor() {
     this.lists = [[]];
     this.ids = new Map<string, int>();
     this.ids.set("", 0);

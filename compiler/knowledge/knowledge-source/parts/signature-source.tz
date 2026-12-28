@@ -1,0 +1,332 @@
+import {
+  Access,
+  ClassDecl,
+  ClassField,
+  FieldKind,
+  FieldPresence,
+  MethodKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import {
+  FunctionParameter,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  kUnknownLimit,
+  kUnknownText,
+} from "../../knowledge-pass/const/knowledge-pass.const.tz";
+import { KnowledgeSourceComposition } from "../knowledge-source-composition.tz";
+
+export class SignatureSource {
+  constructor(
+    private readonly knowledgeSourceComposition: KnowledgeSourceComposition,
+  ) {}
+
+  public readonly functionText(
+    module: int,
+    fn: FunctionDecl,
+    kind: string,
+  ): string {
+    const tree = this.knowledgeSourceComposition.values.types.program.tree;
+    const role = fn.role;
+    let text = "";
+
+    if (role != undefined) {
+      const isStatic = role.method == MethodKind.Static;
+
+      text += this.modifiersText(role.access, isStatic);
+
+      if (role.isReadonly) {
+        text += "readonly ";
+      }
+    }
+    if (fn.isAsync) {
+      text += "async ";
+    }
+    if (role == undefined && fn.isGenerator) {
+      text += "function* ";
+    } else if (role == undefined) {
+      text += "function ";
+    } else if (fn.isGenerator) {
+      text += "*";
+    }
+
+    if (kind == "constructor") {
+      text += "constructor";
+    } else {
+      text += fn.name;
+    }
+
+    const typeParams = tree.typeParamsOf(fn.typeParamsList);
+    if (typeParams.length > 0) {
+      const names = typeParams.map((one) => one.name);
+
+      text += `<${names.join(", ")}>`;
+    }
+
+    const type = this.knowledgeSourceComposition.values.functionOf(
+      module,
+      fn.loc,
+    );
+    const isKnown = type.kind == TypeKind.Function;
+    const store = this.knowledgeSourceComposition.values.types.store;
+    const shape = store.paramsOf(type);
+    const params = tree.paramsOf(fn.paramsList);
+    const parts: string[] = [];
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (param == undefined) {
+        continue;
+      }
+
+      const given = shape[index];
+      let paramType = kUnknownText;
+
+      if (isKnown && given != undefined) {
+        paramType = this.givenText(param, given);
+      } else {
+        paramType = this.typeRefText(module, param.typeId);
+      }
+
+      parts.push(`${this.paramHead(param)}: ${paramType}`);
+    }
+
+    text += `(${parts.join(", ")})`;
+
+    if (kind != "constructor" && isKnown) {
+      text += `: ${this.resultText(type)}`;
+    }
+
+    return text;
+  }
+
+  private readonly givenText(param: Param, given: FunctionParameter): string {
+    const word = this.knowledgeSourceComposition.values.types.passWord(
+      given.pass,
+    );
+    if (word == "") {
+      return this.optionalText(given.type, this.isOptional(param));
+    }
+    if (
+      param.form.kind == ParamKind.Rest &&
+      given.type.kind == TypeKind.Array
+    ) {
+      const item = this.knowledgeSourceComposition.values.types.store.itemOf(
+        given.type,
+      );
+
+      return `${word}<${this.knowledgeSourceComposition.values.types.typeText(item)}>[]`;
+    }
+
+    return `${word}<${this.optionalText(given.type, this.isOptional(param))}>`;
+  }
+
+  private readonly resultText(type: Type): string {
+    const store = this.knowledgeSourceComposition.values.types.store;
+    const shape = store.functionShapeOf(type);
+    const result = shape.result;
+    const plain = this.knowledgeSourceComposition.values.types.typeText(result);
+    const word = this.knowledgeSourceComposition.values.types.giveWord(
+      shape.give,
+    );
+    if (word == "" || store.isLentArray(result)) {
+      return plain;
+    }
+
+    const parts =
+      this.knowledgeSourceComposition.values.types.definedParts(result);
+    const only = parts[0];
+    if (
+      result.kind != TypeKind.Union ||
+      parts.length != 1 ||
+      only == undefined
+    ) {
+      return `${word}<${plain}>`;
+    }
+
+    return `${word}<${this.knowledgeSourceComposition.values.types.typeText(only)}> | undefined`;
+  }
+
+  private readonly paramHead(param: Param): string {
+    let head = param.name;
+
+    if (param.form.kind == ParamKind.Rest) {
+      head = `...${head}`;
+    }
+    if (this.isOptional(param)) {
+      head += "?";
+    }
+
+    return head;
+  }
+
+  private readonly isOptional(param: Param): boolean {
+    const kind = param.form.kind;
+
+    return kind == ParamKind.Optional || kind == ParamKind.Defaulted;
+  }
+
+  private readonly optionalText(type: Type, isOptional: boolean): string {
+    if (!isOptional || type.kind != TypeKind.Union) {
+      return this.knowledgeSourceComposition.values.types.typeText(type);
+    }
+
+    const parts =
+      this.knowledgeSourceComposition.values.types.store.partsOf(type);
+    const defined = parts.filter((one) => one.kind != TypeKind.Undefined);
+    const only = defined[0];
+    if (defined.length != 1 || only == undefined) {
+      return this.knowledgeSourceComposition.values.types.typeText(type);
+    }
+
+    return this.knowledgeSourceComposition.values.types.typeText(only);
+  }
+
+  private readonly typeRefText(module: int, id: int | undefined): string {
+    const tree = this.knowledgeSourceComposition.values.types.program.tree;
+    const marks = this.knowledgeSourceComposition.markSource.marksOf(module);
+    const ref = tree.typeRefAt(id);
+    if (ref == undefined) {
+      return kUnknownText;
+    }
+
+    const source = ref.source;
+    if (marks != undefined && source != undefined) {
+      return marks.collapsed(source.start, source.end, kUnknownLimit);
+    }
+    if (ref.name == "") {
+      return kUnknownText;
+    }
+
+    return ref.name;
+  }
+
+  public readonly paramTypes(module: int, fn: FunctionDecl): Type[] {
+    const type = this.knowledgeSourceComposition.values.functionOf(
+      module,
+      fn.loc,
+    );
+    if (type.kind != TypeKind.Function) {
+      return [];
+    }
+
+    const types: Type[] = [];
+
+    for (const param of this.knowledgeSourceComposition.values.types.store.paramsOf(
+      type,
+    )) {
+      types.push(param.type);
+    }
+
+    return types;
+  }
+
+  private readonly modifiersText(access: Access, isStatic: boolean): string {
+    let text = "";
+
+    if (access == Access.Private) {
+      text += "private ";
+    } else if (access == Access.Protected) {
+      text += "protected ";
+    }
+    if (isStatic) {
+      text += "static ";
+    }
+
+    return text;
+  }
+
+  public readonly fieldText(module: int, field: ClassField): string {
+    const isStatic = field.form == FieldKind.Static;
+    let text = this.modifiersText(field.access, isStatic);
+
+    if (field.readonly) {
+      text += "readonly ";
+    }
+
+    text += field.name;
+
+    if (field.presence == FieldPresence.Optional) {
+      text += "?";
+    }
+
+    return `${text}: ${this.fieldTypeText(module, field)}`;
+  }
+
+  private readonly fieldTypeText(module: int, field: ClassField): string {
+    const tree = this.knowledgeSourceComposition.values.types.program.tree;
+
+    if (field.typeId != undefined) {
+      return this.typeRefText(module, field.typeId);
+    }
+
+    const init = tree.exprAt(field.initId);
+    if (init == undefined) {
+      return kUnknownText;
+    }
+
+    const type = this.knowledgeSourceComposition.values.answers.typeOf(init);
+    if (type == undefined) {
+      return kUnknownText;
+    }
+
+    return this.knowledgeSourceComposition.values.types.typeText(type);
+  }
+
+  public readonly variableText(
+    module: int,
+    declarator: VarDeclarator,
+    isConst: boolean,
+  ): string {
+    let head = "let ";
+    if (isConst) {
+      head = "const ";
+    }
+
+    const type = this.knowledgeSourceComposition.values.variableOf(
+      module,
+      declarator.loc,
+    );
+    if (type != undefined) {
+      const text = this.knowledgeSourceComposition.values.types.typeText(type);
+
+      return `${head}${declarator.name}: ${text}`;
+    }
+
+    const written = this.typeRefText(module, declarator.typeAnnId);
+
+    return `${head}${declarator.name}: ${written}`;
+  }
+
+  public readonly headerText(decl: ClassDecl): string {
+    const tree = this.knowledgeSourceComposition.values.types.program.tree;
+    let text = "class ";
+
+    if (decl.isAbstract) {
+      text = "abstract class ";
+    }
+
+    text += decl.name ?? "";
+
+    const typeParams = tree.typeParamsOf(decl.typeParamsList);
+    if (typeParams.length > 0) {
+      const names = typeParams.map((one) => one.name);
+
+      text += `<${names.join(", ")}>`;
+    }
+
+    const base = tree.typeRefAt(decl.baseId);
+    if (base != undefined) {
+      text += ` extends ${base.name}`;
+    }
+
+    return text;
+  }
+}

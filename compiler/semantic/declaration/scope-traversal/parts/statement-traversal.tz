@@ -1,0 +1,377 @@
+import {
+  EnumDecl,
+  TypeAliasDecl,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import { VarDeclarator } from "../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  ForOfStmt,
+  ForStmt,
+  IfStmt,
+  Stmt,
+  StmtKind,
+  SwitchStmt,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { JumpKind, MarkPlace } from "../types/scope-traversal.types.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class StatementTraversal {
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+  ) {}
+
+  public traverseStatements(
+    program: Read<Program>,
+    statements: Read<Stmt[]>,
+  ): void {
+    for (const statement of statements) {
+      this.traverseStatement(program, statement);
+    }
+  }
+
+  private traverseStatement(program: Read<Program>, statement: Stmt): void {
+    const tree = program.tree;
+
+    switch (statement.kind) {
+      case StmtKind.Block:
+        const body = tree.stmtsOf(statement.bodyList);
+
+        return this.traverseBlock(program, body);
+      case StmtKind.VarDecl:
+        return this.traverseDeclarators(
+          program,
+          tree.declaratorsOf(statement.declsList),
+        );
+      case StmtKind.Function:
+        this.scopeTraversalComposition.classTraversal.traverseFunction(
+          program,
+          statement,
+        );
+
+        return this.scopeTraversalComposition.scopeTraversalContext.scopes.markLive(
+          statement.name,
+        );
+      case StmtKind.Expr:
+        const expr = tree.exprOf(statement.exprId);
+
+        return this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+          program,
+          expr,
+        );
+      case StmtKind.If:
+        return this.traverseIf(program, statement);
+      case StmtKind.While:
+      case StmtKind.DoWhile:
+      case StmtKind.For:
+      case StmtKind.ForOf:
+        return this.scopeTraversalComposition.jumpTraversal.traverseTarget(
+          program,
+          statement,
+          JumpKind.Loop,
+        );
+      case StmtKind.Switch:
+        return this.scopeTraversalComposition.jumpTraversal.traverseTarget(
+          program,
+          statement,
+          JumpKind.Switch,
+        );
+      case StmtKind.Labeled:
+        return this.scopeTraversalComposition.jumpTraversal.traverseLabeled(
+          program,
+          statement,
+          [],
+        );
+      case StmtKind.Break:
+      case StmtKind.Continue:
+        return this.scopeTraversalComposition.jumpTraversal.jumpCheck(
+          statement,
+        );
+      case StmtKind.Return:
+        return this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+          program,
+          tree.exprAt(statement.valueId),
+        );
+      case StmtKind.TypeAlias:
+        return this.traverseTypeAlias(program, statement);
+      case StmtKind.Enum:
+        return this.traverseEnum(program, statement);
+      case StmtKind.Class:
+        return this.scopeTraversalComposition.classTraversal.traverseClass(
+          program,
+          statement,
+        );
+      default:
+        return;
+    }
+  }
+
+  public traverseInTarget(program: Read<Program>, statement: Stmt): void {
+    const tree = program.tree;
+
+    switch (statement.kind) {
+      case StmtKind.While:
+        const cond = tree.exprOf(statement.condId);
+
+        this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+          program,
+          cond,
+        );
+
+        const body = tree.stmtOf(statement.bodyId);
+
+        return this.traverseScoped(program, body);
+      case StmtKind.DoWhile:
+        const bodyStmt = tree.stmtOf(statement.bodyId);
+
+        this.traverseScoped(program, bodyStmt);
+
+        const condExpr = tree.exprOf(statement.condId);
+
+        return this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+          program,
+          condExpr,
+        );
+      case StmtKind.For:
+        return this.traverseFor(program, statement);
+      case StmtKind.ForOf:
+        return this.traverseForOf(program, statement);
+      case StmtKind.Switch:
+        return this.traverseSwitch(program, statement);
+      default:
+        return this.traverseStatement(program, statement);
+    }
+  }
+
+  private traverseBlock(program: Read<Program>, body: Read<Stmt[]>): void {
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    this.scopeTraversalComposition.declarationTraversal.declareStatements(
+      program,
+      body,
+    );
+    this.traverseStatements(program, body);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseScoped(program: Read<Program>, statement: Stmt): void {
+    const tree = program.tree;
+
+    if (statement.kind == StmtKind.Block) {
+      const body = tree.stmtsOf(statement.bodyList);
+
+      return this.traverseBlock(program, body);
+    }
+
+    this.traverseBlock(program, [statement]);
+  }
+
+  private traverseDeclarators(
+    program: Read<Program>,
+    decls: Read<VarDeclarator[]>,
+  ): void {
+    for (const decl of decls) {
+      this.traverseDeclarator(program, decl);
+    }
+  }
+
+  private traverseDeclarator(
+    program: Read<Program>,
+    decl: VarDeclarator,
+  ): void {
+    const tree = program.tree;
+
+    const typeAnn = tree.typeRefAt(decl.typeAnnId);
+
+    this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+      program,
+      typeAnn,
+      MarkPlace.Local,
+    );
+    const init = tree.exprAt(decl.initId);
+
+    this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+      program,
+      init,
+    );
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.markLive(
+      decl.name,
+    );
+  }
+
+  private traverseIf(program: Read<Program>, statement: IfStmt): void {
+    const tree = program.tree;
+
+    const cond = tree.exprOf(statement.condId);
+
+    this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+      program,
+      cond,
+    );
+    const thenStmt = tree.stmtOf(statement.thenStmtId);
+
+    this.traverseScoped(program, thenStmt);
+
+    const elseStmt = tree.stmtAt(statement.elseStmtId);
+    if (elseStmt != undefined) {
+      this.traverseScoped(program, elseStmt);
+    }
+  }
+
+  private traverseFor(program: Read<Program>, statement: ForStmt): void {
+    const tree = program.tree;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+
+    const init = tree.stmtAt(statement.initId);
+    if (init != undefined) {
+      this.scopeTraversalComposition.declarationTraversal.declareStatement(
+        program,
+        init,
+      );
+      this.traverseStatement(program, init);
+    }
+
+    const cond = tree.exprAt(statement.condId);
+
+    this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+      program,
+      cond,
+    );
+    const step = tree.exprAt(statement.stepId);
+
+    this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+      program,
+      step,
+    );
+
+    const body = tree.stmtAt(statement.bodyId);
+    if (body != undefined) {
+      this.traverseScoped(program, body);
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseForOf(program: Read<Program>, statement: ForOfStmt): void {
+    const tree = program.tree;
+
+    const binding = statement.binding;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    const iterable = tree.exprOf(statement.iterableId);
+
+    this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+      program,
+      iterable,
+    );
+    this.scopeTraversalComposition.declarationTraversal.declareValue(
+      program,
+      { name: binding.name, kind: SymbolKind.Variable, loc: binding.loc },
+      true,
+    );
+    const typeAnn = tree.typeRefAt(binding.typeAnnId);
+
+    this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+      program,
+      typeAnn,
+      MarkPlace.Local,
+    );
+    const body = tree.stmtOf(statement.bodyId);
+
+    this.traverseScoped(program, body);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseSwitch(program: Read<Program>, statement: SwitchStmt): void {
+    const tree = program.tree;
+
+    const discriminant = tree.exprOf(statement.discriminantId);
+
+    this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+      program,
+      discriminant,
+    );
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+
+    for (const one of tree.casesOf(statement.casesList)) {
+      const body = tree.stmtsOf(one.bodyList);
+
+      this.scopeTraversalComposition.declarationTraversal.declareStatements(
+        program,
+        body,
+      );
+    }
+
+    const noted: int[] = [];
+
+    for (const one of tree.casesOf(statement.casesList)) {
+      const test = tree.exprAt(one.testId);
+
+      this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+        program,
+        test,
+      );
+      const bodyItem = tree.stmtsOf(one.bodyList);
+
+      this.traverseStatements(program, bodyItem);
+      this.scopeTraversalComposition.jumpTraversal.rememberCaseVariables(
+        program,
+        one,
+        noted,
+      );
+    }
+
+    this.scopeTraversalComposition.jumpTraversal.forgetCaseVariables(noted);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseTypeAlias(
+    program: Read<Program>,
+    alias: TypeAliasDecl,
+  ): void {
+    const tree = program.tree;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    const typeParams = tree.typeParamsOf(alias.typeParamsList);
+
+    this.scopeTraversalComposition.declarationTraversal.declareTypeParams(
+      program,
+      typeParams,
+    );
+    const typeRef = tree.typeRefOf(alias.typeId);
+
+    this.scopeTraversalComposition.typeTraversal.traverseType(
+      program,
+      typeRef,
+      MarkPlace.Inside,
+    );
+    const bases = tree.typeRefsOf(alias.basesList);
+
+    this.scopeTraversalComposition.typeTraversal.traverseTypes(program, bases);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseEnum(program: Read<Program>, decl: EnumDecl): void {
+    const tree = program.tree;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+
+    for (const member of tree.enumMembersOf(decl.membersList)) {
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.declareValue(
+        { name: member.name, kind: SymbolKind.EnumMember, loc: member.loc },
+        true,
+      );
+    }
+
+    for (const member of tree.enumMembersOf(decl.membersList)) {
+      const init = tree.exprAt(member.initId);
+
+      this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+        program,
+        init,
+      );
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+}

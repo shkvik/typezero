@@ -17,7 +17,7 @@ export class OpenBlocks {
     return replace(this.tokens, []);
   }
 
-  public constructor(source: Read<Buffer>, tokens: Own<Token[]>) {
+  constructor(source: Read<Buffer>, tokens: Own<Token[]>) {
     this.tokens = tokens;
     this.lines = new SourceLines(source);
     this.closedBefore = [];

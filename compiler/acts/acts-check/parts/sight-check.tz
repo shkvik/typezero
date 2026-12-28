@@ -1,0 +1,101 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import { CheckParam, SeenKind } from "../../types/acts.types.check.tz";
+import { ActsPass } from "../../types/acts.types.tz";
+import { ActsCheckComposition } from "../acts-check-composition.tz";
+
+export class SightCheck {
+  constructor(private readonly actsCheckComposition: ActsCheckComposition) {}
+
+  public sightOf(
+    state: Read<ActsState>,
+    param: CheckParam,
+    register: int,
+  ): int {
+    const node = this.actsCheckComposition.viewCheck.nodeOf(state, register);
+    if (node == undefined || node.shape != param.shape) {
+      return -1;
+    }
+    if (
+      this.actsCheckComposition.shapeCheck.hasLooks(node.shape) &&
+      !this.actsCheckComposition.viewCheck.allClear(state, node.tops)
+    ) {
+      return -1;
+    }
+
+    return node.tops;
+  }
+
+  public rootsOf(
+    state: Read<ActsState>,
+    params: Read<CheckParam[]>,
+    args: Read<readonly int[]>,
+  ): int[] | undefined {
+    const roots: int[] = [];
+    if (params.length != args.length) {
+      return undefined;
+    }
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const register = args[index];
+      if (param == undefined || register == undefined) {
+        return undefined;
+      }
+
+      const slot = this.actsCheckComposition.callCheck.argumentOf(
+        state,
+        param,
+        register,
+      );
+      if (slot == -2) {
+        this.actsCheckComposition.actsCheckContext.note =
+          this.actsCheckComposition.callCheck.whyNot(state, param, register);
+
+        return undefined;
+      }
+
+      roots.push(slot);
+    }
+
+    return roots;
+  }
+
+  public sightsOf(
+    state: Read<ActsState>,
+    params: Read<CheckParam[]>,
+    args: Read<readonly int[]>,
+  ): int[] {
+    const sights: int[] = [];
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const register = args[index];
+      if (param == undefined || register == undefined) {
+        break;
+      }
+
+      const isNothing = state.seenOf(register).kind == SeenKind.Null;
+      if (isNothing || param.pass != ActsPass.Read) {
+        sights.push(-1);
+      } else {
+        sights.push(this.sightOf(state, param, register));
+      }
+    }
+
+    return sights;
+  }
+
+  public readonly wholesOf(
+    state: Read<ActsState>,
+    args: Read<readonly int[]>,
+  ): int[] {
+    return args.map((register): int => {
+      const seen = state.seenOf(register);
+      if (seen.kind == SeenKind.Root) {
+        return seen.first;
+      }
+
+      return -1;
+    });
+  }
+}

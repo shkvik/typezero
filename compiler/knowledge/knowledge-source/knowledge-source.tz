@@ -1,54 +1,45 @@
-import "./partial/knowledge-source.partial.signatures.tz";
 import { AstTree } from "../../program/ast/ast-tree/ast-tree.tz";
 import { Module, Program } from "../../program/module/types/module.types.tz";
 import { Type, TypeKind } from "../../program/type/types/type.types.tz";
 import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
 import { SourceMarks } from "../source-marks/source-marks.tz";
+import {
+  ClassDecl,
+  ClassField,
+} from "../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../program/ast/types/ast.types.functions.tz";
+import { VarDeclarator } from "../../program/ast/types/ast.types.patterns.tz";
+import { KnowledgeSourceComposition } from "./knowledge-source-composition.tz";
 
 export class KnowledgeSource {
-  public readonly values: ExpressionTypes;
-  private readonly marks: Map<int, SourceMarks>;
+  private readonly knowledgeSourceComposition: KnowledgeSourceComposition;
 
-  public constructor(values: Own<ExpressionTypes>) {
-    this.values = values;
-    this.marks = new Map<int, SourceMarks>();
-
-    const program = this.values.types.program;
-
-    for (const module of program.modules) {
-      if (this.isOwnModule(module)) {
-        this.marks.set(module.id, new SourceMarks(module.source.text));
-      }
-    }
+  constructor(values: Own<ExpressionTypes>) {
+    this.knowledgeSourceComposition = new KnowledgeSourceComposition(values);
   }
 
   public readonly program(): Read<Program> {
-    return this.values.types.program;
+    return this.knowledgeSourceComposition.values.types.program;
   }
 
   public readonly tree(): Read<AstTree> {
-    return this.values.types.program.tree;
+    return this.knowledgeSourceComposition.values.types.program.tree;
   }
 
   public readonly moduleOf(id: int): Read<Module> | undefined {
-    return this.values.types.program.modules[id];
+    return this.knowledgeSourceComposition.values.types.program.modules[id];
   }
 
   public readonly marksOf(module: int): Read<SourceMarks> | undefined {
-    return this.marks.get(module);
+    return this.knowledgeSourceComposition.markSource.marksOf(module);
   }
 
   public readonly isOwnModule(module: Read<Module>): boolean {
-    const program = this.values.types.program;
-    if (module.source.isLibrary || program.ambient.includes(module.id)) {
-      return false;
-    }
-
-    return !module.isDeclarationOnly;
+    return this.knowledgeSourceComposition.markSource.isOwnModule(module);
   }
 
   public readonly typeText(type: Type): string {
-    return this.values.types.typeText(type);
+    return this.knowledgeSourceComposition.values.types.typeText(type);
   }
 
   public readonly baseText(type: Type): string {
@@ -56,7 +47,8 @@ export class KnowledgeSource {
       return this.typeText(type);
     }
 
-    const parts = this.values.types.store.partsOf(type);
+    const parts =
+      this.knowledgeSourceComposition.values.types.store.partsOf(type);
     const defined = parts.filter((one) => one.kind != TypeKind.Undefined);
     const only = defined[0];
     if (defined.length != 1 || only == undefined) {
@@ -74,25 +66,36 @@ export class KnowledgeSource {
       return [];
     }
 
-    const parts = this.values.types.store.partsOf(type);
+    const parts =
+      this.knowledgeSourceComposition.values.types.store.partsOf(type);
 
     return parts.filter((one) => one.kind == TypeKind.Instance);
   }
 
   public readonly lineStartAt(module: int, loc: int): int {
-    return this.marks.get(module)?.lineStartAt(loc) ?? loc;
+    return (
+      this.knowledgeSourceComposition.marks.get(module)?.lineStartAt(loc) ?? loc
+    );
   }
 
   public readonly lineEndAt(module: int, loc: int): int {
-    return this.marks.get(module)?.lineEndAt(loc) ?? loc;
+    return (
+      this.knowledgeSourceComposition.marks.get(module)?.lineEndAt(loc) ?? loc
+    );
   }
 
   public readonly statementEnd(module: int, start: int): int {
-    return this.marks.get(module)?.statementEnd(start) ?? start;
+    return (
+      this.knowledgeSourceComposition.marks.get(module)?.statementEnd(start) ??
+      start
+    );
   }
 
   public readonly nameStart(module: int, loc: int, name: string): int {
-    return this.marks.get(module)?.nameStart(loc, name) ?? loc;
+    return (
+      this.knowledgeSourceComposition.marks.get(module)?.nameStart(loc, name) ??
+      loc
+    );
   }
 
   public readonly collapsed(
@@ -101,6 +104,56 @@ export class KnowledgeSource {
     end: int,
     limit: int,
   ): string {
-    return this.marks.get(module)?.collapsed(start, end, limit) ?? "";
+    return (
+      this.knowledgeSourceComposition.marks
+        .get(module)
+        ?.collapsed(start, end, limit) ?? ""
+    );
+  }
+
+  public readonly functionText(
+    module: int,
+    fn: FunctionDecl,
+    kind: string,
+  ): string {
+    return this.knowledgeSourceComposition.signatureSource.functionText(
+      module,
+      fn,
+      kind,
+    );
+  }
+
+  public readonly paramTypes(module: int, fn: FunctionDecl): Type[] {
+    return this.knowledgeSourceComposition.signatureSource.paramTypes(
+      module,
+      fn,
+    );
+  }
+
+  public readonly fieldText(module: int, field: ClassField): string {
+    return this.knowledgeSourceComposition.signatureSource.fieldText(
+      module,
+      field,
+    );
+  }
+
+  public readonly variableText(
+    module: int,
+    declarator: VarDeclarator,
+    isConst: boolean,
+  ): string {
+    return this.knowledgeSourceComposition.signatureSource.variableText(
+      module,
+      declarator,
+      isConst,
+    );
+  }
+
+  public readonly headerText(decl: ClassDecl): string {
+    return this.knowledgeSourceComposition.signatureSource.headerText(decl);
+  }
+
+  public readonly expressionTypes(): Read<ExpressionTypes> {
+    return this.knowledgeSourceComposition.values;
   }
 }

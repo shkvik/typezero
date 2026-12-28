@@ -11,7 +11,7 @@ export class TextLedger {
   private readonly statics: Map<LLVMValue, int>;
   private readonly holders: Set<LLVMValue>;
 
-  public constructor() {
+  constructor() {
     this.cuts = new Map<LLVMValue, TextCut>();
     this.seen = new Map<LLVMValue, LLVMValue[]>();
     this.parts = new Set<LLVMValue>();

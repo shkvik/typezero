@@ -1,0 +1,22 @@
+import { FileLocator } from "./parts/file-locator.tz";
+import { PackageResolver } from "./parts/package-resolver.tz";
+import { ResolveProblems } from "./parts/resolve-problems.tz";
+import { PackageInfo } from "../package-graph/types/package-graph.types.tz";
+
+export class ModuleResolverComposition {
+  readonly given: Set<string>;
+  readonly packages: readonly PackageInfo[];
+
+  readonly fileLocator: FileLocator;
+  readonly packageResolver: PackageResolver;
+  readonly resolveProblems: ResolveProblems;
+
+  constructor(packages: Own<readonly PackageInfo[]>) {
+    this.given = new Set<string>();
+    this.packages = packages;
+
+    this.fileLocator = new FileLocator(this);
+    this.packageResolver = new PackageResolver(this);
+    this.resolveProblems = new ResolveProblems(this);
+  }
+}

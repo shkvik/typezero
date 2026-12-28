@@ -359,7 +359,7 @@ export class Socket extends Duplex<Buffer, Buffer, SocketError> {
   private bytesOut: double;
   private secured: boolean;
 
-  public constructor(options: SocketOptions) {
+  constructor(options: SocketOptions) {
     const halfOpen = options.allowHalfOpen ?? false;
     super({ allowHalfOpen: halfOpen });
     this.conn = undefined;
@@ -784,7 +784,7 @@ export class Server {
   private readonly settings: Settings;
   private readonly handler: SocketHandler;
 
-  public constructor(options: ServerOptions, handler: SocketHandler) {
+  constructor(options: ServerOptions, handler: SocketHandler) {
     this.idleTimeout = options.idleTimeout ?? 0;
     this.backlog = options.backlog ?? 511;
     const halfOpen = options.allowHalfOpen ?? false;
@@ -844,11 +844,11 @@ export class Server {
 }
 
 class Settings {
-  public readonly path?: string;
-  public readonly tuning: SocketTuning;
-  public readonly halfOpen: boolean;
+  readonly path?: string;
+  readonly tuning: SocketTuning;
+  readonly halfOpen: boolean;
 
-  public constructor(path: string | undefined, tuning: SocketTuning, halfOpen: boolean) {
+  constructor(path: string | undefined, tuning: SocketTuning, halfOpen: boolean) {
     this.path = path;
     this.tuning = tuning;
     this.halfOpen = halfOpen;
@@ -856,15 +856,15 @@ class Settings {
 }
 
 export class Listening {
-  public readonly hostname: string;
-  public readonly port: int;
-  public readonly path?: string;
+  readonly hostname: string;
+  readonly port: int;
+  readonly path?: string;
 
   private readonly native: object;
   private readonly accepting: Promise<void>;
   private stopping: boolean;
 
-  public constructor(native: object, hostname: string, settings: Settings, handler: SocketHandler) {
+  constructor(native: object, hostname: string, settings: Settings, handler: SocketHandler) {
     this.native = native;
     this.hostname = hostname;
     this.path = settings.path;

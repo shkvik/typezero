@@ -29,15 +29,15 @@ function tenPowerOf(exponent: int): int {
 }
 
 class Natural {
-  public cells: Raw<uint32>;
-  public count: int;
-  public capacity: int;
+  cells: Raw<uint32>;
+  count: int;
+  capacity: int;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
     reason: "a new natural owns its cells",
   })
-  public constructor(capacity: int) {
+  constructor(capacity: int) {
     let room = capacity;
 
     if (room < 4) {
@@ -464,10 +464,10 @@ function isGuessHigh(guess: int, next: int, rest: int, low: int): boolean {
 }
 
 class Division {
-  public quotient: Natural;
-  public rest: Natural;
+  quotient: Natural;
+  rest: Natural;
 
-  public constructor(quotient: Own<Natural>, rest: Own<Natural>) {
+  constructor(quotient: Own<Natural>, rest: Own<Natural>) {
     this.quotient = quotient;
     this.rest = rest;
   }

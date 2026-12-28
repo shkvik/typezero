@@ -1,0 +1,429 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kNoRegister } from "../../const/acts.const.tz";
+import {
+  hasSecondRegister,
+  hasThirdRegister,
+} from "../../piece-reads/piece-reads.tz";
+import {
+  ActsExit,
+  ActsPiece,
+  ActsTarget,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+  ActsFit,
+} from "../../types/acts.types.tz";
+import { ActsInlinerComposition } from "../acts-inliner-composition.tz";
+
+export class BodyInliner {
+  private readonly partFits: Set<int>;
+  private readonly fits: Map<int, int[]>;
+
+  constructor(
+    private readonly actsInlinerComposition: ActsInlinerComposition,
+    fits: Read<ActsFit[]>,
+  ) {
+    this.partFits = new Set<int>();
+    this.fits = new Map<int, int[]>();
+
+    for (const fit of fits) {
+      this.fits.set(fit.type, fit.targets.slice());
+
+      if (!fit.isWhole) {
+        this.partFits.add(fit.type);
+      }
+    }
+  }
+
+  public exitPut(block: int, exit: Own<ActsExit>): void {
+    cellPut(this.actsInlinerComposition.actsInlinerContext.exits, block, exit);
+  }
+
+  public splitAt(block: int, at: int): int {
+    const after = this.actsInlinerComposition.pieceInliner.blockAdded(
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0,
+    );
+    const exit =
+      this.actsInlinerComposition.actsInlinerContext.exits[block] ??
+      this.actsInlinerComposition.pieceInliner.jump(after);
+    const rest =
+      this.actsInlinerComposition.actsInlinerContext.pieces[block]?.splice(
+        at,
+      ) ?? [];
+
+    this.exitPut(after, exit);
+    cellPut(this.actsInlinerComposition.actsInlinerContext.pieces, after, rest);
+
+    return after;
+  }
+
+  public bodyWritten(block: int, at: int, callee: int): void {
+    const call = this.actsInlinerComposition.sourceInliner.pieceAt(block, at);
+    const after = this.splitAt(block, at);
+    if (call == undefined) {
+      return;
+    }
+
+    this.actsInlinerComposition.actsInlinerContext.pieces[after]?.splice(0, 1);
+    this.exitPut(block, this.actsInlinerComposition.pieceInliner.jump(after));
+
+    const target: ActsTarget = { code: callee, slots: [] };
+
+    this.written(block, after, target, call.first, call.args);
+  }
+
+  private written(
+    block: int,
+    after: int,
+    target: Read<ActsTarget>,
+    into: int,
+    args: Read<readonly int[]>,
+  ): void {
+    const code = target.code;
+    const up =
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
+    const chain =
+      this.actsInlinerComposition.actsInlinerContext.chainFns.length;
+    const base = this.actsInlinerComposition.actsInlinerContext.next;
+    const shift = this.actsInlinerComposition.actsInlinerContext.pieces.length;
+    const count =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.blocks.length ??
+      0;
+    const out =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.out ?? 0;
+    const opens =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.opens.slice() ??
+      [];
+    const gives =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.signature?.gives
+        .kind;
+
+    this.actsInlinerComposition.actsInlinerContext.chainFns.push(code);
+    this.actsInlinerComposition.actsInlinerContext.chainUps.push(up);
+    this.actsInlinerComposition.actsInlinerContext.next +=
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.width ?? 0;
+    this.gapsTaken(code);
+
+    for (let place = 0; place < args.length; place++) {
+      const arg = args[place] ?? kNoRegister;
+
+      this.actsInlinerComposition.pieceInliner.added(
+        block,
+        this.actsInlinerComposition.pieceInliner.plain(
+          PieceKind.Copy,
+          base + place,
+          arg,
+        ),
+      );
+    }
+
+    this.exitPut(block, this.actsInlinerComposition.pieceInliner.jump(shift));
+
+    while (
+      this.actsInlinerComposition.actsInlinerContext.pieces.length <
+      shift + count
+    ) {
+      this.actsInlinerComposition.pieceInliner.blockAdded(chain);
+    }
+
+    for (let here = 0; here < count; here++) {
+      this.blockWritten(code, here, base, shift, after, opens, target.slots);
+
+      const exit =
+        this.actsInlinerComposition.sourceInliner.sourceOf(code)?.blocks[here]
+          ?.exit;
+      const isLeaving = exit != undefined && exit.kind == ExitKind.Leave;
+      if (isLeaving && gives != undefined && gives != GivesKind.Nothing) {
+        this.actsInlinerComposition.pieceInliner.added(
+          shift + here,
+          this.actsInlinerComposition.pieceInliner.plain(
+            PieceKind.Copy,
+            into,
+            base + out,
+          ),
+        );
+      }
+    }
+  }
+
+  private gapsTaken(code: int): void {
+    const title =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.title ?? "";
+    const gaps =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.gaps.slice() ??
+      [];
+
+    for (const gap of gaps) {
+      this.actsInlinerComposition.pieceInliner.gap(`in '${title}': ${gap}`);
+    }
+  }
+
+  private readonly named(
+    register: int,
+    base: int,
+    opens: Read<int[]>,
+    slots: Read<readonly int[]>,
+  ): int {
+    const place = opens.indexOf(register);
+    if (register < 0) {
+      return register;
+    }
+    if (place >= 0) {
+      return slots[place] ?? kNoRegister;
+    }
+
+    return base + register;
+  }
+
+  private blockWritten(
+    code: int,
+    here: int,
+    base: int,
+    shift: int,
+    after: int,
+    opens: Read<int[]>,
+    slots: Read<readonly int[]>,
+  ): void {
+    const source =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.blocks[here];
+    const made: ActsPiece[] = [];
+    let exit: ActsExit = this.actsInlinerComposition.pieceInliner.jump(after);
+    if (source == undefined) {
+      return;
+    }
+
+    for (const piece of source.pieces) {
+      let second = piece.second;
+      let third = piece.third;
+      if (hasSecondRegister(piece.kind)) {
+        second = this.named(second, base, opens, slots);
+      }
+      if (hasThirdRegister(piece.kind)) {
+        third = this.named(third, base, opens, slots);
+      }
+
+      made.push({
+        kind: piece.kind,
+        first: this.named(piece.first, base, opens, slots),
+        second,
+        third,
+        shape: piece.shape,
+        callee: piece.callee,
+        args: piece.args.map((arg) => this.named(arg, base, opens, slots)),
+      });
+    }
+
+    const known = source.exit;
+    let first = known.first;
+    if (known.kind == ExitKind.Test) {
+      first = this.named(first, base, opens, slots);
+    } else {
+      first = first + shift;
+    }
+    if (known.kind != ExitKind.Leave) {
+      exit = {
+        kind: known.kind,
+        first,
+        second: known.second + shift,
+        third: known.third + shift,
+      };
+    }
+
+    this.actsInlinerComposition.actsInlinerContext.size += made.length;
+    cellPut(
+      this.actsInlinerComposition.actsInlinerContext.pieces,
+      shift + here,
+      made,
+    );
+    this.exitPut(shift + here, exit);
+  }
+
+  public isInvoked(block: int, at: int, call: Read<ActsPiece>): boolean {
+    const value = this.actsInlinerComposition.valueInliner.valueOf(
+      call.args[0] ?? kNoRegister,
+    );
+    const chain =
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
+    const targets: ActsTarget[] = [];
+    if (value.isWaiting) {
+      return false;
+    }
+    if (value.isStrange) {
+      this.actsInlinerComposition.pieceInliner.gap(
+        "a function value of unknown code is called",
+      );
+
+      return false;
+    }
+    if (value.isKept && this.partFits.has(call.second)) {
+      this.actsInlinerComposition.pieceInliner.gap(
+        "a kept function takes a function that is only lent",
+      );
+
+      return false;
+    }
+
+    for (const index of value.sites) {
+      const site = this.actsInlinerComposition.actsInlinerContext.sites[index];
+      if (site != undefined) {
+        targets.push({ code: site.code, slots: site.slots.slice() });
+      }
+    }
+    for (const code of this.fits.get(call.second) ?? []) {
+      const isKnown = targets.some((target) => target.code == code);
+      if (value.isKept && !isKnown) {
+        targets.push({ code, slots: [] });
+      }
+    }
+
+    const isLooping = targets.some((target) => {
+      return (
+        target.slots.length > 0 &&
+        this.actsInlinerComposition.sourceInliner.isInside(chain, target.code)
+      );
+    });
+    if (isLooping) {
+      this.actsInlinerComposition.pieceInliner.gap(
+        "a function value calls itself",
+      );
+
+      return false;
+    }
+
+    this.targetsWritten(block, at, call, targets);
+
+    return true;
+  }
+
+  private targetsWritten(
+    block: int,
+    at: int,
+    call: Read<ActsPiece>,
+    targets: Read<ActsTarget[]>,
+  ): void {
+    const chain =
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
+    const after = this.splitAt(block, at);
+    let here = block;
+
+    this.actsInlinerComposition.actsInlinerContext.pieces[after]?.splice(0, 1);
+
+    if (targets.length == 0) {
+      const callee = call.args[0] ?? kNoRegister;
+
+      this.actsInlinerComposition.pieceInliner.added(
+        block,
+        this.actsInlinerComposition.pieceInliner.plain(
+          PieceKind.Read,
+          callee,
+          0,
+        ),
+      );
+      this.exitPut(block, {
+        kind: ExitKind.Stop,
+        first: 0,
+        second: 0,
+        third: 0,
+      });
+
+      return;
+    }
+
+    for (let index = 0; index < targets.length; index++) {
+      const target = targets[index];
+      const isLast = index == targets.length - 1;
+      let one = here;
+      if (target == undefined) {
+        continue;
+      }
+      if (!isLast) {
+        const other =
+          this.actsInlinerComposition.pieceInliner.blockAdded(chain);
+
+        one = this.actsInlinerComposition.pieceInliner.blockAdded(chain);
+        this.exitPut(here, {
+          kind: ExitKind.Branch,
+          first: one,
+          second: other,
+          third: 0,
+        });
+        here = other;
+      }
+
+      this.exitPut(one, this.actsInlinerComposition.pieceInliner.jump(after));
+      this.targetWritten(one, after, target, call);
+    }
+  }
+
+  private targetWritten(
+    block: int,
+    after: int,
+    target: Read<ActsTarget>,
+    call: Read<ActsPiece>,
+  ): void {
+    const code = target.code;
+    const args = this.argsOf(code, call);
+    const chain =
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
+    const isRead =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.isRead == true;
+    if (
+      isRead &&
+      !this.actsInlinerComposition.sourceInliner.isInside(chain, code)
+    ) {
+      return this.written(block, after, target, call.first, args);
+    }
+
+    this.actsInlinerComposition.pieceInliner.added(block, {
+      kind: PieceKind.Call,
+      first: call.first,
+      second: 0,
+      third: 0,
+      shape: 0,
+      callee: code,
+      args,
+    });
+  }
+
+  private argsOf(code: int, call: Read<ActsPiece>): int[] {
+    const places =
+      this.actsInlinerComposition.sourceInliner
+        .sourceOf(code)
+        ?.signature?.places.slice() ?? [];
+    const count =
+      this.actsInlinerComposition.sourceInliner.sourceOf(code)?.signature
+        ?.params.length ?? 0;
+    const last = call.args.length - call.third;
+    const worlds =
+      this.actsInlinerComposition.sourceInliner
+        .sourceOf(code)
+        ?.worlds.slice() ?? [];
+    const args: int[] = [];
+
+    for (let at = 0; at < last; at++) {
+      const place = places[at] ?? -1;
+      const arg = call.args[at] ?? kNoRegister;
+      if (place < 0) {
+        continue;
+      }
+      if (arg < 0) {
+        this.actsInlinerComposition.pieceInliner.gap(
+          "an untracked value is given to a function value",
+        );
+      }
+
+      args.push(arg);
+    }
+
+    for (const world of worlds) {
+      args.push(call.args[last + world] ?? kNoRegister);
+    }
+    if (args.length != count) {
+      this.actsInlinerComposition.pieceInliner.gap(
+        "a function value is called with other values than it takes",
+      );
+    }
+
+    return args;
+  }
+}

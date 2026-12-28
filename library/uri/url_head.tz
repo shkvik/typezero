@@ -4,17 +4,17 @@ import { unitAt } from "./url_sets.tz";
 const kSlashUnit = 47;
 
 export class UrlHead {
-  public text: string;
-  public schemeEnd: int;
-  public userEnd: int;
-  public hostStart: int;
-  public hostEnd: int;
-  public portEnd: int;
-  public pathStart: int;
-  public port: int;
-  public hasHost: boolean;
+  text: string;
+  schemeEnd: int;
+  userEnd: int;
+  hostStart: int;
+  hostEnd: int;
+  portEnd: int;
+  pathStart: int;
+  port: int;
+  hasHost: boolean;
 
-  public constructor() {
+  constructor() {
     this.text = "";
     this.schemeEnd = 0;
     this.userEnd = 0;

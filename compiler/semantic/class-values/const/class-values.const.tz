@@ -38,10 +38,10 @@ export const kOpenName = "open$";
 export const kTestName = "isOf$";
 export const kReflectName = "Reflect";
 export const kClassText = `export class Class$ {
-  public constructor(
-    public readonly number: int,
-    public readonly name: string,
-    public readonly parent: string = "",
+  constructor(
+    readonly number: int,
+    readonly name: string,
+    readonly parent: string = "",
   ) {}
 
   public readonly [Symbol.equals](other: Read<Class$>): boolean {
@@ -88,9 +88,9 @@ export const kCallsText = `export type Called$<R> = (
 ) => Result<R, ReflectError>;
 
 export class Method$<R> {
-  public readonly value: Called$<R>;
+  readonly value: Called$<R>;
 
-  public constructor(value: Own<Called$<R>>) {
+  constructor(value: Own<Called$<R>>) {
     this.value = value;
   }
 }
@@ -195,7 +195,7 @@ export const kNobodyText = `const nobody$ = new Class$(0, "");
 export const kStoreText = `export class Records$<T> {
   private readonly items: Map<string, T>;
 
-  public constructor() {
+  constructor() {
     this.items = new Map<string, T>();
   }
 

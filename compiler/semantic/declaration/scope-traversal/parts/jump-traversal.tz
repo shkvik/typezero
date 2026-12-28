@@ -1,0 +1,223 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  JumpStmt,
+  LabeledStmt,
+  Stmt,
+  StmtKind,
+  SwitchCase,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { JumpKind, JumpTarget } from "../types/scope-traversal.types.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class JumpTraversal {
+  private pendingLabels: string[];
+
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+  ) {
+    this.pendingLabels = [];
+  }
+
+  public traverseTarget(
+    program: Read<Program>,
+    statement: Stmt,
+    kind: JumpKind,
+  ): void {
+    const labels = replace(this.pendingLabels, []);
+    this.scopeTraversalComposition.scopeTraversalContext.jumpTargets.push({
+      kind,
+      labels,
+    });
+    this.scopeTraversalComposition.statementTraversal.traverseInTarget(
+      program,
+      statement,
+    );
+    this.scopeTraversalComposition.scopeTraversalContext.jumpTargets.pop();
+  }
+
+  public traverseLabeled(
+    program: Read<Program>,
+    statement: LabeledStmt,
+    labels: Read<string[]>,
+  ): void {
+    const tree = program.tree;
+
+    const label = statement.label;
+    if (labels.includes(label) || this.hasLabel(label)) {
+      this.scopeTraversalComposition.scopeErrors.report(
+        statement.loc,
+        Code.LabelDuplicate,
+        { word: label },
+      );
+    }
+
+    const named = labels.concat([label]);
+    const body = tree.stmtOf(statement.bodyId);
+    if (body.kind == StmtKind.Labeled) {
+      return this.traverseLabeled(program, body, named);
+    }
+
+    const kind = this.targetKind(body);
+    if (kind != JumpKind.Block) {
+      this.pendingLabels = named;
+
+      return this.traverseTarget(program, body, kind);
+    }
+    if (this.isDeclaration(body)) {
+      this.scopeTraversalComposition.scopeErrors.report(
+        body.loc,
+        Code.LabelOnDeclaration,
+        kNoDetails,
+      );
+
+      return;
+    }
+
+    this.pendingLabels = named;
+    this.traverseTarget(program, body, JumpKind.Block);
+  }
+
+  private readonly targetKind(statement: Stmt): JumpKind {
+    switch (statement.kind) {
+      case StmtKind.While:
+      case StmtKind.DoWhile:
+      case StmtKind.For:
+      case StmtKind.ForOf:
+        return JumpKind.Loop;
+      case StmtKind.Switch:
+        return JumpKind.Switch;
+      default:
+        return JumpKind.Block;
+    }
+  }
+
+  private readonly isDeclaration(statement: Stmt): boolean {
+    switch (statement.kind) {
+      case StmtKind.VarDecl:
+      case StmtKind.Function:
+      case StmtKind.TypeAlias:
+      case StmtKind.Enum:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly hasLabel(label: string): boolean {
+    return this.scopeTraversalComposition.scopeTraversalContext.jumpTargets.some(
+      (target) => target.labels.includes(label),
+    );
+  }
+
+  public jumpCheck(statement: JumpStmt): void {
+    const isBreak = statement.kind == StmtKind.Break;
+    const label = statement.label;
+    const target = this.jumpTarget(label, isBreak);
+    if (target == undefined) {
+      return this.missingTargetReport(statement, isBreak);
+    }
+    if (!isBreak && target.kind != JumpKind.Loop) {
+      this.scopeTraversalComposition.scopeErrors.report(
+        statement.loc,
+        Code.ContinueNotLoop,
+        { word: label },
+      );
+    }
+  }
+
+  private missingTargetReport(statement: JumpStmt, isBreak: boolean): void {
+    const label = statement.label;
+    if (label != "") {
+      this.scopeTraversalComposition.scopeErrors.report(
+        statement.loc,
+        Code.LabelNotFound,
+        { word: label },
+      );
+
+      return;
+    }
+    if (isBreak) {
+      this.scopeTraversalComposition.scopeErrors.report(
+        statement.loc,
+        Code.BreakOutside,
+        kNoDetails,
+      );
+
+      return;
+    }
+
+    this.scopeTraversalComposition.scopeErrors.report(
+      statement.loc,
+      Code.ContinueOutside,
+      kNoDetails,
+    );
+  }
+
+  private readonly jumpTarget(
+    label: string,
+    isBreak: boolean,
+  ): Read<JumpTarget> | undefined {
+    for (
+      let index =
+        this.scopeTraversalComposition.scopeTraversalContext.jumpTargets
+          .length - 1;
+      index >= 0;
+      index--
+    ) {
+      const target =
+        this.scopeTraversalComposition.scopeTraversalContext.jumpTargets[index];
+      if (target != undefined && this.isJumpingTo(target, label, isBreak)) {
+        return target;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly isJumpingTo(
+    target: Read<JumpTarget>,
+    label: string,
+    isBreak: boolean,
+  ): boolean {
+    if (label != "") {
+      return target.labels.includes(label);
+    }
+    if (isBreak) {
+      return target.kind != JumpKind.Block;
+    }
+
+    return target.kind == JumpKind.Loop;
+  }
+
+  public rememberCaseVariables(
+    program: Read<Program>,
+    one: SwitchCase,
+    noted: int[],
+  ): void {
+    const tree = program.tree;
+
+    for (const statement of tree.stmtsOf(one.bodyList)) {
+      if (statement.kind != StmtKind.VarDecl) {
+        continue;
+      }
+
+      for (const decl of tree.declaratorsOf(statement.declsList)) {
+        this.scopeTraversalComposition.scopeTraversalContext.otherCaseVariables.add(
+          decl.loc,
+        );
+        noted.push(decl.loc);
+      }
+    }
+  }
+
+  public forgetCaseVariables(noted: Read<int[]>): void {
+    for (const loc of noted) {
+      this.scopeTraversalComposition.scopeTraversalContext.otherCaseVariables.delete(
+        loc,
+      );
+    }
+  }
+}

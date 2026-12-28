@@ -1,0 +1,373 @@
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetOperand } from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  ActsField,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class TextReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public readonly bareShapeOf(value: LLVMValue): int {
+    const known =
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(value);
+
+    return this.actsReaderComposition.actsReaderContext.ledger.texts.staticShapeOf(
+      value,
+      known,
+    );
+  }
+
+  public insideKept(from: int, into: int): void {
+    const isInside =
+      this.actsReaderComposition.actsReaderContext.insides.has(from);
+    if (isInside) {
+      this.actsReaderComposition.actsReaderContext.insides.add(into);
+    } else {
+      this.actsReaderComposition.actsReaderContext.outsides.add(into);
+    }
+
+    if (
+      this.actsReaderComposition.actsReaderContext.insides.has(into) &&
+      this.actsReaderComposition.actsReaderContext.outsides.has(into)
+    ) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "a value is inside a counted value on one way only",
+      );
+    }
+  }
+
+  public jumped(next: int): void {
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Jump,
+      first: next,
+      second: 0,
+      third: 0,
+    });
+  }
+
+  public insideRead(
+    into: int,
+    holder: int,
+    isNullable: boolean,
+    isWhole: boolean,
+  ): void {
+    if (!isWhole) {
+      this.actsReaderComposition.actsReaderContext.insides.add(into);
+    }
+
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Read, holder, 0, 0);
+
+    if (!isNullable) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Copy,
+        into,
+        holder,
+        0,
+      );
+    }
+
+    const full = this.actsReaderComposition.fieldReader.blockAdded();
+    const empty = this.actsReaderComposition.fieldReader.blockAdded();
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Branch,
+      first: full,
+      second: empty,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = full;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Copy, into, holder, 0);
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = empty;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, into, 0, 0);
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  public insideLoaded(load: LLVMValue, field: ActsField): void {
+    if (this.actsReaderComposition.fieldReader.isReplaced(load)) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "a part of a counted value is taken",
+      );
+    }
+
+    const into = this.actsReaderComposition.registerReader.registerOf(load);
+    const { holder, isNullable, isWhole } = field;
+
+    this.insideRead(into, holder, isNullable, isWhole);
+  }
+
+  public bareFilled(
+    field: ActsField,
+    value: LLVMValue,
+    isFilling: boolean,
+  ): void {
+    const made = this.actsReaderComposition.resultReader.bareMade(
+      value,
+      this.bareShapeOf(value),
+    );
+    let kind = PieceKind.Store;
+    if (isFilling) {
+      kind = PieceKind.Put;
+    }
+
+    this.actsReaderComposition.pieceWriter.act(
+      kind,
+      field.holder,
+      field.part,
+      made,
+    );
+  }
+
+  public copiedIfAny(source: LLVMValue, into: int, shape: int): void {
+    if (this.actsReaderComposition.registerReader.isNull(source)) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Clear,
+        into,
+        0,
+        0,
+      );
+    }
+    if (!this.actsReaderComposition.registerReader.isTracked(source)) {
+      return this.actsReaderComposition.callReader.made(into, shape);
+    }
+
+    const from = this.actsReaderComposition.registerReader.registerOf(source);
+    const full = this.actsReaderComposition.fieldReader.blockAdded();
+    const empty = this.actsReaderComposition.fieldReader.blockAdded();
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.edgeReader.tested(from, empty, full);
+    this.actsReaderComposition.actsReaderContext.now = full;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Read, from, 0, 0);
+    this.actsReaderComposition.callReader.made(into, shape);
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = empty;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, into, 0, 0);
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  public holderMade(step: LLVMValue, into: int): void {
+    const source = LLVMGetOperand(step, 0);
+    const shape =
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(step);
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.texts.isMaybe(step)
+    ) {
+      return this.copiedIfAny(source, into, shape);
+    }
+
+    this.actsReaderComposition.callReader.made(into, shape);
+  }
+
+  public partsRead(call: LLVMValue): void {
+    for (const part of this.actsReaderComposition.actsReaderContext.ledger.texts.partsOf(
+      call,
+    )) {
+      if (this.actsReaderComposition.registerReader.isTracked(part)) {
+        this.actsReaderComposition.pieceWriter.act(
+          PieceKind.Read,
+          this.actsReaderComposition.registerReader.registerOf(part),
+          0,
+          0,
+        );
+      }
+    }
+  }
+
+  public cutCalled(call: LLVMValue, into: int): void {
+    const cut =
+      this.actsReaderComposition.actsReaderContext.ledger.texts.cutOf(call);
+    if (cut == undefined) {
+      return;
+    }
+
+    const flag = this.actsReaderComposition.registerReader.registerOf(cut.flag);
+
+    this.actsReaderComposition.actsReaderContext.flagLoads.set(flag, flag);
+    this.actsReaderComposition.actsReaderContext.tests.set(flag, {
+      register: flag,
+      isFullWhenYes: true,
+      slot: -1,
+      home: this.actsReaderComposition.actsReaderContext.home,
+    });
+
+    if (!this.actsReaderComposition.registerReader.isTracked(cut.source)) {
+      this.actsReaderComposition.callReader.made(into, kLeafShape);
+
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Mark,
+        flag,
+        0,
+        0,
+      );
+    }
+
+    const source = this.actsReaderComposition.registerReader.registerOf(
+      cut.source,
+    );
+    const look = this.actsReaderComposition.fieldReader.blockAdded();
+    const own = this.actsReaderComposition.fieldReader.blockAdded();
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Read, source, 0, 0);
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Branch,
+      first: look,
+      second: own,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = look;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Copy, into, source, 0);
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, flag, 0, 0);
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = own;
+    this.actsReaderComposition.callReader.made(into, kLeafShape);
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Mark, flag, 0, 0);
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  public appendedCalled(call: LLVMValue, into: int): void {
+    const first = LLVMGetOperand(call, 0);
+    const second = LLVMGetOperand(call, 1);
+    if (this.actsReaderComposition.registerReader.isTracked(second)) {
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Read,
+        this.actsReaderComposition.registerReader.registerOf(second),
+        0,
+        0,
+      );
+    }
+    if (this.actsReaderComposition.registerReader.isTracked(first)) {
+      const given = this.actsReaderComposition.registerReader.registerOf(first);
+
+      this.actsReaderComposition.pieceWriter.added(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.DropIf,
+          given,
+          0,
+          0,
+          kLeafShape,
+        ),
+      );
+    } else if (!this.actsReaderComposition.resultReader.isBare(first)) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "a text the model does not see is made longer",
+      );
+    }
+
+    this.actsReaderComposition.callReader.made(into, kLeafShape);
+  }
+
+  public pickEmitted(select: LLVMValue): void {
+    if (!this.actsReaderComposition.registerReader.isTracked(select)) {
+      return;
+    }
+
+    const into = this.actsReaderComposition.registerReader.registerOf(select);
+    const flag = this.actsReaderComposition.registerReader.registerOf(
+      LLVMGetOperand(select, 0),
+    );
+    const test = this.actsReaderComposition.actsReaderContext.tests.get(flag);
+    if (test == undefined) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "a text is picked by a flag the model does not see",
+      );
+    }
+
+    const yes = this.actsReaderComposition.fieldReader.blockAdded();
+    const no = this.actsReaderComposition.fieldReader.blockAdded();
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+    const tested = this.actsReaderComposition.edgeReader.testedOf(test);
+    if (test.isFullWhenYes) {
+      this.actsReaderComposition.edgeReader.tested(tested, no, yes);
+    } else {
+      this.actsReaderComposition.edgeReader.tested(tested, yes, no);
+    }
+
+    this.actsReaderComposition.actsReaderContext.now = yes;
+    this.pickedFrom(into, LLVMGetOperand(select, 1));
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = no;
+    this.pickedFrom(into, LLVMGetOperand(select, 2));
+    this.jumped(after);
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  private pickedFrom(into: int, value: LLVMValue): void {
+    if (this.actsReaderComposition.registerReader.isNull(value)) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Clear,
+        into,
+        0,
+        0,
+      );
+    }
+    if (this.actsReaderComposition.registerReader.isTracked(value)) {
+      const from = this.actsReaderComposition.registerReader.registerOf(value);
+
+      this.insideKept(from, into);
+
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Copy,
+        into,
+        from,
+        0,
+      );
+    }
+    if (this.actsReaderComposition.resultReader.isBare(value)) {
+      return this.actsReaderComposition.callReader.made(
+        into,
+        this.bareShapeOf(value),
+      );
+    }
+
+    this.actsReaderComposition.pieceWriter.gap(
+      "a text the model does not see is picked",
+    );
+  }
+
+  public guestRead(value: LLVMValue, left: ActsPiece[]): void {
+    if (!this.actsReaderComposition.registerReader.isTracked(value)) {
+      return;
+    }
+
+    const register =
+      this.actsReaderComposition.registerReader.registerOf(value);
+
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Read, register, 0, 0);
+    left.push(
+      this.actsReaderComposition.pieceWriter.piece(
+        PieceKind.Read,
+        register,
+        0,
+        0,
+        0,
+      ),
+    );
+  }
+}

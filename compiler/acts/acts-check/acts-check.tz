@@ -1,25 +1,8 @@
-import "./partial/acts-check.partial.calls.tz";
-import "./partial/acts-check.partial.covers.tz";
-import "./partial/acts-check.partial.ends.tz";
-import "./partial/acts-check.partial.graph.tz";
-import "./partial/acts-check.partial.joins.tz";
-import "./partial/acts-check.partial.lives.tz";
-import "./partial/acts-check.partial.notes.tz";
-import "./partial/acts-check.partial.places.tz";
-import "./partial/acts-check.partial.shapes.tz";
-import "./partial/acts-check.partial.steps.tz";
-import "./partial/acts-check.partial.tidies.tz";
-import "./partial/acts-check.partial.views.tz";
-import "./partial/acts-check.partial.zooms.tz";
 import { replace } from "tz:mem";
-import { filled } from "../../ledger/cell-put/cell-put.tz";
 import { ActShape } from "../../ledger/types/ledger.types.notes.tz";
-import { ActsLists } from "../acts-lists/acts-lists.tz";
 import { ActsState } from "../acts-state/acts-state.tz";
-import { kNoCallee } from "../const/acts.const.tz";
 import {
   ActsBody,
-  ActsPlace,
   ActsVerdict,
   CheckGives,
   CheckParam,
@@ -33,74 +16,25 @@ import {
   ExitKind,
   GivesKind,
 } from "../types/acts.types.tz";
+import { ActsCheckComposition } from "./acts-check-composition.tz";
 
 export class ActsCheck {
-  private readonly shapes: ActShape[];
-  private readonly knots: int[];
-  private knotsLook: int;
-  private lists: ActsLists;
-  private looking: int[];
-  private holding: Map<int, boolean>;
-  private params: CheckParam[][];
-  private gives: CheckGives[];
-  private orNothing: boolean[];
-  private signed: boolean[];
-  private width: int;
-  private given: int;
-  private work: int;
-  private back: int;
-  private isSpent: boolean;
   private isPlain: boolean;
-  private place: ActsPlace;
-  private places: ActsPlace[];
-  private why: string;
-  private note: string;
+  private signed: boolean[];
+  private readonly actsCheckComposition: ActsCheckComposition;
 
-  public constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
-    this.looking = filled(shapes.length, 0);
-    this.shapes = shapes;
-    this.knots = knots;
-    this.knotsLook = 0;
-    this.lists = new ActsLists();
-    this.holding = new Map<int, boolean>();
-    this.params = [];
-    this.gives = [];
-    this.orNothing = [];
-    this.signed = [];
-    this.width = 0;
-    this.given = 0;
-    this.work = 0;
-    this.back = 0;
-    this.isSpent = false;
+  constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
     this.isPlain = false;
-    this.place = {
-      block: -1,
-      piece: -1,
-      register: -1,
-      callee: kNoCallee,
-      wrong: undefined,
-    };
-    this.places = [];
-    this.why = "";
-    this.note = "";
-  }
-
-  private readonly noPlace(): ActsPlace {
-    return {
-      block: -1,
-      piece: -1,
-      register: -1,
-      callee: kNoCallee,
-      wrong: undefined,
-    };
+    this.signed = [];
+    this.actsCheckComposition = new ActsCheckComposition(shapes, knots);
   }
 
   public signaturesKept(functions: Read<ActsFunction[]>): void {
-    this.params = [];
-    this.gives = [];
-    this.orNothing = [];
+    this.actsCheckComposition.actsCheckContext.params = [];
+    this.actsCheckComposition.actsCheckContext.gives = [];
+    this.actsCheckComposition.actsCheckContext.orNothing = [];
     this.signed = [];
-    this.isPlain = this.areShapesPlain();
+    this.isPlain = this.actsCheckComposition.shapeCheck.areShapesPlain();
 
     for (const one of functions) {
       this.signatureKept(one);
@@ -112,28 +46,39 @@ export class ActsCheck {
     let title = one.title;
     let kind = VerdictKind.Refused;
 
-    this.why = "";
-    this.work = 0;
-    this.isSpent = false;
-    this.place = this.noPlace();
-    this.places = [];
+    this.actsCheckComposition.actsCheckContext.why = "";
+    this.actsCheckComposition.actsCheckContext.work = 0;
+    this.actsCheckComposition.actsCheckContext.isSpent = false;
+    this.actsCheckComposition.actsCheckContext.place =
+      this.actsCheckComposition.graphCheck.noPlace();
+    this.actsCheckComposition.actsCheckContext.places = [];
 
     if (title == "") {
       title = "-";
     }
     if (!this.isPlain) {
-      this.why = "  the shapes are not told apart by their numbers";
+      this.actsCheckComposition.actsCheckContext.why =
+        "  the shapes are not told apart by their numbers";
     }
     if (!one.isSigned) {
       kind = VerdictKind.Unsigned;
     } else if (this.isPlain && this.passes(one)) {
       kind = VerdictKind.Accepted;
-      this.why = "";
+      this.actsCheckComposition.actsCheckContext.why = "";
     }
 
-    const places = replace(this.places, []);
+    const places = replace(
+      this.actsCheckComposition.actsCheckContext.places,
+      [],
+    );
 
-    return { index, title, kind, why: this.why, places };
+    return {
+      index,
+      title,
+      kind,
+      why: this.actsCheckComposition.actsCheckContext.why,
+      places,
+    };
   }
 
   public signatureKept(one: Read<ActsFunction>): void {
@@ -152,20 +97,26 @@ export class ActsCheck {
           shape: param.shape,
           isNullable: param.isNullable,
           isFresh: param.isFresh,
-          into: this.lists.idOf(param.into),
+          into: this.actsCheckComposition.actsCheckContext.lists.idOf(
+            param.into,
+          ),
         });
       }
 
       gives = {
         kind: signature.gives.kind,
         shape: signature.gives.shape,
-        into: this.lists.idOf(signature.gives.into),
+        into: this.actsCheckComposition.actsCheckContext.lists.idOf(
+          signature.gives.into,
+        ),
       };
     }
 
-    this.params.push(params);
-    this.gives.push(gives);
-    this.orNothing.push(signature?.isOrNothing == true);
+    this.actsCheckComposition.actsCheckContext.params.push(params);
+    this.actsCheckComposition.actsCheckContext.gives.push(gives);
+    this.actsCheckComposition.actsCheckContext.orNothing.push(
+      signature?.isOrNothing == true,
+    );
     this.signed.push(signature != undefined);
   }
 
@@ -202,11 +153,17 @@ export class ActsCheck {
   }
 
   private passes(one: Read<ActsBody>): boolean {
-    const params = this.params[one.index]?.slice() ?? [];
+    const params =
+      this.actsCheckComposition.actsCheckContext.params[one.index]?.slice() ??
+      [];
 
-    this.width = this.graphWidth(one.blocks);
+    this.actsCheckComposition.actsCheckContext.width = this.graphWidth(
+      one.blocks,
+    );
 
-    for (const present of this.variantsOf(params)) {
+    for (const present of this.actsCheckComposition.endCheck.variantsOf(
+      params,
+    )) {
       if (!this.passesFrom(one, params, present)) {
         return false;
       }
@@ -220,9 +177,9 @@ export class ActsCheck {
     params: Read<CheckParam[]>,
     present: Read<boolean[]>,
   ): boolean {
-    const entry = this.entryOf(params, present);
+    const entry = this.actsCheckComposition.endCheck.entryOf(params, present);
 
-    this.given = entry.next();
+    this.actsCheckComposition.actsCheckContext.given = entry.next();
 
     const labels: ActsState[][] = [];
 
@@ -230,25 +187,26 @@ export class ActsCheck {
       labels.push([]);
     }
 
-    const lives = this.livesOf(one.blocks);
+    const lives = this.actsCheckComposition.lifeCheck.livesOf(one.blocks);
     const first = labels[0];
     if (first != undefined) {
-      first.push(this.tidied(entry));
+      first.push(this.actsCheckComposition.tidyCheck.tidied(entry));
     }
 
-    this.spread(one.blocks, labels, lives);
+    this.actsCheckComposition.graphCheck.spread(one.blocks, labels, lives);
 
-    if (this.isSpent) {
-      this.why = "  too many ways";
+    if (this.actsCheckComposition.actsCheckContext.isSpent) {
+      this.actsCheckComposition.actsCheckContext.why = "  too many ways";
 
       return false;
     }
-    if (!this.isReached(labels, 0, entry)) {
-      this.why = "  the first block has no label";
+    if (!this.actsCheckComposition.graphCheck.isReached(labels, 0, entry)) {
+      this.actsCheckComposition.actsCheckContext.why =
+        "  the first block has no label";
 
       return false;
     }
 
-    return this.allPass(one, labels);
+    return this.actsCheckComposition.graphCheck.allPass(one, labels);
   }
 }

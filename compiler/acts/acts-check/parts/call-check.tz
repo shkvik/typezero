@@ -1,0 +1,658 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import {
+  ActsSeen,
+  CheckCall,
+  CheckGives,
+  CheckParam,
+  SeenKind,
+} from "../../types/acts.types.check.tz";
+import { ActsPass, GivesKind } from "../../types/acts.types.tz";
+import { ActsCheckComposition } from "../acts-check-composition.tz";
+
+export class CallCheck {
+  constructor(private readonly actsCheckComposition: ActsCheckComposition) {}
+
+  private readonly heldOf(
+    state: Read<ActsState>,
+    param: CheckParam,
+    register: int,
+    hasLooks: boolean,
+  ): int {
+    const owner = this.actsCheckComposition.viewCheck.ownerOf(state, register);
+    const root = state.rootOf(owner);
+    if (root == undefined || root.shape != param.shape) {
+      return -2;
+    }
+    if (param.pass == ActsPass.Own && root.isLent) {
+      return -2;
+    }
+    if (param.pass == ActsPass.Lent && root.isFrozen) {
+      return -2;
+    }
+
+    const isViewable =
+      !hasLooks || (param.pass != ActsPass.Lent && !root.isStale);
+    if (!isViewable) {
+      return -2;
+    }
+    if (param.isFresh && !this.isAllEmpty(root.shape, root.empty)) {
+      return -2;
+    }
+
+    return owner;
+  }
+
+  private readonly isAllEmpty(shape: int, empty: int): boolean {
+    const width = this.actsCheckComposition.shapeCheck.widthOf(shape);
+
+    for (let index = 0; index < width; index++) {
+      if (!this.actsCheckComposition.actsCheckContext.lists.has(empty, index)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public argumentOf(
+    state: Read<ActsState>,
+    param: CheckParam,
+    register: int,
+  ): int {
+    if (state.seenOf(register).kind == SeenKind.Null) {
+      if (param.isNullable) {
+        return -1;
+      }
+
+      return -2;
+    }
+    if (param.pass == ActsPass.Read) {
+      if (
+        this.actsCheckComposition.sightCheck.sightOf(state, param, register) < 0
+      ) {
+        return -2;
+      }
+
+      return -1;
+    }
+
+    const hasLooks = this.actsCheckComposition.shapeCheck.hasLooks(param.shape);
+
+    return this.heldOf(state, param, register, hasLooks);
+  }
+
+  public whyNot(
+    state: Read<ActsState>,
+    param: CheckParam,
+    register: int,
+  ): string {
+    const seen = state.seenOf(register);
+    const root = state.rootOf(seen.first);
+    let shape = seen.shape;
+    if (seen.kind == SeenKind.Null) {
+      return "nothing is passed where a value is wanted";
+    }
+    if (seen.kind == SeenKind.Loose) {
+      return "a value that may be nothing is passed untested";
+    }
+    if (seen.kind == SeenKind.Gone || seen.kind == SeenKind.Plain) {
+      return "a value that may be freed is passed";
+    }
+    if (seen.kind == SeenKind.Root) {
+      if (root == undefined || !root.isAlive) {
+        return "a freed or given value is passed";
+      }
+
+      shape = root.shape;
+    }
+    if (
+      seen.kind == SeenKind.Item &&
+      !this.actsCheckComposition.viewCheck.allLive(state, seen.first)
+    ) {
+      return "a look into a freed value is passed";
+    }
+    if (shape != param.shape) {
+      return `the shape differs: ${shape} for ${param.shape}`;
+    }
+    if (param.pass == ActsPass.Read) {
+      return "the looks in a read argument may be stale";
+    }
+    if (seen.kind == SeenKind.Item) {
+      return this.whyNotLent(state, param, seen.first);
+    }
+    if (root != undefined && param.pass == ActsPass.Own && root.isLent) {
+      return "a lent value is given away";
+    }
+    if (root != undefined && param.pass == ActsPass.Lent && root.isFrozen) {
+      return "a value that is only read is lent for a change";
+    }
+
+    return "a value with looks is lent for a change or its looks are stale";
+  }
+
+  private whyNotLent(
+    state: Read<ActsState>,
+    param: CheckParam,
+    tops: int,
+  ): string {
+    const top =
+      this.actsCheckComposition.actsCheckContext.lists.listOf(tops)[0] ?? -1;
+    const root = state.rootOf(top);
+    if (param.pass == ActsPass.Own) {
+      return "a part of a value is given away";
+    }
+    if (this.actsCheckComposition.actsCheckContext.lists.sizeOf(tops) != 1) {
+      return "a part of one of several values is lent for a change";
+    }
+    if (root != undefined && root.isFrozen) {
+      return "a part of a value that is only read is lent for a change";
+    }
+    if (this.actsCheckComposition.shapeCheck.hasLooks(param.shape)) {
+      return "a part that holds looks is lent for a change";
+    }
+
+    return "a part of a value is lent for a change and also given or read";
+  }
+
+  private readonly isDistinct(roots: Read<int[]>): boolean {
+    for (let index = 0; index < roots.length; index++) {
+      const root = roots[index] ?? -1;
+      if (root >= 0 && roots.indexOf(root) != index) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isUnpassed(roots: Read<int[]>, sight: int): boolean {
+    return this.actsCheckComposition.actsCheckContext.lists
+      .listOf(sight)
+      .every((top) => !roots.includes(top));
+  }
+
+  private readonly isAside(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+    params: Read<CheckParam[]>,
+  ): boolean {
+    for (let index = 0; index < sights.length; index++) {
+      const sight = sights[index] ?? -1;
+      if (sight < 0) {
+        continue;
+      }
+
+      for (const top of this.actsCheckComposition.actsCheckContext.lists.listOf(
+        sight,
+      )) {
+        if (!roots.includes(top)) {
+          continue;
+        }
+        if (!this.isPinned(state, call, roots, params, index, top)) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isPinned(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+    index: int,
+    top: int,
+  ): boolean {
+    const param = params[index];
+    const register = call.args[index];
+    if (param == undefined || register == undefined) {
+      return false;
+    }
+    if (
+      !state.isFirm(register) ||
+      !this.actsCheckComposition.shapeCheck.isStill(param.shape)
+    ) {
+      return false;
+    }
+
+    const seen = state.seenOf(register);
+    const isAlone =
+      seen.kind == SeenKind.Item &&
+      this.actsCheckComposition.actsCheckContext.lists.sizeOf(seen.first) ==
+        1 &&
+      this.actsCheckComposition.actsCheckContext.lists.has(seen.first, top);
+    const lent = this.passedAt(roots, params, top);
+    if (!isAlone || lent == undefined) {
+      return false;
+    }
+
+    return lent.pass == ActsPass.Lent && lent.shape != param.shape;
+  }
+
+  private readonly isResultApart(
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+    into: int,
+  ): boolean {
+    return this.actsCheckComposition.actsCheckContext.lists
+      .listOf(into)
+      .every((name) => {
+        const sight = sights[name] ?? -1;
+
+        return sight < 0 || this.isUnpassed(roots, sight);
+      });
+  }
+
+  private readonly isSourcedBy(
+    state: Read<ActsState>,
+    whole: Read<int[]>,
+    into: int,
+    number: int,
+  ): boolean {
+    const root = state.rootOf(number);
+    if (root == undefined) {
+      return false;
+    }
+
+    const names = this.actsCheckComposition.actsCheckContext.lists.listOf(into);
+
+    return this.actsCheckComposition.actsCheckContext.lists
+      .listOf(root.srcs)
+      .every((source) => {
+        return names.some((name) => whole[name] == source);
+      });
+  }
+
+  private isSourced(
+    state: Read<ActsState>,
+    whole: Read<int[]>,
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+    params: Read<CheckParam[]>,
+  ): boolean {
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const slot = roots[index];
+      const sight = sights[index];
+      if (param == undefined || slot == undefined || sight == undefined) {
+        break;
+      }
+      if (!this.actsCheckComposition.shapeCheck.hasLooks(param.shape)) {
+        continue;
+      }
+      if (slot >= 0 && !this.isSourcedBy(state, whole, param.into, slot)) {
+        return false;
+      }
+      if (sight < 0) {
+        continue;
+      }
+
+      const isFine = this.actsCheckComposition.actsCheckContext.lists
+        .listOf(sight)
+        .every((top) => {
+          return this.isSourcedBy(state, whole, param.into, top);
+        });
+      if (!isFine) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly passedAt(
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+    number: int,
+  ): CheckParam | undefined {
+    for (let index = 0; index < roots.length; index++) {
+      if (roots[index] == number) {
+        return params[index];
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly isGiven(
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+    number: int,
+  ): boolean {
+    return this.passedAt(roots, params, number)?.pass == ActsPass.Own;
+  }
+
+  private readonly isShaken(
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+    number: int,
+  ): boolean {
+    const param = this.passedAt(roots, params, number);
+    if (param == undefined) {
+      return false;
+    }
+    if (param.pass == ActsPass.Own) {
+      return true;
+    }
+
+    return (
+      param.pass == ActsPass.Lent &&
+      this.actsCheckComposition.shapeCheck.owns(param.shape)
+    );
+  }
+
+  private called(
+    state: ActsState,
+    roots: Read<int[]>,
+    params: Read<CheckParam[]>,
+  ): void {
+    const width = state.width();
+    const next = state.next();
+    const gone = this.actsCheckComposition.stepCheck.seen(SeenKind.Gone, 0, 0);
+
+    for (let register = 0; register < width; register++) {
+      const seen = state.seenOf(register);
+      const isList = seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose;
+      if (seen.kind == SeenKind.Root) {
+        if (this.isGiven(roots, params, seen.first)) {
+          state.seenPut(register, gone);
+        }
+      } else if (isList) {
+        const tops = this.actsCheckComposition.actsCheckContext.lists.listOf(
+          seen.first,
+        );
+        const isGiven = tops.some((top) => this.isGiven(roots, params, top));
+        const isLost = tops.some((top) => this.isShaken(roots, params, top));
+        if (isGiven || (isLost && !state.isFirm(register))) {
+          state.seenPut(register, gone);
+        }
+      }
+    }
+
+    this.actsCheckComposition.noteCheck.notesWithout(state, roots);
+
+    for (let number = 0; number < next; number++) {
+      const root = state.rootOf(number);
+      if (root == undefined) {
+        continue;
+      }
+      if (this.isGiven(roots, params, number)) {
+        state.rootLost(number);
+
+        continue;
+      }
+
+      const isLost = this.actsCheckComposition.actsCheckContext.lists
+        .listOf(root.srcs)
+        .some((source) => this.isShaken(roots, params, source));
+      const isStale = root.isStale || isLost;
+      let empty = root.empty;
+      let full = root.full;
+      if (this.passedAt(roots, params, number) != undefined) {
+        empty = 0;
+        full = 0;
+      }
+
+      const made = this.actsCheckComposition.viewCheck.changedRoot(
+        root,
+        root.srcs,
+        isStale,
+        empty,
+      );
+
+      state.rootPut(
+        number,
+        this.actsCheckComposition.noteCheck.refilled(made, full),
+      );
+    }
+  }
+
+  private sourcesOf(roots: Read<int[]>, sights: Read<int[]>, into: int): int {
+    const found: int[] = [];
+
+    for (const name of this.actsCheckComposition.actsCheckContext.lists.listOf(
+      into,
+    )) {
+      const root = roots[name] ?? -1;
+      const sight = sights[name] ?? -1;
+      if (root >= 0) {
+        found.push(root);
+      } else if (sight >= 0) {
+        for (const top of this.actsCheckComposition.actsCheckContext.lists.listOf(
+          sight,
+        )) {
+          found.push(top);
+        }
+      }
+    }
+
+    return this.actsCheckComposition.actsCheckContext.lists.idOf(found);
+  }
+
+  private topsOf(roots: Read<int[]>, sights: Read<int[]>, into: int): int {
+    const found: int[] = [];
+
+    for (const name of this.actsCheckComposition.actsCheckContext.lists.listOf(
+      into,
+    )) {
+      const root = roots[name] ?? -1;
+      const sight = sights[name] ?? -1;
+      let tops = sight;
+      if (root >= 0) {
+        tops = this.actsCheckComposition.actsCheckContext.lists.one(root);
+      } else if (sight < 0 || !this.isUnpassed(roots, sight)) {
+        return -1;
+      }
+
+      for (const top of this.actsCheckComposition.actsCheckContext.lists.listOf(
+        tops,
+      )) {
+        if (!found.includes(top)) {
+          found.push(top);
+        }
+      }
+    }
+
+    return this.actsCheckComposition.actsCheckContext.lists.idOf(found);
+  }
+
+  private presentOf(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    names: int,
+  ): int {
+    const present: int[] = [];
+
+    for (const name of this.actsCheckComposition.actsCheckContext.lists.listOf(
+      names,
+    )) {
+      const register = call.args[name];
+      const isAbsent =
+        register != undefined && state.seenOf(register).kind == SeenKind.Null;
+      if (!isAbsent) {
+        present.push(name);
+      }
+    }
+
+    return this.actsCheckComposition.actsCheckContext.lists.idOf(present);
+  }
+
+  private answerOf(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    gives: CheckGives,
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+  ): ActsSeen | undefined {
+    if (gives.kind == GivesKind.Item) {
+      const names = this.presentOf(state, call, gives.into);
+      const values = this.topsOf(roots, sights, names);
+      if (values < 0) {
+        return undefined;
+      }
+
+      return this.actsCheckComposition.stepCheck.seen(
+        SeenKind.Item,
+        values,
+        gives.shape,
+      );
+    }
+
+    const tops = this.topsOf(roots, sights, gives.into);
+    if (tops < 0) {
+      return undefined;
+    }
+
+    const place =
+      this.actsCheckComposition.actsCheckContext.lists.listOf(gives.into)[0] ??
+      -1;
+    const root = roots[place] ?? -1;
+    const register = call.args[place];
+    if (root >= 0) {
+      return this.actsCheckComposition.stepCheck.seen(SeenKind.Root, root, 0);
+    }
+    if (register == undefined) {
+      return undefined;
+    }
+
+    return state.seenOf(register);
+  }
+
+  public flat(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+  ): ActsState | undefined {
+    const params =
+      this.actsCheckComposition.actsCheckContext.params[call.target]?.slice();
+    const gives = this.actsCheckComposition.actsCheckContext.gives[call.target];
+    if (params == undefined || gives == undefined) {
+      return undefined;
+    }
+    if (
+      call.isNothing &&
+      this.actsCheckComposition.actsCheckContext.orNothing[call.target] != true
+    ) {
+      return undefined;
+    }
+
+    const roots = this.actsCheckComposition.sightCheck.rootsOf(
+      state,
+      params,
+      call.args,
+    );
+    if (roots == undefined) {
+      return undefined;
+    }
+
+    const sights = this.actsCheckComposition.sightCheck.sightsOf(
+      state,
+      params,
+      call.args,
+    );
+    const whole = this.actsCheckComposition.sightCheck.wholesOf(
+      state,
+      call.args,
+    );
+    if (!this.isDistinct(roots)) {
+      this.actsCheckComposition.actsCheckContext.note =
+        "one value is passed twice to be changed or taken";
+
+      return undefined;
+    }
+    if (!this.isAside(state, call, roots, sights, params)) {
+      this.actsCheckComposition.actsCheckContext.note =
+        "a value is read while the value it is in is changed";
+
+      return undefined;
+    }
+    if (!this.isSourced(state, whole, roots, sights, params)) {
+      this.actsCheckComposition.actsCheckContext.note =
+        "looks in an argument look into what is not passed";
+
+      return undefined;
+    }
+
+    return this.replied(state, call, gives, roots, sights, params);
+  }
+
+  private replied(
+    state: Read<ActsState>,
+    call: Read<CheckCall>,
+    gives: CheckGives,
+    roots: Read<int[]>,
+    sights: Read<int[]>,
+    params: Read<CheckParam[]>,
+  ): ActsState | undefined {
+    const made = state.clone();
+    const isLook = gives.kind == GivesKind.Look || gives.kind == GivesKind.Item;
+    const gone = this.actsCheckComposition.stepCheck.seen(SeenKind.Gone, 0, 0);
+
+    this.called(made, roots, params);
+
+    if (call.isNothing) {
+      made.rootAdded(undefined);
+      made.registerPut(
+        call.into,
+        this.actsCheckComposition.stepCheck.seen(SeenKind.Null, 0, 0),
+      );
+
+      return made;
+    }
+    if (isLook) {
+      const answer = this.answerOf(state, call, gives, roots, sights);
+      if (answer == undefined) {
+        this.actsCheckComposition.actsCheckContext.note =
+          "the result looks at a value that is not passed whole";
+
+        return undefined;
+      }
+
+      const way = this.actsCheckComposition.noteCheck.answerWay(
+        state,
+        call,
+        gives,
+        roots,
+        params,
+      );
+
+      made.rootAdded(undefined);
+      made.registerPut(call.into, answer);
+      made.notePut(
+        call.into,
+        way,
+        this.actsCheckComposition.noteCheck.noSpot(),
+      );
+
+      return made;
+    }
+    if (gives.kind == GivesKind.Nothing) {
+      made.rootAdded(undefined);
+      made.registerPut(call.into, gone);
+
+      return made;
+    }
+
+    if (!this.isResultApart(roots, sights, gives.into)) {
+      this.actsCheckComposition.actsCheckContext.note =
+        "the result looks into a value that is being changed";
+
+      return undefined;
+    }
+
+    const srcs = this.sourcesOf(roots, sights, gives.into);
+    const number = made.rootAdded(
+      this.actsCheckComposition.viewCheck.bare(gives.shape, srcs),
+    );
+
+    made.registerPut(
+      call.into,
+      this.actsCheckComposition.stepCheck.seen(SeenKind.Root, number, 0),
+    );
+
+    return made;
+  }
+}

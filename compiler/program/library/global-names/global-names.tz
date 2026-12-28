@@ -10,7 +10,7 @@ export class GlobalNames {
   private readonly values: Set<string>;
   private readonly types: Set<string>;
 
-  public constructor() {
+  constructor() {
     this.values = new Set<string>(kGlobalValues);
     this.types = new Set<string>(kGlobalTypes);
   }

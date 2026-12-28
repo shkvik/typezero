@@ -1,0 +1,479 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  BodySource,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import { FunctionKind } from "../types/file-parser.types.place.tz";
+import {
+  FunctionName,
+  ParamPattern,
+} from "../types/file-parser.types.functions.tz";
+import { ClassMember } from "../../../../program/syntax/types/syntax.types.classes.tz";
+import { FunctionDecl } from "../../../../program/syntax/types/syntax.types.functions.tz";
+import { VarDeclarator } from "../../../../program/syntax/types/syntax.types.patterns.tz";
+import {
+  BlockStmt,
+  Stmt,
+} from "../../../../program/syntax/types/syntax.types.statements.tz";
+import {
+  TypeParamDecl,
+  TypeRef,
+} from "../../../../program/syntax/types/syntax.types.types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class FunctionParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public functionDeclaration(isAsync: boolean): Stmt {
+    let declaration = this.functionDecl(false, isAsync);
+    if (declaration.body != undefined) {
+      return declaration;
+    }
+
+    const name = declaration.name;
+    const loc = declaration.loc;
+
+    while (declaration.body == undefined) {
+      const next = this.parserComposition.parserContext.cursor.lookahead();
+      if (
+        this.parserComposition.parserContext.cursor.is(TokenKind.Export) &&
+        next.kind == TokenKind.Function
+      ) {
+        this.parserComposition.parserContext.cursor.next();
+      }
+
+      const nextName = this.parserComposition.parserContext.cursor.lookahead();
+      if (
+        !this.parserComposition.parserContext.cursor.is(TokenKind.Function) ||
+        nextName.text != name
+      ) {
+        this.parserComposition.parserContext.cursor.report(
+          loc,
+          Code.FunctionWithoutBody,
+          {
+            word: name,
+          },
+        );
+
+        return this.parserComposition.statementParser.marker(
+          StmtKind.Empty,
+          loc,
+        );
+      }
+
+      declaration = this.functionDecl(false, isAsync);
+    }
+
+    this.parserComposition.parserContext.cursor.report(
+      loc,
+      Code.OverloadSignatures,
+    );
+
+    return declaration;
+  }
+
+  public declaredFunction(): Stmt {
+    const declaration = this.functionDecl(false, false);
+    if (declaration.body != undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        declaration.loc,
+        Code.DeclaredFunctionBody,
+      );
+
+      return declaration;
+    }
+
+    const bodySource = this.declaredBodySource();
+    const body: BlockStmt = {
+      kind: StmtKind.Block,
+      loc: declaration.loc,
+      body: [],
+    };
+
+    return this.parserComposition.classParser.withBody(
+      declaration,
+      body,
+      bodySource,
+    );
+  }
+
+  public functionDecl(expression: boolean, isAsync: boolean): FunctionDecl {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const generator = this.parserComposition.parserContext.cursor.accept(
+      TokenKind.Star,
+    );
+    const named = this.functionName(keyword.start, expression);
+    const typeParams = this.optionalTypeParams();
+    const outer = this.parserComposition.parserContext.place;
+    const functionKind = this.functionKindOf(generator);
+
+    this.parserComposition.parserContext.place = {
+      ...outer,
+      functionKind,
+      isObjectMethod: false,
+    };
+    const patterns: ParamPattern[] = [];
+    const params = this.parserComposition.parameterParser.params(
+      false,
+      false,
+      patterns,
+    );
+    const returnType =
+      this.parserComposition.functionTypeParser.returnTypeAnnotation();
+    const body = this.functionBody(expression, patterns);
+    const ownName = this.ownNameOf(expression, named.name);
+    const place = this.functionPlace(expression);
+
+    this.parserComposition.parserContext.place = outer;
+
+    return {
+      kind: StmtKind.Function,
+      unsafe: this.parserComposition.classParser.takenUnsafe(),
+      loc: named.loc,
+      name: named.name,
+      typeParams,
+      params,
+      returnType,
+      body,
+      source: this.parserComposition.parserContext.cursor.spanFrom(
+        keyword.start,
+      ),
+      isArrow: false,
+      concise: false,
+      ownName,
+      place,
+      bodySource: BodySource.Written,
+      isGenerator: generator,
+      isAsync,
+    };
+  }
+
+  private functionName(keywordLoc: int, expression: boolean): FunctionName {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const named = kTokenTable.isName(token.kind);
+    const reserved = !named && kTokenTable.isKeyword(token.kind) && !expression;
+    if (reserved) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.KeywordAsFunctionName,
+        {
+          word: token.text,
+        },
+      );
+    }
+    if (named || reserved) {
+      this.parserComposition.parserContext.cursor.next();
+
+      return { name: token.text, loc: token.start };
+    }
+    if (expression) {
+      return { name: "", loc: keywordLoc };
+    }
+
+    this.parserComposition.parserContext.cursor.error(
+      token.start,
+      Code.ExpectedFunctionName,
+    );
+
+    return { name: "", loc: token.start };
+  }
+
+  private functionBody(
+    expression: boolean,
+    patterns: Read<ParamPattern[]>,
+  ): BlockStmt | undefined {
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.LBrace)) {
+      return this.missingBody(expression);
+    }
+
+    const body = this.parserComposition.statementParser.block();
+
+    return this.withPrologue(body, patterns);
+  }
+
+  private missingBody(expression: boolean): BlockStmt | undefined {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const declaredOnly =
+      !expression &&
+      (this.parserComposition.parserContext.cursor.accept(TokenKind.Semi) ||
+        token.newline ||
+        token.kind == TokenKind.RBrace ||
+        token.kind == TokenKind.End);
+    if (declaredOnly) {
+      return undefined;
+    }
+
+    this.parserComposition.parserContext.cursor.error(
+      token.start,
+      Code.ExpectedFunctionBody,
+    );
+
+    return {
+      kind: StmtKind.Block,
+      loc: token.start,
+      body: [],
+    };
+  }
+
+  public withPrologue(
+    body: Own<BlockStmt | undefined>,
+    patterns: Read<ParamPattern[]>,
+  ): BlockStmt | undefined {
+    if (patterns.length == 0 || body == undefined) {
+      return body;
+    }
+
+    const decls: VarDeclarator[] = [];
+
+    for (const entry of patterns) {
+      this.parserComposition.patternParser.declareElements(
+        decls,
+        entry.pattern,
+        entry.name,
+      );
+    }
+
+    const prologue: Stmt[] = [
+      {
+        kind: StmtKind.VarDecl,
+        loc: body.loc,
+        isConst: false,
+        isUsing: false,
+        decls,
+      },
+    ];
+
+    const statements = prologue.concat(body.body);
+
+    return {
+      kind: StmtKind.Block,
+      loc: body.loc,
+      body: statements,
+      end: body.end,
+    };
+  }
+
+  public readonly asyncFunctionAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    return (
+      this.parserComposition.parserContext.cursor.is(TokenKind.Async) &&
+      next.kind == TokenKind.Function &&
+      !next.newline
+    );
+  }
+
+  public typeParams(): TypeParamDecl[] {
+    const params: TypeParamDecl[] = [];
+
+    this.parserComposition.parserContext.cursor.next();
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.Greater)
+    ) {
+      const param = this.typeParam();
+      if (param == undefined) {
+        return params;
+      }
+
+      params.push(param);
+      if (
+        !this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+      ) {
+        break;
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.Greater,
+      Code.ExpectedTypeParametersClose,
+    );
+
+    return params;
+  }
+
+  private typeParam(): TypeParamDecl | undefined {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const modifier =
+      this.parserComposition.parserContext.cursor.is(TokenKind.Const) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.In) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.Out);
+    if (modifier && kTokenTable.isName(next.kind)) {
+      const word = this.parserComposition.parserContext.cursor.next();
+
+      this.parserComposition.parserContext.cursor.report(
+        word.start,
+        Code.TypeParameterModifier,
+        {
+          word: word.text,
+        },
+      );
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    if (!kTokenTable.isName(token.kind)) {
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedTypeParameterName,
+        {
+          found: token.kind,
+        },
+      );
+
+      return undefined;
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const constraint = this.typeConstraint();
+    const defaultType = this.typeDefault();
+
+    return {
+      name: token.text,
+      loc: token.start,
+      constraint,
+      defaultType,
+    };
+  }
+
+  public method(
+    loc: int,
+    name: string,
+    start: int,
+    generator: boolean,
+    isAsync: boolean,
+    place: FunctionPlace,
+    role: Own<ClassMember | undefined>,
+  ): FunctionDecl {
+    const outer = this.parserComposition.parserContext.place;
+    const functionKind = this.functionKindOf(generator);
+    const isObjectMethod = role == undefined;
+
+    this.parserComposition.parserContext.place = {
+      ...outer,
+      functionKind,
+      isObjectMethod,
+    };
+    const typeParams = this.optionalTypeParams();
+    const patterns: ParamPattern[] = [];
+    const constructor =
+      role != undefined && role.method == MethodKind.Constructor;
+    const params = this.parserComposition.parameterParser.params(
+      false,
+      constructor,
+      patterns,
+    );
+    const returnType =
+      this.parserComposition.functionTypeParser.returnTypeAnnotation();
+    const body = this.methodBody(patterns);
+    const source = this.parserComposition.parserContext.cursor.spanFrom(start);
+
+    this.parserComposition.parserContext.place = outer;
+
+    return {
+      kind: StmtKind.Function,
+      unsafe: this.parserComposition.classParser.takenUnsafe(),
+      loc,
+      name,
+      typeParams,
+      params,
+      returnType,
+      body,
+      source,
+      isArrow: false,
+      concise: false,
+      ownName: "",
+      place,
+      bodySource: BodySource.Written,
+      isGenerator: generator,
+      isAsync,
+      role,
+    };
+  }
+
+  private methodBody(patterns: Read<ParamPattern[]>): BlockStmt | undefined {
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.LBrace)) {
+      const body = this.parserComposition.statementParser.block();
+
+      return this.withPrologue(body, patterns);
+    }
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+      return undefined;
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const ended =
+      token.newline ||
+      token.kind == TokenKind.RBrace ||
+      token.kind == TokenKind.End;
+    if (!ended) {
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedMethodBody,
+      );
+    }
+
+    return undefined;
+  }
+
+  public optionalTypeParams(): TypeParamDecl[] {
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Less)) {
+      return [];
+    }
+
+    return this.typeParams();
+  }
+
+  private typeConstraint(): TypeRef | undefined {
+    if (
+      !this.parserComposition.parserContext.cursor.accept(TokenKind.Extends)
+    ) {
+      return undefined;
+    }
+
+    return this.parserComposition.typeParser.type();
+  }
+
+  private typeDefault(): TypeRef | undefined {
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Assign)) {
+      return undefined;
+    }
+
+    return this.parserComposition.typeParser.type();
+  }
+
+  private readonly functionKindOf(generator: boolean): FunctionKind {
+    if (generator) {
+      return FunctionKind.Generator;
+    }
+
+    return FunctionKind.Plain;
+  }
+
+  private readonly functionPlace(expression: boolean): FunctionPlace {
+    if (expression) {
+      return FunctionPlace.Expression;
+    }
+
+    return FunctionPlace.Declared;
+  }
+
+  private readonly ownNameOf(expression: boolean, name: string): string {
+    if (expression) {
+      return name;
+    }
+
+    return "";
+  }
+
+  private readonly declaredBodySource(): BodySource {
+    if (this.parserComposition.parserContext.library) {
+      return BodySource.External;
+    }
+
+    return BodySource.Foreign;
+  }
+}

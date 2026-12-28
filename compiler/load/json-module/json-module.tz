@@ -30,7 +30,7 @@ export class JsonModule {
   private position: int;
   private isBroken: boolean;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.text = text;
     this.position = 0;
     this.isBroken = false;

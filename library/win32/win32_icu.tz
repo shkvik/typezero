@@ -2,12 +2,12 @@ import { Raw } from "tz:unsafe";
 
 @InPlace({ layout: Layout.C })
 export class IcuStatus {
-  public code: int32;
+  code: int32;
 }
 
 @InPlace({ layout: Layout.C })
 export class IcuMoment {
-  public time: double;
+  time: double;
 }
 
 export declare function ucal_open(
@@ -57,12 +57,12 @@ export declare function ucal_getTimeZoneTransitionDate(
 
 @InPlace({ layout: Layout.C })
 export class IcuDomainInfo {
-  public size: int16;
-  public isTransitional: int8;
-  public reserved: int8;
-  public errors: int32;
-  public second: int32;
-  public third: int32;
+  size: int16;
+  isTransitional: int8;
+  reserved: int8;
+  errors: int32;
+  second: int32;
+  third: int32;
 }
 
 export declare function uidna_openUTS46(

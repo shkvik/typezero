@@ -422,7 +422,7 @@ abstract class FileWriter<E extends StreamError> extends Writable<Buffer, E> {
 }
 
 export class WriteStream extends FileWriter<WriteStreamError> {
-  public constructor(path: string, options?: WriteStreamOptions) {
+  constructor(path: string, options?: WriteStreamOptions) {
     super(path, options)
   }
 
@@ -439,7 +439,7 @@ export class WriteStream extends FileWriter<WriteStreamError> {
 }
 
 export class WriteNewStream extends FileWriter<WriteNewStreamError> {
-  public constructor(path: string, options?: WriteStreamOptions) {
+  constructor(path: string, options?: WriteStreamOptions) {
     super(path, options)
   }
 

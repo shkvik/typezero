@@ -21,8 +21,8 @@
 - **Скобки всегда, тернарник один.** `{ }` у каждого `if` и цикла; `a ? b : c` можно, вложенный
   — нет.
 - **Поля задаёт конструктор.** У объявления поля только модификаторы и тип.
-- **Модификаторы всегда.** `public`, `protected` или `private` у каждого поля, метода и
-  конструктора, `public` тоже.
+- **Модификаторы.** У метода — `public`, `protected` или `private` всегда. У поля и конструктора
+  пишут только `private` и `protected`: без слова они открыты (с 28 декабря).
 - **Подписи с типами.** Параметры и результат методов подписаны, локальные `const` — нет.
 - **Типы через `type`.** Варианты — объединение объектов с меткой прямо в типе.
 - **Неверное состояние не записать.** Состояние — это тип: `Server` настроен, `Listening`
@@ -271,7 +271,7 @@ export class Server {
   private readonly transport: ServeTransport;
   private readonly handler: Handler;
 
-  public constructor(options: ServeOptions, handler: Handler) {
+  constructor(options: ServeOptions, handler: Handler) {
     this.hostname = options.hostname ?? "0.0.0.0";
     this.port = options.port ?? 8000;
     this.maxBody = options.maxBodySize ?? 128 * 1024 * 1024;
@@ -302,24 +302,26 @@ readonly port: int = 0;
 
 ```ts
 export class Listening {
-  public readonly url: URL;
-  public readonly hostname: string;
-  public readonly port: int;
+  readonly url: URL;
+  readonly hostname: string;
+  readonly port: int;
 
   private readonly listener: Listener;
   private readonly accepting: Promise<void>;
   private stopping: boolean;
 
-  public constructor(listener: Listener, hostname: string, handler: Handler) { … }
+  constructor(listener: Listener, hostname: string, handler: Handler) { … }
   public async stop(): Promise<void> { … }
   private static async acceptAll(listener: Listener, handler: Handler): Promise<void> { … }
   private static async answer(exchange: Exchange, handler: Handler): Promise<void> { … }
 }
 ```
 
-- **Модификатор у всего:** у каждого поля, метода и конструктора — `public`, `protected` или
-  `private`. `public` тоже, хотя он по умолчанию: читателю не надо помнить умолчания, по строке
-  видно, что программе можно трогать. В `.d.tz` — так же.
+- **Модификатор у каждого метода** — `public`, `protected` или `private`, `public` тоже: по строке
+  видно, что программе можно звать.
+- **У поля и конструктора `public` не пишут** (решено 28 декабря): `readonly url: URL;`,
+  `constructor(url: URL) {`. Слово стоит только у закрытых: `private stopping: boolean;`. В
+  `.d.tz` — так же.
 - **Параметры и результат подписаны** (`: Promise<void>`, `: Result<Listening, ListenError>`) — у
   методов и у функций. Контракт читается без тела.
 - **Локальные `const` — без типа.** Тип выводит компилятор: `const handled = handler(request,
@@ -430,7 +432,7 @@ export class Server {
   export class URL {
     private state: UrlParts;
 
-    public constructor(pathname: string, search: string) {
+    constructor(pathname: string, search: string) {
       this.state = {
         pathname: pathname,
         search: search,
@@ -450,7 +452,7 @@ export class Server {
   Программа: `url.pathname()` читает, `url.setPathname("/x")` меняет, `url.pathname = "/x"` —
   ошибка. Так же `params.size()` и `stream.locked()`, как `bodyUsed()` и `desiredSize()`.
 - **Неизменная ссылка остаётся полем:** `url.searchParams` — всегда один и тот же объект, это
-  `public readonly`-поле.
+  `readonly`-поле.
 - **Своё рабочее состояние** (`private stopping: boolean;` у `Listening`) — просто закрытое поле
   без `readonly`.
 
@@ -502,15 +504,15 @@ import {
 import { Handler } from "../server/server.params";
 
 export class Listening {
-  public readonly url: URL;
-  public readonly hostname: string;
-  public readonly port: int;
+  readonly url: URL;
+  readonly hostname: string;
+  readonly port: int;
 
   private readonly listener: Listener;
   private readonly accepting: Promise<void>;
   private stopping: boolean;
 
-  public constructor(listener: Listener, hostname: string, handler: Handler) {
+  constructor(listener: Listener, hostname: string, handler: Handler) {
     this.listener = listener;
     this.stopping = false;
     const href = netListenerUrl(listener);

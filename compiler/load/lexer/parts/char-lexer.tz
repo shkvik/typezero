@@ -1,0 +1,105 @@
+import {
+  kDollar,
+  kHigh,
+  kLowerA,
+  kLowerZ,
+  kNewline,
+  kNine,
+  kReturn,
+  kUnderscore,
+  kUpperA,
+  kUpperZ,
+  kZero,
+} from "../const/lexer.const.tz";
+import { LexerComposition } from "../lexer-composition.tz";
+
+export class CharLexer {
+  constructor(private readonly lexerComposition: LexerComposition) {}
+
+  public readonly atEnd(): boolean {
+    return (
+      this.lexerComposition.lexerContext.position >=
+      this.lexerComposition.lexerContext.end
+    );
+  }
+
+  public readonly at(offset: int): int {
+    const value =
+      this.lexerComposition.lexerContext.source[
+        this.lexerComposition.lexerContext.position + offset
+      ] ?? 0;
+
+    return value.toInt();
+  }
+
+  public readonly isDigit(code: int): boolean {
+    return code >= kZero && code <= kNine;
+  }
+
+  private readonly isAlpha(code: int): boolean {
+    return (
+      (code >= kLowerA && code <= kLowerZ) ||
+      (code >= kUpperA && code <= kUpperZ)
+    );
+  }
+
+  public readonly isIdentStart(code: int): boolean {
+    return (
+      this.isAlpha(code) ||
+      code == kUnderscore ||
+      code == kDollar ||
+      code >= kHigh
+    );
+  }
+
+  private readonly isIdentChar(code: int): boolean {
+    return this.isIdentStart(code) || this.isDigit(code);
+  }
+
+  public readonly digitAt(offset: int): boolean {
+    const code = this.at(offset);
+
+    return this.isDigit(code);
+  }
+
+  public readonly alphaAt(offset: int): boolean {
+    const code = this.at(offset);
+
+    return this.isAlpha(code);
+  }
+
+  public readonly identStartAt(offset: int): boolean {
+    const code = this.at(offset);
+
+    return this.isIdentStart(code);
+  }
+
+  public readonly identCharAt(offset: int): boolean {
+    const code = this.at(offset);
+
+    return this.isIdentChar(code);
+  }
+
+  public readonly isLineBreak(): boolean {
+    const code = this.at(0);
+    if (code == kNewline || code == kReturn) {
+      return true;
+    }
+
+    return (
+      code == 0xe2 &&
+      this.at(1) == 0x80 &&
+      (this.at(2) == 0xa8 || this.at(2) == 0xa9)
+    );
+  }
+
+  public match(code: int): boolean {
+    if (this.at(0) != code) {
+      return false;
+    }
+
+    this.lexerComposition.lexerContext.position += 1;
+
+    return true;
+  }
+}

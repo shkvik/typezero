@@ -25,7 +25,7 @@ export class UrlScan {
   private queryStart: int;
   private hashStart: int;
 
-  public constructor() {
+  constructor() {
     this.head = new UrlHead();
     this.queryStart = 0;
     this.hashStart = 0;

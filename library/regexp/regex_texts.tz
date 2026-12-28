@@ -10,10 +10,10 @@ export const kNoPlace = -1;
 
 @InPlace()
 export class RegexCells<C> {
-  public readonly start: Raw<C>;
-  public readonly size: int;
+  readonly start: Raw<C>;
+  readonly size: int;
 
-  public constructor(start: Raw<C>, size: int) {
+  constructor(start: Raw<C>, size: int) {
     this.start = start;
     this.size = size;
   }

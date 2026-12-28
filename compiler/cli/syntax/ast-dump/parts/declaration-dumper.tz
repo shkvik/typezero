@@ -1,0 +1,254 @@
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+  ParamProperty,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  ClassDecl,
+  ClassField,
+  Decorator,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import { TypeParamDecl } from "../../../../program/ast/types/ast.types.types.tz";
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class DeclarationDumper {
+  constructor(private readonly dumperComposition: DumperComposition) {}
+
+  private readonly role(declaration: FunctionDecl): string {
+    const member = declaration.role;
+    if (member == undefined) {
+      return "plain";
+    }
+
+    const isOverride = this.dumperComposition.textDumper.flag(
+      member.isOverride,
+    );
+
+    return (
+      `member ${member.access} ${isOverride} ${member.method} ` +
+      `${this.dumperComposition.tree.decoratorsOf(member.decoratorsList).length}`
+    );
+  }
+
+  public dumpFunction(declaration: FunctionDecl): void {
+    const name = this.dumperComposition.textDumper.quote(declaration.name);
+    const isArrow = this.dumperComposition.textDumper.flag(declaration.isArrow);
+    const concise = this.dumperComposition.textDumper.flag(declaration.concise);
+    const ownName = this.dumperComposition.textDumper.quote(
+      declaration.ownName,
+    );
+    const isGenerator = this.dumperComposition.textDumper.flag(
+      declaration.isGenerator,
+    );
+    const isAsync = this.dumperComposition.textDumper.flag(declaration.isAsync);
+    const role = this.role(declaration);
+    const source = this.dumperComposition.textDumper.span(declaration.source);
+
+    this.dumperComposition.lineDumper.line(
+      `Function ${declaration.loc} ${name} arrow=${isArrow} concise=${concise} ` +
+        `own=${ownName} place=${declaration.place} body=${declaration.bodySource} ` +
+        `gen=${isGenerator} async=${isAsync} role=${role} src=${source} ` +
+        `tp=${this.dumperComposition.tree.typeParamsOf(declaration.typeParamsList).length} params=${this.dumperComposition.tree.paramsOf(declaration.paramsList).length}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const member = declaration.role;
+    if (member != undefined) {
+      const decorators = this.dumperComposition.tree.decoratorsOf(
+        member.decoratorsList,
+      );
+
+      this.dumpDecorators(decorators);
+    }
+
+    const typeParams = this.dumperComposition.tree.typeParamsOf(
+      declaration.typeParamsList,
+    );
+
+    this.dumpTypeParams(typeParams);
+
+    for (const param of this.dumperComposition.tree.paramsOf(
+      declaration.paramsList,
+    )) {
+      this.dumpParam(param);
+    }
+
+    const returnType = this.dumperComposition.tree.typeRefAt(
+      declaration.returnTypeId,
+    );
+
+    this.dumperComposition.typeDumper.dumpOptionalType(returnType);
+    const bodyBlock = this.dumperComposition.tree.blockAt(declaration.bodyId);
+
+    this.dumperComposition.statementDumper.dumpOptionalStmt(bodyBlock);
+    this.dumperComposition.lineDumper.back();
+  }
+
+  public dumpParam(param: Param): void {
+    const prop = this.propertyText(param.property);
+
+    const name = this.dumperComposition.textDumper.quote(param.name);
+    const pattern = this.dumperComposition.textDumper.span(param.pattern);
+
+    this.dumperComposition.lineDumper.line(
+      `Param ${param.loc} ${name} form=${param.form.kind} ` +
+        `prop=${prop} pattern=${pattern} dec=${this.dumperComposition.tree.decoratorsOf(param.decoratorsList).length}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const decorators = this.dumperComposition.tree.decoratorsOf(
+      param.decoratorsList,
+    );
+
+    this.dumpDecorators(decorators);
+    const typeRef = this.dumperComposition.tree.typeRefAt(param.typeId);
+
+    this.dumperComposition.typeDumper.dumpOptionalType(typeRef);
+    const form = param.form;
+    if (form.kind == ParamKind.Defaulted) {
+      const defaultValue = this.dumperComposition.tree.exprOf(
+        form.defaultValueId,
+      );
+
+      this.dumperComposition.expressionDumper.dumpExpr(defaultValue);
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+
+  public dumpTypeParams(params: Read<TypeParamDecl[]>): void {
+    for (const param of params) {
+      const name = this.dumperComposition.textDumper.quote(param.name);
+
+      this.dumperComposition.lineDumper.line(`TypeParam ${param.loc} ${name}`);
+      this.dumperComposition.lineDumper.nested();
+      const constraint = this.dumperComposition.tree.typeRefAt(
+        param.constraintId,
+      );
+
+      this.dumperComposition.typeDumper.dumpOptionalType(constraint);
+      const defaultType = this.dumperComposition.tree.typeRefAt(
+        param.defaultTypeId,
+      );
+
+      this.dumperComposition.typeDumper.dumpOptionalType(defaultType);
+      this.dumperComposition.lineDumper.back();
+    }
+  }
+
+  private dumpDecorators(decorators: Read<Decorator[]>): void {
+    for (const decorator of decorators) {
+      this.dumperComposition.lineDumper.line(`Decorator ${decorator.loc}`);
+      const expr = this.dumperComposition.tree.exprOf(decorator.exprId);
+
+      this.dumperComposition.expressionDumper.dumpChildren([expr]);
+    }
+  }
+
+  public dumpClass(declaration: ClassDecl): void {
+    const written = declaration.name ?? "";
+    const name = this.dumperComposition.textDumper.quote(written);
+    const isAbstract = this.dumperComposition.textDumper.flag(
+      declaration.isAbstract,
+    );
+    const isPartial = this.dumperComposition.textDumper.flag(
+      declaration.isPartial,
+    );
+    const generic = this.dumperComposition.textDumper.flag(
+      this.dumperComposition.tree.typeParamsOf(declaration.typeParamsList)
+        .length > 0,
+    );
+    const source = this.dumperComposition.textDumper.span(declaration.source);
+    const hasBase = this.dumperComposition.textDumper.flag(
+      this.dumperComposition.tree.typeRefAt(declaration.baseId) != undefined,
+    );
+
+    this.dumperComposition.lineDumper.line(
+      `Class ${declaration.loc} ${name} abstract=${isAbstract} partial=${isPartial} ` +
+        `generic=${generic} src=${source} ` +
+        `tp=${this.dumperComposition.tree.typeParamsOf(declaration.typeParamsList).length} base=${hasBase} ` +
+        `ifaces=${this.dumperComposition.tree.typeRefsOf(declaration.interfacesList).length} dec=${this.dumperComposition.tree.decoratorsOf(declaration.decoratorsList).length} ` +
+        `fields=${this.dumperComposition.tree.fieldsOf(declaration.fieldsList).length} methods=${this.dumperComposition.tree.functionsOf(declaration.methodsList).length} ` +
+        `ctors=${this.dumperComposition.tree.functionsOf(declaration.constructorsList).length}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const decorators = this.dumperComposition.tree.decoratorsOf(
+      declaration.decoratorsList,
+    );
+
+    this.dumpDecorators(decorators);
+    const typeParams = this.dumperComposition.tree.typeParamsOf(
+      declaration.typeParamsList,
+    );
+
+    this.dumpTypeParams(typeParams);
+    const base = this.dumperComposition.tree.typeRefAt(declaration.baseId);
+    if (base != undefined) {
+      this.dumperComposition.typeDumper.dumpType(base);
+    }
+
+    const interfaces = this.dumperComposition.tree.typeRefsOf(
+      declaration.interfacesList,
+    );
+
+    this.dumperComposition.typeDumper.dumpTypes(interfaces);
+
+    for (const field of this.dumperComposition.tree.fieldsOf(
+      declaration.fieldsList,
+    )) {
+      this.dumpField(field);
+    }
+
+    for (const method of this.dumperComposition.tree.functionsOf(
+      declaration.methodsList,
+    )) {
+      this.dumpFunction(method);
+    }
+
+    for (const ctor of this.dumperComposition.tree.functionsOf(
+      declaration.constructorsList,
+    )) {
+      this.dumpFunction(ctor);
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private dumpField(field: ClassField): void {
+    const name = this.dumperComposition.textDumper.quote(field.name);
+    const isReadonly = this.dumperComposition.textDumper.flag(field.readonly);
+    const isOverride = this.dumperComposition.textDumper.flag(field.isOverride);
+    const accessor = this.dumperComposition.textDumper.flag(field.accessor);
+
+    this.dumperComposition.lineDumper.line(
+      `Field ${field.loc} ${name} form=${field.form} ` +
+        `presence=${field.presence} ro=${isReadonly} ` +
+        `override=${isOverride} access=${field.access} ` +
+        `accessor=${accessor} dec=${this.dumperComposition.tree.decoratorsOf(field.decoratorsList).length}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const decorators = this.dumperComposition.tree.decoratorsOf(
+      field.decoratorsList,
+    );
+
+    this.dumpDecorators(decorators);
+    const typeRef = this.dumperComposition.tree.typeRefAt(field.typeId);
+
+    this.dumperComposition.typeDumper.dumpOptionalType(typeRef);
+    const init = this.dumperComposition.tree.exprAt(field.initId);
+
+    this.dumperComposition.expressionDumper.dumpOptionalExpr(init);
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private readonly propertyText(property: ParamProperty | undefined): string {
+    if (property == undefined) {
+      return "-";
+    }
+
+    const isReadonly = this.dumperComposition.textDumper.flag(
+      property.readonly,
+    );
+
+    return `${isReadonly}${property.access}`;
+  }
+}

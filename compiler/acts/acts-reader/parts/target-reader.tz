@@ -1,0 +1,157 @@
+import {
+  LedgerNote,
+  NoteKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetCalledValue } from "../../../lower/llvm-api/llvm-read.tz";
+import { ExitKind, GivesKind } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class TargetReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public readonly targetsOf(call: LLVMValue): int[] {
+    const found: int[] = [];
+    const known = this.actsReaderComposition.actsReaderContext.indexes.get(
+      LLVMGetCalledValue(call),
+    );
+    if (known != undefined) {
+      found.push(known);
+
+      return found;
+    }
+
+    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
+    );
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      return this.actsReaderComposition.functionReader.fitting(note.type);
+    }
+    if (note == undefined || note.kind != NoteKind.Virtual) {
+      return found;
+    }
+
+    for (const fn of this.actsReaderComposition.actsReaderContext.ledger.slots.targetsOf(
+      note.root,
+      note.slot,
+    )) {
+      const index =
+        this.actsReaderComposition.actsReaderContext.indexes.get(fn);
+      if (index != undefined) {
+        found.push(index);
+      }
+    }
+
+    return found;
+  }
+
+  public readonly isTrackedDispatch(call: LLVMValue): boolean {
+    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
+    );
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      return this.actsReaderComposition.functionReader.isTrackedAnswer(
+        note.signature,
+      );
+    }
+
+    return this.targetsOf(call).some((target) => {
+      const kind =
+        this.actsReaderComposition.actsReaderContext.signatures[target]?.gives
+          .kind;
+
+      return kind != undefined && kind != GivesKind.Nothing;
+    });
+  }
+
+  private readonly isUnmade(note: Read<LedgerNote> | undefined): boolean {
+    if (note == undefined || note.kind != NoteKind.Virtual) {
+      return false;
+    }
+
+    return !this.actsReaderComposition.actsReaderContext.ledger.slots.hasTable(
+      note.decl,
+    );
+  }
+
+  private stopped(): void {
+    this.actsReaderComposition.actsReaderContext.now =
+      this.actsReaderComposition.fieldReader.blockAdded();
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      this.actsReaderComposition.actsReaderContext.now,
+    );
+  }
+
+  public dispatched(call: LLVMValue, into: int): void {
+    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
+    );
+    const isUnmade = this.isUnmade(note);
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      const type = note.type;
+      const signature = note.signature;
+
+      return this.actsReaderComposition.functionReader.invoked(
+        call,
+        into,
+        type,
+        signature,
+      );
+    }
+
+    const targets = this.targetsOf(call);
+    const last = targets.length - 1;
+    if (last < 0 && isUnmade) {
+      return this.stopped();
+    }
+    if (last < 0) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "a call through an address is not in the model yet",
+      );
+    }
+    if (last == 0) {
+      return this.actsReaderComposition.callReader.signedCalled(
+        call,
+        targets[0] ?? -1,
+        into,
+      );
+    }
+
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    for (let index = 0; index <= last; index++) {
+      const one = this.actsReaderComposition.fieldReader.blockAdded();
+      let other = one;
+      if (index < last) {
+        other = this.actsReaderComposition.fieldReader.blockAdded();
+      }
+
+      this.actsReaderComposition.edgeReader.exitKept({
+        kind: ExitKind.Branch,
+        first: one,
+        second: other,
+        third: 0,
+      });
+      this.actsReaderComposition.actsReaderContext.now = one;
+      this.actsReaderComposition.callReader.signedCalled(
+        call,
+        targets[index] ?? -1,
+        into,
+      );
+      this.actsReaderComposition.edgeReader.exitKept({
+        kind: ExitKind.Jump,
+        first: after,
+        second: 0,
+        third: 0,
+      });
+      this.actsReaderComposition.actsReaderContext.now = other;
+    }
+
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+}

@@ -1,0 +1,32 @@
+import { kNone } from "../const/knowledge-answers.const.tz";
+import { KnowledgeAnswersComposition } from "../knowledge-answers-composition.tz";
+
+export class AnswerText {
+  constructor(
+    private readonly knowledgeAnswersComposition: KnowledgeAnswersComposition,
+  ) {}
+
+  public readonly joined(parts: Read<string[]>): string {
+    return parts.join(", ");
+  }
+
+  public readonly usesText(count: int): string {
+    if (count == 1) {
+      return "1 use";
+    }
+
+    return `${count} uses`;
+  }
+
+  public readonly fromText(from: int, module: int): string {
+    if (from == kNone) {
+      const name =
+        this.knowledgeAnswersComposition.index.known.modules[module]?.name ??
+        "";
+
+      return `top-level code of ${name}`;
+    }
+
+    return this.knowledgeAnswersComposition.index.title(from);
+  }
+}

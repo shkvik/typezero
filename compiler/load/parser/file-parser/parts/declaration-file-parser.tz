@@ -1,0 +1,495 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Details } from "../../../../diagnostic/types/message.types.tz";
+import { Token, TokenKind } from "../../../token/types/token.types.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { DeclaredMemberKind } from "../../../../program/ast/types/ast.types.declarations.tz";
+import { Modifiers } from "../types/file-parser.types.classes.tz";
+import { ParamPattern } from "../types/file-parser.types.functions.tz";
+import { DeclarationDraft } from "../types/file-parser.types.result.tz";
+import {
+  DeclaredMember,
+  DeclaredMemberForm,
+} from "../../../../program/syntax/types/syntax.types.declarations.tz";
+import { VarDeclarator } from "../../../../program/syntax/types/syntax.types.patterns.tz";
+import { TypeRef } from "../../../../program/syntax/types/syntax.types.types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class DeclarationFileParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public declarationItem(file: DeclarationDraft): void {
+    this.importOrExport(file);
+    if (this.parserComposition.parserContext.cursor.isRecovering()) {
+      this.parserComposition.parserContext.cursor.stopRecovering();
+      this.skipToDeclaration();
+    }
+  }
+
+  private importOrExport(file: DeclarationDraft): void {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    switch (token.kind) {
+      case TokenKind.Import:
+        this.parserComposition.moduleParser.importDecl(true);
+        break;
+      case TokenKind.Export:
+        return this.declarationExport(file);
+      case TokenKind.Type:
+      case TokenKind.Interface:
+        return this.libraryType(file, token);
+      default:
+        this.parserComposition.parserContext.cursor.report(
+          token.start,
+          Code.DeclarationHoldsExports,
+        );
+        return this.skipToDeclaration();
+    }
+  }
+
+  private libraryType(file: DeclarationDraft, word: Token): void {
+    if (!this.parserComposition.parserContext.library) {
+      this.parserComposition.parserContext.cursor.report(
+        word.start,
+        Code.DeclarationHoldsExports,
+      );
+
+      return this.skipToDeclaration();
+    }
+    if (word.kind == TokenKind.Type) {
+      return this.exportedType(file, word.start, word);
+    }
+
+    return this.exportedInterface(file, word.start);
+  }
+
+  private declarationExport(file: DeclarationDraft): void {
+    if (this.exportListAhead()) {
+      this.parserComposition.exportParser.exportDecl(true);
+
+      return;
+    }
+
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const word = this.parserComposition.parserContext.cursor.peek();
+
+    switch (word.kind) {
+      case TokenKind.Type:
+        return this.exportedType(file, keyword.start, word);
+      case TokenKind.Interface:
+        return this.exportedInterface(file, keyword.start);
+      case TokenKind.Declare:
+        this.parserComposition.parserContext.cursor.next();
+        return this.exportedDeclare(file);
+      default:
+        this.parserComposition.parserContext.cursor.report(
+          word.start,
+          Code.DeclarationHasNoCode,
+        );
+        return this.skipToDeclaration();
+    }
+  }
+
+  private readonly exportListAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const third = this.parserComposition.parserContext.cursor.tokenAt(2);
+
+    switch (next.kind) {
+      case TokenKind.LBrace:
+      case TokenKind.Star:
+        return true;
+      case TokenKind.Type:
+        return third.kind == TokenKind.LBrace;
+      default:
+        return false;
+    }
+  }
+
+  private exportedType(file: DeclarationDraft, loc: int, word: Token): void {
+    if (!this.parserComposition.statementParser.nameOnLine()) {
+      this.parserComposition.exportParser.unknownExport(loc, word);
+
+      return;
+    }
+
+    const alias = this.parserComposition.declarationParser.typeAlias();
+
+    file.items.push(alias);
+  }
+
+  private exportedInterface(file: DeclarationDraft, loc: int): void {
+    const declaration =
+      this.parserComposition.statementParser.interfaceStatement(loc);
+    if (declaration.kind == StmtKind.TypeAlias) {
+      file.items.push(declaration);
+    }
+  }
+
+  private exportedDeclare(file: DeclarationDraft): void {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const isAbstract =
+      this.parserComposition.parserContext.cursor.is(TokenKind.Abstract) &&
+      next.kind == TokenKind.Class;
+    if (isAbstract) {
+      this.parserComposition.parserContext.cursor.next();
+    }
+
+    const word = this.parserComposition.parserContext.cursor.peek();
+
+    switch (word.kind) {
+      case TokenKind.Function:
+        return this.functionSignature(file);
+      case TokenKind.Class:
+        return this.declaredClass(file, isAbstract);
+      case TokenKind.Enum:
+        return this.declaredEnum(file);
+      case TokenKind.Const:
+      case TokenKind.Let:
+        return this.declaredVariables(file);
+      default:
+        this.parserComposition.parserContext.cursor.report(
+          word.start,
+          Code.ExpectedAfterExportDeclare,
+          {
+            found: word.kind,
+          },
+        );
+        return this.skipToDeclaration();
+    }
+  }
+
+  private skipToDeclaration(): void {
+    while (
+      !this.parserComposition.parserContext.cursor.is(TokenKind.End) &&
+      !this.declarationAhead()
+    ) {
+      if (
+        this.parserComposition.parserContext.cursor.accept(TokenKind.LBrace)
+      ) {
+        this.parserComposition.parserContext.cursor.skipToClosingBrace();
+      } else {
+        this.parserComposition.parserContext.cursor.next();
+      }
+    }
+  }
+
+  private readonly declarationAhead(): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const starts =
+      token.kind == TokenKind.Import || token.kind == TokenKind.Export;
+
+    return starts && token.newline;
+  }
+
+  private functionSignature(file: DeclarationDraft): void {
+    const known = this.parserComposition.parserContext.cursor.errors.length;
+    const declaration = this.parserComposition.functionParser.functionDecl(
+      false,
+      false,
+    );
+    const wellFormed =
+      this.parserComposition.parserContext.cursor.errors.length == known;
+    if (declaration.body != undefined && wellFormed) {
+      this.parserComposition.parserContext.cursor.report(
+        declaration.loc,
+        Code.DeclarationFunctionBody,
+      );
+    }
+
+    file.items.push(declaration);
+  }
+
+  private declaredEnum(file: DeclarationDraft): void {
+    const declaration = this.parserComposition.declarationParser.enumDecl();
+    if (declaration.kind == StmtKind.Enum) {
+      file.items.push(declaration);
+    }
+  }
+
+  private declaredVariables(file: DeclarationDraft): void {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.Enum) {
+      this.parserComposition.parserContext.cursor.next();
+
+      return this.declaredEnum(file);
+    }
+
+    const declaration = this.parserComposition.variableParser.varDecl();
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    for (const declarator of declaration.decls) {
+      this.checkDeclaredVariable(declarator);
+    }
+
+    file.items.push(declaration);
+  }
+
+  private checkDeclaredVariable(declarator: VarDeclarator): void {
+    const details: Details = { word: declarator.name };
+
+    if (declarator.init != undefined) {
+      return this.parserComposition.parserContext.cursor.report(
+        declarator.loc,
+        Code.DeclarationVariableValue,
+        details,
+      );
+    }
+    if (declarator.typeAnn == undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        declarator.loc,
+        Code.DeclarationVariableType,
+        details,
+      );
+    }
+  }
+
+  private declaredClass(file: DeclarationDraft, isAbstract: boolean): void {
+    this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.peek();
+
+    if (
+      !this.parserComposition.parserContext.cursor.expectName(
+        Code.ExpectedAfterDeclareClass,
+      )
+    ) {
+      return;
+    }
+
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+
+    this.checkClassBase();
+
+    const base = this.parserComposition.classParser.classBase();
+    const implemented = this.parserComposition.classParser.implementedTypes();
+
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.LBrace,
+        Code.ExpectedClassMembersStart,
+      )
+    ) {
+      return;
+    }
+
+    const members: DeclaredMember[] = [];
+
+    this.parserComposition.parserContext.cursor.stopRecovering();
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RBrace)
+    ) {
+      this.declaredMember(members);
+      if (this.parserComposition.parserContext.cursor.isRecovering()) {
+        this.parserComposition.classParser.skipClassMember();
+        this.parserComposition.parserContext.cursor.stopRecovering();
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBrace,
+      Code.ExpectedClassClose,
+    );
+    file.classes.push({
+      name: name.text,
+      loc: name.start,
+      isAbstract,
+      typeParams,
+      base,
+      implemented,
+      members,
+    });
+  }
+
+  private checkClassBase(): void {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const written =
+      token.kind == TokenKind.Extends || token.kind == TokenKind.Implements;
+    if (written && !this.parserComposition.parserContext.library) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.DeclarationClassBase,
+      );
+    }
+  }
+
+  private declaredMember(members: DeclaredMember[]): void {
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+      return;
+    }
+
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const modifiers = this.parserComposition.modifierParser.modifiers();
+    if (modifiers.staticBlock) {
+      return;
+    }
+    if (this.parserComposition.classMemberParser.memberAccessorAhead()) {
+      return this.parserComposition.classMemberParser.memberAccessor(
+        head.start,
+      );
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const name = this.parserComposition.objectTypeParser.fieldName();
+    if (name == undefined) {
+      return;
+    }
+    if (token.hash) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.NoPrivateName,
+        {
+          word: name,
+        },
+      );
+    }
+
+    const optional = this.parserComposition.parserContext.cursor.accept(
+      TokenKind.Question,
+    );
+    const form = this.declaredForm(token, modifiers, optional, head.start);
+    const type = this.declaredType(form, token, name);
+
+    const isReadonly =
+      modifiers.readonly && form.kind == DeclaredMemberKind.Method;
+
+    this.endDeclaredMember(form);
+    members.push({
+      name,
+      loc: token.start,
+      access: modifiers.access,
+      accessWritten: modifiers.accessWritten,
+      isStatic: modifiers.isStatic,
+      isReadonly,
+      form,
+      type,
+    });
+  }
+
+  private declaredForm(
+    token: Token,
+    modifiers: Read<Modifiers>,
+    optional: boolean,
+    loc: int,
+  ): DeclaredMemberForm {
+    const callable =
+      this.parserComposition.parserContext.cursor.is(TokenKind.LParen) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.Less);
+    if (!callable) {
+      this.reportFieldModifiers(modifiers, loc);
+
+      return {
+        kind: DeclaredMemberKind.Field,
+        readonly: modifiers.readonly,
+        optional,
+      };
+    }
+
+    const constructor = token.kind == TokenKind.Constructor;
+
+    this.parserComposition.classMemberParser.reportMethodModifiers(
+      modifiers,
+      false,
+      constructor,
+      loc,
+    );
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+    const patterns: ParamPattern[] = [];
+    const params = this.parserComposition.parameterParser.params(
+      false,
+      constructor,
+      patterns,
+    );
+
+    if (constructor) {
+      return { kind: DeclaredMemberKind.Constructor, typeParams, params };
+    }
+
+    return { kind: DeclaredMemberKind.Method, typeParams, params };
+  }
+
+  private reportFieldModifiers(modifiers: Read<Modifiers>, loc: int): void {
+    const next = this.parserComposition.parserContext.cursor.peek();
+
+    if (modifiers.isAbstract) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.AbstractFields,
+      );
+    }
+    if (modifiers.isAsync) {
+      this.parserComposition.parserContext.cursor.error(
+        next.start,
+        Code.ExpectedParenAfterAsyncName,
+      );
+    }
+  }
+
+  private declaredType(
+    form: Read<DeclaredMemberForm>,
+    token: Token,
+    name: string,
+  ): TypeRef | undefined {
+    switch (form.kind) {
+      case DeclaredMemberKind.Method:
+        return this.parserComposition.functionTypeParser.returnTypeAnnotation();
+      case DeclaredMemberKind.Constructor:
+        return this.constructorResult(token.start);
+      case DeclaredMemberKind.Field:
+        if (!this.parserComposition.parserContext.cursor.is(TokenKind.Colon)) {
+          this.parserComposition.parserContext.cursor.error(
+            token.start,
+            Code.FieldNeedsType,
+            { word: name },
+          );
+        }
+        return this.parserComposition.typeParser.typeAnnotation();
+    }
+  }
+
+  private constructorResult(loc: int): TypeRef | undefined {
+    const result =
+      this.parserComposition.functionTypeParser.returnTypeAnnotation();
+    if (result != undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.ConstructorReturnType,
+      );
+    }
+
+    return result;
+  }
+
+  private endDeclaredMember(form: Read<DeclaredMemberForm>): void {
+    if (form.kind == DeclaredMemberKind.Field) {
+      return this.endDeclaredField();
+    }
+
+    const brace = this.parserComposition.parserContext.cursor.peek();
+    if (brace.kind != TokenKind.LBrace) {
+      return this.parserComposition.parserContext.cursor.expectSemicolon();
+    }
+
+    this.parserComposition.parserContext.cursor.report(
+      brace.start,
+      Code.DeclarationMethodBody,
+    );
+    this.parserComposition.parserContext.cursor.next();
+    this.parserComposition.parserContext.cursor.skipToClosingBrace();
+  }
+
+  private endDeclaredField(): void {
+    const assign = this.parserComposition.parserContext.cursor.peek();
+    if (assign.kind == TokenKind.Assign) {
+      this.parserComposition.parserContext.cursor.report(
+        assign.start,
+        Code.DeclarationFieldValue,
+      );
+      this.parserComposition.parserContext.cursor.next();
+      this.parserComposition.expressionParser.expression();
+    }
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+  }
+}

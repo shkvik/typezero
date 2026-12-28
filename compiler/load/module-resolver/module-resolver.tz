@@ -1,8 +1,5 @@
-import "./partial/module-resolver.partial.packages.tz";
-import { readdirSync, statSync } from "node:fs";
-import { basename, extname, isAbsolute, join, resolve } from "node:path";
+import { extname, isAbsolute, join, resolve } from "node:path";
 import { Code } from "../../diagnostic/code.tz";
-import { Details } from "../../diagnostic/types/message.types.tz";
 import { kNoDetails } from "../../diagnostic/const/message.const.tz";
 import { kBuiltinModules } from "../../program/library/builtin-modules/const/builtin-modules.const.tz";
 import { kTzModulePrefix } from "../../program/library/builtin-modules/const/builtin-modules.const.prefixes.tz";
@@ -15,15 +12,12 @@ import {
 } from "../../program/module/const/module.const.tz";
 import { PackageInfo } from "../package-graph/types/package-graph.types.tz";
 import {
-  Location,
   LocationKind,
   Resolution,
   ResolutionKind,
 } from "./types/module-resolver.types.tz";
 import {
-  kAbsent,
   kCandidateJoin,
-  kForeignExtensions,
   kHere,
   kHerePrefix,
   kIndexFile,
@@ -33,23 +27,19 @@ import {
   kParentPrefix,
   kSchemeMark,
   kStreamModules,
-  kTypeScriptDeclarations,
   kTypeScriptExtension,
 } from "./const/module-resolver.const.tz";
+import { ModuleResolverComposition } from "./module-resolver-composition.tz";
 
 export class ModuleResolver {
-  private readonly listings: Map<string, string[]>;
-  private readonly packages: readonly PackageInfo[];
-  private readonly given: Set<string>;
+  private readonly moduleResolverComposition: ModuleResolverComposition;
 
-  public constructor(packages: Own<readonly PackageInfo[]>) {
-    this.listings = new Map<string, string[]>();
-    this.packages = packages;
-    this.given = new Set<string>();
+  constructor(packages: Own<readonly PackageInfo[]>) {
+    this.moduleResolverComposition = new ModuleResolverComposition(packages);
   }
 
   public give(path: string): void {
-    this.given.add(resolve(path));
+    this.moduleResolverComposition.given.add(resolve(path));
   }
 
   public resolve(
@@ -66,7 +56,10 @@ export class ModuleResolver {
       return this.builtin(spec);
     }
     if (spec.includes(kWindowsSeparator)) {
-      return this.problem(Code.ImportPathBackslash, kNoDetails);
+      return this.moduleResolverComposition.resolveProblems.problem(
+        Code.ImportPathBackslash,
+        kNoDetails,
+      );
     }
     if (!this.isRelative(spec)) {
       return this.outsideProgram(spec, home);
@@ -77,7 +70,12 @@ export class ModuleResolver {
       return this.found(directory, spec, [index], home);
     }
 
-    const foreign = this.foreignProblem(directory, spec, spec);
+    const foreign =
+      this.moduleResolverComposition.resolveProblems.foreignProblem(
+        directory,
+        spec,
+        spec,
+      );
     if (foreign != undefined) {
       return foreign;
     }
@@ -87,14 +85,12 @@ export class ModuleResolver {
     return this.found(directory, spec, candidates, home);
   }
 
-  private readonly problem(code: Code, details: Details): Resolution {
-    return { kind: ResolutionKind.Problem, code, details };
-  }
-
   private readonly builtin(spec: string): Resolution {
     const code = this.builtinProblem(spec);
 
-    return this.problem(code, { word: spec });
+    return this.moduleResolverComposition.resolveProblems.problem(code, {
+      word: spec,
+    });
   }
 
   private readonly builtinProblem(spec: string): Code {
@@ -148,7 +144,10 @@ export class ModuleResolver {
 
   private outsideProgram(spec: string, home: int): Resolution {
     if (spec.startsWith(kJsrPrefix) || spec.startsWith(kNpmPrefix)) {
-      return this.packageResolution(spec, home);
+      return this.moduleResolverComposition.packageResolver.packageResolution(
+        spec,
+        home,
+      );
     }
 
     const misplaced =
@@ -157,10 +156,16 @@ export class ModuleResolver {
       spec.startsWith(kPathSeparator) ||
       spec.includes(kSchemeMark);
     if (misplaced) {
-      return this.problem(Code.ImportPathNotRelative, kNoDetails);
+      return this.moduleResolverComposition.resolveProblems.problem(
+        Code.ImportPathNotRelative,
+        kNoDetails,
+      );
     }
 
-    return this.packageResolution(spec, home);
+    return this.moduleResolverComposition.packageResolver.packageResolution(
+      spec,
+      home,
+    );
   }
 
   private readonly namesDirectory(spec: string): boolean {
@@ -192,32 +197,6 @@ export class ModuleResolver {
     return [file, index];
   }
 
-  private foreignProblem(
-    directory: string,
-    file: string,
-    shown: string,
-  ): Resolution | undefined {
-    const extension = extname(file);
-    if (!kForeignExtensions.includes(extension)) {
-      return undefined;
-    }
-    if (file.endsWith(kTypeScriptDeclarations)) {
-      return this.problem(Code.ImportTypeScriptDeclarations, kNoDetails);
-    }
-
-    const word = shown.slice(0, shown.length - extension.length);
-    const location = this.locate(directory, file);
-    if (location.kind == LocationKind.Absent) {
-      return this.problem(Code.ImportForeignFile, { word });
-    }
-
-    const path = basename(file);
-    const stem = path.slice(0, path.length - extension.length);
-    const other = `${stem}${kSourceExtension}`;
-
-    return this.problem(Code.ImportForeignFileExists, { word, path, other });
-  }
-
   private found(
     directory: string,
     spec: string,
@@ -225,7 +204,10 @@ export class ModuleResolver {
     home: int,
   ): Resolution {
     for (const candidate of candidates) {
-      const location = this.locate(directory, candidate);
+      const location = this.moduleResolverComposition.fileLocator.locate(
+        directory,
+        candidate,
+      );
       if (location.kind == LocationKind.Found) {
         return {
           kind: ResolutionKind.File,
@@ -234,10 +216,13 @@ export class ModuleResolver {
         };
       }
       if (location.kind == LocationKind.OtherCase) {
-        return this.problem(Code.ImportFileNameCase, {
-          word: spec,
-          path: location.written,
-        });
+        return this.moduleResolverComposition.resolveProblems.problem(
+          Code.ImportFileNameCase,
+          {
+            word: spec,
+            path: location.written,
+          },
+        );
       }
     }
 
@@ -254,17 +239,23 @@ export class ModuleResolver {
     const typescript = this.typescriptNames(shown);
     const other = typescript.find((name) => this.exists(directory, name));
     if (other == undefined) {
-      return this.problem(Code.ImportFileNotFound, { word: spec, path });
+      return this.moduleResolverComposition.resolveProblems.problem(
+        Code.ImportFileNotFound,
+        { word: spec, path },
+      );
     }
 
     const stem = other.slice(0, other.length - kTypeScriptExtension.length);
 
-    return this.problem(Code.ImportFileNotFoundTypeScript, {
-      word: spec,
-      path,
-      other,
-      second: `${stem}${kSourceExtension}`,
-    });
+    return this.moduleResolverComposition.resolveProblems.problem(
+      Code.ImportFileNotFoundTypeScript,
+      {
+        word: spec,
+        path,
+        other,
+        second: `${stem}${kSourceExtension}`,
+      },
+    );
   }
 
   private readonly shownCandidate(candidate: string): string {
@@ -290,83 +281,11 @@ export class ModuleResolver {
   }
 
   private exists(directory: string, name: string): boolean {
-    const location = this.locate(directory, name);
+    const location = this.moduleResolverComposition.fileLocator.locate(
+      directory,
+      name,
+    );
 
     return location.kind != LocationKind.Absent;
-  }
-
-  private locate(directory: string, candidate: string): Location {
-    if (this.given.has(resolve(directory, candidate))) {
-      const file = join(directory, candidate);
-
-      return { kind: LocationKind.Found, file, written: candidate };
-    }
-
-    const parts = candidate.split(kPathSeparator);
-    const actual: string[] = [];
-    let current = directory;
-
-    for (const part of parts) {
-      const name = this.actualName(current, part);
-      if (name == undefined) {
-        return kAbsent;
-      }
-
-      actual.push(name);
-      current = join(current, name);
-    }
-
-    if (!this.isFile(current)) {
-      return kAbsent;
-    }
-
-    const written = actual.join(kPathSeparator);
-    if (written != candidate) {
-      return { kind: LocationKind.OtherCase, file: current, written };
-    }
-
-    return { kind: LocationKind.Found, file: current, written };
-  }
-
-  private actualName(directory: string, part: string): string | undefined {
-    if (part == "" || part == kHere || part == kParent) {
-      return part;
-    }
-
-    const names = this.namesIn(directory);
-    if (names.includes(part)) {
-      return part;
-    }
-
-    const lowered = part.toLowerCase();
-
-    return names.find((name) => name.toLowerCase() == lowered);
-  }
-
-  private namesIn(directory: string): string[] {
-    const known = this.listings.get(directory);
-    if (known != undefined) {
-      return known.slice();
-    }
-
-    const listed = readdirSync(directory);
-    if (listed.isErr()) {
-      this.listings.set(directory, []);
-
-      return [];
-    }
-
-    this.listings.set(directory, listed.value.slice());
-
-    return listed.value;
-  }
-
-  private readonly isFile(path: string): boolean {
-    const stat = statSync(path);
-    if (stat.isErr()) {
-      return false;
-    }
-
-    return stat.value.isFile();
   }
 }

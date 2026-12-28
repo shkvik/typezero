@@ -1,0 +1,32 @@
+import { UseKnowledge } from "./parts/use-knowledge.tz";
+import { WalkKnowledge } from "./parts/walk-knowledge.tz";
+import { MemberKnowledge } from "./parts/member-knowledge.tz";
+import { SymbolKnowledge } from "./parts/symbol-knowledge.tz";
+import { KnowledgePassContext } from "./knowledge-pass-context.tz";
+import { ReferenceKnowledge } from "./parts/reference-knowledge.tz";
+import { ExpressionKnowledge } from "./parts/expression-knowledge.tz";
+import { DeclarationKnowledge } from "./parts/declaration-knowledge.tz";
+
+export class KnowledgePassComposition {
+  readonly knowledgePassContext: KnowledgePassContext;
+
+  readonly useKnowledge: UseKnowledge;
+  readonly walkKnowledge: WalkKnowledge;
+  readonly memberKnowledge: MemberKnowledge;
+  readonly symbolKnowledge: SymbolKnowledge;
+  readonly referenceKnowledge: ReferenceKnowledge;
+  readonly expressionKnowledge: ExpressionKnowledge;
+  readonly declarationKnowledge: DeclarationKnowledge;
+
+  constructor(isBrief: boolean) {
+    this.knowledgePassContext = new KnowledgePassContext(isBrief);
+
+    this.useKnowledge = new UseKnowledge(this);
+    this.walkKnowledge = new WalkKnowledge(this);
+    this.memberKnowledge = new MemberKnowledge(this);
+    this.symbolKnowledge = new SymbolKnowledge(this);
+    this.referenceKnowledge = new ReferenceKnowledge(this);
+    this.expressionKnowledge = new ExpressionKnowledge(this);
+    this.declarationKnowledge = new DeclarationKnowledge(this);
+  }
+}

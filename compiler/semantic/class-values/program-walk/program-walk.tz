@@ -18,12 +18,12 @@ import {
 } from "../../../program/ast/types/ast.types.statements.tz";
 
 export class ProgramWalk {
-  public readonly exprs: int[];
-  public readonly classes: int[];
-  public readonly functions: int[];
+  readonly exprs: int[];
+  readonly classes: int[];
+  readonly functions: int[];
   private readonly partIds: Set<int>;
 
-  public constructor() {
+  constructor() {
     this.exprs = [];
     this.classes = [];
     this.functions = [];

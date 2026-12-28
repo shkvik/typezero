@@ -15,11 +15,11 @@ export const kSlotPathStep = "/";
 export const kPoolsFile = "shared$pools.tz";
 export const kPoolsEmptied = "poolsEmptied";
 export const kPoolClass = `export class SharedPool<T> {
-  public readonly items: (T | undefined)[];
+  readonly items: (T | undefined)[];
   private readonly free: int[];
   private last: int;
 
-  public constructor() {
+  constructor() {
     this.items = [];
     this.free = [];
     this.last = 0;

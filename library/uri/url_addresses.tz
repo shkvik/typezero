@@ -15,7 +15,7 @@ class AddressReader {
   private readonly pieces: int[];
   private gap: int;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.text = text;
     this.index = 0;
     this.pieces = [];

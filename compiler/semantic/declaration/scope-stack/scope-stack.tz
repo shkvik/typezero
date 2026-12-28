@@ -5,7 +5,7 @@ export class ScopeStack {
   private readonly scopes: Scope[];
   private depth: int;
 
-  public constructor() {
+  constructor() {
     this.scopes = [];
     this.depth = 0;
   }

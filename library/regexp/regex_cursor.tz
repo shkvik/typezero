@@ -12,19 +12,19 @@ const kDigits = "0123456789";
 const kHexDigits = "0123456789abcdef";
 
 export class RegexCursor {
-  public readonly text: string;
-  public readonly isSets: boolean;
-  public readonly isUnicode: boolean;
-  public index: int;
-  public depth: int;
-  public hasNames: boolean;
-  public isIgnoringCase: boolean;
-  public isMultiline: boolean;
-  public isDotAll: boolean;
-  public error: string;
-  public errorAt: int;
+  readonly text: string;
+  readonly isSets: boolean;
+  readonly isUnicode: boolean;
+  index: int;
+  depth: int;
+  hasNames: boolean;
+  isIgnoringCase: boolean;
+  isMultiline: boolean;
+  isDotAll: boolean;
+  error: string;
+  errorAt: int;
 
-  public constructor(text: string, flags: Read<string>) {
+  constructor(text: string, flags: Read<string>) {
     this.text = text;
     this.isSets = flags.includes("v");
     this.isUnicode = this.isSets || flags.includes("u");

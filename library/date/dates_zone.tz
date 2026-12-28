@@ -20,7 +20,7 @@ class ZoneClock {
     uses: [UnsafeUse.Memory],
     reason: "a zero address is never read while the clock is not open",
   })
-  public constructor() {
+  constructor() {
     this.calendar = bitsRaw(0);
     this.isOpen = false;
     this.from = 0;

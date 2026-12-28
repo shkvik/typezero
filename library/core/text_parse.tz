@@ -1,9 +1,9 @@
 @InPlace()
 class NumberReading {
-  public readonly value: double;
-  public readonly failure: int;
+  readonly value: double;
+  readonly failure: int;
 
-  public constructor(value: double, failure: int) {
+  constructor(value: double, failure: int) {
     this.value = value;
     this.failure = failure;
   }
@@ -11,10 +11,10 @@ class NumberReading {
 
 @InPlace()
 class IntegerReading {
-  public readonly value: int;
-  public readonly failure: int;
+  readonly value: int;
+  readonly failure: int;
 
-  public constructor(value: int, failure: int) {
+  constructor(value: int, failure: int) {
     this.value = value;
     this.failure = failure;
   }

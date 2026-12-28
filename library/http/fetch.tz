@@ -77,7 +77,7 @@ export class FetchTracer {
   private readonly report: (step: FetchStep) => void;
   private readonly started: double;
 
-  public constructor(report: (step: FetchStep) => void) {
+  constructor(report: (step: FetchStep) => void) {
     this.report = report;
     this.started = performance.now();
   }
@@ -1115,12 +1115,12 @@ function passed(deadline?: object): boolean {
 }
 
 export class Peer {
-  public readonly host: string;
-  public readonly port: int;
-  public readonly timeout: int;
-  public readonly deadline?: object;
+  readonly host: string;
+  readonly port: int;
+  readonly timeout: int;
+  readonly deadline?: object;
 
-  public constructor(host: string, port: int, timeout: int, deadline?: object) {
+  constructor(host: string, port: int, timeout: int, deadline?: object) {
     this.host = host;
     this.port = port;
     this.timeout = timeout;

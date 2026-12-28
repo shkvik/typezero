@@ -19,7 +19,7 @@ export class List<T> {
     uses: [UnsafeUse.Memory],
     reason: "the list is empty: there are no cells, count and capacity are 0",
   })
-  public constructor() {
+  constructor() {
     this.data = allocate<T>(0);
     this.count = 0;
     this.capacity = 0;

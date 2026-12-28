@@ -1,36 +1,61 @@
-import "./partial/ast-tree.partial.lists.tz";
-import "./partial/ast-tree.partial.synthetic.tz";
-import "./partial/ast-tree.partial.search.tz";
-import "./partial/ast-tree.partial.marks.tz";
 import { AstTables } from "./types/ast-tree.types.tz";
+import { kMissingBlockStmt } from "./const/ast-tree.const.tz";
 import {
-  kMissingBlockStmt,
-  kMissingClassDecl,
-  kMissingExpr,
-  kMissingFunctionDecl,
-  kMissingStmt,
-  kMissingTypeRef,
-} from "./const/ast-tree.const.tz";
-import { ClassDecl } from "../types/ast.types.classes.tz";
-import { Expr } from "../types/ast.types.expressions.tz";
-import { FunctionDecl } from "../types/ast.types.functions.tz";
-import { BlockStmt, Stmt, StmtKind } from "../types/ast.types.statements.tz";
-import { TypeRef } from "../types/ast.types.types.tz";
+  ClassDecl,
+  ClassField,
+  Decorator,
+  EnumMember,
+} from "../types/ast.types.classes.tz";
+import {
+  Expr,
+  ArrayElement,
+  CallArgument,
+  IndexExpr,
+  Property,
+} from "../types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../types/ast.types.functions.tz";
+import {
+  BlockStmt,
+  Stmt,
+  StmtKind,
+  SwitchCase,
+} from "../types/ast.types.statements.tz";
+import {
+  TypeRef,
+  FunctionTypeParam,
+  ObjectTypeField,
+  TupleElement,
+  TypeParamDecl,
+  TupleTypeForm,
+  TypeMark,
+} from "../types/ast.types.types.tz";
+import {
+  DeclaredClass,
+  DeclaredMember,
+} from "../types/ast.types.declarations.tz";
+import {
+  ExportDecl,
+  ImportDecl,
+  ModuleName,
+} from "../types/ast.types.modules.tz";
+import { VarDeclarator } from "../types/ast.types.patterns.tz";
+import { AstList } from "../types/ast.types.span.tz";
+import { SyntheticNode } from "./types/ast-tree.types.synthetic.tz";
+import { AstTreeComposition } from "./ast-tree-composition.tz";
 
 export class AstTree {
-  private readonly tables: AstTables;
+  private readonly astTreeComposition: AstTreeComposition;
 
-  public constructor(tables: Own<AstTables>) {
-    this.tables = tables;
+  constructor(tables: Own<AstTables>) {
+    this.astTreeComposition = new AstTreeComposition(tables);
   }
 
   public readonly exprOf(id: int): Expr {
-    const expr = this.tables.exprs[id];
-    if (expr == undefined) {
-      return kMissingExpr;
-    }
-
-    return expr;
+    return this.astTreeComposition.nodeReader.exprOf(id);
   }
 
   public readonly exprAt(id: int | undefined): Expr | undefined {
@@ -38,16 +63,11 @@ export class AstTree {
       return undefined;
     }
 
-    return this.tables.exprs[id];
+    return this.astTreeComposition.tables.exprs[id];
   }
 
   public readonly stmtOf(id: int): Stmt {
-    const stmt = this.tables.stmts[id];
-    if (stmt == undefined) {
-      return kMissingStmt;
-    }
-
-    return stmt;
+    return this.astTreeComposition.nodeReader.stmtOf(id);
   }
 
   public readonly stmtAt(id: int | undefined): Stmt | undefined {
@@ -55,16 +75,11 @@ export class AstTree {
       return undefined;
     }
 
-    return this.tables.stmts[id];
+    return this.astTreeComposition.tables.stmts[id];
   }
 
   public readonly typeRefOf(id: int): TypeRef {
-    const typeRef = this.tables.typeRefs[id];
-    if (typeRef == undefined) {
-      return kMissingTypeRef;
-    }
-
-    return typeRef;
+    return this.astTreeComposition.nodeReader.typeRefOf(id);
   }
 
   public readonly typeRefAt(id: int | undefined): TypeRef | undefined {
@@ -72,16 +87,11 @@ export class AstTree {
       return undefined;
     }
 
-    return this.tables.typeRefs[id];
+    return this.astTreeComposition.tables.typeRefs[id];
   }
 
   public readonly functionOf(id: int): FunctionDecl {
-    const stmt = this.tables.stmts[id];
-    if (stmt == undefined || stmt.kind != StmtKind.Function) {
-      return kMissingFunctionDecl;
-    }
-
-    return stmt;
+    return this.astTreeComposition.nodeReader.functionOf(id);
   }
 
   public readonly functionAt(id: int | undefined): FunctionDecl | undefined {
@@ -89,7 +99,7 @@ export class AstTree {
       return undefined;
     }
 
-    const stmt = this.tables.stmts[id];
+    const stmt = this.astTreeComposition.tables.stmts[id];
     if (stmt == undefined || stmt.kind != StmtKind.Function) {
       return undefined;
     }
@@ -98,12 +108,7 @@ export class AstTree {
   }
 
   public readonly classOf(id: int): ClassDecl {
-    const stmt = this.tables.stmts[id];
-    if (stmt == undefined || stmt.kind != StmtKind.Class) {
-      return kMissingClassDecl;
-    }
-
-    return stmt;
+    return this.astTreeComposition.nodeReader.classOf(id);
   }
 
   public readonly classAt(id: int | undefined): ClassDecl | undefined {
@@ -111,7 +116,7 @@ export class AstTree {
       return undefined;
     }
 
-    const stmt = this.tables.stmts[id];
+    const stmt = this.astTreeComposition.tables.stmts[id];
     if (stmt == undefined || stmt.kind != StmtKind.Class) {
       return undefined;
     }
@@ -120,7 +125,7 @@ export class AstTree {
   }
 
   public readonly blockOf(id: int): BlockStmt {
-    const stmt = this.tables.stmts[id];
+    const stmt = this.astTreeComposition.tables.stmts[id];
     if (stmt == undefined || stmt.kind != StmtKind.Block) {
       return kMissingBlockStmt;
     }
@@ -133,11 +138,172 @@ export class AstTree {
       return undefined;
     }
 
-    const stmt = this.tables.stmts[id];
+    const stmt = this.astTreeComposition.tables.stmts[id];
     if (stmt == undefined || stmt.kind != StmtKind.Block) {
       return undefined;
     }
 
     return stmt;
+  }
+
+  public readonly exprsOf(list: AstList | undefined): Expr[] {
+    return this.astTreeComposition.listReader.exprsOf(list);
+  }
+
+  public readonly stmtsOf(list: AstList | undefined): Stmt[] {
+    return this.astTreeComposition.listReader.stmtsOf(list);
+  }
+
+  public readonly typeRefsOf(list: AstList | undefined): TypeRef[] {
+    return this.astTreeComposition.listReader.typeRefsOf(list);
+  }
+
+  public readonly functionsOf(list: AstList | undefined): FunctionDecl[] {
+    return this.astTreeComposition.listReader.functionsOf(list);
+  }
+
+  public readonly indexExprsOf(list: AstList | undefined): IndexExpr[] {
+    return this.astTreeComposition.listReader.indexExprsOf(list);
+  }
+
+  public readonly classesOf(list: AstList | undefined): ClassDecl[] {
+    return this.astTreeComposition.listReader.classesOf(list);
+  }
+
+  public readonly exprIdsOf(list: AstList | undefined): int[] {
+    return this.astTreeComposition.listReader.exprIdsOf(list);
+  }
+
+  public readonly stmtIdsOf(list: AstList | undefined): int[] {
+    return this.astTreeComposition.listReader.stmtIdsOf(list);
+  }
+
+  public readonly textsOf(list: AstList | undefined): string[] {
+    return this.astTreeComposition.listReader.textsOf(list);
+  }
+
+  public readonly elementsOf(list: AstList | undefined): ArrayElement[] {
+    return this.astTreeComposition.listReader.elementsOf(list);
+  }
+
+  public readonly argumentsOf(list: AstList | undefined): CallArgument[] {
+    return this.astTreeComposition.listReader.argumentsOf(list);
+  }
+
+  public readonly fieldsOf(list: AstList | undefined): ClassField[] {
+    return this.astTreeComposition.listReader.fieldsOf(list);
+  }
+
+  public readonly declaredClassesOf(
+    list: AstList | undefined,
+  ): DeclaredClass[] {
+    return this.astTreeComposition.listReader.declaredClassesOf(list);
+  }
+
+  public readonly declaredMembersOf(
+    list: AstList | undefined,
+  ): DeclaredMember[] {
+    return this.astTreeComposition.listReader.declaredMembersOf(list);
+  }
+
+  public readonly decoratorsOf(list: AstList | undefined): Decorator[] {
+    return this.astTreeComposition.listReader.decoratorsOf(list);
+  }
+
+  public readonly enumMembersOf(list: AstList | undefined): EnumMember[] {
+    return this.astTreeComposition.listReader.enumMembersOf(list);
+  }
+
+  public readonly exportsOf(list: AstList | undefined): ExportDecl[] {
+    return this.astTreeComposition.listReader.exportsOf(list);
+  }
+
+  public readonly functionTypeParamsOf(
+    list: AstList | undefined,
+  ): FunctionTypeParam[] {
+    return this.astTreeComposition.listReader.functionTypeParamsOf(list);
+  }
+
+  public readonly importsOf(list: AstList | undefined): ImportDecl[] {
+    return this.astTreeComposition.listReader.importsOf(list);
+  }
+
+  public readonly namesOf(list: AstList | undefined): ModuleName[] {
+    return this.astTreeComposition.listReader.namesOf(list);
+  }
+
+  public readonly objectFieldsOf(list: AstList | undefined): ObjectTypeField[] {
+    return this.astTreeComposition.listReader.objectFieldsOf(list);
+  }
+
+  public readonly paramsOf(list: AstList | undefined): Param[] {
+    return this.astTreeComposition.listReader.paramsOf(list);
+  }
+
+  public readonly propertiesOf(list: AstList | undefined): Property[] {
+    return this.astTreeComposition.listReader.propertiesOf(list);
+  }
+
+  public readonly casesOf(list: AstList | undefined): SwitchCase[] {
+    return this.astTreeComposition.listReader.casesOf(list);
+  }
+
+  public readonly tupleElementsOf(list: AstList | undefined): TupleElement[] {
+    return this.astTreeComposition.listReader.tupleElementsOf(list);
+  }
+
+  public readonly typeParamsOf(list: AstList | undefined): TypeParamDecl[] {
+    return this.astTreeComposition.listReader.typeParamsOf(list);
+  }
+
+  public readonly declaratorsOf(list: AstList | undefined): VarDeclarator[] {
+    return this.astTreeComposition.listReader.declaratorsOf(list);
+  }
+
+  public readonly markOf(ref: TypeRef | undefined): TypeMark {
+    return this.astTreeComposition.markReader.markOf(ref);
+  }
+
+  public readonly paramMarkOf(
+    ref: TypeRef | undefined,
+    kind: ParamKind,
+  ): TypeMark {
+    return this.astTreeComposition.markReader.paramMarkOf(ref, kind);
+  }
+
+  public readonly itemRefOf(ref: TypeRef | undefined): TypeRef | undefined {
+    return this.astTreeComposition.markReader.itemRefOf(ref);
+  }
+
+  public readonly isLookRef(ref: TypeRef | undefined): boolean {
+    return this.astTreeComposition.markReader.isLookRef(ref);
+  }
+
+  public readonly isLookListRef(ref: TypeRef | undefined): boolean {
+    return this.astTreeComposition.markReader.isLookListRef(ref);
+  }
+
+  public readonly isLookTupleForm(form: TupleTypeForm): boolean {
+    return this.astTreeComposition.markReader.isLookTupleForm(form);
+  }
+
+  public readonly hasMarkedPart(ref: TypeRef): boolean {
+    return this.astTreeComposition.markReader.hasMarkedPart(ref);
+  }
+
+  public readonly countOf(list: AstList | undefined): int {
+    return this.astTreeComposition.treeSearch.countOf(list);
+  }
+
+  public readonly holdsStmt(list: AstList | undefined, id: int): boolean {
+    return this.astTreeComposition.treeSearch.holdsStmt(list, id);
+  }
+
+  public readonly classIds(): int[] {
+    return this.astTreeComposition.treeSearch.classIds();
+  }
+
+  public readonly syntheticId(kind: SyntheticNode, base: int): int {
+    return this.astTreeComposition.syntheticIds.syntheticId(kind, base);
   }
 }

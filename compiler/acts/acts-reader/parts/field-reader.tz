@@ -1,0 +1,431 @@
+import {
+  kBranchCode,
+  kCallCode,
+  kJumpCode,
+  kLoadCode,
+  kReturnCode,
+  kStoreCode,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import {
+  HeapKind,
+  HeapName,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetInstructionOpcode,
+  LLVMGetNextInstruction,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsField, ExitKind, PieceKind } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class FieldReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public readonly isFieldKind(kind: HeapKind): boolean {
+    return kind == HeapKind.Field || kind == HeapKind.Maybe;
+  }
+
+  public fieldStepped(step: LLVMValue, name: Read<HeapName>): void {
+    const into = this.actsReaderComposition.registerReader.registerOf(step);
+    const holder = this.actsReaderComposition.registerReader.registerOf(
+      name.holder,
+    );
+    if (this.actsReaderComposition.actsReaderContext.foreign.has(holder)) {
+      return this.actsReaderComposition.memoryReader.strange(into, holder);
+    }
+
+    const isFrozen =
+      name.isInside &&
+      !this.actsReaderComposition.actsReaderContext.selves.has(holder);
+    const isInside =
+      isFrozen ||
+      this.actsReaderComposition.actsReaderContext.insides.has(holder);
+
+    this.actsReaderComposition.actsReaderContext.fields.set(into, {
+      holder,
+      part: name.part,
+      isTracked: name.isTracked,
+      isNullable: name.kind == HeapKind.Maybe,
+      isSeen: this.actsReaderComposition.actsReaderContext.tracked.has(holder),
+      isInside,
+      isWhole: name.isWhole,
+    });
+
+    const isSeen =
+      this.actsReaderComposition.actsReaderContext.tracked.has(into) &&
+      this.actsReaderComposition.actsReaderContext.tracked.has(holder);
+    if (isSeen && isInside) {
+      const isNullable = name.kind == HeapKind.Maybe;
+
+      this.actsReaderComposition.textReader.insideRead(
+        into,
+        holder,
+        isNullable,
+        name.isWhole,
+      );
+    } else if (isSeen && name.kind == HeapKind.Maybe) {
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Field,
+        into,
+        holder,
+        name.part,
+      );
+    } else if (isSeen) {
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Item,
+        into,
+        holder,
+        name.part,
+      );
+    }
+  }
+
+  public fieldLoaded(load: LLVMValue, field: ActsField): void {
+    const into = this.actsReaderComposition.registerReader.registerOf(load);
+    if (
+      this.actsReaderComposition.actsReaderContext.isWorldEnded &&
+      this.actsReaderComposition.worldReader.isWorldHome(field.holder)
+    ) {
+      this.actsReaderComposition.actsReaderContext.worldFreed.add(
+        LLVMGetOperand(load, 0),
+      );
+
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Clear,
+        into,
+        0,
+        0,
+      );
+    }
+    if (!field.isSeen) {
+      if (field.isTracked) {
+        this.actsReaderComposition.pieceWriter.gap(
+          "an item of a value the model does not see is read",
+        );
+      }
+
+      return;
+    }
+    if (!field.isTracked) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Read,
+        field.holder,
+        0,
+        0,
+      );
+    }
+    if (field.isInside) {
+      return this.actsReaderComposition.textReader.insideLoaded(load, field);
+    }
+    if (this.isReplaced(load)) {
+      const isMade = this.actsReaderComposition.actsReaderContext.mades.has(
+        field.holder,
+      );
+      const isOpen =
+        isMade ||
+        this.actsReaderComposition.actsReaderContext.selves.has(field.holder);
+
+      this.actsReaderComposition.actsReaderContext.pending.add(
+        this.actsReaderComposition.registerReader.registerOf(
+          LLVMGetOperand(load, 0),
+        ),
+      );
+
+      if (field.isNullable || isOpen) {
+        this.takenIfAny(into, field);
+      } else {
+        this.wholeTaken(into, field);
+      }
+
+      return this.holderKept(field.holder);
+    }
+    if (
+      field.isNullable &&
+      !this.actsReaderComposition.actsReaderContext.ledger.isFullLoad(load)
+    ) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Field,
+        into,
+        field.holder,
+        field.part,
+      );
+    }
+
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Item,
+      into,
+      field.holder,
+      field.part,
+    );
+  }
+
+  public readonly isReplaced(load: LLVMValue): boolean {
+    const address = LLVMGetOperand(load, 0);
+    let next = LLVMGetNextInstruction(load);
+    if (this.actsReaderComposition.actsReaderContext.ledger.isMovedLoad(load)) {
+      return true;
+    }
+
+    while (next != undefined) {
+      const code = LLVMGetInstructionOpcode(next);
+      if (code == kStoreCode) {
+        return LLVMGetOperand(next, 1) == address;
+      }
+      if (this.isSeenCode(code)) {
+        return false;
+      }
+
+      next = LLVMGetNextInstruction(next);
+    }
+
+    return false;
+  }
+
+  private readonly isSeenCode(code: int32): boolean {
+    return (
+      code == kLoadCode ||
+      code == kCallCode ||
+      code == kJumpCode ||
+      code == kBranchCode ||
+      code == kReturnCode
+    );
+  }
+
+  public blockAdded(): int {
+    this.actsReaderComposition.actsReaderContext.pieces.push([]);
+    this.actsReaderComposition.actsReaderContext.exits.push({
+      kind: ExitKind.Stop,
+      first: 0,
+      second: 0,
+      third: 0,
+    });
+
+    return this.actsReaderComposition.actsReaderContext.exits.length - 1;
+  }
+
+  private wholeTaken(into: int, field: ActsField): void {
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Take,
+      into,
+      field.holder,
+      field.part,
+    );
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Bare,
+      field.holder,
+      field.part,
+      0,
+    );
+  }
+
+  public takenIfAny(into: int, field: ActsField): void {
+    const seen = this.actsReaderComposition.registerReader.scratch();
+    const full = this.blockAdded();
+    const empty = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Field,
+      seen,
+      field.holder,
+      field.part,
+    );
+    this.actsReaderComposition.edgeReader.tested(seen, empty, full);
+    this.actsReaderComposition.actsReaderContext.now = full;
+    this.wholeTaken(into, field);
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Jump,
+      first: after,
+      second: 0,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = empty;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, into, 0, 0);
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Bare,
+      field.holder,
+      field.part,
+      0,
+    );
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Jump,
+      first: after,
+      second: 0,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  private holderKept(holder: int): void {
+    const load = this.actsReaderComposition.actsReaderContext.loads.get(holder);
+    if (
+      load == undefined ||
+      load.home != this.actsReaderComposition.actsReaderContext.home
+    ) {
+      return;
+    }
+
+    const turn =
+      this.actsReaderComposition.actsReaderContext.turns.get(load.slot) ?? 0;
+    if (
+      load.turn == turn &&
+      !this.actsReaderComposition.actsReaderContext.worldHomes.includes(
+        load.slot,
+      )
+    ) {
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Copy,
+        load.slot,
+        holder,
+        0,
+      );
+    }
+  }
+
+  public fieldStored(store: LLVMValue, field: ActsField): void {
+    this.fieldFilled(store, field);
+
+    if (
+      field.isSeen &&
+      field.isTracked &&
+      !this.actsReaderComposition.actsReaderContext.isWorldEnded
+    ) {
+      this.holderKept(field.holder);
+    }
+  }
+
+  private fieldFilled(store: LLVMValue, field: ActsField): void {
+    const value = LLVMGetOperand(store, 0);
+    const address = this.actsReaderComposition.registerReader.registerOf(
+      LLVMGetOperand(store, 1),
+    );
+    const isFilling =
+      this.actsReaderComposition.actsReaderContext.pending.has(address);
+
+    this.actsReaderComposition.actsReaderContext.pending.delete(address);
+
+    if (
+      this.actsReaderComposition.actsReaderContext.isWorldEnded &&
+      this.actsReaderComposition.worldReader.isWorldHome(field.holder)
+    ) {
+      if (!this.actsReaderComposition.memoryReader.isEmptied(store, value)) {
+        this.actsReaderComposition.pieceWriter.gap(
+          "a global is written after the globals are freed",
+        );
+      }
+
+      return;
+    }
+    if (!field.isSeen) {
+      if (field.isTracked) {
+        this.actsReaderComposition.pieceWriter.gap(
+          "an item is put into a value the model does not see",
+        );
+      }
+
+      return;
+    }
+    if (!field.isTracked) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Read,
+        field.holder,
+        0,
+        0,
+      );
+    }
+    if (field.isInside) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "a part of a counted value is replaced",
+      );
+    }
+    if (this.actsReaderComposition.memoryReader.isEmptied(store, value)) {
+      if (!isFilling) {
+        this.emptyStored(field);
+      }
+
+      return;
+    }
+    if (this.actsReaderComposition.resultReader.isBare(value)) {
+      return this.actsReaderComposition.textReader.bareFilled(
+        field,
+        value,
+        isFilling,
+      );
+    }
+    if (!this.actsReaderComposition.registerReader.isTracked(value)) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "an unknown pointer is put into a field",
+      );
+    }
+
+    const given = this.actsReaderComposition.registerReader.registerOf(value);
+    if (isFilling && field.isNullable) {
+      return this.putIfAny(field, given);
+    }
+    if (isFilling) {
+      return this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Put,
+        field.holder,
+        field.part,
+        given,
+      );
+    }
+
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Store,
+      field.holder,
+      field.part,
+      given,
+    );
+  }
+
+  public putIfAny(field: ActsField, given: int): void {
+    const full = this.blockAdded();
+    const after = this.blockAdded();
+
+    this.actsReaderComposition.edgeReader.tested(given, after, full);
+    this.actsReaderComposition.actsReaderContext.now = full;
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Put,
+      field.holder,
+      field.part,
+      given,
+    );
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Jump,
+      first: after,
+      second: 0,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  public emptyStored(field: ActsField): void {
+    if (this.actsReaderComposition.actsReaderContext.nil < 0) {
+      this.actsReaderComposition.actsReaderContext.nil =
+        this.actsReaderComposition.registerReader.scratch();
+    }
+
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Clear,
+      this.actsReaderComposition.actsReaderContext.nil,
+      0,
+      0,
+    );
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Store,
+      field.holder,
+      field.part,
+      this.actsReaderComposition.actsReaderContext.nil,
+    );
+  }
+}

@@ -230,7 +230,7 @@ import { ExpressionAnswers } from "../../../program/expression-answers/expressio
 import { PlaceFit } from "../../types/type-relation/types/type-relation.types.tz";
 
 export class ExpressionTypes {
-  public readonly types: TypeSystem;
+  readonly types: TypeSystem;
   private readonly ranges: LiteralRanges;
   private readonly integers: IntegerMath;
   private readonly destinations: DestinationRules;
@@ -279,7 +279,7 @@ export class ExpressionTypes {
   private selves: Type[];
   private lentWanted: Map<int, Type>;
   private ownerClasses: StaticOwner[];
-  public readonly answers: ExpressionAnswers;
+  readonly answers: ExpressionAnswers;
   private thisPlaces: ThisPlace[];
   private currentMethods: FunctionDecl[];
   private superFrames: SuperFrame[];
@@ -359,7 +359,7 @@ export class ExpressionTypes {
   private freedMade: int;
   private placeFits: Map<int, PlaceFit>;
 
-  public constructor(resolver: Own<TypeSystem>) {
+  constructor(resolver: Own<TypeSystem>) {
     const ranges = new LiteralRanges();
     const integers = new IntegerMath();
     const destinations = new DestinationRules();

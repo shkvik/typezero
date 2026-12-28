@@ -10,9 +10,9 @@ export class ClosureLedger {
   private readonly calls: Set<int>;
   private readonly fits: Set<string>;
   private readonly opens: Set<LLVMValue>;
-  public shape: int;
+  shape: int;
 
-  public constructor() {
+  constructor() {
     this.bounds = new Map<LLVMValue, LedgerBound>();
     this.types = new Map<LLVMValue, int>();
     this.signedAt = new Map<LLVMValue, int>();

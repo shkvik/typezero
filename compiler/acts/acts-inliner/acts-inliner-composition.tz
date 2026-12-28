@@ -1,0 +1,24 @@
+import { BodyInliner } from "./parts/body-inliner.tz";
+import { PieceInliner } from "./parts/piece-inliner.tz";
+import { ValueInliner } from "./parts/value-inliner.tz";
+import { SourceInliner } from "./parts/source-inliner.tz";
+import { ActsFit, ActsFunction } from "../types/acts.types.tz";
+import { ActsInlinerContext } from "./acts-inliner-context.tz";
+
+export class ActsInlinerComposition {
+  readonly actsInlinerContext: ActsInlinerContext;
+
+  readonly bodyInliner: BodyInliner;
+  readonly pieceInliner: PieceInliner;
+  readonly valueInliner: ValueInliner;
+  readonly sourceInliner: SourceInliner;
+
+  constructor(functions: Own<ActsFunction[]>, fits: Read<ActsFit[]>) {
+    this.actsInlinerContext = new ActsInlinerContext(functions);
+
+    this.bodyInliner = new BodyInliner(this, fits);
+    this.pieceInliner = new PieceInliner(this);
+    this.valueInliner = new ValueInliner(this);
+    this.sourceInliner = new SourceInliner(this);
+  }
+}

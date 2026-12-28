@@ -1,0 +1,86 @@
+import { KnowledgeSource } from "../../knowledge-source/knowledge-source.tz";
+import { kNone } from "../const/knowledge-pass.const.tz";
+import { KnowledgePassComposition } from "../knowledge-pass-composition.tz";
+
+export class ReferenceKnowledge {
+  private readonly seen: Set<string>;
+
+  constructor(
+    private readonly knowledgePassComposition: KnowledgePassComposition,
+  ) {
+    this.seen = new Set<string>();
+  }
+
+  public readonly fromAt(module: int, loc: int): int {
+    const own =
+      this.knowledgePassComposition.knowledgePassContext.ofModule.get(module);
+    if (own == undefined) {
+      return kNone;
+    }
+
+    let best = kNone;
+    let bestSize = 0;
+
+    for (const index of own) {
+      const symbol =
+        this.knowledgePassComposition.knowledgePassContext.symbols[index];
+      if (symbol == undefined || loc < symbol.start || loc >= symbol.end) {
+        continue;
+      }
+
+      const size = symbol.end - symbol.start;
+      if (best == kNone || size < bestSize) {
+        best = index;
+        bestSize = size;
+      }
+    }
+
+    return best;
+  }
+
+  public reference(
+    source: Read<KnowledgeSource>,
+    symbol: int,
+    module: int,
+    loc: int,
+    name: string,
+    call: boolean,
+  ): void {
+    const seenKey = `${symbol} ${module} ${loc}`;
+    if (symbol == kNone || this.seen.has(seenKey)) {
+      return;
+    }
+
+    this.seen.add(seenKey);
+
+    const marks = source.marksOf(module);
+    const index =
+      this.knowledgePassComposition.knowledgePassContext.moduleIndex.get(
+        module,
+      );
+    const target =
+      this.knowledgePassComposition.knowledgePassContext.symbols[symbol];
+    if (marks == undefined || index == undefined || target == undefined) {
+      return;
+    }
+
+    const place = marks.nameSpan(loc, name);
+    const isSame =
+      target.module == index &&
+      target.place.line == place.line &&
+      target.place.character == place.character;
+    if (isSame) {
+      return;
+    }
+
+    const from = this.fromAt(module, loc);
+
+    this.knowledgePassComposition.knowledgePassContext.references.push({
+      symbol,
+      from,
+      module: index,
+      place,
+      call,
+    });
+  }
+}

@@ -33,7 +33,7 @@ export class DateReader {
   private zoneHour: int;
   private zoneMinute: int;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.scanner = new DateScanner(text);
     this.values = new DateValues();
     this.dayParts = [];

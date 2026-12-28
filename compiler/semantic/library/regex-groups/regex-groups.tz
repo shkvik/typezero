@@ -7,7 +7,7 @@ export class RegexGroups {
   private readonly names: string[];
   private readonly isByName: boolean;
 
-  public constructor(names: Own<string[]>, isByName: boolean) {
+  constructor(names: Own<string[]>, isByName: boolean) {
     this.names = names;
     this.isByName = isByName;
   }

@@ -1,0 +1,28 @@
+import { BinderErrors } from "./parts/binder-errors.tz";
+import { ExportBinder } from "./parts/export-binder.tz";
+import { ImportBinder } from "./parts/import-binder.tz";
+import { ModuleLookup } from "./parts/module-lookup.tz";
+import { DeclaredBinder } from "./parts/declared-binder.tz";
+import { BoundModule } from "./types/module-binder.types.tz";
+
+export class ModuleBinderComposition {
+  readonly byId: Map<int, int>;
+  readonly ordered: BoundModule[];
+
+  readonly binderErrors: BinderErrors;
+  readonly exportBinder: ExportBinder;
+  readonly importBinder: ImportBinder;
+  readonly moduleLookup: ModuleLookup;
+  readonly declaredBinder: DeclaredBinder;
+
+  constructor() {
+    this.byId = new Map<int, int>();
+    this.ordered = [];
+
+    this.binderErrors = new BinderErrors(this);
+    this.exportBinder = new ExportBinder(this);
+    this.importBinder = new ImportBinder(this);
+    this.moduleLookup = new ModuleLookup(this);
+    this.declaredBinder = new DeclaredBinder(this);
+  }
+}

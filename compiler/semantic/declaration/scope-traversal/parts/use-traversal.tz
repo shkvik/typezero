@@ -1,0 +1,214 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { kGlobalNames } from "../../../../program/library/global-names/const/global-names.const.tz";
+import { kLibrary } from "../../../../program/library/library-modules/const/library-modules.const.tz";
+import {
+  NameSymbol,
+  NameUse,
+  SymbolKind,
+} from "../../../../program/scopes/types/scopes.types.tz";
+import { kHiddenPrefix, kNamePoint } from "../const/scope-traversal.const.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class UseTraversal {
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+  ) {}
+
+  public useValue(
+    name: string,
+    loc: int,
+    missing: Code = Code.NameNotFound,
+  ): void {
+    if (kGlobalNames.isUnbound(name)) {
+      return;
+    }
+
+    const entry =
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findValue(
+        name,
+      );
+    if (entry != undefined) {
+      const symbol = entry.symbol;
+      const isReadable =
+        this.scopeTraversalComposition.scopeTraversalContext.scopes.isReadable(
+          entry,
+        );
+
+      if (
+        !isReadable &&
+        !this.scopeTraversalComposition.scopeTraversalContext.isTypeofUse
+      ) {
+        this.reportEarlyUse(symbol, loc);
+      }
+      if (
+        this.scopeTraversalComposition.scopeTraversalContext.otherCaseVariables.has(
+          symbol.loc,
+        )
+      ) {
+        this.scopeTraversalComposition.scopeErrors.report(
+          loc,
+          Code.OtherCaseVariable,
+          { word: name },
+        );
+      }
+
+      this.noteUse({ loc, name, isType: false, symbol });
+
+      return;
+    }
+    if (
+      this.scopeTraversalComposition.scopeTraversalContext.globals.values.has(
+        name,
+      ) ||
+      kGlobalNames.hasValue(name)
+    ) {
+      this.noteUse({
+        loc,
+        name,
+        isType: false,
+      });
+
+      return;
+    }
+
+    this.scopeTraversalComposition.missingTraversal.reportMissingValue(
+      name,
+      loc,
+      missing,
+    );
+  }
+
+  private reportEarlyUse(symbol: NameSymbol, loc: int): void {
+    const parameter =
+      this.scopeTraversalComposition.scopeTraversalContext.defaultOf;
+    const name = symbol.name;
+
+    if (parameter != "" && symbol.kind == SymbolKind.Parameter) {
+      this.scopeTraversalComposition.scopeErrors.report(
+        loc,
+        Code.DefaultUsesLaterParameter,
+        {
+          word: parameter,
+          other: name,
+        },
+      );
+
+      return;
+    }
+
+    this.scopeTraversalComposition.scopeErrors.report(
+      loc,
+      Code.UsedBeforeDeclaration,
+      { word: name },
+    );
+  }
+
+  public useType(
+    name: string,
+    loc: int,
+    missing: Code = Code.TypeNotFound,
+  ): void {
+    const point = name.indexOf(kNamePoint);
+    const first = this.firstPart(name, point);
+    if (kGlobalNames.isUnbound(first)) {
+      return;
+    }
+
+    const entry =
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findType(
+        first,
+      );
+    if (entry != undefined) {
+      const symbol = entry.symbol;
+
+      this.noteUse({
+        loc,
+        name,
+        isType: true,
+        symbol,
+      });
+
+      return;
+    }
+    if (
+      this.scopeTraversalComposition.scopeTraversalContext.globals.types.has(
+        first,
+      ) ||
+      kGlobalNames.hasType(first)
+    ) {
+      this.noteUse({
+        loc,
+        name,
+        isType: true,
+      });
+
+      return;
+    }
+    if (point >= 0 && this.ownsType(first, name.slice(point + 1))) {
+      this.noteUse({
+        loc,
+        name,
+        isType: true,
+      });
+
+      return;
+    }
+
+    this.scopeTraversalComposition.missingTraversal.reportMissingType(
+      name,
+      loc,
+      missing,
+    );
+  }
+
+  private readonly ownsType(owner: string, member: string): boolean {
+    const declared =
+      this.scopeTraversalComposition.scopeTraversalContext.globals.namespaces.get(
+        owner,
+      );
+    if (declared != undefined) {
+      return declared.has(member) || kLibrary.hasMember(owner, member);
+    }
+
+    return this.ownsNames(owner);
+  }
+
+  public readonly isValueName(name: string): boolean {
+    const typed =
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findType(
+        name,
+      ) != undefined;
+    const valued =
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findValue(
+        name,
+      ) != undefined;
+
+    return valued && !typed;
+  }
+
+  private readonly firstPart(name: string, point: int): string {
+    if (point < 0) {
+      return name;
+    }
+
+    return name.slice(0, point);
+  }
+
+  private readonly ownsNames(owner: string): boolean {
+    return (
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findValue(
+        owner,
+      ) != undefined ||
+      this.scopeTraversalComposition.scopeTraversalContext.globals.values.has(
+        owner,
+      ) ||
+      kGlobalNames.hasValue(owner)
+    );
+  }
+
+  private noteUse(use: NameUse): void {
+    if (!use.name.startsWith(kHiddenPrefix)) {
+      this.scopeTraversalComposition.scopeTraversalContext.uses.push(use);
+    }
+  }
+}

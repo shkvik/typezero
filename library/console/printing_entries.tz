@@ -208,15 +208,15 @@ function hasNewline(lines: Read<string[]>): boolean {
 }
 
 class Braces {
-  public readonly open: string;
-  public readonly close: int;
-  public readonly base: string;
-  public readonly prefix: string;
-  public readonly nameBytes: int;
-  public readonly isArray: boolean;
-  public readonly isPadStart: boolean;
+  readonly open: string;
+  readonly close: int;
+  readonly base: string;
+  readonly prefix: string;
+  readonly nameBytes: int;
+  readonly isArray: boolean;
+  readonly isPadStart: boolean;
 
-  public constructor(
+  constructor(
     open: string,
     close: int,
     base: string,

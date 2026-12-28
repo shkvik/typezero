@@ -1,0 +1,206 @@
+import { kInvoked, kNoCallee } from "../../const/acts.const.tz";
+import { ActsPiece, ActsValue, PieceKind } from "../../types/acts.types.tz";
+import { valueListed } from "../../value-listed/value-listed.tz";
+import { ActsInlinerComposition } from "../acts-inliner-composition.tz";
+
+export class ValueInliner {
+  private known: int;
+  private copies: Map<int, int[]>;
+  private makes: Map<int, int[]>;
+  private others: Set<int>;
+  private waiting: Set<int>;
+  private strangers: Set<int>;
+
+  constructor(private readonly actsInlinerComposition: ActsInlinerComposition) {
+    this.known = 0;
+    this.copies = new Map<int, int[]>();
+    this.makes = new Map<int, int[]>();
+    this.others = new Set<int>();
+    this.waiting = new Set<int>();
+    this.strangers = new Set<int>();
+  }
+
+  public valuesFound(): void {
+    const found: ActsPiece[] = [];
+
+    this.known = this.actsInlinerComposition.actsInlinerContext.next;
+    this.actsInlinerComposition.actsInlinerContext.sites = [];
+    this.copies = new Map<int, int[]>();
+    this.makes = new Map<int, int[]>();
+    this.others = new Set<int>();
+    this.waiting = new Set<int>();
+    this.strangers = new Set<int>();
+
+    for (
+      let param = 0;
+      param < this.actsInlinerComposition.actsInlinerContext.params;
+      param++
+    ) {
+      this.others.add(param);
+    }
+    for (const list of this.actsInlinerComposition.actsInlinerContext.pieces) {
+      for (const piece of list) {
+        if (this.isDefining(piece.kind)) {
+          found.push(
+            this.actsInlinerComposition.sourceInliner.pieceCopied(piece),
+          );
+        }
+      }
+    }
+    for (const piece of found) {
+      this.valueFound(piece);
+    }
+  }
+
+  private readonly isDefining(kind: PieceKind): boolean {
+    switch (kind) {
+      case PieceKind.Make:
+      case PieceKind.Copy:
+      case PieceKind.Item:
+      case PieceKind.Field:
+      case PieceKind.Take:
+      case PieceKind.Call:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private valueFound(piece: Read<ActsPiece>): void {
+    const into = piece.first;
+    if (piece.kind == PieceKind.Copy) {
+      return valueListed(this.copies, into, piece.second);
+    }
+    if (piece.kind == PieceKind.Make) {
+      if (piece.callee != kNoCallee) {
+        valueListed(
+          this.makes,
+          into,
+          this.actsInlinerComposition.actsInlinerContext.sites.length,
+        );
+        this.actsInlinerComposition.actsInlinerContext.sites.push({
+          code: piece.callee,
+          slots: piece.args.slice(),
+        });
+      } else {
+        this.strangers.add(into);
+      }
+
+      return;
+    }
+    if (this.actsInlinerComposition.sourceInliner.isWritten(piece)) {
+      this.waiting.add(into);
+    } else {
+      this.others.add(into);
+    }
+  }
+
+  public readonly valueOf(register: int): ActsValue {
+    const seen = new Set<int>();
+    const path: int[] = [register];
+    const sites: int[] = [];
+    let isKept = false;
+    let isStrange = false;
+    let isWaiting = false;
+
+    while (path.length > 0) {
+      const at = path.pop() ?? -1;
+      if (seen.has(at)) {
+        continue;
+      }
+
+      seen.add(at);
+      isKept = isKept || this.others.has(at);
+      isStrange = isStrange || this.strangers.has(at);
+      isWaiting = isWaiting || at >= this.known || this.waiting.has(at);
+
+      for (const site of this.makes.get(at) ?? []) {
+        sites.push(site);
+      }
+      for (const from of this.copies.get(at) ?? []) {
+        path.push(from);
+      }
+    }
+
+    return { sites, isKept, isStrange, isWaiting };
+  }
+
+  public remainsNoted(): void {
+    let isLent = false;
+
+    for (const list of this.actsInlinerComposition.actsInlinerContext.pieces) {
+      for (const piece of list) {
+        if (piece.kind == PieceKind.Make && piece.args.length > 0) {
+          isLent = true;
+        }
+      }
+    }
+
+    const calls: ActsPiece[] = [];
+
+    for (const list of this.actsInlinerComposition.actsInlinerContext.pieces) {
+      for (const piece of list) {
+        const isPut =
+          piece.kind == PieceKind.Put || piece.kind == PieceKind.Store;
+        if (piece.kind == PieceKind.Call || (isLent && isPut)) {
+          calls.push(
+            this.actsInlinerComposition.sourceInliner.pieceCopied(piece),
+          );
+        }
+      }
+    }
+
+    if (isLent) {
+      this.valuesFound();
+    }
+
+    for (const piece of calls) {
+      this.remainNoted(piece, isLent);
+    }
+  }
+
+  private remainNoted(piece: Read<ActsPiece>, isLent: boolean): void {
+    if (
+      piece.kind == PieceKind.Call &&
+      this.actsInlinerComposition.sourceInliner.isWritten(piece)
+    ) {
+      if (piece.callee == kInvoked) {
+        return this.actsInlinerComposition.pieceInliner.gap(
+          "a call of a function value cannot be written out",
+        );
+      }
+
+      const title =
+        this.actsInlinerComposition.sourceInliner.sourceOf(piece.callee)
+          ?.title ?? "";
+
+      return this.actsInlinerComposition.pieceInliner.gap(
+        `the call of '${title}' cannot be written out`,
+      );
+    }
+    if (!isLent) {
+      return;
+    }
+
+    let isKept = this.isLentValue(piece.third);
+    if (piece.kind == PieceKind.Call) {
+      isKept = piece.args.some((arg) => this.isLentValue(arg));
+    }
+    if (isKept) {
+      this.actsInlinerComposition.pieceInliner.gap(
+        "a function that uses variables of its maker is kept",
+      );
+    }
+  }
+
+  private readonly isLentValue(register: int): boolean {
+    const value = this.valueOf(register);
+
+    return value.sites.some((site) => {
+      return (
+        (this.actsInlinerComposition.actsInlinerContext.sites[site]?.slots
+          .length ?? 0) > 0
+      );
+    });
+  }
+}

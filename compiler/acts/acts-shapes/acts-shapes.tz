@@ -8,7 +8,7 @@ export class ActsShapes {
   private readonly shapes: readonly ActShape[];
   private readonly knots: readonly int[];
 
-  public constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
+  constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
     this.shapes = shapes;
     this.knots = knots;
   }

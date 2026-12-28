@@ -102,11 +102,11 @@ function unitOf(
 
 @InPlace()
 class TextUnits {
-  public readonly narrow: Raw<uint8> | undefined;
-  public readonly wide: Raw<uint16> | undefined;
-  public readonly count: int;
+  readonly narrow: Raw<uint8> | undefined;
+  readonly wide: Raw<uint16> | undefined;
+  readonly count: int;
 
-  public constructor(
+  constructor(
     narrow: Raw<uint8> | undefined,
     wide: Raw<uint16> | undefined,
     count: int,

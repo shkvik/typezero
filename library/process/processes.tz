@@ -209,13 +209,13 @@ export function debuggerStopped(): void {
 }
 
 class Input {
-  public static handle: uint64 = 0;
-  public static cells: uint64 = 0;
-  public static capacity: int = 0;
-  public static start: int = 0;
-  public static end: int = 0;
-  public static isOpened: boolean = false;
-  public static isDone: boolean = false;
+  static handle: uint64 = 0;
+  static cells: uint64 = 0;
+  static capacity: int = 0;
+  static start: int = 0;
+  static end: int = 0;
+  static isOpened: boolean = false;
+  static isDone: boolean = false;
 }
 
 function inputHandle(): uint32 {

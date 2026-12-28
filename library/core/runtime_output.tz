@@ -1,13 +1,13 @@
 class Output {
-  public static out: uint64 = 0;
-  public static errors: uint64 = 0;
-  public static isOutConsole: boolean = false;
-  public static isErrorsConsole: boolean = false;
-  public static isOutGone: boolean = false;
-  public static isErrorsGone: boolean = false;
-  public static isToErrors: boolean = false;
-  public static cells: uint64 = 0;
-  public static count: int = 0;
+  static out: uint64 = 0;
+  static errors: uint64 = 0;
+  static isOutConsole: boolean = false;
+  static isErrorsConsole: boolean = false;
+  static isOutGone: boolean = false;
+  static isErrorsGone: boolean = false;
+  static isToErrors: boolean = false;
+  static cells: uint64 = 0;
+  static count: int = 0;
 }
 
 function badHandle(): uint64 {

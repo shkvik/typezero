@@ -3,9 +3,9 @@ import { SlotNote } from "../types/ledger.types.notes.tz";
 
 export class SlotLedger {
   private readonly tables: Set<int>;
-  public readonly notes: SlotNote[];
+  readonly notes: SlotNote[];
 
-  public constructor() {
+  constructor() {
     this.tables = new Set<int>();
     this.notes = [];
   }

@@ -1,0 +1,146 @@
+import { replace } from "tz:mem";
+import { AstTree } from "../../program/ast/ast-tree/ast-tree.tz";
+import { Param } from "../../program/ast/types/ast.types.functions.tz";
+import { VarDeclarator } from "../../program/ast/types/ast.types.patterns.tz";
+import { AstTables } from "../../program/ast/ast-tree/types/ast-tree.types.tz";
+import {
+  Stmt,
+  SwitchCase,
+} from "../../program/ast/types/ast.types.statements.tz";
+import {
+  ArrayElement,
+  Expr,
+  Property,
+} from "../../program/ast/types/ast.types.expressions.tz";
+import {
+  DeclaredClass,
+  DeclaredMember,
+} from "../../program/ast/types/ast.types.declarations.tz";
+import {
+  ClassField,
+  Decorator,
+  EnumMember,
+} from "../../program/ast/types/ast.types.classes.tz";
+import {
+  ExportDecl,
+  ImportDecl,
+  ModuleName,
+} from "../../program/ast/types/ast.types.modules.tz";
+import {
+  FunctionTypeParam,
+  ObjectTypeField,
+  TupleElement,
+  TypeParamDecl,
+  TypeRef,
+} from "../../program/ast/types/ast.types.types.tz";
+
+export class AstFlattenerContext {
+  exprs: Expr[];
+  stmts: Stmt[];
+  exprIds: int[];
+  stmtIds: int[];
+  params: Param[];
+  texts: string[];
+  typeRefIds: int[];
+  typeRefs: TypeRef[];
+  properties: Property[];
+  decorators: Decorator[];
+  classFields: ClassField[];
+  enumMembers: EnumMember[];
+  exportDecls: ExportDecl[];
+  importDecls: ImportDecl[];
+  moduleNames: ModuleName[];
+  switchCases: SwitchCase[];
+  arrayElements: ArrayElement[];
+  tupleElements: TupleElement[];
+  readonly openNames: string[][];
+  typeParamDecls: TypeParamDecl[];
+  varDeclarators: VarDeclarator[];
+  declaredClasses: DeclaredClass[];
+  declaredMembers: DeclaredMember[];
+  objectTypeFields: ObjectTypeField[];
+  functionTypeParams: FunctionTypeParam[];
+
+  constructor() {
+    this.exprs = [];
+    this.stmts = [];
+    this.exprIds = [];
+    this.stmtIds = [];
+    this.params = [];
+    this.texts = [];
+    this.typeRefIds = [];
+    this.typeRefs = [];
+    this.properties = [];
+    this.decorators = [];
+    this.classFields = [];
+    this.enumMembers = [];
+    this.exportDecls = [];
+    this.importDecls = [];
+    this.moduleNames = [];
+    this.switchCases = [];
+    this.arrayElements = [];
+    this.tupleElements = [];
+    this.openNames = [];
+    this.typeParamDecls = [];
+    this.varDeclarators = [];
+    this.declaredClasses = [];
+    this.declaredMembers = [];
+    this.objectTypeFields = [];
+    this.functionTypeParams = [];
+  }
+
+  public takeTree(): AstTree {
+    const exprs = replace(this.exprs, []);
+    const stmts = replace(this.stmts, []);
+    const typeRefs = replace(this.typeRefs, []);
+    const exprIds = replace(this.exprIds, []);
+    const stmtIds = replace(this.stmtIds, []);
+    const typeRefIds = replace(this.typeRefIds, []);
+    const texts = replace(this.texts, []);
+    const arrayElements = replace(this.arrayElements, []);
+    const classFields = replace(this.classFields, []);
+    const declaredClasses = replace(this.declaredClasses, []);
+    const declaredMembers = replace(this.declaredMembers, []);
+    const decorators = replace(this.decorators, []);
+    const enumMembers = replace(this.enumMembers, []);
+    const exportDecls = replace(this.exportDecls, []);
+    const functionTypeParams = replace(this.functionTypeParams, []);
+    const importDecls = replace(this.importDecls, []);
+    const moduleNames = replace(this.moduleNames, []);
+    const objectTypeFields = replace(this.objectTypeFields, []);
+    const params = replace(this.params, []);
+    const properties = replace(this.properties, []);
+    const switchCases = replace(this.switchCases, []);
+    const tupleElements = replace(this.tupleElements, []);
+    const typeParamDecls = replace(this.typeParamDecls, []);
+    const varDeclarators = replace(this.varDeclarators, []);
+    const tables: AstTables = {
+      exprs,
+      stmts,
+      typeRefs,
+      exprIds,
+      stmtIds,
+      typeRefIds,
+      texts,
+      arrayElements,
+      classFields,
+      declaredClasses,
+      declaredMembers,
+      decorators,
+      enumMembers,
+      exportDecls,
+      functionTypeParams,
+      importDecls,
+      moduleNames,
+      objectTypeFields,
+      params,
+      properties,
+      switchCases,
+      tupleElements,
+      typeParamDecls,
+      varDeclarators,
+    };
+
+    return new AstTree(tables);
+  }
+}

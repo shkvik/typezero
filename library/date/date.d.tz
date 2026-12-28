@@ -13,11 +13,11 @@ export declare class Date {
    * in the local zone, where a month counts from 0.
    * @example new Date(2026, 10, 19)
    */
-  public constructor();
-  public constructor(milliseconds: int);
-  public constructor(date: Read<Date>);
-  public constructor(text: string);
-  public constructor(
+  constructor();
+  constructor(milliseconds: int);
+  constructor(date: Read<Date>);
+  constructor(text: string);
+  constructor(
     year: int,
     month: int,
     day?: int,

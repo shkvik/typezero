@@ -8,7 +8,7 @@ export class ExpressionAnswers {
   private folded: Map<int, decimal>;
   private chosen: Map<int, int>;
 
-  public constructor() {
+  constructor() {
     this.visited = new Set<int>();
     this.types = new Map<int, Type>();
     this.tried = new Map<int, Type>();

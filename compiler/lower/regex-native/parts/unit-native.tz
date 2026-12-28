@@ -1,0 +1,215 @@
+import { LLVMValue, LLVMBlock } from "../../llvm-api/llvm-api.tz";
+import { setNumbers } from "../../../../library/regexp/regex_writer.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { RegexNativeComposition } from "../regex-native-composition.tz";
+
+const kMostCompared = 4;
+
+export class UnitNative {
+  private readonly tables: Map<string, LLVMValue>;
+
+  constructor(private readonly regexNativeComposition: RegexNativeComposition) {
+    this.tables = new Map<string, LLVMValue>();
+  }
+
+  public readonly unitType(): string {
+    if (this.regexNativeComposition.regexNativeContext.isWide) {
+      return "i16";
+    }
+
+    return "i8";
+  }
+
+  public readonly unitAt(place: LLVMValue): LLVMValue {
+    const type = this.unitType();
+    const pointer = this.regexNativeComposition.regexNativeContext.made.element(
+      type,
+      this.regexNativeComposition.regexNativeContext.made.param(0),
+      place,
+    );
+
+    return this.regexNativeComposition.regexNativeContext.made.cast(
+      IrOpcode.ZExt,
+      this.regexNativeComposition.regexNativeContext.made.load(type, pointer),
+      "i64",
+    );
+  }
+
+  public readonly isFull(ranges: Read<int[]>): boolean {
+    return (
+      ranges[0] == 0 &&
+      ranges[1] == this.regexNativeComposition.regexNativeContext.looks.last()
+    );
+  }
+
+  private readonly inRange(unit: LLVMValue, from: int, to: int): LLVMValue {
+    if (from == to) {
+      return this.regexNativeComposition.cellNative.compared(
+        IrIntPredicate.Equal,
+        unit,
+        this.regexNativeComposition.cellNative.number(from),
+      );
+    }
+
+    const shifted = this.regexNativeComposition.cellNative.added(unit, -from);
+    const size = this.regexNativeComposition.cellNative.number(to - from);
+
+    return this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.UnsignedLessOrEqual,
+      shifted,
+      size,
+    );
+  }
+
+  public isIn(unit: LLVMValue, given: Read<int[]>): LLVMValue {
+    const ranges =
+      this.regexNativeComposition.regexNativeContext.looks.clipped(given);
+    if (ranges.length > kMostCompared * 2) {
+      return this.isInTable(unit, ranges);
+    }
+
+    let found = this.regexNativeComposition.regexNativeContext.made.integer(
+      "i1",
+      "0",
+    );
+
+    for (let index = 0; index + 1 < ranges.length; index += 2) {
+      const one = this.inRange(unit, ranges[index], ranges[index + 1]);
+
+      found = this.regexNativeComposition.regexNativeContext.made.binary(
+        IrOpcode.Or,
+        found,
+        one,
+      );
+    }
+
+    return found;
+  }
+
+  private isInTable(unit: LLVMValue, ranges: Read<int[]>): LLVMValue {
+    const table = this.tableOf(ranges);
+    if (this.regexNativeComposition.regexNativeContext.isWide) {
+      return this.regexNativeComposition.regexNativeContext.made.call(
+        this.regexNativeComposition.regexNativeContext.parts.finder,
+        [table, this.regexNativeComposition.cellNative.number(0), unit],
+      );
+    }
+
+    const word = this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.LShr,
+      unit,
+      this.regexNativeComposition.cellNative.number(5),
+    );
+    const pointer = this.regexNativeComposition.regexNativeContext.made.element(
+      "i64",
+      table,
+      word,
+    );
+    const bits = this.regexNativeComposition.regexNativeContext.made.load(
+      "i64",
+      pointer,
+    );
+    const bit = this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.And,
+      unit,
+      this.regexNativeComposition.cellNative.number(31),
+    );
+    const shifted = this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.LShr,
+      bits,
+      bit,
+    );
+
+    return this.regexNativeComposition.regexNativeContext.made.cast(
+      IrOpcode.Trunc,
+      shifted,
+      "i1",
+    );
+  }
+
+  private readonly stepPlace(place: LLVMValue): LLVMValue {
+    if (this.regexNativeComposition.regexNativeContext.isBack) {
+      return this.regexNativeComposition.cellNative.added(place, -1);
+    }
+
+    return place;
+  }
+
+  public readonly hasUnit(place: LLVMValue): LLVMValue {
+    if (this.regexNativeComposition.regexNativeContext.isBack) {
+      return this.regexNativeComposition.cellNative.compared(
+        IrIntPredicate.SignedGreater,
+        place,
+        this.regexNativeComposition.cellNative.number(0),
+      );
+    }
+
+    return this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.SignedLess,
+      place,
+      this.regexNativeComposition.regexNativeContext.made.param(1),
+    );
+  }
+
+  private readonly stepped(place: LLVMValue): LLVMValue {
+    if (this.regexNativeComposition.regexNativeContext.isBack) {
+      return this.regexNativeComposition.cellNative.added(place, -1);
+    }
+
+    return this.regexNativeComposition.cellNative.added(place, 1);
+  }
+
+  public unitTested(
+    place: LLVMValue,
+    ranges: Read<int[]>,
+    fail: LLVMBlock,
+  ): LLVMValue {
+    const inside =
+      this.regexNativeComposition.regexNativeContext.made.block("unit");
+
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      this.hasUnit(place),
+      inside,
+      fail,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(inside);
+
+    if (
+      !this.isFull(
+        this.regexNativeComposition.regexNativeContext.looks.clipped(ranges),
+      )
+    ) {
+      const pass =
+        this.regexNativeComposition.regexNativeContext.made.block("pass");
+      const unit = this.unitAt(this.stepPlace(place));
+
+      this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+        this.isIn(unit, ranges),
+        pass,
+        fail,
+      );
+      this.regexNativeComposition.regexNativeContext.made.open(pass);
+    }
+
+    return this.stepped(place);
+  }
+
+  private tableOf(ranges: Read<int[]>): LLVMValue {
+    const key = ranges.join();
+    const known = this.tables.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.regexNativeComposition.regexNativeContext.made.table(
+      setNumbers(ranges),
+    );
+
+    this.tables.set(key, made);
+
+    return made;
+  }
+}

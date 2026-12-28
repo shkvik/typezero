@@ -1,0 +1,31 @@
+import { Overlay } from "./types/loader.types.tz";
+import { FileLoader } from "./parts/file-loader.tz";
+import { LoaderContext } from "./loader-context.tz";
+import { ModuleLoader } from "./parts/module-loader.tz";
+import { LibraryLoader } from "./parts/library-loader.tz";
+import { PackageInfo } from "../package-graph/types/package-graph.types.tz";
+
+export class LoaderComposition {
+  readonly loaderContext: LoaderContext;
+
+  readonly fileLoader: FileLoader;
+  readonly moduleLoader: ModuleLoader;
+  readonly libraryLoader: LibraryLoader;
+
+  constructor(
+    entryDirectory: string,
+    libraryDirectory: string,
+    packages: Own<readonly PackageInfo[]>,
+    overlays: Read<Overlay[]>,
+  ) {
+    this.loaderContext = new LoaderContext();
+
+    this.fileLoader = new FileLoader(this, entryDirectory);
+    this.moduleLoader = new ModuleLoader(this, packages);
+    this.libraryLoader = new LibraryLoader(this, libraryDirectory);
+
+    for (const overlay of overlays) {
+      this.fileLoader.keepOverlay(overlay);
+    }
+  }
+}

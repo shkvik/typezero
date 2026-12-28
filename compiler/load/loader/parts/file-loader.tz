@@ -1,0 +1,320 @@
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { ModulePath } from "../../../program/ast/types/ast.types.modules.tz";
+import {
+  kDeclarationExtension,
+  kJsonExtension,
+  kPathSeparator,
+  kSourceExtension,
+  kWindowsSeparator,
+} from "../../../program/module/const/module.const.tz";
+import {
+  LinkKind,
+  ModuleLink,
+  SourceText,
+} from "../../../program/module/types/module.types.tz";
+import { JsonModule } from "../../json-module/json-module.tz";
+import { Lexer } from "../../lexer/lexer.tz";
+import { ModuleState, OpenModule, Overlay } from "../types/loader.types.tz";
+import {
+  kNewlineByte,
+  kReferenceWord,
+  kSpaceByte,
+  kTabByte,
+  kTripleSlash,
+  kWindowsPlatform,
+} from "../const/loader.const.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../diagnostic/const/message.const.tz";
+import { ParsedDeclaration } from "../../../program/syntax/types/syntax.types.files.tz";
+import { SourceError } from "../../../diagnostic/types/message.types.tz";
+import { LoaderComposition } from "../loader-composition.tz";
+
+export class FileLoader {
+  private readonly byFile: Map<string, int>;
+  private readonly overlays: Map<string, string>;
+  private readonly overlayTexts: Map<string, Buffer>;
+
+  constructor(
+    private readonly loaderComposition: LoaderComposition,
+    private readonly entryDirectory: string,
+  ) {
+    this.byFile = new Map<string, int>();
+    this.overlays = new Map<string, string>();
+    this.overlayTexts = new Map<string, Buffer>();
+  }
+
+  public keepOverlay(overlay: Read<Overlay>): void {
+    const key = this.keyOf(overlay.path);
+
+    const text = overlay.text;
+    if (overlay.isLate == true) {
+      this.loaderComposition.loaderContext.lateKeys.add(key);
+    }
+    if (text == undefined) {
+      this.overlays.set(key, overlay.textFile);
+    } else {
+      this.overlayTexts.set(key, Buffer.from(text));
+      this.loaderComposition.moduleLoader.give(overlay.path);
+    }
+  }
+
+  public linkedFile(from: ModulePath, file: string, owner: int): ModuleLink {
+    if (file.endsWith(kJsonExtension)) {
+      return this.linkedJson(from, file);
+    }
+
+    const key = this.keyOf(file);
+    const known = this.byFile.get(key);
+    if (known != undefined) {
+      return { kind: LinkKind.Module, from, target: known };
+    }
+
+    const name = this.nameOf(file);
+    const path = this.shownPath(name);
+    const module = this.open(file, key, name, path);
+    if (module == undefined) {
+      return { kind: LinkKind.Missing, from };
+    }
+
+    this.loaderComposition.loaderContext.packageOf.set(module, owner);
+
+    return { kind: LinkKind.Module, from, target: module };
+  }
+
+  private linkedJson(from: ModulePath, file: string): ModuleLink {
+    const key = this.keyOf(file);
+    const known = this.byFile.get(key);
+    if (known != undefined) {
+      return { kind: LinkKind.Module, from, target: known };
+    }
+
+    const name = this.nameOf(file);
+    const path = this.shownPath(name);
+    const bytes = this.read(file, path);
+    if (bytes == undefined) {
+      return { kind: LinkKind.Missing, from };
+    }
+
+    const json = new JsonModule(bytes.toString("utf8"));
+    const moduleText = json.moduleText();
+    if (moduleText == undefined) {
+      return { kind: LinkKind.Json, from };
+    }
+
+    const text = Buffer.from(moduleText, "utf8");
+    const source: SourceText = { path, text, isLibrary: false };
+    const module = this.openSource(source, file, name);
+
+    this.byFile.set(key, module);
+
+    return { kind: LinkKind.Module, from, target: module };
+  }
+
+  public open(
+    file: string,
+    key: string,
+    name: string,
+    path: string,
+  ): int | undefined {
+    const text = this.read(file, path);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const source: SourceText = { path, text, isLibrary: false };
+    const module = this.openSource(source, file, name);
+
+    this.byFile.set(key, module);
+
+    return module;
+  }
+
+  public openSource(source: Own<SourceText>, file: string, name: string): int {
+    const lexer = new Lexer(source.text);
+    const lexed = lexer.run();
+    const isLibrary = source.isLibrary;
+    const declaration = this.declarationOf(file, source);
+    const rejected = this.referenceProblems(source.text);
+    const lexedFile = this.loaderComposition.loaderContext.parser.parseLexed(
+      source,
+      lexed,
+    );
+    const implicit = this.loaderComposition.libraryLoader.implicitImports(
+      isLibrary,
+      lexedFile.parsed.file,
+      lexedFile.tokens,
+    );
+    const id = this.loaderComposition.loaderContext.opened.length;
+    const module: OpenModule = {
+      id,
+      name,
+      file,
+      parsed: lexedFile.parsed,
+      declaration,
+      links: [],
+      implicit,
+      partItems: [],
+      isDeclarationOnly: false,
+      declared: [],
+      problems: rejected,
+      state: ModuleState.New,
+    };
+
+    this.loaderComposition.loaderContext.opened.push(module);
+
+    return id;
+  }
+
+  private readonly referenceProblems(text: Read<Buffer>): SourceError[] {
+    const found: SourceError[] = [];
+    let from = 0;
+
+    while (from < text.length) {
+      const at = text.indexOf(kTripleSlash, from);
+      if (at < 0) {
+        return found;
+      }
+      if (this.isReferenceAt(text, at)) {
+        found.push({
+          code: Code.ReferenceDirective,
+          loc: at,
+          details: kNoDetails,
+        });
+      }
+
+      from = at + kTripleSlash.length;
+    }
+
+    return found;
+  }
+
+  private readonly isReferenceAt(text: Read<Buffer>, at: int): boolean {
+    let before = at - 1;
+
+    while (before >= 0 && this.isBlankByte(this.byteAt(text, before))) {
+      before -= 1;
+    }
+
+    const isLineStart = before < 0 || this.byteAt(text, before) == kNewlineByte;
+    let after = at + kTripleSlash.length;
+
+    while (after < text.length && this.isBlankByte(this.byteAt(text, after))) {
+      after += 1;
+    }
+
+    const end = after + kReferenceWord.length;
+    const word = text.subarray(after, end).toString("utf8");
+
+    return isLineStart && word == kReferenceWord;
+  }
+
+  private readonly byteAt(text: Read<Buffer>, at: int): int {
+    const byte = text[at];
+    if (byte == undefined) {
+      return 0;
+    }
+
+    return byte.toInt();
+  }
+
+  private readonly isBlankByte(byte: int): boolean {
+    return byte == kSpaceByte || byte == kTabByte;
+  }
+
+  public read(file: string, path: string): Buffer | undefined {
+    const given = this.givenText(file);
+    if (given != undefined) {
+      return given;
+    }
+
+    const source = this.textFileOf(file);
+    const text = readFileSync(source);
+    if (text.isErr()) {
+      this.loaderComposition.loaderContext.unreadable.push(path);
+
+      return undefined;
+    }
+
+    return text.value;
+  }
+
+  private readonly givenText(file: string): Buffer | undefined {
+    if (this.overlayTexts.size == 0) {
+      return undefined;
+    }
+
+    const text = this.overlayTexts.get(this.keyOf(file));
+    if (text == undefined) {
+      return undefined;
+    }
+
+    return Buffer.from(text);
+  }
+
+  private readonly textFileOf(file: string): string {
+    if (this.overlays.size == 0) {
+      return file;
+    }
+
+    const key = this.keyOf(file);
+
+    return this.overlays.get(key) ?? file;
+  }
+
+  private declarationOf(
+    file: string,
+    module: Read<SourceText>,
+  ): ParsedDeclaration | undefined {
+    const declarationFile = this.declarationPath(file);
+    if (!existsSync(declarationFile)) {
+      return undefined;
+    }
+
+    const path = this.declarationPath(module.path);
+    const text = this.read(declarationFile, path);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const source: SourceText = { path, text, isLibrary: module.isLibrary };
+
+    return this.loaderComposition.loaderContext.parser.parseDeclaration(source);
+  }
+
+  private readonly declarationPath(path: string): string {
+    const stem = path.slice(0, path.length - kSourceExtension.length);
+
+    return `${stem}${kDeclarationExtension}`;
+  }
+
+  public readonly keyOf(file: string): string {
+    const absolute = resolve(file);
+    const real = realpathSync(absolute);
+    const path = real.unwrapOr(absolute);
+
+    if (process.platform == kWindowsPlatform) {
+      return path.toLowerCase();
+    }
+
+    return path;
+  }
+
+  private readonly nameOf(file: string): string {
+    const from = resolve(this.entryDirectory);
+    const to = resolve(file);
+    const name = relative(from, to);
+
+    return this.slashed(name);
+  }
+
+  private readonly shownPath(name: string): string {
+    const path = join(this.entryDirectory, name);
+
+    return this.slashed(path);
+  }
+
+  public readonly slashed(path: string): string {
+    return path.replaceAll(kWindowsSeparator, kPathSeparator);
+  }
+}

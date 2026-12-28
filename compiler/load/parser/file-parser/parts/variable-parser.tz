@@ -1,0 +1,193 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BindingKind,
+  NameOrigin,
+} from "../../../../program/ast/types/ast.types.patterns.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { Binding } from "../types/file-parser.types.variables.tz";
+import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import { VarDeclarator } from "../../../../program/syntax/types/syntax.types.patterns.tz";
+import { VarDeclStmt } from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class VariableParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public varDecl(): VarDeclStmt {
+    const head = this.parserComposition.parserContext.cursor.next();
+    const isConst = head.kind == TokenKind.Const;
+    const decls: VarDeclarator[] = [];
+
+    this.declarators(decls, isConst);
+
+    return {
+      kind: StmtKind.VarDecl,
+      loc: head.start,
+      isConst,
+      isUsing: false,
+      decls,
+    };
+  }
+
+  public usingDecl(): VarDeclStmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const loc = keyword.start;
+    const decls: VarDeclarator[] = [];
+
+    this.declarators(decls, true);
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    return { kind: StmtKind.VarDecl, loc, isConst: true, isUsing: true, decls };
+  }
+
+  public declarators(decls: VarDeclarator[], isConst: boolean): void {
+    do {
+      const declared = this.declarator(decls, isConst);
+      if (!declared) {
+        return;
+      }
+    } while (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    );
+  }
+
+  private patternDeclarator(decls: VarDeclarator[]): boolean {
+    const pattern = this.parserComposition.patternParser.bindingPattern();
+    const typeAnn = this.parserComposition.typeParser.typeAnnotation();
+
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Assign)) {
+      const word = this.parserComposition.patternParser.patternExample(pattern);
+
+      this.parserComposition.parserContext.cursor.error(
+        pattern.loc,
+        Code.DestructuringNeedsValue,
+        { word },
+      );
+
+      return false;
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const value = this.parserComposition.expressionParser.expression();
+
+    this.parserComposition.patternParser.declarePattern(
+      decls,
+      pattern,
+      value,
+      typeAnn,
+    );
+
+    return true;
+  }
+
+  private plainDeclarator(decls: VarDeclarator[], isConst: boolean): boolean {
+    const binding = this.binding();
+    if (binding == undefined) {
+      return false;
+    }
+
+    const init = this.initializer();
+    if (isConst && init != undefined) {
+      this.recordConstant(binding.name, init);
+    }
+
+    decls.push({
+      name: binding.name,
+      loc: binding.loc,
+      typeAnn: binding.typeAnn,
+      origin: NameOrigin.Written,
+      init,
+      form: { kind: BindingKind.Plain },
+    });
+
+    return true;
+  }
+
+  public recordConstant(name: string, init: Expr): void {
+    const values = this.constantTexts(init);
+    const all = this.parserComposition.parserContext.stringConstants.get(name);
+    if (all == undefined) {
+      this.parserComposition.parserContext.stringConstants.set(name, values);
+
+      return;
+    }
+
+    for (const value of values) {
+      all.push(value);
+    }
+  }
+
+  private readonly constantTexts(init: Expr): string[] {
+    switch (init.kind) {
+      case ExprKind.StringLit:
+        return [init.value];
+      case ExprKind.Template:
+        if (init.exprs.length == 0) {
+          return [init.quasis[0] ?? ""];
+        }
+        return [];
+      case ExprKind.Name: {
+        const known = this.parserComposition.parserContext.stringConstants.get(
+          init.name,
+        );
+        if (known == undefined) {
+          return [];
+        }
+
+        return known.slice();
+      }
+      default:
+        return [];
+    }
+  }
+
+  public binding(): Binding | undefined {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const named = kTokenTable.isName(token.kind);
+    const reserved = !named && kTokenTable.isKeyword(token.kind);
+    if (!named && !reserved) {
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedVariableName,
+      );
+
+      return undefined;
+    }
+    if (reserved) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.KeywordAsVariableName,
+        {
+          word: token.text,
+        },
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const typeAnn = this.parserComposition.typeParser.typeAnnotation();
+
+    return { name: token.text, loc: token.start, typeAnn };
+  }
+
+  private declarator(decls: VarDeclarator[], isConst: boolean): boolean {
+    if (
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBracket) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBrace)
+    ) {
+      return this.patternDeclarator(decls);
+    }
+
+    return this.plainDeclarator(decls, isConst);
+  }
+
+  public initializer(): Expr | undefined {
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Assign)) {
+      return undefined;
+    }
+
+    return this.parserComposition.expressionParser.expression();
+  }
+}

@@ -1,9 +1,9 @@
 @InPlace()
 class Utf8Point {
-  public readonly point: int;
-  public readonly next: int;
+  readonly point: int;
+  readonly next: int;
 
-  public constructor(point: int, next: int) {
+  constructor(point: int, next: int) {
     this.point = point;
     this.next = next;
   }
@@ -110,10 +110,10 @@ function pairPoint(bytes: Raw<uint8>, at: int, count: int): int {
 }
 
 class Utf8Count {
-  public total: int;
-  public widest: int;
+  total: int;
+  widest: int;
 
-  public constructor(total: int) {
+  constructor(total: int) {
     this.total = total;
     this.widest = 0;
   }

@@ -1,0 +1,534 @@
+import {
+  RegexEdge,
+  RegexKind,
+  RegexNode,
+} from "../../../../library/regexp/regex_codes.tz";
+import {
+  lineBreakRanges,
+  wordRanges,
+} from "../../../../library/regexp/regex_escapes.tz";
+import { canBeEmpty } from "../../../../library/regexp/regex_looks.tz";
+import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { RegexNativeComposition } from "../regex-native-composition.tz";
+
+export class NodeNative {
+  constructor(
+    private readonly regexNativeComposition: RegexNativeComposition,
+  ) {}
+
+  public node(
+    node: Read<RegexNode>,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    switch (node.kind) {
+      case RegexKind.Set:
+        const next = this.regexNativeComposition.unitNative.unitTested(
+          this.regexNativeComposition.cellNative.loaded(
+            this.regexNativeComposition.regexNativeContext.at,
+          ),
+          node.ranges,
+          fail,
+        );
+
+        this.regexNativeComposition.regexNativeContext.made.store(
+          next,
+          this.regexNativeComposition.regexNativeContext.at,
+        );
+
+        return fail;
+      case RegexKind.Edge:
+        this.edge(node.edge, fail);
+
+        return fail;
+      case RegexKind.Group:
+        return this.group(node.group, node.inner, fail, follow);
+      case RegexKind.Look:
+        this.look(node.inner, node.isBehind, node.isNegated, fail);
+
+        return fail;
+      case RegexKind.Row:
+        return this.row(node.parts, fail, follow);
+      case RegexKind.Choice:
+        return this.choice(node.parts, fail, follow);
+      case RegexKind.Repeat:
+        if (node.most == 0) {
+          return fail;
+        }
+        if (node.inner.kind == RegexKind.Set) {
+          return this.regexNativeComposition.runNative.run(
+            node.inner.ranges,
+            { least: node.least, most: node.most, isLazy: node.isLazy },
+            fail,
+            follow,
+          );
+        }
+        if (node.least == 1 && node.most == 1) {
+          return this.node(node.inner, fail, follow);
+        }
+        if (node.most == 1) {
+          return this.optional(node.inner, node.isLazy, fail, follow);
+        }
+
+        return this.regexNativeComposition.loopNative.loop(
+          node.inner,
+          { least: node.least, most: node.most, isLazy: node.isLazy },
+          fail,
+          follow,
+        );
+      default:
+        return fail;
+    }
+  }
+
+  private group(
+    group: int,
+    inner: Read<RegexNode>,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    let first = group * 2;
+    let last = group * 2 + 1;
+
+    if (this.regexNativeComposition.regexNativeContext.isBack) {
+      first = group * 2 + 1;
+      last = group * 2;
+    }
+
+    this.regexNativeComposition.cellNative.cellPut(
+      first,
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+    );
+
+    const retry = this.node(inner, fail, follow);
+
+    this.regexNativeComposition.cellNative.cellPut(
+      last,
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+    );
+
+    return retry;
+  }
+
+  private row(
+    parts: Read<RegexNode[]>,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    let retry = fail;
+
+    if (this.regexNativeComposition.regexNativeContext.isBack) {
+      for (let index = parts.length - 1; index >= 0; index--) {
+        const part = parts[index];
+        if (part != undefined) {
+          retry = this.node(part, retry, undefined);
+        }
+      }
+
+      return retry;
+    }
+
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index];
+      if (part != undefined) {
+        const next = this.regexNativeComposition.regexNativeContext.looks.after(
+          parts,
+          index,
+          follow,
+        );
+
+        retry = this.node(part, retry, next);
+      }
+    }
+
+    return retry;
+  }
+
+  private optional(
+    inner: Read<RegexNode>,
+    isLazy: boolean,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const place = this.regexNativeComposition.cellNative.newSlot("optional");
+    const which = this.regexNativeComposition.cellNative.newSlot("which");
+    const groups =
+      this.regexNativeComposition.regexNativeContext.looks.groupsIn(inner);
+    const join =
+      this.regexNativeComposition.regexNativeContext.made.block(
+        "optional.join",
+      );
+    const retry =
+      this.regexNativeComposition.regexNativeContext.made.block(
+        "optional.retry",
+      );
+    const taken =
+      this.regexNativeComposition.regexNativeContext.made.block(
+        "optional.taken",
+      );
+    const skipped =
+      this.regexNativeComposition.regexNativeContext.made.block(
+        "optional.skipped",
+      );
+    let afterTaken = skipped;
+    let afterSkipped = fail;
+
+    if (isLazy) {
+      afterTaken = fail;
+      afterSkipped = taken;
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+      place,
+    );
+    this.regexNativeComposition.cellNative.cleared(groups);
+
+    if (isLazy) {
+      this.regexNativeComposition.regexNativeContext.made.branch(skipped);
+    } else {
+      this.regexNativeComposition.regexNativeContext.made.branch(taken);
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.open(taken);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(place),
+      this.regexNativeComposition.regexNativeContext.at,
+    );
+
+    const again = this.node(inner, afterTaken, follow);
+
+    if (canBeEmpty(inner)) {
+      const moved =
+        this.regexNativeComposition.regexNativeContext.made.block(
+          "optional.moved",
+        );
+      const isMoved = this.regexNativeComposition.cellNative.compared(
+        IrIntPredicate.NotEqual,
+        this.regexNativeComposition.cellNative.loaded(
+          this.regexNativeComposition.regexNativeContext.at,
+        ),
+        this.regexNativeComposition.cellNative.loaded(place),
+      );
+
+      this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+        isMoved,
+        moved,
+        again,
+      );
+      this.regexNativeComposition.regexNativeContext.made.open(moved);
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.number(1),
+      which,
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(join);
+    this.regexNativeComposition.regexNativeContext.made.open(skipped);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(place),
+      this.regexNativeComposition.regexNativeContext.at,
+    );
+    this.regexNativeComposition.cellNative.cleared(groups);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.number(0),
+      which,
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(join);
+    this.regexNativeComposition.regexNativeContext.made.open(retry);
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      this.isWhich(which, 1),
+      again,
+      afterSkipped,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(join);
+
+    return retry;
+  }
+
+  private readonly isWhich(which: LLVMValue, index: int): LLVMValue {
+    return this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.Equal,
+      this.regexNativeComposition.cellNative.loaded(which),
+      this.regexNativeComposition.cellNative.number(index),
+    );
+  }
+
+  private choice(
+    parts: Read<RegexNode[]>,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const place = this.regexNativeComposition.cellNative.newSlot("choice");
+    const which = this.regexNativeComposition.cellNative.newSlot("which");
+    const groups: int[] = [];
+    const agains: LLVMBlock[] = [];
+    const join =
+      this.regexNativeComposition.regexNativeContext.made.block("choice.join");
+    const retry =
+      this.regexNativeComposition.regexNativeContext.made.block("choice.retry");
+
+    for (const part of parts) {
+      groups.push(
+        ...this.regexNativeComposition.regexNativeContext.looks.groupsIn(part),
+      );
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+      place,
+    );
+    this.regexNativeComposition.cellNative.cleared(groups);
+
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      let next = fail;
+
+      if (index < parts.length - 1) {
+        next =
+          this.regexNativeComposition.regexNativeContext.made.block(
+            "choice.next",
+          );
+      }
+
+      agains.push(this.node(part, next, follow));
+      this.regexNativeComposition.regexNativeContext.made.store(
+        this.regexNativeComposition.cellNative.number(index),
+        which,
+      );
+      this.regexNativeComposition.regexNativeContext.made.branch(join);
+
+      if (index < parts.length - 1) {
+        this.regexNativeComposition.regexNativeContext.made.open(next);
+        this.regexNativeComposition.regexNativeContext.made.store(
+          this.regexNativeComposition.cellNative.loaded(place),
+          this.regexNativeComposition.regexNativeContext.at,
+        );
+        this.regexNativeComposition.cellNative.cleared(groups);
+      }
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.open(retry);
+
+    for (let index = 0; index < agains.length; index++) {
+      const again = agains[index];
+      if (again == undefined || index == agains.length - 1) {
+        continue;
+      }
+
+      const other =
+        this.regexNativeComposition.regexNativeContext.made.block(
+          "choice.other",
+        );
+
+      this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+        this.isWhich(which, index),
+        again,
+        other,
+      );
+      this.regexNativeComposition.regexNativeContext.made.open(other);
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.branch(
+      agains[agains.length - 1] ?? fail,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(join);
+
+    return retry;
+  }
+
+  private look(
+    inner: Read<RegexNode>,
+    isBehind: boolean,
+    isNegated: boolean,
+    fail: LLVMBlock,
+  ): void {
+    const place = this.regexNativeComposition.cellNative.newSlot("look");
+    const height =
+      this.regexNativeComposition.cellNative.newSlot("look.height");
+    const isBack = this.regexNativeComposition.regexNativeContext.isBack;
+    const isTopWanted =
+      this.regexNativeComposition.regexNativeContext.isTopWanted;
+    const apart =
+      this.regexNativeComposition.regexNativeContext.made.block("look.apart");
+    let failed = fail;
+
+    if (isNegated) {
+      failed = apart;
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+      place,
+    );
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.height,
+      ),
+      height,
+    );
+    this.regexNativeComposition.regexNativeContext.isBack = isBehind;
+    this.regexNativeComposition.regexNativeContext.isTopWanted = false;
+    this.node(inner, failed, undefined);
+    this.regexNativeComposition.regexNativeContext.isBack = isBack;
+    this.regexNativeComposition.regexNativeContext.isTopWanted = isTopWanted;
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(height),
+      this.regexNativeComposition.regexNativeContext.height,
+    );
+
+    if (!isNegated) {
+      this.regexNativeComposition.regexNativeContext.made.store(
+        this.regexNativeComposition.cellNative.loaded(place),
+        this.regexNativeComposition.regexNativeContext.at,
+      );
+      this.regexNativeComposition.regexNativeContext.made.branch(apart);
+      this.regexNativeComposition.regexNativeContext.made.open(apart);
+
+      return;
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.branch(fail);
+    this.regexNativeComposition.regexNativeContext.made.open(apart);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(place),
+      this.regexNativeComposition.regexNativeContext.at,
+    );
+    this.regexNativeComposition.cellNative.cleared(
+      this.regexNativeComposition.regexNativeContext.looks.groupsIn(inner),
+    );
+  }
+
+  private edge(edge: RegexEdge, fail: LLVMBlock): void {
+    const pass =
+      this.regexNativeComposition.regexNativeContext.made.block("edge.pass");
+    const isThere = this.isEdge(
+      edge,
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+    );
+
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      isThere,
+      pass,
+      fail,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(pass);
+  }
+
+  private isEdge(edge: RegexEdge, place: LLVMValue): LLVMValue {
+    const before = this.regexNativeComposition.cellNative.added(place, -1);
+
+    switch (edge) {
+      case RegexEdge.Start:
+        return this.isPlace(
+          place,
+          this.regexNativeComposition.cellNative.number(0),
+        );
+      case RegexEdge.End:
+        return this.isPlace(
+          place,
+          this.regexNativeComposition.regexNativeContext.made.param(1),
+        );
+      case RegexEdge.LineStart:
+        return this.isOneOf(before, lineBreakRanges(), true);
+      case RegexEdge.LineEnd:
+        return this.isOneOf(place, lineBreakRanges(), true);
+      default:
+        break;
+    }
+
+    const isWide = edge == RegexEdge.WideWord || edge == RegexEdge.WideInner;
+    const words = wordRanges(isWide);
+    const first = this.isOneOf(before, words, false);
+    const second = this.isOneOf(place, words, false);
+    const isWord = edge == RegexEdge.Word || edge == RegexEdge.WideWord;
+    if (isWord) {
+      return this.regexNativeComposition.cellNative.compared(
+        IrIntPredicate.NotEqual,
+        first,
+        second,
+      );
+    }
+
+    return this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.Equal,
+      first,
+      second,
+    );
+  }
+
+  public readonly isPlace(first: LLVMValue, second: LLVMValue): LLVMValue {
+    return this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.Equal,
+      first,
+      second,
+    );
+  }
+
+  private isOneOf(
+    place: LLVMValue,
+    ranges: Read<int[]>,
+    isOutside: boolean,
+  ): LLVMValue {
+    const slot = this.regexNativeComposition.regexNativeContext.made.slot(
+      "i1",
+      "edge.in",
+    );
+    const inside =
+      this.regexNativeComposition.regexNativeContext.made.block("edge.inside");
+    const done =
+      this.regexNativeComposition.regexNativeContext.made.block("edge.done");
+    const isThere = this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.UnsignedLess,
+      place,
+      this.regexNativeComposition.regexNativeContext.made.param(1),
+    );
+
+    if (isOutside) {
+      this.regexNativeComposition.regexNativeContext.made.store(
+        this.regexNativeComposition.regexNativeContext.made.integer("i1", "1"),
+        slot,
+      );
+    } else {
+      this.regexNativeComposition.regexNativeContext.made.store(
+        this.regexNativeComposition.regexNativeContext.made.integer("i1", "0"),
+        slot,
+      );
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      isThere,
+      inside,
+      done,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(inside);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.unitNative.isIn(
+        this.regexNativeComposition.unitNative.unitAt(place),
+        ranges,
+      ),
+      slot,
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(done);
+    this.regexNativeComposition.regexNativeContext.made.open(done);
+
+    return this.regexNativeComposition.regexNativeContext.made.load("i1", slot);
+  }
+}

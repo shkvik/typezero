@@ -60,7 +60,7 @@ import {
 } from "./types/ir-function.types.tz";
 
 export class IrFunction {
-  public readonly callee: IrCallee;
+  readonly callee: IrCallee;
   private readonly context: LLVMContext;
   private readonly parser: IrTypes;
   private readonly builder: LLVMBuilder;
@@ -68,7 +68,7 @@ export class IrFunction {
   private readonly entry: LLVMBlock;
   private readonly start: LLVMBlock;
 
-  public constructor(
+  constructor(
     module: IrModule,
     name: string,
     result: string,

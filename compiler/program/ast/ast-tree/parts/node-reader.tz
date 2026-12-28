@@ -1,0 +1,62 @@
+import {
+  kMissingClassDecl,
+  kMissingExpr,
+  kMissingFunctionDecl,
+  kMissingStmt,
+  kMissingTypeRef,
+} from "../const/ast-tree.const.tz";
+import { ClassDecl } from "../../types/ast.types.classes.tz";
+import { Expr } from "../../types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../types/ast.types.functions.tz";
+import { Stmt, StmtKind } from "../../types/ast.types.statements.tz";
+import { TypeRef } from "../../types/ast.types.types.tz";
+import { AstTreeComposition } from "../ast-tree-composition.tz";
+
+export class NodeReader {
+  constructor(private readonly astTreeComposition: AstTreeComposition) {}
+
+  public readonly exprOf(id: int): Expr {
+    const expr = this.astTreeComposition.tables.exprs[id];
+    if (expr == undefined) {
+      return kMissingExpr;
+    }
+
+    return expr;
+  }
+
+  public readonly stmtOf(id: int): Stmt {
+    const stmt = this.astTreeComposition.tables.stmts[id];
+    if (stmt == undefined) {
+      return kMissingStmt;
+    }
+
+    return stmt;
+  }
+
+  public readonly typeRefOf(id: int): TypeRef {
+    const typeRef = this.astTreeComposition.tables.typeRefs[id];
+    if (typeRef == undefined) {
+      return kMissingTypeRef;
+    }
+
+    return typeRef;
+  }
+
+  public readonly functionOf(id: int): FunctionDecl {
+    const stmt = this.astTreeComposition.tables.stmts[id];
+    if (stmt == undefined || stmt.kind != StmtKind.Function) {
+      return kMissingFunctionDecl;
+    }
+
+    return stmt;
+  }
+
+  public readonly classOf(id: int): ClassDecl {
+    const stmt = this.astTreeComposition.tables.stmts[id];
+    if (stmt == undefined || stmt.kind != StmtKind.Class) {
+      return kMissingClassDecl;
+    }
+
+    return stmt;
+  }
+}

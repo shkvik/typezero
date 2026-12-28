@@ -17,13 +17,13 @@ export class Cursor {
   private recovering: boolean;
   private discarding: int;
   private resumedAt: int;
-  public errors: SourceError[];
+  errors: SourceError[];
 
   public takeTokens(): Token[] {
     return replace(this.tokens, []);
   }
 
-  public constructor(tokens: Own<Token[]>) {
+  constructor(tokens: Own<Token[]>) {
     this.tokens = tokens;
     this.at = 0;
     this.recovering = false;

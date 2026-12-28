@@ -4,13 +4,13 @@
  */
 export declare class Map<K, V> {
   /** A map of nothing, or of the pairs of an array, an iterator or a map. */
-  public constructor();
-  public constructor(
+  constructor();
+  constructor(
     entries: Iterable<Own<[K, V]>> | Iterator<Own<[K, V]>>,
   );
 
   /** How many keys there are. */
-  public readonly size: int;
+  readonly size: int;
 
   /** The value of the key. */
   public readonly get(key: Read<K>): Read<V> | undefined;
@@ -51,11 +51,11 @@ export declare class Map<K, V> {
  */
 export declare class Set<T> {
   /** A set of nothing, or of the items of an array, an iterator or a set. */
-  public constructor();
-  public constructor(items: Iterable<Own<T>> | Iterator<Own<T>>);
+  constructor();
+  constructor(items: Iterable<Own<T>> | Iterator<Own<T>>);
 
   /** How many values there are. */
-  public readonly size: int;
+  readonly size: int;
 
   /** Adds the value and gives the set itself. */
   public add(value: Own<T>): Mut<Set<T>>;

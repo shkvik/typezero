@@ -20,7 +20,7 @@ export class ScopesCommand {
   private readonly entry?: string;
   private readonly report: ProgramReport;
 
-  public constructor(args: Read<string[]>) {
+  constructor(args: Read<string[]>) {
     this.entry = args[3];
     this.report = new ProgramReport();
   }

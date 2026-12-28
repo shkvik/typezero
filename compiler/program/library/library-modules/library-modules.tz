@@ -14,7 +14,7 @@ import {
 export class LibraryModules {
   private readonly globalsByName: Map<string, LibraryGlobal>;
 
-  public constructor() {
+  constructor() {
     this.globalsByName = new Map<string, LibraryGlobal>();
 
     for (const global of kLibraryGlobals) {

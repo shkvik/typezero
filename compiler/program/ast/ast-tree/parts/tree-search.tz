@@ -1,0 +1,92 @@
+import { FunctionDecl } from "../../types/ast.types.functions.tz";
+import { AstList } from "../../types/ast.types.span.tz";
+import { StmtKind } from "../../types/ast.types.statements.tz";
+import { AstTreeComposition } from "../ast-tree-composition.tz";
+
+export class TreeSearch {
+  constructor(private readonly astTreeComposition: AstTreeComposition) {}
+
+  public readonly countOf(list: AstList | undefined): int {
+    if (list == undefined) {
+      return 0;
+    }
+
+    return list.end - list.start;
+  }
+
+  public readonly holdsStmt(list: AstList | undefined, id: int): boolean {
+    if (list == undefined) {
+      return false;
+    }
+
+    for (let index = list.start; index < list.end; index++) {
+      if (this.astTreeComposition.tables.stmtIds[index] == id) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly functionNamed(
+    list: AstList | undefined,
+    name: string,
+  ): FunctionDecl | undefined {
+    if (list == undefined) {
+      return undefined;
+    }
+
+    for (let index = list.start; index < list.end; index++) {
+      const stmt =
+        this.astTreeComposition.tables.stmts[
+          this.astTreeComposition.tables.stmtIds[index] ?? -1
+        ];
+      if (stmt?.kind == StmtKind.Function && stmt.name == name) {
+        return stmt;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly hasFunctionNamed(
+    list: AstList | undefined,
+    name: string,
+  ): boolean {
+    return this.functionNamed(list, name) != undefined;
+  }
+
+  private readonly functionsNamed(
+    list: AstList | undefined,
+    name: string,
+  ): FunctionDecl[] {
+    const found: FunctionDecl[] = [];
+    if (list == undefined) {
+      return found;
+    }
+
+    for (let index = list.start; index < list.end; index++) {
+      const stmt =
+        this.astTreeComposition.tables.stmts[
+          this.astTreeComposition.tables.stmtIds[index] ?? -1
+        ];
+      if (stmt?.kind == StmtKind.Function && stmt.name == name) {
+        found.push(stmt);
+      }
+    }
+
+    return found;
+  }
+
+  public readonly classIds(): int[] {
+    const ids: int[] = [];
+
+    for (let id = 0; id < this.astTreeComposition.tables.stmts.length; id++) {
+      if (this.astTreeComposition.tables.stmts[id]?.kind == StmtKind.Class) {
+        ids.push(id);
+      }
+    }
+
+    return ids;
+  }
+}

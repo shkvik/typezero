@@ -1,0 +1,386 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { FunctionPlace } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Access,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  ClassDeclDraft,
+  MemberName,
+  Modifiers,
+} from "../types/file-parser.types.classes.tz";
+import {
+  ClassMember,
+  Decorator,
+} from "../../../../program/syntax/types/syntax.types.classes.tz";
+import { FunctionDecl } from "../../../../program/syntax/types/syntax.types.functions.tz";
+import { BlockStmt } from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class ClassMemberParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public readonly memberAccessorAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    return (
+      (this.parserComposition.parserContext.cursor.is(TokenKind.Get) ||
+        this.parserComposition.parserContext.cursor.is(TokenKind.Set)) &&
+      !next.newline &&
+      (next.kind == TokenKind.Identifier ||
+        kTokenTable.isKeyword(next.kind) ||
+        next.kind == TokenKind.String)
+    );
+  }
+
+  public classMember(declaration: ClassDeclDraft): void {
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+      return;
+    }
+
+    const decorators = this.parserComposition.classParser.decorators();
+
+    if (this.parserComposition.parserContext.cursor.isRecovering()) {
+      return;
+    }
+
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const loc = head.start;
+    const modifiers = this.parserComposition.modifierParser.modifiers();
+    if (modifiers.staticBlock) {
+      return;
+    }
+    if (this.memberAccessorAhead()) {
+      return this.memberAccessor(loc);
+    }
+    if (
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBracket) &&
+      !this.parserComposition.parserContext.cursor.symbolKeyAhead()
+    ) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.MemberNameInBrackets,
+      );
+      this.parserComposition.parserContext.cursor.skipBracketed();
+
+      return this.parserComposition.classParser.skipClassMember();
+    }
+
+    const member = this.memberName(modifiers);
+    if (member == undefined) {
+      return;
+    }
+    if (
+      this.parserComposition.parserContext.cursor.is(TokenKind.LParen) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.Less)
+    ) {
+      return this.classMethod(declaration, modifiers, decorators, loc, member);
+    }
+    if (member.generator || modifiers.isAsync) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+      const code = this.methodParenCode(member.generator);
+
+      return this.parserComposition.parserContext.cursor.error(
+        token.start,
+        code,
+      );
+    }
+
+    this.parserComposition.classParser.classField(
+      declaration,
+      modifiers,
+      decorators,
+      loc,
+      member,
+    );
+  }
+
+  public memberAccessor(loc: int): void {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.peek();
+
+    this.reportAccessor(loc, keyword.kind, name.text);
+    this.parserComposition.classParser.skipClassMember();
+  }
+
+  private reportAccessor(loc: int, keyword: TokenKind, name: string): void {
+    if (keyword == TokenKind.Get) {
+      return this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.GettersNotSupported,
+        { word: name },
+      );
+    }
+
+    const setter = this.setterName(name);
+
+    this.parserComposition.parserContext.cursor.report(
+      loc,
+      Code.SettersNotSupported,
+      {
+        word: setter,
+      },
+    );
+  }
+
+  private readonly setterName(name: string): string {
+    const first = name.slice(0, 1);
+    const rest = name.slice(1);
+    const capital = first.toUpperCase();
+
+    return `set${capital}${rest}`;
+  }
+
+  public readonly methodParenCode(generator: boolean): Code {
+    if (generator) {
+      return Code.ExpectedParenAfterGeneratorName;
+    }
+
+    return Code.ExpectedParenAfterAsyncName;
+  }
+
+  private memberName(modifiers: Modifiers): MemberName | undefined {
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const start = head.start;
+    const generator = this.parserComposition.parserContext.cursor.accept(
+      TokenKind.Star,
+    );
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const name = this.parserComposition.objectTypeParser.fieldName();
+    if (name == undefined) {
+      return undefined;
+    }
+    if (token.hash) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.NoPrivateName,
+        {
+          word: name,
+        },
+      );
+      modifiers.access = Access.Private;
+    }
+
+    return {
+      loc: token.start,
+      start,
+      name,
+      generator,
+      constructorName: token.kind == TokenKind.Constructor,
+    };
+  }
+
+  private classMethod(
+    declaration: ClassDeclDraft,
+    modifiers: Read<Modifiers>,
+    decorators: Own<Decorator[]>,
+    loc: int,
+    member: MemberName,
+  ): void {
+    const constructor = member.constructorName && !modifiers.isStatic;
+    const abstractMethod = modifiers.isAbstract && !constructor;
+
+    if (modifiers.accessor) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.AccessorBeforeMethod,
+      );
+    }
+
+    const first = decorators[0];
+    if (first != undefined && constructor) {
+      this.parserComposition.parserContext.cursor.report(
+        first.loc,
+        Code.DecoratedConstructor,
+      );
+    }
+
+    const role: ClassMember = {
+      access: modifiers.access,
+      isOverride: modifiers.isOverride && !constructor,
+      isReadonly: modifiers.readonly && !constructor && !modifiers.isStatic,
+      decorators: this.parserComposition.classParser.methodDecorators(
+        decorators,
+        constructor,
+      ),
+      method: this.methodKind(modifiers, constructor),
+    };
+
+    this.reportMethodModifiers(modifiers, member.generator, constructor, loc);
+    const method = this.parserComposition.functionParser.method(
+      member.loc,
+      member.name,
+      member.start,
+      member.generator && !constructor,
+      modifiers.isAsync && !constructor,
+      FunctionPlace.Declared,
+      role,
+    );
+
+    if (this.parserComposition.parserContext.cursor.isRecovering()) {
+      return;
+    }
+    if (abstractMethod) {
+      return this.addAbstractMethod(declaration, method, member);
+    }
+
+    if (method.body == undefined) {
+      return this.reportMissingBody(method, member);
+    }
+    if (!this.parserComposition.classParser.isConstructor(method)) {
+      declaration.methods.push(method);
+
+      return;
+    }
+
+    this.addConstructor(declaration, method);
+  }
+
+  private readonly methodKind(
+    modifiers: Read<Modifiers>,
+    constructor: boolean,
+  ): MethodKind {
+    if (constructor) {
+      return MethodKind.Constructor;
+    }
+    if (modifiers.isStatic) {
+      return MethodKind.Static;
+    }
+    if (modifiers.isAbstract) {
+      return MethodKind.Abstract;
+    }
+
+    return MethodKind.Instance;
+  }
+
+  private reportMissingBody(method: FunctionDecl, member: MemberName): void {
+    if (this.parserComposition.classParser.isConstructor(method)) {
+      return this.parserComposition.parserContext.cursor.report(
+        member.loc,
+        Code.ConstructorWithoutBody,
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.report(
+      member.loc,
+      Code.MethodWithoutBody,
+      {
+        word: member.name,
+      },
+    );
+  }
+
+  private addAbstractMethod(
+    declaration: ClassDeclDraft,
+    method: Own<FunctionDecl>,
+    member: MemberName,
+  ): void {
+    if (method.body != undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        member.loc,
+        Code.AbstractMethodBody,
+        {
+          word: member.name,
+          other: declaration.name,
+        },
+      );
+    }
+
+    const body: BlockStmt = { kind: StmtKind.Block, loc: member.loc, body: [] };
+    const source = method.bodySource;
+    const bodied = this.parserComposition.classParser.withBody(
+      method,
+      body,
+      source,
+    );
+
+    declaration.methods.push(bodied);
+  }
+
+  private addConstructor(
+    declaration: ClassDeclDraft,
+    method: Own<FunctionDecl>,
+  ): void {
+    const returnType = method.returnType;
+    if (returnType != undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        returnType.loc,
+        Code.ConstructorReturnType,
+      );
+    }
+
+    const filled =
+      this.parserComposition.parameterFieldParser.withParameterFields(
+        declaration,
+        method,
+      );
+
+    declaration.constructors.push(filled);
+  }
+
+  private readonly constructorModifier(modifiers: Read<Modifiers>): TokenKind {
+    if (modifiers.isOverride) {
+      return TokenKind.Override;
+    }
+
+    return TokenKind.Abstract;
+  }
+
+  public reportMethodModifiers(
+    modifiers: Read<Modifiers>,
+    generator: boolean,
+    constructor: boolean,
+    loc: int,
+  ): void {
+    if (generator && constructor) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.GeneratorConstructor,
+      );
+    }
+    if (modifiers.isAsync && constructor) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.AsyncConstructor,
+      );
+    }
+    if (modifiers.readonly && constructor) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.ReadonlyNotMethod,
+        {
+          word: "a constructor",
+        },
+      );
+    }
+    if (modifiers.readonly && modifiers.isStatic) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.ReadonlyNotMethod,
+        {
+          word: "a static method",
+        },
+      );
+    }
+    if ((modifiers.isOverride || modifiers.isAbstract) && constructor) {
+      const found = this.constructorModifier(modifiers);
+
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.ConstructorModifier,
+        {
+          found,
+        },
+      );
+    }
+    if (modifiers.isAbstract && modifiers.isStatic) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.AbstractStaticMethod,
+      );
+    }
+  }
+}

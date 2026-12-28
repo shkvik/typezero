@@ -1,0 +1,34 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Details } from "../../../../diagnostic/types/message.types.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { SourceLines } from "../../../../program/source-lines/source-lines.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class ScopeErrors {
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+  ) {}
+
+  public report(loc: int, code: Code, details: Details): void {
+    this.scopeTraversalComposition.scopeTraversalContext.errors.push({
+      code,
+      loc,
+      details,
+    });
+  }
+
+  public readonly lineOf(program: Read<Program>, loc: int): string {
+    const module =
+      program.modules[
+        this.scopeTraversalComposition.scopeTraversalContext.module
+      ];
+    if (module == undefined) {
+      return "?";
+    }
+
+    const lines = new SourceLines(module.source.text);
+    const place = lines.placeOf(loc);
+
+    return `${place.line}`;
+  }
+}

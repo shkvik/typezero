@@ -1,0 +1,176 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  Stmt,
+  SwitchCase,
+} from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class SwitchParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public switchStatement(): Stmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const loc = keyword.start;
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.LParen,
+      Code.ExpectedAfterSwitch,
+    );
+    const discriminant = this.parserComposition.expressionParser.sequence();
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RParen,
+      Code.ExpectedAfterSwitchValue,
+    );
+    const cases: SwitchCase[] = [];
+    const opened = this.parserComposition.parserContext.cursor.expect(
+      TokenKind.LBrace,
+      Code.ExpectedSwitchCasesStart,
+    );
+    if (!opened) {
+      return { kind: StmtKind.Switch, loc, discriminant, cases };
+    }
+
+    let hasDefault = false;
+
+    while (
+      this.parserComposition.parserContext.cursor.is(TokenKind.Case) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.Default)
+    ) {
+      const label = this.parserComposition.parserContext.cursor.peek();
+      const isDefault = label.kind == TokenKind.Default;
+      if (isDefault && hasDefault) {
+        this.parserComposition.parserContext.cursor.report(
+          label.start,
+          Code.OneDefaultInSwitch,
+        );
+      }
+      if (isDefault) {
+        hasDefault = true;
+      }
+
+      const clause = this.switchCase();
+
+      cases.push(clause);
+    }
+
+    this.closeSwitch();
+
+    return { kind: StmtKind.Switch, loc, discriminant, cases };
+  }
+
+  private closeSwitch(): void {
+    if (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RBrace)
+    ) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      return this.parserComposition.objectTypeParser.skipBraced(
+        token.start,
+        Code.ExpectedCaseOrDefault,
+        {
+          found: token.kind,
+        },
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBrace,
+      Code.ExpectedSwitchClose,
+    );
+  }
+
+  private switchCase(): SwitchCase {
+    const label = this.parserComposition.parserContext.cursor.next();
+    const loc = label.start;
+
+    if (label.kind == TokenKind.Default) {
+      this.parserComposition.parserContext.cursor.expect(
+        TokenKind.Colon,
+        Code.ExpectedAfterDefault,
+      );
+      const body = this.caseBody();
+
+      return { loc, test: undefined, body };
+    }
+
+    const first = this.parserComposition.parserContext.cursor.peek();
+    const test = this.parserComposition.expressionParser.expression();
+
+    this.rejectCaseList(first.start);
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.Colon,
+      Code.ExpectedAfterCaseValue,
+    );
+    const body = this.caseBody();
+
+    return { loc, test, body };
+  }
+
+  private rejectCaseList(start: int): void {
+    const comma = this.parserComposition.parserContext.cursor.peek();
+    if (comma.kind != TokenKind.Comma) {
+      return;
+    }
+
+    const word = this.writtenFrom(start);
+
+    this.parserComposition.parserContext.cursor.next();
+    const second = this.parserComposition.parserContext.cursor.peek();
+
+    this.parserComposition.expressionParser.expression();
+    const other = this.writtenFrom(second.start);
+
+    this.parserComposition.parserContext.cursor.report(
+      comma.start,
+      Code.CaseValueList,
+      {
+        word,
+        other,
+      },
+    );
+
+    while (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    ) {
+      this.parserComposition.expressionParser.expression();
+    }
+  }
+
+  private readonly writtenFrom(start: int): string {
+    const span = this.parserComposition.parserContext.cursor.spanFrom(start);
+
+    return this.parserComposition.literalParser.written(span.start, span.end);
+  }
+
+  public statementWithRecovery(topLevel: boolean): Stmt {
+    const start = this.parserComposition.parserContext.cursor.mark();
+    const statement =
+      this.parserComposition.statementParser.statement(topLevel);
+
+    if (this.parserComposition.parserContext.cursor.isRecovering()) {
+      this.parserComposition.parserContext.cursor.recoverStatement(start);
+    }
+
+    return statement;
+  }
+
+  private caseBody(): Stmt[] {
+    const body: Stmt[] = [];
+
+    while (
+      !this.parserComposition.parserContext.cursor.is(TokenKind.Case) &&
+      !this.parserComposition.parserContext.cursor.is(TokenKind.Default) &&
+      !this.parserComposition.parserContext.cursor.is(TokenKind.RBrace) &&
+      !this.parserComposition.parserContext.cursor.is(TokenKind.End)
+    ) {
+      const statement = this.statementWithRecovery(false);
+
+      body.push(statement);
+    }
+
+    return body;
+  }
+}

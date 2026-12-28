@@ -1,8 +1,8 @@
 
 class ChildShared {
-  public static pipeCount: int = 0;
-  public static jobBits: uint64 = 0;
-  public static isJobTried: boolean = false;
+  static pipeCount: int = 0;
+  static jobBits: uint64 = 0;
+  static isJobTried: boolean = false;
 }
 
 function invalidHandle(): uint64 {
@@ -59,29 +59,29 @@ function childJobMade(): uint64 {
 }
 
 class ChildRun {
-  public error: int;
-  public pipeError: int;
-  public isStarted: boolean;
-  public overflow: int;
-  public isBatch: boolean;
-  public system: uint32;
-  public pid: int;
-  public status: int;
-  public signal: int;
-  public output: ByteStore;
-  public errors: ByteStore;
+  error: int;
+  pipeError: int;
+  isStarted: boolean;
+  overflow: int;
+  isBatch: boolean;
+  system: uint32;
+  pid: int;
+  status: int;
+  signal: int;
+  output: ByteStore;
+  errors: ByteStore;
   private readonly servers: Raw<uint8>;
   private readonly clients: Raw<uint8>;
   private readonly overlapped: Raw<uint8>;
   private readonly chunks: Raw<uint8>;
   private pending: int;
-  public buffered: int;
+  buffered: int;
 
   @Unsafe({
     uses: [UnsafeUse.Foreign, UnsafeUse.Memory],
     reason: "the rooms are released by the dispose of the run",
   })
-  public constructor() {
+  constructor() {
     this.error = noError();
     this.pipeError = noError();
     this.isStarted = false;

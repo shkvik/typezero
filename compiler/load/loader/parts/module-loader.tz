@@ -1,0 +1,233 @@
+import { dirname } from "node:path";
+import {
+  ModuleName,
+  ModulePath,
+} from "../../../program/ast/types/ast.types.modules.tz";
+import {
+  LinkKind,
+  Module,
+  ModuleLink,
+} from "../../../program/module/types/module.types.tz";
+import { ResolutionKind } from "../../module-resolver/types/module-resolver.types.tz";
+import { ModuleResolver } from "../../module-resolver/module-resolver.tz";
+import { PackageInfo } from "../../package-graph/types/package-graph.types.tz";
+import { ModuleState, OpenModule, Request } from "../types/loader.types.tz";
+import { LoaderComposition } from "../loader-composition.tz";
+
+export class ModuleLoader {
+  private readonly resolver: ModuleResolver;
+
+  constructor(
+    private readonly loaderComposition: LoaderComposition,
+    packages: Own<readonly PackageInfo[]>,
+  ) {
+    this.resolver = new ModuleResolver(packages);
+  }
+
+  public give(path: string): void {
+    this.resolver.give(path);
+  }
+
+  private readonly isLate(id: int): boolean {
+    const path =
+      this.loaderComposition.loaderContext.opened[id]?.parsed.source.path;
+
+    return (
+      path != undefined &&
+      this.loaderComposition.loaderContext.lateKeys.has(
+        this.loaderComposition.fileLoader.keyOf(path),
+      )
+    );
+  }
+
+  public visit(id: int): void {
+    const isLate = this.isLate(id);
+
+    this.setState(id, ModuleState.Loading);
+
+    const requests = this.requests(id);
+
+    for (let index = 0; index < requests.length; index++) {
+      const request = requests[index];
+      const target = this.linkedTarget(request);
+      if (target == undefined) {
+        continue;
+      }
+      if (isLate) {
+        this.loaderComposition.loaderContext.late.push(target);
+      } else if (this.stateOf(target) == ModuleState.New) {
+        this.visit(target);
+      }
+
+      const asked = this.askedRequests(target, request.names);
+
+      for (const one of asked.drain()) {
+        requests.push(one);
+      }
+    }
+
+    this.setState(id, ModuleState.Loaded);
+    this.loaderComposition.loaderContext.order.push(id);
+  }
+
+  private setState(id: int, state: ModuleState): void {
+    const module = this.loaderComposition.loaderContext.opened[id];
+    if (module != undefined) {
+      module.state = state;
+    }
+  }
+
+  public readonly stateOf(id: int): ModuleState | undefined {
+    return this.loaderComposition.loaderContext.opened[id]?.state;
+  }
+
+  private linkedTarget(request: Read<Request>): int | undefined {
+    const link = this.linked(request);
+    const target = this.linkTarget(link);
+
+    this.loaderComposition.loaderContext.opened[request.owner]?.links.push(
+      link,
+    );
+
+    return target;
+  }
+
+  private readonly linkTarget(link: Read<ModuleLink>): int | undefined {
+    if (link.kind != LinkKind.Module) {
+      return undefined;
+    }
+
+    return link.target;
+  }
+
+  private readonly requests(id: int): Request[] {
+    const requests: Request[] = [];
+    const module = this.loaderComposition.loaderContext.opened[id];
+    if (module == undefined) {
+      return requests;
+    }
+
+    const file = module.parsed.file;
+
+    for (const decl of file.imports) {
+      const names = this.askedNames(decl.names);
+
+      requests.push({
+        owner: id,
+        from: decl.from,
+        names,
+        isImplicit: false,
+      });
+    }
+
+    for (const decl of file.exports) {
+      const from = decl.from;
+      if (from != undefined && !module.isDeclarationOnly) {
+        const names = this.askedNames(decl.names);
+
+        requests.push({ owner: id, from, names, isImplicit: false });
+      }
+    }
+
+    for (const decl of module.implicit) {
+      const names = this.askedNames(decl.names);
+
+      requests.push({
+        owner: id,
+        from: decl.from,
+        names,
+        isImplicit: true,
+      });
+    }
+
+    requests.sort((first, second) => first.from.loc - second.from.loc);
+
+    return requests;
+  }
+
+  private readonly askedRequests(id: int, names: Read<string[]>): Request[] {
+    const requests: Request[] = [];
+    const module = this.loaderComposition.loaderContext.opened[id];
+    if (module == undefined || !module.isDeclarationOnly) {
+      return requests;
+    }
+
+    for (const decl of module.parsed.file.exports) {
+      const from = decl.from;
+      if (from == undefined || this.isLinked(module, from)) {
+        continue;
+      }
+
+      const asked = decl.names.filter((name) => names.includes(name.as));
+      if (asked.length > 0) {
+        const theirs = this.askedNames(asked);
+
+        requests.push({
+          owner: id,
+          from,
+          names: theirs,
+          isImplicit: false,
+        });
+      }
+    }
+
+    return requests;
+  }
+
+  private readonly askedNames(names: Read<ModuleName[]>): string[] {
+    return names.map((name) => name.name);
+  }
+
+  private readonly isLinked(
+    module: Read<OpenModule>,
+    from: ModulePath,
+  ): boolean {
+    return module.links.some((link) => link.from.loc == from.loc);
+  }
+
+  private linked(request: Read<Request>): ModuleLink {
+    const id = request.owner;
+    const from = request.from;
+
+    if (request.isImplicit) {
+      return this.loaderComposition.libraryLoader.linkedImplicit(from);
+    }
+
+    const file = this.loaderComposition.loaderContext.opened[id]?.file ?? "";
+    const directory = dirname(file);
+    const fromLibrary =
+      this.loaderComposition.loaderContext.opened[id]?.parsed.source
+        .isLibrary == true;
+    const home = this.loaderComposition.loaderContext.packageOf.get(id) ?? 0;
+    const resolution = this.resolver.resolve(
+      directory,
+      from.path,
+      fromLibrary,
+      home,
+    );
+    if (resolution.kind == ResolutionKind.File) {
+      return this.loaderComposition.fileLoader.linkedFile(
+        from,
+        resolution.file,
+        resolution.package,
+      );
+    }
+    if (resolution.kind == ResolutionKind.Library) {
+      return this.loaderComposition.libraryLoader.linkedNamed(
+        from,
+        resolution.name,
+      );
+    }
+    if (resolution.kind == ResolutionKind.Problem) {
+      this.loaderComposition.loaderContext.opened[id]?.problems.push({
+        code: resolution.code,
+        loc: from.loc,
+        details: resolution.details,
+      });
+
+      return { kind: LinkKind.Missing, from };
+    }
+
+    return { kind: LinkKind.Package, from };
+  }
+}

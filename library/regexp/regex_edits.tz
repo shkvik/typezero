@@ -15,10 +15,10 @@ import {
 } from "./regex_walk.tz";
 
 export class RegexEdit {
-  public readonly builder: TextBuilder;
-  public kept: int;
+  readonly builder: TextBuilder;
+  kept: int;
 
-  public constructor() {
+  constructor() {
     this.builder = new TextBuilder();
     this.kept = 0;
   }

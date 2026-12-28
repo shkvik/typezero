@@ -30,7 +30,7 @@ export class DeclarationTypes {
   private readonly context: TypeContext;
   private declarations: TypedDeclaration[];
 
-  public constructor(module: int, file: SourceFile, isLibrary: boolean) {
+  constructor(module: int, file: SourceFile, isLibrary: boolean) {
     this.module = module;
     this.file = file;
     this.isLibrary = isLibrary;

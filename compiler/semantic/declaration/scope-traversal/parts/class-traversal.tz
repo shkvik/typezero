@@ -1,0 +1,372 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  Decorator,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  DeclaredClass,
+  DeclaredMember,
+  DeclaredMemberKind,
+} from "../../../../program/ast/types/ast.types.declarations.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class ClassTraversal {
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+    private readonly partMethods: Own<FunctionDecl[]>,
+  ) {}
+
+  public traverseFunction(program: Read<Program>, fn: FunctionDecl): void {
+    const tree = program.tree;
+
+    this.traverseDecorators(
+      program,
+      tree.decoratorsOf(fn.role?.decoratorsList) ?? [],
+    );
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.enterFunction();
+    this.declareOwnName(fn);
+    const typeParams = tree.typeParamsOf(fn.typeParamsList);
+
+    this.scopeTraversalComposition.declarationTraversal.declareTypeParams(
+      program,
+      typeParams,
+    );
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      this.scopeTraversalComposition.declarationTraversal.declareValue(
+        program,
+        { name: param.name, kind: SymbolKind.Parameter, loc: param.loc },
+        false,
+      );
+    }
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      this.traverseParam(program, param);
+    }
+
+    const returnType = tree.typeRefAt(fn.returnTypeId);
+
+    this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+      program,
+      returnType,
+      MarkPlace.Result,
+    );
+
+    const body = tree.blockAt(fn.bodyId);
+    const targets = replace(
+      this.scopeTraversalComposition.scopeTraversalContext.jumpTargets,
+      [],
+    );
+
+    if (body != undefined) {
+      const bodyItem = tree.stmtsOf(body.bodyList);
+
+      this.scopeTraversalComposition.declarationTraversal.declareStatements(
+        program,
+        bodyItem,
+      );
+      const bodyBody = tree.stmtsOf(body.bodyList);
+
+      this.scopeTraversalComposition.statementTraversal.traverseStatements(
+        program,
+        bodyBody,
+      );
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.jumpTargets = targets;
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.leaveFunction();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private declareOwnName(fn: FunctionDecl): void {
+    const name = fn.ownName;
+    if (name != "") {
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.declareValue(
+        { name, kind: SymbolKind.Function, loc: fn.loc },
+        true,
+      );
+    }
+  }
+
+  private traverseParam(program: Read<Program>, param: Param): void {
+    const tree = program.tree;
+
+    const form = param.form;
+
+    const decorators = tree.decoratorsOf(param.decoratorsList);
+
+    this.traverseDecorators(program, decorators);
+    const typeRef = tree.typeRefAt(param.typeId);
+    const place = this.scopeTraversalComposition.markTraversal.paramPlace(
+      form.kind == ParamKind.Rest,
+    );
+
+    this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+      program,
+      typeRef,
+      place,
+    );
+
+    if (form.kind == ParamKind.Defaulted) {
+      this.scopeTraversalComposition.scopeTraversalContext.defaultOf =
+        param.name;
+      const defaultValue = tree.exprOf(form.defaultValueId);
+
+      this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+        program,
+        defaultValue,
+      );
+      this.scopeTraversalComposition.scopeTraversalContext.defaultOf = "";
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.markLive(
+      param.name,
+    );
+  }
+
+  private traverseDecorators(
+    program: Read<Program>,
+    decorators: Read<Decorator[]>,
+  ): void {
+    const tree = program.tree;
+
+    for (const decorator of decorators) {
+      const expr = tree.exprOf(decorator.exprId);
+
+      this.scopeTraversalComposition.expressionTraversal.traverseExpr(
+        program,
+        expr,
+      );
+    }
+  }
+
+  public traverseClass(program: Read<Program>, decl: ClassDecl): void {
+    const tree = program.tree;
+
+    const decorators = tree.decoratorsOf(decl.decoratorsList);
+
+    this.traverseDecorators(program, decorators);
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.enterFunction();
+
+    const methods = this.ownMethods(program, decl);
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    const typeParams = tree.typeParamsOf(decl.typeParamsList);
+
+    this.scopeTraversalComposition.declarationTraversal.declareTypeParams(
+      program,
+      typeParams,
+    );
+    this.traverseBase(program, tree.typeRefAt(decl.baseId), decl.name ?? "");
+    const interfaces = tree.typeRefsOf(decl.interfacesList);
+
+    this.scopeTraversalComposition.typeTraversal.traverseTypes(
+      program,
+      interfaces,
+    );
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const decoratorsItem = tree.decoratorsOf(field.decoratorsList);
+
+      this.traverseDecorators(program, decoratorsItem);
+      const typeRef = tree.typeRefAt(field.typeId);
+
+      const mark = this.scopeTraversalComposition.markTraversal.fieldMarkPlace(
+        field.form,
+      );
+
+      this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+        program,
+        typeRef,
+        mark,
+      );
+      const init = tree.exprAt(field.initId);
+
+      this.scopeTraversalComposition.expressionTraversal.traverseOptionalExpr(
+        program,
+        init,
+      );
+    }
+
+    for (const made of tree.functionsOf(decl.constructorsList)) {
+      this.traverseFunction(program, made);
+    }
+
+    for (const method of methods) {
+      if (!this.isStatic(method)) {
+        this.traverseFunction(program, method);
+      }
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+
+    for (const method of methods) {
+      if (this.isStatic(method)) {
+        this.traverseFunction(program, method);
+      }
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.leaveFunction();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private readonly ownMethods(
+    program: Read<Program>,
+    decl: ClassDecl,
+  ): FunctionDecl[] {
+    const tree = program.tree;
+
+    if (decl.isPartial) {
+      return tree.functionsOf(decl.methodsList).slice();
+    }
+
+    return tree
+      .functionsOf(decl.methodsList)
+      .filter((method) => !this.partMethods.some((one) => one.id == method.id));
+  }
+
+  private readonly isStatic(method: FunctionDecl): boolean {
+    return method.role?.method == MethodKind.Static;
+  }
+
+  public traverseDeclaredClass(
+    program: Read<Program>,
+    decl: DeclaredClass,
+  ): void {
+    const tree = program.tree;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.enterFunction();
+
+    const typeParams = tree.typeParamsOf(decl.typeParamsList);
+
+    this.scopeTraversalComposition.declarationTraversal.declareTypeParams(
+      program,
+      typeParams,
+    );
+    const base = tree.typeRefAt(decl.baseId);
+
+    this.traverseBase(program, base, decl.name);
+    const implemented = tree.typeRefsOf(decl.implementedList);
+
+    this.scopeTraversalComposition.typeTraversal.traverseTypes(
+      program,
+      implemented,
+    );
+
+    for (const member of tree.declaredMembersOf(decl.membersList)) {
+      this.traverseDeclaredMember(program, member);
+    }
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.leaveFunction();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseDeclaredMember(
+    program: Read<Program>,
+    member: DeclaredMember,
+  ): void {
+    const tree = program.tree;
+
+    const form = member.form;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    if (form.kind != DeclaredMemberKind.Field) {
+      const typeParams = tree.typeParamsOf(form.typeParamsList);
+
+      this.scopeTraversalComposition.declarationTraversal.declareTypeParams(
+        program,
+        typeParams,
+      );
+
+      for (const param of tree.paramsOf(form.paramsList)) {
+        const typeRef = tree.typeRefAt(param.typeId);
+        const place = this.scopeTraversalComposition.markTraversal.paramPlace(
+          param.form.kind == ParamKind.Rest,
+        );
+
+        this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+          program,
+          typeRef,
+          place,
+        );
+      }
+    }
+
+    const memberType = tree.typeRefAt(member.typeId);
+
+    const place = this.scopeTraversalComposition.markTraversal.memberPlace(
+      form.kind,
+    );
+
+    this.scopeTraversalComposition.typeTraversal.traverseOptionalType(
+      program,
+      memberType,
+      place,
+    );
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseBase(
+    program: Read<Program>,
+    base: TypeRef | undefined,
+    owner: string,
+  ): void {
+    const tree = program.tree;
+
+    if (base == undefined) {
+      return;
+    }
+    if (
+      this.scopeTraversalComposition.missingTraversal.isErrorClassBase(
+        base.name,
+      )
+    ) {
+      return this.scopeTraversalComposition.scopeErrors.report(
+        base.loc,
+        Code.ErrorClassBase,
+        {
+          word: base.name,
+          first: owner,
+        },
+      );
+    }
+    if (this.scopeTraversalComposition.useTraversal.isValueName(base.name)) {
+      this.scopeTraversalComposition.useTraversal.useValue(base.name, base.loc);
+
+      const args = tree.typeRefsOf(base.argsList);
+
+      return this.scopeTraversalComposition.typeTraversal.traverseTypes(
+        program,
+        args,
+      );
+    }
+
+    this.scopeTraversalComposition.useTraversal.useType(
+      base.name,
+      base.loc,
+      Code.ClassNotFound,
+    );
+    const argsItem = tree.typeRefsOf(base.argsList);
+
+    this.scopeTraversalComposition.typeTraversal.traverseTypes(
+      program,
+      argsItem,
+    );
+  }
+}

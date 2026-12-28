@@ -83,17 +83,17 @@ function escapedUnit(unit: int): int {
 }
 
 class JsonReader {
-  public readonly text: string;
-  public readonly layout: Raw<uint8>;
-  public readonly count: int;
-  public at: int;
-  public containers: uint64[];
-  public keys: string[];
-  public pending: uint64;
-  public failure: string;
-  public isFailed: boolean;
+  readonly text: string;
+  readonly layout: Raw<uint8>;
+  readonly count: int;
+  at: int;
+  containers: uint64[];
+  keys: string[];
+  pending: uint64;
+  failure: string;
+  isFailed: boolean;
 
-  public constructor(text: Read<string>, layout: Raw<uint8>) {
+  constructor(text: Read<string>, layout: Raw<uint8>) {
     this.text = text;
     this.layout = layout;
     this.count = text.length;

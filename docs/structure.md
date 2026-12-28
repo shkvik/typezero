@@ -136,9 +136,10 @@ self/             компилятор на tz, пробный (порт compile
                   для человека в stderr и код выхода 1; файл `X.d.tz`, рядом с которым лежит
                   модуль `X.tz`, читается как файл объявлений, как в компиляторе; в списке
                   такие файлы идут после остальных) и
-                  ast-dump/ (Dumper: дерево текстом для сверки с C++; части — в
-                  partial/ast-dump.partial.<часть>.tz: statements, declarations,
-                  expressions, types, declaration-file);
+                  ast-dump/ (Dumper: дерево текстом для сверки; части — в
+                  parts/: StatementDumper, DeclarationDumper, ExpressionDumper,
+                  TypeDumper, DeclarationFileDumper, ModuleDumper, LineDumper (строки и
+                  отступы), TextDumper (кавычки и флаги));
                   program/ast/ — дерево разбора: типы узлов — в types/ast.types.<группа>.tz
                   (span, types, expressions, patterns, statements, functions, classes — там же
                   type alias, enum и ручка из C (HandleDecl: `declare class X {}`),
@@ -175,9 +176,9 @@ self/             компилятор на tz, пробный (порт compile
                   `if`, без второй о несошедшихся скобках;
                   load/loader/ — Loader: программа от главного файла (new Loader(путь,
                   папка библиотеки).run() → LoadResult { program, unreadable }); части
-                  класса — partial/loader.partial.<часть>.tz: files (файлы программы, пути и
-                  ключи), library (модули библиотеки, неявные импорты, встроенные
-                  объявления). Обход в глубину по import и
+                  — в parts/: ModuleLoader (обход модулей и их связи), FileLoader (файлы
+                  программы, пути и ключи), LibraryLoader (модули библиотеки, неявные
+                  импорты, встроенные объявления). Обход в глубину по import и
                   `export … from` в порядке текста: файл открыт (прочитан и разобран) один
                   раз — таблица byFile по полному пути, в Windows без учёта регистра;
                   состояния New / Loading / Loaded, так что круг импортов не зацикливает;
@@ -292,18 +293,20 @@ self/             компилятор на tz, пробный (порт compile
                   состояние New / Exporting / Exported у BoundModule, готовое возвращается
                   сразу, а модуль, который сам сейчас считается (круг `export *`), отдаёт
                   то, что уже набрал; сначала именованные экспорты, потом `export *`; части
-                  класса — partial/module-binder.partial.<часть>.tz: declared, exports,
-                  imports; ошибки — в списке своего модуля, по порядку текста;
+                  — в parts/: DeclaredBinder, ExportBinder, ImportBinder, ModuleLookup
+                  (модуль, экспорт и импорт по номеру), BinderErrors; ошибки — в списке своего модуля, по порядку текста;
                   semantic/declaration/name-resolver/ — NameResolver: имена внутри кода
                   (new NameResolver(program, names).run() → ModuleScopes[]): собирает
                   глобальные имена из встроенных объявлений (Program.builtins) и для каждого
                   модуля запускает ScopeTraversal;
                   semantic/declaration/scope-traversal/ — ScopeTraversal: один обход дерева модуля со
-                  стеком областей; части — partial/scope-traversal.partial.<часть>.tz:
-                  declarations (объявить импорты, инструкции блока, параметры типа),
-                  statements, expressions, types, classes (классы и функции), marks (пометка
+                  стеком областей; части — в parts/:
+                  DeclarationTraversal (объявить импорты, инструкции блока, параметры типа),
+                  StatementTraversal, ExpressionTraversal, TypeTraversal, ClassTraversal
+                  (классы и функции), UseTraversal (использование имени), JumpTraversal,
+                  ImportTraversal, MissingTraversal, ScopeErrors, MarkTraversal (пометка
                   `Read` / `Own` … там, где она ничего не значит, — TZ4074–TZ4078; саму пометку
-                  читает AstTree, часть marks, для всех слоёв одна). Блок сначала
+                  читает AstTree, часть MarkReader, для всех слоёв одна). Блок сначала
                   объявляет все свои имена, потом обходится, поэтому функция видна до своей
                   строки; у значений и у типов свои пространства (class и enum — в обоих);
                   параметры и тело функции — одна область; тело цикла, ветка if, весь
@@ -842,7 +845,7 @@ self/             компилятор на tz, пробный (порт compile
                   fs/…readline, timers/…timer-promises, ffi/…foreign, …promise-lists,
                   …embeds, …reflect-calls, …console-calls; code/…/partial/statements/…for-await,
                   code/…/partial/expressions/…reports (problems, variable, report*);
-                  declaration/scope-traversal/partial/…imports — импорт по умолчанию и
+                  declaration/scope-traversal/parts/import-traversal — импорт по умолчанию и
                   `import * as` встроенных модулей, 'neverthrow';
                   добавлено 23–24.11: library/node-value-rules/ — NodeValueRules (имена
                   модулей node как значения, вызовы и члены, File-классы; часть обхода
@@ -942,18 +945,19 @@ self/             компилятор на tz, пробный (порт compile
                   SourceText, ParsedFile, ParsedDeclaration — в program/module/), Cursor (cursor/: позиция, откаты,
                   ошибки), LiteralReader (literal/: значения литералов по токену; неверный
                   `\x` или `\u` — в DecodedText.invalid, сообщает о нём парсер), FileParser
-                  (file-parser/: грамматика; части `partial class` — в
-                  partial/file-parser.partial.<часть>.tz: types, object-types,
-                  function-types, expressions, operators, calls, literals, patterns,
-                  statements, loops, variables, functions, arrows, classes, modifiers,
-                  declarations (type,
-                  interface, enum), modules (import), exports, declaration-file (файл
-                  объявлений: FileParser.runDeclaration() — только import и export, после
+                  (file-parser/: грамматика; части — в parts/, по классу на
+                  файл: TypeParser, ObjectTypeParser, FunctionTypeParser, ExpressionParser,
+                  OperatorParser, CallParser, LiteralParser, PatternParser, StatementParser,
+                  LoopParser, VariableParser, FunctionParser, ParameterParser, ArrowParser,
+                  ClassParser, ModifierParser, DeclarationParser (type, interface, enum),
+                  ModuleParser (import), ExportParser, …Copier (копии узлов дерева),
+                  DeclarationFileParser (файл объявлений: FileParser.runDeclaration() — только import и export, после
                   ошибки пропускает до следующего import или export в начале строки); файл
                   больше 800 строк делится на части). У класса своя папка: класс — в
                   <класс>.tz, его типы — в types/<класс>.types.tz, константы — в
-                  const/<класс>.const.tz; у класса с частями — по файлу на часть
-                  (types/file-parser.types.<часть>.tz, там же result — ParseResult и context —
+                  const/<класс>.const.tz; большой класс собран из частей («Большой класс
+                  из частей» ниже); типы частей — по файлу на часть
+                  (types/file-parser.types.<часть>.tz, там же result — ParseResult и place —
                   вид функции, место выражения, место типа); сверка деревьев с C++ — скрытая
                   `tz syntax tree|time|hold|read`; `tzparse each <файл>` проверяет каждую
                   строку как отдельный файл (для перебора испорченных программ);
@@ -997,6 +1001,41 @@ tests/ docs/ bench/ examples/ third_party/
 `src/` больше нет. Тема, у которой есть код нескольких видов, лежит в нескольких деревьях под одним
 именем: `node:crypto` — `compiler/semantic/library/crypto/` (проверка), `compiler/lower/library/crypto/`
 (IR), `runtime/library/crypto/` и `library/crypto/`.
+
+### Большой класс из частей
+
+С 28 декабря 2026 года, решение пользователя: вместо `partial class` большой класс собирают из
+отдельных классов. Правило языка — docs/ownership.md, раздел 6, «Хозяин внутри своей части».
+
+```
+load/parser/file-parser/
+  file-parser.tz           FileParser: то, что зовут снаружи (run, runDeclaration, takeTokens)
+  parser-composition.tz    ParserComposition: создаёт контекст и все части
+  parser-context.tz        ParserContext: общее состояние (курсор, импорты, место разбора)
+  parts/loop-parser.tz     LoopParser и остальные части, по классу на файл
+```
+
+- Снаружи виден только главный класс. Он держит `…Composition` в закрытом поле и отвечает за
+  открытые методы.
+- `…Composition` создаёт части. Методов в ней нет.
+- `…Context` хранит состояние, которым пользуется больше одного класса. Поле, которое нужно одному
+  классу, лежит в нём и закрыто; значение для него часть получает в конструкторе
+  (`new LibraryLoader(this, libraryDirectory)`). Методы есть только такие, которые работают с одним
+  состоянием (`AstFlattenerContext.takeTree`). Где общих полей меньше восьми, контекста может не
+  быть: поля стоят прямо в композиции.
+- Часть получает композицию в конструкторе (`private readonly parserComposition:
+  ParserComposition`) и зовёт соседей через неё: `this.parserComposition.typeParser.type()`.
+  Метод, который не зовут соседи, закрыт.
+- `public` у полей и конструкторов не пишут (docs/style.md, раздел 4).
+- Поле называется так же, как его класс: `loopParser: LoopParser`. Импорты, поля и строки
+  конструктора композиции стоят по длине, при равной длине — по алфавиту.
+- Часть не создаёт своих частей и не трогает композицию в конструкторе (TZ4098).
+
+Так устроены 21 класс: FileParser, Lexer, Loader, AstFlattener, ModuleResolver, ManifestReader,
+AstTree, ModuleBinder, ScopeTraversal, ActsReader, ActsCheck, ActsInliner, ActsColors, RegexNative,
+KnowledgePass, KnowledgeAnswers, KnowledgeSource, LspServer, LspFeatures, McpServer, Dumper. На
+`partial class` остались восемь: ExpressionTypes, TypeSystem, TypeStore, OwnershipCheck, Lowering,
+ForeignFields, ClassValues, SharedValues.
 
 ## Сейчас
 

@@ -7,19 +7,19 @@ import {
 } from "./types/event-marks.types.tz";
 
 export class EventMarks {
-  public errorEmits: ErrorEmit[];
-  public errorListened: Set<string>;
-  public encodedStreams: Set<string>;
-  public listenedStreams: Map<string, string>;
-  public emittedNames: Map<string, string[]>;
-  public firstEmits: Map<string, FirstEmit>;
-  public listens: EventListen[];
-  public looseEmitModules: Set<int>;
-  public selfListeners: Set<string>;
-  public droppedNews: DroppedNew[];
-  public errorPending: ErrorPending[];
+  errorEmits: ErrorEmit[];
+  errorListened: Set<string>;
+  encodedStreams: Set<string>;
+  listenedStreams: Map<string, string>;
+  emittedNames: Map<string, string[]>;
+  firstEmits: Map<string, FirstEmit>;
+  listens: EventListen[];
+  looseEmitModules: Set<int>;
+  selfListeners: Set<string>;
+  droppedNews: DroppedNew[];
+  errorPending: ErrorPending[];
 
-  public constructor() {
+  constructor() {
     this.errorEmits = [];
     this.errorListened = new Set<string>();
     this.encodedStreams = new Set<string>();

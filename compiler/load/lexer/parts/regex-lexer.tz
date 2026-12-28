@@ -1,0 +1,113 @@
+import { Token, TokenKind } from "../../token/types/token.types.tz";
+import { kTokenTable } from "../../token/const/token.const.tz";
+import { LexerComposition } from "../lexer-composition.tz";
+
+export class RegexLexer {
+  constructor(private readonly lexerComposition: LexerComposition) {}
+
+  public readonly regexAllowed(): boolean {
+    let operand = this.lexerComposition.lexerContext.tokens.length - 1;
+
+    while (this.isBangAt(operand)) {
+      operand -= 1;
+    }
+
+    return (
+      operand == this.lexerComposition.lexerContext.headerEnd ||
+      !this.endsOperand(operand)
+    );
+  }
+
+  public readonly isHeaderWordAt(index: int): boolean {
+    const token = this.lexerComposition.lexerContext.tokens[index];
+    const before = this.lexerComposition.lexerContext.tokens[index - 1];
+    if (token == undefined || this.isAfterDot(before)) {
+      return false;
+    }
+
+    switch (token.kind) {
+      case TokenKind.If:
+      case TokenKind.While:
+      case TokenKind.For:
+        return true;
+      case TokenKind.Await:
+        return before?.kind == TokenKind.For;
+      default:
+        return false;
+    }
+  }
+
+  private readonly isAfterDot(before: Token | undefined): boolean {
+    return (
+      before?.kind == TokenKind.Dot || before?.kind == TokenKind.QuestionDot
+    );
+  }
+
+  private readonly isBangAt(index: int): boolean {
+    const token = this.lexerComposition.lexerContext.tokens[index];
+    if (token == undefined) {
+      return false;
+    }
+
+    return token.kind == TokenKind.Bang && !token.newline;
+  }
+
+  private readonly endsOperand(index: int): boolean {
+    const token = this.lexerComposition.lexerContext.tokens[index];
+    if (token == undefined) {
+      return false;
+    }
+
+    const before = this.lexerComposition.lexerContext.tokens[index - 1];
+    const isProperty =
+      this.isAfterDot(before) && kTokenTable.isKeyword(token.kind);
+    if (isProperty) {
+      return true;
+    }
+    if (this.isLoopOf(token, before)) {
+      return false;
+    }
+
+    return !this.regexMayFollow(token.kind);
+  }
+
+  private readonly isLoopOf(token: Token, before: Token | undefined): boolean {
+    if (token.kind != TokenKind.Of || token.newline || before == undefined) {
+      return false;
+    }
+
+    switch (before.kind) {
+      case TokenKind.RBracket:
+      case TokenKind.RBrace:
+        return true;
+      default:
+        return kTokenTable.isName(before.kind);
+    }
+  }
+
+  private readonly regexMayFollow(kind: TokenKind): boolean {
+    switch (kind) {
+      case TokenKind.Await:
+      case TokenKind.Yield:
+        return true;
+      case TokenKind.Identifier:
+      case TokenKind.This:
+      case TokenKind.Super:
+      case TokenKind.Int:
+      case TokenKind.Float:
+      case TokenKind.String:
+      case TokenKind.TemplateString:
+      case TokenKind.TemplateTail:
+      case TokenKind.Regex:
+      case TokenKind.True:
+      case TokenKind.False:
+      case TokenKind.RParen:
+      case TokenKind.RBracket:
+      case TokenKind.PlusPlus:
+      case TokenKind.MinusMinus:
+        return false;
+      default:
+        return !kTokenTable.isContextual(kind);
+    }
+  }
+}

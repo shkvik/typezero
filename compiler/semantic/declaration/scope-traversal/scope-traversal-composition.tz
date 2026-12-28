@@ -1,0 +1,51 @@
+import { ScopeErrors } from "./parts/scope-errors.tz";
+import { UseTraversal } from "./parts/use-traversal.tz";
+import { JumpTraversal } from "./parts/jump-traversal.tz";
+import { MarkTraversal } from "./parts/mark-traversal.tz";
+import { TypeTraversal } from "./parts/type-traversal.tz";
+import { ClassTraversal } from "./parts/class-traversal.tz";
+import { ImportTraversal } from "./parts/import-traversal.tz";
+import { MissingTraversal } from "./parts/missing-traversal.tz";
+import { StatementTraversal } from "./parts/statement-traversal.tz";
+import { ScopeTraversalContext } from "./scope-traversal-context.tz";
+import { ExpressionTraversal } from "./parts/expression-traversal.tz";
+import { DeclarationTraversal } from "./parts/declaration-traversal.tz";
+import { GlobalScope } from "../name-resolver/types/name-resolver.types.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { ModuleNames } from "../../../program/module-names/types/module-names.types.tz";
+
+export class ScopeTraversalComposition {
+  readonly scopeTraversalContext: ScopeTraversalContext;
+
+  readonly scopeErrors: ScopeErrors;
+  readonly useTraversal: UseTraversal;
+  readonly jumpTraversal: JumpTraversal;
+  readonly markTraversal: MarkTraversal;
+  readonly typeTraversal: TypeTraversal;
+  readonly classTraversal: ClassTraversal;
+  readonly importTraversal: ImportTraversal;
+  readonly missingTraversal: MissingTraversal;
+  readonly statementTraversal: StatementTraversal;
+  readonly expressionTraversal: ExpressionTraversal;
+  readonly declarationTraversal: DeclarationTraversal;
+
+  constructor(
+    names: Own<ModuleNames>,
+    globals: Own<GlobalScope>,
+    partMethods: Own<FunctionDecl[]>,
+  ) {
+    this.scopeTraversalContext = new ScopeTraversalContext(names, globals);
+
+    this.scopeErrors = new ScopeErrors(this);
+    this.useTraversal = new UseTraversal(this);
+    this.jumpTraversal = new JumpTraversal(this);
+    this.markTraversal = new MarkTraversal(this);
+    this.typeTraversal = new TypeTraversal(this);
+    this.classTraversal = new ClassTraversal(this, partMethods);
+    this.importTraversal = new ImportTraversal(this);
+    this.missingTraversal = new MissingTraversal(this);
+    this.statementTraversal = new StatementTraversal(this);
+    this.expressionTraversal = new ExpressionTraversal(this);
+    this.declarationTraversal = new DeclarationTraversal(this);
+  }
+}

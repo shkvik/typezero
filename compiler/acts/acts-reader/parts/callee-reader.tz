@@ -1,0 +1,82 @@
+import {
+  CalleeKind,
+  LedgerOrigin,
+  LedgerSelf,
+  LedgerSignature,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { IrModule } from "../../../lower/ir-module/ir-module.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class CalleeReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public listed(ir: Read<IrModule>): void {
+    for (const name of ir.functionNames()) {
+      const callee = ir.callee(name);
+      if (callee == undefined) {
+        continue;
+      }
+
+      const fn = callee.fn;
+      const at =
+        this.actsReaderComposition.actsReaderContext.ledger.signatureAt(fn);
+      const signature =
+        this.actsReaderComposition.actsReaderContext.ledger.closures.signatureOf(
+          fn,
+        ) ??
+        this.actsReaderComposition.actsReaderContext.ledger.signatureOf(at);
+      const kind = this.kindOf(fn, signature);
+      const made = this.actsReaderComposition.signReader.signatureMade(
+        fn,
+        signature,
+      );
+
+      this.actsReaderComposition.actsReaderContext.indexes.set(
+        fn,
+        this.actsReaderComposition.actsReaderContext.fns.length,
+      );
+      this.actsReaderComposition.actsReaderContext.names.push(name);
+      this.actsReaderComposition.actsReaderContext.fns.push(fn);
+      this.actsReaderComposition.actsReaderContext.kinds.push(kind);
+      this.actsReaderComposition.actsReaderContext.titles.push(
+        signature?.title ?? "",
+      );
+      this.actsReaderComposition.actsReaderContext.homes.push({
+        module: signature?.module ?? -1,
+        loc: signature?.loc ?? 0,
+      });
+      this.actsReaderComposition.actsReaderContext.programs.push(
+        signature?.origin == LedgerOrigin.Program,
+      );
+      this.actsReaderComposition.actsReaderContext.makers.push(
+        signature?.self == LedgerSelf.Maker,
+      );
+      this.actsReaderComposition.actsReaderContext.opens.push(
+        this.actsReaderComposition.functionReader.isOpenCode(fn, signature),
+      );
+      this.actsReaderComposition.actsReaderContext.signatures.push(made);
+    }
+  }
+
+  private readonly kindOf(
+    fn: LLVMValue,
+    signature: Read<LedgerSignature> | undefined,
+  ): CalleeKind {
+    if (signature == undefined) {
+      return (
+        this.actsReaderComposition.actsReaderContext.ledger.roleOf(fn) ??
+        CalleeKind.Plain
+      );
+    }
+    if (signature.origin == LedgerOrigin.Program) {
+      return CalleeKind.Signed;
+    }
+
+    return (
+      this.actsReaderComposition.actsReaderContext.ledger.helperOf(
+        signature.decl,
+      ) ?? CalleeKind.Signed
+    );
+  }
+}

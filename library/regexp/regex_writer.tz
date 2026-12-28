@@ -92,7 +92,7 @@ class RegexWriter {
   private cells: int;
   private notes: int;
 
-  public constructor(
+  constructor(
     names: Read<string[]>,
     called: Read<string[]>,
     isUnicode: boolean,

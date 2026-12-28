@@ -1,0 +1,57 @@
+import { RegexLooks } from "./regex-looks/regex-looks.tz";
+import { IrFunction } from "../ir-function/ir-function.tz";
+import { NativeParts } from "./types/regex-native.types.tz";
+import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
+import { IrOpcode } from "../ir-function/types/ir-function.types.tz";
+import { kWorkBase, kWorkShift } from "./const/regex-native.const.tz";
+
+export class RegexNativeContext {
+  isBack: boolean;
+  isTopWanted: boolean;
+  readonly at: LLVMValue;
+  readonly top: LLVMValue;
+  readonly isWide: boolean;
+  readonly most: LLVMValue;
+  readonly work: LLVMValue;
+  readonly made: IrFunction;
+  readonly spent: LLVMBlock;
+  readonly start: LLVMValue;
+  readonly height: LLVMValue;
+  readonly looks: RegexLooks;
+  readonly search: LLVMBlock;
+  readonly parts: NativeParts;
+  readonly slots: LLVMValue[];
+
+  constructor(
+    made: Own<IrFunction>,
+    looks: Own<RegexLooks>,
+    parts: Own<NativeParts>,
+    isWide: boolean,
+  ) {
+    const zero = made.integer("i64", "0");
+    const shift = made.integer("i64", `${kWorkShift}`);
+    const base = made.integer("i64", `${kWorkBase}`);
+    const scaled = made.binary(IrOpcode.Shl, made.param(2), shift);
+
+    this.at = made.slot("i64", "at");
+    this.work = made.slot("i64", "work");
+    this.height = made.slot("i64", "height");
+    this.start = made.slot("i64", "start");
+    this.top = made.slot("i64", "top");
+    this.most = made.binary(IrOpcode.Sub, scaled, base);
+    this.spent = made.block("spent");
+    this.search = made.block("search");
+
+    made.store(zero, this.work);
+    made.store(zero, this.height);
+    made.store(made.param(2), this.start);
+
+    this.made = made;
+    this.looks = looks;
+    this.parts = parts;
+    this.isWide = isWide;
+    this.slots = [];
+    this.isBack = false;
+    this.isTopWanted = false;
+  }
+}

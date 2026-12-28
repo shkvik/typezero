@@ -151,7 +151,7 @@ export type ResolvedNumberFormatOptions = {
  * @example new Intl.NumberFormat("de", { style: "percent" }).format(0.5)
  */
 export declare class NumberFormat {
-  public constructor(
+  constructor(
     locale?: Read<string | Locale>,
     options?: Read<NumberFormatOptions>,
   );
@@ -209,10 +209,7 @@ export type ResolvedCollatorOptions = {
  * @example names.sort(new Intl.Collator("ru").compare)
  */
 export declare class Collator {
-  public constructor(
-    locale?: Read<string | Locale>,
-    options?: Read<CollatorOptions>,
-  );
+  constructor(locale?: Read<string | Locale>, options?: Read<CollatorOptions>);
 
   /**
    * Negative when the first text goes earlier, positive when later, 0 when they
@@ -293,7 +290,7 @@ export type ResolvedPluralRulesOptions = {
  * @example new Intl.PluralRules("ru").select(3) // "few"
  */
 export declare class PluralRules {
-  public constructor(
+  constructor(
     locale?: Read<string | Locale>,
     options?: Read<PluralRulesOptions>,
   );
@@ -340,7 +337,7 @@ export type ResolvedRelativeTimeFormatOptions = {
  * @example new Intl.RelativeTimeFormat("en").format(-1, "day") // "1 day ago"
  */
 export declare class RelativeTimeFormat {
-  public constructor(
+  constructor(
     locale?: Read<string | Locale>,
     options?: Read<RelativeTimeFormatOptions>,
   );
@@ -397,7 +394,7 @@ export type ResolvedListFormatOptions = {
  * @example new Intl.ListFormat("en").format(["a", "b"]) // "a and b"
  */
 export declare class ListFormat {
-  public constructor(
+  constructor(
     locale?: Read<string | Locale>,
     options?: Read<ListFormatOptions>,
   );
@@ -456,7 +453,7 @@ export type ResolvedDisplayNamesOptions = {
  * @example new Intl.DisplayNames("en", { type: "region" }).of("DE")
  */
 export declare class DisplayNames {
-  public constructor(
+  constructor(
     locale?: Read<string | Locale>,
     options?: Read<DisplayNamesOptions>,
   );
@@ -499,10 +496,7 @@ export type ResolvedSegmenterOptions = {
  * @example new Intl.Segmenter("en", { granularity: "word" }).segment(text)
  */
 export declare class Segmenter {
-  public constructor(
-    locale?: Read<string | Locale>,
-    options?: Read<SegmenterOptions>,
-  );
+  constructor(locale?: Read<string | Locale>, options?: Read<SegmenterOptions>);
 
   /** The pieces of the text; they are gone through with `for...of`. */
   public readonly segment(text: string): Segments;
@@ -590,7 +584,7 @@ export type ResolvedDateTimeFormatOptions = {
  * @example new Intl.DateTimeFormat("ru", { dateStyle: "long" }).format()
  */
 export declare class DateTimeFormat {
-  public constructor(
+  constructor(
     locale?: Read<string | Locale>,
     options?: Read<DateTimeFormatOptions>,
   );

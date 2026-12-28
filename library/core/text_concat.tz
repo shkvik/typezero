@@ -1,11 +1,11 @@
 @InPlace()
 class ShortParts {
-  public readonly bits: uint64;
-  public readonly count: int;
-  public readonly numbers: int;
-  public readonly isShort: boolean;
+  readonly bits: uint64;
+  readonly count: int;
+  readonly numbers: int;
+  readonly isShort: boolean;
 
-  public constructor(
+  constructor(
     bits: uint64,
     count: int,
     numbers: int,
@@ -20,15 +20,15 @@ class ShortParts {
 
 @InPlace()
 class PartsMeasure {
-  public readonly total: int;
-  public readonly kept: int;
-  public readonly first: int;
-  public readonly second: int;
-  public readonly firstCount: int;
-  public readonly isWide: boolean;
-  public readonly isPlain: boolean;
+  readonly total: int;
+  readonly kept: int;
+  readonly first: int;
+  readonly second: int;
+  readonly firstCount: int;
+  readonly isWide: boolean;
+  readonly isPlain: boolean;
 
-  public constructor(
+  constructor(
     total: int,
     kept: int,
     first: int,

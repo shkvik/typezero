@@ -9,7 +9,7 @@ export declare class Promise<T> {
    * function gets only `resolve`: a Promise is never rejected.
    * @example new Promise<int>((resolve) => setTimeout(() => resolve(1), 10))
    */
-  public constructor(executor: Read<(resolve: (value: T) => void) => void>);
+  constructor(executor: Read<(resolve: (value: T) => void) => void>);
 
   /**
    * Calls the function with the value when it comes; a Promise the function

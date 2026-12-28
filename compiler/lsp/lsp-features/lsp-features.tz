@@ -1,61 +1,50 @@
-import "./partial/lsp-features.partial.tokens.tz";
-import "./partial/lsp-features.partial.completion.tz";
 import { KnowledgeIndex } from "../../knowledge/knowledge-index/knowledge-index.tz";
 import { KnownPlace } from "../../knowledge/knowledge-records/types/knowledge-records.types.tz";
-import { JsonView } from "../../knowledge/json-view/json-view.tz";
-import { FileUri } from "../file-uri/file-uri.tz";
-import { kNameMarks, kNone } from "./const/lsp-features.const.tz";
+import { kNone } from "./const/lsp-features.const.tz";
+import { LspFeaturesComposition } from "./lsp-features-composition.tz";
 
 export class LspFeatures {
-  public readonly index: KnowledgeIndex;
-  public module: int;
-  public text: string;
-  private readonly json: JsonView;
-  private readonly uris: FileUri;
-  private readonly opened: Map<string, string>;
-  private readonly openUris: Map<string, string>;
+  private readonly lspFeaturesComposition: LspFeaturesComposition;
 
-  public constructor(index: Own<KnowledgeIndex>) {
-    this.index = index;
-    this.module = kNone;
-    this.text = "";
-    this.json = new JsonView();
-    this.uris = new FileUri();
-    this.opened = new Map<string, string>();
-    this.openUris = new Map<string, string>();
+  constructor(index: Own<KnowledgeIndex>) {
+    this.lspFeaturesComposition = new LspFeaturesComposition(index);
   }
 
   public focus(module: int, text: string): void {
-    this.module = module;
-    this.text = text;
+    this.lspFeaturesComposition.module = module;
+    this.lspFeaturesComposition.text = text;
   }
 
   public open(path: string, uri: string, text: string): void {
-    const key = this.index.keyOf(path);
+    const key = this.lspFeaturesComposition.index.keyOf(path);
 
-    this.opened.set(key, text);
-    this.openUris.set(key, uri);
+    this.lspFeaturesComposition.opened.set(key, text);
+    this.lspFeaturesComposition.openUris.set(key, uri);
   }
 
   public readonly uriOf(module: int): string {
-    const path = this.index.known.modules[module]?.path ?? "";
-    const key = this.index.keyOf(path);
-    const open = this.openUris.get(key);
+    const path =
+      this.lspFeaturesComposition.index.known.modules[module]?.path ?? "";
+    const key = this.lspFeaturesComposition.index.keyOf(path);
+    const open = this.lspFeaturesComposition.openUris.get(key);
     if (open != undefined) {
       return open;
     }
 
-    return this.uris.fromPath(path);
+    return this.lspFeaturesComposition.uris.fromPath(path);
   }
 
   public readonly textOf(module: int): string {
-    const path = this.index.known.modules[module]?.path ?? "";
-    const open = this.opened.get(this.index.keyOf(path));
+    const path =
+      this.lspFeaturesComposition.index.known.modules[module]?.path ?? "";
+    const open = this.lspFeaturesComposition.opened.get(
+      this.lspFeaturesComposition.index.keyOf(path),
+    );
     if (open != undefined) {
       return open;
     }
 
-    return this.index.fileText(module);
+    return this.lspFeaturesComposition.index.fileText(module);
   }
 
   public readonly range(place: Read<KnownPlace>): string {
@@ -66,23 +55,23 @@ export class LspFeatures {
   }
 
   public readonly location(module: int, place: Read<KnownPlace>): string {
-    const uri = this.json.quoted(this.uriOf(module));
+    const uri = this.lspFeaturesComposition.json.quoted(this.uriOf(module));
 
     return `{"uri":${uri},"range":${this.range(place)}}`;
   }
 
   public readonly inlayHints(): string {
-    const known = this.index.known;
+    const known = this.lspFeaturesComposition.index.known;
     const hints: string[] = [];
 
     for (const choice of known.choices) {
-      if (choice.module != this.module) {
+      if (choice.module != this.lspFeaturesComposition.module) {
         continue;
       }
 
       const { line, character } = choice.place;
       const position = `{"line":${line},"character":${character}}`;
-      const label = this.json.quoted(choice.text);
+      const label = this.lspFeaturesComposition.json.quoted(choice.text);
 
       hints.push(
         `{"position":${position},"label":${label},"kind":1,"paddingRight":true}`,
@@ -92,21 +81,13 @@ export class LspFeatures {
     return `[${hints.join(",")}]`;
   }
 
-  public readonly isWordChar(char: string): boolean {
-    if (char == "") {
-      return false;
-    }
-
-    return kNameMarks.includes(char) || (char.charCodeAt(0) ?? 0) >= 128;
-  }
-
   public readonly isName(name: string): boolean {
     if (name == "" || "0123456789".includes(name.charAt(0))) {
       return false;
     }
 
     for (let index = 0; index < name.length; index++) {
-      if (!this.isWordChar(name.charAt(index))) {
+      if (!this.lspFeaturesComposition.lspText.isWordChar(name.charAt(index))) {
         return false;
       }
     }
@@ -114,37 +95,15 @@ export class LspFeatures {
     return true;
   }
 
-  public readonly offsetIn(text: string, line: int, character: int): int {
-    let at = 0;
-
-    for (let index = 0; index < line; index++) {
-      const next = text.indexOf("\n", at);
-      if (next < 0) {
-        return text.length;
-      }
-
-      at = next + 1;
-    }
-
-    const end = text.indexOf("\n", at);
-    let limit = text.length;
-
-    if (end >= 0) {
-      limit = end;
-    }
-    if (at + character > limit) {
-      return limit;
-    }
-
-    return at + character;
-  }
-
   public readonly symbolPlace(line: int, character: int): int {
-    const known = this.index.known;
+    const known = this.lspFeaturesComposition.index.known;
 
     for (let index = 0; index < known.symbols.length; index++) {
       const symbol = known.symbols[index];
-      if (symbol == undefined || symbol.module != this.module) {
+      if (
+        symbol == undefined ||
+        symbol.module != this.lspFeaturesComposition.module
+      ) {
         continue;
       }
       if (this.covers(symbol.place, line, character)) {
@@ -175,13 +134,17 @@ export class LspFeatures {
   }
 
   private readonly placeAt(line: int, character: int): KnownPlace | undefined {
-    const known = this.index.known;
+    const known = this.lspFeaturesComposition.index.known;
     const own = this.symbolPlace(line, character);
     if (own != kNone) {
       return known.symbols[own]?.place;
     }
 
-    const reference = this.index.referenceAt(this.module, line, character);
+    const reference = this.lspFeaturesComposition.index.referenceAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     if (reference != kNone) {
       return known.references[reference]?.place;
     }
@@ -194,7 +157,7 @@ export class LspFeatures {
     line: int,
     character: int,
   ): KnownPlace | undefined {
-    const own = this.index.known.locals[local];
+    const own = this.lspFeaturesComposition.index.known.locals[local];
     if (own == undefined) {
       return undefined;
     }
@@ -212,8 +175,12 @@ export class LspFeatures {
   }
 
   public readonly hover(line: int, character: int): string {
-    const known = this.index.known;
-    const symbol = this.index.symbolAt(this.module, line, character);
+    const known = this.lspFeaturesComposition.index.known;
+    const symbol = this.lspFeaturesComposition.index.symbolAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     let value = "";
     let at: KnownPlace | undefined = undefined;
 
@@ -223,7 +190,7 @@ export class LspFeatures {
         return "null";
       }
 
-      const title = this.index.title(symbol);
+      const title = this.lspFeaturesComposition.index.title(symbol);
       let shown = own.signature;
 
       if (shown == "") {
@@ -235,8 +202,16 @@ export class LspFeatures {
       value = `${this.code(shown)}\n\n${title} - ${module}`;
       at = this.placeAt(line, character);
     } else {
-      const local = this.index.localAt(this.module, line, character);
-      const type = this.index.typeAt(this.module, line, character);
+      const local = this.lspFeaturesComposition.index.localAt(
+        this.lspFeaturesComposition.module,
+        line,
+        character,
+      );
+      const type = this.lspFeaturesComposition.index.typeAt(
+        this.lspFeaturesComposition.module,
+        line,
+        character,
+      );
 
       if (local != kNone) {
         const own = known.locals[local];
@@ -259,20 +234,28 @@ export class LspFeatures {
       return "null";
     }
 
-    const contents = `{"kind":"markdown","value":${this.json.quoted(value)}}`;
+    const contents = `{"kind":"markdown","value":${this.lspFeaturesComposition.json.quoted(value)}}`;
 
     return `{"contents":${contents},"range":${this.range(at)}}`;
   }
 
   public readonly definition(line: int, character: int): string {
-    const known = this.index.known;
-    const symbol = this.index.symbolAt(this.module, line, character);
+    const known = this.lspFeaturesComposition.index.known;
+    const symbol = this.lspFeaturesComposition.index.symbolAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     const own = known.symbols[symbol];
     if (symbol != kNone && own != undefined) {
       return this.location(own.module, own.place);
     }
 
-    const local = this.index.localAt(this.module, line, character);
+    const local = this.lspFeaturesComposition.index.localAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     const named = known.locals[local];
     if (local != kNone && named != undefined) {
       return this.location(named.module, named.place);
@@ -287,8 +270,12 @@ export class LspFeatures {
     declaration: boolean,
   ): string {
     const found: string[] = [];
-    const known = this.index.known;
-    const symbol = this.index.symbolAt(this.module, line, character);
+    const known = this.lspFeaturesComposition.index.known;
+    const symbol = this.lspFeaturesComposition.index.symbolAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
 
     if (symbol != kNone) {
       const own = known.symbols[symbol];
@@ -296,7 +283,9 @@ export class LspFeatures {
         found.push(this.location(own.module, own.place));
       }
 
-      for (const reference of this.index.referencesTo(symbol)) {
+      for (const reference of this.lspFeaturesComposition.index.referencesTo(
+        symbol,
+      )) {
         const used = known.references[reference];
         if (used != undefined) {
           found.push(this.location(used.module, used.place));
@@ -306,7 +295,11 @@ export class LspFeatures {
       return `[${found.join(",")}]`;
     }
 
-    const local = this.index.localAt(this.module, line, character);
+    const local = this.lspFeaturesComposition.index.localAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     const named = known.locals[local];
     if (local != kNone && named != undefined) {
       if (declaration) {
@@ -322,8 +315,12 @@ export class LspFeatures {
   }
 
   public readonly prepareRename(line: int, character: int): string {
-    const known = this.index.known;
-    const symbol = this.index.symbolAt(this.module, line, character);
+    const known = this.lspFeaturesComposition.index.known;
+    const symbol = this.lspFeaturesComposition.index.symbolAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     let name = "";
     let at: KnownPlace | undefined = undefined;
 
@@ -338,7 +335,11 @@ export class LspFeatures {
       name = own.name;
       at = this.placeAt(line, character);
     } else {
-      const local = this.index.localAt(this.module, line, character);
+      const local = this.lspFeaturesComposition.index.localAt(
+        this.lspFeaturesComposition.module,
+        line,
+        character,
+      );
 
       if (local != kNone) {
         name = known.locals[local]?.name ?? "";
@@ -350,7 +351,7 @@ export class LspFeatures {
       return "null";
     }
 
-    const placeholder = this.json.quoted(name);
+    const placeholder = this.lspFeaturesComposition.json.quoted(name);
 
     return `{"range":${this.range(at)},"placeholder":${placeholder}}`;
   }
@@ -364,10 +365,14 @@ export class LspFeatures {
       return undefined;
     }
 
-    const known = this.index.known;
+    const known = this.lspFeaturesComposition.index.known;
     const places: KnownPlace[] = [];
     const modules: int[] = [];
-    const symbol = this.index.symbolAt(this.module, line, character);
+    const symbol = this.lspFeaturesComposition.index.symbolAt(
+      this.lspFeaturesComposition.module,
+      line,
+      character,
+    );
     let old = "";
 
     if (symbol != kNone) {
@@ -382,7 +387,9 @@ export class LspFeatures {
       places.push(own.place);
       modules.push(own.module);
 
-      for (const reference of this.index.referencesTo(symbol)) {
+      for (const reference of this.lspFeaturesComposition.index.referencesTo(
+        symbol,
+      )) {
         const used = known.references[reference];
         if (used != undefined) {
           places.push(used.place);
@@ -390,7 +397,11 @@ export class LspFeatures {
         }
       }
     } else {
-      const local = this.index.localAt(this.module, line, character);
+      const local = this.lspFeaturesComposition.index.localAt(
+        this.lspFeaturesComposition.module,
+        line,
+        character,
+      );
       const named = known.locals[local];
       if (local == kNone || named == undefined) {
         return undefined;
@@ -434,9 +445,16 @@ export class LspFeatures {
       seen.add(key);
 
       const text = this.textOf(module);
-      const start = this.offsetIn(text, place.line, place.character);
+      const start = this.lspFeaturesComposition.lspText.offsetIn(
+        text,
+        place.line,
+        place.character,
+      );
       const after = text.charAt(start + old.length);
-      if (!text.startsWith(old, start) || this.isWordChar(after)) {
+      if (
+        !text.startsWith(old, start) ||
+        this.lspFeaturesComposition.lspText.isWordChar(after)
+      ) {
         continue;
       }
 
@@ -447,7 +465,7 @@ export class LspFeatures {
         endCharacter: place.character + old.length,
       };
       const range = this.range(exact);
-      const edit = `{"range":${range},"newText":${this.json.quoted(name)}}`;
+      const edit = `{"range":${range},"newText":${this.lspFeaturesComposition.json.quoted(name)}}`;
 
       if (!edits.has(module)) {
         edits.set(module, []);
@@ -464,12 +482,31 @@ export class LspFeatures {
     const changes: string[] = [];
 
     for (const module of order) {
-      const uri = this.json.quoted(this.uriOf(module));
+      const uri = this.lspFeaturesComposition.json.quoted(this.uriOf(module));
       const list = edits.get(module) ?? [];
 
       changes.push(`${uri}:[${list.join(",")}]`);
     }
 
     return `{"changes":{${changes.join(",")}}}`;
+  }
+
+  public readonly completion(line: int, character: int): string {
+    return this.lspFeaturesComposition.lspCompletion.completion(
+      line,
+      character,
+    );
+  }
+
+  public readonly legend(): string {
+    return this.lspFeaturesComposition.lspTokens.legend();
+  }
+
+  public readonly semanticTokens(): string {
+    return this.lspFeaturesComposition.lspTokens.semanticTokens();
+  }
+
+  public readonly moduleAt(path: string): int {
+    return this.lspFeaturesComposition.index.moduleAt(path);
   }
 }

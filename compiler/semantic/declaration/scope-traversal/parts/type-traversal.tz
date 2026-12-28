@@ -1,0 +1,243 @@
+import {
+  FunctionTypeForm,
+  ObjectTypeField,
+  TypeRefKind,
+  TypeRef,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { MarkPlace } from "../types/scope-traversal.types.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class TypeTraversal {
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+  ) {}
+
+  public traverseOptionalType(
+    program: Read<Program>,
+    ref: TypeRef | undefined,
+    place: MarkPlace,
+  ): void {
+    if (ref != undefined) {
+      this.traverseType(program, ref, place);
+    }
+  }
+
+  public traverseTypes(program: Read<Program>, refs: Read<TypeRef[]>): void {
+    this.traverseTypesAt(program, refs, MarkPlace.Inside);
+  }
+
+  private traverseTypesAt(
+    program: Read<Program>,
+    refs: Read<TypeRef[]>,
+    place: MarkPlace,
+  ): void {
+    for (const ref of refs) {
+      this.traverseType(program, ref, place);
+    }
+  }
+
+  public traverseType(
+    program: Read<Program>,
+    ref: TypeRef,
+    place: MarkPlace,
+  ): void {
+    const tree = program.tree;
+
+    const form = ref.form;
+    const args = tree.typeRefsOf(ref.argsList);
+
+    this.scopeTraversalComposition.markTraversal.markCheck(program, ref, place);
+
+    switch (form.kind) {
+      case TypeRefKind.Name:
+      case TypeRefKind.Generic: {
+        const inner =
+          this.scopeTraversalComposition.markTraversal.argumentPlace(
+            program,
+            ref,
+            place,
+          );
+
+        this.scopeTraversalComposition.useTraversal.useType(ref.name, ref.loc);
+
+        return this.traverseTypesAt(program, args, inner);
+      }
+      case TypeRefKind.Array: {
+        const inner =
+          this.scopeTraversalComposition.markTraversal.itemPlace(place);
+
+        return this.traverseTypesAt(program, args, inner);
+      }
+      case TypeRefKind.Union:
+        return this.traverseTypesAt(program, args, place);
+      case TypeRefKind.Tuple: {
+        const inner = this.scopeTraversalComposition.markTraversal.partPlace(
+          program,
+          form,
+        );
+        const parts = this.childTypes(program, ref);
+
+        return this.traverseTypesAt(program, parts, inner);
+      }
+      case TypeRefKind.Function:
+        return this.traverseFunctionType(program, form);
+      case TypeRefKind.TypeOf: {
+        const name = tree.textsOf(form.namesList)[0] ?? "";
+
+        this.scopeTraversalComposition.scopeTraversalContext.typeofs.push({
+          loc: ref.loc,
+          name,
+        });
+        this.scopeTraversalComposition.scopeTraversalContext.isTypeofUse = true;
+        this.scopeTraversalComposition.useTraversal.useValue(name, ref.loc);
+        this.scopeTraversalComposition.scopeTraversalContext.isTypeofUse = false;
+
+        return;
+      }
+      case TypeRefKind.Mapped:
+        return this.traverseMapped(program, ref);
+      case TypeRefKind.Conditional:
+        return this.traverseConditional(program, ref);
+      case TypeRefKind.Object:
+        return this.traverseObjectType(
+          program,
+          tree.objectFieldsOf(form.fieldsList),
+        );
+      default:
+        return this.traverseTypes(program, this.childTypes(program, ref));
+    }
+  }
+
+  private traverseFunctionType(
+    program: Read<Program>,
+    form: FunctionTypeForm,
+  ): void {
+    const tree = program.tree;
+
+    const params = tree.functionTypeParamsOf(form.paramsList);
+    const last = params.length - 1;
+
+    for (let index: int = 0; index < params.length; index++) {
+      const ref = tree.typeRefOf(params[index]?.typeId ?? -1);
+      const isRest = form.rest && index == last;
+      const place =
+        this.scopeTraversalComposition.markTraversal.paramPlace(isRest);
+
+      this.traverseType(program, ref, place);
+    }
+
+    const result = tree.typeRefAt(form.resultId);
+
+    this.traverseOptionalType(program, result, MarkPlace.Result);
+  }
+
+  private traverseObjectType(
+    program: Read<Program>,
+    fields: Read<ObjectTypeField[]>,
+  ): void {
+    const tree = program.tree;
+
+    for (const field of fields) {
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+      const typeParams = tree.typeParamsOf(field.typeParamsList);
+
+      this.scopeTraversalComposition.declarationTraversal.declareTypeParams(
+        program,
+        typeParams,
+      );
+      const typeRef = tree.typeRefOf(field.typeId);
+
+      this.traverseType(program, typeRef, MarkPlace.Inside);
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+    }
+  }
+
+  private traverseMapped(program: Read<Program>, ref: TypeRef): void {
+    const tree = program.tree;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.declareType({
+      name: ref.name,
+      kind: SymbolKind.TypeParameter,
+      loc: ref.loc,
+    });
+    const args = tree.typeRefsOf(ref.argsList);
+
+    this.traverseTypes(program, args);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private traverseConditional(program: Read<Program>, ref: TypeRef): void {
+    const tree = program.tree;
+
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.open();
+
+    const extended = tree.typeRefsOf(ref.argsList)[1];
+    if (extended != undefined) {
+      this.declareInferred(program, extended);
+    }
+
+    const args = tree.typeRefsOf(ref.argsList);
+
+    this.traverseTypes(program, args);
+    this.scopeTraversalComposition.scopeTraversalContext.scopes.close();
+  }
+
+  private declareInferred(program: Read<Program>, ref: TypeRef): void {
+    if (ref.form.kind == TypeRefKind.Infer) {
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.declareType({
+        name: ref.name,
+        kind: SymbolKind.TypeParameter,
+        loc: ref.loc,
+      });
+    }
+
+    for (const child of this.childTypes(program, ref)) {
+      this.declareInferred(program, child);
+    }
+  }
+
+  private readonly childTypes(program: Read<Program>, ref: TypeRef): TypeRef[] {
+    const tree = program.tree;
+
+    const form = ref.form;
+    const children = tree.typeRefsOf(ref.argsList).slice();
+
+    switch (form.kind) {
+      case TypeRefKind.Function: {
+        for (const param of tree.functionTypeParamsOf(form.paramsList)) {
+          const typeRef = tree.typeRefOf(param.typeId);
+
+          children.push(typeRef);
+        }
+
+        const result = tree.typeRefAt(form.resultId);
+        if (result != undefined) {
+          children.push(result);
+        }
+
+        return children;
+      }
+      case TypeRefKind.Object:
+        for (const field of tree.objectFieldsOf(form.fieldsList)) {
+          const fieldType = tree.typeRefOf(field.typeId);
+
+          children.push(fieldType);
+        }
+
+        return children;
+      case TypeRefKind.Tuple:
+        for (const element of tree.tupleElementsOf(form.elementsList)) {
+          const elementType = tree.typeRefOf(element.typeId);
+
+          children.push(elementType);
+        }
+
+        return children;
+      default:
+        return children;
+    }
+  }
+}

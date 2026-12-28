@@ -1,0 +1,72 @@
+import {
+  ExportDecl,
+  ImportDecl,
+  ModuleName,
+} from "../../../../program/ast/types/ast.types.modules.tz";
+import { kNoLocation } from "../const/ast-dump.const.tz";
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class ModuleDumper {
+  constructor(private readonly dumperComposition: DumperComposition) {}
+
+  public dumpModules(
+    imports: Read<ImportDecl[]>,
+    exports: Read<ExportDecl[]>,
+  ): void {
+    this.dumperComposition.lineDumper.line(`imports ${imports.length}`);
+
+    for (const decl of imports) {
+      const from = decl.from;
+      const path = this.dumperComposition.textDumper.quote(from.path);
+      const whole = decl.whole;
+      const wholeName = this.dumperComposition.textDumper.quote(
+        whole?.name ?? "",
+      );
+      const wholeLoc = whole?.loc ?? kNoLocation;
+      const wholeIsDefault = this.dumperComposition.textDumper.flag(
+        whole?.isDefault ?? false,
+      );
+      const isPartList = this.dumperComposition.textDumper.flag(
+        decl.isPartList,
+      );
+
+      this.dumperComposition.lineDumper.line(
+        `Import ${decl.loc} ${path} ${from.loc} ${wholeName} ${wholeLoc} ` +
+          `${wholeIsDefault} ${isPartList} ${this.dumperComposition.tree.namesOf(decl.namesList).length}`,
+      );
+      const names = this.dumperComposition.tree.namesOf(decl.namesList);
+
+      this.dumpModuleNames(names);
+    }
+
+    this.dumperComposition.lineDumper.line(`exports ${exports.length}`);
+
+    for (const decl of exports) {
+      const from = decl.from;
+      const path = this.dumperComposition.textDumper.quote(from?.path ?? "");
+      const pathLoc = from?.loc ?? kNoLocation;
+
+      this.dumperComposition.lineDumper.line(
+        `Export ${decl.loc} ${decl.form} ${path} ${pathLoc} ${this.dumperComposition.tree.namesOf(decl.namesList).length}`,
+      );
+      const namesItem = this.dumperComposition.tree.namesOf(decl.namesList);
+
+      this.dumpModuleNames(namesItem);
+    }
+  }
+
+  private dumpModuleNames(names: Read<ModuleName[]>): void {
+    this.dumperComposition.lineDumper.nested();
+
+    for (const name of names) {
+      const quotedName = this.dumperComposition.textDumper.quote(name.name);
+      const quotedAs = this.dumperComposition.textDumper.quote(name.as);
+
+      this.dumperComposition.lineDumper.line(
+        `Name ${quotedName} ${name.loc} ${quotedAs} ${name.asLoc}`,
+      );
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+}

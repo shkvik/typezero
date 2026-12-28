@@ -287,7 +287,7 @@ export type ListenErrorCode =
  */
 export declare class Server {
   /** A server without a socket; `listen` opens one. */
-  public constructor(options: Read<ServeOptions>, handler: Own<Handler>);
+  constructor(options: Read<ServeOptions>, handler: Own<Handler>);
 
   /**
    * Opens a socket and starts answering on it; gives the `Listening` that
@@ -331,13 +331,13 @@ export declare class Server {
  */
 export declare class Listening {
   /** The URL to reach the server by; "localhost" for "0.0.0.0". */
-  public readonly url: URL;
+  readonly url: URL;
 
   /** The address it listens on, as given to the server. */
-  public readonly hostname: string;
+  readonly hostname: string;
 
   /** The port it listens on: the real one, also when 0 was asked for. */
-  public readonly port: int;
+  readonly port: int;
 
   /**
    * Stops taking connections, closes those that wait for a request, and
@@ -389,11 +389,11 @@ export type UpgradeError = {
  */
 export declare class Upgraded {
   /** The WebSocket of this request; listen to its events before returning. */
-  public readonly socket: WebSocket;
+  readonly socket: WebSocket;
   /** The 101 response the handler returns. */
-  public readonly response: Response;
+  readonly response: Response;
 
-  public constructor(socket: Read<WebSocket>, response: Read<Response>);
+  constructor(socket: Read<WebSocket>, response: Read<Response>);
 }
 
 /**

@@ -57,7 +57,7 @@ export class HashMap<K, V> {
     uses: [UnsafeUse.Memory],
     reason: "no cells yet: the first set makes them",
   })
-  public constructor() {
+  constructor() {
     this.keys = allocate<K>(0);
     this.values = allocate<V>(0);
     this.alive = allocate<int>(0);

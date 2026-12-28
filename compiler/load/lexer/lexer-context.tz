@@ -1,0 +1,27 @@
+import { kNoToken } from "./const/lexer.const.tz";
+import { Token } from "../token/types/token.types.tz";
+import { SourceError } from "../../diagnostic/types/message.types.tz";
+
+export class LexerContext {
+  start: int;
+  position: int;
+  headerEnd: int;
+  tokens: Token[];
+  newline: boolean;
+  readonly end: int;
+  errors: SourceError[];
+  readonly braces: int[];
+  readonly source: Buffer;
+
+  constructor(source: Read<Buffer>) {
+    this.start = 0;
+    this.position = 0;
+    this.headerEnd = kNoToken;
+    this.tokens = [];
+    this.newline = false;
+    this.errors = [];
+    this.braces = [];
+    this.source = Buffer.from(source);
+    this.end = this.source.length;
+  }
+}

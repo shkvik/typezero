@@ -8,7 +8,7 @@ export class ModuleLinks {
   private readonly homes: Map<string, NameHome>;
   private readonly used: Map<string, NamesUsed>;
 
-  public constructor() {
+  constructor() {
     this.homes = new Map<string, NameHome>();
     this.used = new Map<string, NamesUsed>();
   }

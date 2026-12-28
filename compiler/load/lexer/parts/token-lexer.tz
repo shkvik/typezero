@@ -1,0 +1,245 @@
+import { TokenKind } from "../../token/types/token.types.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  kAmp,
+  kApostrophe,
+  kAt,
+  kBacktick,
+  kBang,
+  kCaret,
+  kColon,
+  kComma,
+  kDot,
+  kEquals,
+  kGreater,
+  kHash,
+  kLeftBrace,
+  kLeftBracket,
+  kLeftParen,
+  kLess,
+  kMinus,
+  kPercent,
+  kPipe,
+  kPlus,
+  kQuestion,
+  kQuote,
+  kRightBrace,
+  kRightBracket,
+  kRightParen,
+  kSemi,
+  kSlash,
+  kStar,
+  kTilde,
+} from "../const/lexer.const.tz";
+import { LexerComposition } from "../lexer-composition.tz";
+
+export class TokenLexer {
+  private readonly headers: boolean[];
+
+  constructor(private readonly lexerComposition: LexerComposition) {
+    this.headers = [];
+  }
+
+  public token(): void {
+    this.lexerComposition.lexerContext.start =
+      this.lexerComposition.lexerContext.position;
+    const code = this.lexerComposition.charLexer.at(0);
+
+    this.lexerComposition.lexerContext.position += 1;
+
+    switch (code) {
+      case kLeftParen:
+        return this.leftParen();
+      case kRightParen:
+        return this.rightParen();
+      case kLeftBracket:
+        return this.lexerComposition.tokenWriter.push(TokenKind.LBracket);
+      case kRightBracket:
+        return this.lexerComposition.tokenWriter.push(TokenKind.RBracket);
+      case kComma:
+        return this.lexerComposition.tokenWriter.push(TokenKind.Comma);
+      case kSemi:
+        return this.lexerComposition.tokenWriter.push(TokenKind.Semi);
+      case kColon:
+        return this.lexerComposition.tokenWriter.push(TokenKind.Colon);
+      case kTilde:
+        return this.lexerComposition.tokenWriter.push(TokenKind.Tilde);
+      case kAt:
+        return this.lexerComposition.tokenWriter.push(TokenKind.At);
+      case kGreater:
+        return this.lexerComposition.tokenWriter.push(TokenKind.Greater);
+      case kLeftBrace:
+        return this.leftBrace();
+      case kRightBrace:
+        return this.rightBrace();
+      case kBacktick:
+        return this.lexerComposition.literalLexer.template(false);
+      case kQuote:
+      case kApostrophe:
+        return this.lexerComposition.literalLexer.string(code);
+      case kPercent:
+        return this.pushOperator(TokenKind.Percent, TokenKind.PercentAssign);
+      case kCaret:
+        return this.pushOperator(TokenKind.Caret, TokenKind.CaretAssign);
+      case kPlus:
+        if (this.lexerComposition.charLexer.match(kPlus)) {
+          return this.lexerComposition.tokenWriter.push(TokenKind.PlusPlus);
+        }
+        return this.pushOperator(TokenKind.Plus, TokenKind.PlusAssign);
+      case kMinus:
+        if (this.lexerComposition.charLexer.match(kMinus)) {
+          return this.lexerComposition.tokenWriter.push(TokenKind.MinusMinus);
+        }
+        return this.pushOperator(TokenKind.Minus, TokenKind.MinusAssign);
+      case kStar:
+        if (this.lexerComposition.charLexer.match(kStar)) {
+          return this.pushOperator(
+            TokenKind.StarStar,
+            TokenKind.StarStarAssign,
+          );
+        }
+        return this.pushOperator(TokenKind.Star, TokenKind.StarAssign);
+      case kAmp:
+        if (this.lexerComposition.charLexer.match(kAmp)) {
+          return this.pushOperator(TokenKind.AmpAmp, TokenKind.AmpAmpAssign);
+        }
+        return this.pushOperator(TokenKind.Amp, TokenKind.AmpAssign);
+      case kPipe:
+        if (this.lexerComposition.charLexer.match(kPipe)) {
+          return this.pushOperator(
+            TokenKind.PipePipe,
+            TokenKind.PipePipeAssign,
+          );
+        }
+        return this.pushOperator(TokenKind.Pipe, TokenKind.PipeAssign);
+      case kLess:
+        if (this.lexerComposition.charLexer.match(kLess)) {
+          return this.pushOperator(TokenKind.Shl, TokenKind.ShlAssign);
+        }
+        return this.pushOperator(TokenKind.Less, TokenKind.LessEq);
+      case kEquals:
+        if (this.lexerComposition.charLexer.match(kEquals)) {
+          return this.pushOperator(TokenKind.EqEq, TokenKind.EqEqEq);
+        }
+        if (this.lexerComposition.charLexer.match(kGreater)) {
+          return this.lexerComposition.tokenWriter.push(TokenKind.Arrow);
+        }
+        return this.lexerComposition.tokenWriter.push(TokenKind.Assign);
+      case kBang:
+        if (this.lexerComposition.charLexer.match(kEquals)) {
+          return this.pushOperator(TokenKind.BangEq, TokenKind.BangEqEq);
+        }
+        return this.lexerComposition.tokenWriter.push(TokenKind.Bang);
+      case kQuestion:
+        if (this.lexerComposition.charLexer.match(kQuestion)) {
+          return this.pushOperator(
+            TokenKind.QuestionQuestion,
+            TokenKind.QuestionQuestionAssign,
+          );
+        }
+        if (
+          this.lexerComposition.charLexer.at(0) == kDot &&
+          !this.lexerComposition.charLexer.digitAt(1)
+        ) {
+          this.lexerComposition.lexerContext.position += 1;
+
+          return this.lexerComposition.tokenWriter.push(TokenKind.QuestionDot);
+        }
+        return this.lexerComposition.tokenWriter.push(TokenKind.Question);
+      case kDot:
+        if (this.lexerComposition.charLexer.digitAt(0)) {
+          return this.lexerComposition.literalLexer.number();
+        }
+        if (
+          this.lexerComposition.charLexer.at(0) == kDot &&
+          this.lexerComposition.charLexer.at(1) == kDot
+        ) {
+          this.lexerComposition.lexerContext.position += 2;
+
+          return this.lexerComposition.tokenWriter.push(TokenKind.Ellipsis);
+        }
+        return this.lexerComposition.tokenWriter.push(TokenKind.Dot);
+      case kSlash:
+        if (this.lexerComposition.regexLexer.regexAllowed()) {
+          return this.lexerComposition.literalLexer.regex();
+        }
+        return this.pushOperator(TokenKind.Slash, TokenKind.SlashAssign);
+      case kHash:
+        if (this.lexerComposition.charLexer.identStartAt(0)) {
+          return this.lexerComposition.literalLexer.identifier(true);
+        }
+        return this.unexpected(code);
+      default:
+        if (this.lexerComposition.charLexer.isDigit(code)) {
+          return this.lexerComposition.literalLexer.number();
+        }
+        if (this.lexerComposition.charLexer.isIdentStart(code)) {
+          return this.lexerComposition.literalLexer.identifier(false);
+        }
+        return this.unexpected(code);
+    }
+  }
+
+  private unexpected(code: int): void {
+    const word = String.fromCharCode(code);
+
+    this.lexerComposition.tokenWriter.error(
+      this.lexerComposition.lexerContext.start,
+      Code.UnexpectedCharacter,
+      { word },
+    );
+  }
+
+  private pushOperator(plain: TokenKind, withAssign: TokenKind): void {
+    if (this.lexerComposition.charLexer.match(kEquals)) {
+      return this.lexerComposition.tokenWriter.push(withAssign);
+    }
+
+    this.lexerComposition.tokenWriter.push(plain);
+  }
+
+  private leftParen(): void {
+    const last = this.lexerComposition.lexerContext.tokens.length - 1;
+    const opens = this.lexerComposition.regexLexer.isHeaderWordAt(last);
+
+    this.headers.push(opens);
+    this.lexerComposition.tokenWriter.push(TokenKind.LParen);
+  }
+
+  private rightParen(): void {
+    const closes = this.headers.pop() ?? false;
+    if (closes) {
+      this.lexerComposition.lexerContext.headerEnd =
+        this.lexerComposition.lexerContext.tokens.length;
+    }
+
+    this.lexerComposition.tokenWriter.push(TokenKind.RParen);
+  }
+
+  private leftBrace(): void {
+    const braces = this.lexerComposition.lexerContext.braces;
+    const last = braces.length - 1;
+    if (last >= 0) {
+      braces[last] = (braces[last] ?? 0) + 1;
+    }
+
+    this.lexerComposition.tokenWriter.push(TokenKind.LBrace);
+  }
+
+  private rightBrace(): void {
+    const last = this.lexerComposition.lexerContext.braces.length - 1;
+    if (last < 0) {
+      return this.lexerComposition.tokenWriter.push(TokenKind.RBrace);
+    }
+
+    const depth = this.lexerComposition.lexerContext.braces[last] ?? 0;
+    if (depth == 0) {
+      this.lexerComposition.lexerContext.braces.pop();
+
+      return this.lexerComposition.literalLexer.template(true);
+    }
+
+    this.lexerComposition.lexerContext.braces[last] = depth - 1;
+    this.lexerComposition.tokenWriter.push(TokenKind.RBrace);
+  }
+}

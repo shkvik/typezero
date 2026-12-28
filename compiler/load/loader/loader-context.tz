@@ -1,0 +1,25 @@
+import { Parser } from "../parser/parser.tz";
+import { OpenModule } from "./types/loader.types.tz";
+import { AstFlattener } from "../ast-flattener/ast-flattener.tz";
+
+export class LoaderContext {
+  late: int[];
+  opened: OpenModule[];
+  unreadable: string[];
+  readonly order: int[];
+  readonly parser: Parser;
+  readonly lateKeys: Set<string>;
+  readonly flattener: AstFlattener;
+  readonly packageOf: Map<int, int>;
+
+  constructor() {
+    this.late = [];
+    this.opened = [];
+    this.unreadable = [];
+    this.order = [];
+    this.parser = new Parser();
+    this.lateKeys = new Set<string>();
+    this.flattener = new AstFlattener();
+    this.packageOf = new Map<int, int>();
+  }
+}

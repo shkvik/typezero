@@ -1,0 +1,17 @@
+import { NameColors } from "./parts/name-colors.tz";
+import { RangeColors } from "./parts/range-colors.tz";
+import { ActsColorsContext } from "./acts-colors-context.tz";
+
+export class ActsColorsComposition {
+  readonly actsColorsContext: ActsColorsContext;
+
+  readonly nameColors: NameColors;
+  readonly rangeColors: RangeColors;
+
+  constructor() {
+    this.actsColorsContext = new ActsColorsContext();
+
+    this.nameColors = new NameColors(this);
+    this.rangeColors = new RangeColors(this);
+  }
+}

@@ -247,13 +247,13 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
 }
 
 class Parsed {
-  public readonly opcode: int;
-  public readonly fin: boolean;
-  public readonly masked: boolean;
-  public readonly payload: Uint8Array;
-  public readonly size: int;
+  readonly opcode: int;
+  readonly fin: boolean;
+  readonly masked: boolean;
+  readonly payload: Uint8Array;
+  readonly size: int;
 
-  public constructor(opcode: int, fin: boolean, masked: boolean, payload: Uint8Array, size: int) {
+  constructor(opcode: int, fin: boolean, masked: boolean, payload: Uint8Array, size: int) {
     this.opcode = opcode;
     this.fin = fin;
     this.masked = masked;
@@ -437,13 +437,13 @@ export type WebSocketEvents = {
 };
 
 export class WebSocket extends EventEmitter<WebSocketEvents> {
-  public readonly url: string;
-  public readonly protocols: string[];
-  public readonly timeout?: int;
-  public readonly proxy?: ProxyOption;
-  public readonly idleTimeout: int;
-  public readonly maxMessageSize: int;
-  public readonly httpVersion: "auto" | "1.1" | "2";
+  readonly url: string;
+  readonly protocols: string[];
+  readonly timeout?: int;
+  readonly proxy?: ProxyOption;
+  readonly idleTimeout: int;
+  readonly maxMessageSize: int;
+  readonly httpVersion: "auto" | "1.1" | "2";
 
   private readonly headers: Record<string, string>;
   private conn?: Connection;
@@ -460,7 +460,7 @@ export class WebSocket extends EventEmitter<WebSocketEvents> {
   private pinged: boolean;
   private idleTimer?: Timeout;
 
-  public constructor(options: WebSocketOptions) {
+  constructor(options: WebSocketOptions) {
     super();
     this.url = options.url;
     this.protocols = options.protocols ?? [];

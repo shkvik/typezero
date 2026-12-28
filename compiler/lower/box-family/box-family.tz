@@ -1,11 +1,11 @@
 import { Type } from "../../program/type/types/type.types.tz";
 
 export class BoxFamily {
-  public readonly types: Type[];
+  readonly types: Type[];
   private readonly missing: Type[];
   private shape: Type | undefined;
 
-  public constructor(types: Own<Type[]>) {
+  constructor(types: Own<Type[]>) {
     this.types = types;
     this.missing = [];
     this.shape = undefined;

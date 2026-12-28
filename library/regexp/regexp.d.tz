@@ -11,32 +11,32 @@ export declare class RegExp {
    * program is built; a text known only when the program runs is read by
    * `RegExp.parse`.
    */
-  public constructor(pattern: string, flags?: string);
+  constructor(pattern: string, flags?: string);
 
   /**
    * Where the next search starts. It moves only with the flags `g` and `y`.
    */
-  public lastIndex: int;
+  lastIndex: int;
   /** The text between the slashes. */
-  public readonly source: string;
+  readonly source: string;
   /** The letters of the flags. */
-  public readonly flags: string;
+  readonly flags: string;
   /** The flag `d`: a match has `indices`. */
-  public readonly hasIndices: boolean;
+  readonly hasIndices: boolean;
   /** The flag `g`: all the matches, not the first one only. */
-  public readonly global: boolean;
+  readonly global: boolean;
   /** The flag `i`. */
-  public readonly ignoreCase: boolean;
+  readonly ignoreCase: boolean;
   /** The flag `m`: `^` and `$` match at every line. */
-  public readonly multiline: boolean;
+  readonly multiline: boolean;
   /** The flag `s`: `.` matches a line break too. */
-  public readonly dotAll: boolean;
+  readonly dotAll: boolean;
   /** The flag `u`. */
-  public readonly unicode: boolean;
+  readonly unicode: boolean;
   /** The flag `v`. */
-  public readonly unicodeSets: boolean;
+  readonly unicodeSets: boolean;
   /** The flag `y`: a match starts exactly at `lastIndex`. */
-  public readonly sticky: boolean;
+  readonly sticky: boolean;
 
   /**
    * Whether the text has a match. With the flag `g` it is an error: the

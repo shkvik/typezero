@@ -1,0 +1,35 @@
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class LineDumper {
+  private readonly indents: string[];
+  private depth: int;
+
+  constructor(private readonly dumperComposition: DumperComposition) {
+    this.indents = [""];
+    this.depth = 0;
+  }
+
+  public line(text: string): void {
+    while (this.indents.length <= this.depth) {
+      const last = this.indents[this.indents.length - 1] ?? "";
+
+      this.indents.push(`${last}  `);
+    }
+
+    const indent = this.indents[this.depth] ?? "";
+
+    this.dumperComposition.lines.push(`${indent}${text}`);
+  }
+
+  public missing(): void {
+    this.line("-");
+  }
+
+  public nested(): void {
+    this.depth += 1;
+  }
+
+  public back(): void {
+    this.depth -= 1;
+  }
+}

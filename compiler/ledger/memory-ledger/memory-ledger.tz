@@ -26,15 +26,15 @@ import {
 export class MemoryLedger {
   private signatures: LedgerSignature[];
   private notes: LedgerNote[];
-  public readonly globals: LedgerGlobal[];
-  public readonly targets: LLVMValue[];
-  public readonly slots: SlotLedger;
+  readonly globals: LedgerGlobal[];
+  readonly targets: LLVMValue[];
+  readonly slots: SlotLedger;
   private readonly signedAt: Map<LLVMValue, int>;
   private readonly roles: Map<LLVMValue, CalleeKind>;
   private readonly helpers: Map<int, CalleeKind>;
   private readonly notesOf: Map<LLVMValue, int>;
   private readonly looses: Map<int, int>;
-  public readonly locks: LockLedger;
+  readonly locks: LockLedger;
   private readonly owners: Map<LLVMValue, int>;
   private readonly flagged: Map<LLVMValue, LLVMValue>;
   private readonly records: Set<LLVMValue>;
@@ -57,11 +57,11 @@ export class MemoryLedger {
   private readonly answerShapes: Map<LLVMValue, int>;
   private readonly selfShapes: Map<LLVMValue, int>;
   private readonly misses: Set<string>;
-  public readonly closures: ClosureLedger;
-  public readonly texts: TextLedger;
-  public readonly values: ValueLedger;
+  readonly closures: ClosureLedger;
+  readonly texts: TextLedger;
+  readonly values: ValueLedger;
 
-  public constructor() {
+  constructor() {
     this.signatures = [];
     this.notes = [];
     this.globals = [];

@@ -42,7 +42,7 @@ export class ProjectText {
   private testFiles: string[];
   private readonly cache: Map<string, string[]>;
 
-  public constructor(start: string) {
+  constructor(start: string) {
     this.root = rootFrom(start);
     this.isListed = false;
     this.docFiles = [];

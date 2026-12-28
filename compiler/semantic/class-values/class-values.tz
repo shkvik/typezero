@@ -32,7 +32,7 @@ import {
 } from "./types/class-values.types.tz";
 
 export class ClassValues {
-  public readonly values: ExpressionTypes;
+  readonly values: ExpressionTypes;
   private readonly errors: ErrorLog;
   private readonly moduleTexts: ModuleTexts;
   private readonly links: ModuleLinks;
@@ -59,7 +59,7 @@ export class ClassValues {
   private isReflecting: boolean;
   private arePlainsUsed: boolean;
 
-  public constructor(values: Own<ExpressionTypes>) {
+  constructor(values: Own<ExpressionTypes>) {
     this.values = values;
     this.errors = new ErrorLog();
     this.moduleTexts = new ModuleTexts();

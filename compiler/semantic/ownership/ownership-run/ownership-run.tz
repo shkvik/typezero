@@ -7,7 +7,7 @@ export class OwnershipRun {
   private isShowingCopies: boolean;
   private areTypesKnown: boolean;
 
-  public constructor() {
+  constructor() {
     this.isTracing = false;
     this.isShowingCopies = false;
     this.areTypesKnown = true;

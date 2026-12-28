@@ -1,0 +1,683 @@
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  kLooseWorld,
+  kMostWorlds,
+  kNoRegister,
+  kSharedWorlds,
+} from "../../const/acts.const.tz";
+import {
+  kCallCode,
+  kLoadCode,
+  kStoreCode,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import {
+  ActShapeKind,
+  CalleeKind,
+  LedgerGlobal,
+  NoteKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  LLVMGetFirstBasicBlock,
+  LLVMGetFirstInstruction,
+  LLVMGetInstructionOpcode,
+  LLVMGetNextBasicBlock,
+  LLVMGetNextInstruction,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import {
+  ActsGives,
+  ActsParam,
+  ActsPass,
+  ActsSignature,
+  GivesKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class WorldReader {
+  private readonly worldOf: Map<LLVMValue, int>;
+  private readonly singles: Set<LLVMValue>;
+  private readonly worldParts: int[];
+  private readonly worldMaybe: boolean[];
+  private readonly worldValues: LLVMValue[];
+  private readonly directs: LLVMValue[];
+  private readonly directMaybe: boolean[];
+  private readonly directFlags: (LLVMValue | undefined)[];
+  private readonly needs: int[][];
+  private readonly users: int[][];
+  private readonly callers: int[][];
+  private worldShapes: int[];
+  private blockWorlds: int;
+
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {
+    this.worldOf = new Map<LLVMValue, int>();
+    this.singles = new Set<LLVMValue>();
+    this.worldParts = [];
+    this.worldMaybe = [];
+    this.worldValues = [];
+    this.directs = [];
+    this.directMaybe = [];
+    this.directFlags = [];
+    this.needs = [];
+    this.users = [];
+    this.callers = [];
+    this.worldShapes = [];
+    this.blockWorlds = 0;
+  }
+
+  public worldsFound(): void {
+    this.singlesFound();
+
+    for (let world = 0; world < kSharedWorlds; world++) {
+      this.worldMade(world);
+    }
+
+    this.singlesMade();
+    this.blockWorlds = this.worldShapes.length;
+    this.directsFound();
+
+    for (
+      let index = 0;
+      index < this.actsReaderComposition.actsReaderContext.fns.length;
+      index++
+    ) {
+      this.needs.push([]);
+      this.callers.push([]);
+    }
+
+    while (this.users.length < this.worldShapes.length) {
+      this.users.push([]);
+    }
+
+    for (
+      let index = 0;
+      index < this.actsReaderComposition.actsReaderContext.fns.length;
+      index++
+    ) {
+      this.worldsScanned(index);
+    }
+
+    this.needsSpread();
+
+    for (
+      let index = 0;
+      index < this.actsReaderComposition.actsReaderContext.fns.length;
+      index++
+    ) {
+      this.worldSigned(index);
+    }
+  }
+
+  private readonly isBlocked(global: Read<LedgerGlobal>): boolean {
+    const inner =
+      this.actsReaderComposition.actsReaderContext.ledger.soundShape(
+        global.shape,
+      );
+    const isPlain = global.flag == undefined && inner >= 0;
+
+    return (
+      isPlain &&
+      !this.isDirect(global) &&
+      this.actsReaderComposition.signReader.isTrackedHold(global.hold)
+    );
+  }
+
+  private singlesFound(): void {
+    let room = kMostWorlds - kSharedWorlds;
+
+    for (const global of this.actsReaderComposition.actsReaderContext.ledger
+      .globals) {
+      if (room > 0 && !global.isFixed && this.isBlocked(global)) {
+        this.singles.add(global.value);
+        room -= 1;
+      }
+    }
+  }
+
+  private singlesMade(): void {
+    const inners: int[] = [];
+    const first = this.worldShapes.length;
+
+    for (const global of this.actsReaderComposition.actsReaderContext.ledger
+      .globals) {
+      if (this.singles.has(global.value)) {
+        this.worldOf.set(global.value, first + inners.length);
+        this.worldParts.push(0);
+        this.worldValues.push(global.value);
+        this.worldMaybe.push(global.isNullable);
+        inners.push(
+          this.actsReaderComposition.actsReaderContext.ledger.soundShape(
+            global.shape,
+          ),
+        );
+      }
+    }
+
+    for (const inner of inners) {
+      const shape = this.worldShaped([inner], [false]);
+
+      this.worldShapes.push(shape);
+    }
+  }
+
+  private worldMade(world: int): void {
+    const inners: int[] = [];
+    const fixed: boolean[] = [];
+
+    for (const global of this.actsReaderComposition.actsReaderContext.ledger
+      .globals) {
+      const inner =
+        this.actsReaderComposition.actsReaderContext.ledger.soundShape(
+          global.shape,
+        );
+      const isHere = global.isKept == (world != kLooseWorld);
+      const isAlone = this.singles.has(global.value);
+      if (isHere && !isAlone && this.isBlocked(global)) {
+        this.worldOf.set(global.value, world);
+        this.worldParts.push(inners.length);
+        this.worldValues.push(global.value);
+        this.worldMaybe.push(global.isNullable);
+        inners.push(inner);
+        fixed.push(global.isFixed);
+      }
+    }
+
+    const shape = this.worldShaped(inners, fixed);
+
+    this.worldShapes.push(shape);
+  }
+
+  private readonly isDirect(global: Read<LedgerGlobal>): boolean {
+    const isAlone = global.flag != undefined || !global.isKept;
+
+    return global.isFixed && isAlone;
+  }
+
+  private directsFound(): void {
+    for (const global of this.actsReaderComposition.actsReaderContext.ledger
+      .globals) {
+      const inner =
+        this.actsReaderComposition.actsReaderContext.ledger.soundShape(
+          global.shape,
+        );
+      const world = this.worldShapes.length;
+      const isTracked =
+        inner >= 0 &&
+        this.actsReaderComposition.signReader.isTrackedHold(global.hold);
+      if (isTracked && this.isDirect(global)) {
+        this.worldOf.set(global.value, world);
+        this.worldShapes.push(inner);
+        this.directs.push(global.value);
+        this.directMaybe.push(global.isNullable);
+        this.directFlags.push(global.flag);
+      }
+    }
+  }
+
+  private readonly isMaybeWorld(world: int): boolean {
+    return this.directMaybe[world - this.blockWorlds] ?? false;
+  }
+
+  private worldShaped(inners: Read<int[]>, fixed: Read<boolean[]>): int {
+    let shape = kLeafShape;
+
+    for (let at = inners.length - 1; at >= 0; at--) {
+      let kind = ActShapeKind.Own;
+      if (fixed[at] == true) {
+        kind = ActShapeKind.Fix;
+      }
+
+      shape = this.actsReaderComposition.actsReaderContext.ledger.shapeMade(
+        kind,
+        inners[at] ?? kLeafShape,
+        shape,
+      );
+    }
+
+    return shape;
+  }
+
+  public readonly isWorldRead(index: int): boolean {
+    const fn = this.actsReaderComposition.actsReaderContext.fns[index];
+    const isWanted =
+      this.actsReaderComposition.actsReaderContext.programs[index] == true ||
+      this.actsReaderComposition.actsReaderContext.opens[index] == true ||
+      this.actsReaderComposition.actsReaderContext.kinds[index] ==
+        CalleeKind.Start;
+
+    return fn != undefined && isWanted;
+  }
+
+  private worldsScanned(index: int): void {
+    const fn = this.actsReaderComposition.actsReaderContext.fns[index];
+    if (fn == undefined || !this.isWorldRead(index)) {
+      return;
+    }
+
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        this.worldSeen(index, instruction);
+
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+  }
+
+  private worldSeen(index: int, instruction: LLVMValue): void {
+    const code = LLVMGetInstructionOpcode(instruction);
+    if (code == kCallCode) {
+      for (const target of this.actsReaderComposition.targetReader.targetsOf(
+        instruction,
+      )) {
+        this.calledFrom(target, index);
+      }
+
+      for (const target of this.lentTargets(instruction)) {
+        this.calledFrom(target, index);
+      }
+
+      const bound =
+        this.actsReaderComposition.actsReaderContext.ledger.closures.boundOf(
+          instruction,
+        );
+      if (bound != undefined) {
+        this.calledFrom(
+          this.actsReaderComposition.actsReaderContext.indexes.get(
+            bound.code,
+          ) ?? -1,
+          index,
+        );
+      }
+
+      return;
+    }
+
+    const isLoad = code == kLoadCode;
+    if (!isLoad && code != kStoreCode) {
+      return;
+    }
+
+    let place = 1;
+    if (isLoad) {
+      place = 0;
+    }
+
+    const global = LLVMGetOperand(instruction, place.toUint32());
+    const world = this.worldOf.get(global);
+    if (world != undefined) {
+      this.users[world]?.push(index);
+    }
+  }
+
+  private readonly lentTargets(call: LLVMValue): int[] {
+    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
+    );
+    if (note == undefined || note.kind != NoteKind.Closure) {
+      return [];
+    }
+
+    return this.actsReaderComposition.functionReader.fittingOnes(
+      note.type,
+      true,
+    );
+  }
+
+  private calledFrom(target: int, caller: int): void {
+    if (this.isWorldRead(target)) {
+      this.callers[target]?.push(caller);
+    }
+  }
+
+  private needsSpread(): void {
+    const marks: int[] = this.actsReaderComposition.actsReaderContext.fns.map(
+      () => -1,
+    );
+
+    for (let world = 0; world < this.users.length; world++) {
+      const waiting = this.users[world]?.slice() ?? [];
+
+      while (waiting.length > 0) {
+        const index = waiting.pop() ?? -1;
+        if (marks[index] == undefined || marks[index] == world) {
+          continue;
+        }
+
+        cellPut(marks, index, world);
+        this.needs[index]?.push(world);
+        waiting.push(...(this.callers[index]?.slice() ?? []));
+      }
+    }
+  }
+
+  private readonly isUnsourced(gives: Read<ActsGives>): boolean {
+    const isLook = gives.kind == GivesKind.Look || gives.kind == GivesKind.Item;
+
+    return isLook && gives.into.length == 0;
+  }
+
+  private sourceMissed(index: int): void {
+    const one = this.actsReaderComposition.signReader.signatureAt(index);
+    if (one == undefined || !this.isUnsourced(one.gives)) {
+      return;
+    }
+
+    const gaps = one.gaps.slice();
+
+    gaps.push("a look is given back and the function has no source for it");
+
+    const made: ActsSignature = {
+      params: one.params,
+      gives: { kind: GivesKind.Nothing, shape: 0, into: [] },
+      isOrNothing: false,
+      places: one.places,
+      gaps,
+    };
+
+    cellPut(
+      this.actsReaderComposition.actsReaderContext.signatures,
+      index,
+      made,
+    );
+  }
+
+  private worldSigned(index: int): void {
+    if (
+      this.actsReaderComposition.actsReaderContext.kinds[index] ==
+      CalleeKind.Start
+    ) {
+      return this.actsReaderComposition.worldEdgeReader.startSigned(index);
+    }
+    const needs = this.needs[index]?.slice() ?? [];
+    if (needs.length == 0) {
+      return this.sourceMissed(index);
+    }
+
+    const one = this.actsReaderComposition.actsReaderContext.signatures[index];
+    if (one == undefined) {
+      return;
+    }
+
+    const params: ActsParam[] = one.params.map((param) => {
+      return {
+        pass: param.pass,
+        shape: param.shape,
+        isNullable: param.isNullable,
+        isFresh: param.isFresh,
+        into: param.into.slice(),
+      };
+    });
+
+    const into = one.gives.into.slice();
+    const isUnsourced = this.isUnsourced(one.gives);
+
+    for (const world of needs) {
+      if (isUnsourced) {
+        into.push(params.length);
+      }
+
+      params.push({
+        pass: ActsPass.Read,
+        shape: this.worldShapes[world] ?? kLeafShape,
+        isNullable: this.isMaybeWorld(world),
+        isFresh: false,
+        into: [],
+      });
+    }
+
+    const made: ActsSignature = {
+      params,
+      gives: {
+        kind: one.gives.kind,
+        shape: one.gives.shape,
+        into,
+      },
+      isOrNothing: one.isOrNothing,
+      places: one.places.slice(),
+      gaps: one.gaps.slice(),
+    };
+
+    cellPut(
+      this.actsReaderComposition.actsReaderContext.signatures,
+      index,
+      made,
+    );
+  }
+
+  public worldPlaced(index: int): void {
+    this.actsReaderComposition.actsReaderContext.worldHomes =
+      this.worldShapes.map(() => kNoRegister);
+
+    for (const world of this.needs[index]?.slice() ?? []) {
+      const home = this.actsReaderComposition.registerReader.scratch();
+
+      this.actsReaderComposition.actsReaderContext.tracked.add(home);
+      cellPut(
+        this.actsReaderComposition.actsReaderContext.worldHomes,
+        world,
+        home,
+      );
+    }
+
+    this.directsPlaced();
+
+    for (let place = 0; place < this.worldValues.length; place++) {
+      const value = this.worldValues[place];
+      const at = this.actsReaderComposition.registerReader.scratch();
+      if (value == undefined) {
+        continue;
+      }
+
+      const home =
+        this.actsReaderComposition.actsReaderContext.worldHomes[
+          this.worldOf.get(value) ?? 0
+        ] ?? kNoRegister;
+      if (home == kNoRegister) {
+        continue;
+      }
+
+      this.actsReaderComposition.actsReaderContext.registers.set(value, at);
+      this.actsReaderComposition.actsReaderContext.fields.set(at, {
+        holder: home,
+        part: this.worldParts[place] ?? 0,
+        isTracked: true,
+        isNullable: this.worldMaybe[place] ?? false,
+        isSeen: true,
+        isInside: false,
+        isWhole: false,
+      });
+    }
+  }
+
+  private directsPlaced(): void {
+    for (let index = 0; index < this.directs.length; index++) {
+      const value = this.directs[index];
+      const flag = this.directFlags[index];
+      const home =
+        this.actsReaderComposition.actsReaderContext.worldHomes[
+          index + this.blockWorlds
+        ] ?? kNoRegister;
+      if (value == undefined || home == kNoRegister) {
+        continue;
+      }
+
+      this.actsReaderComposition.actsReaderContext.registers.set(value, home);
+      this.actsReaderComposition.actsReaderContext.slots.add(home);
+
+      if (flag != undefined) {
+        const register = this.actsReaderComposition.registerReader.scratch();
+
+        this.actsReaderComposition.actsReaderContext.registers.set(
+          flag,
+          register,
+        );
+        this.actsReaderComposition.actsReaderContext.flags.add(register);
+      }
+    }
+  }
+
+  public readonly directGuards(): Set<int> {
+    const kept = new Set<int>();
+
+    for (const flag of this.directFlags) {
+      if (
+        flag != undefined &&
+        this.actsReaderComposition.actsReaderContext.registers.has(flag)
+      ) {
+        kept.add(this.actsReaderComposition.registerReader.registerOf(flag));
+      }
+    }
+
+    return kept;
+  }
+
+  public worldBegun(): void {
+    this.actsReaderComposition.actsReaderContext.isWorldEnded = false;
+    this.actsReaderComposition.actsReaderContext.worldFreed =
+      new Set<LLVMValue>();
+
+    if (!this.actsReaderComposition.worldEdgeReader.isStart()) {
+      return;
+    }
+
+    this.actsReaderComposition.actsReaderContext.now = 0;
+
+    for (let world = 0; world < this.worldShapes.length; world++) {
+      const home =
+        this.actsReaderComposition.actsReaderContext.worldHomes[world] ??
+        kNoRegister;
+      const shape = this.worldShapes[world] ?? kLeafShape;
+      if (home != kNoRegister && world >= this.blockWorlds) {
+        this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, home, 0, 0);
+      } else if (home != kNoRegister) {
+        this.actsReaderComposition.actsReaderContext.mades.add(home);
+        this.actsReaderComposition.callReader.made(home, shape);
+      }
+    }
+
+    for (const flag of this.directGuards()) {
+      this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, flag, 0, 0);
+    }
+  }
+
+  public readonly isWorldHome(register: int): boolean {
+    const place =
+      this.actsReaderComposition.actsReaderContext.worldHomes.indexOf(register);
+
+    return register != kNoRegister && place >= 0 && place < this.blockWorlds;
+  }
+
+  public readonly isConstantHome(register: int): boolean {
+    if (
+      register == kNoRegister ||
+      this.actsReaderComposition.worldEdgeReader.isStart()
+    ) {
+      return false;
+    }
+
+    return (
+      this.actsReaderComposition.actsReaderContext.worldHomes.indexOf(
+        register,
+      ) >= this.blockWorlds
+    );
+  }
+
+  public worldEnded(instruction: LLVMValue): void {
+    if (
+      !this.actsReaderComposition.actsReaderContext.ledger.isGlobalsEnd(
+        instruction,
+      )
+    ) {
+      return;
+    }
+
+    this.actsReaderComposition.actsReaderContext.isWorldEnded = true;
+
+    for (let world = this.blockWorlds - 1; world >= 0; world--) {
+      const home =
+        this.actsReaderComposition.actsReaderContext.worldHomes[world] ??
+        kNoRegister;
+      const shape = this.worldShapes[world] ?? kLeafShape;
+      if (home != kNoRegister) {
+        this.actsReaderComposition.pieceWriter.added(
+          this.actsReaderComposition.pieceWriter.piece(
+            PieceKind.DropIf,
+            home,
+            0,
+            0,
+            shape,
+          ),
+        );
+      }
+    }
+  }
+
+  public worldLeft(index: int): void {
+    const needs = this.needs[index]?.slice() ?? [];
+    if (
+      this.actsReaderComposition.actsReaderContext.kinds[index] !=
+      CalleeKind.Start
+    ) {
+      return;
+    }
+
+    const isLeft = this.worldValues.some((value) => {
+      const world = this.worldOf.get(value) ?? 0;
+
+      return (
+        needs.includes(world) &&
+        !this.actsReaderComposition.actsReaderContext.worldFreed.has(value)
+      );
+    });
+    if (isLeft) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "a global is not freed at the end of the program",
+      );
+    }
+  }
+
+  public readonly worldsOf(index: int): int[] {
+    const isSigned =
+      this.actsReaderComposition.actsReaderContext.signatures[index] !=
+      undefined;
+    const isStart =
+      this.actsReaderComposition.actsReaderContext.kinds[index] ==
+      CalleeKind.Start;
+    if (!isSigned || isStart) {
+      return [];
+    }
+
+    return this.needs[index]?.slice() ?? [];
+  }
+
+  public readonly worldsPassed(): int[] {
+    return this.needs.map((_, index) => this.worldsOf(index).length);
+  }
+
+  public worldPassed(target: int, args: int[]): void {
+    if (!this.isWorldRead(target)) {
+      return;
+    }
+
+    for (const world of this.worldsOf(target)) {
+      const home =
+        this.actsReaderComposition.actsReaderContext.worldHomes[world] ??
+        kNoRegister;
+      if (home == kNoRegister) {
+        this.actsReaderComposition.pieceWriter.gap(
+          "the globals are passed on, but the function has none",
+        );
+      }
+
+      args.push(home);
+    }
+  }
+}

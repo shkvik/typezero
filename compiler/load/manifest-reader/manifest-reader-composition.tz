@@ -1,0 +1,16 @@
+import { ManifestText } from "./parts/manifest-text.tz";
+import { NativeReader } from "./parts/native-reader.tz";
+
+export class ManifestReaderComposition {
+  errors: string[];
+
+  readonly manifestText: ManifestText;
+  readonly nativeReader: NativeReader;
+
+  constructor() {
+    this.errors = [];
+
+    this.manifestText = new ManifestText(this);
+    this.nativeReader = new NativeReader(this);
+  }
+}

@@ -1,0 +1,46 @@
+import { kNoCallee } from "../../const/acts.const.tz";
+import { isPieceWriting } from "../../piece-reads/piece-reads.tz";
+import { ActsPiece, PieceKind } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class PieceWriter {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public gap(text: string): void {
+    const known = `block ${this.actsReaderComposition.actsReaderContext.now}: ${text}`;
+    if (!this.actsReaderComposition.actsReaderContext.gaps.includes(known)) {
+      this.actsReaderComposition.actsReaderContext.gaps.push(known);
+    }
+  }
+
+  public added(piece: Own<ActsPiece>): void {
+    if (
+      isPieceWriting(piece.kind) &&
+      this.actsReaderComposition.worldReader.isConstantHome(piece.first)
+    ) {
+      this.gap("a constant of a module is replaced in a function");
+    }
+
+    const list =
+      this.actsReaderComposition.actsReaderContext.pieces[
+        this.actsReaderComposition.actsReaderContext.now
+      ];
+    if (list != undefined) {
+      list.push(piece);
+    }
+  }
+
+  public readonly piece(
+    kind: PieceKind,
+    first: int,
+    second: int,
+    third: int,
+    shape: int,
+  ): ActsPiece {
+    return { kind, first, second, third, shape, callee: kNoCallee, args: [] };
+  }
+
+  public act(kind: PieceKind, first: int, second: int, third: int): void {
+    this.added(this.piece(kind, first, second, third, 0));
+  }
+}

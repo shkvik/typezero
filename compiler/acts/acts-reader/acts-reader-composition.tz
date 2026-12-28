@@ -1,0 +1,78 @@
+import { BodyReader } from "./parts/body-reader.tz";
+import { CallReader } from "./parts/call-reader.tz";
+import { EdgeReader } from "./parts/edge-reader.tz";
+import { FoldReader } from "./parts/fold-reader.tz";
+import { ListReader } from "./parts/list-reader.tz";
+import { NestReader } from "./parts/nest-reader.tz";
+import { PackReader } from "./parts/pack-reader.tz";
+import { SignReader } from "./parts/sign-reader.tz";
+import { TestReader } from "./parts/test-reader.tz";
+import { TextReader } from "./parts/text-reader.tz";
+import { AuditReader } from "./parts/audit-reader.tz";
+import { FieldReader } from "./parts/field-reader.tz";
+import { PieceWriter } from "./parts/piece-writer.tz";
+import { TrackReader } from "./parts/track-reader.tz";
+import { WorldReader } from "./parts/world-reader.tz";
+import { CalleeReader } from "./parts/callee-reader.tz";
+import { MemoryReader } from "./parts/memory-reader.tz";
+import { ResultReader } from "./parts/result-reader.tz";
+import { TargetReader } from "./parts/target-reader.tz";
+import { FunctionReader } from "./parts/function-reader.tz";
+import { RegisterReader } from "./parts/register-reader.tz";
+import { ActsReaderContext } from "./acts-reader-context.tz";
+import { WorldEdgeReader } from "./parts/world-edge-reader.tz";
+import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+
+export class ActsReaderComposition {
+  readonly actsReaderContext: ActsReaderContext;
+
+  readonly bodyReader: BodyReader;
+  readonly callReader: CallReader;
+  readonly edgeReader: EdgeReader;
+  readonly foldReader: FoldReader;
+  readonly listReader: ListReader;
+  readonly nestReader: NestReader;
+  readonly packReader: PackReader;
+  readonly signReader: SignReader;
+  readonly testReader: TestReader;
+  readonly textReader: TextReader;
+  readonly auditReader: AuditReader;
+  readonly fieldReader: FieldReader;
+  readonly pieceWriter: PieceWriter;
+  readonly trackReader: TrackReader;
+  readonly worldReader: WorldReader;
+  readonly calleeReader: CalleeReader;
+  readonly memoryReader: MemoryReader;
+  readonly resultReader: ResultReader;
+  readonly targetReader: TargetReader;
+  readonly functionReader: FunctionReader;
+  readonly registerReader: RegisterReader;
+  readonly worldEdgeReader: WorldEdgeReader;
+
+  constructor(ledger: Own<MemoryLedger>) {
+    this.actsReaderContext = new ActsReaderContext(ledger);
+
+    this.bodyReader = new BodyReader(this);
+    this.callReader = new CallReader(this);
+    this.edgeReader = new EdgeReader(this);
+    this.foldReader = new FoldReader(this);
+    this.listReader = new ListReader(this);
+    this.nestReader = new NestReader(this);
+    this.packReader = new PackReader();
+    this.signReader = new SignReader(this);
+    this.testReader = new TestReader(this);
+    this.textReader = new TextReader(this);
+    this.auditReader = new AuditReader(this);
+    this.fieldReader = new FieldReader(this);
+    this.pieceWriter = new PieceWriter(this);
+    this.trackReader = new TrackReader(this);
+    this.worldReader = new WorldReader(this);
+    this.calleeReader = new CalleeReader(this);
+    this.memoryReader = new MemoryReader(this);
+    this.resultReader = new ResultReader(this);
+    this.targetReader = new TargetReader(this);
+    this.functionReader = new FunctionReader(this);
+    this.registerReader = new RegisterReader(this);
+    this.worldEdgeReader = new WorldEdgeReader(this);
+  }
+}

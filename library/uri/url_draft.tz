@@ -11,19 +11,19 @@ export enum UrlKind {
 export const kNoPort = -1;
 
 export class UrlDraft {
-  public scheme: string;
-  public kind: UrlKind;
-  public user: string;
-  public secret: string;
-  public host: string | undefined;
-  public domain: string | undefined;
-  public port: int;
-  public path: string;
-  public isOpaque: boolean;
-  public query: string | undefined;
-  public hash: string | undefined;
+  scheme: string;
+  kind: UrlKind;
+  user: string;
+  secret: string;
+  host: string | undefined;
+  domain: string | undefined;
+  port: int;
+  path: string;
+  isOpaque: boolean;
+  query: string | undefined;
+  hash: string | undefined;
 
-  public constructor() {
+  constructor() {
     this.scheme = "";
     this.kind = UrlKind.Other;
     this.user = "";

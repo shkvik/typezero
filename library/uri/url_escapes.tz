@@ -161,7 +161,7 @@ export class UrlDecoder {
   private most: int;
   private isBroken: boolean;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.text = text;
     this.point = 0;
     this.needed = 0;

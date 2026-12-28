@@ -34,7 +34,7 @@ export class TypesCommand {
   private readonly overlays: Overlay[];
   private readonly report: ProgramReport;
 
-  public constructor(args: Read<string[]>) {
+  constructor(args: Read<string[]>) {
     this.entry = args[3];
     this.isOwnershipChecked = args.includes(kOwnershipFlag);
     this.isQuiet = args.includes(kQuietFlag);

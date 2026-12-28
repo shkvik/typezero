@@ -1,0 +1,443 @@
+import {
+  BinaryOp,
+  CallArgument,
+  Expr,
+  ExprKind,
+  NewExpr,
+  NewKind,
+  Property,
+  PropertyKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Quoting } from "../types/ast-dump.types.tz";
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class ExpressionDumper {
+  constructor(private readonly dumperComposition: DumperComposition) {}
+
+  public dumpOptionalExpr(expr: Expr | undefined): void {
+    if (expr == undefined) {
+      return this.dumperComposition.lineDumper.missing();
+    }
+
+    this.dumpExpr(expr);
+  }
+
+  public dumpChildren(exprs: Read<Expr[]>): void {
+    this.dumperComposition.lineDumper.nested();
+
+    for (const expr of exprs) {
+      this.dumpExpr(expr);
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private readonly propertyForm(prop: Property): string {
+    const form = prop.form;
+
+    switch (form.kind) {
+      case PropertyKind.Value:
+        return "Value";
+      case PropertyKind.Defaulted:
+        return "Defaulted";
+      case PropertyKind.Computed:
+        return "Computed";
+      case PropertyKind.Spread: {
+        const locs: string[] = [];
+
+        for (const key of this.dumperComposition.tree.indexExprsOf(
+          form.omitKeysList,
+        )) {
+          locs.push(`${key.loc}`);
+        }
+
+        const keys = locs.join(",");
+        const omitItem = this.dumperComposition.tree.textsOf(form.omitList);
+        const omit = this.dumperComposition.textDumper.quoteAll(omitItem);
+
+        return `Spread omit=${omit} keys=[${keys}]`;
+      }
+    }
+  }
+
+  public dumpExpr(expr: Expr): void {
+    const loc = expr.loc;
+
+    switch (expr.kind) {
+      case ExprKind.IntLit: {
+        const text = this.dumperComposition.textDumper.spanText(expr.text);
+        const quoted = this.dumperComposition.textDumper.quote(text);
+
+        return this.dumperComposition.lineDumper.line(
+          `IntLit ${loc} ${expr.value} ${quoted}`,
+        );
+      }
+      case ExprKind.FloatLit: {
+        const bits = this.dumperComposition.textDumper.bits(expr.value);
+        const text = this.dumperComposition.textDumper.spanText(expr.text);
+        const quoted = this.dumperComposition.textDumper.quote(text);
+        const beyond = this.dumperComposition.textDumper.flag(
+          expr.beyondDouble,
+        );
+
+        return this.dumperComposition.lineDumper.line(
+          `FloatLit ${loc} ${bits} ${quoted} beyond=${beyond}`,
+        );
+      }
+      case ExprKind.BoolLit: {
+        const value = this.dumperComposition.textDumper.flag(expr.value);
+
+        return this.dumperComposition.lineDumper.line(
+          `BoolLit ${loc} ${value}`,
+        );
+      }
+      case ExprKind.StringLit: {
+        const value = this.dumperComposition.textDumper.quote(
+          expr.value,
+          Quoting.EscapeUnicode,
+        );
+
+        return this.dumperComposition.lineDumper.line(
+          `StringLit ${loc} ${value}`,
+        );
+      }
+      case ExprKind.Undefined:
+        return this.dumperComposition.lineDumper.line(`Undefined ${loc}`);
+      case ExprKind.RegexLit: {
+        const pattern = this.dumperComposition.textDumper.quote(
+          expr.pattern,
+          Quoting.EscapeUnicode,
+        );
+        const flags = this.dumperComposition.textDumper.quote(
+          expr.flags,
+          Quoting.EscapeUnicode,
+        );
+
+        return this.dumperComposition.lineDumper.line(
+          `RegexLit ${loc} ${pattern} ${flags} written=${expr.written}`,
+        );
+      }
+      case ExprKind.Template: {
+        const parts: string[] = [];
+
+        for (const quasi of this.dumperComposition.tree.textsOf(
+          expr.quasisList,
+        )) {
+          const text = this.dumperComposition.textDumper.quote(
+            quasi,
+            Quoting.EscapeUnicode,
+          );
+
+          parts.push(` ${text}`);
+        }
+
+        const quasis = parts.join("");
+
+        this.dumperComposition.lineDumper.line(
+          `Template ${loc} n=${this.dumperComposition.tree.textsOf(expr.quasisList).length}${quasis}`,
+        );
+
+        const exprs = this.dumperComposition.tree.exprsOf(expr.exprsList);
+
+        return this.dumpChildren(exprs);
+      }
+      case ExprKind.ArrayLit:
+        this.dumperComposition.lineDumper.line(
+          `ArrayLit ${loc} n=${this.dumperComposition.tree.elementsOf(expr.elementsList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        for (const element of this.dumperComposition.tree.elementsOf(
+          expr.elementsList,
+        )) {
+          const spread = this.dumperComposition.textDumper.flag(element.spread);
+          const hole = this.dumperComposition.textDumper.flag(element.hole);
+
+          this.dumperComposition.lineDumper.line(`Element ${spread} ${hole}`);
+          const exprExpr = this.dumperComposition.tree.exprOf(element.exprId);
+
+          this.dumpChildren([exprExpr]);
+        }
+        return this.dumperComposition.lineDumper.back();
+      case ExprKind.ObjectLit:
+        this.dumperComposition.lineDumper.line(
+          `ObjectLit ${loc} n=${this.dumperComposition.tree.propertiesOf(expr.propsList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        for (const prop of this.dumperComposition.tree.propertiesOf(
+          expr.propsList,
+        )) {
+          this.dumpProperty(prop);
+        }
+        return this.dumperComposition.lineDumper.back();
+      default:
+        return this.dumpCompound(expr);
+    }
+  }
+
+  private dumpProperty(prop: Property): void {
+    const name = this.dumperComposition.textDumper.quote(prop.name);
+    const formText = this.propertyForm(prop);
+
+    this.dumperComposition.lineDumper.line(
+      `Property ${prop.loc} ${name} ${formText}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const form = prop.form;
+    if (form.kind == PropertyKind.Computed) {
+      const key = this.dumperComposition.tree.exprOf(form.keyId);
+
+      this.dumpExpr(key);
+    }
+
+    const value = this.dumperComposition.tree.exprOf(prop.valueId);
+
+    this.dumpExpr(value);
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private dumpCompound(expr: Expr): void {
+    const loc = expr.loc;
+
+    switch (expr.kind) {
+      case ExprKind.Name: {
+        const name = this.dumperComposition.textDumper.quote(expr.name);
+
+        this.dumperComposition.lineDumper.line(
+          `Name ${loc} ${name} targs=${this.dumperComposition.tree.typeRefsOf(expr.typeArgsList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        const typeArgs = this.dumperComposition.tree.typeRefsOf(
+          expr.typeArgsList,
+        );
+
+        this.dumperComposition.typeDumper.dumpTypes(typeArgs);
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case ExprKind.Member: {
+        const name = this.dumperComposition.textDumper.quote(expr.name);
+        const optional = this.dumperComposition.textDumper.flag(expr.optional);
+
+        this.dumperComposition.lineDumper.line(
+          `Member ${loc} ${name} opt=${optional} targs=${this.dumperComposition.tree.typeRefsOf(expr.typeArgsList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        const object = this.dumperComposition.tree.exprOf(expr.objectId);
+
+        this.dumpExpr(object);
+        const typeArgsItem = this.dumperComposition.tree.typeRefsOf(
+          expr.typeArgsList,
+        );
+
+        this.dumperComposition.typeDumper.dumpTypes(typeArgsItem);
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case ExprKind.Index: {
+        const optional = this.dumperComposition.textDumper.flag(expr.optional);
+
+        this.dumperComposition.lineDumper.line(`Index ${loc} opt=${optional}`);
+
+        return this.dumpChildren([
+          this.dumperComposition.tree.exprOf(expr.objectId),
+          this.dumperComposition.tree.exprOf(expr.indexId),
+        ]);
+      }
+      case ExprKind.Unary:
+        this.dumperComposition.lineDumper.line(`Unary ${loc} ${expr.op}`);
+        const operand = this.dumperComposition.tree.exprOf(expr.operandId);
+
+        return this.dumpChildren([operand]);
+      case ExprKind.Binary: {
+        const source = this.dumperComposition.textDumper.span(expr.source);
+
+        this.dumperComposition.lineDumper.line(
+          `Binary ${loc} ${expr.op} src=${source}`,
+        );
+
+        return this.dumpChildren([
+          this.dumperComposition.tree.exprOf(expr.lhsId),
+          this.dumperComposition.tree.exprOf(expr.rhsId),
+        ]);
+      }
+      case ExprKind.Assign: {
+        const opText = this.operatorText(expr.op);
+        const source = this.dumperComposition.textDumper.span(expr.source);
+
+        this.dumperComposition.lineDumper.line(
+          `Assign ${loc} ${opText} src=${source}`,
+        );
+
+        return this.dumpChildren([
+          this.dumperComposition.tree.exprOf(expr.targetId),
+          this.dumperComposition.tree.exprOf(expr.valueId),
+        ]);
+      }
+      case ExprKind.Update: {
+        const increment = this.dumperComposition.textDumper.flag(
+          expr.increment,
+        );
+        const prefix = this.dumperComposition.textDumper.flag(expr.prefix);
+
+        this.dumperComposition.lineDumper.line(
+          `Update ${loc} inc=${increment} prefix=${prefix}`,
+        );
+
+        const target = this.dumperComposition.tree.exprOf(expr.targetId);
+
+        return this.dumpChildren([target]);
+      }
+      case ExprKind.Conditional:
+        this.dumperComposition.lineDumper.line(`Conditional ${loc}`);
+        return this.dumpChildren([
+          this.dumperComposition.tree.exprOf(expr.condId),
+          this.dumperComposition.tree.exprOf(expr.thenExprId),
+          this.dumperComposition.tree.exprOf(expr.elseExprId),
+        ]);
+      case ExprKind.Cast:
+        this.dumperComposition.lineDumper.line(`Cast ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const operandExpr = this.dumperComposition.tree.exprOf(expr.operandId);
+
+        this.dumpExpr(operandExpr);
+        const targetRef = this.dumperComposition.tree.typeRefOf(expr.targetId);
+
+        this.dumperComposition.typeDumper.dumpType(targetRef);
+        return this.dumperComposition.lineDumper.back();
+      case ExprKind.Sequence:
+        this.dumperComposition.lineDumper.line(
+          `Sequence ${loc} n=${this.dumperComposition.tree.exprsOf(expr.exprsList).length}`,
+        );
+        const exprs = this.dumperComposition.tree.exprsOf(expr.exprsList);
+
+        return this.dumpChildren(exprs);
+      default:
+        return this.dumpCall(expr);
+    }
+  }
+
+  private dumpNew(expr: NewExpr): void {
+    const form = expr.form;
+    const counts = `targs=${this.dumperComposition.tree.typeRefsOf(expr.typeArgsList).length} n=${this.dumperComposition.tree.argumentsOf(expr.argsList).length}`;
+    const args = this.dumperComposition.tree.argumentsOf(expr.argsList);
+    const spread = this.spreadFlags(args);
+
+    if (form.kind == NewKind.Named) {
+      const name = this.dumperComposition.textDumper.quote(form.name);
+      const memberText = form.member ?? "";
+      const member = this.dumperComposition.textDumper.quote(memberText);
+      const callee = this.dumperComposition.textDumper.flag(false);
+
+      this.dumperComposition.lineDumper.line(
+        `New ${expr.loc} ${name} ${member} ${counts} callee=${callee} ` +
+          `spread=${spread}`,
+      );
+      this.dumperComposition.lineDumper.nested();
+    } else {
+      const empty = this.dumperComposition.textDumper.quote("");
+      const callee = this.dumperComposition.textDumper.flag(true);
+
+      this.dumperComposition.lineDumper.line(
+        `New ${expr.loc} ${empty} ${empty} ${counts} callee=${callee} ` +
+          `spread=${spread}`,
+      );
+      this.dumperComposition.lineDumper.nested();
+      const calleeExpr = this.dumperComposition.tree.exprOf(form.calleeId);
+
+      this.dumpExpr(calleeExpr);
+    }
+
+    const typeArgs = this.dumperComposition.tree.typeRefsOf(expr.typeArgsList);
+
+    this.dumperComposition.typeDumper.dumpTypes(typeArgs);
+
+    for (const argument of this.dumperComposition.tree.argumentsOf(
+      expr.argsList,
+    )) {
+      const exprExpr = this.dumperComposition.tree.exprOf(argument.exprId);
+
+      this.dumpExpr(exprExpr);
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private readonly spreadFlags(args: Read<CallArgument[]>): string {
+    const spreads = args.map((argument) => argument.spread);
+    if (!spreads.includes(true)) {
+      return "-";
+    }
+
+    return this.dumperComposition.textDumper.flags(spreads);
+  }
+
+  private dumpCall(expr: Expr): void {
+    const loc = expr.loc;
+
+    switch (expr.kind) {
+      case ExprKind.Call: {
+        const optional = this.dumperComposition.textDumper.flag(expr.optional);
+        const tagged = this.dumperComposition.textDumper.flag(expr.tagged);
+        const args = this.dumperComposition.tree.argumentsOf(expr.argsList);
+        const spread = this.spreadFlags(args);
+        const values = this.dumperComposition.tree
+          .argumentsOf(expr.argsList)
+          .map((argument) =>
+            this.dumperComposition.tree.exprOf(argument.exprId),
+          );
+
+        this.dumperComposition.lineDumper.line(
+          `Call ${loc} opt=${optional} tagged=${tagged} ` +
+            `n=${this.dumperComposition.tree.argumentsOf(expr.argsList).length} spread=${spread}`,
+        );
+        const children = [
+          this.dumperComposition.tree.exprOf(expr.calleeId),
+        ].concat(values);
+
+        return this.dumpChildren(children);
+      }
+      case ExprKind.New:
+        return this.dumpNew(expr);
+      case ExprKind.OptionalChain:
+        this.dumperComposition.lineDumper.line(`OptionalChain ${loc}`);
+        const chain = this.dumperComposition.tree.exprOf(expr.chainId);
+
+        return this.dumpChildren([chain]);
+      case ExprKind.Function:
+        this.dumperComposition.lineDumper.line(`FunctionExpr ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const fn = this.dumperComposition.tree.functionOf(expr.fnId);
+
+        this.dumperComposition.declarationDumper.dumpFunction(fn);
+        return this.dumperComposition.lineDumper.back();
+      case ExprKind.Yield: {
+        const delegate = this.dumperComposition.textDumper.flag(expr.delegate);
+
+        this.dumperComposition.lineDumper.line(
+          `Yield ${loc} delegate=${delegate}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        const value = this.dumperComposition.tree.exprAt(expr.valueId);
+
+        this.dumpOptionalExpr(value);
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case ExprKind.Await:
+        this.dumperComposition.lineDumper.line(`Await ${loc}`);
+        const valueExpr = this.dumperComposition.tree.exprOf(expr.valueId);
+
+        return this.dumpChildren([valueExpr]);
+      default:
+        return this.dumperComposition.lineDumper.line(`Unknown ${loc}`);
+    }
+  }
+
+  private readonly operatorText(op: BinaryOp | undefined): string {
+    if (op == undefined) {
+      return "-";
+    }
+
+    return `${op}`;
+  }
+}

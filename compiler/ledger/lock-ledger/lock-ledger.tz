@@ -6,7 +6,7 @@ export class LockLedger {
   private readonly afters: Map<LLVMValue, int>;
   private readonly starts: Map<LLVMBlock, int>;
 
-  public constructor() {
+  constructor() {
     this.locks = [];
     this.afters = new Map<LLVMValue, int>();
     this.starts = new Map<LLVMBlock, int>();

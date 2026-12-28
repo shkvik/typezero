@@ -41,7 +41,7 @@ export class URLSearchParams {
   private isGiven: boolean;
   private isWritten: boolean;
 
-  public constructor(init?: Read<URLSearchParamsInit>) {
+  constructor(init?: Read<URLSearchParamsInit>) {
     this.text = "";
     this.isGiven = false;
     this.isWritten = true;
@@ -293,11 +293,11 @@ function withoutMark(text: Read<string>, mark: Read<string>): string {
 }
 
 class UrlParts {
-  public head: UrlHead;
-  public query: string | undefined;
-  public hash: string | undefined;
+  head: UrlHead;
+  query: string | undefined;
+  hash: string | undefined;
 
-  public constructor(
+  constructor(
     head: Own<UrlHead>,
     query: string | undefined,
     hash: string | undefined,
@@ -396,11 +396,11 @@ function refused(
 }
 
 export class URL {
-  public readonly searchParams: URLSearchParams;
+  readonly searchParams: URLSearchParams;
   private head: UrlHead;
   private fragment: string | undefined;
 
-  public constructor(
+  constructor(
     input: Read<string | URL>,
     base?: Read<string | URL>,
   ) {

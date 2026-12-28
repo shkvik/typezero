@@ -1,0 +1,643 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Details } from "../../../../diagnostic/types/message.types.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  KnownName,
+  Token,
+  TokenKind,
+} from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import {
+  ModifierChange,
+  TypeRefKind,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  kRecordTypeName,
+  kSymbolAsyncIteratorName,
+  kSymbolCloneName,
+  kSymbolDisposeName,
+  kSymbolEqualsName,
+  kSymbolHashName,
+  kSymbolIteratorName,
+} from "../const/file-parser.const.object-types.tz";
+import {
+  ObjectTypeField,
+  ObjectTypeForm,
+  TypeParamDecl,
+  TypeRef,
+} from "../../../../program/syntax/types/syntax.types.types.tz";
+import { MethodShape } from "../types/file-parser.types.function-types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class ObjectTypeParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  private readonly mappedTypeAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const after = this.parserComposition.parserContext.cursor.tokenAt(2);
+
+    return (
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBracket) &&
+      kTokenTable.isName(next.kind) &&
+      after.kind == TokenKind.In
+    );
+  }
+
+  private mappedType(
+    loc: int,
+    afterFields: boolean,
+    readonlyChange: ModifierChange,
+  ): TypeRef {
+    const ref = this.parserComposition.typeParser.typeRef(loc);
+    ref.form = {
+      kind: TypeRefKind.Mapped,
+      optionalChange: ModifierChange.None,
+      readonlyChange,
+    };
+    this.parserComposition.parserContext.cursor.accept(TokenKind.LBracket);
+    const variable = this.parserComposition.parserContext.cursor.next();
+
+    ref.name = variable.text;
+    this.parserComposition.parserContext.cursor.accept(TokenKind.In);
+    const keys = this.parserComposition.typeParser.type();
+
+    ref.args.push(keys);
+    const rename = this.mappedRename();
+
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.RBracket,
+        Code.ExpectedAfterMappedKeys,
+      )
+    ) {
+      this.parserComposition.parserContext.cursor.skipToClosingBrace();
+      return ref;
+    }
+    const optionalChange = this.acceptModifier(TokenKind.Question);
+
+    ref.form = { kind: TypeRefKind.Mapped, optionalChange, readonlyChange };
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.Colon,
+        Code.ExpectedBeforeMappedValues,
+      )
+    ) {
+      this.parserComposition.parserContext.cursor.skipToClosingBrace();
+      return ref;
+    }
+
+    const values = this.parserComposition.typeParser.type();
+    ref.args.push(values);
+
+    if (rename != undefined) {
+      ref.args.push(rename);
+    }
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma);
+    }
+    if (
+      !this.parserComposition.parserContext.cursor.is(TokenKind.RBrace) ||
+      afterFields
+    ) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+      this.skipBraced(token.start, Code.MappedTypeNextToFields);
+
+      return ref;
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+
+    return ref;
+  }
+
+  private acceptModifier(modifier: TokenKind): ModifierChange {
+    const sign = this.acceptSignBefore(modifier);
+    const present =
+      this.parserComposition.parserContext.cursor.accept(modifier);
+
+    if (sign != ModifierChange.None) {
+      return sign;
+    }
+    if (present) {
+      return ModifierChange.Add;
+    }
+
+    return ModifierChange.None;
+  }
+
+  private acceptSignBefore(modifier: TokenKind): ModifierChange {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind != modifier) {
+      return ModifierChange.None;
+    }
+
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Minus)) {
+      return ModifierChange.Remove;
+    }
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Plus)) {
+      return ModifierChange.Add;
+    }
+
+    return ModifierChange.None;
+  }
+
+  public fieldName(): string | undefined {
+    if (this.parserComposition.parserContext.cursor.symbolKeyAhead()) {
+      return this.symbolName();
+    }
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const name = this.fieldNameOf(token);
+
+    if (name == undefined) {
+      const code = this.fieldNameProblem(token.kind);
+      this.parserComposition.parserContext.cursor.error(token.start, code, {
+        found: token.kind,
+      });
+
+      return undefined;
+    }
+
+    this.parserComposition.parserContext.fieldNames.add(name);
+    this.parserComposition.parserContext.cursor.next();
+
+    return name;
+  }
+
+  private fieldNameOf(token: Token): string | undefined {
+    if (token.kind == TokenKind.String) {
+      const text = this.parserComposition.literalParser.stringText(token);
+
+      return this.parserComposition.hiddenNames.keepName(text);
+    }
+    if (
+      token.kind == TokenKind.Identifier ||
+      kTokenTable.isKeyword(token.kind)
+    ) {
+      return token.text;
+    }
+
+    return undefined;
+  }
+
+  private readonly fieldNameProblem(kind: TokenKind): Code {
+    switch (kind) {
+      case TokenKind.LBracket:
+        return Code.FieldNameInBrackets;
+      case TokenKind.Int:
+      case TokenKind.Float:
+        return Code.NumberFieldName;
+      default:
+        return Code.ExpectedFieldName;
+    }
+  }
+
+  private brokenSymbolName(): string | undefined {
+    this.parserComposition.parserContext.cursor.skipToClosingBracket();
+
+    return undefined;
+  }
+
+  private symbolName(): string | undefined {
+    const bracket = this.parserComposition.parserContext.cursor.peek();
+    const loc = bracket.start;
+
+    this.parserComposition.parserContext.cursor.skip(2);
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.Dot,
+        Code.ExpectedAfterSymbol,
+      )
+    ) {
+      return this.brokenSymbolName();
+    }
+    if (!this.parserComposition.callParser.isPropertyName()) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedNameAfterDot,
+      );
+
+      return this.brokenSymbolName();
+    }
+
+    const member = this.parserComposition.parserContext.cursor.next();
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.RBracket,
+        Code.ExpectedSymbolNameClose,
+      )
+    ) {
+      return this.brokenSymbolName();
+    }
+
+    const name = this.symbolMemberName(member.known);
+    if (name == undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.SymbolMemberName,
+        {
+          word: member.text,
+        },
+      );
+
+      return kSymbolIteratorName;
+    }
+
+    return name;
+  }
+
+  private readonly symbolMemberName(known: KnownName): string | undefined {
+    switch (known) {
+      case KnownName.AsyncIterator:
+        return kSymbolAsyncIteratorName;
+      case KnownName.Dispose:
+        return kSymbolDisposeName;
+      case KnownName.Iterator:
+        return kSymbolIteratorName;
+      case KnownName.Equals:
+        return kSymbolEqualsName;
+      case KnownName.Hash:
+        return kSymbolHashName;
+      case KnownName.Clone:
+        return kSymbolCloneName;
+      default:
+        return undefined;
+    }
+  }
+
+  public objectType(): TypeRef {
+    const brace = this.parserComposition.parserContext.cursor.next();
+    const ref = this.parserComposition.typeParser.typeRef(brace.start);
+    const fields: ObjectTypeField[] = [];
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RBrace)
+    ) {
+      const first = this.parserComposition.parserContext.cursor.peek();
+
+      let readonlyChange = this.acceptSignBefore(TokenKind.Readonly);
+      const readonly = this.acceptReadonlyWord();
+      if (readonly && readonlyChange == ModifierChange.None) {
+        readonlyChange = ModifierChange.Add;
+      }
+
+      const loc = this.memberLoc(first, readonly);
+
+      const afterFields = fields.length > 0;
+
+      if (this.mappedTypeAhead()) {
+        return this.mappedType(ref.loc, afterFields, readonlyChange);
+      }
+      if (
+        this.parserComposition.parserContext.cursor.is(TokenKind.LBracket) &&
+        !this.parserComposition.parserContext.cursor.symbolKeyAhead()
+      ) {
+        ref.form = this.objectForm(fields);
+
+        return this.indexSignature(ref, loc, afterFields);
+      }
+      if (
+        this.parserComposition.parserContext.cursor.is(TokenKind.New) ||
+        this.refusedCallAhead()
+      ) {
+        this.skipBraced(loc, Code.CallSignatures);
+
+        ref.form = this.objectForm(fields);
+
+        return ref;
+      }
+
+      const member = this.objectTypeMember(loc, readonly);
+      if (member == undefined) {
+        ref.form = this.objectForm(fields);
+
+        return ref;
+      }
+
+      const separatorCode = this.separatorCode(member);
+
+      fields.push(member);
+      if (!this.endObjectTypeMember(separatorCode)) {
+        ref.form = this.objectForm(fields);
+
+        return ref;
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBrace,
+      Code.ExpectedObjectTypeClose,
+    );
+
+    ref.form = this.objectForm(fields);
+
+    return ref;
+  }
+
+  private readonly objectForm(fields: Own<ObjectTypeField[]>): ObjectTypeForm {
+    return { kind: TypeRefKind.Object, fields };
+  }
+
+  private readonly callSignatureAhead(): boolean {
+    return (
+      this.parserComposition.parserContext.cursor.is(TokenKind.LParen) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.Less)
+    );
+  }
+
+  private readonly refusedCallAhead(): boolean {
+    return (
+      this.callSignatureAhead() && !this.parserComposition.parserContext.library
+    );
+  }
+
+  private callSignature(loc: int): ObjectTypeField | undefined {
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+    const optional = false;
+    const call = true;
+    const shape: MethodShape = { optional, call, isReadonly: false };
+
+    return this.objectTypeMethod("", loc, shape, typeParams);
+  }
+
+  private acceptReadonlyWord(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const fieldName =
+      next.kind == TokenKind.Colon ||
+      next.kind == TokenKind.Question ||
+      next.kind == TokenKind.LParen;
+
+    if (
+      !this.parserComposition.parserContext.cursor.is(TokenKind.Readonly) ||
+      fieldName
+    ) {
+      return false;
+    }
+    this.parserComposition.parserContext.cursor.next();
+
+    return true;
+  }
+
+  public skipBraced(loc: int, code: Code, details: Details = kNoDetails): void {
+    this.parserComposition.parserContext.cursor.error(loc, code, details);
+    this.parserComposition.parserContext.cursor.skipToClosingBrace();
+  }
+
+  public closeBraced(code: Code): void {
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.RBrace,
+        code,
+      )
+    ) {
+      this.parserComposition.parserContext.cursor.skipToListClose();
+    }
+  }
+
+  private objectTypeMember(
+    loc: int,
+    readonly: boolean,
+  ): ObjectTypeField | undefined {
+    if (this.callSignatureAhead()) {
+      return this.callSignature(loc);
+    }
+
+    const name = this.fieldName();
+    if (name == undefined) {
+      this.parserComposition.parserContext.cursor.skipToClosingBrace();
+
+      return undefined;
+    }
+
+    const optional = this.parserComposition.parserContext.cursor.accept(
+      TokenKind.Question,
+    );
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    switch (token.kind) {
+      case TokenKind.LParen:
+        return this.plainTypeMethod(name, loc, optional, readonly);
+      case TokenKind.Colon:
+        return this.objectTypeField(name, loc, optional, readonly);
+      case TokenKind.Less:
+        return this.genericTypeMethod(name, loc, optional, readonly);
+      default:
+        this.skipBraced(token.start, Code.FieldNeedsType, { word: name });
+        return undefined;
+    }
+  }
+
+  private objectTypeField(
+    name: string,
+    loc: int,
+    optional: boolean,
+    readonly: boolean,
+  ): ObjectTypeField {
+    this.parserComposition.parserContext.cursor.next();
+    const type = this.parserComposition.typeParser.type();
+
+    return {
+      name,
+      loc,
+      optional,
+      readonly,
+      method: false,
+      call: false,
+      typeParams: [],
+      type,
+    };
+  }
+
+  private plainTypeMethod(
+    name: string,
+    loc: int,
+    optional: boolean,
+    isReadonly: boolean,
+  ): ObjectTypeField | undefined {
+    const typeParams: TypeParamDecl[] = [];
+    const call = false;
+    const shape: MethodShape = { optional, call, isReadonly };
+
+    return this.objectTypeMethod(name, loc, shape, typeParams);
+  }
+
+  private genericTypeMethod(
+    name: string,
+    loc: int,
+    optional: boolean,
+    isReadonly: boolean,
+  ): ObjectTypeField | undefined {
+    if (!this.parserComposition.parserContext.library) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      this.skipBraced(token.start, Code.GenericTypeMethods);
+
+      return undefined;
+    }
+
+    const typeParams = this.parserComposition.functionParser.typeParams();
+    const call = false;
+    const shape: MethodShape = { optional, call, isReadonly };
+
+    return this.objectTypeMethod(name, loc, shape, typeParams);
+  }
+
+  private objectTypeMethod(
+    name: string,
+    loc: int,
+    shape: MethodShape,
+    typeParams: Own<TypeParamDecl[]>,
+  ): ObjectTypeField | undefined {
+    const parsed = this.parserComposition.functionTypeParser.signatureParams();
+    if (
+      !parsed.complete ||
+      this.parserComposition.parserContext.cursor.isRecovering()
+    ) {
+      this.parserComposition.parserContext.cursor.skipToClosingBrace();
+
+      return undefined;
+    }
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Colon)) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+      this.skipBraced(token.start, Code.MethodNeedsReturnType, {
+        word: name,
+      });
+
+      return undefined;
+    }
+
+    const result = this.parserComposition.typeParser.type();
+    const type = this.parserComposition.functionTypeParser.functionTypeOf(
+      parsed,
+      result,
+    );
+
+    return {
+      name,
+      loc,
+      optional: shape.optional,
+      readonly: true,
+      method: true,
+      isReadonlyMethod: shape.isReadonly,
+      call: shape.call,
+      typeParams,
+      type,
+    };
+  }
+
+  private endObjectTypeMember(code: Code): boolean {
+    if (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Semi) ||
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    ) {
+      return true;
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    if (token.kind != TokenKind.RBrace && !token.newline) {
+      this.skipBraced(token.start, code, { found: token.kind });
+
+      return false;
+    }
+
+    return true;
+  }
+
+  private readonly wrongIndexToken(): Token {
+    if (this.parserComposition.parserContext.cursor.atName()) {
+      return this.parserComposition.parserContext.cursor.lookahead();
+    }
+
+    return this.parserComposition.parserContext.cursor.peek();
+  }
+
+  private indexSignature(
+    ref: Own<TypeRef>,
+    loc: int,
+    afterFields: boolean,
+  ): TypeRef {
+    this.parserComposition.parserContext.cursor.next();
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    if (
+      !this.parserComposition.parserContext.cursor.atName() ||
+      next.kind != TokenKind.Colon
+    ) {
+      const wrong = this.wrongIndexToken();
+
+      this.skipBraced(wrong.start, Code.ExpectedIndexSignatureOrMapped);
+
+      return ref;
+    }
+
+    this.parserComposition.parserContext.cursor.skip(2);
+    const key = this.parserComposition.typeParser.type();
+
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.RBracket,
+        Code.ExpectedAfterIndexKeys,
+      ) ||
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.Colon,
+        Code.ExpectedBeforeIndexValues,
+      )
+    ) {
+      this.parserComposition.parserContext.cursor.skipToClosingBrace();
+
+      return ref;
+    }
+
+    const value = this.parserComposition.typeParser.type();
+
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma);
+    }
+    if (
+      afterFields ||
+      !this.parserComposition.parserContext.cursor.is(TokenKind.RBrace)
+    ) {
+      this.skipBraced(loc, Code.IndexSignatureNextToFields);
+
+      return ref;
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const record = this.parserComposition.typeParser.typeRef(ref.loc);
+
+    record.form = { kind: TypeRefKind.Generic };
+    record.name = kRecordTypeName;
+    record.args.push(key);
+    record.args.push(value);
+
+    return record;
+  }
+
+  private mappedRename(): TypeRef | undefined {
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.As)) {
+      return undefined;
+    }
+
+    return this.parserComposition.typeParser.type();
+  }
+
+  private readonly memberLoc(first: Token, readonly: boolean): int {
+    if (!readonly) {
+      return first.start;
+    }
+
+    const head = this.parserComposition.parserContext.cursor.peek();
+
+    return head.start;
+  }
+
+  private readonly separatorCode(member: ObjectTypeField): Code {
+    if (member.method) {
+      return Code.ExpectedSemicolonAfterMethod;
+    }
+
+    return Code.ExpectedSemicolonAfterField;
+  }
+}

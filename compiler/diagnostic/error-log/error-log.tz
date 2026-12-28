@@ -11,7 +11,7 @@ export class ErrorLog {
   private asked: int;
   private allowed?: Set<int>;
 
-  public constructor() {
+  constructor() {
     this.lists = new Map<int, SourceError[]>();
     this.reported = new Set<string>();
     this.kept = new Set<string>();

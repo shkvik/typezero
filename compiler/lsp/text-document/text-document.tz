@@ -2,13 +2,13 @@ import { JsonView } from "../../knowledge/json-view/json-view.tz";
 import { JsonNode } from "../../load/json-module/types/json-module.types.tz";
 
 export class TextDocument {
-  public readonly uri: string;
-  public readonly path: string;
-  public text: string;
-  public entry: string;
-  public isAlone: boolean;
+  readonly uri: string;
+  readonly path: string;
+  text: string;
+  entry: string;
+  isAlone: boolean;
 
-  public constructor(uri: string, path: string, text: string) {
+  constructor(uri: string, path: string, text: string) {
     this.uri = uri;
     this.path = path;
     this.text = text;

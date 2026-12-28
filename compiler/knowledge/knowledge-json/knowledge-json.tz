@@ -9,7 +9,7 @@ import { kVersion } from "./const/knowledge-json.const.tz";
 export class KnowledgeJson {
   private parts: string[];
 
-  public constructor() {
+  constructor() {
     this.parts = [];
   }
 

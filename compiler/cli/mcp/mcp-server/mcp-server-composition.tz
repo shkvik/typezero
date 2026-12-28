@@ -1,0 +1,29 @@
+import { resolve } from "node:path";
+import { McpTools } from "./parts/mcp-tools.tz";
+import { McpChecker } from "./parts/mcp-checker.tz";
+import { FileStamp } from "./types/mcp-server.types.tz";
+import { JsonView } from "../../../knowledge/json-view/json-view.tz";
+import { ProgramEntry } from "../../../knowledge/program-entry/program-entry.tz";
+import { KnowledgeAnswers } from "../../../knowledge/knowledge-answers/knowledge-answers.tz";
+
+export class McpServerComposition {
+  readonly here: string;
+  readonly json: JsonView;
+  readonly entries: ProgramEntry;
+  readonly stampsOf: Map<string, FileStamp[]>;
+  readonly answersOf: Map<string, KnowledgeAnswers>;
+
+  readonly mcpTools: McpTools;
+  readonly mcpChecker: McpChecker;
+
+  constructor() {
+    this.here = resolve(".");
+    this.json = new JsonView();
+    this.entries = new ProgramEntry();
+    this.stampsOf = new Map<string, FileStamp[]>();
+    this.answersOf = new Map<string, KnowledgeAnswers>();
+
+    this.mcpTools = new McpTools(this);
+    this.mcpChecker = new McpChecker(this);
+  }
+}

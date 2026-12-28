@@ -1,12 +1,12 @@
 class FsFailure {
-  public readonly index: int;
-  public readonly code: string;
-  public readonly system: uint32;
-  public readonly syscall: string;
-  public readonly path: string;
-  public readonly dest: string;
+  readonly index: int;
+  readonly code: string;
+  readonly system: uint32;
+  readonly syscall: string;
+  readonly path: string;
+  readonly dest: string;
 
-  public constructor(
+  constructor(
     index: int,
     system: uint32,
     syscall: string,

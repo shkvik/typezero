@@ -112,7 +112,7 @@ import {
 } from "./types/ownership-check.types.tz";
 
 export class OwnershipCheck {
-  public readonly values: ExpressionTypes;
+  readonly values: ExpressionTypes;
   private readonly keptArrows: Set<int>;
   private readonly givenArrows: Set<int>;
   private errors: ErrorLog;
@@ -233,7 +233,7 @@ export class OwnershipCheck {
   private readonly freedPlaces: Map<int, FreedValue>;
   private unusedResult: int;
 
-  public constructor(
+  constructor(
     values: Own<ExpressionTypes>,
     keptArrows: Own<Set<int>> = new Set<int>(),
   ) {

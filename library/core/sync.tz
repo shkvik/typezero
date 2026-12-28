@@ -13,7 +13,7 @@ export class ConcurrentMap<K, V> {
   private table: Map<K, V>;
   private guard: object;
 
-  public constructor() {
+  constructor() {
     this.table = new Map();
     this.guard = syncGuard();
   }
@@ -146,7 +146,7 @@ export class Pool<T, E = never> {
   private total: int;
   private guard: object;
 
-  public constructor(options: PoolOptions<T, E>) {
+  constructor(options: PoolOptions<T, E>) {
     this.max = options.max < 1 ? 1 : options.max;
     this.create = options.create;
     this.alive = options.alive;

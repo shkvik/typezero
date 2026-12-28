@@ -1,0 +1,29 @@
+import { AskAnswer } from "./parts/ask-answer.tz";
+import { MapAnswer } from "./parts/map-answer.tz";
+import { AnswerText } from "./parts/answer-text.tz";
+import { QueryAnswer } from "./parts/query-answer.tz";
+import { ContextAnswer } from "./parts/context-answer.tz";
+import { ProjectText } from "../project-text/project-text.tz";
+import { KnowledgeIndex } from "../knowledge-index/knowledge-index.tz";
+
+export class KnowledgeAnswersComposition {
+  readonly text: ProjectText;
+  readonly index: KnowledgeIndex;
+
+  readonly askAnswer: AskAnswer;
+  readonly mapAnswer: MapAnswer;
+  readonly answerText: AnswerText;
+  readonly queryAnswer: QueryAnswer;
+  readonly contextAnswer: ContextAnswer;
+
+  constructor(index: Own<KnowledgeIndex>) {
+    this.index = index;
+    this.text = new ProjectText(this.index.known.root);
+
+    this.askAnswer = new AskAnswer(this);
+    this.mapAnswer = new MapAnswer(this);
+    this.answerText = new AnswerText(this);
+    this.queryAnswer = new QueryAnswer(this);
+    this.contextAnswer = new ContextAnswer(this);
+  }
+}

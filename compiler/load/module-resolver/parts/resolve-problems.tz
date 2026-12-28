@@ -1,0 +1,54 @@
+import { basename, extname } from "node:path";
+import { Code } from "../../../diagnostic/code.tz";
+import { Details } from "../../../diagnostic/types/message.types.tz";
+import { kNoDetails } from "../../../diagnostic/const/message.const.tz";
+import { kSourceExtension } from "../../../program/module/const/module.const.tz";
+import {
+  LocationKind,
+  Resolution,
+  ResolutionKind,
+} from "../types/module-resolver.types.tz";
+import {
+  kForeignExtensions,
+  kTypeScriptDeclarations,
+} from "../const/module-resolver.const.tz";
+import { ModuleResolverComposition } from "../module-resolver-composition.tz";
+
+export class ResolveProblems {
+  constructor(
+    private readonly moduleResolverComposition: ModuleResolverComposition,
+  ) {}
+
+  public readonly problem(code: Code, details: Details): Resolution {
+    return { kind: ResolutionKind.Problem, code, details };
+  }
+
+  public foreignProblem(
+    directory: string,
+    file: string,
+    shown: string,
+  ): Resolution | undefined {
+    const extension = extname(file);
+    if (!kForeignExtensions.includes(extension)) {
+      return undefined;
+    }
+    if (file.endsWith(kTypeScriptDeclarations)) {
+      return this.problem(Code.ImportTypeScriptDeclarations, kNoDetails);
+    }
+
+    const word = shown.slice(0, shown.length - extension.length);
+    const location = this.moduleResolverComposition.fileLocator.locate(
+      directory,
+      file,
+    );
+    if (location.kind == LocationKind.Absent) {
+      return this.problem(Code.ImportForeignFile, { word });
+    }
+
+    const path = basename(file);
+    const stem = path.slice(0, path.length - extension.length);
+    const other = `${stem}${kSourceExtension}`;
+
+    return this.problem(Code.ImportForeignFileExists, { word, path, other });
+  }
+}

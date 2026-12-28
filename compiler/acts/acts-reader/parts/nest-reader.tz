@@ -1,0 +1,84 @@
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { kMostOpenOwners } from "../../const/acts.const.tz";
+import { ActsField, PieceKind } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class NestReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public nestsOpened(): void {
+    if (
+      this.actsReaderComposition.actsReaderContext.nests.length <=
+      kMostOpenOwners
+    ) {
+      this.actsReaderComposition.actsReaderContext.nests = [];
+
+      return;
+    }
+
+    for (const slot of this.actsReaderComposition.actsReaderContext.nests.slice()) {
+      const register =
+        this.actsReaderComposition.registerReader.registerOf(slot);
+      const holder = this.actsReaderComposition.registerReader.scratch();
+
+      this.actsReaderComposition.actsReaderContext.slots.delete(register);
+      this.actsReaderComposition.actsReaderContext.tracked.add(holder);
+      this.actsReaderComposition.actsReaderContext.fields.set(register, {
+        holder,
+        part: 0,
+        isTracked: true,
+        isNullable: true,
+        isSeen: true,
+        isInside: false,
+        isWhole: false,
+      });
+    }
+  }
+
+  private readonly nestOf(slot: LLVMValue): ActsField | undefined {
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.nestShapeOf(slot) ==
+      kNoShape
+    ) {
+      return undefined;
+    }
+
+    return this.actsReaderComposition.actsReaderContext.fields.get(
+      this.actsReaderComposition.registerReader.registerOf(slot),
+    );
+  }
+
+  public nestStarted(slot: LLVMValue): void {
+    const nest = this.nestOf(slot);
+    if (nest != undefined) {
+      this.actsReaderComposition.callReader.made(
+        nest.holder,
+        this.actsReaderComposition.actsReaderContext.ledger.nestShapeOf(slot),
+      );
+    }
+  }
+
+  public nestsLeft(): void {
+    for (const slot of this.actsReaderComposition.actsReaderContext.nests.slice()) {
+      const nest = this.nestOf(slot);
+      if (nest == undefined) {
+        continue;
+      }
+
+      const shape =
+        this.actsReaderComposition.actsReaderContext.ledger.nestShapeOf(slot);
+
+      this.actsReaderComposition.fieldReader.emptyStored(nest);
+      this.actsReaderComposition.pieceWriter.added(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.DropIf,
+          nest.holder,
+          0,
+          0,
+          shape,
+        ),
+      );
+    }
+  }
+}

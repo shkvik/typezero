@@ -27,12 +27,12 @@ const kReservedNames: string[] = [
 
 @InPlace()
 class UncRoot {
-  public readonly server: int;
-  public readonly serverEnd: int;
-  public readonly share: int;
-  public readonly shareEnd: int;
+  readonly server: int;
+  readonly serverEnd: int;
+  readonly share: int;
+  readonly shareEnd: int;
 
-  public constructor(
+  constructor(
     server: int,
     serverEnd: int,
     share: int,
@@ -188,13 +188,13 @@ function normalizedString(path: Read<string>, isAboveRoot: boolean): string {
 
 @InPlace()
 class RootPart {
-  public readonly device: string;
-  public readonly rootEnd: int;
-  public readonly isAbsolute: boolean;
-  public readonly hasDevice: boolean;
-  public readonly whole: string;
+  readonly device: string;
+  readonly rootEnd: int;
+  readonly isAbsolute: boolean;
+  readonly hasDevice: boolean;
+  readonly whole: string;
 
-  public constructor(
+  constructor(
     device: string,
     rootEnd: int,
     isAbsolute: boolean,

@@ -133,11 +133,11 @@ function isMixedCase(units: Read<int[]>, from: int, to: int): boolean {
 }
 
 class BaseReading {
-  public value: Natural;
-  public fraction: int;
-  public isValid: boolean;
+  value: Natural;
+  fraction: int;
+  isValid: boolean;
 
-  public constructor(value: Own<Natural>, fraction: int, isValid: boolean) {
+  constructor(value: Own<Natural>, fraction: int, isValid: boolean) {
     this.value = value;
     this.fraction = fraction;
     this.isValid = isValid;
@@ -364,11 +364,11 @@ function isSpecialName(units: Read<int[]>, from: int, to: int): boolean {
 }
 
 class Trimmed {
-  public readonly from: int;
-  public readonly to: int;
-  public readonly isNegative: boolean;
+  readonly from: int;
+  readonly to: int;
+  readonly isNegative: boolean;
 
-  public constructor(from: int, to: int, isNegative: boolean) {
+  constructor(from: int, to: int, isNegative: boolean) {
     this.from = from;
     this.to = to;
     this.isNegative = isNegative;

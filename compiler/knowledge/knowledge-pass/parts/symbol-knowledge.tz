@@ -1,0 +1,149 @@
+import { KnowledgeSource } from "../../knowledge-source/knowledge-source.tz";
+import { SymbolDraft } from "../types/knowledge-pass.types.tz";
+import { kKeyMark, kNone } from "../const/knowledge-pass.const.tz";
+import { KnowledgePassComposition } from "../knowledge-pass-composition.tz";
+
+export class SymbolKnowledge {
+  private readonly keys: Set<string>;
+
+  constructor(
+    private readonly knowledgePassComposition: KnowledgePassComposition,
+  ) {
+    this.keys = new Set<string>();
+  }
+
+  public addSymbol(source: Read<KnowledgeSource>, draft: SymbolDraft): int {
+    const marks = source.marksOf(draft.module);
+    const index =
+      this.knowledgePassComposition.knowledgePassContext.moduleIndex.get(
+        draft.module,
+      );
+    if (marks == undefined || index == undefined) {
+      return kNone;
+    }
+
+    const place = marks.nameSpan(draft.loc, draft.name);
+    const extent = marks.spanOf(draft.start, draft.end);
+    const parent =
+      this.knowledgePassComposition.knowledgePassContext.symbols[draft.parent];
+    const container = parent?.name ?? "";
+    const moduleName =
+      this.knowledgePassComposition.knowledgePassContext.modules[index]?.name ??
+      "";
+    const own = this.qualifiedName(container, draft.name);
+    const key = this.uniqueKey(`${moduleName}${kKeyMark}${own}`);
+    const exported = parent?.exported ?? false;
+    const symbol =
+      this.knowledgePassComposition.knowledgePassContext.symbols.length;
+
+    this.knowledgePassComposition.knowledgePassContext.symbols.push({
+      kind: draft.kind,
+      name: draft.name,
+      container,
+      signature: "",
+      key,
+      module: index,
+      parent: draft.parent,
+      place,
+      extent,
+      start: draft.start,
+      end: draft.end,
+      exported,
+      isStatic: draft.isStatic,
+    });
+    this.knowledgePassComposition.knowledgePassContext.byLoc.set(
+      `${draft.module} ${draft.loc}`,
+      symbol,
+    );
+
+    if (
+      !this.knowledgePassComposition.knowledgePassContext.ofModule.has(
+        draft.module,
+      )
+    ) {
+      this.knowledgePassComposition.knowledgePassContext.ofModule.set(
+        draft.module,
+        [],
+      );
+    }
+
+    this.knowledgePassComposition.knowledgePassContext.ofModule
+      .get(draft.module)
+      ?.push(symbol);
+
+    if (draft.parent != kNone) {
+      if (
+        !this.knowledgePassComposition.knowledgePassContext.children.has(
+          draft.parent,
+        )
+      ) {
+        this.knowledgePassComposition.knowledgePassContext.children.set(
+          draft.parent,
+          [],
+        );
+      }
+
+      this.knowledgePassComposition.knowledgePassContext.children
+        .get(draft.parent)
+        ?.push(symbol);
+    }
+
+    return symbol;
+  }
+
+  private readonly qualifiedName(container: string, name: string): string {
+    if (container == "") {
+      return name;
+    }
+
+    return `${container}.${name}`;
+  }
+
+  private uniqueKey(key: string): string {
+    let unique = key;
+
+    for (let count = 2; this.keys.has(unique); count++) {
+      unique = `${key}/${count}`;
+    }
+
+    this.keys.add(unique);
+
+    return unique;
+  }
+
+  public sign(symbol: int, signature: string): void {
+    const known =
+      this.knowledgePassComposition.knowledgePassContext.symbols[symbol];
+    if (
+      known == undefined ||
+      symbol < 0 ||
+      symbol >=
+        this.knowledgePassComposition.knowledgePassContext.symbols.length
+    ) {
+      return;
+    }
+
+    this.knowledgePassComposition.knowledgePassContext.symbols[symbol] = {
+      ...known,
+      signature,
+    };
+  }
+
+  public markExported(symbol: int, exported: boolean): void {
+    const known =
+      this.knowledgePassComposition.knowledgePassContext.symbols[symbol];
+    if (
+      known == undefined ||
+      symbol < 0 ||
+      symbol >=
+        this.knowledgePassComposition.knowledgePassContext.symbols.length
+    ) {
+      return;
+    }
+
+    this.knowledgePassComposition.knowledgePassContext.symbols[symbol] = {
+      ...known,
+      exported,
+    };
+  }
+}

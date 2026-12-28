@@ -30,7 +30,7 @@ export class ActsGuard {
   private roots: boolean[];
   private needs: boolean[];
 
-  public constructor(
+  constructor(
     inliner: Own<ActsInliner>,
     check: Own<ActsCheck>,
     shapes: Own<ActsShapes>,

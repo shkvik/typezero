@@ -1,5 +1,3 @@
-import "./partial/acts-colors.partial.names.tz";
-import "./partial/acts-colors.partial.ranges.tz";
 import { cellPut, filled } from "../../ledger/cell-put/cell-put.tz";
 import { kNoRegister } from "../const/acts.const.tz";
 import {
@@ -7,11 +5,7 @@ import {
   hasThirdRegister,
   pieceReads,
 } from "../piece-reads/piece-reads.tz";
-import {
-  ActsBody,
-  ActsPlace,
-  ActsWrong,
-} from "../types/acts.types.check.tz";
+import { ActsBody, ActsPlace, ActsWrong } from "../types/acts.types.check.tz";
 import {
   ActsBlock,
   ActsExit,
@@ -19,46 +13,27 @@ import {
   ActsPiece,
   ExitKind,
 } from "../types/acts.types.tz";
+import { ActsColorsComposition } from "./acts-colors-composition.tz";
 
 export class ActsColors {
-  private starts: int[];
-  private ends: int[];
-  private befores: int[][];
-  private readers: int[][];
-  private writers: int[][];
-  private firsts: int[];
-  private lasts: int[];
-  private colors: int[];
   private count: int;
-  private names: int[];
-  private writes: int[];
-  private sources: int[];
-  private isEntered: boolean[];
+  private colors: int[];
+  private readonly actsColorsComposition: ActsColorsComposition;
 
-  public constructor() {
-    this.starts = [];
-    this.ends = [];
-    this.befores = [];
-    this.readers = [];
-    this.writers = [];
-    this.firsts = [];
-    this.lasts = [];
-    this.colors = [];
+  constructor() {
     this.count = 0;
-    this.names = [];
-    this.writes = [];
-    this.sources = [];
-    this.isEntered = [];
+    this.colors = [];
+    this.actsColorsComposition = new ActsColorsComposition();
   }
 
   public narrowed(one: Read<ActsFunction>): ActsBody {
     const params = one.signature?.params.length ?? 0;
 
-    this.names = [];
-    this.rangesFound(one);
+    this.actsColorsComposition.actsColorsContext.names = [];
+    this.actsColorsComposition.rangeColors.rangesFound(one);
 
-    if (this.areNamesFound(params)) {
-      this.rangesFound(one);
+    if (this.actsColorsComposition.nameColors.areNamesFound(params)) {
+      this.actsColorsComposition.rangeColors.rangesFound(one);
     }
 
     this.coloured(params);
@@ -125,20 +100,32 @@ export class ActsColors {
       return register;
     }
 
-    return this.colors[this.nameOf(register)] ?? kNoRegister;
+    return (
+      this.colors[this.actsColorsComposition.nameColors.nameOf(register)] ??
+      kNoRegister
+    );
   }
 
   private coloured(params: int): void {
     const order: int[] = [];
     const busy: int[] = [];
 
-    this.colors = filled(this.firsts.length, 0);
+    this.colors = filled(
+      this.actsColorsComposition.actsColorsContext.firsts.length,
+      0,
+    );
 
-    for (let register = 0; register < this.firsts.length; register++) {
-      const isUsed = (this.lasts[register] ?? -1) >= 0;
+    for (
+      let register = 0;
+      register < this.actsColorsComposition.actsColorsContext.firsts.length;
+      register++
+    ) {
+      const isUsed =
+        (this.actsColorsComposition.actsColorsContext.lasts[register] ?? -1) >=
+        0;
       if (register < params) {
         cellPut(this.colors, register, register);
-        busy.push(this.positions());
+        busy.push(this.actsColorsComposition.rangeColors.positions());
       } else if (isUsed) {
         order.push(register);
       }
@@ -148,7 +135,8 @@ export class ActsColors {
 
     for (const register of order) {
       const first = this.firstOf(register);
-      const last = this.lasts[register] ?? 0;
+      const last =
+        this.actsColorsComposition.actsColorsContext.lasts[register] ?? 0;
       let color = busy.findIndex((until) => until < first);
       if (color < 0) {
         color = busy.length;
@@ -167,12 +155,8 @@ export class ActsColors {
     return this.count;
   }
 
-  private readonly positions(): int {
-    return (this.ends[this.ends.length - 1] ?? 0) + 1;
-  }
-
   private readonly firstOf(register: int): int {
-    return this.firsts[register] ?? 0;
+    return this.actsColorsComposition.actsColorsContext.firsts[register] ?? 0;
   }
 
   private readonly blockNarrowed(block: Read<ActsBlock>): ActsBlock {

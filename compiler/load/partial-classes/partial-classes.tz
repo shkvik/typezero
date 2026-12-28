@@ -31,7 +31,7 @@ export class PartialClasses {
   private joins: PartJoin[];
   private readonly joined: Map<string, string[]>;
 
-  public constructor(modules: Own<OpenModule[]>, order: Own<int[]>) {
+  constructor(modules: Own<OpenModule[]>, order: Own<int[]>) {
     this.modules = modules;
     this.order = order;
     this.joins = [];

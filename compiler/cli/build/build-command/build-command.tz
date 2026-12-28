@@ -65,7 +65,7 @@ export class BuildCommand {
   private readonly report: ProgramReport;
   private doubts: string[];
 
-  public constructor(args: Own<string[]>) {
+  constructor(args: Own<string[]>) {
     this.args = args;
     this.report = new ProgramReport();
     this.doubts = [];

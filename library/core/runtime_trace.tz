@@ -1,20 +1,20 @@
 class Trace {
-  public static isBusy: boolean = false;
-  public static block: uint64 = 0;
-  public static count: int = 0;
-  public static isExact: boolean = false;
-  public static base: uint64 = 0;
-  public static end: uint64 = 0;
-  public static shown: int = 0;
-  public static repeats: int = 0;
-  public static lastLength: int = 0;
-  public static process: uint64 = 0;
-  public static fromAddress: uint64 = 0;
-  public static lineFromAddress: uint64 = 0;
-  public static inlineCount: uint64 = 0;
-  public static inlineQuery: uint64 = 0;
-  public static fromInline: uint64 = 0;
-  public static lineFromInline: uint64 = 0;
+  static isBusy: boolean = false;
+  static block: uint64 = 0;
+  static count: int = 0;
+  static isExact: boolean = false;
+  static base: uint64 = 0;
+  static end: uint64 = 0;
+  static shown: int = 0;
+  static repeats: int = 0;
+  static lastLength: int = 0;
+  static process: uint64 = 0;
+  static fromAddress: uint64 = 0;
+  static lineFromAddress: uint64 = 0;
+  static inlineCount: uint64 = 0;
+  static inlineQuery: uint64 = 0;
+  static fromInline: uint64 = 0;
+  static lineFromInline: uint64 = 0;
 }
 
 function maxFrames(): int {

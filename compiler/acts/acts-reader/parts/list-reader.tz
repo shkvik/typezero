@@ -1,0 +1,232 @@
+import { kLeafShape, kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import { LLVMGetOperand } from "../../../lower/llvm-api/llvm-read.tz";
+import { ExitKind, PieceKind } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class ListReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public readonly isListMaking(kind: CalleeKind): boolean {
+    return (
+      kind == CalleeKind.ArraySpliced ||
+      kind == CalleeKind.ArrayKept ||
+      kind == CalleeKind.ArrayLentSliced
+    );
+  }
+
+  public readonly isListFilling(kind: CalleeKind): boolean {
+    return (
+      kind == CalleeKind.ArrayAppended ||
+      kind == CalleeKind.ArrayLentAppended ||
+      kind == CalleeKind.ArrayTakenAppended
+    );
+  }
+
+  public listMade(call: LLVMValue, kind: CalleeKind, into: int): void {
+    const source = LLVMGetOperand(call, 0);
+    if (!this.actsReaderComposition.registerReader.isTracked(source)) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "items of a list the model does not see are moved",
+      );
+    }
+
+    this.actsReaderComposition.callReader.made(
+      into,
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call),
+    );
+
+    let kindOfStep = PieceKind.Take;
+    if (kind == CalleeKind.ArrayLentSliced) {
+      kindOfStep = PieceKind.Item;
+    }
+
+    this.itemsCarried(
+      kindOfStep,
+      this.actsReaderComposition.registerReader.registerOf(source),
+      into,
+    );
+  }
+
+  public listFilled(call: LLVMValue, kind: CalleeKind): void {
+    const into = LLVMGetOperand(call, 0);
+    const from = LLVMGetOperand(call, 1);
+    const shape =
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(call);
+
+    this.listRead(into);
+    this.listRead(from);
+
+    if (shape == kLeafShape || shape == kNoShape) {
+      return;
+    }
+    if (
+      !this.actsReaderComposition.registerReader.isTracked(into) ||
+      !this.actsReaderComposition.registerReader.isTracked(from)
+    ) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "items of a list the model does not see are moved",
+      );
+    }
+    if (kind == CalleeKind.ArrayAppended) {
+      return this.itemsCopied(from, into, shape);
+    }
+
+    let kindOfStep = PieceKind.Take;
+    if (kind == CalleeKind.ArrayLentAppended) {
+      kindOfStep = PieceKind.Item;
+    }
+
+    this.itemsCarried(
+      kindOfStep,
+      this.actsReaderComposition.registerReader.registerOf(from),
+      this.actsReaderComposition.registerReader.registerOf(into),
+    );
+  }
+
+  private itemsCopied(from: LLVMValue, into: LLVMValue, list: int): void {
+    const shape =
+      this.actsReaderComposition.actsReaderContext.ledger.itemShapeOf(list);
+    if (shape == kNoShape) {
+      return this.actsReaderComposition.pieceWriter.gap(
+        "items that have one owner are copied into a list",
+      );
+    }
+
+    const item = this.actsReaderComposition.registerReader.scratch();
+    const loop = this.actsReaderComposition.fieldReader.blockAdded();
+    const body = this.actsReaderComposition.fieldReader.blockAdded();
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.textReader.jumped(loop);
+    this.actsReaderComposition.actsReaderContext.now = loop;
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Branch,
+      first: body,
+      second: after,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = body;
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Read,
+      this.actsReaderComposition.registerReader.registerOf(from),
+      0,
+      0,
+    );
+    this.fullMade(item, shape);
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Put,
+      this.actsReaderComposition.registerReader.registerOf(into),
+      0,
+      item,
+    );
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, item, 0, 0);
+    this.actsReaderComposition.textReader.jumped(loop);
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+
+  public fullMade(into: int, shape: int): void {
+    const loose =
+      this.actsReaderComposition.actsReaderContext.ledger.looseShapeOf(shape);
+    const items =
+      this.actsReaderComposition.actsReaderContext.ledger.partShapesOf(shape);
+
+    this.actsReaderComposition.callReader.made(into, loose);
+
+    for (let part = 0; part < items.length; part++) {
+      const held = this.actsReaderComposition.registerReader.scratch();
+      const loop = this.actsReaderComposition.fieldReader.blockAdded();
+      const full = this.actsReaderComposition.fieldReader.blockAdded();
+      const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+      this.actsReaderComposition.textReader.jumped(loop);
+      this.actsReaderComposition.actsReaderContext.now = loop;
+      this.actsReaderComposition.edgeReader.exitKept({
+        kind: ExitKind.Branch,
+        first: full,
+        second: after,
+        third: 0,
+      });
+      this.actsReaderComposition.actsReaderContext.now = full;
+      this.fullMade(held, items[part] ?? kLeafShape);
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Put,
+        into,
+        part,
+        held,
+      );
+      this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, held, 0, 0);
+      this.actsReaderComposition.textReader.jumped(loop);
+      this.actsReaderComposition.actsReaderContext.now = after;
+      this.actsReaderComposition.actsReaderContext.ends.set(
+        this.actsReaderComposition.actsReaderContext.home,
+        after,
+      );
+    }
+
+    if (loose != shape) {
+      this.actsReaderComposition.pieceWriter.added(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.Lock,
+          into,
+          0,
+          0,
+          shape,
+        ),
+      );
+    }
+  }
+
+  private listRead(list: LLVMValue): void {
+    if (this.actsReaderComposition.registerReader.isTracked(list)) {
+      this.actsReaderComposition.pieceWriter.act(
+        PieceKind.Read,
+        this.actsReaderComposition.registerReader.registerOf(list),
+        0,
+        0,
+      );
+    }
+  }
+
+  private itemsCarried(kind: PieceKind, from: int, into: int): void {
+    const item = this.actsReaderComposition.registerReader.scratch();
+    const loop = this.actsReaderComposition.fieldReader.blockAdded();
+    const body = this.actsReaderComposition.fieldReader.blockAdded();
+    const after = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, item, 0, 0);
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Jump,
+      first: loop,
+      second: 0,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = loop;
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Branch,
+      first: body,
+      second: after,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = body;
+    this.actsReaderComposition.pieceWriter.act(kind, item, from, 0);
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Put, into, 0, item);
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, item, 0, 0);
+    this.actsReaderComposition.edgeReader.exitKept({
+      kind: ExitKind.Jump,
+      first: loop,
+      second: 0,
+      third: 0,
+    });
+    this.actsReaderComposition.actsReaderContext.now = after;
+    this.actsReaderComposition.actsReaderContext.ends.set(
+      this.actsReaderComposition.actsReaderContext.home,
+      after,
+    );
+  }
+}

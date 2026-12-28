@@ -108,9 +108,9 @@ export function hostEndIn(text: Read<string>, from: int, to: int): int {
 
 export class UrlReader {
   private readonly text: string;
-  public readonly draft: UrlDraft;
+  readonly draft: UrlDraft;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.text = text;
     this.draft = new UrlDraft();
   }

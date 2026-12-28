@@ -66,7 +66,7 @@ export class RegexReader {
   private totalCaptures: int;
   private disjunctions: int;
 
-  public constructor(text: string, flags: string) {
+  constructor(text: string, flags: string) {
     this.cursor = new RegexCursor(text, flags);
     this.flags = flags;
     this.names = [""];

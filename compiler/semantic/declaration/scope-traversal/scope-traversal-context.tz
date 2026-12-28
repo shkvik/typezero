@@ -1,0 +1,37 @@
+import { ScopeStack } from "../scope-stack/scope-stack.tz";
+import { JumpTarget } from "./types/scope-traversal.types.tz";
+import { SourceError } from "../../../diagnostic/types/message.types.tz";
+import { GlobalScope } from "../name-resolver/types/name-resolver.types.tz";
+import { ModuleNames } from "../../../program/module-names/types/module-names.types.tz";
+import {
+  NameUse,
+  TypeofUse,
+} from "../../../program/scopes/types/scopes.types.tz";
+
+export class ScopeTraversalContext {
+  uses: NameUse[];
+  defaultOf: string;
+  globals: GlobalScope;
+  isTypeofUse: boolean;
+  readonly module: int;
+  typeofs: TypeofUse[];
+  errors: SourceError[];
+  jumpTargets: JumpTarget[];
+  readonly names: ModuleNames;
+  readonly scopes: ScopeStack;
+  readonly otherCaseVariables: Set<int>;
+
+  constructor(names: Own<ModuleNames>, globals: Own<GlobalScope>) {
+    this.uses = [];
+    this.defaultOf = "";
+    this.globals = globals;
+    this.isTypeofUse = false;
+    this.module = names.module;
+    this.typeofs = [];
+    this.errors = [];
+    this.jumpTargets = [];
+    this.names = names;
+    this.scopes = new ScopeStack();
+    this.otherCaseVariables = new Set<int>();
+  }
+}

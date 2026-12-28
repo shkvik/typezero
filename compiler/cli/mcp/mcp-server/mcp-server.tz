@@ -1,5 +1,3 @@
-import "./partial/mcp-server.partial.tools.tz";
-import "./partial/mcp-server.partial.check.tz";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { readLine } from "tz:io";
@@ -8,8 +6,6 @@ import { KnowledgeRequest } from "../../../knowledge/knowledge-answers/types/kno
 import { KnowledgeIndex } from "../../../knowledge/knowledge-index/knowledge-index.tz";
 import { KnowledgeLearner } from "../../../knowledge/knowledge-learner/knowledge-learner.tz";
 import { KnowledgeTarget } from "../../../knowledge/knowledge-target/knowledge-target.tz";
-import { JsonView } from "../../../knowledge/json-view/json-view.tz";
-import { ProgramEntry } from "../../../knowledge/program-entry/program-entry.tz";
 import { JsonNode } from "../../../load/json-module/types/json-module.types.tz";
 import { FileStamp, ToolResult } from "./types/mcp-server.types.tz";
 import { Learned } from "../../../knowledge/knowledge-learner/types/knowledge-learner.types.tz";
@@ -29,22 +25,13 @@ import {
   kVersions,
   kWhichProgram,
 } from "./const/mcp-server.const.tz";
+import { McpServerComposition } from "./mcp-server-composition.tz";
 
 export class McpServer {
-  private readonly here: string;
-  private readonly json: JsonView;
-  private readonly entries: ProgramEntry;
-  private readonly answersOf: Map<string, KnowledgeAnswers>;
-  private readonly stampsOf: Map<string, FileStamp[]>;
-  private folder: string;
+  private readonly mcpServerComposition: McpServerComposition;
 
-  public constructor() {
-    this.here = resolve(".");
-    this.json = new JsonView();
-    this.entries = new ProgramEntry();
-    this.answersOf = new Map<string, KnowledgeAnswers>();
-    this.stampsOf = new Map<string, FileStamp[]>();
-    this.folder = "";
+  constructor() {
+    this.mcpServerComposition = new McpServerComposition();
   }
 
   public run(): void {
@@ -57,7 +44,7 @@ export class McpServer {
         continue;
       }
 
-      const message = this.json.parsed(line);
+      const message = this.mcpServerComposition.json.parsed(line);
       if (message == undefined) {
         const error = `{"code":${kParseError},"message":"the message is not JSON"}`;
 
@@ -72,17 +59,17 @@ export class McpServer {
       }
     }
 
-    this.cleaned();
+    this.mcpServerComposition.mcpChecker.cleaned();
   }
 
   private handled(message: Read<JsonNode>): string {
-    const method = this.json.textField(message, "method");
-    const id = this.json.rawField(message, "id");
+    const method = this.mcpServerComposition.json.textField(message, "method");
+    const id = this.mcpServerComposition.json.rawField(message, "id");
     if (method == undefined || id == undefined) {
       return "";
     }
 
-    const params = this.json.fieldOf(message, "params");
+    const params = this.mcpServerComposition.json.fieldOf(message, "params");
     let result = "";
 
     if (method == "initialize") {
@@ -90,18 +77,19 @@ export class McpServer {
     } else if (method == "ping") {
       result = "{}";
     } else if (method == "tools/list") {
-      result = `{"tools":${this.toolsText()}}`;
+      result = `{"tools":${this.mcpServerComposition.mcpTools.toolsText()}}`;
     } else if (method == "tools/call") {
-      const name = this.json.textField(params, "name") ?? "";
-      const given = this.json.fieldOf(params, "arguments");
+      const name =
+        this.mcpServerComposition.json.textField(params, "name") ?? "";
+      const given = this.mcpServerComposition.json.fieldOf(params, "arguments");
       const done = this.called(name, given);
-      const text = this.json.quoted(done.text);
+      const text = this.mcpServerComposition.json.quoted(done.text);
       const content = `[{"type":"text","text":${text}}]`;
 
       result = `{"content":${content},"isError":${done.failed}}`;
     } else {
       const words = `tz does not answer '${method}'`;
-      const error = `{"code":${kNoMethod},"message":${this.json.quoted(words)}}`;
+      const error = `{"code":${kNoMethod},"message":${this.mcpServerComposition.json.quoted(words)}}`;
 
       return `{"jsonrpc":"2.0","id":${id},"error":${error}}`;
     }
@@ -110,7 +98,8 @@ export class McpServer {
   }
 
   private readonly initialized(params: Read<JsonNode>): string {
-    let version = this.json.textField(params, "protocolVersion") ?? "";
+    let version =
+      this.mcpServerComposition.json.textField(params, "protocolVersion") ?? "";
 
     if (!kVersions.includes(version)) {
       version = kLatestVersion;
@@ -118,7 +107,7 @@ export class McpServer {
 
     const tools = `{"tools":{"listChanged":false}}`;
     const info = `{"name":"tz","version":"${kServerVersion}"}`;
-    const instructions = this.json.quoted(kInstructions);
+    const instructions = this.mcpServerComposition.json.quoted(kInstructions);
     const head = `{"protocolVersion":"${version}","capabilities":${tools}`;
 
     return `${head},"serverInfo":${info},"instructions":${instructions}}`;
@@ -129,7 +118,7 @@ export class McpServer {
       return this.card();
     }
     if (name == "check_edit") {
-      return this.checkEdit(given);
+      return this.mcpServerComposition.mcpChecker.checkEdit(given);
     }
     if (!kKnowledgeTools.includes(name)) {
       return { text: `tz has no tool '${name}'`, failed: true };
@@ -138,7 +127,7 @@ export class McpServer {
     let kind = "";
 
     if (name == "query") {
-      kind = this.json.textField(given, "kind") ?? "";
+      kind = this.mcpServerComposition.json.textField(given, "kind") ?? "";
       if (!kQueryKinds.includes(kind)) {
         const text =
           "'query' needs a kind: definition, references, callers or type";
@@ -147,7 +136,10 @@ export class McpServer {
       }
     }
 
-    const targetText = this.json.textField(given, "target");
+    const targetText = this.mcpServerComposition.json.textField(
+      given,
+      "target",
+    );
     if (name != "map" && targetText == undefined) {
       const text = `'${name}' needs a target: 'name', 'Class.member' or 'file.tz:line'`;
 
@@ -163,11 +155,13 @@ export class McpServer {
       command: name,
       kind,
       target: targetText ?? "",
-      budget: this.json.integerField(given, "budget") ?? budget,
-      library: this.json.booleanField(given, "library") ?? false,
+      budget:
+        this.mcpServerComposition.json.integerField(given, "budget") ?? budget,
+      library:
+        this.mcpServerComposition.json.booleanField(given, "library") ?? false,
     };
     const target = new KnowledgeTarget(request.target);
-    const named = this.json.textField(given, "entry");
+    const named = this.mcpServerComposition.json.textField(given, "entry");
     let entry = "";
 
     if (named != undefined) {
@@ -177,9 +171,11 @@ export class McpServer {
         return { text: `there is no file '${target.file}'`, failed: true };
       }
 
-      entry = this.entries.forFile(target.file);
+      entry = this.mcpServerComposition.entries.forFile(target.file);
     } else {
-      entry = this.entries.forDirectory(this.here);
+      entry = this.mcpServerComposition.entries.forDirectory(
+        this.mcpServerComposition.here,
+      );
     }
 
     if (entry == "") {
@@ -237,11 +233,11 @@ export class McpServer {
       return { text: message, failed: true };
     }
 
-    const known = this.answersOf.get(key);
+    const known = this.mcpServerComposition.answersOf.get(key);
     const isOutside =
       target.isPlace() &&
       known != undefined &&
-      known.index.moduleAt(target.file) == kNone;
+      known.moduleAt(target.file) == kNone;
     if (isOutside) {
       const alone = resolve(target.file);
       if (alone == entry) {
@@ -258,7 +254,7 @@ export class McpServer {
       key = alone;
     }
 
-    const answers = this.answersOf.get(key);
+    const answers = this.mcpServerComposition.answersOf.get(key);
     if (answers == undefined) {
       return { text: "tz did not answer", failed: true };
     }
@@ -291,8 +287,8 @@ export class McpServer {
 
     const index = new KnowledgeIndex(known);
 
-    this.answersOf.set(entry, new KnowledgeAnswers(index));
-    this.stampsOf.set(entry, stamps);
+    this.mcpServerComposition.answersOf.set(entry, new KnowledgeAnswers(index));
+    this.mcpServerComposition.stampsOf.set(entry, stamps);
 
     return "";
   }
@@ -302,8 +298,11 @@ export class McpServer {
   }
 
   private readonly isFresh(entry: string): boolean {
-    const stamps = this.stampsOf.get(entry);
-    if (stamps == undefined || !this.answersOf.has(entry)) {
+    const stamps = this.mcpServerComposition.stampsOf.get(entry);
+    if (
+      stamps == undefined ||
+      !this.mcpServerComposition.answersOf.has(entry)
+    ) {
       return false;
     }
 

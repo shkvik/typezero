@@ -351,10 +351,10 @@ type Broken =
     };
 
 class Http2Stream {
-  public readonly conn: Connection;
-  public readonly peer: string;
+  readonly conn: Connection;
+  readonly peer: string;
 
-  public constructor(conn: Connection, peer: string) {
+  constructor(conn: Connection, peer: string) {
     this.conn = conn;
     this.peer = peer;
   }
@@ -437,7 +437,7 @@ class Http2Stream {
 export class Http2Body {
   private readonly state: Http2Stream;
 
-  public constructor(state: Http2Stream) {
+  constructor(state: Http2Stream) {
     this.state = state;
   }
 
@@ -545,15 +545,15 @@ export type Http2ResponseInit = {
 };
 
 export class Http2IncomingRequest {
-  public readonly method: string;
-  public readonly scheme: string;
-  public readonly authority: string;
-  public readonly path: string;
-  public readonly headers: Headers;
+  readonly method: string;
+  readonly scheme: string;
+  readonly authority: string;
+  readonly path: string;
+  readonly headers: Headers;
   private readonly state: Http2Stream;
   private readonly content: Http2Body;
 
-  public constructor(state: Http2Stream) {
+  constructor(state: Http2Stream) {
     const conn = state.conn;
     this.method = conn.field(0);
     this.scheme = conn.field(1);
@@ -618,7 +618,7 @@ export class Http2IncomingRequest {
 export class Http2OutgoingResponse {
   private readonly state: Http2Stream;
 
-  public constructor(state: Http2Stream) {
+  constructor(state: Http2Stream) {
     this.state = state;
   }
 
@@ -724,9 +724,9 @@ function listenCode(code: string): ListenErrorCode {
 }
 
 class Http2Socket {
-  public readonly native: object;
+  readonly native: object;
 
-  public constructor(native: object) {
+  constructor(native: object) {
     this.native = native;
   }
 }
@@ -740,7 +740,7 @@ export class Http2Server {
   private readonly keepAliveTimeout: int;
   private readonly handler: Http2Handler;
 
-  public constructor(options: Http2ServeOptions, handler: Http2Handler) {
+  constructor(options: Http2ServeOptions, handler: Http2Handler) {
     this.hostname = options.hostname ?? "0.0.0.0";
     this.port = options.port ?? 8000;
     this.transport = options.transport ?? { secure: false };
@@ -802,15 +802,15 @@ export class Http2Server {
 }
 
 export class Http2Listening {
-  public readonly url: URL;
-  public readonly hostname: string;
-  public readonly port: int;
+  readonly url: URL;
+  readonly hostname: string;
+  readonly port: int;
 
   private readonly listener: object;
   private readonly accepting: Promise<void>;
   private stopping: boolean;
 
-  public constructor(socket: Http2Socket, hostname: string, handler: Http2Handler) {
+  constructor(socket: Http2Socket, hostname: string, handler: Http2Handler) {
     const listener = socket.native;
     this.listener = listener;
     this.stopping = false;
@@ -969,7 +969,7 @@ export class Http2Client {
   private readonly url: string | URL;
   private readonly timeout?: int;
 
-  public constructor(options: Http2ClientOptions) {
+  constructor(options: Http2ClientOptions) {
     this.url = options.url;
     this.timeout = options.timeout;
   }
@@ -1073,11 +1073,11 @@ function isPath(path: string): boolean {
 }
 
 class Http2Peer {
-  public readonly conn: Connection;
-  public readonly peer: Peer;
-  public readonly url: URL;
+  readonly conn: Connection;
+  readonly peer: Peer;
+  readonly url: URL;
 
-  public constructor(conn: Connection, peer: Peer, url: URL) {
+  constructor(conn: Connection, peer: Peer, url: URL) {
     this.conn = conn;
     this.peer = peer;
     this.url = url;
@@ -1089,7 +1089,7 @@ export class Http2Connection {
   private readonly peer: Peer;
   private readonly url: URL;
 
-  public constructor(side: Http2Peer) {
+  constructor(side: Http2Peer) {
     this.conn = side.conn;
     this.peer = side.peer;
     this.url = side.url;
@@ -1160,7 +1160,7 @@ export class Http2Connection {
 export class Http2OutgoingRequest {
   private readonly state: Http2Stream;
 
-  public constructor(state: Http2Stream) {
+  constructor(state: Http2Stream) {
     this.state = state;
   }
 
@@ -1264,12 +1264,12 @@ export class Http2OutgoingRequest {
 }
 
 export class Http2IncomingResponse {
-  public readonly status: int;
-  public readonly headers: Headers;
+  readonly status: int;
+  readonly headers: Headers;
   private readonly state: Http2Stream;
   private readonly content: Http2Body;
 
-  public constructor(state: Http2Stream, status: int) {
+  constructor(state: Http2Stream, status: int) {
     const conn = state.conn;
     this.status = status;
     const list = conn.headerCopy();

@@ -1,18 +1,18 @@
 
 class SortKeys {
-  public readonly data: Raw<uint8>;
-  public readonly size: int;
-  public readonly isText: boolean;
-  public readonly keys: string[];
-  public readonly empties: boolean[];
-  public readonly words: Raw<uint64>;
-  public readonly forms: Raw<uint8>;
+  readonly data: Raw<uint8>;
+  readonly size: int;
+  readonly isText: boolean;
+  readonly keys: string[];
+  readonly empties: boolean[];
+  readonly words: Raw<uint64>;
+  readonly forms: Raw<uint8>;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
     reason: "the word cells are released by the dispose of the keys",
   })
-  public constructor(
+  constructor(
     data: Raw<uint8>,
     size: int,
     isText: boolean,

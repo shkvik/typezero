@@ -204,9 +204,9 @@ export declare class Buffer<B = ArrayBuffer> extends Uint8Array {
   public writeDoubleBE(value: double, offset?: int): int;
 
   /** How many bytes an item takes: 1. */
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   /** The size of the pool node takes small Buffers from: 8192. */
-  public static readonly poolSize: int;
+  static readonly poolSize: int;
 
   /**
    * A Buffer of the bytes of a text in the encoding, "utf8" by default.

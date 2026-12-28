@@ -6,16 +6,16 @@
  */
 export declare class ArrayBuffer {
   /** Memory of that many bytes, all zeros. */
-  public constructor(length: int);
+  constructor(length: int);
 
   /** The length in bytes. */
-  public readonly byteLength: int;
+  readonly byteLength: int;
   /** The same as `byteLength`, as the size does not change. */
-  public readonly maxByteLength: int;
+  readonly maxByteLength: int;
   /** Always false. */
-  public readonly resizable: boolean;
+  readonly resizable: boolean;
   /** Always false. */
-  public readonly detached: boolean;
+  readonly detached: boolean;
 
   /** A new buffer with a copy of the bytes from `start` up to `end`. */
   public readonly slice(start?: int, end?: int): ArrayBuffer;
@@ -42,15 +42,15 @@ export declare class ArrayBuffer {
  */
 export declare abstract class TypedArray<E, Self> {
   /** How many items there are. */
-  public readonly length: int;
+  readonly length: int;
   /** The length in bytes. */
-  public readonly byteLength: int;
+  readonly byteLength: int;
   /** Where in `buffer` the first item is. */
-  public readonly byteOffset: int;
+  readonly byteOffset: int;
   /** The memory the items are in. */
-  public readonly buffer: ArrayBuffer;
+  readonly buffer: ArrayBuffer;
   /** How many bytes an item takes. */
-  public readonly BYTES_PER_ELEMENT: int;
+  readonly BYTES_PER_ELEMENT: int;
 
   /** The item at the index; a negative index counts from the end. */
   public readonly at(index: int): E | undefined;
@@ -167,12 +167,12 @@ export declare class Uint8Array<B = ArrayBuffer> extends TypedArray<
   uint8,
   Uint8Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<uint8[] | Iterator<uint8> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<uint8[] | Iterator<uint8> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<uint8[] | Iterator<uint8> | AnyTypedArray>,
   ): Uint8Array;
@@ -191,12 +191,12 @@ export declare class Uint8ClampedArray<B = ArrayBuffer> extends TypedArray<
   uint8,
   Uint8ClampedArray
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<uint8[] | Iterator<uint8> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<uint8[] | Iterator<uint8> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<uint8[] | Iterator<uint8> | AnyTypedArray>,
   ): Uint8ClampedArray;
@@ -212,12 +212,12 @@ export declare class Int8Array<B = ArrayBuffer> extends TypedArray<
   int8,
   Int8Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<int8[] | Iterator<int8> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<int8[] | Iterator<int8> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<int8[] | Iterator<int8> | AnyTypedArray>,
   ): Int8Array;
@@ -233,12 +233,12 @@ export declare class Uint16Array<B = ArrayBuffer> extends TypedArray<
   uint16,
   Uint16Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<uint16[] | Iterator<uint16> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<uint16[] | Iterator<uint16> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<uint16[] | Iterator<uint16> | AnyTypedArray>,
   ): Uint16Array;
@@ -254,12 +254,12 @@ export declare class Int16Array<B = ArrayBuffer> extends TypedArray<
   int16,
   Int16Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<int16[] | Iterator<int16> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<int16[] | Iterator<int16> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<int16[] | Iterator<int16> | AnyTypedArray>,
   ): Int16Array;
@@ -275,12 +275,12 @@ export declare class Uint32Array<B = ArrayBuffer> extends TypedArray<
   uint32,
   Uint32Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<uint32[] | Iterator<uint32> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<uint32[] | Iterator<uint32> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<uint32[] | Iterator<uint32> | AnyTypedArray>,
   ): Uint32Array;
@@ -296,12 +296,12 @@ export declare class Int32Array<B = ArrayBuffer> extends TypedArray<
   int32,
   Int32Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<int32[] | Iterator<int32> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<int32[] | Iterator<int32> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<int32[] | Iterator<int32> | AnyTypedArray>,
   ): Int32Array;
@@ -317,12 +317,12 @@ export declare class Float16Array<B = ArrayBuffer> extends TypedArray<
   double,
   Float16Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<double[] | Iterator<double> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<double[] | Iterator<double> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<double[] | Iterator<double> | AnyTypedArray>,
   ): Float16Array;
@@ -338,12 +338,12 @@ export declare class Float32Array<B = ArrayBuffer> extends TypedArray<
   double,
   Float32Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<double[] | Iterator<double> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<double[] | Iterator<double> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<double[] | Iterator<double> | AnyTypedArray>,
   ): Float32Array;
@@ -359,12 +359,12 @@ export declare class Float64Array<B = ArrayBuffer> extends TypedArray<
   double,
   Float64Array
 > {
-  public constructor();
-  public constructor(length: int);
-  public constructor(items: Read<double[] | Iterator<double> | AnyTypedArray>);
-  public constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
+  constructor();
+  constructor(length: int);
+  constructor(items: Read<double[] | Iterator<double> | AnyTypedArray>);
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, length?: int);
 
-  public static readonly BYTES_PER_ELEMENT: int;
+  static readonly BYTES_PER_ELEMENT: int;
   public static from(
     items: Read<double[] | Iterator<double> | AnyTypedArray>,
   ): Float64Array;
@@ -411,18 +411,14 @@ export type AnyBytes = AnyTypedArray | DataView | ArrayBuffer;
  */
 export declare class DataView {
   /** A view of the whole buffer, or of `byteLength` bytes from `byteOffset`. */
-  public constructor(
-    buffer: Read<ArrayBuffer>,
-    byteOffset?: int,
-    byteLength?: int,
-  );
+  constructor(buffer: Read<ArrayBuffer>, byteOffset?: int, byteLength?: int);
 
   /** The memory it looks into. */
-  public readonly buffer: ArrayBuffer;
+  readonly buffer: ArrayBuffer;
   /** Its length in bytes. */
-  public readonly byteLength: int;
+  readonly byteLength: int;
   /** Where in `buffer` it starts. */
-  public readonly byteOffset: int;
+  readonly byteOffset: int;
 
   public readonly getInt8(offset: int): int;
   public readonly getUint8(offset: int): int;

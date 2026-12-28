@@ -2,13 +2,13 @@
 class UnitBuffer {
   private bytes: Raw<uint8>;
   private capacity: int;
-  public count: int;
+  count: int;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
     reason: "the room is released by the dispose of the buffer",
   })
-  public constructor() {
+  constructor() {
     this.capacity = 256;
     this.bytes = allocate<uint8>(512);
     this.count = 0;
@@ -90,13 +90,13 @@ class UnitBuffer {
 class ByteStore {
   private bytes: Raw<uint8>;
   private capacity: int;
-  public count: int;
+  count: int;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
     reason: "the room is released by the dispose of the store",
   })
-  public constructor() {
+  constructor() {
     this.capacity = 4096;
     this.bytes = allocate<uint8>(4096);
     this.count = 0;

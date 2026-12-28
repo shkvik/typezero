@@ -17,7 +17,7 @@ export declare class StdoutStream extends Writable<Buffer, StdoutError> {
    * Whether the output goes to a terminal: false when it goes to a file or
    * to another program. Colors and lines drawn anew are for a terminal only.
    */
-  public readonly isTTY: boolean;
+  readonly isTTY: boolean;
 
   /** Writes a text or bytes without a line break. */
   public write(data: Read<string | Uint8Array>): boolean;

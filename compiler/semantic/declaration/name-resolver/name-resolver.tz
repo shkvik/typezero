@@ -13,7 +13,7 @@ import { GlobalDraft, GlobalScope } from "./types/name-resolver.types.tz";
 export class NameResolver {
   private readonly names: ModuleNames[];
 
-  public constructor(names: Own<ModuleNames[]>) {
+  constructor(names: Own<ModuleNames[]>) {
     this.names = names;
   }
 

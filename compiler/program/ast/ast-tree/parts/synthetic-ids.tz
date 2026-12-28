@@ -1,0 +1,18 @@
+import { SyntheticNode } from "../types/ast-tree.types.synthetic.tz";
+import { AstTreeComposition } from "../ast-tree-composition.tz";
+
+export class SyntheticIds {
+  constructor(private readonly astTreeComposition: AstTreeComposition) {}
+
+  public readonly syntheticId(kind: SyntheticNode, base: int): int {
+    let count: int = this.astTreeComposition.tables.exprs.length;
+    if (this.astTreeComposition.tables.stmts.length > count) {
+      count = this.astTreeComposition.tables.stmts.length;
+    }
+    if (this.astTreeComposition.tables.typeRefs.length > count) {
+      count = this.astTreeComposition.tables.typeRefs.length;
+    }
+
+    return (kind + 1) * (count + 1) + base;
+  }
+}

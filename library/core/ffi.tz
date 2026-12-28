@@ -10,9 +10,9 @@ import {
 } from "tz:unsafe";
 
 export class Out<T> {
-  public value?: T
+  value?: T
 
-  public constructor() {}
+  constructor() {}
 }
 
 export class Fixed<T, N> {
@@ -35,7 +35,7 @@ export class wstring {
   private readonly cells: Raw<uint16>;
   private readonly count: int;
 
-  public constructor(cells: Own<Raw<uint16>>, count: int) {
+  constructor(cells: Own<Raw<uint16>>, count: int) {
     this.cells = cells;
     this.count = count;
   }

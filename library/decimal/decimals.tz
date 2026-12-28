@@ -81,11 +81,11 @@ function overflowed(): never {
 }
 
 class Decimal {
-  public natural: Natural;
-  public exponent: int;
-  public isNegative: boolean;
+  natural: Natural;
+  exponent: int;
+  isNegative: boolean;
 
-  public constructor(
+  constructor(
     natural: Own<Natural>,
     exponent: int,
     isNegative: boolean,
@@ -272,11 +272,11 @@ function signedOf(magnitude: uint64, isNegative: boolean): int {
 }
 
 class Aligned {
-  public first: Natural;
-  public second: Natural;
-  public exponent: int;
+  first: Natural;
+  second: Natural;
+  exponent: int;
 
-  public constructor(first: Own<Natural>, second: Own<Natural>, exponent: int) {
+  constructor(first: Own<Natural>, second: Own<Natural>, exponent: int) {
     this.first = first;
     this.second = second;
     this.exponent = exponent;

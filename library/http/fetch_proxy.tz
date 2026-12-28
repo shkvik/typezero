@@ -12,15 +12,15 @@ export type ProxyOption =
 type ProxyScheme = "http" | "https" | "socks4" | "socks4a" | "socks5" | "socks5h";
 
 export class ProxyTarget {
-  public readonly scheme: ProxyScheme;
-  public readonly host: string;
-  public readonly port: int;
-  public readonly secure: boolean;
-  public readonly user: string;
-  public readonly password: string;
-  public readonly shown: string;
+  readonly scheme: ProxyScheme;
+  readonly host: string;
+  readonly port: int;
+  readonly secure: boolean;
+  readonly user: string;
+  readonly password: string;
+  readonly shown: string;
 
-  public constructor(scheme: ProxyScheme, host: string, port: int, user: string, password: string,
+  constructor(scheme: ProxyScheme, host: string, port: int, user: string, password: string,
                      shown: string) {
     this.scheme = scheme;
     this.host = host;
@@ -802,14 +802,14 @@ export async function openWire(peer: Peer, secure: boolean,
 }
 
 class DigestState {
-  public readonly realm: string;
-  public readonly nonce: string;
-  public readonly opaque: string;
-  public readonly qop: string;
-  public readonly algorithm: string;
+  readonly realm: string;
+  readonly nonce: string;
+  readonly opaque: string;
+  readonly qop: string;
+  readonly algorithm: string;
   private count: int;
 
-  public constructor(realm: string, nonce: string, opaque: string, qop: string, algorithm: string) {
+  constructor(realm: string, nonce: string, opaque: string, qop: string, algorithm: string) {
     this.realm = realm;
     this.nonce = nonce;
     this.opaque = opaque;

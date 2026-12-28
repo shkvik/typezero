@@ -21,11 +21,11 @@ import {
 } from "./types/package-graph.types.tz";
 
 export class PackageGraph {
-  public packages: PackageInfo[];
+  packages: PackageInfo[];
   private readonly reader: ManifestReader;
   private readonly names: Set<string>;
 
-  public constructor(reader: Own<ManifestReader>) {
+  constructor(reader: Own<ManifestReader>) {
     this.packages = [];
     this.reader = reader;
     this.names = new Set<string>();
@@ -43,7 +43,7 @@ export class PackageGraph {
     }
 
     const locals = this.localManifests(root);
-    if (this.reader.errors.length > 0) {
+    if (this.reader.problems().length > 0) {
       return;
     }
 
@@ -69,7 +69,7 @@ export class PackageGraph {
   }
 
   public readonly errors(): string[] {
-    return this.reader.errors.slice();
+    return this.reader.problems().slice();
   }
 
   public readonly isPresent(): boolean {
@@ -173,7 +173,7 @@ export class PackageGraph {
     for (const dependency of manifest.dependencies) {
       const source = this.sourceOf(dependency.spec, manifest.directory);
       if (source.kind == DependencySourceKind.Problem) {
-        this.reader.errors.push(`${manifest.path}: ${source.message}`);
+        this.reader.addProblem(`${manifest.path}: ${source.message}`);
 
         continue;
       }

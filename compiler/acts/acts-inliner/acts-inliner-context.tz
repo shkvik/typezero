@@ -1,0 +1,36 @@
+import {
+  ActsExit,
+  ActsFunction,
+  ActsPiece,
+  ActsSite,
+} from "../types/acts.types.tz";
+
+export class ActsInlinerContext {
+  next: int;
+  size: int;
+  params: int;
+  chains: int[];
+  gaps: string[];
+  chainFns: int[];
+  chainUps: int[];
+  exits: ActsExit[];
+  sites: ActsSite[];
+  pieces: ActsPiece[][];
+  functions: ActsFunction[];
+  readonly originals: Map<int, ActsFunction>;
+
+  constructor(functions: Own<ActsFunction[]>) {
+    this.next = 0;
+    this.size = 0;
+    this.params = 0;
+    this.chains = [];
+    this.gaps = [];
+    this.chainFns = [];
+    this.chainUps = [];
+    this.exits = [];
+    this.sites = [];
+    this.pieces = [];
+    this.functions = functions;
+    this.originals = new Map<int, ActsFunction>();
+  }
+}

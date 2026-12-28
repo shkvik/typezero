@@ -1,4 +1,3 @@
-import "./partial/manifest-reader.partial.native.tz";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { kBuiltinModules } from "../../program/library/builtin-modules/const/builtin-modules.const.tz";
@@ -17,15 +16,11 @@ import {
   kDependenciesField,
   kDependenciesObjectText,
   kDependencyStringText,
-  kEscapeMark,
   kExportFileText,
   kExportKeyText,
   kExportsField,
   kExportsShapeText,
   kHerePrefix,
-  kHexBase,
-  kHexDigits,
-  kInvalidJsonText,
   kMainField,
   kManifestFile,
   kNameField,
@@ -40,16 +35,16 @@ import {
   kScriptsObjectText,
   kSourceExtension,
   kTextFields,
-  kUnicodeDigits,
-  kUnicodeEscape,
   kVersionField,
 } from "./const/manifest-reader.const.tz";
+import { NativeEntry } from "./types/manifest-reader.types.tz";
+import { ManifestReaderComposition } from "./manifest-reader-composition.tz";
 
 export class ManifestReader {
-  public errors: string[];
+  private readonly manifestReaderComposition: ManifestReaderComposition;
 
-  public constructor() {
-    this.errors = [];
+  constructor() {
+    this.manifestReaderComposition = new ManifestReaderComposition();
   }
 
   public readonly findAbove(directory: string): string | undefined {
@@ -85,7 +80,7 @@ export class ManifestReader {
   }
 
   public read(path: string): Manifest | undefined {
-    const root = this.rootOf(path);
+    const root = this.manifestReaderComposition.manifestText.rootOf(path);
     if (root == undefined) {
       return undefined;
     }
@@ -98,7 +93,9 @@ export class ManifestReader {
     const dependencies: ManifestDependency[] = [];
 
     for (let index = 0; index < root.keys.length; index++) {
-      const key = this.decoded(root.keys[index] ?? "");
+      const key = this.manifestReaderComposition.manifestText.decoded(
+        root.keys[index] ?? "",
+      );
       const value = root.items[index];
       if (value == undefined) {
         continue;
@@ -153,13 +150,16 @@ export class ManifestReader {
   }
 
   private otherManifest(path: string, directory: string): Manifest | undefined {
-    const root = this.rootOf(path);
+    const root = this.manifestReaderComposition.manifestText.rootOf(path);
     if (root == undefined) {
       return undefined;
     }
 
     const exports: PackageExport[] = [];
-    const exported = this.fieldOf(root, kExportsField);
+    const exported = this.manifestReaderComposition.manifestText.fieldOf(
+      root,
+      kExportsField,
+    );
     if (exported != undefined && !this.isExportsFine(path, exported, exports)) {
       return undefined;
     }
@@ -175,23 +175,6 @@ export class ManifestReader {
     };
   }
 
-  private rootOf(path: string): JsonNode | undefined {
-    const bytes = readFileSync(path);
-    if (bytes.isErr()) {
-      this.errors.push(`cannot read '${path}'`);
-
-      return undefined;
-    }
-
-    const json = new JsonModule(bytes.value.toString("utf8"));
-    const root = json.rootNode();
-    if (root == undefined) {
-      return this.failedNode(path, kInvalidJsonText);
-    }
-
-    return root;
-  }
-
   private isFieldFine(
     path: string,
     key: string,
@@ -199,9 +182,12 @@ export class ManifestReader {
     texts: Map<string, string>,
   ): boolean {
     if (kTextFields.includes(key)) {
-      const text = this.textOf(value);
+      const text = this.manifestReaderComposition.manifestText.textOf(value);
       if (text == undefined) {
-        return this.failedField(path, `'${key}' is a string`);
+        return this.manifestReaderComposition.nativeReader.failedField(
+          path,
+          `'${key}' is a string`,
+        );
       }
 
       texts.set(key, text);
@@ -234,14 +220,20 @@ export class ManifestReader {
 
   private isScriptsFine(path: string, value: Read<JsonNode>): boolean {
     if (value.kind != JsonNodeKind.Object) {
-      return this.failedField(path, kScriptsObjectText);
+      return this.manifestReaderComposition.nativeReader.failedField(
+        path,
+        kScriptsObjectText,
+      );
     }
 
     const isEveryText = value.items.every(
       (item) => item.kind == JsonNodeKind.String,
     );
     if (!isEveryText) {
-      return this.failedField(path, kScriptCommandText);
+      return this.manifestReaderComposition.nativeReader.failedField(
+        path,
+        kScriptCommandText,
+      );
     }
 
     return true;
@@ -256,14 +248,22 @@ export class ManifestReader {
       return this.isExportFine(path, kRootExport, value, exports);
     }
     if (value.kind != JsonNodeKind.Object) {
-      return this.failedField(path, kExportsShapeText);
+      return this.manifestReaderComposition.nativeReader.failedField(
+        path,
+        kExportsShapeText,
+      );
     }
 
     for (let index = 0; index < value.keys.length; index++) {
-      const key = this.decoded(value.keys[index] ?? "");
+      const key = this.manifestReaderComposition.manifestText.decoded(
+        value.keys[index] ?? "",
+      );
       const target = value.items[index];
       if (key != kRootExport && !key.startsWith(kHerePrefix)) {
-        return this.failedField(path, kExportKeyText);
+        return this.manifestReaderComposition.nativeReader.failedField(
+          path,
+          kExportKeyText,
+        );
       }
       if (target == undefined) {
         continue;
@@ -282,9 +282,12 @@ export class ManifestReader {
     target: Read<JsonNode>,
     exports: PackageExport[],
   ): boolean {
-    const text = this.textOf(target);
+    const text = this.manifestReaderComposition.manifestText.textOf(target);
     if (text == undefined) {
-      return this.failedField(path, kExportFileText);
+      return this.manifestReaderComposition.nativeReader.failedField(
+        path,
+        kExportFileText,
+      );
     }
 
     exports.push({ key, file: this.withoutHere(text) });
@@ -298,19 +301,32 @@ export class ManifestReader {
     dependencies: ManifestDependency[],
   ): boolean {
     if (value.kind != JsonNodeKind.Object) {
-      return this.failedField(path, kDependenciesObjectText);
+      return this.manifestReaderComposition.nativeReader.failedField(
+        path,
+        kDependenciesObjectText,
+      );
     }
 
     for (let index = 0; index < value.keys.length; index++) {
-      const alias = this.decoded(value.keys[index] ?? "");
+      const alias = this.manifestReaderComposition.manifestText.decoded(
+        value.keys[index] ?? "",
+      );
       const problem = this.aliasProblem(alias);
       if (problem != undefined) {
-        return this.failedField(path, problem);
+        return this.manifestReaderComposition.nativeReader.failedField(
+          path,
+          problem,
+        );
       }
 
-      const spec = this.textOf(value.items[index]);
+      const spec = this.manifestReaderComposition.manifestText.textOf(
+        value.items[index],
+      );
       if (spec == undefined) {
-        return this.failedField(path, kDependencyStringText);
+        return this.manifestReaderComposition.nativeReader.failedField(
+          path,
+          kDependencyStringText,
+        );
       }
 
       dependencies.push({ alias, spec });
@@ -377,8 +393,14 @@ export class ManifestReader {
       return true;
     }
 
-    const main = this.fieldOf(root, kMainField);
-    const exported = this.fieldOf(root, kExportsField);
+    const main = this.manifestReaderComposition.manifestText.fieldOf(
+      root,
+      kMainField,
+    );
+    const exported = this.manifestReaderComposition.manifestText.fieldOf(
+      root,
+      kExportsField,
+    );
     if (main == undefined && exported == undefined) {
       return true;
     }
@@ -393,107 +415,18 @@ export class ManifestReader {
   }
 
   private readonly isSourceText(node: Read<JsonNode | undefined>): boolean {
-    const text = this.textOf(node);
+    const text = this.manifestReaderComposition.manifestText.textOf(node);
 
     return text != undefined && text.endsWith(kSourceExtension);
   }
 
-  private readonly fieldOf(
-    root: Lent<JsonNode>,
-    name: string,
-  ): Read<JsonNode> | undefined {
-    for (let index = 0; index < root.keys.length; index++) {
-      if (this.decoded(root.keys[index] ?? "") == name) {
-        return root.items[index];
-      }
-    }
-
-    return undefined;
-  }
-
   private readonly fieldText(root: Read<JsonNode>, name: string): string {
-    const field = this.fieldOf(root, name);
+    const field = this.manifestReaderComposition.manifestText.fieldOf(
+      root,
+      name,
+    );
 
-    return this.textOf(field) ?? "";
-  }
-
-  private readonly textOf(
-    node: Read<JsonNode | undefined>,
-  ): string | undefined {
-    if (node == undefined || node.kind != JsonNodeKind.String) {
-      return undefined;
-    }
-
-    return this.decoded(node.raw);
-  }
-
-  private readonly decoded(raw: string): string {
-    const inner = raw.slice(1, raw.length - 1);
-    if (!inner.includes(kEscapeMark)) {
-      return inner;
-    }
-
-    let text = "";
-    let index = 0;
-
-    while (index < inner.length) {
-      const char = inner.slice(index, index + 1);
-      if (char != kEscapeMark) {
-        text += char;
-        index += 1;
-
-        continue;
-      }
-
-      const letter = inner.slice(index + 1, index + 2);
-      if (letter == kUnicodeEscape) {
-        const digits = inner.slice(index + 2, index + 2 + kUnicodeDigits);
-
-        text += String.fromCharCode(this.hexValue(digits));
-        index += 2 + kUnicodeDigits;
-
-        continue;
-      }
-
-      text += this.escapedChar(letter);
-      index += 2;
-    }
-
-    return text;
-  }
-
-  private readonly hexValue(digits: string): int {
-    const lowered = digits.toLowerCase();
-    let value = 0;
-
-    for (let offset = 0; offset < kUnicodeDigits; offset++) {
-      const digit = lowered.slice(offset, offset + 1);
-      const found = kHexDigits.indexOf(digit);
-      if (found < 0) {
-        return value;
-      }
-
-      value = value * kHexBase + found;
-    }
-
-    return value;
-  }
-
-  private readonly escapedChar(letter: string): string {
-    switch (letter) {
-      case "n":
-        return "\n";
-      case "t":
-        return "\t";
-      case "r":
-        return "\r";
-      case "b":
-        return "\b";
-      case "f":
-        return "\f";
-      default:
-        return letter;
-    }
+    return this.manifestReaderComposition.manifestText.textOf(field) ?? "";
   }
 
   private readonly withoutHere(file: string): string {
@@ -514,20 +447,20 @@ export class ManifestReader {
   }
 
   private failed(path: string, message: string): Manifest | undefined {
-    this.errors.push(`${path}: ${message}`);
+    this.manifestReaderComposition.errors.push(`${path}: ${message}`);
 
     return undefined;
   }
 
-  private failedNode(path: string, message: string): JsonNode | undefined {
-    this.errors.push(`${path}: ${message}`);
-
-    return undefined;
+  public readNative(path: string): NativeEntry[] | undefined {
+    return this.manifestReaderComposition.nativeReader.readNative(path);
   }
 
-  private failedField(path: string, message: string): boolean {
-    this.errors.push(`${path}: ${message}`);
+  public readonly problems(): Read<string[]> {
+    return this.manifestReaderComposition.errors;
+  }
 
-    return false;
+  public addProblem(text: string): void {
+    this.manifestReaderComposition.errors.push(text);
   }
 }

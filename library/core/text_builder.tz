@@ -11,7 +11,7 @@ export class TextBuilder {
     uses: [UnsafeUse.Memory],
     reason: "the cells are released by the dispose of the builder",
   })
-  public constructor() {
+  constructor() {
     this.bytes = allocate<uint8>(64);
     this.units = cellsAt<uint16>(bitsRaw(0), 0);
     this.isWide = false;

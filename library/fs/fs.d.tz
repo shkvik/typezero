@@ -164,30 +164,30 @@ export declare class Stats {
   /** There is no `new Stats()`: only the functions of this module make one. */
   private constructor();
 
-  public readonly dev: int;
+  readonly dev: int;
   /** The kind and the permissions as bits. */
-  public readonly mode: int;
-  public readonly nlink: int;
-  public readonly uid: int;
-  public readonly gid: int;
-  public readonly rdev: int;
-  public readonly blksize: int;
-  public readonly ino: int;
+  readonly mode: int;
+  readonly nlink: int;
+  readonly uid: int;
+  readonly gid: int;
+  readonly rdev: int;
+  readonly blksize: int;
+  readonly ino: int;
   /** The length in bytes. */
-  public readonly size: int;
-  public readonly blocks: int;
+  readonly size: int;
+  readonly blocks: int;
   /** When it was last read. */
-  public readonly atimeMs: double;
+  readonly atimeMs: double;
   /** When what it holds was last changed. */
-  public readonly mtimeMs: double;
+  readonly mtimeMs: double;
   /** When its name or permissions were last changed. */
-  public readonly ctimeMs: double;
+  readonly ctimeMs: double;
   /** When it was made. */
-  public readonly birthtimeMs: double;
-  public readonly atime: Date;
-  public readonly mtime: Date;
-  public readonly ctime: Date;
-  public readonly birthtime: Date;
+  readonly birthtimeMs: double;
+  readonly atime: Date;
+  readonly mtime: Date;
+  readonly ctime: Date;
+  readonly birthtime: Date;
 
   public readonly isFile(): boolean;
   public readonly isDirectory(): boolean;
@@ -203,9 +203,9 @@ export declare class Dirent {
   /** There is no `new Dirent()`: only the functions of this module make one. */
   private constructor();
 
-  public readonly name: string;
+  readonly name: string;
   /** The folder it is in. */
-  public readonly parentPath: string;
+  readonly parentPath: string;
 
   public readonly isFile(): boolean;
   public readonly isDirectory(): boolean;

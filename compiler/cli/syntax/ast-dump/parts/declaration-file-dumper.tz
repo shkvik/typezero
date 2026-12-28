@@ -1,0 +1,94 @@
+import {
+  DeclaredClass,
+  DeclaredMember,
+  DeclaredMemberForm,
+  DeclaredMemberKind,
+} from "../../../../program/ast/types/ast.types.declarations.tz";
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class DeclarationFileDumper {
+  constructor(private readonly dumperComposition: DumperComposition) {}
+
+  public dumpDeclaredClass(declared: DeclaredClass): void {
+    const name = this.dumperComposition.textDumper.quote(declared.name);
+    const isAbstract = this.dumperComposition.textDumper.flag(
+      declared.isAbstract,
+    );
+
+    this.dumperComposition.lineDumper.line(
+      `DeclaredClass ${declared.loc} ${name} abstract=${isAbstract} ` +
+        `tp=${this.dumperComposition.tree.typeParamsOf(declared.typeParamsList).length} members=${this.dumperComposition.tree.declaredMembersOf(declared.membersList).length}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const typeParams = this.dumperComposition.tree.typeParamsOf(
+      declared.typeParamsList,
+    );
+
+    this.dumperComposition.declarationDumper.dumpTypeParams(typeParams);
+
+    for (const member of this.dumperComposition.tree.declaredMembersOf(
+      declared.membersList,
+    )) {
+      this.dumpDeclaredMember(member);
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private dumpDeclaredMember(member: DeclaredMember): void {
+    const name = this.dumperComposition.textDumper.quote(member.name);
+    const accessWritten = this.dumperComposition.textDumper.flag(
+      member.accessWritten,
+    );
+    const isStatic = this.dumperComposition.textDumper.flag(member.isStatic);
+    const form = this.declaredFormText(member.form);
+
+    this.dumperComposition.lineDumper.line(
+      `Declared ${member.loc} ${name} access=${member.access} ` +
+        `written=${accessWritten} static=${isStatic} ${form}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    this.dumpDeclaredSignature(member.form);
+    const typeRef = this.dumperComposition.tree.typeRefAt(member.typeId);
+
+    this.dumperComposition.typeDumper.dumpOptionalType(typeRef);
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private readonly declaredFormText(form: Read<DeclaredMemberForm>): string {
+    if (form.kind == DeclaredMemberKind.Field) {
+      const isReadonly = this.dumperComposition.textDumper.flag(form.readonly);
+      const optional = this.dumperComposition.textDumper.flag(form.optional);
+
+      return `field ro=${isReadonly} optional=${optional}`;
+    }
+
+    const word = this.signatureWord(form.kind);
+
+    return `${word} tp=${this.dumperComposition.tree.typeParamsOf(form.typeParamsList).length} params=${this.dumperComposition.tree.paramsOf(form.paramsList).length}`;
+  }
+
+  private readonly signatureWord(kind: DeclaredMemberKind): string {
+    if (kind == DeclaredMemberKind.Constructor) {
+      return "constructor";
+    }
+
+    return "method";
+  }
+
+  private dumpDeclaredSignature(form: Read<DeclaredMemberForm>): void {
+    if (form.kind == DeclaredMemberKind.Field) {
+      return;
+    }
+
+    const typeParams = this.dumperComposition.tree.typeParamsOf(
+      form.typeParamsList,
+    );
+
+    this.dumperComposition.declarationDumper.dumpTypeParams(typeParams);
+
+    for (const param of this.dumperComposition.tree.paramsOf(form.paramsList)) {
+      this.dumperComposition.declarationDumper.dumpParam(param);
+    }
+  }
+}

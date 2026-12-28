@@ -1,629 +1,67 @@
-import "./partial/acts-reader.partial.audit.tz";
-import "./partial/acts-reader.partial.calls.tz";
-import "./partial/acts-reader.partial.edges.tz";
-import "./partial/acts-reader.partial.fields.tz";
-import "./partial/acts-reader.partial.folds.tz";
-import "./partial/acts-reader.partial.lists.tz";
-import "./partial/acts-reader.partial.functions.tz";
-import "./partial/acts-reader.partial.memory.tz";
-import "./partial/acts-reader.partial.nests.tz";
-import "./partial/acts-reader.partial.pack.tz";
-import "./partial/acts-reader.partial.results.tz";
-import "./partial/acts-reader.partial.signs.tz";
-import "./partial/acts-reader.partial.targets.tz";
-import "./partial/acts-reader.partial.texts.tz";
-import "./partial/acts-reader.partial.tracks.tz";
-import "./partial/acts-reader.partial.worlds.tz";
 import { replace } from "tz:mem";
-import {
-  kIntegerKind,
-  kNullValue,
-  kPointerKind,
-  kSlotCode,
-  kStructKind,
-  kZeroValue,
-} from "../../ledger/const/ledger.const.llvm.tz";
-import { kNoShape } from "../../ledger/const/ledger.const.tz";
 import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
-import {
-  ActShape,
-  CalleeKind,
-  LedgerMark,
-  LedgerOrigin,
-  LedgerSelf,
-  LedgerSignature,
-} from "../../ledger/types/ledger.types.notes.tz";
+import { ActShape } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../../lower/ir-module/ir-module.tz";
-import {
-  LLVMBlock,
-  LLVMGetParam,
-  LLVMValue,
-} from "../../lower/llvm-api/llvm-api.tz";
-import {
-  LLVMCountParams,
-  LLVMGetAllocatedType,
-  LLVMGetFirstBasicBlock,
-  LLVMGetFirstInstruction,
-  LLVMGetInstructionOpcode,
-  LLVMGetIntTypeWidth,
-  LLVMGetNextBasicBlock,
-  LLVMGetNextInstruction,
-  LLVMGetTypeKind,
-  LLVMGetValueKind,
-  LLVMTypeOf,
-} from "../../lower/llvm-api/llvm-read.tz";
-import { kNoCallee } from "../const/acts.const.tz";
-import { ActsOrder } from "../acts-order/acts-order.tz";
-import { isPieceWriting } from "../piece-reads/piece-reads.tz";
-import {
-  ActsBlock,
-  ActsExit,
-  ActsField,
-  ActsFunction,
-  ActsGives,
-  ActsJoin,
-  ActsLoad,
-  ActsParam,
-  ActsPhi,
-  ActsPiece,
-  ActsSignature,
-  ActsTest,
-  ExitKind,
-  PieceKind,
-} from "../types/acts.types.tz";
+import { ActsFunction, ActsFit } from "../types/acts.types.tz";
+import { ActsReaderComposition } from "./acts-reader-composition.tz";
 
 export class ActsReader {
-  private ledger: MemoryLedger;
-  private readonly indexes: Map<LLVMValue, int>;
-  private readonly names: string[];
-  private readonly fns: LLVMValue[];
-  private readonly kinds: CalleeKind[];
-  private readonly titles: string[];
-  private readonly homes: LedgerMark[];
-  private readonly programs: boolean[];
-  private readonly makers: boolean[];
-  private readonly opens: boolean[];
-  private readonly order: ActsOrder;
-  private readonly signatures: (ActsSignature | undefined)[];
-  private readonly worldOf: Map<LLVMValue, int>;
-  private readonly singles: Set<LLVMValue>;
-  private readonly worldParts: int[];
-  private readonly worldMaybe: boolean[];
-  private readonly worldValues: LLVMValue[];
-  private readonly directs: LLVMValue[];
-  private readonly directMaybe: boolean[];
-  private readonly directFlags: (LLVMValue | undefined)[];
-  private readonly needs: int[][];
-  private readonly users: int[][];
-  private readonly callers: int[][];
-  private worldShapes: int[];
-  private blockWorlds: int;
-  private worldHomes: int[];
-  private worldFreed: Set<LLVMValue>;
-  private isWorldEnded: boolean;
-  private endedBlocks: Set<int>;
-  private registers: Map<LLVMValue, int>;
-  private places: Map<LLVMBlock, int>;
-  private slots: Set<int>;
-  private flags: Set<int>;
-  private tracked: Set<int>;
-  private foreign: Set<int>;
-  private whys: Map<int, int>;
-  private bases: Map<int, int>;
-  private flagLoads: Map<int, int>;
-  private tests: Map<int, ActsTest>;
-  private pieces: ActsPiece[][];
-  private exits: ActsExit[];
-  private phis: ActsPhi[];
-  private gaps: string[];
-  private fields: Map<int, ActsField>;
-  private pending: Set<int>;
-  private loads: Map<int, ActsLoad>;
-  private turns: Map<int, int>;
-  private ends: Map<int, int>;
-  private mades: Set<int>;
-  private selves: Set<int>;
-  private joins: ActsJoin[];
-  private slotTests: Map<int, int[]>;
-  private ways: Map<string, int>;
-  private phiHomes: Map<int, int>;
-  private captures: Map<int, int>;
-  private shared: Set<int>;
-  private insides: Set<int>;
-  private outsides: Set<int>;
-  private written: Set<int>;
-  private views: LLVMValue[];
-  private nests: LLVMValue[];
-  private isPure: boolean;
-  private next: int;
-  private now: int;
-  private home: int;
-  private nil: int;
-  private current: int;
+  private readonly actsReaderComposition: ActsReaderComposition;
 
-  public constructor(ledger: Own<MemoryLedger>) {
-    this.ledger = ledger;
-    this.indexes = new Map<LLVMValue, int>();
-    this.names = [];
-    this.fns = [];
-    this.kinds = [];
-    this.titles = [];
-    this.homes = [];
-    this.programs = [];
-    this.makers = [];
-    this.opens = [];
-    this.order = new ActsOrder();
-    this.signatures = [];
-    this.worldOf = new Map<LLVMValue, int>();
-    this.singles = new Set<LLVMValue>();
-    this.worldParts = [];
-    this.worldMaybe = [];
-    this.worldValues = [];
-    this.directs = [];
-    this.directMaybe = [];
-    this.directFlags = [];
-    this.needs = [];
-    this.users = [];
-    this.callers = [];
-    this.worldShapes = [];
-    this.blockWorlds = 0;
-    this.worldHomes = [];
-    this.worldFreed = new Set<LLVMValue>();
-    this.isWorldEnded = false;
-    this.endedBlocks = new Set<int>();
-    this.registers = new Map<LLVMValue, int>();
-    this.places = new Map<LLVMBlock, int>();
-    this.slots = new Set<int>();
-    this.flags = new Set<int>();
-    this.tracked = new Set<int>();
-    this.foreign = new Set<int>();
-    this.whys = new Map<int, int>();
-    this.bases = new Map<int, int>();
-    this.flagLoads = new Map<int, int>();
-    this.tests = new Map<int, ActsTest>();
-    this.pieces = [];
-    this.exits = [];
-    this.phis = [];
-    this.gaps = [];
-    this.fields = new Map<int, ActsField>();
-    this.pending = new Set<int>();
-    this.loads = new Map<int, ActsLoad>();
-    this.turns = new Map<int, int>();
-    this.ends = new Map<int, int>();
-    this.mades = new Set<int>();
-    this.selves = new Set<int>();
-    this.joins = [];
-    this.slotTests = new Map<int, int[]>();
-    this.ways = new Map<string, int>();
-    this.phiHomes = new Map<int, int>();
-    this.captures = new Map<int, int>();
-    this.shared = new Set<int>();
-    this.insides = new Set<int>();
-    this.outsides = new Set<int>();
-    this.written = new Set<int>();
-    this.views = [];
-    this.nests = [];
-    this.isPure = true;
-    this.next = 0;
-    this.now = 0;
-    this.home = 0;
-    this.nil = -1;
-    this.current = 0;
+  constructor(ledger: Own<MemoryLedger>) {
+    this.actsReaderComposition = new ActsReaderComposition(ledger);
   }
 
   public readonly shapes(): ActShape[] {
-    return this.ledger.shapesListed();
+    return this.actsReaderComposition.actsReaderContext.ledger.shapesListed();
   }
 
   public readonly knots(): int[] {
-    return this.ledger.knotsListed();
+    return this.actsReaderComposition.actsReaderContext.ledger.knotsListed();
   }
 
   public readonly misses(): string[] {
-    return this.ledger.missesListed();
+    return this.actsReaderComposition.actsReaderContext.ledger.missesListed();
   }
 
   public takeLedger(): MemoryLedger {
-    return replace(this.ledger, new MemoryLedger());
+    return replace(
+      this.actsReaderComposition.actsReaderContext.ledger,
+      new MemoryLedger(),
+    );
   }
 
   public listing(ir: Read<IrModule>): ActsFunction[] {
-    this.ledger.knotsJudged();
-    this.listed(ir);
-    this.worldsFound();
+    this.actsReaderComposition.actsReaderContext.ledger.knotsJudged();
+    this.actsReaderComposition.calleeReader.listed(ir);
+    this.actsReaderComposition.worldReader.worldsFound();
 
     const found: ActsFunction[] = [];
 
-    for (let index = 0; index < this.fns.length; index++) {
-      found.push(this.functionRead(index));
+    for (
+      let index = 0;
+      index < this.actsReaderComposition.actsReaderContext.fns.length;
+      index++
+    ) {
+      found.push(this.actsReaderComposition.bodyReader.functionRead(index));
     }
 
     return found;
   }
 
-  private listed(ir: Read<IrModule>): void {
-    for (const name of ir.functionNames()) {
-      const callee = ir.callee(name);
-      if (callee == undefined) {
-        continue;
-      }
-
-      const fn = callee.fn;
-      const at = this.ledger.signatureAt(fn);
-      const signature =
-        this.ledger.closures.signatureOf(fn) ?? this.ledger.signatureOf(at);
-      const kind = this.kindOf(fn, signature);
-      const made = this.signatureMade(fn, signature);
-
-      this.indexes.set(fn, this.fns.length);
-      this.names.push(name);
-      this.fns.push(fn);
-      this.kinds.push(kind);
-      this.titles.push(signature?.title ?? "");
-      this.homes.push({
-        module: signature?.module ?? -1,
-        loc: signature?.loc ?? 0,
-      });
-      this.programs.push(signature?.origin == LedgerOrigin.Program);
-      this.makers.push(signature?.self == LedgerSelf.Maker);
-      this.opens.push(this.isOpenCode(fn, signature));
-      this.signatures.push(made);
-    }
+  public readonly fits(): ActsFit[] {
+    return this.actsReaderComposition.functionReader.fits();
   }
 
-  private readonly kindOf(
-    fn: LLVMValue,
-    signature: Read<LedgerSignature> | undefined,
-  ): CalleeKind {
-    if (signature == undefined) {
-      return this.ledger.roleOf(fn) ?? CalleeKind.Plain;
-    }
-    if (signature.origin == LedgerOrigin.Program) {
-      return CalleeKind.Signed;
-    }
-
-    return this.ledger.helperOf(signature.decl) ?? CalleeKind.Signed;
+  public readonly closuresListed(): boolean[] {
+    return this.actsReaderComposition.functionReader.closuresListed();
   }
 
-  private functionRead(index: int): ActsFunction {
-    const fn = this.fns[index];
-    const name = this.names[index] ?? "";
-    const title = this.titles[index] ?? "";
-    const module = this.homes[index]?.module ?? -1;
-    const loc = this.homes[index]?.loc ?? 0;
-    const signature = this.signatureAt(index);
-    const isWanted = this.isWorldRead(index);
-    const worlds = this.worldsOf(index);
-    const isOpen = this.opens[index] == true;
-    const hasBody = fn != undefined && LLVMGetFirstBasicBlock(fn) != undefined;
-    if (fn == undefined || !isWanted || !hasBody) {
-      return {
-        index,
-        name,
-        title,
-        module,
-        loc,
-        signature,
-        isRead: false,
-        out: 0,
-        width: 0,
-        blocks: [],
-        gaps: [],
-        opens: [],
-        worlds,
-        isOpen,
-      };
-    }
-
-    this.started();
-    this.current = index;
-
-    if (this.makers[index] == true) {
-      this.selves.add(0);
-    }
-
-    this.numbered(fn, this.placesOf(index));
-    this.spread(fn);
-
-    if (this.isEmptyKept(fn)) {
-      this.spread(fn);
-    }
-
-    this.flagsKept(fn);
-    this.textsAudited(fn);
-    this.emitted(fn);
-    this.phisPlaced();
-    this.worldLeft(index);
-
-    const out = this.scratch();
-    const wide = this.blocksMade(out);
-    const slots = this.slotsOf(wide, signature?.params.length ?? 0, out);
-    const blocks = this.packed(wide, slots);
-    const gaps = replace(this.gaps, []);
-    const opens = this.opensListed(slots);
-
-    for (const gap of signature?.gaps ?? []) {
-      gaps.push(gap);
-    }
-
-    return {
-      index,
-      name,
-      title,
-      module,
-      loc,
-      signature,
-      isRead: true,
-      out: slots.get(out) ?? 0,
-      width: slots.size,
-      blocks,
-      gaps,
-      opens,
-      worlds,
-      isOpen,
-    };
+  public readonly looksListed(): boolean[] {
+    return this.actsReaderComposition.signReader.looksListed();
   }
 
-  private started(): void {
-    this.registers = new Map<LLVMValue, int>();
-    this.places = new Map<LLVMBlock, int>();
-    this.slots = new Set<int>();
-    this.flags = new Set<int>();
-    this.tracked = new Set<int>();
-    this.foreign = new Set<int>();
-    this.whys = new Map<int, int>();
-    this.bases = new Map<int, int>();
-    this.flagLoads = new Map<int, int>();
-    this.tests = new Map<int, ActsTest>();
-    this.pieces = [];
-    this.exits = [];
-    this.phis = [];
-    this.gaps = [];
-    this.fields = new Map<int, ActsField>();
-    this.pending = new Set<int>();
-    this.loads = new Map<int, ActsLoad>();
-    this.turns = new Map<int, int>();
-    this.ends = new Map<int, int>();
-    this.mades = new Set<int>();
-    this.selves = new Set<int>();
-    this.joins = [];
-    this.slotTests = new Map<int, int[]>();
-    this.ways = new Map<string, int>();
-    this.phiHomes = new Map<int, int>();
-    this.captures = new Map<int, int>();
-    this.shared = new Set<int>();
-    this.insides = new Set<int>();
-    this.outsides = new Set<int>();
-    this.written = new Set<int>();
-    this.views = [];
-    this.nests = [];
-    this.isPure = true;
-    this.next = 0;
-    this.now = 0;
-    this.home = 0;
-    this.nil = -1;
-  }
-
-  private scratch(): int {
-    const made = this.next;
-
-    this.next += 1;
-
-    return made;
-  }
-
-  private readonly placesOf(index: int): int[] {
-    return this.signatures[index]?.places.slice() ?? [];
-  }
-
-  private readonly signatureAt(index: int): ActsSignature | undefined {
-    const one = this.signatures[index];
-    if (one == undefined) {
-      return undefined;
-    }
-
-    const params = one.params.map((param): ActsParam => {
-      return {
-        pass: param.pass,
-        shape: param.shape,
-        isNullable: param.isNullable,
-        isFresh: param.isFresh,
-        into: param.into.slice(),
-      };
-    });
-    const gives: ActsGives = {
-      kind: one.gives.kind,
-      shape: one.gives.shape,
-      into: one.gives.into.slice(),
-    };
-
-    return {
-      params,
-      gives,
-      isOrNothing: one.isOrNothing,
-      places: one.places.slice(),
-      gaps: one.gaps.slice(),
-    };
-  }
-
-  private numbered(fn: LLVMValue, places: Read<int[]>): void {
-    const count = LLVMCountParams(fn).toInt();
-
-    this.next = places.filter((place) => place >= 0).length;
-    this.worldPlaced(this.current);
-
-    for (let index = 0; index < count; index++) {
-      const param = LLVMGetParam(fn, index.toUint32());
-      const place = places[index] ?? -1;
-      if (place >= 0) {
-        this.registers.set(param, place);
-        this.tracked.add(place);
-      } else {
-        const spare = this.scratch();
-
-        this.registers.set(param, spare);
-      }
-    }
-
-    let block = LLVMGetFirstBasicBlock(fn);
-
-    while (block != undefined) {
-      this.places.set(block, this.places.size);
-
-      let instruction = LLVMGetFirstInstruction(block);
-
-      while (instruction != undefined) {
-        this.instructionNumbered(instruction);
-        instruction = LLVMGetNextInstruction(instruction);
-      }
-
-      block = LLVMGetNextBasicBlock(block);
-    }
-
-    this.nestsOpened();
-  }
-
-  private instructionNumbered(instruction: LLVMValue): void {
-    const register = this.scratch();
-
-    this.registers.set(instruction, register);
-    this.captureNumbered(instruction, register);
-
-    if (LLVMGetInstructionOpcode(instruction) != kSlotCode) {
-      return;
-    }
-
-    const type = LLVMGetAllocatedType(instruction);
-    const kind = LLVMGetTypeKind(type);
-    if (this.ledger.isView(instruction)) {
-      this.views.push(instruction);
-    }
-    if (this.ledger.nestShapeOf(instruction) != kNoShape) {
-      this.nests.push(instruction);
-    }
-    if (kind == kPointerKind || kind == kStructKind) {
-      this.slots.add(register);
-
-      if (this.ledger.madeShapeOf(instruction) != kNoShape) {
-        this.tracked.add(register);
-      }
-
-      return;
-    }
-
-    const isBit = kind == kIntegerKind && LLVMGetIntTypeWidth(type) == 1;
-    if (isBit && this.ledger.isFlag(instruction)) {
-      this.flags.add(register);
-    }
-  }
-
-  private readonly registerOf(value: LLVMValue): int {
-    return this.registers.get(value) ?? -1;
-  }
-
-  private readonly blockOf(block: LLVMBlock): int {
-    return this.places.get(block) ?? 0;
-  }
-
-  private readonly isNull(value: LLVMValue): boolean {
-    const kind = LLVMGetValueKind(value);
-    if (kind != kNullValue && kind != kZeroValue) {
-      return false;
-    }
-
-    return this.ledger.madeShapeOf(value) == kNoShape;
-  }
-
-  private readonly isPointer(value: LLVMValue): boolean {
-    return LLVMGetTypeKind(LLVMTypeOf(value)) == kPointerKind;
-  }
-
-  private readonly isJoinable(value: LLVMValue): boolean {
-    const kind = LLVMGetTypeKind(LLVMTypeOf(value));
-
-    return kind == kPointerKind || kind == kStructKind;
-  }
-
-  private readonly isTracked(value: LLVMValue): boolean {
-    return this.tracked.has(this.registerOf(value));
-  }
-
-  private gap(text: string): void {
-    const known = `block ${this.now}: ${text}`;
-    if (!this.gaps.includes(known)) {
-      this.gaps.push(known);
-    }
-  }
-
-  private added(piece: Own<ActsPiece>): void {
-    if (isPieceWriting(piece.kind) && this.isConstantHome(piece.first)) {
-      this.gap("a constant of a module is replaced in a function");
-    }
-
-    const list = this.pieces[this.now];
-    if (list != undefined) {
-      list.push(piece);
-    }
-  }
-
-  private readonly piece(
-    kind: PieceKind,
-    first: int,
-    second: int,
-    third: int,
-    shape: int,
-  ): ActsPiece {
-    return { kind, first, second, third, shape, callee: kNoCallee, args: [] };
-  }
-
-  private act(kind: PieceKind, first: int, second: int, third: int): void {
-    this.added(this.piece(kind, first, second, third, 0));
-  }
-
-  private blocksMade(out: int): ActsBlock[] {
-    const blocks: ActsBlock[] = [];
-    const ranks = this.order.ranked(this.exits);
-    const lists = replace(this.pieces, []);
-    let index = 0;
-
-    lists.reverse();
-
-    while (lists.length > 0) {
-      const exit: ActsExit = this.exits[index] ?? {
-        kind: ExitKind.Stop,
-        first: 0,
-        second: 0,
-        third: 0,
-      };
-      const pieces = lists.pop() ?? [];
-      const whole = this.returned(pieces, exit, out);
-      const rank = ranks[index] ?? index;
-
-      const next = this.order.moved(exit, ranks);
-
-      blocks.push({ pieces: whole, exit: next, rank, chain: [] });
-      index += 1;
-    }
-
-    blocks.sort((first, second) => first.rank - second.rank);
-
-    return blocks;
-  }
-
-  private readonly returned(
-    pieces: Own<ActsPiece[]>,
-    exit: ActsExit,
-    out: int,
-  ): ActsPiece[] {
-    if (exit.kind != ExitKind.Leave) {
-      return pieces;
-    }
-    if (exit.first == -1) {
-      pieces.push(this.piece(PieceKind.Clear, out, 0, 0, 0));
-    } else if (exit.first >= 0) {
-      pieces.push(this.piece(PieceKind.Copy, out, exit.first, 0, 0));
-    }
-
-    return pieces;
+  public readonly worldsPassed(): int[] {
+    return this.actsReaderComposition.worldReader.worldsPassed();
   }
 }

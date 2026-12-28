@@ -1,9 +1,9 @@
 @InPlace()
 class StatLook {
-  public readonly error: uint32;
-  public readonly isFolder: boolean;
+  readonly error: uint32;
+  readonly isFolder: boolean;
 
-  public constructor(error: uint32, isFolder: boolean) {
+  constructor(error: uint32, isFolder: boolean) {
     this.error = error;
     this.isFolder = isFolder;
   }

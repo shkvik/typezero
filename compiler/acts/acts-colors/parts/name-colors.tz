@@ -1,0 +1,85 @@
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kNoRegister } from "../../const/acts.const.tz";
+import { ActsPiece, PieceKind } from "../../types/acts.types.tz";
+import { ActsColorsComposition } from "../acts-colors-composition.tz";
+
+export class NameColors {
+  constructor(private readonly actsColorsComposition: ActsColorsComposition) {}
+
+  public readonly nameOf(register: int): int {
+    return (
+      this.actsColorsComposition.actsColorsContext.names[register] ?? register
+    );
+  }
+
+  public readonly isSameCopy(piece: Read<ActsPiece>): boolean {
+    const isCopy = piece.kind == PieceKind.Copy;
+
+    return isCopy && this.nameOf(piece.first) == this.nameOf(piece.second);
+  }
+
+  private readonly isSteady(register: int, params: int): boolean {
+    if (this.actsColorsComposition.actsColorsContext.writes[register] != 1) {
+      return false;
+    }
+
+    return (
+      register < params ||
+      this.actsColorsComposition.actsColorsContext.isEntered[register] != true
+    );
+  }
+
+  private readonly sourceOf(register: int, params: int): int {
+    const source =
+      this.actsColorsComposition.actsColorsContext.sources[register] ??
+      kNoRegister;
+    if (register < params || source < 0 || source == register) {
+      return kNoRegister;
+    }
+    if (!this.isSteady(register, params) || !this.isSteady(source, params)) {
+      return kNoRegister;
+    }
+
+    return source;
+  }
+
+  public areNamesFound(params: int): boolean {
+    const names: int[] = [];
+    let isFound = false;
+
+    for (let register = 0; register < params; register++) {
+      cellPut(
+        this.actsColorsComposition.actsColorsContext.writes,
+        register,
+        (this.actsColorsComposition.actsColorsContext.writes[register] ?? 0) +
+          1,
+      );
+    }
+
+    for (
+      let register = 0;
+      register < this.actsColorsComposition.actsColorsContext.writes.length;
+      register++
+    ) {
+      let name = register;
+      let source = this.sourceOf(register, params);
+
+      for (
+        let step = 0;
+        step < this.actsColorsComposition.actsColorsContext.writes.length &&
+        source >= 0;
+        step++
+      ) {
+        name = source;
+        source = this.sourceOf(name, params);
+        isFound = true;
+      }
+
+      names.push(name);
+    }
+
+    this.actsColorsComposition.actsColorsContext.names = names;
+
+    return isFound;
+  }
+}

@@ -6,7 +6,7 @@ export class TextEdits {
   private readonly names: Renaming[];
   private earlier: TextEdits | undefined;
 
-  public constructor() {
+  constructor() {
     this.edits = [];
     this.names = [];
     this.earlier = undefined;

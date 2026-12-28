@@ -1,0 +1,587 @@
+import { replace } from "tz:mem";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMConstIntGetZExtValue,
+  LLVMCountIncoming,
+  LLVMGetCondition,
+  LLVMGetIncomingBlock,
+  LLVMGetIncomingValue,
+  LLVMGetNumOperands,
+  LLVMGetOperand,
+  LLVMGetSuccessor,
+  LLVMGetValueKind,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { kIntegerValue } from "../../../ledger/const/ledger.const.llvm.tz";
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  kFreshResult,
+  kMarkedResult,
+  kNoCallee,
+  kNoTrackedResult,
+  kNothingResult,
+} from "../../const/acts.const.tz";
+import {
+  ActsExit,
+  ActsPhi,
+  ActsPiece,
+  ActsTest,
+  WayKind,
+  ExitKind,
+  GivesKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class EdgeReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public exitKept(exit: Own<ActsExit>): void {
+    cellPut(
+      this.actsReaderComposition.actsReaderContext.exits,
+      this.actsReaderComposition.actsReaderContext.now,
+      exit,
+    );
+  }
+
+  public jumpEmitted(jump: LLVMValue): void {
+    const next = this.actsReaderComposition.registerReader.blockOf(
+      LLVMGetSuccessor(jump, 0),
+    );
+
+    this.exitKept({ kind: ExitKind.Jump, first: next, second: 0, third: 0 });
+  }
+
+  public branchEmitted(branch: LLVMValue): void {
+    const condition = this.actsReaderComposition.registerReader.registerOf(
+      LLVMGetCondition(branch),
+    );
+    const yes = this.actsReaderComposition.registerReader.blockOf(
+      LLVMGetSuccessor(branch, 0),
+    );
+    const no = this.actsReaderComposition.registerReader.blockOf(
+      LLVMGetSuccessor(branch, 1),
+    );
+    const test =
+      this.actsReaderComposition.actsReaderContext.tests.get(condition);
+    if (test != undefined && test.isFullWhenYes) {
+      return this.testEmitted(test, no, yes);
+    }
+    if (test != undefined) {
+      return this.testEmitted(test, yes, no);
+    }
+
+    this.exitKept({ kind: ExitKind.Branch, first: yes, second: no, third: 0 });
+    this.joinNoted(branch);
+  }
+
+  private testEmitted(test: ActsTest, empty: int, full: int): void {
+    const tested = this.testedOf(test);
+    if (tested == test.register || empty == full) {
+      return this.tested(tested, empty, full);
+    }
+
+    const from = this.actsReaderComposition.actsReaderContext.now;
+    const emptyWay = this.wayAdded(test.register, tested, empty);
+    const fullWay = this.wayAdded(test.register, tested, full);
+
+    this.actsReaderComposition.actsReaderContext.now = from;
+    this.tested(tested, emptyWay, fullWay);
+  }
+
+  private wayAdded(into: int, slot: int, next: int): int {
+    const from = this.actsReaderComposition.actsReaderContext.now;
+    const way = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.actsReaderComposition.actsReaderContext.now = way;
+    this.actsReaderComposition.pieceWriter.act(PieceKind.Copy, into, slot, 0);
+    this.exitKept({ kind: ExitKind.Jump, first: next, second: 0, third: 0 });
+    this.actsReaderComposition.actsReaderContext.ways.set(
+      `${from}>${next}`,
+      way,
+    );
+    this.actsReaderComposition.actsReaderContext.now = from;
+
+    return way;
+  }
+
+  public readonly testedOf(test: ActsTest): int {
+    if (
+      test.slot >= 0 &&
+      test.home == this.actsReaderComposition.actsReaderContext.home
+    ) {
+      return test.slot;
+    }
+
+    return test.register;
+  }
+
+  private joinNoted(branch: LLVMValue): void {
+    const condition = LLVMGetCondition(branch);
+    const register =
+      this.actsReaderComposition.registerReader.registerOf(condition);
+    if (
+      this.actsReaderComposition.actsReaderContext.phiHomes.get(register) !=
+      this.actsReaderComposition.actsReaderContext.home
+    ) {
+      return this.actsReaderComposition.foldReader.foldNoted(condition);
+    }
+    if (!this.actsReaderComposition.actsReaderContext.isPure) {
+      return;
+    }
+
+    const froms: int[] = [];
+    const kinds: WayKind[] = [];
+    const tests: ActsTest[] = [];
+    const count = LLVMCountIncoming(condition);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const value = LLVMGetIncomingValue(condition, index);
+      const from = this.actsReaderComposition.registerReader.blockOf(
+        LLVMGetIncomingBlock(condition, index),
+      );
+      const test = this.actsReaderComposition.actsReaderContext.tests.get(
+        this.actsReaderComposition.registerReader.registerOf(value),
+      );
+
+      froms.push(from);
+      kinds.push(this.wayOf(value, test, from));
+      tests.push(
+        test ?? { register: 0, isFullWhenYes: true, slot: -1, home: -1 },
+      );
+    }
+
+    this.actsReaderComposition.actsReaderContext.joins.push({
+      block: this.actsReaderComposition.actsReaderContext.home,
+      froms,
+      kinds,
+      tests,
+    });
+  }
+
+  private readonly wayOf(
+    value: LLVMValue,
+    test: ActsTest | undefined,
+    from: int,
+  ): WayKind {
+    if (LLVMGetValueKind(value) == kIntegerValue) {
+      if (LLVMConstIntGetZExtValue(value) == 0) {
+        return WayKind.No;
+      }
+
+      return WayKind.Yes;
+    }
+    if (test != undefined && test.home == from) {
+      return WayKind.Test;
+    }
+
+    return WayKind.Unknown;
+  }
+
+  private joinsThreaded(edges: Map<string, int>): void {
+    const joins = replace(
+      this.actsReaderComposition.actsReaderContext.joins,
+      [],
+    );
+
+    joins.reverse();
+
+    for (const join of joins) {
+      for (let index = 0; index < join.froms.length; index++) {
+        const first = join.froms[index] ?? 0;
+        const from =
+          this.actsReaderComposition.actsReaderContext.ends.get(first) ?? first;
+        const edge = this.edgeOf(edges, from, join.block);
+        const exit =
+          this.actsReaderComposition.actsReaderContext.exits[join.block];
+        const kind = join.kinds[index] ?? WayKind.Unknown;
+        const test = join.tests[index];
+        if (exit == undefined || exit.kind != ExitKind.Branch) {
+          continue;
+        }
+
+        cellPut(
+          this.actsReaderComposition.actsReaderContext.exits,
+          edge,
+          this.threaded(exit, kind, test),
+        );
+      }
+    }
+  }
+
+  private readonly threaded(
+    exit: ActsExit,
+    kind: WayKind,
+    test: ActsTest | undefined,
+  ): ActsExit {
+    if (kind == WayKind.Yes) {
+      return { kind: ExitKind.Jump, first: exit.first, second: 0, third: 0 };
+    }
+    if (kind == WayKind.No) {
+      return { kind: ExitKind.Jump, first: exit.second, second: 0, third: 0 };
+    }
+    if (kind != WayKind.Test || test == undefined) {
+      return exit;
+    }
+
+    let register = test.register;
+    let empty = exit.first;
+    let full = exit.second;
+    if (test.slot >= 0) {
+      register = test.slot;
+    }
+    if (test.isFullWhenYes) {
+      empty = exit.second;
+      full = exit.first;
+    }
+
+    return { kind: ExitKind.Test, first: register, second: empty, third: full };
+  }
+
+  public tested(register: int, empty: int, full: int): void {
+    this.exitKept({
+      kind: ExitKind.Test,
+      first: register,
+      second: empty,
+      third: full,
+    });
+  }
+
+  public returnEmitted(instruction: LLVMValue): void {
+    let given: int = kNoTrackedResult;
+    const gives =
+      this.actsReaderComposition.actsReaderContext.signatures[
+        this.actsReaderComposition.actsReaderContext.current
+      ]?.gives.kind;
+    const isGiving = gives != undefined && gives != GivesKind.Nothing;
+    if (isGiving && LLVMGetNumOperands(instruction) > 0) {
+      const value = LLVMGetOperand(instruction, 0);
+      if (
+        this.isLookReturned() &&
+        this.actsReaderComposition.registerReader.isTracked(value)
+      ) {
+        return this.lookReturned(
+          this.actsReaderComposition.registerReader.registerOf(value),
+        );
+      }
+      if (this.actsReaderComposition.registerReader.isTracked(value)) {
+        given = this.actsReaderComposition.registerReader.registerOf(value);
+      } else if (this.actsReaderComposition.registerReader.isNull(value)) {
+        given = kNothingResult;
+      } else if (this.actsReaderComposition.resultReader.isBare(value)) {
+        const shape =
+          this.actsReaderComposition.actsReaderContext.signatures[
+            this.actsReaderComposition.actsReaderContext.current
+          ]?.gives.shape ?? 0;
+
+        given = this.actsReaderComposition.resultReader.bareMade(value, shape);
+      } else {
+        this.actsReaderComposition.pieceWriter.gap(
+          "an unknown pointer is given back as a tracked value",
+        );
+      }
+    }
+
+    this.leftWith(given);
+  }
+
+  private leftWith(given: int): void {
+    for (const view of this.actsReaderComposition.actsReaderContext.views.slice()) {
+      this.actsReaderComposition.resultReader.viewFreed(view);
+    }
+
+    this.actsReaderComposition.nestReader.nestsLeft();
+
+    this.exitKept({ kind: ExitKind.Leave, first: given, second: 0, third: 0 });
+  }
+
+  private readonly isLookReturned(): boolean {
+    const signature =
+      this.actsReaderComposition.actsReaderContext.signatures[
+        this.actsReaderComposition.actsReaderContext.current
+      ];
+    const kind = signature?.gives.kind;
+    const isLook = kind == GivesKind.Look || kind == GivesKind.Item;
+
+    return isLook && signature?.isOrNothing == true;
+  }
+
+  private lookReturned(given: int): void {
+    const full = this.actsReaderComposition.fieldReader.blockAdded();
+    const empty = this.actsReaderComposition.fieldReader.blockAdded();
+
+    this.tested(given, empty, full);
+    this.actsReaderComposition.actsReaderContext.now = full;
+    this.leftWith(given);
+    this.actsReaderComposition.actsReaderContext.now = empty;
+    this.leftWith(kNothingResult);
+  }
+
+  public phiNoted(phi: LLVMValue): void {
+    const into = this.actsReaderComposition.registerReader.registerOf(phi);
+    const name =
+      this.actsReaderComposition.actsReaderContext.ledger.heapNameOf(phi);
+
+    this.actsReaderComposition.actsReaderContext.phiHomes.set(
+      into,
+      this.actsReaderComposition.actsReaderContext.home,
+    );
+
+    if (
+      name != undefined &&
+      this.actsReaderComposition.fieldReader.isFieldKind(name.kind)
+    ) {
+      return this.actsReaderComposition.fieldReader.fieldStepped(phi, name);
+    }
+    if (this.actsReaderComposition.actsReaderContext.ledger.isJoinedFlag(phi)) {
+      return this.flagsJoined(phi, into);
+    }
+    if (!this.actsReaderComposition.actsReaderContext.tracked.has(into)) {
+      return;
+    }
+
+    const values: int[] = [];
+    const froms: int[] = [];
+    const shapes: int[] = [];
+    const codes: int[] = [];
+    const count = LLVMCountIncoming(phi);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const value = LLVMGetIncomingValue(phi, index);
+
+      froms.push(
+        this.actsReaderComposition.registerReader.blockOf(
+          LLVMGetIncomingBlock(phi, index),
+        ),
+      );
+      shapes.push(this.actsReaderComposition.textReader.bareShapeOf(value));
+      codes.push(this.actsReaderComposition.functionReader.codeOf(value));
+
+      if (this.actsReaderComposition.registerReader.isTracked(value)) {
+        this.actsReaderComposition.textReader.insideKept(
+          this.actsReaderComposition.registerReader.registerOf(value),
+          into,
+        );
+        values.push(
+          this.actsReaderComposition.registerReader.registerOf(value),
+        );
+      } else if (this.actsReaderComposition.registerReader.isNull(value)) {
+        values.push(kNothingResult);
+      } else if (this.actsReaderComposition.resultReader.isBare(value)) {
+        values.push(kFreshResult);
+      } else {
+        values.push(kNoTrackedResult);
+      }
+    }
+
+    this.actsReaderComposition.actsReaderContext.phis.push({
+      into,
+      block: this.actsReaderComposition.actsReaderContext.now,
+      values,
+      froms,
+      shapes,
+      codes,
+    });
+  }
+
+  private flagsJoined(phi: LLVMValue, into: int): void {
+    const values: int[] = [];
+    const froms: int[] = [];
+    const count = LLVMCountIncoming(phi);
+
+    for (let index: uint32 = 0; index < count; index++) {
+      const value = LLVMGetIncomingValue(phi, index);
+      const from = LLVMGetIncomingBlock(phi, index);
+
+      froms.push(this.actsReaderComposition.registerReader.blockOf(from));
+      values.push(this.flagValueOf(value));
+    }
+
+    this.actsReaderComposition.actsReaderContext.phis.push({
+      into,
+      block: this.actsReaderComposition.actsReaderContext.now,
+      values,
+      froms,
+      shapes: [],
+      codes: [],
+    });
+    this.actsReaderComposition.actsReaderContext.flagLoads.set(into, into);
+    this.actsReaderComposition.actsReaderContext.tests.set(into, {
+      register: into,
+      isFullWhenYes: true,
+      slot: -1,
+      home: this.actsReaderComposition.actsReaderContext.home,
+    });
+  }
+
+  private readonly flagValueOf(value: LLVMValue): int {
+    if (LLVMGetValueKind(value) != kIntegerValue) {
+      const register =
+        this.actsReaderComposition.registerReader.registerOf(value);
+      if (
+        this.actsReaderComposition.actsReaderContext.ledger.isJoinedFlag(value)
+      ) {
+        return register;
+      }
+
+      return (
+        this.actsReaderComposition.actsReaderContext.flagLoads.get(register) ??
+        kNoTrackedResult
+      );
+    }
+    if (LLVMConstIntGetZExtValue(value) == 0) {
+      return kNothingResult;
+    }
+
+    return kMarkedResult;
+  }
+
+  public phisPlaced(): void {
+    const edges = new Map<string, int>();
+    const phis = replace(this.actsReaderComposition.actsReaderContext.phis, []);
+
+    for (const phi of phis) {
+      for (let index = 0; index < phi.values.length; index++) {
+        const first = phi.froms[index] ?? 0;
+        const from =
+          this.actsReaderComposition.actsReaderContext.ends.get(first) ?? first;
+        const value = phi.values[index] ?? kNoTrackedResult;
+        const shape = phi.shapes[index] ?? kNoShape;
+
+        this.actsReaderComposition.actsReaderContext.now = phi.block;
+
+        const code = phi.codes[index] ?? kNoCallee;
+        const piece = this.phiPiece(phi, value, shape, code, phis);
+        const edge = this.edgeOf(edges, from, phi.block);
+
+        this.actsReaderComposition.actsReaderContext.pieces[edge]?.push(piece);
+      }
+    }
+
+    this.joinsThreaded(edges);
+  }
+
+  private phiPiece(
+    phi: Read<ActsPhi>,
+    value: int,
+    shape: int,
+    code: int,
+    phis: Read<ActsPhi[]>,
+  ): ActsPiece {
+    const isSwapped = phis.some((other) => {
+      return other.block == phi.block && other.into == value;
+    });
+    if (isSwapped) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "two joined values feed each other",
+      );
+    }
+    if (value == kNoTrackedResult) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "an unknown pointer joins a tracked value",
+      );
+    }
+    if (
+      value == kFreshResult &&
+      this.actsReaderComposition.actsReaderContext.ledger.soundShape(shape) ==
+        kNoShape
+    ) {
+      this.actsReaderComposition.pieceWriter.gap(
+        "a value of a shape the model does not know is made",
+      );
+    }
+    if (value == kFreshResult) {
+      return {
+        kind: PieceKind.Make,
+        first: phi.into,
+        second: 0,
+        third: 0,
+        shape,
+        callee: code,
+        args: [],
+      };
+    }
+    if (value == kMarkedResult) {
+      return this.actsReaderComposition.pieceWriter.piece(
+        PieceKind.Mark,
+        phi.into,
+        0,
+        0,
+        0,
+      );
+    }
+    if (value < 0) {
+      return this.actsReaderComposition.pieceWriter.piece(
+        PieceKind.Clear,
+        phi.into,
+        0,
+        0,
+        0,
+      );
+    }
+
+    return this.actsReaderComposition.pieceWriter.piece(
+      PieceKind.Copy,
+      phi.into,
+      value,
+      0,
+      0,
+    );
+  }
+
+  private edgeOf(edges: Map<string, int>, from: int, block: int): int {
+    const way = this.actsReaderComposition.actsReaderContext.ways.get(
+      `${from}>${block}`,
+    );
+    if (way != undefined) {
+      return way;
+    }
+
+    const exit = this.actsReaderComposition.actsReaderContext.exits[from];
+    if (exit == undefined || exit.kind == ExitKind.Jump) {
+      return from;
+    }
+
+    const key = `${from}>${block}`;
+    const known = edges.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.actsReaderComposition.actsReaderContext.exits.length;
+
+    this.actsReaderComposition.actsReaderContext.pieces.push([]);
+    this.actsReaderComposition.actsReaderContext.exits.push({
+      kind: ExitKind.Jump,
+      first: block,
+      second: 0,
+      third: 0,
+    });
+    cellPut(
+      this.actsReaderComposition.actsReaderContext.exits,
+      from,
+      this.redirected(exit, block, made),
+    );
+    edges.set(key, made);
+
+    return made;
+  }
+
+  private readonly redirected(exit: ActsExit, block: int, edge: int): ActsExit {
+    let first = exit.first;
+    let second = exit.second;
+    let third = exit.third;
+
+    if (exit.kind == ExitKind.Branch && first == block) {
+      first = edge;
+    }
+    if (second == block) {
+      second = edge;
+    }
+    if (exit.kind == ExitKind.Test && third == block) {
+      third = edge;
+    }
+
+    return { kind: exit.kind, first, second, third };
+  }
+}

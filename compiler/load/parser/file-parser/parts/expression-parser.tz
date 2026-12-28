@@ -1,0 +1,515 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Token, TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ExpressionPlace,
+  FunctionKind,
+} from "../types/file-parser.types.place.tz";
+import { Precedence } from "../types/file-parser.types.operators.tz";
+import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class ExpressionParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public sequence(): Expr {
+    const first = this.expression();
+
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Comma)) {
+      return first;
+    }
+
+    const loc = first.loc;
+    const exprs: Expr[] = [first];
+
+    while (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    ) {
+      const next = this.expression();
+
+      exprs.push(next);
+    }
+
+    return { kind: ExprKind.Sequence, loc, exprs };
+  }
+
+  public expression(): Expr {
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const start = head.start;
+
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.Yield)) {
+      return this.yieldExpression();
+    }
+
+    const target = this.conditional();
+    const op = this.parserComposition.operatorParser.operator();
+    if (!this.parserComposition.operatorParser.isAssignment(op.kind)) {
+      return target;
+    }
+
+    this.parserComposition.operatorParser.rejectOptionalTarget(target, start);
+    const operatorToken = this.parserComposition.parserContext.cursor.peek();
+    const loc = operatorToken.start;
+
+    this.parserComposition.parserContext.cursor.skip(op.width);
+    const value = this.expression();
+    const assignment = this.parserComposition.operatorParser.assignmentOp(
+      op.kind,
+    );
+    const source = this.parserComposition.parserContext.cursor.spanFrom(start);
+
+    this.rejectPatternValue(target, start, assignment != undefined);
+
+    return {
+      kind: ExprKind.Assign,
+      loc,
+      op: assignment,
+      target,
+      value,
+      source,
+    };
+  }
+
+  private rejectPatternValue(
+    target: Expr,
+    start: int,
+    compound: boolean,
+  ): void {
+    const pattern =
+      target.kind == ExprKind.ArrayLit || target.kind == ExprKind.ObjectLit;
+    if (!pattern) {
+      return;
+    }
+
+    const first = this.parserComposition.parserContext.cursor.onlyOpenParens(
+      this.parserComposition.parserContext.statementStart,
+      start,
+    );
+    if (compound || !first || !this.endsPatternStatement()) {
+      this.parserComposition.parserContext.cursor.report(
+        start,
+        this.patternValueCode(target),
+      );
+    }
+  }
+
+  private readonly patternValueCode(target: Expr): Code {
+    if (target.kind == ExprKind.ObjectLit) {
+      return Code.ObjectPatternAssignmentNotStatement;
+    }
+
+    return Code.PatternAssignmentNotStatement;
+  }
+
+  private readonly endsPatternStatement(): boolean {
+    let closed = 0;
+
+    while (
+      this.parserComposition.parserContext.cursor.tokenAt(closed).kind ==
+      TokenKind.RParen
+    ) {
+      closed += 1;
+    }
+
+    const next = this.parserComposition.parserContext.cursor.tokenAt(closed);
+    if (next.kind == TokenKind.Comma) {
+      const afterComma = this.parserComposition.parserContext.cursor.tokenAt(
+        closed + 1,
+      );
+
+      return this.closesStatement(afterComma.kind);
+    }
+
+    return closed == 0 || !this.usesValue(next);
+  }
+
+  private readonly usesValue(token: Token): boolean {
+    if (token.newline) {
+      return false;
+    }
+
+    switch (token.kind) {
+      case TokenKind.Dot:
+      case TokenKind.QuestionDot:
+      case TokenKind.LBracket:
+      case TokenKind.LParen:
+      case TokenKind.Question:
+      case TokenKind.Bang:
+      case TokenKind.PlusPlus:
+      case TokenKind.MinusMinus:
+      case TokenKind.TemplateString:
+      case TokenKind.TemplateHead:
+      case TokenKind.As:
+        return true;
+      default:
+        return (
+          this.parserComposition.operatorParser.binaryPrecedence(token.kind) !=
+            Precedence.None ||
+          this.parserComposition.operatorParser.isAssignment(token.kind)
+        );
+    }
+  }
+
+  private readonly closesStatement(kind: TokenKind): boolean {
+    switch (kind) {
+      case TokenKind.Semi:
+      case TokenKind.RBrace:
+      case TokenKind.End:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private yieldExpression(): Expr {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const loc = keyword.start;
+    const star = this.parserComposition.parserContext.cursor.peek();
+    const delegate =
+      !star.newline &&
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Star);
+    const value = this.yieldValue(delegate);
+
+    if (
+      this.parserComposition.parserContext.place.functionKind !=
+      FunctionKind.Generator
+    ) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.YieldOutsideGenerator,
+      );
+      if (value != undefined) {
+        return value;
+      }
+
+      return { kind: ExprKind.Undefined, loc };
+    }
+
+    return { kind: ExprKind.Yield, loc, value, delegate };
+  }
+
+  private yieldValue(delegate: boolean): Expr | undefined {
+    if (delegate) {
+      return this.expression();
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    if (token.newline || this.endsYield(token.kind)) {
+      return undefined;
+    }
+    if (!this.startsYieldOperand(token.kind)) {
+      return undefined;
+    }
+
+    return this.expression();
+  }
+
+  private readonly startsYieldOperand(kind: TokenKind): boolean {
+    return (
+      this.parserComposition.operatorParser.binaryPrecedence(kind) ==
+        Precedence.None ||
+      kind == TokenKind.Plus ||
+      kind == TokenKind.Minus ||
+      kind == TokenKind.Less
+    );
+  }
+
+  private conditional(): Expr {
+    const cond = this.parserComposition.operatorParser.binary(Precedence.None);
+
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Question)) {
+      return cond;
+    }
+
+    const question = this.parserComposition.parserContext.cursor.next();
+    const loc = question.start;
+    const thenExpr = this.thenBranch();
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.Colon,
+      Code.ExpectedInConditional,
+    );
+    const elseExpr = this.expression();
+
+    return { kind: ExprKind.Conditional, loc, cond, thenExpr, elseExpr };
+  }
+
+  private thenBranch(): Expr {
+    const outer = this.parserComposition.parserContext.place;
+
+    this.parserComposition.parserContext.place = {
+      ...outer,
+      expressionPlace: ExpressionPlace.ConditionalThen,
+    };
+    const branch = this.expression();
+
+    this.parserComposition.parserContext.place = outer;
+
+    return branch;
+  }
+
+  public primary(): Expr {
+    const outer = this.parserComposition.parserContext.place;
+    const place = outer.expressionPlace;
+
+    this.parserComposition.parserContext.place = {
+      ...outer,
+      expressionPlace: ExpressionPlace.Plain,
+    };
+    const expr = this.primaryInside(place);
+
+    this.parserComposition.parserContext.place = outer;
+
+    return expr;
+  }
+
+  private primaryInside(place: ExpressionPlace): Expr {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    switch (token.kind) {
+      case TokenKind.At:
+        return this.decoratedPrimary();
+      case TokenKind.Int:
+        return this.parserComposition.literalParser.intLiteral();
+      case TokenKind.Float:
+        return this.parserComposition.literalParser.floatLiteral();
+      case TokenKind.String:
+        return this.parserComposition.literalParser.stringLiteral();
+      case TokenKind.TemplateString:
+      case TokenKind.TemplateHead:
+        return this.parserComposition.literalParser.template(false);
+      case TokenKind.Regex:
+        return this.parserComposition.literalParser.regexLiteral();
+      case TokenKind.True:
+      case TokenKind.False:
+        return this.parserComposition.literalParser.booleanLiteral();
+      case TokenKind.Import:
+        return this.importPrimary(token);
+      case TokenKind.Class:
+        return this.classPrimary(token);
+      case TokenKind.Async:
+        return (
+          this.parserComposition.arrowParser.tryAsyncFunction() ??
+          this.identifierPrimary(token)
+        );
+      case TokenKind.This:
+        this.parserComposition.literalParser.objectThisCheck(token);
+
+        return this.identifierPrimary(token);
+      case TokenKind.Super:
+      case TokenKind.Identifier:
+        return this.identifierPrimary(token);
+      case TokenKind.Function:
+        return this.functionExpression();
+      case TokenKind.LParen:
+        return this.parenthesized(place);
+      case TokenKind.LBracket:
+        return this.parserComposition.literalParser.arrayLiteral();
+      case TokenKind.LBrace:
+        return this.parserComposition.literalParser.objectLiteral();
+      case TokenKind.New:
+        return this.parserComposition.callParser.newExpression();
+      case TokenKind.Less:
+        return this.genericArrow(token.start);
+      default:
+        if (kTokenTable.isName(token.kind)) {
+          return this.identifierPrimary(token);
+        }
+        return this.missingExpression();
+    }
+  }
+
+  private decoratedPrimary(): Expr {
+    const first = this.parserComposition.parserContext.cursor.peek();
+    const decorators = this.parserComposition.classParser.decorators();
+
+    this.parserComposition.classParser.rejectDecorators(decorators);
+    if (this.parserComposition.parserContext.cursor.isRecovering()) {
+      return this.invalid(first.start);
+    }
+
+    return this.primaryInside(ExpressionPlace.Plain);
+  }
+
+  private functionExpression(): Expr {
+    const keyword = this.parserComposition.parserContext.cursor.peek();
+    const declaration = this.parserComposition.functionParser.functionDecl(
+      true,
+      false,
+    );
+
+    return { kind: ExprKind.Function, loc: keyword.start, fn: declaration };
+  }
+
+  private missingExpression(): Expr {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    this.parserComposition.parserContext.cursor.error(
+      token.start,
+      Code.ExpectedExpression,
+      {
+        found: token.kind,
+      },
+    );
+
+    return this.invalid(token.start);
+  }
+
+  private parenthesized(place: ExpressionPlace): Expr {
+    const isArrow =
+      this.parserComposition.arrowParser.parametersAhead() ||
+      (this.parserComposition.arrowParser.arrowAhead() &&
+        this.parserComposition.arrowParser.arrowFitsPlace(place));
+    if (isArrow) {
+      return this.parserComposition.arrowParser.arrow([], false);
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const inner = this.sequence();
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RParen,
+      Code.ExpectedParenthesizedClose,
+    );
+
+    return inner;
+  }
+
+  private genericArrow(loc: int): Expr {
+    const start = this.parserComposition.parserContext.cursor.mark();
+    const less = this.parserComposition.parserContext.cursor.peek();
+    const text = less.start;
+
+    this.parserComposition.parserContext.cursor.startDiscarding();
+    this.parserComposition.parserContext.cursor.stopRecovering();
+    const typeParams = this.parserComposition.functionParser.typeParams();
+    const isArrow =
+      !this.parserComposition.parserContext.cursor.isRecovering() &&
+      this.parserComposition.parserContext.cursor.is(TokenKind.LParen) &&
+      this.parserComposition.arrowParser.arrowAhead();
+
+    this.parserComposition.parserContext.cursor.stopDiscarding();
+    if (isArrow) {
+      this.parserComposition.parserContext.cursor.restoreRecovering(start);
+
+      return this.parserComposition.arrowParser.arrow(typeParams, false, text);
+    }
+
+    this.parserComposition.parserContext.cursor.reset(start);
+
+    return this.brokenGenericArrow(loc);
+  }
+
+  private brokenGenericArrow(loc: int): Expr {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (!kTokenTable.isName(next.kind)) {
+      this.parserComposition.parserContext.cursor.error(
+        loc,
+        Code.ExpectedExpression,
+        {
+          found: TokenKind.Less,
+        },
+      );
+
+      return this.invalid(loc);
+    }
+
+    const typeParams = this.parserComposition.functionParser.typeParams();
+
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.LParen)) {
+      return this.parserComposition.arrowParser.arrow(typeParams, false, loc);
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    this.parserComposition.parserContext.cursor.error(
+      token.start,
+      Code.ExpectedExpression,
+      {
+        found: token.kind,
+      },
+    );
+
+    return this.invalid(loc);
+  }
+
+  private importPrimary(token: Token): Expr {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.Dot) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.ImportMetaNotSupported,
+      );
+    } else {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.DynamicImportNotSupported,
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+
+    return this.invalid(token.start);
+  }
+
+  private classPrimary(token: Token): Expr {
+    this.parserComposition.parserContext.cursor.report(
+      token.start,
+      Code.ClassExpression,
+    );
+    this.parserComposition.classParser.classDecl();
+
+    return this.invalid(token.start);
+  }
+
+  private identifierPrimary(token: Token): Expr {
+    const loc = token.start;
+    const name = token.text;
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.Arrow && !next.newline) {
+      return this.parserComposition.arrowParser.arrow([], false);
+    }
+
+    const generator =
+      this.parserComposition.parserContext.place.functionKind ==
+      FunctionKind.Generator;
+    if (token.kind == TokenKind.Yield && generator) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.YieldNeedsParentheses,
+      );
+
+      return this.yieldExpression();
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    if (token.kind == TokenKind.Undefined) {
+      return { kind: ExprKind.Undefined, loc };
+    }
+
+    return { kind: ExprKind.Name, loc, name, known: token.known, typeArgs: [] };
+  }
+
+  private readonly endsYield(kind: TokenKind): boolean {
+    switch (kind) {
+      case TokenKind.RParen:
+      case TokenKind.RBracket:
+      case TokenKind.RBrace:
+      case TokenKind.Comma:
+      case TokenKind.Semi:
+      case TokenKind.Colon:
+      case TokenKind.Question:
+      case TokenKind.End:
+      case TokenKind.TemplateMiddle:
+      case TokenKind.TemplateTail:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public readonly invalid(loc: int): Expr {
+    return { kind: ExprKind.IntLit, loc, value: 0 };
+  }
+}

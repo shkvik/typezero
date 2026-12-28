@@ -14,7 +14,7 @@ import { NameHome } from "../../../load/module-links/types/module-links.types.tz
 export class TypeWriter {
   private readonly names: Map<string, NameHome>;
 
-  public constructor() {
+  constructor() {
     this.names = new Map<string, NameHome>();
   }
 

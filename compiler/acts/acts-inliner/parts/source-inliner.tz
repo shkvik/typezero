@@ -1,0 +1,68 @@
+import { kInvoked, kNoChain } from "../../const/acts.const.tz";
+import { ActsFunction, ActsPiece, PieceKind } from "../../types/acts.types.tz";
+import { ActsInlinerComposition } from "../acts-inliner-composition.tz";
+
+export class SourceInliner {
+  constructor(
+    private readonly actsInlinerComposition: ActsInlinerComposition,
+  ) {}
+
+  public readonly sourceOf(code: int): Read<ActsFunction> | undefined {
+    const original =
+      this.actsInlinerComposition.actsInlinerContext.originals.get(code);
+    if (original != undefined) {
+      return original;
+    }
+
+    return this.actsInlinerComposition.actsInlinerContext.functions[code];
+  }
+
+  public readonly isWritten(piece: Read<ActsPiece>): boolean {
+    if (piece.kind != PieceKind.Call) {
+      return false;
+    }
+
+    return (
+      piece.callee == kInvoked || this.sourceOf(piece.callee)?.isOpen == true
+    );
+  }
+
+  public readonly pieceCopied(piece: Read<ActsPiece>): ActsPiece {
+    return {
+      kind: piece.kind,
+      first: piece.first,
+      second: piece.second,
+      third: piece.third,
+      shape: piece.shape,
+      callee: piece.callee,
+      args: piece.args.slice(),
+    };
+  }
+
+  public readonly pieceAt(block: int, at: int): ActsPiece | undefined {
+    const piece =
+      this.actsInlinerComposition.actsInlinerContext.pieces[block]?.[at];
+    if (piece == undefined) {
+      return undefined;
+    }
+
+    return this.pieceCopied(piece);
+  }
+
+  public readonly isInside(chain: int, callee: int): boolean {
+    let at = chain;
+
+    while (at >= 0) {
+      if (
+        this.actsInlinerComposition.actsInlinerContext.chainFns[at] == callee
+      ) {
+        return true;
+      }
+
+      at =
+        this.actsInlinerComposition.actsInlinerContext.chainUps[at] ?? kNoChain;
+    }
+
+    return false;
+  }
+}

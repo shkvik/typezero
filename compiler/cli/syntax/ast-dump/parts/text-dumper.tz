@@ -1,0 +1,132 @@
+import { Span } from "../../../../program/ast/types/ast.types.span.tz";
+import { Quoting } from "../types/ast-dump.types.tz";
+import {
+  kBackslash,
+  kDelete,
+  kHex,
+  kHigh,
+  kQuote,
+  kSpace,
+} from "../const/ast-dump.const.tz";
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class TextDumper {
+  constructor(private readonly dumperComposition: DumperComposition) {}
+
+  private readonly hex4(value: int): string {
+    const digits: string[] = [];
+
+    for (let shift = 12; shift >= 0; shift -= 4) {
+      const digit = (value >> shift) & 15;
+      const hex = kHex.charAt(digit);
+
+      digits.push(hex);
+    }
+
+    return digits.join("");
+  }
+
+  private readonly unicodeEscape(code: int): string {
+    const hex = this.hex4(code);
+
+    return `\\u${hex}`;
+  }
+
+  private readonly needsEscape(code: int, quoting: Quoting): boolean {
+    const control = code < kSpace || code == kDelete;
+    const delimiter = code == kQuote || code == kBackslash;
+    if (control || delimiter) {
+      return true;
+    }
+
+    return quoting == Quoting.EscapeUnicode && code >= kHigh;
+  }
+
+  public readonly quote(
+    text: string,
+    quoting: Quoting = Quoting.KeepUnicode,
+  ): string {
+    const parts: string[] = [];
+
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (this.needsEscape(code, quoting)) {
+        const escape = this.unicodeEscape(code);
+
+        parts.push(escape);
+
+        continue;
+      }
+
+      const character = text.charAt(i);
+
+      parts.push(character);
+    }
+
+    const joined = parts.join("");
+
+    return `"${joined}"`;
+  }
+
+  public readonly bits(value: double): string {
+    const buffer = Buffer.alloc(8);
+
+    buffer.writeDoubleBE(value, 0);
+
+    return buffer.toString("hex");
+  }
+
+  public readonly flag(value: boolean): string {
+    if (value) {
+      return "1";
+    }
+
+    return "0";
+  }
+
+  public readonly flags(values: Read<boolean[]>): string {
+    if (values.length == 0) {
+      return "-";
+    }
+
+    const parts: string[] = [];
+
+    for (const value of values) {
+      const part = this.flag(value);
+
+      parts.push(part);
+    }
+
+    return parts.join("");
+  }
+
+  public readonly quoteAll(names: Read<string[]>): string {
+    const parts: string[] = [];
+
+    for (const name of names) {
+      const part = this.quote(name);
+
+      parts.push(part);
+    }
+
+    const joined = parts.join(",");
+
+    return `[${joined}]`;
+  }
+
+  public readonly span(text?: Span): string {
+    if (text == undefined || text.end <= text.start) {
+      return "-";
+    }
+
+    return `${text.start}-${text.end}`;
+  }
+
+  public readonly spanText(text?: Span): string {
+    if (text == undefined || text.end <= text.start) {
+      return "";
+    }
+
+    return this.dumperComposition.source.toString("utf8", text.start, text.end);
+  }
+}

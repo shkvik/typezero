@@ -16,10 +16,10 @@ import {
 import { NativeLinks } from "./types/native-libraries.types.tz";
 
 export class NativeLibraries {
-  public readonly errors: string[];
+  readonly errors: string[];
   private readonly reader: ManifestReader;
 
-  public constructor() {
+  constructor() {
     this.errors = [];
     this.reader = new ManifestReader();
   }
@@ -32,7 +32,7 @@ export class NativeLibraries {
     for (const manifest of manifests) {
       const entries = this.reader.readNative(manifest);
       if (entries == undefined) {
-        const found = this.reader.errors.slice();
+        const found = this.reader.problems().slice();
 
         this.errors.push(...found);
 

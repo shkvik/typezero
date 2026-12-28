@@ -44,10 +44,10 @@ import { memchr, strtod } from "tz:win32/ucrt";
 
 @InPlace()
 export class Cells<C> {
-  public readonly start: Raw<C>;
-  public readonly count: int;
+  readonly start: Raw<C>;
+  readonly count: int;
 
-  public constructor(start: Raw<C>, count: int) {
+  constructor(start: Raw<C>, count: int) {
     this.start = start;
     this.count = count;
   }
@@ -55,10 +55,10 @@ export class Cells<C> {
 
 @InPlace()
 class Piece {
-  public readonly at: int;
-  public readonly count: int;
+  readonly at: int;
+  readonly count: int;
 
-  public constructor(at: int, count: int) {
+  constructor(at: int, count: int) {
     this.at = at;
     this.count = count;
   }

@@ -1,0 +1,93 @@
+import { readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { kPathSeparator } from "../../../program/module/const/module.const.tz";
+import { Location, LocationKind } from "../types/module-resolver.types.tz";
+import { kAbsent, kHere, kParent } from "../const/module-resolver.const.tz";
+import { ModuleResolverComposition } from "../module-resolver-composition.tz";
+
+export class FileLocator {
+  private readonly listings: Map<string, string[]>;
+
+  constructor(
+    private readonly moduleResolverComposition: ModuleResolverComposition,
+  ) {
+    this.listings = new Map<string, string[]>();
+  }
+
+  public locate(directory: string, candidate: string): Location {
+    if (
+      this.moduleResolverComposition.given.has(resolve(directory, candidate))
+    ) {
+      const file = join(directory, candidate);
+
+      return { kind: LocationKind.Found, file, written: candidate };
+    }
+
+    const parts = candidate.split(kPathSeparator);
+    const actual: string[] = [];
+    let current = directory;
+
+    for (const part of parts) {
+      const name = this.actualName(current, part);
+      if (name == undefined) {
+        return kAbsent;
+      }
+
+      actual.push(name);
+      current = join(current, name);
+    }
+
+    if (!this.isFile(current)) {
+      return kAbsent;
+    }
+
+    const written = actual.join(kPathSeparator);
+    if (written != candidate) {
+      return { kind: LocationKind.OtherCase, file: current, written };
+    }
+
+    return { kind: LocationKind.Found, file: current, written };
+  }
+
+  private actualName(directory: string, part: string): string | undefined {
+    if (part == "" || part == kHere || part == kParent) {
+      return part;
+    }
+
+    const names = this.namesIn(directory);
+    if (names.includes(part)) {
+      return part;
+    }
+
+    const lowered = part.toLowerCase();
+
+    return names.find((name) => name.toLowerCase() == lowered);
+  }
+
+  private namesIn(directory: string): string[] {
+    const known = this.listings.get(directory);
+    if (known != undefined) {
+      return known.slice();
+    }
+
+    const listed = readdirSync(directory);
+    if (listed.isErr()) {
+      this.listings.set(directory, []);
+
+      return [];
+    }
+
+    this.listings.set(directory, listed.value.slice());
+
+    return listed.value;
+  }
+
+  private readonly isFile(path: string): boolean {
+    const stat = statSync(path);
+    if (stat.isErr()) {
+      return false;
+    }
+
+    return stat.value.isFile();
+  }
+}

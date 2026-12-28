@@ -16,7 +16,7 @@ import {
 } from "./types/shared-values.types.tz";
 
 export class SharedValues {
-  public readonly values: ExpressionTypes;
+  readonly values: ExpressionTypes;
   private readonly errors: ErrorLog;
   private readonly moduleTexts: ModuleTexts;
   private readonly fields: Map<string, SharedField>;
@@ -27,7 +27,7 @@ export class SharedValues {
   private readonly imported: Map<int, Set<string>>;
   private insertions: Insertion[];
 
-  public constructor(values: Own<ExpressionTypes>) {
+  constructor(values: Own<ExpressionTypes>) {
     this.values = values;
     this.errors = new ErrorLog();
     this.moduleTexts = new ModuleTexts();

@@ -1,0 +1,299 @@
+import { replace } from "tz:mem";
+import {
+  kIntegerKind,
+  kPointerKind,
+  kSlotCode,
+  kStructKind,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { LLVMGetParam, LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMCountParams,
+  LLVMGetAllocatedType,
+  LLVMGetFirstBasicBlock,
+  LLVMGetFirstInstruction,
+  LLVMGetInstructionOpcode,
+  LLVMGetIntTypeWidth,
+  LLVMGetNextBasicBlock,
+  LLVMGetNextInstruction,
+  LLVMGetTypeKind,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsOrder } from "../../acts-order/acts-order.tz";
+import {
+  ActsBlock,
+  ActsExit,
+  ActsFunction,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class BodyReader {
+  private readonly order: ActsOrder;
+
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {
+    this.order = new ActsOrder();
+  }
+
+  public functionRead(index: int): ActsFunction {
+    const fn = this.actsReaderComposition.actsReaderContext.fns[index];
+    const name =
+      this.actsReaderComposition.actsReaderContext.names[index] ?? "";
+    const title =
+      this.actsReaderComposition.actsReaderContext.titles[index] ?? "";
+    const module =
+      this.actsReaderComposition.actsReaderContext.homes[index]?.module ?? -1;
+    const loc =
+      this.actsReaderComposition.actsReaderContext.homes[index]?.loc ?? 0;
+    const signature = this.actsReaderComposition.signReader.signatureAt(index);
+    const isWanted = this.actsReaderComposition.worldReader.isWorldRead(index);
+    const worlds = this.actsReaderComposition.worldReader.worldsOf(index);
+    const isOpen =
+      this.actsReaderComposition.actsReaderContext.opens[index] == true;
+    const hasBody = fn != undefined && LLVMGetFirstBasicBlock(fn) != undefined;
+    if (fn == undefined || !isWanted || !hasBody) {
+      return {
+        index,
+        name,
+        title,
+        module,
+        loc,
+        signature,
+        isRead: false,
+        out: 0,
+        width: 0,
+        blocks: [],
+        gaps: [],
+        opens: [],
+        worlds,
+        isOpen,
+      };
+    }
+
+    this.actsReaderComposition.actsReaderContext.started();
+    this.actsReaderComposition.actsReaderContext.current = index;
+
+    if (this.actsReaderComposition.actsReaderContext.makers[index] == true) {
+      this.actsReaderComposition.actsReaderContext.selves.add(0);
+    }
+
+    this.numbered(fn, this.actsReaderComposition.signReader.placesOf(index));
+    this.actsReaderComposition.trackReader.spread(fn);
+
+    if (this.actsReaderComposition.trackReader.isEmptyKept(fn)) {
+      this.actsReaderComposition.trackReader.spread(fn);
+    }
+
+    this.actsReaderComposition.trackReader.flagsKept(fn);
+    this.actsReaderComposition.auditReader.textsAudited(fn);
+    this.actsReaderComposition.memoryReader.emitted(fn);
+    this.actsReaderComposition.edgeReader.phisPlaced();
+    this.actsReaderComposition.worldReader.worldLeft(index);
+
+    const out = this.actsReaderComposition.registerReader.scratch();
+    const wide = this.blocksMade(out);
+    const slots = this.actsReaderComposition.packReader.slotsOf(
+      wide,
+      signature?.params.length ?? 0,
+      out,
+    );
+    const blocks = this.actsReaderComposition.packReader.packed(wide, slots);
+    const gaps = replace(this.actsReaderComposition.actsReaderContext.gaps, []);
+    const opens = this.actsReaderComposition.functionReader.opensListed(slots);
+
+    for (const gap of signature?.gaps ?? []) {
+      gaps.push(gap);
+    }
+
+    return {
+      index,
+      name,
+      title,
+      module,
+      loc,
+      signature,
+      isRead: true,
+      out: slots.get(out) ?? 0,
+      width: slots.size,
+      blocks,
+      gaps,
+      opens,
+      worlds,
+      isOpen,
+    };
+  }
+
+  private numbered(fn: LLVMValue, places: Read<int[]>): void {
+    const count = LLVMCountParams(fn).toInt();
+
+    this.actsReaderComposition.actsReaderContext.next = places.filter(
+      (place) => place >= 0,
+    ).length;
+    this.actsReaderComposition.worldReader.worldPlaced(
+      this.actsReaderComposition.actsReaderContext.current,
+    );
+
+    for (let index = 0; index < count; index++) {
+      const param = LLVMGetParam(fn, index.toUint32());
+      const place = places[index] ?? -1;
+      if (place >= 0) {
+        this.actsReaderComposition.actsReaderContext.registers.set(
+          param,
+          place,
+        );
+        this.actsReaderComposition.actsReaderContext.tracked.add(place);
+      } else {
+        const spare = this.actsReaderComposition.registerReader.scratch();
+
+        this.actsReaderComposition.actsReaderContext.registers.set(
+          param,
+          spare,
+        );
+      }
+    }
+
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      this.actsReaderComposition.actsReaderContext.places.set(
+        block,
+        this.actsReaderComposition.actsReaderContext.places.size,
+      );
+
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        this.instructionNumbered(instruction);
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+
+    this.actsReaderComposition.nestReader.nestsOpened();
+  }
+
+  private instructionNumbered(instruction: LLVMValue): void {
+    const register = this.actsReaderComposition.registerReader.scratch();
+
+    this.actsReaderComposition.actsReaderContext.registers.set(
+      instruction,
+      register,
+    );
+    this.actsReaderComposition.functionReader.captureNumbered(
+      instruction,
+      register,
+    );
+
+    if (LLVMGetInstructionOpcode(instruction) != kSlotCode) {
+      return;
+    }
+
+    const type = LLVMGetAllocatedType(instruction);
+    const kind = LLVMGetTypeKind(type);
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.isView(instruction)
+    ) {
+      this.actsReaderComposition.actsReaderContext.views.push(instruction);
+    }
+    if (
+      this.actsReaderComposition.actsReaderContext.ledger.nestShapeOf(
+        instruction,
+      ) != kNoShape
+    ) {
+      this.actsReaderComposition.actsReaderContext.nests.push(instruction);
+    }
+    if (kind == kPointerKind || kind == kStructKind) {
+      this.actsReaderComposition.actsReaderContext.slots.add(register);
+
+      if (
+        this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(
+          instruction,
+        ) != kNoShape
+      ) {
+        this.actsReaderComposition.actsReaderContext.tracked.add(register);
+      }
+
+      return;
+    }
+
+    const isBit = kind == kIntegerKind && LLVMGetIntTypeWidth(type) == 1;
+    if (
+      isBit &&
+      this.actsReaderComposition.actsReaderContext.ledger.isFlag(instruction)
+    ) {
+      this.actsReaderComposition.actsReaderContext.flags.add(register);
+    }
+  }
+
+  private blocksMade(out: int): ActsBlock[] {
+    const blocks: ActsBlock[] = [];
+    const ranks = this.order.ranked(
+      this.actsReaderComposition.actsReaderContext.exits,
+    );
+    const lists = replace(
+      this.actsReaderComposition.actsReaderContext.pieces,
+      [],
+    );
+    let index = 0;
+
+    lists.reverse();
+
+    while (lists.length > 0) {
+      const exit: ActsExit = this.actsReaderComposition.actsReaderContext.exits[
+        index
+      ] ?? {
+        kind: ExitKind.Stop,
+        first: 0,
+        second: 0,
+        third: 0,
+      };
+      const pieces = lists.pop() ?? [];
+      const whole = this.returned(pieces, exit, out);
+      const rank = ranks[index] ?? index;
+
+      const next = this.order.moved(exit, ranks);
+
+      blocks.push({ pieces: whole, exit: next, rank, chain: [] });
+      index += 1;
+    }
+
+    blocks.sort((first, second) => first.rank - second.rank);
+
+    return blocks;
+  }
+
+  private readonly returned(
+    pieces: Own<ActsPiece[]>,
+    exit: ActsExit,
+    out: int,
+  ): ActsPiece[] {
+    if (exit.kind != ExitKind.Leave) {
+      return pieces;
+    }
+    if (exit.first == -1) {
+      pieces.push(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.Clear,
+          out,
+          0,
+          0,
+          0,
+        ),
+      );
+    } else if (exit.first >= 0) {
+      pieces.push(
+        this.actsReaderComposition.pieceWriter.piece(
+          PieceKind.Copy,
+          out,
+          exit.first,
+          0,
+          0,
+        ),
+      );
+    }
+
+    return pieces;
+  }
+}

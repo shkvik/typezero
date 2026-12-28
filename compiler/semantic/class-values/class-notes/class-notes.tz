@@ -3,7 +3,7 @@ import { ClassRef, ClassRefKind } from "../types/class-values.types.tz";
 export class ClassNotes {
   private readonly refs: Map<string, ClassRef>;
 
-  public constructor() {
+  constructor() {
     this.refs = new Map<string, ClassRef>();
   }
 

@@ -1,0 +1,54 @@
+import { EndCheck } from "./parts/end-check.tz";
+import { CallCheck } from "./parts/call-check.tz";
+import { JoinCheck } from "./parts/join-check.tz";
+import { LifeCheck } from "./parts/life-check.tz";
+import { NoteCheck } from "./parts/note-check.tz";
+import { StepCheck } from "./parts/step-check.tz";
+import { TidyCheck } from "./parts/tidy-check.tz";
+import { ViewCheck } from "./parts/view-check.tz";
+import { ZoomCheck } from "./parts/zoom-check.tz";
+import { CoverCheck } from "./parts/cover-check.tz";
+import { GraphCheck } from "./parts/graph-check.tz";
+import { PlaceCheck } from "./parts/place-check.tz";
+import { ShapeCheck } from "./parts/shape-check.tz";
+import { SightCheck } from "./parts/sight-check.tz";
+import { ActsCheckContext } from "./acts-check-context.tz";
+import { ActShape } from "../../ledger/types/ledger.types.notes.tz";
+
+export class ActsCheckComposition {
+  readonly actsCheckContext: ActsCheckContext;
+
+  readonly endCheck: EndCheck;
+  readonly callCheck: CallCheck;
+  readonly joinCheck: JoinCheck;
+  readonly lifeCheck: LifeCheck;
+  readonly noteCheck: NoteCheck;
+  readonly stepCheck: StepCheck;
+  readonly tidyCheck: TidyCheck;
+  readonly viewCheck: ViewCheck;
+  readonly zoomCheck: ZoomCheck;
+  readonly coverCheck: CoverCheck;
+  readonly graphCheck: GraphCheck;
+  readonly placeCheck: PlaceCheck;
+  readonly shapeCheck: ShapeCheck;
+  readonly sightCheck: SightCheck;
+
+  constructor(shapes: Own<ActShape[]>, knots: Own<int[]>) {
+    this.actsCheckContext = new ActsCheckContext();
+
+    this.endCheck = new EndCheck(this);
+    this.callCheck = new CallCheck(this);
+    this.joinCheck = new JoinCheck(this);
+    this.lifeCheck = new LifeCheck(this);
+    this.noteCheck = new NoteCheck(this);
+    this.stepCheck = new StepCheck(this);
+    this.tidyCheck = new TidyCheck(this);
+    this.viewCheck = new ViewCheck(this);
+    this.zoomCheck = new ZoomCheck(this);
+    this.coverCheck = new CoverCheck(this);
+    this.graphCheck = new GraphCheck(this);
+    this.placeCheck = new PlaceCheck(this);
+    this.shapeCheck = new ShapeCheck(this, shapes, knots);
+    this.sightCheck = new SightCheck(this);
+  }
+}

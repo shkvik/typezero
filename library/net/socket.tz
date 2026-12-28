@@ -115,21 +115,21 @@ export type SocketOperationError =
     };
 
 export class Endpoint {
-  public readonly address: string;
-  public readonly port: int;
+  readonly address: string;
+  readonly port: int;
 
-  public constructor(address: string, port: int) {
+  constructor(address: string, port: int) {
     this.address = address;
     this.port = port;
   }
 }
 
 export class Datagram {
-  public readonly data: Uint8Array;
-  public readonly address: string;
-  public readonly port: int;
+  readonly data: Uint8Array;
+  readonly address: string;
+  readonly port: int;
 
-  public constructor(data: Uint8Array, address: string, port: int) {
+  constructor(data: Uint8Array, address: string, port: int) {
     this.data = data;
     this.address = address;
     this.port = port;
@@ -197,14 +197,14 @@ function addressParts(target: SocketAddress): [string, int] {
 }
 
 export class Socket {
-  public readonly domain: SocketDomain;
-  public readonly type: SocketKind;
-  public readonly protocol: int;
+  readonly domain: SocketDomain;
+  readonly type: SocketKind;
+  readonly protocol: int;
 
   private native?: object;
   private closed: boolean;
 
-  public constructor(options: SocketOptions) {
+  constructor(options: SocketOptions) {
     this.domain = options.domain;
     this.type = options.type;
     this.protocol = options.protocol ?? 0;

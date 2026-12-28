@@ -14,7 +14,7 @@ import {
 } from "./const/knowledge-index.const.tz";
 
 export class KnowledgeIndex {
-  public readonly known: Knowledge;
+  readonly known: Knowledge;
   private readonly to: int[][];
   private readonly from: int[][];
   private readonly children: int[][];
@@ -23,7 +23,7 @@ export class KnowledgeIndex {
   private readonly keys: string[];
   private readonly files: Map<int, SourceMarks>;
 
-  public constructor(known: Own<Knowledge>) {
+  constructor(known: Own<Knowledge>) {
     this.known = known;
     this.to = [];
     this.from = [];

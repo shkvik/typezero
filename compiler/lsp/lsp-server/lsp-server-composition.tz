@@ -1,0 +1,31 @@
+import { LspAnswers } from "./parts/lsp-answers.tz";
+import { LspMessages } from "./parts/lsp-messages.tz";
+import { LspDocuments } from "./parts/lsp-documents.tz";
+import { LspChannel } from "../lsp-channel/lsp-channel.tz";
+import { LspFeatures } from "../lsp-features/lsp-features.tz";
+import { TextDocument } from "../text-document/text-document.tz";
+import { JsonView } from "../../knowledge/json-view/json-view.tz";
+
+export class LspServerComposition {
+  isShutdown: boolean;
+  readonly json: JsonView;
+  readonly channel: LspChannel;
+  readonly documents: Map<string, TextDocument>;
+  readonly featuresOf: Map<string, LspFeatures>;
+
+  readonly lspAnswers: LspAnswers;
+  readonly lspMessages: LspMessages;
+  readonly lspDocuments: LspDocuments;
+
+  constructor() {
+    this.isShutdown = false;
+    this.json = new JsonView();
+    this.channel = new LspChannel();
+    this.documents = new Map<string, TextDocument>();
+    this.featuresOf = new Map<string, LspFeatures>();
+
+    this.lspAnswers = new LspAnswers(this);
+    this.lspMessages = new LspMessages(this);
+    this.lspDocuments = new LspDocuments(this);
+  }
+}

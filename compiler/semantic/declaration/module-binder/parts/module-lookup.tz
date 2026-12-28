@@ -1,0 +1,80 @@
+import { ModulePath } from "../../../../program/ast/types/ast.types.modules.tz";
+import {
+  ModuleExport,
+  ModuleImport,
+} from "../../../../program/module-names/types/module-names.types.tz";
+import {
+  LinkKind,
+  Module,
+  Program,
+} from "../../../../program/module/types/module.types.tz";
+import { SourceLines } from "../../../../program/source-lines/source-lines.tz";
+import { ModuleBinderComposition } from "../module-binder-composition.tz";
+
+export class ModuleLookup {
+  constructor(
+    private readonly moduleBinderComposition: ModuleBinderComposition,
+  ) {}
+
+  public readonly moduleAt(
+    program: Lent<Program>,
+    at: int,
+  ): Read<Module | undefined> {
+    const bound = this.moduleBinderComposition.ordered[at];
+    if (bound == undefined) {
+      return undefined;
+    }
+
+    return program.modules[bound.module];
+  }
+
+  public readonly isDeclaredAt(at: int, word: string): boolean {
+    const bound = this.moduleBinderComposition.ordered[at];
+
+    return bound != undefined && bound.declared.has(word);
+  }
+
+  public readonly exportAt(at: int, word: string): ModuleExport | undefined {
+    return this.moduleBinderComposition.ordered[at]?.exports.get(word);
+  }
+
+  public readonly exportsAt(
+    at: int,
+  ): Read<Map<string, ModuleExport>> | undefined {
+    return this.moduleBinderComposition.ordered[at]?.exports;
+  }
+
+  public readonly importAt(at: int, word: string): ModuleImport | undefined {
+    return this.moduleBinderComposition.ordered[at]?.imports.get(word);
+  }
+
+  public readonly linkedIndex(
+    program: Read<Program>,
+    at: int,
+    from: ModulePath,
+  ): int | undefined {
+    const module = this.moduleAt(program, at);
+    if (module == undefined) {
+      return undefined;
+    }
+
+    const link = module.links.find((one) => one.from.loc == from.loc);
+    if (link == undefined || link.kind != LinkKind.Module) {
+      return undefined;
+    }
+
+    return this.moduleBinderComposition.byId.get(link.target);
+  }
+
+  public readonly lineOf(program: Read<Program>, at: int, loc: int): string {
+    const module = this.moduleAt(program, at);
+    if (module == undefined) {
+      return "?";
+    }
+
+    const lines = new SourceLines(module.source.text);
+    const place = lines.placeOf(loc);
+
+    return `${place.line}`;
+  }
+}

@@ -1,0 +1,244 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Token, TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { TypeRefKind } from "../../../../program/ast/types/ast.types.types.tz";
+import { Signature } from "../types/file-parser.types.function-types.tz";
+import {
+  FunctionTypeParam,
+  TypeRef,
+} from "../../../../program/syntax/types/syntax.types.types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class FunctionTypeParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  private readonly subjectAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const subject =
+      kTokenTable.isName(next.kind) || next.kind == TokenKind.This;
+
+    return subject && !next.newline;
+  }
+
+  private readonly isAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    return next.kind == TokenKind.Is && !next.newline;
+  }
+
+  public returnType(): TypeRef {
+    const asserts =
+      this.parserComposition.parserContext.cursor.is(TokenKind.Asserts) &&
+      this.subjectAhead();
+    const predicate =
+      this.parserComposition.parserContext.cursor.atNameOrThis() &&
+      this.isAhead();
+    if (!asserts && !predicate) {
+      return this.parserComposition.typeParser.type();
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const ref = this.parserComposition.typeParser.typeRef(token.start);
+    ref.form = { kind: TypeRefKind.Predicate, asserts };
+
+    if (asserts) {
+      this.parserComposition.parserContext.cursor.next();
+    }
+
+    const subject = this.parserComposition.parserContext.cursor.next();
+    ref.name = subject.text;
+
+    const following = this.parserComposition.parserContext.cursor.peek();
+    if (following.kind == TokenKind.Is && !following.newline) {
+      this.parserComposition.parserContext.cursor.next();
+      const type = this.parserComposition.typeParser.type();
+      ref.args.push(type);
+    }
+
+    return ref;
+  }
+
+  public genericFunctionType(): TypeRef {
+    const less = this.parserComposition.parserContext.cursor.peek();
+    const params = this.parserComposition.functionParser.typeParams();
+    const first = this.parserComposition.parserContext.cursor.peek();
+
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.LParen)) {
+      this.functionType();
+    }
+
+    const names = params.map((param) => param.name);
+    const word = names.join(", ");
+    const type = this.parserComposition.parserContext.cursor.spanFrom(
+      first.start,
+    );
+    const other = this.parserComposition.literalParser.written(
+      type.start,
+      type.end,
+    );
+
+    this.parserComposition.parserContext.cursor.report(
+      less.start,
+      Code.GenericFunctionType,
+      {
+        word,
+        other,
+      },
+    );
+
+    return this.parserComposition.typeParser.invalidType(less.start);
+  }
+
+  public functionTypeAhead(): boolean {
+    const start = this.parserComposition.parserContext.cursor.mark();
+
+    this.parserComposition.parserContext.cursor.startDiscarding();
+    this.parserComposition.parserContext.cursor.stopRecovering();
+    this.parserComposition.parserContext.cursor.next();
+
+    const fits = this.scansAsFunctionType();
+
+    this.parserComposition.parserContext.cursor.stopDiscarding();
+    this.parserComposition.parserContext.cursor.reset(start);
+
+    return fits;
+  }
+
+  private scansAsFunctionType(): boolean {
+    while (!this.parserComposition.parserContext.cursor.is(TokenKind.RParen)) {
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Ellipsis);
+      if (!this.parserComposition.parserContext.cursor.atNameOrThis()) {
+        return false;
+      }
+
+      this.parserComposition.parserContext.cursor.next();
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Question);
+
+      if (this.parserComposition.parserContext.cursor.accept(TokenKind.Colon)) {
+        this.parserComposition.typeParser.type();
+        if (this.parserComposition.parserContext.cursor.isRecovering()) {
+          return false;
+        }
+      }
+      if (
+        !this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+      ) {
+        break;
+      }
+    }
+
+    return (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.RParen) &&
+      this.parserComposition.parserContext.cursor.is(TokenKind.Arrow)
+    );
+  }
+
+  public functionType(): TypeRef {
+    const signature = this.signatureParams();
+    if (!signature.complete) {
+      return this.functionTypeOf(signature, undefined);
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.Arrow,
+      Code.ExpectedAfterFunctionTypeParameters,
+    );
+    const result = this.returnType();
+
+    return this.functionTypeOf(signature, result);
+  }
+
+  public readonly functionTypeOf(
+    signature: Own<Signature>,
+    result: Own<TypeRef | undefined>,
+  ): TypeRef {
+    const ref = this.parserComposition.typeParser.typeRef(signature.loc);
+
+    ref.form = {
+      kind: TypeRefKind.Function,
+      params: signature.params,
+      rest: signature.rest,
+      result,
+    };
+
+    return ref;
+  }
+
+  public signatureParams(): Signature {
+    const paren = this.parserComposition.parserContext.cursor.next();
+    const loc = paren.start;
+    const params: FunctionTypeParam[] = [];
+    let hasRest = false;
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RParen)
+    ) {
+      const rest = this.parserComposition.parserContext.cursor.accept(
+        TokenKind.Ellipsis,
+      );
+      const name = this.parserComposition.parserContext.cursor.peek();
+      const named =
+        this.parserComposition.parserContext.cursor.accept(TokenKind.This) ||
+        this.parserComposition.parserContext.cursor.expectName(
+          Code.ExpectedFunctionTypeParameter,
+        );
+      if (!named) {
+        return { loc, params, rest: hasRest, complete: false };
+      }
+
+      const optional = this.parserComposition.parserContext.cursor.accept(
+        TokenKind.Question,
+      );
+      const type = this.signatureParamType(name);
+
+      if (hasRest) {
+        this.parserComposition.parserContext.cursor.report(
+          name.start,
+          Code.RestParameterNotLast,
+        );
+      }
+      if (rest) {
+        hasRest = true;
+      }
+
+      params.push({ name: name.text, loc: name.start, optional, type });
+
+      if (
+        !this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+      ) {
+        break;
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RParen,
+      Code.ExpectedFunctionTypeParametersClose,
+    );
+
+    return { loc, params, rest: hasRest, complete: true };
+  }
+
+  private signatureParamType(name: Token): TypeRef {
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Colon)) {
+      return this.parserComposition.typeParser.type();
+    }
+
+    this.parserComposition.parserContext.cursor.report(
+      name.start,
+      Code.FunctionTypeParameterNeedsType,
+      {
+        word: name.text,
+      },
+    );
+
+    return this.parserComposition.typeParser.invalidType(name.start);
+  }
+
+  public returnTypeAnnotation(): TypeRef | undefined {
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Colon)) {
+      return undefined;
+    }
+
+    return this.returnType();
+  }
+}

@@ -33,7 +33,7 @@ import {
 } from "./types/foreign-fields.types.tz";
 
 export class ForeignFields {
-  public readonly values: ExpressionTypes;
+  readonly values: ExpressionTypes;
   private readonly errors: ErrorLog;
   private readonly entries: Map<int, ClassEntry>;
   private readonly classIds: Map<string, int>;
@@ -72,7 +72,7 @@ export class ForeignFields {
   private hasFields: boolean;
   private hasProblems: boolean;
 
-  public constructor(values: Own<ExpressionTypes>) {
+  constructor(values: Own<ExpressionTypes>) {
     this.values = values;
     this.errors = new ErrorLog();
     this.entries = new Map<int, ClassEntry>();

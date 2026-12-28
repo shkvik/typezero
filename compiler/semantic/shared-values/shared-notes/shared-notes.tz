@@ -16,7 +16,7 @@ export class SharedNotes {
   private readonly maybes: Map<int, SharedMaybe>;
   private readonly statements: Set<int>;
 
-  public constructor() {
+  constructor() {
     this.refs = new Map<string, SharedRef>();
     this.uses = new Map<int, SharedUse>();
     this.tried = new Map<int, SharedUse>();

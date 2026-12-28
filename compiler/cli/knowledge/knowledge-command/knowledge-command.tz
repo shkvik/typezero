@@ -39,7 +39,7 @@ export class KnowledgeCommand {
   private problem: string;
   private readonly entries: ProgramEntry;
 
-  public constructor(args: Read<string[]>) {
+  constructor(args: Read<string[]>) {
     this.name = args[2] ?? "";
     this.entry = "";
     this.budget = kContextBudget;

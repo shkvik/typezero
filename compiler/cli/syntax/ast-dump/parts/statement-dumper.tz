@@ -1,0 +1,290 @@
+import {
+  BindingForm,
+  BindingKind,
+  VarDeclarator,
+} from "../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { kNoLocation } from "../const/ast-dump.const.tz";
+import { DumperComposition } from "../dumper-composition.tz";
+
+export class StatementDumper {
+  constructor(private readonly dumperComposition: DumperComposition) {}
+
+  public dumpOptionalStmt(stmt: Stmt | undefined): void {
+    if (stmt == undefined) {
+      return this.dumperComposition.lineDumper.missing();
+    }
+
+    this.dumpStmt(stmt);
+  }
+
+  private dumpStmts(stmts: Read<Stmt[]>): void {
+    this.dumperComposition.lineDumper.nested();
+
+    for (const stmt of stmts) {
+      this.dumpStmt(stmt);
+    }
+
+    this.dumperComposition.lineDumper.back();
+  }
+
+  public dumpStmt(stmt: Stmt): void {
+    const loc = stmt.loc;
+
+    switch (stmt.kind) {
+      case StmtKind.Block: {
+        const end = stmt.end ?? kNoLocation;
+
+        this.dumperComposition.lineDumper.line(
+          `Block ${loc} end=${end} n=${this.dumperComposition.tree.stmtsOf(stmt.bodyList).length}`,
+        );
+
+        const body = this.dumperComposition.tree.stmtsOf(stmt.bodyList);
+
+        return this.dumpStmts(body);
+      }
+      case StmtKind.VarDecl: {
+        const isConst = this.dumperComposition.textDumper.flag(stmt.isConst);
+        const isUsing = this.dumperComposition.textDumper.flag(stmt.isUsing);
+
+        this.dumperComposition.lineDumper.line(
+          `VarDecl ${loc} const=${isConst} using=${isUsing} n=${this.dumperComposition.tree.declaratorsOf(stmt.declsList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+
+        for (const declarator of this.dumperComposition.tree.declaratorsOf(
+          stmt.declsList,
+        )) {
+          this.dumpDeclarator(declarator);
+        }
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case StmtKind.Function:
+        return this.dumperComposition.declarationDumper.dumpFunction(stmt);
+      case StmtKind.Expr:
+        this.dumperComposition.lineDumper.line(`ExprStmt ${loc}`);
+        const expr = this.dumperComposition.tree.exprOf(stmt.exprId);
+
+        return this.dumperComposition.expressionDumper.dumpChildren([expr]);
+      case StmtKind.If:
+        this.dumperComposition.lineDumper.line(`If ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const cond = this.dumperComposition.tree.exprOf(stmt.condId);
+
+        this.dumperComposition.expressionDumper.dumpExpr(cond);
+        const thenStmt = this.dumperComposition.tree.stmtOf(stmt.thenStmtId);
+
+        this.dumpStmt(thenStmt);
+        const elseStmt = this.dumperComposition.tree.stmtAt(stmt.elseStmtId);
+
+        this.dumpOptionalStmt(elseStmt);
+        return this.dumperComposition.lineDumper.back();
+      case StmtKind.While:
+        this.dumperComposition.lineDumper.line(`While ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const condExpr = this.dumperComposition.tree.exprOf(stmt.condId);
+
+        this.dumperComposition.expressionDumper.dumpExpr(condExpr);
+        const bodyStmt = this.dumperComposition.tree.stmtOf(stmt.bodyId);
+
+        this.dumpStmt(bodyStmt);
+        return this.dumperComposition.lineDumper.back();
+      case StmtKind.DoWhile:
+        this.dumperComposition.lineDumper.line(`DoWhile ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const stmtBody = this.dumperComposition.tree.stmtOf(stmt.bodyId);
+
+        this.dumpStmt(stmtBody);
+        const stmtCond = this.dumperComposition.tree.exprOf(stmt.condId);
+
+        this.dumperComposition.expressionDumper.dumpExpr(stmtCond);
+        return this.dumperComposition.lineDumper.back();
+      case StmtKind.For:
+        this.dumperComposition.lineDumper.line(`For ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const init = this.dumperComposition.tree.stmtAt(stmt.initId);
+
+        this.dumpOptionalStmt(init);
+        this.dumperComposition.expressionDumper.dumpOptionalExpr(
+          this.dumperComposition.tree.exprAt(stmt.condId),
+        );
+        const step = this.dumperComposition.tree.exprAt(stmt.stepId);
+
+        this.dumperComposition.expressionDumper.dumpOptionalExpr(step);
+        this.dumpOptionalStmt(this.dumperComposition.tree.stmtAt(stmt.bodyId));
+        return this.dumperComposition.lineDumper.back();
+      case StmtKind.ForOf: {
+        const isConst = this.dumperComposition.textDumper.flag(stmt.isConst);
+        const isUsing = this.dumperComposition.textDumper.flag(stmt.isUsing);
+        const keys = this.dumperComposition.textDumper.flag(stmt.keys);
+        const isAwait = this.dumperComposition.textDumper.flag(stmt.isAwait);
+        const words = `const=${isConst} using=${isUsing}`;
+
+        this.dumperComposition.lineDumper.line(
+          `ForOf ${loc} ${words} keys=${keys} await=${isAwait}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        this.dumpDeclarator(stmt.binding);
+        const iterable = this.dumperComposition.tree.exprOf(stmt.iterableId);
+
+        this.dumperComposition.expressionDumper.dumpExpr(iterable);
+        this.dumpStmt(this.dumperComposition.tree.stmtOf(stmt.bodyId));
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case StmtKind.Switch:
+        this.dumperComposition.lineDumper.line(
+          `Switch ${loc} n=${this.dumperComposition.tree.casesOf(stmt.casesList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        const discriminant = this.dumperComposition.tree.exprOf(
+          stmt.discriminantId,
+        );
+
+        this.dumperComposition.expressionDumper.dumpExpr(discriminant);
+        for (const switchCase of this.dumperComposition.tree.casesOf(
+          stmt.casesList,
+        )) {
+          this.dumperComposition.lineDumper.line(
+            `Case ${switchCase.loc} n=${this.dumperComposition.tree.stmtsOf(switchCase.bodyList).length}`,
+          );
+          this.dumperComposition.lineDumper.nested();
+          const test = this.dumperComposition.tree.exprAt(switchCase.testId);
+
+          this.dumperComposition.expressionDumper.dumpOptionalExpr(test);
+          this.dumperComposition.lineDumper.back();
+          const bodyItem = this.dumperComposition.tree.stmtsOf(
+            switchCase.bodyList,
+          );
+
+          this.dumpStmts(bodyItem);
+        }
+        return this.dumperComposition.lineDumper.back();
+      case StmtKind.Labeled: {
+        const label = this.dumperComposition.textDumper.quote(stmt.label);
+
+        this.dumperComposition.lineDumper.line(`Labeled ${loc} ${label}`);
+
+        return this.dumpStmts([
+          this.dumperComposition.tree.stmtOf(stmt.bodyId),
+        ]);
+      }
+      case StmtKind.Return:
+        this.dumperComposition.lineDumper.line(`Return ${loc}`);
+        this.dumperComposition.lineDumper.nested();
+        const value = this.dumperComposition.tree.exprAt(stmt.valueId);
+
+        this.dumperComposition.expressionDumper.dumpOptionalExpr(value);
+        return this.dumperComposition.lineDumper.back();
+      case StmtKind.Break: {
+        const label = this.dumperComposition.textDumper.quote(stmt.label);
+
+        return this.dumperComposition.lineDumper.line(`Break ${loc} ${label}`);
+      }
+      case StmtKind.Continue: {
+        const label = this.dumperComposition.textDumper.quote(stmt.label);
+
+        return this.dumperComposition.lineDumper.line(
+          `Continue ${loc} ${label}`,
+        );
+      }
+      case StmtKind.Empty:
+        return this.dumperComposition.lineDumper.line(`Empty ${loc}`);
+      case StmtKind.Debugger:
+        return this.dumperComposition.lineDumper.line(`Debugger ${loc}`);
+      case StmtKind.TypeAlias: {
+        const name = this.dumperComposition.textDumper.quote(stmt.name);
+
+        this.dumperComposition.lineDumper.line(
+          `TypeAlias ${loc} ${name} ` +
+            `tp=${this.dumperComposition.tree.typeParamsOf(stmt.typeParamsList).length} bases=${this.dumperComposition.tree.typeRefsOf(stmt.basesList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+        const typeParams = this.dumperComposition.tree.typeParamsOf(
+          stmt.typeParamsList,
+        );
+
+        this.dumperComposition.declarationDumper.dumpTypeParams(typeParams);
+        const typeRef = this.dumperComposition.tree.typeRefOf(stmt.typeId);
+
+        this.dumperComposition.typeDumper.dumpType(typeRef);
+        const basesItem = this.dumperComposition.tree.typeRefsOf(
+          stmt.basesList,
+        );
+
+        this.dumperComposition.typeDumper.dumpTypes(basesItem);
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case StmtKind.Handle: {
+        const name = this.dumperComposition.textDumper.quote(stmt.name);
+
+        return this.dumperComposition.lineDumper.line(`Handle ${loc} ${name}`);
+      }
+      case StmtKind.Enum: {
+        const name = this.dumperComposition.textDumper.quote(stmt.name);
+
+        this.dumperComposition.lineDumper.line(
+          `Enum ${loc} ${name} n=${this.dumperComposition.tree.enumMembersOf(stmt.membersList).length}`,
+        );
+        this.dumperComposition.lineDumper.nested();
+
+        for (const member of this.dumperComposition.tree.enumMembersOf(
+          stmt.membersList,
+        )) {
+          const memberName = this.dumperComposition.textDumper.quote(
+            member.name,
+          );
+
+          this.dumperComposition.lineDumper.line(
+            `EnumMember ${member.loc} ${memberName}`,
+          );
+          this.dumperComposition.lineDumper.nested();
+          const initExpr = this.dumperComposition.tree.exprAt(member.initId);
+
+          this.dumperComposition.expressionDumper.dumpOptionalExpr(initExpr);
+          this.dumperComposition.lineDumper.back();
+        }
+
+        return this.dumperComposition.lineDumper.back();
+      }
+      case StmtKind.Class:
+        return this.dumperComposition.declarationDumper.dumpClass(stmt);
+    }
+  }
+
+  private dumpDeclarator(declarator: VarDeclarator): void {
+    const shape = this.bindingShape(declarator.form);
+    const name = this.dumperComposition.textDumper.quote(declarator.name);
+
+    this.dumperComposition.lineDumper.line(
+      `Declarator ${declarator.loc} ${name} ${shape}`,
+    );
+    this.dumperComposition.lineDumper.nested();
+    const typeAnn = this.dumperComposition.tree.typeRefAt(declarator.typeAnnId);
+
+    this.dumperComposition.typeDumper.dumpOptionalType(typeAnn);
+    const init = this.dumperComposition.tree.exprAt(declarator.initId);
+
+    this.dumperComposition.expressionDumper.dumpOptionalExpr(init);
+    this.dumperComposition.lineDumper.back();
+  }
+
+  private readonly bindingShape(form: BindingForm): string {
+    switch (form.kind) {
+      case BindingKind.Object:
+        return "form=object";
+      case BindingKind.Array: {
+        const rest = this.dumperComposition.textDumper.flag(form.rest);
+
+        return `form=array ${form.length} ${rest}`;
+      }
+      default:
+        return "form=plain";
+    }
+  }
+}

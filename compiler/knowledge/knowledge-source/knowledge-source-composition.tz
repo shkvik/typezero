@@ -1,0 +1,28 @@
+import { MarkSource } from "./parts/mark-source.tz";
+import { SignatureSource } from "./parts/signature-source.tz";
+import { SourceMarks } from "../source-marks/source-marks.tz";
+import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
+
+export class KnowledgeSourceComposition {
+  readonly values: ExpressionTypes;
+  readonly marks: Map<int, SourceMarks>;
+
+  readonly markSource: MarkSource;
+  readonly signatureSource: SignatureSource;
+
+  constructor(values: Own<ExpressionTypes>) {
+    this.values = values;
+    this.marks = new Map<int, SourceMarks>();
+
+    this.markSource = new MarkSource(this);
+    this.signatureSource = new SignatureSource(this);
+
+    const program = this.values.types.program;
+
+    for (const module of program.modules) {
+      if (this.markSource.isOwnModule(module)) {
+        this.marks.set(module.id, new SourceMarks(module.source.text));
+      }
+    }
+  }
+}

@@ -356,10 +356,10 @@ function finalPath(native: Read<string>): string | undefined {
 
 @InPlace()
 class PrefixLook {
-  public readonly attributes: uint32;
-  public readonly error: uint32;
+  readonly attributes: uint32;
+  readonly error: uint32;
 
-  public constructor(attributes: uint32, error: uint32) {
+  constructor(attributes: uint32, error: uint32) {
     this.attributes = attributes;
     this.error = error;
   }

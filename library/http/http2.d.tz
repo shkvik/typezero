@@ -303,14 +303,14 @@ export type Http2ResponseInit = {
  */
 export declare class Http2IncomingRequest {
   /** "GET", "POST" and others, as sent. */
-  public readonly method: string;
+  readonly method: string;
   /** "http" or "https". */
-  public readonly scheme: string;
+  readonly scheme: string;
   /** The host and the port the request is for, as `host` in HTTP/1.1. */
-  public readonly authority: string;
+  readonly authority: string;
   /** The path with its query, as sent: "/shop.Prices/Get", "/items?page=2". */
-  public readonly path: string;
-  public readonly headers: Headers;
+  readonly path: string;
+  readonly headers: Headers;
 
   /** The body; its chunks come as the client sends them. */
   public body(): Http2Body;
@@ -401,7 +401,7 @@ export type Http2ServeOptions = {
  * const listening = server.listen();
  */
 export declare class Http2Server {
-  public constructor(
+  constructor(
     options: Read<Http2ServeOptions>,
     handler: Own<Http2Handler>,
   );
@@ -412,10 +412,10 @@ export declare class Http2Server {
 
 /** An `Http2Server` that listens: what `listen` gives. */
 export declare class Http2Listening {
-  public readonly url: URL;
-  public readonly hostname: string;
+  readonly url: URL;
+  readonly hostname: string;
   /** The real port, also when 0 was asked for. */
-  public readonly port: int;
+  readonly port: int;
 
   /** Says GOAWAY to every client and waits for the streams being handled. */
   public stop(options?: Read<StopOptions>): Promise<void>;
@@ -446,7 +446,7 @@ export type Http2ClientOptions = {
  * const started = await connected.value.request({ method: "POST", path: "/echo" });
  */
 export declare class Http2Client {
-  public constructor(options: Read<Http2ClientOptions>);
+  constructor(options: Read<Http2ClientOptions>);
 
   /** Connects; an Err if the server does not speak HTTP/2. */
   public connect(): Promise<Result<Http2Connection, Http2ConnectError>>;
@@ -501,8 +501,8 @@ export declare class Http2OutgoingRequest {
 
 /** A response that came to a request: its head at once, its body and trailers as they come. */
 export declare class Http2IncomingResponse {
-  public readonly status: int;
-  public readonly headers: Headers;
+  readonly status: int;
+  readonly headers: Headers;
 
   public body(): Http2Body;
 

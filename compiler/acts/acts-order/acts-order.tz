@@ -6,7 +6,7 @@ export class ActsOrder {
   private tails: int[];
   private heads: int[];
 
-  public constructor() {
+  constructor() {
     this.depths = [];
     this.tails = [];
     this.heads = [];

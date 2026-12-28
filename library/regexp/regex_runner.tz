@@ -37,10 +37,10 @@ const kNoteSize = 3;
 
 @InPlace()
 class Spot {
-  public readonly pc: int;
-  public readonly at: int;
+  readonly pc: int;
+  readonly at: int;
 
-  public constructor(pc: int, at: int) {
+  constructor(pc: int, at: int) {
     this.pc = pc;
     this.at = at;
   }

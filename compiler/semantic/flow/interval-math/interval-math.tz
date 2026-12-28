@@ -11,7 +11,7 @@ import { ValueRange } from "./types/interval-math.types.tz";
 export class IntervalMath {
   private readonly integers: IntegerMath;
 
-  public constructor(integers: IntegerMath) {
+  constructor(integers: IntegerMath) {
     this.integers = integers;
   }
 

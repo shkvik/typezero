@@ -67,7 +67,7 @@ import {
 } from "./const/ir-module.const.tz";
 
 export class IrModule {
-  public readonly context: LLVMContext;
+  readonly context: LLVMContext;
   private readonly module: LLVMModule;
   private readonly parser: IrTypes;
   private types: Map<string, LLVMType>;
@@ -75,7 +75,7 @@ export class IrModule {
   private externals: Map<string, LLVMValue>;
   private next: int;
 
-  public constructor(name: string) {
+  constructor(name: string) {
     const context = LLVMContextCreate();
     const cname = name.toCString() ?? "main";
 

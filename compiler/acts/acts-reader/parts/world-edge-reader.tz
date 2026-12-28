@@ -1,0 +1,113 @@
+import {
+  LLVMValue,
+  LLVMBlock,
+  LLVMGetBasicBlockTerminator,
+} from "../../../lower/llvm-api/llvm-api.tz";
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import {
+  kBranchCode,
+  kJumpCode,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  LLVMGetFirstBasicBlock,
+  LLVMGetFirstInstruction,
+  LLVMGetInstructionOpcode,
+  LLVMGetNextBasicBlock,
+  LLVMGetNextInstruction,
+  LLVMGetSuccessor,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsSignature, GivesKind } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class WorldEdgeReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public startSigned(index: int): void {
+    const made: ActsSignature = {
+      params: [],
+      gives: { kind: GivesKind.Nothing, shape: 0, into: [] },
+      isOrNothing: false,
+      places: [],
+      gaps: [],
+    };
+
+    cellPut(
+      this.actsReaderComposition.actsReaderContext.signatures,
+      index,
+      made,
+    );
+  }
+
+  public readonly isStart(): boolean {
+    return (
+      this.actsReaderComposition.actsReaderContext.kinds[
+        this.actsReaderComposition.actsReaderContext.current
+      ] == CalleeKind.Start
+    );
+  }
+
+  public worldEndFound(fn: LLVMValue): void {
+    this.actsReaderComposition.actsReaderContext.endedBlocks = new Set<int>();
+
+    if (!this.isStart()) {
+      return;
+    }
+
+    const waiting: LLVMBlock[] = [];
+    let block = LLVMGetFirstBasicBlock(fn);
+
+    while (block != undefined) {
+      let instruction = LLVMGetFirstInstruction(block);
+
+      while (instruction != undefined) {
+        if (
+          this.actsReaderComposition.actsReaderContext.ledger.isGlobalsEnd(
+            instruction,
+          )
+        ) {
+          waiting.push(block);
+        }
+
+        instruction = LLVMGetNextInstruction(instruction);
+      }
+
+      block = LLVMGetNextBasicBlock(block);
+    }
+
+    while (waiting.length > 0) {
+      const here = waiting.pop();
+      if (here == undefined) {
+        return;
+      }
+
+      for (const next of this.followers(here)) {
+        const place = this.actsReaderComposition.registerReader.blockOf(next);
+        if (
+          !this.actsReaderComposition.actsReaderContext.endedBlocks.has(place)
+        ) {
+          this.actsReaderComposition.actsReaderContext.endedBlocks.add(place);
+          waiting.push(next);
+        }
+      }
+    }
+  }
+
+  private readonly followers(block: LLVMBlock): LLVMBlock[] {
+    const found: LLVMBlock[] = [];
+    const last = LLVMGetBasicBlockTerminator(block);
+    if (last == undefined) {
+      return found;
+    }
+
+    const code = LLVMGetInstructionOpcode(last);
+    if (code == kJumpCode || code == kBranchCode) {
+      found.push(LLVMGetSuccessor(last, 0));
+    }
+    if (code == kBranchCode) {
+      found.push(LLVMGetSuccessor(last, 1));
+    }
+
+    return found;
+  }
+}

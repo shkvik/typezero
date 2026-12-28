@@ -1,0 +1,131 @@
+import { readFileSync } from "node:fs";
+import { JsonModule } from "../../json-module/json-module.tz";
+import {
+  JsonNode,
+  JsonNodeKind,
+} from "../../json-module/types/json-module.types.tz";
+import {
+  kEscapeMark,
+  kHexBase,
+  kHexDigits,
+  kInvalidJsonText,
+  kUnicodeDigits,
+  kUnicodeEscape,
+} from "../const/manifest-reader.const.tz";
+import { ManifestReaderComposition } from "../manifest-reader-composition.tz";
+
+export class ManifestText {
+  constructor(
+    private readonly manifestReaderComposition: ManifestReaderComposition,
+  ) {}
+
+  public rootOf(path: string): JsonNode | undefined {
+    const bytes = readFileSync(path);
+    if (bytes.isErr()) {
+      this.manifestReaderComposition.errors.push(`cannot read '${path}'`);
+
+      return undefined;
+    }
+
+    const json = new JsonModule(bytes.value.toString("utf8"));
+    const root = json.rootNode();
+    if (root == undefined) {
+      return this.manifestReaderComposition.nativeReader.failedNode(
+        path,
+        kInvalidJsonText,
+      );
+    }
+
+    return root;
+  }
+
+  public readonly fieldOf(
+    root: Lent<JsonNode>,
+    name: string,
+  ): Read<JsonNode> | undefined {
+    for (let index = 0; index < root.keys.length; index++) {
+      if (this.decoded(root.keys[index] ?? "") == name) {
+        return root.items[index];
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly textOf(node: Read<JsonNode | undefined>): string | undefined {
+    if (node == undefined || node.kind != JsonNodeKind.String) {
+      return undefined;
+    }
+
+    return this.decoded(node.raw);
+  }
+
+  public readonly decoded(raw: string): string {
+    const inner = raw.slice(1, raw.length - 1);
+    if (!inner.includes(kEscapeMark)) {
+      return inner;
+    }
+
+    let text = "";
+    let index = 0;
+
+    while (index < inner.length) {
+      const char = inner.slice(index, index + 1);
+      if (char != kEscapeMark) {
+        text += char;
+        index += 1;
+
+        continue;
+      }
+
+      const letter = inner.slice(index + 1, index + 2);
+      if (letter == kUnicodeEscape) {
+        const digits = inner.slice(index + 2, index + 2 + kUnicodeDigits);
+
+        text += String.fromCharCode(this.hexValue(digits));
+        index += 2 + kUnicodeDigits;
+
+        continue;
+      }
+
+      text += this.escapedChar(letter);
+      index += 2;
+    }
+
+    return text;
+  }
+
+  private readonly hexValue(digits: string): int {
+    const lowered = digits.toLowerCase();
+    let value = 0;
+
+    for (let offset = 0; offset < kUnicodeDigits; offset++) {
+      const digit = lowered.slice(offset, offset + 1);
+      const found = kHexDigits.indexOf(digit);
+      if (found < 0) {
+        return value;
+      }
+
+      value = value * kHexBase + found;
+    }
+
+    return value;
+  }
+
+  private readonly escapedChar(letter: string): string {
+    switch (letter) {
+      case "n":
+        return "\n";
+      case "t":
+        return "\t";
+      case "r":
+        return "\r";
+      case "b":
+        return "\b";
+      case "f":
+        return "\f";
+      default:
+        return letter;
+    }
+  }
+}

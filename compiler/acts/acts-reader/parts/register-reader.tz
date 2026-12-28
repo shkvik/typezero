@@ -1,0 +1,64 @@
+import {
+  kNullValue,
+  kPointerKind,
+  kStructKind,
+  kZeroValue,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { LLVMBlock, LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetTypeKind,
+  LLVMGetValueKind,
+  LLVMTypeOf,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class RegisterReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public scratch(): int {
+    const made = this.actsReaderComposition.actsReaderContext.next;
+
+    this.actsReaderComposition.actsReaderContext.next += 1;
+
+    return made;
+  }
+
+  public readonly registerOf(value: LLVMValue): int {
+    return (
+      this.actsReaderComposition.actsReaderContext.registers.get(value) ?? -1
+    );
+  }
+
+  public readonly blockOf(block: LLVMBlock): int {
+    return this.actsReaderComposition.actsReaderContext.places.get(block) ?? 0;
+  }
+
+  public readonly isNull(value: LLVMValue): boolean {
+    const kind = LLVMGetValueKind(value);
+    if (kind != kNullValue && kind != kZeroValue) {
+      return false;
+    }
+
+    return (
+      this.actsReaderComposition.actsReaderContext.ledger.madeShapeOf(value) ==
+      kNoShape
+    );
+  }
+
+  public readonly isPointer(value: LLVMValue): boolean {
+    return LLVMGetTypeKind(LLVMTypeOf(value)) == kPointerKind;
+  }
+
+  public readonly isJoinable(value: LLVMValue): boolean {
+    const kind = LLVMGetTypeKind(LLVMTypeOf(value));
+
+    return kind == kPointerKind || kind == kStructKind;
+  }
+
+  public readonly isTracked(value: LLVMValue): boolean {
+    return this.actsReaderComposition.actsReaderContext.tracked.has(
+      this.registerOf(value),
+    );
+  }
+}

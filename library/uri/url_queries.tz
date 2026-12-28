@@ -12,7 +12,7 @@ export class QueryWalk {
   private nameEnd: int;
   private end: int;
 
-  public constructor() {
+  constructor() {
     this.next = 0;
     this.nameStart = 0;
     this.nameEnd = 0;

@@ -1,0 +1,22 @@
+import { Module } from "../../../program/module/types/module.types.tz";
+import { SourceMarks } from "../../source-marks/source-marks.tz";
+import { KnowledgeSourceComposition } from "../knowledge-source-composition.tz";
+
+export class MarkSource {
+  constructor(
+    private readonly knowledgeSourceComposition: KnowledgeSourceComposition,
+  ) {}
+
+  public readonly marksOf(module: int): Read<SourceMarks> | undefined {
+    return this.knowledgeSourceComposition.marks.get(module);
+  }
+
+  public readonly isOwnModule(module: Read<Module>): boolean {
+    const program = this.knowledgeSourceComposition.values.types.program;
+    if (module.source.isLibrary || program.ambient.includes(module.id)) {
+      return false;
+    }
+
+    return !module.isDeclarationOnly;
+  }
+}

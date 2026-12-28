@@ -1,10 +1,5 @@
 import { relative, resolve } from "node:path";
 import { replace } from "tz:mem";
-import "./partial/knowledge-pass.partial.declarations.tz";
-import "./partial/knowledge-pass.partial.walk.tz";
-import "./partial/knowledge-pass.partial.expressions.tz";
-import "./partial/knowledge-pass.partial.uses.tz";
-import "./partial/knowledge-pass.partial.members.tz";
 import { isWarning, messageText } from "../../diagnostic/message.tz";
 import { SourceError } from "../../diagnostic/types/message.types.tz";
 import { FieldChoice } from "../../semantic/foreign-fields/types/foreign-fields.types.tz";
@@ -12,124 +7,85 @@ import { LinkKind } from "../../program/module/types/module.types.tz";
 import {
   Knowledge,
   KnownLocal,
-  KnownModule,
-  KnownPlace,
   KnownChoice,
   KnownProblem,
-  KnownReference,
-  KnownSymbol,
-  KnownType,
-  TypeMembers,
 } from "../knowledge-records/types/knowledge-records.types.tz";
 import { KnowledgeSource } from "../knowledge-source/knowledge-source.tz";
-import {
-  LocalDraft,
-  MemberUse,
-  SymbolDraft,
-} from "./types/knowledge-pass.types.tz";
 import {
   kHashBasis,
   kHashModulus,
   kHashPrime,
   kHashWidth,
-  kKeyMark,
   kNone,
   kSlash,
 } from "./const/knowledge-pass.const.tz";
+import { KnowledgePassComposition } from "./knowledge-pass-composition.tz";
 
 export class KnowledgePass {
-  private readonly entry: string;
   private readonly root: string;
-  private readonly isBrief: boolean;
-  private modules: KnownModule[];
-  private symbols: KnownSymbol[];
-  private references: KnownReference[];
-  private types: KnownType[];
-  private localDrafts: LocalDraft[];
-  private problems: KnownProblem[];
   private choices: KnownChoice[];
-  private members: TypeMembers[];
-  private readonly moduleIndex: Map<int, int>;
-  private readonly programModules: int[];
-  private readonly byLoc: Map<string, int>;
-  private readonly byFunction: Map<int, int>;
-  private readonly byClass: Map<int, int>;
-  private readonly children: Map<int, int[]>;
-  private readonly ofModule: Map<int, int[]>;
-  private readonly scopes: Map<string, int>;
-  private readonly keys: Set<string>;
-  private readonly callees: Set<string>;
-  private readonly seen: Set<string>;
-  private readonly seenTypes: Set<string>;
-  private readonly partOf: Map<int, int>;
-  private readonly baseLocs: Map<int, string>;
-  private readonly resolved: Map<string, int>;
-  private readonly newUses: Map<string, string>;
-  private memberUses: MemberUse[];
-  private readonly localIndex: Map<string, int>;
-  private readonly localUses: Map<int, KnownPlace[]>;
-  private readonly useTypes: Map<string, string>;
+  private readonly entry: string;
+  private problems: KnownProblem[];
+  private readonly knowledgePassComposition: KnowledgePassComposition;
 
-  public constructor(entry: string, root: string, isBrief: boolean) {
-    this.entry = entry;
+  constructor(entry: string, root: string, isBrief: boolean) {
     this.root = root;
-    this.isBrief = isBrief;
-    this.modules = [];
-    this.symbols = [];
-    this.references = [];
-    this.types = [];
-    this.localDrafts = [];
-    this.problems = [];
     this.choices = [];
-    this.members = [];
-    this.moduleIndex = new Map<int, int>();
-    this.programModules = [];
-    this.byLoc = new Map<string, int>();
-    this.byFunction = new Map<int, int>();
-    this.byClass = new Map<int, int>();
-    this.children = new Map<int, int[]>();
-    this.ofModule = new Map<int, int[]>();
-    this.scopes = new Map<string, int>();
-    this.keys = new Set<string>();
-    this.callees = new Set<string>();
-    this.seen = new Set<string>();
-    this.seenTypes = new Set<string>();
-    this.partOf = new Map<int, int>();
-    this.baseLocs = new Map<int, string>();
-    this.resolved = new Map<string, int>();
-    this.newUses = new Map<string, string>();
-    this.memberUses = [];
-    this.localIndex = new Map<string, int>();
-    this.localUses = new Map<int, KnownPlace[]>();
-    this.useTypes = new Map<string, string>();
+    this.entry = entry;
+    this.problems = [];
+    this.knowledgePassComposition = new KnowledgePassComposition(isBrief);
   }
 
   public run(source: Read<KnowledgeSource>): void {
     this.addModules(source);
-    this.indexParts(source);
+    this.knowledgePassComposition.declarationKnowledge.indexParts(source);
 
-    const count = this.programModules.length;
+    const count =
+      this.knowledgePassComposition.knowledgePassContext.programModules.length;
 
     for (let index = 0; index < count; index++) {
-      this.declare(source, this.programModules[index] ?? kNone);
+      this.knowledgePassComposition.declarationKnowledge.declare(
+        source,
+        this.knowledgePassComposition.knowledgePassContext.programModules[
+          index
+        ] ?? kNone,
+      );
     }
     for (let index = 0; index < count; index++) {
-      this.declareParts(source, this.programModules[index] ?? kNone);
+      this.knowledgePassComposition.declarationKnowledge.declareParts(
+        source,
+        this.knowledgePassComposition.knowledgePassContext.programModules[
+          index
+        ] ?? kNone,
+      );
     }
     for (let index = 0; index < count; index++) {
-      this.walkModule(source, this.programModules[index] ?? kNone);
+      this.knowledgePassComposition.walkKnowledge.walkModule(
+        source,
+        this.knowledgePassComposition.knowledgePassContext.programModules[
+          index
+        ] ?? kNone,
+      );
     }
     for (let index = 0; index < count; index++) {
-      this.bindUses(source, this.programModules[index] ?? kNone);
+      this.knowledgePassComposition.useKnowledge.bindUses(
+        source,
+        this.knowledgePassComposition.knowledgePassContext.programModules[
+          index
+        ] ?? kNone,
+      );
     }
 
-    this.bindMembers(source);
-    this.addMembers();
+    this.knowledgePassComposition.useKnowledge.bindMembers(source);
+    this.knowledgePassComposition.memberKnowledge.addMembers();
   }
 
   public knowledge(): Knowledge {
     const locals: KnownLocal[] = [];
-    const drafts = replace(this.localDrafts, []);
+    const drafts = replace(
+      this.knowledgePassComposition.knowledgePassContext.localDrafts,
+      [],
+    );
 
     for (let index = 0; index < drafts.length; index++) {
       const draft = drafts[index];
@@ -137,7 +93,10 @@ export class KnowledgePass {
         continue;
       }
 
-      const uses = this.localUses.get(index) ?? [];
+      const uses =
+        this.knowledgePassComposition.knowledgePassContext.localUses.get(
+          index,
+        ) ?? [];
 
       locals.push({
         name: draft.name,
@@ -153,12 +112,27 @@ export class KnowledgePass {
     return {
       entry: this.entry,
       root: this.root,
-      modules: replace(this.modules, []),
-      symbols: replace(this.symbols, []),
-      references: replace(this.references, []),
-      types: replace(this.types, []),
+      modules: replace(
+        this.knowledgePassComposition.knowledgePassContext.modules,
+        [],
+      ),
+      symbols: replace(
+        this.knowledgePassComposition.knowledgePassContext.symbols,
+        [],
+      ),
+      references: replace(
+        this.knowledgePassComposition.knowledgePassContext.references,
+        [],
+      ),
+      types: replace(
+        this.knowledgePassComposition.knowledgePassContext.types,
+        [],
+      ),
       locals,
-      members: replace(this.members, []),
+      members: replace(
+        this.knowledgePassComposition.knowledgePassContext.members,
+        [],
+      ),
       problems: replace(this.problems, []),
       choices: replace(this.choices, []),
     };
@@ -169,13 +143,23 @@ export class KnowledgePass {
 
     for (const module of program.modules) {
       if (source.isOwnModule(module)) {
-        this.moduleIndex.set(module.id, this.programModules.length);
-        this.programModules.push(module.id);
+        this.knowledgePassComposition.knowledgePassContext.moduleIndex.set(
+          module.id,
+          this.knowledgePassComposition.knowledgePassContext.programModules
+            .length,
+        );
+        this.knowledgePassComposition.knowledgePassContext.programModules.push(
+          module.id,
+        );
       }
     }
 
     for (const module of program.modules) {
-      if (!this.moduleIndex.has(module.id)) {
+      if (
+        !this.knowledgePassComposition.knowledgePassContext.moduleIndex.has(
+          module.id,
+        )
+      ) {
         continue;
       }
 
@@ -193,13 +177,16 @@ export class KnowledgePass {
           continue;
         }
 
-        const target = this.moduleIndex.get(link.target);
+        const target =
+          this.knowledgePassComposition.knowledgePassContext.moduleIndex.get(
+            link.target,
+          );
         if (target != undefined && !imports.includes(target)) {
           imports.push(target);
         }
       }
 
-      this.modules.push({
+      this.knowledgePassComposition.knowledgePassContext.modules.push({
         path,
         file: path,
         name: this.relativeName(path),
@@ -242,7 +229,10 @@ export class KnowledgePass {
     module: int,
     error: Read<SourceError>,
   ): void {
-    const index = this.moduleIndex.get(module);
+    const index =
+      this.knowledgePassComposition.knowledgePassContext.moduleIndex.get(
+        module,
+      );
     const marks = source.marksOf(module);
     if (index == undefined || marks == undefined) {
       return;
@@ -263,14 +253,19 @@ export class KnowledgePass {
       severity = 2;
     }
 
-    this.problems.push({ severity, message, module: index, place });
+    this.problems.push({
+      severity,
+      message,
+      module: index,
+      place,
+    });
   }
 
-  public addChoice(
-    source: Read<KnowledgeSource>,
-    choice: FieldChoice,
-  ): void {
-    const index = this.moduleIndex.get(choice.module);
+  public addChoice(source: Read<KnowledgeSource>, choice: FieldChoice): void {
+    const index =
+      this.knowledgePassComposition.knowledgePassContext.moduleIndex.get(
+        choice.module,
+      );
     const marks = source.marksOf(choice.module);
     if (index == undefined || marks == undefined) {
       return;
@@ -278,156 +273,10 @@ export class KnowledgePass {
 
     const place = marks.wordSpan(choice.loc);
 
-    this.choices.push({ text: choice.text, module: index, place });
-  }
-
-  private addSymbol(source: Read<KnowledgeSource>, draft: SymbolDraft): int {
-    const marks = source.marksOf(draft.module);
-    const index = this.moduleIndex.get(draft.module);
-    if (marks == undefined || index == undefined) {
-      return kNone;
-    }
-
-    const place = marks.nameSpan(draft.loc, draft.name);
-    const extent = marks.spanOf(draft.start, draft.end);
-    const parent = this.symbols[draft.parent];
-    const container = parent?.name ?? "";
-    const moduleName = this.modules[index]?.name ?? "";
-    const own = this.qualifiedName(container, draft.name);
-    const key = this.uniqueKey(`${moduleName}${kKeyMark}${own}`);
-    const exported = parent?.exported ?? false;
-    const symbol = this.symbols.length;
-
-    this.symbols.push({
-      kind: draft.kind,
-      name: draft.name,
-      container,
-      signature: "",
-      key,
+    this.choices.push({
+      text: choice.text,
       module: index,
-      parent: draft.parent,
       place,
-      extent,
-      start: draft.start,
-      end: draft.end,
-      exported,
-      isStatic: draft.isStatic,
     });
-    this.byLoc.set(`${draft.module} ${draft.loc}`, symbol);
-
-    if (!this.ofModule.has(draft.module)) {
-      this.ofModule.set(draft.module, []);
-    }
-
-    this.ofModule.get(draft.module)?.push(symbol);
-
-    if (draft.parent != kNone) {
-      if (!this.children.has(draft.parent)) {
-        this.children.set(draft.parent, []);
-      }
-
-      this.children.get(draft.parent)?.push(symbol);
-    }
-
-    return symbol;
-  }
-
-  private readonly qualifiedName(container: string, name: string): string {
-    if (container == "") {
-      return name;
-    }
-
-    return `${container}.${name}`;
-  }
-
-  private uniqueKey(key: string): string {
-    let unique = key;
-
-    for (let count = 2; this.keys.has(unique); count++) {
-      unique = `${key}/${count}`;
-    }
-
-    this.keys.add(unique);
-
-    return unique;
-  }
-
-  private sign(symbol: int, signature: string): void {
-    const known = this.symbols[symbol];
-    if (known == undefined || symbol < 0 || symbol >= this.symbols.length) {
-      return;
-    }
-
-    this.symbols[symbol] = { ...known, signature };
-  }
-
-  private markExported(symbol: int, exported: boolean): void {
-    const known = this.symbols[symbol];
-    if (known == undefined || symbol < 0 || symbol >= this.symbols.length) {
-      return;
-    }
-
-    this.symbols[symbol] = { ...known, exported };
-  }
-
-  private readonly fromAt(module: int, loc: int): int {
-    const own = this.ofModule.get(module);
-    if (own == undefined) {
-      return kNone;
-    }
-
-    let best = kNone;
-    let bestSize = 0;
-
-    for (const index of own) {
-      const symbol = this.symbols[index];
-      if (symbol == undefined || loc < symbol.start || loc >= symbol.end) {
-        continue;
-      }
-
-      const size = symbol.end - symbol.start;
-      if (best == kNone || size < bestSize) {
-        best = index;
-        bestSize = size;
-      }
-    }
-
-    return best;
-  }
-
-  private reference(
-    source: Read<KnowledgeSource>,
-    symbol: int,
-    module: int,
-    loc: int,
-    name: string,
-    call: boolean,
-  ): void {
-    const seenKey = `${symbol} ${module} ${loc}`;
-    if (symbol == kNone || this.seen.has(seenKey)) {
-      return;
-    }
-
-    this.seen.add(seenKey);
-
-    const marks = source.marksOf(module);
-    const index = this.moduleIndex.get(module);
-    const target = this.symbols[symbol];
-    if (marks == undefined || index == undefined || target == undefined) {
-      return;
-    }
-
-    const place = marks.nameSpan(loc, name);
-    const isSame =
-      target.module == index &&
-      target.place.line == place.line &&
-      target.place.character == place.character;
-    if (isSame) {
-      return;
-    }
-
-    const from = this.fromAt(module, loc);
-
-    this.references.push({ symbol, from, module: index, place, call });
   }
 }

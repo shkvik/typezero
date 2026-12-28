@@ -1,11 +1,11 @@
 
 class PrintContext {
-  public indentation: int;
-  public currentDepth: int;
-  public seen: int[];
-  public circular: int[];
+  indentation: int;
+  currentDepth: int;
+  seen: int[];
+  circular: int[];
 
-  public constructor() {
+  constructor() {
     this.indentation = 0;
     this.currentDepth = 0;
     this.seen = [];

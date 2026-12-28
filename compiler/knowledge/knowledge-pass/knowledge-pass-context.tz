@@ -1,0 +1,57 @@
+import { LocalDraft, MemberUse } from "./types/knowledge-pass.types.tz";
+import {
+  KnownModule,
+  KnownPlace,
+  KnownReference,
+  KnownSymbol,
+  KnownType,
+  TypeMembers,
+} from "../knowledge-records/types/knowledge-records.types.tz";
+
+export class KnowledgePassContext {
+  types: KnownType[];
+  members: TypeMembers[];
+  modules: KnownModule[];
+  symbols: KnownSymbol[];
+  memberUses: MemberUse[];
+  localDrafts: LocalDraft[];
+  readonly isBrief: boolean;
+  references: KnownReference[];
+  readonly callees: Set<string>;
+  readonly partOf: Map<int, int>;
+  readonly programModules: int[];
+  readonly byLoc: Map<string, int>;
+  readonly scopes: Map<string, int>;
+  readonly children: Map<int, int[]>;
+  readonly ofModule: Map<int, int[]>;
+  readonly baseLocs: Map<int, string>;
+  readonly moduleIndex: Map<int, int>;
+  readonly resolved: Map<string, int>;
+  readonly newUses: Map<string, string>;
+  readonly useTypes: Map<string, string>;
+  readonly localUses: Map<int, KnownPlace[]>;
+
+  constructor(isBrief: boolean) {
+    this.types = [];
+    this.members = [];
+    this.modules = [];
+    this.symbols = [];
+    this.memberUses = [];
+    this.localDrafts = [];
+    this.isBrief = isBrief;
+    this.references = [];
+    this.callees = new Set<string>();
+    this.partOf = new Map<int, int>();
+    this.programModules = [];
+    this.byLoc = new Map<string, int>();
+    this.scopes = new Map<string, int>();
+    this.children = new Map<int, int[]>();
+    this.ofModule = new Map<int, int[]>();
+    this.baseLocs = new Map<int, string>();
+    this.moduleIndex = new Map<int, int>();
+    this.resolved = new Map<string, int>();
+    this.newUses = new Map<string, string>();
+    this.useTypes = new Map<string, string>();
+    this.localUses = new Map<int, KnownPlace[]>();
+  }
+}

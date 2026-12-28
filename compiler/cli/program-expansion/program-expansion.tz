@@ -16,10 +16,11 @@ export class ProgramExpansion {
   private readonly isBuilt: boolean;
   private readonly isShown: boolean;
   private overlays: Overlay[];
+  private isOriginalNeeded: boolean;
   private original: ExpressionTypes | undefined;
   private chosen: FieldChoice[];
 
-  public constructor(
+  constructor(
     entry: string,
     overlays: Read<Overlay[]>,
     isBuilt: boolean,
@@ -29,12 +30,17 @@ export class ProgramExpansion {
     this.isBuilt = isBuilt;
     this.isShown = isShown;
     this.overlays = [];
+    this.isOriginalNeeded = false;
     this.original = undefined;
     this.chosen = [];
 
     for (const { path, textFile } of overlays) {
       this.overlays.push({ path, textFile });
     }
+  }
+
+  public needOriginal(): void {
+    this.isOriginalNeeded = true;
   }
 
   public takeOriginal(): ExpressionTypes | undefined {
@@ -230,7 +236,7 @@ export class ProgramExpansion {
   }
 
   private originalKept(values: Own<ExpressionTypes>): void {
-    if (this.original == undefined) {
+    if (this.isOriginalNeeded && this.original == undefined) {
       this.original = values;
     }
   }

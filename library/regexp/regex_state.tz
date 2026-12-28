@@ -18,22 +18,22 @@ const kLowMask = 4294967295;
 export class RegexState {
   private control: Raw<int>;
   private isControlled: boolean;
-  public isSpent: boolean;
-  public readonly cells: int[];
-  public readonly stack: int[];
-  public readonly fails: int[];
-  public folds: int[];
+  isSpent: boolean;
+  readonly cells: int[];
+  readonly stack: int[];
+  readonly fails: int[];
+  folds: int[];
   private work: int;
   private limit: int;
   private notes: int;
-  public isKeeping: boolean;
-  public isNoting: boolean;
+  isKeeping: boolean;
+  isNoting: boolean;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
     reason: "the empty pointer is replaced before its first use",
   })
-  public constructor(cells: int, isKeeping: boolean) {
+  constructor(cells: int, isKeeping: boolean) {
     this.control = cellsAt<int>(bitsRaw(0), 0);
     this.isControlled = false;
     this.isSpent = false;

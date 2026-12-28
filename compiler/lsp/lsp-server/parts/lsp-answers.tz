@@ -1,0 +1,122 @@
+import { JsonNode } from "../../../load/json-module/types/json-module.types.tz";
+import { kNone, kRenameFailed } from "../const/lsp-server.const.tz";
+import { LspServerComposition } from "../lsp-server-composition.tz";
+
+export class LspAnswers {
+  constructor(private readonly lspServerComposition: LspServerComposition) {}
+
+  public answer(method: string, id: string, params: Read<JsonNode>): void {
+    const item = this.lspServerComposition.json.fieldOf(params, "textDocument");
+    const uri = this.lspServerComposition.json.textField(item, "uri") ?? "";
+    const entry = this.lspServerComposition.lspDocuments.prepared(uri);
+    const document = this.lspServerComposition.documents.get(uri);
+    const features = this.lspServerComposition.featuresOf.get(entry);
+    if (entry == "" || document == undefined || features == undefined) {
+      return this.nothing(method, id);
+    }
+
+    const module = features.moduleAt(document.path);
+    if (module == kNone) {
+      return this.nothing(method, id);
+    }
+
+    features.focus(module, document.text);
+
+    for (const key of Array.from(this.lspServerComposition.documents.keys())) {
+      const other = this.lspServerComposition.documents.get(key);
+      if (other != undefined) {
+        features.open(other.path, other.uri, other.text);
+      }
+    }
+
+    const position = this.lspServerComposition.json.fieldOf(params, "position");
+    const line =
+      this.lspServerComposition.json.integerField(position, "line") ?? 0;
+    const character =
+      this.lspServerComposition.json.integerField(position, "character") ?? 0;
+
+    switch (method) {
+      case "textDocument/semanticTokens/full": {
+        return this.lspServerComposition.lspMessages.reply(
+          id,
+          features.semanticTokens(),
+        );
+      }
+      case "textDocument/inlayHint": {
+        return this.lspServerComposition.lspMessages.reply(
+          id,
+          features.inlayHints(),
+        );
+      }
+      case "textDocument/hover": {
+        return this.lspServerComposition.lspMessages.reply(
+          id,
+          features.hover(line, character),
+        );
+      }
+      case "textDocument/definition": {
+        return this.lspServerComposition.lspMessages.reply(
+          id,
+          features.definition(line, character),
+        );
+      }
+      case "textDocument/references": {
+        const context = this.lspServerComposition.json.fieldOf(
+          params,
+          "context",
+        );
+        const isDeclared =
+          this.lspServerComposition.json.booleanField(
+            context,
+            "includeDeclaration",
+          ) ?? false;
+        const found = features.references(line, character, isDeclared);
+
+        return this.lspServerComposition.lspMessages.reply(id, found);
+      }
+      case "textDocument/completion": {
+        return this.lspServerComposition.lspMessages.reply(
+          id,
+          features.completion(line, character),
+        );
+      }
+      case "textDocument/prepareRename": {
+        return this.lspServerComposition.lspMessages.reply(
+          id,
+          features.prepareRename(line, character),
+        );
+      }
+      default: {
+        const name =
+          this.lspServerComposition.json.textField(params, "newName") ?? "";
+        const edit = features.renamed(line, character, name);
+        if (edit == undefined) {
+          const text =
+            "this cannot be renamed: only what the program declares can";
+
+          return this.lspServerComposition.lspMessages.fail(
+            id,
+            kRenameFailed,
+            text,
+          );
+        }
+
+        return this.lspServerComposition.lspMessages.reply(id, edit);
+      }
+    }
+  }
+
+  private readonly nothing(method: string, id: string): void {
+    if (method == "textDocument/semanticTokens/full") {
+      return this.lspServerComposition.lspMessages.reply(id, `{"data":[]}`);
+    }
+    if (method == "textDocument/completion") {
+      return this.lspServerComposition.lspMessages.reply(
+        id,
+        `{"isIncomplete":true,"items":[]}`,
+      );
+    }
+
+    this.lspServerComposition.lspMessages.reply(id, "null");
+  }
+}

@@ -1,0 +1,83 @@
+import { KnowledgeTarget } from "../../knowledge-target/knowledge-target.tz";
+import { Asked, KnowledgeRequest } from "../types/knowledge-answers.types.tz";
+import { kNameAdvice, kNone } from "../const/knowledge-answers.const.tz";
+import { KnowledgeAnswersComposition } from "../knowledge-answers-composition.tz";
+
+export class AskAnswer {
+  constructor(
+    private readonly knowledgeAnswersComposition: KnowledgeAnswersComposition,
+  ) {}
+
+  public ask(request: Read<KnowledgeRequest>): Asked {
+    const command = request.command;
+    const isMap = command == "map";
+    const target = new KnowledgeTarget(request.target);
+    let symbols: int[] = [];
+    let local = kNone;
+
+    if (!isMap) {
+      symbols = target.resolve(this.knowledgeAnswersComposition.index);
+      local = target.localAt(this.knowledgeAnswersComposition.index);
+
+      const isTypeAt =
+        request.kind == "type" &&
+        target.typeAt(this.knowledgeAnswersComposition.index) != undefined;
+      const isTyped = isTypeAt || local != kNone;
+      if (symbols.length == 0 && !isTyped && target.isPlace()) {
+        const text = `nothing is declared or used at ${target.text}`;
+
+        return { text, failed: true };
+      }
+      if (symbols.length == 0 && !isTyped) {
+        const named = `nothing in the program is named '${target.text}'`;
+
+        return { text: `${named}; ${kNameAdvice}`, failed: true };
+      }
+    }
+
+    const isLocal = !isMap && symbols.length == 0 && local != kNone;
+    if (isLocal && command != "query") {
+      return {
+        text: this.knowledgeAnswersComposition.queryAnswer.local(
+          local,
+          "references",
+        ),
+        failed: false,
+      };
+    }
+    if (isMap) {
+      const text = this.knowledgeAnswersComposition.mapAnswer.map(
+        request.budget,
+        request.library,
+      );
+
+      return { text, failed: false };
+    }
+    if (command == "context") {
+      return {
+        text: this.knowledgeAnswersComposition.contextAnswer.context(
+          symbols,
+          request.budget,
+        ),
+        failed: false,
+      };
+    }
+    if (command == "impact") {
+      return {
+        text: this.knowledgeAnswersComposition.queryAnswer.impact(
+          symbols,
+          request.budget,
+        ),
+        failed: false,
+      };
+    }
+
+    const text = this.knowledgeAnswersComposition.queryAnswer.query(
+      request.kind,
+      target,
+      symbols,
+    );
+
+    return { text, failed: false };
+  }
+}

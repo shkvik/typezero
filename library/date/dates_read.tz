@@ -10,7 +10,7 @@ class DateReader {
   private zoneHour: int;
   private zoneMinute: int;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.scanner = new DateScanner(text);
     this.dayParts = [];
     this.namedMonth = kNone;

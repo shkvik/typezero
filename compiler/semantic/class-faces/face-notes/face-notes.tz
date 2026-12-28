@@ -4,7 +4,7 @@ export class FaceNotes {
   private readonly refs: Map<string, FaceRef>;
   private readonly mixed: Set<string>;
 
-  public constructor() {
+  constructor() {
     this.refs = new Map<string, FaceRef>();
     this.mixed = new Set<string>();
   }

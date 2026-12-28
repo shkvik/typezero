@@ -1,9 +1,9 @@
 
 class JsonWriter {
-  public readonly gap: string;
-  public readonly open: int[];
+  readonly gap: string;
+  readonly open: int[];
 
-  public constructor(gap: string) {
+  constructor(gap: string) {
     this.gap = gap;
     this.open = [];
   }

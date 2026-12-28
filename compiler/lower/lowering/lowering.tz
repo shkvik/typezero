@@ -187,8 +187,8 @@ import {
 import { BoxFamily } from "../box-family/box-family.tz";
 
 export class Lowering {
-  public readonly values: ExpressionTypes;
-  public readonly ir: IrModule;
+  readonly values: ExpressionTypes;
+  readonly ir: IrModule;
   private ledger: MemoryLedger;
   private unlowered: Unlowered[];
   private readonly places: Map<string, Place>;
@@ -283,7 +283,7 @@ export class Lowering {
   private inputFlag: LLVMValue | undefined;
   private readonly openedMatches: Set<int>;
 
-  public constructor(
+  constructor(
     values: Own<ExpressionTypes>,
     moves: Own<Set<int>>,
     borrows: Own<Set<string>>,

@@ -23,13 +23,13 @@ import { RegexState } from "./regex_state.tz";
 import { RegexCells, codeAt, isInsidePair } from "./regex_texts.tz";
 
 export class RegexValue {
-  public lastIndex: int;
-  public readonly source: string;
-  public readonly flags: string;
-  public readonly program: Raw<int>;
-  public readonly isHeld: boolean;
+  lastIndex: int;
+  readonly source: string;
+  readonly flags: string;
+  readonly program: Raw<int>;
+  readonly isHeld: boolean;
 
-  public constructor(
+  constructor(
     source: Own<string>,
     flags: Own<string>,
     program: Raw<int>,
@@ -54,14 +54,14 @@ export class RegexValue {
 }
 
 export class RegexMatch {
-  public items: readonly (string | undefined)[];
-  public readonly index: int;
-  public readonly input: string;
-  public readonly groups: Record<string, string | undefined>;
-  public readonly indices: ([int, int] | undefined)[];
-  public readonly marks: int;
+  items: readonly (string | undefined)[];
+  readonly index: int;
+  readonly input: string;
+  readonly groups: Record<string, string | undefined>;
+  readonly indices: ([int, int] | undefined)[];
+  readonly marks: int;
 
-  public constructor(
+  constructor(
     items: Own<(string | undefined)[]>,
     index: int,
     input: Own<string>,
@@ -79,13 +79,13 @@ export class RegexMatch {
 }
 
 export class RegexWalk {
-  public readonly state: RegexState;
-  public at: int;
-  public last: int;
-  public from: int;
-  public to: int;
+  readonly state: RegexState;
+  at: int;
+  last: int;
+  from: int;
+  to: int;
 
-  public constructor(state: Own<RegexState>, at: int, last: int) {
+  constructor(state: Own<RegexState>, at: int, last: int) {
     this.state = state;
     this.at = at;
     this.last = last;

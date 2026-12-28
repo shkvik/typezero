@@ -1,8 +1,5 @@
-import "./partial/acts-inliner.partial.bodies.tz";
-import "./partial/acts-inliner.partial.values.tz";
 import { replace } from "tz:mem";
 import { cellPut } from "../../ledger/cell-put/cell-put.tz";
-import { ActsOrder } from "../acts-order/acts-order.tz";
 import { ActsSources } from "../acts-sources/acts-sources.tz";
 import {
   kInvoked,
@@ -21,146 +18,95 @@ import {
   ActsFunction,
   ActsParam,
   ActsPass,
-  ActsPiece,
   ActsSignature,
-  ActsSite,
   ExitKind,
   GivesKind,
   PieceKind,
 } from "../types/acts.types.tz";
+import { ActsInlinerComposition } from "./acts-inliner-composition.tz";
+import { ActsOrder } from "../acts-order/acts-order.tz";
 
 export class ActsInliner {
-  private functions: ActsFunction[];
-  private readonly originals: Map<int, ActsFunction>;
-  private readonly fits: Map<int, int[]>;
-  private readonly partFits: Set<int>;
   private readonly order: ActsOrder;
-  private pieces: ActsPiece[][];
-  private exits: ActsExit[];
-  private chains: int[];
-  private chainFns: int[];
-  private chainUps: int[];
-  private gaps: string[];
-  private next: int;
-  private size: int;
-  private params: int;
-  private known: int;
-  private sites: ActsSite[];
-  private copies: Map<int, int[]>;
-  private makes: Map<int, int[]>;
-  private others: Set<int>;
-  private waiting: Set<int>;
-  private strangers: Set<int>;
+  private readonly actsInlinerComposition: ActsInlinerComposition;
 
-  public constructor(functions: Own<ActsFunction[]>, fits: Read<ActsFit[]>) {
-    this.functions = functions;
-    this.originals = new Map<int, ActsFunction>();
-    this.fits = new Map<int, int[]>();
-    this.partFits = new Set<int>();
+  constructor(functions: Own<ActsFunction[]>, fits: Read<ActsFit[]>) {
     this.order = new ActsOrder();
-    this.pieces = [];
-    this.exits = [];
-    this.chains = [];
-    this.chainFns = [];
-    this.chainUps = [];
-    this.gaps = [];
-    this.next = 0;
-    this.size = 0;
-    this.params = 0;
-    this.known = 0;
-    this.sites = [];
-    this.copies = new Map<int, int[]>();
-    this.makes = new Map<int, int[]>();
-    this.others = new Set<int>();
-    this.waiting = new Set<int>();
-    this.strangers = new Set<int>();
-
-    for (const fit of fits) {
-      this.fits.set(fit.type, fit.targets.slice());
-
-      if (!fit.isWhole) {
-        this.partFits.add(fit.type);
-      }
-    }
+    this.actsInlinerComposition = new ActsInlinerComposition(functions, fits);
   }
 
   public readonly functionAt(index: int): Read<ActsFunction> | undefined {
-    return this.functions[index];
+    return this.actsInlinerComposition.actsInlinerContext.functions[index];
   }
 
   public readonly functionsSeen(): Read<ActsFunction[]> {
-    return this.functions;
+    return this.actsInlinerComposition.actsInlinerContext.functions;
   }
 
   public readonly count(): int {
-    return this.functions.length;
+    return this.actsInlinerComposition.actsInlinerContext.functions.length;
   }
 
   public takeFunctions(): ActsFunction[] {
-    return replace(this.functions, []);
-  }
-
-  public settled(sources: ActsSources): void {
-    sources.settled(this.functions);
-  }
-
-  private readonly sourceOf(code: int): Read<ActsFunction> | undefined {
-    const original = this.originals.get(code);
-    if (original != undefined) {
-      return original;
-    }
-
-    return this.functions[code];
-  }
-
-  public readonly isSpreading(index: int): boolean {
-    const blocks = this.functions[index]?.blocks ?? [];
-
-    return blocks.some((block) => {
-      return block.pieces.some((piece) => this.isWritten(piece));
-    });
-  }
-
-  private readonly isWritten(piece: Read<ActsPiece>): boolean {
-    if (piece.kind != PieceKind.Call) {
-      return false;
-    }
-
-    return (
-      piece.callee == kInvoked || this.sourceOf(piece.callee)?.isOpen == true
+    return replace(
+      this.actsInlinerComposition.actsInlinerContext.functions,
+      [],
     );
   }
 
-  public opened(index: int): void {
-    const one = this.functions[index];
+  public settled(sources: ActsSources): void {
+    sources.settled(this.actsInlinerComposition.actsInlinerContext.functions);
+  }
 
-    this.pieces = [];
-    this.exits = [];
-    this.chains = [];
-    this.chainFns = [index];
-    this.chainUps = [kNoChain];
-    this.gaps = one?.gaps.slice() ?? [];
-    this.next = one?.width ?? 0;
-    this.size = 0;
-    this.params = one?.signature?.params.length ?? 0;
+  public readonly isSpreading(index: int): boolean {
+    const blocks =
+      this.actsInlinerComposition.actsInlinerContext.functions[index]?.blocks ??
+      [];
+
+    return blocks.some((block) => {
+      return block.pieces.some((piece) =>
+        this.actsInlinerComposition.sourceInliner.isWritten(piece),
+      );
+    });
+  }
+
+  public opened(index: int): void {
+    const one = this.actsInlinerComposition.actsInlinerContext.functions[index];
+
+    this.actsInlinerComposition.actsInlinerContext.pieces = [];
+    this.actsInlinerComposition.actsInlinerContext.exits = [];
+    this.actsInlinerComposition.actsInlinerContext.chains = [];
+    this.actsInlinerComposition.actsInlinerContext.chainFns = [index];
+    this.actsInlinerComposition.actsInlinerContext.chainUps = [kNoChain];
+    this.actsInlinerComposition.actsInlinerContext.gaps =
+      one?.gaps.slice() ?? [];
+    this.actsInlinerComposition.actsInlinerContext.next = one?.width ?? 0;
+    this.actsInlinerComposition.actsInlinerContext.size = 0;
+    this.actsInlinerComposition.actsInlinerContext.params =
+      one?.signature?.params.length ?? 0;
 
     const count = one?.blocks.length ?? 0;
 
     for (let at = 0; at < count; at++) {
-      const found = this.functions[index]?.blocks[at];
+      const found =
+        this.actsInlinerComposition.actsInlinerContext.functions[index]?.blocks[
+          at
+        ];
       if (found == undefined) {
         continue;
       }
 
-      const pieces = found.pieces.map((piece) => this.pieceCopied(piece));
+      const pieces = found.pieces.map((piece) =>
+        this.actsInlinerComposition.sourceInliner.pieceCopied(piece),
+      );
       const names = found.chain.slice();
       const exit = found.exit;
       const chain = this.chainOf(names);
 
-      this.size += pieces.length;
-      this.pieces.push(pieces);
-      this.exits.push(exit);
-      this.chains.push(chain);
+      this.actsInlinerComposition.actsInlinerContext.size += pieces.length;
+      this.actsInlinerComposition.actsInlinerContext.pieces.push(pieces);
+      this.actsInlinerComposition.actsInlinerContext.exits.push(exit);
+      this.actsInlinerComposition.actsInlinerContext.chains.push(chain);
     }
   }
 
@@ -170,17 +116,25 @@ export class ActsInliner {
     for (const name of names) {
       let next = kNoChain;
 
-      for (let one = 0; one < this.chainFns.length; one++) {
-        if (this.chainFns[one] == name && this.chainUps[one] == at) {
+      for (
+        let one = 0;
+        one < this.actsInlinerComposition.actsInlinerContext.chainFns.length;
+        one++
+      ) {
+        if (
+          this.actsInlinerComposition.actsInlinerContext.chainFns[one] ==
+            name &&
+          this.actsInlinerComposition.actsInlinerContext.chainUps[one] == at
+        ) {
           next = one;
         }
       }
 
       if (next == kNoChain) {
-        next = this.chainFns.length;
+        next = this.actsInlinerComposition.actsInlinerContext.chainFns.length;
 
-        this.chainFns.push(name);
-        this.chainUps.push(at);
+        this.actsInlinerComposition.actsInlinerContext.chainFns.push(name);
+        this.actsInlinerComposition.actsInlinerContext.chainUps.push(at);
       }
 
       at = next;
@@ -194,9 +148,12 @@ export class ActsInliner {
     let at = chain;
 
     while (at > 0) {
-      names.push(this.chainFns[at] ?? 0);
+      names.push(
+        this.actsInlinerComposition.actsInlinerContext.chainFns[at] ?? 0,
+      );
 
-      at = this.chainUps[at] ?? kNoChain;
+      at =
+        this.actsInlinerComposition.actsInlinerContext.chainUps[at] ?? kNoChain;
     }
 
     names.reverse();
@@ -204,130 +161,84 @@ export class ActsInliner {
     return names;
   }
 
-  private readonly pieceCopied(piece: Read<ActsPiece>): ActsPiece {
-    return {
-      kind: piece.kind,
-      first: piece.first,
-      second: piece.second,
-      third: piece.third,
-      shape: piece.shape,
-      callee: piece.callee,
-      args: piece.args.slice(),
-    };
-  }
-
   public spread(): void {
     let isMoving = true;
 
     for (let round = 0; round < kMostRounds && isMoving; round++) {
       isMoving = false;
-      this.valuesFound();
+      this.actsInlinerComposition.valueInliner.valuesFound();
 
-      for (let block = 0; block < this.pieces.length; block++) {
-        if (this.size < kMostPieces && this.isBlockSpread(block)) {
+      for (
+        let block = 0;
+        block < this.actsInlinerComposition.actsInlinerContext.pieces.length;
+        block++
+      ) {
+        if (
+          this.actsInlinerComposition.actsInlinerContext.size < kMostPieces &&
+          this.isBlockSpread(block)
+        ) {
           isMoving = true;
         }
       }
     }
 
-    this.remainsNoted();
+    this.actsInlinerComposition.valueInliner.remainsNoted();
   }
 
   private isBlockSpread(block: int): boolean {
-    const count = this.pieces[block]?.length ?? 0;
+    const count =
+      this.actsInlinerComposition.actsInlinerContext.pieces[block]?.length ?? 0;
 
     for (let at = 0; at < count; at++) {
-      const piece = this.pieceAt(block, at);
-      if (piece == undefined || !this.isWritten(piece)) {
+      const piece = this.actsInlinerComposition.sourceInliner.pieceAt(
+        block,
+        at,
+      );
+      if (
+        piece == undefined ||
+        !this.actsInlinerComposition.sourceInliner.isWritten(piece)
+      ) {
         continue;
       }
       if (piece.callee != kInvoked) {
-        const chain = this.chains[block] ?? 0;
-        if (this.isInside(chain, piece.callee)) {
-          this.gap("a function that takes a function calls itself");
+        const chain =
+          this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
+        if (
+          this.actsInlinerComposition.sourceInliner.isInside(
+            chain,
+            piece.callee,
+          )
+        ) {
+          this.actsInlinerComposition.pieceInliner.gap(
+            "a function that takes a function calls itself",
+          );
 
           continue;
         }
 
-        this.bodyWritten(block, at, piece.callee);
+        this.actsInlinerComposition.bodyInliner.bodyWritten(
+          block,
+          at,
+          piece.callee,
+        );
 
         return true;
       }
-      if (this.isInvoked(block, at, piece)) {
+      if (this.actsInlinerComposition.bodyInliner.isInvoked(block, at, piece)) {
         return true;
       }
     }
 
     return false;
-  }
-
-  private readonly pieceAt(block: int, at: int): ActsPiece | undefined {
-    const piece = this.pieces[block]?.[at];
-    if (piece == undefined) {
-      return undefined;
-    }
-
-    return this.pieceCopied(piece);
-  }
-
-  private readonly isInside(chain: int, callee: int): boolean {
-    let at = chain;
-
-    while (at >= 0) {
-      if (this.chainFns[at] == callee) {
-        return true;
-      }
-
-      at = this.chainUps[at] ?? kNoChain;
-    }
-
-    return false;
-  }
-
-  private gap(text: string): void {
-    if (!this.gaps.includes(text)) {
-      this.gaps.push(text);
-    }
-  }
-
-  private blockAdded(chain: int): int {
-    this.pieces.push([]);
-    this.exits.push({ kind: ExitKind.Stop, first: 0, second: 0, third: 0 });
-    this.chains.push(chain);
-
-    return this.pieces.length - 1;
-  }
-
-  private added(block: int, piece: Own<ActsPiece>): void {
-    const list = this.pieces[block];
-    if (list != undefined) {
-      this.size += 1;
-      list.push(piece);
-    }
-  }
-
-  private readonly plain(kind: PieceKind, first: int, second: int): ActsPiece {
-    return {
-      kind,
-      first,
-      second,
-      third: 0,
-      shape: 0,
-      callee: kNoCallee,
-      args: [],
-    };
-  }
-
-  private readonly jump(block: int): ActsExit {
-    return { kind: ExitKind.Jump, first: block, second: 0, third: 0 };
   }
 
   public testedAt(block: int, at: int, register: int): void {
-    const chain = this.chains[block] ?? 0;
-    const after = this.splitAt(block, at);
-    const stop = this.blockAdded(chain);
+    const chain =
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
+    const after = this.actsInlinerComposition.bodyInliner.splitAt(block, at);
+    const stop = this.actsInlinerComposition.pieceInliner.blockAdded(chain);
 
-    this.exitPut(block, {
+    this.actsInlinerComposition.bodyInliner.exitPut(block, {
       kind: ExitKind.Test,
       first: register,
       second: stop,
@@ -336,7 +247,7 @@ export class ActsInliner {
   }
 
   public remadeAt(block: int, at: int, register: int, callee: int): void {
-    const pieces = this.pieces[block];
+    const pieces = this.actsInlinerComposition.actsInlinerContext.pieces[block];
     if (pieces == undefined) {
       return;
     }
@@ -353,9 +264,10 @@ export class ActsInliner {
   }
 
   public remakerAdded(given: int, wanted: int): int {
-    const index = this.functions.length;
+    const index =
+      this.actsInlinerComposition.actsInlinerContext.functions.length;
 
-    this.functions.push({
+    this.actsInlinerComposition.actsInlinerContext.functions.push({
       index,
       name: `${kRemadeTitle}.${given}.${wanted}`,
       title: kRemadeTitle,
@@ -395,8 +307,10 @@ export class ActsInliner {
     shape: int,
     isLooking: boolean,
   ): int {
-    const index = this.functions.length;
-    const one = this.functions[callee];
+    const index =
+      this.actsInlinerComposition.actsInlinerContext.functions.length;
+    const one =
+      this.actsInlinerComposition.actsInlinerContext.functions[callee];
     if (one == undefined) {
       return kNoCallee;
     }
@@ -412,7 +326,7 @@ export class ActsInliner {
       return this.moverAdded(name, copy.title, signature);
     }
 
-    this.functions.push({
+    this.actsInlinerComposition.actsInlinerContext.functions.push({
       index,
       name,
       title: copy.title,
@@ -437,8 +351,11 @@ export class ActsInliner {
     title: string,
     signature: Own<ActsSignature> | undefined,
   ): int {
-    const index = this.functions.length;
-    const pieces = [this.plain(PieceKind.Read, 0, 0)];
+    const index =
+      this.actsInlinerComposition.actsInlinerContext.functions.length;
+    const pieces = [
+      this.actsInlinerComposition.pieceInliner.plain(PieceKind.Read, 0, 0),
+    ];
     const exit: ActsExit = {
       kind: ExitKind.Leave,
       first: kNoTrackedResult,
@@ -446,7 +363,7 @@ export class ActsInliner {
       third: 0,
     };
 
-    this.functions.push({
+    this.actsInlinerComposition.actsInlinerContext.functions.push({
       index,
       name,
       title,
@@ -506,8 +423,8 @@ export class ActsInliner {
   }
 
   public calledAt(block: int, at: int, callee: int): void {
-    const piece = this.pieceAt(block, at);
-    const pieces = this.pieces[block];
+    const piece = this.actsInlinerComposition.sourceInliner.pieceAt(block, at);
+    const pieces = this.actsInlinerComposition.actsInlinerContext.pieces[block];
     if (piece == undefined || pieces == undefined) {
       return;
     }
@@ -524,18 +441,28 @@ export class ActsInliner {
   }
 
   public isWrittenAt(block: int, at: int): boolean {
-    const piece = this.pieceAt(block, at);
-    const chain = this.chains[block] ?? 0;
+    const piece = this.actsInlinerComposition.sourceInliner.pieceAt(block, at);
+    const chain =
+      this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
     if (piece == undefined || piece.kind != PieceKind.Call) {
       return false;
     }
 
-    const isRead = this.sourceOf(piece.callee)?.isRead == true;
-    if (!isRead || this.isInside(chain, piece.callee)) {
+    const isRead =
+      this.actsInlinerComposition.sourceInliner.sourceOf(piece.callee)
+        ?.isRead == true;
+    if (
+      !isRead ||
+      this.actsInlinerComposition.sourceInliner.isInside(chain, piece.callee)
+    ) {
       return false;
     }
 
-    this.bodyWritten(block, at, piece.callee);
+    this.actsInlinerComposition.bodyInliner.bodyWritten(
+      block,
+      at,
+      piece.callee,
+    );
 
     return true;
   }
@@ -543,16 +470,24 @@ export class ActsInliner {
   public bodiesWritten(callee: int): boolean {
     let isWhole = true;
 
-    for (let block = 0; block < this.pieces.length; block++) {
+    for (
+      let block = 0;
+      block < this.actsInlinerComposition.actsInlinerContext.pieces.length;
+      block++
+    ) {
       const at = this.callAt(block, callee);
-      const chain = this.chains[block] ?? 0;
+      const chain =
+        this.actsInlinerComposition.actsInlinerContext.chains[block] ?? 0;
       if (at < 0) {
         continue;
       }
-      if (this.isInside(chain, callee) || this.size >= kMostPieces) {
+      if (
+        this.actsInlinerComposition.sourceInliner.isInside(chain, callee) ||
+        this.actsInlinerComposition.actsInlinerContext.size >= kMostPieces
+      ) {
         isWhole = false;
       } else {
-        this.bodyWritten(block, at, callee);
+        this.actsInlinerComposition.bodyInliner.bodyWritten(block, at, callee);
       }
     }
 
@@ -560,7 +495,8 @@ export class ActsInliner {
   }
 
   private readonly callAt(block: int, callee: int): int {
-    const pieces = this.pieces[block] ?? [];
+    const pieces =
+      this.actsInlinerComposition.actsInlinerContext.pieces[block] ?? [];
 
     return pieces.findIndex((piece) => {
       return piece.kind == PieceKind.Call && piece.callee == callee;
@@ -568,8 +504,13 @@ export class ActsInliner {
   }
 
   public closed(index: int): void {
-    const ranks = this.order.ranked(this.exits);
-    const lists = replace(this.pieces, []);
+    const ranks = this.order.ranked(
+      this.actsInlinerComposition.actsInlinerContext.exits,
+    );
+    const lists = replace(
+      this.actsInlinerComposition.actsInlinerContext.pieces,
+      [],
+    );
     const blocks: ActsBlock[] = [];
     let here = 0;
 
@@ -577,10 +518,14 @@ export class ActsInliner {
 
     while (lists.length > 0) {
       const pieces = lists.pop() ?? [];
-      const exit = this.exits[here] ?? this.jump(0);
+      const exit =
+        this.actsInlinerComposition.actsInlinerContext.exits[here] ??
+        this.actsInlinerComposition.pieceInliner.jump(0);
       const rank = ranks[here] ?? here;
       const moved = this.order.moved(exit, ranks);
-      const chain = this.chainNames(this.chains[here] ?? 0);
+      const chain = this.chainNames(
+        this.actsInlinerComposition.actsInlinerContext.chains[here] ?? 0,
+      );
 
       blocks.push({ pieces, exit: moved, rank, chain });
       here += 1;
@@ -591,25 +536,34 @@ export class ActsInliner {
   }
 
   private functionPut(index: int, blocks: Own<ActsBlock[]>): void {
-    const width = this.next;
-    const gaps = this.gaps.slice();
-    const one = this.functions[index];
+    const width = this.actsInlinerComposition.actsInlinerContext.next;
+    const gaps = this.actsInlinerComposition.actsInlinerContext.gaps.slice();
+    const one = this.actsInlinerComposition.actsInlinerContext.functions[index];
     if (one == undefined) {
       return;
     }
 
     const made = this.functionMade(one, blocks, width, gaps);
-    if (!this.originals.has(index)) {
-      this.originals.set(index, this.functionCopied(one));
+    if (!this.actsInlinerComposition.actsInlinerContext.originals.has(index)) {
+      this.actsInlinerComposition.actsInlinerContext.originals.set(
+        index,
+        this.functionCopied(one),
+      );
     }
 
-    cellPut(this.functions, index, made);
+    cellPut(
+      this.actsInlinerComposition.actsInlinerContext.functions,
+      index,
+      made,
+    );
   }
 
   private readonly functionCopied(one: Read<ActsFunction>): ActsFunction {
     const blocks = one.blocks.map((block): ActsBlock => {
       return {
-        pieces: block.pieces.map((piece) => this.pieceCopied(piece)),
+        pieces: block.pieces.map((piece) =>
+          this.actsInlinerComposition.sourceInliner.pieceCopied(piece),
+        ),
         exit: block.exit,
         rank: block.rank,
         chain: block.chain.slice(),

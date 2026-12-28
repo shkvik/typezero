@@ -35,7 +35,7 @@ export class SourceMarks {
   private readonly source: Buffer;
   private readonly starts: int[];
 
-  public constructor(source: Read<Buffer>) {
+  constructor(source: Read<Buffer>) {
     this.source = Buffer.from(source);
     this.starts = [0];
 

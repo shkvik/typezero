@@ -1,0 +1,679 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Details } from "../../../../diagnostic/types/message.types.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import { Token, TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import {
+  BlockStmt,
+  Stmt,
+} from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { Pattern } from "../types/file-parser.types.patterns.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class StatementParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public statement(topLevel: boolean): Stmt {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const loc = token.start;
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (kTokenTable.isName(token.kind) && next.kind == TokenKind.Colon) {
+      return this.labeledStatement();
+    }
+
+    switch (token.kind) {
+      case TokenKind.At:
+        return this.decoratedStatement(topLevel);
+      case TokenKind.LBrace:
+        return this.block();
+      case TokenKind.Function:
+        return this.parserComposition.functionParser.functionDeclaration(false);
+      case TokenKind.Var:
+      case TokenKind.Let:
+      case TokenKind.Const:
+        return this.variableStatement(token);
+      case TokenKind.If:
+        return this.ifStatement();
+      case TokenKind.While:
+        return this.parserComposition.loopParser.whileStatement();
+      case TokenKind.Do:
+        return this.parserComposition.loopParser.doWhileStatement();
+      case TokenKind.For:
+        return this.parserComposition.loopParser.forStatement();
+      case TokenKind.Switch:
+        return this.parserComposition.switchParser.switchStatement();
+      case TokenKind.Enum:
+        return this.parserComposition.declarationParser.enumDecl();
+      case TokenKind.Return:
+        return this.returnStatement();
+      case TokenKind.Break:
+      case TokenKind.Continue:
+        return this.jumpStatement();
+      case TokenKind.Debugger:
+        return this.debuggerStatement();
+      case TokenKind.Semi:
+        return this.emptyStatement();
+      case TokenKind.Import:
+        return this.importStatement(loc, topLevel);
+      case TokenKind.Export:
+        return this.parserComposition.exportParser.exportDecl(topLevel);
+      case TokenKind.Class:
+        return this.classStatement();
+      case TokenKind.Namespace:
+      case TokenKind.Module:
+        return this.groupingStatement(token);
+      case TokenKind.Declare:
+        return this.declareStatement(loc);
+      case TokenKind.Type:
+        return this.typeStatement(loc);
+      case TokenKind.Interface:
+        return this.interfaceStatement(loc);
+      case TokenKind.Abstract:
+        return this.abstractStatement(loc);
+      case TokenKind.Async:
+        return this.asyncStatement(loc);
+      case TokenKind.Using:
+        return this.usingStatement(loc, topLevel);
+      case TokenKind.Throw:
+        return this.throwStatement();
+      case TokenKind.Try:
+        return this.tryStatement(loc);
+      case TokenKind.Catch:
+      case TokenKind.Finally:
+        return this.handlerStatement(token);
+      case TokenKind.Partial:
+        return this.partialStatement(loc, topLevel);
+      case TokenKind.Else:
+        return this.elseWithoutIf(loc, topLevel);
+      default:
+        return this.expressionStatement(loc);
+    }
+  }
+
+  private labeledStatement(): Stmt {
+    const label = this.parserComposition.parserContext.cursor.next();
+
+    this.parserComposition.parserContext.cursor.next();
+    const body = this.statement(false);
+
+    return {
+      kind: StmtKind.Labeled,
+      loc: label.start,
+      label: label.text,
+      body,
+    };
+  }
+
+  private debuggerStatement(): Stmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    return this.marker(StmtKind.Debugger, keyword.start);
+  }
+
+  private emptyStatement(): Stmt {
+    const semicolon = this.parserComposition.parserContext.cursor.next();
+
+    return this.marker(StmtKind.Empty, semicolon.start);
+  }
+
+  private classStatement(): Stmt {
+    const draft = this.parserComposition.classParser.classDeclaration();
+
+    return this.parserComposition.classParser.finishedClass(draft);
+  }
+
+  private decoratedStatement(topLevel: boolean): Stmt {
+    const decorators = this.parserComposition.classParser.decorators();
+    const stmt = this.statement(topLevel);
+    if (stmt.kind == StmtKind.Class) {
+      return this.parserComposition.classParser.decoratedClass(
+        stmt,
+        decorators,
+      );
+    }
+
+    this.parserComposition.classParser.rejectDecorators(decorators);
+
+    return stmt;
+  }
+
+  private variableStatement(token: Token): Stmt {
+    if (token.kind == TokenKind.Var) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.VarNotSupported,
+      );
+    }
+
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (token.kind == TokenKind.Const && next.kind == TokenKind.Enum) {
+      this.parserComposition.parserContext.cursor.next();
+
+      return this.parserComposition.declarationParser.enumDecl();
+    }
+
+    const decl = this.parserComposition.variableParser.varDecl();
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    return decl;
+  }
+
+  private importStatement(loc: int, topLevel: boolean): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.LParen || next.kind == TokenKind.Dot) {
+      return this.expressionStatement(loc);
+    }
+
+    return this.parserComposition.moduleParser.importDecl(topLevel);
+  }
+
+  public readonly nameOnLine(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    return kTokenTable.isName(next.kind) && !next.newline;
+  }
+
+  private readonly groupingAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const named =
+      kTokenTable.isName(next.kind) ||
+      kTokenTable.isKeyword(next.kind) ||
+      next.kind == TokenKind.String;
+
+    return named && !next.newline;
+  }
+
+  private elseWithoutIf(loc: int, topLevel: boolean): Stmt {
+    this.parserComposition.parserContext.cursor.report(loc, Code.ElseWithoutIf);
+    this.parserComposition.parserContext.cursor.next();
+
+    return this.statement(topLevel);
+  }
+
+  private groupingStatement(token: Token): Stmt {
+    if (this.groupingAhead()) {
+      return this.skipDeclaration(token.start, Code.GroupingNotSupported, {
+        word: token.text,
+      });
+    }
+
+    return this.expressionStatement(token.start);
+  }
+
+  private declareStatement(loc: int): Stmt {
+    if (this.groupingAhead()) {
+      return this.declare(loc);
+    }
+
+    return this.expressionStatement(loc);
+  }
+
+  private typeStatement(loc: int): Stmt {
+    if (this.nameOnLine()) {
+      return this.parserComposition.declarationParser.typeAlias();
+    }
+
+    return this.expressionStatement(loc);
+  }
+
+  public interfaceStatement(loc: int): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    if (this.nameOnLine()) {
+      return this.parserComposition.declarationParser.interfaceDecl();
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    this.parserComposition.parserContext.cursor.error(
+      next.start,
+      Code.ExpectedInterfaceName,
+      {
+        found: next.kind,
+      },
+    );
+
+    return this.marker(StmtKind.Empty, loc);
+  }
+
+  private abstractStatement(loc: int): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    if (this.classWithoutKeywordAhead()) {
+      return this.missingKeyword(loc, Code.ExpectedClassAfterAbstract);
+    }
+    if (next.kind != TokenKind.Class || next.newline) {
+      return this.expressionStatement(loc);
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const declaration = this.parserComposition.classParser.classDeclaration();
+
+    declaration.isAbstract = true;
+
+    return this.parserComposition.classParser.finishedClass(declaration);
+  }
+
+  private asyncStatement(loc: int): Stmt {
+    if (this.functionWithoutKeywordAhead()) {
+      return this.missingKeyword(loc, Code.ExpectedFunctionAfterAsync);
+    }
+    if (!this.parserComposition.functionParser.asyncFunctionAhead()) {
+      return this.expressionStatement(loc);
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+
+    return this.parserComposition.functionParser.functionDeclaration(true);
+  }
+
+  private readonly classWithoutKeywordAhead(): boolean {
+    if (!this.nameOnLine()) {
+      return false;
+    }
+
+    const after = this.parserComposition.parserContext.cursor.tokenAt(2);
+
+    switch (after.kind) {
+      case TokenKind.LBrace:
+      case TokenKind.Extends:
+      case TokenKind.Implements:
+      case TokenKind.Less:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly functionWithoutKeywordAhead(): boolean {
+    if (!this.nameOnLine()) {
+      return false;
+    }
+
+    const after = this.parserComposition.parserContext.cursor.tokenAt(2);
+
+    return after.kind == TokenKind.LParen || after.kind == TokenKind.Less;
+  }
+
+  private missingKeyword(loc: int, code: Code): Stmt {
+    this.parserComposition.parserContext.cursor.next();
+    const name = this.parserComposition.parserContext.cursor.peek();
+
+    this.parserComposition.parserContext.cursor.error(name.start, code, {
+      found: name.kind,
+      word: name.text,
+    });
+
+    return this.marker(StmtKind.Empty, loc);
+  }
+
+  private usingStatement(loc: int, topLevel: boolean): Stmt {
+    if (!this.nameOnLine()) {
+      return this.expressionStatement(loc);
+    }
+    if (topLevel) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.UsingNotInBlock,
+      );
+    }
+
+    return this.parserComposition.variableParser.usingDecl();
+  }
+
+  private tryStatement(loc: int): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.LBrace) {
+      return this.strayTry();
+    }
+
+    return this.expressionStatement(loc);
+  }
+
+  private handlerStatement(token: Token): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.LBrace || next.kind == TokenKind.LParen) {
+      return this.strayHandler(token);
+    }
+
+    return this.expressionStatement(token.start);
+  }
+
+  private partialStatement(loc: int, topLevel: boolean): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    if (next.kind == TokenKind.Class && !next.newline) {
+      return this.partialClass(loc, topLevel);
+    }
+
+    return this.expressionStatement(loc);
+  }
+
+  private partialClass(loc: int, topLevel: boolean): Stmt {
+    if (!topLevel) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.PartialClassNotTopLevel,
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    const declaration = this.parserComposition.classParser.classDeclaration();
+
+    declaration.isPartial = true;
+
+    return this.parserComposition.classParser.finishedClass(declaration);
+  }
+
+  private strayHandler(keyword: Token): Stmt {
+    const loc = keyword.start;
+
+    if (keyword.kind == TokenKind.Catch) {
+      this.parserComposition.parserContext.cursor.report(loc, Code.NoCatch);
+    } else {
+      this.parserComposition.parserContext.cursor.report(loc, Code.NoFinally);
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.LParen)) {
+      this.parserComposition.parserContext.cursor.skipTo(TokenKind.RParen);
+      this.parserComposition.parserContext.cursor.accept(TokenKind.RParen);
+    }
+
+    this.block();
+
+    return this.marker(StmtKind.Empty, loc);
+  }
+
+  private declare(loc: int): Stmt {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    switch (next.kind) {
+      case TokenKind.Function:
+        this.parserComposition.parserContext.cursor.next();
+        return this.parserComposition.functionParser.declaredFunction();
+      case TokenKind.Class:
+        this.parserComposition.parserContext.cursor.next();
+        return this.parserComposition.declarationParser.handleClass();
+      case TokenKind.Module:
+      case TokenKind.Namespace:
+      case TokenKind.Global:
+        return this.skipDeclaration(loc, Code.DeclareWordNotSupported, {
+          word: next.text,
+        });
+      default:
+        return this.skipDeclaration(loc, Code.DeclareNotSupported);
+    }
+  }
+
+  private expressionStatement(loc: int): Stmt {
+    const outer = replace(
+      this.parserComposition.parserContext.statementStart,
+      loc,
+    );
+    const expr = this.parserComposition.expressionParser.sequence();
+
+    this.parserComposition.parserContext.statementStart = outer;
+    const statement = this.destructuringAssignment(loc, expr);
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    return statement;
+  }
+
+  private destructuringAssignment(loc: int, expr: Own<Expr>): Stmt {
+    if (expr.kind != ExprKind.Assign || expr.op != undefined) {
+      return { kind: StmtKind.Expr, loc, expr };
+    }
+
+    const isLiteral =
+      expr.target.kind == ExprKind.ArrayLit ||
+      expr.target.kind == ExprKind.ObjectLit;
+    if (!isLiteral) {
+      return { kind: StmtKind.Expr, loc, expr };
+    }
+
+    const pattern = this.literalPattern(expr.target);
+
+    return this.parserComposition.patternAssignmentParser.assignPattern(
+      loc,
+      pattern,
+      expr.value,
+    );
+  }
+
+  private skipDeclaration(
+    loc: int,
+    code: Code,
+    details: Details = kNoDetails,
+  ): Stmt {
+    this.parserComposition.parserContext.cursor.report(loc, code, details);
+    this.parserComposition.parserContext.cursor.next();
+
+    while (
+      !this.parserComposition.parserContext.cursor.is(TokenKind.End) &&
+      !this.parserComposition.parserContext.cursor.is(TokenKind.RBrace)
+    ) {
+      if (
+        this.parserComposition.parserContext.cursor.accept(TokenKind.LBrace)
+      ) {
+        this.parserComposition.parserContext.cursor.skipToClosingBrace();
+
+        break;
+      }
+      if (this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+        break;
+      }
+
+      this.parserComposition.parserContext.cursor.next();
+      const current = this.parserComposition.parserContext.cursor.peek();
+      if (current.newline) {
+        break;
+      }
+    }
+
+    return this.marker(StmtKind.Empty, loc);
+  }
+
+  private jumpStatement(): Stmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const label = this.jumpLabel();
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+    if (keyword.kind == TokenKind.Break) {
+      return { kind: StmtKind.Break, loc: keyword.start, label };
+    }
+
+    return { kind: StmtKind.Continue, loc: keyword.start, label };
+  }
+
+  private jumpLabel(): string {
+    const target = this.parserComposition.parserContext.cursor.peek();
+    if (!kTokenTable.isName(target.kind) || target.newline) {
+      return "";
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+
+    return target.text;
+  }
+
+  public block(ofIf: boolean = false): BlockStmt {
+    const brace = this.parserComposition.parserContext.cursor.peek();
+    const loc = brace.start;
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.LBrace,
+      Code.ExpectedBlockStart,
+    );
+    const body: Stmt[] = [];
+
+    while (this.insideBlock(ofIf)) {
+      const statement =
+        this.parserComposition.switchParser.statementWithRecovery(false);
+
+      body.push(statement);
+    }
+
+    const closing = this.parserComposition.parserContext.cursor.peek();
+    const end = closing.start;
+
+    if (ofIf && closing.kind == TokenKind.Else) {
+      this.parserComposition.parserContext.cursor.report(
+        end,
+        Code.BlockNotClosedBeforeElse,
+      );
+
+      return { kind: StmtKind.Block, loc, body, end };
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBrace,
+      Code.ExpectedBlockClose,
+    );
+
+    return { kind: StmtKind.Block, loc, body, end };
+  }
+
+  private readonly insideBlock(ofIf: boolean): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    switch (token.kind) {
+      case TokenKind.RBrace:
+      case TokenKind.End:
+        return false;
+      case TokenKind.Else:
+        return !ofIf;
+      default:
+        return true;
+    }
+  }
+
+  public condition(code: Code): Expr {
+    this.parserComposition.parserContext.cursor.expect(TokenKind.LParen, code);
+    const cond = this.parserComposition.expressionParser.sequence();
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RParen,
+      Code.ExpectedAfterCondition,
+    );
+
+    return cond;
+  }
+
+  private ifStatement(): Stmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const loc = keyword.start;
+    const cond = this.condition(Code.ExpectedAfterIf);
+    const thenStmt = this.ifBody();
+    const elseStmt = this.elseBranch();
+
+    return { kind: StmtKind.If, loc, cond, thenStmt, elseStmt };
+  }
+
+  private ifBody(): Stmt {
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.LBrace)) {
+      return this.block(this.parserComposition.parserContext.bracesMissing);
+    }
+
+    return this.statement(false);
+  }
+
+  private returnStatement(): Stmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const loc = keyword.start;
+    const value = this.returnValue();
+
+    this.parserComposition.parserContext.cursor.expectSemicolon();
+
+    return { kind: StmtKind.Return, loc, value };
+  }
+
+  private readonly valueAhead(): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const ends =
+      token.kind == TokenKind.Semi ||
+      token.kind == TokenKind.RBrace ||
+      token.kind == TokenKind.End;
+
+    return !ends && !token.newline;
+  }
+
+  private throwStatement(): Stmt {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const loc = keyword.start;
+
+    this.parserComposition.parserContext.cursor.report(loc, Code.NoThrow);
+    if (this.valueAhead()) {
+      this.parserComposition.expressionParser.sequence();
+      this.parserComposition.parserContext.cursor.expectSemicolon();
+    }
+
+    return this.marker(StmtKind.Empty, loc);
+  }
+
+  private strayTry(): Stmt {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    this.parserComposition.parserContext.cursor.report(token.start, Code.NoTry);
+    this.parserComposition.parserContext.cursor.next();
+    const block = this.block();
+
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.Catch)) {
+      this.parserComposition.parserContext.cursor.next();
+      if (
+        this.parserComposition.parserContext.cursor.accept(TokenKind.LParen)
+      ) {
+        this.parserComposition.parserContext.cursor.skipTo(TokenKind.RParen);
+        this.parserComposition.parserContext.cursor.expect(
+          TokenKind.RParen,
+          Code.ExpectedAfterCatchVariable,
+        );
+      }
+
+      this.block();
+    }
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.Finally)) {
+      this.parserComposition.parserContext.cursor.next();
+      this.block();
+    }
+
+    return block;
+  }
+
+  public readonly marker(
+    kind: StmtKind.Empty | StmtKind.Debugger,
+    loc: int,
+  ): Stmt {
+    return { kind, loc };
+  }
+
+  private elseBranch(): Stmt | undefined {
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Else)) {
+      return undefined;
+    }
+
+    return this.statement(false);
+  }
+
+  private returnValue(): Expr | undefined {
+    if (!this.valueAhead()) {
+      return undefined;
+    }
+
+    return this.parserComposition.expressionParser.sequence();
+  }
+
+  private literalPattern(target: Read<Expr>): Pattern {
+    if (target.kind == ExprKind.ArrayLit || target.kind == ExprKind.ObjectLit) {
+      return this.parserComposition.patternParser.patternFromLiteral(target);
+    }
+
+    return { loc: target.loc, object: false, elements: [] };
+  }
+}

@@ -1,0 +1,42 @@
+import { RunNative } from "./parts/run-native.tz";
+import { CellNative } from "./parts/cell-native.tz";
+import { LoopNative } from "./parts/loop-native.tz";
+import { NodeNative } from "./parts/node-native.tz";
+import { UnitNative } from "./parts/unit-native.tz";
+import { SearchNative } from "./parts/search-native.tz";
+import { RegexLooks } from "./regex-looks/regex-looks.tz";
+import { IrFunction } from "../ir-function/ir-function.tz";
+import { NativeParts } from "./types/regex-native.types.tz";
+import { RegexNativeContext } from "./regex-native-context.tz";
+
+export class RegexNativeComposition {
+  readonly regexNativeContext: RegexNativeContext;
+
+  readonly runNative: RunNative;
+  readonly cellNative: CellNative;
+  readonly loopNative: LoopNative;
+  readonly nodeNative: NodeNative;
+  readonly unitNative: UnitNative;
+  readonly searchNative: SearchNative;
+
+  constructor(
+    made: Own<IrFunction>,
+    looks: Own<RegexLooks>,
+    parts: Own<NativeParts>,
+    isWide: boolean,
+  ) {
+    this.regexNativeContext = new RegexNativeContext(
+      made,
+      looks,
+      parts,
+      isWide,
+    );
+
+    this.runNative = new RunNative(this);
+    this.cellNative = new CellNative(this);
+    this.loopNative = new LoopNative(this);
+    this.nodeNative = new NodeNative(this);
+    this.unitNative = new UnitNative(this);
+    this.searchNative = new SearchNative(this);
+  }
+}

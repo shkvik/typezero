@@ -158,21 +158,21 @@ function processMade(
 }
 
 class ChildStart {
-  public readonly line: UnitBuffer;
-  public readonly block: UnitBuffer;
-  public readonly folder: string;
-  public readonly path: string;
-  public application: string;
-  public reserved: Raw<uint8>;
-  public attributes: Raw<uint8>;
-  public hasAttributes: boolean;
-  public inheriting: int32;
+  readonly line: UnitBuffer;
+  readonly block: UnitBuffer;
+  readonly folder: string;
+  readonly path: string;
+  application: string;
+  reserved: Raw<uint8>;
+  attributes: Raw<uint8>;
+  hasAttributes: boolean;
+  inheriting: int32;
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
     reason: "an empty pointer is only a mark",
   })
-  public constructor(file: Read<string>, args: Read<string[]>) {
+  constructor(file: Read<string>, args: Read<string[]>) {
     const environment = new ChildEnvironment();
 
     environment.prepared();

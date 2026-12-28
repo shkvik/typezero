@@ -1,0 +1,32 @@
+import { ListFlattener } from "./parts/list-flattener.tz";
+import { TypeFlattener } from "./parts/type-flattener.tz";
+import { RewriteFlattener } from "./parts/rewrite-flattener.tz";
+import { AstFlattenerContext } from "./ast-flattener-context.tz";
+import { StatementFlattener } from "./parts/statement-flattener.tz";
+import { ExpressionFlattener } from "./parts/expression-flattener.tz";
+import { DeclarationFlattener } from "./parts/declaration-flattener.tz";
+import { InnerFunctionFlattener } from "./parts/inner-function-flattener.tz";
+
+export class AstFlattenerComposition {
+  readonly astFlattenerContext: AstFlattenerContext;
+
+  readonly listFlattener: ListFlattener;
+  readonly typeFlattener: TypeFlattener;
+  readonly rewriteFlattener: RewriteFlattener;
+  readonly statementFlattener: StatementFlattener;
+  readonly expressionFlattener: ExpressionFlattener;
+  readonly declarationFlattener: DeclarationFlattener;
+  readonly innerFunctionFlattener: InnerFunctionFlattener;
+
+  constructor() {
+    this.astFlattenerContext = new AstFlattenerContext();
+
+    this.listFlattener = new ListFlattener(this);
+    this.typeFlattener = new TypeFlattener(this);
+    this.rewriteFlattener = new RewriteFlattener(this);
+    this.statementFlattener = new StatementFlattener(this);
+    this.expressionFlattener = new ExpressionFlattener(this);
+    this.declarationFlattener = new DeclarationFlattener(this);
+    this.innerFunctionFlattener = new InnerFunctionFlattener(this);
+  }
+}

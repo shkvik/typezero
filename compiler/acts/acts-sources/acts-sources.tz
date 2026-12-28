@@ -23,7 +23,7 @@ export class ActsSources {
   private deeps: boolean[];
   private isMoving: boolean;
 
-  public constructor(looks: Own<boolean[]>, worlds: Own<int[]>) {
+  constructor(looks: Own<boolean[]>, worlds: Own<int[]>) {
     this.looks = looks;
     this.worlds = worlds;
     this.masks = [];

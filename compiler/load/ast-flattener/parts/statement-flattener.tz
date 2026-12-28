@@ -1,0 +1,377 @@
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import {
+  BlockStmt,
+  DoWhileStmt,
+  ExprStmt,
+  ForOfStmt,
+  ForStmt,
+  IfStmt,
+  JumpStmt,
+  LabeledStmt,
+  MarkerStmt,
+  ReturnStmt,
+  StmtKind,
+  SwitchCase,
+  SwitchStmt,
+  VarDeclStmt,
+  WhileStmt,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { VarDeclarator as SyntaxVarDeclarator } from "../../../program/syntax/types/syntax.types.patterns.tz";
+import {
+  BlockStmt as SyntaxBlockStmt,
+  DoWhileStmt as SyntaxDoWhileStmt,
+  ExprStmt as SyntaxExprStmt,
+  ForOfStmt as SyntaxForOfStmt,
+  ForStmt as SyntaxForStmt,
+  IfStmt as SyntaxIfStmt,
+  JumpStmt as SyntaxJumpStmt,
+  LabeledStmt as SyntaxLabeledStmt,
+  MarkerStmt as SyntaxMarkerStmt,
+  ReturnStmt as SyntaxReturnStmt,
+  Stmt as SyntaxStmt,
+  SwitchCase as SyntaxSwitchCase,
+  SwitchStmt as SyntaxSwitchStmt,
+  VarDeclStmt as SyntaxVarDeclStmt,
+  WhileStmt as SyntaxWhileStmt,
+} from "../../../program/syntax/types/syntax.types.statements.tz";
+import { AstFlattenerComposition } from "../ast-flattener-composition.tz";
+
+export class StatementFlattener {
+  constructor(
+    private readonly astFlattenerComposition: AstFlattenerComposition,
+  ) {}
+
+  public varDeclarator(node: Read<SyntaxVarDeclarator>): VarDeclarator {
+    const typeAnnId = this.astFlattenerComposition.listFlattener.typeRefAt(
+      node.typeAnn,
+    );
+    const initId = this.astFlattenerComposition.listFlattener.exprAt(node.init);
+
+    return {
+      name: node.name,
+      origin: node.origin,
+      loc: node.loc,
+      typeAnnId,
+      initId,
+      form: node.form,
+    };
+  }
+
+  public blockStmt(node: Read<SyntaxBlockStmt>): int {
+    const ids = this.astFlattenerComposition.innerFunctionFlattener.blockIds(
+      node.body,
+    );
+    const bodyList =
+      this.astFlattenerComposition.listFlattener.pushStmtIds(ids);
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: BlockStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      bodyList,
+      end: node.end,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private varDeclStmt(node: Read<SyntaxVarDeclStmt>): int {
+    const declsList =
+      this.astFlattenerComposition.listFlattener.varDeclaratorList(node.decls);
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: VarDeclStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      isConst: node.isConst,
+      isUsing: node.isUsing,
+      declsList,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private exprStmt(node: Read<SyntaxExprStmt>): int {
+    const exprId = this.astFlattenerComposition.expressionFlattener.expr(
+      node.expr,
+    );
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: ExprStmt = { kind: node.kind, id, loc: node.loc, exprId };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private ifStmt(node: Read<SyntaxIfStmt>): int {
+    const condId = this.astFlattenerComposition.expressionFlattener.expr(
+      node.cond,
+    );
+    const thenStmtId = this.stmt(node.thenStmt);
+    const elseStmtId = this.astFlattenerComposition.listFlattener.stmtAt(
+      node.elseStmt,
+    );
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: IfStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      condId,
+      thenStmtId,
+      elseStmtId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private whileStmt(node: Read<SyntaxWhileStmt>): int {
+    const condId = this.astFlattenerComposition.expressionFlattener.expr(
+      node.cond,
+    );
+    const bodyId = this.stmt(node.body);
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: WhileStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      condId,
+      bodyId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private doWhileStmt(node: Read<SyntaxDoWhileStmt>): int {
+    const bodyId = this.stmt(node.body);
+    const condId = this.astFlattenerComposition.expressionFlattener.expr(
+      node.cond,
+    );
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: DoWhileStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      bodyId,
+      condId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private forStmt(node: Read<SyntaxForStmt>): int {
+    const init = node.init;
+    let names: string[] = [];
+    if (init != undefined) {
+      names =
+        this.astFlattenerComposition.innerFunctionFlattener.declaredNames(init);
+    }
+
+    const initId = this.astFlattenerComposition.listFlattener.stmtAt(node.init);
+    const condId = this.astFlattenerComposition.listFlattener.exprAt(node.cond);
+    const stepId = this.astFlattenerComposition.listFlattener.exprAt(node.step);
+
+    this.astFlattenerComposition.astFlattenerContext.openNames.push(names);
+
+    const bodyId = this.astFlattenerComposition.listFlattener.stmtAt(node.body);
+
+    this.astFlattenerComposition.astFlattenerContext.openNames.pop();
+
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: ForStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      initId,
+      condId,
+      stepId,
+      bodyId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private forOfStmt(node: Read<SyntaxForOfStmt>): int {
+    const bindingFlat = this.varDeclarator(node.binding);
+    const iterableId = this.astFlattenerComposition.expressionFlattener.expr(
+      node.iterable,
+    );
+
+    this.astFlattenerComposition.astFlattenerContext.openNames.push([
+      node.binding.name,
+    ]);
+
+    const bodyId = this.stmt(node.body);
+
+    this.astFlattenerComposition.astFlattenerContext.openNames.pop();
+
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: ForOfStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      isConst: node.isConst,
+      isUsing: node.isUsing,
+      keys: node.keys,
+      isAwait: node.isAwait,
+      binding: bindingFlat,
+      iterableId,
+      bodyId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  public switchCase(node: Read<SyntaxSwitchCase>): SwitchCase {
+    const testId = this.astFlattenerComposition.listFlattener.exprAt(node.test);
+    const ids = this.astFlattenerComposition.innerFunctionFlattener.blockIds(
+      node.body,
+    );
+    const bodyList =
+      this.astFlattenerComposition.listFlattener.pushStmtIds(ids);
+
+    return { loc: node.loc, testId, bodyList };
+  }
+
+  private switchStmt(node: Read<SyntaxSwitchStmt>): int {
+    const discriminantId =
+      this.astFlattenerComposition.expressionFlattener.expr(node.discriminant);
+    const casesList = this.astFlattenerComposition.listFlattener.switchCaseList(
+      node.cases,
+    );
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: SwitchStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      discriminantId,
+      casesList,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private labeledStmt(node: Read<SyntaxLabeledStmt>): int {
+    const bodyId = this.stmt(node.body);
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: LabeledStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      label: node.label,
+      bodyId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private returnStmt(node: Read<SyntaxReturnStmt>): int {
+    const valueId = this.astFlattenerComposition.listFlattener.exprAt(
+      node.value,
+    );
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: ReturnStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      valueId,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private jumpStmt(node: Read<SyntaxJumpStmt>): int {
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: JumpStmt = {
+      kind: node.kind,
+      id,
+      loc: node.loc,
+      label: node.label,
+    };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  private markerStmt(node: Read<SyntaxMarkerStmt>): int {
+    const id = this.astFlattenerComposition.astFlattenerContext.stmts.length;
+    const record: MarkerStmt = { kind: node.kind, id, loc: node.loc };
+
+    this.astFlattenerComposition.astFlattenerContext.stmts.push(record);
+
+    return id;
+  }
+
+  public stmt(node: Read<SyntaxStmt>): int {
+    switch (node.kind) {
+      case StmtKind.Block:
+        return this.blockStmt(node);
+      case StmtKind.VarDecl:
+        return this.varDeclStmt(node);
+      case StmtKind.Function:
+        return this.astFlattenerComposition.declarationFlattener.functionDecl(
+          node,
+        );
+      case StmtKind.Expr:
+        return this.exprStmt(node);
+      case StmtKind.If:
+        return this.ifStmt(node);
+      case StmtKind.While:
+        return this.whileStmt(node);
+      case StmtKind.DoWhile:
+        return this.doWhileStmt(node);
+      case StmtKind.For:
+        return this.forStmt(node);
+      case StmtKind.ForOf:
+        return this.forOfStmt(node);
+      case StmtKind.Switch:
+        return this.switchStmt(node);
+      case StmtKind.Labeled:
+        return this.labeledStmt(node);
+      case StmtKind.Return:
+        return this.returnStmt(node);
+      case StmtKind.Break:
+      case StmtKind.Continue:
+        return this.jumpStmt(node);
+      case StmtKind.Empty:
+      case StmtKind.Debugger:
+        return this.markerStmt(node);
+      case StmtKind.TypeAlias:
+        return this.astFlattenerComposition.declarationFlattener.typeAliasDecl(
+          node,
+        );
+      case StmtKind.Enum:
+        return this.astFlattenerComposition.declarationFlattener.enumDecl(node);
+      case StmtKind.Class:
+        return this.astFlattenerComposition.declarationFlattener.classDecl(
+          node,
+        );
+      case StmtKind.Handle:
+        return this.astFlattenerComposition.declarationFlattener.handleDecl(
+          node,
+        );
+    }
+
+    return -1;
+  }
+}

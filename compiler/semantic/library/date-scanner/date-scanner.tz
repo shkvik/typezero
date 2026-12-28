@@ -30,7 +30,7 @@ export class DateScanner {
   private char: int;
   private next: DateToken;
 
-  public constructor(text: string) {
+  constructor(text: string) {
     this.text = text;
     this.index = 0;
     this.char = 0;

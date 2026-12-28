@@ -1,14 +1,14 @@
 @InPlace({ layout: Layout.C })
 class GuardHead {
-  public size: uint64;
-  public pages: uint64;
+  size: uint64;
+  pages: uint64;
 }
 
 @InPlace({ layout: Layout.C })
 class GuardTail {
-  public mode: uint64;
-  public segment: Raw<uint8>;
-  public nextPage: uint64;
+  mode: uint64;
+  segment: Raw<uint8>;
+  nextPage: uint64;
 }
 
 function guardKind(): uint32 {

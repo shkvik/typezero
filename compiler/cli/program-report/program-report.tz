@@ -23,7 +23,7 @@ export class ProgramReport {
   private readonly lines: Map<string, SourceLines>;
   private kept: PathProblems[];
 
-  public constructor(isQuiet: boolean = false) {
+  constructor(isQuiet: boolean = false) {
     this.failed = false;
     this.originals = [];
     this.isQuiet = isQuiet;

@@ -1,0 +1,168 @@
+import { LLVMBlock, LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
+import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+import {
+  CalleeKind,
+  LedgerMark,
+} from "../../ledger/types/ledger.types.notes.tz";
+import {
+  ActsField,
+  ActsLoad,
+  ActsTest,
+  ActsExit,
+  ActsJoin,
+  ActsPhi,
+  ActsPiece,
+  ActsSignature,
+} from "../types/acts.types.tz";
+
+export class ActsReaderContext {
+  nil: int;
+  now: int;
+  home: int;
+  next: int;
+  current: int;
+  gaps: string[];
+  flags: Set<int>;
+  isPure: boolean;
+  mades: Set<int>;
+  phis: ActsPhi[];
+  slots: Set<int>;
+  selves: Set<int>;
+  shared: Set<int>;
+  exits: ActsExit[];
+  foreign: Set<int>;
+  insides: Set<int>;
+  joins: ActsJoin[];
+  pending: Set<int>;
+  tracked: Set<int>;
+  worldHomes: int[];
+  written: Set<int>;
+  nests: LLVMValue[];
+  outsides: Set<int>;
+  views: LLVMValue[];
+  ends: Map<int, int>;
+  whys: Map<int, int>;
+  bases: Map<int, int>;
+  ledger: MemoryLedger;
+  turns: Map<int, int>;
+  endedBlocks: Set<int>;
+  isWorldEnded: boolean;
+  pieces: ActsPiece[][];
+  ways: Map<string, int>;
+  captures: Map<int, int>;
+  phiHomes: Map<int, int>;
+  flagLoads: Map<int, int>;
+  readonly names: string[];
+  loads: Map<int, ActsLoad>;
+  readonly fns: LLVMValue[];
+  readonly opens: boolean[];
+  readonly titles: string[];
+  tests: Map<int, ActsTest>;
+  readonly makers: boolean[];
+  slotTests: Map<int, int[]>;
+  worldFreed: Set<LLVMValue>;
+  fields: Map<int, ActsField>;
+  places: Map<LLVMBlock, int>;
+  readonly homes: LedgerMark[];
+  readonly kinds: CalleeKind[];
+  readonly programs: boolean[];
+  registers: Map<LLVMValue, int>;
+  readonly indexes: Map<LLVMValue, int>;
+  readonly signatures: (ActsSignature | undefined)[];
+
+  constructor(ledger: Own<MemoryLedger>) {
+    this.nil = -1;
+    this.now = 0;
+    this.home = 0;
+    this.next = 0;
+    this.current = 0;
+    this.gaps = [];
+    this.flags = new Set<int>();
+    this.isPure = true;
+    this.mades = new Set<int>();
+    this.phis = [];
+    this.slots = new Set<int>();
+    this.selves = new Set<int>();
+    this.shared = new Set<int>();
+    this.exits = [];
+    this.foreign = new Set<int>();
+    this.insides = new Set<int>();
+    this.joins = [];
+    this.pending = new Set<int>();
+    this.tracked = new Set<int>();
+    this.worldHomes = [];
+    this.written = new Set<int>();
+    this.nests = [];
+    this.outsides = new Set<int>();
+    this.views = [];
+    this.ends = new Map<int, int>();
+    this.whys = new Map<int, int>();
+    this.bases = new Map<int, int>();
+    this.ledger = ledger;
+    this.turns = new Map<int, int>();
+    this.endedBlocks = new Set<int>();
+    this.isWorldEnded = false;
+    this.pieces = [];
+    this.ways = new Map<string, int>();
+    this.captures = new Map<int, int>();
+    this.phiHomes = new Map<int, int>();
+    this.flagLoads = new Map<int, int>();
+    this.names = [];
+    this.loads = new Map<int, ActsLoad>();
+    this.fns = [];
+    this.opens = [];
+    this.titles = [];
+    this.tests = new Map<int, ActsTest>();
+    this.makers = [];
+    this.slotTests = new Map<int, int[]>();
+    this.worldFreed = new Set<LLVMValue>();
+    this.fields = new Map<int, ActsField>();
+    this.places = new Map<LLVMBlock, int>();
+    this.homes = [];
+    this.kinds = [];
+    this.programs = [];
+    this.registers = new Map<LLVMValue, int>();
+    this.indexes = new Map<LLVMValue, int>();
+    this.signatures = [];
+  }
+
+  public started(): void {
+    this.registers = new Map<LLVMValue, int>();
+    this.places = new Map<LLVMBlock, int>();
+    this.slots = new Set<int>();
+    this.flags = new Set<int>();
+    this.tracked = new Set<int>();
+    this.foreign = new Set<int>();
+    this.whys = new Map<int, int>();
+    this.bases = new Map<int, int>();
+    this.flagLoads = new Map<int, int>();
+    this.tests = new Map<int, ActsTest>();
+    this.pieces = [];
+    this.exits = [];
+    this.phis = [];
+    this.gaps = [];
+    this.fields = new Map<int, ActsField>();
+    this.pending = new Set<int>();
+    this.loads = new Map<int, ActsLoad>();
+    this.turns = new Map<int, int>();
+    this.ends = new Map<int, int>();
+    this.mades = new Set<int>();
+    this.selves = new Set<int>();
+    this.joins = [];
+    this.slotTests = new Map<int, int[]>();
+    this.ways = new Map<string, int>();
+    this.phiHomes = new Map<int, int>();
+    this.captures = new Map<int, int>();
+    this.shared = new Set<int>();
+    this.insides = new Set<int>();
+    this.outsides = new Set<int>();
+    this.written = new Set<int>();
+    this.views = [];
+    this.nests = [];
+    this.isPure = true;
+    this.next = 0;
+    this.now = 0;
+    this.home = 0;
+    this.nil = -1;
+  }
+}

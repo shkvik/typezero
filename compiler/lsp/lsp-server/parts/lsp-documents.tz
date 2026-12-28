@@ -1,0 +1,184 @@
+import { ProgramEntry } from "../../../knowledge/program-entry/program-entry.tz";
+import { FileUri } from "../../file-uri/file-uri.tz";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { KnowledgeIndex } from "../../../knowledge/knowledge-index/knowledge-index.tz";
+import { KnowledgeLearner } from "../../../knowledge/knowledge-learner/knowledge-learner.tz";
+import { Learned } from "../../../knowledge/knowledge-learner/types/knowledge-learner.types.tz";
+import { Knowledge } from "../../../knowledge/knowledge-records/types/knowledge-records.types.tz";
+import { Overlay } from "../../../load/loader/types/loader.types.tz";
+import { JsonNode } from "../../../load/json-module/types/json-module.types.tz";
+import { LspFeatures } from "../../lsp-features/lsp-features.tz";
+import { TextDocument } from "../../text-document/text-document.tz";
+import { kNone, kTemporaryPrefix } from "../const/lsp-server.const.tz";
+import { LspServerComposition } from "../lsp-server-composition.tz";
+
+export class LspDocuments {
+  private readonly uris: FileUri;
+  private readonly entries: ProgramEntry;
+  private readonly dirty: Set<string>;
+  private folder: string;
+
+  constructor(private readonly lspServerComposition: LspServerComposition) {
+    this.uris = new FileUri();
+    this.entries = new ProgramEntry();
+    this.dirty = new Set<string>();
+    this.folder = "";
+  }
+
+  public opened(params: Read<JsonNode>): void {
+    const item = this.lspServerComposition.json.fieldOf(params, "textDocument");
+    const uri = this.lspServerComposition.json.textField(item, "uri");
+    const text = this.lspServerComposition.json.textField(item, "text");
+    if (uri == undefined || text == undefined) {
+      return;
+    }
+
+    const path = this.uris.toPath(uri);
+    if (path == "") {
+      return;
+    }
+
+    const document = new TextDocument(uri, path, text);
+    const entry = this.entries.forFile(path);
+
+    document.entry = entry.slice();
+    this.lspServerComposition.documents.set(uri, document);
+    this.dirty.add(entry);
+  }
+
+  public changed(params: Read<JsonNode>): void {
+    const item = this.lspServerComposition.json.fieldOf(params, "textDocument");
+    const uri = this.lspServerComposition.json.textField(item, "uri");
+    const changes = this.lspServerComposition.json.fieldOf(
+      params,
+      "contentChanges",
+    );
+    if (uri == undefined) {
+      return;
+    }
+
+    const document = this.lspServerComposition.documents.get(uri);
+    if (document == undefined) {
+      return;
+    }
+
+    for (const change of changes.items) {
+      document.apply(this.lspServerComposition.json, change);
+    }
+
+    this.dirty.add(document.entry.slice());
+  }
+
+  public closed(params: Read<JsonNode>): void {
+    const item = this.lspServerComposition.json.fieldOf(params, "textDocument");
+    const uri = this.lspServerComposition.json.textField(item, "uri");
+    if (uri != undefined) {
+      this.lspServerComposition.documents.delete(uri);
+    }
+  }
+
+  public watched(): void {
+    for (const entry of Array.from(
+      this.lspServerComposition.featuresOf.keys(),
+    )) {
+      this.dirty.add(entry);
+    }
+  }
+
+  private overlays(): Overlay[] {
+    const found: Overlay[] = [];
+    if (this.folder == "") {
+      const made = mkdtempSync(join(tmpdir(), kTemporaryPrefix));
+      if (made.isErr()) {
+        return found;
+      }
+
+      this.folder = made.value;
+    }
+
+    let count = 0;
+
+    for (const uri of Array.from(this.lspServerComposition.documents.keys())) {
+      const document = this.lspServerComposition.documents.get(uri);
+      if (document == undefined) {
+        continue;
+      }
+
+      const textFile = join(this.folder, `open${count}.tz`);
+      const written = writeFileSync(textFile, document.text);
+
+      count += 1;
+
+      if (written.isOk()) {
+        found.push({ path: document.path, textFile });
+      }
+    }
+
+    return found;
+  }
+
+  public cleaned(): void {
+    if (this.folder != "") {
+      rmSync(this.folder, { recursive: true, force: true });
+    }
+  }
+
+  public prepared(uri: string): string {
+    const document = this.lspServerComposition.documents.get(uri);
+    if (document == undefined) {
+      return "";
+    }
+
+    const entry = document.entry.slice();
+    const path = document.path.slice();
+    const isAlone = document.isAlone;
+
+    if (
+      !this.dirty.has(entry) &&
+      this.lspServerComposition.featuresOf.has(entry)
+    ) {
+      return entry;
+    }
+
+    const found = this.learned(entry);
+    if (found == undefined) {
+      return "";
+    }
+
+    const index = new KnowledgeIndex(found);
+    if (index.moduleAt(path) == kNone && !isAlone && entry != path) {
+      const moved = this.lspServerComposition.documents.get(uri);
+      if (moved != undefined) {
+        moved.isAlone = true;
+        moved.entry = path.slice();
+      }
+
+      return this.prepared(uri);
+    }
+
+    this.lspServerComposition.featuresOf.set(entry, new LspFeatures(index));
+    this.dirty.delete(entry);
+
+    return entry;
+  }
+
+  private learned(entry: string): Knowledge | undefined {
+    const overlays = this.overlays();
+    const learner = new KnowledgeLearner();
+    const started = performance.now();
+    const result = learner.learn(entry, false, overlays);
+    const spent = Math.round(performance.now() - started);
+
+    this.lspServerComposition.lspMessages.log(
+      `tz: checked ${entry} in ${spent} ms`,
+    );
+
+    return this.knownOf(result);
+  }
+
+  private readonly knownOf(learned: Own<Learned>): Knowledge | undefined {
+    return learned.known;
+  }
+}

@@ -1,0 +1,57 @@
+import { kNoCallee } from "../../const/acts.const.tz";
+import {
+  ActsExit,
+  ActsPiece,
+  ExitKind,
+  PieceKind,
+} from "../../types/acts.types.tz";
+import { ActsInlinerComposition } from "../acts-inliner-composition.tz";
+
+export class PieceInliner {
+  constructor(
+    private readonly actsInlinerComposition: ActsInlinerComposition,
+  ) {}
+
+  public gap(text: string): void {
+    if (!this.actsInlinerComposition.actsInlinerContext.gaps.includes(text)) {
+      this.actsInlinerComposition.actsInlinerContext.gaps.push(text);
+    }
+  }
+
+  public blockAdded(chain: int): int {
+    this.actsInlinerComposition.actsInlinerContext.pieces.push([]);
+    this.actsInlinerComposition.actsInlinerContext.exits.push({
+      kind: ExitKind.Stop,
+      first: 0,
+      second: 0,
+      third: 0,
+    });
+    this.actsInlinerComposition.actsInlinerContext.chains.push(chain);
+
+    return this.actsInlinerComposition.actsInlinerContext.pieces.length - 1;
+  }
+
+  public added(block: int, piece: Own<ActsPiece>): void {
+    const list = this.actsInlinerComposition.actsInlinerContext.pieces[block];
+    if (list != undefined) {
+      this.actsInlinerComposition.actsInlinerContext.size += 1;
+      list.push(piece);
+    }
+  }
+
+  public readonly plain(kind: PieceKind, first: int, second: int): ActsPiece {
+    return {
+      kind,
+      first,
+      second,
+      third: 0,
+      shape: 0,
+      callee: kNoCallee,
+      args: [],
+    };
+  }
+
+  public readonly jump(block: int): ActsExit {
+    return { kind: ExitKind.Jump, first: block, second: 0, third: 0 };
+  }
+}

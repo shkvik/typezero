@@ -1,0 +1,122 @@
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  kBang,
+  kFormFeed,
+  kHash,
+  kNewline,
+  kReturn,
+  kSlash,
+  kSpace,
+  kStar,
+  kTab,
+  kVerticalTab,
+} from "../const/lexer.const.tz";
+import { LexerComposition } from "../lexer-composition.tz";
+
+export class TriviaLexer {
+  constructor(private readonly lexerComposition: LexerComposition) {}
+
+  public skipPreamble(): void {
+    if (
+      this.lexerComposition.charLexer.at(0) == 0xef &&
+      this.lexerComposition.charLexer.at(1) == 0xbb &&
+      this.lexerComposition.charLexer.at(2) == 0xbf
+    ) {
+      this.lexerComposition.lexerContext.position = 3;
+    }
+    if (
+      this.lexerComposition.charLexer.at(0) == kHash &&
+      this.lexerComposition.charLexer.at(1) == kBang
+    ) {
+      this.skipRestOfLine();
+    }
+  }
+
+  public skipTrivia(): boolean {
+    let newline = false;
+
+    while (!this.lexerComposition.charLexer.atEnd()) {
+      const code = this.lexerComposition.charLexer.at(0);
+
+      switch (code) {
+        case kNewline:
+          newline = true;
+          this.lexerComposition.lexerContext.position += 1;
+          break;
+        case kSpace:
+        case kTab:
+        case kReturn:
+        case kFormFeed:
+        case kVerticalTab:
+          this.lexerComposition.lexerContext.position += 1;
+          break;
+        case kSlash:
+          if (!this.commentAhead()) {
+            return newline;
+          }
+          newline = this.skipComment() || newline;
+          break;
+        default:
+          return newline;
+      }
+    }
+
+    return newline;
+  }
+
+  private readonly commentAhead(): boolean {
+    const next = this.lexerComposition.charLexer.at(1);
+
+    return next == kSlash || next == kStar;
+  }
+
+  private skipComment(): boolean {
+    if (this.lexerComposition.charLexer.at(1) == kSlash) {
+      this.skipRestOfLine();
+
+      return false;
+    }
+
+    return this.skipBlockComment();
+  }
+
+  private skipRestOfLine(): void {
+    while (
+      !this.lexerComposition.charLexer.atEnd() &&
+      this.lexerComposition.charLexer.at(0) != kNewline
+    ) {
+      this.lexerComposition.lexerContext.position += 1;
+    }
+  }
+
+  private skipBlockComment(): boolean {
+    const start = this.lexerComposition.lexerContext.position;
+    let newline = false;
+
+    this.lexerComposition.lexerContext.position += 2;
+
+    while (
+      !this.lexerComposition.charLexer.atEnd() &&
+      !(
+        this.lexerComposition.charLexer.at(0) == kStar &&
+        this.lexerComposition.charLexer.at(1) == kSlash
+      )
+    ) {
+      if (this.lexerComposition.charLexer.at(0) == kNewline) {
+        newline = true;
+      }
+
+      this.lexerComposition.lexerContext.position += 1;
+    }
+
+    if (this.lexerComposition.charLexer.atEnd()) {
+      this.lexerComposition.tokenWriter.error(start, Code.UnterminatedComment);
+
+      return newline;
+    }
+
+    this.lexerComposition.lexerContext.position += 2;
+
+    return newline;
+  }
+}

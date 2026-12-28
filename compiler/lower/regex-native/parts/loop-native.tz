@@ -1,0 +1,501 @@
+import {
+  RegexNode,
+  kRegexInfinity,
+} from "../../../../library/regexp/regex_codes.tz";
+import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  NativeFrame,
+  NativeLoop,
+  NativeRepeat,
+} from "../types/regex-native.types.tz";
+import { RegexNativeComposition } from "../regex-native-composition.tz";
+
+export class LoopNative {
+  constructor(
+    private readonly regexNativeComposition: RegexNativeComposition,
+  ) {}
+
+  public loop(
+    inner: Read<RegexNode>,
+    repeat: NativeRepeat,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const groups =
+      this.regexNativeComposition.regexNativeContext.looks.groupsIn(inner);
+    const isPlain = repeat.least <= 1 && repeat.most == kRegexInfinity;
+    const next = this.regexNativeComposition.regexNativeContext.looks.inLoop(
+      inner,
+      follow,
+    );
+    const lead =
+      this.regexNativeComposition.regexNativeContext.looks.leading(inner);
+    const isApart =
+      lead != undefined &&
+      this.regexNativeComposition.regexNativeContext.looks.isApart(
+        lead,
+        follow,
+      );
+    const isSteady =
+      isPlain &&
+      isApart &&
+      !repeat.isLazy &&
+      !this.regexNativeComposition.regexNativeContext.isBack &&
+      groups.length == 0 &&
+      this.regexNativeComposition.regexNativeContext.looks.isFixed(inner, next);
+    if (isSteady) {
+      return this.steadyLoop(inner, repeat.least, fail, next);
+    }
+
+    const parts: NativeLoop = {
+      base: this.regexNativeComposition.cellNative.newSlot("loop.base"),
+      push: this.regexNativeComposition.regexNativeContext.made.block(
+        "loop.push",
+      ),
+      body: this.regexNativeComposition.regexNativeContext.made.block(
+        "loop.body",
+      ),
+      popped:
+        this.regexNativeComposition.regexNativeContext.made.block(
+          "loop.popped",
+        ),
+      exit: this.regexNativeComposition.regexNativeContext.made.block(
+        "loop.exit",
+      ),
+      fail,
+    };
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.height,
+      ),
+      parts.base,
+    );
+
+    if (repeat.isLazy) {
+      return this.lazyLoop(inner, repeat, parts, groups, next);
+    }
+
+    return this.greedyLoop(inner, repeat, parts, groups, next);
+  }
+
+  private steadyLoop(
+    inner: Read<RegexNode>,
+    least: int,
+    fail: LLVMBlock,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const place = this.regexNativeComposition.regexNativeContext.made.slot(
+      "i64",
+      "steady.place",
+    );
+    const head =
+      this.regexNativeComposition.regexNativeContext.made.block("steady.head");
+    const done =
+      this.regexNativeComposition.regexNativeContext.made.block("steady.done");
+
+    if (least == 1) {
+      this.regexNativeComposition.nodeNative.node(inner, fail, follow);
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.open(head);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+      place,
+    );
+    this.regexNativeComposition.nodeNative.node(inner, done, follow);
+    this.regexNativeComposition.cellNative.worked(
+      this.regexNativeComposition.cellNative.number(1),
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(head);
+    this.regexNativeComposition.regexNativeContext.made.open(done);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(place),
+      this.regexNativeComposition.regexNativeContext.at,
+    );
+
+    return fail;
+  }
+
+  private greedyLoop(
+    inner: Read<RegexNode>,
+    repeat: NativeRepeat,
+    parts: Read<NativeLoop>,
+    groups: Read<int[]>,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const mark = this.regexNativeComposition.regexNativeContext.slots.length;
+    const count = this.regexNativeComposition.cellNative.newSlot("loop.count");
+    const retry =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.retry");
+    const some =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.some");
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.number(0),
+      count,
+    );
+    this.regexNativeComposition.cellNative.cleared(groups);
+    this.regexNativeComposition.regexNativeContext.made.branch(parts.push);
+    this.regexNativeComposition.regexNativeContext.made.open(parts.body);
+    this.counted(count);
+    this.regexNativeComposition.cellNative.cleared(groups);
+
+    const again = this.regexNativeComposition.nodeNative.node(
+      inner,
+      parts.popped,
+      follow,
+    );
+
+    this.regexNativeComposition.cellNative.worked(
+      this.regexNativeComposition.cellNative.number(1),
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(parts.push);
+
+    const frame = this.frameOf(mark, groups);
+
+    this.unlessFull(count, repeat.most, parts, parts.exit);
+    this.pushed(frame, parts);
+    this.regexNativeComposition.regexNativeContext.made.open(parts.popped);
+    this.poppedFrame(frame);
+
+    if (repeat.least > 0) {
+      const isEnough = this.regexNativeComposition.cellNative.compared(
+        IrIntPredicate.SignedGreaterOrEqual,
+        this.regexNativeComposition.cellNative.loaded(count),
+        this.regexNativeComposition.cellNative.number(repeat.least),
+      );
+
+      this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+        isEnough,
+        parts.exit,
+        some,
+      );
+    } else {
+      this.regexNativeComposition.regexNativeContext.made.branch(parts.exit);
+      this.regexNativeComposition.regexNativeContext.made.open(some);
+      this.regexNativeComposition.regexNativeContext.made.unreachable();
+    }
+    if (repeat.least > 0) {
+      this.regexNativeComposition.regexNativeContext.made.open(some);
+      this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+        this.isAtBase(parts),
+        parts.fail,
+        again,
+      );
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.open(retry);
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      this.isAtBase(parts),
+      parts.fail,
+      again,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(parts.exit);
+
+    return retry;
+  }
+
+  private lazyLoop(
+    inner: Read<RegexNode>,
+    repeat: NativeRepeat,
+    parts: Read<NativeLoop>,
+    groups: Read<int[]>,
+    follow: Read<int[] | undefined>,
+  ): LLVMBlock {
+    const mark = this.regexNativeComposition.regexNativeContext.slots.length;
+    const count = this.regexNativeComposition.cellNative.newSlot("loop.count");
+    const place = this.regexNativeComposition.cellNative.newSlot("loop.place");
+    const head =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.head");
+    const back =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.back");
+    const retry =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.retry");
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.number(0),
+      count,
+    );
+    this.regexNativeComposition.cellNative.cleared(groups);
+    this.regexNativeComposition.regexNativeContext.made.branch(head);
+    this.regexNativeComposition.regexNativeContext.made.open(parts.body);
+    this.counted(count);
+    this.regexNativeComposition.cellNative.cleared(groups);
+
+    const again = this.regexNativeComposition.nodeNative.node(
+      inner,
+      parts.popped,
+      follow,
+    );
+
+    this.regexNativeComposition.cellNative.worked(
+      this.regexNativeComposition.cellNative.number(1),
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(head);
+
+    const frame = this.frameOf(mark, groups);
+
+    this.regexNativeComposition.regexNativeContext.made.open(head);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+      place,
+    );
+
+    const isEnough = this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.SignedGreaterOrEqual,
+      this.regexNativeComposition.cellNative.loaded(count),
+      this.regexNativeComposition.cellNative.number(repeat.least),
+    );
+
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      isEnough,
+      parts.exit,
+      parts.push,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(retry);
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.loaded(place),
+      this.regexNativeComposition.regexNativeContext.at,
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(parts.push);
+    this.unlessFull(count, repeat.most, parts, back);
+    this.pushed(frame, parts);
+    this.regexNativeComposition.regexNativeContext.made.open(parts.popped);
+    this.poppedFrame(frame);
+    this.regexNativeComposition.regexNativeContext.made.branch(back);
+    this.regexNativeComposition.regexNativeContext.made.open(back);
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      this.isAtBase(parts),
+      parts.fail,
+      again,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(parts.exit);
+
+    return retry;
+  }
+
+  private readonly frameOf(mark: int, groups: Read<int[]>): NativeFrame {
+    return {
+      slots: this.regexNativeComposition.regexNativeContext.slots.slice(mark),
+      groups: groups.slice(),
+    };
+  }
+
+  private readonly frameSize(frame: Read<NativeFrame>): int {
+    return 1 + frame.slots.length + frame.groups.length * 2;
+  }
+
+  private readonly isAtBase(parts: Read<NativeLoop>): LLVMValue {
+    return this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.Equal,
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.height,
+      ),
+      this.regexNativeComposition.cellNative.loaded(parts.base),
+    );
+  }
+
+  private readonly counted(count: LLVMValue): void {
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.regexNativeComposition.cellNative.added(
+        this.regexNativeComposition.cellNative.loaded(count),
+        1,
+      ),
+      count,
+    );
+  }
+
+  private readonly unlessFull(
+    count: LLVMValue,
+    most: int,
+    parts: Read<NativeLoop>,
+    full: LLVMBlock,
+  ): void {
+    this.regexNativeComposition.regexNativeContext.made.open(parts.push);
+
+    if (most == kRegexInfinity) {
+      return;
+    }
+
+    const room =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.room");
+    const isFull = this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.SignedGreaterOrEqual,
+      this.regexNativeComposition.cellNative.loaded(count),
+      this.regexNativeComposition.cellNative.number(most),
+    );
+
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      isFull,
+      full,
+      room,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(room);
+  }
+
+  private readonly pushed(
+    frame: Read<NativeFrame>,
+    parts: Read<NativeLoop>,
+  ): void {
+    const grown =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.grown");
+    const ready =
+      this.regexNativeComposition.regexNativeContext.made.block("loop.ready");
+    const control =
+      this.regexNativeComposition.regexNativeContext.made.param(4);
+    const height = this.regexNativeComposition.cellNative.loaded(
+      this.regexNativeComposition.regexNativeContext.height,
+    );
+    const next = this.regexNativeComposition.cellNative.added(
+      height,
+      this.frameSize(frame),
+    );
+    const limit = this.regexNativeComposition.regexNativeContext.made.element(
+      "i64",
+      control,
+      this.regexNativeComposition.cellNative.number(1),
+    );
+    const isRoomy = this.regexNativeComposition.cellNative.compared(
+      IrIntPredicate.SignedLessOrEqual,
+      next,
+      this.regexNativeComposition.regexNativeContext.made.load("i64", limit),
+    );
+
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      isRoomy,
+      ready,
+      grown,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(grown);
+    this.regexNativeComposition.regexNativeContext.made.call(
+      this.regexNativeComposition.regexNativeContext.parts.grower,
+      [control, next],
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(ready);
+    this.regexNativeComposition.regexNativeContext.made.open(ready);
+
+    const cells = this.regexNativeComposition.regexNativeContext.made.load(
+      "ptr",
+      control,
+    );
+    let place = 0;
+
+    for (const value of this.heldValues(frame)) {
+      this.regexNativeComposition.regexNativeContext.made.store(
+        value,
+        this.stackCell(cells, height, place),
+      );
+      place += 1;
+    }
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      next,
+      this.regexNativeComposition.regexNativeContext.height,
+    );
+    this.regexNativeComposition.regexNativeContext.made.branch(parts.body);
+  }
+
+  private readonly heldValues(frame: Read<NativeFrame>): LLVMValue[] {
+    const values = [
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.at,
+      ),
+    ];
+
+    for (const slot of frame.slots) {
+      values.push(this.regexNativeComposition.cellNative.loaded(slot));
+    }
+
+    for (const group of frame.groups) {
+      values.push(
+        this.regexNativeComposition.regexNativeContext.made.load(
+          "i64",
+          this.regexNativeComposition.cellNative.cellAt(group * 2),
+        ),
+      );
+      values.push(
+        this.regexNativeComposition.regexNativeContext.made.load(
+          "i64",
+          this.regexNativeComposition.cellNative.cellAt(group * 2 + 1),
+        ),
+      );
+    }
+
+    return values;
+  }
+
+  private readonly stackCell(
+    cells: LLVMValue,
+    height: LLVMValue,
+    place: int,
+  ): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.element(
+      "i64",
+      cells,
+      this.regexNativeComposition.cellNative.added(height, place),
+    );
+  }
+
+  private readonly poppedFrame(frame: Read<NativeFrame>): void {
+    const control =
+      this.regexNativeComposition.regexNativeContext.made.param(4);
+    const size = this.frameSize(frame);
+    const height = this.regexNativeComposition.cellNative.added(
+      this.regexNativeComposition.cellNative.loaded(
+        this.regexNativeComposition.regexNativeContext.height,
+      ),
+      -size,
+    );
+    const cells = this.regexNativeComposition.regexNativeContext.made.load(
+      "ptr",
+      control,
+    );
+    let place = 1;
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      height,
+      this.regexNativeComposition.regexNativeContext.height,
+    );
+    this.regexNativeComposition.regexNativeContext.made.store(
+      this.taken(cells, height, 0),
+      this.regexNativeComposition.regexNativeContext.at,
+    );
+
+    for (const slot of frame.slots) {
+      this.regexNativeComposition.regexNativeContext.made.store(
+        this.taken(cells, height, place),
+        slot,
+      );
+      place += 1;
+    }
+
+    for (const group of frame.groups) {
+      this.regexNativeComposition.cellNative.cellPut(
+        group * 2,
+        this.taken(cells, height, place),
+      );
+      this.regexNativeComposition.cellNative.cellPut(
+        group * 2 + 1,
+        this.taken(cells, height, place + 1),
+      );
+      place += 2;
+    }
+  }
+
+  private readonly taken(
+    cells: LLVMValue,
+    height: LLVMValue,
+    place: int,
+  ): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.load(
+      "i64",
+      this.stackCell(cells, height, place),
+    );
+  }
+}

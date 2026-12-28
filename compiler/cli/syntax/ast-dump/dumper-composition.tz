@@ -1,0 +1,39 @@
+import { LineDumper } from "./parts/line-dumper.tz";
+import { TextDumper } from "./parts/text-dumper.tz";
+import { TypeDumper } from "./parts/type-dumper.tz";
+import { ModuleDumper } from "./parts/module-dumper.tz";
+import { StatementDumper } from "./parts/statement-dumper.tz";
+import { ExpressionDumper } from "./parts/expression-dumper.tz";
+import { DeclarationDumper } from "./parts/declaration-dumper.tz";
+import { AstTree } from "../../../program/ast/ast-tree/ast-tree.tz";
+import { DeclarationFileDumper } from "./parts/declaration-file-dumper.tz";
+
+export class DumperComposition {
+  readonly tree: AstTree;
+  readonly source: Buffer;
+  readonly lines: string[];
+
+  readonly lineDumper: LineDumper;
+  readonly textDumper: TextDumper;
+  readonly typeDumper: TypeDumper;
+  readonly moduleDumper: ModuleDumper;
+  readonly statementDumper: StatementDumper;
+  readonly expressionDumper: ExpressionDumper;
+  readonly declarationDumper: DeclarationDumper;
+  readonly declarationFileDumper: DeclarationFileDumper;
+
+  constructor(source: Read<Buffer>, tree: Own<AstTree>) {
+    this.tree = tree;
+    this.source = Buffer.from(source);
+    this.lines = [];
+
+    this.lineDumper = new LineDumper(this);
+    this.textDumper = new TextDumper(this);
+    this.typeDumper = new TypeDumper(this);
+    this.moduleDumper = new ModuleDumper(this);
+    this.statementDumper = new StatementDumper(this);
+    this.expressionDumper = new ExpressionDumper(this);
+    this.declarationDumper = new DeclarationDumper(this);
+    this.declarationFileDumper = new DeclarationFileDumper(this);
+  }
+}

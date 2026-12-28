@@ -1,0 +1,29 @@
+import { CharLexer } from "./parts/char-lexer.tz";
+import { LexerContext } from "./lexer-context.tz";
+import { RegexLexer } from "./parts/regex-lexer.tz";
+import { TokenLexer } from "./parts/token-lexer.tz";
+import { TokenWriter } from "./parts/token-writer.tz";
+import { TriviaLexer } from "./parts/trivia-lexer.tz";
+import { LiteralLexer } from "./parts/literal-lexer.tz";
+
+export class LexerComposition {
+  readonly lexerContext: LexerContext;
+
+  readonly charLexer: CharLexer;
+  readonly regexLexer: RegexLexer;
+  readonly tokenLexer: TokenLexer;
+  readonly tokenWriter: TokenWriter;
+  readonly triviaLexer: TriviaLexer;
+  readonly literalLexer: LiteralLexer;
+
+  constructor(source: Read<Buffer>) {
+    this.lexerContext = new LexerContext(source);
+
+    this.charLexer = new CharLexer(this);
+    this.regexLexer = new RegexLexer(this);
+    this.tokenLexer = new TokenLexer(this);
+    this.tokenWriter = new TokenWriter(this);
+    this.triviaLexer = new TriviaLexer(this);
+    this.literalLexer = new LiteralLexer(this);
+  }
+}

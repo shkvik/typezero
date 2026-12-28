@@ -117,11 +117,11 @@ import {
 import { ClassNotes } from "../../class-values/class-notes/class-notes.tz";
 
 export class TypeSystem {
-  public readonly store: TypeStore;
-  public readonly program: Program;
-  public readonly shared: SharedNotes;
-  public readonly classes: ClassNotes;
-  public readonly faces: FaceNotes;
+  readonly store: TypeStore;
+  readonly program: Program;
+  readonly shared: SharedNotes;
+  readonly classes: ClassNotes;
+  readonly faces: FaceNotes;
   private readonly errors: ErrorLog;
   private readonly ranges: LiteralRanges;
   private readonly integers: IntegerMath;
@@ -164,7 +164,7 @@ export class TypeSystem {
   private readonly typeofTargets: Map<string, string>;
   private readonly typeofTypes: Map<string, Type>;
 
-  public constructor(
+  constructor(
     store: Own<TypeStore>,
     program: Own<Program>,
     resolved: Own<ModuleScopes[]>,

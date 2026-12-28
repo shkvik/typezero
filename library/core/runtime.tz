@@ -50,10 +50,10 @@ import {
 import { atexit, exit } from "tz:win32/ucrt";
 
 class Program {
-  public static exitCode: int32 = 0;
-  public static isExitCodeSet: boolean = false;
-  public static immortalObjects: int = 0;
-  public static immortalArrays: int = 0;
+  static exitCode: int32 = 0;
+  static isExitCodeSet: boolean = false;
+  static immortalObjects: int = 0;
+  static immortalArrays: int = 0;
 }
 
 @Unsafe({

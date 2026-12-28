@@ -1,13 +1,13 @@
 @InPlace()
 class RyuState {
-  public readonly vr: uint64;
-  public readonly vp: uint64;
-  public readonly vm: uint64;
-  public readonly vmZeros: boolean;
-  public readonly vrZeros: boolean;
-  public readonly exponent: int;
+  readonly vr: uint64;
+  readonly vp: uint64;
+  readonly vm: uint64;
+  readonly vmZeros: boolean;
+  readonly vrZeros: boolean;
+  readonly exponent: int;
 
-  public constructor(
+  constructor(
     vr: uint64,
     vp: uint64,
     vm: uint64,
@@ -26,10 +26,10 @@ class RyuState {
 
 @InPlace()
 class RyuDigits {
-  public readonly output: uint64;
-  public readonly exponent: int;
+  readonly output: uint64;
+  readonly exponent: int;
 
-  public constructor(output: uint64, exponent: int) {
+  constructor(output: uint64, exponent: int) {
     this.output = output;
     this.exponent = exponent;
   }

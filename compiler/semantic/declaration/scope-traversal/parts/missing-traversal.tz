@@ -1,0 +1,155 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { kGlobalNames } from "../../../../program/library/global-names/const/global-names.const.tz";
+import {
+  AbsentName,
+  AbsentReason,
+} from "../../../../program/library/global-names/types/global-names.types.tz";
+import { ScopeTraversalComposition } from "../scope-traversal-composition.tz";
+
+export class MissingTraversal {
+  constructor(
+    private readonly scopeTraversalComposition: ScopeTraversalComposition,
+  ) {}
+
+  public reportMissingValue(name: string, loc: int, missing: Code): void {
+    const absent = kGlobalNames.absent(name);
+    const isMade = missing == Code.ClassNotFound;
+    if (absent != undefined && absent.asValue && this.isHinted(absent)) {
+      return this.reportAbsent(absent, loc, isMade);
+    }
+    if (this.isTypeName(name) && this.isResultHalfName(name)) {
+      return this.resultHalfReport(name, loc);
+    }
+    if (this.isTypeName(name)) {
+      return this.scopeTraversalComposition.scopeErrors.report(
+        loc,
+        Code.TypeAsValue,
+        { word: name },
+      );
+    }
+
+    this.scopeTraversalComposition.scopeErrors.report(loc, missing, {
+      word: name,
+    });
+  }
+
+  private readonly isResultHalfName(name: string): boolean {
+    const isHalf = name == "Ok" || name == "Err";
+
+    return (
+      isHalf &&
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findType(
+        name,
+      ) == undefined
+    );
+  }
+
+  private resultHalfReport(name: string, loc: int): void {
+    if (name == "Ok") {
+      return this.scopeTraversalComposition.scopeErrors.report(
+        loc,
+        Code.ResultHalfAsValue,
+        {
+          word: name,
+          other: "ok(value)",
+          first: "isOk()",
+        },
+      );
+    }
+
+    this.scopeTraversalComposition.scopeErrors.report(
+      loc,
+      Code.ResultHalfAsValue,
+      {
+        word: name,
+        other: "err(error)",
+        first: "isErr()",
+      },
+    );
+  }
+
+  public reportMissingType(name: string, loc: int, missing: Code): void {
+    const absent = kGlobalNames.absent(name);
+    if (absent != undefined && absent.asType && this.isHinted(absent)) {
+      return this.reportAbsent(absent, loc, false);
+    }
+
+    this.scopeTraversalComposition.scopeErrors.report(loc, missing, {
+      word: name,
+    });
+  }
+
+  private reportAbsent(absent: AbsentName, loc: int, isMade: boolean): void {
+    const code = this.absentCode(absent.reason);
+    const word = this.absentWord(absent, isMade);
+
+    this.scopeTraversalComposition.scopeErrors.report(loc, code, {
+      word,
+      other: absent.instead ?? "",
+    });
+  }
+
+  private readonly isHinted(absent: AbsentName): boolean {
+    return absent.reason != AbsentReason.ErrorClass;
+  }
+
+  private readonly absentWord(absent: AbsentName, isMade: boolean): string {
+    const isCode =
+      absent.reason == AbsentReason.CodeFromString ||
+      absent.reason == AbsentReason.Proxy;
+    if (isMade && isCode) {
+      return `new ${absent.name}`;
+    }
+
+    return absent.name;
+  }
+
+  public readonly isErrorClassBase(name: string): boolean {
+    const absent = kGlobalNames.absent(name);
+    if (absent == undefined || absent.reason != AbsentReason.ErrorClass) {
+      return false;
+    }
+
+    return !this.isTypeName(name);
+  }
+
+  private readonly isTypeName(name: string): boolean {
+    const entry =
+      this.scopeTraversalComposition.scopeTraversalContext.scopes.findType(
+        name,
+      );
+
+    return (
+      entry != undefined ||
+      this.scopeTraversalComposition.scopeTraversalContext.globals.types.has(
+        name,
+      ) ||
+      kGlobalNames.hasType(name)
+    );
+  }
+
+  private readonly absentCode(reason: AbsentReason): Code {
+    switch (reason) {
+      case AbsentReason.CodeFromString:
+        return Code.NoCodeFromString;
+      case AbsentReason.Proxy:
+        return Code.NoProxy;
+      case AbsentReason.Require:
+        return Code.NoRequire;
+      case AbsentReason.Long:
+        return Code.NoLong;
+      case AbsentReason.BigintType:
+        return Code.NoBigintType;
+      case AbsentReason.Bigint:
+        return Code.NoBigint;
+      case AbsentReason.SharedBuffer:
+        return Code.NoSharedBuffer;
+      case AbsentReason.WeakReference:
+        return Code.NoWeakRef;
+      case AbsentReason.InstanceType:
+        return Code.NoInstanceType;
+      default:
+        return Code.NoWeakCollection;
+    }
+  }
+}

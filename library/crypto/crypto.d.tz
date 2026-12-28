@@ -207,11 +207,11 @@ export declare class KeyObject {
   private constructor();
 
   /** "secret", "public" or "private". */
-  public readonly type: string;
+  readonly type: string;
   /** "rsa", "ec", "ed25519" and so on; none of a secret key. */
-  public readonly asymmetricKeyType?: string;
+  readonly asymmetricKeyType?: string;
   /** The length of a secret key in bytes. */
-  public readonly symmetricKeySize?: int;
+  readonly symmetricKeySize?: int;
 
   /**
    * The key written out: a secret key as bytes, "pem" as a text, "der" as
@@ -340,24 +340,24 @@ export declare class X509Certificate {
   /** There is no `new X509Certificate()`: `X509Certificate.parse` makes one. */
   private constructor();
 
-  public readonly subject: string;
-  public readonly issuer: string;
-  public readonly validFrom: string;
-  public readonly validTo: string;
-  public readonly validFromDate: Date;
-  public readonly validToDate: Date;
-  public readonly serialNumber: string;
-  public readonly fingerprint: string;
-  public readonly fingerprint256: string;
-  public readonly fingerprint512: string;
-  public readonly subjectAltName?: string;
-  public readonly infoAccess?: string;
-  public readonly keyUsage?: string[];
+  readonly subject: string;
+  readonly issuer: string;
+  readonly validFrom: string;
+  readonly validTo: string;
+  readonly validFromDate: Date;
+  readonly validToDate: Date;
+  readonly serialNumber: string;
+  readonly fingerprint: string;
+  readonly fingerprint256: string;
+  readonly fingerprint512: string;
+  readonly subjectAltName?: string;
+  readonly infoAccess?: string;
+  readonly keyUsage?: string[];
   /** Whether it is a certificate of an authority. */
-  public readonly ca: boolean;
+  readonly ca: boolean;
   /** The certificate as bytes of DER. */
-  public readonly raw: Buffer;
-  public readonly publicKey: KeyObject;
+  readonly raw: Buffer;
+  readonly publicKey: KeyObject;
 
   /** The certificate as PEM. */
   public readonly toString(): string;

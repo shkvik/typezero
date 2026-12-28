@@ -42,7 +42,7 @@ export class TypeStore {
   private operationTable: Map<int, OperationShape>;
   private readonly errorPlain: Type;
 
-  public constructor() {
+  constructor() {
     this.errorPlain = { id: 1, kind: TypeKind.Error };
     this.all = [this.errorPlain, this.errorPlain];
     this.plains = new Map<TypeKind, Type>();

@@ -11,7 +11,7 @@ import { SourceView } from "./types/error-printer.types.tz";
 export class ErrorPrinter {
   private readonly views: SourceView[];
 
-  public constructor(source: Read<SourceText>) {
+  constructor(source: Read<SourceText>) {
     this.views = [];
 
     const whole: SourcePiece = { path: source.path, start: 0 };

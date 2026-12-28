@@ -1,0 +1,112 @@
+import { kWorkShift } from "../const/regex-native.const.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { RegexNativeComposition } from "../regex-native-composition.tz";
+
+export class CellNative {
+  constructor(
+    private readonly regexNativeComposition: RegexNativeComposition,
+  ) {}
+
+  public readonly number(value: int): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.integer(
+      "i64",
+      `${value}`,
+    );
+  }
+
+  public readonly loaded(slot: LLVMValue): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.load(
+      "i64",
+      slot,
+    );
+  }
+
+  public newSlot(name: string): LLVMValue {
+    const slot = this.regexNativeComposition.regexNativeContext.made.slot(
+      "i64",
+      name,
+    );
+
+    this.regexNativeComposition.regexNativeContext.slots.push(slot);
+
+    return slot;
+  }
+
+  public readonly added(value: LLVMValue, by: int): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.Add,
+      value,
+      this.number(by),
+    );
+  }
+
+  public readonly compared(
+    predicate: IrIntPredicate,
+    first: LLVMValue,
+    second: LLVMValue,
+  ): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.integerCompare(
+      predicate,
+      first,
+      second,
+    );
+  }
+
+  public readonly cellAt(cell: int): LLVMValue {
+    return this.regexNativeComposition.regexNativeContext.made.element(
+      "i64",
+      this.regexNativeComposition.regexNativeContext.made.param(3),
+      this.number(cell),
+    );
+  }
+
+  public readonly cellPut(cell: int, value: LLVMValue): void {
+    this.regexNativeComposition.regexNativeContext.made.store(
+      value,
+      this.cellAt(cell),
+    );
+  }
+
+  public readonly cleared(groups: Read<int[]>): void {
+    for (const group of groups) {
+      this.cellPut(group * 2, this.number(-1));
+      this.cellPut(group * 2 + 1, this.number(-1));
+    }
+  }
+
+  public readonly worked(amount: LLVMValue): void {
+    const sum = this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.Add,
+      this.loaded(this.regexNativeComposition.regexNativeContext.work),
+      amount,
+    );
+    const next =
+      this.regexNativeComposition.regexNativeContext.made.block("worked");
+    const place = this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.Shl,
+      this.loaded(this.regexNativeComposition.regexNativeContext.at),
+      this.number(kWorkShift),
+    );
+    const most = this.regexNativeComposition.regexNativeContext.made.binary(
+      IrOpcode.Sub,
+      place,
+      this.regexNativeComposition.regexNativeContext.most,
+    );
+    const isOver = this.compared(IrIntPredicate.SignedGreater, sum, most);
+
+    this.regexNativeComposition.regexNativeContext.made.store(
+      sum,
+      this.regexNativeComposition.regexNativeContext.work,
+    );
+    this.regexNativeComposition.regexNativeContext.made.conditionalBranch(
+      isOver,
+      this.regexNativeComposition.regexNativeContext.spent,
+      next,
+    );
+    this.regexNativeComposition.regexNativeContext.made.open(next);
+  }
+}

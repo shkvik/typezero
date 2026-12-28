@@ -1,0 +1,597 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { TypeRefKind } from "../../../../program/ast/types/ast.types.types.tz";
+import { TypePlace, TypeRefDraft } from "../types/file-parser.types.place.tz";
+import {
+  TupleElement,
+  TupleTypeForm,
+  TypeForm,
+  TypeRef,
+} from "../../../../program/syntax/types/syntax.types.types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class TypeParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public type(place: TypePlace = TypePlace.Plain): TypeRef {
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const start = head.start;
+    const outer = this.parserComposition.parserContext.place;
+
+    this.parserComposition.parserContext.place = {
+      ...outer,
+      typePlace: place,
+    };
+    const check = this.unionType();
+    this.parserComposition.parserContext.place = outer;
+
+    const extendsClause = place == TypePlace.ExtendsClause;
+    if (
+      extendsClause ||
+      !this.parserComposition.parserContext.cursor.is(TokenKind.Extends)
+    ) {
+      return check;
+    }
+
+    const ref = this.typeRef(check.loc);
+    ref.form = { kind: TypeRefKind.Conditional };
+    this.parserComposition.parserContext.cursor.next();
+    ref.args.push(check);
+
+    const extendsType = this.type(TypePlace.ExtendsClause);
+    ref.args.push(extendsType);
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.Question,
+        Code.ExpectedAfterExtendsClause,
+      )
+    ) {
+      return this.invalidType(start);
+    }
+
+    const whenTrue = this.type();
+    ref.args.push(whenTrue);
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.Colon,
+        Code.ExpectedBetweenBranches,
+      )
+    ) {
+      return this.invalidType(start);
+    }
+
+    const whenFalse = this.type();
+    ref.args.push(whenFalse);
+    ref.source = this.parserComposition.parserContext.cursor.spanFrom(start);
+
+    return ref;
+  }
+
+  private unionType(): TypeRef {
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const loc = head.start;
+
+    this.parserComposition.parserContext.cursor.accept(TokenKind.Pipe);
+    const first = this.intersectionType();
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Pipe)) {
+      return first;
+    }
+
+    const ref = this.typeRef(loc);
+    ref.form = { kind: TypeRefKind.Union };
+    ref.args.push(first);
+
+    while (this.parserComposition.parserContext.cursor.accept(TokenKind.Pipe)) {
+      const next = this.intersectionType();
+      ref.args.push(next);
+    }
+
+    return ref;
+  }
+
+  private intersectionType(): TypeRef {
+    const head = this.parserComposition.parserContext.cursor.peek();
+    const loc = head.start;
+
+    this.parserComposition.parserContext.cursor.accept(TokenKind.Amp);
+    const first = this.prefixedType();
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Amp)) {
+      return first;
+    }
+
+    const ref = this.typeRef(loc);
+    ref.form = { kind: TypeRefKind.Intersection };
+    ref.args.push(first);
+
+    while (this.parserComposition.parserContext.cursor.accept(TokenKind.Amp)) {
+      const next = this.prefixedType();
+      ref.args.push(next);
+    }
+
+    return ref;
+  }
+
+  private prefixedType(): TypeRef {
+    if (this.keyofAhead()) {
+      return this.keyofType();
+    }
+    if (this.readonlyAhead()) {
+      return this.readonlyType();
+    }
+
+    return this.suffixedType();
+  }
+
+  private readonly keyofAhead(): boolean {
+    return (
+      this.parserComposition.parserContext.cursor.is(TokenKind.Keyof) &&
+      this.typeFollows()
+    );
+  }
+
+  private readonly readonlyAhead(): boolean {
+    return (
+      this.parserComposition.parserContext.cursor.is(TokenKind.Readonly) &&
+      this.typeFollows()
+    );
+  }
+
+  private readonly typeFollows(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    switch (next.kind) {
+      case TokenKind.LParen:
+      case TokenKind.LBrace:
+      case TokenKind.LBracket:
+      case TokenKind.Typeof:
+      case TokenKind.This:
+      case TokenKind.Void:
+      case TokenKind.String:
+      case TokenKind.TemplateString:
+      case TokenKind.TemplateHead:
+      case TokenKind.Int:
+      case TokenKind.Float:
+      case TokenKind.Minus:
+      case TokenKind.True:
+      case TokenKind.False:
+        return true;
+      default:
+        return kTokenTable.isName(next.kind);
+    }
+  }
+
+  private keyofType(): TypeRef {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const ref = this.typeRef(keyword.start);
+    const operand = this.prefixedType();
+
+    ref.form = { kind: TypeRefKind.KeyOf };
+    ref.args.push(operand);
+
+    return ref;
+  }
+
+  private suffixedType(): TypeRef {
+    let ref = this.primaryType();
+
+    while (this.indexAhead()) {
+      this.parserComposition.parserContext.cursor.next();
+
+      if (
+        this.parserComposition.parserContext.cursor.accept(TokenKind.RBracket)
+      ) {
+        ref = this.arrayOf(ref);
+      } else {
+        ref = this.indexedType(ref);
+      }
+    }
+
+    return ref;
+  }
+
+  private readonly arrayOf(element: Own<TypeRef>): TypeRef {
+    const ref = this.typeRef(element.loc);
+
+    ref.form = { kind: TypeRefKind.Array, readonly: false };
+    ref.args.push(element);
+
+    return ref;
+  }
+
+  private indexedType(object: Own<TypeRef>): TypeRef {
+    const ref = this.typeRef(object.loc);
+    const index = this.type();
+
+    ref.form = { kind: TypeRefKind.Indexed };
+    ref.args.push(object);
+    ref.args.push(index);
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBracket,
+      Code.ExpectedIndexedAccessClose,
+    );
+
+    return ref;
+  }
+
+  private readonly indexAhead(): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    return token.kind == TokenKind.LBracket && !token.newline;
+  }
+
+  private readonlyType(): TypeRef {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const ref = this.prefixedType();
+    const kind = ref.form.kind;
+    if (kind == TypeRefKind.Tuple) {
+      return this.readonlyTuple(ref);
+    }
+    if (kind == TypeRefKind.Array) {
+      return this.withForm(ref, { kind: TypeRefKind.Array, readonly: true });
+    }
+
+    this.parserComposition.parserContext.cursor.report(
+      keyword.start,
+      Code.ReadonlyOnlyArrays,
+    );
+
+    return ref;
+  }
+
+  public primaryType(): TypeRef {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    switch (token.kind) {
+      case TokenKind.LBrace:
+        return this.parserComposition.objectTypeParser.objectType();
+      case TokenKind.LBracket:
+        return this.tupleType();
+      case TokenKind.Less:
+        return this.parserComposition.functionTypeParser.genericFunctionType();
+
+      case TokenKind.LParen:
+        if (
+          this.signatureAhead() ||
+          this.parserComposition.functionTypeParser.functionTypeAhead()
+        ) {
+          return this.parserComposition.functionTypeParser.functionType();
+        }
+        return this.parenthesizedType();
+
+      case TokenKind.TemplateString:
+      case TokenKind.TemplateHead:
+        return this.parserComposition.literalTypeParser.templateType();
+
+      case TokenKind.String:
+        return this.parserComposition.literalTypeParser.stringLiteralType();
+      case TokenKind.True:
+      case TokenKind.False:
+        return this.parserComposition.literalTypeParser.booleanLiteralType();
+
+      case TokenKind.Int:
+      case TokenKind.Float:
+        return this.parserComposition.literalTypeParser.numberType();
+      case TokenKind.Minus:
+        if (next.kind == TokenKind.Int || next.kind == TokenKind.Float) {
+          return this.parserComposition.literalTypeParser.numberType();
+        }
+        return this.missingType();
+
+      case TokenKind.Typeof:
+        return this.parserComposition.literalTypeParser.typeOfType();
+      case TokenKind.New:
+        return this.constructorType();
+
+      case TokenKind.Infer:
+        if (kTokenTable.isName(next.kind)) {
+          return this.parserComposition.literalTypeParser.inferType();
+        }
+        return this.namedType();
+
+      case TokenKind.This:
+      case TokenKind.Void:
+        return this.namedType();
+      default:
+        if (token.kind == TokenKind.Abstract && next.kind == TokenKind.New) {
+          this.parserComposition.parserContext.cursor.next();
+
+          return this.constructorType();
+        }
+        if (this.parserComposition.parserContext.cursor.atName()) {
+          return this.namedType();
+        }
+        return this.missingType();
+    }
+  }
+
+  private constructorType(): TypeRef {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+
+    this.parserComposition.parserContext.cursor.report(
+      keyword.start,
+      Code.ConstructorTypeWritten,
+    );
+    this.primaryType();
+
+    return this.invalidType(keyword.start);
+  }
+
+  private readonly signatureAhead(): boolean {
+    const first = this.parserComposition.parserContext.cursor.tokenAt(1);
+    const second = this.parserComposition.parserContext.cursor.tokenAt(2);
+    const twoNames =
+      kTokenTable.isName(first.kind) &&
+      !this.isTypeOperator(first.kind) &&
+      kTokenTable.isName(second.kind) &&
+      !second.newline;
+
+    return twoNames || this.parserComposition.arrowParser.parametersAhead();
+  }
+
+  private readonly isTypeOperator(kind: TokenKind): boolean {
+    switch (kind) {
+      case TokenKind.Keyof:
+      case TokenKind.Readonly:
+      case TokenKind.Infer:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private parenthesizedType(): TypeRef {
+    this.parserComposition.parserContext.cursor.next();
+    const inner = this.type();
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RParen,
+      Code.ExpectedParenthesizedTypeClose,
+    );
+
+    return inner;
+  }
+
+  private namedType(): TypeRef {
+    const first = this.parserComposition.parserContext.cursor.next();
+    const ref = this.typeRef(first.start);
+    ref.name = first.text;
+
+    while (this.qualifiedPartAhead()) {
+      this.parserComposition.parserContext.cursor.next();
+      const part = this.parserComposition.parserContext.cursor.next();
+      ref.name = this.parserComposition.hiddenNames.keepName(
+        `${ref.name}.${part.text}`,
+      );
+    }
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.Dot)) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedNameAfterDot,
+      );
+    }
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.Less)) {
+      ref.form = { kind: TypeRefKind.Generic };
+      ref.args = this.typeArguments();
+    }
+
+    return ref;
+  }
+
+  private missingType(): TypeRef {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    this.parserComposition.parserContext.cursor.error(
+      token.start,
+      Code.ExpectedType,
+      {
+        found: token.kind,
+      },
+    );
+
+    return this.invalidType(token.start);
+  }
+
+  public typeArguments(): TypeRef[] {
+    this.parserComposition.parserContext.cursor.next();
+    const args: TypeRef[] = [this.type()];
+
+    while (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    ) {
+      const arg = this.type();
+      args.push(arg);
+    }
+    if (
+      !this.parserComposition.parserContext.cursor.accept(TokenKind.Greater)
+    ) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedTypeArgumentsClose,
+        {
+          found: token.kind,
+        },
+      );
+    }
+
+    return args;
+  }
+
+  public tryTypeArguments(callOnly: boolean): TypeRef[] | undefined {
+    const start = this.parserComposition.parserContext.cursor.mark();
+
+    this.parserComposition.parserContext.cursor.startDiscarding();
+    this.parserComposition.parserContext.cursor.stopRecovering();
+
+    const parsed = this.typeArguments();
+    const fits =
+      !this.parserComposition.parserContext.cursor.isRecovering() &&
+      this.followsTypeArguments(callOnly);
+
+    this.parserComposition.parserContext.cursor.stopDiscarding();
+
+    if (!fits) {
+      this.parserComposition.parserContext.cursor.reset(start);
+
+      return undefined;
+    }
+
+    this.parserComposition.parserContext.cursor.restoreRecovering(start);
+
+    return parsed;
+  }
+
+  private readonly followsTypeArguments(callOnly: boolean): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+
+    switch (token.kind) {
+      case TokenKind.LParen:
+        return true;
+      case TokenKind.RParen:
+      case TokenKind.RBracket:
+      case TokenKind.RBrace:
+      case TokenKind.Comma:
+      case TokenKind.Semi:
+      case TokenKind.Colon:
+      case TokenKind.End:
+        return !callOnly;
+      default:
+        return token.newline && !callOnly;
+    }
+  }
+
+  public readonly qualifiedPartAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    return (
+      this.parserComposition.parserContext.cursor.is(TokenKind.Dot) &&
+      kTokenTable.isName(next.kind)
+    );
+  }
+
+  private tupleType(): TypeRef {
+    const bracket = this.parserComposition.parserContext.cursor.peek();
+    const ref = this.typeRef(bracket.start);
+
+    const elements: TupleElement[] = [];
+
+    this.parserComposition.parserContext.cursor.next();
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RBracket)
+    ) {
+      const spread = this.parserComposition.parserContext.cursor.accept(
+        TokenKind.Ellipsis,
+      );
+      const next = this.parserComposition.parserContext.cursor.lookahead();
+
+      if (
+        this.parserComposition.parserContext.cursor.atName() &&
+        next.kind == TokenKind.Colon
+      ) {
+        this.parserComposition.parserContext.cursor.skip(2);
+      }
+      const type = this.type();
+
+      elements.push({ type, spread });
+
+      if (this.parserComposition.parserContext.cursor.is(TokenKind.Question)) {
+        const token = this.parserComposition.parserContext.cursor.peek();
+        this.parserComposition.parserContext.cursor.report(
+          token.start,
+          Code.OptionalTupleElements,
+        );
+        this.parserComposition.parserContext.cursor.next();
+      }
+      if (
+        !this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+      ) {
+        break;
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBracket,
+      Code.ExpectedTupleClose,
+    );
+
+    const tuple: TupleTypeForm = {
+      kind: TypeRefKind.Tuple,
+      elements,
+      readonly: false,
+    };
+
+    ref.form = tuple;
+
+    return ref;
+  }
+
+  public readonly invalidType(loc: int): TypeRef {
+    return {
+      form: { kind: TypeRefKind.Invalid },
+      name: "",
+      loc,
+      args: [],
+    };
+  }
+
+  private readonly withForm(ref: Own<TypeRef>, form: Own<TypeForm>): TypeRef {
+    return {
+      form,
+      name: ref.name,
+      loc: ref.loc,
+      args: ref.args,
+      source: ref.source,
+    };
+  }
+
+  public readonly typeRef(loc: int): TypeRefDraft {
+    return {
+      form: { kind: TypeRefKind.Name },
+      name: "",
+      loc,
+      args: [],
+    };
+  }
+
+  public typeAnnotation(): TypeRef | undefined {
+    if (!this.parserComposition.parserContext.cursor.accept(TokenKind.Colon)) {
+      return undefined;
+    }
+
+    return this.type();
+  }
+
+  public optionalTypeArguments(): TypeRef[] {
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Less)) {
+      return [];
+    }
+
+    const args = this.tryTypeArguments(false);
+    if (args == undefined) {
+      return [];
+    }
+
+    return args;
+  }
+
+  private readonly readonlyTuple(ref: Own<TypeRef>): TypeRef {
+    if (ref.form.kind != TypeRefKind.Tuple) {
+      return ref;
+    }
+
+    return {
+      form: {
+        kind: TypeRefKind.Tuple,
+        elements: ref.form.elements,
+        readonly: true,
+      },
+      name: ref.name,
+      loc: ref.loc,
+      args: ref.args,
+      source: ref.source,
+    };
+  }
+}

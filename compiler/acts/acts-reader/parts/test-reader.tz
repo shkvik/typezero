@@ -1,0 +1,120 @@
+import {
+  kDifferentCompare,
+  kEqualCompare,
+} from "../../../ledger/const/ledger.const.llvm.tz";
+import { LLVMValue } from "../../../lower/llvm-api/llvm-api.tz";
+import {
+  LLVMGetICmpPredicate,
+  LLVMGetOperand,
+} from "../../../lower/llvm-api/llvm-read.tz";
+import { ActsTest } from "../../types/acts.types.tz";
+import { ActsReaderComposition } from "../acts-reader-composition.tz";
+
+export class TestReader {
+  constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
+
+  public testKept(slot: int, compare: int): void {
+    if (slot < 0) {
+      return;
+    }
+
+    const known =
+      this.actsReaderComposition.actsReaderContext.slotTests
+        .get(slot)
+        ?.slice() ?? [];
+
+    known.push(compare);
+    this.actsReaderComposition.actsReaderContext.slotTests.set(slot, known);
+  }
+
+  public testsBroken(slot: int): void {
+    const known =
+      this.actsReaderComposition.actsReaderContext.slotTests
+        .get(slot)
+        ?.slice() ?? [];
+
+    for (const compare of known) {
+      const test =
+        this.actsReaderComposition.actsReaderContext.tests.get(compare);
+      if (
+        test != undefined &&
+        test.home == this.actsReaderComposition.actsReaderContext.home
+      ) {
+        this.actsReaderComposition.actsReaderContext.tests.set(compare, {
+          register: test.register,
+          isFullWhenYes: test.isFullWhenYes,
+          slot: -1,
+          home: test.home,
+        });
+      }
+    }
+
+    this.actsReaderComposition.actsReaderContext.slotTests.delete(slot);
+  }
+
+  public readonly testOf(register: int, isFullWhenYes: boolean): ActsTest {
+    const load =
+      this.actsReaderComposition.actsReaderContext.loads.get(register);
+    const turn =
+      this.actsReaderComposition.actsReaderContext.turns.get(
+        load?.slot ?? -1,
+      ) ?? 0;
+    const isFresh =
+      load != undefined &&
+      load.turn == turn &&
+      load.home == this.actsReaderComposition.actsReaderContext.home;
+    if (load == undefined || !isFresh) {
+      return {
+        register,
+        isFullWhenYes,
+        slot: -1,
+        home: this.actsReaderComposition.actsReaderContext.home,
+      };
+    }
+
+    return {
+      register,
+      isFullWhenYes,
+      slot: load.slot,
+      home: this.actsReaderComposition.actsReaderContext.home,
+    };
+  }
+
+  public tested2(into: int, register: int, isFullWhenYes: boolean): void {
+    const test = this.testOf(register, isFullWhenYes);
+
+    this.actsReaderComposition.actsReaderContext.tests.set(into, test);
+    this.testKept(test.slot, into);
+  }
+
+  public compareEmitted(compare: LLVMValue): void {
+    const predicate = LLVMGetICmpPredicate(compare);
+    if (predicate != kEqualCompare && predicate != kDifferentCompare) {
+      return;
+    }
+
+    const first = LLVMGetOperand(compare, 0);
+    const second = LLVMGetOperand(compare, 1);
+    const isFullWhenYes = predicate == kDifferentCompare;
+    const into = this.actsReaderComposition.registerReader.registerOf(compare);
+    if (
+      this.actsReaderComposition.registerReader.isNull(second) &&
+      this.actsReaderComposition.registerReader.isTracked(first)
+    ) {
+      this.tested2(
+        into,
+        this.actsReaderComposition.registerReader.registerOf(first),
+        isFullWhenYes,
+      );
+    } else if (
+      this.actsReaderComposition.registerReader.isNull(first) &&
+      this.actsReaderComposition.registerReader.isTracked(second)
+    ) {
+      this.tested2(
+        into,
+        this.actsReaderComposition.registerReader.registerOf(second),
+        isFullWhenYes,
+      );
+    }
+  }
+}

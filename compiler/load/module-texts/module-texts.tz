@@ -8,7 +8,7 @@ export class ModuleTexts {
   private readonly tokens: Map<int, Token[]>;
   private readonly edits: Map<int, TextEdits>;
 
-  public constructor() {
+  constructor() {
     this.tokens = new Map<int, Token[]>();
     this.edits = new Map<int, TextEdits>();
   }

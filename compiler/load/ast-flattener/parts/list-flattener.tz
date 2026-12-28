@@ -1,0 +1,693 @@
+import {
+  ClassField,
+  ClassMember,
+  Decorator,
+  EnumMember,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  DeclaredClass,
+  DeclaredMember,
+} from "../../../program/ast/types/ast.types.declarations.tz";
+import {
+  ArrayElement,
+  CallArgument,
+  Property,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Param,
+  UnsafeMark,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  ExportDecl,
+  ImportDecl,
+  ModuleName,
+} from "../../../program/ast/types/ast.types.modules.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import { AstList } from "../../../program/ast/types/ast.types.span.tz";
+import { SwitchCase } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  FunctionTypeParam,
+  ObjectTypeField,
+  TupleElement,
+  TypeParamDecl,
+} from "../../../program/ast/types/ast.types.types.tz";
+import {
+  ClassField as SyntaxClassField,
+  ClassMember as SyntaxClassMember,
+  Decorator as SyntaxDecorator,
+  EnumMember as SyntaxEnumMember,
+} from "../../../program/syntax/types/syntax.types.classes.tz";
+import {
+  DeclaredClass as SyntaxDeclaredClass,
+  DeclaredMember as SyntaxDeclaredMember,
+} from "../../../program/syntax/types/syntax.types.declarations.tz";
+import {
+  ArrayElement as SyntaxArrayElement,
+  CallArgument as SyntaxCallArgument,
+  Expr as SyntaxExpr,
+  IndexExpr as SyntaxIndexExpr,
+  Property as SyntaxProperty,
+} from "../../../program/syntax/types/syntax.types.expressions.tz";
+import {
+  FunctionDecl as SyntaxFunctionDecl,
+  Param as SyntaxParam,
+  UnsafeMark as SyntaxUnsafeMark,
+} from "../../../program/syntax/types/syntax.types.functions.tz";
+import {
+  ExportDecl as SyntaxExportDecl,
+  ImportDecl as SyntaxImportDecl,
+} from "../../../program/syntax/types/syntax.types.modules.tz";
+import { VarDeclarator as SyntaxVarDeclarator } from "../../../program/syntax/types/syntax.types.patterns.tz";
+import {
+  BlockStmt as SyntaxBlockStmt,
+  Stmt as SyntaxStmt,
+  SwitchCase as SyntaxSwitchCase,
+} from "../../../program/syntax/types/syntax.types.statements.tz";
+import {
+  FunctionTypeParam as SyntaxFunctionTypeParam,
+  ObjectTypeField as SyntaxObjectTypeField,
+  TupleElement as SyntaxTupleElement,
+  TypeParamDecl as SyntaxTypeParamDecl,
+  TypeRef as SyntaxTypeRef,
+} from "../../../program/syntax/types/syntax.types.types.tz";
+import { AstFlattenerComposition } from "../ast-flattener-composition.tz";
+
+export class ListFlattener {
+  constructor(
+    private readonly astFlattenerComposition: AstFlattenerComposition,
+  ) {}
+
+  public arrayElementList(nodes: Read<readonly SyntaxArrayElement[]>): AstList {
+    const flat: ArrayElement[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.expressionFlattener.arrayElement(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.arrayElements.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.arrayElements.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.arrayElements
+        .length,
+    };
+  }
+
+  public callArgumentList(nodes: Read<readonly SyntaxCallArgument[]>): AstList {
+    const flat: CallArgument[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.expressionFlattener.callArgument(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.arrayElements.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.arrayElements.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.arrayElements
+        .length,
+    };
+  }
+
+  public classFieldList(nodes: Read<readonly SyntaxClassField[]>): AstList {
+    const flat: ClassField[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.classField(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.classFields.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.classFields.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.classFields.length,
+    };
+  }
+
+  public declaredClassList(
+    nodes: Read<readonly SyntaxDeclaredClass[]>,
+  ): AstList {
+    const flat: DeclaredClass[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.declaredClass(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.declaredClasses.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.declaredClasses.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.declaredClasses
+        .length,
+    };
+  }
+
+  public declaredMemberList(
+    nodes: Read<readonly SyntaxDeclaredMember[]>,
+  ): AstList {
+    const flat: DeclaredMember[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.declaredMember(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.declaredMembers.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.declaredMembers.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.declaredMembers
+        .length,
+    };
+  }
+
+  public decoratorList(nodes: Read<readonly SyntaxDecorator[]>): AstList {
+    const flat: Decorator[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.decorator(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.decorators.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.decorators.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.decorators.length,
+    };
+  }
+
+  public enumMemberList(nodes: Read<readonly SyntaxEnumMember[]>): AstList {
+    const flat: EnumMember[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.enumMember(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.enumMembers.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.enumMembers.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.enumMembers.length,
+    };
+  }
+
+  public exportDeclList(nodes: Read<readonly SyntaxExportDecl[]>): AstList {
+    const flat: ExportDecl[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.exportDecl(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.exportDecls.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.exportDecls.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.exportDecls.length,
+    };
+  }
+
+  public exprList(nodes: Read<readonly SyntaxExpr[]>): AstList {
+    const ids: int[] = [];
+
+    for (const node of nodes) {
+      const id = this.astFlattenerComposition.expressionFlattener.expr(node);
+
+      ids.push(id);
+    }
+
+    return this.pushExprIds(ids);
+  }
+
+  public functionDeclList(nodes: Read<readonly SyntaxFunctionDecl[]>): AstList {
+    const ids: int[] = [];
+
+    for (const node of nodes) {
+      const id =
+        this.astFlattenerComposition.declarationFlattener.functionDecl(node);
+
+      ids.push(id);
+    }
+
+    return this.pushStmtIds(ids);
+  }
+
+  public functionTypeParamList(
+    nodes: Read<readonly SyntaxFunctionTypeParam[]>,
+  ): AstList {
+    const flat: FunctionTypeParam[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.typeFlattener.functionTypeParam(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.functionTypeParams
+        .length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.functionTypeParams.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.functionTypeParams
+        .length,
+    };
+  }
+
+  public importDeclList(nodes: Read<readonly SyntaxImportDecl[]>): AstList {
+    const flat: ImportDecl[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.importDecl(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.importDecls.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.importDecls.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.importDecls.length,
+    };
+  }
+
+  public indexExprList(nodes: Read<readonly SyntaxIndexExpr[]>): AstList {
+    const ids: int[] = [];
+
+    for (const node of nodes) {
+      const id =
+        this.astFlattenerComposition.expressionFlattener.indexExpr(node);
+
+      ids.push(id);
+    }
+
+    return this.pushExprIds(ids);
+  }
+
+  public moduleNameList(nodes: Read<readonly ModuleName[]>): AstList {
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.moduleNames.length;
+
+    for (const node of nodes) {
+      this.astFlattenerComposition.astFlattenerContext.moduleNames.push(node);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.moduleNames.length,
+    };
+  }
+
+  public objectTypeFieldList(
+    nodes: Read<readonly SyntaxObjectTypeField[]>,
+  ): AstList {
+    const flat: ObjectTypeField[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.typeFlattener.objectTypeField(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.objectTypeFields.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.objectTypeFields.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.objectTypeFields
+        .length,
+    };
+  }
+
+  public paramList(nodes: Read<readonly SyntaxParam[]>): AstList {
+    const flat: Param[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.declarationFlattener.param(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.params.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.params.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.params.length,
+    };
+  }
+
+  public propertyList(nodes: Read<readonly SyntaxProperty[]>): AstList {
+    const flat: Property[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.expressionFlattener.property(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.properties.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.properties.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.properties.length,
+    };
+  }
+
+  public stmtList(nodes: Read<readonly SyntaxStmt[]>): AstList {
+    const ids: int[] = [];
+
+    for (const node of nodes) {
+      const id = this.astFlattenerComposition.statementFlattener.stmt(node);
+
+      ids.push(id);
+    }
+
+    return this.pushStmtIds(ids);
+  }
+
+  public switchCaseList(nodes: Read<readonly SyntaxSwitchCase[]>): AstList {
+    const flat: SwitchCase[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.statementFlattener.switchCase(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.switchCases.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.switchCases.push(record);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.switchCases.length,
+    };
+  }
+
+  public tupleElementList(nodes: Read<readonly SyntaxTupleElement[]>): AstList {
+    const flat: TupleElement[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.typeFlattener.tupleElement(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.tupleElements.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.tupleElements.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.tupleElements
+        .length,
+    };
+  }
+
+  public typeParamDeclList(
+    nodes: Read<readonly SyntaxTypeParamDecl[]>,
+  ): AstList {
+    const flat: TypeParamDecl[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.typeFlattener.typeParamDecl(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.typeParamDecls.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.typeParamDecls.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.typeParamDecls
+        .length,
+    };
+  }
+
+  public typeRefList(nodes: Read<readonly SyntaxTypeRef[]>): AstList {
+    const ids: int[] = [];
+
+    for (const node of nodes) {
+      const id = this.astFlattenerComposition.typeFlattener.typeRef(node);
+
+      ids.push(id);
+    }
+
+    return this.pushTypeRefIds(ids);
+  }
+
+  public varDeclaratorList(
+    nodes: Read<readonly SyntaxVarDeclarator[]>,
+  ): AstList {
+    const flat: VarDeclarator[] = [];
+
+    for (const node of nodes) {
+      const record =
+        this.astFlattenerComposition.statementFlattener.varDeclarator(node);
+
+      flat.push(record);
+    }
+
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.varDeclarators.length;
+
+    for (const record of flat) {
+      this.astFlattenerComposition.astFlattenerContext.varDeclarators.push(
+        record,
+      );
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.varDeclarators
+        .length,
+    };
+  }
+
+  public textList(texts: Read<readonly string[]>): AstList {
+    const start = this.astFlattenerComposition.astFlattenerContext.texts.length;
+
+    for (const text of texts) {
+      this.astFlattenerComposition.astFlattenerContext.texts.push(text);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.texts.length,
+    };
+  }
+
+  private pushExprIds(ids: Read<int[]>): AstList {
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.exprIds.length;
+
+    for (const id of ids) {
+      this.astFlattenerComposition.astFlattenerContext.exprIds.push(id);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.exprIds.length,
+    };
+  }
+
+  public pushStmtIds(ids: Read<int[]>): AstList {
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.stmtIds.length;
+
+    for (const id of ids) {
+      this.astFlattenerComposition.astFlattenerContext.stmtIds.push(id);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.stmtIds.length,
+    };
+  }
+
+  public pushTypeRefIds(ids: Read<int[]>): AstList {
+    const start =
+      this.astFlattenerComposition.astFlattenerContext.typeRefIds.length;
+
+    for (const id of ids) {
+      this.astFlattenerComposition.astFlattenerContext.typeRefIds.push(id);
+    }
+
+    return {
+      start,
+      end: this.astFlattenerComposition.astFlattenerContext.typeRefIds.length,
+    };
+  }
+
+  public blockStmtAt(node: Read<SyntaxBlockStmt | undefined>): int | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.astFlattenerComposition.statementFlattener.blockStmt(node);
+  }
+
+  public classMemberAt(
+    node: Read<SyntaxClassMember | undefined>,
+  ): ClassMember | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.astFlattenerComposition.declarationFlattener.classMember(node);
+  }
+
+  public exprAt(node: Read<SyntaxExpr | undefined>): int | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.astFlattenerComposition.expressionFlattener.expr(node);
+  }
+
+  public stmtAt(node: Read<SyntaxStmt | undefined>): int | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.astFlattenerComposition.statementFlattener.stmt(node);
+  }
+
+  public typeRefAt(node: Read<SyntaxTypeRef | undefined>): int | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.astFlattenerComposition.typeFlattener.typeRef(node);
+  }
+
+  public unsafeMarkAt(
+    node: Read<SyntaxUnsafeMark | undefined>,
+  ): UnsafeMark | undefined {
+    if (node == undefined) {
+      return undefined;
+    }
+
+    return this.astFlattenerComposition.declarationFlattener.unsafeMark(node);
+  }
+}

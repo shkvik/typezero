@@ -17,12 +17,12 @@ function signalNumber(signal: Signal): int {
 }
 
 class SignalListener {
-  public readonly signal: Signal;
-  public readonly once: boolean;
-  public readonly run?: () => void;
-  public readonly runAsync?: () => Promise<void>;
+  readonly signal: Signal;
+  readonly once: boolean;
+  readonly run?: () => void;
+  readonly runAsync?: () => Promise<void>;
 
-  public constructor(
+  constructor(
     signal: Signal,
     once: boolean,
     run?: () => void,
@@ -43,7 +43,7 @@ class SignalListeners {
   private items: SignalListener[];
   private started: boolean;
 
-  public constructor() {
+  constructor() {
     this.items = [];
     this.started = false;
   }

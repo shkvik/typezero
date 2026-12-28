@@ -1,0 +1,114 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ImportDecl,
+  ModuleName,
+} from "../../../../program/ast/types/ast.types.modules.tz";
+import { Program } from "../../../../program/module/types/module.types.tz";
+import { ModuleBinderComposition } from "../module-binder-composition.tz";
+
+export class ImportBinder {
+  constructor(
+    private readonly moduleBinderComposition: ModuleBinderComposition,
+  ) {}
+
+  public bindImports(program: Read<Program>, at: int): void {
+    const tree = program.tree;
+
+    const module = this.moduleBinderComposition.moduleLookup.moduleAt(
+      program,
+      at,
+    );
+    if (module == undefined) {
+      return;
+    }
+
+    for (const decl of tree.importsOf(module.file.importsList)) {
+      this.bindImport(program, at, decl);
+    }
+
+    for (const decl of tree.importsOf(module.implicitList)) {
+      this.bindImport(program, at, decl);
+    }
+  }
+
+  private bindImport(program: Read<Program>, at: int, decl: ImportDecl): void {
+    const tree = program.tree;
+
+    const from = decl.from;
+    const source = this.moduleBinderComposition.moduleLookup.linkedIndex(
+      program,
+      at,
+      from,
+    );
+    if (source == undefined) {
+      return;
+    }
+
+    this.moduleBinderComposition.exportBinder.exportsOf(program, source);
+
+    for (const name of tree.namesOf(decl.namesList)) {
+      this.importName(program, at, source, from.path, name);
+    }
+  }
+
+  private importName(
+    program: Read<Program>,
+    at: int,
+    source: int,
+    path: string,
+    name: ModuleName,
+  ): void {
+    const target = this.moduleBinderComposition.exportBinder.exportedBy(
+      program,
+      at,
+      source,
+      path,
+      name,
+    );
+    if (target == undefined) {
+      return;
+    }
+
+    const word = name.as;
+    if (this.moduleBinderComposition.moduleLookup.isDeclaredAt(at, word)) {
+      this.moduleBinderComposition.binderErrors.report(
+        at,
+        name.asLoc,
+        Code.ImportConflictsWithDeclaration,
+        {
+          word,
+          other: name.name,
+          path,
+        },
+      );
+
+      return;
+    }
+
+    const previous = this.moduleBinderComposition.moduleLookup.importAt(
+      at,
+      word,
+    );
+    if (previous != undefined) {
+      const other = this.moduleBinderComposition.moduleLookup.lineOf(
+        program,
+        at,
+        previous.loc,
+      );
+
+      this.moduleBinderComposition.binderErrors.report(
+        at,
+        name.asLoc,
+        Code.DuplicateImport,
+        { word, other },
+      );
+
+      return;
+    }
+
+    const bound = this.moduleBinderComposition.ordered[at];
+    if (bound != undefined) {
+      bound.imports.set(word, { target, loc: name.asLoc });
+    }
+  }
+}

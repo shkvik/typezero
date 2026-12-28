@@ -1,0 +1,292 @@
+import { LibraryMentions } from "../../library-mentions/library-mentions.tz";
+import { join } from "node:path";
+import { ModulePath } from "../../../program/ast/types/ast.types.modules.tz";
+import { kLibrary } from "../../../program/library/library-modules/const/library-modules.const.tz";
+import { kBuiltinSources } from "../../../program/library/library-modules/const/library-modules.const.tables.tz";
+import {
+  LibraryAccess,
+  LibraryModule,
+} from "../../../program/library/library-modules/types/library-modules.types.tz";
+import { kDeclarationExtension } from "../../../program/module/const/module.const.tz";
+import {
+  BuiltinFile,
+  LinkKind,
+  ModuleLink,
+  ParsedFile as FlatParsedFile,
+  SourcePiece,
+  SourceText,
+} from "../../../program/module/types/module.types.tz";
+import { Token } from "../../token/types/token.types.tz";
+import { ModuleState, OpenModule } from "../types/loader.types.tz";
+import { kLineBreak, kMapLibrary } from "../const/loader.const.tz";
+import { ParsedFile } from "../../../program/syntax/types/syntax.types.files.tz";
+import {
+  ImportDecl,
+  SourceFile,
+} from "../../../program/syntax/types/syntax.types.modules.tz";
+import { LoaderComposition } from "../loader-composition.tz";
+
+export class LibraryLoader {
+  private readonly mentions: LibraryMentions;
+  private readonly libraries: Map<string, int>;
+
+  constructor(
+    private readonly loaderComposition: LoaderComposition,
+    private readonly libraryDirectory: string,
+  ) {
+    this.mentions = new LibraryMentions();
+    this.libraries = new Map<string, int>();
+  }
+
+  public linkedImplicit(from: ModulePath): ModuleLink {
+    return this.linkedNamed(from, from.path);
+  }
+
+  public linkedNamed(from: ModulePath, name: string): ModuleLink {
+    const library = kLibrary.named(name);
+    if (library == undefined) {
+      return { kind: LinkKind.Missing, from };
+    }
+
+    return this.linkedLibrary(from, library);
+  }
+
+  private linkedLibrary(
+    from: ModulePath,
+    library: Read<LibraryModule>,
+  ): ModuleLink {
+    const target = this.libraryId(library);
+    if (target == undefined) {
+      return { kind: LinkKind.Missing, from };
+    }
+
+    return { kind: LinkKind.Module, from, target };
+  }
+
+  private libraryId(library: Read<LibraryModule>): int | undefined {
+    const known = this.libraries.get(library.name);
+    if (known != undefined) {
+      return known;
+    }
+
+    const module = this.openLibrary(library);
+    if (module == undefined) {
+      return undefined;
+    }
+
+    this.libraries.set(library.name, module);
+
+    return module;
+  }
+
+  public loadGlobals(): int[] {
+    const ids: int[] = [];
+
+    for (const library of kLibrary.globalModules()) {
+      const id = this.libraryId(library);
+      if (id == undefined) {
+        continue;
+      }
+
+      ids.push(id);
+
+      if (this.loaderComposition.moduleLoader.stateOf(id) == ModuleState.New) {
+        this.loaderComposition.moduleLoader.visit(id);
+      }
+    }
+
+    return ids;
+  }
+
+  public loadRuntime(): void {
+    for (const library of kLibrary.runtimeModules()) {
+      this.runtimeVisited(library);
+    }
+
+    if (this.mentions.hasRegex()) {
+      this.accessVisited(LibraryAccess.Mentioned);
+    }
+    if (this.mentions.hasRegexText()) {
+      this.accessVisited(LibraryAccess.Parsed);
+    }
+
+    const map = kLibrary.named(kMapLibrary);
+    if (map != undefined) {
+      this.runtimeVisited(map);
+    }
+  }
+
+  private accessVisited(access: LibraryAccess): void {
+    for (const library of kLibrary.modulesOf(access)) {
+      this.runtimeVisited(library);
+    }
+  }
+
+  private runtimeVisited(library: Read<LibraryModule>): void {
+    const id = this.libraryId(library);
+    if (
+      id != undefined &&
+      this.loaderComposition.moduleLoader.stateOf(id) == ModuleState.New
+    ) {
+      this.loaderComposition.moduleLoader.visit(id);
+    }
+  }
+
+  private openLibrary(library: Read<LibraryModule>): int | undefined {
+    const file = join(this.libraryDirectory, library.file);
+    if (file.endsWith(kDeclarationExtension)) {
+      return this.openDeclared(library, file);
+    }
+
+    const source = this.librarySource(library, file);
+    if (source == undefined) {
+      return undefined;
+    }
+
+    return this.loaderComposition.fileLoader.openSource(
+      source,
+      file,
+      library.name,
+    );
+  }
+
+  private openDeclared(
+    library: Read<LibraryModule>,
+    file: string,
+  ): int | undefined {
+    const path = this.loaderComposition.fileLoader.slashed(file);
+    const text = this.loaderComposition.fileLoader.read(file, path);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const source: SourceText = { path, text, isLibrary: true };
+    const declaration =
+      this.loaderComposition.loaderContext.parser.parseDeclaration(source);
+    const parsed: ParsedFile = {
+      source: declaration.source,
+      file: {
+        items: declaration.file.items,
+        imports: declaration.file.imports,
+        exports: declaration.file.exports,
+        fieldNames: new Set<string>(),
+        stringConstants: new Map<string, string[]>(),
+      },
+      errors: declaration.errors,
+    };
+    const id = this.loaderComposition.loaderContext.opened.length;
+    const module: OpenModule = {
+      id,
+      name: library.name,
+      file,
+      parsed,
+      links: [],
+      implicit: [],
+      partItems: [],
+      isDeclarationOnly: true,
+      declared: declaration.file.classes,
+      problems: [],
+      state: ModuleState.New,
+    };
+
+    this.loaderComposition.loaderContext.opened.push(module);
+
+    return id;
+  }
+
+  private librarySource(
+    library: Read<LibraryModule>,
+    file: string,
+  ): SourceText | undefined {
+    const path = this.loaderComposition.fileLoader.slashed(file);
+    const main = this.loaderComposition.fileLoader.read(file, path);
+    if (main == undefined) {
+      return undefined;
+    }
+    if (library.parts.length == 0) {
+      return { path, text: main, isLibrary: true };
+    }
+
+    let length = main.length;
+    const texts: Buffer[] = [main];
+    const pieces: SourcePiece[] = [{ path, start: 0 }];
+
+    for (const part of library.parts) {
+      const partFile = join(this.libraryDirectory, part);
+      const partPath = this.loaderComposition.fileLoader.slashed(partFile);
+      const text = this.loaderComposition.fileLoader.read(partFile, partPath);
+      if (text == undefined) {
+        return undefined;
+      }
+
+      const separator = Buffer.from(kLineBreak);
+      const start = length + separator.length;
+      const size = text.length;
+
+      texts.push(separator);
+      texts.push(text);
+      pieces.push({ path: partPath, start });
+      length = start + size;
+    }
+
+    const text = Buffer.concat(texts);
+
+    return { path, text, isLibrary: true, pieces };
+  }
+
+  public implicitImports(
+    isLibrary: boolean,
+    file: Read<SourceFile>,
+    tokens: Read<Token[]>,
+  ): ImportDecl[] {
+    this.mentions.regexNoted(tokens);
+
+    if (isLibrary) {
+      return [];
+    }
+
+    return this.mentions.imports(tokens, file);
+  }
+
+  private flatParsed(parsed: Own<ParsedFile>): FlatParsedFile {
+    const ids = this.loaderComposition.loaderContext.flattener.itemIds(
+      parsed.file.items,
+    );
+    const itemsList =
+      this.loaderComposition.loaderContext.flattener.stmtIdList(ids);
+    const importsList =
+      this.loaderComposition.loaderContext.flattener.importsOf(
+        parsed.file.imports,
+      );
+    const exportsList =
+      this.loaderComposition.loaderContext.flattener.exportsOf(
+        parsed.file.exports,
+      );
+
+    return {
+      source: parsed.source,
+      file: { itemsList, importsList, exportsList },
+      errors: parsed.errors,
+    };
+  }
+
+  public builtins(): BuiltinFile[] {
+    const files: BuiltinFile[] = [];
+
+    for (const builtin of kBuiltinSources) {
+      const file = join(this.libraryDirectory, builtin.file);
+      const path = this.loaderComposition.fileLoader.slashed(file);
+      const text = this.loaderComposition.fileLoader.read(file, path);
+      if (text != undefined) {
+        const source: SourceText = { path, text, isLibrary: true };
+        const parsed =
+          this.loaderComposition.loaderContext.parser.parseFile(source);
+        const flat = this.flatParsed(parsed);
+
+        files.push({ text: builtin.text, parsed: flat });
+      }
+    }
+
+    return files;
+  }
+}

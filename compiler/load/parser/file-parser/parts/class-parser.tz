@@ -1,0 +1,583 @@
+import { replace } from "tz:mem";
+import {
+  UnsafeMark,
+  FunctionDecl,
+} from "../../../../program/syntax/types/syntax.types.functions.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Token, TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { BodySource } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FieldKind,
+  FieldPresence,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  ClassDeclDraft,
+  MemberName,
+  Modifiers,
+} from "../types/file-parser.types.classes.tz";
+import {
+  kCLayoutName,
+  kInPlaceDecorator,
+  kLayoutEnum,
+  kLayoutOption,
+  kUnsafeDecorator,
+} from "../const/file-parser.const.classes.tz";
+import {
+  ClassDecl,
+  Decorator,
+} from "../../../../program/syntax/types/syntax.types.classes.tz";
+import {
+  Expr,
+  ObjectLitExpr,
+} from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import { BlockStmt } from "../../../../program/syntax/types/syntax.types.statements.tz";
+import { TypeRef } from "../../../../program/syntax/types/syntax.types.types.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class ClassParser {
+  private unsafeMark?: UnsafeMark;
+
+  constructor(private readonly parserComposition: ParserComposition) {
+    this.unsafeMark = undefined;
+  }
+
+  public classDeclaration(): ClassDeclDraft {
+    this.unsafeMark = undefined;
+
+    if (!this.classNameAhead()) {
+      const next = this.parserComposition.parserContext.cursor.lookahead();
+
+      this.parserComposition.parserContext.cursor.report(
+        next.start,
+        Code.ClassNeedsName,
+      );
+    }
+
+    return this.classDecl();
+  }
+
+  public readonly finishedClass(draft: Own<ClassDeclDraft>): ClassDecl {
+    return {
+      kind: StmtKind.Class,
+      loc: draft.loc,
+      name: draft.name,
+      isAbstract: draft.isAbstract,
+      isPartial: draft.isPartial,
+      isInPlace: draft.isInPlace,
+      isCLayout: draft.isCLayout,
+      base: draft.base,
+      interfaces: draft.interfaces,
+      fields: draft.fields,
+      methods: draft.methods,
+      constructors: draft.constructors,
+      decorators: draft.decorators,
+      typeParams: draft.typeParams,
+      source: draft.source,
+    };
+  }
+
+  public decoratedClass(
+    decl: Own<ClassDecl>,
+    decorators: Own<Decorator[]>,
+  ): ClassDecl {
+    const all = decorators.concat(decl.decorators);
+    const kept: Decorator[] = [];
+    let isMarked = decl.isInPlace;
+    let isCLayout = decl.isCLayout;
+    let next = all.pop();
+
+    while (next != undefined) {
+      if (this.isInPlaceMark(next.expr)) {
+        isMarked = true;
+        isCLayout = isCLayout || this.isCLayoutMark(next.expr, next.loc);
+      } else {
+        kept.push(next);
+      }
+
+      next = all.pop();
+    }
+
+    kept.reverse();
+
+    return {
+      kind: StmtKind.Class,
+      loc: decl.loc,
+      name: decl.name,
+      isAbstract: decl.isAbstract,
+      isPartial: decl.isPartial,
+      isInPlace: isMarked,
+      isCLayout,
+      base: decl.base,
+      interfaces: decl.interfaces,
+      fields: decl.fields,
+      methods: decl.methods,
+      constructors: decl.constructors,
+      decorators: kept,
+      typeParams: decl.typeParams,
+      source: decl.source,
+    };
+  }
+
+  public readonly withBody(
+    fn: Own<FunctionDecl>,
+    body: Own<BlockStmt>,
+    bodySource: BodySource,
+  ): FunctionDecl {
+    return {
+      kind: StmtKind.Function,
+      unsafe: fn.unsafe,
+      loc: fn.loc,
+      name: fn.name,
+      typeParams: fn.typeParams,
+      params: fn.params,
+      returnType: fn.returnType,
+      body,
+      source: fn.source,
+      isArrow: fn.isArrow,
+      concise: fn.concise,
+      ownName: fn.ownName,
+      place: fn.place,
+      bodySource,
+      isGenerator: fn.isGenerator,
+      isAsync: fn.isAsync,
+      role: fn.role,
+    };
+  }
+
+  public readonly classNameAhead(): boolean {
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    return kTokenTable.isName(next.kind);
+  }
+
+  public classDecl(): ClassDeclDraft {
+    const keyword = this.parserComposition.parserContext.cursor.next();
+    const word = this.classNameWord();
+    const named = word ?? keyword;
+    const typeParams =
+      this.parserComposition.functionParser.optionalTypeParams();
+    const base = this.classBase();
+    const interfaces = this.implementedTypes();
+    const declaration: ClassDeclDraft = {
+      kind: StmtKind.Class,
+      loc: named.start,
+      name: word?.text,
+      isAbstract: false,
+      isPartial: false,
+      isInPlace: false,
+      isCLayout: false,
+      base,
+      interfaces,
+      fields: [],
+      methods: [],
+      constructors: [],
+      decorators: [],
+      typeParams,
+    };
+
+    if (
+      !this.parserComposition.parserContext.cursor.expect(
+        TokenKind.LBrace,
+        Code.ExpectedClassMembersStart,
+      )
+    ) {
+      return declaration;
+    }
+
+    const outer = this.parserComposition.parserContext.place;
+
+    this.parserComposition.parserContext.place = {
+      ...outer,
+      isObjectMethod: false,
+    };
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RBrace)
+    ) {
+      this.parserComposition.classMemberParser.classMember(declaration);
+      if (this.parserComposition.parserContext.cursor.isRecovering()) {
+        this.skipClassMember();
+        this.parserComposition.parserContext.cursor.stopRecovering();
+      }
+    }
+
+    this.parserComposition.parserContext.place = outer;
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RBrace,
+      Code.ExpectedClassClose,
+    );
+    declaration.source = this.parserComposition.parserContext.cursor.spanFrom(
+      keyword.start,
+    );
+
+    return declaration;
+  }
+
+  public classBase(): TypeRef | undefined {
+    if (
+      !this.parserComposition.parserContext.cursor.accept(TokenKind.Extends)
+    ) {
+      return undefined;
+    }
+    if (!this.valueBaseAhead()) {
+      return this.parserComposition.typeParser.primaryType();
+    }
+
+    const token = this.parserComposition.parserContext.cursor.peek();
+    if (token.kind != TokenKind.LBrace) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.ExtendsExpression,
+      );
+    }
+
+    this.parserComposition.callParser.callOrMember();
+    this.baseTypeArguments();
+
+    return undefined;
+  }
+
+  private baseTypeArguments(): TypeRef[] {
+    if (!this.parserComposition.parserContext.cursor.is(TokenKind.Less)) {
+      return [];
+    }
+
+    return this.parserComposition.typeParser.typeArguments();
+  }
+
+  private valueBaseAhead(): boolean {
+    if (!this.parserComposition.parserContext.cursor.atName()) {
+      return true;
+    }
+
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+
+    switch (next.kind) {
+      case TokenKind.LParen:
+      case TokenKind.Dot:
+      case TokenKind.LBracket:
+        return true;
+      case TokenKind.Less:
+        return this.genericCallAhead();
+      default:
+        return false;
+    }
+  }
+
+  private genericCallAhead(): boolean {
+    const start = this.parserComposition.parserContext.cursor.mark();
+
+    this.parserComposition.parserContext.cursor.next();
+    const typeArguments =
+      this.parserComposition.typeParser.tryTypeArguments(true);
+
+    this.parserComposition.parserContext.cursor.reset(start);
+
+    return typeArguments != undefined;
+  }
+
+  public implementedTypes(): TypeRef[] {
+    const interfaces: TypeRef[] = [];
+
+    if (
+      !this.parserComposition.parserContext.cursor.accept(TokenKind.Implements)
+    ) {
+      return interfaces;
+    }
+
+    do {
+      const implemented = this.parserComposition.typeParser.primaryType();
+
+      interfaces.push(implemented);
+    } while (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+    );
+
+    return interfaces;
+  }
+
+  public skipClassMember(): void {
+    if (this.parserComposition.parserContext.cursor.statementEnded()) {
+      return;
+    }
+
+    while (
+      !this.parserComposition.parserContext.cursor.is(TokenKind.End) &&
+      !this.parserComposition.parserContext.cursor.is(TokenKind.RBrace)
+    ) {
+      if (this.parserComposition.parserContext.cursor.accept(TokenKind.Semi)) {
+        return;
+      }
+      if (
+        this.parserComposition.parserContext.cursor.accept(TokenKind.LBrace)
+      ) {
+        this.parserComposition.parserContext.cursor.skipToClosingBrace();
+      } else {
+        this.parserComposition.parserContext.cursor.next();
+      }
+
+      const token = this.parserComposition.parserContext.cursor.peek();
+      if (token.newline) {
+        return;
+      }
+    }
+  }
+
+  public decorators(): Decorator[] {
+    const decorators: Decorator[] = [];
+
+    while (this.parserComposition.parserContext.cursor.is(TokenKind.At)) {
+      const at = this.parserComposition.parserContext.cursor.next();
+      const loc = at.start;
+      const expr = this.decoratorExpr();
+      if (expr != undefined && this.isUnsafeDecorator(expr)) {
+        this.unsafeMark = { loc, options: this.unsafeOptions(expr) };
+      } else if (expr != undefined) {
+        decorators.push({ loc, expr });
+      }
+      if (this.parserComposition.parserContext.cursor.isRecovering()) {
+        break;
+      }
+    }
+
+    return decorators;
+  }
+
+  private decoratorExpr(): Expr | undefined {
+    if (this.parserComposition.parserContext.cursor.accept(TokenKind.LParen)) {
+      const inner = this.parserComposition.expressionParser.sequence();
+
+      this.parserComposition.parserContext.cursor.expect(
+        TokenKind.RParen,
+        Code.ExpectedDecoratorClose,
+      );
+
+      return inner;
+    }
+    if (!this.parserComposition.parserContext.cursor.atName()) {
+      const token = this.parserComposition.parserContext.cursor.peek();
+
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedDecoratorName,
+        {
+          found: token.kind,
+        },
+      );
+
+      return undefined;
+    }
+
+    const head = this.parserComposition.parserContext.cursor.next();
+    let expr: Expr = {
+      kind: ExprKind.Name,
+      loc: head.start,
+      name: head.text,
+      known: head.known,
+      typeArgs: [],
+    };
+
+    while (this.parserComposition.parserContext.cursor.is(TokenKind.Dot)) {
+      if (!this.parserComposition.callParser.dotAhead()) {
+        this.parserComposition.callParser.brokenDot();
+
+        return expr;
+      }
+
+      expr = this.parserComposition.callParser.dotLink(expr);
+    }
+
+    if (this.parserComposition.parserContext.cursor.is(TokenKind.LParen)) {
+      return this.parserComposition.callParser.callLink(expr, false);
+    }
+
+    return expr;
+  }
+
+  private readonly isInPlaceMark(expr: Read<Expr>): boolean {
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = expr.callee;
+
+    return callee.kind == ExprKind.Name && callee.name == kInPlaceDecorator;
+  }
+
+  private isCLayoutMark(expr: Read<Expr>, loc: int): boolean {
+    if (expr.kind != ExprKind.Call || expr.args.length == 0) {
+      return false;
+    }
+
+    const first = expr.args[0]?.expr;
+    const isOne = expr.args.length == 1 && first != undefined;
+    if (isOne && first.kind == ExprKind.ObjectLit) {
+      if (this.isCLayoutOption(first)) {
+        return true;
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.report(loc, Code.InPlaceLayout);
+
+    return false;
+  }
+
+  private readonly isCLayoutOption(options: Read<ObjectLitExpr>): boolean {
+    const property = options.props[0];
+    if (options.props.length != 1 || property == undefined) {
+      return false;
+    }
+
+    const value = property.value;
+    if (property.name != kLayoutOption || value.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const owner = value.object;
+
+    return (
+      owner.kind == ExprKind.Name &&
+      owner.name == kLayoutEnum &&
+      value.name == kCLayoutName
+    );
+  }
+
+  private readonly isUnsafeDecorator(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = expr.callee;
+
+    return callee.kind == ExprKind.Name && callee.name == kUnsafeDecorator;
+  }
+
+  private readonly unsafeOptions(expr: Read<Expr>): Expr | undefined {
+    if (expr.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const first = expr.args[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    return this.parserComposition.expressionCopier.copyExpr(first.expr);
+  }
+
+  public rejectDecorators(decorators: Read<Decorator[]>): void {
+    const first = decorators[0];
+    if (first != undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        first.loc,
+        Code.DecoratorTarget,
+      );
+    }
+  }
+
+  public classField(
+    declaration: ClassDeclDraft,
+    modifiers: Read<Modifiers>,
+    decorators: Own<Decorator[]>,
+    loc: int,
+    member: MemberName,
+  ): void {
+    if (modifiers.isAbstract) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.AbstractFields,
+      );
+    }
+
+    const presence = this.fieldPresence();
+    const type = this.parserComposition.typeParser.typeAnnotation();
+    const init = this.parserComposition.variableParser.initializer();
+    const after = this.parserComposition.parserContext.cursor.peek();
+    const ended =
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Semi) ||
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Comma) ||
+      after.kind == TokenKind.RBrace ||
+      after.newline;
+    if (!ended) {
+      return this.parserComposition.parserContext.cursor.error(
+        after.start,
+        Code.ExpectedSemicolonAfterField,
+        {
+          found: after.kind,
+        },
+      );
+    }
+
+    declaration.fields.push({
+      name: member.name,
+      loc: member.loc,
+      type,
+      init,
+      form: this.fieldKind(modifiers),
+      presence,
+      readonly: modifiers.readonly,
+      isOverride: modifiers.isOverride,
+      access: modifiers.access,
+      decorators,
+      accessor: modifiers.accessor,
+    });
+  }
+
+  private fieldPresence(): FieldPresence {
+    const suffix = this.parserComposition.parserContext.cursor.peek();
+
+    if (
+      this.parserComposition.parserContext.cursor.accept(TokenKind.Question)
+    ) {
+      return FieldPresence.Optional;
+    }
+    if (suffix.kind == TokenKind.Bang && !suffix.newline) {
+      this.parserComposition.parserContext.cursor.next();
+
+      return FieldPresence.Definite;
+    }
+
+    return FieldPresence.Required;
+  }
+
+  public readonly isConstructor(declaration: FunctionDecl): boolean {
+    const role = declaration.role;
+
+    return role != undefined && role.method == MethodKind.Constructor;
+  }
+
+  private classNameWord(): Token | undefined {
+    if (!this.parserComposition.parserContext.cursor.atName()) {
+      return undefined;
+    }
+
+    return this.parserComposition.parserContext.cursor.next();
+  }
+
+  public readonly methodDecorators(
+    decorators: Own<Decorator[]>,
+    constructor: boolean,
+  ): Decorator[] {
+    if (constructor) {
+      return [];
+    }
+
+    return decorators;
+  }
+
+  private readonly fieldKind(modifiers: Read<Modifiers>): FieldKind {
+    if (modifiers.isStatic) {
+      return FieldKind.Static;
+    }
+
+    return FieldKind.Instance;
+  }
+
+  public takenUnsafe(): UnsafeMark | undefined {
+    return replace(this.unsafeMark, undefined);
+  }
+}

@@ -108,19 +108,19 @@ export type SocketOperationError =
 
 /** One end of a connection: an address and a port, or a path and 0. */
 export declare class Endpoint {
-  public readonly address: string;
-  public readonly port: int;
+  readonly address: string;
+  readonly port: int;
 
-  public constructor(address: string, port: int);
+  constructor(address: string, port: int);
 }
 
 /** What `receiveFrom` gives: the data and who sent it. */
 export declare class Datagram {
-  public readonly data: Uint8Array;
-  public readonly address: string;
-  public readonly port: int;
+  readonly data: Uint8Array;
+  readonly address: string;
+  readonly port: int;
 
-  public constructor(data: Read<Uint8Array>, address: string, port: int);
+  constructor(data: Read<Uint8Array>, address: string, port: int);
 }
 
 /**
@@ -133,11 +133,11 @@ export declare class Datagram {
  * const acceptedResult = await server.accept();
  */
 export declare class Socket {
-  public readonly domain: SocketDomain;
-  public readonly type: SocketKind;
-  public readonly protocol: int;
+  readonly domain: SocketDomain;
+  readonly type: SocketKind;
+  readonly protocol: int;
 
-  public constructor(options: Read<SocketOptions>);
+  constructor(options: Read<SocketOptions>);
 
   /** Gives the socket an address of its own; "" is any address. */
   public bind(address: Read<SocketAddress>): Result<void, SocketOperationError>;

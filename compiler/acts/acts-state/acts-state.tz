@@ -27,7 +27,7 @@ export class ActsState {
   private fulls: int[];
   private isWaiting: boolean;
 
-  public constructor(width: int) {
+  constructor(width: int) {
     this.kinds = [];
     this.firms = [];
     this.firsts = [];

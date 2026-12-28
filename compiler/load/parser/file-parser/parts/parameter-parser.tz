@@ -1,0 +1,289 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TokenKind } from "../../../token/types/token.types.tz";
+import { kTokenTable } from "../../../token/const/token.const.tz";
+import {
+  ParamKind,
+  ParamProperty,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { Access } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  ParamName,
+  ParamPattern,
+} from "../types/file-parser.types.functions.tz";
+import { Expr } from "../../../../program/syntax/types/syntax.types.expressions.tz";
+import {
+  Param,
+  ParamForm,
+} from "../../../../program/syntax/types/syntax.types.functions.tz";
+import { ParserComposition } from "../parser-composition.tz";
+
+export class ParameterParser {
+  constructor(private readonly parserComposition: ParserComposition) {}
+
+  public params(
+    arrow: boolean,
+    constructor: boolean,
+    patterns: ParamPattern[],
+  ): Param[] {
+    const opened = this.openParams(arrow);
+    const params: Param[] = [];
+
+    while (
+      this.parserComposition.parserContext.cursor.insideList(TokenKind.RParen)
+    ) {
+      const param = this.param(constructor, patterns);
+      if (param == undefined) {
+        return this.brokenParams(params, opened);
+      }
+
+      const rest = param.form.kind == ParamKind.Rest;
+      const paramLoc = param.loc;
+
+      params.push(param);
+      if (
+        !this.parserComposition.parserContext.cursor.accept(TokenKind.Comma)
+      ) {
+        break;
+      }
+      if (
+        rest &&
+        !this.parserComposition.parserContext.cursor.is(TokenKind.RParen)
+      ) {
+        this.parserComposition.parserContext.cursor.report(
+          paramLoc,
+          Code.RestParameterNotLast,
+        );
+      }
+    }
+
+    this.parserComposition.parserContext.cursor.expect(
+      TokenKind.RParen,
+      Code.ExpectedParametersClose,
+    );
+
+    return params;
+  }
+
+  private brokenParams(params: Own<Param[]>, opened: boolean): Param[] {
+    if (opened) {
+      this.parserComposition.parserContext.cursor.skipToClosingParen();
+    }
+
+    return params;
+  }
+
+  private param(
+    constructor: boolean,
+    patterns: ParamPattern[],
+  ): Param | undefined {
+    const decorators = this.parserComposition.classParser.decorators();
+
+    if (this.parserComposition.parserContext.cursor.isRecovering()) {
+      return undefined;
+    }
+
+    const property = this.paramModifiers(constructor);
+    const rest = this.parserComposition.parserContext.cursor.accept(
+      TokenKind.Ellipsis,
+    );
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const loc = token.start;
+    const named = this.paramName(rest, patterns);
+    if (named == undefined) {
+      return undefined;
+    }
+
+    const optional = this.parserComposition.parserContext.cursor.accept(
+      TokenKind.Question,
+    );
+    const type = this.parserComposition.typeParser.typeAnnotation();
+    const defaultValue = this.paramDefault(optional);
+    if (rest && (optional || defaultValue != undefined)) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.RestParameterOptional,
+      );
+    }
+
+    const form = this.paramForm(rest, optional, defaultValue);
+
+    return {
+      name: named.name,
+      loc,
+      type,
+      form,
+      property,
+      pattern: named.pattern,
+      decorators,
+    };
+  }
+
+  private paramName(
+    rest: boolean,
+    patterns: ParamPattern[],
+  ): ParamName | undefined {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const named = this.parserComposition.parserContext.cursor.atNameOrThis();
+    const reserved = !named && kTokenTable.isKeyword(token.kind);
+    if (reserved) {
+      this.parserComposition.parserContext.cursor.report(
+        token.start,
+        Code.KeywordAsParameterName,
+        {
+          word: token.text,
+        },
+      );
+    }
+    if (named || reserved) {
+      this.parserComposition.parserContext.cursor.next();
+
+      return { name: token.text };
+    }
+
+    const patternStarts =
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBrace) ||
+      this.parserComposition.parserContext.cursor.is(TokenKind.LBracket);
+    if (patternStarts && !rest) {
+      const bound = this.parserComposition.patternParser.bindingPattern();
+      const name = this.parserComposition.hiddenNames.hiddenName();
+      const pattern = this.parserComposition.parserContext.cursor.spanFrom(
+        token.start,
+      );
+
+      patterns.push({ name, pattern: bound });
+
+      return { name, pattern };
+    }
+
+    if (rest) {
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedParameterAfterRest,
+      );
+    } else {
+      this.parserComposition.parserContext.cursor.error(
+        token.start,
+        Code.ExpectedParameterName,
+      );
+    }
+
+    return undefined;
+  }
+
+  private paramDefault(optional: boolean): Expr | undefined {
+    const assign = this.parserComposition.parserContext.cursor.peek();
+    if (assign.kind != TokenKind.Assign) {
+      return undefined;
+    }
+    if (optional) {
+      this.parserComposition.parserContext.cursor.report(
+        assign.start,
+        Code.DefaultMakesOptional,
+      );
+    }
+
+    this.parserComposition.parserContext.cursor.next();
+
+    return this.parserComposition.expressionParser.expression();
+  }
+
+  private readonly paramForm(
+    rest: boolean,
+    optional: boolean,
+    defaultValue: Own<Expr | undefined>,
+  ): ParamForm {
+    if (rest) {
+      return { kind: ParamKind.Rest };
+    }
+    if (defaultValue != undefined) {
+      return { kind: ParamKind.Defaulted, defaultValue };
+    }
+
+    if (optional) {
+      return { kind: ParamKind.Optional };
+    }
+
+    return { kind: ParamKind.Required };
+  }
+
+  private readonly paramModifierAhead(): boolean {
+    const token = this.parserComposition.parserContext.cursor.peek();
+    const next = this.parserComposition.parserContext.cursor.lookahead();
+    const named =
+      kTokenTable.isName(next.kind) || kTokenTable.isKeyword(next.kind);
+
+    return this.isParamModifier(token.kind) && named;
+  }
+
+  private paramModifiers(constructor: boolean): ParamProperty | undefined {
+    const seen: TokenKind[] = [];
+    let isProperty: boolean = false;
+    let isReadonly: boolean = false;
+    let access: Access = Access.Public;
+
+    while (this.paramModifierAhead()) {
+      const word = this.parserComposition.parserContext.cursor.next();
+
+      this.parserComposition.modifierParser.rememberModifier(seen, word);
+      if (!constructor) {
+        this.parserComposition.parserContext.cursor.report(
+          word.start,
+          Code.ParameterModifierMakesField,
+          {
+            word: word.text,
+          },
+        );
+      }
+
+      isProperty = true;
+      if (word.kind == TokenKind.Readonly) {
+        isReadonly = true;
+      }
+
+      const found = this.parserComposition.modifierParser.accessOf(word.kind);
+      if (found != undefined) {
+        access = found;
+      }
+    }
+
+    return this.paramProperty(isProperty, isReadonly, access);
+  }
+
+  private readonly paramProperty(
+    isProperty: boolean,
+    isReadonly: boolean,
+    access: Access,
+  ): ParamProperty | undefined {
+    if (!isProperty) {
+      return undefined;
+    }
+
+    return { readonly: isReadonly, access };
+  }
+
+  private readonly isParamModifier(kind: TokenKind): boolean {
+    switch (kind) {
+      case TokenKind.Public:
+      case TokenKind.Private:
+      case TokenKind.Protected:
+      case TokenKind.Readonly:
+      case TokenKind.Override:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private openParams(arrow: boolean): boolean {
+    if (arrow) {
+      this.parserComposition.parserContext.cursor.next();
+
+      return true;
+    }
+
+    return this.parserComposition.parserContext.cursor.expect(
+      TokenKind.LParen,
+      Code.ExpectedAfterFunctionName,
+    );
+  }
+}

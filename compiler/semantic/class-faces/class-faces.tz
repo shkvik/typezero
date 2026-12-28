@@ -17,7 +17,7 @@ import { NameHome } from "../../load/module-links/types/module-links.types.tz";
 import { Type, TypeKind } from "../../program/type/types/type.types.tz";
 
 export class ClassFaces {
-  public readonly values: ExpressionTypes;
+  readonly values: ExpressionTypes;
   private readonly moduleTexts: ModuleTexts;
   private readonly links: ModuleLinks;
   private readonly faces: Map<int, ClassFace>;
@@ -27,7 +27,7 @@ export class ClassFaces {
   private readonly noted: Set<int>;
   private hasOpen: boolean;
 
-  public constructor(values: Own<ExpressionTypes>) {
+  constructor(values: Own<ExpressionTypes>) {
     this.values = values;
     this.moduleTexts = new ModuleTexts();
     this.links = new ModuleLinks();

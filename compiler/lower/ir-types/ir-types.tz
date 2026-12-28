@@ -32,7 +32,7 @@ export class IrTypes {
   private readonly text: LLVMType;
   private readonly pair: LLVMType;
 
-  public constructor(context: LLVMContext) {
+  constructor(context: LLVMContext) {
     const pointer = LLVMPointerTypeInContext(context, 0);
     const word = LLVMIntTypeInContext(context, 64);
 

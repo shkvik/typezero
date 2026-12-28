@@ -19,11 +19,11 @@ function driveDirectory(device: Read<string>): string {
 
 @InPlace()
 class ResolvedRoot {
-  public readonly device: string;
-  public readonly rootEnd: int;
-  public readonly isAbsolute: boolean;
+  readonly device: string;
+  readonly rootEnd: int;
+  readonly isAbsolute: boolean;
 
-  public constructor(device: string, rootEnd: int, isAbsolute: boolean) {
+  constructor(device: string, rootEnd: int, isAbsolute: boolean) {
     this.device = device;
     this.rootEnd = rootEnd;
     this.isAbsolute = isAbsolute;

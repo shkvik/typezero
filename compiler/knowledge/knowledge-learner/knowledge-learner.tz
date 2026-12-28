@@ -86,6 +86,9 @@ export class KnowledgeLearner {
 
     const quiet = new ProgramReport(true);
     const expansion = new ProgramExpansion(entry, overlays, false, false);
+
+    expansion.needOriginal();
+
     const expanded = expansion.run(checked.values, quiet);
     const choices = expansion.takeChoices();
     const original = expansion.takeOriginal();

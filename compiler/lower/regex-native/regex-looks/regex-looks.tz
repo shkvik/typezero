@@ -20,7 +20,7 @@ export class RegexLooks {
   private readonly isWide: boolean;
   private readonly isUnicode: boolean;
 
-  public constructor(isWide: boolean, isUnicode: boolean) {
+  constructor(isWide: boolean, isUnicode: boolean) {
     this.isWide = isWide;
     this.isUnicode = isUnicode;
   }

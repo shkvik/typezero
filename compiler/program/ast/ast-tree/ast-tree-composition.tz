@@ -1,0 +1,26 @@
+import { ListReader } from "./parts/list-reader.tz";
+import { MarkReader } from "./parts/mark-reader.tz";
+import { NodeReader } from "./parts/node-reader.tz";
+import { TreeSearch } from "./parts/tree-search.tz";
+import { AstTables } from "./types/ast-tree.types.tz";
+import { SyntheticIds } from "./parts/synthetic-ids.tz";
+
+export class AstTreeComposition {
+  readonly tables: AstTables;
+
+  readonly listReader: ListReader;
+  readonly markReader: MarkReader;
+  readonly nodeReader: NodeReader;
+  readonly treeSearch: TreeSearch;
+  readonly syntheticIds: SyntheticIds;
+
+  constructor(tables: Own<AstTables>) {
+    this.tables = tables;
+
+    this.listReader = new ListReader(this);
+    this.markReader = new MarkReader(this);
+    this.nodeReader = new NodeReader(this);
+    this.treeSearch = new TreeSearch(this);
+    this.syntheticIds = new SyntheticIds(this);
+  }
+}

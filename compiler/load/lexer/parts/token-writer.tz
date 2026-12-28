@@ -1,0 +1,25 @@
+import { KnownName, TokenKind } from "../../token/types/token.types.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import { Details } from "../../../diagnostic/types/message.types.tz";
+import { kNoDetails } from "../../../diagnostic/const/message.const.tz";
+import { LexerComposition } from "../lexer-composition.tz";
+
+export class TokenWriter {
+  constructor(private readonly lexerComposition: LexerComposition) {}
+
+  public error(loc: int, code: Code, details: Details = kNoDetails): void {
+    this.lexerComposition.lexerContext.errors.push({ code, loc, details });
+  }
+
+  public push(kind: TokenKind): void {
+    this.lexerComposition.lexerContext.tokens.push({
+      kind,
+      known: KnownName.None,
+      start: this.lexerComposition.lexerContext.start,
+      end: this.lexerComposition.lexerContext.position,
+      text: "",
+      newline: this.lexerComposition.lexerContext.newline,
+      hash: false,
+    });
+  }
+}

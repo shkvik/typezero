@@ -3,11 +3,11 @@ import { chunkOf, withContext } from "tz:intrinsics";
 declare function contextCurrent(): ContextFrame | undefined;
 
 class ContextFrame {
-  public readonly storage: object;
-  public readonly store: unknown;
-  public readonly parent?: ContextFrame;
+  readonly storage: object;
+  readonly store: unknown;
+  readonly parent?: ContextFrame;
 
-  public constructor(storage: object, store: unknown, parent: ContextFrame | undefined) {
+  constructor(storage: object, store: unknown, parent: ContextFrame | undefined) {
     this.storage = storage;
     this.store = store;
     this.parent = parent;
@@ -15,7 +15,7 @@ class ContextFrame {
 }
 
 export class AsyncLocalStorage<T> {
-  public constructor() {}
+  constructor() {}
 
   public run<R>(store: T, callback: () => R): R {
     const outer = contextCurrent();

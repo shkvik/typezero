@@ -22,35 +22,35 @@ import {
 
 @InPlace({ layout: Layout.C })
 class PageHead {
-  public free: Raw<uint8>;
-  public bump: Raw<uint8>;
-  public end: Raw<uint8>;
-  public used: uint32;
-  public blockSize: uint32;
-  public bin: uint8;
-  public units: uint8;
-  public listed: uint8;
-  public next: Raw<uint8>;
-  public prev: Raw<uint8>;
+  free: Raw<uint8>;
+  bump: Raw<uint8>;
+  end: Raw<uint8>;
+  used: uint32;
+  blockSize: uint32;
+  bin: uint8;
+  units: uint8;
+  listed: uint8;
+  next: Raw<uint8>;
+  prev: Raw<uint8>;
 }
 
 @InPlace({ layout: Layout.C })
 class SegmentHead {
-  public kind: uint32;
-  public hugeUnits: uint32;
-  public owner: Raw<uint8>;
-  public osBase: Raw<uint8>;
-  public osSize: uint64;
-  public freeUnits: uint64;
-  public next: Raw<uint8>;
-  public prev: Raw<uint8>;
-  public hugeWeak: uint64;
+  kind: uint32;
+  hugeUnits: uint32;
+  owner: Raw<uint8>;
+  osBase: Raw<uint8>;
+  osSize: uint64;
+  freeUnits: uint64;
+  next: Raw<uint8>;
+  prev: Raw<uint8>;
+  hugeWeak: uint64;
 }
 
 @InPlace({ layout: Layout.C })
 class HeapTail {
-  public segments: Raw<uint8>;
-  public spare: Raw<uint8>;
+  segments: Raw<uint8>;
+  spare: Raw<uint8>;
 }
 
 function segmentSize(): int {

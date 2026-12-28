@@ -17,7 +17,7 @@ export class LibraryMentions {
   private isRegexSeen: boolean;
   private isRegexRead: boolean;
 
-  public constructor() {
+  constructor() {
     this.isRegexSeen = false;
     this.isRegexRead = false;
   }

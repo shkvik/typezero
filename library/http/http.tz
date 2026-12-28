@@ -100,10 +100,10 @@ const HTTP2_CLEARTEXT = 2;
 const HTTP2_WEB_SOCKET = 8;
 
 export class Upgraded {
-  public readonly socket: WebSocket;
-  public readonly response: Response;
+  readonly socket: WebSocket;
+  readonly response: Response;
 
-  public constructor(socket: WebSocket, response: Response) {
+  constructor(socket: WebSocket, response: Response) {
     this.socket = socket;
     this.response = response;
   }
@@ -237,9 +237,9 @@ function listenCode(code: string): ListenErrorCode {
 }
 
 class Listener {
-  public readonly native: object;
+  readonly native: object;
 
-  public constructor(native: object) {
+  constructor(native: object) {
     this.native = native;
   }
 }
@@ -256,7 +256,7 @@ export class Server {
   private readonly http2Streams: int;
   private readonly handler: Handler;
 
-  public constructor(options: ServeOptions, handler: Handler) {
+  constructor(options: ServeOptions, handler: Handler) {
     this.hostname = options.hostname ?? "0.0.0.0";
     this.port = options.port ?? 8000;
     this.maxBody = options.maxBodySize ?? 128 * 1024 * 1024;
@@ -339,15 +339,15 @@ export class Server {
 }
 
 export class Listening {
-  public readonly url: URL;
-  public readonly hostname: string;
-  public readonly port: int;
+  readonly url: URL;
+  readonly hostname: string;
+  readonly port: int;
 
   private readonly listener: Listener;
   private readonly accepting: Promise<void>;
   private stopping: boolean;
 
-  public constructor(listener: Listener, hostname: string, handler: Handler) {
+  constructor(listener: Listener, hostname: string, handler: Handler) {
     this.listener = listener;
     this.stopping = false;
     const href = netListenerUrl(listener.native);

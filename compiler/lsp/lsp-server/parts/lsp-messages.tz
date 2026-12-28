@@ -1,0 +1,34 @@
+import { LspServerComposition } from "../lsp-server-composition.tz";
+
+export class LspMessages {
+  constructor(private readonly lspServerComposition: LspServerComposition) {}
+
+  public readonly reply(id: string, result: string): void {
+    this.lspServerComposition.channel.send(
+      `{"jsonrpc":"2.0","id":${id},"result":${result}}`,
+    );
+  }
+
+  public readonly fail(id: string, code: int, message: string): void {
+    const text = this.lspServerComposition.json.quoted(message);
+    const error = `{"code":${code},"message":${text}}`;
+
+    this.lspServerComposition.channel.send(
+      `{"jsonrpc":"2.0","id":${id},"error":${error}}`,
+    );
+  }
+
+  private readonly notify(method: string, params: string): void {
+    const name = this.lspServerComposition.json.quoted(method);
+
+    this.lspServerComposition.channel.send(
+      `{"jsonrpc":"2.0","method":${name},"params":${params}}`,
+    );
+  }
+
+  public readonly log(message: string): void {
+    const text = this.lspServerComposition.json.quoted(message);
+
+    this.notify("window/logMessage", `{"type":4,"message":${text}}`);
+  }
+}

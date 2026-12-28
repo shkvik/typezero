@@ -1,0 +1,291 @@
+import { ActsState } from "../../acts-state/acts-state.tz";
+import { kQuickSteps } from "../../const/acts.const.tz";
+import { SeenKind } from "../../types/acts.types.check.tz";
+import { ActsCheckComposition } from "../acts-check-composition.tz";
+
+export class CoverCheck {
+  constructor(private readonly actsCheckComposition: ActsCheckComposition) {}
+
+  public turnsOf(head: Read<ActsState>, after: Read<ActsState>): Map<int, int> {
+    const turns = new Map<int, int>();
+    const width = this.actsCheckComposition.actsCheckContext.width;
+
+    for (let register = 0; register < width; register++) {
+      const first = head.seenOf(register);
+      const second = after.seenOf(register);
+      const isRoot = first.kind == SeenKind.Root && second.kind == first.kind;
+      if (isRoot && !turns.has(first.first)) {
+        turns.set(first.first, second.first);
+      }
+    }
+
+    for (let register = 0; register < width; register++) {
+      const first = head.seenOf(register);
+      const second = after.seenOf(register);
+      const isList =
+        first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
+      if (isList && first.kind == second.kind) {
+        this.paired(turns, first.first, second.first);
+      }
+    }
+
+    return turns;
+  }
+
+  private readonly paired(
+    turns: Map<int, int>,
+    firsts: int,
+    seconds: int,
+  ): void {
+    const names =
+      this.actsCheckComposition.actsCheckContext.lists.listOf(firsts);
+    const others =
+      this.actsCheckComposition.actsCheckContext.lists.listOf(seconds);
+
+    for (let index = 0; index < names.length; index++) {
+      const name = names[index];
+      const other = others[index];
+      if (name == undefined || other == undefined) {
+        break;
+      }
+      if (!turns.has(name) && names.indexOf(name) == index) {
+        turns.set(name, other);
+      }
+    }
+  }
+
+  public readonly turned(turns: Read<Map<int, int>>, number: int): int {
+    return turns.get(number) ?? number;
+  }
+
+  private readonly coversTops(
+    turns: Read<Map<int, int>>,
+    next: int,
+    firsts: int,
+    seconds: int,
+  ): boolean {
+    const names =
+      this.actsCheckComposition.actsCheckContext.lists.listOf(firsts);
+    if (names.some((name) => name >= next)) {
+      return false;
+    }
+
+    return this.actsCheckComposition.actsCheckContext.lists
+      .listOf(seconds)
+      .every((other) => {
+        return names.some((name) => this.turned(turns, name) == other);
+      });
+  }
+
+  private readonly coversOwner(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+    register: int,
+  ): boolean {
+    const first = head.seenOf(register);
+    const second = after.seenOf(register);
+    const root = after.rootOf(second.first);
+    if (head.isFirm(register) || root == undefined) {
+      return false;
+    }
+
+    const names = this.actsCheckComposition.actsCheckContext.lists.listOf(
+      first.first,
+    );
+    const isLow = names.every((name) => name < head.next());
+    const isAmong = names.some((name) => {
+      return this.turned(turns, name) == second.first;
+    });
+
+    return isLow && isAmong && root.shape == first.shape;
+  }
+
+  public readonly coversSeen(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+    register: int,
+  ): boolean {
+    const next = head.next();
+    const first = head.seenOf(register);
+    const second = after.seenOf(register);
+    const isSecondList =
+      second.kind == SeenKind.Item || second.kind == SeenKind.Loose;
+
+    switch (first.kind) {
+      case SeenKind.Gone:
+        return true;
+      case SeenKind.Null:
+        return second.kind == SeenKind.Null;
+      case SeenKind.Plain:
+        return second.kind == SeenKind.Plain;
+      case SeenKind.Root: {
+        const isSame =
+          second.kind == SeenKind.Root &&
+          this.turned(turns, first.first) == second.first;
+
+        return isSame && first.first < next;
+      }
+      case SeenKind.Item: {
+        if (second.kind == SeenKind.Root) {
+          return this.coversOwner(head, after, turns, register);
+        }
+
+        if (second.kind != SeenKind.Item || first.shape != second.shape) {
+          return false;
+        }
+
+        return this.coversTops(turns, next, first.first, second.first);
+      }
+      default: {
+        if (second.kind == SeenKind.Null) {
+          const names = this.actsCheckComposition.actsCheckContext.lists.listOf(
+            first.first,
+          );
+
+          return names.every((name) => name < next);
+        }
+        if (second.kind == SeenKind.Root) {
+          return this.coversOwner(head, after, turns, register);
+        }
+
+        if (!isSecondList || first.shape != second.shape) {
+          return false;
+        }
+
+        return this.coversTops(turns, next, first.first, second.first);
+      }
+    }
+  }
+
+  private readonly coversRoot(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+    number: int,
+  ): boolean {
+    const root = head.rootOf(number);
+    const next = head.next();
+    if (root == undefined) {
+      return true;
+    }
+
+    const srcs = this.actsCheckComposition.actsCheckContext.lists.listOf(
+      root.srcs,
+    );
+    const other = after.rootOf(this.turned(turns, number));
+    if (!root.isAlive || srcs.some((source) => source >= next)) {
+      return false;
+    }
+    if (other == undefined || !other.isAlive || other.shape != root.shape) {
+      return false;
+    }
+
+    const isSourced = this.actsCheckComposition.actsCheckContext.lists
+      .listOf(other.srcs)
+      .every((source) => {
+        return srcs.some((name) => this.turned(turns, name) == source);
+      });
+    const isRead = root.isStale || (!other.isStale && isSourced);
+    const isSame =
+      other.isLent == root.isLent &&
+      other.isFrozen == root.isFrozen &&
+      other.param == root.param;
+    if (!isRead || !isSame) {
+      return false;
+    }
+
+    return this.actsCheckComposition.actsCheckContext.lists.holdsAll(
+      other.empty,
+      root.empty,
+    );
+  }
+
+  private readonly coversBack(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): boolean {
+    const next = head.next();
+    const count = after.next();
+    const reached = new Set<int>();
+    const lives: int[] = [];
+
+    for (let number = 0; number < next; number++) {
+      if (!head.isLive(number)) {
+        continue;
+      }
+
+      const other = this.turned(turns, number);
+      if (reached.has(other)) {
+        return false;
+      }
+
+      reached.add(other);
+      lives.push(number);
+    }
+
+    for (let number = 0; number < count; number++) {
+      if (after.isLive(number) && !reached.has(number)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public mayCover(head: Read<ActsState>, after: Read<ActsState>): boolean {
+    this.actsCheckComposition.actsCheckContext.work +=
+      this.actsCheckComposition.actsCheckContext.width >> kQuickSteps;
+
+    return head.mayCover(
+      after,
+      this.actsCheckComposition.actsCheckContext.width,
+    );
+  }
+
+  public covers(head: Read<ActsState>, after: Read<ActsState>): boolean {
+    if (!this.mayCover(head, after)) {
+      return false;
+    }
+
+    const turns = this.turnsOf(head, after);
+
+    return (
+      this.coversPlain(head, after, turns) &&
+      this.actsCheckComposition.noteCheck.coversNotes(head, after, turns)
+    );
+  }
+
+  public coversPlain(
+    head: Read<ActsState>,
+    after: Read<ActsState>,
+    turns: Read<Map<int, int>>,
+  ): boolean {
+    const width = this.actsCheckComposition.actsCheckContext.width;
+    const next = head.next();
+
+    this.actsCheckComposition.actsCheckContext.work += width;
+
+    for (let register = 0; register < width; register++) {
+      const first = head.seenOf(register);
+      const isList =
+        first.kind == SeenKind.Item || first.kind == SeenKind.Loose;
+      if (!this.coversSeen(head, after, turns, register)) {
+        return false;
+      }
+      if (isList && head.isFirm(register) && !after.isFirm(register)) {
+        return false;
+      }
+    }
+
+    for (let number = 0; number < next; number++) {
+      if (!this.coversRoot(head, after, turns, number)) {
+        return false;
+      }
+    }
+
+    return this.coversBack(head, after, turns);
+  }
+}

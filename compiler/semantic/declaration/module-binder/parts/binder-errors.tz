@@ -1,0 +1,30 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Details,
+  SourceError,
+} from "../../../../diagnostic/types/message.types.tz";
+import { ModuleBinderComposition } from "../module-binder-composition.tz";
+
+export class BinderErrors {
+  constructor(
+    private readonly moduleBinderComposition: ModuleBinderComposition,
+  ) {}
+
+  public report(at: int, loc: int, code: Code, details: Details): void {
+    const bound = this.moduleBinderComposition.ordered[at];
+    if (bound != undefined) {
+      bound.errors.push({ code, loc, details });
+    }
+  }
+
+  public addErrors(at: int, errors: Read<SourceError[]>): void {
+    const bound = this.moduleBinderComposition.ordered[at];
+    if (bound == undefined) {
+      return;
+    }
+
+    for (const error of errors) {
+      bound.errors.push(error);
+    }
+  }
+}
