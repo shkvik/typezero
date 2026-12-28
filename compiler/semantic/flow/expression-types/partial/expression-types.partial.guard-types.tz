@@ -88,10 +88,7 @@ partial class ExpressionTypes {
     return target == undefined || !this.isValueTarget(target);
   }
 
-  private heldFieldFunction(
-    member: MemberExpr,
-    module: int,
-  ): Type | undefined {
+  private heldFieldFunction(member: MemberExpr, module: int): Type | undefined {
     const tree = this.types.program.tree;
 
     const holder = tree.exprOf(member.objectId);
@@ -131,7 +128,7 @@ partial class ExpressionTypes {
 
     const expr = tree.exprOf(arg.exprId);
 
-    return this.guardedFacts(expr, guard.type, true, module);
+    return this.guardedFacts(expr, guard.type, module);
   }
 
   private guardPlaceCheck(expr: Expr, wanted: Type, module: int): void {

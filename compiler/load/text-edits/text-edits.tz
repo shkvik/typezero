@@ -1,14 +1,24 @@
 import { replace } from "tz:mem";
-import { TextEdit, Renaming } from "./types/text-edits.types.tz";
+import {
+  JoinedPart,
+  JoinedSpan,
+  Renaming,
+  TextEdit,
+} from "./types/text-edits.types.tz";
+
+const kThisWord = "this";
+const kMark = "$";
 
 export class TextEdits {
   private edits: TextEdit[];
   private readonly names: Renaming[];
+  private readonly spans: JoinedSpan[];
   private earlier: TextEdits | undefined;
 
   constructor() {
     this.edits = [];
     this.names = [];
+    this.spans = [];
     this.earlier = undefined;
   }
 
@@ -18,6 +28,14 @@ export class TextEdits {
 
   public copied(others: Read<TextEdits>): void {
     this.edits = others.edits.slice();
+
+    for (const span of others.spans) {
+      this.spans.push(span);
+    }
+  }
+
+  public joined(from: int, to: int, part: JoinedPart): void {
+    this.spans.push({ from, to, part });
   }
 
   public readonly isEmpty(): boolean {
@@ -89,6 +107,10 @@ export class TextEdits {
   }
 
   public readonly originalOf(offset: int): int {
+    return this.earlierOf(this.before(offset));
+  }
+
+  private readonly before(offset: int): int {
     let shift = 0;
 
     for (const edit of this.edits) {
@@ -98,13 +120,13 @@ export class TextEdits {
         break;
       }
       if (offset < start + size) {
-        return this.earlierOf(edit.from);
+        return edit.from;
       }
 
       shift += size - (edit.to - edit.from);
     }
 
-    return this.earlierOf(offset - shift);
+    return offset - shift;
   }
 
   private readonly earlierOf(offset: int): int {
@@ -121,13 +143,45 @@ export class TextEdits {
     this.earlier = earlier;
   }
 
-  public readonly writtenName(text: string): string {
-    let written = text;
+  public readonly writtenName(text: string, offset: int): string {
+    const at = this.before(offset);
+    let written = this.partName(text, at);
 
     for (const name of this.names) {
       written = written.replaceAll(name.from, name.to);
     }
 
-    return this.earlier?.writtenName(written) ?? written;
+    return this.earlier?.writtenName(written, at) ?? written;
+  }
+
+  private readonly partName(text: string, at: int): string {
+    const span = this.spans.find((one) => one.from <= at && at < one.to);
+    if (span == undefined) {
+      return text;
+    }
+
+    const { field, key } = span.part;
+    if (!text.startsWith(kThisWord)) {
+      return text.replaceAll(`${field}${kMark}`, "");
+    }
+
+    const own = `${kThisWord}.${field}`;
+    const rest = text.slice(own.length);
+    const isOwn =
+      text.startsWith(own) &&
+      (rest == "" || rest.startsWith(".") || rest.startsWith("["));
+    if (isOwn) {
+      return `${kThisWord}${rest}`;
+    }
+    if (text.startsWith(`${own}${kMark}`)) {
+      return `${kThisWord}.${rest.slice(kMark.length)}`;
+    }
+
+    const tail = text.slice(kThisWord.length);
+    if (tail != "" && !tail.startsWith(".") && !tail.startsWith("[")) {
+      return text;
+    }
+
+    return `${kThisWord}.${key}${tail}`;
   }
 }

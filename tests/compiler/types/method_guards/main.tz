@@ -1,0 +1,90 @@
+type Item =
+  | { readonly kind: "a"; readonly loc: int[] }
+  | { readonly kind: "b"; readonly text: string };
+
+type Kind = "a" | "b";
+type Note = { text?: string };
+
+class First {
+  public check(item: Item): boolean {
+    return item.kind == "a";
+  }
+
+  public static isGood(item: Item): boolean {
+    return item.kind == "a";
+  }
+
+  public static isAny(note: Read<Note>): boolean {
+    return true;
+  }
+}
+
+class Second extends First {
+  public override check(item: Item): boolean {
+    return true;
+  }
+}
+
+class Third extends Second {}
+
+interface Rule {
+  passes(item: Item): boolean;
+}
+
+class Open implements Rule {
+  public passes(item: Item): boolean {
+    return item.kind == "a";
+  }
+}
+
+class Shut implements Rule {
+  public passes(item: Item): boolean {
+    return true;
+  }
+}
+
+function overridden(first: First, item: Item): void {
+  if (first.check(item)) {
+    console.log(item.loc.length);
+  }
+}
+
+function inherited(third: Third, item: Item): void {
+  if (third.check(item)) {
+    console.log(item.loc.length);
+  }
+}
+
+function behindInterface(rule: Rule, item: Item): void {
+  if (rule.passes(item)) {
+    console.log(item.loc.length);
+  }
+}
+
+function byStatic(item: Item, note: Read<Note>): void {
+  if (First.isGood(item)) {
+    const text: string = item;
+
+    console.log(item.nothing, text);
+  }
+  if (First.isAny(note)) {
+    console.log(note.text.length);
+  }
+}
+
+function byLibrary(kinds: Read<Set<Kind>>, kind: Kind): void {
+  if (kinds.has(kind)) {
+    const count: int = kind;
+
+    console.log(count);
+  }
+}
+
+const item: Item = { kind: "b", text: "x" };
+
+overridden(new Second(), item);
+inherited(new Third(), item);
+behindInterface(new Open(), item);
+behindInterface(new Shut(), item);
+byStatic(item, {});
+byLibrary(new Set<Kind>(["a"]), "a");

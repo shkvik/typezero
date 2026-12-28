@@ -1,0 +1,181 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { kSuperName } from "../../../code/expression-types/const/expression-types.const.tz";
+import { StaticOwner } from "../../../code/expression-types/types/expression-types.types.tz";
+
+partial class ExpressionTypes {
+  private staticSummaryFacts(
+    call: CallExpr,
+    callee: MemberExpr,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> | undefined {
+    const tree = this.types.program.tree;
+
+    const owner = this.staticOwner(tree.exprOf(callee.objectId), module);
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    const methods = this.staticVariants(owner, callee.name);
+    const method = methods[0];
+    if (method == undefined || methods.length != 1) {
+      return undefined;
+    }
+
+    return this.ownSummaryFacts(
+      call,
+      owner.decl,
+      method,
+      owner.module,
+      isTrue,
+      module,
+    );
+  }
+
+  private methodSummaryFacts(
+    call: CallExpr,
+    callee: MemberExpr,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> | undefined {
+    const tree = this.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const receiver = this.peekType(object, module);
+    if (receiver.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const lookup = this.classMember(receiver, callee.name);
+    const entry = lookup.entry;
+    const method = entry?.methods[0];
+    if (entry == undefined || method == undefined || entry.isStatic) {
+      return undefined;
+    }
+    if (entry.methods.length != 1 || this.isOverridden(receiver, callee)) {
+      return undefined;
+    }
+
+    return this.ownSummaryFacts(
+      call,
+      entry.owner,
+      method,
+      entry.instance.module,
+      isTrue,
+      module,
+    );
+  }
+
+  private ownSummaryFacts(
+    call: CallExpr,
+    owner: ClassDecl,
+    method: FunctionDecl,
+    ownerModule: int,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> | undefined {
+    const tree = this.types.program.tree;
+
+    if (tree.typeParamsOf(owner.typeParamsList).length > 0) {
+      return undefined;
+    }
+
+    const type = this.methodFunction(owner, method, ownerModule);
+    const part = this.partOf(owner, method);
+    const home = this.partModule(part, ownerModule);
+    const summary = this.summaryAt(`${home} ${method.loc}`);
+    if (summary == undefined || !this.types.isBooleanFunction(type)) {
+      return undefined;
+    }
+
+    const bound = this.guardBinding(call, method, type, home, module);
+    if (bound == undefined) {
+      return undefined;
+    }
+
+    const given = this.summaryBound(summary, bound);
+
+    return this.summaryApplied(call, given, isTrue, module);
+  }
+
+  private indexOverrides(module: int): void {
+    const tree = this.types.program.tree;
+
+    const record = this.record(module);
+    if (record == undefined) {
+      return;
+    }
+
+    const classes = Array.from(record.classes.values());
+
+    for (const decl of classes) {
+      const hasBase = tree.typeRefAt(decl.baseId) != undefined;
+      if (hasBase || tree.countOf(decl.interfacesList) > 0) {
+        this.heirs.push({ decl, module });
+      }
+      if (!hasBase) {
+        continue;
+      }
+
+      for (const method of tree.functionsOf(decl.methodsList)) {
+        const known = this.overrides.get(method.name)?.slice() ?? [];
+
+        known.push({ decl, module });
+        this.overrides.set(method.name, known);
+      }
+    }
+  }
+
+  private isOverridden(receiver: InstanceType, callee: MemberExpr): boolean {
+    const tree = this.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const decl = this.classOf(receiver);
+    const isSuper = object.kind == ExprKind.Name && object.name == kSuperName;
+    if (decl == undefined || isSuper) {
+      return false;
+    }
+
+    const owners = this.overrides.get(callee.name)?.slice() ?? [];
+
+    return owners.some((owner) => this.isDerivedClass(owner, decl));
+  }
+
+  private isDerivedClass(owner: StaticOwner, decl: ClassDecl): boolean {
+    const tree = this.types.program.tree;
+
+    const params = this.types.parameterTypes(
+      owner.module,
+      tree.typeParamsOf(owner.decl.typeParamsList),
+    );
+    const instance = this.types.classInstance(owner.module, owner.decl, params);
+    let current: ClassDecl | undefined = owner.decl;
+    let type: Type | undefined = instance;
+
+    while (current != undefined && type != undefined) {
+      if (type.kind != TypeKind.Instance) {
+        return false;
+      }
+
+      type = this.types.parentOf(type, current);
+      current = this.parentDeclOf(type);
+      if (current?.id == decl.id) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}

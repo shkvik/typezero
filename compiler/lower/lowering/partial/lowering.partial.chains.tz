@@ -139,7 +139,7 @@ partial class Lowering {
       return undefined;
     }
 
-    return this.methodShape(object.module, decl, fn)?.result;
+    return this.methodShape(object.module, fn)?.result;
   }
 
   private readonly arrayResultOf(name: string, array: Type): Type | undefined {

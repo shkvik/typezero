@@ -1,0 +1,159 @@
+type User = { name: string; age?: int };
+
+class Animal {
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Dog extends Animal {
+  readonly tag: string;
+
+  constructor(name: string, tag: string) {
+    super(name);
+    this.tag = tag;
+  }
+}
+
+class Tests {
+  public isDefined<T>(value: T | undefined): value is T {
+    return value != undefined;
+  }
+
+  public has<T>(value: T | undefined): boolean {
+    return value != undefined;
+  }
+}
+
+function isDefined<T>(value: T | undefined): value is T {
+  return value != undefined;
+}
+
+function has<T>(value: T | undefined): boolean {
+  return value != undefined;
+}
+
+function missing<T>(value: T | undefined): boolean {
+  return value == undefined;
+}
+
+function isText(value: string | int): value is string {
+  return typeof value == "string";
+}
+
+function isOne<T, U>(
+  value: T | U,
+  guard: (value: T | U) => value is T,
+): value is T {
+  return guard(value);
+}
+
+const isGiven = <T,>(value: T | undefined): value is T => value != undefined;
+
+function isDogOrText(value: Animal | string): value is Dog | string {
+  return typeof value == "string" || value instanceof Dog;
+}
+
+function shown(value: Animal | string): string {
+  if (!isDogOrText(value)) {
+    return `animal ${value instanceof Animal}`;
+  }
+  if (typeof value == "string") {
+    return value.toUpperCase();
+  }
+
+  return `${value.name} ${value.tag}`;
+}
+
+function countOf<T>(items: (T | undefined)[]): int {
+  let count = 0;
+
+  for (const item of items) {
+    if (isDefined(item)) {
+      count += 1;
+    } else {
+      console.log("gap");
+    }
+  }
+
+  return count;
+}
+
+function turned(): void {
+  let found: int | string | undefined = 5;
+  let turns = 0;
+
+  while (isDefined(found) && turns < 5) {
+    turns += 1;
+
+    if (typeof found == "string") {
+      console.log(found.length);
+      found = 7;
+    } else if (turns > 2) {
+      console.log(found + 1);
+      found = undefined;
+    } else {
+      console.log(found + 10);
+      found = "text";
+    }
+  }
+}
+
+function main(): void {
+  const names: (string | undefined)[] = ["a", undefined, "bc"];
+  const users: (User | undefined)[] = [
+    { name: "a", age: 2 },
+    undefined,
+    { name: "b" },
+  ];
+  const found = names[2];
+  const mixed: (string | int)[] = ["abc", 5];
+  const tests = new Tests();
+
+  if (isDefined(found)) {
+    console.log(found.length);
+  }
+  if (has(found) && isGiven(found)) {
+    console.log(found.toUpperCase());
+  }
+  if (missing(found)) {
+    console.log("none");
+  } else {
+    console.log(found.length + 1);
+  }
+
+  console.log(isDefined(found) ? found.length : 0);
+  console.log(
+    names.filter((name) => isDefined(name)).map((name) => name.length),
+  );
+
+  for (const user of users) {
+    if (!isDefined(user)) {
+      continue;
+    }
+
+    console.log(user.name, isDefined(user.age) ? user.age + 1 : 0);
+  }
+  for (const name of names) {
+    if (tests.isDefined(name)) {
+      console.log(name.length);
+    }
+    if (tests.has(name)) {
+      console.log(name.length);
+    }
+  }
+  for (const one of mixed) {
+    if (isOne<string, int>(one, isText)) {
+      console.log(one.length);
+    }
+  }
+
+  console.log(countOf(names));
+  turned();
+  console.log(shown(new Dog("rex", "d1")), shown("text"));
+  console.log(shown(new Animal("cat")));
+}
+
+main();

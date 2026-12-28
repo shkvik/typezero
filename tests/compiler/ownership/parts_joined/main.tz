@@ -1,0 +1,100 @@
+type Item = { name: string };
+
+const kNone: Item = { name: "" };
+
+class Box {
+  private readonly part: Part;
+  private readonly other: Other;
+  items: Item[];
+
+  constructor() {
+    this.items = [{ name: "a" }];
+    this.part = new Part(this);
+    this.other = new Other(this);
+  }
+
+  public run(): string {
+    const seen = this.part.first();
+
+    this.other.clear();
+
+    return seen?.name ?? "";
+  }
+
+  public both(): string {
+    const seen = this.part.added("b");
+
+    this.part.added("c");
+
+    return seen.name;
+  }
+
+  public clear(): void {
+    this.items = [];
+  }
+}
+
+class Part {
+  private kept: Item[];
+
+  constructor(private readonly box: Box) {
+    this.kept = [];
+  }
+
+  public first(): Read<Item> | undefined {
+    return this.box.items[0];
+  }
+
+  public added(name: string): Read<Item> {
+    this.box.items.push({ name });
+    this.kept.push({ name });
+
+    return this.box.items[0] ?? kNone;
+  }
+
+  public own(): string {
+    const seen = this.kept[0];
+
+    this.kept = [];
+
+    return seen?.name ?? "";
+  }
+
+  public through(): string {
+    const seen = this.box.items[0];
+
+    this.box.clear();
+
+    return seen?.name ?? "";
+  }
+
+  public byPart(): string {
+    const seen = this.box.items[0];
+
+    this.wiped();
+
+    return seen?.name ?? "";
+  }
+
+  private wiped(): void {
+    this.box.items = [];
+  }
+
+  public readonly fixed(): void {
+    this.kept = [];
+    this.box.items = [];
+    this.wiped();
+  }
+}
+
+class Other {
+  constructor(private readonly box: Box) {}
+
+  public clear(): void {
+    this.box.items = [];
+  }
+}
+
+const box = new Box();
+
+console.log(box.run(), box.both());

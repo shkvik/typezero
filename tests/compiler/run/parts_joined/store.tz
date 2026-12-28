@@ -1,0 +1,34 @@
+import { Search } from "./search.tz";
+import { Records } from "./records.tz";
+
+export type Line = { text: string; words: string[] };
+
+export class Store {
+  private readonly search: Search;
+  private readonly records: Records;
+  readonly lines: readonly Line[];
+  extra: Line[];
+
+  constructor(texts: Read<string[]>) {
+    this.lines = texts.map((text) => ({ text, words: text.split(" ") }));
+    this.extra = [];
+    this.search = new Search(this);
+    this.records = new Records(this);
+  }
+
+  public longest(): string {
+    return this.search.longest()?.text ?? "";
+  }
+
+  public added(text: string): int {
+    return this.records.record(text).words.length;
+  }
+
+  public readonly size(): int {
+    return this.lines.length + this.extra.length;
+  }
+
+  public report(): string {
+    return this.records.report();
+  }
+}

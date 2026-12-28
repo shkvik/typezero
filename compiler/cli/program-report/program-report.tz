@@ -57,6 +57,12 @@ export class ProgramReport {
     return original?.edits.originalOf(loc) ?? loc;
   }
 
+  public readonly originalText(path: string, loc: int, text: string): string {
+    const original = this.originals.find((one) => one.source.path == path);
+
+    return original?.edits.writtenName(text, loc) ?? text;
+  }
+
   public readonly hasFailed(): boolean {
     return this.failed;
   }

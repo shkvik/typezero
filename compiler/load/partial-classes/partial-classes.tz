@@ -20,6 +20,7 @@ import {
   SearchKind,
 } from "./types/partial-classes.types.tz";
 import {
+  kHereMark,
   kHerePrefix,
   kParentStart,
   kTypeParamJoin,
@@ -202,6 +203,11 @@ export class PartialClasses {
   }
 
   private readonly foundTarget(id: int, item: int, word: string): PartSearch {
+    const own = this.ownTarget(id, word);
+    if (own != undefined) {
+      return { kind: SearchKind.Found, target: own };
+    }
+
     const loc = this.classLocAt(id, item);
     const imported = this.importedAs(id, word);
     if (imported == undefined) {
@@ -254,6 +260,21 @@ export class PartialClasses {
     const target: PartTarget = { module: classModule, item: declared };
 
     return { kind: SearchKind.Found, target };
+  }
+
+  private readonly ownTarget(id: int, word: string): PartTarget | undefined {
+    const isRewritten = this.modules[id]?.isRewritten == true;
+    if (!isRewritten || !word.endsWith(kHereMark)) {
+      return undefined;
+    }
+
+    const name = word.slice(0, word.length - kHereMark.length);
+    const item = this.declaredClass(id, name);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    return { module: id, item };
   }
 
   private readonly isLibraryModule(id: int): boolean {

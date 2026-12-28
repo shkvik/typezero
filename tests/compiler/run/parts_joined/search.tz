@@ -1,0 +1,30 @@
+import { Line, Store } from "./store.tz";
+
+export class Search {
+  private asked: int;
+
+  constructor(private readonly store: Store) {
+    this.asked = 0;
+  }
+
+  public longest(): Read<Line> | undefined {
+    const lines = this.store.lines;
+    let found = lines[0];
+
+    this.asked += 1;
+
+    for (const line of lines) {
+      this.noted();
+
+      if (line.words.length > (found?.words.length ?? 0)) {
+        found = line;
+      }
+    }
+
+    return found;
+  }
+
+  private noted(): void {
+    this.asked += 1;
+  }
+}

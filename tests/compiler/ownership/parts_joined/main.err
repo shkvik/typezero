@@ -1,0 +1,24 @@
+main.tz:19:5: error TZ4006: 'this' cannot be changed here: 'seen' still looks at it until line 21
+    this.other.clear();
+    ^
+main.tz:27:5: error TZ4006: 'this' cannot be changed here: 'seen' still looks at it until line 29
+    this.part.added("c");
+    ^
+main.tz:58:10: error TZ4006: 'this.kept' cannot be changed here: 'seen' still looks at it until line 60
+    this.kept = [];
+         ^
+main.tz:66:5: error TZ4006: 'this.box' cannot be changed here: 'seen' still looks at it until line 68
+    this.box.clear();
+    ^
+main.tz:74:5: error TZ4006: 'this.box' cannot be changed here: 'seen' still looks at it until line 76
+    this.wiped();
+    ^
+main.tz:84:10: error TZ4021: 'this.kept' is only lent for reading here, so it cannot be changed
+    this.kept = [];
+         ^
+main.tz:85:14: error TZ4021: 'this.box.items' is only lent for reading here, so it cannot be changed
+    this.box.items = [];
+             ^
+main.tz:86:5: error TZ4021: 'this.box' is only lent for reading here, so it cannot be changed
+    this.wiped();
+    ^

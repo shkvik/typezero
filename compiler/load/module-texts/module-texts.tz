@@ -2,6 +2,7 @@ import { TextEdits } from "../text-edits/text-edits.tz";
 import { Lexer } from "../lexer/lexer.tz";
 import { Token, TokenKind } from "../token/types/token.types.tz";
 import { Program } from "../../program/module/types/module.types.tz";
+import { JoinedPart } from "../text-edits/types/text-edits.types.tz";
 import { ExpandedText, TokenSpan } from "./types/module-texts.types.tz";
 
 export class ModuleTexts {
@@ -330,6 +331,10 @@ export class ModuleTexts {
     }
 
     return this.sliceOf(program, module, start, end);
+  }
+
+  public joined(module: int, from: int, to: int, part: JoinedPart): void {
+    this.edits.get(module)?.joined(from, to, part);
   }
 
   public edited(module: int, from: int, to: int, text: string): void {

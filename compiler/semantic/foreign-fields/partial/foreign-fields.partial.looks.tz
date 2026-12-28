@@ -63,8 +63,9 @@ partial class ForeignFields {
       }
     }
 
+    const isApart = this.seatOf(where.classId) == undefined;
     const lent = known.find((key) => key != "");
-    if (lent != undefined && known.includes("")) {
+    if (isApart && lent != undefined && known.includes("")) {
       this.report(where.module, fn.loc, Code.PartTwoLooks, {
         word: this.entryOf(where.classId)?.name ?? "",
         other: lent,

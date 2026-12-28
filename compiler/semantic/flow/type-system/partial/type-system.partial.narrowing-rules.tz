@@ -12,15 +12,9 @@ import {
   Param,
 } from "../../../../program/ast/types/ast.types.functions.tz";
 import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
-import {
-  ObjectField,
-  Type,
-  TypeKind,
-} from "../../../../program/type/types/type.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
-import {
-  kDictTexts,
-} from "../../../types/type-questions/const/type-questions.const.tz";
+import { kDictTexts } from "../../../types/type-questions/const/type-questions.const.tz";
 import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
 import {
   kArrayTypeOf,
@@ -55,40 +49,6 @@ partial class TypeSystem {
 
   public readonly isListType(type: Type): boolean {
     return type.kind == TypeKind.Array || type.kind == TypeKind.Tuple;
-  }
-
-  public readonly isOwnReceiver(type: Type): boolean {
-    const parts = this.unionMembers(type);
-
-    return parts.some(
-      (part) =>
-        part.kind == TypeKind.Instance && !this.isLibraryModule(part.module),
-    );
-  }
-
-  public readonly unknownFields(
-    key: string,
-    fields: Read<ObjectField[]>,
-    facts: Map<string, Type>,
-  ): void {
-    const unknown = this.store.plain(TypeKind.Error);
-
-    for (const field of fields) {
-      if (field.optional || this.isOptional(field.type)) {
-        facts.set(key + kDot + field.name, unknown);
-      }
-    }
-  }
-
-  public readonly isGuardable(type: Type): boolean {
-    switch (type.kind) {
-      case TypeKind.Union:
-        return true;
-      case TypeKind.Instance:
-        return this.store.isBase(type);
-      default:
-        return false;
-    }
   }
 
   public readonly mergedFacts(
@@ -274,9 +234,7 @@ partial class TypeSystem {
 
     return this.ancestorsOf(part).some(
       (one) =>
-        one.kind == TypeKind.Instance &&
-        one.module == module &&
-        one.loc == loc,
+        one.kind == TypeKind.Instance && one.module == module && one.loc == loc,
     );
   }
 

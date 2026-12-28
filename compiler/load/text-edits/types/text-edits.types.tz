@@ -4,6 +4,17 @@ export type TextEdit = {
   readonly text: string;
 };
 
+export type JoinedPart = {
+  readonly field: string;
+  readonly key: string;
+};
+
+export type JoinedSpan = {
+  readonly from: int;
+  readonly to: int;
+  readonly part: JoinedPart;
+};
+
 export type Renaming = {
   readonly from: string;
   readonly to: string;

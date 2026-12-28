@@ -1,0 +1,16 @@
+main.tz
+  19:11 type Named = { readonly title: () => string }
+  23:11 type Sized = { readonly size: () => int }
+  67:10 isDogOrText: (Animal | string) => boolean
+  71:10 either: (Animal | string | int) => boolean
+  75:10 isNamed: (Cat | Sign | string) => boolean
+  79:10 isSized: (Named | One | string) => boolean
+  83:10 isOdd: (string | int) => boolean
+  87:10 isDefined: (T | undefined) => boolean
+  91:10 isAny: (T | undefined) => boolean
+  95:17 dogs: (Animal | string) => int
+  103:17 eithers: (Animal | string) => int
+  111:17 names: (Cat | Sign | string) => string
+  119:17 sizes: (Named | One | string) => int
+  127:17 odds: (string | int) => int
+  135:17 wide: (int | undefined) => int

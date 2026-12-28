@@ -1,0 +1,21 @@
+main.tz:92:10: error TZ2893: function 'isAny' says 'x is T', but this may give true while 'x' is only known to be 'T | undefined'; show it with what narrows types: a union's tag, 'typeof', 'instanceof', '!= undefined', 'Array.isArray' or a function that tests it (checks of fields alone do not make an object of a type)
+  return true;
+         ^
+main.tz:97:14: error TZ2665: property 'length' does not exist on 'Dog | string': check what it holds first, e.g. 'typeof x == "object"'
+    return x.length;
+             ^
+main.tz:105:14: error TZ2665: property 'length' does not exist on 'Dog | string': check what it holds first, e.g. 'typeof x == "object"'
+    return x.length;
+             ^
+main.tz:113:14: error TZ2903: 'Cat | Sign' may be a 'Cat', which has no method 'title'; narrow it first
+    return x.title();
+             ^
+main.tz:121:14: error TZ2903: 'Named | One' may be a 'Named', which has no method 'size'; narrow it first
+    return x.size();
+             ^
+main.tz:129:14: error TZ2549: operator '+' cannot be applied to types '"a" | int' and 'int'
+    return x + 1;
+             ^
+main.tz:137:14: error TZ2550: operator '+' cannot be applied to types 'int | undefined' and 'int'; a value may be undefined: check it first or give a default with '??'
+    return x + 1;
+             ^

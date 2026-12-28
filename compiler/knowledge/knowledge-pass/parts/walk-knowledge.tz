@@ -67,9 +67,8 @@ export class WalkKnowledge {
       case StmtKind.VarDecl: {
         for (const declarator of tree.declaratorsOf(stmt.declsList)) {
           const name = declarator.name;
-          const type = source
-            .expressionTypes()
-            .variableOf(module, declarator.loc);
+          const values = source.expressionTypes();
+          const type = values.variableOf(module, declarator.loc);
 
           this.knowledgePassComposition.expressionKnowledge.walkExprAt(
             source,

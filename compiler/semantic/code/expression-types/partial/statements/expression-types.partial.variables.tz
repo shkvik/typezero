@@ -54,6 +54,7 @@ partial class ExpressionTypes {
   public prepare(): void {
     for (const module of this.types.program.modules) {
       this.madeRecord(module.id);
+      this.indexOverrides(module.id);
     }
 
     this.indexGlobalValues();

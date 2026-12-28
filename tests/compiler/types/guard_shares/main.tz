@@ -1,0 +1,141 @@
+// A guard keeps every type the value may still have.
+class Animal {
+  name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+class Dog extends Animal {
+  tag: string;
+
+  constructor(name: string, tag: string) {
+    super(name);
+    this.tag = tag;
+  }
+}
+
+interface Named {
+  title(): string;
+}
+
+interface Sized {
+  size(): int;
+}
+
+class Cat {
+  age: int;
+
+  constructor() {
+    this.age = 3;
+  }
+}
+
+class Show extends Cat implements Named {
+  constructor() {
+    super();
+  }
+
+  public title(): string {
+    return "show";
+  }
+}
+
+class Sign implements Named {
+  public title(): string {
+    return "sign";
+  }
+}
+
+class Both implements Named, Sized {
+  public title(): string {
+    return "both";
+  }
+
+  public size(): int {
+    return 7;
+  }
+}
+
+class One implements Sized {
+  public size(): int {
+    return 1;
+  }
+}
+
+function isDogOrText(x: Animal | string): x is Dog | string {
+  return typeof x == "string" || x instanceof Dog;
+}
+
+function either(x: Animal | string | int): boolean {
+  return typeof x == "string" || x instanceof Dog || typeof x == "int";
+}
+
+function isNamed(x: Cat | Sign | string): x is Named | string {
+  return typeof x == "string" || x instanceof Show || x instanceof Sign;
+}
+
+function isSized(x: Named | One | string): x is Sized | string {
+  return typeof x == "string" || x instanceof Both || x instanceof One;
+}
+
+function isOdd(x: string | int): x is "a" | int {
+  return typeof x == "int" || x == "a";
+}
+
+function isDefined<T>(x: T | undefined): x is T {
+  return x != undefined;
+}
+
+function isAny<T>(x: T | undefined): x is T {
+  return true;
+}
+
+export function dogs(x: Animal | string): int {
+  if (isDogOrText(x)) {
+    return x.length;
+  }
+
+  return 0;
+}
+
+export function eithers(x: Animal | string): int {
+  if (either(x)) {
+    return x.length;
+  }
+
+  return 0;
+}
+
+export function names(x: Cat | Sign | string): string {
+  if (isNamed(x) && typeof x != "string") {
+    return x.title();
+  }
+
+  return "";
+}
+
+export function sizes(x: Named | One | string): int {
+  if (isSized(x) && typeof x != "string") {
+    return x.size();
+  }
+
+  return 0;
+}
+
+export function odds(x: string | int): int {
+  if (isOdd(x)) {
+    return x + 1;
+  }
+
+  return 0;
+}
+
+export function wide(x: int | undefined): int {
+  if (isDefined<int | undefined>(x)) {
+    return x + 1;
+  }
+
+  return isDefined(x) ? x : 0;
+}

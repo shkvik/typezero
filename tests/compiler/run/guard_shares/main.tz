@@ -1,0 +1,47 @@
+// A guard for an interface that only child classes have.
+interface Named {
+  title(): string;
+}
+class Cat {
+  age: int;
+  constructor() {
+    this.age = 3;
+  }
+}
+class Show extends Cat implements Named {
+  constructor() {
+    super();
+  }
+  title(): string {
+    return "show";
+  }
+}
+class Car {
+  speed: int;
+  constructor() {
+    this.speed = 9;
+  }
+}
+class Truck extends Car implements Named {
+  constructor() {
+    super();
+  }
+  title(): string {
+    return "truck";
+  }
+}
+function isNamed(x: Cat | Car): x is Named {
+  return x instanceof Show || x instanceof Truck;
+}
+function show(x: Cat | Car): string {
+  if (isNamed(x)) {
+    return x.title();
+  }
+  return "no";
+}
+console.log(
+  show(new Show()),
+  show(new Truck()),
+  show(new Car()),
+  show(new Cat()),
+);

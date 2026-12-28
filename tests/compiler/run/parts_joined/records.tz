@@ -1,0 +1,21 @@
+import { Line, Store } from "./store.tz";
+
+const kEmpty: Line = { text: "", words: [] };
+
+export class Records {
+  constructor(private readonly store: Store) {}
+
+  public record(text: string): Read<Line> {
+    this.store.extra.push({ text, words: text.split("e") });
+
+    return this.last() ?? kEmpty;
+  }
+
+  private readonly last(): Read<Line> | undefined {
+    return this.store.extra[this.store.extra.length - 1];
+  }
+
+  public readonly report(): string {
+    return `${this.last()?.text} of ${this.store.size()}`;
+  }
+}

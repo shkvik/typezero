@@ -1,0 +1,21 @@
+main.tz:48:22: error TZ2667: property 'loc' does not exist on '{ readonly kind: "b"; readonly text: string }', which '{ readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }' may be; narrow it first, e.g. 'if (item.kind == "a")'
+    console.log(item.loc.length);
+                     ^
+main.tz:54:22: error TZ2667: property 'loc' does not exist on '{ readonly kind: "b"; readonly text: string }', which '{ readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }' may be; narrow it first, e.g. 'if (item.kind == "a")'
+    console.log(item.loc.length);
+                     ^
+main.tz:60:22: error TZ2667: property 'loc' does not exist on '{ readonly kind: "b"; readonly text: string }', which '{ readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }' may be; narrow it first, e.g. 'if (item.kind == "a")'
+    console.log(item.loc.length);
+                     ^
+main.tz:66:26: error TZ2501: type '{ readonly kind: "a"; readonly loc: int[] }' is not assignable to type 'string'
+    const text: string = item;
+                         ^
+main.tz:68:22: error TZ2647: property 'nothing' does not exist on type '{ readonly kind: "a"; readonly loc: int[] }'
+    console.log(item.nothing, text);
+                     ^
+main.tz:71:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(note.text.length);
+                     ^
+main.tz:77:24: error TZ2501: type '"a" | "b"' is not assignable to type 'int'
+    const count: int = kind;
+                       ^

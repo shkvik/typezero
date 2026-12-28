@@ -12,9 +12,7 @@ import {
   ExprKind,
   MemberExpr,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
-import {
-  FunctionDecl,
-} from "../../../../../program/ast/types/ast.types.functions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
 import {
   InstanceType,
   Type,
@@ -24,9 +22,7 @@ import {
   ClassLookup,
   ClassMemberEntry,
 } from "../../types/expression-types.types.tz";
-import {
-  InstanceField,
-} from "../../../../../program/expression-answers/types/expression-answers.types.tz";
+import { InstanceField } from "../../../../../program/expression-answers/types/expression-answers.types.tz";
 
 partial class ExpressionTypes {
   private instanceMember(
@@ -45,7 +41,6 @@ partial class ExpressionTypes {
       if (intlMember != undefined) {
         return intlMember;
       }
-
 
       const regexRead = this.regexMemberRead(expr, instance, module);
       if (regexRead != undefined) {
@@ -238,10 +233,7 @@ partial class ExpressionTypes {
     return this.record(instance.module)?.classes.get(instance.loc);
   }
 
-  private classMember(
-    instance: InstanceType,
-    name: string,
-  ): ClassLookup {
+  private classMember(instance: InstanceType, name: string): ClassLookup {
     const tree = this.types.program.tree;
 
     const decl = this.classOf(instance);
@@ -395,12 +387,16 @@ partial class ExpressionTypes {
   }
 
   private readonly partOf(owner: ClassDecl, method: FunctionDecl): ClassDecl {
+    return this.methodParts.get(method.id) ?? owner;
+  }
+
+  public readonly methodHome(module: int, method: FunctionDecl): int {
     const part = this.methodParts.get(method.id);
-    if (part == undefined || part.name != owner.name) {
-      return owner;
+    if (part == undefined) {
+      return module;
     }
 
-    return part;
+    return this.partModule(part, module);
   }
 
   private readonly partModule(part: ClassDecl, module: int): int {

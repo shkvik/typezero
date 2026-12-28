@@ -32,7 +32,9 @@ export class UseKnowledge {
     this.bindImports(source, module, opened);
     this.bindExports(source, module, opened);
 
-    for (const use of source.expressionTypes().types.usesOf(module)) {
+    const values = source.expressionTypes();
+
+    for (const use of values.types.usesOf(module)) {
       this.bindUse(source, module, use);
     }
   }
@@ -293,7 +295,8 @@ export class UseKnowledge {
     loc: int,
     useLoc: int,
   ): string {
-    const type = source.expressionTypes().variableOf(module, loc);
+    const values = source.expressionTypes();
+    const type = values.variableOf(module, loc);
     if (type != undefined) {
       return source.typeText(type);
     }
@@ -365,7 +368,8 @@ export class UseKnowledge {
       }
     }
 
-    const type = source.expressionTypes().answers.typeOf(object);
+    const values = source.expressionTypes();
+    const type = values.answers.typeOf(object);
     if (type == undefined) {
       return kNone;
     }
@@ -377,7 +381,7 @@ export class UseKnowledge {
       );
     }
 
-    const instance = source.expressionTypes().types.store.classInstanceOf(type);
+    const instance = values.types.store.classInstanceOf(type);
     if (instance.kind != TypeKind.Instance) {
       return kNone;
     }

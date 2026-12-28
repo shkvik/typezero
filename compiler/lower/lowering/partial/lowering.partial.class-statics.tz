@@ -209,7 +209,7 @@ partial class Lowering {
   ): IrValue | undefined {
     const tree = this.values.types.program.tree;
 
-    const shape = this.methodShape(owner.module, owner.decl, fn);
+    const shape = this.methodShape(owner.module, fn);
     if (shape == undefined) {
       this.notLowered(frame.module, call.loc, "this call");
 

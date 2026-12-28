@@ -6,6 +6,7 @@ import "./partial/foreign-fields.partial.sources.tz";
 import "./partial/foreign-fields.partial.cells.tz";
 import "./partial/foreign-fields.partial.prints.tz";
 import "./partial/foreign-fields.partial.seats.tz";
+import "./partial/foreign-fields.partial.joined.tz";
 import "./partial/foreign-fields.partial.statements.tz";
 import "./partial/foreign-fields.partial.expressions.tz";
 import "./partial/foreign-fields.partial.calls.tz";
@@ -55,6 +56,8 @@ export class ForeignFields {
   private readonly named: Map<string, NamePlace[]>;
   private readonly apart: Set<string>;
   private readonly seats: Map<int, PartSeat>;
+  private readonly joined: Map<int, boolean>;
+  private readonly partLists: Set<string>;
   private readonly familyRoots: Map<string, int>;
   private readonly opened: Map<string, SlotPlace>;
   private readonly aliases: Map<string, SlotPlace>;
@@ -95,6 +98,8 @@ export class ForeignFields {
     this.named = new Map<string, NamePlace[]>();
     this.apart = new Set<string>();
     this.seats = new Map<int, PartSeat>();
+    this.joined = new Map<int, boolean>();
+    this.partLists = new Set<string>();
     this.familyRoots = new Map<string, int>();
     this.opened = new Map<string, SlotPlace>();
     this.aliases = new Map<string, SlotPlace>();

@@ -1,0 +1,15 @@
+import "./part.tz";
+
+export class Counter {
+  private count: int;
+
+  constructor() {
+    this.count = 0;
+  }
+
+  public run(): int {
+    return this.next();
+  }
+}
+
+console.log(new Counter().run());

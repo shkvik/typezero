@@ -1,0 +1,13 @@
+main.tz
+  1:6 type Item = { readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }
+  5:6 type Kind = "a" | "b"
+  6:6 type Note = { text?: string }
+  30:11 type Rule = { readonly passes: ({ readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }) => boolean }
+  46:10 overridden: (First, { readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }) => void
+  52:10 inherited: (Third, { readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }) => void
+  58:10 behindInterface: (Rule, { readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }) => void
+  64:10 byStatic: ({ readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }, Read<Note>) => void
+  66:11 text: string
+  75:10 byLibrary: (Read<Set<"a" | "b">>, "a" | "b") => void
+  77:11 count: int
+  83:7 item: { readonly kind: "a"; readonly loc: int[] } | { readonly kind: "b"; readonly text: string }

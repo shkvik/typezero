@@ -73,7 +73,7 @@ partial class ForeignFields {
     expr: Expr,
     where: Where,
   ): string {
-    const owner = this.slotName(kThisWord, seat.key);
+    const owner = this.ownerText(seat, where);
 
     if (source.root == SourceRoot.Self) {
       return `${owner}.${seat.field}${source.path}`;
@@ -94,6 +94,14 @@ partial class ForeignFields {
     this.fieldOpened(seat.owner, inside.path);
 
     return `${owner}${inside.path}${source.path}`;
+  }
+
+  private ownerText(seat: PartSeat, where: Where): string {
+    if (this.isJoined(where.classId)) {
+      return kThisWord;
+    }
+
+    return this.slotName(kThisWord, seat.key);
   }
 
   private thisSeen(expr: NameExpr, where: Where): void {
@@ -139,9 +147,12 @@ partial class ForeignFields {
     }
 
     const source = this.receiverSource(object, seat.key, where);
+    const owner = this.renderedNeed(source, seat.key, callee, where);
+    const isJoined = this.isJoined(id);
 
-    hidden.push(this.renderedNeed(source, seat.key, callee, where));
-
+    if (!isJoined) {
+      hidden.push(owner);
+    }
     if (!this.isLast) {
       return true;
     }
@@ -157,9 +168,20 @@ partial class ForeignFields {
       return true;
     }
 
-    const home = this.classText(id, where.module);
+    if (!isJoined) {
+      const home = this.classText(id, where.module);
 
-    this.edited(where.module, start, end, `${home}.${callee.name}`);
+      this.edited(where.module, start, end, `${home}.${callee.name}`);
+
+      return true;
+    }
+
+    const name = this.joinedName(seat, callee.name);
+    if (this.isMaybeOwner(object, where.module)) {
+      this.edited(where.module, object.loc, end, name);
+    } else {
+      this.edited(where.module, start, end, `${owner}.${name}`);
+    }
 
     return true;
   }
@@ -260,10 +282,18 @@ partial class ForeignFields {
     fn: FunctionDecl,
     seat: PartSeat,
     where: Where,
-  ): string {
+  ): string | undefined {
     const module = where.module;
     const name = this.tokenAt(module, fn.loc);
     const isRead = fn.role?.isReadonly == true;
+
+    if (this.isJoined(where.classId)) {
+      const mark = this.joinedName(seat, "");
+
+      this.edited(module, fn.loc, fn.loc, mark);
+
+      return undefined;
+    }
 
     for (let at = this.firstModifier(module, name); at < name; at++) {
       const kind = this.kindAt(module, at);

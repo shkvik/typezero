@@ -222,7 +222,8 @@ export class ExpressionKnowledge {
     name: string,
     loc: int,
   ): void {
-    const type = source.expressionTypes().answers.typeOf(expr);
+    const values = source.expressionTypes();
+    const type = values.answers.typeOf(expr);
 
     this.typedAt(source, module, name, loc, type);
   }
@@ -301,8 +302,10 @@ export class ExpressionKnowledge {
     type: Type,
     name: string,
   ): int {
+    const values = source.expressionTypes();
+
     for (const instance of source.instancesOf(type)) {
-      const chain = source.expressionTypes().types.ancestorsOf(instance);
+      const chain = values.types.ancestorsOf(instance);
 
       for (const one of chain) {
         if (one.kind != TypeKind.Instance) {

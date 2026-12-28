@@ -183,6 +183,7 @@ export class LibraryLoader {
       links: [],
       implicit: [],
       partItems: [],
+      isRewritten: false,
       isDeclarationOnly: true,
       declared: declaration.file.classes,
       problems: [],

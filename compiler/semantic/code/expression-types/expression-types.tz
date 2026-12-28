@@ -139,6 +139,9 @@ import "./partial/dictionaries/expression-types.partial.dict-rules.tz";
 import "./partial/members/expression-types.partial.enum-uses.tz";
 import "../../flow/expression-types/partial/expression-types.partial.predicates.tz";
 import "../../flow/expression-types/partial/expression-types.partial.guard-summaries.tz";
+import "../../flow/expression-types/partial/expression-types.partial.guard-methods.tz";
+import "../../flow/expression-types/partial/expression-types.partial.guard-bindings.tz";
+import "../../flow/expression-types/partial/expression-types.partial.guard-shares.tz";
 import "./partial/members/expression-types.partial.unknown-uses.tz";
 import "./partial/operators/expression-types.partial.casts.tz";
 import "../../library/expression-types/partial/result/expression-types.partial.result-uses.tz";
@@ -298,6 +301,8 @@ export class ExpressionTypes {
   private initializing: InitializingVariable[];
   private generatorFrames: GeneratorFrame[];
   private guardSummaries: Map<string, GuardSummary>;
+  private readonly overrides: Map<string, StaticOwner[]>;
+  private readonly heirs: StaticOwner[];
   private positionMask: boolean[];
   private resultsChecked: Set<int>;
   private positionMethod: string;
@@ -438,6 +443,8 @@ export class ExpressionTypes {
     this.initializing = [];
     this.generatorFrames = [];
     this.guardSummaries = new Map<string, GuardSummary>();
+    this.overrides = new Map<string, StaticOwner[]>();
+    this.heirs = [];
     this.positionMask = [];
     this.resultsChecked = new Set<int>();
     this.positionMethod = "";

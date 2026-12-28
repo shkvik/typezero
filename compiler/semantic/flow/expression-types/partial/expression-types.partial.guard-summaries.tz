@@ -157,7 +157,15 @@ partial class ExpressionTypes {
       return undefined;
     }
 
-    return this.summaryApplied(call, summary, isTrue, module);
+    const home = target.module;
+    const bound = this.guardBinding(call, fn, type, home, module);
+    if (bound == undefined) {
+      return undefined;
+    }
+
+    const given = this.summaryBound(summary, bound);
+
+    return this.summaryApplied(call, given, isTrue, module);
   }
 
   private readonly summaryAt(key: string): GuardSummary | undefined {
@@ -314,14 +322,10 @@ partial class ExpressionTypes {
     if (isOpen || this.types.converts(narrowed, now)) {
       return narrowed;
     }
-
-    const kept = this.types
-      .unionMembers(now)
-      .filter((part) => this.types.converts(part, narrowed));
-    if (kept.length == 0) {
+    if (now.kind != TypeKind.Union) {
       return undefined;
     }
 
-    return this.types.store.unionOf(kept);
+    return this.guardNarrowed(now, narrowed);
   }
 }

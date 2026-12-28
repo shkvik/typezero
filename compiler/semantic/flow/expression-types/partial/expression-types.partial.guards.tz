@@ -20,6 +20,7 @@ import {
   kIsJsonName,
   kJsonName,
 } from "../../../code/expression-types/const/expression-types.const.tz";
+import { ValueTarget } from "../../../code/expression-types/types/expression-types.types.tz";
 
 partial class ExpressionTypes {
   private callFacts(
@@ -186,27 +187,21 @@ partial class ExpressionTypes {
       return new Map<string, Type>();
     }
 
-    const home = target.module;
-    const predicate = this.predicateFacts(call, fn, home, isTrue, module);
-    if (predicate != undefined) {
-      return predicate;
-    }
+    const predicate = this.predicateFacts(call, fn, target, isTrue, module);
 
-    return this.unknownFacts(
-      tree.argumentsOf(call.argsList).map((arg) => tree.exprOf(arg.exprId)),
-      module,
-    );
+    return predicate ?? new Map<string, Type>();
   }
 
   private predicateFacts(
     call: CallExpr,
     fn: FunctionDecl,
-    home: int,
+    target: ValueTarget,
     isTrue: boolean,
     module: int,
   ): Map<string, Type> | undefined {
     const tree = this.types.program.tree;
 
+    const home = target.module;
     const written = tree.typeRefAt(fn.returnTypeId);
     const form = written?.form;
     if (written == undefined || form == undefined) {
@@ -221,11 +216,7 @@ partial class ExpressionTypes {
       .findIndex((param) => param.name == written.name);
     const arg = tree.argumentsOf(call.argsList)[index];
     const ref = tree.typeRefsOf(written.argsList)[0];
-    if (
-      arg == undefined ||
-      ref == undefined ||
-      tree.typeParamsOf(fn.typeParamsList).length > 0
-    ) {
+    if (arg == undefined || ref == undefined) {
       return undefined;
     }
 
@@ -235,16 +226,21 @@ partial class ExpressionTypes {
       place: TypePlace.Plain,
     };
     const guarded = this.types.resolve(ref, context);
+    const type = this.guardFunctionType(target, fn);
+    const bound = this.guardBinding(call, fn, type, home, module);
+    if (bound == undefined) {
+      return undefined;
+    }
 
+    const shown = this.types.substitute(guarded, bound);
     const expr = tree.exprOf(arg.exprId);
 
-    return this.guardedFacts(expr, guarded, true, module);
+    return this.guardedFacts(expr, shown, module);
   }
 
   private guardedFacts(
     expr: Expr,
     guarded: Type,
-    isTrue: boolean,
     module: int,
   ): Map<string, Type> {
     const facts = new Map<string, Type>();
@@ -253,18 +249,7 @@ partial class ExpressionTypes {
       return facts;
     }
 
-    const parts = this.types.unionMembers(slot.type);
-    const kept = parts.filter(
-      (part) => this.types.converts(part, guarded) == isTrue,
-    );
-    if (kept.length > 0) {
-      const union = this.types.store.unionOf(kept);
-
-      facts.set(slot.key, union);
-    }
-    if (kept.length == 0 && isTrue) {
-      facts.set(slot.key, guarded);
-    }
+    facts.set(slot.key, this.guardNarrowed(slot.type, guarded));
 
     return facts;
   }
@@ -275,98 +260,10 @@ partial class ExpressionTypes {
     isTrue: boolean,
     module: int,
   ): Map<string, Type> {
-    const tree = this.types.program.tree;
-
-    const summary = this.methodSummaryFacts(call, callee, isTrue, module);
-    if (summary != undefined) {
-      return summary;
-    }
-
-    const object = tree.exprOf(callee.objectId);
-    const receiver = this.narrowable(object, module);
-    const values = tree
-      .argumentsOf(call.argsList)
-      .map((arg) => tree.exprOf(arg.exprId));
-
-    if (
-      receiver == undefined ||
-      !this.types.isOwnReceiver(receiver.type)
-    ) {
-      return this.unknownFacts(values, module);
-    }
-
-    const objectExpr = tree.exprOf(callee.objectId);
-
-    values.push(objectExpr);
-
-    return this.unknownFacts(values, module);
-  }
-
-  private methodSummaryFacts(
-    call: CallExpr,
-    callee: MemberExpr,
-    isTrue: boolean,
-    module: int,
-  ): Map<string, Type> | undefined {
-    const tree = this.types.program.tree;
-
-    const object = tree.exprOf(callee.objectId);
-    const receiver = this.peekType(object, module);
-    if (receiver.kind != TypeKind.Instance) {
-      return undefined;
-    }
-
-    const entryLookup = this.classMember(receiver, callee.name);
-
-    const entry = entryLookup.entry;
-    const method = entry?.methods[0];
-    if (entry == undefined || method == undefined || entry.isStatic) {
-      return undefined;
-    }
-
-    const owner = entry.owner;
-    const isGeneric =
-      tree.typeParamsOf(method.typeParamsList).length > 0 ||
-      tree.typeParamsOf(owner.typeParamsList).length > 0;
-    if (entry.methods.length != 1 || isGeneric) {
-      return undefined;
-    }
-
-    const instance = entry.instance;
-    const type = this.methodFunction(owner, method, instance.module);
-    const part = this.partOf(owner, method);
-    const home = this.partModule(part, instance.module);
-    const summary = this.summaryAt(`${home} ${method.loc}`);
-    if (summary == undefined || !this.types.isBooleanFunction(type)) {
-      return undefined;
-    }
-
-    return this.summaryApplied(call, summary, isTrue, module);
-  }
-
-  private unknownFacts(values: Read<Expr[]>, module: int): Map<string, Type> {
-    const facts = new Map<string, Type>();
-    const unknown = this.types.store.plain(TypeKind.Error);
-
-    for (const value of values) {
-      const slot = this.narrowable(value, module);
-      if (slot == undefined) {
-        continue;
-      }
-      if (slot.type.kind == TypeKind.Object) {
-        this.types.unknownFields(
-          slot.key,
-          this.types.store.fieldsOf(slot.type),
-          facts,
-        );
-
-        continue;
-      }
-      if (this.types.isGuardable(slot.type)) {
-        facts.set(slot.key, unknown);
-      }
-    }
-
-    return facts;
+    return (
+      this.staticSummaryFacts(call, callee, isTrue, module) ??
+      this.methodSummaryFacts(call, callee, isTrue, module) ??
+      new Map<string, Type>()
+    );
   }
 }

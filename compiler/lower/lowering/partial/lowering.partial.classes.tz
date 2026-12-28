@@ -88,7 +88,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const shape = this.methodShape(object.module, decl, fn);
+    const shape = this.methodShape(object.module, fn);
     const name = this.methodName(object.module, decl, fn);
     if (shape == undefined) {
       return undefined;
@@ -102,7 +102,7 @@ partial class Lowering {
       return { name, shape };
     }
 
-    const home = this.methodHome(object.module, decl, fn);
+    const home = this.values.methodHome(object.module, fn);
     const classParams = this.values.types.parameterTypes(
       object.module,
       tree.typeParamsOf(decl.typeParamsList),
@@ -216,31 +216,9 @@ partial class Lowering {
     decl: ClassDecl,
     fn: FunctionDecl,
   ): string {
-    const home = this.methodHome(module, decl, fn);
+    const home = this.values.methodHome(module, fn);
 
     return `tz.k${module}.${decl.loc}.${fn.name}.${home}.${fn.loc}`;
-  }
-
-  private readonly methodHome(
-    module: int,
-    decl: ClassDecl,
-    fn: FunctionDecl,
-  ): int {
-    const tree = this.values.types.program.tree;
-
-    for (const opened of this.values.types.program.modules) {
-      const part = tree
-        .classesOf(opened.partsList)
-        .find(
-          (one) =>
-            one.name == decl.name && tree.holdsStmt(one.methodsList, fn.id),
-        );
-      if (part != undefined) {
-        return opened.id;
-      }
-    }
-
-    return module;
   }
 
   private readonly methodTitle(decl: ClassDecl, fn: FunctionDecl): string {
@@ -256,10 +234,9 @@ partial class Lowering {
 
   private methodShape(
     module: int,
-    decl: ClassDecl,
     fn: FunctionDecl,
   ): FunctionShape | undefined {
-    const home = this.methodHome(module, decl, fn);
+    const home = this.values.methodHome(module, fn);
 
     return this.shapeOf(home, fn.loc);
   }
@@ -274,7 +251,7 @@ partial class Lowering {
     const tree = this.values.types.program.tree;
 
     const body = tree.blockAt(fn.bodyId);
-    const module = this.methodHome(classModule, decl, fn);
+    const module = this.values.methodHome(classModule, fn);
     const shape = this.shapeOf(module, fn.loc);
     if (body == undefined || shape == undefined) {
       return this.notLowered(module, fn.loc, "this method");

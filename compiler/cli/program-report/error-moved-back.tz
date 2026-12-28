@@ -7,12 +7,13 @@ const kPoolPart = ".items[";
 function writtenName(
   text: string | undefined,
   edits: Read<TextEdits>,
+  loc: int,
 ): string | undefined {
   if (text == undefined) {
     return undefined;
   }
 
-  return edits.writtenName(text).replaceAll("$", ".");
+  return edits.writtenName(text, loc).replaceAll("$", ".");
 }
 
 export function errorMovedBack(
@@ -38,10 +39,10 @@ export function errorMovedBack(
     loc: edits.originalOf(error.loc),
     details: {
       ...error.details,
-      word: writtenName(word, edits),
-      other: writtenName(other, edits),
-      first: writtenName(first, edits),
-      second: writtenName(second, edits),
+      word: writtenName(word, edits, error.loc),
+      other: writtenName(other, edits, error.loc),
+      first: writtenName(first, edits, error.loc),
+      second: writtenName(second, edits, error.loc),
     },
   };
 }

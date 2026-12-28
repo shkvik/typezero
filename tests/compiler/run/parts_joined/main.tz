@@ -1,0 +1,119 @@
+import { Store } from "./store.tz";
+
+class Meter {
+  private readonly steps: Steps;
+  private readonly marks: Marks;
+  total: int;
+
+  constructor() {
+    this.total = 0;
+    this.steps = new Steps(this);
+    this.marks = new Marks(this);
+  }
+
+  public run(): string {
+    const first = this.steps.next(1).join(",");
+    const last = this.steps.next(4).slice();
+    const seen = Array.from(this.marks.names()).join("");
+
+    return `${first} ${last.join(",")} ${seen} ${this.marks.next()}`;
+  }
+}
+
+class Steps {
+  private static limit: int = 5;
+  private readonly taken: int[];
+
+  constructor(private readonly meter: Meter) {
+    this.taken = [];
+  }
+
+  private static clamped(size: int): int {
+    return Math.min(size, Steps.limit);
+  }
+
+  public next(size: int): Read<int[]> {
+    const step = Steps.clamped(size * 2);
+
+    this.meter.total += step;
+    this.taken.push(step);
+
+    return this.taken;
+  }
+}
+
+class Marks {
+  constructor(private readonly meter: Meter) {}
+
+  public *names(): Generator<string> {
+    yield "a";
+    yield* this.rest();
+  }
+
+  private *rest(): Generator<string> {
+    yield "b";
+    yield `${this.meter.total}`;
+  }
+
+  public readonly next(): int {
+    const twice = [1, 2].map((one) => one * this.meter.total);
+
+    return twice[1] ?? 0;
+  }
+}
+
+class Box {
+  readonly part: Part;
+  count: int;
+
+  constructor() {
+    this.count = 2;
+    this.part = new Part(this);
+  }
+
+  public run(): string {
+    return this.part.toString();
+  }
+}
+
+class Part {
+  constructor(private readonly box: Box) {}
+
+  public readonly toString(): string {
+    return `part ${this.box.count}`;
+  }
+
+  public next(size: int = 2, ...more: int[]): int {
+    this.box.count += size + more.length;
+
+    return this.box.count;
+  }
+
+  public pick<T>(one: Own<T>, other: Own<T>): T {
+    if (this.next() > 5) {
+      return one;
+    }
+
+    return other;
+  }
+}
+
+function sizeOf(box: Box | undefined): int {
+  return box?.part.next(1) ?? 0;
+}
+
+function main(): void {
+  const box = new Box();
+
+  console.log(box.run(), box.part.next(), box.part.next(1, 2, 3));
+  console.log(box.part.pick("a", "b"), box.part.pick<int>(1, 2));
+  console.log(sizeOf(undefined), sizeOf(box));
+  console.log(new Meter().run());
+
+  const store = new Store(["one two", "three", "four five six"]);
+
+  console.log(store.longest(), store.added("seven"), store.size());
+  console.log(store.report());
+}
+
+main();

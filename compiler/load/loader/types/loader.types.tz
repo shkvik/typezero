@@ -4,16 +4,12 @@ import {
   ModuleLink,
   Program,
 } from "../../../program/module/types/module.types.tz";
-import {
-  DeclaredClass,
-} from "../../../program/syntax/types/syntax.types.declarations.tz";
+import { DeclaredClass } from "../../../program/syntax/types/syntax.types.declarations.tz";
 import {
   ParsedDeclaration,
   ParsedFile,
 } from "../../../program/syntax/types/syntax.types.files.tz";
-import {
-  ImportDecl,
-} from "../../../program/syntax/types/syntax.types.modules.tz";
+import { ImportDecl } from "../../../program/syntax/types/syntax.types.modules.tz";
 
 export enum ModuleState {
   New,
@@ -30,6 +26,7 @@ export type OpenModule = {
   readonly links: ModuleLink[];
   readonly implicit: readonly ImportDecl[];
   readonly partItems: int[];
+  readonly isRewritten: boolean;
   readonly isDeclarationOnly: boolean;
   readonly declared: readonly DeclaredClass[];
   readonly problems: SourceError[];

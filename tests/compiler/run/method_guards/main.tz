@@ -1,0 +1,96 @@
+type Block = { readonly kind: "block"; readonly loc: int; readonly size: int };
+type Jump = { readonly kind: "jump"; readonly loc: int };
+type Step = Block | Jump;
+
+type Note = { text?: string };
+
+class Steps {
+  public static ended(step: Step): string {
+    if (Steps.isLate(step)) {
+      return "late";
+    }
+
+    const start = step.loc;
+
+    return `${step.kind} ${start}`;
+  }
+
+  public static sized(step: Step): int {
+    if (!Steps.isBlock(step)) {
+      return -1;
+    }
+
+    return step.size;
+  }
+
+  public static textOf(note: Read<Note>): string {
+    if (Steps.isEmpty(note)) {
+      return "empty";
+    }
+
+    return note.text.toUpperCase();
+  }
+
+  private static isLate(step: Step): boolean {
+    return step.loc > 3;
+  }
+
+  private static isBlock(step: Step): boolean {
+    return step.kind == "block";
+  }
+
+  private static isEmpty(note: Read<Note>): boolean {
+    return note.text == undefined;
+  }
+}
+
+class Rule {
+  public isBlock(step: Step): boolean {
+    return step.kind == "block";
+  }
+
+  public isEven(step: Step): boolean {
+    return step.loc % 2 == 0;
+  }
+}
+
+class Loud extends Rule {
+  public override isEven(step: Step): boolean {
+    return true;
+  }
+
+  public shown(step: Step): string {
+    if (super.isEven(step)) {
+      return `even ${step.loc}`;
+    }
+
+    return `odd ${step.loc}`;
+  }
+}
+
+function sizeBy(rule: Rule, step: Step): int {
+  if (rule.isBlock(step)) {
+    return step.size;
+  }
+
+  return 0;
+}
+
+function placeBy(rule: Rule, step: Step): int {
+  if (rule.isEven(step)) {
+    return step.loc;
+  }
+
+  return -step.loc;
+}
+
+const block: Step = { kind: "block", loc: 2, size: 7 };
+const jump: Step = { kind: "jump", loc: 5 };
+const loud = new Loud();
+
+console.log(Steps.ended(block), Steps.ended(jump));
+console.log(Steps.sized(block), Steps.sized(jump));
+console.log(Steps.textOf({}), Steps.textOf({ text: "note" }));
+console.log(sizeBy(loud, block), sizeBy(new Rule(), jump));
+console.log(placeBy(loud, jump), placeBy(new Rule(), jump));
+console.log(loud.shown(block), loud.shown(jump));

@@ -204,7 +204,10 @@ partial class ForeignFields {
 
     const seat = this.seatHere(where);
     if (seat != undefined) {
-      hidden.push(this.seatFunctionWritten(fn, seat, where));
+      const owner = this.seatFunctionWritten(fn, seat, where);
+      if (owner != undefined) {
+        hidden.push(owner);
+      }
     } else if (where.method != "") {
       const looks = this.lookKeys.get(fn.id)?.slice() ?? [];
       const rootId = this.familyRoots.get(where.method) ?? where.classId;
@@ -369,6 +372,7 @@ partial class ForeignFields {
 
       this.heritageRemoved(id, module);
       this.seatParameterRemoved(id, module);
+      this.partJoined(id, module);
     }
 
     for (const place of Array.from(this.opened.values())) {
@@ -419,13 +423,21 @@ partial class ForeignFields {
       return;
     }
 
-    const index = this.tokenAt(module, field.loc);
+    this.memberShown(module, field.loc);
+  }
 
-    for (let at = this.firstModifier(module, index); at < index; at++) {
+  private memberShown(module: int, loc: int): void {
+    const index = this.tokenAt(module, loc);
+    let first = this.firstModifier(module, index);
+
+    while (this.kindAt(module, first - 1) == TokenKind.Static) {
+      first = this.firstModifier(module, first - 1);
+    }
+
+    for (let at = first; at < index; at++) {
       const kind = this.kindAt(module, at);
       const token = this.token(module, at);
-      const isHidden =
-        kind == TokenKind.Private || kind == TokenKind.Protected;
+      const isHidden = kind == TokenKind.Private || kind == TokenKind.Protected;
       if (isHidden && token != undefined) {
         this.edited(module, token.start, token.end, "public");
       }
@@ -482,6 +494,8 @@ partial class ForeignFields {
 
       texts.get(module)?.push(`import { ${alias} } from "${path}"; `);
     }
+
+    this.partListsAdded(texts);
 
     for (const module of Array.from(this.guestModules)) {
       const known = texts.get(module)?.slice() ?? [];

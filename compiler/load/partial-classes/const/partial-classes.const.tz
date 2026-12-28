@@ -1,3 +1,4 @@
+export const kHereMark = "$home";
 export const kHerePrefix = "./";
 export const kParentStart = "../";
 export const kTypeParamJoin = ", ";

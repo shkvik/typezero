@@ -122,14 +122,14 @@ partial class Lowering {
       return undefined;
     }
 
-    const shape = this.methodShape(owner.module, decl, fn);
+    const shape = this.methodShape(owner.module, fn);
     const home = this.values.classDeclOf(type);
     const hasMany = home != undefined && this.hasChildren(home);
     if (shape == undefined || hasMany) {
       return undefined;
     }
 
-    const module = this.methodHome(owner.module, decl, fn);
+    const module = this.values.methodHome(owner.module, fn);
     const params = this.values.types.parameterTypes(
       owner.module,
       tree.typeParamsOf(decl.typeParamsList),
