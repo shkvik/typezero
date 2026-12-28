@@ -1,0 +1,70 @@
+// What is known about a constant of the module is forgotten by a call when any
+// function changes it, also a plain field of it or its length.
+type State = { note?: string; inner: { note?: string } };
+
+const calls: (() => void)[] = [];
+const words: string[] = ["a", "b", "c"];
+const other: string[] = ["a", "b"];
+const state: State = { note: "abc", inner: { note: "abc" } };
+const at = { place: 1 };
+
+function wipe(): void {
+  words.length = 0;
+}
+
+function wipeNamed(): void {
+  const same = other;
+
+  same.length = 0;
+}
+
+function clear(): void {
+  state.note = undefined;
+  state.inner.note = undefined;
+}
+
+function move(): void {
+  at.place = 7;
+}
+
+const act: () => void = wipe;
+
+calls.push(wipe);
+
+if (words.length > 1) {
+  wipe();
+  console.log(words[1].length);
+}
+if (words.length > 1) {
+  act();
+  console.log(words[1].length);
+}
+if (words.length > 1) {
+  calls[0]?.();
+  console.log(words[1].length);
+}
+if (other.length > 1) {
+  wipeNamed();
+  console.log(other[1].length);
+}
+if (state.note != undefined && state.inner.note != undefined) {
+  clear();
+  console.log(state.note.length, state.inner.note.length);
+}
+if (at.place >= 0 && at.place < words.length) {
+  move();
+
+  const word: string = words[at.place];
+
+  console.log(word);
+}
+
+function inside(): void {
+  if (words.length > 1) {
+    calls[0]?.();
+    console.log(words[1].length);
+  }
+}
+
+inside();
+console.log(words[2].length);

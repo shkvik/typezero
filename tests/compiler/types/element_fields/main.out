@@ -1,0 +1,47 @@
+main.tz
+  5:6 type Doc = { note?: string; at: int; tags: string[] }
+  6:6 type State = { docs: Doc[] }
+  8:7 wipeList: (Doc[]) => void
+  11:7 wipeDoc: (Doc) => void
+  14:7 wipeTags: (string[]) => void
+  17:7 byAt: (Doc, Doc) => int
+  18:7 made: () => Doc
+  20:10 indexSet: (Doc[]) => void
+  21:7 i: int
+  29:10 indexStepped: (Doc[]) => void
+  30:7 i: int
+  38:10 sorted: (Doc[]) => void
+  45:10 sortedByName: (Doc[]) => void
+  52:10 shifted: (Doc[]) => void
+  59:10 reversed: (Doc[]) => void
+  66:10 emptied: (Doc[]) => void
+  74:10 swapped: (Doc[]) => void
+  81:10 crossed: (Doc[]) => void
+  83:31 %1: Doc
+  83:40 %2: Doc
+  88:10 otherItem: (Doc[], int) => void
+  95:10 otherField: (Doc[], int) => void
+  102:10 givenList: (Doc[]) => void
+  109:10 givenItem: (Doc[]) => void
+  116:10 loopLater: (Doc[]) => void
+  118:14 k: int
+  126:10 arrow: (Doc[]) => void
+  127:7 i: int
+  128:9 next: () => void
+  138:10 otherName: (State) => void
+  139:9 docs: Doc[]
+  147:10 replaced: (State) => void
+  154:10 tagsMoved: (Doc[]) => void
+  161:10 tagsPopped: (Doc[], int) => void
+  168:10 tagsNamed: (Doc[]) => void
+  170:11 tags: string[]
+  177:10 tagsGiven: (Doc[], int) => void
+  184:10 rowPopped: (string[][]) => void
+  191:10 rowsMoved: (string[][]) => void
+  198:10 rowIndex: (string[][]) => void
+  199:7 y: int
+  207:10 rowReplaced: (string[][]) => void
+  214:10 rowNamed: (string[][]) => void
+  216:11 row: string[]
+  223:10 rowGiven: (string[][], int) => void
+  230:10 rowAway: (string[][]) => void

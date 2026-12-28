@@ -6,6 +6,7 @@ import {
 import {
   CallArgument,
   Expr,
+  ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   Callee,
@@ -173,7 +174,8 @@ partial class OwnershipCheck {
     const order = this.steps.length;
 
     if (this.isTopFrame()) {
-      const now = this.calledNow(callee, info, args);
+      const open = this.openCodesOf(callee, callees);
+      const now = this.calledNow(callee, info, args).concat(open);
 
       this.earlyCalls.push({ home, loc, callees: now, word, order });
     }
@@ -187,6 +189,28 @@ partial class OwnershipCheck {
       isRepeated,
       word,
     });
+  }
+
+  private openCodesOf(callee: Expr, callees: Read<int[]>): int[] {
+    if (!this.isValueCall(callee)) {
+      return [];
+    }
+
+    return callees.filter((id) => this.isOpenCode(id));
+  }
+
+  private isValueCall(callee: Expr): boolean {
+    if (callee.kind == ExprKind.Member) {
+      return this.isOpenMethod(callee);
+    }
+    if (callee.kind == ExprKind.Name) {
+      const target = this.values.valueTargetOf(callee, this.module);
+      const isOwn = target != undefined && !this.isLibraryModule(target.module);
+
+      return isOwn && this.isOpenCallee(callee);
+    }
+
+    return true;
   }
 
   private readonly calledNow(

@@ -219,6 +219,8 @@ partial class ExpressionTypes {
   }
 
   private forgetFacts(key: string): void {
+    this.forgetPlacedAt(key);
+
     const prefix = key + kDot;
     const kept = new Map<string, Type>();
 

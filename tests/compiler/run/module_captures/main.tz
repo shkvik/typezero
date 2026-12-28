@@ -1,0 +1,59 @@
+// An arrow kept at the top level of a file sees the constants of the module,
+// as a function does; a value of a block goes with the arrow.
+type Doc = { title: string };
+type Acts = { show: () => string };
+
+class Bus {
+  private readonly acts: (() => void)[];
+
+  public constructor() {
+    this.acts = [];
+  }
+
+  public on(act: Own<() => void>): void {
+    this.acts.push(act);
+  }
+
+  public fire(): void {
+    for (const act of this.acts) {
+      act();
+    }
+  }
+}
+
+const calls: (() => string)[] = [];
+const changes: (() => int)[] = [];
+const words: string[] = ["a"];
+const doc: Doc = { title: "doc" };
+
+calls.push(() => doc.title, () => `${doc.title}${words.length}`);
+calls.push(() => words.join("+"));
+changes.push(() => words.push("c"));
+words.push("b");
+console.log(calls.map((call) => call()), doc.title);
+console.log(changes[0]?.(), words);
+
+const acts: Acts = { show: () => `${doc.title}!` };
+
+console.log(acts.show(), acts.show());
+
+for (const title of ["x", "y"]) {
+  const own: Doc = { title };
+
+  calls.push(() => own.title);
+}
+
+[1, 2].forEach((n) => {
+  calls.push(() => `${words.length}${n}`);
+});
+console.log(calls.map((call) => call()));
+
+const bus = new Bus();
+const log: string[] = [];
+
+bus.on(() => {
+  log.push(doc.title);
+});
+bus.fire();
+bus.fire();
+console.log(log);

@@ -9,6 +9,7 @@ import {
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
 import {
   CallbackMode,
+  FrameKind,
   FunctionFrame,
   Holding,
   Loan,
@@ -193,6 +194,28 @@ partial class OwnershipCheck {
     return true;
   }
 
+  private readonly isOwnConstant(key: int): boolean {
+    const first = this.frames[0];
+    if (first?.code.kind != FrameKind.Module || !this.isConstantKey(key)) {
+      return false;
+    }
+
+    const variable = first.variables.get(key);
+
+    return variable?.holding == Holding.Own && !variable.isUsing;
+  }
+
+  private readonly isHeldByKept(root: int): boolean {
+    const first = this.frames[0];
+    const isOfModule =
+      first?.code.kind == FrameKind.Module && first.variables.has(root);
+    if (!isOfModule || this.isConstantKey(root)) {
+      return false;
+    }
+
+    return this.frames.some((frame) => this.isKeptMode(frame.callback));
+  }
+
   private readonly arrowMode(init: Expr): CallbackMode {
     const tree = this.values.types.program.tree;
     const isKept =
@@ -247,6 +270,10 @@ partial class OwnershipCheck {
   }
 
   private captureKept(key: int, loc: int, used: int): void {
+    if (this.isOwnConstant(key)) {
+      return;
+    }
+
     const variable = this.variableOf(key);
     if (variable == undefined || variable.holding == Holding.Global) {
       return;

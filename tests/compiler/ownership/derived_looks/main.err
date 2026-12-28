@@ -1,0 +1,24 @@
+main.tz:12:5: error TZ4006: 'rows[...].tags' cannot be changed here: 'first' still looks at it until line 13
+    tags.pop();
+    ^
+main.tz:22:7: error TZ4022: 'rows[...].tags' cannot be changed while 'for...of' goes over it (line 21)
+      tags.push({ x: tag.x });
+      ^
+main.tz:31:7: error TZ4006: 'row.inner' cannot be changed here: 'tags' still looks at it until line 32
+  row.inner = { x: 1, tags: [] };
+      ^
+main.tz:39:9: error TZ4006: 'rows[...].inner' cannot be changed here: 'inner' still looks at it until line 40
+    row.inner = { x: 5, tags: [] };
+        ^
+main.tz:49:5: error TZ4006: 'rows' cannot be changed here: 'inner' still looks at it until line 50
+    rows.pop();
+    ^
+main.tz:60:12: error TZ4006: 'node.next.next' cannot be changed here: 'at' still looks at it until line 63
+      next.next = undefined;
+           ^
+main.tz:70:5: error TZ4022: 'rows' cannot be changed while 'for...of' goes over it (line 69)
+    rows.delete(name);
+    ^
+main.tz:76:3: error TZ4021: 'rows[...]' is only lent for reading here, so it cannot be changed
+  for (const row of rows) {
+  ^

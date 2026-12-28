@@ -1,0 +1,32 @@
+// A kept arrow sees a constant of the module: the constant cannot be given
+// away, and the arrow cannot run before the line of the constant.
+type Doc = { title: string };
+
+const calls: (() => int)[] = [];
+const all: Doc[] = [];
+const doc: Doc = { title: "a" };
+const docs: Doc[] = [{ title: "b" }];
+
+calls.push(() => doc.title.length);
+all.push(doc);
+
+calls.push(() => docs.length);
+calls.push(() => docs.splice(0, 1).length);
+
+const first = docs[0];
+
+console.log(calls[0]?.());
+console.log(first?.title);
+
+for (const one of docs) {
+  console.log(calls[1]?.(), one.title);
+}
+
+const early: (() => int)[] = [];
+
+early.push(() => late.length);
+console.log(early[0]?.());
+
+const late: string[] = ["a"];
+
+console.log(early[0]?.());

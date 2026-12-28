@@ -27,7 +27,7 @@ partial class ExpressionTypes {
     }
     if (expr.kind == ExprKind.Member) {
       const objectExpr = tree.exprOf(expr.objectId);
-      const object = this.pathKey(objectExpr, module);
+      const object = this.holderKey(objectExpr, module);
       if (object == undefined) {
         return undefined;
       }

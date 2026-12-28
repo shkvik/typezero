@@ -396,6 +396,11 @@ partial class OwnershipCheck {
     if (variable.holding == Holding.Global) {
       return Holding.Global;
     }
+
+    const isKept = this.isKeptMode(frame.callback);
+    if (isKept && this.isOwnConstant(variable.key)) {
+      return Holding.Global;
+    }
     if (
       variable.holding == Holding.Own &&
       frame.callback == CallbackMode.Once

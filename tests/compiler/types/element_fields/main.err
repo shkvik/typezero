@@ -1,0 +1,84 @@
+main.tz:25:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[i].note.length);
+                        ^
+main.tz:34:26: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[i]?.note.length);
+                         ^
+main.tz:41:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:48:26: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0]?.note.length);
+                         ^
+main.tz:55:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:62:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:70:26: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0]?.note.length);
+                         ^
+main.tz:77:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:84:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:91:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:98:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:105:26: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0]?.note.length);
+                         ^
+main.tz:112:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].note.length);
+                        ^
+main.tz:119:27: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(docs[0].note.length);
+                          ^
+main.tz:134:26: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[i]?.note.length);
+                         ^
+main.tz:143:31: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(state.docs[0].note.length);
+                              ^
+main.tz:150:32: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(state.docs[0]?.note.length);
+                               ^
+main.tz:157:29: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].tags[0].length);
+                            ^
+main.tz:164:29: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].tags[0].length);
+                            ^
+main.tz:173:29: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].tags[0].length);
+                            ^
+main.tz:180:29: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(docs[0].tags[0].length);
+                            ^
+main.tz:187:24: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[0][1].length);
+                       ^
+main.tz:194:24: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[0][1].length);
+                       ^
+main.tz:203:24: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[y][1].length);
+                       ^
+main.tz:210:24: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[0][1].length);
+                       ^
+main.tz:219:24: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[0][1].length);
+                       ^
+main.tz:226:24: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[0][1].length);
+                       ^
+main.tz:232:25: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(grid[12][1].length);
+                        ^

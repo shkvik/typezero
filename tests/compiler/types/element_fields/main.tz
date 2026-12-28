@@ -1,0 +1,235 @@
+// A checked field of an item is forgotten when the item, the index, the list
+// or the field may change, whatever name it changes through.
+import { swap } from "tz:mem";
+
+type Doc = { note?: string; at: int; tags: string[] };
+type State = { docs: Doc[] };
+
+const wipeList = (docs: Doc[]): void => {
+  docs[0] = made();
+};
+const wipeDoc = (doc: Doc): void => {
+  doc.note = undefined;
+};
+const wipeTags = (tags: string[]): void => {
+  tags.length = 0;
+};
+const byAt = (a: Doc, b: Doc): int => a.at - b.at;
+const made = (): Doc => ({ at: 0, tags: [] });
+
+function indexSet(docs: Doc[]): void {
+  let i = 0;
+
+  if (docs.length > 1 && docs[i].note != undefined) {
+    i = 1;
+    console.log(docs[i].note.length);
+  }
+}
+
+function indexStepped(docs: Doc[]): void {
+  let i = 0;
+
+  if (docs.length > 1 && docs[i].note != undefined) {
+    i++;
+    console.log(docs[i]?.note.length);
+  }
+}
+
+function sorted(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    docs.sort((a, b) => a.at - b.at);
+    console.log(docs[0].note.length);
+  }
+}
+
+function sortedByName(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    docs.sort(byAt);
+    console.log(docs[0]?.note.length);
+  }
+}
+
+function shifted(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    docs.unshift(made());
+    console.log(docs[0].note.length);
+  }
+}
+
+function reversed(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    docs.reverse();
+    console.log(docs[0].note.length);
+  }
+}
+
+function emptied(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    docs.length = 0;
+    docs.push(made());
+    console.log(docs[0]?.note.length);
+  }
+}
+
+function swapped(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    swap(docs[0], docs[1]);
+    console.log(docs[0].note.length);
+  }
+}
+
+function crossed(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    [docs[0], docs[1]] = [docs[1], docs[0]];
+    console.log(docs[0].note.length);
+  }
+}
+
+function otherItem(docs: Doc[], i: int): void {
+  if (docs.length > 1 && docs[0].note != undefined && docs[i] != undefined) {
+    docs[i] = made();
+    console.log(docs[0].note.length);
+  }
+}
+
+function otherField(docs: Doc[], i: int): void {
+  if (docs.length > 1 && docs[0].note != undefined && docs[i] != undefined) {
+    docs[i].note = undefined;
+    console.log(docs[0].note.length);
+  }
+}
+
+function givenList(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    wipeList(docs);
+    console.log(docs[0]?.note.length);
+  }
+}
+
+function givenItem(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    wipeDoc(docs[0]);
+    console.log(docs[0].note.length);
+  }
+}
+
+function loopLater(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].note != undefined) {
+    for (let k = 0; k < 2; k++) {
+      console.log(docs[0].note.length);
+      docs.reverse();
+    }
+    console.log(docs.length);
+  }
+}
+
+function arrow(docs: Doc[]): void {
+  let i = 0;
+  const next = (): void => {
+    i = 1;
+  };
+
+  if (docs.length > 1 && docs[i].note != undefined) {
+    next();
+    console.log(docs[i]?.note.length);
+  }
+}
+
+function otherName(state: State): void {
+  const docs = state.docs;
+
+  if (state.docs.length > 1 && state.docs[0].note != undefined) {
+    docs.reverse();
+    console.log(state.docs[0].note.length);
+  }
+}
+
+function replaced(state: State): void {
+  if (state.docs.length > 1 && state.docs[0].note != undefined) {
+    state.docs = [made()];
+    console.log(state.docs[0]?.note.length);
+  }
+}
+
+function tagsMoved(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].tags.length > 0) {
+    docs.reverse();
+    console.log(docs[0].tags[0].length);
+  }
+}
+
+function tagsPopped(docs: Doc[], i: int): void {
+  if (docs.length > 1 && docs[0].tags.length > 0 && docs[i] != undefined) {
+    docs[i].tags.pop();
+    console.log(docs[0].tags[0].length);
+  }
+}
+
+function tagsNamed(docs: Doc[]): void {
+  if (docs.length > 1 && docs[0].tags.length > 0) {
+    const tags = docs[0].tags;
+    
+    tags.pop();
+    console.log(docs[0].tags[0].length);
+  }
+}
+
+function tagsGiven(docs: Doc[], i: int): void {
+  if (docs.length > 1 && docs[0].tags.length > 0 && docs[i] != undefined) {
+    wipeTags(docs[i].tags);
+    console.log(docs[0].tags[0].length);
+  }
+}
+
+function rowPopped(grid: string[][]): void {
+  if (grid.length > 1 && grid[0].length > 1) {
+    grid[0].pop();
+    console.log(grid[0][1].length);
+  }
+}
+
+function rowsMoved(grid: string[][]): void {
+  if (grid.length > 1 && grid[0].length > 1) {
+    grid.reverse();
+    console.log(grid[0][1].length);
+  }
+}
+
+function rowIndex(grid: string[][]): void {
+  let y = 0;
+
+  if (grid.length > 1 && grid[y].length > 1) {
+    y = 1;
+    console.log(grid[y][1].length);
+  }
+}
+
+function rowReplaced(grid: string[][]): void {
+  if (grid.length > 1 && grid[0].length > 1) {
+    grid[0] = [];
+    console.log(grid[0][1].length);
+  }
+}
+
+function rowNamed(grid: string[][]): void {
+  if (grid.length > 1 && grid[0].length > 1) {
+    const row = grid[0];
+    
+    row.length = 0;
+    console.log(grid[0][1].length);
+  }
+}
+
+function rowGiven(grid: string[][], i: int): void {
+  if (grid.length > 1 && grid[0].length > 1 && grid[i] != undefined) {
+    wipeTags(grid[i]);
+    console.log(grid[0][1].length);
+  }
+}
+
+function rowAway(grid: string[][]): void {
+  if (grid.length > 12 && grid[1].length > 1) {
+    console.log(grid[12][1].length);
+    console.log(1);
+  }
+}

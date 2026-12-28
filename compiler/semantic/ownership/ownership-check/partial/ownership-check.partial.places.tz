@@ -233,7 +233,8 @@ partial class OwnershipCheck {
       const isPassed =
         except.includes(variable.key) ||
         variable.key == place.by ||
-        variable.key == this.replacedKey;
+        variable.key == this.replacedKey ||
+        this.isLookAbove(variable, except, place);
       if (isPassed || !this.isLive(variable, loc)) {
         continue;
       }

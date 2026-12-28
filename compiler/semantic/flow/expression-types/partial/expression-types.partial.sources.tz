@@ -146,7 +146,7 @@ partial class ExpressionTypes {
         return this.namePaths(expr, module);
       case ExprKind.Member: {
         const key = this.pathKey(expr, module);
-        if (key != undefined) {
+        if (key != undefined && !this.isElementPath(key)) {
           return [this.poolPath(key)];
         }
 

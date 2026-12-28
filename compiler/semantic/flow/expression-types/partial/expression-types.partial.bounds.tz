@@ -107,7 +107,7 @@ partial class ExpressionTypes {
     }
 
     const object = tree.exprOf(expr.objectId);
-    const key = this.pathKey(object, module);
+    const key = this.holderKey(object, module);
     if (key == undefined) {
       return undefined;
     }
@@ -291,7 +291,7 @@ partial class ExpressionTypes {
 
   private isProvenIndex(object: Expr, index: Expr, module: int): boolean {
     const at = this.linearOf(index, module);
-    const key = this.pathKey(object, module);
+    const key = this.holderKey(object, module);
     if (at == undefined || key == undefined) {
       return false;
     }
@@ -312,7 +312,7 @@ partial class ExpressionTypes {
   ): void {
     const tree = this.types.program.tree;
 
-    const key = this.pathKey(tree.exprOf(expr.objectId), module);
+    const key = this.holderKey(tree.exprOf(expr.objectId), module);
     const at = this.linearOf(tree.exprOf(expr.indexId), module);
     if (key == undefined || at == undefined) {
       return;
@@ -547,7 +547,7 @@ partial class ExpressionTypes {
   }
 
   private isProvenFilled(object: Expr, module: int): boolean {
-    const key = this.pathKey(object, module);
+    const key = this.holderKey(object, module);
     if (key == undefined) {
       return false;
     }
@@ -565,7 +565,7 @@ partial class ExpressionTypes {
     const index = tree.exprOf(target.indexId);
     const at = this.linearOf(index, module);
     const object = tree.exprOf(target.objectId);
-    const key = this.pathKey(object, module);
+    const key = this.holderKey(object, module);
     const code = this.types.writeCode(isCompound);
     if (at == undefined || key == undefined) {
       this.errors.write(module, target.loc, code, kNoDetails);

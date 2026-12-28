@@ -1,0 +1,81 @@
+// A change through a name taken from an item does not touch the item itself,
+// but it may touch what looks deeper or walks the same list.
+type Inner = { x: int; tags: string[] };
+type Row = { inner: Inner; tags: { x: int }[]; n: int };
+type Node = { next: Node | undefined; n: int };
+
+function sibling(rows: Row[]): void {
+  for (const row of rows) {
+    const tags = row.tags;
+    const first = tags[0];
+
+    tags.pop();
+    console.log(first?.x, row.n);
+  }
+}
+
+function walked(rows: Row[]): void {
+  for (const row of rows) {
+    const tags = row.tags;
+
+    for (const tag of tags) {
+      tags.push({ x: tag.x });
+    }
+  }
+}
+
+function deeper(row: Row): void {
+  const inner = row.inner;
+  const tags = inner.tags;
+
+  row.inner = { x: 1, tags: [] };
+  console.log(tags.length);
+}
+
+function replaced(rows: Row[]): void {
+  for (const row of rows) {
+    const inner = row.inner;
+
+    row.inner = { x: 5, tags: [] };
+    console.log(inner.x);
+  }
+}
+
+function dropped(rows: Row[]): void {
+  const row = rows[0];
+  if (row != undefined) {
+    const inner = row.inner;
+
+    rows.pop();
+    inner.x = 1;
+  }
+}
+
+function moving(node: Node): void {
+  let at: Node | undefined = node;
+
+  while (at != undefined) {
+    const next = at.next;
+    if (next != undefined) {
+      next.next = undefined;
+      at = next;
+    } else {
+      at = undefined;
+    }
+  }
+}
+
+function deleted(rows: Map<string, Row>): void {
+  for (const [name, row] of rows) {
+    rows.delete(name);
+    row.inner.x = 1;
+  }
+}
+
+function onlyRead(rows: Read<Row[]>): void {
+  for (const row of rows) {
+    const inner = row.inner;
+
+    inner.x = 1;
+  }
+}

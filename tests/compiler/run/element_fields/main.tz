@@ -1,0 +1,81 @@
+// A checked field of an item is known until the item, the index or the list
+// changes; so is the length of a list inside a list.
+type Doc = { note?: string; tags: string[] };
+
+class Shelf {
+  private readonly docs: Doc[];
+
+  public constructor() {
+    this.docs = [{ note: "abc", tags: [] }];
+  }
+
+  public size(): int {
+    if (this.docs[0] != undefined && this.docs[0].note != undefined) {
+      return this.docs[0].note.length;
+    }
+
+    return -1;
+  }
+}
+
+const show = (docs: readonly Doc[], at: int): void => {
+  if (docs[0] != undefined && docs[0].note != undefined) {
+    console.log("first", docs[0].note.length);
+  }
+  if (docs[at]?.note != undefined) {
+    console.log("at", docs[at].note.toUpperCase());
+  }
+  if (docs[0] != undefined && docs[0].tags.length > 1) {
+    console.log("tag", docs[0].tags[1].length);
+  }
+  if (docs[at]?.tags[0] != undefined) {
+    console.log("own", docs[at].tags[0].length);
+  }
+};
+
+const total = (docs: Doc[]): int => {
+  let sum = 0;
+
+  for (let at = 0; at < docs.length; at++) {
+    if (docs[at].note == undefined) {
+      docs[at].note = "new";
+      sum += docs[at].note.length;
+
+      continue;
+    }
+
+    sum += docs[at].note.length * 10;
+  }
+
+  return sum;
+};
+
+const turned = (grid: int[][]): int[][] => {
+  const made: int[][] = [];
+
+  for (let y = 0; y < grid.length; y++) {
+    for (let x = 0; x < grid[y].length; x++) {
+      if (made[x] == undefined) {
+        made.push([]);
+      }
+
+      made[x]?.push(grid[y][x]);
+      grid[y][x] = grid[y][x] * 2;
+    }
+  }
+
+  return made;
+};
+
+show([], 0);
+show([{ note: "abc", tags: ["x", "yz"] }, { tags: ["q"] }], 1);
+show([{ tags: [] }, { note: "n", tags: [] }], 1);
+console.log(new Shelf().size());
+console.log(total([{ note: "ab", tags: [] }, { tags: [] }]));
+
+const grid = [
+  [1, 2, 3],
+  [4, 5, 6],
+];
+
+console.log(turned(grid), grid);

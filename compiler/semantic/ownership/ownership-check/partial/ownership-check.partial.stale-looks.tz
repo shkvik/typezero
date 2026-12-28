@@ -382,13 +382,13 @@ partial class OwnershipCheck {
         }
       }
 
-      waiting.push(...this.calledFrom(code, call.home));
+      waiting.push(...this.calledFrom(code, call));
     }
 
     return undefined;
   }
 
-  private calledFrom(code: int, home: int): int[] {
+  private calledFrom(code: int, call: Read<EarlyCall>): int[] {
     const callees = this.calleesOf(code);
     if (!this.isOpenCode(code)) {
       return callees;
@@ -396,8 +396,12 @@ partial class OwnershipCheck {
 
     return callees.filter((id) => {
       const own = this.codeForms.get(id)?.home;
+      const made = this.madeSteps.get(id) ?? kNoStep;
+      if (made > call.order) {
+        return false;
+      }
 
-      return own == undefined || this.isModuleLoaded(home, own);
+      return own == undefined || this.isModuleLoaded(call.home, own);
     });
   }
 

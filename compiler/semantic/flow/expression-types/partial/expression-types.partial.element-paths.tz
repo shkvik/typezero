@@ -1,0 +1,132 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
+import {
+  kDigits,
+  kElementPart,
+  kMovingMethods,
+} from "../../bound-rules/const/bound-rules.const.tz";
+
+partial class ExpressionTypes {
+  private holderKey(expr: Expr, module: int): string | undefined {
+    const known = this.pathKey(expr, module);
+    if (known != undefined || expr.kind != ExprKind.Index) {
+      return known;
+    }
+
+    return this.elementKey(expr, module);
+  }
+
+  private elementKey(expr: IndexExpr, module: int): string | undefined {
+    const tree = this.types.program.tree;
+
+    const list = tree.exprOf(expr.objectId);
+    const place = this.elementWord(tree.exprOf(expr.indexId), module);
+    const holder = this.holderKey(list, module);
+    if (place == undefined || holder == undefined) {
+      return undefined;
+    }
+    if (!this.isListPath(list, module)) {
+      return undefined;
+    }
+
+    return this.types.elementPath(holder) + kDot + place;
+  }
+
+  private isListPath(list: Expr, module: int): boolean {
+    const seen = this.seenTypeOf(list, module);
+    if (seen == undefined && !this.isRootSeen(list, module)) {
+      return false;
+    }
+
+    const type = seen ?? this.peekType(list, module);
+
+    return this.types.definedType(type).kind == TypeKind.Array;
+  }
+
+  private readonly isRootSeen(list: Expr, module: int): boolean {
+    const root = this.types.rootName(list);
+    if (root == undefined || this.isIndexingOthers) {
+      return false;
+    }
+    if (this.isThisName(root, module)) {
+      return true;
+    }
+
+    return this.seenTypeOf(root, module) != undefined;
+  }
+
+  private elementWord(index: Expr, module: int): string | undefined {
+    if (index.kind == ExprKind.IntLit) {
+      return `${index.value}`;
+    }
+    if (index.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const type = this.seenTypeOf(index, module);
+    if (type?.kind != TypeKind.Int) {
+      return undefined;
+    }
+
+    return this.pathKey(index, module);
+  }
+
+  private forgetElements(): void {
+    this.forgetPlacedAt("");
+  }
+
+  private forgetPlacedAt(key: string): void {
+    const mark = kDot + kElementPart + kDot + key;
+    const kept = new Map<string, Type>();
+
+    for (const [known, type] of this.facts) {
+      if (!this.isPlacedAt(known, mark, key)) {
+        kept.set(known, type);
+      }
+    }
+
+    if (kept.size < this.facts.size) {
+      this.facts = kept;
+    }
+  }
+
+  private readonly isPlacedAt(
+    known: string,
+    mark: string,
+    key: string,
+  ): boolean {
+    let at = known.indexOf(mark);
+
+    while (at >= 0) {
+      const next = known.charAt(at + mark.length);
+      if (key == "" || !kDigits.includes(next) || next == "") {
+        return true;
+      }
+
+      at = known.indexOf(mark, at + 1);
+    }
+
+    return false;
+  }
+
+  private forgetMoved(call: CallExpr): void {
+    const callee = this.types.program.tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const isMoving =
+      kMovingMethods.includes(callee.name) ||
+      this.types.shorteningMethods().has(callee.name);
+    if (isMoving) {
+      this.forgetElements();
+    }
+  }
+}

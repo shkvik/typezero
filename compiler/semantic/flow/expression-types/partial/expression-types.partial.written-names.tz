@@ -23,9 +23,11 @@ import {
   ValueTarget,
 } from "../../../code/expression-types/types/expression-types.types.tz";
 import {
+  kDot,
   kEveryPart,
   kRecordPart,
 } from "../../../code/source-texts/const/source-texts.const.tz";
+import { kElementPart } from "../../bound-rules/const/bound-rules.const.tz";
 
 partial class ExpressionTypes {
   private assignedFieldNames(): Read<Set<string>> {
@@ -307,7 +309,7 @@ partial class ExpressionTypes {
     key: string,
     names: Read<Set<string>>,
   ): boolean {
-    if (this.types.isCalledPath(key, names)) {
+    if (this.types.isCalledPath(key, names) || this.isElementPath(key)) {
       return true;
     }
     if (names.has(kEveryPart) && this.types.pathParts(key).length > 0) {
@@ -318,6 +320,10 @@ partial class ExpressionTypes {
     }
 
     return Array.from(this.recordPaths).some((path) => key.includes(path));
+  }
+
+  private readonly isElementPath(key: string): boolean {
+    return key.includes(kDot + kElementPart + kDot);
   }
 
   private recordTargetNote(target: Expr, module: int): void {
@@ -347,6 +353,7 @@ partial class ExpressionTypes {
       return;
     }
 
+    this.forgetElements();
     this.forgetFieldsNamed(target, module);
 
     const tree = this.types.program.tree;

@@ -10,4 +10,12 @@ export const kListName = "Array";
 export const kGrowingMethods = ["push", "unshift"];
 export const kSameLengthMethods = ["fill", "sort", "reverse"];
 export const kElementPart = "[]";
+export const kDigits = "0123456789";
+export const kMovingMethods = [
+  "unshift",
+  "fill",
+  "sort",
+  "reverse",
+  "copyWithin",
+];
 export const kPlainParams = ["int", "double", "decimal", "string", "boolean"];

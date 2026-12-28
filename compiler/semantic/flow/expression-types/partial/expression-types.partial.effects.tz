@@ -83,6 +83,10 @@ partial class ExpressionTypes {
   private stepEffects(step: Expr, module: int): void {
     this.madeEffects(step, module);
 
+    if (step.kind == ExprKind.Call) {
+      this.forgetMoved(step);
+    }
+
     if (this.isOwnStep(step, module)) {
       const reached = this.reachedPaths(step, module);
 
@@ -205,6 +209,7 @@ partial class ExpressionTypes {
     const object = tree.exprOf(target.objectId);
     const reached = this.reachOf(object, module);
 
+    this.forgetElements();
     this.forgetLengths(reached);
   }
 

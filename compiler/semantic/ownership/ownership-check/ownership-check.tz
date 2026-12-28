@@ -41,6 +41,7 @@ import "./partial/ownership-check.partial.look-flows.tz";
 import "./partial/ownership-check.partial.grown-lists.tz";
 import "./partial/ownership-check.partial.kept-lists.tz";
 import "./partial/ownership-check.partial.look-lists.tz";
+import "./partial/ownership-check.partial.look-sources.tz";
 import "./partial/ownership-check.partial.lent-shares.tz";
 import "./partial/ownership-check.partial.promises.tz";
 import "./partial/ownership-check.partial.static-calls.tz";
@@ -214,6 +215,8 @@ export class OwnershipCheck {
   private readonly earlyCalls: EarlyCall[];
   private readonly declareSteps: Map<int, int>;
   private readonly codeSteps: Map<int, int>;
+  private readonly madeSteps: Map<int, int>;
+  private readonly lookSources: Map<int, int>;
   private readonly codePlaces: Map<int, ConstantPlace>;
   private readonly loadedModules: Map<int, Set<int>>;
   private readonly unknownCallers: Set<int>;
@@ -337,6 +340,8 @@ export class OwnershipCheck {
     this.earlyCalls = [];
     this.declareSteps = new Map<int, int>();
     this.codeSteps = new Map<int, int>();
+    this.madeSteps = new Map<int, int>();
+    this.lookSources = new Map<int, int>();
     this.codePlaces = new Map<int, ConstantPlace>();
     this.loadedModules = new Map<int, Set<int>>();
     this.unknownCallers = new Set<int>();

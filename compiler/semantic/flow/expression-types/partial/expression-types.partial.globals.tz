@@ -64,6 +64,7 @@ partial class ExpressionTypes {
     }
 
     this.globalsKnown = true;
+    this.isIndexingOthers = true;
 
     for (let index = 0; index < this.types.program.modules.length; index++) {
       const opened = this.types.program.modules[index];
@@ -73,6 +74,7 @@ partial class ExpressionTypes {
       }
     }
 
+    this.isIndexingOthers = false;
     this.isChanging = this.isChanging || this.changedGlobals.size > 0;
     this.pathSources = new Map<string, string[]>();
   }
@@ -107,7 +109,7 @@ partial class ExpressionTypes {
   private changedPaths(step: Expr, module: int): string[] {
     const target = this.types.changedTarget(step);
     if (target != undefined) {
-      return this.givenPaths(target, module);
+      return this.targetPaths(target, module);
     }
     if (this.isOwnStep(step, module)) {
       return this.reachedPaths(step, module);
@@ -117,6 +119,20 @@ partial class ExpressionTypes {
     }
 
     return this.libraryPaths(step, module);
+  }
+
+  private targetPaths(target: Expr, module: int): string[] {
+    const tree = this.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.Name:
+        return this.namePaths(target, module);
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return this.reachOf(tree.exprOf(target.objectId), module);
+      default:
+        return this.reachOf(target, module);
+    }
   }
 
   private libraryPaths(call: CallExpr, module: int): string[] {

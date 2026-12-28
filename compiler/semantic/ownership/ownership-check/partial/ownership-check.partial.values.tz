@@ -447,11 +447,14 @@ partial class OwnershipCheck {
     switch (operand.kind) {
       case OperandKind.Borrowed:
         this.bindBorrowed(key, operand, init.loc);
+        this.noteLookSource(key, init);
         return this.noteOwnWay(key, operand);
       case OperandKind.Place:
         if (place != undefined) {
           this.bindPlace(key, place, init, operand.nameId);
         }
+
+        this.noteLookSource(key, init);
         return this.noteOwnWay(key, operand);
       default:
         return this.bindFresh(key, operand);

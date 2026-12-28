@@ -1,0 +1,27 @@
+main.tz:36:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(words[1].length);
+                   ^
+main.tz:40:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(words[1].length);
+                   ^
+main.tz:44:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(words[1].length);
+                   ^
+main.tz:48:20: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(other[1].length);
+                   ^
+main.tz:52:21: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(state.note.length, state.inner.note.length);
+                    ^
+main.tz:52:46: error TZ2650: the value may be undefined; check it before reading 'length'
+  console.log(state.note.length, state.inner.note.length);
+                                             ^
+main.tz:57:29: error TZ2673: type 'string | undefined' is not assignable to type 'string'; the value may be undefined: check it first (e.g. 'x != undefined') or give a default with '??'
+  const word: string = words[at.place];
+                            ^
+main.tz:65:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(words[1].length);
+                     ^
+main.tz:70:18: error TZ2650: the value may be undefined; check it before reading 'length'
+console.log(words[2].length);
+                 ^

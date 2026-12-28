@@ -1,0 +1,85 @@
+// A part of an item may be changed through a name of its own while the item
+// is looked at; also in a loop over a Map.
+type Hand = { wood: int; cards: string[] };
+type Player = { name: string; hand: Hand };
+type Route = { handler: (name: string) => void; count: int };
+
+class Deck {
+  public readonly cards: string[];
+
+  public constructor() {
+    this.cards = [];
+  }
+
+  public add(card: string): void {
+    this.cards.push(card);
+  }
+}
+
+const give = (hand: Hand, count: int): void => {
+  hand.wood += count;
+};
+
+const round = (players: Player[]): void => {
+  for (const player of players) {
+    const hand = player.hand;
+
+    hand.wood += 1;
+    give(hand, 2);
+    hand.cards.push(player.name);
+    console.log(player.name, player.hand.wood, hand.cards);
+  }
+  for (const { name, hand } of players) {
+    hand.wood *= 2;
+    console.log(name, hand.wood);
+  }
+};
+
+const found = (players: Player[], name: string): int => {
+  const player = players.find((one) => one.name == name);
+  if (player == undefined) {
+    return -1;
+  }
+
+  const hand = player.hand;
+  const cards = hand.cards;
+
+  cards.push("last");
+  hand.wood = cards.length;
+
+  return player.hand.wood + player.name.length;
+};
+
+const fired = (routes: Map<string, Route>): void => {
+  for (const [name, route] of routes) {
+    route.count += 1;
+    route.handler(name);
+    console.log(name, route.count);
+  }
+};
+
+const dealt = (decks: Map<string, Deck>, pairs: [string, Hand][]): void => {
+  for (const [name, deck] of decks) {
+    deck.add(name);
+    console.log(name, deck.cards);
+  }
+  for (const [name, hand] of pairs) {
+    hand.wood += 5;
+    console.log(name, hand.wood);
+  }
+};
+
+const players: Player[] = [
+  { name: "ann", hand: { wood: 0, cards: [] } },
+  { name: "bob", hand: { wood: 5, cards: ["k"] } },
+];
+const routes = new Map<string, Route>();
+const decks = new Map<string, Deck>();
+
+routes.set("a", { handler: (name) => console.log("got", name), count: 0 });
+routes.set("b", { handler: (name) => console.log("and", name), count: 7 });
+decks.set("d", new Deck());
+round(players);
+console.log(found(players, "bob"), found(players, "none"));
+fired(routes);
+dealt(decks, [["p", { wood: 1, cards: [] }]]);

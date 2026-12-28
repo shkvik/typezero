@@ -65,11 +65,37 @@ partial class ActsReader {
     return found;
   }
 
+  private readonly isTaker(index: int): boolean {
+    const fn = this.fns[index];
+    if (fn == undefined || this.ledger.closures.isOpen(fn)) {
+      return false;
+    }
+
+    const at = this.ledger.signatureAt(fn);
+    const signature =
+      this.ledger.closures.signatureOf(fn) ?? this.ledger.signatureOf(at);
+    const isFieldsCode = at < 0 && signature?.self == LedgerSelf.Maker;
+    if (signature == undefined || isFieldsCode) {
+      return false;
+    }
+
+    return signature.params.some((param) => this.isLentFunction(param));
+  }
+
+  private readonly takers(type: int): int[] {
+    const open = this.fittingOnes(type, true);
+
+    return open.filter((index) => this.isTaker(index));
+  }
+
   private readonly isWholeFit(type: int): boolean {
     for (let index = 0; index < this.fns.length; index++) {
       const fn = this.fns[index];
       const isOpen = this.opens[index] == true;
       if (fn == undefined || !isOpen || this.ledger.closures.isOpen(fn)) {
+        continue;
+      }
+      if (this.isTaker(index)) {
         continue;
       }
       if (this.ledger.closures.isFitting(type, fn)) {
@@ -83,8 +109,9 @@ partial class ActsReader {
   public readonly fits(): ActsFit[] {
     return this.ledger.closures.callTypes().map((type): ActsFit => {
       const isWhole = this.isWholeFit(type);
+      const targets = this.fitting(type).concat(this.takers(type));
 
-      return { type, isWhole, targets: this.fitting(type) };
+      return { type, isWhole, targets };
     });
   }
 

@@ -1,0 +1,14 @@
+main.tz
+  3:6 type State = { note?: string; inner: { note?: string } }
+  5:7 calls: (() => void)[]
+  6:7 words: string[]
+  7:7 other: string[]
+  8:7 state: State
+  9:7 at: { place: int }
+  11:10 wipe: () => void
+  15:10 wipeNamed: () => void
+  16:9 same: string[]
+  21:10 clear: () => void
+  26:10 move: () => void
+  30:7 act: () => void
+  62:10 inside: () => void

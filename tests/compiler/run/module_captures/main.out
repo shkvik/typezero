@@ -1,0 +1,10 @@
+[ 'doc', 'doc2', 'a+b' ] doc
+3 [ 'a', 'b', 'c' ]
+doc! doc!
+[
+  'doc',   'doc3',
+  'a+b+c', 'x',
+  'y',     '31',
+  '32'
+]
+[ 'doc', 'doc' ]

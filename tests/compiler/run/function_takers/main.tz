@@ -1,0 +1,68 @@
+// A function kept as a value may take a function: in a constant with a
+// written type, in a field, in a list.
+type Each = (list: readonly string[], act: (one: string) => void) => void;
+type Tools = { each: Each; twice: Each };
+type Request = { path: string; user: string | undefined };
+type Next = () => string;
+type Middleware = (request: Read<Request>, next: Next) => string;
+type Act = (n: int, next: (n: int) => int) => int;
+
+const each: Each = (list, act) => {
+  for (const one of list) {
+    act(one);
+  }
+};
+const apply: (act: (n: int) => int) => int = (act) => act(1);
+const tools: Tools = {
+  each: (list, act) => {
+    for (const one of list) {
+      act(one);
+    }
+  },
+  twice: (list, act) => {
+    for (const one of list) {
+      act(one);
+      act(one);
+    }
+  },
+};
+
+const sum = (list: readonly string[], isTwice: boolean): int => {
+  let total = 0;
+
+  if (isTwice) {
+    tools.twice(list, (one) => {
+      total += one.length;
+    });
+  } else {
+    tools.each(list, (one) => {
+      total += one.length;
+    });
+  }
+
+  return total;
+};
+
+const log: Middleware = (request, next) => `[${request.path}] ${next()}`;
+const auth: Middleware = (request, next) => {
+  if (request.user == undefined) {
+    return "401";
+  }
+
+  return next();
+};
+const chain: Middleware[] = [];
+
+chain.push(log, auth);
+
+const handle = (request: Read<Request>): string[] =>
+  chain.map((step) => step(request, () => `hello ${request.user ?? "?"}`));
+
+const acts: Act[] = [(n, next) => next(n + 1), (n, next) => next(n * 2)];
+
+each(["a", "b"], (one) => console.log(one));
+console.log(apply((n) => n + 1), apply((n) => n * 7));
+console.log(sum(["a", "bc"], false), sum(["a", "bc"], true));
+console.log(handle({ path: "/", user: "ann" }));
+console.log(handle({ path: "/x", user: undefined }));
+console.log(acts.map((act) => act(3, (n) => n * 10)));
