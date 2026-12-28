@@ -1457,6 +1457,7 @@ export enum Code {
   EventErrorPaths = "TZ3661",
   UnionMethodOpen = "TZ3662",
   ComputedTypeMade = "TZ3663",
+  GuardNotShown = "TZ3664",
   ModeNeedsType = "TZ4001",
   ModeTakesOne = "TZ4002",
   ReadonlyNotMethod = "TZ4003",

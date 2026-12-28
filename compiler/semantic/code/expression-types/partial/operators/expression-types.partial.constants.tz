@@ -247,9 +247,11 @@ partial class ExpressionTypes {
     module: int,
   ): Type {
     const goal = this.types.definedType(wanted);
+    const isChoice =
+      goal.kind == TypeKind.Union || this.types.isOptional(wanted);
     const isOther =
       given.kind == TypeKind.Int &&
-      goal.kind == TypeKind.Union &&
+      isChoice &&
       !this.types.converts(given, wanted);
     if (!isOther) {
       return given;

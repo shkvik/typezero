@@ -1,0 +1,9 @@
+main.tz:20:1: error TZ2823: 'main' uses 'late' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'late' up
+main();
+^
+main.tz:21:13: error TZ2823: 'start' uses 'size' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'size' up
+console.log(start(), new Box().show());
+            ^
+main.tz:21:32: error TZ2823: 'new Box.show' uses 'size' before it is declared: JavaScript would throw a ReferenceError when it runs here; move the declaration of 'size' up
+console.log(start(), new Box().show());
+                               ^

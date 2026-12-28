@@ -11,7 +11,10 @@ import {
   MemberExpr,
   NameExpr,
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
 import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
 import {
   Type,
@@ -73,7 +76,9 @@ partial class ExpressionTypes {
 
     const target = this.exportedValue(source.module, source.name);
     const isValue =
-      target?.kind == SymbolKind.Variable || target?.kind == SymbolKind.Class;
+      target?.kind == SymbolKind.Variable ||
+      target?.kind == SymbolKind.Class ||
+      (target != undefined && this.isFunctionConstant(target));
     if (!isValue || this.types.isLibraryModule(source.module)) {
       return false;
     }
@@ -93,6 +98,15 @@ partial class ExpressionTypes {
     });
 
     return true;
+  }
+
+  private readonly isFunctionConstant(target: ValueTarget): boolean {
+    const fn = this.record(target.module)?.functions.get(target.loc);
+
+    return (
+      target.kind == SymbolKind.Function &&
+      fn?.place == FunctionPlace.Constant
+    );
   }
 
   private importBackCheck(target: ValueTarget, module: int): void {

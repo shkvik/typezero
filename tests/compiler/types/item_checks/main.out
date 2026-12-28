@@ -1,0 +1,9 @@
+main.tz
+  2:6 type Doc = { title: string }
+  23:10 popped: (string[]) => void
+  30:10 moved: (string[]) => void
+  31:7 at: int
+  39:10 otherwise: (string[], string[]) => void
+  47:10 same: (string[], string | undefined) => void
+  53:10 later: (Doc[]) => void
+  54:9 act: () => void

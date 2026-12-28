@@ -68,29 +68,25 @@ If 285
           Name 304 "%5" targs=0
           IntLit 304 1 ""
   -
-VarDecl 320 const=1 using=0 n=1
-  Declarator 326 "swap" form=plain
-    -
-    FunctionExpr 333
-      Function 333 "" arrow=1 concise=0 own="" place=1 body=0 gen=0 async=0 role=plain src=333-377 tp=0 params=0
-        -
-        Block 339 end=376 n=1
-          Block 341 end=-1 n=3
-            VarDecl 341 const=1 using=0 n=2
-              Declarator 360 "%6" form=plain
-                -
-                Name 360 "second" targs=0
-              Declarator 368 "%7" form=plain
-                -
-                Name 368 "first" targs=0
-            ExprStmt 342
-              Assign 342 - src=-
-                Name 342 "first" targs=0
-                Name 342 "%6" targs=0
-            ExprStmt 349
-              Assign 349 - src=-
-                Name 349 "second" targs=0
-                Name 349 "%7" targs=0
+Function 326 "swap" arrow=0 concise=0 own="" place=2 body=0 gen=0 async=0 role=plain src=333-377 tp=0 params=0
+  -
+  Block 339 end=376 n=1
+    Block 341 end=-1 n=3
+      VarDecl 341 const=1 using=0 n=2
+        Declarator 360 "%6" form=plain
+          -
+          Name 360 "second" targs=0
+        Declarator 368 "%7" form=plain
+          -
+          Name 368 "first" targs=0
+      ExprStmt 342
+        Assign 342 - src=-
+          Name 342 "first" targs=0
+          Name 342 "%6" targs=0
+      ExprStmt 349
+        Assign 349 - src=-
+          Name 349 "second" targs=0
+          Name 349 "%7" targs=0
 VarDecl 379 const=1 using=0 n=1
   Declarator 385 "head" form=plain
     -

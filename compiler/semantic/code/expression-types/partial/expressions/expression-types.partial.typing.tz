@@ -201,7 +201,9 @@ partial class ExpressionTypes {
     if (shared != undefined) {
       return this.coerce(expr, shared, wanted, module, place);
     }
-    if (this.types.converts(given, wanted)) {
+
+    const proven = this.provenGiven(expr, given, wanted, module);
+    if (this.types.converts(proven, wanted)) {
       return this.acceptedCheck(expr, given, wanted, module, place);
     }
     if (this.literalTarget(expr, given, wanted, module) != undefined) {

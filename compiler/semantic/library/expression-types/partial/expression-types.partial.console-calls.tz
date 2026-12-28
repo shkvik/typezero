@@ -38,6 +38,7 @@ partial class ExpressionTypes {
         argExpr.kind == ExprKind.ArrayLit ||
         argExpr.kind == ExprKind.ObjectLit;
       if (isLiteral) {
+        this.printedNoted(argExpr);
         this.typed(argExpr, undefined, module);
         continue;
       }
@@ -55,6 +56,39 @@ partial class ExpressionTypes {
         );
       }
     }
+  }
+
+  private printedNoted(value: Expr): void {
+    const tree = this.types.program.tree;
+
+    this.printedValues.add(value.id);
+
+    if (value.kind == ExprKind.ArrayLit) {
+      for (const element of tree.elementsOf(value.elementsList)) {
+        this.printedNoted(tree.exprOf(element.exprId));
+      }
+    }
+    if (value.kind == ExprKind.ObjectLit) {
+      for (const property of tree.propertiesOf(value.propsList)) {
+        this.printedNoted(tree.exprOf(property.valueId));
+      }
+    }
+  }
+
+  private readonly isPrintedEmpty(
+    value: Expr,
+    code: Code | undefined,
+  ): boolean {
+    const isUnknown =
+      code == Code.EmptyArray || code == Code.UndefinedElement;
+
+    return isUnknown && this.printedValues.has(value.id);
+  }
+
+  private printedNothing(): Type {
+    const int = this.types.store.integer(64, false);
+
+    return this.types.optional(int);
   }
 
   private printSpreadCheck(value: Expr, module: int): void {

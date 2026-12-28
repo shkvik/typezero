@@ -1,0 +1,36 @@
+main.tz:29:15: error TZ2665: property 'length' does not exist on 'string | int': check what it holds first, e.g. 'typeof x == "string"'
+  return item.length;
+              ^
+main.tz:37:15: error TZ2549: operator '+' cannot be applied to types 'string | int' and 'int'
+  return item + 1;
+              ^
+main.tz:40:29: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+console.log(count(["a", 1], isAny));
+                            ^
+main.tz:41:29: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+console.log(count(["a", 1], (item) => true));
+                            ^
+main.tz:42:29: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+console.log(count(["a", 1], isNumber));
+                            ^
+main.tz:43:29: error TZ3664: the function given here must show that its value is 'int', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is int'
+console.log(first<int>("a", (item) => typeof item == "string"));
+                            ^
+main.tz:47:20: error TZ2501: type 'Loose' is not assignable to type 'Rule'; field 'check' is '(string | int) => boolean' here and '(string | int) => value is string' in 'Rule'
+const rule: Rule = loose;
+                   ^
+main.tz:48:30: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' of field 'check' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+const wrong: Rule = { check: isNumber };
+                             ^
+main.tz:49:48: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+const check: (item: Mixed) => item is string = isAny;
+                                               ^
+main.tz:53:13: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+guards.push((item) => true);
+            ^
+main.tz:54:16: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+guards.unshift(isAny);
+               ^
+main.tz:55:16: error TZ3664: the function given here must show that its value is 'string', and '(string | int) => boolean' does not; test the value in it, e.g. '(value) => typeof value == "string"', or write what it shows as its result, '(value): value is string'
+named.set("a", (item) => item != 5);
+               ^

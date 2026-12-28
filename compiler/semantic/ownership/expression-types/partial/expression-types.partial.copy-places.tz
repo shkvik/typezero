@@ -158,6 +158,9 @@ partial class ExpressionTypes {
       }
 
       const expr = tree.exprOf(arg.exprId);
+
+      this.guardPlaceCheck(expr, wanted, module);
+
       const given = this.argumentGiven(expr, wanted, module);
       if (given != undefined) {
         this.acceptedCheck(expr, given, wanted, module, kNoPlace);

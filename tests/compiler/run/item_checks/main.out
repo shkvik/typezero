@@ -1,0 +1,22 @@
+none
+first a 1
+a
+last b
+b []
+note b
+both a b
+first a 1
+a
+next b
+last b
+both a a
+first a 1
+a
+next a
+last b
+none
+3
+Y
+2
+-1
+5

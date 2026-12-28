@@ -1,0 +1,35 @@
+// A constant with an arrow stays a constant: it cannot be used before it is
+// declared, declared twice or assigned.
+class Box {
+  public show(): int {
+    return size();
+  }
+}
+
+const main = (): void => {
+  console.log(late(1));
+};
+
+function start(): int {
+  return size();
+}
+
+console.log(early(1));
+main();
+console.log(start(), new Box().show());
+
+const early = (n: int): int => n;
+const late = (n: int): int => n;
+const size = (): int => 3;
+const twice = (): int => 1;
+const twice = (): int => 2;
+
+function same(): int {
+  return 1;
+}
+
+const same = (): int => 2;
+
+size = () => 4;
+start = () => 5;
+main();

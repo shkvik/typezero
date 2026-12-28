@@ -132,6 +132,9 @@ partial class ScopeTraversal {
     const anotherSignature =
       tree.blockAt(fn.bodyId) == undefined &&
       previous?.kind == SymbolKind.Function;
+    if (this.isTakenName(program, fn, previous)) {
+      return;
+    }
     if (!anotherSignature) {
       this.declareValue(
         program,
@@ -139,6 +142,24 @@ partial class ScopeTraversal {
         fn.place != FunctionPlace.Constant,
       );
     }
+  }
+
+  private isTakenName(
+    program: Read<Program>,
+    fn: FunctionDecl,
+    previous: NameSymbol | undefined,
+  ): boolean {
+    const isConstant = fn.place == FunctionPlace.Constant;
+    if (!isConstant || previous?.kind != SymbolKind.Function) {
+      return false;
+    }
+
+    this.report(fn.loc, Code.DuplicateDeclaration, {
+      word: fn.name,
+      other: this.lineOf(program, previous.loc),
+    });
+
+    return true;
   }
 
   private declareClasses(

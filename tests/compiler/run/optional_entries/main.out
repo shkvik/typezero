@@ -1,0 +1,22 @@
+[] 0
+ore 1 [ 'x' ]
+x
+[ 'ore:1' ] 1
+ore 1 [ 'x' ]
+wood 2 [ 'a', 'b' ]
+x
+a+b
+[ 'ore:1', 'wood:2' ] 2
+[] []
+page 2
+isOn true
+[ [ 'page', 2 ], [ 'isOn', true ] ] [ 2, true ]
+text abc
+page 2
+[ [ 'text', 'abc' ], [ 'page', 2 ] ] [ 'abc', 2 ]
+first a
+second b
+first a
+ore [ 'x' ]
+a 1
+b 2

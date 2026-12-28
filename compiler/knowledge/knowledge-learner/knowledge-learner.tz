@@ -6,6 +6,7 @@ import { ProgramSource } from "../../cli/program-source/program-source.tz";
 import { Overlay } from "../../load/loader/types/loader.types.tz";
 import { FrontEnd } from "../../pipeline/front-end/front-end.tz";
 import { OwnershipCheck } from "../../semantic/ownership/ownership-check/ownership-check.tz";
+import { OwnershipRun } from "../../semantic/ownership/ownership-run/ownership-run.tz";
 import { KnowledgePass } from "../knowledge-pass/knowledge-pass.tz";
 import { KnowledgeSource } from "../knowledge-source/knowledge-source.tz";
 import { ProgramEntry } from "../program-entry/program-entry.tz";
@@ -106,9 +107,8 @@ export class KnowledgeLearner {
       );
     }
 
-    const ownership = new OwnershipCheck(expanded);
-
-    ownership.run();
+    const running = new OwnershipRun();
+    const ownership = running.checked(expanded);
 
     if (original == undefined) {
       this.ownershipKept(ownership, owners, errors);

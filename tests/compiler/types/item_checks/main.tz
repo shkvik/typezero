@@ -1,0 +1,66 @@
+// A checked item is forgotten when the list or the index changes.
+type Doc = { title: string };
+
+class Box {
+  private readonly items: string[];
+
+  public constructor() {
+    this.items = ["a"];
+  }
+
+  public clear(): void {
+    this.items.length = 0;
+  }
+
+  public show(): void {
+    if (this.items[0] != undefined) {
+      this.clear();
+      console.log(this.items[0].length);
+    }
+  }
+}
+
+function popped(list: string[]): void {
+  if (list[0] != undefined) {
+    list.pop();
+    console.log(list[0].length);
+  }
+}
+
+function moved(list: string[]): void {
+  let at = 0;
+
+  if (list[at] != undefined) {
+    at += 1;
+    console.log(list[at].length);
+  }
+}
+
+function otherwise(list: string[], more: string[]): void {
+  if (list[0] != undefined) {
+    console.log(more[0].length, list[1].length);
+  } else {
+    console.log(list[0].length);
+  }
+}
+
+function same(list: string[], other: string | undefined): void {
+  if (list[0] == other) {
+    console.log(list[0].length);
+  }
+}
+
+function later(list: Doc[]): void {
+  const act = (): void => console.log(list[0].title);
+
+  if (list[0] != undefined) {
+    act();
+  }
+}
+
+new Box().show();
+popped(["a"]);
+moved(["a"]);
+otherwise(["a"], []);
+same([], undefined);
+later([]);

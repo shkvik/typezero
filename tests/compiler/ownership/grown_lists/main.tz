@@ -1,0 +1,75 @@
+// A list grows from itself only when nobody looks at it and the new items do
+// not change it.
+type Doc = { title: string };
+type State = { docs: Doc[]; more: Doc[] };
+type Row = { docs: Doc[] };
+
+class Shelf {
+  private docs: Doc[];
+
+  public constructor() {
+    this.docs = [];
+  }
+
+  private taken(): Doc {
+    return this.docs.pop() ?? { title: "none" };
+  }
+
+  public add(): void {
+    this.docs = [...this.docs, this.taken()];
+  }
+
+  public sift(): void {
+    this.docs = [...this.docs.filter((doc) => doc.title != "a"), this.taken()];
+  }
+}
+
+function looked(state: Mut<State>): void {
+  const first = state.docs[0];
+
+  state.docs = [...state.docs.filter((doc) => doc.title != "a"), { title: "c" }];
+  console.log(first);
+}
+
+function twice(state: Mut<State>): void {
+  if (state.docs[0] != undefined) {
+    state.docs = [...state.docs, state.docs[0]];
+  }
+}
+
+function lent(state: Read<State>): void {
+  state.docs = [...state.docs, { title: "a" }];
+}
+
+function other(state: Mut<State>): void {
+  state.docs = [...state.more, { title: "a" }];
+}
+
+function both(state: Mut<State>): void {
+  state.docs = [...state.docs, ...state.more];
+}
+
+function changed(state: Mut<State>): void {
+  state.docs = [...state.docs, state.docs.pop() ?? { title: "none" }];
+}
+
+function replaced(): void {
+  let row: Row = { docs: [] };
+  const other = (): string => {
+    row = { docs: [{ title: "b" }] };
+
+    return "a";
+  };
+
+  row.docs = [{ title: other() }, ...row.docs];
+}
+
+function moving(rows: Mut<Row[]>): void {
+  for (let at = 0; at < rows.length; at++) {
+    rows[at].docs = [{ title: `${at}` }, ...rows[at].docs];
+  }
+}
+
+function given(state: Mut<State>, doc: Read<Doc>): void {
+  state.docs = [...state.docs, doc];
+}

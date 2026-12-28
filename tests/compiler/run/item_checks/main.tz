@@ -1,0 +1,84 @@
+// A checked item of a list is there: 'list[at] != undefined' says that 'at'
+// is inside the list, until the list or 'at' changes.
+type Doc = { title: string; tags: string[]; note?: string };
+type Holder = { words: string[] };
+
+const show = (docs: readonly Doc[], at: int): void => {
+  if (docs[0]) {
+    console.log("first", docs[0].title, docs[0].tags.length);
+  }
+  if (docs[0] && docs[0].title == "a") {
+    console.log("a");
+  }
+  if (docs[at + 1] != undefined) {
+    console.log("next", docs[at + 1].title);
+  }
+  if (docs[docs.length - 1] != undefined) {
+    console.log("last", docs[docs.length - 1].title);
+  }
+  if (docs[at]?.title == "b") {
+    console.log("b", docs[at].tags);
+  }
+  if (docs[at]?.note != undefined) {
+    console.log("note", docs[at].title);
+  }
+  if (docs[0] == undefined || docs[at] == undefined) {
+    console.log("none");
+
+    return;
+  }
+
+  console.log("both", docs[0].title, docs[at].title);
+};
+
+const parts = (holder: Holder, text: string, sizes: readonly int[]): void => {
+  if (holder.words[0] != undefined) {
+    console.log(holder.words[0].length);
+  }
+  if (text[1] != undefined) {
+    console.log(text[1].toUpperCase());
+  }
+
+  console.log(sizes[0] != undefined ? sizes[0] * 2 : -1);
+};
+
+class Queue {
+  private readonly items: string[];
+
+  public constructor() {
+    this.items = [];
+  }
+
+  public add(text: string): void {
+    this.items.push(text);
+  }
+
+  public drain(): int {
+    let sum = 0;
+
+    while (this.items[0] != undefined) {
+      sum += this.items[0].length;
+      this.items.shift();
+    }
+
+    return sum;
+  }
+}
+
+const docs: Doc[] = [
+  { title: "a", tags: ["x"] },
+  { title: "b", tags: [], note: "n" },
+];
+
+show([], 0);
+show(docs, 1);
+show(docs, 0);
+show(docs, -1);
+parts({ words: ["abc", "b"] }, "xyz", [1, 2, 3]);
+parts({ words: [] }, "x", []);
+
+const queue = new Queue();
+
+queue.add("ab");
+queue.add("abc");
+console.log(queue.drain());

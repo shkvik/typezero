@@ -1,0 +1,27 @@
+// Code that runs before the line of a constant with an arrow cannot call it.
+class Box {
+  public show(): int {
+    return size();
+  }
+}
+
+const main = (): void => {
+  console.log(late(1));
+};
+
+function start(): int {
+  return size();
+}
+
+function never(): int {
+  return size();
+}
+
+main();
+console.log(start(), new Box().show());
+
+const late = (n: int): int => n;
+const size = (): int => 3;
+
+main();
+console.log(start(), new Box().show(), never());

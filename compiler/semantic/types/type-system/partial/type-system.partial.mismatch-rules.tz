@@ -216,6 +216,9 @@ partial class TypeSystem {
     if (this.isMaybeFitting(given, wanted)) {
       return Code.OptionalNotAssignable;
     }
+    if (this.isGuardMissing(given, wanted)) {
+      return Code.GuardNotShown;
+    }
     if (this.isFunctionPair(given, wanted)) {
       return Code.FunctionsMismatch;
     }
@@ -368,6 +371,15 @@ partial class TypeSystem {
     return given.kind == TypeKind.Function && goal.kind == TypeKind.Function;
   }
 
+  private isGuardMissing(given: Type, wanted: Type): boolean {
+    const goal = this.definedType(wanted);
+    if (this.store.guardOf(goal) == undefined) {
+      return false;
+    }
+
+    return this.converts(given, this.store.guardedFunction(goal, undefined));
+  }
+
   private isMaybeFitting(given: Type, wanted: Type): boolean {
     if (!this.isOptional(given) || this.isOptional(wanted)) {
       return false;
@@ -432,6 +444,8 @@ partial class TypeSystem {
         return this.typeText(target);
       case Code.ClassNotExtended:
         return this.typeText(source);
+      case Code.GuardNotShown:
+        return this.guardWord(wanted);
       case Code.ObjectIntoTaggedUnion:
         return this.sharedTag(target) ?? "";
       case Code.ValueOutsideRange:
@@ -443,6 +457,15 @@ partial class TypeSystem {
       default:
         return texts.name;
     }
+  }
+
+  private guardWord(wanted: Type): string {
+    const guard = this.store.guardOf(this.definedType(wanted));
+    if (guard == undefined) {
+      return "";
+    }
+
+    return this.typeText(guard.type);
   }
 
   private readonly mismatchOther(

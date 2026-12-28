@@ -1,0 +1,10 @@
+main.tz
+  9:7 main: () => void
+  13:10 start: () => int
+  21:7 early: (int) => int
+  22:7 late: (int) => int
+  23:7 size: () => int
+  24:7 twice: () => int
+  25:7 twice: () => int
+  27:10 same: () => int
+  31:7 same: () => int

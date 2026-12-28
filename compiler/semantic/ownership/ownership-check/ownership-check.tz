@@ -38,6 +38,7 @@ import "./partial/ownership-check.partial.variables.tz";
 import "./partial/ownership-check.partial.statics.tz";
 import "./partial/ownership-check.partial.look-arrays.tz";
 import "./partial/ownership-check.partial.look-flows.tz";
+import "./partial/ownership-check.partial.grown-lists.tz";
 import "./partial/ownership-check.partial.kept-lists.tz";
 import "./partial/ownership-check.partial.look-lists.tz";
 import "./partial/ownership-check.partial.lent-shares.tz";
@@ -111,7 +112,9 @@ import {
 
 export class OwnershipCheck {
   public readonly values: ExpressionTypes;
-  private readonly errors: ErrorLog;
+  private readonly keptArrows: Set<int>;
+  private readonly givenArrows: Set<int>;
+  private errors: ErrorLog;
   private readonly functions: Map<string, FunctionDecl>;
   private readonly namedArrows: Map<string, FunctionDecl>;
   private readonly arrowCode: Set<int>;
@@ -210,6 +213,8 @@ export class OwnershipCheck {
   private readonly steps: CodeStep[];
   private readonly earlyCalls: EarlyCall[];
   private readonly declareSteps: Map<int, int>;
+  private readonly codeSteps: Map<int, int>;
+  private readonly codePlaces: Map<int, ConstantPlace>;
   private readonly loadedModules: Map<int, Set<int>>;
   private readonly unknownCallers: Set<int>;
   private readonly genericCalls: GenericCall[];
@@ -225,8 +230,13 @@ export class OwnershipCheck {
   private readonly freedPlaces: Map<int, FreedValue>;
   private unusedResult: int;
 
-  public constructor(values: Own<ExpressionTypes>) {
+  public constructor(
+    values: Own<ExpressionTypes>,
+    keptArrows: Own<Set<int>> = new Set<int>(),
+  ) {
     this.values = values;
+    this.keptArrows = keptArrows;
+    this.givenArrows = new Set<int>();
     this.errors = new ErrorLog();
     this.functions = new Map<string, FunctionDecl>();
     this.namedArrows = new Map<string, FunctionDecl>();
@@ -326,6 +336,8 @@ export class OwnershipCheck {
     this.steps = [];
     this.earlyCalls = [];
     this.declareSteps = new Map<int, int>();
+    this.codeSteps = new Map<int, int>();
+    this.codePlaces = new Map<int, ConstantPlace>();
     this.loadedModules = new Map<int, Set<int>>();
     this.unknownCallers = new Set<int>();
     this.genericCalls = [];
@@ -424,6 +436,38 @@ export class OwnershipCheck {
     }
 
     return all.filter((error) => !this.isLentField(module, error));
+  }
+
+  public takeProblems(): ErrorLog {
+    return replace(this.errors, new ErrorLog());
+  }
+
+  public readonly problemCount(): int {
+    let count = 0;
+
+    for (const module of this.values.types.program.modules) {
+      count += this.problems(module.id).length;
+    }
+
+    return count;
+  }
+
+  public readonly hasArrowsGiven(): boolean {
+    return this.givenArrows.size > 0;
+  }
+
+  public readonly arrowsKept(): Set<int> {
+    const kept = new Set<int>(this.keptArrows);
+
+    for (const id of this.givenArrows) {
+      kept.add(id);
+    }
+
+    return kept;
+  }
+
+  public returnProblems(errors: Own<ErrorLog>): void {
+    this.errors = errors;
   }
 
   public readonly hints(): OwnershipHint[] {

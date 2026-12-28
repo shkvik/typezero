@@ -51,6 +51,7 @@ import "../../flow/expression-types/partial/expression-types.partial.steps.tz";
 import "../../flow/expression-types/partial/expression-types.partial.sources.tz";
 import "../../flow/expression-types/partial/expression-types.partial.globals.tz";
 import "./partial/assignments/expression-types.partial.assignment-checks.tz";
+import "../../flow/expression-types/partial/expression-types.partial.guard-types.tz";
 import "../../flow/expression-types/partial/expression-types.partial.guards.tz";
 import "../../library/expression-types/partial/expression-types.partial.library.tz";
 import "../../library/expression-types/partial/expression-types.partial.filters.tz";
@@ -286,6 +287,7 @@ export class ExpressionTypes {
   private thisObjects: Set<int>;
   private readonly wholeClasses: Set<string>;
   private writtenTargets: Set<int>;
+  private printedValues: Set<int>;
   private selfCalls: Map<int, MemberExpr[]>;
   private closureTypes: Map<int, Type>;
   private closureFunctions: Map<int, Type>;
@@ -323,6 +325,8 @@ export class ExpressionTypes {
   private readonly ownFilters: Set<int>;
   private readonly keptFilters: Set<int>;
   private readonly itemSwaps: Map<int, ItemSwap>;
+  private readonly grownLists: Set<int>;
+  private readonly grownFilters: Set<int>;
   private readonly keyedWrites: KeyedWrite[];
   private ownNames: Set<string>;
   private ownKnown: boolean;
@@ -422,6 +426,7 @@ export class ExpressionTypes {
     this.thisObjects = new Set<int>();
     this.wholeClasses = new Set<string>();
     this.writtenTargets = new Set<int>();
+    this.printedValues = new Set<int>();
     this.selfCalls = new Map<int, MemberExpr[]>();
     this.closureTypes = new Map<int, Type>();
     this.closureFunctions = new Map<int, Type>();
@@ -477,6 +482,8 @@ export class ExpressionTypes {
     this.ownFilters = new Set<int>();
     this.keptFilters = new Set<int>();
     this.itemSwaps = new Map<int, ItemSwap>();
+    this.grownLists = new Set<int>();
+    this.grownFilters = new Set<int>();
     this.keyedWrites = [];
     this.ownNames = new Set<string>();
     this.ownKnown = false;

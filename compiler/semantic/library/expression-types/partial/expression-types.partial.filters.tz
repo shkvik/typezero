@@ -5,7 +5,6 @@ import {
   ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
-import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
 
 partial class ExpressionTypes {
@@ -32,7 +31,7 @@ partial class ExpressionTypes {
       return kept;
     }
 
-    const proved = this.provedByTest(callback, module);
+    const proved = this.provedByTest(callback, 0, module);
     if (proved == undefined || proved.kind == TypeKind.Literal) {
       return kept;
     }
@@ -45,34 +44,47 @@ partial class ExpressionTypes {
     return this.types.store.arrayOf(narrowed);
   }
 
-  private provedByTest(callback: Expr, module: int): Type | undefined {
+  private provedByTest(
+    callback: Expr,
+    index: int,
+    module: int,
+  ): Type | undefined {
     const tree = this.types.program.tree;
 
     if (callback.kind == ExprKind.Function) {
-      return this.provedParam(tree.functionOf(callback.fnId), module);
+      return this.provedParam(tree.functionOf(callback.fnId), index, module);
+    }
+
+    const guard = this.guardOfValue(callback, module);
+    if (guard != undefined && guard.index == index) {
+      return guard.type;
     }
     if (callback.kind != ExprKind.Name) {
       return undefined;
     }
 
     const target = this.targetOfName(callback, module);
-    if (target == undefined || target.kind != SymbolKind.Function) {
+    if (target == undefined) {
       return undefined;
     }
 
-    const fn = this.record(target.module)?.functions.get(target.loc);
+    const fn = this.guardFunctionOf(target);
     if (fn == undefined || tree.typeParamsOf(fn.typeParamsList).length > 0) {
       return undefined;
     }
 
-    this.functionAt(target.module, fn.loc);
+    this.guardFunctionType(target, fn);
 
-    return this.provedParam(fn, target.module);
+    return this.provedParam(fn, index, target.module);
   }
 
-  private provedParam(fn: FunctionDecl, home: int): Type | undefined {
+  private provedParam(
+    fn: FunctionDecl,
+    index: int,
+    home: int,
+  ): Type | undefined {
     const summary = this.summaryAt(`${home} ${fn.loc}`);
-    const param = summary?.params[0];
+    const param = summary?.params[index];
     if (summary == undefined || param == undefined) {
       return undefined;
     }

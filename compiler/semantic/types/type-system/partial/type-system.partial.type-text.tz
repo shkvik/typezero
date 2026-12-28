@@ -371,13 +371,22 @@ partial class TypeSystem {
       texts.push(text);
     }
 
-    const result = this.typeText(shape.result);
+    const result = this.resultWords(shape);
     const give = this.giveWord(shape.give);
     if (give != "") {
       return `(${texts.join(", ")}) => ${give}<${result}>`;
     }
 
     return `(${texts.join(", ")}) => ${result}`;
+  }
+
+  private readonly resultWords(shape: Read<FunctionShape>): string {
+    const guard = shape.guard;
+    if (guard == undefined) {
+      return this.typeText(shape.result);
+    }
+
+    return `value is ${this.typeText(guard.type)}`;
   }
 
   private readonly paramText(shape: Read<FunctionShape>, index: int): string {

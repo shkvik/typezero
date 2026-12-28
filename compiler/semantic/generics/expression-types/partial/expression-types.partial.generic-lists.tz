@@ -106,6 +106,7 @@ partial class ExpressionTypes {
       params,
       shape.result,
       shape.give,
+      shape.guard,
     );
 
     return this.types.store.functionOf(made);

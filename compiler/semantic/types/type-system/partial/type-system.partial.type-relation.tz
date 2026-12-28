@@ -1,5 +1,6 @@
 import { TypeSystem } from "../type-system.tz";
 import {
+  FunctionGuard,
   FunctionShape,
   InstanceType,
   ParamWriter,
@@ -306,6 +307,9 @@ partial class TypeSystem {
     if (!this.isSameMarks(source, target)) {
       return false;
     }
+    if (!this.guardFits(source.guard, target.guard)) {
+      return false;
+    }
 
     const open = this.openRest(target);
     const count = this.fixedCount(source, open);
@@ -326,6 +330,20 @@ partial class TypeSystem {
     }
 
     return this.captureArguments(source, target, open);
+  }
+
+  private guardFits(
+    source: FunctionGuard | undefined,
+    target: FunctionGuard | undefined,
+  ): boolean {
+    if (target == undefined) {
+      return true;
+    }
+    if (source == undefined || source.index != target.index) {
+      return false;
+    }
+
+    return this.extends(source.type, target.type);
   }
 
   private readonly fixedCount(source: Read<FunctionShape>, open: int): int {

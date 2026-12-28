@@ -313,6 +313,10 @@ partial class ExpressionTypes {
 
     this.inferItems(set, wanted, given);
 
+    if (want.guard != undefined && have.guard != undefined) {
+      this.inferPair(set, want.guard.type, have.guard.type);
+    }
+
     const returned = set.params.findIndex((one) => one.id == want.result.id);
     if (returned >= 0 && have.result.kind == TypeKind.Void) {
       return this.types.addVoid(set, returned, CandidateStrength.Strong);

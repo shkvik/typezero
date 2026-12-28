@@ -1,0 +1,55 @@
+// 'Object.entries' and 'Object.values' walk optional fields: one that is not
+// there is skipped, so the value is never undefined.
+type Loot = { wood?: string[]; ore?: string[] };
+type Query = { text?: string; page?: int; isOn?: boolean };
+type Doc = { title: string };
+type Docs = { first: Doc; second?: Doc };
+type Card = "wood" | "ore";
+
+const lists = (loot: Read<Loot>): void => {
+  for (const [name, list] of Object.entries(loot)) {
+    console.log(name, list.length, list);
+  }
+  for (const list of Object.values(loot)) {
+    console.log(list.join("+"));
+  }
+
+  const texts = Object.entries(loot).map(
+    ([name, list]) => `${name}:${list.length}`,
+  );
+
+  console.log(texts, Object.entries(loot).length);
+};
+
+const mixed = (query: Read<Query>): void => {
+  for (const [name, value] of Object.entries(query)) {
+    console.log(name, value);
+  }
+
+  console.log(Object.entries(query), Object.values(query));
+};
+
+const objects = (docs: Read<Docs>): void => {
+  for (const [name, doc] of Object.entries(docs)) {
+    console.log(name, doc.title);
+  }
+};
+
+lists({});
+lists({ ore: ["x"] });
+lists({ ore: ["x"], wood: ["a", "b"] });
+mixed({});
+mixed({ page: 2, isOn: true });
+mixed({ text: "abc", page: 2 });
+objects({ first: { title: "a" } });
+objects({ second: { title: "b" }, first: { title: "a" } });
+
+const cards: Partial<Record<Card, string[]>> = { ore: ["x"] };
+const both = { a: [1], b: [2, 3] };
+
+for (const [card, list] of Object.entries(cards)) {
+  console.log(card, list);
+}
+for (const [name, list] of Object.entries(both)) {
+  console.log(name, list.length);
+}

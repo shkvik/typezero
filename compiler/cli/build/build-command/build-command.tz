@@ -28,6 +28,7 @@ import {
 } from "../../../lower/lowering/types/lowering.types.tz";
 import { FrontEnd } from "../../../pipeline/front-end/front-end.tz";
 import { OwnershipCheck } from "../../../semantic/ownership/ownership-check/ownership-check.tz";
+import { OwnershipRun } from "../../../semantic/ownership/ownership-run/ownership-run.tz";
 import { ExpressionTypes } from "../../../semantic/code/expression-types/expression-types.tz";
 import { kProgramName } from "../../const/cli.const.tz";
 import { ProgramExpansion } from "../../program-expansion/program-expansion.tz";
@@ -397,9 +398,8 @@ export class BuildCommand {
   }
 
   private checkOwnership(values: Own<ExpressionTypes>): OwnershipCheck {
-    const ownership = new OwnershipCheck(values);
-
-    ownership.run();
+    const running = new OwnershipRun();
+    const ownership = running.checked(values);
 
     const program = ownership.values.types.program;
 

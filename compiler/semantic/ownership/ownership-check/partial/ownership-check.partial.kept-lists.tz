@@ -57,13 +57,20 @@ partial class OwnershipCheck {
 
     const call = tree.exprOf(expr.valueId);
     const target = tree.exprOf(expr.targetId);
+
+    return expr.op == undefined && this.isFilterOf(call, target);
+  }
+
+  private isFilterOf(call: Expr, target: Expr): boolean {
+    const tree = this.values.types.program.tree;
+
     const member = this.calleeMember(call);
     if (member == undefined || member.name != kFilterName) {
       return false;
     }
 
     const list = tree.exprOf(member.objectId);
-    if (expr.op != undefined || member.optional) {
+    if (member.optional) {
       return false;
     }
     if (!this.values.types.isSamePath(target, list)) {

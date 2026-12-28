@@ -245,6 +245,16 @@ export type FieldList = {
   readonly array: LLVMValue;
   readonly item: Type;
   readonly name: string;
+  readonly isLooks: boolean;
+};
+
+export type FieldRow = {
+  readonly key: LLVMValue;
+  readonly keyType: string;
+  readonly text: Type;
+  readonly value: LLVMValue;
+  readonly type: string;
+  readonly held: Type;
 };
 
 export type ResultPart = {

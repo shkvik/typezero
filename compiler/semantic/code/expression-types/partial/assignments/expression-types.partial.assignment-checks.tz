@@ -308,11 +308,15 @@ partial class ExpressionTypes {
     found: ValueTarget,
     module: int,
   ): boolean {
+    const word = target.name;
+    if (found.kind == SymbolKind.Function && found.module == module) {
+      this.errors.write(module, target.loc, Code.AssignToConstant, { word });
+
+      return true;
+    }
     if (found.kind != SymbolKind.Variable) {
       return false;
     }
-
-    const word = target.name;
     if (found.module != module) {
       const code = this.importedCode(found.module);
 

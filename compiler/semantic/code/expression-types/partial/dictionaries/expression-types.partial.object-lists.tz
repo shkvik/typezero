@@ -10,6 +10,7 @@ import {
 } from "../../../../../program/ast/types/ast.types.expressions.tz";
 import {
   DictKind,
+  ObjectField,
   Type,
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
@@ -198,13 +199,23 @@ partial class ExpressionTypes {
     }
 
     const fields = this.types.store.fieldsOf(peeked);
-    if (fields.length == 0 || fields.some((field) => field.optional)) {
+    if (fields.length == 0) {
       return undefined;
     }
 
     this.typed(source, undefined, module);
 
-    return this.types.store.unionOf(fields.map((field) => field.type));
+    const types = fields.map((field) => this.heldFieldType(field));
+
+    return this.types.store.unionOf(types);
+  }
+
+  private heldFieldType(field: Read<ObjectField>): Type {
+    if (!field.optional) {
+      return field.type;
+    }
+
+    return this.types.definedType(field.type);
   }
 
   private enumItem(type: Type): Type | undefined {

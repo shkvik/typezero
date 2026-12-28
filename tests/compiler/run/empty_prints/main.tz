@@ -1,0 +1,5 @@
+// An empty list needs no type when it is only printed.
+console.log([]);
+console.log([[]], [[], [1]], [undefined]);
+console.log("list", [], { list: [], name: "x" });
+console.log({ rows: [[], []], more: { none: [] } });

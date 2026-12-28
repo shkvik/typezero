@@ -1,22 +1,18 @@
 == arrow_type_guard.tz
 items 5
-VarDecl 96 const=1 using=0 n=1
-  Declarator 102 "a" form=plain
-    -
-    FunctionExpr 106
-      Function 106 "" arrow=1 concise=1 own="" place=1 body=0 gen=0 async=0 role=plain src=106-172 tp=0 params=1
-        Param 107 "value" form=0 prop=- pattern=- dec=0
-          Type 114 Union "" src=- n=2
-            Type 114 Name "int" src=- n=0
-            Type 120 Name "string" src=- n=0
-        Type 129 Predicate "value" src=- n=1 asserts=0
-          Type 138 Name "string" src=- n=0
-        Block 148 end=-1 n=1
-          Return 148
-            Binary 161 16 src=148-172
-              Unary 148 4
-                Name 155 "value" targs=0
-              StringLit 164 "string"
+Function 102 "a" arrow=0 concise=1 own="" place=2 body=0 gen=0 async=0 role=plain src=106-172 tp=0 params=1
+  Param 107 "value" form=0 prop=- pattern=- dec=0
+    Type 114 Union "" src=- n=2
+      Type 114 Name "int" src=- n=0
+      Type 120 Name "string" src=- n=0
+  Type 129 Predicate "value" src=- n=1 asserts=0
+    Type 138 Name "string" src=- n=0
+  Block 148 end=-1 n=1
+    Return 148
+      Binary 161 16 src=148-172
+        Unary 148 4
+          Name 155 "value" targs=0
+        StringLit 164 "string"
 VarDecl 174 const=1 using=0 n=1
   Declarator 180 "b" form=plain
     -
@@ -35,20 +31,16 @@ VarDecl 174 const=1 using=0 n=1
                 Unary 225 4
                   Name 232 "value" targs=0
                 StringLit 241 "string"
-VarDecl 252 const=1 using=0 n=1
-  Declarator 258 "c" form=plain
-    -
-    FunctionExpr 262
-      Function 262 "" arrow=1 concise=1 own="" place=1 body=0 gen=0 async=0 role=plain src=262-317 tp=0 params=1
-        Param 263 "value" form=0 prop=- pattern=- dec=0
-          Type 270 Name "Shape" src=- n=0
-        Type 278 Predicate "value" src=- n=1 asserts=1
-          Type 295 Name "Circle" src=- n=0
-        Block 305 end=-1 n=1
-          Return 305
-            Call 305 opt=0 tagged=0 n=1 spread=-
-              Name 305 "check" targs=0
-              Name 311 "value" targs=0
+Function 258 "c" arrow=0 concise=1 own="" place=2 body=0 gen=0 async=0 role=plain src=262-317 tp=0 params=1
+  Param 263 "value" form=0 prop=- pattern=- dec=0
+    Type 270 Name "Shape" src=- n=0
+  Type 278 Predicate "value" src=- n=1 asserts=1
+    Type 295 Name "Circle" src=- n=0
+  Block 305 end=-1 n=1
+    Return 305
+      Call 305 opt=0 tagged=0 n=1 spread=-
+        Name 305 "check" targs=0
+        Name 311 "value" targs=0
 VarDecl 319 const=1 using=0 n=1
   Declarator 325 "d" form=plain
     -

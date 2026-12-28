@@ -176,13 +176,7 @@ partial class Lowering {
       return undefined;
     }
 
-    const params = [kPointerType, kIntType];
-    const openingName = this.countsHelper(kArrayUnshift);
-    const opening = this.ir.declare(openingName, kPointerType, params);
-    const count = this.ir.integer(kIntType, `${items.length}`);
-    const data = frame.made.call(opening, [array.value, count]);
-
-    this.itemsPlaced(frame, array.value, data, items, object);
+    this.itemsShifted(frame, array.value, items, object);
 
     const lengthField = this.arrayField(frame, array.value, kArrayLengthField);
     const length = frame.made.load(kFlagType, lengthField);
@@ -192,6 +186,21 @@ partial class Lowering {
     this.dropping(frame, array);
 
     return { type: kIntType, value, tz };
+  }
+
+  private itemsShifted(
+    frame: Read<Frame>,
+    array: LLVMValue,
+    items: Read<IrValue[]>,
+    object: Type,
+  ): void {
+    const params = [kPointerType, kIntType];
+    const openingName = this.countsHelper(kArrayUnshift);
+    const opening = this.ir.declare(openingName, kPointerType, params);
+    const count = this.ir.integer(kIntType, `${items.length}`);
+    const data = frame.made.call(opening, [array, count]);
+
+    this.itemsPlaced(frame, array, data, items, object);
   }
 
   private flatPushed(

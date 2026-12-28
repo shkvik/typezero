@@ -36,7 +36,10 @@ partial class ExpressionTypes {
 
     switch (callee.kind) {
       case ExprKind.Name:
-        return this.functionGuardFacts(call, callee, isTrue, module);
+        return (
+          this.guardValueFacts(call, callee, isTrue, module) ??
+          this.functionGuardFacts(call, callee, isTrue, module)
+        );
       case ExprKind.Member:
         if (this.isJsonCheck(callee, module)) {
           return this.jsonFacts(call, isTrue, module);
@@ -45,7 +48,10 @@ partial class ExpressionTypes {
           return this.resultFacts(call, callee, isTrue, module);
         }
 
-        return this.methodGuardFacts(call, callee, isTrue, module);
+        return (
+          this.guardValueFacts(call, callee, isTrue, module) ??
+          this.methodGuardFacts(call, callee, isTrue, module)
+        );
       default:
         return new Map<string, Type>();
     }
@@ -157,7 +163,7 @@ partial class ExpressionTypes {
     const tree = this.types.program.tree;
 
     const target = this.targetOfName(callee, module);
-    if (target == undefined || target.kind != SymbolKind.Function) {
+    if (target == undefined) {
       return new Map<string, Type>();
     }
     const isTyped = this.types.isTypedLibrary(target.module);
@@ -165,16 +171,19 @@ partial class ExpressionTypes {
       return new Map<string, Type>();
     }
 
-    const fn = this.record(target.module)?.functions.get(target.loc);
+    const fn = this.guardFunctionOf(target);
     if (fn == undefined) {
       return new Map<string, Type>();
     }
 
     const isPredicate =
       tree.typeRefAt(fn.returnTypeId)?.form.kind == TypeRefKind.Predicate;
-    const summary = this.summaryFacts(call, fn, target.module, isTrue, module);
-    if (!isPredicate && summary != undefined) {
+    const summary = this.summaryFacts(call, fn, target, isTrue, module);
+    if (summary != undefined && (!isPredicate || !isTrue)) {
       return summary;
+    }
+    if (target.kind != SymbolKind.Function && !isPredicate) {
+      return new Map<string, Type>();
     }
 
     const home = target.module;
@@ -203,7 +212,7 @@ partial class ExpressionTypes {
     if (written == undefined || form == undefined) {
       return undefined;
     }
-    if (form.kind != TypeRefKind.Predicate || form.asserts) {
+    if (form.kind != TypeRefKind.Predicate || form.asserts || !isTrue) {
       return new Map<string, Type>();
     }
 
@@ -229,7 +238,7 @@ partial class ExpressionTypes {
 
     const expr = tree.exprOf(arg.exprId);
 
-    return this.guardedFacts(expr, guarded, isTrue, module);
+    return this.guardedFacts(expr, guarded, true, module);
   }
 
   private guardedFacts(

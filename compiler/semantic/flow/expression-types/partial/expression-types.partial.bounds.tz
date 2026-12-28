@@ -305,6 +305,26 @@ partial class ExpressionTypes {
     return this.canProve(at.term, length, at.offset + 1);
   }
 
+  private itemBounds(
+    expr: IndexExpr,
+    facts: Map<string, Type>,
+    module: int,
+  ): void {
+    const tree = this.types.program.tree;
+
+    const key = this.pathKey(tree.exprOf(expr.objectId), module);
+    const at = this.linearOf(tree.exprOf(expr.indexId), module);
+    if (key == undefined || at == undefined) {
+      return;
+    }
+
+    const length: Linear = { term: kLengthTerm + key, offset: 0 };
+    const zero: Linear = { term: kZeroTerm, offset: 0 };
+
+    this.types.addBound(facts, length, at, 1);
+    this.types.addBound(facts, at, zero, 0);
+  }
+
   private comparisonBounds(
     cond: BinaryExpr,
     isTrue: boolean,

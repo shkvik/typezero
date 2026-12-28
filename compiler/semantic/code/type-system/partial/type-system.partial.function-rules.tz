@@ -198,7 +198,7 @@ partial class TypeSystem {
     if (this.store.takesRest(mine) || this.store.takesRest(theirs)) {
       return false;
     }
-    if (!this.isSameMarks(mine, theirs)) {
+    if (!this.isSameMarks(mine, theirs) || theirs.guard != undefined) {
       return false;
     }
 
@@ -563,11 +563,12 @@ partial class TypeSystem {
       shape.result,
       shape.give,
     );
-    if (made.kind != TypeKind.Function) {
+    const kept = this.store.guardedFunction(made, shape.guard);
+    if (kept.kind != TypeKind.Function) {
       return goal;
     }
 
-    return made;
+    return kept;
   }
 
   private readonly isParamFitting(

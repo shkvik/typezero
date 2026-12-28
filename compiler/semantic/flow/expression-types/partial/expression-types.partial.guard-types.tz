@@ -1,0 +1,184 @@
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  FunctionGuard,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { ValueTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+
+partial class ExpressionTypes {
+  private readonly guardFunctionOf(
+    target: ValueTarget,
+  ): FunctionDecl | undefined {
+    const tree = this.types.program.tree;
+
+    const record = this.record(target.module);
+    if (target.kind == SymbolKind.Function) {
+      return record?.functions.get(target.loc);
+    }
+    if (!this.isConstFunction(target.module, target.loc)) {
+      return undefined;
+    }
+
+    const variable = record?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    if (init == undefined || init.kind != ExprKind.Function) {
+      return undefined;
+    }
+
+    return tree.functionOf(init.fnId);
+  }
+
+  private guardFunctionType(target: ValueTarget, fn: FunctionDecl): Type {
+    if (target.kind == SymbolKind.Function) {
+      return this.functionAt(target.module, fn.loc);
+    }
+
+    return this.declaredOf(target) ?? this.types.store.plain(TypeKind.Error);
+  }
+
+  private guardOfValue(expr: Expr, module: int): FunctionGuard | undefined {
+    const type = this.heldFunctionType(expr, module);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.types.store.guardOf(this.types.definedType(type));
+  }
+
+  private heldFunctionType(expr: Expr, module: int): Type | undefined {
+    switch (expr.kind) {
+      case ExprKind.Name: {
+        const target = this.targetOfName(expr, module);
+        if (target == undefined || !this.isValueTarget(target)) {
+          return undefined;
+        }
+
+        return this.factOf(target) ?? this.declaredOf(target);
+      }
+      case ExprKind.Member:
+        return this.heldFieldFunction(expr, module);
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly isValueTarget(target: ValueTarget): boolean {
+    return (
+      target.kind == SymbolKind.Variable || target.kind == SymbolKind.Parameter
+    );
+  }
+
+  private readonly isOtherName(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || this.isThisName(expr, module)) {
+      return false;
+    }
+
+    const target = this.targetOfName(expr, module);
+
+    return target == undefined || !this.isValueTarget(target);
+  }
+
+  private heldFieldFunction(
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.types.program.tree;
+
+    const holder = tree.exprOf(member.objectId);
+    if (this.isOtherName(holder, module)) {
+      return undefined;
+    }
+
+    const object = this.types.definedType(this.peekType(holder, module));
+    if (object.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    const field = this.types.store
+      .fieldsOf(object)
+      .find((one) => one.name == member.name);
+
+    return field?.type;
+  }
+
+  private guardValueFacts(
+    call: CallExpr,
+    callee: Expr,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> | undefined {
+    const tree = this.types.program.tree;
+
+    const guard = this.guardOfValue(callee, module);
+    if (guard == undefined) {
+      return undefined;
+    }
+
+    const arg = tree.argumentsOf(call.argsList)[guard.index];
+    if (arg == undefined || arg.spread || !isTrue) {
+      return new Map<string, Type>();
+    }
+
+    const expr = tree.exprOf(arg.exprId);
+
+    return this.guardedFacts(expr, guard.type, true, module);
+  }
+
+  private guardPlaceCheck(expr: Expr, wanted: Type, module: int): void {
+    const goal = this.types.definedType(wanted);
+    const guard = this.types.store.guardOf(goal);
+    if (guard == undefined) {
+      return;
+    }
+
+    const given = this.answers.typeOf(expr) ?? this.peekType(expr, module);
+    if (given.kind != TypeKind.Function) {
+      return;
+    }
+
+    const proven = this.provenGiven(expr, given, wanted, module);
+    if (this.types.converts(proven, wanted)) {
+      return;
+    }
+
+    this.errors.write(module, expr.loc, Code.GuardNotShown, {
+      word: this.types.typeText(guard.type),
+      first: this.types.typeText(given),
+      place: "",
+    });
+  }
+
+  private provenGiven(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): Type {
+    const goal = this.types.definedType(wanted);
+    const guard = this.types.store.guardOf(goal);
+    const isKnown = this.types.store.guardOf(given) != undefined;
+    if (guard == undefined || isKnown || given.kind != TypeKind.Function) {
+      return given;
+    }
+
+    const type = this.provedByTest(expr, guard.index, module);
+    if (type == undefined) {
+      return given;
+    }
+
+    return this.types.store.guardedFunction(given, {
+      index: guard.index,
+      type,
+    });
+  }
+}

@@ -1,0 +1,100 @@
+// A guard proves a type wherever it is: in a constant, in a parameter, in a
+// field; a generic function learns 'T' from it.
+type Cat = { kind: "cat"; name: string };
+type Dog = { kind: "dog"; age: int };
+type Pet = Cat | Dog;
+type Mixed = string | int;
+type Rule = { check: (item: Mixed) => item is string };
+
+const isCat = (pet: Read<Pet>): pet is Cat => pet.kind == "cat";
+const isText = (item: Mixed): item is string => typeof item == "string";
+const isLong = (item: Mixed): boolean =>
+  typeof item == "string" && item.length > 2;
+const isThere = (item: string | undefined): item is string =>
+  item != undefined;
+
+const told = (pet: Read<Pet>): string => {
+  if (isCat(pet)) {
+    return pet.name;
+  }
+
+  return `${pet.age}`;
+};
+
+const sized = (item: Mixed, note: string | undefined): int => {
+  if (isLong(item) && isThere(note)) {
+    return item.length + note.length;
+  }
+
+  return -1;
+};
+
+const listed = <T>(
+  items: readonly Mixed[],
+  guard: (item: Mixed) => item is T,
+): T[] => {
+  const made: T[] = [];
+
+  for (const item of items) {
+    if (guard(item)) {
+      made.push(item);
+    }
+  }
+
+  return made;
+};
+
+const only = <T>(
+  pets: Lent<Pet[]>,
+  guard: (pet: Read<Pet>) => pet is T,
+): Read<T>[] => pets.filter(guard);
+
+const second = <T>(
+  item: Mixed,
+  check: (at: int, item: Mixed) => item is T,
+): T | undefined => {
+  if (check(0, item)) {
+    return item;
+  }
+
+  return undefined;
+};
+
+const pets: Pet[] = [
+  { kind: "cat", name: "Tom" },
+  { kind: "dog", age: 3 },
+];
+const items: Mixed[] = ["abc", 1, "d"];
+const rule: Rule = { check: isText };
+const check: (item: Mixed) => item is string = (item) =>
+  typeof item == "string";
+
+console.log(pets.map((pet) => told(pet)));
+console.log(sized("abc", "x"), sized("ab", "x"), sized(5, "x"));
+console.log(sized("abc", undefined));
+console.log(listed(items, isText).map((text) => text.length));
+console.log(listed(items, (item) => typeof item == "int").map((n) => n + 1));
+console.log(only(pets, isCat).map((cat) => cat.name));
+console.log(pets.filter(isCat).map((cat) => cat.name));
+console.log(second("abc", (at, item) => typeof item == "string")?.length);
+console.log(items.filter(rule.check).map((text) => text.length));
+console.log(items.filter(check).map((text) => text.length));
+
+for (const item of items) {
+  if (rule.check(item)) {
+    console.log(item.toUpperCase());
+  }
+}
+
+const rules: Rule[] = [rule];
+const shown = (list: readonly int[]): string[] =>
+  list.map((one) => String(one));
+
+console.log(items.map((item) => String(item)), shown([1, 2]));
+console.log(["a", ""].filter(Boolean), Number.isInteger(2.5));
+
+const named: Mixed = items.length > 2 ? "named" : 5;
+
+if (rules[0] != undefined && rules[0].check(named)) {
+  console.log(named.length);
+}

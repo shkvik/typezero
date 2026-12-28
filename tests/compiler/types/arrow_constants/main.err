@@ -1,0 +1,15 @@
+main.tz:17:13: error TZ2307: 'early' is used before it is declared
+console.log(early(1));
+            ^
+main.tz:25:7: error TZ2303: duplicate declaration of 'twice'
+const twice = (): int => 2;
+      ^
+main.tz:31:7: error TZ2303: duplicate declaration of 'same'
+const same = (): int => 2;
+      ^
+main.tz:33:1: error TZ3208: cannot assign to 'size' because it is a constant
+size = () => 4;
+^
+main.tz:34:1: error TZ3208: cannot assign to 'start' because it is a constant
+start = () => 5;
+^

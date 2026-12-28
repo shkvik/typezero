@@ -1,5 +1,6 @@
 import { TypeStore } from "../type-store.tz";
 import {
+  FunctionGuard,
   FunctionParameter,
   FunctionShape,
   GiveKind,
@@ -17,7 +18,8 @@ partial class TypeStore {
     );
     const self = this.selfOf(shape)?.id ?? 0;
     const head = `function ${shape.give} ${self} ${shape.result.id}`;
-    const key = `${head} ${params.join(" ")}`;
+    const guard = this.guardKey(shape.guard);
+    const key = `${head} ${params.join(" ")}${guard}`;
     const known = this.byKey.get(key);
     if (known != undefined) {
       return known;
@@ -29,6 +31,34 @@ partial class TypeStore {
     this.functionTable.set(id, shape);
 
     return this.keep(key, made);
+  }
+
+  private readonly guardKey(guard: FunctionGuard | undefined): string {
+    if (guard == undefined) {
+      return "";
+    }
+
+    return ` is ${guard.index} ${guard.type.id}`;
+  }
+
+  public readonly guardOf(type: Type | undefined): FunctionGuard | undefined {
+    return this.functionTable.get(type?.id ?? -1)?.guard;
+  }
+
+  public guardedFunction(
+    type: Type,
+    guard: FunctionGuard | undefined,
+  ): Type {
+    const shape = this.functionTable.get(type.id);
+    if (shape == undefined) {
+      return type;
+    }
+
+    const params = shape.params.slice();
+    const { result, give } = shape;
+    const made = this.shaped(this.selfOf(shape), params, result, give, guard);
+
+    return this.functionOf(made);
   }
 
   public readonly parameter(
@@ -96,6 +126,7 @@ partial class TypeStore {
     params: Own<FunctionParameter[]>,
     result: Type,
     give: GiveKind,
+    guard: FunctionGuard | undefined = undefined,
   ): FunctionShape {
     let kept = give;
 
@@ -103,10 +134,10 @@ partial class TypeStore {
       kept = GiveKind.Own;
     }
     if (self == undefined) {
-      return { kind: ShapeKind.Free, params, result, give: kept };
+      return { kind: ShapeKind.Free, params, result, give: kept, guard };
     }
 
-    return { kind: ShapeKind.Bound, self, params, result, give: kept };
+    return { kind: ShapeKind.Bound, self, params, result, give: kept, guard };
   }
 
   public readonly reshaped(
@@ -114,7 +145,9 @@ partial class TypeStore {
     params: Own<FunctionParameter[]>,
     result: Type,
   ): FunctionShape {
-    return this.shaped(this.selfOf(shape), params, result, shape.give);
+    const { give, guard } = shape;
+
+    return this.shaped(this.selfOf(shape), params, result, give, guard);
   }
 
   public plainFunction(params: Own<FunctionParameter[]>, result: Type): Type {

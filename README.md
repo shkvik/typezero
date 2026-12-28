@@ -200,7 +200,9 @@ tz run                   # без файла — "main" из package.json
 - Функции-проверки (см. «Проверки»): функция, которая возвращает `boolean`, сужает в `if` так же,
   как условие из её тела (`if (isCircle(s)) s.r`, `if (validIndex(a, i)) a[i] += 1`), `x is T`
   и `this is T` проверяются по телу, `filter(isCircle)` даёт `Circle[]`; `asserts x is T` —
-  ошибка (исключений нет).
+  ошибка (исключений нет). Проверкой может быть параметр или поле:
+  `guard: (item: Json) => item is T` ([docs/narrowing.md](docs/narrowing.md), раздел 2).
+  Проверенный элемент списка есть: `if (docs[at] != undefined) docs[at].title`.
 - Массивы `T[]` (или `Array<T>`) любых из этих типов, вложенные: литералы `[1, 2]` и
   `[...a, x]`, `a[i]`, `a[i] = x`, `.length` (чтение и запись), `new Array<T>(n)` (длина
   доказана не отрицательной), `push`, `pop`,

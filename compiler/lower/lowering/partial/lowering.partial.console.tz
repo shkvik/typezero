@@ -4,6 +4,7 @@ import {
   Expr,
   ExprKind,
 } from "../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
 import { TypeKind } from "../../../program/type/types/type.types.tz";
 import { Lowering } from "../lowering.tz";
 import {
@@ -205,6 +206,18 @@ partial class Lowering {
   private printedValue(frame: Frame, expr: Expr): IrValue | undefined {
     if (expr.kind == ExprKind.Undefined) {
       return this.stringValue(kUndefinedText);
+    }
+
+    if (expr.kind != ExprKind.Name) {
+      return this.value(frame, expr);
+    }
+
+    const target = this.values.valueTargetOf(expr, frame.module);
+    if (target?.kind == SymbolKind.Function) {
+      const decl = this.values.functionDeclAt(target.module, target.loc);
+      const name = decl?.name ?? expr.name;
+
+      return this.stringValue(`[Function: ${name}]`);
     }
 
     return this.value(frame, expr);

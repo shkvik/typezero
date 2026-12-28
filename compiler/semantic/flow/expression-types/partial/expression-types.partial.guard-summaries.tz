@@ -17,6 +17,7 @@ import {
   FunctionFrame,
   GuardBuild,
   GuardSummary,
+  ValueTarget,
 } from "../../../code/expression-types/types/expression-types.types.tz";
 import {
   kLengthTerm,
@@ -146,12 +147,12 @@ partial class ExpressionTypes {
   private summaryFacts(
     call: CallExpr,
     fn: FunctionDecl,
-    home: int,
+    target: ValueTarget,
     isTrue: boolean,
     module: int,
   ): Map<string, Type> | undefined {
-    const type = this.functionAt(home, fn.loc);
-    const summary = this.summaryAt(`${home} ${fn.loc}`);
+    const type = this.guardFunctionType(target, fn);
+    const summary = this.summaryAt(`${target.module} ${fn.loc}`);
     if (summary == undefined || !this.types.isBooleanFunction(type)) {
       return undefined;
     }
@@ -309,7 +310,8 @@ partial class ExpressionTypes {
     if (now.kind == TypeKind.Error || this.types.converts(now, narrowed)) {
       return undefined;
     }
-    if (this.types.converts(narrowed, now)) {
+    const isOpen = narrowed.kind == TypeKind.TypeParameter;
+    if (isOpen || this.types.converts(narrowed, now)) {
       return narrowed;
     }
 

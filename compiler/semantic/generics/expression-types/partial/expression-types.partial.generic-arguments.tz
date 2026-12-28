@@ -63,7 +63,8 @@ partial class ExpressionTypes {
       this.callbackParameters(draft, expr, callback, module);
     }
 
-    const given = this.typed(expr, signature, module);
+    const typed = this.typed(expr, signature, module);
+    const given = this.provenGiven(expr, typed, callback, module);
 
     draft.given.set(index, given);
   }

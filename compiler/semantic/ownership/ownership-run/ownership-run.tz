@@ -1,0 +1,72 @@
+import { OwnershipCheck } from "../ownership-check/ownership-check.tz";
+import { ExpressionTypes } from "../../code/expression-types/expression-types.tz";
+import { kMostOwnershipRuns } from "./const/ownership-run.const.tz";
+
+export class OwnershipRun {
+  private isTracing: boolean;
+  private isShowingCopies: boolean;
+  private areTypesKnown: boolean;
+
+  public constructor() {
+    this.isTracing = false;
+    this.isShowingCopies = false;
+    this.areTypesKnown = true;
+  }
+
+  public traceStates(): void {
+    this.isTracing = true;
+  }
+
+  public showCopies(): void {
+    this.isShowingCopies = true;
+  }
+
+  public passUnknownCalls(): void {
+    this.areTypesKnown = false;
+  }
+
+  public readonly checked(values: Own<ExpressionTypes>): OwnershipCheck {
+    let check = this.ran(values, new Set<int>());
+
+    for (let round = 1; round < kMostOwnershipRuns; round++) {
+      if (!check.hasArrowsGiven()) {
+        return check;
+      }
+
+      const count = check.problemCount();
+      const problems = check.takeProblems();
+      const arrows = check.arrowsKept();
+
+      check = this.ran(check.values, arrows);
+
+      if (check.problemCount() > count) {
+        check.returnProblems(problems);
+
+        return check;
+      }
+    }
+
+    return check;
+  }
+
+  private readonly ran(
+    values: Own<ExpressionTypes>,
+    keptArrows: Own<Set<int>>,
+  ): OwnershipCheck {
+    const check = new OwnershipCheck(values, keptArrows);
+
+    if (this.isTracing) {
+      check.traceStates();
+    }
+    if (this.isShowingCopies) {
+      check.showCopies();
+    }
+    if (!this.areTypesKnown) {
+      check.passUnknownCalls();
+    }
+
+    check.run();
+
+    return check;
+  }
+}

@@ -1,0 +1,4 @@
+[]
+[ [] ] [ [], [ 1 ] ] [ undefined ]
+list [] { list: [], name: 'x' }
+{ rows: [ [], [] ], more: { none: [] } }

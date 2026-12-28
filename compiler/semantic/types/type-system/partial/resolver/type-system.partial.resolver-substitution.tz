@@ -185,6 +185,11 @@ partial class TypeSystem {
       types.push(self);
     }
 
+    const guard = shape.guard;
+    if (guard != undefined) {
+      types.push(guard.type);
+    }
+
     return types;
   }
 
@@ -442,8 +447,24 @@ partial class TypeSystem {
       return this.store.retyped(param, type);
     });
     const result = this.substituted(shape.result, walk, false);
-    const written = this.store.selfOf(shape);
+    const made = this.substitutedSelf(shape, params, result, walk);
+    const guard = shape.guard;
+    if (guard == undefined) {
+      return made;
+    }
 
+    const type = this.substituted(guard.type, walk, true);
+
+    return this.store.guardedFunction(made, { index: guard.index, type });
+  }
+
+  private substitutedSelf(
+    shape: Read<FunctionShape>,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+    walk: SubstitutionWalk,
+  ): Type {
+    const written = this.store.selfOf(shape);
     if (written == undefined) {
       return this.store.functionFrom(undefined, params, result, shape.give);
     }

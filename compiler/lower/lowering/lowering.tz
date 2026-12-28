@@ -119,6 +119,7 @@ import "./partial/lowering.partial.raw-bits.tz";
 import "./partial/lowering.partial.json.tz";
 import "./partial/lowering.partial.json-values.tz";
 import "./partial/lowering.partial.item-swaps.tz";
+import "./partial/lowering.partial.grown-lists.tz";
 import "./partial/lowering.partial.kept-lists.tz";
 import "./partial/lowering.partial.json-calls.tz";
 import "./partial/lowering.partial.json-writes.tz";

@@ -68,6 +68,7 @@ partial class ExpressionTypes {
         return this.factsOf(operand, !isTrue, module);
       case ExprKind.Name:
       case ExprKind.Member:
+      case ExprKind.Index:
       case ExprKind.OptionalChain:
       case ExprKind.Assign:
         return this.truthFacts(cond, isTrue, module);
@@ -102,6 +103,9 @@ partial class ExpressionTypes {
     }
 
     const slot = this.narrowable(path, module);
+    if (slot == undefined && isTrue) {
+      this.linkFacts(path, facts, module);
+    }
     if (slot == undefined || !isTrue || !this.types.isOptional(slot.type)) {
       return facts;
     }
@@ -124,6 +128,9 @@ partial class ExpressionTypes {
     }
     if (expr.kind != ExprKind.Member && expr.kind != ExprKind.Index) {
       return;
+    }
+    if (expr.kind == ExprKind.Index) {
+      this.itemBounds(expr, facts, module);
     }
 
     const object = tree.exprOf(expr.objectId);
@@ -318,7 +325,8 @@ partial class ExpressionTypes {
     const other = this.types.sideOf(isPathLeft, right, left);
     const slot = this.narrowable(name, module);
     if (slot == undefined) {
-      if (!isEqual && right.kind == ExprKind.Undefined) {
+      const isGone = !isEqual && right.kind == ExprKind.Undefined;
+      if (isGone || (isEqual && this.isWrittenValue(right, module))) {
         this.linkFacts(left, facts, module);
       }
 
@@ -433,6 +441,10 @@ partial class ExpressionTypes {
     }
 
     return this.types.withoutPart(type, literal);
+  }
+
+  private isWrittenValue(expr: Expr, module: int): boolean {
+    return this.comparedLiteral(expr, module) != undefined;
   }
 
   private comparedLiteral(other: Expr, module: int): Type | undefined {

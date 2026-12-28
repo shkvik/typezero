@@ -27,6 +27,7 @@ import {
   TypeContext,
   TypePlace,
 } from "../../../type-resolver/types/type-resolver.types.tz";
+import { kThisParameter } from "../../../type-resolver/const/type-resolver.const.tables.tz";
 
 partial class TypeSystem {
   private tuple(
@@ -247,8 +248,36 @@ partial class TypeSystem {
     this.assertsTypeCheck(result, context);
 
     const resultRef = tree.typeRefAt(form.resultId);
+    const type = this.signature(sites, resultRef, context);
 
-    return this.signature(sites, resultRef, context);
+    return this.guardedType(type, sites, resultRef, context);
+  }
+
+  private guardedType(
+    type: Type,
+    sites: Read<ParameterSite[]>,
+    result: TypeRef | undefined,
+    context: Read<TypeContext>,
+  ): Type {
+    const tree = this.program.tree;
+
+    const form = result?.form;
+    const isGuard = form?.kind == TypeRefKind.Predicate && !form.asserts;
+    if (result == undefined || !isGuard) {
+      return type;
+    }
+
+    const word = result.name;
+    const plain = sites.filter((site) => site.name != kThisParameter);
+    const index = plain.findIndex((site) => site.name == word);
+    const ref = tree.typeRefsOf(result.argsList)[0];
+    if (index < 0 || ref == undefined) {
+      return type;
+    }
+
+    const guarded = this.resolve(ref, context);
+
+    return this.store.guardedFunction(type, { index, type: guarded });
   }
 
   private assertsTypeCheck(

@@ -34,6 +34,22 @@ partial class ExpressionTypes {
     return this.keptFilters.has(id);
   }
 
+  public noteGrownList(id: int): void {
+    this.grownLists.add(id);
+  }
+
+  public readonly isGrownList(id: int): boolean {
+    return this.grownLists.has(id);
+  }
+
+  public noteGrownFilter(id: int): void {
+    this.grownFilters.add(id);
+  }
+
+  public readonly isGrownFilter(id: int): boolean {
+    return this.grownFilters.has(id);
+  }
+
   public noteItemSwap(id: int, first: Expr, second: Expr): void {
     this.itemSwaps.set(id, { firstId: first.id, secondId: second.id });
   }

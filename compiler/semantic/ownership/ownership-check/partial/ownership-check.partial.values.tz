@@ -59,7 +59,11 @@ partial class OwnershipCheck {
         }
         return;
       case OperandKind.Fresh:
-        this.reportKeptInPlace(operand.links?.captured, expr.loc);
+        this.reportKeptInPlace(
+          operand.links?.captured,
+          operand.links?.closures,
+          expr.loc,
+        );
         return;
       default:
         return;
@@ -82,7 +86,8 @@ partial class OwnershipCheck {
 
     const isWhole = place.depth == 0;
     const captured = this.capturedOf(place.root);
-    if (isWhole && this.reportKeptInPlace(captured, expr.loc)) {
+    const closures = this.closuresOf(place.root);
+    if (isWhole && this.reportKeptInPlace(captured, closures, expr.loc)) {
       return;
     }
 

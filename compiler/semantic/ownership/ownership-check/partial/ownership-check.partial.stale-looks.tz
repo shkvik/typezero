@@ -314,19 +314,21 @@ partial class OwnershipCheck {
         last = at;
       }
     }
+    for (const at of this.codeSteps.values()) {
+      if (at > last) {
+        last = at;
+      }
+    }
 
     for (const call of this.earlyCalls.splice(0, this.earlyCalls.length)) {
       if (call.order > last) {
         continue;
       }
 
-      const key = this.earlyConstant(call);
-      const place = this.constants.get(key) ?? this.staticPlaces.get(key);
-      if (place == undefined) {
-        continue;
+      const place = this.earlyConstant(call);
+      if (place != undefined) {
+        this.reportEarlyCall(call, place);
       }
-
-      this.reportEarlyCall(call, place);
     }
   }
 
@@ -351,8 +353,9 @@ partial class OwnershipCheck {
     });
   }
 
-  private earlyConstant(call: Read<EarlyCall>): int {
+  private earlyConstant(call: Read<EarlyCall>): ConstantPlace | undefined {
     const waiting: int[] = call.callees.slice();
+    const direct = waiting.length;
     const seen = new Set<int>();
 
     for (let index: int = 0; index < waiting.length; index++) {
@@ -363,20 +366,26 @@ partial class OwnershipCheck {
 
       seen.add(code);
 
+      const step = this.codeSteps.get(code) ?? kNoStep;
+      const named = this.codePlaces.get(code);
+      if (index >= direct && step > call.order && named != undefined) {
+        return { ...named };
+      }
+
       for (const key of this.usesOf(code)) {
         const at = this.declareSteps.get(key) ?? kNoStep;
         const place = this.constants.get(key) ?? this.staticPlaces.get(key);
         const isReady =
           place != undefined && this.isLibraryModule(place.module);
-        if (at > call.order && !isReady) {
-          return key;
+        if (at > call.order && !isReady && place != undefined) {
+          return { ...place };
         }
       }
 
       waiting.push(...this.calledFrom(code, call.home));
     }
 
-    return kNobody;
+    return undefined;
   }
 
   private calledFrom(code: int, home: int): int[] {

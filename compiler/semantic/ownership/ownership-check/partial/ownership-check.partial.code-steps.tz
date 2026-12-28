@@ -1,5 +1,9 @@
 import { OwnershipCheck } from "../ownership-check.tz";
 import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
   CallArgument,
   Expr,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
@@ -73,6 +77,18 @@ partial class OwnershipCheck {
 
     this.declareSteps.set(shared, this.steps.length);
     this.addStep({ kind: StepKind.Declare, before: [at], key: shared });
+  }
+
+  private noteCodeStep(fn: FunctionDecl): void {
+    if (!this.isTopFrame() || fn.place != FunctionPlace.Constant) {
+      return;
+    }
+
+    const module = this.home;
+    const { loc, name } = fn;
+
+    this.codeSteps.set(fn.id, this.steps.length);
+    this.codePlaces.set(fn.id, { module, loc, name, isReadOnly: true });
   }
 
   private noteUseStep(key: int, loc: int): void {

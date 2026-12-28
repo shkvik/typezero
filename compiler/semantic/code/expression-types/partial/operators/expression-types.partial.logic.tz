@@ -262,7 +262,11 @@ partial class ExpressionTypes {
 
     this.leaveFacts(before, start);
 
-    return type;
+    if (wanted == undefined) {
+      return type;
+    }
+
+    return this.placedNumber(branch, type, wanted, module);
   }
 
   private joinedBranches(

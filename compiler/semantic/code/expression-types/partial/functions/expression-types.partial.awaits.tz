@@ -1,7 +1,10 @@
 import { ExpressionTypes } from "../../expression-types.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { AwaitExpr } from "../../../../../program/ast/types/ast.types.expressions.tz";
-import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
 import {
   Type,
   TypeKind,
@@ -134,7 +137,7 @@ partial class ExpressionTypes {
     if (fn.role != undefined) {
       return `${kAsyncWord}${fn.name}${kAsyncMethodEnd}`;
     }
-    if (fn.isArrow) {
+    if (fn.isArrow || fn.place == FunctionPlace.Constant) {
       return kAsyncArrow;
     }
 

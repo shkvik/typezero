@@ -189,11 +189,17 @@ export enum ShapeKind {
   Bound,
 }
 
+export type FunctionGuard = {
+  readonly index: int;
+  readonly type: Type;
+};
+
 export type FreeShape = {
   readonly kind: ShapeKind.Free;
   readonly params: readonly FunctionParameter[];
   readonly result: Type;
   readonly give: GiveKind;
+  readonly guard?: FunctionGuard;
 };
 
 export type BoundShape = {
@@ -202,6 +208,7 @@ export type BoundShape = {
   readonly params: readonly FunctionParameter[];
   readonly result: Type;
   readonly give: GiveKind;
+  readonly guard?: FunctionGuard;
 };
 
 export type FunctionShape = FreeShape | BoundShape;

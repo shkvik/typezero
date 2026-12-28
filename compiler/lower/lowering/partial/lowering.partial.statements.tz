@@ -44,6 +44,9 @@ partial class Lowering {
         if (isKept && expr.kind == ExprKind.Assign) {
           return this.listFiltered(frame, expr);
         }
+        if (this.values.isGrownList(expr.id) && expr.kind == ExprKind.Assign) {
+          return this.listGrown(frame, expr);
+        }
 
         return this.discarded(frame, expr);
       case StmtKind.VarDecl:

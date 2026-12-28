@@ -1609,6 +1609,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.FunctionsMismatch]: {
     text: "type '{first}' is not assignable to type '{second}'{place}; the types of functions must match exactly: wrap it in an arrow that converts what it needs",
   },
+  [Code.GuardNotShown]: {
+    text: "the function given here must show that its value is '{word}', and '{first}'{place} does not; test the value in it, e.g. '(value) => typeof value == \"string\"', or write what it shows as its result, '(value): value is {word}'",
+  },
   [Code.ClosureParameterDiffers]: {
     text: "parameter '{word}' is declared as '{first}', but the function gets '{second}' here",
   },

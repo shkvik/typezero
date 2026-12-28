@@ -147,6 +147,14 @@ partial class ExpressionTypes {
 
     this.earlyCallCheck(expr, callee, target, module);
 
+    if (this.notLoadedCheck(callee, module)) {
+      const given = tree.argumentsOf(expr.argsList);
+
+      this.looseArguments(given, module);
+
+      return this.types.store.plain(TypeKind.Error);
+    }
+
     switch (target.kind) {
       case SymbolKind.Function:
         return this.functionCall(expr, callee, target, wanted, module);

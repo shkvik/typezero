@@ -232,11 +232,12 @@ partial class ExpressionTypes {
     const fields: ObjectField[] = [];
 
     for (const entry of draft.entries) {
-      const type = this.typed(entry.value, undefined, module);
-
+      const given = this.typed(entry.value, undefined, module);
       if (!entry.named) {
         continue;
       }
+
+      const type = this.printedField(entry, given);
 
       const voidFieldErrors = this.types.voidFieldCheck(
         entry.value,
@@ -264,6 +265,15 @@ partial class ExpressionTypes {
     }
 
     return this.types.store.objectOf(fields);
+  }
+
+  private printedField(entry: FieldEntry, given: Type): Type {
+    const isPrinted = this.printedValues.has(entry.value.id);
+    if (given.kind != TypeKind.Undefined || !isPrinted) {
+      return given;
+    }
+
+    return this.printedNothing();
   }
 
   private isUsableField(entry: FieldEntry, type: Type, module: int): boolean {

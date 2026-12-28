@@ -1,0 +1,76 @@
+// An arrow kept in a constant takes what it uses with it when it is given
+// away; one that is only called takes nothing.
+type Doc = { title: string; count: int };
+type Acts = { name: string; act: () => string };
+
+const calls: (() => string)[] = [];
+
+const add = (title: string): void => {
+  const doc: Doc = { title, count: 0 };
+  const call = () => {
+    doc.count += 1;
+
+    return `${doc.title}${doc.count}`;
+  };
+
+  console.log(call());
+  calls.push(call);
+};
+
+const maybe = (title: string, isKept: boolean): void => {
+  const doc: Doc = { title, count: 5 };
+  const call = () => doc.title;
+
+  if (isKept) {
+    calls.push(call);
+  } else {
+    console.log("not kept", call());
+  }
+};
+
+const made = (title: string): (() => string) => {
+  const doc: Doc = { title, count: 0 };
+  const call = () => doc.title.toUpperCase();
+
+  return call;
+};
+
+const inside = (title: string): Acts => {
+  const doc: Doc = { title, count: 0 };
+  const act = () => doc.title.repeat(2);
+
+  return { name: "inside", act };
+};
+
+const deep = (title: string): void => {
+  const doc: Doc = { title, count: 0 };
+  const inner = () => doc.title;
+  const outer = () => `<${inner()}>`;
+
+  calls.push(outer);
+};
+
+const direct = (title: string): void => {
+  const doc: Doc = { title, count: 0 };
+  const inner = () => doc.title;
+
+  calls.push(() => `(${inner()})`);
+};
+
+const lent = (title: string): void => {
+  const doc: Doc = { title, count: 0 };
+  const call = () => doc.title;
+
+  console.log([1, 2].map(call), doc.title);
+};
+
+add("a");
+add("b");
+maybe("m", true);
+maybe("n", false);
+deep("d");
+direct("e");
+lent("l");
+console.log(made("abc")(), inside("xy").act());
+console.log(calls.map((call) => call()));
+console.log(calls.map((call) => call()));

@@ -76,7 +76,7 @@ partial class OwnershipCheck {
         const expr = tree.exprOf(stmt.exprId);
 
         this.unusedResult = expr.id;
-        if (expr.kind == ExprKind.Assign && this.walkedKeptFilter(expr)) {
+        if (expr.kind == ExprKind.Assign && this.walkedOwnList(expr)) {
           return;
         }
 
@@ -128,6 +128,10 @@ partial class OwnershipCheck {
   }
 
   private walkNestedFunction(stmt: Stmt): void {
+    if (stmt.kind == StmtKind.Function) {
+      this.noteCodeStep(stmt);
+    }
+
     const frame = this.frame();
     if (
       stmt.kind != StmtKind.Function ||
@@ -224,7 +228,7 @@ partial class OwnershipCheck {
       this.noteChoice(init);
     }
 
-    const operand = this.evaluateFor(init, CallbackMode.Local);
+    const operand = this.evaluateFor(init, this.arrowMode(init));
 
     this.checkBound(init, operand, wanted);
     this.bind(key, operand, init);

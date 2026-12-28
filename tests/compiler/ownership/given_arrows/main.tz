@@ -1,0 +1,57 @@
+// An arrow that is given away takes its values with it, so they cannot be
+// used after it, and it cannot take what is only lent or may change.
+type Doc = { title: string };
+
+const calls: (() => string)[] = [];
+const counts: (() => int)[] = [];
+
+function usedAfter(title: string): void {
+  const doc: Doc = { title };
+  const call = () => doc.title;
+
+  calls.push(call);
+  console.log(doc.title);
+}
+
+function calledAfter(title: string): void {
+  const doc: Doc = { title };
+  const call = () => doc.title;
+
+  calls.push(call);
+  console.log(call());
+}
+
+function twoTakers(title: string): void {
+  const doc: Doc = { title };
+  const one = () => doc.title;
+  const two = () => doc.title;
+
+  calls.push(one);
+  calls.push(two);
+}
+
+function lent(doc: Read<Doc>): void {
+  const call = () => doc.title;
+
+  calls.push(call);
+}
+
+function changing(): void {
+  let count = 0;
+  const call = () => {
+    count += 1;
+
+    return count;
+  };
+
+  counts.push(call);
+}
+
+function twice(title: string): void {
+  const doc: Doc = { title };
+  const call = () => doc.title;
+
+  for (let at = 0; at < 2; at++) {
+    calls.push(call);
+  }
+}

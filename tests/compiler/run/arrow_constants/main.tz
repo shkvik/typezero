@@ -1,0 +1,76 @@
+// An arrow in a constant of the module is a function like a declared one: it
+// takes functions, is used many times as a value and sees the constants.
+import { named as shown } from "./named.tz";
+
+type Doc = { title: string };
+type Op = (a: int, b: int) => int;
+
+const words: string[] = ["a"];
+const doc: Doc = { title: "doc" };
+const calls: (() => string)[] = [];
+const seen: string[] = [];
+
+const each = (list: readonly string[], act: (one: string) => void): void => {
+  for (const one of list) {
+    act(one);
+  }
+};
+const apply = (act: (n: int) => int, count: int = 1): int => {
+  let sum = 0;
+
+  for (let at = 0; at < count; at++) {
+    sum += act(at);
+  }
+
+  return sum;
+};
+const plus = (a: int, b: int): int => a + b;
+const minus = (a: int, b: int) => a - b;
+const fact = (n: int): int => (n < 2 ? 1 : n * fact(n - 1));
+const isEven = (n: int): boolean => (n == 0 ? true : isOdd(n - 1));
+const isOdd = (n: int): boolean => (n == 0 ? false : isEven(n - 1));
+const pick = (isUp: boolean): Op => (isUp ? plus : minus);
+const add = (word: string): int => words.push(word);
+const size = (): int => words.length;
+const title = (): string => doc.title;
+const keep = (): void => {
+  calls.push(() => `${doc.title}${words.length}`);
+};
+const parts = (
+  text: string = "x",
+  { a, b }: { a: int; b: string } = { a: 1, b: "z" },
+): string => `${text}${a}${b}`;
+const Mark =
+  (name: string) =>
+  (target: Constructor): void => {
+    seen.push(name);
+  };
+
+@Mark("box")
+class Box {
+  public readonly size: int;
+
+  public constructor() {
+    this.size = size();
+  }
+}
+
+each(["x", "y"], (one) => console.log(one));
+console.log(apply((n) => n + 1), apply((n) => n * 2, 4));
+
+const ops: Record<string, Op> = { plus, minus };
+const all = [plus, minus, plus];
+const table = { plus, minus, more: plus };
+
+console.log(ops["plus"]?.(1, 2), ops["minus"]?.(5, 2));
+console.log(all.map((op) => op(5, 3)), table.more(1, 1), table.minus(2, 1));
+console.log(pick(true)(1, 2), pick(false)(1, 2));
+console.log(fact(5), isEven(7), isOdd(7));
+add("b");
+calls.push(title);
+keep();
+add("c");
+console.log(size(), calls.map((call) => call()), title());
+console.log(parts(), parts("y", { a: 2, b: "q" }));
+console.log(plus, all, { plus }, shown);
+console.log(seen, new Box());

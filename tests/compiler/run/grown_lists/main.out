@@ -1,0 +1,13 @@
+[ 'a2', 'c2', 'b3', 'a3' ]
+{
+  docs: [ { title: 'b', at: 2 } ],
+  last: 'a',
+  more: [ { title: 'x', at: 0 }, { title: 'x', at: 0 } ]
+}
+[ 'x3', 'a0', 'c2', 'y3', 'z9' ]
+[ [ 'b', 'm' ], [ 'n' ] ]
+freed a
+[ 'x', 'b', 'c' ]
+freed x
+freed b
+freed c

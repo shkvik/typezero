@@ -102,14 +102,24 @@ partial class AstFlattener {
     if (decl == undefined || init == undefined || decl.typeAnn != undefined) {
       return this.stmt(node);
     }
-    if (init.kind != ExprKind.Function || init.fn.typeParams.length == 0) {
+    if (init.kind != ExprKind.Function || !this.isNamedCode(init.fn)) {
       return this.stmt(node);
     }
 
-    return this.genericConstant(decl, init.fn);
+    return this.functionConstant(decl, init.fn);
   }
 
-  private genericConstant(
+  private readonly isNamedCode(fn: Read<SyntaxFunctionDecl>): boolean {
+    if (fn.typeParams.length > 0) {
+      return true;
+    }
+
+    const isTyped = fn.params.every((param) => param.type != undefined);
+
+    return fn.isArrow && isTyped && !fn.isAsync && !fn.isGenerator;
+  }
+
+  private functionConstant(
     decl: Read<SyntaxVarDeclarator>,
     fn: Read<SyntaxFunctionDecl>,
   ): int {

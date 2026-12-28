@@ -351,6 +351,12 @@ partial class ExpressionTypes {
     module: int,
   ): Type | undefined {
     const checked = this.types.joinedElement(expr, draft);
+    const hasVoid = Array.from(draft.types.values()).some(
+      (type) => type.kind == TypeKind.Void,
+    );
+    if (!hasVoid && this.isPrintedEmpty(expr, checked.error?.code)) {
+      return this.printedNothing();
+    }
 
     this.errors.writeFound(module, checked.error);
 

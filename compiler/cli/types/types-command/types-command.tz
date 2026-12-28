@@ -11,7 +11,7 @@ import { ProgramExpansion } from "../../program-expansion/program-expansion.tz";
 import { ProgramReport } from "../../program-report/program-report.tz";
 import { ProgramSource } from "../../program-source/program-source.tz";
 import { ExpressionTypes } from "../../../semantic/code/expression-types/expression-types.tz";
-import { OwnershipCheck } from "../../../semantic/ownership/ownership-check/ownership-check.tz";
+import { OwnershipRun } from "../../../semantic/ownership/ownership-run/ownership-run.tz";
 import { TypeSystem } from "../../../semantic/types/type-system/type-system.tz";
 import { Overlay } from "../../../load/loader/types/loader.types.tz";
 import {
@@ -124,19 +124,19 @@ export class TypesCommand {
   }
 
   private checkOwnership(values: Own<ExpressionTypes>): void {
-    const ownership = new OwnershipCheck(values);
+    const running = new OwnershipRun();
 
     if (this.isTracing) {
-      ownership.traceStates();
+      running.traceStates();
     }
     if (this.isShowingCopies) {
-      ownership.showCopies();
+      running.showCopies();
     }
     if (this.report.hasFailed()) {
-      ownership.passUnknownCalls();
+      running.passUnknownCalls();
     }
 
-    ownership.run();
+    const ownership = running.checked(values);
 
     const program = ownership.values.types.program;
 

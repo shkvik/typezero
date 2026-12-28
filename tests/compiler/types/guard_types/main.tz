@@ -1,0 +1,56 @@
+// What is passed as a guard must prove the type; when a guard says no, the
+// value is only narrowed by what its code shows.
+type Mixed = string | int;
+type Rule = { check: (item: Mixed) => item is string };
+type Loose = { check: (item: Mixed) => boolean };
+
+const count = (items: Read<Mixed[]>, guard: (item: Mixed) => item is string): int =>
+  items.filter(guard).length;
+const isAny = (item: Mixed): boolean => item != "x";
+const isNumber = (item: Mixed): item is int => typeof item == "int";
+
+function first<T>(item: Mixed, guard: (item: Mixed) => item is T): T | undefined {
+  if (guard(item)) {
+    return item;
+  }
+
+  return undefined;
+}
+
+function isSmall(item: Mixed): item is int {
+  return typeof item == "int" && item < 3;
+}
+
+function told(item: Mixed): int {
+  if (isSmall(item)) {
+    return item;
+  }
+
+  return item.length;
+}
+
+function either(item: Mixed, guard: (item: Mixed) => item is string): int {
+  if (guard(item)) {
+    return item.length;
+  }
+
+  return item + 1;
+}
+
+console.log(count(["a", 1], isAny));
+console.log(count(["a", 1], (item) => true));
+console.log(count(["a", 1], isNumber));
+console.log(first<int>("a", (item) => typeof item == "string"));
+console.log(told(500), either(1, (item) => typeof item == "string"));
+
+const loose: Loose = { check: isNumber };
+const rule: Rule = loose;
+const wrong: Rule = { check: isNumber };
+const check: (item: Mixed) => item is string = isAny;
+const guards: ((item: Mixed) => item is string)[] = [];
+const named = new Map<string, (item: Mixed) => item is string>();
+
+guards.push((item) => true);
+guards.unshift(isAny);
+named.set("a", (item) => item != 5);
+guards.push((item) => typeof item == "string");

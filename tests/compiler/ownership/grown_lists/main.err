@@ -1,0 +1,36 @@
+main.tz:19:37: error TZ4060: 'this' cannot be changed here: this statement has already read 'this.docs' and still uses it; do this part before the statement and keep its result in a variable
+    this.docs = [...this.docs, this.taken()];
+                                    ^
+main.tz:23:71: error TZ4060: 'this' cannot be changed here: this statement has already read 'this.docs.filter(...)' and still uses it; do this part before the statement and keep its result in a variable
+    this.docs = [...this.docs.filter((doc) => doc.title != "a"), this.taken()];
+                                                                      ^
+main.tz:30:9: error TZ4006: 'state.docs' cannot be changed here: 'first' still looks at it until line 31
+  state.docs = [...state.docs.filter((doc) => doc.title != "a"), { title: "c" }];
+        ^
+main.tz:36:44: error TZ4008: 'state.docs[...]' is only lent here, so it cannot be given away; give a copy (structuredClone) or take it with replace / take
+    state.docs = [...state.docs, state.docs[0]];
+                                           ^
+main.tz:41:9: error TZ4021: 'state.docs' is only lent for reading here, so it cannot be changed
+  state.docs = [...state.docs, { title: "a" }];
+        ^
+main.tz:45:26: error TZ4008: 'state.more' is only lent here, so it cannot be given away; give a copy (structuredClone) or take it with replace / take
+  state.docs = [...state.more, { title: "a" }];
+                         ^
+main.tz:49:26: error TZ4008: 'state.docs' is only lent here, so it cannot be given away; give a copy (structuredClone) or take it with replace / take
+  state.docs = [...state.docs, ...state.more];
+                         ^
+main.tz:49:41: error TZ4008: 'state.more' is only lent here, so it cannot be given away; give a copy (structuredClone) or take it with replace / take
+  state.docs = [...state.docs, ...state.more];
+                                        ^
+main.tz:53:43: error TZ4060: 'state.docs' cannot be changed here: this statement has already read 'state.docs' and still uses it; do this part before the statement and keep its result in a variable
+  state.docs = [...state.docs, state.docs.pop() ?? { title: "none" }];
+                                          ^
+main.tz:64:24: error TZ4060: 'row' cannot be changed here: this statement has already read 'row' and still uses it; do this part before the statement and keep its result in a variable
+  row.docs = [{ title: other() }, ...row.docs];
+                       ^
+main.tz:69:54: error TZ4008: 'rows[...].docs' is only lent here, so it cannot be given away; give a copy (structuredClone) or take it with replace / take
+    rows[at].docs = [{ title: `${at}` }, ...rows[at].docs];
+                                                     ^
+main.tz:74:32: error TZ4010: parameter 'doc' is only lent to the function; to keep it, write 'Own<T>' as its type
+  state.docs = [...state.docs, doc];
+                               ^

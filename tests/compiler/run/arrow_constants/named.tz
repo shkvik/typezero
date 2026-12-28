@@ -1,0 +1,2 @@
+// A function that another module imports by another name.
+export const named = (n: int): int => n + 1;

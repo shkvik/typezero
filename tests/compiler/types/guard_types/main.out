@@ -1,0 +1,17 @@
+main.tz
+  3:6 type Mixed = string | int
+  4:6 type Rule = { check: (string | int) => value is string }
+  5:6 type Loose = { check: (string | int) => boolean }
+  7:7 count: (Read<(string | int)[]>, (string | int) => value is string) => int
+  9:7 isAny: (string | int) => boolean
+  10:7 isNumber: (string | int) => boolean
+  12:10 first: (string | int, (string | int) => value is T) => T | undefined
+  20:10 isSmall: (string | int) => boolean
+  24:10 told: (string | int) => int
+  32:10 either: (string | int, (string | int) => value is string) => int
+  46:7 loose: Loose
+  47:7 rule: Rule
+  48:7 wrong: Rule
+  49:7 check: (string | int) => value is string
+  50:7 guards: ((string | int) => value is string)[]
+  51:7 named: Map<string, (string | int) => value is string>

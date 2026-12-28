@@ -47,6 +47,10 @@ partial class TypeSystem {
       case TypeKind.Function: {
         const shape = this.store.functionShapeOf(type);
         const params = shape.params.map((param) => param.type);
+        const guard = shape.guard;
+        if (guard != undefined) {
+          params.push(guard.type);
+        }
 
         return params.concat([shape.result]);
       }
@@ -103,6 +107,10 @@ partial class TypeSystem {
       case TypeKind.Function: {
         const shape = this.store.functionShapeOf(type);
         const params = shape.params.map((param) => param.type);
+        const guard = shape.guard;
+        if (guard != undefined) {
+          params.push(guard.type);
+        }
 
         return (
           this.isGenericInside(shape.result, seen) ||

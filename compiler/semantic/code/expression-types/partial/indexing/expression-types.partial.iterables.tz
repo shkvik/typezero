@@ -55,7 +55,7 @@ partial class ExpressionTypes {
     module: int,
   ): void {
     const word = this.iterableElementText(ref, module);
-    if (fn.place == FunctionPlace.Expression || fn.isArrow) {
+    if (fn.place != FunctionPlace.Declared || fn.isArrow) {
       this.errors.write(module, ref.loc, Code.IterableNotParameter, kNoDetails);
 
       return;

@@ -7,9 +7,3 @@ main.tz:6:29: error TZ2649: property 'nope' does not exist on type 'string'; met
 main.tz:6:48: error TZ2649: property 'lost' does not exist on type 'string'; methods must be called
   console.log({ first: word.nope, other: [word.lost] });
                                                ^
-main.tz:7:23: error TZ2521: cannot infer the element type of an empty array; add a type, e.g. 'let a: int[] = []'
-  console.log("text", [], { gone: undefined });
-                      ^
-main.tz:7:35: error TZ2539: cannot infer the type of field 'gone' from 'undefined'; declare the type of the object, e.g. 'const o: { gone?: int } = ...'
-  console.log("text", [], { gone: undefined });
-                                  ^

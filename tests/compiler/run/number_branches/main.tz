@@ -1,0 +1,21 @@
+// A written number takes the type of its place in a branch too.
+type Row = { price: string | number; size?: number };
+
+const show = (value: string | number): void => console.log(value);
+const pick = (isOn: boolean): string | number => (isOn ? 2 * 3 : "none");
+const maybe = (isOn: boolean): number | undefined =>
+  isOn ? 60 * 60 : undefined;
+
+const rows = (isOn: boolean): void => {
+  const row: Row = { price: isOn ? 5 * 60 : "none", size: isOn ? 1 + 1 : 0.5 };
+  const list: (string | number)[] = [2 * 3, "a", isOn ? 1 + 1 : "b"];
+
+  console.log(row, list);
+};
+
+show(pick(true));
+show(pick(false));
+show(1 + 2);
+console.log(maybe(true), maybe(false));
+rows(true);
+rows(false);

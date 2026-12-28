@@ -1,0 +1,118 @@
+// A list made of itself keeps its items: 'x.docs = [...x.docs, made]', with a
+// 'filter' too. The new items are made first, then the list changes.
+type Doc = { title: string; at: int };
+type State = { docs: Doc[]; last: string; more?: Doc[] };
+type Row = { docs: Doc[] };
+
+class Kept {
+  public readonly title: string;
+
+  public constructor(title: string) {
+    this.title = title;
+  }
+
+  public [Symbol.dispose](): void {
+    console.log("freed", this.title);
+  }
+}
+
+class Shelf {
+  private docs: Doc[];
+
+  public constructor() {
+    this.docs = [];
+  }
+
+  public put(title: string): void {
+    this.docs = [
+      ...this.docs.filter((doc) => doc.title != title),
+      { title, at: this.docs.length },
+    ];
+  }
+
+  public add(title: string): void {
+    this.docs = [...this.docs, { title, at: this.docs.length }];
+  }
+
+  public show(): void {
+    console.log(this.docs.map((doc) => `${doc.title}${doc.at}`));
+  }
+}
+
+function added(state: Mut<State>, made: Own<Doc>): void {
+  state.docs = [...state.docs.filter((doc) => doc.title != state.last), made];
+
+  if (state.more != undefined) {
+    state.more = [{ title: "x", at: 0 }, ...state.more];
+  }
+}
+
+function local(): Doc[] {
+  let docs: Doc[] = [
+    { title: "a", at: 0 },
+    { title: "b", at: 1 },
+    { title: "c", at: 2 },
+  ];
+
+  docs = [
+    { title: "x", at: docs.length },
+    ...docs.filter((doc) => doc.title != "b"),
+    { title: "y", at: docs.length },
+    { title: "z", at: 9 },
+  ];
+
+  return docs;
+}
+
+function freed(): void {
+  const state = { kept: [new Kept("a"), new Kept("b")] };
+
+  state.kept = [
+    new Kept("x"),
+    ...state.kept.filter((one) => one.title != "a"),
+    new Kept("c"),
+  ];
+  console.log(state.kept.map((one) => one.title));
+}
+
+function rows(): Row[] {
+  const all: Row[] = [
+    { docs: [{ title: "a", at: 0 }, { title: "b", at: 1 }] },
+    { docs: [] },
+  ];
+
+  for (let at = 0; at < all.length; at++) {
+    all[at].docs = [...all[at].docs, { title: "n", at }];
+  }
+
+  let at = 0;
+
+  if (all.length > 1) {
+    all[at].docs = [
+      ...all[at].docs.filter((doc) => {
+        at = 1;
+
+        return doc.at > 0;
+      }),
+      { title: "m", at: at++ },
+    ];
+  }
+
+  return all;
+}
+
+const shelf = new Shelf();
+const state: State = { docs: [], last: "a", more: [] };
+
+for (const title of ["a", "b", "a", "c", "b"]) {
+  shelf.put(title);
+}
+
+shelf.add("a");
+shelf.show();
+added(state, { title: "a", at: 1 });
+added(state, { title: "b", at: 2 });
+console.log(state);
+console.log(local().map((doc) => `${doc.title}${doc.at}`));
+console.log(rows().map((row) => row.docs.map((doc) => doc.title)));
+freed();

@@ -7,7 +7,7 @@ import {
   IrIntPredicate,
   IrOpcode,
 } from "../../ir-function/types/ir-function.types.tz";
-import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 import {
   kFieldHeldName,
@@ -22,6 +22,7 @@ import {
 import {
   ClassLayout,
   FieldList,
+  FieldRow,
   Frame,
   IrValue,
   LayoutField,
@@ -67,7 +68,7 @@ partial class Lowering {
     result: Type,
   ): FieldList | undefined {
     const item = this.itemOf(result);
-    if (item == undefined || this.isLookingArray(result)) {
+    if (item == undefined) {
       return undefined;
     }
 
@@ -80,7 +81,9 @@ partial class Lowering {
 
     this.arrayNoted(array, result);
 
-    return { array, item, name };
+    const isLooks = this.isLookingArray(result) || this.isLentPair(item);
+
+    return { array, item, name, isLooks };
   }
 
   private fieldPut(
@@ -97,17 +100,19 @@ partial class Lowering {
 
         return true;
       case kValuesLoop: {
-        const item = this.converted(frame, value, list.item, 0);
-        if (item == undefined) {
+        const converted = this.converted(frame, value, list.item, 0);
+        if (converted == undefined) {
           return false;
         }
+
+        const item = this.lookedItem(list, converted);
 
         this.pushed(frame, list.array, item, list.item);
 
         return true;
       }
       default: {
-        const pair = this.pairMade(frame, key, value, list.item);
+        const pair = this.pairMade(frame, key, value, list);
         if (pair == undefined) {
           return false;
         }
@@ -119,12 +124,25 @@ partial class Lowering {
     }
   }
 
+  private readonly isLentPair(item: Type): boolean {
+    return this.values.types.store.isLentTuple(item);
+  }
+
+  private readonly lookedItem(list: Read<FieldList>, item: IrValue): IrValue {
+    if (!list.isLooks) {
+      return item;
+    }
+
+    return { type: item.type, value: item.value, tz: item.tz, owned: true };
+  }
+
   private pairMade(
     frame: Frame,
     key: IrValue,
     value: IrValue,
-    type: Type,
+    list: Read<FieldList>,
   ): IrValue | undefined {
+    const type = list.item;
     const layout = this.layoutOf(type);
     const first = this.layoutField(layout, "0");
     const second = this.layoutField(layout, "1");
@@ -139,7 +157,7 @@ partial class Lowering {
     }
 
     const name = this.owning(frame, key);
-    const held = this.owning(frame, item);
+    const held = this.owning(frame, this.lookedItem(list, item));
     const at = this.namedField(frame.made, object, layout, first);
     const to = this.namedField(frame.made, object, layout, second);
 
@@ -306,9 +324,13 @@ partial class Lowering {
     const position: IrValue = { type: kIntType, value: index, tz };
     const args = [this.rawAddress(given), position];
     const place = this.runtimeFunctionCall(frame, target, [], args, 0);
-    if (place == undefined) {
+    const row = this.fieldRowMade(frame, list);
+    if (place == undefined || row == undefined) {
       return false;
     }
+
+    const put = frame.made.block("field.put");
+    const next = frame.made.block("field.next");
 
     for (const field of this.fieldsOf(layout)) {
       const address = this.namedField(
@@ -328,13 +350,135 @@ partial class Lowering {
       frame.made.conditionalBranch(isField, found, other);
       frame.made.open(found);
 
-      const isPut = this.fieldRowPut(frame, list, address, field);
-      if (!isPut) {
+      const held = this.fieldLoaded(frame, row, address, field, next);
+      const isHeld = this.fieldRowHeld(frame, list, row, held, field.name);
+      if (!isHeld) {
         return false;
       }
 
+      frame.made.branch(put);
       frame.made.open(other);
     }
+
+    frame.made.branch(next);
+    frame.made.open(put);
+
+    const isPut = this.fieldRowTaken(frame, list, row);
+
+    frame.made.open(next);
+
+    return isPut;
+  }
+
+  private fieldRowMade(
+    frame: Frame,
+    list: Read<FieldList>,
+  ): FieldRow | undefined {
+    const text = this.values.types.store.plain(TypeKind.String);
+    const held = this.fieldTarget(list);
+    const keyType = this.irType(text);
+    const type = this.irType(held ?? text);
+    if (held == undefined || keyType == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const key = frame.made.slot(keyType, "field.key");
+    const value = frame.made.slot(type, "field.value");
+
+    return { key, keyType, text, value, type, held };
+  }
+
+  private fieldTarget(list: Read<FieldList>): Type | undefined {
+    if (list.name == kValuesLoop) {
+      return list.item;
+    }
+
+    return this.layoutField(this.layoutOf(list.item), "1")?.type;
+  }
+
+  private fieldRowHeld(
+    frame: Frame,
+    list: Read<FieldList>,
+    row: Read<FieldRow>,
+    given: IrValue,
+    name: string,
+  ): boolean {
+    const item = this.converted(frame, given, row.held, 0);
+    if (item == undefined || (list.isLooks && item.owned == true)) {
+      return false;
+    }
+
+    const looked = this.lookedItem(list, item);
+    const held = this.owning(frame, looked);
+
+    frame.made.store(held.value, row.value);
+
+    if (list.name != kValuesLoop) {
+      const key = this.owning(frame, this.stringValue(name));
+
+      frame.made.store(key.value, row.key);
+    }
+
+    return true;
+  }
+
+  private fieldLoaded(
+    frame: Frame,
+    row: Read<FieldRow>,
+    address: LLVMValue,
+    field: Read<LayoutField>,
+    absent: LLVMBlock,
+  ): IrValue {
+    const value: IrValue = {
+      type: field.ir,
+      value: frame.made.load(field.ir, address),
+      tz: field.type,
+    };
+    const isMaybe =
+      this.values.types.isOptional(field.type) &&
+      !this.values.types.isOptional(row.held);
+    if (!isMaybe) {
+      return value;
+    }
+
+    const has = this.hasValue(frame, value);
+    const present = frame.made.block("field.present");
+
+    frame.made.conditionalBranch(has, present, absent);
+    frame.made.open(present);
+
+    return this.proven(frame, value);
+  }
+
+  private fieldRowTaken(
+    frame: Frame,
+    list: Read<FieldList>,
+    row: Read<FieldRow>,
+  ): boolean {
+    const value: IrValue = {
+      type: row.type,
+      value: frame.made.load(row.type, row.value),
+      tz: row.held,
+      owned: true,
+    };
+    if (list.name == kValuesLoop) {
+      this.pushed(frame, list.array, value, list.item);
+
+      return true;
+    }
+
+    const key: IrValue = {
+      type: row.keyType,
+      value: frame.made.load(row.keyType, row.key),
+      tz: row.text,
+      owned: true,
+    };
+    const pair = this.pairMade(frame, key, value, list);
+    if (pair == undefined) {
+      return false;
+    }
+
+    this.pushed(frame, list.array, pair, list.item);
 
     return true;
   }
