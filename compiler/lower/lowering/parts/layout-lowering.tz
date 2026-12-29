@@ -1,0 +1,608 @@
+import {
+  ClassLayout,
+  BodyKind,
+  Frame,
+  IrValue,
+  LayoutField,
+  LayoutShape,
+  MethodTarget,
+} from "../types/lowering.types.tz";
+import { DeclaredMemberKind } from "../../../program/ast/types/ast.types.declarations.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import {
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kIntType,
+  kCountsModule,
+  kObjectFree,
+  kObjectFreed,
+  kTupleFlag,
+  kPointerType,
+  kVoidType,
+  kBoxLayoutFlag,
+  kDateLayoutFlag,
+  kDateName,
+  kDateTime,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class LayoutLowering {
+  private readonly layouts: Map<int, ClassLayout>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.layouts = new Map<int, ClassLayout>();
+  }
+
+  public layoutOf(type: Type): ClassLayout | undefined {
+    if (type.kind == TypeKind.AnyObject || type.kind == TypeKind.Shareable) {
+      return this.layoutOf(
+        this.lowering.boxLowering.boxType(type.kind == TypeKind.Shareable),
+      );
+    }
+    if (this.lowering.boxLowering.isMixed(type)) {
+      return this.layoutOf(
+        this.lowering.boxLowering.boxType(
+          this.lowering.boxLowering.isManyBox(type),
+        ),
+      );
+    }
+
+    const known = this.layouts.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    const regex = this.lowering.regexClassLowering.regexInstance(type);
+    if (regex != undefined) {
+      return this.layoutOf(regex);
+    }
+
+    const made = this.madeLayout(type);
+    if (made != undefined) {
+      this.layouts.set(type.id, made);
+      this.lowering.loweringContext.layoutHomes.set(made.classId, type.id);
+    }
+
+    return made;
+  }
+
+  private droppedFields(
+    type: Type,
+    placed: Read<LayoutField[]>,
+  ): LayoutField[] {
+    if (!this.lowering.values.types.store.isLentTuple(type)) {
+      return placed.slice();
+    }
+
+    const kept: LayoutField[] = [];
+
+    for (const field of placed) {
+      if (this.lowering.values.traitTypes.isCopy(field.type)) {
+        kept.push(field);
+      }
+    }
+
+    return kept;
+  }
+
+  private madeLayout(type: Type): ClassLayout | undefined {
+    if (this.lowering.recordLowering.isInPlace(type)) {
+      return this.inlineLayout(type);
+    }
+
+    return this.heapLayout(type);
+  }
+
+  public heapLayout(type: Type): ClassLayout | undefined {
+    const shape = this.layoutShape(type);
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    const parent = this.lowering.inheritanceLowering.classParent(type);
+    const base = this.baseLayoutOf(parent);
+    if (parent != undefined && base == undefined) {
+      return undefined;
+    }
+
+    const own = this.ownShapeFields(shape, base);
+    const placed = this.placedAfter(own, base);
+    if (placed == undefined) {
+      return undefined;
+    }
+
+    const types = [kIntType, kPointerType].concat(
+      placed.map((field) => field.ir),
+    );
+    const struct = `{ ${types.join(", ")} }`;
+    const size = this.structSize(placed);
+    const name = shape.name;
+    const classId = this.lowering.classLowering.nextClassId();
+    const disposers = this.lowering.inheritanceLowering.disposeChain(type);
+    const title = this.lowering.layoutDescriptorLowering.layoutTitle(name);
+    const dropped = this.droppedFields(type, placed);
+    const drop = this.dropFunction(title, struct, dropped, disposers);
+    const slots = this.slotsOf(type);
+    const fullShape = this.shapeWithBase(shape, base);
+    const decl = this.lowering.values.instanceTypes.classDeclOf(type);
+    if (decl != undefined) {
+      this.lowering.loweringContext.layoutMarks.set(
+        classId,
+        this.lowering.classTestLowering.classMark(decl),
+      );
+    }
+
+    const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
+      fullShape,
+      drop,
+      placed,
+      classId,
+      slots,
+    );
+    const layout: ClassLayout = {
+      struct,
+      size,
+      descriptor,
+      classId,
+      drop,
+    };
+
+    this.lowering.loweringContext.layoutFields.set(classId, placed);
+    this.lowering.loweringContext.layoutShapes.set(classId, fullShape);
+    this.lowering.loweringContext.layoutSlots.set(classId, slots);
+
+    return layout;
+  }
+
+  private inlineLayout(type: Type): ClassLayout | undefined {
+    const shape = this.layoutShape(type);
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    const isC = this.lowering.values.inPlaceTypes.isCLayoutClass(type);
+    const placed = this.placedFields(shape.fields, 0, -2, isC);
+    if (placed == undefined || placed.length == 0) {
+      return undefined;
+    }
+
+    const types = placed.map((field) => field.ir);
+    const struct = `{ ${types.join(", ")} }`;
+    const last = placed[placed.length - 1];
+    const align = this.fieldsAlign(placed);
+    let end: int = 0;
+
+    if (last != undefined) {
+      end = last.offset + this.lowering.typeLowering.sizeOf(last.type);
+    }
+
+    const size = this.aligned(end, align);
+    const classId = this.lowering.classLowering.nextClassId();
+    const drop = this.lowering.ir.zero(kPointerType);
+    const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
+      shape,
+      drop,
+      placed,
+      classId,
+      [],
+    );
+    const layout: ClassLayout = { struct, size, descriptor, classId, drop };
+
+    this.lowering.loweringContext.layoutFields.set(classId, placed);
+    this.lowering.loweringContext.layoutShapes.set(classId, shape);
+    this.lowering.loweringContext.layoutSlots.set(classId, []);
+
+    return layout;
+  }
+
+  public readonly fieldsOf(layout: ClassLayout): LayoutField[] {
+    const fields = this.lowering.loweringContext.layoutFields.get(
+      layout.classId,
+    );
+    if (fields == undefined) {
+      return [];
+    }
+
+    return fields.slice();
+  }
+
+  public readonly shapeFieldsOf(layout: ClassLayout): InstanceField[] {
+    const shape = this.lowering.loweringContext.layoutShapes.get(
+      layout.classId,
+    );
+    if (shape == undefined) {
+      return [];
+    }
+
+    return shape.fields.slice();
+  }
+
+  public readonly layoutField(
+    layout: ClassLayout | undefined,
+    name: string | undefined,
+  ): LayoutField | undefined {
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const fields =
+      this.lowering.loweringContext.layoutFields.get(layout.classId) ?? [];
+
+    return fields.find((one) => one.name == name);
+  }
+
+  private readonly layoutFieldAt(
+    layout: ClassLayout | undefined,
+    index: int,
+  ): LayoutField | undefined {
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const fields =
+      this.lowering.loweringContext.layoutFields.get(layout.classId) ?? [];
+
+    return fields[index];
+  }
+
+  public layoutShape(type: Type): LayoutShape | undefined {
+    if (type.kind == TypeKind.Object) {
+      const fields = this.lowering.values.types.store
+        .fieldsOf(type)
+        .map((field) => this.objectField(field));
+      let flags = 0;
+
+      if (this.lowering.boxLowering.isBoxed(type)) {
+        flags = kBoxLayoutFlag;
+      }
+
+      return { name: "", fields, flags };
+    }
+    if (type.kind == TypeKind.Tuple) {
+      const fields = this.lowering.values.types.store
+        .itemsOf(type)
+        .map((item, index): InstanceField => ({
+          name: `${index}`,
+          loc: 0,
+          type: item,
+        }));
+
+      return { name: "", fields, flags: kTupleFlag };
+    }
+
+    if (this.lowering.dateLowering.isDateType(type)) {
+      const time = this.lowering.values.types.store.integer(64, false);
+      const fields = [{ name: kDateTime, loc: 0, type: time }];
+
+      return { name: kDateName, fields, flags: kDateLayoutFlag };
+    }
+
+    const declared = this.libraryShape(type);
+    if (declared != undefined) {
+      return declared;
+    }
+
+    const decl = this.lowering.values.instanceTypes.classDeclOf(type);
+    const fields = this.lowering.values.instanceTypes.instanceFields(type);
+    if (
+      decl == undefined ||
+      fields == undefined ||
+      !this.lowering.classLowering.isPlainClass(decl)
+    ) {
+      return undefined;
+    }
+
+    return {
+      name: decl.name ?? "",
+      fields,
+      flags: this.lowering.classObjectLowering.classFlags(decl),
+    };
+  }
+
+  private libraryShape(type: Type): LayoutShape | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const opened = this.lowering.values.types.program.modules[type.module];
+    const loc = type.loc;
+    const decl = tree
+      .declaredClassesOf(opened?.declaredList)
+      .find((one) => one.loc == loc);
+    if (opened == undefined || decl == undefined || !opened.source.isLibrary) {
+      return undefined;
+    }
+
+    const context = this.lowering.values.types.memberResolver.classContext(
+      type,
+      tree.typeParamsOf(decl.typeParamsList),
+      type.module,
+    );
+    const fields: InstanceField[] = [];
+
+    for (const member of tree.declaredMembersOf(decl.membersList)) {
+      const written = tree.typeRefAt(member.typeId);
+      const isField = member.form.kind == DeclaredMemberKind.Field;
+      if (!isField || member.isStatic || written == undefined) {
+        continue;
+      }
+
+      const resolved = this.lowering.values.types.typeResolver.resolve(
+        written,
+        context,
+      );
+
+      fields.push({ name: member.name, loc: member.loc, type: resolved });
+    }
+
+    return { name: decl.name ?? "", fields, flags: 0 };
+  }
+
+  public layoutProblem(type: Type): string {
+    const shape = this.layoutShape(type);
+    if (shape == undefined) {
+      return `a ${this.lowering.typeLowering.kindName(type)} of this form`;
+    }
+
+    const failed = shape.fields.find(
+      (field) => this.lowering.typeLowering.irType(field.type) == undefined,
+    );
+    if (failed == undefined) {
+      return "a missing field";
+    }
+
+    return `type ${this.lowering.typeLowering.kindName(failed.type)}`;
+  }
+
+  private objectField(field: ObjectField): InstanceField {
+    const type = field.type;
+    const empty = this.lowering.values.types.store.plain(TypeKind.Undefined);
+    const isBare =
+      this.lowering.optionalLowering.optionalInner(type) == undefined;
+    if (field.optional && isBare) {
+      const optional = this.lowering.values.types.store.unionOf([type, empty]);
+
+      return { name: field.name, loc: 0, type: optional };
+    }
+
+    return { name: field.name, loc: 0, type };
+  }
+
+  private baseLayoutOf(parent: Type | undefined): ClassLayout | undefined {
+    if (parent == undefined) {
+      return undefined;
+    }
+
+    return this.layoutOf(parent);
+  }
+
+  private readonly ownShapeFields(
+    shape: Read<LayoutShape>,
+    base: Read<ClassLayout | undefined>,
+  ): InstanceField[] {
+    if (base == undefined) {
+      return shape.fields.slice();
+    }
+
+    const inherited = this.shapeFieldsOf(base).map((field) => field.name);
+
+    return shape.fields.filter((field) => !inherited.includes(field.name));
+  }
+
+  private readonly shapeWithBase(
+    shape: Read<LayoutShape>,
+    base: Read<ClassLayout | undefined>,
+  ): LayoutShape {
+    if (base == undefined) {
+      const fields = shape.fields.slice();
+
+      return { name: shape.name, fields, flags: shape.flags };
+    }
+
+    const own = this.ownShapeFields(shape, base);
+    const fields = this.shapeFieldsOf(base).concat(own);
+
+    return { name: shape.name, fields, flags: shape.flags };
+  }
+
+  private placedAfter(
+    fields: Read<InstanceField[]>,
+    base: Read<ClassLayout | undefined>,
+  ): LayoutField[] | undefined {
+    if (base == undefined) {
+      return this.placedFields(fields, 16, 0, false);
+    }
+
+    const baseFields = this.fieldsOf(base);
+    const end = this.structSize(baseFields);
+    const own = this.placedFields(fields, end, baseFields.length, false);
+    if (own == undefined) {
+      return undefined;
+    }
+
+    return baseFields.concat(own);
+  }
+
+  private slotsOf(type: Type): LLVMValue[] {
+    if (!this.lowering.inheritanceLowering.isInHierarchy(type)) {
+      return [];
+    }
+
+    return this.lowering.inheritanceLowering.slotTable(type);
+  }
+
+  public placedFields(
+    fields: Read<InstanceField[]>,
+    start: int,
+    first: int,
+    isOrdered: boolean,
+  ): LayoutField[] | undefined {
+    const order = fields.slice();
+
+    if (!isOrdered) {
+      order.sort((one, other) => this.fieldOrder(one, other));
+    }
+
+    const placed: LayoutField[] = [];
+    let offset: int = start;
+
+    for (let index = 0; index < order.length; index++) {
+      const field = order[index];
+      if (field == undefined) {
+        return undefined;
+      }
+
+      const ir = this.lowering.typeLowering.irType(field.type);
+      if (ir == undefined || ir == kVoidType) {
+        return undefined;
+      }
+
+      const align = this.lowering.typeLowering.alignOf(field.type);
+
+      offset = this.aligned(offset, align);
+      placed.push({
+        name: field.name,
+        index: first + index + 2,
+        offset,
+        type: field.type,
+        ir,
+      });
+      offset += this.lowering.typeLowering.sizeOf(field.type);
+    }
+
+    return placed;
+  }
+
+  public fieldsAlign(placed: Read<LayoutField[]>): int {
+    let align: int = 1;
+
+    for (const field of placed) {
+      const own = this.lowering.typeLowering.alignOf(field.type);
+      if (own > align) {
+        align = own;
+      }
+    }
+
+    return align;
+  }
+
+  private fieldOrder(first: InstanceField, second: InstanceField): int {
+    const isFirstTag = first.type.kind == TypeKind.Literal;
+    const isSecondTag = second.type.kind == TypeKind.Literal;
+    if (isFirstTag != isSecondTag) {
+      return this.lowering.arrayLowering.choose(isFirstTag, -1, 1);
+    }
+
+    const isFirstCode = first.type.kind == TypeKind.Function;
+    const isSecondCode = second.type.kind == TypeKind.Function;
+    if (isFirstCode != isSecondCode) {
+      return this.lowering.arrayLowering.choose(isSecondCode, -1, 1);
+    }
+
+    const firstAlign = this.lowering.typeLowering.alignOf(first.type);
+    const secondAlign = this.lowering.typeLowering.alignOf(second.type);
+    if (firstAlign != secondAlign) {
+      return secondAlign - firstAlign;
+    }
+    if (first.name < second.name) {
+      return -1;
+    }
+    if (first.name > second.name) {
+      return 1;
+    }
+
+    return 0;
+  }
+
+  public structSize(fields: Read<LayoutField[]>): int {
+    let end: int = 16;
+
+    for (const field of fields) {
+      end = field.offset + this.lowering.typeLowering.sizeOf(field.type);
+    }
+
+    return this.aligned(end, 8);
+  }
+
+  public readonly aligned(offset: int, align: int): int {
+    const rest = offset % align;
+    if (rest == 0) {
+      return offset;
+    }
+
+    return offset + align - rest;
+  }
+
+  public dropFunction(
+    name: string,
+    struct: string,
+    fields: Read<LayoutField[]>,
+    disposers: Read<MethodTarget[]>,
+  ): LLVMValue {
+    const dropName = this.lowering.ir.uniqueName(`tz.drop.${name}.`);
+    const made = this.lowering.ledgerLowering.roleFunction(
+      dropName,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Drop,
+    );
+    const object = made.param(0);
+
+    for (const disposer of disposers) {
+      const disposing = this.lowering.ir.declare(disposer.name, kVoidType, [
+        kPointerType,
+      ]);
+
+      made.call(disposing, [object]);
+    }
+
+    const frame: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module: 0,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+      place: dropName,
+    };
+    const held: IrValue[] = [];
+
+    for (const field of fields) {
+      if (!this.lowering.memoryLowering.isManaged(field.type)) {
+        continue;
+      }
+
+      const address = made.field(struct, object, field.index);
+      const value = made.load(field.ir, address);
+
+      held.push({ type: field.ir, value, tz: field.type, owned: true });
+    }
+
+    const freeName = this.lowering.runtimeHelperLowering.knownHelperName(
+      kCountsModule,
+      kObjectFreed,
+      kObjectFree,
+      CalleeKind.Freed,
+    );
+    const freeing = this.lowering.ir.declare(freeName, kVoidType, [
+      kPointerType,
+    ]);
+
+    made.call(freeing, [object]);
+
+    for (const value of held) {
+      this.lowering.memoryLowering.dropping(frame, value);
+    }
+
+    made.finishVoid();
+
+    return made.callee.fn;
+  }
+}

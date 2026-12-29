@@ -1,0 +1,204 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { TokenKind, Token } from "../../../load/token/types/token.types.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TokenSpan } from "../../../load/module-texts/types/module-texts.types.tz";
+import { SharedValues } from "../shared-values.tz";
+
+export class SharedSpans {
+  constructor(private readonly sharedValues: SharedValues) {}
+
+  public tokenAt(module: int, loc: int): int {
+    const program = this.sharedValues.values.types.program;
+
+    return this.sharedValues.sharedValuesContext.moduleTexts.tokenAt(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  private openParen(module: int, loc: int): int {
+    const program = this.sharedValues.values.types.program;
+
+    return this.sharedValues.sharedValuesContext.moduleTexts.openParen(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public readonly token(module: int, index: int): Token | undefined {
+    return this.sharedValues.sharedValuesContext.moduleTexts.token(
+      module,
+      index,
+    );
+  }
+
+  public readonly kindAt(module: int, index: int): TokenKind {
+    return this.sharedValues.sharedValuesContext.moduleTexts.kindAt(
+      module,
+      index,
+    );
+  }
+
+  public readonly sliceOf(module: int, start: int, end: int): string {
+    const program = this.sharedValues.values.types.program;
+
+    return this.sharedValues.sharedValuesContext.moduleTexts.sliceOf(
+      program,
+      module,
+      start,
+      end,
+    );
+  }
+
+  public argumentSpan(module: int, loc: int): TokenSpan | undefined {
+    const program = this.sharedValues.values.types.program;
+
+    return this.sharedValues.sharedValuesContext.moduleTexts.argumentSpan(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public wordEnd(module: int, loc: int): int {
+    const program = this.sharedValues.values.types.program;
+
+    return this.sharedValues.sharedValuesContext.moduleTexts.wordEnd(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public parensOf(module: int, loc: int): TokenSpan | undefined {
+    const open = this.openParen(module, loc);
+    const start = this.token(module, open)?.end;
+    const close = this.sharedValues.sharedValuesContext.moduleTexts.closeAt(
+      module,
+      open,
+    );
+    const end = this.token(module, close)?.start;
+    if (open < 0 || start == undefined || end == undefined) {
+      return undefined;
+    }
+
+    return { start, end };
+  }
+
+  public placeSpan(expr: Expr, module: int): TokenSpan | undefined {
+    const start = this.placeStart(expr, module);
+    const last = this.placeLast(expr, module);
+    const first = this.tokenAt(module, start);
+    const end = this.token(module, last)?.end;
+    const isKnown = start >= 0 && first >= 0 && last >= first;
+    if (!isKnown || end == undefined) {
+      return undefined;
+    }
+
+    return { start, end };
+  }
+
+  private wordAt(module: int, loc: int): string {
+    const program = this.sharedValues.values.types.program;
+
+    return this.sharedValues.sharedValuesContext.moduleTexts.tokenText(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  private placeStart(expr: Expr, module: int): int {
+    const tree = this.sharedValues.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        if (this.wordAt(module, expr.loc) != expr.name) {
+          return -1;
+        }
+
+        return expr.loc;
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return this.placeStart(tree.exprOf(expr.objectId), module);
+      default:
+        return -1;
+    }
+  }
+
+  public placeLast(expr: Expr, module: int): int {
+    const tree = this.sharedValues.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+      case ExprKind.Member:
+        return this.tokenAt(module, expr.loc);
+      case ExprKind.Index: {
+        const before = this.placeLast(tree.exprOf(expr.objectId), module);
+        if (before < 0) {
+          return -1;
+        }
+
+        let open = before + 1;
+
+        if (this.kindAt(module, open) == TokenKind.QuestionDot) {
+          open += 1;
+        }
+        if (this.kindAt(module, open) != TokenKind.LBracket) {
+          return -1;
+        }
+
+        return this.sharedValues.sharedValuesContext.moduleTexts.closeAt(
+          module,
+          open,
+        );
+      }
+      default:
+        return -1;
+    }
+  }
+
+  private isMaybePlace(expr: Expr): boolean {
+    const tree = this.sharedValues.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return expr.optional || this.isMaybePlace(tree.exprOf(expr.objectId));
+      default:
+        return false;
+    }
+  }
+
+  public placeChecked(expr: Expr, module: int): TokenSpan | undefined {
+    const word = this.sharedValues.values.sharedValueTypes.sharedWord(expr);
+    const span = this.placeSpan(expr, module);
+    if (span == undefined) {
+      this.sharedValues.sharedErrors.report(
+        module,
+        expr.loc,
+        Code.SharedLoose,
+        { word },
+      );
+
+      return undefined;
+    }
+    if (this.isMaybePlace(expr)) {
+      this.sharedValues.sharedErrors.report(
+        module,
+        expr.loc,
+        Code.SharedMaybe,
+        { word },
+      );
+
+      return undefined;
+    }
+
+    return span;
+  }
+}

@@ -1,0 +1,199 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { TypeAliasDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeRefKind } from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  FieldForm,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { BrokenPromise } from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class PromiseOwnership {
+  private hasPromises: boolean;
+  private readonly keptPromises: Set<string>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.hasPromises = false;
+    this.keptPromises = new Set<string>();
+  }
+
+  public notePromises(decl: TypeAliasDecl): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const form = tree.typeRefAt(decl.typeId)?.form;
+    if (form == undefined || form.kind != TypeRefKind.Object) {
+      return;
+    }
+
+    const fields = tree.objectFieldsOf(form.fieldsList);
+    if (fields.some((field) => field.isReadonlyMethod == true)) {
+      this.hasPromises = true;
+    }
+  }
+
+  public promiseFor(expr: Expr, wanted: Type | undefined): void {
+    const given = this.ownershipCheck.values.answers.typeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+
+    this.checkPromises(expr, given, wanted);
+  }
+
+  public checkPromises(expr: Expr, given: Type, wanted: Type): void {
+    if (!this.hasPromises || given.id == wanted.id) {
+      return;
+    }
+
+    const key = `${given.id} ${wanted.id}`;
+    if (this.keptPromises.has(key)) {
+      return;
+    }
+
+    const broken = this.brokenPromise(given, wanted, 0);
+    if (broken == undefined) {
+      this.keptPromises.add(key);
+
+      return;
+    }
+
+    const word = broken.name;
+    const first = this.ownershipCheck.values.types.typeText.typeText(
+      broken.wanted,
+    );
+    const second = this.ownershipCheck.values.types.typeText.typeText(
+      broken.given,
+    );
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      Code.OwnReadonlyPromise,
+      {
+        word,
+        first,
+        second,
+      },
+    );
+  }
+
+  private brokenPromise(
+    given: Type,
+    wanted: Type,
+    depth: int,
+  ): BrokenPromise | undefined {
+    if (depth > 8 || given.id == wanted.id) {
+      return undefined;
+    }
+
+    const source =
+      this.ownershipCheck.values.types.typeQuestions.definedType(given);
+    const target =
+      this.ownershipCheck.values.types.typeQuestions.definedType(wanted);
+    if (source.kind == TypeKind.Union) {
+      return this.brokenInGiven(source, target, depth);
+    }
+    if (target.kind == TypeKind.Union) {
+      return this.brokenInWanted(source, target, depth);
+    }
+    if (target.kind == TypeKind.Object) {
+      const direct = this.directPromise(source, target);
+      if (direct != undefined) {
+        return direct;
+      }
+    }
+
+    return this.brokenInside(source, target, depth);
+  }
+
+  private brokenInGiven(
+    given: Type,
+    wanted: Type,
+    depth: int,
+  ): BrokenPromise | undefined {
+    const parts = this.ownershipCheck.values.types.store.partsOf(given).slice();
+
+    for (const part of parts) {
+      const found = this.brokenPromise(part, wanted, depth + 1);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private brokenInWanted(
+    given: Type,
+    wanted: Type,
+    depth: int,
+  ): BrokenPromise | undefined {
+    const parts = this.ownershipCheck.values.types.store
+      .partsOf(wanted)
+      .slice();
+
+    for (const part of parts) {
+      const found = this.brokenPromise(given, part, depth + 1);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private brokenInside(
+    given: Type,
+    wanted: Type,
+    depth: int,
+  ): BrokenPromise | undefined {
+    const pairs = this.ownershipCheck.values.types.pairRelation.innerPairs(
+      given,
+      wanted,
+    );
+
+    for (const pair of pairs) {
+      const found = this.brokenPromise(pair.given, pair.wanted, depth + 1);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private directPromise(given: Type, wanted: Type): BrokenPromise | undefined {
+    const fields = this.ownershipCheck.values.types.store
+      .fieldsOf(wanted)
+      .slice();
+
+    for (const field of fields) {
+      if (field.form != FieldForm.ReadonlyMethod) {
+        continue;
+      }
+      if (!this.keepsPromise(given, field.name)) {
+        return { name: field.name, given, wanted };
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly keepsPromise(given: Type, name: string): boolean {
+    if (given.kind != TypeKind.Object) {
+      return true;
+    }
+
+    const fields = this.ownershipCheck.values.types.store
+      .fieldsOf(given)
+      .slice();
+    const field = fields.find((one) => one.name == name);
+    if (field == undefined || field.type.kind != TypeKind.Function) {
+      return true;
+    }
+
+    return field.form == FieldForm.ReadonlyMethod || !field.readonly;
+  }
+}

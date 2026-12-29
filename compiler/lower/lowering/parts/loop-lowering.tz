@@ -1,0 +1,145 @@
+import {
+  DoWhileStmt,
+  ForStmt,
+  WhileStmt,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { LLVMBlock } from "../../llvm-api/llvm-api.tz";
+import { Frame, LoopTarget, TargetKind } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class LoopLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public whileLoop(frame: Frame, statement: WhileStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const cond = frame.made.block("while.cond");
+    const body = frame.made.block("while.body");
+    const end = frame.made.block("while.end");
+    const target = this.loopTarget(frame, end, cond);
+
+    frame.made.open(cond);
+
+    const condExpr = tree.exprOf(statement.condId);
+    const test = this.lowering.expressionLowering.truth(frame, condExpr);
+    if (test == undefined) {
+      return;
+    }
+
+    frame.made.conditionalBranch(test, body, end);
+    frame.made.open(body);
+    frame.loops.push(target);
+    const bodyStmt = tree.stmtOf(statement.bodyId);
+
+    this.lowering.statementLowering.statement(frame, bodyStmt);
+    frame.loops.pop();
+    this.lowering.statementLowering.jumpTo(frame, cond);
+    frame.made.open(end);
+  }
+
+  public doWhileLoop(frame: Frame, statement: DoWhileStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const body = frame.made.block("do.body");
+    const cond = frame.made.block("do.cond");
+    const end = frame.made.block("do.end");
+    const target = this.loopTarget(frame, end, cond);
+
+    frame.made.open(body);
+    frame.loops.push(target);
+    const bodyStmt = tree.stmtOf(statement.bodyId);
+
+    this.lowering.statementLowering.statement(frame, bodyStmt);
+    frame.loops.pop();
+    frame.made.open(cond);
+
+    const condExpr = tree.exprOf(statement.condId);
+    const test = this.lowering.expressionLowering.truth(frame, condExpr);
+    if (test == undefined) {
+      return;
+    }
+
+    frame.made.conditionalBranch(test, body, end);
+    frame.made.open(end);
+  }
+
+  public forLoop(frame: Frame, statement: ForStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const cond = frame.made.block("for.cond");
+    const body = frame.made.block("for.body");
+    const step = frame.made.block("for.step");
+    const end = frame.made.block("for.end");
+    const init = tree.stmtAt(statement.initId);
+
+    this.lowering.memoryLowering.openScope(frame);
+
+    const target = this.loopTarget(frame, end, step);
+
+    if (init != undefined) {
+      this.lowering.statementLowering.statement(frame, init);
+    }
+
+    frame.made.open(cond);
+    this.forTest(frame, statement, body, end);
+    frame.made.open(body);
+    frame.loops.push(target);
+
+    const written = tree.stmtAt(statement.bodyId);
+    if (written != undefined) {
+      this.lowering.statementLowering.statement(frame, written);
+    }
+
+    frame.loops.pop();
+    frame.made.open(step);
+
+    const stepExpr = tree.exprAt(statement.stepId);
+    if (stepExpr != undefined) {
+      this.lowering.statementLowering.discarded(frame, stepExpr);
+    }
+
+    this.lowering.statementLowering.jumpTo(frame, cond);
+    frame.made.open(end);
+    this.lowering.memoryLowering.closeScope(frame);
+  }
+
+  private forTest(
+    frame: Frame,
+    statement: ForStmt,
+    body: LLVMBlock,
+    end: LLVMBlock,
+  ): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const cond = tree.exprAt(statement.condId);
+    if (cond == undefined) {
+      return frame.made.branch(body);
+    }
+
+    const test = this.lowering.expressionLowering.truth(frame, cond);
+    if (test == undefined) {
+      return;
+    }
+
+    frame.made.conditionalBranch(test, body, end);
+  }
+
+  public loopTarget(
+    frame: Read<Frame>,
+    breakBlock: LLVMBlock,
+    continueBlock: LLVMBlock,
+  ): LoopTarget {
+    const label = this.lowering.loweringContext.pendingLabel;
+    const depth = frame.scopes.length;
+
+    this.lowering.loweringContext.pendingLabel = "";
+
+    return {
+      kind: TargetKind.Loop,
+      breakBlock,
+      continueBlock,
+      label,
+      depth,
+    };
+  }
+}

@@ -1,0 +1,571 @@
+import { kNoPlace } from "../../../../code/expression-types/const/expression-types.const.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { Linear } from "../../../../code/expression-types/types/expression-types.types.tz";
+import { kZeroTerm } from "../../../../flow/bound-rules/const/bound-rules.const.tz";
+import { ByteOwner } from "../../../byte-number-rules/types/byte-number-rules.types.tz";
+import {
+  kAllocName,
+  kFromName,
+  kPartNames,
+  kSetName,
+  kSetOffsetWhat,
+} from "../../../byte-source-rules/const/byte-source-rules.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ByteSourceTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public newSourceCheck(expr: NewExpr, made: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const source = tree.argumentsOf(expr.argsList)[0];
+    const hasSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    if (source == undefined || hasSpread) {
+      return;
+    }
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return;
+    }
+    if (
+      this.expressionTypes.types.byteNumberRules.ownerOf(made) ==
+      ByteOwner.DataView
+    ) {
+      const exprExpr = tree.exprOf(source.exprId);
+
+      return this.expressionTypes.byteViewTypes.dataViewCheck(
+        expr,
+        exprExpr,
+        module,
+      );
+    }
+
+    const name = this.expressionTypes.types.byteSourceRules.typedName(made);
+    const isLiteral = tree.exprOf(source.exprId).kind == ExprKind.ArrayLit;
+    const element = this.expressionTypes.types.bytesRules.elementOf(made);
+    if (name == undefined || element == undefined) {
+      return;
+    }
+    if (isLiteral && tree.argumentsOf(expr.argsList).length == 1) {
+      const sourceExpr = tree.exprOf(source.exprId);
+
+      this.byteValuesChecked(sourceExpr, made, module);
+
+      return;
+    }
+
+    const from = this.expressionTypes.expressionTyping.peekType(
+      tree.exprOf(source.exprId),
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(from);
+    if (this.expressionTypes.types.byteSourceRules.isArrayBuffer(from)) {
+      return this.expressionTypes.byteViewTypes.typedViewCheck(
+        expr,
+        made,
+        module,
+      );
+    }
+
+    const offset = tree.argumentsOf(expr.argsList)[1];
+    if (offset != undefined && base.kind != TypeKind.Error) {
+      const offsetOnlyError =
+        this.expressionTypes.types.byteSourceRules.offsetOnlyError(
+          tree.exprOf(offset.exprId).loc,
+          name,
+          from,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, offsetOnlyError);
+    }
+
+    const isLength =
+      base.kind == TypeKind.Int ||
+      base.kind == TypeKind.Double ||
+      base.kind == TypeKind.Error;
+    if (isLength) {
+      return;
+    }
+
+    this.byteSourceCheck(tree.exprOf(source.exprId), from, made, module);
+  }
+
+  private byteSourceCheck(
+    source: Expr,
+    from: Type,
+    target: Type,
+    module: int,
+  ): boolean {
+    const shape = this.expressionTypes.types.byteSourceRules.sourceShape(from);
+    const name =
+      this.expressionTypes.types.byteSourceRules.typedName(target) ?? "";
+    if (shape.element == undefined) {
+      const notSourceError =
+        this.expressionTypes.types.byteSourceRules.notSourceError(
+          source.loc,
+          name,
+          from,
+        );
+
+      this.expressionTypes.errors.writeFound(module, notSourceError);
+
+      return false;
+    }
+
+    const shown = this.expressionTypes.types.sourceTexts.valueText(
+      source,
+      module,
+    );
+    const elementError =
+      this.expressionTypes.types.byteSourceRules.elementError(
+        source.loc,
+        target,
+        from,
+        shape,
+        shown,
+      );
+
+    this.expressionTypes.errors.writeFound(module, elementError);
+
+    return elementError == undefined;
+  }
+
+  public bytesStaticCheck(
+    expr: CallExpr,
+    instance: InstanceType,
+    member: MemberExpr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return;
+    }
+
+    const owner = this.expressionTypes.types.byteNumberRules.ownerOf(instance);
+    if (owner == ByteOwner.Buffer && member.name == kAllocName) {
+      return this.allocFillCheck(expr, module);
+    }
+    if (owner == ByteOwner.Buffer || member.name != kFromName) {
+      return;
+    }
+    if (
+      this.expressionTypes.types.byteSourceRules.typedName(instance) ==
+      undefined
+    ) {
+      return;
+    }
+
+    const source = tree.argumentsOf(expr.argsList)[0];
+    const element = this.expressionTypes.types.bytesRules.elementOf(instance);
+    if (source == undefined || source.spread || element == undefined) {
+      return;
+    }
+    if (
+      tree.exprOf(source.exprId).kind == ExprKind.ArrayLit &&
+      tree.argumentsOf(expr.argsList).length == 1
+    ) {
+      const exprExpr = tree.exprOf(source.exprId);
+
+      this.byteValuesChecked(exprExpr, instance, module);
+
+      return;
+    }
+    const sourceExpr = tree.exprOf(source.exprId);
+    if (sourceExpr.kind == ExprKind.ArrayLit) {
+      return;
+    }
+
+    const from = this.expressionTypes.expressionTyping.peekType(
+      tree.exprOf(source.exprId),
+      module,
+    );
+    if (from.kind == TypeKind.Error) {
+      return;
+    }
+    const args = tree.argumentsOf(expr.argsList);
+    if (args.length == 1) {
+      this.byteSourceCheck(tree.exprOf(source.exprId), from, instance, module);
+
+      return;
+    }
+
+    this.mappedSourceCheck(
+      expr,
+      tree.exprOf(source.exprId),
+      from,
+      instance,
+      module,
+    );
+  }
+
+  private mappedSourceCheck(
+    expr: CallExpr,
+    source: Expr,
+    from: Type,
+    instance: InstanceType,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const shape = this.expressionTypes.types.byteSourceRules.sourceShape(from);
+    const name =
+      this.expressionTypes.types.byteSourceRules.typedName(instance) ?? "";
+    if (shape.element == undefined) {
+      const notIterableError =
+        this.expressionTypes.types.byteSourceRules.notIterableError(
+          source.loc,
+          name,
+          from,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, notIterableError);
+    }
+
+    const mapper = tree.argumentsOf(expr.argsList)[1];
+    const element = this.expressionTypes.types.bytesRules.elementOf(instance);
+    if (mapper == undefined || mapper.spread || element == undefined) {
+      return;
+    }
+    const mapperExpr = tree.exprOf(mapper.exprId);
+    if (mapperExpr.kind != ExprKind.Function) {
+      return this.namedMapperCheck(
+        tree.exprOf(mapper.exprId),
+        instance,
+        module,
+      );
+    }
+
+    const index = this.expressionTypes.types.store.integer(64, false);
+    const first = this.expressionTypes.types.store.unmarked(shape.element);
+    const second = this.expressionTypes.types.store.unmarked(index);
+    const signature = this.expressionTypes.types.store.plainFunction(
+      [first, second],
+      element,
+    );
+
+    const exprExpr = tree.exprOf(mapper.exprId);
+
+    this.expressionTypes.expressionTyping.typed(exprExpr, signature, module);
+  }
+
+  public namedMapperCheck(mapper: Expr, target: Type, module: int): void {
+    if (mapper.kind == ExprKind.Function) {
+      return;
+    }
+
+    const type = this.expressionTypes.expressionTyping.peekType(mapper, module);
+    const base = this.expressionTypes.types.typeQuestions.definedType(type);
+    const isLibraryFunction =
+      base.kind == TypeKind.Error && mapper.kind == ExprKind.Member;
+    if (base.kind != TypeKind.Function && !isLibraryFunction) {
+      return;
+    }
+
+    const mapFitError = this.expressionTypes.types.byteSourceRules.mapFitError(
+      mapper.loc,
+      target,
+    );
+
+    this.expressionTypes.errors.writeFound(module, mapFitError);
+  }
+
+  private allocFillCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const fill = tree.argumentsOf(expr.argsList)[1];
+    if (fill == undefined || fill.spread) {
+      return;
+    }
+
+    const exprExpr = tree.exprOf(fill.exprId);
+    const type = this.expressionTypes.expressionTyping.peekType(
+      exprExpr,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(type);
+    if (base.kind == TypeKind.Error) {
+      return;
+    }
+    if (!this.expressionTypes.types.byteSourceRules.isFillValue(base)) {
+      const allocFillError =
+        this.expressionTypes.types.byteSourceRules.allocFillError(
+          tree.exprOf(fill.exprId).loc,
+          type,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, allocFillError);
+    }
+
+    const fillExpr = tree.exprOf(fill.exprId);
+
+    this.byteValueFitCheck(fillExpr, base, module);
+  }
+
+  public byteValueFitCheck(value: Expr, base: Type, module: int): void {
+    const info =
+      this.expressionTypes.types.byteSourceRules.byteSourceByteInfo();
+    if (base.kind != TypeKind.Int || info == undefined) {
+      return;
+    }
+
+    this.expressionTypes.byteNumberTypes.byteFitCheck(
+      value,
+      info,
+      this.expressionTypes.types.byteSourceRules.byteRange(),
+      module,
+    );
+  }
+
+  public typedSetCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const element = this.expressionTypes.types.bytesRules.elementOf(instance);
+    const source = tree.argumentsOf(expr.argsList)[0];
+    const count = tree.argumentsOf(expr.argsList).length;
+    const isPlain =
+      count >= 1 &&
+      count <= 2 &&
+      tree.argumentsOf(expr.argsList).every((arg) => !arg.spread);
+    if (member.name != kSetName || element == undefined) {
+      return undefined;
+    }
+    if (!isPlain || source == undefined) {
+      return undefined;
+    }
+
+    const isFitting = this.setSourceTyped(
+      tree.exprOf(source.exprId),
+      element,
+      instance,
+      module,
+    );
+    const offset = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    const isPlaced = this.setOffsetTyped(offset, module);
+
+    if (isFitting && isPlaced) {
+      this.setRangeCheck(
+        tree.exprOf(member.objectId),
+        tree.exprOf(source.exprId),
+        offset,
+        module,
+      );
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Void);
+  }
+
+  private setSourceTyped(
+    source: Expr,
+    element: Type,
+    instance: InstanceType,
+    module: int,
+  ): boolean {
+    if (source.kind == ExprKind.ArrayLit) {
+      return this.byteValuesChecked(source, instance, module);
+    }
+
+    const from = this.expressionTypes.expressionTyping.typed(
+      source,
+      undefined,
+      module,
+    );
+    if (from.kind == TypeKind.Error) {
+      return false;
+    }
+
+    const iteratorError =
+      this.expressionTypes.types.byteSourceRules.setIteratorError(
+        source.loc,
+        from,
+      );
+    if (iteratorError != undefined) {
+      this.expressionTypes.errors.writeFound(module, iteratorError);
+
+      return false;
+    }
+
+    return this.byteSourceCheck(source, from, instance, module);
+  }
+
+  private byteValuesChecked(values: Expr, target: Type, module: int): boolean {
+    const before = this.expressionTypes.errors.count();
+    const element = this.valueElement(target);
+    const wanted = this.expressionTypes.types.store.arrayOf(element);
+    const given = this.expressionTypes.expressionTyping.checked(
+      values,
+      wanted,
+      module,
+      kNoPlace,
+    );
+
+    return (
+      given.kind != TypeKind.Error &&
+      this.expressionTypes.errors.count() == before
+    );
+  }
+
+  private valueElement(target: Type): Type {
+    const element = this.expressionTypes.types.bytesRules.elementOf(target);
+    if (
+      element == undefined ||
+      this.expressionTypes.types.bytesRules.isClamped(target)
+    ) {
+      return this.expressionTypes.types.store.integer(64, false);
+    }
+
+    return element;
+  }
+
+  private setOffsetTyped(offset: Expr | undefined, module: int): boolean {
+    if (offset == undefined) {
+      return true;
+    }
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+    const given = this.expressionTypes.expressionTyping.typed(
+      offset,
+      int,
+      module,
+    );
+    return this.expressionTypes.proofTypes.requireBetween(
+      offset,
+      given,
+      { what: kSetOffsetWhat, low: 0 },
+      module,
+    );
+  }
+
+  private setRangeCheck(
+    target: Expr,
+    source: Expr,
+    offset: Expr | undefined,
+    module: int,
+  ): void {
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return;
+    }
+
+    const at = this.expressionTypes.boundTypes.pinnedLinear(
+      this.offsetLinear(offset, module),
+    );
+    const most = this.expressionTypes.boundTypes.pinnedLinear(
+      this.mostLength(source, module),
+    );
+    const length =
+      this.expressionTypes.boundTypes.constLength(target, module) ??
+      this.expressionTypes.proofTypes.measuredLength(target, module);
+    if (at != undefined && most != undefined && length != undefined) {
+      const sum = this.expressionTypes.types.boundRules.linearSum(at, most);
+      if (
+        sum != undefined &&
+        this.expressionTypes.proofTypes.isLinearUpTo(sum, length, 0)
+      ) {
+        return;
+      }
+    }
+
+    const shownOffset = this.expressionTypes.proofTypes.shownOffset(
+      offset,
+      module,
+    );
+    const shownSource = this.expressionTypes.types.sourceTexts.valueText(
+      source,
+      module,
+    );
+    const shownTarget = this.expressionTypes.types.sourceTexts.valueText(
+      target,
+      module,
+    );
+    const setFitError = this.expressionTypes.types.byteSourceRules.setFitError(
+      source.loc,
+      shownOffset,
+      shownSource,
+      shownTarget,
+    );
+
+    this.expressionTypes.errors.writeFound(module, setFitError);
+  }
+
+  public offsetLinear(
+    offset: Expr | undefined,
+    module: int,
+  ): Linear | undefined {
+    if (offset == undefined) {
+      return { term: kZeroTerm, offset: 0 };
+    }
+
+    return this.expressionTypes.boundTypes.linearOf(offset, module);
+  }
+
+  private mostLength(source: Expr, module: int): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (source.kind) {
+      case ExprKind.ArrayLit: {
+        const isPlain = tree
+          .elementsOf(source.elementsList)
+          .every((one) => !one.spread && !one.hole);
+        if (!isPlain) {
+          return undefined;
+        }
+
+        return {
+          term: kZeroTerm,
+          offset: tree.elementsOf(source.elementsList).length.toDecimal(),
+        };
+      }
+      case ExprKind.Call:
+        return this.partLength(source, module);
+      default:
+        return (
+          this.expressionTypes.lengthTypes.madeLinear(source, module) ??
+          this.expressionTypes.proofTypes.measuredLength(source, module)
+        );
+    }
+  }
+
+  private partLength(call: CallExpr, module: int): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    const first = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    const second = tree.exprAt(tree.argumentsOf(call.argsList)[1]?.exprId);
+    const isPart =
+      callee.kind == ExprKind.Member &&
+      kPartNames.includes(callee.name) &&
+      tree.argumentsOf(call.argsList).length == 2;
+    if (!isPart || first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const from = this.partBound(first, module);
+    const to = this.partBound(second, module);
+    if (from == undefined || to == undefined || from < 0 || to < from) {
+      return undefined;
+    }
+
+    return { term: kZeroTerm, offset: to - from };
+  }
+
+  private partBound(value: Expr, module: int): decimal | undefined {
+    const given = this.expressionTypes.expressionTyping.peekType(value, module);
+
+    return this.expressionTypes.constantTypes.intConstant(value, given, module);
+  }
+}

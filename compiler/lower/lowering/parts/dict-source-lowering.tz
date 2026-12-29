@@ -1,0 +1,616 @@
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kDictsModule,
+  kIntType,
+  kMapAdd,
+  kMapAddText,
+  kMapCopy,
+  kMapCopyName,
+  kMapPairsName,
+  kMapDelete,
+  kMapDeleteText,
+  kMapDrop,
+  kMapEntries,
+  kMapEntriesName,
+  kMapFind,
+  kMapFindText,
+  kMapKeys,
+  kMapKeysName,
+  kMapNew,
+  kMapValues,
+  kMapValuesName,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class DictSourceLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public dictsHelper(name: string): string {
+    const helper = this.dictsHelperOf(name);
+    if (helper == undefined) {
+      return name;
+    }
+
+    return this.lowering.runtimeHelperLowering.runtimeHelperName(
+      kDictsModule,
+      helper,
+      name,
+    );
+  }
+
+  private readonly dictsHelperOf(name: string): string | undefined {
+    switch (name) {
+      case kMapNew:
+        return "mapMade";
+      case kMapCopy:
+        return "mapCopied";
+      case kMapDrop:
+        return "mapDropped";
+      case kMapFind:
+        return "mapFound";
+      case kMapFindText:
+        return "mapTextFound";
+      case kMapAdd:
+        return "mapAdded";
+      case kMapAddText:
+        return "mapTextAdded";
+      case kMapDelete:
+        return "mapDeleted";
+      case kMapDeleteText:
+        return "mapTextDeleted";
+      case kMapKeys:
+        return "mapKeys";
+      case kMapValues:
+        return "mapValues";
+      case kMapEntries:
+        return "mapEntries";
+      default:
+        return undefined;
+    }
+  }
+
+  public dictItems(
+    frame: Frame,
+    expr: Expr,
+    isKeys: boolean,
+  ): IrValue | undefined {
+    const object = this.lowering.chainLowering.typeOf(expr);
+    if (object != undefined && this.lowering.mapLowering.isTzMap(object)) {
+      const name = this.lowering.operatorLowering.pick(
+        isKeys,
+        kMapKeysName,
+        kMapValuesName,
+      );
+
+      return this.lowering.mapLowering.mapListed(frame, name, expr, object);
+    }
+
+    const map = this.lowering.expressionLowering.value(frame, expr);
+    if (object == undefined || object.kind != TypeKind.Dict) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this dictionary",
+      );
+
+      return undefined;
+    }
+    if (map == undefined) {
+      return undefined;
+    }
+
+    const item = this.dictItemType(object, isKeys);
+    const element = this.lowering.descriptorLowering.descriptor(item);
+    if (element == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a dictionary of these types",
+      );
+
+      return undefined;
+    }
+
+    const picked = this.lowering.operatorLowering.pick(
+      isKeys,
+      kMapKeys,
+      kMapValues,
+    );
+    const name = this.dictsHelper(picked);
+    const listing = this.lowering.ir.declare(name, kPointerType, [
+      kPointerType,
+      kPointerType,
+    ]);
+    const array = frame.made.call(listing, [map.value, element]);
+    const tz = this.lowering.values.types.store.arrayOf(item);
+
+    this.lowering.memoryLowering.dropping(frame, map);
+
+    return { type: kPointerType, value: array, tz, owned: true };
+  }
+
+  public readonly dictItemType(object: Type, isKeys: boolean): Type {
+    if (object.kind != TypeKind.Dict || isKeys) {
+      return this.dictKeyType(object);
+    }
+
+    return this.lowering.values.types.store.valueOf(object);
+  }
+
+  public readonly dictKeyType(object: Type): Type {
+    if (object.kind != TypeKind.Dict) {
+      return object;
+    }
+
+    return this.lowering.values.types.store.keyOf(object);
+  }
+
+  private dictSource(
+    frame: Frame,
+    expr: Expr,
+    from: Type | undefined,
+  ): IrValue | undefined {
+    const generated = this.lowering.generatorLowering.generatorItems(
+      frame,
+      expr,
+    );
+    if (generated != undefined) {
+      return generated;
+    }
+    if (from == undefined || !this.lowering.typeLowering.isString(from)) {
+      return this.sourceItems(frame, expr);
+    }
+
+    const list = this.lowering.values.types.store.arrayOf(from);
+
+    return this.lowering.elementTargetLowering.textSpread(frame, expr, list);
+  }
+
+  public newDictFrom(
+    frame: Frame,
+    expr: NewExpr,
+    type: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const source = tree.argumentsOf(expr.argsList)[0];
+    if (source == undefined) {
+      return this.lowering.dictionaryLowering.newDict(frame, type, expr.loc);
+    }
+
+    const exprExpr = tree.exprOf(source.exprId);
+    const from = this.lowering.chainLowering.typeOf(exprExpr);
+    if (from != undefined && from.kind == TypeKind.Dict) {
+      const sourceExpr = tree.exprOf(source.exprId);
+
+      return this.dictCopy(frame, sourceExpr, type);
+    }
+
+    const items = this.dictSource(frame, exprExpr, from);
+    if (items == undefined || items.tz.kind != TypeKind.Array) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a dictionary from this source",
+      );
+
+      return undefined;
+    }
+
+    const made = this.lowering.dictionaryLowering.newDict(
+      frame,
+      type,
+      expr.loc,
+    );
+    if (made == undefined) {
+      return undefined;
+    }
+    if (this.lowering.mapLowering.isTzMap(type)) {
+      this.lowering.mapLowering.mapFilled(frame, made, items, type);
+      if (this.lowering.mapLowering.isCopyEntries(type)) {
+        this.lowering.memoryLowering.dropping(frame, items);
+      }
+
+      return made;
+    }
+
+    this.itemsAdded(frame, made, items, type);
+    this.lowering.memoryLowering.dropping(frame, items);
+
+    return made;
+  }
+
+  public sourceItems(frame: Frame, expr: Expr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const listed = this.listedDict(expr);
+    if (listed != undefined) {
+      return this.dictItems(
+        frame,
+        tree.exprOf(listed.objectId),
+        this.isKeyList(listed),
+      );
+    }
+
+    return this.lowering.expressionLowering.value(frame, expr);
+  }
+
+  public isKeyList(listed: MemberExpr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = this.lowering.chainLowering.typeOf(
+      tree.exprOf(listed.objectId),
+    );
+    const isSet =
+      object != undefined && this.lowering.mapLowering.isTzSet(object);
+
+    return isSet || listed.name == "keys";
+  }
+
+  public spreadItems(
+    frame: Frame,
+    expr: Expr,
+    object: Type,
+  ): IrValue | undefined {
+    const generated = this.lowering.generatorLowering.generatorListed(
+      frame,
+      expr,
+      object,
+    );
+    if (generated != undefined) {
+      return generated;
+    }
+
+    const source = this.lowering.chainLowering.typeIn(frame, expr);
+    const isListed = this.listedDict(expr) != undefined;
+    if (!isListed && source?.kind == TypeKind.Array) {
+      const given = this.lowering.arrayLiteralLowering.wantedValue(
+        frame,
+        expr,
+        object,
+      );
+      const part = this.lowering.functionLowering.convertedOrNone(
+        frame,
+        given,
+        object,
+        expr.loc,
+      );
+      if (part == undefined || given == undefined) {
+        return part;
+      }
+
+      return this.lowering.arraySliceLowering.partKept(part, given);
+    }
+
+    if (source != undefined && this.lowering.typeLowering.isString(source)) {
+      return this.lowering.elementTargetLowering.textSpread(
+        frame,
+        expr,
+        object,
+      );
+    }
+    if (source?.kind == TypeKind.Tuple) {
+      return this.lowering.elementTargetLowering.tupleSpread(
+        frame,
+        expr,
+        object,
+      );
+    }
+    if (!isListed && source != undefined && this.isPairsMap(source)) {
+      const pairs = this.lowering.mapLowering.mapListed(
+        frame,
+        kMapPairsName,
+        expr,
+        source,
+      );
+
+      return this.lowering.functionLowering.convertedOrNone(
+        frame,
+        pairs,
+        object,
+        expr.loc,
+      );
+    }
+
+    const isDict = isListed || source?.kind == TypeKind.Dict;
+    const item = this.lowering.arrayLowering.itemOf(object);
+    const isCopy =
+      item != undefined && this.lowering.values.traitTypes.isCopy(item);
+    const isLooked =
+      isDict && this.lowering.ownDropLowering.isLookingArray(object);
+    if (!isLooked && (!isDict || !isCopy)) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a spread of this value",
+      );
+
+      return undefined;
+    }
+
+    const items = this.lowering.arrayLoopLowering.loopSource(frame, expr);
+
+    return this.lowering.functionLowering.convertedOrNone(
+      frame,
+      items,
+      object,
+      expr.loc,
+    );
+  }
+
+  public isPairsMap(type: Type): boolean {
+    const isMap = type.kind == TypeKind.Dict && type.dict == DictKind.Map;
+
+    return (
+      isMap &&
+      this.lowering.mapLowering.isTzMap(type) &&
+      this.lowering.mapLowering.isCopyEntries(type)
+    );
+  }
+
+  public listedDict(expr: Expr): MemberExpr | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (
+      expr.kind != ExprKind.Call ||
+      tree.argumentsOf(expr.argsList).length != 0
+    ) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const object = this.lowering.chainLowering.typeOf(objectExpr);
+    const isListing = callee.name == "keys" || callee.name == "values";
+    if (object == undefined || object.kind != TypeKind.Dict || !isListing) {
+      return undefined;
+    }
+
+    return callee;
+  }
+
+  private dictCopy(
+    frame: Frame,
+    source: Expr,
+    type: Type,
+  ): IrValue | undefined {
+    if (
+      this.lowering.mapLowering.isTzMap(type) &&
+      !this.lowering.mapLowering.isCopyEntries(type)
+    ) {
+      return this.lowering.mapLowering.mapMoved(frame, source, type);
+    }
+    if (this.lowering.mapLowering.isTzMap(type)) {
+      return this.lowering.mapLowering.mapListed(
+        frame,
+        kMapCopyName,
+        source,
+        type,
+      );
+    }
+
+    const layout = this.lowering.dictLayoutLowering.dictLayout(type);
+    const from = this.lowering.expressionLowering.value(frame, source);
+    if (layout == undefined || from == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        source.loc,
+        "a dictionary of these types",
+      );
+
+      return undefined;
+    }
+
+    const copyingName = this.dictsHelper(kMapCopy);
+
+    const copying = this.lowering.ir.declare(copyingName, kPointerType, [
+      kPointerType,
+      kPointerType,
+    ]);
+    const map = frame.made.call(copying, [from.value, layout.descriptor]);
+
+    this.lowering.memoryLowering.dropping(frame, from);
+
+    return { type: kPointerType, value: map, tz: type, owned: true };
+  }
+
+  private itemsAdded(
+    frame: Frame,
+    map: IrValue,
+    items: IrValue,
+    type: Type,
+  ): void {
+    const array = items.value;
+    const tz = items.tz;
+    if (tz.kind != TypeKind.Array) {
+      return;
+    }
+
+    const item = this.lowering.typeLowering.irType(
+      this.lowering.values.types.store.itemOf(tz),
+    );
+    if (item == undefined) {
+      return;
+    }
+
+    const cond = frame.made.block("fill.cond");
+    const body = frame.made.block("fill.body");
+    const end = frame.made.block("fill.end");
+    const counter = frame.made.slot(kIntType, "fill.index");
+
+    frame.made.store(this.lowering.ir.zero(kIntType), counter);
+    frame.made.open(cond);
+
+    const index = frame.made.load(kIntType, counter);
+    const length = this.lowering.arrayLowering.arrayLength(frame, array);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      index,
+      length,
+    );
+
+    frame.made.conditionalBranch(isInside, body, end);
+    frame.made.open(body);
+
+    const data = this.lowering.arrayLowering.arrayData(frame, array);
+    const address = frame.made.element(item, data, index);
+    const loaded: IrValue = {
+      type: item,
+      value: frame.made.load(item, address),
+      tz: this.lowering.values.types.store.itemOf(tz),
+    };
+    const one = this.lowering.ir.integer(kIntType, "1");
+
+    this.entryAdded(frame, map.value, loaded, type);
+    frame.made.store(frame.made.binary(IrOpcode.Add, index, one), counter);
+    frame.made.branch(cond);
+    frame.made.open(end);
+  }
+
+  private entryAdded(
+    frame: Frame,
+    map: LLVMValue,
+    item: IrValue,
+    type: Type,
+  ): void {
+    const dictLayout = this.lowering.dictLayoutLowering.dictLayout(type);
+    if (type.kind != TypeKind.Dict || dictLayout == undefined) {
+      return;
+    }
+    if (type.dict == DictKind.Set) {
+      const key = this.lowering.numberLowering.converted(
+        frame,
+        item,
+        this.lowering.values.types.store.keyOf(type),
+        0,
+      );
+      if (key != undefined) {
+        this.lowering.dictionaryLowering.dictAdd(frame, map, key);
+      }
+
+      return;
+    }
+
+    const pair = this.lowering.layoutLowering.layoutOf(item.tz);
+    const first = this.lowering.layoutLowering.layoutField(pair, "0");
+    const second = this.lowering.layoutLowering.layoutField(pair, "1");
+    if (pair == undefined || first == undefined || second == undefined) {
+      return;
+    }
+
+    const keyAddress = frame.made.field(pair.struct, item.value, first.index);
+    const valueAddress = frame.made.field(
+      pair.struct,
+      item.value,
+      second.index,
+    );
+    const keyRead: IrValue = {
+      type: first.ir,
+      value: frame.made.load(first.ir, keyAddress),
+      tz: first.type,
+    };
+    const valueRead: IrValue = {
+      type: second.ir,
+      value: frame.made.load(second.ir, valueAddress),
+      tz: second.type,
+    };
+    const key = this.lowering.numberLowering.converted(
+      frame,
+      keyRead,
+      this.lowering.values.types.store.keyOf(type),
+      0,
+    );
+    const value = this.lowering.numberLowering.converted(
+      frame,
+      valueRead,
+      this.lowering.values.types.store.valueOf(type),
+      0,
+    );
+    if (key == undefined || value == undefined) {
+      return;
+    }
+
+    const entry = this.lowering.dictionaryLowering.dictAdd(frame, map, key);
+    const owned = this.lowering.memoryLowering.owning(frame, value);
+
+    this.lowering.dictionaryLowering.entryStored(
+      frame,
+      entry,
+      dictLayout.valueOffset,
+      owned,
+    );
+  }
+
+  public dictEntries(
+    frame: Frame,
+    expr: Expr,
+    type: Type,
+  ): IrValue | undefined {
+    if (type.kind != TypeKind.Dict) {
+      return undefined;
+    }
+    if (this.lowering.mapLowering.isTzMap(type)) {
+      return this.lowering.mapLowering.mapListed(
+        frame,
+        kMapEntriesName,
+        expr,
+        type,
+      );
+    }
+
+    const tuple = this.lowering.values.types.store.plainTuple([
+      this.lowering.values.types.store.keyOf(type),
+      this.lowering.values.types.store.valueOf(type),
+    ]);
+    const layout = this.lowering.layoutLowering.layoutOf(tuple);
+    const element = this.lowering.descriptorLowering.descriptor(tuple);
+    const map = this.lowering.expressionLowering.value(frame, expr);
+    if (layout == undefined || element == undefined || map == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "the entries of this map",
+      );
+
+      return undefined;
+    }
+
+    const listingName = this.dictsHelper(kMapEntries);
+
+    const listing = this.lowering.ir.declare(listingName, kPointerType, [
+      kPointerType,
+      kPointerType,
+      kPointerType,
+      kIntType,
+    ]);
+    const size = this.lowering.ir.integer(kIntType, `${layout.size}`);
+    const args = [map.value, element, layout.descriptor, size];
+    const array = frame.made.call(listing, args);
+    const tz = this.lowering.values.types.store.arrayOf(tuple);
+
+    this.lowering.memoryLowering.dropping(frame, map);
+
+    return { type: kPointerType, value: array, tz, owned: true };
+  }
+}

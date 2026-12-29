@@ -1,0 +1,145 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+const kExtendsWord = "extends";
+
+const kImplementsWord = "implements";
+
+const kRawClass = "Raw";
+
+const kFixedClass = "Fixed";
+
+export class InPlaceTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public inPlaceChecks(decl: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const self = this.expressionTypes.classRedeclareTypes.declaredInstance(
+      decl,
+      module,
+    );
+    if (self == undefined) {
+      return;
+    }
+
+    const word = self.name;
+    const parent = this.expressionTypes.types.classRules.parentOf(self, decl);
+    const isMarked = decl.isInPlace;
+    const isParentMarked = parent != undefined && this.isInPlaceClass(parent);
+    if (parent != undefined && (isMarked || isParentMarked)) {
+      this.expressionTypes.errors.write(
+        module,
+        decl.loc,
+        Code.OwnInPlaceHeritage,
+        {
+          word,
+          other: kExtendsWord,
+        },
+      );
+    }
+    if (!isMarked) {
+      return;
+    }
+    if (tree.typeRefsOf(decl.interfacesList).length > 0) {
+      this.expressionTypes.errors.write(
+        module,
+        decl.loc,
+        Code.OwnInPlaceHeritage,
+        {
+          word,
+          other: kImplementsWord,
+        },
+      );
+    }
+
+    for (const field of this.expressionTypes.instanceTypes.instanceFields(
+      self,
+    ) ?? []) {
+      if (this.holdsInPlace(field.type, self, [])) {
+        this.expressionTypes.errors.write(
+          module,
+          field.loc,
+          Code.OwnInPlaceItself,
+          {
+            word: field.name,
+            first: word,
+          },
+        );
+      }
+      if (decl.isCLayout && !this.isCField(field.type)) {
+        this.expressionTypes.errors.write(
+          module,
+          field.loc,
+          Code.OwnCLayoutField,
+          {
+            word: field.name,
+            other: this.expressionTypes.types.typeText.typeText(field.type),
+          },
+        );
+      }
+    }
+  }
+
+  public readonly isCLayoutClass(type: Type): boolean {
+    return (
+      this.expressionTypes.instanceTypes.classDeclOf(type)?.isCLayout == true
+    );
+  }
+
+  private isCField(type: Type): boolean {
+    if (type.kind == TypeKind.Int || type.kind == TypeKind.Double) {
+      return true;
+    }
+    if (type.kind == TypeKind.Boolean || type.kind == TypeKind.Error) {
+      return true;
+    }
+    if (type.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const isLibrary =
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(type.module);
+    if (isLibrary && (type.name == kRawClass || type.name == kFixedClass)) {
+      return true;
+    }
+
+    return this.isCLayoutClass(type);
+  }
+
+  public readonly isInPlaceClass(type: Type): boolean {
+    return (
+      this.expressionTypes.instanceTypes.classDeclOf(type)?.isInPlace == true
+    );
+  }
+
+  private holdsInPlace(type: Type, wanted: InstanceType, seen: int[]): boolean {
+    if (type.kind == TypeKind.Union) {
+      return this.expressionTypes.types.store
+        .partsOf(type)
+        .some((part) => this.holdsInPlace(part, wanted, seen));
+    }
+    if (type.kind != TypeKind.Instance || !this.isInPlaceClass(type)) {
+      return false;
+    }
+    if (type.id == wanted.id) {
+      return true;
+    }
+    if (seen.includes(type.id)) {
+      return false;
+    }
+
+    seen.push(type.id);
+
+    const fields =
+      this.expressionTypes.instanceTypes.instanceFields(type) ?? [];
+
+    return fields.some((field) => this.holdsInPlace(field.type, wanted, seen));
+  }
+}

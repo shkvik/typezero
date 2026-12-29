@@ -1,0 +1,382 @@
+import { SourceError } from "../../../../../diagnostic/types/message.types.tz";
+import {
+  ArrayElement,
+  CallArgument,
+  Expr,
+  ExprKind,
+  NewExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  TypeRefKind,
+  TypeRef,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  kDateTimeFormatClass,
+  kDisplayNamesClass,
+  kIntlPrefix,
+  kLocaleClass,
+} from "../../../intl-rules/const/intl-rules.const.tz";
+import { IntlService } from "../../../intl-rules/types/intl-rules.types.tz";
+import { kEmptyList } from "../../../../../program/ast/ast-tree/const/ast-tree.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class IntlTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public intlNew(expr: NewExpr, name: string, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (name == kLocaleClass) {
+      return this.localeNew(expr, module);
+    }
+    if (name == kDateTimeFormatClass) {
+      this.expressionTypes.dateOptionTypes.dateFormatNew(expr, module);
+
+      return this.namedLibraryType(`${kIntlPrefix}${name}`, expr.loc, module);
+    }
+
+    const service =
+      this.expressionTypes.expressionTypesContext.tables.intlService(name);
+    const what = `${kIntlPrefix}${name}`;
+    if (service == undefined) {
+      const unknownError =
+        this.expressionTypes.types.intlRules.unknownServiceError(
+          expr.loc,
+          name,
+        );
+
+      this.expressionTypes.errors.writeFound(module, unknownError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      name == kDisplayNamesClass &&
+      tree.argumentsOf(expr.argsList).length < 2
+    ) {
+      const noTypeError = this.expressionTypes.types.intlRules.noTypeNewError(
+        expr.loc,
+      );
+
+      this.expressionTypes.errors.writeFound(module, noTypeError);
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(argsItem, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.intlArguments(
+      tree.argumentsOf(expr.argsList),
+      0,
+      service,
+      what,
+      module,
+    );
+
+    return this.namedLibraryType(what, expr.loc, module);
+  }
+
+  private localeNew(expr: NewExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const what = `${kIntlPrefix}${kLocaleClass}`;
+    const options = tree.argumentsOf(expr.argsList)[1];
+    if (options != undefined) {
+      const optionsError =
+        this.expressionTypes.types.intlRules.localeOptionsError(
+          tree.exprOf(options.exprId).loc,
+        );
+
+      this.expressionTypes.errors.writeFound(module, optionsError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.namedLibraryType(what, expr.loc, module);
+    }
+
+    const tag = tree.argumentsOf(expr.argsList)[0];
+    if (tag != undefined && !tag.spread) {
+      const exprExpr = tree.exprOf(tag.exprId);
+      const given = this.expressionTypes.expressionTyping.typed(
+        exprExpr,
+        undefined,
+        module,
+      );
+
+      const tagExpr = tree.exprOf(tag.exprId);
+
+      this.localeTagCheck(tagExpr, given, what, true, module);
+    }
+
+    return this.namedLibraryType(what, expr.loc, module);
+  }
+
+  public namedLibraryType(name: string, loc: int, module: int): Type {
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+
+    this.expressionTypes.errors.beginTrial();
+
+    const written: TypeRef = {
+      form: { kind: TypeRefKind.Name },
+      id: -1,
+      name,
+      loc,
+      argsList: kEmptyList,
+    };
+    const type = this.expressionTypes.types.typeResolver.resolve(
+      written,
+      context,
+    );
+
+    this.expressionTypes.errors.endTrial();
+
+    return type;
+  }
+
+  public intlArguments(
+    args: Read<CallArgument[]>,
+    from: int,
+    service: Read<IntlService>,
+    what: string,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const locale = args[from];
+    const options = args[from + 1];
+    let isLocaleOk = true;
+
+    if (locale != undefined && !locale.spread) {
+      const expr = tree.exprOf(locale.exprId);
+      const given = this.expressionTypes.expressionTyping.typed(
+        expr,
+        undefined,
+        module,
+      );
+
+      isLocaleOk = this.localeArgumentCheck(
+        tree.exprOf(locale.exprId),
+        given,
+        what,
+        module,
+      );
+    }
+    if (options == undefined || options.spread) {
+      return isLocaleOk;
+    }
+
+    const isDisplay = service.name == kDisplayNamesClass;
+
+    return this.expressionTypes.intlOptionTypes.intlOptionsCheck(
+      tree.exprOf(options.exprId),
+      service,
+      what,
+      isLocaleOk,
+      isDisplay,
+      module,
+    );
+  }
+
+  public localeArgumentCheck(
+    arg: Expr,
+    given: Type,
+    what: string,
+    module: int,
+  ): boolean {
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (base.kind == TypeKind.Error) {
+      return false;
+    }
+    if (base.kind == TypeKind.Undefined || this.isLocaleValue(given)) {
+      return true;
+    }
+    if (!this.expressionTypes.types.intlRules.isTextLike(base)) {
+      const takesError = this.expressionTypes.types.intlRules.intlTakesError(
+        arg.loc,
+        what,
+        given,
+      );
+
+      this.expressionTypes.errors.writeFound(module, takesError);
+
+      return false;
+    }
+
+    return this.localeTagCheck(arg, given, what, false, module);
+  }
+
+  private isLocaleValue(given: Type): boolean {
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+
+    return (
+      base.kind == TypeKind.Instance &&
+      base.name == kLocaleClass &&
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(base.module) &&
+      !this.expressionTypes.types.typeQuestions.isOptional(given)
+    );
+  }
+
+  private localeTagCheck(
+    arg: Expr,
+    given: Type,
+    what: string,
+    isConstructor: boolean,
+    module: int,
+  ): boolean {
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return true;
+    }
+
+    const tags = this.expressionTypes.byteEncodingTypes.encodingTexts(
+      arg,
+      given,
+      module,
+      0,
+    );
+    if (tags == undefined) {
+      const unknownError = this.tagUnknownError(arg.loc, what, isConstructor);
+
+      this.expressionTypes.errors.writeFound(module, unknownError);
+
+      return false;
+    }
+
+    const wrong = tags.find(
+      (tag) => !this.expressionTypes.types.intlRules.isLanguageTag(tag),
+    );
+    if (wrong == undefined) {
+      return true;
+    }
+
+    const notTagError = this.expressionTypes.types.intlRules.notTagError(
+      arg.loc,
+      wrong,
+    );
+
+    this.expressionTypes.errors.writeFound(module, notTagError);
+
+    return false;
+  }
+
+  private readonly tagUnknownError(
+    loc: int,
+    what: string,
+    isConstructor: boolean,
+  ): SourceError {
+    if (isConstructor) {
+      return this.expressionTypes.types.intlRules.tagUnknownLocaleError(loc);
+    }
+
+    return this.expressionTypes.types.intlRules.tagUnknownError(loc, what);
+  }
+
+  public localeListCheck(list: Expr, what: string, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (list.kind == ExprKind.ArrayLit) {
+      const text = this.expressionTypes.types.store.plain(TypeKind.String);
+      const wanted = this.expressionTypes.types.store.arrayOf(text);
+
+      this.expressionTypes.expressionTyping.typed(list, wanted, module);
+
+      return this.localeElementsCheck(
+        tree.elementsOf(list.elementsList),
+        what,
+        module,
+      );
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      list,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (base.kind == TypeKind.Error) {
+      return false;
+    }
+    if (base.kind != TypeKind.Array) {
+      return this.localeArgumentCheck(list, given, what, module);
+    }
+    if (
+      this.expressionTypes.types.typeQuestions.definedType(
+        this.expressionTypes.types.store.itemOf(base),
+      ).kind != TypeKind.String
+    ) {
+      const listError = this.expressionTypes.types.intlRules.listError(
+        list.loc,
+        what,
+        given,
+      );
+
+      this.expressionTypes.errors.writeFound(module, listError);
+
+      return false;
+    }
+
+    const listOpenError = this.expressionTypes.types.intlRules.listOpenError(
+      list.loc,
+      what,
+    );
+
+    this.expressionTypes.errors.writeFound(module, listOpenError);
+
+    return false;
+  }
+
+  private localeElementsCheck(
+    elements: Read<ArrayElement[]>,
+    what: string,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const element of elements) {
+      if (element.spread) {
+        const spreadError = this.expressionTypes.types.intlRules.spreadError(
+          tree.exprOf(element.exprId).loc,
+          what,
+        );
+
+        this.expressionTypes.errors.writeFound(module, spreadError);
+
+        return false;
+      }
+
+      const expr = tree.exprOf(element.exprId);
+      const given = this.expressionTypes.expressionTyping.peekType(
+        expr,
+        module,
+      );
+      if (
+        !this.localeTagCheck(
+          tree.exprOf(element.exprId),
+          given,
+          what,
+          false,
+          module,
+        )
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+}

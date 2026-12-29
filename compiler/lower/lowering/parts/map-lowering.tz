@@ -1,0 +1,446 @@
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallArgument,
+  Expr,
+  CallExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  kHashMapName,
+  kMapAddedName,
+  kMapTakenName,
+  kSetAddName,
+  kSetAddedName,
+  kSetTakenName,
+  kMapModule,
+  kPointerType,
+  kVoidType,
+  kArrayModule,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class MapLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isTzMap(type: Type): boolean {
+    if (type.kind != TypeKind.Dict) {
+      return false;
+    }
+
+    return this.mapClass() != undefined;
+  }
+
+  public readonly isTzSet(type: Type): boolean {
+    return type.kind == TypeKind.Dict && type.dict == DictKind.Set;
+  }
+
+  private readonly mapHome(): int | undefined {
+    const module = this.lowering.values.types.program.modules.find(
+      (one) => one.name == kMapModule,
+    );
+
+    return module?.id;
+  }
+
+  public readonly mapClass(): ClassDecl | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const home = this.mapHome();
+    if (home == undefined) {
+      return undefined;
+    }
+
+    const items =
+      this.lowering.values.types.program.modules[home]?.file.itemsList;
+
+    for (const item of tree.stmtsOf(items)) {
+      if (item.kind == StmtKind.Class && item.name == kHashMapName) {
+        return item;
+      }
+    }
+
+    return undefined;
+  }
+
+  public mapInstance(type: Type): Type | undefined {
+    const home = this.mapHome();
+    const decl = this.mapClass();
+    if (home == undefined || decl == undefined || type.kind != TypeKind.Dict) {
+      return undefined;
+    }
+
+    const value = this.mapValueType(type);
+
+    return this.lowering.values.types.declaredResolver.classInstance(
+      home,
+      decl,
+      [this.lowering.values.types.store.keyOf(type), value],
+    );
+  }
+
+  public readonly mapValueType(type: Type): Type {
+    if (type.kind != TypeKind.Dict || type.dict == DictKind.Set) {
+      return this.lowering.values.types.store.plain(TypeKind.Boolean);
+    }
+
+    return this.lowering.values.types.store.valueOf(type);
+  }
+
+  public setAdded(
+    frame: Frame,
+    type: Type,
+    owner: Expr,
+    passed: Read<CallArgument[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = passed[0];
+    if (argument == undefined || type.kind != TypeKind.Dict) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a call of Set.add",
+      );
+
+      return undefined;
+    }
+
+    const set = this.lowering.expressionLowering.value(frame, owner);
+    const given = this.lowering.arrayLiteralLowering.wantedValue(
+      frame,
+      tree.exprOf(argument.exprId),
+      this.lowering.values.types.store.keyOf(type),
+    );
+    if (set == undefined || given == undefined) {
+      return undefined;
+    }
+
+    const item = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      this.lowering.values.types.store.keyOf(type),
+      tree.exprOf(argument.exprId).loc,
+    );
+    if (item == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kMapModule, name: kSetAddName };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [this.lowering.values.types.store.keyOf(type)],
+      [set, item],
+      loc,
+    );
+
+    return set;
+  }
+
+  public mapMade(
+    frame: Read<Frame>,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const instance = this.mapInstance(type);
+    const decl = this.mapClass();
+    const ctor = tree.functionsOf(decl?.constructorsList)[0];
+    if (instance == undefined || decl == undefined || ctor == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a map of these types",
+      );
+
+      return undefined;
+    }
+
+    const layout = this.lowering.layoutLowering.layoutOf(instance);
+    const target = this.lowering.classLowering.methodTarget(
+      instance,
+      decl,
+      ctor,
+    );
+    if (layout == undefined || target == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a map of these types",
+      );
+
+      return undefined;
+    }
+
+    const object = this.lowering.classObjectLowering.allocated(frame, layout);
+    const callee = this.lowering.ir.declare(target.name, kVoidType, [
+      kPointerType,
+    ]);
+
+    frame.made.call(callee, [object]);
+
+    return { type: kPointerType, value: object, tz: type, owned: true };
+  }
+
+  public mapMethod(
+    frame: Frame,
+    type: Type,
+    name: string,
+    owner: Expr,
+    passed: Read<CallArgument[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const instance = this.mapInstance(type);
+    const decl = this.mapClass();
+    const fn = this.lowering.values.types.methodIndex.classMethodNamed(
+      decl,
+      name,
+    );
+    if (instance == undefined || decl == undefined || fn == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `a call of Map.${name}`,
+      );
+
+      return undefined;
+    }
+
+    const target = this.lowering.classLowering.methodTarget(instance, decl, fn);
+    const shape = target?.shape;
+    const result = this.lowering.classLowering.resultType(shape);
+    const params = this.lowering.classLowering.shapeTypesOf(shape);
+    if (target == undefined || result == undefined || params == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `a call of Map.${name}`,
+      );
+
+      return undefined;
+    }
+
+    const map = this.lowering.expressionLowering.value(frame, owner);
+    if (map == undefined) {
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const args = this.lowering.callLowering.callArguments(
+      frame,
+      passed,
+      target.shape,
+      loc,
+      fn,
+      kept,
+    );
+    if (args == undefined) {
+      return undefined;
+    }
+
+    const all = [kPointerType].concat(params);
+    const callee = this.lowering.ir.declare(target.name, result, all);
+    const value = frame.made.call(callee, [map.value].concat(args));
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+
+    if (result == kVoidType) {
+      return map;
+    }
+
+    const answer: IrValue = { type: result, value, tz: target.shape.result };
+    const returned = this.lowering.callLowering.receiverResult(
+      frame,
+      answer,
+      fn,
+      [map],
+      map,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, map);
+
+    return returned;
+  }
+
+  public mapListed(
+    frame: Frame,
+    name: string,
+    owner: Expr,
+    type: Type,
+  ): IrValue | undefined {
+    const map = this.lowering.expressionLowering.value(frame, owner);
+    if (map == undefined || type.kind != TypeKind.Dict) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kMapModule, name };
+    const value = this.mapValueType(type);
+    const items = [this.lowering.values.types.store.keyOf(type), value];
+    const listed = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      items,
+      [map],
+      owner.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, map);
+
+    return listed;
+  }
+
+  public mapGiven(
+    frame: Frame,
+    map: Expr,
+    call: CallExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    const type = this.lowering.chainLowering.typeOf(map);
+    const passed = tree.argumentsOf(call.argsList).slice(1);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.mapMethod(frame, type, "given", map, passed, call.loc);
+  }
+
+  private pairsShifted(
+    frame: Read<Frame>,
+    entries: IrValue,
+    type: Type,
+  ): IrValue {
+    const list = entries.tz;
+    if (type.kind != TypeKind.Dict || list.kind != TypeKind.Array) {
+      return entries;
+    }
+
+    const pair = this.lowering.values.types.store.itemOf(list);
+    const wanted = this.mapValueType(type);
+    if (
+      pair.kind != TypeKind.Tuple ||
+      !this.lowering.boxLowering.isBoxed(wanted)
+    ) {
+      return entries;
+    }
+
+    const items = this.lowering.values.types.store.itemsOf(pair);
+    const given = items[1];
+    if (given == undefined || this.lowering.boxLowering.isBoxed(given)) {
+      return entries;
+    }
+
+    const isShared = wanted.kind == TypeKind.Shareable;
+    const name = this.lowering.operatorLowering.pick(
+      isShared,
+      "pairsShared",
+      "pairsBoxed",
+    );
+    const target: RuntimeTarget = { module: kArrayModule, name };
+    const made = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      items,
+      [entries],
+      0,
+    );
+
+    return made ?? entries;
+  }
+
+  public mapFilled(
+    frame: Read<Frame>,
+    map: IrValue,
+    given: IrValue,
+    type: Type,
+  ): void {
+    const entries = this.pairsShifted(frame, given, type);
+    if (type.kind != TypeKind.Dict) {
+      return;
+    }
+
+    const isCopy = this.isCopyEntries(type);
+
+    if (this.isTzSet(type)) {
+      const name = this.lowering.operatorLowering.pick(
+        isCopy,
+        kSetAddedName,
+        kSetTakenName,
+      );
+      const target: RuntimeTarget = { module: kMapModule, name };
+
+      this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [this.lowering.values.types.store.keyOf(type)],
+        [map, entries],
+        0,
+      );
+
+      return;
+    }
+
+    const name = this.lowering.operatorLowering.pick(
+      isCopy,
+      kMapAddedName,
+      kMapTakenName,
+    );
+    const target: RuntimeTarget = { module: kMapModule, name };
+    const items = [
+      this.lowering.values.types.store.keyOf(type),
+      this.lowering.values.types.store.valueOf(type),
+    ];
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      items,
+      [map, entries],
+      0,
+    );
+  }
+
+  public isCopyEntries(type: Type): boolean {
+    if (type.kind != TypeKind.Dict) {
+      return true;
+    }
+
+    const isKeyCopy = this.lowering.values.traitTypes.isCopy(
+      this.lowering.values.types.store.keyOf(type),
+    );
+    const isValueCopy =
+      type.dict == DictKind.Set ||
+      this.lowering.values.traitTypes.isCopy(
+        this.lowering.values.types.store.valueOf(type),
+      );
+
+    return isKeyCopy && isValueCopy;
+  }
+
+  public mapMoved(frame: Frame, source: Expr, type: Type): IrValue | undefined {
+    const map = this.lowering.expressionLowering.value(frame, source);
+    if (map == undefined) {
+      return undefined;
+    }
+
+    const moved: IrValue = {
+      type: map.type,
+      value: map.value,
+      tz: type,
+      owned: map.owned,
+      ownedFlag: map.ownedFlag,
+    };
+
+    return this.lowering.memoryLowering.owning(frame, moved);
+  }
+}

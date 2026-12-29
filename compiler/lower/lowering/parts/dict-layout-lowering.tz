@@ -1,0 +1,197 @@
+import { DictLayout } from "../types/lowering.types.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kDictLayoutFlag,
+  kFlagType,
+  kMapDrop,
+  kMapLayout,
+  kPointerType,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class DictLayoutLowering {
+  private readonly dictLayouts: Map<int, DictLayout>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.dictLayouts = new Map<int, DictLayout>();
+  }
+
+  public dictLayout(type: Type): DictLayout | undefined {
+    const known = this.dictLayouts.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+    if (type.kind != TypeKind.Dict) {
+      return undefined;
+    }
+
+    const isSet = type.dict == DictKind.Set;
+    const key = this.lowering.descriptorLowering.descriptor(
+      this.lowering.values.types.store.keyOf(type),
+    );
+    const value = this.dictValueDescriptor(type, isSet);
+    const keyIr = this.lowering.typeLowering.irType(
+      this.lowering.values.types.store.keyOf(type),
+    );
+    const valueIr = this.lowering.typeLowering.irType(
+      this.lowering.values.types.store.valueOf(type),
+    );
+    if (key == undefined || value == undefined) {
+      return undefined;
+    }
+    if (keyIr == undefined || valueIr == undefined) {
+      return undefined;
+    }
+
+    const keyOffset = this.lowering.layoutLowering.aligned(
+      8,
+      this.lowering.typeLowering.alignOf(
+        this.lowering.values.types.store.keyOf(type),
+      ),
+    );
+    const keyEnd =
+      keyOffset +
+      this.lowering.typeLowering.sizeOf(
+        this.lowering.values.types.store.keyOf(type),
+      );
+    const valueOffset = this.dictValueOffset(type, isSet, keyEnd);
+    const size = this.dictEntrySize(type, isSet, keyEnd, valueOffset);
+    const descriptor = this.dictDescriptor(
+      type,
+      key,
+      value,
+      size,
+      keyOffset,
+      valueOffset,
+    );
+    const layout: DictLayout = {
+      descriptor,
+      keyOffset,
+      valueOffset,
+      key: keyIr,
+      value: valueIr,
+    };
+
+    this.dictLayouts.set(type.id, layout);
+
+    return layout;
+  }
+
+  private dictValueDescriptor(
+    type: Type,
+    isSet: boolean,
+  ): LLVMValue | undefined {
+    if (isSet || type.kind != TypeKind.Dict) {
+      return this.lowering.ir.zero(kPointerType);
+    }
+
+    return this.lowering.descriptorLowering.descriptor(
+      this.lowering.values.types.store.valueOf(type),
+    );
+  }
+
+  private dictValueOffset(type: Type, isSet: boolean, keyEnd: int): int {
+    if (isSet || type.kind != TypeKind.Dict) {
+      return 0;
+    }
+
+    return this.lowering.layoutLowering.aligned(
+      keyEnd,
+      this.lowering.typeLowering.alignOf(
+        this.lowering.values.types.store.valueOf(type),
+      ),
+    );
+  }
+
+  private dictEntrySize(
+    type: Type,
+    isSet: boolean,
+    keyEnd: int,
+    valueOffset: int,
+  ): int {
+    if (type.kind != TypeKind.Dict) {
+      return keyEnd;
+    }
+
+    const keyAlign = this.lowering.typeLowering.alignOf(
+      this.lowering.values.types.store.keyOf(type),
+    );
+    if (isSet) {
+      return this.lowering.layoutLowering.aligned(
+        keyEnd,
+        Math.max(4, keyAlign),
+      );
+    }
+
+    const end =
+      valueOffset +
+      this.lowering.typeLowering.sizeOf(
+        this.lowering.values.types.store.valueOf(type),
+      );
+    const valueAlign = this.lowering.typeLowering.alignOf(
+      this.lowering.values.types.store.valueOf(type),
+    );
+    const align = Math.max(4, Math.max(keyAlign, valueAlign));
+
+    return this.lowering.layoutLowering.aligned(end, align);
+  }
+
+  private dictDescriptor(
+    type: Type,
+    key: LLVMValue,
+    value: LLVMValue,
+    size: int,
+    keyOffset: int,
+    valueOffset: int,
+  ): LLVMValue {
+    const none = this.lowering.ir.zero(kPointerType);
+    const dropName = this.lowering.dictSourceLowering.dictsHelper(kMapDrop);
+    const drop = this.lowering.ir.declare(dropName, kVoidType, [kPointerType]);
+    const head = this.lowering.ir.constStruct([
+      drop.fn,
+      none,
+      this.lowering.ir.integer(kFlagType, "0"),
+      this.lowering.ir.integer(kFlagType, `${kDictLayoutFlag}`),
+      none,
+      this.lowering.ir.integer(kFlagType, "0"),
+      this.lowering.ir.integer(
+        kFlagType,
+        `${this.lowering.classLowering.nextClassId()}`,
+      ),
+    ]);
+    const kind = this.dictKindNumber(type);
+    const descriptor = this.lowering.ir.constStruct([
+      head,
+      key,
+      value,
+      this.lowering.ir.integer(kFlagType, `${kind}`),
+      this.lowering.ir.integer(kFlagType, `${size}`),
+      this.lowering.ir.integer(kFlagType, `${keyOffset}`),
+      this.lowering.ir.integer(kFlagType, `${valueOffset}`),
+    ]);
+    const name = this.lowering.ir.uniqueName("tz.layout.dict.");
+
+    return this.lowering.ir.global(name, kMapLayout, descriptor, true);
+  }
+
+  private readonly dictKindNumber(type: Type): int {
+    if (type.kind != TypeKind.Dict) {
+      return 0;
+    }
+
+    switch (type.dict) {
+      case DictKind.Record:
+        return 0;
+      case DictKind.Map:
+        return 1;
+      default:
+        return 2;
+    }
+  }
+}

@@ -1,0 +1,471 @@
+import {
+  FlowState,
+  Held,
+  JumpKind,
+  Loan,
+  LoopEntry,
+  Place,
+} from "../types/ownership-check.types.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DoWhileStmt,
+  ForOfStmt,
+  ForStmt,
+  JumpStmt,
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class LoopOwnership {
+  private readonly breakStates: FlowState[][];
+  private readonly walkedShells: Map<int, int>;
+  private readonly continueStates: FlowState[][];
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.breakStates = [];
+    this.walkedShells = new Map<int, int>();
+    this.continueStates = [];
+  }
+
+  public walkLoop(
+    stmt: Stmt,
+    cond: Expr | undefined,
+    body: Stmt | undefined,
+    step: Expr | undefined,
+  ): void {
+    let left = this.ownershipCheck.flowOwnership.snapshot();
+    const known = this.ownershipCheck.ownershipCheckContext.moveOrder.length;
+    let isSettled = false;
+
+    this.openJumps(JumpKind.Loop, stmt);
+
+    while (!isSettled) {
+      this.ownershipCheck.moveUseOwnership.forgetMoves(known);
+
+      const entry = this.loopEntry();
+
+      if (cond != undefined) {
+        this.ownershipCheck.looseValueOwnership.evaluateWhole(cond);
+      }
+
+      left = this.ownershipCheck.flowOwnership.snapshot();
+
+      const isEnded = this.walkLoopBody(body);
+
+      if (step != undefined) {
+        this.ownershipCheck.ownershipCheckContext.unusedResult = step.id;
+        this.ownershipCheck.looseValueOwnership.evaluateWhole(step);
+      }
+
+      isSettled = isEnded ? this.leaveEntry(entry) : this.joinEntry(entry);
+    }
+
+    left.isDead =
+      this.ownershipCheck.values.types.expressionShapes.isForever(cond);
+
+    this.ownershipCheck.flowOwnership.enter(left);
+    this.closeJumps();
+  }
+
+  public walkFor(stmt: ForStmt): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const init = tree.stmtAt(stmt.initId);
+    if (init != undefined) {
+      this.ownershipCheck.statementOwnership.walkStatement(init);
+    }
+
+    this.walkLoop(
+      stmt,
+      tree.exprAt(stmt.condId),
+      tree.stmtAt(stmt.bodyId),
+      tree.exprAt(stmt.stepId),
+    );
+  }
+
+  public walkDoWhile(stmt: DoWhileStmt): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const cond = tree.exprOf(stmt.condId);
+    let left = this.ownershipCheck.flowOwnership.snapshot();
+    const known = this.ownershipCheck.ownershipCheckContext.moveOrder.length;
+    let isSettled = false;
+
+    this.openJumps(JumpKind.Loop, stmt);
+
+    while (!isSettled) {
+      this.ownershipCheck.moveUseOwnership.forgetMoves(known);
+
+      const entry = this.loopEntry();
+      const body = tree.stmtOf(stmt.bodyId);
+
+      const isEnded = this.walkLoopBody(body);
+
+      this.ownershipCheck.looseValueOwnership.evaluateWhole(cond);
+      left = this.ownershipCheck.flowOwnership.snapshot();
+      left.isDead =
+        isEnded ||
+        this.ownershipCheck.values.types.expressionShapes.isForever(cond);
+      isSettled = isEnded ? this.leaveEntry(entry) : this.joinEntry(entry);
+    }
+
+    this.ownershipCheck.flowOwnership.enter(left);
+    this.closeJumps();
+  }
+
+  public walkForOf(stmt: ForOfStmt): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const key = stmt.binding.loc;
+    const isBound = this.ownershipCheck.variableOwnership.hasVariable(key);
+    const iterable = tree.exprOf(stmt.iterableId);
+    const operand = this.ownershipCheck.expressionOwnership.evaluate(iterable);
+
+    this.ownershipCheck.objectValueOwnership.walkedIterator(
+      true,
+      iterable,
+      operand,
+    );
+    this.ownershipCheck.filledPlaceOwnership.fillIterable(iterable);
+
+    if (isBound) {
+      const end = this.ownershipCheck.useOwnership.lastLocOf(stmt);
+
+      this.ownershipCheck.placeOwnership.revive(key);
+      this.ownershipCheck.variableOwnership.arrive(key);
+      this.ownershipCheck.variableOwnership.noteBinding(key);
+      this.ownershipCheck.variableOwnership.setLastUse(key, end + 1);
+      this.ownershipCheck.statementOwnership.bindElement(key, operand, stmt);
+      this.ownershipCheck.lookSourceOwnership.noteLookSource(key, iterable);
+      this.ownershipCheck.generatorOwnership.holdGenerator(key, iterable);
+      this.ownershipCheck.statementOwnership.noteBorrowDecl(key, key);
+      this.ownershipCheck.statementOwnership.checkUsingElement(key, stmt);
+    }
+
+    const known = this.ownershipCheck.ownershipCheckContext.moveOrder.length;
+    const isShell =
+      this.ownershipCheck.lookArrayOwnership.isLookSource(iterable) &&
+      this.ownershipCheck.lookArrayOwnership.isOwnShell(operand);
+    let isSettled = false;
+
+    const shell =
+      this.ownershipCheck.flowOwnership.placeIn(operand)?.root ?? -1;
+
+    if (isShell) {
+      this.walkedShells.set(shell, stmt.loc);
+    }
+
+    this.openJumps(JumpKind.Loop, stmt);
+
+    while (!isSettled) {
+      this.ownershipCheck.moveUseOwnership.forgetMoves(known);
+
+      const entry = this.loopEntry();
+
+      if (isBound) {
+        this.ownershipCheck.variableOwnership.arrive(key);
+        this.ownershipCheck.filledPlaceOwnership.noteFilled(key);
+      }
+
+      const body = tree.stmtOf(stmt.bodyId);
+
+      const isEnded = this.walkLoopBody(body);
+
+      this.ownershipCheck.filledPlaceOwnership.freeBinding(key, stmt);
+      this.ownershipCheck.variableOwnership.endScope(stmt);
+
+      if (isBound) {
+        this.ownershipCheck.placeOwnership.revive(key);
+      }
+
+      isSettled = isEnded ? this.leaveEntry(entry) : this.joinEntry(entry);
+    }
+    if (isShell) {
+      this.walkedShells.delete(shell);
+    }
+
+    this.closeJumps();
+  }
+
+  public checkWalkedShell(place: Read<Place>, loc: int): boolean {
+    const from = this.walkedShells.get(place.root);
+    if (place.depth > 0 || from == undefined) {
+      return false;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.placeText(place);
+    const other = this.ownershipCheck.hintOwnership.lineOf(from);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnLoopChanged,
+      { word, other },
+    );
+
+    return true;
+  }
+
+  private leaveEntry(entry: Own<LoopEntry>): boolean {
+    this.ownershipCheck.codeStepOwnership.closeLoopStep(entry.head);
+    this.ownershipCheck.flowOwnership.enter(entry.state);
+
+    return true;
+  }
+
+  private walkLoopBody(body: Stmt | undefined): boolean {
+    if (body != undefined) {
+      this.ownershipCheck.statementOwnership.walkStatement(body);
+    }
+
+    this.landContinues();
+
+    if (body != undefined) {
+      this.ownershipCheck.variableOwnership.endScope(body);
+    }
+
+    const isEnded = this.ownershipCheck.ownershipCheckContext.state.isDead;
+    if (isEnded) {
+      const at = this.ownershipCheck.codeStepOwnership.startStep();
+
+      this.ownershipCheck.ownershipCheckContext.state.at = at;
+    }
+
+    this.ownershipCheck.ownershipCheckContext.state.isDead = false;
+
+    return isEnded;
+  }
+
+  private loopEntry(): LoopEntry {
+    const head = this.ownershipCheck.codeStepOwnership.loopStep();
+
+    return {
+      state: this.ownershipCheck.flowOwnership.snapshot(),
+      links: this.linkCount(),
+      head,
+    };
+  }
+
+  private joinEntry(entry: Own<LoopEntry>): boolean {
+    this.ownershipCheck.codeStepOwnership.closeLoopStep(entry.head);
+
+    const live = this.ownershipCheck.flowOwnership.snapshot();
+    const added = this.withoutCovered(entry.state, live);
+    const joined = this.ownershipCheck.placeOwnership.merged(
+      entry.state,
+      added,
+    );
+    const isSame =
+      entry.links == this.linkCount() && this.isSameState(entry.state, joined);
+
+    this.ownershipCheck.flowOwnership.enter(joined);
+
+    return isSame;
+  }
+
+  private readonly withoutCovered(
+    entry: Read<FlowState>,
+    live: Read<FlowState>,
+  ): FlowState {
+    const known = entry.held;
+    const given = live.held;
+    if (known == undefined || given == undefined) {
+      return this.ownershipCheck.placeOwnership.copyState(live);
+    }
+
+    const held = new Map<int, Held>();
+
+    for (const [key, one] of given) {
+      const before = known.get(key);
+      if (before == undefined) {
+        held.set(
+          key,
+          this.ownershipCheck.flowOwnership.heldSame(one, one.isGone),
+        );
+
+        continue;
+      }
+
+      const loans = this.uncoveredLoans(before.loans, one.loans);
+
+      held.set(key, {
+        holding: one.holding,
+        loans,
+        isEmpty: one.isEmpty,
+        isGone: one.isGone,
+        lost: one.lost,
+      });
+    }
+
+    return {
+      moved: live.moved.slice(),
+      filled: live.filled.slice(),
+      isDead: live.isDead,
+      at: live.at,
+      held,
+    };
+  }
+
+  private readonly uncoveredLoans(
+    known: Read<readonly Loan[]>,
+    loans: Read<readonly Loan[]>,
+  ): Loan[] {
+    return loans.filter(
+      (loan) => !known.some((wide) => this.isWiderLoan(wide, loan)),
+    );
+  }
+
+  private readonly isWiderLoan(wide: Loan, loan: Loan): boolean {
+    const isSameReach = (wide.inside == true) == (loan.inside == true);
+
+    return (
+      isSameReach &&
+      wide.kind == loan.kind &&
+      wide.frozen == loan.frozen &&
+      this.ownershipCheck.placeOwnership.isPrefix(wide.place, loan.place)
+    );
+  }
+
+  private readonly linkCount(): int {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    let count: int = 0;
+    if (frame == undefined) {
+      return count;
+    }
+
+    for (const variable of frame.variables.values()) {
+      count += variable.captured.length + variable.changed.length;
+    }
+
+    return count;
+  }
+
+  private readonly isSameState(
+    first: Read<FlowState>,
+    second: Read<FlowState>,
+  ): boolean {
+    const known = first.held;
+    const held = second.held;
+    if (
+      known == undefined ||
+      held == undefined ||
+      known.size != held.size ||
+      first.filled.length != second.filled.length ||
+      first.moved.length != second.moved.length
+    ) {
+      return false;
+    }
+
+    for (const [key, entry] of held) {
+      const before = known.get(key);
+      if (before == undefined || !this.isSameHeld(before, entry)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly isSameHeld(first: Read<Held>, second: Read<Held>): boolean {
+    const isSameLost = (first.lost == undefined) == (second.lost == undefined);
+
+    return (
+      isSameLost &&
+      first.holding == second.holding &&
+      first.isEmpty == second.isEmpty &&
+      first.isGone == second.isGone &&
+      first.loans.length == second.loans.length
+    );
+  }
+
+  public openJumps(kind: JumpKind, stmt: Stmt): void {
+    this.ownershipCheck.ownershipCheckContext.jumpScopes.push({ kind, stmt });
+    this.breakStates.push([]);
+    this.continueStates.push([]);
+  }
+
+  public jumped(stmt: JumpStmt): void {
+    const isBreak = stmt.kind == StmtKind.Break;
+
+    if (!this.ownershipCheck.ownershipCheckContext.state.isDead) {
+      for (
+        let index =
+          this.ownershipCheck.ownershipCheckContext.jumpScopes.length - 1;
+        index >= 0;
+        index--
+      ) {
+        const kind =
+          this.ownershipCheck.ownershipCheckContext.jumpScopes[index]?.kind ??
+          JumpKind.Label;
+        if (!this.isLanding(kind, stmt)) {
+          continue;
+        }
+
+        this.ownershipCheck.filledPlaceOwnership.freeJumped(index, isBreak);
+        this.jumpNoted(index, isBreak);
+
+        if (stmt.label == "") {
+          break;
+        }
+      }
+    }
+
+    this.ownershipCheck.ownershipCheckContext.state.isDead = true;
+  }
+
+  private readonly isLanding(kind: JumpKind, stmt: JumpStmt): boolean {
+    if (stmt.kind == StmtKind.Continue) {
+      return kind == JumpKind.Loop;
+    }
+
+    return stmt.label != "" || kind != JumpKind.Label;
+  }
+
+  private jumpNoted(index: int, isBreak: boolean): void {
+    const copy = this.ownershipCheck.flowOwnership.snapshot();
+
+    if (isBreak) {
+      const breaks = this.breakStates[index];
+      if (breaks != undefined) {
+        breaks.push(copy);
+      }
+
+      return;
+    }
+
+    const continues = this.continueStates[index];
+    if (continues != undefined) {
+      continues.push(copy);
+    }
+  }
+
+  private landContinues(): void {
+    const states = this.continueStates.pop();
+    if (states == undefined) {
+      return;
+    }
+
+    for (const entry of states) {
+      this.ownershipCheck.flowOwnership.joinWith(entry);
+    }
+
+    this.continueStates.push([]);
+  }
+
+  public closeJumps(): void {
+    const states = this.breakStates.pop();
+
+    this.continueStates.pop();
+    this.ownershipCheck.ownershipCheckContext.jumpScopes.pop();
+
+    if (states == undefined) {
+      return;
+    }
+
+    for (const entry of states) {
+      this.ownershipCheck.flowOwnership.joinWith(entry);
+    }
+  }
+}

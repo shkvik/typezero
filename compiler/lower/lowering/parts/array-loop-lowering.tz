@@ -1,0 +1,441 @@
+import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  ArrayLitExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ForOfStmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kEntriesLoop,
+  kIntType,
+  kKeysLoop,
+  kPointerType,
+  kValuesLoop,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, ListLoop, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ArrayLoopLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  private loopArrayType(iterated: Type | undefined, item: Type): Type {
+    if (iterated != undefined && iterated.kind == TypeKind.Array) {
+      return this.lowering.values.types.store.sameArrayOf(iterated, item);
+    }
+
+    return this.lowering.values.types.store.arrayOf(item);
+  }
+
+  public forOfLoop(frame: Frame, statement: ForOfStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const written = tree.exprOf(statement.iterableId);
+    const listing = this.listLoopOf(frame, statement);
+    const iterableExpr = listing?.array ?? written;
+    const iterated = this.lowering.chainLowering.typeIn(frame, iterableExpr);
+    if (
+      iterated != undefined &&
+      this.lowering.typeLowering.isString(iterated)
+    ) {
+      return this.lowering.textCharLowering.textLoop(frame, statement);
+    }
+
+    if (this.lowering.generatorLowering.generatorLoop(frame, statement)) {
+      return;
+    }
+
+    const mapLoop = this.lowering.mapLoopLowering.mapLoopOf(frame, statement);
+    if (mapLoop != undefined) {
+      return this.lowering.mapLoopLowering.mapLoop(frame, statement, mapLoop);
+    }
+
+    const isJsonKeys =
+      statement.keys && this.lowering.jsonValueLowering.isJsonish(iterated);
+    let itemType = this.loopItemType(frame, iterableExpr);
+
+    if (isJsonKeys) {
+      itemType = this.lowering.values.types.store.plain(TypeKind.String);
+    }
+
+    const binding = statement.binding;
+    const isPlain = !statement.isAwait && (!statement.keys || isJsonKeys);
+    if (itemType == undefined || !isPlain) {
+      return this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        statement.loc,
+        "this loop",
+      );
+    }
+
+    let iterable = this.loopArrayType(iterated, itemType);
+
+    if (isJsonKeys) {
+      iterable = this.lowering.values.types.store.arrayOf(itemType);
+    }
+
+    const cond = frame.made.block("for.of.cond");
+    const body = frame.made.block("for.of.body");
+    const end = frame.made.block("for.of.end");
+
+    this.lowering.memoryLowering.openScope(frame);
+
+    const target = this.lowering.loopLowering.loopTarget(frame, end, cond);
+    let source = this.lowering.optionalLowering.loopSourceValue(
+      frame,
+      iterableExpr,
+    );
+
+    if (isJsonKeys && source != undefined) {
+      source = this.lowering.jsonCallLowering.jsonLoopKeys(
+        frame,
+        source,
+        statement.loc,
+      );
+    }
+
+    if (source != undefined && source.tz.kind == TypeKind.Tuple) {
+      source = this.lowering.tupleListLowering.tupleListed(
+        frame,
+        source,
+        itemType,
+        statement.loc,
+      );
+    }
+
+    const element = this.lowering.typeLowering.irType(itemType);
+    if (source == undefined || element == undefined) {
+      return;
+    }
+
+    const holder: Place = {
+      pointer: frame.made.slot(kPointerType, "for.iterable"),
+      type: kPointerType,
+      tz: iterable,
+      owner: frame.id,
+      flag: this.lowering.functionLowering.dropFlag(frame, true),
+    };
+    const counter = frame.made.slot(kIntType, "for.index");
+    const none = this.lowering.ir.zero(kPointerType);
+
+    frame.made.entryStore(none, holder.pointer);
+    this.lowering.memoryLowering.keepPlace(frame, holder);
+    this.lowering.variableLowering.flaggedInitialized(
+      frame,
+      holder,
+      source,
+      source.ownedFlag,
+    );
+    frame.made.store(this.lowering.ir.zero(kIntType), counter);
+    frame.made.open(cond);
+
+    const array = frame.made.load(kPointerType, holder.pointer);
+    const index = frame.made.load(kIntType, counter);
+    const length = this.lowering.arrayLowering.arrayLength(frame, array);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      index,
+      length,
+    );
+
+    frame.made.conditionalBranch(isInside, body, end);
+    frame.made.open(body);
+    this.lowering.memoryLowering.openScope(frame);
+
+    const data = this.lowering.arrayLowering.arrayData(frame, array);
+    const address = frame.made.element(element, data, index);
+    const item = frame.made.load(element, address);
+    const one = this.lowering.ir.integer(kIntType, "1");
+
+    const next = frame.made.binary(IrOpcode.Add, index, one);
+
+    frame.made.store(next, counter);
+
+    const isTaken =
+      listing == undefined &&
+      this.lowering.arenaLowering.isTakenItem(
+        source,
+        iterableExpr,
+        element,
+        itemType,
+        this.isOwnBinding(frame, statement),
+      );
+
+    this.lowering.ledgerLowering.popNamed(item, array, itemType, isTaken);
+
+    if (isTaken) {
+      this.lowering.actHolderLowering.emptied(frame, element, address);
+    } else {
+      this.lowering.ledgerLowering.itemPlaced(
+        address,
+        array,
+        itemType,
+        HeapKind.Field,
+      );
+    }
+
+    const looked: IrValue = {
+      type: element,
+      value: item,
+      tz: itemType,
+      owned: isTaken,
+    };
+    const staticItem = this.lowering.arenaLowering.staticOrSame(
+      looked,
+      source.isStatic == true,
+    );
+
+    if (listing == undefined) {
+      this.loopItem(frame, statement, staticItem, address);
+    } else {
+      this.listItemBound(frame, statement, listing, staticItem, index);
+    }
+
+    frame.loops.push(target);
+    this.listLoopBody(frame, statement, listing);
+    frame.loops.pop();
+    this.lowering.memoryLowering.closeScope(frame);
+    this.lowering.statementLowering.jumpTo(frame, cond);
+    frame.made.open(end);
+    this.lowering.memoryLowering.closeScope(frame);
+  }
+
+  private listLoopOf(frame: Frame, statement: ForOfStmt): ListLoop | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const written = tree.exprOf(statement.iterableId);
+    if (
+      statement.isAwait ||
+      statement.keys ||
+      written.kind != ExprKind.Call ||
+      tree.argumentsOf(written.argsList).length != 0
+    ) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(written.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const array = tree.exprOf(callee.objectId);
+    const kind = callee.name;
+    const isListing =
+      kind == kKeysLoop || kind == kValuesLoop || kind == kEntriesLoop;
+    if (
+      !isListing ||
+      this.lowering.chainLowering.typeIn(frame, array)?.kind != TypeKind.Array
+    ) {
+      return undefined;
+    }
+    if (
+      kind == kEntriesLoop &&
+      this.lowering.mapLoopLowering.pairNames(statement) == undefined
+    ) {
+      return undefined;
+    }
+
+    return { array, kind };
+  }
+
+  private listItemBound(
+    frame: Frame,
+    statement: ForOfStmt,
+    listing: Read<ListLoop>,
+    item: IrValue,
+    index: LLVMValue,
+  ): void {
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const position: IrValue = { type: kIntType, value: index, tz };
+    if (listing.kind == kKeysLoop) {
+      return this.loopItem(frame, statement, position);
+    }
+    if (listing.kind == kValuesLoop) {
+      return this.loopItem(frame, statement, item);
+    }
+
+    for (const decl of this.lowering.mapLoopLowering.pairNames(statement) ??
+      []) {
+      if (this.lowering.mapLoopLowering.pairIndex(decl, statement) == 0) {
+        this.lowering.mapLoopLowering.pairBound(frame, decl, position);
+      } else {
+        this.lowering.mapLoopLowering.pairBound(frame, decl, item);
+      }
+    }
+  }
+
+  private listLoopBody(
+    frame: Frame,
+    statement: ForOfStmt,
+    listing: Read<ListLoop | undefined>,
+  ): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const body = tree.stmtOf(statement.bodyId);
+    if (listing?.kind != kEntriesLoop || body.kind != StmtKind.Block) {
+      return this.lowering.statementLowering.statement(frame, body);
+    }
+
+    this.lowering.statementLowering.statements(
+      frame,
+      tree.stmtsOf(body.bodyList).slice(1),
+    );
+  }
+
+  private readonly isOwnBinding(
+    frame: Read<Frame>,
+    statement: ForOfStmt,
+  ): boolean {
+    const binding = statement.binding;
+    const key = this.lowering.framePlaces.placeKey(frame.module, binding.loc);
+
+    return !this.lowering.loweringContext.borrows.has(key);
+  }
+
+  public loopItemType(frame: Frame, expr: Expr): Type | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.typeIn(frame, expr);
+    const listed = this.lowering.dictSourceLowering.listedDict(expr);
+    if (listed != undefined) {
+      const objectExpr = tree.exprOf(listed.objectId);
+      const object = this.lowering.chainLowering.typeOf(objectExpr);
+      if (object == undefined) {
+        return undefined;
+      }
+
+      return this.lowering.dictSourceLowering.dictItemType(
+        object,
+        this.lowering.dictSourceLowering.isKeyList(listed),
+      );
+    }
+    if (type?.kind != TypeKind.Array && expr.kind == ExprKind.ArrayLit) {
+      return this.spreadItemType(frame, expr);
+    }
+    if (type == undefined) {
+      return undefined;
+    }
+    if (type.kind == TypeKind.Array) {
+      return this.lowering.values.types.store.itemOf(type);
+    }
+    if (type.kind == TypeKind.Tuple) {
+      return this.lowering.tupleListLowering.tupleItem(type);
+    }
+    if (type.kind == TypeKind.Dict && type.dict == DictKind.Set) {
+      return this.lowering.values.types.store.keyOf(type);
+    }
+    if (type.kind == TypeKind.Dict && type.dict == DictKind.Map) {
+      return this.entryType(type);
+    }
+
+    return undefined;
+  }
+
+  private spreadItemType(frame: Frame, expr: ArrayLitExpr): Type | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const items = tree.elementsOf(expr.elementsList);
+    const first = items[0];
+    if (first == undefined || items.length != 1 || !first.spread) {
+      return undefined;
+    }
+
+    const spread = tree.exprAt(first.exprId);
+    if (spread == undefined) {
+      return undefined;
+    }
+
+    return this.loopItemType(frame, spread);
+  }
+
+  private entryType(map: Type): Type {
+    const key = this.lowering.values.types.store.keyOf(map);
+    const value = this.lowering.values.types.store.valueOf(map);
+    if (this.lowering.mapLowering.isTzMap(map)) {
+      return this.lowering.values.types.store.lentTuple([key, value]);
+    }
+
+    return this.lowering.values.types.store.plainTuple([key, value]);
+  }
+
+  public loopSource(frame: Frame, expr: Expr): IrValue | undefined {
+    const type = this.lowering.chainLowering.typeIn(frame, expr);
+    if (type != undefined && type.kind == TypeKind.Dict) {
+      if (type.dict == DictKind.Map) {
+        return this.lowering.dictSourceLowering.dictEntries(frame, expr, type);
+      }
+
+      return this.lowering.dictSourceLowering.dictItems(frame, expr, true);
+    }
+    if (type?.kind != TypeKind.Array && expr.kind == ExprKind.ArrayLit) {
+      const item = this.spreadItemType(frame, expr);
+      if (item == undefined) {
+        return undefined;
+      }
+
+      const list = this.lowering.values.types.store.arrayOf(item);
+
+      return this.lowering.arrayLiteralLowering.arrayLiteralOf(
+        frame,
+        expr,
+        list,
+      );
+    }
+
+    return this.lowering.dictSourceLowering.sourceItems(frame, expr);
+  }
+
+  public loopItem(
+    frame: Frame,
+    statement: ForOfStmt,
+    item: IrValue,
+    address?: LLVMValue,
+  ): void {
+    const binding = statement.binding;
+    const variable = this.lowering.values.variableTypes.variableOf(
+      frame.module,
+      binding.loc,
+    );
+    const declared = this.lowering.genericLowering.boundOrNone(variable);
+    const isUnknown = declared == undefined || declared.kind == TypeKind.Error;
+    const place = this.lowering.statementLowering.boundPlace(
+      frame,
+      binding,
+      item.tz,
+      isUnknown,
+    );
+    if (place == undefined) {
+      return;
+    }
+    if (place.view != undefined) {
+      return this.lowering.recordPlaceLowering.viewItem(
+        frame,
+        place,
+        item,
+        address,
+      );
+    }
+
+    const value = this.lowering.numberLowering.converted(
+      frame,
+      item,
+      place.tz,
+      binding.loc,
+    );
+    if (value != undefined) {
+      this.lowering.variableLowering.initialized(frame, place, value);
+    }
+  }
+}

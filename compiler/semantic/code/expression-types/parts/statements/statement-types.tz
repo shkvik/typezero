@@ -1,0 +1,642 @@
+import { replace } from "tz:mem";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ForOfStmt,
+  ForStmt,
+  IfStmt,
+  LabeledStmt,
+  Stmt,
+  StmtKind,
+} from "../../../../../program/ast/types/ast.types.statements.tz";
+import {
+  TupleType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { FunctionFrame } from "../../types/expression-types.types.tz";
+import { TruthUse } from "../../../../flow/truth-rules/types/truth-rules.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class StatementTypes {
+  private readonly checkedModules: Set<int>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.checkedModules = new Set<int>();
+  }
+
+  public checkModule(module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const opened = this.expressionTypes.types.program.modules[module];
+    if (opened == undefined || this.checkedModules.has(module)) {
+      return;
+    }
+
+    const frame: FunctionFrame = {
+      isAsync: false,
+      returns: [],
+      recursive: [],
+      hasEmptyReturn: false,
+      guard: {},
+    };
+
+    this.checkedModules.add(module);
+    const items = tree.stmtsOf(opened.file.itemsList);
+
+    this.walkStatements(items, frame, module);
+  }
+
+  public walkStatements(
+    statements: Read<Stmt[]>,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const made = this.expressionTypes.expressionTypesContext.freedMade;
+
+    for (let index = 0; index < statements.length; index++) {
+      const statement = statements[index];
+      if (statement == undefined) {
+        continue;
+      }
+
+      this.walkStatement(statement, frame, module);
+
+      if (statement.kind == StmtKind.VarDecl && statement.isUsing) {
+        this.expressionTypes.disposalTypes.usingCheck(
+          statement,
+          statements.slice(index + 1),
+          module,
+        );
+      }
+    }
+
+    this.expressionTypes.freedFactTypes.leftEffects(statements, made, module);
+  }
+
+  private walkOptionalStatement(
+    statement: Stmt | undefined,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    if (statement != undefined) {
+      this.walkStatement(statement, frame, module);
+    }
+  }
+
+  private walkStatement(
+    statement: Stmt,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (statement.kind) {
+      case StmtKind.Block:
+        return this.walkStatements(
+          tree.stmtsOf(statement.bodyList),
+          frame,
+          module,
+        );
+      case StmtKind.VarDecl:
+        for (const decl of tree.declaratorsOf(statement.declsList)) {
+          const typeAnn = tree.typeRefAt(decl.typeAnnId);
+
+          this.expressionTypes.iterableTypes.iterableAnnotationCheck(
+            typeAnn,
+            module,
+          );
+          this.expressionTypes.effectTypes.declaredEffects(decl, module);
+          this.declaredFact(module, decl.loc);
+          this.expressionTypes.boundTypes.declaredBounds(decl, module);
+        }
+
+        return;
+      case StmtKind.Function:
+        const nestedGenericError =
+          this.expressionTypes.types.genericCallRules.nestedGenericCheck(
+            statement,
+            this.expressionTypes.iterableTypes.isTopFunction(statement, module),
+          );
+
+        this.expressionTypes.errors.writeFound(module, nestedGenericError);
+        this.expressionTypes.functionTypes.functionType(statement, module);
+
+        return;
+      case StmtKind.Class:
+        this.expressionTypes.expressionTypesContext.walkedClasses.add(
+          statement.id,
+        );
+        this.classPlaceCheck(statement, module);
+        this.expressionTypes.classTypes.walkClass(statement, module);
+        this.expressionTypes.disposalTypes.disposeCheck(statement, module);
+
+        return;
+      case StmtKind.Expr: {
+        const exprExpr = tree.exprOf(statement.exprId);
+        if (exprExpr.kind == ExprKind.Yield) {
+          const expr = tree.exprOf(statement.exprId);
+
+          this.expressionTypes.expressionTypesContext.unusedYields.add(expr.id);
+        }
+        if (exprExpr.kind == ExprKind.OptionalChain) {
+          this.expressionTypes.types.shared.noteStatement(exprExpr.id);
+        }
+
+        return this.statementUsed(
+          tree.exprOf(statement.exprId),
+          statement.loc,
+          module,
+        );
+      }
+      case StmtKind.If:
+        const thenStmt = tree.stmtOf(statement.thenStmtId);
+
+        this.bodyCheck(thenStmt, module);
+        const elseStmt = tree.stmtAt(statement.elseStmtId);
+
+        this.optionalBodyCheck(elseStmt, module);
+
+        return this.walkIf(statement, frame, module);
+      case StmtKind.While:
+        const body = tree.stmtOf(statement.bodyId);
+
+        this.bodyCheck(body, module);
+        this.expressionTypes.changeTypes.forgetLooped(statement, module);
+        this.expressionTypes.logicTypes.branchCheck(
+          tree.exprOf(statement.condId),
+          TruthUse.Condition,
+          module,
+        );
+
+        return this.walkLoop(
+          tree.exprOf(statement.condId),
+          tree.stmtOf(statement.bodyId),
+          frame,
+          module,
+        );
+      case StmtKind.DoWhile:
+        const bodyStmt = tree.stmtOf(statement.bodyId);
+
+        this.bodyCheck(bodyStmt, module);
+        this.expressionTypes.changeTypes.forgetLooped(statement, module);
+        this.expressionTypes.logicTypes.branchCheck(
+          tree.exprOf(statement.condId),
+          TruthUse.Condition,
+          module,
+        );
+
+        return this.walkLoop(
+          undefined,
+          tree.stmtOf(statement.bodyId),
+          frame,
+          module,
+        );
+      case StmtKind.For:
+        const statementBody = tree.stmtAt(statement.bodyId);
+
+        this.optionalBodyCheck(statementBody, module);
+        this.walkOptionalStatement(
+          tree.stmtAt(statement.initId),
+          frame,
+          module,
+        );
+        this.expressionTypes.changeTypes.forgetLooped(statement, module);
+        const cond = tree.exprAt(statement.condId);
+
+        this.conditionCheck(cond, module);
+
+        return this.walkFor(statement, frame, module);
+      case StmtKind.ForOf: {
+        this.bodyCheck(tree.stmtOf(statement.bodyId), module);
+        this.expressionTypes.forAwaitTypes.forAwaitCheck(statement, module);
+        this.loopVariableCheck(statement, module);
+        this.expressionTypes.variableTypes.localDoor(
+          module,
+          statement.binding.loc,
+        );
+        this.expressionTypes.changeTypes.forgetLooped(statement, module);
+        this.expressionTypes.effectTypes.walkEffects(
+          tree.exprOf(statement.iterableId),
+          module,
+        );
+        this.expressionTypes.rangeTypes.rememberLoopElement(statement, module);
+
+        const before = this.expressionTypes.narrowingTypes.factsCopy();
+
+        this.walkStatement(tree.stmtOf(statement.bodyId), frame, module);
+        this.expressionTypes.expressionTypesContext.facts = before;
+
+        return;
+      }
+      case StmtKind.Switch:
+        return this.expressionTypes.switchTypes.walkSwitch(
+          statement,
+          frame,
+          module,
+        );
+      case StmtKind.Labeled:
+        return this.walkLabeled(statement, frame, module);
+      case StmtKind.Return:
+        return this.expressionTypes.returnTypes.walkReturn(
+          statement,
+          frame,
+          module,
+        );
+      default:
+        return;
+    }
+  }
+
+  private walkLabeled(
+    statement: LabeledStmt,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const body = tree.stmtOf(statement.bodyId);
+    const before = this.expressionTypes.narrowingTypes.factsCopy();
+
+    this.walkStatement(body, frame, module);
+
+    if (this.expressionTypes.types.expressionShapes.hasBreak(body)) {
+      this.expressionTypes.expressionTypesContext.facts = before;
+      this.expressionTypes.changeTypes.forgetLooped(body, module);
+    }
+  }
+
+  private declaredFact(module: int, loc: int): void {
+    const door = this.expressionTypes.variableTypes.localDoor(module, loc);
+    const given = door?.given;
+    if (door == undefined || given == undefined) {
+      return;
+    }
+
+    const isNarrower =
+      door.type.kind == TypeKind.Union && given.id != door.type.id;
+    if (isNarrower) {
+      this.expressionTypes.expressionTypesContext.facts =
+        this.expressionTypes.types.flowRules.withFact(
+          this.expressionTypes.expressionTypesContext.facts,
+          `${module} ${loc}`,
+          given,
+        );
+    }
+  }
+
+  private walkIf(statement: IfStmt, frame: FunctionFrame, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const cond = tree.exprOf(statement.condId);
+
+    this.expressionTypes.logicTypes.branchCheck(
+      cond,
+      TruthUse.Condition,
+      module,
+    );
+
+    const thenFacts = this.expressionTypes.narrowingTypes.factsOf(
+      cond,
+      true,
+      module,
+    );
+    const elseFacts = this.expressionTypes.narrowingTypes.factsOf(
+      cond,
+      false,
+      module,
+    );
+    const before = this.expressionTypes.narrowingTypes.underFacts(thenFacts);
+    const thenStart = this.expressionTypes.narrowingTypes.factsCopy();
+
+    const thenStmt = tree.stmtOf(statement.thenStmtId);
+
+    this.walkStatement(thenStmt, frame, module);
+
+    const thenEnd = replace(
+      this.expressionTypes.expressionTypesContext.facts,
+      new Map<string, Type>(before),
+    );
+
+    this.expressionTypes.narrowingTypes.underFacts(elseFacts);
+
+    const elseStart = this.expressionTypes.narrowingTypes.factsCopy();
+
+    this.walkOptionalStatement(
+      tree.stmtAt(statement.elseStmtId),
+      frame,
+      module,
+    );
+
+    const elseEnd = replace(
+      this.expressionTypes.expressionTypesContext.facts,
+      new Map<string, Type>(before),
+    );
+    const isThenLeaving = this.isLeaving(
+      tree.stmtOf(statement.thenStmtId),
+      module,
+    );
+    const isElseLeaving = this.isLeaving(
+      tree.stmtAt(statement.elseStmtId),
+      module,
+    );
+
+    if (isThenLeaving && isElseLeaving) {
+      return;
+    }
+    if (isThenLeaving) {
+      this.expressionTypes.expressionTypesContext.facts = elseEnd;
+
+      return;
+    }
+    if (isElseLeaving) {
+      this.expressionTypes.expressionTypesContext.facts = thenEnd;
+
+      return;
+    }
+
+    this.expressionTypes.expressionTypesContext.facts =
+      this.expressionTypes.types.flowRules.branchesJoined(
+        before,
+        thenStart,
+        thenEnd,
+        elseStart,
+        elseEnd,
+      );
+  }
+
+  private readonly isLeaving(
+    statement: Stmt | undefined,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (statement == undefined) {
+      return false;
+    }
+    if (
+      this.expressionTypes.reachabilityTypes.isAlwaysReturning(
+        statement,
+        module,
+      )
+    ) {
+      return true;
+    }
+
+    switch (statement.kind) {
+      case StmtKind.Break:
+      case StmtKind.Continue:
+        return true;
+      case StmtKind.Block:
+        return tree
+          .stmtsOf(statement.bodyList)
+          .some((one) => this.isLeaving(one, module));
+      case StmtKind.If:
+        return (
+          this.isLeaving(tree.stmtOf(statement.thenStmtId), module) &&
+          this.isLeaving(tree.stmtAt(statement.elseStmtId), module)
+        );
+      default:
+        return false;
+    }
+  }
+
+  private walkLoop(
+    cond: Expr | undefined,
+    body: Stmt | undefined,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const facts = this.loopFacts(cond, module);
+    const before = this.expressionTypes.narrowingTypes.underFacts(facts);
+
+    this.walkOptionalStatement(body, frame, module);
+    this.expressionTypes.expressionTypesContext.facts = before;
+  }
+
+  private walkFor(statement: ForStmt, frame: FunctionFrame, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const cond = tree.exprAt(statement.condId);
+    const facts = this.loopFacts(cond, module);
+    const before = this.expressionTypes.narrowingTypes.underFacts(facts);
+
+    const body = tree.stmtAt(statement.bodyId);
+
+    this.walkOptionalStatement(body, frame, module);
+    const step = tree.exprAt(statement.stepId);
+
+    this.stepCheck(step, module);
+    this.expressionTypes.expressionTypesContext.facts = before;
+  }
+
+  private stepCheck(step: Expr | undefined, module: int): void {
+    if (step != undefined) {
+      this.statementUsed(step, undefined, module);
+    }
+  }
+
+  private statementUsed(expr: Expr, at: int | undefined, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Sequence) {
+      const type = this.expressionTypes.expressionTyping.typed(
+        expr,
+        undefined,
+        module,
+      );
+
+      this.expressionTypes.listenerLifeTypes.noteDroppedNew(expr, type, module);
+
+      return this.expressionTypes.statementValueTypes.usedCheck(
+        expr,
+        type,
+        at,
+        module,
+      );
+    }
+
+    let last = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+    for (const part of tree.exprsOf(expr.exprsList)) {
+      last = this.expressionTypes.expressionTyping.typed(
+        part,
+        undefined,
+        module,
+      );
+    }
+
+    this.expressionTypes.statementValueTypes.usedCheck(expr, last, at, module);
+  }
+
+  private loopFacts(cond: Expr | undefined, module: int): Map<string, Type> {
+    if (cond == undefined) {
+      return new Map<string, Type>();
+    }
+
+    return this.expressionTypes.narrowingTypes.factsOf(cond, true, module);
+  }
+
+  private conditionCheck(cond: Expr | undefined, module: int): void {
+    if (cond != undefined) {
+      this.expressionTypes.logicTypes.branchCheck(
+        cond,
+        TruthUse.Condition,
+        module,
+      );
+    }
+  }
+
+  public valueCheck(value: Expr | undefined, module: int): void {
+    if (value != undefined) {
+      this.expressionTypes.expressionTyping.typed(value, undefined, module);
+    }
+  }
+
+  public loopItem(loop: ForOfStmt, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const list = tree.exprOf(loop.iterableId);
+    const given = this.expressionTypes.expressionTyping.typed(
+      list,
+      undefined,
+      module,
+    );
+    const iterable = this.expressionTypes.sharedValueTypes.sharedOpened(
+      list,
+      given,
+      module,
+    );
+    if (loop.keys) {
+      return this.expressionTypes.keyLoopTypes.forInKeys(
+        loop,
+        iterable,
+        module,
+      );
+    }
+    if (loop.isAwait) {
+      return this.expressionTypes.forAwaitTypes.awaitLoopItem(iterable);
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(iterable);
+
+    this.expressionTypes.objectRuleTypes.loopCannotCheck(loop, base, module);
+    const resumedError = this.expressionTypes.types.functionRules.resumedCheck(
+      tree.exprOf(loop.iterableId),
+      iterable,
+      Code.ForOfResumes,
+    );
+
+    this.expressionTypes.errors.writeFound(module, resumedError);
+
+    const matched = this.expressionTypes.matchTypes.matchItem(base);
+    if (matched != undefined) {
+      this.expressionTypes.expressionTypesContext.listedMatches.add(list.id);
+
+      return matched;
+    }
+
+    switch (base.kind) {
+      case TypeKind.Tuple:
+        return this.tupleLoopItem(loop, base, module);
+      case TypeKind.Array:
+        return this.expressionTypes.types.store.itemOf(base);
+      case TypeKind.String:
+      case TypeKind.Template:
+        return this.expressionTypes.types.store.plain(TypeKind.String);
+      case TypeKind.Iterator:
+        return this.expressionTypes.types.store.iteratorShapeOf(base).yielded;
+      case TypeKind.Instance:
+        return (
+          this.expressionTypes.iterableTypes.instanceItem(base) ??
+          this.expressionTypes.types.store.plain(TypeKind.Error)
+        );
+      case TypeKind.Dict:
+        return this.expressionTypes.types.statementRules.dictItem(
+          base.dict,
+          this.expressionTypes.types.store.keyOf(base),
+          this.expressionTypes.types.store.valueOf(base),
+        );
+      default:
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+  }
+
+  private tupleLoopItem(loop: ForOfStmt, tuple: TupleType, module: int): Type {
+    const checked = this.expressionTypes.types.statementRules.tupleLoopItem(
+      loop,
+      tuple,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private loopVariableCheck(loop: ForOfStmt, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(loop.binding.typeAnnId);
+    if (written == undefined) {
+      return;
+    }
+
+    const word = this.expressionTypes.types.statementRules.loopWord(loop);
+
+    this.expressionTypes.errors.write(
+      module,
+      written.loc,
+      Code.LoopVariableTyped,
+      { word },
+    );
+  }
+
+  private classPlaceCheck(statement: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const opened = this.expressionTypes.types.program.modules[module];
+    if (
+      opened == undefined ||
+      tree.stmtsOf(opened.file.itemsList).some((one) => one.id == statement.id)
+    ) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      statement.loc,
+      Code.ClassNotTopLevel,
+      {
+        word: statement.name ?? "",
+      },
+    );
+  }
+
+  private optionalBodyCheck(body: Stmt | undefined, module: int): void {
+    if (body != undefined) {
+      this.bodyCheck(body, module);
+    }
+  }
+
+  private bodyCheck(body: Stmt, module: int): void {
+    switch (body.kind) {
+      case StmtKind.VarDecl:
+      case StmtKind.TypeAlias:
+      case StmtKind.Enum:
+      case StmtKind.Function:
+        return this.expressionTypes.errors.write(
+          module,
+          body.loc,
+          Code.BodyDeclared,
+          kNoDetails,
+        );
+      default:
+        return;
+    }
+  }
+}

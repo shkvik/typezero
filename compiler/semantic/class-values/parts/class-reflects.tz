@@ -1,0 +1,217 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kAppliedName,
+  kClassName,
+  kConstructedName,
+  kReflectName,
+} from "../const/class-values.const.tz";
+import { ClassCase } from "../types/class-values.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class ClassReflects {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public reflectsWritten(): void {
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walked.slice()) {
+      this.reflectWritten(id, module);
+    }
+  }
+
+  private reflectWritten(id: int, module: int): void {
+    const tree = this.classValues.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    if (expr.kind != ExprKind.Call) {
+      return;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member || !this.isReflect(callee, module)) {
+      return;
+    }
+
+    const design = this.classValues.classDesigns.designCallOf(
+      expr,
+      callee.name,
+      module,
+    );
+    if (design != undefined) {
+      return this.classValues.classDesigns.designWritten(
+        expr,
+        callee,
+        design,
+        module,
+      );
+    }
+
+    const used = this.classValues.classRecords.recordCallOf(expr, callee.name);
+    if (used != undefined) {
+      return this.classValues.classRecords.recordWritten(
+        expr,
+        callee,
+        used,
+        module,
+      );
+    }
+
+    const name = this.reflectName(expr, callee.name, module);
+    const start = tree.exprOf(callee.objectId).loc;
+    const end = this.classValues.classTests.endOf(callee, module);
+    if (name == "" || start < 0 || end < 0) {
+      return;
+    }
+
+    this.classValues.classTexts.callUsed(
+      this.classValues.openMakers.nameOnly(name),
+      module,
+    );
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      start,
+      end,
+      name,
+    );
+  }
+
+  public reflectsFound(): void {
+    const tree = this.classValues.values.types.program.tree;
+
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Call) {
+        continue;
+      }
+      if (this.isReflect(tree.exprOf(expr.calleeId), module)) {
+        this.classValues.classValuesContext.isReflecting = true;
+      }
+    }
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walkedFunctions.slice()) {
+      const params = tree.typeParamsOf(tree.functionOf(id).typeParamsList);
+      const types =
+        this.classValues.values.types.typeSubstitution.parameterTypes(
+          module,
+          params,
+        );
+      if (
+        types.some((one) =>
+          this.classValues.values.types.typeParts.isListParameter(one),
+        )
+      ) {
+        this.classValues.classValuesContext.isReflecting = true;
+      }
+    }
+  }
+
+  public isReflect(callee: Expr, module: int): boolean {
+    const tree = this.classValues.values.types.program.tree;
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+
+    if (owner.kind != ExprKind.Name || owner.name != kReflectName) {
+      return false;
+    }
+
+    const target = this.classValues.values.nameTypes.valueTargetOf(
+      owner,
+      module,
+    );
+
+    return (
+      target == undefined ||
+      this.classValues.values.types.moduleQuestions.isLibraryModule(
+        target.module,
+      )
+    );
+  }
+
+  private reflectName(call: Expr, name: string, module: int): string {
+    switch (name) {
+      case "get":
+        return this.classValues.classGets.getCall(call);
+      case "fill":
+        return this.classValues.classFills.fillCall(call, module);
+      case "construct":
+        return this.constructCall(call, module);
+      case "apply":
+        return this.applyCall(call);
+      default:
+        return "";
+    }
+  }
+
+  private applyCall(call: Expr): string {
+    const tree = this.classValues.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return "";
+    }
+
+    const callee = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    if (callee == undefined) {
+      return "";
+    }
+
+    const type = this.classValues.values.answers.typeOf(callee);
+    if (type == undefined) {
+      return kAppliedName;
+    }
+
+    return this.classValues.classWraps.appliedCall(
+      this.classValues.values.types.typeQuestions.definedType(type),
+      this.classValues.classWraps.titleOf(callee),
+    );
+  }
+
+  private constructCall(call: Expr, module: int): string {
+    const type = this.classValues.values.answers.typeOf(call);
+    if (type == undefined || type.kind != TypeKind.Result) {
+      return "";
+    }
+
+    const wanted = this.classValues.values.types.store.valueOf(type);
+    const made = this.classValues.openMakers.closedMade(wanted);
+    if (this.classValues.classNews.isLooseMade(made, module, call.loc)) {
+      return "";
+    }
+
+    const madeName = this.classValues.classThunks.typeNamed(made);
+    const result = `Result<${madeName}, ReflectError>`;
+    const cases: ClassCase[] = [];
+
+    for (const one of this.classValues.classNews.classesOf(made)) {
+      cases.push({
+        number: one.number,
+        line: `return ${this.classValues.classThunks.builtCall(one, madeName)}(args);`,
+      });
+    }
+
+    cases.push({ number: 0, line: "return err(classError$(cls.name));" });
+
+    const name = this.classValues.classNews.callNamed(
+      `construct ${result}`,
+      kConstructedName,
+      {
+        name: "",
+        result,
+        params: [`cls: ${kClassName}`, "args: Own<unknown[]>"],
+        cases,
+      },
+    );
+
+    return this.classValues.openMakers.openedCall(name, wanted);
+  }
+}

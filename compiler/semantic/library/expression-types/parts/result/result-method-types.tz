@@ -1,0 +1,519 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { messageText } from "../../../../../diagnostic/message.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ResultType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kUnsupportedMark } from "../../../../code/expression-types/const/expression-types.const.tz";
+import { kResultMethods } from "../../../result-rules/const/result-rules.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ResultMethodTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public resultFacts(
+    call: CallExpr,
+    callee: MemberExpr,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const facts = new Map<string, Type>();
+    const object = tree.exprOf(callee.objectId);
+    const isTest = callee.name == "isOk" || callee.name == "isErr";
+    if (!isTest || object.kind != ExprKind.Name) {
+      return facts;
+    }
+
+    const slot = this.expressionTypes.narrowingTypes.narrowable(object, module);
+    if (slot == undefined) {
+      return facts;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(
+      slot.type,
+    );
+    if (base.kind != TypeKind.Result) {
+      return facts;
+    }
+
+    const never = this.expressionTypes.types.store.plain(TypeKind.Never);
+    const isOk = (callee.name == "isOk") == isTrue;
+    if (isOk) {
+      facts.set(
+        slot.key,
+        this.expressionTypes.types.store.resultOf(
+          this.expressionTypes.types.store.valueOf(base),
+          never,
+        ),
+      );
+
+      return facts;
+    }
+
+    facts.set(
+      slot.key,
+      this.expressionTypes.types.store.resultOf(
+        never,
+        this.expressionTypes.types.store.errorOf(base),
+      ),
+    );
+
+    return facts;
+  }
+
+  public resultMemberRead(
+    expr: MemberExpr,
+    result: ResultType,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.resultRules.resultMemberRead(
+      expr,
+      result,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public resultMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    result: ResultType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (tree.argumentsOf(expr.argsList).some((arg) => arg.spread)) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return error;
+    }
+
+    const name = member.name;
+    const method = kResultMethods.find((one) => one.name == name);
+    if (method == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.PropertyMissing,
+        {
+          word: name,
+          first: this.expressionTypes.types.typeText.typeText(result),
+        },
+      );
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(argsItem, module);
+
+      return error;
+    }
+
+    const count = tree.argumentsOf(expr.argsList).length;
+    if (count != method.count) {
+      const word = this.expressionTypes.types.callRules.argumentCountText(
+        method.count,
+        method.count,
+        false,
+      );
+
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ArgumentCount,
+        {
+          word,
+          other: `${count}`,
+        },
+      );
+
+      return error;
+    }
+
+    return this.resultMethodTyped(expr, member, result, wanted, module);
+  }
+
+  private resultMethodTyped(
+    expr: CallExpr,
+    member: MemberExpr,
+    result: ResultType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = member.name;
+    const first = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (name == "isOk" || name == "isErr" || first == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    }
+    if (name == "unwrapOr") {
+      return this.unwrapOrTyped(first, result, module);
+    }
+    if (name == "match") {
+      return this.matchTyped(expr, member, result, wanted, module);
+    }
+
+    const isOnError = name == "mapErr" || name == "orElse" || name == "orTee";
+    const half = this.expressionTypes.types.resultRules.resultHalf(
+      result,
+      isOnError,
+    );
+    const isTee = name == "andTee" || name == "orTee";
+    const hint = this.expressionTypes.types.resultRules.resultCallbackHint(
+      name,
+      wanted,
+      isOnError,
+    );
+    const returned = this.resultCallback(
+      first,
+      half,
+      hint,
+      isTee,
+      name,
+      module,
+    );
+    if (returned == undefined || returned.kind == TypeKind.Error) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.resultCallTyped(name, first, result, returned, module);
+  }
+
+  private resultCallback(
+    arg: Expr,
+    half: Type,
+    hint: Type | undefined,
+    isTee: boolean,
+    name: string,
+    module: int,
+  ): Type | undefined {
+    const isFunction = arg.kind == ExprKind.Function;
+    const taken = this.expressionTypes.types.resultRules.halfParam(half);
+    const params = [this.expressionTypes.types.store.unmarked(taken)];
+    const result = this.expressionTypes.types.resultRules.callbackResult(
+      isFunction,
+      hint,
+      isTee,
+    );
+    const wanted = this.expressionTypes.types.store.plainFunction(
+      params,
+      result,
+    );
+    const typed = this.expressionTypes.expressionTyping.typed(
+      arg,
+      wanted,
+      module,
+    );
+    if (typed.kind == TypeKind.Function) {
+      return this.expressionTypes.types.store.returnTypeOf(typed);
+    }
+    if (typed.kind != TypeKind.Error) {
+      this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.ResultNeedsFunction,
+        {
+          word: name,
+          first: this.expressionTypes.types.typeText.typeText(typed),
+        },
+      );
+    }
+
+    return undefined;
+  }
+
+  private resultCallTyped(
+    name: string,
+    arg: Expr,
+    result: ResultType,
+    returned: Type,
+    module: int,
+  ): Type {
+    switch (name) {
+      case "map":
+        return this.expressionTypes.types.store.resultOf(
+          returned,
+          this.expressionTypes.types.store.errorOf(result),
+        );
+      case "mapErr":
+        return this.expressionTypes.types.store.resultOf(
+          this.expressionTypes.types.store.valueOf(result),
+          returned,
+        );
+      case "andThen":
+      case "andThrough":
+        return this.chainedTyped(name, arg, result, returned, module);
+      case "orElse":
+        return this.orElseTyped(arg, result, returned, module);
+      default:
+        return result;
+    }
+  }
+
+  private chainedTyped(
+    name: string,
+    arg: Expr,
+    result: ResultType,
+    returned: Type,
+    module: int,
+  ): Type {
+    const next = this.expressionTypes.types.typeQuestions.definedType(returned);
+    if (next.kind != TypeKind.Result) {
+      return this.notResultReport(name, arg, returned, module);
+    }
+
+    const common = this.resultHalfJoin(
+      this.expressionTypes.types.store.errorOf(result),
+      this.expressionTypes.types.store.errorOf(next),
+    );
+    if (common == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.ResultErrorsNoUnion,
+        {
+          first: this.expressionTypes.types.typeText.typeText(
+            this.expressionTypes.types.store.errorOf(result),
+          ),
+          word: name,
+          second: this.expressionTypes.types.typeText.typeText(
+            this.expressionTypes.types.store.errorOf(next),
+          ),
+          other: this.resultUnionWhy(
+            this.expressionTypes.types.store.errorOf(result),
+            this.expressionTypes.types.store.errorOf(next),
+          ),
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (name == "andThen") {
+      return this.expressionTypes.types.store.resultOf(
+        this.expressionTypes.types.store.valueOf(next),
+        common,
+      );
+    }
+
+    return this.expressionTypes.types.store.resultOf(
+      this.expressionTypes.types.store.valueOf(result),
+      common,
+    );
+  }
+
+  private orElseTyped(
+    arg: Expr,
+    result: ResultType,
+    returned: Type,
+    module: int,
+  ): Type {
+    const next = this.expressionTypes.types.typeQuestions.definedType(returned);
+    if (next.kind != TypeKind.Result) {
+      return this.notResultReport("orElse", arg, returned, module);
+    }
+
+    const common = this.resultHalfJoin(
+      this.expressionTypes.types.store.valueOf(result),
+      this.expressionTypes.types.store.valueOf(next),
+    );
+    if (common == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.ResultValuesNoUnion,
+        {
+          first: this.expressionTypes.types.typeText.typeText(
+            this.expressionTypes.types.store.valueOf(result),
+          ),
+          second: this.expressionTypes.types.typeText.typeText(
+            this.expressionTypes.types.store.valueOf(next),
+          ),
+          other: this.resultUnionWhy(
+            this.expressionTypes.types.store.valueOf(result),
+            this.expressionTypes.types.store.valueOf(next),
+          ),
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.resultOf(
+      common,
+      this.expressionTypes.types.store.errorOf(next),
+    );
+  }
+
+  private notResultReport(
+    name: string,
+    arg: Expr,
+    returned: Type,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.resultRules.notResultReport(
+      name,
+      arg,
+      returned,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public resultHalfJoin(first: Type, second: Type): Type | undefined {
+    if (first.id == second.id || second.kind == TypeKind.Never) {
+      return first;
+    }
+    if (first.kind == TypeKind.Never) {
+      return second;
+    }
+    if (first.kind == TypeKind.Void || second.kind == TypeKind.Void) {
+      return undefined;
+    }
+
+    const joined = this.expressionTypes.types.typeUnifier.unionUnify(
+      first,
+      second,
+    );
+    if (joined == undefined || joined.kind == TypeKind.Error) {
+      return undefined;
+    }
+    if (
+      this.expressionTypes.types.unionResolver.unionProblem(joined) != undefined
+    ) {
+      return undefined;
+    }
+
+    return joined;
+  }
+
+  public resultUnionWhy(first: Type, second: Type): string {
+    if (first.kind == TypeKind.Void || second.kind == TypeKind.Void) {
+      return ": one of them is nothing, 'ok()'";
+    }
+
+    const both = this.expressionTypes.types.store.unionOf([first, second]);
+    const problem = this.expressionTypes.types.unionResolver.unionProblem(both);
+    if (problem == undefined) {
+      return "";
+    }
+
+    const full = messageText(problem.code, problem.details);
+    const mark = full.indexOf(kUnsupportedMark);
+
+    return `: ${full.slice(mark + kUnsupportedMark.length)}`;
+  }
+
+  private unwrapOrTyped(arg: Expr, result: ResultType, module: int): Type {
+    const value = this.expressionTypes.types.store.valueOf(result);
+    const isGiving =
+      value.kind != TypeKind.Never && value.kind != TypeKind.Void;
+    const hint = this.expressionTypes.types.resultRules.givingHint(
+      isGiving,
+      value,
+    );
+    const other = this.expressionTypes.expressionTyping.typed(
+      arg,
+      hint,
+      module,
+    );
+    if (other.kind == TypeKind.Error) {
+      return other;
+    }
+
+    const joined = this.expressionTypes.types.resultRules.unwrapJoin(
+      value,
+      other,
+    );
+    if (joined == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.ResultUnwrapOrTypes,
+        {
+          first: this.expressionTypes.types.typeText.typeText(value),
+          second: this.expressionTypes.types.typeText.typeText(other),
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return joined;
+  }
+
+  private matchTyped(
+    expr: CallExpr,
+    member: MemberExpr,
+    result: ResultType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const onOk = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const onErr = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    if (onOk == undefined || onErr == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const goal = this.expressionTypes.types.resultRules.resultWanted(wanted);
+    const both = this.expressionTypes.types.resultRules.matchGoal(goal);
+    const first = this.resultCallback(
+      onOk,
+      this.expressionTypes.types.store.valueOf(result),
+      both,
+      false,
+      "match",
+      module,
+    );
+    const second = this.resultCallback(
+      onErr,
+      this.expressionTypes.types.store.errorOf(result),
+      both,
+      false,
+      "match",
+      module,
+    );
+    if (first == undefined || second == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (first.kind == TypeKind.Error || second.kind == TypeKind.Error) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.matchJoined(member, first, second, module);
+  }
+
+  private matchJoined(
+    member: MemberExpr,
+    first: Type,
+    second: Type,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.resultRules.matchJoined(
+      member,
+      first,
+      second,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+}

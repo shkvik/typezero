@@ -1,0 +1,284 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  ClassField,
+  FieldKind,
+  FieldPresence,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+const kFixedCells = "Fixed";
+
+const kRawCells = "Raw";
+
+export class FieldStartTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public fieldStartChecks(decl: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const constructors = tree.countOf(decl.constructorsList);
+    if (constructors > 0) {
+      return;
+    }
+
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      module,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      module,
+      decl,
+      params,
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return;
+    }
+
+    const isMade = this.hasMakerChain(instance);
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      this.fieldStartCheck(instance, decl, field, isMade, module);
+    }
+  }
+
+  private fieldStartCheck(
+    instance: InstanceType,
+    decl: ClassDecl,
+    field: ClassField,
+    isMade: boolean,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(field.typeId);
+    const isRequired =
+      field.form == FieldKind.Instance &&
+      field.presence == FieldPresence.Required;
+    if (
+      !isRequired ||
+      tree.exprAt(field.initId) != undefined ||
+      written == undefined
+    ) {
+      return;
+    }
+
+    const type = this.declaredFieldType(instance, decl, written);
+    if (type.kind == TypeKind.Error) {
+      return;
+    }
+
+    const word = field.name;
+    const first = this.expressionTypes.types.typeText.typeText(type);
+
+    if (isMade) {
+      this.expressionTypes.errors.write(module, field.loc, Code.FieldNeverSet, {
+        word,
+        first,
+      });
+
+      return;
+    }
+
+    const visiting = new Set<int>([decl.id]);
+    if (this.hasEmptyValue(type, written, visiting)) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(module, field.loc, Code.FieldNoStart, {
+      word,
+      first,
+    });
+  }
+
+  private declaredFieldType(
+    instance: InstanceType,
+    decl: ClassDecl,
+    written: TypeRef,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const context = this.expressionTypes.types.memberResolver.classContext(
+      instance,
+      tree.typeParamsOf(decl.typeParamsList),
+      instance.module,
+    );
+
+    return this.expressionTypes.types.typeResolver.resolve(written, context);
+  }
+
+  private readonly hasMakerChain(instance: InstanceType): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const seen = new Set<int>();
+    let current: InstanceType | undefined = instance;
+
+    while (
+      current != undefined &&
+      !this.expressionTypes.types.moduleQuestions.isLibraryModule(
+        current.module,
+      )
+    ) {
+      const decl = this.expressionTypes.instanceTypes.classOf(current);
+      if (decl == undefined || seen.has(decl.id)) {
+        return false;
+      }
+      const constructors = tree.countOf(decl.constructorsList);
+      if (constructors > 0) {
+        return true;
+      }
+
+      seen.add(decl.id);
+      current = this.expressionTypes.types.classRules.parentOf(current, decl);
+    }
+
+    return false;
+  }
+
+  private hasEmptyValue(
+    type: Type,
+    written: TypeRef | undefined,
+    visiting: Set<int>,
+  ): boolean {
+    switch (type.kind) {
+      case TypeKind.String:
+      case TypeKind.Template:
+      case TypeKind.Int:
+      case TypeKind.Decimal:
+      case TypeKind.Double:
+      case TypeKind.Boolean:
+      case TypeKind.Literal:
+      case TypeKind.Array:
+        return true;
+      case TypeKind.Dict:
+        return this.expressionTypes.types.classValueRules.hasEmptyCollection(
+          type.dict,
+          written,
+        );
+      case TypeKind.Union:
+        return this.expressionTypes.types.store
+          .partsOf(type)
+          .every((part) => part.kind == TypeKind.Literal);
+      case TypeKind.Instance:
+        return this.hasEmptyInstance(type, visiting);
+      case TypeKind.Object:
+        return this.expressionTypes.types.store
+          .fieldsOf(type)
+          .every(
+            (field) =>
+              field.optional ||
+              this.hasEmptyValue(field.type, undefined, visiting),
+          );
+      default:
+        return false;
+    }
+  }
+
+  private hasEmptyInstance(
+    instance: InstanceType,
+    visiting: Set<int>,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (this.isFixedCells(instance)) {
+      return true;
+    }
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      )
+    ) {
+      return false;
+    }
+
+    const decl = this.expressionTypes.instanceTypes.classOf(instance);
+    if (decl == undefined || decl.name == undefined || decl.isAbstract) {
+      return false;
+    }
+    if (
+      tree.typeParamsOf(decl.typeParamsList).length > 0 ||
+      this.hasMakerChain(instance)
+    ) {
+      return false;
+    }
+    if (visiting.has(decl.id)) {
+      return false;
+    }
+
+    visiting.add(decl.id);
+
+    const isEmpty = this.hasEmptyFamily(instance, visiting);
+
+    visiting.delete(decl.id);
+
+    return isEmpty;
+  }
+
+  private hasEmptyFamily(instance: InstanceType, visiting: Set<int>): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = this.expressionTypes.instanceTypes.classOf(instance);
+    if (decl == undefined) {
+      return true;
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      instance,
+      decl,
+    );
+    if (parent != undefined && !this.hasEmptyFamily(parent, visiting)) {
+      return false;
+    }
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const held = this.heldInstance(instance, decl, field);
+      if (held != undefined && !this.hasEmptyInstance(held, visiting)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private heldInstance(
+    instance: InstanceType,
+    decl: ClassDecl,
+    field: ClassField,
+  ): InstanceType | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(field.typeId);
+    const isDefaulted =
+      field.form == FieldKind.Instance &&
+      field.presence != FieldPresence.Optional &&
+      tree.exprAt(field.initId) == undefined;
+    if (!isDefaulted || written == undefined) {
+      return undefined;
+    }
+
+    const type = this.declaredFieldType(instance, decl, written);
+    if (type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return type;
+  }
+
+  private readonly isFixedCells(instance: InstanceType): boolean {
+    const isCells = instance.name == kFixedCells || instance.name == kRawCells;
+
+    return (
+      isCells &&
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(
+        instance.module,
+      )
+    );
+  }
+}

@@ -1,0 +1,258 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kPointerType, kVoidType } from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  MethodCallSite,
+  UnionTarget,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class UnionCallLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isClassUnion(type: Type): boolean {
+    const parts = this.lowering.values.types.typeQuestions.definedParts(type);
+
+    return (
+      type.kind == TypeKind.Union &&
+      parts.length > 1 &&
+      parts.every((part) => part.kind == TypeKind.Instance)
+    );
+  }
+
+  public unionMethodCall(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    const site: MethodCallSite = { module: frame.module, loc: member.loc };
+    const targets = this.unionTargets(object, member.name, site);
+    const first = targets[0];
+    if (first == undefined || !this.isOneForm(targets)) {
+      const name = this.lowering.callLowering.calledName(call);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        `a call of method ${name}`,
+      );
+
+      return undefined;
+    }
+
+    const self = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(member.objectId),
+    );
+    const kept: IrValue[] = [];
+    const args = this.lowering.callLowering.callArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      first.target.shape,
+      call.loc,
+      first.fn,
+      kept,
+    );
+    if (self == undefined || args == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const end = made.block("call.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    let from = made.currentBlock();
+
+    for (let index = 0; index < targets.length; index++) {
+      const one = targets[index];
+      if (one == undefined) {
+        continue;
+      }
+
+      let next = end;
+
+      if (index < targets.length - 1) {
+        const here = made.block("call.here");
+        const test = this.lowering.classTestLowering.markTest(
+          frame,
+          self,
+          one.decl,
+          one.module,
+        );
+
+        next = made.block("call.next");
+        made.conditionalBranch(test, here, next);
+        from = made.currentBlock();
+        made.open(here);
+      }
+
+      const value = this.partCalled(frame, one, self, args, from);
+      if (value == undefined) {
+        return undefined;
+      }
+
+      values.push(value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+
+      if (index < targets.length - 1) {
+        made.open(next);
+      }
+    }
+
+    made.open(end);
+
+    const answer = this.unionAnswer(frame, first, values, blocks);
+    const given = this.lowering.callLowering.receiverResult(
+      frame,
+      answer,
+      first.fn,
+      kept.concat([self]),
+      self,
+    );
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+    this.lowering.memoryLowering.dropping(frame, self);
+
+    return given;
+  }
+
+  private unionAnswer(
+    frame: Read<Frame>,
+    first: Read<UnionTarget>,
+    values: Read<LLVMValue[]>,
+    blocks: Read<LLVMBlock[]>,
+  ): IrValue {
+    const tz = first.target.shape.result;
+    const type = this.lowering.typeLowering.irType(tz) ?? kVoidType;
+    if (type == kVoidType) {
+      return { type, value: this.lowering.ir.zero(kPointerType), tz };
+    }
+
+    return { type, value: frame.made.phi(type, values, blocks), tz };
+  }
+
+  private unionTargets(
+    object: Type,
+    name: string,
+    site: MethodCallSite,
+  ): UnionTarget[] {
+    const targets: UnionTarget[] = [];
+
+    for (const part of this.lowering.values.types.typeQuestions.definedParts(
+      object,
+    )) {
+      const found = this.lowering.inheritanceLowering.ownedMethod(part, name);
+      const decl = this.lowering.values.instanceTypes.classDeclOf(part);
+      if (found == undefined || decl == undefined) {
+        return [];
+      }
+      if (
+        part.kind != TypeKind.Instance ||
+        this.lowering.inheritanceLowering.hasVariants(found)
+      ) {
+        return [];
+      }
+
+      const target = this.lowering.classLowering.methodTarget(
+        found.owner,
+        found.decl,
+        found.fn,
+        site,
+      );
+      if (target == undefined) {
+        return [];
+      }
+
+      targets.push({
+        part,
+        owner: found.owner,
+        decl,
+        module: part.module,
+        fn: found.fn,
+        target,
+      });
+    }
+
+    return targets;
+  }
+
+  private isOneForm(targets: Read<UnionTarget[]>): boolean {
+    const first = targets[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    return targets.every((one) => this.isSameForm(first, one));
+  }
+
+  private isSameForm(
+    first: Read<UnionTarget>,
+    other: Read<UnionTarget>,
+  ): boolean {
+    const own = first.target.shape;
+    const given = other.target.shape;
+    const isSameResult =
+      own.result.id == given.result.id &&
+      this.lowering.callLowering.isLendingThis(first.fn) ==
+        this.lowering.callLowering.isLendingThis(other.fn) &&
+      this.lowering.callLowering.isLending(first.fn) ==
+        this.lowering.callLowering.isLending(other.fn);
+    if (!isSameResult || own.params.length != given.params.length) {
+      return false;
+    }
+
+    return own.params.every((param, index) => {
+      const twin = given.params[index];
+
+      return (
+        twin != undefined &&
+        twin.type.id == param.type.id &&
+        twin.pass == param.pass &&
+        twin.kind == param.kind
+      );
+    });
+  }
+
+  private partCalled(
+    frame: Read<Frame>,
+    one: Read<UnionTarget>,
+    self: IrValue,
+    args: Read<LLVMValue[]>,
+    from: LLVMBlock,
+  ): LLVMValue | undefined {
+    const shape = one.target.shape;
+    const result = this.lowering.classLowering.resultType(shape);
+    const params = this.lowering.classLowering.shapeTypesOf(shape);
+    if (result == undefined || params == undefined) {
+      return undefined;
+    }
+
+    const all = [kPointerType].concat(params);
+    const callee = this.lowering.ir.declare(one.target.name, result, all);
+    const { type, tz } = self;
+    const receiver = frame.made.phi(type, [self.value], [from]);
+    const own: IrValue = { type, value: receiver, tz };
+
+    this.lowering.ledgerLowering.guestNoted(receiver, tz, one.owner);
+
+    const made = this.lowering.classLowering.virtualCall(
+      frame,
+      one.part,
+      one.fn,
+      own,
+      args,
+      one.target,
+    );
+
+    return made ?? frame.made.call(callee, [receiver].concat(args));
+  }
+}

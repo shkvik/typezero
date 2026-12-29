@@ -1,0 +1,39 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { Details } from "../../../diagnostic/types/message.types.tz";
+import { PartGap } from "../types/foreign-fields.types.tz";
+import { ForeignFields } from "../foreign-fields.tz";
+
+export class ForeignErrors {
+  private hasProblems: boolean;
+  private readonly missing: PartGap[];
+
+  constructor(private readonly foreignFields: ForeignFields) {
+    this.hasProblems = false;
+    this.missing = [];
+  }
+
+  public missingReported(): void {
+    if (this.hasProblems) {
+      return;
+    }
+
+    for (const gap of this.missing.slice()) {
+      const { word, other } = gap;
+
+      this.report(gap.module, gap.loc, Code.PartMissing, { word, other });
+    }
+  }
+
+  public missed(module: int, loc: int, word: string, other: string): void {
+    if (this.foreignFields.foreignFieldsContext.isLast) {
+      this.missing.push({ module, loc, word, other });
+    }
+  }
+
+  public report(module: int, loc: int, code: Code, details: Details): void {
+    if (this.foreignFields.foreignFieldsContext.isLast) {
+      this.hasProblems = true;
+      this.foreignFields.errors.write(module, loc, code, details);
+    }
+  }
+}

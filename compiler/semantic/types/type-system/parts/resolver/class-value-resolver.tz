@@ -1,0 +1,187 @@
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  TypeOfTypeForm,
+  TypeRef,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import { ClassRefKind } from "../../../../class-values/types/class-values.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import { TypeContext } from "../../../type-resolver/types/type-resolver.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class ClassValueResolver {
+  private readonly typeofTypes: Map<string, Type>;
+  private readonly typeofTargets: Map<string, string>;
+
+  constructor(private readonly typeSystem: TypeSystem) {
+    this.typeofTypes = new Map<string, Type>();
+    this.typeofTargets = new Map<string, string>();
+  }
+
+  public constructorType(
+    ref: TypeRef,
+    args: Read<Type[]>,
+    context: Read<TypeContext>,
+  ): Type {
+    const tree = this.typeSystem.program.tree;
+
+    const made = args[0];
+    if (made == undefined) {
+      const any = this.typeSystem.store.plain(TypeKind.AnyObject);
+
+      return this.typeSystem.store.classOf(any, false);
+    }
+    if (made.kind == TypeKind.Error) {
+      return made;
+    }
+    if (!this.isConstructedObject(made)) {
+      const written = tree.typeRefsOf(ref.argsList)[0] ?? ref;
+
+      this.typeSystem.typeResolver.report(
+        context.module,
+        written.loc,
+        Code.ConstructorNotObject,
+        {
+          word: this.typeSystem.typeText.typeText(made),
+        },
+      );
+
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+
+    return this.typeSystem.store.classOf(made, false);
+  }
+
+  private readonly isConstructedObject(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Object:
+      case TypeKind.Instance:
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+      case TypeKind.TypeParameter:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public typeofNoted(ref: string, target: string): void {
+    this.typeofTargets.set(ref, target);
+  }
+
+  public typeofKnown(target: string, type: Type): void {
+    if (this.typeofTargets.size > 0) {
+      this.typeofTypes.set(target, type);
+    }
+  }
+
+  public readonly isTypeofKnown(target: string): boolean {
+    return this.typeofTypes.has(target);
+  }
+
+  public readonly aliasCount(): int {
+    return this.typeSystem.typeSystemContext.doors.size;
+  }
+
+  public beginTrial(): void {
+    this.typeSystem.errors.beginTrial();
+  }
+
+  public endTrial(aliases: int): void {
+    const keys = Array.from(this.typeSystem.typeSystemContext.doors.keys());
+
+    this.typeSystem.errors.endTrial();
+
+    for (const key of keys.slice(Math.max(aliases, 0))) {
+      this.typeSystem.typeSystemContext.doors.delete(key);
+    }
+  }
+
+  public typeOfNamed(
+    ref: TypeRef,
+    form: TypeOfTypeForm,
+    context: Read<TypeContext>,
+  ): Type {
+    const names = this.typeSystem.program.tree.textsOf(form.namesList);
+    const target = this.typeofTargets.get(`${context.module} ${ref.loc}`);
+    if (target == undefined) {
+      this.typeSystem.classes.noteRef(
+        context.module,
+        ref.loc,
+        ClassRefKind.TypeOf,
+      );
+
+      return this.typeOfClass(ref, context);
+    }
+
+    let type = this.typeofTypes.get(target);
+
+    for (const name of names.slice(1)) {
+      type = this.typeofField(type, name);
+    }
+
+    if (type != undefined) {
+      return type;
+    }
+
+    const word = names.join(".");
+
+    this.typeSystem.typeResolver.report(
+      context.module,
+      ref.loc,
+      Code.TypeofUnknown,
+      { word },
+    );
+
+    return this.typeSystem.store.plain(TypeKind.Error);
+  }
+
+  private typeofField(type: Type | undefined, name: string): Type | undefined {
+    if (type == undefined || type.kind == TypeKind.Error) {
+      return type;
+    }
+    if (type.kind == TypeKind.Instance) {
+      const fields = this.typeSystem.memberResolver.memberFields(type);
+
+      return fields.find((field) => field.name == name)?.type;
+    }
+
+    const fields = this.typeSystem.store.fieldsOf(type);
+
+    return fields.find((field) => field.name == name)?.type;
+  }
+
+  private typeOfClass(ref: TypeRef, context: Read<TypeContext>): Type {
+    const error = this.typeSystem.store.plain(TypeKind.Error);
+    const uses =
+      this.typeSystem.typeSystemContext.scopes.get(context.module)?.uses ?? [];
+    const use = uses.find((one) => one.loc == ref.loc && !one.isType);
+    const symbol = use?.symbol;
+    if (symbol == undefined) {
+      return error;
+    }
+
+    const isClassName =
+      symbol.kind == SymbolKind.Class || symbol.kind == SymbolKind.Import;
+    if (!isClassName) {
+      return error;
+    }
+
+    const instance = this.typeSystem.declaredResolver.declared(
+      ref,
+      symbol,
+      context,
+    );
+    if (
+      instance.kind != TypeKind.Instance ||
+      this.typeSystem.store.argsOf(instance).length > 0
+    ) {
+      return error;
+    }
+
+    return this.typeSystem.store.classOf(instance, true);
+  }
+}

@@ -1,0 +1,54 @@
+import { ListStore } from "./parts/list-store.tz";
+import { TypeMarks } from "./parts/type-marks.tz";
+import { TypeTable } from "./parts/type-table.tz";
+import { ArrayStore } from "./parts/array-store.tz";
+import { PlainStore } from "./parts/plain-store.tz";
+import { UnionStore } from "./parts/union-store.tz";
+import { HolderStore } from "./parts/holder-store.tz";
+import { ObjectStore } from "./parts/object-store.tz";
+import { ParentStore } from "./parts/parent-store.tz";
+import { FunctionStore } from "./parts/function-store.tz";
+import { TypeStoreContext } from "./type-store-context.tz";
+import { OperationStore } from "./parts/operation-store.tz";
+import { kIntegerBits, kPlainKinds } from "./const/type-store.const.tz";
+
+export class TypeStoreComposition {
+  readonly typeStoreContext: TypeStoreContext;
+
+  readonly listStore: ListStore;
+  readonly typeMarks: TypeMarks;
+  readonly typeTable: TypeTable;
+  readonly arrayStore: ArrayStore;
+  readonly plainStore: PlainStore;
+  readonly unionStore: UnionStore;
+  readonly holderStore: HolderStore;
+  readonly objectStore: ObjectStore;
+  readonly parentStore: ParentStore;
+  readonly functionStore: FunctionStore;
+  readonly operationStore: OperationStore;
+
+  constructor() {
+    this.typeStoreContext = new TypeStoreContext();
+
+    this.listStore = new ListStore(this);
+    this.typeMarks = new TypeMarks(this);
+    this.typeTable = new TypeTable(this);
+    this.arrayStore = new ArrayStore(this);
+    this.plainStore = new PlainStore(this);
+    this.unionStore = new UnionStore(this);
+    this.holderStore = new HolderStore(this);
+    this.objectStore = new ObjectStore(this);
+    this.parentStore = new ParentStore();
+    this.functionStore = new FunctionStore(this);
+    this.operationStore = new OperationStore(this);
+
+    for (const kind of kPlainKinds) {
+      this.plainStore.madePlain(kind);
+    }
+
+    for (const bits of kIntegerBits) {
+      this.plainStore.madeInteger(bits, false);
+      this.plainStore.madeInteger(bits, true);
+    }
+  }
+}

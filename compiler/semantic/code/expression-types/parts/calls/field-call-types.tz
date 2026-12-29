@@ -1,0 +1,154 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ObjectType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { CallKind } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class FieldCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public fieldCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: ObjectType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const fields = this.expressionTypes.types.store
+      .fieldsOf(object)
+      .filter((one) => one.name == member.name);
+    const field = fields[0];
+    const isLibrary =
+      this.expressionTypes.types.libraryResolver.isLibraryShape(object);
+    if (field == undefined && isLibrary) {
+      this.expressionTypes.libraryTypes.namespaceMissingCheck(
+        expr,
+        member,
+        module,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      isLibrary &&
+      this.expressionTypes.libraryTypes.mathMemberCheck(expr, member, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      isLibrary &&
+      this.expressionTypes.libraryStaticTypes.codePointCall(
+        expr,
+        member,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+    if (field == undefined) {
+      const missingFieldError =
+        this.expressionTypes.types.objectMemberRules.missingFieldError(
+          member,
+          object,
+        );
+
+      this.expressionTypes.errors.writeFound(module, missingFieldError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (fields.length > 1 && !isLibrary) {
+      return this.expressionTypes.signatureTypes.signatureCall(
+        expr,
+        member,
+        fields,
+        module,
+      );
+    }
+    if (fields.length > 1) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const type = this.expressionTypes.types.objectRules.fieldWanted(field);
+    if (isLibrary && type.kind == TypeKind.Function) {
+      return this.expressionTypes.libraryTypes.libraryMethodCall(
+        expr,
+        member,
+        type,
+        wanted,
+        module,
+      );
+    }
+    const kind = this.expressionTypes.types.callRules.libraryKind(isLibrary);
+
+    return this.fieldValueCall(expr, member, type, kind, module);
+  }
+
+  public fieldValueCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    type: Type,
+    kind: CallKind,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const given = this.expressionTypes.memberTypes.linkOf(type, expr.optional);
+    const link = this.expressionTypes.types.typeQuestions.calledType(given);
+    const loc = member.loc;
+    const isLenient = kind != CallKind.Own;
+
+    if (link.kind == TypeKind.Function) {
+      return this.expressionTypes.calledValueTypes.calledWith(
+        expr,
+        link,
+        loc,
+        kind,
+        module,
+      );
+    }
+    if (link.kind == TypeKind.Error) {
+      return link;
+    }
+    if (link.kind == TypeKind.Object || isLenient) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      link.kind == TypeKind.Union &&
+      this.expressionTypes.types.callRules.isOptionalFunction(link)
+    ) {
+      this.expressionTypes.errors.write(
+        module,
+        loc,
+        Code.FunctionMayBeUndefined,
+        kNoDetails,
+      );
+    } else {
+      const word = member.name;
+      const first = this.expressionTypes.types.typeText.typeText(link);
+
+      this.expressionTypes.errors.write(module, loc, Code.FieldNotFunction, {
+        word,
+        first,
+      });
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+}

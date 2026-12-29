@@ -1,0 +1,180 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentTypes,
+  ArgumentUse,
+  OperandKind,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class VarianceOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public checkTypes(call: Expr, uses: Read<ArgumentUse[]>): void {
+    const callee = this.ownershipCheck.wideningOwnership.wantedCallee(call);
+    if (callee == undefined || callee.kind != TypeKind.Function) {
+      return;
+    }
+    if (
+      this.ownershipCheck.wideningOwnership.builtinArgumentTypes(call) !=
+      undefined
+    ) {
+      return;
+    }
+
+    const types = this.ownershipCheck.callTypeOwnership.filledTypes(call);
+
+    this.checkVariance(callee, types, uses);
+    this.checkCopyShares(call, types, uses);
+  }
+
+  private checkVariance(
+    callee: Type,
+    types: Read<ArgumentTypes>,
+    uses: Read<ArgumentUse[]>,
+  ): void {
+    const give = this.ownershipCheck.values.types.store.giveOfType(callee);
+    const isGivenBack = give == GiveKind.Mut;
+
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      const wanted = this.ownershipCheck.wideningOwnership.wantedAt(
+        types,
+        index,
+      );
+      if (use == undefined || wanted == undefined) {
+        continue;
+      }
+
+      const isChanged =
+        use.mode == ParamMode.Mut ||
+        (use.mode == ParamMode.Lent && isGivenBack);
+      if (!isChanged) {
+        continue;
+      }
+
+      const given = this.ownTypeOf(use.expr);
+      const isWider =
+        given != undefined &&
+        this.ownershipCheck.widerLookOwnership.isWiderPlace(given, wanted);
+      if (
+        isWider ||
+        this.ownershipCheck.widerLookOwnership.widerPartOf(use.expr, wanted) !=
+          undefined
+      ) {
+        const word = this.ownershipCheck.placeOwnership.exprText(use.expr);
+
+        this.ownershipCheck.errors.write(
+          this.ownershipCheck.ownershipCheckContext.home,
+          use.expr.loc,
+          Code.OwnMutVariance,
+          {
+            word,
+          },
+        );
+      }
+    }
+  }
+
+  public readonly ownTypeOf(expr: Expr): Type | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return this.ownershipCheck.values.answers.typeOf(expr);
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      expr,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return this.ownershipCheck.values.answers.typeOf(expr);
+    }
+
+    return (
+      this.ownershipCheck.values.variableTypes.variableOf(
+        target.module,
+        target.loc,
+      ) ?? this.ownershipCheck.values.answers.typeOf(expr)
+    );
+  }
+
+  private checkCopyShares(
+    call: Expr,
+    types: Read<ArgumentTypes>,
+    uses: Read<ArgumentUse[]>,
+  ): void {
+    const written = this.ownershipCheck.wideningOwnership.argumentTypes(call);
+
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      const wanted = this.ownershipCheck.wideningOwnership.wantedAt(
+        types,
+        index,
+      );
+      if (use == undefined || wanted == undefined) {
+        continue;
+      }
+
+      const isTaken = use.mode == ParamMode.Own || use.mode == ParamMode.Once;
+      const param = this.ownershipCheck.wideningOwnership.wantedAt(
+        written,
+        index,
+      );
+      if (!isTaken || param?.kind != TypeKind.TypeParameter) {
+        this.checkCopyShare(use, wanted);
+      }
+    }
+  }
+
+  private readonly isRecordLike(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Object ||
+      type.kind == TypeKind.Tuple ||
+      type.kind == TypeKind.Instance
+    );
+  }
+
+  private checkCopyShare(use: Read<ArgumentUse>, wanted: Type): void {
+    const isPlace = use.operand.kind == OperandKind.Place;
+    if (
+      !isPlace ||
+      !this.isRecordLike(wanted) ||
+      !this.ownershipCheck.values.traitTypes.isCopy(wanted)
+    ) {
+      return;
+    }
+
+    const given = this.ownTypeOf(use.expr);
+    if (given == undefined || !this.isRecordLike(given)) {
+      return;
+    }
+    if (
+      this.ownershipCheck.values.traitTypes.isCopy(given) ||
+      this.ownershipCheck.values.copyPlaceTypes.isSplitCopy(given, wanted)
+    ) {
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.exprText(use.expr);
+    const first = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      use.expr.loc,
+      Code.OwnCopyShared,
+      {
+        word,
+        first,
+      },
+    );
+  }
+}

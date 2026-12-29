@@ -1,0 +1,162 @@
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  FieldForm,
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kTypeofRounds } from "../../const/expression-types.const.tz";
+import { ValueTarget } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class TypeofUseTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public typeofsSettled(): void {
+    const targets: ValueTarget[] = [];
+
+    for (let module: int = 0; module < this.moduleCount(); module++) {
+      for (const {
+        loc,
+        name,
+      } of this.expressionTypes.types.typeResolver.typeofsOf(module)) {
+        const target = this.expressionTypes.nameTypes.targetOfUse(
+          loc,
+          name,
+          module,
+        );
+        if (target != undefined && target.kind != SymbolKind.Class) {
+          const key = `${target.module} ${target.loc}`;
+
+          this.expressionTypes.types.classValueResolver.typeofNoted(
+            `${module} ${loc}`,
+            key,
+          );
+          targets.push(target);
+        }
+      }
+    }
+
+    for (let round = 0; round < kTypeofRounds; round++) {
+      for (const target of targets) {
+        this.typeofSettled(target);
+      }
+    }
+    for (const target of targets) {
+      this.typeofFailed(target);
+    }
+  }
+
+  private typeofFailed(target: ValueTarget): void {
+    const key = `${target.module} ${target.loc}`;
+    const isVariable = target.kind == SymbolKind.Variable;
+    const isLocal = isVariable && !this.isTopVariable(target);
+    const isLater = isLocal || target.kind == SymbolKind.Parameter;
+    if (
+      !isLater &&
+      !this.expressionTypes.types.classValueResolver.isTypeofKnown(key)
+    ) {
+      this.expressionTypes.types.classValueResolver.typeofKnown(
+        key,
+        this.expressionTypes.types.store.plain(TypeKind.Error),
+      );
+    }
+  }
+
+  private readonly moduleCount(): int {
+    return this.expressionTypes.types.program.modules.length;
+  }
+
+  private typeofSettled(target: ValueTarget): void {
+    const key = `${target.module} ${target.loc}`;
+    if (this.expressionTypes.types.classValueResolver.isTypeofKnown(key)) {
+      return;
+    }
+
+    const doors = this.expressionTypes.expressionTypesContext.doorOrder.length;
+    const functions =
+      this.expressionTypes.expressionTypesContext.functionOrder.length;
+    const aliases = this.expressionTypes.types.classValueResolver.aliasCount();
+
+    this.expressionTypes.errors.beginTrial();
+    this.expressionTypes.types.classValueResolver.beginTrial();
+
+    const type = this.typeofTarget(target);
+
+    this.expressionTypes.types.classValueResolver.endTrial(aliases);
+    this.expressionTypes.errors.endTrial();
+    this.expressionTypes.functionInferenceTypes.forgetSince(doors, functions);
+
+    if (type != undefined && type.kind != TypeKind.Error) {
+      this.expressionTypes.types.classValueResolver.typeofKnown(key, type);
+    }
+  }
+
+  private typeofTarget(target: ValueTarget): Type | undefined {
+    switch (target.kind) {
+      case SymbolKind.Enum:
+        return this.enumObject(target);
+      case SymbolKind.Function:
+        return this.expressionTypes.functionTypes.functionAt(
+          target.module,
+          target.loc,
+        );
+      case SymbolKind.Variable:
+        if (!this.isTopVariable(target)) {
+          return undefined;
+        }
+
+        return this.expressionTypes.variableTypes.door(
+          target.module,
+          target.loc,
+        )?.type;
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly isTopVariable(target: ValueTarget): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+    const file =
+      this.expressionTypes.types.program.modules[target.module]?.file;
+
+    return tree.stmtsOf(file?.itemsList).some((item) => {
+      if (item.kind != StmtKind.VarDecl) {
+        return false;
+      }
+
+      return tree
+        .declaratorsOf(item.declsList)
+        .some((decl) => decl.loc == target.loc);
+    });
+  }
+
+  private enumObject(target: ValueTarget): Type | undefined {
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.enums.get(target.loc);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.types.typeResolver.declaredEnum(
+      target.module,
+      decl,
+    );
+    const members = this.expressionTypes.types.program.tree.enumMembersOf(
+      decl.membersList,
+    );
+    const fields: ObjectField[] = members.map((member) => {
+      return {
+        name: member.name,
+        type,
+        optional: false,
+        readonly: true,
+        form: FieldForm.Value,
+      };
+    });
+
+    return this.expressionTypes.types.store.objectOf(fields);
+  }
+}

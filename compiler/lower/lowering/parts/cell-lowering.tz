@@ -1,0 +1,553 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kBooleanType,
+  kByteCell,
+  kByteType,
+  kFlagType,
+  kIntType,
+  kLengthMask,
+  kMemoryCompare,
+  kMemoryFind,
+  kTextModule,
+  kWideFound,
+  kMemoryMove,
+  kPointerType,
+  kStringType,
+  kTextAsciiBit,
+  kTextBufferHead,
+  kTextFormBits,
+  kTextOffsetShift,
+  kTextRoomMade,
+  kTextShortCount,
+  kTextShortBits,
+  kTextWideBit,
+  kWideCell,
+} from "../const/lowering.const.tz";
+import {
+  CellPair,
+  Frame,
+  IrValue,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class CellLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public textCellsOf(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const address = this.textAddress(frame, tree.exprOf(argument.exprId));
+    if (address == undefined) {
+      const form = "the cells of a string that is not a variable";
+
+      this.lowering.unloweredNotes.notLowered(frame.module, call.loc, form);
+
+      return undefined;
+    }
+
+    const isWide = cell == kWideCell;
+    const metaAddress = frame.made.field(kStringType, address, 1);
+    const meta = frame.made.load(kIntType, metaAddress);
+    const value = this.flatCells(frame, address, meta, isWide);
+
+    return this.lowering.unsafeLowering.rawMade(call, value);
+  }
+
+  private flatCells(
+    frame: Read<Frame>,
+    address: LLVMValue,
+    meta: LLVMValue,
+    isWide: boolean,
+  ): LLVMValue {
+    const made = frame.made;
+    const none = this.lowering.ir.zero(kPointerType);
+    const zero = this.lowering.ir.zero(kIntType);
+    const formBits = this.lowering.ir.hexInteger(kIntType, kTextFormBits);
+    const shortBits = this.lowering.ir.hexInteger(kIntType, kTextShortBits);
+    const wideBit = this.lowering.ir.hexInteger(kIntType, kTextWideBit);
+    const form = made.binary(IrOpcode.And, meta, formBits);
+    const isShort = made.integerCompare(IrIntPredicate.Equal, form, shortBits);
+    const wide = made.binary(IrOpcode.And, meta, wideBit);
+    let widthTest = IrIntPredicate.Equal;
+
+    if (isWide) {
+      widthTest = IrIntPredicate.NotEqual;
+    }
+
+    const isFitting = made.integerCompare(widthTest, wide, zero);
+    const shifted = made.binary(
+      IrOpcode.LShr,
+      meta,
+      this.lowering.ir.integer(kIntType, kTextOffsetShift),
+    );
+    const mask = this.lowering.ir.hexInteger(kIntType, kLengthMask);
+    const offset = made.binary(IrOpcode.And, shifted, mask);
+    const step = this.lowering.operatorLowering.pick(isWide, "1", "0");
+    const scaled = made.binary(
+      IrOpcode.Shl,
+      offset,
+      this.lowering.ir.integer(kIntType, step),
+    );
+    const head = this.lowering.ir.integer(kIntType, kTextBufferHead);
+    const skip = made.binary(IrOpcode.Add, scaled, head);
+    const buffer = made.load(kPointerType, address);
+    const body = made.element(kByteType, buffer, skip);
+    const hasBuffer = made.integerCompare(
+      IrIntPredicate.NotEqual,
+      buffer,
+      none,
+    );
+    const held = made.select(hasBuffer, body, address);
+    const cells = made.select(isShort, address, held);
+
+    return made.select(isFitting, cells, none);
+  }
+
+  private textAddress(frame: Read<Frame>, expr: Expr): LLVMValue | undefined {
+    if (
+      expr.kind != ExprKind.Name ||
+      !this.lowering.recordLowering.isLocalName(frame, expr)
+    ) {
+      return undefined;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      expr,
+      frame.module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(target.module, target.loc);
+    const place = this.lowering.loweringContext.places.get(key);
+    if (place == undefined || place.type != kStringType) {
+      return undefined;
+    }
+
+    return place.pointer;
+  }
+
+  public unitRead(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const index = this.lowering.unsafeLowering.intArgument(frame, call, 1);
+    if (raw == undefined || index == undefined) {
+      return undefined;
+    }
+
+    const address = frame.made.element(cell, raw, index);
+    const unit = frame.made.load(cell, address);
+    const tz = this.lowering.values.types.store.integer(64, false);
+    if (cell == kIntType) {
+      return { type: kIntType, value: unit, tz };
+    }
+
+    const value = frame.made.cast(IrOpcode.ZExt, unit, kIntType);
+
+    return { type: kIntType, value, tz };
+  }
+
+  public unitFound(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const from = this.lowering.unsafeLowering.intArgument(frame, call, 1);
+    const end = this.lowering.unsafeLowering.intArgument(frame, call, 2);
+    const unit = this.lowering.unsafeLowering.intArgument(frame, call, 3);
+    const isByte = cell == kByteCell;
+    if (!isByte && cell != kWideCell) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a search in cells of this size",
+      );
+
+      return undefined;
+    }
+    if (raw == undefined || from == undefined) {
+      return undefined;
+    }
+    if (end == undefined || unit == undefined) {
+      return undefined;
+    }
+
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    if (!isByte) {
+      const target: RuntimeTarget = { module: kTextModule, name: kWideFound };
+      const given: IrValue[] = [
+        { type: kPointerType, value: raw, tz },
+        { type: kIntType, value: from, tz },
+        { type: kIntType, value: end, tz },
+        { type: kIntType, value: unit, tz },
+      ];
+
+      return this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        given,
+        call.loc,
+      );
+    }
+
+    const value = this.byteFound(frame, raw, from, end, unit);
+
+    return { type: kIntType, value, tz };
+  }
+
+  private byteFound(
+    frame: Read<Frame>,
+    raw: LLVMValue,
+    from: LLVMValue,
+    end: LLVMValue,
+    unit: LLVMValue,
+  ): LLVMValue {
+    const made = frame.made;
+    const count = made.binary(IrOpcode.Sub, end, from);
+    const zero = this.lowering.ir.zero(kIntType);
+    const limit = this.lowering.ir.integer(kIntType, "255");
+    const isEmpty = made.integerCompare(
+      IrIntPredicate.SignedLessOrEqual,
+      count,
+      zero,
+    );
+    const isWide = made.integerCompare(
+      IrIntPredicate.UnsignedGreater,
+      unit,
+      limit,
+    );
+    const isMissed = made.binary(IrOpcode.Or, isEmpty, isWide);
+    const search = made.block("find.search");
+    const missed = made.block("find.missed");
+    const done = made.block("find.done");
+
+    made.conditionalBranch(isMissed, missed, search);
+    made.open(search);
+
+    const start = made.element(kByteCell, raw, from);
+    const byte = made.cast(IrOpcode.Trunc, unit, kFlagType);
+    const params = [kPointerType, kFlagType, kIntType];
+    const finding = this.lowering.ir.declare(kMemoryFind, kPointerType, params);
+    const found = made.call(finding, [start, byte, count]);
+    const foundBits = made.cast(IrOpcode.PtrToInt, found, kIntType);
+    const rawBits = made.cast(IrOpcode.PtrToInt, raw, kIntType);
+    const offset = made.binary(IrOpcode.Sub, foundBits, rawBits);
+    const isNone = made.integerCompare(IrIntPredicate.Equal, foundBits, zero);
+    const none = this.lowering.ir.integer(kIntType, "-1");
+    const index = made.select(isNone, none, offset);
+
+    made.branch(done);
+    made.open(missed);
+    made.branch(done);
+    made.open(done);
+
+    return made.phi(kIntType, [index, none], [search, missed]);
+  }
+
+  public cellsCompared(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const first = this.cellAddress(frame, call, cell, 0);
+    const second = this.cellAddress(frame, call, cell, 2);
+    const count = this.lowering.unsafeLowering.intArgument(frame, call, 4);
+    if (first == undefined || second == undefined || count == undefined) {
+      return undefined;
+    }
+
+    const bytes = this.lowering.unsafeLowering.cellBytes(frame, cell, count);
+    const params = [kPointerType, kPointerType, kIntType];
+    const comparing = this.lowering.ir.declare(
+      kMemoryCompare,
+      kFlagType,
+      params,
+    );
+    const order = frame.made.call(comparing, [first, second, bytes]);
+    const zero = this.lowering.ir.zero(kFlagType);
+    const value = frame.made.integerCompare(IrIntPredicate.Equal, order, zero);
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  public cellsCopied(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+    targetCell: string,
+  ): IrValue | undefined {
+    const source = this.cellAddress(frame, call, cell, 0);
+    const target = this.cellAddress(frame, call, targetCell, 2);
+    const count = this.lowering.unsafeLowering.intArgument(frame, call, 4);
+    if (source == undefined || target == undefined || count == undefined) {
+      return undefined;
+    }
+    if (cell != targetCell) {
+      const isWidening = cell == kByteCell && targetCell == kWideCell;
+      const isNarrowing = cell == kWideCell && targetCell == kByteCell;
+      if (!isWidening && !isNarrowing) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          "a copy between these cells",
+        );
+
+        return undefined;
+      }
+
+      const cells: CellPair = { from: cell, into: targetCell };
+
+      return this.cellsSpread(frame, source, target, count, cells);
+    }
+
+    const bytes = this.lowering.unsafeLowering.cellBytes(frame, cell, count);
+    const params = [kPointerType, kPointerType, kIntType];
+    const moving = this.lowering.ir.declare(kMemoryMove, kPointerType, params);
+
+    frame.made.call(moving, [target, source, bytes]);
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+
+  private cellsSpread(
+    frame: Read<Frame>,
+    source: LLVMValue,
+    target: LLVMValue,
+    count: LLVMValue,
+    cells: CellPair,
+  ): IrValue {
+    const made = frame.made;
+    const at = made.slot(kIntType, "spread.at");
+    const test = made.block("spread.test");
+    const body = made.block("spread.body");
+    const end = made.block("spread.end");
+    let fitting = IrOpcode.ZExt;
+
+    if (cells.from == kWideCell) {
+      fitting = IrOpcode.Trunc;
+    }
+
+    made.store(this.lowering.ir.zero(kIntType), at);
+    made.branch(test);
+    made.open(test);
+
+    const index = made.load(kIntType, at);
+    const isInside = made.integerCompare(
+      IrIntPredicate.SignedLess,
+      index,
+      count,
+    );
+
+    made.conditionalBranch(isInside, body, end);
+    made.open(body);
+
+    const read = made.element(cells.from, source, index);
+    const unit = made.load(cells.from, read);
+    const fitted = made.cast(fitting, unit, cells.into);
+    const written = made.element(cells.into, target, index);
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const next = made.binary(IrOpcode.Add, index, one);
+
+    made.store(fitted, written);
+    made.store(next, at);
+    made.branch(test);
+    made.open(end);
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+
+  public unitWritten(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const index = this.lowering.unsafeLowering.intArgument(frame, call, 1);
+    const unit = this.lowering.unsafeLowering.intArgument(frame, call, 2);
+    if (raw == undefined || index == undefined || unit == undefined) {
+      return undefined;
+    }
+
+    const address = frame.made.element(cell, raw, index);
+    if (cell == kIntType) {
+      frame.made.store(unit, address);
+
+      return this.lowering.unsafeLowering.nothing();
+    }
+
+    const fitted = frame.made.cast(IrOpcode.Trunc, unit, cell);
+
+    frame.made.store(fitted, address);
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+
+  public frameCellsOf(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    if (expr.kind != ExprKind.IntLit) {
+      const form = "cells in the frame without a number literal";
+
+      this.lowering.unloweredNotes.notLowered(frame.module, call.loc, form);
+
+      return undefined;
+    }
+
+    const room = frame.made.slot(`[${expr.value} x ${cell}]`, "frame.cells");
+
+    return this.lowering.unsafeLowering.rawMade(call, room);
+  }
+
+  public textIsAscii(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const text = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    );
+    if (text == undefined || text.type != kStringType) {
+      return undefined;
+    }
+
+    const meta = frame.made.extract(text.value, 1);
+    const bit = this.lowering.ir.hexInteger(kIntType, kTextAsciiBit);
+    const kept = frame.made.binary(IrOpcode.And, meta, bit);
+    const zero = this.lowering.ir.zero(kIntType);
+    const value = frame.made.integerCompare(
+      IrIntPredicate.NotEqual,
+      kept,
+      zero,
+    );
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    this.lowering.memoryLowering.dropping(frame, text);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  public textRoomOf(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const count = this.lowering.unsafeLowering.intArgument(frame, call, 0);
+    const isByte = cell == kByteCell;
+    if (!isByte && cell != kWideCell) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a string of cells of this size",
+      );
+
+      return undefined;
+    }
+    if (count == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const short = made.slot(kStringType, "text.room");
+    const limit = this.lowering.ir.integer(kIntType, kTextShortCount);
+    const isLong = made.integerCompare(
+      IrIntPredicate.SignedGreater,
+      count,
+      limit,
+    );
+    const before = made.currentBlock();
+    const long = made.block("room.long");
+    const end = made.block("room.end");
+
+    made.conditionalBranch(isLong, long, end);
+    made.open(long);
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const boolean = this.lowering.values.types.store.plain(TypeKind.Boolean);
+    const isWide = this.lowering.ir.integer(
+      kBooleanType,
+      this.lowering.operatorLowering.pick(isByte, "0", "1"),
+    );
+    const making: IrValue[] = [
+      { type: kIntType, value: count, tz: int },
+      { type: kBooleanType, value: isWide, tz: boolean },
+    ];
+    const target: RuntimeTarget = { module: kTextModule, name: kTextRoomMade };
+    const room = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      making,
+      call.loc,
+    );
+    const held = room?.value ?? this.lowering.ir.zero(kPointerType);
+    const after = made.currentBlock();
+
+    made.branch(end);
+    made.open(end);
+
+    const value = made.phi(kPointerType, [short, held], [before, after]);
+
+    return this.lowering.unsafeLowering.rawMade(call, value);
+  }
+
+  private cellAddress(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+    position: int,
+  ): LLVMValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, position);
+    const index = this.lowering.unsafeLowering.intArgument(
+      frame,
+      call,
+      position + 1,
+    );
+    if (raw == undefined || index == undefined) {
+      return undefined;
+    }
+
+    return frame.made.element(cell, raw, index);
+  }
+}

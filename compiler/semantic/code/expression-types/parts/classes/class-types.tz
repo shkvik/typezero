@@ -1,0 +1,649 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ClassDecl,
+  ClassField,
+  FieldKind,
+  FieldPresence,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  kClassNameMember,
+  kPrototypeName,
+  kThisName,
+} from "../../const/expression-types.const.tz";
+import {
+  CallKind,
+  StaticField,
+  StaticOwner,
+  RankedVariant,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ClassTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public walkClass(decl: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    this.expressionTypes.classRedeclareTypes.redeclareChecks(decl, module);
+    this.expressionTypes.decoratorTypes.decoratorChecks(decl, module);
+    this.expressionTypes.classRedeclareTypes.extendsCycleCheck(decl, module);
+    this.expressionTypes.inPlaceTypes.inPlaceChecks(decl, module);
+    this.expressionTypes.classFieldTypes.checkFields(decl, module);
+    this.expressionTypes.classRedeclareTypes.parentMethodChecks(decl, module);
+    this.expressionTypes.fieldStartTypes.fieldStartChecks(decl, module);
+
+    for (const fn of tree.functionsOf(decl.constructorsList)) {
+      this.methodFunction(decl, fn, module);
+    }
+
+    for (const fn of tree.functionsOf(decl.methodsList)) {
+      const body = tree.blockAt(fn.bodyId);
+      if (body != undefined) {
+        this.methodFunction(decl, fn, module);
+      }
+    }
+
+    this.expressionTypes.genericRuleTypes.genericClassRules(decl, module);
+    this.expressionTypes.overloadTypes.variantRules(decl, module);
+    this.expressionTypes.classHeritageTypes.overrideChecks(decl, module);
+    this.expressionTypes.classContractTypes.contractChecks(decl, module);
+    this.expressionTypes.classRedeclareTypes.overriddenCallChecks(decl, module);
+  }
+
+  public methodFunction(decl: ClassDecl, fn: FunctionDecl, module: int): Type {
+    const part = this.expressionTypes.instanceTypes.partOf(decl, fn);
+    const home = this.expressionTypes.instanceTypes.partModule(part, module);
+    const self = this.selfOf(decl, fn, module);
+
+    const place = this.expressionTypes.types.classRules.methodPlace(fn);
+    const frame = this.expressionTypes.superCallTypes.superFrameOf(
+      decl,
+      fn,
+      home,
+    );
+    const init = this.expressionTypes.types.classRules.initFrameOf(decl, fn);
+
+    this.expressionTypes.expressionTypesContext.selves.push(self);
+    this.expressionTypes.expressionTypesContext.ownerClasses.push({
+      decl,
+      module,
+    });
+    this.expressionTypes.expressionTypesContext.thisPlaces.push(place);
+    this.expressionTypes.expressionTypesContext.currentMethods.push(fn);
+    this.expressionTypes.expressionTypesContext.superFrames.push(frame);
+    this.expressionTypes.expressionTypesContext.initFrames.push(init);
+
+    const type = this.expressionTypes.functionTypes.functionType(fn, home);
+
+    this.expressionTypes.superCallTypes.superCheck(decl, fn, home);
+    this.expressionTypes.expressionTypesContext.initFrames.pop();
+    this.expressionTypes.expressionTypesContext.superFrames.pop();
+    this.expressionTypes.expressionTypesContext.currentMethods.pop();
+    this.expressionTypes.expressionTypesContext.thisPlaces.pop();
+    this.expressionTypes.expressionTypesContext.ownerClasses.pop();
+    this.expressionTypes.expressionTypesContext.selves.pop();
+
+    return type;
+  }
+
+  private selfOf(decl: ClassDecl, fn: FunctionDecl, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (this.expressionTypes.types.classRules.isStaticMethod(fn)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const part = this.expressionTypes.instanceTypes.partOf(decl, fn);
+    const home = this.expressionTypes.instanceTypes.partModule(part, module);
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      home,
+      tree.typeParamsOf(part.typeParamsList),
+    );
+
+    return this.expressionTypes.types.declaredResolver.classInstance(
+      module,
+      decl,
+      params,
+    );
+  }
+
+  public methodSelf(module: int, decl: ClassDecl): Type {
+    const fn =
+      this.expressionTypes.expressionTypesContext.currentMethods[
+        this.expressionTypes.expressionTypesContext.currentMethods.length - 1
+      ];
+    if (
+      fn == undefined ||
+      this.expressionTypes.types.classRules.isStaticMethod(fn)
+    ) {
+      return this.expressionTypes.instanceTypes.declaredClassType(module, decl);
+    }
+
+    return this.selfOf(decl, fn, module);
+  }
+
+  public thisTyped(expr: NameExpr, module: int): Type {
+    const self =
+      this.expressionTypes.expressionTypesContext.selves[
+        this.expressionTypes.expressionTypesContext.selves.length - 1
+      ];
+
+    if (this.expressionTypes.classRuleTypes.thisInFunction(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.superCallTypes.thisBeforeSuper(expr, module);
+    this.expressionTypes.classInitTypes.thisReadyCheck(expr, module);
+
+    if (self != undefined) {
+      return self;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.ThisOutsideMethod,
+      kNoDetails,
+    );
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public readonly isThisName(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kThisName) {
+      return false;
+    }
+
+    const use = this.expressionTypes.variableTypes
+      .record(module)
+      ?.uses.get(expr.loc);
+
+    return use?.symbol == undefined;
+  }
+
+  public readonly isInsideClass(owner: ClassDecl): boolean {
+    return this.expressionTypes.expressionTypesContext.ownerClasses.some(
+      (one) => one.decl.id == owner.id,
+    );
+  }
+
+  public isDerivedInside(owner: ClassDecl): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const current =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    if (
+      current == undefined ||
+      tree.typeParamsOf(current.decl.typeParamsList).length > 0
+    ) {
+      return false;
+    }
+
+    const self = this.expressionTypes.types.declaredResolver.classInstance(
+      current.module,
+      current.decl,
+      [],
+    );
+    const chain = this.expressionTypes.types.typeQuestions.ancestorsOf(self);
+
+    return chain.some(
+      (one) => one.kind == TypeKind.Instance && one.loc == owner.loc,
+    );
+  }
+
+  public staticFieldOf(expr: MemberExpr, module: int): StaticField | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const owner = this.classOfName(object, module);
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    const decl = owner.decl;
+    const name = expr.name;
+    const field = tree
+      .fieldsOf(decl.fieldsList)
+      .find((one) => one.name == name && one.form == FieldKind.Static);
+    if (field == undefined) {
+      return undefined;
+    }
+
+    const className = decl.name ?? "";
+    const word = `${className}.${name}`;
+    const type = this.staticTypeOf(field, owner);
+
+    return { module: owner.module, loc: field.loc, word, type };
+  }
+
+  public readonly classOfName(
+    expr: Expr,
+    module: int,
+  ): StaticOwner | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Class) {
+      return undefined;
+    }
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        target.module,
+        target.loc,
+      )
+    ) {
+      return undefined;
+    }
+
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.classes.get(target.loc);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    return { decl, module: target.module };
+  }
+
+  public staticFieldsOf(module: int, decl: ClassDecl): StaticField[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner: StaticOwner = { decl, module };
+    const className = decl.name ?? "";
+    const fields: StaticField[] = [];
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      if (field.form != FieldKind.Static) {
+        continue;
+      }
+
+      const word = `${className}.${field.name}`;
+      const type = this.staticTypeOf(field, owner);
+
+      fields.push({ module, loc: field.loc, word, type });
+    }
+
+    return fields;
+  }
+
+  public staticTypeOf(field: ClassField, owner: StaticOwner): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(field.typeId);
+    const init = tree.exprAt(field.initId);
+    if (written != undefined || init == undefined) {
+      return this.staticFieldType(written, field.presence, owner);
+    }
+    if (
+      field.readonly &&
+      this.expressionTypes.types.expressionShapes.isFieldLiteral(init)
+    ) {
+      return this.expressionTypes.expressionTyping.peekType(init, owner.module);
+    }
+    if (init.kind == ExprKind.Template) {
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+
+    const shown = this.expressionTypes.shapeTypes.literalShapeOf(init);
+    if (shown != undefined) {
+      return shown;
+    }
+
+    if (this.expressionTypes.types.shownValues.isShownValue(init)) {
+      return this.expressionTypes.expressionTyping.peekType(init, owner.module);
+    }
+
+    return this.staticFieldType(written, field.presence, owner);
+  }
+
+  public staticOwner(object: Expr, module: int): StaticOwner | undefined {
+    if (object.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(object, module);
+    if (target == undefined) {
+      return undefined;
+    }
+    if (target.kind != SymbolKind.Class) {
+      return this.expressionTypes.classValueTypes.valueOwner(target);
+    }
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        target.module,
+        target.loc,
+      )
+    ) {
+      return undefined;
+    }
+
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.classes.get(target.loc);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    return { decl, module: target.module };
+  }
+
+  public staticMemberTyped(
+    expr: MemberExpr,
+    owner: StaticOwner,
+    module: int,
+  ): Type {
+    const found = this.staticMember(expr, owner, module);
+    if (found == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (found.kind == TypeKind.Function && this.isOpenFunction(found)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.staticOrderCheck(expr, owner, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return found;
+  }
+
+  private isOpenFunction(type: Type): boolean {
+    return this.expressionTypes.types.typeParts.mentionsParameter(type);
+  }
+
+  private staticOrderCheck(
+    expr: MemberExpr,
+    owner: StaticOwner,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = owner.decl;
+    const index = tree
+      .fieldsOf(decl.fieldsList)
+      .findIndex(
+        (field) => field.form == FieldKind.Static && field.name == expr.name,
+      );
+    if (index < 0) {
+      return false;
+    }
+
+    const className = decl.name ?? "";
+    const word = `${className}.${expr.name}`;
+    const isTopLevel =
+      this.expressionTypes.expressionTypesContext.openFunctions.length == 0;
+    const isEarly =
+      isTopLevel &&
+      owner.module == module &&
+      !this.expressionTypes.expressionTypesContext.walkedClasses.has(decl.id);
+    if (isEarly) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.StaticUsedEarly,
+        {
+          word,
+          other: className,
+        },
+      );
+
+      return true;
+    }
+
+    const current =
+      this.expressionTypes.expressionTypesContext.staticFields[
+        this.expressionTypes.expressionTypesContext.staticFields.length - 1
+      ];
+    const position = tree
+      .fieldsOf(decl.fieldsList)
+      .findIndex((field) => field.loc == current?.loc);
+    if (current == undefined || position < 0 || index < position) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.StaticReadBeforeSet,
+      { word },
+    );
+
+    return true;
+  }
+
+  public staticCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    owner: StaticOwner,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const variants = this.staticVariants(owner, member.name);
+    if (variants.length > 1) {
+      return this.staticVariantCall(expr, member, owner, variants, module);
+    }
+
+    const found = this.staticMember(member, owner, module);
+    if (found == undefined) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.fieldCallTypes.fieldValueCall(
+      expr,
+      member,
+      found,
+      CallKind.Own,
+      module,
+    );
+  }
+
+  public readonly staticVariants(
+    owner: StaticOwner,
+    name: string,
+  ): FunctionDecl[] {
+    return this.expressionTypes.types.methodIndex
+      .classMethodsNamed(owner.decl, name)
+      .filter((one) =>
+        this.expressionTypes.types.classRules.isStaticMethod(one),
+      )
+      .slice();
+  }
+
+  private staticVariantCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    owner: StaticOwner,
+    variants: Read<FunctionDecl[]>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const args = tree.argumentsOf(expr.argsList);
+    const ranked: RankedVariant[] = [];
+
+    for (const fn of variants) {
+      const type = this.methodFunction(owner.decl, fn, owner.module);
+      const isGeneric = tree.typeParamsOf(fn.typeParamsList).length > 0;
+      if (type.kind != TypeKind.Function || isGeneric) {
+        this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+        return error;
+      }
+
+      ranked.push({ fn, type, ranks: [], isAdapted: false, failed: -1 });
+    }
+
+    const what = `'${member.name}'`;
+    const chosen = this.expressionTypes.overloadTypes.chosenVariant(
+      args,
+      ranked,
+      what,
+      member.loc,
+      module,
+    );
+    if (chosen == undefined) {
+      return error;
+    }
+
+    this.expressionTypes.answers.choose(expr, chosen.fn.id);
+
+    return this.expressionTypes.calledValueTypes.calledWith(
+      expr,
+      chosen.type,
+      member.loc,
+      CallKind.Own,
+      module,
+    );
+  }
+
+  private staticMember(
+    expr: MemberExpr,
+    owner: StaticOwner,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = owner.decl;
+    const name = expr.name;
+    if (name == kPrototypeName) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.NoPrototype,
+        kNoDetails,
+      );
+
+      return undefined;
+    }
+
+    const field = tree
+      .fieldsOf(decl.fieldsList)
+      .find((one) => one.name == name && one.form == FieldKind.Static);
+    const methods = this.expressionTypes.types.methodIndex
+      .classMethodsNamed(decl, name)
+      .filter((one) =>
+        this.expressionTypes.types.classRules.isStaticMethod(one),
+      );
+    const isMissing = field == undefined && methods.length == 0;
+    if (isMissing && name == kClassNameMember) {
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+    if (
+      isMissing &&
+      this.expressionTypes.types.classRules.hasInstanceMember(decl, name)
+    ) {
+      const word = name;
+      const first = decl.name ?? "";
+
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.InstanceMemberViaClass,
+        {
+          word,
+          first,
+        },
+      );
+
+      return undefined;
+    }
+    if (isMissing && tree.typeRefAt(decl.baseId) == undefined) {
+      const word = name;
+      const first = decl.name ?? "";
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.StaticMissing, {
+        word,
+        first,
+      });
+
+      return undefined;
+    }
+    if (field != undefined) {
+      this.expressionTypes.instanceTypes.reportAccess(
+        decl,
+        field.access,
+        name,
+        expr.loc,
+        module,
+      );
+
+      return this.staticTypeOf(field, owner);
+    }
+
+    const method = methods[0];
+    if (method == undefined || methods.length > 1) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const access = this.expressionTypes.types.classRules.classAccessOf(method);
+
+    this.expressionTypes.instanceTypes.reportAccess(
+      decl,
+      access,
+      name,
+      expr.loc,
+      module,
+    );
+
+    const typeParams = tree.typeParamsOf(method.typeParamsList);
+    if (typeParams.length > 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.methodFunction(decl, method, owner.module);
+  }
+
+  public staticFieldType(
+    written: TypeRef | undefined,
+    presence: FieldPresence,
+    owner: StaticOwner,
+  ): Type {
+    if (written == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const context: TypeContext = {
+      module: owner.module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const type = this.expressionTypes.types.typeResolver.resolve(
+      written,
+      context,
+    );
+
+    if (presence == FieldPresence.Optional) {
+      return this.expressionTypes.types.typeQuestions.optional(type);
+    }
+
+    return type;
+  }
+}

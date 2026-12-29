@@ -1,0 +1,107 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import { GoneKind } from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class UnsetOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public noteUnset(key: int, loc: int): void {
+    if (!this.needsValue(key)) {
+      return;
+    }
+
+    const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+
+    this.ownershipCheck.ownershipCheckContext.state.moved.push({
+      place,
+      loc,
+      kind: GoneKind.NotSet,
+    });
+  }
+
+  private readonly needsValue(key: int): boolean {
+    const type = this.ownershipCheck.values.variableTypes.variableOf(
+      this.ownershipCheck.ownershipCheckContext.module,
+      key,
+    );
+    if (type == undefined) {
+      return false;
+    }
+
+    switch (type.kind) {
+      case TypeKind.Error:
+      case TypeKind.Void:
+      case TypeKind.Undefined:
+      case TypeKind.Unknown:
+        return false;
+      default:
+        return !this.ownershipCheck.values.types.typeQuestions.isOptional(type);
+    }
+  }
+
+  public readonly isUnset(key: int): boolean {
+    return this.ownershipCheck.ownershipCheckContext.state.moved.some(
+      (moved) => moved.kind == GoneKind.NotSet && moved.place.root == key,
+    );
+  }
+
+  public reportUnset(key: int, loc: int): void {
+    const type = this.ownershipCheck.values.variableTypes.variableOf(
+      this.ownershipCheck.ownershipCheckContext.module,
+      key,
+    );
+    if (type == undefined) {
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.rootName(key);
+    const wanted =
+      this.ownershipCheck.values.types.typeQuestions.optional(type);
+    const first = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnNoValueYet,
+      { word, first },
+    );
+    this.ownershipCheck.placeOwnership.revive(key);
+  }
+
+  public captureUnset(key: int, exprs: Read<Expr[]>): void {
+    const read = this.firstReadOf(key, exprs);
+    if (read != undefined) {
+      this.reportUnset(key, read.loc);
+    }
+  }
+
+  private readonly firstReadOf(
+    key: int,
+    exprs: Read<Expr[]>,
+  ): NameExpr | undefined {
+    const written = new Set<int>();
+
+    for (const expr of exprs) {
+      if (expr.kind == ExprKind.Assign && expr.op == undefined) {
+        written.add(expr.targetId);
+      }
+    }
+
+    for (const expr of exprs) {
+      if (expr.kind != ExprKind.Name || written.has(expr.id)) {
+        continue;
+      }
+      if (this.ownershipCheck.useOwnership.keyOfName(expr) == key) {
+        return expr;
+      }
+    }
+
+    return undefined;
+  }
+}

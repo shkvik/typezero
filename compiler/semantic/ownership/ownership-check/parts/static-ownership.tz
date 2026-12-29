@@ -1,0 +1,150 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { StaticField } from "../../../code/expression-types/types/expression-types.types.tz";
+import {
+  Holding,
+  Operand,
+  StepKind,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
+import {
+  kForeignKeyBase,
+  kForeignModuleSpan,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class StaticOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public staticOperand(
+    expr: MemberExpr,
+    isChecked: boolean,
+  ): Operand | undefined {
+    const field = this.ownershipCheck.values.classTypes.staticFieldOf(
+      expr,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (field == undefined) {
+      return undefined;
+    }
+
+    const key = this.staticKey(field);
+
+    this.addStatic(key, field.word);
+    this.ownershipCheck.topMoveOwnership.noteSharedUse(key, expr.loc);
+
+    if (isChecked && this.ownershipCheck.expressionOwnership.isCopyExpr(expr)) {
+      return this.ownershipCheck.expressionOwnership.copyOperand(expr.loc);
+    }
+
+    const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+
+    this.ownershipCheck.closureFactOwnership.lookedName(
+      place,
+      expr.loc,
+      isChecked,
+    );
+
+    return this.ownershipCheck.expressionOwnership.placeOperand(
+      place,
+      expr.loc,
+    );
+  }
+
+  public noteStaticSet(field: StaticField): void {
+    if (!this.ownershipCheck.topMoveOwnership.isTopFrame()) {
+      return;
+    }
+
+    const key = this.staticKey(field);
+    const module = field.module;
+    const loc = field.loc;
+    const name = field.word;
+
+    this.ownershipCheck.ownershipCheckContext.staticPlaces.set(key, {
+      module,
+      loc,
+      name,
+      isReadOnly: false,
+    });
+    this.ownershipCheck.ownershipCheckContext.declareSteps.set(
+      key,
+      this.ownershipCheck.ownershipCheckContext.steps.length,
+    );
+    this.ownershipCheck.codeStepOwnership.addStep({
+      kind: StepKind.Declare,
+      before: [this.ownershipCheck.ownershipCheckContext.state.at],
+      key,
+    });
+  }
+
+  public readonly staticKey(field: StaticField): int {
+    const shift = field.module * kForeignModuleSpan;
+
+    return kForeignKeyBase - shift - field.loc;
+  }
+
+  public addStatic(key: int, word: string): void {
+    const frame = this.ownershipCheck.variableOwnership.currentFrame();
+    if (frame == undefined || frame.variables.has(key)) {
+      return;
+    }
+
+    frame.globals.add(key);
+    frame.variables.set(key, {
+      key,
+      name: word,
+      origin: { kind: VariableKind.Static },
+      holding: Holding.Static,
+      loans: [],
+      isReadOnly: false,
+      isConst: true,
+      isUsing: false,
+      declared: -1,
+      lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
+      isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
+      closures: [],
+    });
+  }
+
+  public checkStaticReplaced(target: Expr, loc: int): void {
+    if (target.kind != ExprKind.Member) {
+      return;
+    }
+
+    const field = this.ownershipCheck.values.classTypes.staticFieldOf(
+      target,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (
+      field == undefined ||
+      this.ownershipCheck.functionOwnership.functionIn(frame) == undefined
+    ) {
+      return;
+    }
+    if (this.ownershipCheck.values.traitTypes.isCopy(field.type)) {
+      return;
+    }
+
+    const word = field.word;
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnStaticReplaced,
+      { word },
+    );
+  }
+}

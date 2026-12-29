@@ -1,0 +1,320 @@
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  CallExpr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kByteCell,
+  kDecimalType,
+  kMemoryHelpers,
+  kMemoryModule,
+  kThreadName,
+  kThreadOfC,
+  kThreadRecord,
+  kFlagType,
+  kIntType,
+  kPointerType,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class RawBitLowering {
+  private threadGlobal: LLVMValue | undefined;
+
+  constructor(private readonly lowering: Lowering) {
+    this.threadGlobal = undefined;
+  }
+
+  public rawOfBits(frame: Frame, call: CallExpr): IrValue | undefined {
+    const bits = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    if (bits == undefined) {
+      return undefined;
+    }
+
+    const value = frame.made.cast(IrOpcode.IntToPtr, bits, kPointerType);
+
+    return this.lowering.unsafeLowering.rawMade(call, value);
+  }
+
+  public bitsOfRaw(frame: Frame, call: CallExpr): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    if (raw == undefined) {
+      return undefined;
+    }
+
+    const bits = frame.made.cast(IrOpcode.PtrToInt, raw, kIntType);
+    const tz = this.lowering.values.types.store.integer(64, true);
+
+    return { type: kIntType, value: bits, tz };
+  }
+
+  public comparedCall(frame: Frame, call: CallExpr): IrValue | undefined {
+    const compare = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const context = this.lowering.unsafeLowering.rawArgument(frame, call, 1);
+    const first = this.lowering.unsafeLowering.rawArgument(frame, call, 2);
+    const second = this.lowering.unsafeLowering.rawArgument(frame, call, 3);
+    if (compare == undefined || context == undefined) {
+      return undefined;
+    }
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const params = [kPointerType, kPointerType, kPointerType];
+    const signature = this.lowering.ir.signature(kFlagType, params);
+    const args = [context, first, second];
+    const result = frame.made.indirectCall(signature, compare, args);
+    const value = frame.made.cast(IrOpcode.SExt, result, kIntType);
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    return { type: kIntType, value, tz };
+  }
+
+  public invokedCall(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const entry = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    if (entry == undefined) {
+      return undefined;
+    }
+
+    const tz = this.lowering.values.types.store.integer(64, true);
+    const params: string[] = [];
+    const given: LLVMValue[] = [];
+
+    for (const argument of tree.argumentsOf(call.argsList).slice(1)) {
+      const expr = tree.exprOf(argument.exprId);
+      const found = this.lowering.arrayLiteralLowering.wantedValue(
+        frame,
+        expr,
+        tz,
+      );
+      if (found == undefined) {
+        return undefined;
+      }
+
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        found,
+        tz,
+        expr.loc,
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+
+      params.push(kIntType);
+      given.push(value.value);
+    }
+
+    const signature = this.lowering.ir.signature(kIntType, params);
+    const value = frame.made.indirectCall(signature, entry, given);
+
+    return { type: kIntType, value, tz };
+  }
+
+  public entryOfFunction(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const named = tree.exprOf(argument.exprId);
+    const module = frame.module;
+    if (named.kind != ExprKind.Name) {
+      this.lowering.unloweredNotes.notLowered(
+        module,
+        call.loc,
+        "entryOf of this expression",
+      );
+
+      return undefined;
+    }
+
+    const fn = this.lowering.genericLowering.functionNamed(module, named.name);
+    if (fn == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        module,
+        call.loc,
+        "entryOf of this name",
+      );
+
+      return undefined;
+    }
+
+    const declared = this.lowering.values.functionTypes.functionOf(
+      module,
+      fn.loc,
+    );
+    if (declared.kind != TypeKind.Function) {
+      this.lowering.unloweredNotes.notLowered(
+        module,
+        call.loc,
+        "entryOf of this name",
+      );
+
+      return undefined;
+    }
+
+    const shape = this.lowering.values.types.store.functionShapeOf(declared);
+    const name = this.lowering.genericLowering.instanceName(module, fn, []);
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const types = this.lowering.callLowering.shapeTypes(shape);
+    if (result == undefined || types == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        module,
+        call.loc,
+        "entryOf of this function",
+      );
+
+      return undefined;
+    }
+
+    const params = this.lowering.values.types.typeSubstitution.parameterTypes(
+      module,
+      tree.typeParamsOf(fn.typeParamsList),
+    );
+
+    this.lowering.genericLowering.instanceWanted({
+      module,
+      fn,
+      name,
+      params,
+      args: [],
+    });
+
+    const callee = this.lowering.ir.declare(name, result, types);
+
+    return this.lowering.unsafeLowering.rawMade(call, callee.fn);
+  }
+
+  public bufferOfRaw(frame: Frame, call: CallExpr): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const type = this.lowering.chainLowering.typeOf(call);
+    if (raw == undefined || type == undefined) {
+      return undefined;
+    }
+
+    return { type: kPointerType, value: raw, tz: type, owned: true };
+  }
+
+  public droppedCall(frame: Frame, call: CallExpr): IrValue | undefined {
+    const drop = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const object = this.lowering.unsafeLowering.rawArgument(frame, call, 1);
+    if (drop == undefined || object == undefined) {
+      return undefined;
+    }
+
+    const signature = this.lowering.ir.signature(kVoidType, [kPointerType]);
+
+    frame.made.indirectCall(signature, drop, [object]);
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+
+  public threadStateOf(call: CallExpr): IrValue | undefined {
+    return this.lowering.unsafeLowering.rawMade(call, this.threadRecord());
+  }
+
+  private threadRecord(): LLVMValue {
+    const known = this.threadGlobal;
+    if (known != undefined) {
+      return known;
+    }
+
+    if (
+      this.lowering.genericLowering.moduleIdNamed(kMemoryModule) == undefined
+    ) {
+      return this.lowering.ir.external(kThreadOfC, "{ ptr }");
+    }
+
+    const zero = this.lowering.ir.zero(kThreadRecord);
+    const global = this.lowering.ir.global(
+      kThreadName,
+      kThreadRecord,
+      zero,
+      false,
+    );
+
+    this.threadGlobal = global;
+
+    return global;
+  }
+
+  public memoryHelper(name: string): string {
+    const helper = kMemoryHelpers.get(name) ?? name;
+
+    return this.lowering.runtimeHelperLowering.runtimeHelperName(
+      kMemoryModule,
+      helper,
+      name,
+    );
+  }
+
+  public cellsAtMade(frame: Frame, call: CallExpr): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const offset = this.lowering.unsafeLowering.intArgument(frame, call, 1);
+    if (raw == undefined || offset == undefined) {
+      return undefined;
+    }
+
+    const value = frame.made.element(kByteCell, raw, offset);
+
+    return this.lowering.unsafeLowering.rawMade(call, value);
+  }
+
+  public decimalPiece(
+    frame: Frame,
+    call: CallExpr,
+    isMeta: boolean,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    );
+    if (given == undefined || given.type != kDecimalType) {
+      return undefined;
+    }
+
+    let index = 0;
+    let tz = this.lowering.values.types.store.integer(64, false);
+
+    if (isMeta) {
+      index = 1;
+      tz = this.lowering.values.types.store.integer(64, true);
+    }
+
+    const value = frame.made.extract(given.value, index);
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return { type: kIntType, value, tz };
+  }
+
+  public decimalJoined(frame: Frame, call: CallExpr): IrValue | undefined {
+    const coef = this.lowering.unsafeLowering.intArgument(frame, call, 0);
+    const meta = this.lowering.unsafeLowering.rawArgument(frame, call, 1);
+    if (coef == undefined || meta == undefined) {
+      return undefined;
+    }
+
+    const empty = this.lowering.ir.zero(kDecimalType);
+    const half = frame.made.insert(empty, coef, 0);
+    const value = frame.made.insert(half, meta, 1);
+    const tz = this.lowering.values.types.store.plain(TypeKind.Decimal);
+
+    return { type: kDecimalType, value, tz, owned: true };
+  }
+}

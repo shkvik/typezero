@@ -1,0 +1,260 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  CallbackMode,
+  LoanKind,
+  Operand,
+  ParamMode,
+  Place,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class DefaultOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public walkDefaults(): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const fn = this.ownershipCheck.functionOwnership.functionIn(
+      this.ownershipCheck.variableOwnership.frame(),
+    );
+    if (fn == undefined) {
+      return;
+    }
+
+    const shape = this.ownershipCheck.functionOwnership.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+
+    this.setRuns(
+      this.ownershipCheck.givenFunctionOwnership.defaultsCode(fn.id),
+    );
+
+    for (let index: int = 0; index < params.length; index++) {
+      const param = params[index];
+      const form = param?.form;
+      if (param == undefined || form == undefined) {
+        continue;
+      }
+      if (form.kind != ParamKind.Defaulted) {
+        continue;
+      }
+
+      const value = tree.exprOf(form.defaultValueId);
+      const type = this.ownershipCheck.parameterOwnership.paramTypeOf(
+        shape,
+        index,
+      );
+      const mode = this.ownershipCheck.typedCalleeOwnership.writtenMode(
+        fn,
+        param,
+        shape,
+        index,
+      );
+
+      this.walkDefault(fn, value, type, mode);
+      this.noteDefaultFunction(fn, value);
+    }
+
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+    this.setRuns(fn.id);
+  }
+
+  private setRuns(id: int): void {
+    const frame = this.ownershipCheck.variableOwnership.currentFrame();
+    if (frame != undefined) {
+      frame.runs = id;
+    }
+  }
+
+  private noteDefaultFunction(fn: FunctionDecl, value: Expr): void {
+    if (!this.ownershipCheck.givenFunctionOwnership.mayBeFunction(value)) {
+      return;
+    }
+
+    const code = this.ownershipCheck.givenFunctionOwnership.defaultsCode(fn.id);
+
+    this.ownershipCheck.givenFunctionOwnership.noteGivenTo(fn.id, value);
+    this.ownershipCheck.givenFunctionOwnership.noteCodeOf(code, value);
+  }
+
+  private walkDefault(
+    fn: FunctionDecl,
+    value: Expr,
+    type: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const isTaken = mode == ParamMode.Own || mode == ParamMode.Once;
+
+    this.ownershipCheck.lookFlowOwnership.checkLooks(value, type, mode);
+    if (isTaken) {
+      this.ownershipCheck.wideningOwnership.widenFor(value, type);
+    } else {
+      this.ownershipCheck.promiseOwnership.promiseFor(value, type);
+      this.ownershipCheck.guestLookOwnership.checkGuestSide(value, type);
+    }
+
+    const operand = this.ownershipCheck.looseValueOwnership.evaluateFor(
+      value,
+      this.ownershipCheck.callOwnership.callbackModeOf(mode),
+    );
+    if (isTaken) {
+      this.ownershipCheck.valueOwnership.take(operand, value);
+
+      return;
+    }
+
+    this.ownershipCheck.holdOwnership.hold(operand, value);
+
+    const isCopied =
+      type == undefined || this.ownershipCheck.values.traitTypes.isCopy(type);
+    if (
+      !isCopied &&
+      !this.ownershipCheck.expressionOwnership.isCopyExpr(value)
+    ) {
+      this.lookDefault(fn, operand, value, mode);
+    }
+  }
+
+  private lookDefault(
+    fn: FunctionDecl,
+    operand: Read<Operand>,
+    value: Expr,
+    mode: ParamMode,
+  ): void {
+    const isLent = mode == ParamMode.Lent;
+    const isWriting =
+      isLent &&
+      this.ownershipCheck.variableOwnership.frameResult() == ResultMode.Mut;
+    if (isLent && this.ownershipCheck.flowOwnership.isTemporary(operand)) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        value.loc,
+        Code.OwnFreshBorrow,
+        {},
+      );
+
+      return;
+    }
+    if (isWriting || mode == ParamMode.Mut) {
+      this.ownershipCheck.valueOwnership.access(
+        operand,
+        LoanKind.Exclusive,
+        value,
+      );
+    }
+    if (isLent) {
+      this.ownershipCheck.lookArrayOwnership.checkLentLook(value);
+      this.ownershipCheck.staticWriteOwnership.noteLentGlobals(operand, value);
+    }
+
+    for (const loan of this.ownershipCheck.ruleOwnership.heldLoans(operand)) {
+      this.lookDefaultPlace(fn, loan.place, value, mode);
+    }
+  }
+
+  private lookDefaultPlace(
+    fn: FunctionDecl,
+    place: Place,
+    value: Expr,
+    mode: ParamMode,
+  ): void {
+    const root = place.root;
+    if (this.ownershipCheck.staticLookOwnership.isSharedRoot(root)) {
+      return this.lookDefaultShared(fn, root, value, mode);
+    }
+
+    const isReadOnly =
+      this.ownershipCheck.variableOwnership.variableOf(root)?.isReadOnly ??
+      false;
+    if (isReadOnly && mode == ParamMode.Read) {
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.placeText(place);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      value.loc,
+      Code.OwnArgumentTwice,
+      { word },
+    );
+  }
+
+  private lookDefaultShared(
+    fn: FunctionDecl,
+    root: int,
+    value: Expr,
+    mode: ParamMode,
+  ): void {
+    const key = this.ownershipCheck.staticWriteOwnership.universalKey(root);
+    const home = this.ownershipCheck.ownershipCheckContext.home;
+    const loc = value.loc;
+    const word = fn.name;
+    const other = this.ownershipCheck.placeOwnership.rootName(root);
+    const callees = [fn.id];
+    if (mode == ParamMode.Mut) {
+      this.ownershipCheck.ownershipCheckContext.givenStatics.add(key);
+      this.ownershipCheck.ownershipCheckContext.lookChecks.push({
+        home,
+        loc,
+        callees,
+        key,
+        word,
+        other,
+      });
+
+      return;
+    }
+
+    const first = this.ownershipCheck.placeOwnership.exprText(value);
+
+    this.ownershipCheck.ownershipCheckContext.givenChecks.push({
+      home,
+      loc,
+      callees,
+      key,
+      word,
+      other,
+      first,
+    });
+  }
+
+  public walkStatics(decl: ClassDecl): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const statics = this.ownershipCheck.values.classTypes.staticFieldsOf(
+      this.ownershipCheck.ownershipCheckContext.module,
+      decl,
+    );
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const value = tree.exprAt(field.initId);
+      const known = statics.find((one) => one.loc == field.loc);
+      if (value == undefined || known == undefined) {
+        continue;
+      }
+
+      this.ownershipCheck.wideningOwnership.widenFor(value, known.type);
+      this.ownershipCheck.lookFlowOwnership.checkLooks(
+        value,
+        known.type,
+        ParamMode.Own,
+      );
+      this.ownershipCheck.choiceOwnership.noteChoice(value);
+
+      const operand = this.ownershipCheck.looseValueOwnership.evaluateFor(
+        value,
+        CallbackMode.Kept,
+      );
+
+      this.ownershipCheck.valueOwnership.take(operand, value);
+      this.ownershipCheck.staticOwnership.noteStaticSet(known);
+    }
+  }
+}

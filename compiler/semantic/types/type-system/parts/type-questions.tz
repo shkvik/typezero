@@ -1,0 +1,274 @@
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kDateName,
+  kIteratorKey,
+  kMaxBounds,
+  kOptionalSuffix,
+  kRegExpName,
+} from "../../type-questions/const/type-questions.const.tz";
+import { TypeSystem } from "../type-system.tz";
+
+export class TypeQuestions {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public readonly isOptional(type: Type): boolean {
+    if (type.kind != TypeKind.Union) {
+      return false;
+    }
+
+    return this.typeSystem.store
+      .partsOf(type)
+      .some((part) => part.kind == TypeKind.Undefined);
+  }
+
+  public optional(type: Type): Type {
+    const nothing = this.typeSystem.store.plain(TypeKind.Undefined);
+    const result = this.typeSystem.store.unionOf([type, nothing]);
+    const label = this.typeSystem.store.labelOf(type);
+    const isNamed =
+      type.kind == TypeKind.Union &&
+      label != undefined &&
+      result.id != type.id &&
+      this.typeSystem.store.labelOf(result) == undefined;
+    if (isNamed) {
+      this.typeSystem.store.label(result, `${label}${kOptionalSuffix}`);
+    }
+
+    return result;
+  }
+
+  public definedType(type: Type): Type {
+    return this.typeSystem.store.definedOf(type);
+  }
+
+  public readonly definedParts(type: Type): Type[] {
+    if (type.kind != TypeKind.Union) {
+      return [type];
+    }
+
+    const parts: Type[] = [];
+
+    for (const part of this.typeSystem.store.partsOf(type)) {
+      if (part.kind != TypeKind.Undefined) {
+        parts.push(part);
+      }
+    }
+
+    return parts;
+  }
+
+  public wantedPart(wanted: Type | undefined): Type | undefined {
+    if (wanted == undefined) {
+      return undefined;
+    }
+
+    return this.definedType(wanted);
+  }
+
+  public readonly apparent(type: Type): Type {
+    const base = this.typeSystem.typeConversion.baseOf(type);
+    if (base != undefined) {
+      return base;
+    }
+    if (type.kind != TypeKind.Union) {
+      return type;
+    }
+
+    const first = this.typeSystem.store.partsOf(type)[0];
+    const firstBase = this.optionalBase(first);
+    const isOneBase = this.typeSystem.store
+      .partsOf(type)
+      .every((part) => this.optionalBase(part)?.id == firstBase?.id);
+    if (firstBase == undefined || !isOneBase) {
+      return type;
+    }
+
+    return firstBase;
+  }
+
+  public readonly calledType(type: Type): Type {
+    let bound: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxBounds && bound != undefined; depth++) {
+      if (bound.kind == TypeKind.Function) {
+        return bound;
+      }
+
+      bound = this.typeSystem.store.constraintOf(bound);
+    }
+
+    return type;
+  }
+
+  public readonly unionMembers(base: Type): Type[] {
+    if (base.kind != TypeKind.Union) {
+      return [base];
+    }
+
+    return this.typeSystem.store.partsOf(base);
+  }
+
+  public readonly isNumberLike(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Int:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public readonly isObjectKind(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Object:
+      case TypeKind.Instance:
+      case TypeKind.Tuple:
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public readonly isObjectReference(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Iterator:
+      case TypeKind.Dict:
+      case TypeKind.Promise:
+      case TypeKind.Class:
+        return true;
+      case TypeKind.Union:
+        return this.isObjectUnion(this.typeSystem.store.partsOf(type));
+      default:
+        return this.isObjectKind(type);
+    }
+  }
+
+  public readonly isOpenParameter(type: Type): boolean {
+    const isParameter = type.kind == TypeKind.TypeParameter;
+
+    return isParameter && this.typeSystem.store.constraintOf(type) == undefined;
+  }
+
+  public readonly baseClassOf(type: Type): Type | undefined {
+    const parents = this.typeSystem.store.parentsOf(type);
+
+    return parents.find((parent) => parent.kind == TypeKind.Instance);
+  }
+
+  public readonly isNumber(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Int:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public readonly isSameClass(first: Type, second: Type): boolean {
+    if (first.kind != TypeKind.Instance || second.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    return first.module == second.module && first.loc == second.loc;
+  }
+
+  public readonly ancestorsOf(type: Type): Type[] {
+    const chain: Type[] = [type];
+
+    for (let index = 0; index < chain.length; index++) {
+      const current = chain[index];
+      if (current == undefined) {
+        break;
+      }
+
+      for (const parent of this.typeSystem.store.parentsOf(current)) {
+        if (!chain.some((one) => one.id == parent.id)) {
+          chain.push(parent);
+        }
+      }
+    }
+
+    return chain;
+  }
+
+  public readonly onlyPart(wanted: Type): Type {
+    const parts = this.definedParts(wanted);
+    const only = parts[0];
+    if (parts.length != 1 || only == undefined) {
+      return wanted;
+    }
+
+    return only;
+  }
+
+  public isIterableTarget(wanted: Type): boolean {
+    const defined = this.definedType(wanted);
+    const parts = this.unionMembers(defined);
+
+    return parts.some(
+      (part) =>
+        part.kind == TypeKind.Object &&
+        this.typeSystem.store
+          .fieldsOf(part)
+          .some((field) => field.name == kIteratorKey),
+    );
+  }
+
+  public readonly isDate(type: Type): boolean {
+    return type.kind == TypeKind.Instance && type.name == kDateName;
+  }
+
+  public readonly isRegExp(type: Type): boolean {
+    return type.kind == TypeKind.Instance && type.name == kRegExpName;
+  }
+
+  public readonly isNumeric(type: Type): boolean {
+    return type.kind == TypeKind.Int || type.kind == TypeKind.Double;
+  }
+
+  public holdsKind(type: Type, kind: TypeKind): boolean {
+    const held = this.definedType(type);
+    if (held.kind == TypeKind.Array) {
+      return this.holdsKind(this.typeSystem.store.itemOf(held), kind);
+    }
+
+    return held.kind == kind;
+  }
+
+  public holdsObjects(type: Type): boolean {
+    const held = this.definedType(type);
+    if (held.kind == TypeKind.Array) {
+      return this.holdsObjects(this.typeSystem.store.itemOf(held));
+    }
+
+    return this.isObjectKind(held) || held.kind == TypeKind.Dict;
+  }
+
+  private readonly optionalBase(type: Type | undefined): Type | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.typeSystem.typeConversion.baseOf(type);
+  }
+
+  private readonly isObjectUnion(parts: Read<Type[]>): boolean {
+    const first = parts[0];
+    if (
+      first == undefined ||
+      this.typeSystem.referenceRelation.isTagged(parts)
+    ) {
+      return false;
+    }
+
+    const isHolder =
+      first.kind == TypeKind.Dict || first.kind == TypeKind.Promise;
+
+    return isHolder || this.isObjectKind(first);
+  }
+}

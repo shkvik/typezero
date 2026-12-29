@@ -1,0 +1,133 @@
+import {
+  ArrayForm,
+  ArrayType,
+  TupleShape,
+  Type,
+  TypeKind,
+} from "../../types/type.types.tz";
+import { TypeStoreComposition } from "../type-store-composition.tz";
+
+export class ArrayStore {
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
+
+  public sameArrayOf(array: ArrayType, item: Type): Type {
+    if (array.form == ArrayForm.Lent) {
+      return this.lentArrayOf(item);
+    }
+    if (array.form == ArrayForm.Readonly) {
+      return this.readonlyArrayOf(item);
+    }
+
+    return this.arrayOf(item);
+  }
+
+  public lentArrayOf(item: Type): Type {
+    const key = `lent array ${item.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Array,
+      itemId: item.id,
+      form: ArrayForm.Lent,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public readonly isLentArray(type: Type): boolean {
+    return type.kind == TypeKind.Array && type.form == ArrayForm.Lent;
+  }
+
+  public readonlyArrayOf(item: Type): Type {
+    const key = `readonly array ${item.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Array,
+      itemId: item.id,
+      form: ArrayForm.Readonly,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public arrayOf(item: Type): Type {
+    const key = `array ${item.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Array,
+      itemId: item.id,
+      form: ArrayForm.Plain,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public tupleOf(shape: Read<TupleShape>): Type {
+    const ids = this.typeStoreComposition.typeTable.idsText(shape.items);
+    const lent = shape.lent == true;
+    const head = `tuple ${shape.readonly} ${shape.required} ${shape.rest}`;
+    const key = `${head} ${lent} ${ids}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = {
+      id,
+      kind: TypeKind.Tuple,
+      readonly: shape.readonly,
+      required: shape.required,
+      rest: shape.rest,
+      lent,
+    };
+
+    this.typeStoreComposition.typeStoreContext.itemTable.set(
+      id,
+      shape.items.slice(),
+    );
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public lentTuple(items: Own<Type[]>): Type {
+    const required = items.length;
+
+    return this.tupleOf({
+      items,
+      readonly: false,
+      required,
+      rest: -1,
+      lent: true,
+    });
+  }
+
+  public readonly isLentTuple(type: Type): boolean {
+    return type.kind == TypeKind.Tuple && type.lent == true;
+  }
+
+  public plainTuple(items: Own<Type[]>): Type {
+    const required = items.length;
+
+    return this.tupleOf({
+      items,
+      readonly: false,
+      required,
+      rest: -1,
+    });
+  }
+}

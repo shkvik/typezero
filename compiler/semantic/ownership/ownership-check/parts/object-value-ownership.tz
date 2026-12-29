@@ -1,0 +1,213 @@
+import {
+  CallbackMode,
+  LoanKind,
+  Operand,
+  OperandKind,
+  ParamMode,
+  Place,
+} from "../types/ownership-check.types.tz";
+import {
+  DictKind,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  Expr,
+  ExprKind,
+  ObjectLitExpr,
+  Property,
+  PropertyKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { kProcessName } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ObjectValueOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public readonly isProcessPart(object: Expr): boolean {
+    if (object.kind != ExprKind.Name || object.name != kProcessName) {
+      return false;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      object,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    const home =
+      this.ownershipCheck.values.types.program.modules[target?.module ?? -1];
+
+    return home != undefined && home.source.isLibrary;
+  }
+
+  public walkedIterator(
+    isWalked: boolean,
+    expr: Expr,
+    operand: Read<Operand>,
+  ): void {
+    if (!isWalked) {
+      return;
+    }
+
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (
+      type != undefined &&
+      this.ownershipCheck.values.iterableTypes.isChangingWalk(type)
+    ) {
+      this.ownershipCheck.valueOwnership.access(
+        operand,
+        LoanKind.Exclusive,
+        expr,
+      );
+    }
+  }
+
+  public isSpreadOfCopies(expr: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (type == undefined) {
+      return false;
+    }
+
+    if (type.kind == TypeKind.Dict && type.dict == DictKind.Map) {
+      const key = this.ownershipCheck.values.types.store.keyOf(type);
+      const value = this.ownershipCheck.values.types.store.valueOf(type);
+
+      return (
+        this.ownershipCheck.values.traitTypes.isCopy(key) &&
+        this.ownershipCheck.values.traitTypes.isCopy(value)
+      );
+    }
+
+    const item = this.ownershipCheck.values.iterableTypes.iteratedItem(type);
+    if (item == undefined) {
+      return false;
+    }
+    if (
+      type.kind == TypeKind.Instance &&
+      !this.ownershipCheck.lookArrayOwnership.holdsLooks(item)
+    ) {
+      return true;
+    }
+
+    return this.ownershipCheck.values.traitTypes.isCopy(item);
+  }
+
+  public evaluateObject(expr: ObjectLitExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const form = property.form;
+      if (form.kind == PropertyKind.Computed) {
+        const key = tree.exprOf(form.keyId);
+
+        this.ownershipCheck.expressionOwnership.evaluate(key);
+      }
+      if (form.kind != PropertyKind.Spread) {
+        const valueExpr = tree.exprOf(property.valueId);
+        const name = this.computedName(property);
+        const wanted = this.ownershipCheck.wideningOwnership.propertyWanted(
+          expr,
+          name,
+        );
+
+        this.ownershipCheck.wideningOwnership.widenFor(valueExpr, wanted);
+        this.ownershipCheck.lookFlowOwnership.checkLooks(
+          valueExpr,
+          wanted,
+          ParamMode.Own,
+        );
+        this.ownershipCheck.choiceOwnership.noteChoice(valueExpr);
+      }
+
+      const operand = this.ownershipCheck.looseValueOwnership.evaluateFor(
+        tree.exprOf(property.valueId),
+        CallbackMode.Kept,
+      );
+      const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+      const isFields =
+        form.kind == PropertyKind.Spread &&
+        operand.kind == OperandKind.Place &&
+        place != undefined;
+      if (isFields && place != undefined) {
+        this.takeFields(expr, property, place);
+
+        continue;
+      }
+
+      const value = tree.exprOf(property.valueId);
+
+      this.ownershipCheck.valueOwnership.take(operand, value);
+    }
+
+    return this.ownershipCheck.expressionOwnership.freshOperand(expr.loc);
+  }
+
+  private readonly computedName(property: Property): string {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const form = property.form;
+    if (form.kind != PropertyKind.Computed) {
+      return property.name;
+    }
+
+    const key = tree.exprOf(form.keyId);
+    const type = this.ownershipCheck.values.answers.typeOf(key);
+    if (type == undefined) {
+      return property.name;
+    }
+
+    const first =
+      this.ownershipCheck.values.types.genericRules.partsOfType(type)[0];
+    if (first == undefined || first.kind != TypeKind.Literal) {
+      return property.name;
+    }
+
+    return first.text;
+  }
+
+  private takeFields(
+    expr: ObjectLitExpr,
+    spread: Property,
+    place: Place,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const later = tree
+      .propertiesOf(expr.propsList)
+      .slice(
+        tree
+          .propertiesOf(expr.propsList)
+          .findIndex((one) => one.loc == spread.loc) + 1,
+      );
+
+    for (const name of this.ownershipCheck.wideningOwnership.spreadFieldNames(
+      tree.exprOf(spread.valueId),
+    )) {
+      const isWritten = later.some(
+        (one) => one.form.kind != PropertyKind.Spread && one.name == name,
+      );
+      if (isWritten) {
+        continue;
+      }
+
+      const field = this.ownershipCheck.placeOwnership.extended(place, name);
+      const value = tree.exprOf(spread.valueId);
+      const type = this.ownershipCheck.wideningOwnership.spreadFieldType(
+        value,
+        name,
+      );
+      if (
+        type != undefined &&
+        this.ownershipCheck.values.traitTypes.isCopy(type)
+      ) {
+        continue;
+      }
+
+      this.ownershipCheck.valueOwnership.take(
+        this.ownershipCheck.expressionOwnership.placeOperand(
+          field,
+          tree.exprOf(spread.valueId).loc,
+        ),
+        tree.exprOf(spread.valueId),
+      );
+    }
+  }
+}

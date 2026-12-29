@@ -45,7 +45,7 @@ export class ClassFaces {
 
   public run(entry: string): void {
     for (const module of this.ownModules()) {
-      for (const decl of this.values.ownClasses(module)) {
+      for (const decl of this.values.hiddenCodeTypes.ownClasses(module)) {
         this.classNoted(decl, module);
       }
     }
@@ -124,7 +124,11 @@ export class ClassFaces {
       return;
     }
 
-    const type = this.values.types.classInstance(module, decl, []);
+    const type = this.values.types.declaredResolver.classInstance(
+      module,
+      decl,
+      [],
+    );
 
     this.instanceNoted(type.id);
   }
@@ -137,7 +141,7 @@ export class ClassFaces {
     this.noted.add(id);
 
     const type = this.values.types.store.typeOf(id);
-    const base = this.values.types.baseClassOf(type);
+    const base = this.values.types.typeQuestions.baseClassOf(type);
     let inherited: int[] = [];
 
     if (base != undefined) {
@@ -166,7 +170,7 @@ export class ClassFaces {
       for (const id of walk.exprs) {
         const type = this.values.answers.typeOf(tree.exprOf(id));
         if (type != undefined) {
-          this.openNoted(this.values.types.definedType(type));
+          this.openNoted(this.values.types.typeQuestions.definedType(type));
         }
       }
     }
@@ -177,7 +181,10 @@ export class ClassFaces {
     if (type.kind != TypeKind.Instance) {
       return;
     }
-    if (types.store.argsOf(type).length == 0 || types.mentionsParameter(type)) {
+    if (
+      types.store.argsOf(type).length == 0 ||
+      types.typeParts.mentionsParameter(type)
+    ) {
       return;
     }
 
@@ -189,8 +196,8 @@ export class ClassFaces {
     const type = this.values.types.store.typeOf(id);
     const found: int[] = [];
 
-    for (const one of this.values.types.ancestorsOf(type)) {
-      const alias = this.values.types.aliasHomeOf(one);
+    for (const one of this.values.types.typeQuestions.ancestorsOf(type)) {
+      const alias = this.values.types.aliasResolver.aliasHomeOf(one);
       if (alias == undefined || this.isLibrary(alias.module)) {
         continue;
       }
@@ -208,7 +215,7 @@ export class ClassFaces {
       this.faces.set(one.id, {
         home,
         name: `${home.name}$${home.module}${mark}`,
-        text: this.values.types.typeText(one),
+        text: this.values.types.typeText.typeText(one),
         classes: [],
         isGeneric: tree.countOf(decl.typeParamsList) > 0,
         hasPlain: false,
@@ -219,7 +226,7 @@ export class ClassFaces {
   }
 
   private readonly isLibrary(module: int): boolean {
-    return this.values.types.isLibraryModule(module);
+    return this.values.types.moduleQuestions.isLibraryModule(module);
   }
 
   private moduleWalked(walk: ProgramWalk, module: int): void {
@@ -259,7 +266,9 @@ export class ClassFaces {
       return;
     }
 
-    const face = this.faces.get(this.values.types.definedType(type).id);
+    const face = this.faces.get(
+      this.values.types.typeQuestions.definedType(type).id,
+    );
     if (face != undefined) {
       face.hasPlain = true;
     }
@@ -268,7 +277,7 @@ export class ClassFaces {
   private loneFound(): void {
     for (const { module, typeId } of this.values.types.faces.allRefs()) {
       const type = this.values.types.store.typeOf(typeId);
-      const alias = this.values.types.aliasHomeOf(type);
+      const alias = this.values.types.aliasResolver.aliasHomeOf(type);
       const isLone = !this.isLibrary(module) && !this.faces.has(typeId);
       if (alias != undefined && isLone) {
         this.lone.add(`${alias.module} ${alias.decl.name}`);

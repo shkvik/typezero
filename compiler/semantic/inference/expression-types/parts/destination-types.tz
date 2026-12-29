@@ -1,0 +1,416 @@
+import { DestinationRules } from "../../destination-rules/destination-rules.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  FunctionParameter,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  ArgumentDestination,
+  AssignedDestination,
+  DeclaredVariable,
+  Destination,
+  DestinationKind,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class DestinationTypes {
+  private readonly destinations: DestinationRules;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.destinations = new DestinationRules();
+  }
+
+  public destinationOf(
+    variable: DeclaredVariable,
+    init: Expr,
+    module: int,
+  ): Type | undefined {
+    const isResult = this.isResultLiteral(init, module);
+    const isLiteral =
+      init.kind == ExprKind.ObjectLit || init.kind == ExprKind.ArrayLit;
+    if (!isLiteral && !isResult) {
+      return undefined;
+    }
+
+    const list = this.expressionTypes.variableTypes.destinationsOf(
+      module,
+      variable.decl.loc,
+    );
+    let chosen: Type | undefined = undefined;
+
+    for (const one of list) {
+      const type = this.destinationType(one, module);
+      if (type == undefined || !this.isLiteralPlace(init, type, module)) {
+        continue;
+      }
+      if (this.expressionTypes.types.typeParts.mentionsParameter(type)) {
+        return undefined;
+      }
+      if (chosen != undefined && chosen.id != type.id && !isResult) {
+        return undefined;
+      }
+
+      chosen = this.chosenPlace(chosen, type);
+      if (chosen == undefined) {
+        return undefined;
+      }
+    }
+
+    if (chosen == undefined) {
+      return undefined;
+    }
+    if (isResult) {
+      return chosen;
+    }
+    if (!this.isFitting(init, chosen, module)) {
+      return undefined;
+    }
+
+    return chosen;
+  }
+
+  public conflictPlaces(
+    variable: DeclaredVariable,
+    init: Expr,
+    module: int,
+  ): Type[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isLiteral =
+      init.kind == ExprKind.ObjectLit || init.kind == ExprKind.ArrayLit;
+    if (!isLiteral || tree.typeRefAt(variable.decl.typeAnnId) != undefined) {
+      return [];
+    }
+
+    const list = this.expressionTypes.variableTypes.destinationsOf(
+      module,
+      variable.decl.loc,
+    );
+    const places: Type[] = [];
+
+    for (const one of list) {
+      const type = this.destinationType(one, module);
+      if (type == undefined || !this.isLiteralPlace(init, type, module)) {
+        continue;
+      }
+      if (this.expressionTypes.types.typeParts.mentionsParameter(type)) {
+        return [];
+      }
+      if (!places.some((one) => one.id == type.id)) {
+        places.push(type);
+      }
+    }
+
+    const common = places.find((candidate) =>
+      places.every((other) =>
+        this.expressionTypes.types.typeConversion.converts(candidate, other),
+      ),
+    );
+    if (places.length < 2 || common != undefined) {
+      return [];
+    }
+
+    return places;
+  }
+
+  private chosenPlace(chosen: Type | undefined, type: Type): Type | undefined {
+    if (chosen == undefined || chosen.id == type.id) {
+      return type;
+    }
+    if (chosen.kind != TypeKind.Result || type.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const value = this.expressionTypes.resultMethodTypes.resultHalfJoin(
+      this.expressionTypes.types.store.valueOf(chosen),
+      this.expressionTypes.types.store.valueOf(type),
+    );
+    const error = this.expressionTypes.resultMethodTypes.resultHalfJoin(
+      this.expressionTypes.types.store.errorOf(chosen),
+      this.expressionTypes.types.store.errorOf(type),
+    );
+    if (value == undefined || error == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.resultOf(value, error);
+  }
+
+  private readonly isResultLiteral(expr: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+    const isPlain = args.length <= 1 && args.every((arg) => !arg.spread);
+
+    return (
+      isPlain &&
+      this.expressionTypes.resultMakerTypes.isResultMakerCall(callee, module)
+    );
+  }
+
+  public isFitting(init: Expr, wanted: Type, module: int): boolean {
+    this.expressionTypes.errors.beginTrial();
+
+    const trial = this.expressionTypes.expressionTyping.typed(
+      init,
+      wanted,
+      module,
+    );
+    const isClean = this.expressionTypes.errors.endTrial();
+
+    return (
+      isClean &&
+      this.expressionTypes.types.typeConversion.converts(trial, wanted)
+    );
+  }
+
+  public placedType(given: Type, destination: Type | undefined): Type {
+    if (destination == undefined || destination.kind == TypeKind.Union) {
+      return given;
+    }
+    if (
+      !this.expressionTypes.types.typeConversion.converts(given, destination)
+    ) {
+      return given;
+    }
+
+    return destination;
+  }
+
+  private destinationType(one: Destination, module: int): Type | undefined {
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+
+    return this.writtenDestination(one, context, module);
+  }
+
+  private readonly isLiteralPlace(
+    init: Expr,
+    type: Type,
+    module: int,
+  ): boolean {
+    if (this.isResultLiteral(init, module)) {
+      return type.kind == TypeKind.Result;
+    }
+    if (init.kind == ExprKind.ArrayLit) {
+      return type.kind == TypeKind.Array;
+    }
+    if (type.kind == TypeKind.Union) {
+      return this.expressionTypes.types.store
+        .partsOf(type)
+        .some((part) => part.kind == TypeKind.Object);
+    }
+
+    return type.kind == TypeKind.Object;
+  }
+
+  private writtenDestination(
+    one: Destination,
+    context: Read<TypeContext>,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (one.kind) {
+      case DestinationKind.Declared:
+        return this.expressionTypes.types.resolverRules.value(
+          one.written,
+          context,
+        );
+      case DestinationKind.Returned: {
+        const fn = one.fn;
+        const result = tree.typeRefAt(fn.returnTypeId);
+        if (result == undefined) {
+          return undefined;
+        }
+
+        const type = this.expressionTypes.types.signatureResolver.returnType(
+          result,
+          context,
+        );
+
+        return this.expressionTypes.types.functionRules.innerResult(type, fn);
+      }
+      case DestinationKind.Assigned:
+        return this.assignedDestination(one, module);
+      case DestinationKind.Argument:
+        return this.argumentDestination(one, module);
+    }
+  }
+
+  private assignedDestination(
+    one: AssignedDestination,
+    module: int,
+  ): Type | undefined {
+    const value = one.value;
+    if (!this.isResultLiteral(value, module)) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.expressionTyping.peekType(value, module);
+
+    return type;
+  }
+
+  private argumentDestination(
+    one: ArgumentDestination,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(one.call.calleeId);
+    if (callee.kind == ExprKind.Member) {
+      return this.memberDestination(one, callee, module);
+    }
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const fn = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.functions.get(target.loc);
+    if (
+      fn == undefined ||
+      !this.expressionTypes.callTypes.isCallable(fn, target.module)
+    ) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.functionTypes.functionAt(
+      target.module,
+      target.loc,
+    );
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const shape = this.expressionTypes.types.store.functionShapeOf(type);
+    const self = this.expressionTypes.types.store.selfOf(shape);
+    const params = this.expressionTypes.types.callRules.directParams(
+      shape.params,
+      self,
+    );
+
+    return this.givenPlace(params[one.index]);
+  }
+
+  private givenPlace(param: FunctionParameter | undefined): Type | undefined {
+    if (param == undefined) {
+      return undefined;
+    }
+
+    const isRead = param.pass == PassKind.Read || param.pass == PassKind.Lent;
+    if (!isRead || !this.expressionTypes.types.store.isLentArray(param.type)) {
+      return param.type;
+    }
+
+    const item = this.expressionTypes.types.store.itemOf(param.type);
+
+    return this.expressionTypes.types.store.arrayOf(item);
+  }
+
+  private readonly isMadeOfOpen(
+    name: NameExpr,
+    module: int,
+    depth: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = this.expressionTypes.nameTypes.targetOfName(name, module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const key = `${target.module} ${target.loc}`;
+    if (
+      this.expressionTypes.expressionTypesContext.initializing.some(
+        (one) => one.key == key,
+      )
+    ) {
+      return true;
+    }
+    if (
+      this.expressionTypes.expressionTypesContext.doors.has(key) ||
+      depth > 8
+    ) {
+      return false;
+    }
+
+    const variable = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    if (init == undefined) {
+      return false;
+    }
+
+    const exprs: Expr[] = [];
+
+    this.expressionTypes.types.expressionCollector.exprs(init, exprs, false);
+
+    return exprs.some(
+      (one) =>
+        one.kind == ExprKind.Name && this.isMadeOfOpen(one, module, depth + 1),
+    );
+  }
+
+  private memberDestination(
+    one: ArgumentDestination,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const memberObject = tree.exprOf(member.objectId);
+    if (memberObject.kind != ExprKind.Name) {
+      return undefined;
+    }
+    if (this.isMadeOfOpen(memberObject, module, 0)) {
+      return undefined;
+    }
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const peeked = this.expressionTypes.expressionTyping.peekType(
+      objectExpr,
+      module,
+    );
+
+    const object = this.expressionTypes.types.typeQuestions.definedType(peeked);
+
+    return this.destinations.memberParameter(
+      this.expressionTypes.types.store,
+      object,
+      member.name,
+      one.index,
+    );
+  }
+}

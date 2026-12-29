@@ -1,0 +1,322 @@
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Callee,
+  CodeStep,
+  FrameKind,
+  ParamMode,
+  Place,
+  StepKind,
+} from "../types/ownership-check.types.tz";
+import { kNoStep } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class CodeStepOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public addStep(step: Own<CodeStep>): void {
+    this.ownershipCheck.ownershipCheckContext.state.at =
+      this.ownershipCheck.ownershipCheckContext.steps.length;
+    this.ownershipCheck.ownershipCheckContext.steps.push(step);
+  }
+
+  public joinedStep(first: int, second: int): int {
+    if (
+      !this.ownershipCheck.ownershipCheckContext.isStepping ||
+      first == second
+    ) {
+      return first;
+    }
+
+    const joined = this.ownershipCheck.ownershipCheckContext.steps.length;
+
+    this.ownershipCheck.ownershipCheckContext.steps.push({
+      kind: StepKind.Join,
+      before: [first, second],
+    });
+
+    return joined;
+  }
+
+  public startStep(): int {
+    if (!this.ownershipCheck.ownershipCheckContext.isStepping) {
+      return kNoStep;
+    }
+
+    const started = this.ownershipCheck.ownershipCheckContext.steps.length;
+
+    this.ownershipCheck.ownershipCheckContext.steps.push({
+      kind: StepKind.Join,
+      before: [],
+    });
+
+    return started;
+  }
+
+  public loopStep(): int {
+    if (!this.ownershipCheck.ownershipCheckContext.isStepping) {
+      return kNoStep;
+    }
+
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+
+    this.addStep({ kind: StepKind.Join, before: [at] });
+
+    return this.ownershipCheck.ownershipCheckContext.state.at;
+  }
+
+  public closeLoopStep(head: int): void {
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+    const step = this.ownershipCheck.ownershipCheckContext.steps[head];
+    if (step != undefined && step.kind == StepKind.Join) {
+      step.before.push(at);
+    }
+  }
+
+  public noteDeclareStep(key: int): void {
+    if (
+      !this.ownershipCheck.topMoveOwnership.isTopFrame() ||
+      !this.ownershipCheck.sharedLookOwnership.isConstantKey(key)
+    ) {
+      return;
+    }
+
+    const shared = this.ownershipCheck.staticWriteOwnership.universalKey(key);
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+
+    this.ownershipCheck.ownershipCheckContext.declareSteps.set(
+      shared,
+      this.ownershipCheck.ownershipCheckContext.steps.length,
+    );
+    this.addStep({ kind: StepKind.Declare, before: [at], key: shared });
+  }
+
+  public noteCodeStep(fn: FunctionDecl): void {
+    if (
+      !this.ownershipCheck.topMoveOwnership.isTopFrame() ||
+      fn.place != FunctionPlace.Constant
+    ) {
+      return;
+    }
+
+    const module = this.ownershipCheck.ownershipCheckContext.home;
+    const { loc, name } = fn;
+
+    this.ownershipCheck.ownershipCheckContext.codeSteps.set(
+      fn.id,
+      this.ownershipCheck.ownershipCheckContext.steps.length,
+    );
+    this.ownershipCheck.ownershipCheckContext.codePlaces.set(fn.id, {
+      module,
+      loc,
+      name,
+      isReadOnly: true,
+    });
+  }
+
+  public noteUseStep(key: int, loc: int): void {
+    if (!this.ownershipCheck.ownershipCheckContext.isStepping) {
+      return;
+    }
+
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+
+    this.addStep({
+      kind: StepKind.Use,
+      before: [at],
+      home: this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      key,
+    });
+  }
+
+  public noteChangeStep(
+    place: Read<Place>,
+    targets: Read<Place[]>,
+    loc: int,
+    isMove: boolean,
+  ): void {
+    if (!this.ownershipCheck.ownershipCheckContext.isStepping) {
+      return;
+    }
+
+    const places: Place[] = [];
+
+    for (const target of targets) {
+      if (this.isSteppedRoot(target.root)) {
+        const root = this.ownershipCheck.staticWriteOwnership.universalKey(
+          target.root,
+        );
+
+        places.push({ root, path: target.path, depth: target.depth });
+      }
+    }
+    if (places.length == 0) {
+      return;
+    }
+
+    const by = this.ownershipCheck.sharedLookOwnership.lookBehind(place);
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+
+    this.addStep({
+      kind: StepKind.Change,
+      before: [at],
+      home: this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      places,
+      by,
+      isMove,
+    });
+  }
+
+  private readonly isSteppedRoot(root: int): boolean {
+    if (this.ownershipCheck.staticLookOwnership.isSharedRoot(root)) {
+      return true;
+    }
+
+    const isTop =
+      this.ownershipCheck.variableOwnership.frame()?.code.kind ==
+      FrameKind.Module;
+
+    return isTop && this.ownershipCheck.sharedLookOwnership.isConstantKey(root);
+  }
+
+  public noteCallStep(
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+    callees: Read<int[]>,
+  ): void {
+    if (!this.ownershipCheck.ownershipCheckContext.isStepping) {
+      return;
+    }
+
+    const word = this.ownershipCheck.givenStaticOwnership.callText(callee);
+    const loc = expr.loc;
+    const home = this.ownershipCheck.ownershipCheckContext.home;
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+    const isRepeated = this.isRepeating(callee, info, args);
+    const order = this.ownershipCheck.ownershipCheckContext.steps.length;
+
+    if (this.ownershipCheck.topMoveOwnership.isTopFrame()) {
+      const open = this.openCodesOf(callee, callees);
+      const now = this.calledNow(callee, info, args).concat(open);
+
+      this.ownershipCheck.ownershipCheckContext.earlyCalls.push({
+        home,
+        loc,
+        callees: now,
+        word,
+        order,
+      });
+    }
+
+    this.addStep({
+      kind: StepKind.Call,
+      before: [at],
+      home,
+      loc,
+      callees: callees.slice(),
+      isRepeated,
+      word,
+    });
+  }
+
+  private openCodesOf(callee: Expr, callees: Read<int[]>): int[] {
+    if (!this.isValueCall(callee)) {
+      return [];
+    }
+
+    return callees.filter((id) =>
+      this.ownershipCheck.openCodeOwnership.isOpenCode(id),
+    );
+  }
+
+  private isValueCall(callee: Expr): boolean {
+    if (callee.kind == ExprKind.Member) {
+      return this.ownershipCheck.staticCallOwnership.isOpenMethod(callee);
+    }
+    if (callee.kind == ExprKind.Name) {
+      const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+        callee,
+        this.ownershipCheck.ownershipCheckContext.module,
+      );
+      const isOwn =
+        target != undefined &&
+        !this.ownershipCheck.libraryCalleeOwnership.isLibraryModule(
+          target.module,
+        );
+
+      return (
+        isOwn && this.ownershipCheck.staticCallOwnership.isOpenCallee(callee)
+      );
+    }
+
+    return true;
+  }
+
+  private readonly calledNow(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): int[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const ids = this.ownershipCheck.staticCallOwnership
+      .declaredIds(info)
+      .concat(this.ownershipCheck.givenFunctionOwnership.arrowIds(callee));
+
+    for (let index: int = 0; index < args.length; index++) {
+      const arg = args[index];
+      const mode = this.ownershipCheck.callOwnership.paramAt(info, index).mode;
+      const isLater = mode == ParamMode.Own || mode == ParamMode.Once;
+      if (arg != undefined && !isLater) {
+        const value = tree.exprOf(arg.exprId);
+
+        ids.push(
+          ...this.ownershipCheck.givenFunctionOwnership.argumentIds(value),
+        );
+      }
+    }
+
+    return ids;
+  }
+
+  private readonly isRepeating(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const isGiven = args.some((arg) => {
+      const value = tree.exprOf(arg.exprId);
+
+      return this.ownershipCheck.givenFunctionOwnership.mayBeFunction(value);
+    });
+    if (
+      !isGiven ||
+      this.ownershipCheck.givenFunctionOwnership.paramOwner(callee) != undefined
+    ) {
+      return false;
+    }
+
+    const ids = this.ownershipCheck.staticCallOwnership
+      .declaredIds(info)
+      .concat(this.ownershipCheck.givenFunctionOwnership.arrowIds(callee));
+    const isOwn = ids.every(
+      (id) =>
+        id < 0 ||
+        this.ownershipCheck.ownershipCheckContext.ownCode.has(id) ||
+        this.ownershipCheck.ownershipCheckContext.arrowCode.has(id),
+    );
+
+    return ids.length == 0 || !isOwn;
+  }
+}

@@ -1,0 +1,317 @@
+import {
+  CallExpr,
+  Expr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import {
+  IrIntPredicate,
+  IrRealPredicate,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kArrayModule,
+  kDoubleType,
+  kFlagType,
+  kIntType,
+  kPointerType,
+  kReverseName,
+  kValuesModule,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ArrayOrderLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public sortedArray(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (array == undefined) {
+      return undefined;
+    }
+
+    return this.itemsSorted(frame, call, array, object);
+  }
+
+  public itemsSorted(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const callback = tree.argumentsOf(call.argsList)[0];
+    if (object.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const raw: IrValue = { type: kPointerType, value: array.value, tz: int };
+
+    if (callback == undefined) {
+      const name = "sortValues";
+      const target: RuntimeTarget = { module: kValuesModule, name };
+
+      this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [raw],
+        call.loc,
+      );
+
+      return array;
+    }
+
+    const callbackExpr = tree.exprOf(callback.exprId);
+    if (this.lowering.capturedOrderLowering.isCapturing(frame, callbackExpr)) {
+      return this.lowering.capturedOrderLowering.sortedByCode(
+        frame,
+        call,
+        array,
+        object,
+        callbackExpr,
+      );
+    }
+
+    const compare = this.comparator(
+      frame,
+      callbackExpr,
+      this.lowering.values.types.store.itemOf(object),
+    );
+    if (compare == undefined) {
+      return undefined;
+    }
+
+    const context = this.comparatorContext(frame);
+    const args: IrValue[] = [
+      raw,
+      { type: kPointerType, value: compare, tz: int },
+      { type: kPointerType, value: context, tz: int },
+    ];
+    const name = "sortedWith";
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      call.loc,
+    );
+
+    return array;
+  }
+
+  private comparatorContext(frame: Read<Frame>): LLVMValue {
+    const self = frame.self;
+    if (self == undefined) {
+      return this.lowering.ir.zero(kPointerType);
+    }
+
+    return frame.made.load(kPointerType, self.pointer);
+  }
+
+  private comparator(
+    frame: Read<Frame>,
+    callback: Expr,
+    item: Type,
+  ): LLVMValue | undefined {
+    const element = this.lowering.typeLowering.irType(item);
+    if (
+      element == undefined ||
+      !this.lowering.namedCallbackLowering.isCallable(callback)
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callback.loc,
+        "this comparison",
+      );
+
+      return undefined;
+    }
+
+    const name = this.lowering.ir.uniqueName("tz.compare.");
+    const params = [kPointerType, kPointerType, kPointerType];
+    const made = this.lowering.ledgerLowering.roleFunction(
+      name,
+      kFlagType,
+      params,
+      CalleeKind.Plain,
+    );
+    const self = this.comparatorSelf(made, frame.self);
+    const inner: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module: frame.module,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+      self,
+      place: frame.place,
+    };
+    const first: IrValue = {
+      type: element,
+      value: made.load(element, made.param(1)),
+      tz: item,
+    };
+    const second: IrValue = {
+      type: element,
+      value: made.load(element, made.param(2)),
+      tz: item,
+    };
+
+    this.lowering.memoryLowering.openScope(inner);
+
+    const returned = this.lowering.callbackLowering.inlineCall(
+      inner,
+      callback,
+      [first, second],
+    );
+    if (returned == undefined) {
+      return undefined;
+    }
+
+    const sign = this.signOf(inner, returned);
+
+    this.lowering.memoryLowering.dropping(inner, returned);
+    this.lowering.memoryLowering.closeScope(inner);
+    made.finishValue(sign);
+
+    return made.callee.fn;
+  }
+
+  private readonly comparatorSelf(
+    made: IrFunction,
+    outer: Place | undefined,
+  ): Place | undefined {
+    if (outer == undefined) {
+      return undefined;
+    }
+
+    const pointer = made.slot(kPointerType, "this");
+
+    made.store(made.param(0), pointer);
+
+    return { pointer, type: kPointerType, tz: outer.tz, owner: -1 };
+  }
+
+  public signOf(frame: Read<Frame>, value: IrValue): LLVMValue {
+    const one = this.lowering.ir.integer(kFlagType, "1");
+    const minus = this.lowering.ir.integer(kFlagType, "-1");
+    const zero = this.lowering.ir.zero(kFlagType);
+    if (this.lowering.typeLowering.isDouble(value.tz)) {
+      const none = this.lowering.ir.zero(kDoubleType);
+      const above = frame.made.realCompare(
+        IrRealPredicate.OrderedGreater,
+        value.value,
+        none,
+      );
+      const below = frame.made.realCompare(
+        IrRealPredicate.OrderedLess,
+        value.value,
+        none,
+      );
+      const low = frame.made.select(below, minus, zero);
+
+      return frame.made.select(above, one, low);
+    }
+
+    const long = this.lowering.operatorLowering.toLong(frame, value).value;
+    const none = this.lowering.ir.zero(kIntType);
+    const above = frame.made.integerCompare(
+      IrIntPredicate.SignedGreater,
+      long,
+      none,
+    );
+    const below = frame.made.integerCompare(
+      IrIntPredicate.SignedLess,
+      long,
+      none,
+    );
+    const low = frame.made.select(below, minus, zero);
+
+    return frame.made.select(above, one, low);
+  }
+
+  public reversedArray(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (array == undefined) {
+      return undefined;
+    }
+
+    return this.itemsReversed(frame, call, array, object);
+  }
+
+  public itemsReversed(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+  ): IrValue | undefined {
+    if (
+      object.kind == TypeKind.Array &&
+      this.lowering.arrayMethodLowering.isPlainElement(
+        this.lowering.values.types.store.itemOf(object),
+      )
+    ) {
+      const items = [this.lowering.values.types.store.itemOf(object)];
+      const target: RuntimeTarget = {
+        module: kArrayModule,
+        name: kReverseName,
+      };
+      const reversed = this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        items,
+        [array],
+        call.loc,
+      );
+      if (reversed == undefined) {
+        return undefined;
+      }
+
+      return array;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const raw: IrValue = { type: kPointerType, value: array.value, tz: int };
+    const name = "reverseValues";
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [raw],
+      call.loc,
+    );
+
+    return array;
+  }
+}

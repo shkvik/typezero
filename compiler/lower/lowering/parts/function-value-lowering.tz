@@ -1,0 +1,241 @@
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { NameExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionShape,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  CalleeKind,
+  LedgerSelf,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  kImmortalCount,
+  kIntType,
+  kObjectHeader,
+  kPointerType,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { BodyKind, Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class FunctionValueLowering {
+  private readonly functionObjects: Map<string, LLVMValue>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.functionObjects = new Map<string, LLVMValue>();
+  }
+
+  public functionValue(
+    frame: Read<Frame>,
+    expr: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const target = this.lowering.urlLowering.valueFunctionOf(frame, expr);
+    const type = this.lowering.chainLowering.typeOf(expr);
+    if (
+      target == undefined ||
+      type == undefined ||
+      type.kind != TypeKind.Function
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this name",
+      );
+
+      return undefined;
+    }
+
+    const decl = this.lowering.values.declaredFunctionTypes.functionDeclAt(
+      target.module,
+      target.loc,
+    );
+    const shape = this.lowering.functionLowering.shapeOf(
+      target.module,
+      target.loc,
+    );
+    const opened = this.lowering.values.types.program.modules[target.module];
+    const isOwn =
+      decl != undefined &&
+      tree.typeParamsOf(decl.typeParamsList).length == 0 &&
+      opened != undefined &&
+      (!opened.source.isLibrary ||
+        this.lowering.programLowering.isRuntimeModule(target.module));
+    if (
+      !isOwn ||
+      decl == undefined ||
+      shape == undefined ||
+      this.lowering.values.types.store.takesRest(shape)
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this function as a value",
+      );
+
+      return undefined;
+    }
+
+    const name = this.lowering.functionLowering.functionName(
+      target.module,
+      target.loc,
+    );
+    const known = this.functionObjects.get(name);
+    if (known != undefined) {
+      return { type: kPointerType, value: known, tz: type };
+    }
+    if (this.lowering.programLowering.isRuntimeModule(target.module)) {
+      this.lowering.genericLowering.instanceWanted({
+        module: target.module,
+        fn: decl,
+        name,
+        params: [],
+        args: [],
+      });
+    }
+
+    const thunk = this.thunkOf(name, target.module, decl, shape);
+    if (thunk == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this function as a value",
+      );
+
+      return undefined;
+    }
+
+    const title = decl.name ?? "";
+    const layout = this.lowering.closureLowering.closureLayout(
+      `${name}.value`,
+      title,
+      [],
+      thunk,
+    );
+    const count = this.lowering.ir.integer(kIntType, kImmortalCount);
+    const header = this.lowering.ir.constStruct([count, layout.descriptor]);
+    const objectName = this.lowering.ir.uniqueName(`${name}.value.`);
+    const object = this.lowering.ir.global(
+      objectName,
+      kObjectHeader,
+      header,
+      false,
+    );
+
+    this.lowering.actClosureLowering.closureBound(object, thunk, [], type);
+    this.functionObjects.set(name, object);
+
+    return { type: kPointerType, value: object, tz: type };
+  }
+
+  private thunkOf(
+    name: string,
+    module: int,
+    decl: FunctionDecl,
+    shape: Read<FunctionShape>,
+  ): LLVMValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.lowering.callLowering.shapeTypes(shape);
+    if (result == undefined || params == undefined) {
+      return undefined;
+    }
+
+    const all = [kPointerType].concat(params);
+    const made = this.lowering.ledgerLowering.roleFunction(
+      `${name}.thunk`,
+      result,
+      all,
+      CalleeKind.Thunk,
+    );
+    const closure = LedgerSelf.Closure;
+    const signature = this.lowering.ledgerLowering.signatureMade(
+      module,
+      decl,
+      shape,
+      closure,
+    );
+
+    this.lowering.loweringContext.ledger.closures.signed(
+      made.callee.fn,
+      signature,
+    );
+
+    const frame: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module: 0,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+    };
+    const args: LLVMValue[] = [];
+    const taken: IrValue[] = [];
+
+    for (let index = 0; index < params.length; index++) {
+      const type = params[index] ?? kPointerType;
+      const passed = shape.params[index];
+      const value = made.param(index + 1);
+      const declared = tree.paramsOf(decl.paramsList)[index];
+      if (passed == undefined || declared == undefined) {
+        args.push(value);
+
+        continue;
+      }
+
+      const tz = this.lowering.functionLowering.passedType(passed);
+      const isManaged = this.lowering.memoryLowering.isManaged(tz);
+      const isGiven = this.lowering.functionLowering.isGivenPass(passed.pass);
+      const isWanted =
+        !this.lowering.functionLowering.isBorrowedParam(declared);
+      if (isManaged && !isGiven && isWanted) {
+        const shared = this.lowering.memoryLowering.owning(frame, {
+          type,
+          value,
+          tz,
+          owned: false,
+        });
+
+        args.push(shared.value);
+
+        continue;
+      }
+
+      args.push(value);
+
+      if (isManaged && isGiven && !isWanted) {
+        taken.push({ type, value, tz, owned: true });
+      }
+    }
+
+    const callee = this.lowering.ir.declare(name, result, params);
+    const value = made.call(callee, args);
+    const isOwned = !this.lowering.callLowering.isLending(decl);
+    const answer: IrValue = {
+      type: result,
+      value,
+      tz: shape.result,
+      owned: isOwned,
+    };
+    let returned = answer;
+
+    if (!this.lowering.closureLowering.isLendingGive(shape.give)) {
+      returned = this.lowering.memoryLowering.owning(frame, answer);
+    }
+
+    for (const one of taken) {
+      this.lowering.memoryLowering.dropping(frame, one);
+    }
+
+    if (result == kVoidType) {
+      made.finishVoid();
+    } else {
+      made.finishValue(returned.value);
+    }
+
+    return made.callee.fn;
+  }
+}

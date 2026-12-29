@@ -1,159 +1,113 @@
-import "./partial/foreign-fields.partial.guests.tz";
-import "./partial/foreign-fields.partial.kin.tz";
-import "./partial/foreign-fields.partial.classes.tz";
-import "./partial/foreign-fields.partial.slots.tz";
-import "./partial/foreign-fields.partial.sources.tz";
-import "./partial/foreign-fields.partial.cells.tz";
-import "./partial/foreign-fields.partial.prints.tz";
-import "./partial/foreign-fields.partial.seats.tz";
-import "./partial/foreign-fields.partial.joined.tz";
-import "./partial/foreign-fields.partial.statements.tz";
-import "./partial/foreign-fields.partial.expressions.tz";
-import "./partial/foreign-fields.partial.calls.tz";
-import "./partial/foreign-fields.partial.looks.tz";
-import "./partial/foreign-fields.partial.texts.tz";
-import "./partial/foreign-fields.partial.tokens.tz";
-import "./partial/foreign-fields.partial.twins.tz";
-import { Code } from "../../diagnostic/code.tz";
+import { ForeignKin } from "./parts/foreign-kin.tz";
+import { ForeignCalls } from "./parts/foreign-calls.tz";
+import { ForeignCells } from "./parts/foreign-cells.tz";
+import { ForeignJoins } from "./parts/foreign-joins.tz";
+import { ForeignLooks } from "./parts/foreign-looks.tz";
+import { ForeignSeats } from "./parts/foreign-seats.tz";
+import { ForeignSlots } from "./parts/foreign-slots.tz";
+import { ForeignTexts } from "./parts/foreign-texts.tz";
+import { ForeignTwins } from "./parts/foreign-twins.tz";
+import { ForeignErrors } from "./parts/foreign-errors.tz";
+import { ForeignGuests } from "./parts/foreign-guests.tz";
+import { ForeignPrints } from "./parts/foreign-prints.tz";
+import { ForeignTokens } from "./parts/foreign-tokens.tz";
+import { ForeignClasses } from "./parts/foreign-classes.tz";
+import { ForeignSources } from "./parts/foreign-sources.tz";
+import { FieldChoice } from "./types/foreign-fields.types.tz";
+import { kMostPasses } from "./const/foreign-fields.const.tz";
+import { ForeignStatements } from "./parts/foreign-statements.tz";
 import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
-import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
-import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
-import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
+import { ForeignFieldsContext } from "./foreign-fields-context.tz";
+import { ForeignExpressions } from "./parts/foreign-expressions.tz";
+import { SourceError } from "../../diagnostic/types/message.types.tz";
 import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
-import { kEndless, kMostPasses } from "./const/foreign-fields.const.tz";
-import {
-  ClassEntry,
-  FieldChoice,
-  ForeignField,
-  NamePlace,
-  PartGap,
-  PartSeat,
-  PartSlot,
-  PartSource,
-  SlotPlace,
-} from "./types/foreign-fields.types.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
 
 export class ForeignFields {
+  readonly errors: ErrorLog;
   readonly values: ExpressionTypes;
-  private readonly errors: ErrorLog;
-  private readonly entries: Map<int, ClassEntry>;
-  private readonly classIds: Map<string, int>;
-  private readonly childIds: Map<int, int[]>;
-  private readonly kinIds: Map<int, int[]>;
-  private readonly kinRoots: Map<string, int>;
-  private readonly guestModules: Set<int>;
-  private readonly fields: Map<int, ForeignField[]>;
-  private readonly stores: Map<string, string>;
-  private readonly slots: Map<int, PartSlot[]>;
-  private readonly partIds: Map<int, int>;
-  private readonly methodHomes: Map<int, int>;
-  private readonly cells: Map<string, Map<string, PartSource>>;
-  private readonly methodNeeds: Map<string, string[]>;
-  private readonly paramNeeds: Map<string, string[]>;
-  private readonly lookKeys: Map<int, string[]>;
-  private readonly inits: Map<string, int>;
-  private readonly assigned: Set<string>;
-  private readonly named: Map<string, NamePlace[]>;
-  private readonly apart: Set<string>;
-  private readonly seats: Map<int, PartSeat>;
-  private readonly joined: Map<int, boolean>;
-  private readonly partLists: Set<string>;
-  private readonly familyRoots: Map<string, int>;
-  private readonly opened: Map<string, SlotPlace>;
-  private readonly aliases: Map<string, SlotPlace>;
-  private readonly imports: Map<string, SlotPlace>;
-  private readonly moduleTexts: ModuleTexts;
-  private lookRoots: string[];
-  private readonly missing: PartGap[];
-  private readonly chosen: FieldChoice[];
-  private closureDepth: int;
-  private blockStart: int;
-  private blockEnd: int;
-  private isMoving: boolean;
-  private isParted: boolean;
-  private isLast: boolean;
-  private hasFields: boolean;
-  private hasProblems: boolean;
+
+  readonly foreignFieldsContext: ForeignFieldsContext;
+
+  readonly foreignKin: ForeignKin;
+  readonly foreignCalls: ForeignCalls;
+  readonly foreignCells: ForeignCells;
+  readonly foreignJoins: ForeignJoins;
+  readonly foreignLooks: ForeignLooks;
+  readonly foreignSeats: ForeignSeats;
+  readonly foreignSlots: ForeignSlots;
+  readonly foreignTexts: ForeignTexts;
+  readonly foreignTwins: ForeignTwins;
+  readonly foreignErrors: ForeignErrors;
+  readonly foreignGuests: ForeignGuests;
+  readonly foreignPrints: ForeignPrints;
+  readonly foreignTokens: ForeignTokens;
+  readonly foreignClasses: ForeignClasses;
+  readonly foreignSources: ForeignSources;
+  readonly foreignStatements: ForeignStatements;
+  readonly foreignExpressions: ForeignExpressions;
 
   constructor(values: Own<ExpressionTypes>) {
-    this.values = values;
     this.errors = new ErrorLog();
-    this.entries = new Map<int, ClassEntry>();
-    this.classIds = new Map<string, int>();
-    this.childIds = new Map<int, int[]>();
-    this.kinIds = new Map<int, int[]>();
-    this.kinRoots = new Map<string, int>();
-    this.guestModules = new Set<int>();
-    this.fields = new Map<int, ForeignField[]>();
-    this.stores = new Map<string, string>();
-    this.slots = new Map<int, PartSlot[]>();
-    this.partIds = new Map<int, int>();
-    this.methodHomes = new Map<int, int>();
-    this.cells = new Map<string, Map<string, PartSource>>();
-    this.methodNeeds = new Map<string, string[]>();
-    this.paramNeeds = new Map<string, string[]>();
-    this.lookKeys = new Map<int, string[]>();
-    this.inits = new Map<string, int>();
-    this.assigned = new Set<string>();
-    this.named = new Map<string, NamePlace[]>();
-    this.apart = new Set<string>();
-    this.seats = new Map<int, PartSeat>();
-    this.joined = new Map<int, boolean>();
-    this.partLists = new Set<string>();
-    this.familyRoots = new Map<string, int>();
-    this.opened = new Map<string, SlotPlace>();
-    this.aliases = new Map<string, SlotPlace>();
-    this.imports = new Map<string, SlotPlace>();
-    this.moduleTexts = new ModuleTexts();
-    this.lookRoots = [];
-    this.missing = [];
-    this.chosen = [];
-    this.closureDepth = 0;
-    this.blockStart = 0;
-    this.blockEnd = kEndless;
-    this.isMoving = false;
-    this.isParted = false;
-    this.isLast = false;
-    this.hasFields = false;
-    this.hasProblems = false;
+    this.values = values;
+
+    this.foreignFieldsContext = new ForeignFieldsContext();
+
+    this.foreignKin = new ForeignKin(this);
+    this.foreignCalls = new ForeignCalls(this);
+    this.foreignCells = new ForeignCells(this);
+    this.foreignJoins = new ForeignJoins(this);
+    this.foreignLooks = new ForeignLooks(this);
+    this.foreignSeats = new ForeignSeats(this);
+    this.foreignSlots = new ForeignSlots(this);
+    this.foreignTexts = new ForeignTexts(this);
+    this.foreignTwins = new ForeignTwins(this);
+    this.foreignErrors = new ForeignErrors(this);
+    this.foreignGuests = new ForeignGuests(this);
+    this.foreignPrints = new ForeignPrints(this);
+    this.foreignTokens = new ForeignTokens(this);
+    this.foreignClasses = new ForeignClasses(this);
+    this.foreignSources = new ForeignSources(this);
+    this.foreignStatements = new ForeignStatements(this);
+    this.foreignExpressions = new ForeignExpressions(this);
   }
 
   public readonly isNeeded(): boolean {
-    return this.hasFields;
+    return this.foreignFieldsContext.hasFields;
   }
 
   public readonly choices(): FieldChoice[] {
-    return this.chosen.slice();
+    return this.foreignFieldsContext.chosen.slice();
   }
 
   public run(): void {
-    this.gathered();
+    this.foreignClasses.gathered();
 
-    if (!this.hasFields) {
+    if (!this.foreignFieldsContext.hasFields) {
       return;
     }
 
-    this.kinGathered();
-    this.familiesJoined();
+    this.foreignKin.kinGathered();
+    this.foreignKin.familiesJoined();
 
     let pass = 0;
 
-    this.isMoving = true;
+    this.foreignFieldsContext.isMoving = true;
 
-    while (this.isMoving && pass < kMostPasses) {
-      this.isMoving = false;
-      this.walked();
+    while (this.foreignFieldsContext.isMoving && pass < kMostPasses) {
+      this.foreignFieldsContext.isMoving = false;
+      this.foreignStatements.walked();
       pass += 1;
 
-      if (this.isParted) {
-        this.forgotten();
+      if (this.foreignFieldsContext.isParted) {
+        this.foreignTwins.forgotten();
       }
     }
 
-    this.isLast = true;
-    this.walked();
-    this.classesWritten();
-    this.missingReported();
+    this.foreignFieldsContext.isLast = true;
+    this.foreignStatements.walked();
+    this.foreignTexts.classesWritten();
+    this.foreignErrors.missingReported();
   }
 
   public readonly problems(module: int): SourceError[] {
@@ -161,44 +115,21 @@ export class ForeignFields {
   }
 
   public texts(): ExpandedText[] {
-    return this.moduleTexts.expanded(this.values.types.program);
+    return this.foreignFieldsContext.moduleTexts.expanded(
+      this.values.types.program,
+    );
   }
 
   public readonly wholeClasses(): string[] {
     const found: string[] = [];
 
-    for (const [id, entry] of this.entries) {
+    for (const [id, entry] of this.foreignFieldsContext.entries) {
       const path = this.values.types.program.modules[entry.module]?.source.path;
-      if (this.fieldsOf(id).length > 0 && path != undefined) {
+      if (this.foreignClasses.fieldsOf(id).length > 0 && path != undefined) {
         found.push(`${path} ${entry.name}`);
       }
     }
 
     return found;
-  }
-
-  private missingReported(): void {
-    if (this.hasProblems) {
-      return;
-    }
-
-    for (const gap of this.missing.slice()) {
-      const { word, other } = gap;
-
-      this.report(gap.module, gap.loc, Code.PartMissing, { word, other });
-    }
-  }
-
-  private missed(module: int, loc: int, word: string, other: string): void {
-    if (this.isLast) {
-      this.missing.push({ module, loc, word, other });
-    }
-  }
-
-  private report(module: int, loc: int, code: Code, details: Details): void {
-    if (this.isLast) {
-      this.hasProblems = true;
-      this.errors.write(module, loc, code, details);
-    }
   }
 }

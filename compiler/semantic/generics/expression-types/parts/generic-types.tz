@@ -1,0 +1,470 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  CallArgument,
+  Expr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionParameter,
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../types/type-resolver/types/type-resolver.types.tz";
+import { kNoPlace } from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  CallTarget,
+  GenericDraft,
+  GenericTarget,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { AstList } from "../../../../program/ast/types/ast.types.span.tz";
+import { TypePair } from "../../../types/type-relation/types/type-relation.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class GenericTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public genericCall(
+    target: Own<GenericTarget>,
+    list: AstList | undefined,
+    args: Own<CallArgument[]>,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const hasLists = target.params.some((param) =>
+      this.expressionTypes.types.typeParts.isListParameter(param),
+    );
+    const shape = target.shape;
+    const isOpaque =
+      this.expressionTypes.shapeTypes.hasOperationParameter(shape);
+    if (hasLists) {
+      const listless = this.expressionTypes.genericListTypes.listlessTarget(
+        target,
+        args,
+        module,
+      );
+      if (listless != undefined) {
+        return this.genericCall(listless, list, args, wanted, module);
+      }
+
+      this.expressionTypes.genericListTypes.splitListsCheck(target, module);
+    }
+    if (
+      hasLists ||
+      isOpaque ||
+      this.expressionTypes.types.genericRules.isListRest(shape)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (!this.isGenericArity(target, args, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isExplicit = target.typeArgs.length > 0;
+    const draft = this.expressionTypes.types.genericRules.genericDraft(
+      target,
+      list,
+      args,
+      wanted,
+    );
+
+    if (isExplicit) {
+      return this.explicitCall(draft, module);
+    }
+
+    this.expressionTypes.inferredArgumentTypes.inferArguments(draft, module);
+    this.expressionTypes.bindingTypes.settleStrong(draft, module);
+    this.expressionTypes.bindingTypes.inferFromWanted(draft);
+    this.expressionTypes.bindingTypes.settleAll(draft, module);
+    this.expressionTypes.genericArgumentTypes.contextualArguments(
+      draft,
+      module,
+    );
+
+    return this.boundCall(draft, module);
+  }
+
+  private isGenericArity(
+    target: Read<GenericTarget>,
+    args: Read<CallArgument[]>,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const call =
+      this.expressionTypes.types.genericRules.genericCallTarget(target);
+    const fixed = this.expressionTypes.types.callRules.callFixedCount(call);
+    const limit = this.expressionTypes.types.callRules.spreadLimit(
+      call,
+      fixed,
+      args.length,
+    );
+    const spread = args.find((arg, index) => arg.spread && index < limit);
+    if (spread != undefined && !this.isArraySpread(spread, module)) {
+      return false;
+    }
+    if (spread != undefined && target.isLenient) {
+      return false;
+    }
+    if (spread != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        tree.exprOf(spread.exprId).loc,
+        Code.SpreadNotRest,
+        kNoDetails,
+      );
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return false;
+    }
+
+    const least = this.expressionTypes.types.callRules.leastArguments(call);
+    const most = call.params.length;
+    const count = args.length;
+    const isTooMany = !call.rest && count > most;
+    if (count >= least && !isTooMany) {
+      return true;
+    }
+    if (target.isLenient) {
+      return false;
+    }
+
+    const word = this.expressionTypes.types.callRules.argumentCountText(
+      least,
+      most,
+      call.rest,
+    );
+    const other = `${count}`;
+
+    this.expressionTypes.errors.write(module, target.loc, Code.ArgumentCount, {
+      word,
+      other,
+    });
+
+    return false;
+  }
+
+  private isArraySpread(spread: CallArgument, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = tree.exprOf(spread.exprId);
+    const type = this.expressionTypes.expressionTyping.typed(
+      expr,
+      undefined,
+      module,
+    );
+
+    return type.kind == TypeKind.Array;
+  }
+
+  private explicitCall(draft: GenericDraft, module: int): Type {
+    const target = draft.target;
+    const written = target.typeArgs;
+    const total = target.params.length;
+    if (written.length > total) {
+      const typeArgumentCountErrors =
+        this.expressionTypes.types.genericCallRules.typeArgumentCountErrors(
+          target,
+        );
+
+      this.expressionTypes.errors.writeAll(module, typeArgumentCountErrors);
+
+      draft.isInferred = false;
+    }
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const count = Math.min(written.length, total);
+
+    for (let index = 0; index < count; index++) {
+      const ref = written[index];
+      if (ref != undefined) {
+        const type = this.expressionTypes.types.typeResolver.resolve(
+          ref,
+          context,
+        );
+
+        draft.bound.set(index, type);
+      }
+    }
+
+    this.expressionTypes.bindingTypes.finishTypeArguments(draft, module);
+
+    if (!draft.isInferred) {
+      this.uncheckedArguments(draft, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.rememberTypeArguments(draft, module);
+
+    const shape = this.boundShape(draft);
+    const rest = this.expressionTypes.types.store.takesRest(shape);
+    const call: CallTarget = {
+      params: shape.params,
+      rest,
+      loc: target.loc,
+      isLenient: target.isLenient,
+    };
+
+    this.expressionTypes.callArgumentTypes.argumentsCheck(
+      draft.argsList,
+      draft.args,
+      call,
+      module,
+    );
+    this.expressionTypes.requirementTypes.requireFollowing(draft, module);
+
+    return shape.result;
+  }
+
+  private boundCall(draft: GenericDraft, module: int): Type {
+    if (draft.inference.isUnmatched) {
+      this.uncheckedArguments(draft, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.bindingTypes.finishTypeArguments(draft, module);
+
+    if (!draft.isInferred) {
+      this.uncheckedArguments(draft, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.growingCheck(draft, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.literalArguments(draft, module);
+    this.rememberTypeArguments(draft, module);
+
+    const shape = this.boundShape(draft);
+
+    this.boundArguments(draft, shape, module);
+    this.expressionTypes.requirementTypes.requireFollowing(draft, module);
+
+    return shape.result;
+  }
+
+  private literalArguments(draft: GenericDraft, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const bound = this.expressionTypes.types.genericRules.boundById(draft);
+    const shape = draft.target.shape;
+
+    for (const index of draft.literals) {
+      const arg = draft.args[index];
+      if (arg == undefined) {
+        continue;
+      }
+
+      const slot = this.expressionTypes.types.genericRules.slotAt(
+        shape,
+        index,
+        arg.spread,
+      );
+      const hint = this.expressionTypes.types.typeSubstitution.substituteValue(
+        slot,
+        bound,
+      );
+      const given = this.literalChecked(
+        draft,
+        tree.exprOf(arg.exprId),
+        hint,
+        module,
+      );
+
+      draft.given.set(index, given);
+      draft.settled.add(index);
+    }
+  }
+
+  private literalChecked(
+    draft: Read<GenericDraft>,
+    expr: Expr,
+    hint: Type,
+    module: int,
+  ): Type {
+    if (draft.target.isLenient) {
+      return this.expressionTypes.expressionTyping.typed(expr, hint, module);
+    }
+
+    return this.expressionTypes.expressionTyping.checked(
+      expr,
+      hint,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private boundArguments(
+    draft: Read<GenericDraft>,
+    shape: Read<FunctionShape>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (let index = 0; index < draft.args.length; index++) {
+      const arg = draft.args[index];
+      const given = draft.given.get(index);
+      const isOpen = arg != undefined && !draft.settled.has(index);
+      if (isOpen && arg != undefined && given != undefined) {
+        const to = this.expressionTypes.types.genericRules.slotAt(
+          shape,
+          index,
+          arg.spread,
+        );
+
+        const expr = tree.exprOf(arg.exprId);
+
+        this.boundArgument(draft, expr, { given, wanted: to }, module);
+      }
+
+      const param = shape.params[index];
+      if (arg != undefined && param != undefined) {
+        this.expressionTypes.classPlaceTypes.classGivenCheck(
+          tree.exprOf(arg.exprId),
+          param,
+          module,
+        );
+      }
+    }
+  }
+
+  private boundArgument(
+    draft: Read<GenericDraft>,
+    expr: Expr,
+    pair: TypePair,
+    module: int,
+  ): void {
+    if (draft.target.isLenient) {
+      return this.expressionTypes.copyPlaceTypes.acceptedCheck(
+        expr,
+        pair.given,
+        pair.wanted,
+        module,
+        kNoPlace,
+      );
+    }
+
+    this.expressionTypes.expressionTyping.coerce(
+      expr,
+      pair.given,
+      pair.wanted,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private uncheckedArguments(draft: Read<GenericDraft>, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (draft.target.isLenient) {
+      return;
+    }
+
+    for (let index = 0; index < draft.args.length; index++) {
+      const arg = draft.args[index];
+      if (arg != undefined && !draft.given.has(index)) {
+        const expr = tree.exprOf(arg.exprId);
+
+        this.expressionTypes.expressionTyping.typed(expr, undefined, module);
+      }
+    }
+  }
+
+  private rememberTypeArguments(draft: Read<GenericDraft>, module: int): void {
+    const target = draft.target;
+    const types: Type[] = [];
+
+    for (let index = 0; index < target.params.length; index++) {
+      const param = target.params[index];
+      const bound = draft.bound.get(index);
+      if (bound != undefined) {
+        types.push(bound);
+      } else if (param != undefined) {
+        types.push(param);
+      }
+    }
+
+    this.expressionTypes.genericUseTypes.genericUseNoted(target, types, module);
+    this.expressionTypes.expressionTypesContext.typeArguments.set(
+      `${module} ${target.loc}`,
+      types,
+    );
+  }
+
+  private boundShape(draft: Read<GenericDraft>): FunctionShape {
+    const shape = draft.target.shape;
+    const bound = this.expressionTypes.types.genericRules.boundById(draft);
+    const params: FunctionParameter[] = shape.params.map((param) => {
+      const type = this.expressionTypes.types.typeSubstitution.substituteValue(
+        param.type,
+        bound,
+      );
+
+      return this.expressionTypes.types.store.retyped(param, type);
+    });
+    const result = this.expressionTypes.types.typeSubstitution.substitute(
+      shape.result,
+      bound,
+    );
+
+    return this.expressionTypes.types.store.shaped(
+      undefined,
+      params,
+      result,
+      shape.give,
+    );
+  }
+
+  private growingCheck(draft: Read<GenericDraft>, module: int): boolean {
+    const params = draft.target.params;
+
+    for (const [index, type] of draft.bound) {
+      const param = params[index];
+      if (param == undefined || type.id == param.id) {
+        continue;
+      }
+      if (param.kind != TypeKind.TypeParameter) {
+        continue;
+      }
+
+      const probe = new Map<int, Type>();
+
+      probe.set(
+        param.id,
+        this.expressionTypes.types.store.plain(TypeKind.Never),
+      );
+
+      if (
+        this.expressionTypes.types.typeSubstitution.substitute(type, probe)
+          .id == type.id
+      ) {
+        continue;
+      }
+
+      this.expressionTypes.errors.write(
+        module,
+        draft.target.loc,
+        Code.GenericGrowingSelf,
+        {
+          word: draft.target.name,
+          first: this.expressionTypes.types.typeText.typeText(type),
+          other: this.expressionTypes.types.typeText.typeText(param),
+        },
+      );
+
+      return true;
+    }
+
+    return false;
+  }
+}

@@ -1,0 +1,166 @@
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Callee,
+  FunctionFrame,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { kSuperName } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class NotedUseOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public noteUse(frame: FunctionFrame, expr: Expr): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.kind == ExprKind.Name) {
+      this.noteName(frame, expr);
+
+      return;
+    }
+    if (expr.kind == ExprKind.Assign || expr.kind == ExprKind.Update) {
+      const targetExpr = tree.exprOf(expr.targetId);
+      if (expr.kind == ExprKind.Assign) {
+        this.ownershipCheck.givenPartOwnership.noteGiven(
+          frame,
+          tree.exprOf(expr.valueId),
+        );
+      }
+      if (targetExpr.kind != ExprKind.Name) {
+        const target = tree.exprOf(expr.targetId);
+
+        this.ownershipCheck.useOwnership.noteChange(frame, target);
+      }
+
+      return;
+    }
+    if (expr.kind == ExprKind.New) {
+      const args = tree.argumentsOf(expr.argsList);
+      const info = this.ownershipCheck.calleeOwnership.constructorCallee(expr);
+
+      this.ownershipCheck.givenPartOwnership.noteGivenArguments(
+        frame,
+        args,
+        info,
+      );
+    }
+    const callee = this.ownershipCheck.calleeOwnership.calleeMember(expr);
+    if (callee != undefined) {
+      const object = tree.exprOf(callee.objectId);
+
+      this.noteChangingCall(frame, object, callee.name);
+    }
+    if (expr.kind == ExprKind.Call) {
+      const calleeExpr = tree.exprOf(expr.calleeId);
+      const info = this.calleeForUses(frame, calleeExpr, expr);
+
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.noteChangedArguments(frame, args, info);
+      this.ownershipCheck.givenPartOwnership.noteGivenArguments(
+        frame,
+        args,
+        info,
+      );
+      this.ownershipCheck.callbackOwnership.noteChangedItems(
+        frame,
+        calleeExpr,
+        args,
+      );
+    }
+  }
+
+  private calleeForUses(
+    frame: Read<FunctionFrame>,
+    callee: Expr,
+    call: Expr,
+  ): Callee {
+    const isSuper = callee.kind == ExprKind.Name && callee.name == kSuperName;
+    if (isSuper) {
+      const owner = this.ownershipCheck.functionOwnership.ownerIn(frame);
+
+      return this.ownershipCheck.calleeOwnership.superCalleeOf(
+        frame.module,
+        owner,
+        call,
+      );
+    }
+
+    return this.ownershipCheck.calleeOwnership.calleeOf(callee, call);
+  }
+
+  private noteChangedArguments(
+    frame: FunctionFrame,
+    args: Read<CallArgument[]>,
+    info: Read<Callee>,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (let index: int = 0; index < args.length; index++) {
+      const arg = args[index];
+      const param = this.ownershipCheck.callOwnership.paramAt(info, index);
+      if (arg == undefined || param.mode != ParamMode.Mut) {
+        continue;
+      }
+      const exprExpr = tree.exprOf(arg.exprId);
+      if (!this.ownershipCheck.expressionOwnership.isCopyExpr(exprExpr)) {
+        const expr = tree.exprOf(arg.exprId);
+
+        this.ownershipCheck.useOwnership.noteChange(frame, expr);
+      }
+    }
+  }
+
+  private readonly noteName(frame: FunctionFrame, expr: NameExpr): void {
+    const key = this.ownershipCheck.useOwnership.keyOfName(expr);
+    if (key == undefined) {
+      return;
+    }
+
+    const variable = frame.variables.get(key);
+    if (variable == undefined) {
+      return;
+    }
+    if (expr.loc > variable.lastUse) {
+      variable.lastUse = expr.loc;
+    }
+
+    const last = variable.lastName;
+    const earlier = variable.earlierName;
+    if (expr.loc > last) {
+      variable.earlierName = last;
+      variable.lastName = expr.loc;
+    } else if (expr.loc > earlier || expr.loc == last) {
+      variable.earlierName = expr.loc;
+    }
+  }
+
+  private noteChangingCall(
+    frame: FunctionFrame,
+    object: Expr,
+    method: string,
+  ): void {
+    const root = this.ownershipCheck.useOwnership.borrowRootOf(object);
+    if (root == undefined) {
+      return;
+    }
+
+    const key = this.ownershipCheck.useOwnership.keyOfName(root);
+    if (key == undefined) {
+      return;
+    }
+
+    const variable = frame.variables.get(key);
+    if (variable == undefined) {
+      return;
+    }
+    if (this.ownershipCheck.calleeOwnership.isChangingMethod(object, method)) {
+      variable.isChanged = true;
+    }
+  }
+}

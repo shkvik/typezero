@@ -1,0 +1,226 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentTypes,
+  ArgumentUse,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { kElementMethods, kSuperName } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class GuestLookOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  private guestPart(expr: Expr, wanted: Type): Expr | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const parts = this.ownershipCheck.looseValueOwnership.resultParts(expr);
+
+    for (const part of parts) {
+      const found = this.guestPart(tree.exprOf(part), wanted);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    const isLiteral =
+      expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit;
+    const given = this.ownershipCheck.varianceOwnership.ownTypeOf(expr);
+    if (parts.length > 0 || isLiteral || given == undefined) {
+      return undefined;
+    }
+    if (!this.ownershipCheck.wideningOwnership.isWidenedCopy(given, wanted)) {
+      return undefined;
+    }
+
+    return expr;
+  }
+
+  private readonly isGuestPlace(expr: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const member = this.ownershipCheck.calleeOwnership.calleeMember(expr);
+    if (member == undefined) {
+      return this.ownershipCheck.callOwnership.isPlaceExpr(expr);
+    }
+
+    const holder = this.ownershipCheck.chainOwnership.receiverTypeOf(
+      tree.exprOf(member.objectId),
+    );
+
+    return (
+      holder != undefined &&
+      this.ownershipCheck.calleeOwnership.holdsItems(holder) &&
+      kElementMethods.includes(member.name)
+    );
+  }
+
+  public checkGuest(expr: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const part = this.guestPart(expr, wanted);
+    if (part != undefined) {
+      this.reportGuestPart(part, wanted);
+    }
+  }
+
+  public widenLocal(key: int, init: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const part = this.guestPart(init, wanted);
+    const isReadOnly =
+      this.ownershipCheck.variableOwnership.variableOf(key)?.isReadOnly ??
+      false;
+    const isGiven = part?.id == init.id && init.kind == ExprKind.Name;
+    const isLook = part != undefined && this.isGuestPlace(part);
+    if (part != undefined && isLook && (isReadOnly || !isGiven)) {
+      return this.reportGuestPart(part, wanted);
+    }
+
+    this.ownershipCheck.wideningOwnership.widenFor(init, wanted);
+  }
+
+  public checkGuestSide(side: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const part = this.guestPart(side, wanted);
+    if (part != undefined && this.isGuestPlace(part)) {
+      this.reportGuestPart(part, wanted);
+    }
+  }
+
+  public checkGuestItem(
+    expr: Expr,
+    wanted: Type | undefined,
+    isSpread: boolean,
+  ): void {
+    if (!isSpread) {
+      return this.checkGuest(expr, wanted);
+    }
+
+    const list = this.ownershipCheck.values.answers.typeOf(expr);
+    if (wanted == undefined || list == undefined) {
+      return;
+    }
+
+    const item = this.ownershipCheck.values.iterableTypes.iteratedItem(list);
+    if (
+      item != undefined &&
+      this.ownershipCheck.wideningOwnership.isWidenedCopy(item, wanted)
+    ) {
+      this.reportGuest(expr, item, wanted);
+    }
+  }
+
+  public checkGuestsAdded(
+    uses: Read<ArgumentUse[]>,
+    args: Read<CallArgument[]>,
+    types: Read<ArgumentTypes>,
+  ): void {
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      const isSpread = args[index]?.spread == true;
+      if (use != undefined) {
+        this.checkGuestItem(
+          use.expr,
+          this.ownershipCheck.wideningOwnership.wantedAt(types, index),
+          isSpread,
+        );
+      }
+    }
+  }
+
+  public checkGuestsLent(call: Expr, uses: Read<ArgumentUse[]>): void {
+    const types: ArgumentTypes =
+      this.ownershipCheck.callTypeOwnership.filledTypes(call);
+    let hasLent = false;
+
+    for (let index: int = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use != undefined && use.mode == ParamMode.Lent) {
+        hasLent = true;
+        this.checkGuest(
+          use.expr,
+          this.ownershipCheck.wideningOwnership.wantedAt(types, index),
+        );
+      }
+    }
+
+    if (!hasLent) {
+      this.checkGuestReceiver(call);
+    }
+  }
+
+  private checkGuestReceiver(call: Expr): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const member = this.ownershipCheck.calleeOwnership.calleeMember(call);
+    const object = tree.exprAt(member?.objectId);
+    const owner = this.ownershipCheck.callTypeOwnership.calledHome(call)?.owner;
+    if (object == undefined || owner == undefined) {
+      return;
+    }
+
+    const given = this.receiverGiven(object);
+    if (
+      given != undefined &&
+      this.ownershipCheck.wideningOwnership.isWidenedCopy(given, owner)
+    ) {
+      this.reportGuest(object, given, owner);
+    }
+  }
+
+  private receiverGiven(object: Expr): Type | undefined {
+    const isSuper = object.kind == ExprKind.Name && object.name == kSuperName;
+    if (!isSuper) {
+      return this.ownershipCheck.chainOwnership.receiverTypeOf(object);
+    }
+
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    const module = frame?.module;
+    const owner = this.ownershipCheck.functionOwnership.ownerIn(frame);
+    if (module == undefined || owner == undefined) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.values.instanceTypes.declaredClassType(
+      module,
+      owner,
+    );
+  }
+
+  private reportGuestPart(expr: Expr, wanted: Type): void {
+    const given =
+      this.ownershipCheck.varianceOwnership.ownTypeOf(expr) ?? wanted;
+
+    this.reportGuest(expr, given, wanted);
+  }
+
+  private reportGuest(expr: Expr, given: Type, wanted: Type): void {
+    const word = this.ownershipCheck.placeOwnership.exprText(expr);
+    const first = this.ownershipCheck.values.types.typeText.typeText(given);
+    const other = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      Code.OwnGuestKept,
+      {
+        word,
+        first,
+        other,
+      },
+    );
+  }
+}

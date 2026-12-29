@@ -1,0 +1,225 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  Expr,
+  IndexExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BindingKind,
+  VarDeclarator,
+} from "../../../../../program/ast/types/ast.types.patterns.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  kMatchArrayClass,
+  kNoPlace,
+} from "../../const/expression-types.const.tz";
+import { DeclaredVariable } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class PatternTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public patternSource(
+    key: string,
+    variable: DeclaredVariable,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = variable.decl;
+    const init = tree.exprAt(decl.initId);
+    const loop = variable.loop;
+    if (loop != undefined) {
+      const item = this.expressionTypes.statementTypes.loopItem(loop, module);
+
+      this.expressionTypes.variableTypes.setDoorType(key, item);
+
+      return this.loopShapeCheck(decl, item, module);
+    }
+    if (init == undefined) {
+      return;
+    }
+
+    const given = this.patternGiven(
+      init,
+      tree.typeRefAt(decl.typeAnnId),
+      module,
+    );
+    if (decl.form.kind != BindingKind.Array) {
+      return this.expressionTypes.variableTypes.setDoorType(key, given);
+    }
+
+    const array = this.patternArray(init, given, module);
+
+    this.expressionTypes.variableTypes.setDoorType(key, array);
+  }
+
+  private patternGiven(
+    init: Expr,
+    written: TypeRef | undefined,
+    module: int,
+  ): Type {
+    if (written == undefined) {
+      const given = this.expressionTypes.expressionTyping.typed(
+        init,
+        undefined,
+        module,
+      );
+
+      return this.expressionTypes.sharedValueTypes.sharedOpened(
+        init,
+        given,
+        module,
+      );
+    }
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const type = this.expressionTypes.types.resolverRules.value(
+      written,
+      context,
+    );
+    if (type.kind != TypeKind.Error) {
+      this.expressionTypes.expressionTyping.checked(
+        init,
+        type,
+        module,
+        kNoPlace,
+      );
+    }
+
+    return type;
+  }
+
+  private patternArray(init: Expr, given: Type, module: int): Type {
+    const base = this.expressionTypes.types.typeQuestions.apparent(given);
+    if (this.expressionTypes.types.libraryRules.isJsonHolder(given)) {
+      return given;
+    }
+
+    switch (base.kind) {
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+      case TypeKind.Error:
+      case TypeKind.Json:
+        return given;
+      default:
+        break;
+    }
+    if (this.isMatchArray(base)) {
+      return given;
+    }
+
+    const item = this.expressionTypes.iterableTypes.iteratedItem(given);
+    if (item == undefined) {
+      return this.notPatternArray(init, given, module);
+    }
+
+    return this.expressionTypes.types.store.arrayOf(item);
+  }
+
+  private readonly isMatchArray(type: Type): boolean {
+    if (type.kind == TypeKind.Instance) {
+      const isLibrary =
+        this.expressionTypes.types.moduleQuestions.isLibraryModule(type.module);
+
+      return isLibrary && type.name == kMatchArrayClass;
+    }
+
+    const isNamed =
+      this.expressionTypes.types.store.labelOf(type) == kMatchArrayClass;
+
+    return (
+      isNamed && this.expressionTypes.types.libraryResolver.isLibraryShape(type)
+    );
+  }
+
+  private notPatternArray(init: Expr, given: Type, module: int): Type {
+    const checked = this.expressionTypes.types.indexRules.notPatternArray(
+      init,
+      given,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private loopShapeCheck(decl: VarDeclarator, item: Type, module: int): void {
+    if (decl.form.kind != BindingKind.Array) {
+      return;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(item);
+    const isList =
+      base.kind == TypeKind.Array ||
+      base.kind == TypeKind.Tuple ||
+      base.kind == TypeKind.Error;
+    if (!isList && !this.isMatchArray(base)) {
+      this.expressionTypes.errors.write(
+        module,
+        decl.loc,
+        Code.DestructureElements,
+        {
+          word: this.expressionTypes.types.typeText.typeText(item),
+        },
+      );
+    }
+  }
+
+  public patternElement(expr: IndexExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const object = this.expressionTypes.expressionTyping.typed(
+      objectExpr,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.apparent(object);
+    if (this.expressionTypes.types.libraryRules.isJsonHolder(object)) {
+      return this.expressionTypes.types.typeQuestions.optional(
+        this.expressionTypes.types.store.plain(TypeKind.Json),
+      );
+    }
+
+    const matched = this.expressionTypes.matchTypes.matchPart(expr, base);
+    if (matched != undefined) {
+      return matched;
+    }
+
+    switch (base.kind) {
+      case TypeKind.Array:
+        return this.patternItem(expr, base, module);
+      case TypeKind.Tuple:
+        return this.expressionTypes.indexTypes.tupleIndexed(expr, base, module);
+      case TypeKind.Json:
+        return base;
+      default:
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+  }
+
+  private patternItem(expr: IndexExpr, list: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const item = this.expressionTypes.types.store.itemOf(list);
+    const object = tree.exprOf(expr.objectId);
+    const index = tree.exprOf(expr.indexId);
+    if (this.expressionTypes.boundTypes.isProvenIndex(object, index, module)) {
+      return item;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(item);
+  }
+}

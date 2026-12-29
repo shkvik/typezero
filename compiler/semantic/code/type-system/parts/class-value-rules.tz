@@ -1,0 +1,368 @@
+import {
+  Checked,
+  SourceError,
+} from "../../../../diagnostic/types/message.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  BinaryExpr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  TypeRef,
+  TypeRefKind,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  ClassType,
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { ClassMemberEntry } from "../../expression-types/types/expression-types.types.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { kDateName } from "../../../types/type-questions/const/type-questions.const.tz";
+import { kMapClass } from "../../class-rules/const/class-rules.const.tz";
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+
+export class ClassValueRules {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public readonly hasEmptyCollection(
+    dict: DictKind,
+    written: TypeRef | undefined,
+  ): boolean {
+    const isCollection = dict == DictKind.Map || dict == DictKind.Set;
+
+    return isCollection && written?.form.kind == TypeRefKind.Generic;
+  }
+
+  private readonly isCollectionOf(word: string, type: Type): boolean {
+    if (word == kDateName) {
+      return this.typeSystem.typeQuestions.isDate(type);
+    }
+    if (type.kind != TypeKind.Dict) {
+      return false;
+    }
+    if (word == kMapClass) {
+      return type.dict == DictKind.Map;
+    }
+
+    return type.dict == DictKind.Set;
+  }
+
+  public readonly isOpenTested(base: Type): boolean {
+    switch (base.kind) {
+      case TypeKind.Error:
+      case TypeKind.Unknown:
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+      case TypeKind.TypeParameter:
+      case TypeKind.Operation:
+      case TypeKind.Json:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly isObjectTested(base: Type): boolean {
+    switch (base.kind) {
+      case TypeKind.Object:
+      case TypeKind.Instance:
+      case TypeKind.Tuple:
+      case TypeKind.Array:
+      case TypeKind.Dict:
+      case TypeKind.Function:
+      case TypeKind.Promise:
+      case TypeKind.Result:
+      case TypeKind.Iterator:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly canHoldClass(parts: Read<Type[]>, instance: Type): boolean {
+    return parts.some((part) => {
+      const isObject =
+        part.kind == TypeKind.Object || part.kind == TypeKind.Instance;
+
+      return isObject && !this.isUnrelatedClass(part, instance);
+    });
+  }
+
+  private readonly isUnrelatedClass(part: Type, instance: Type): boolean {
+    if (
+      part.kind != TypeKind.Instance ||
+      this.typeSystem.moduleQuestions.isLibraryModule(part.module)
+    ) {
+      return false;
+    }
+
+    return !this.isSameLine(part, instance);
+  }
+
+  public readonly collectionTypeCheck(
+    expr: BinaryExpr,
+    left: Type,
+    base: Type,
+    word: string,
+  ): SourceError | undefined {
+    if (this.isCollectionOf(word, left)) {
+      return {
+        code: Code.InstanceOfAlwaysTrue,
+        loc: expr.loc,
+        details: {
+          word,
+          first: this.typeSystem.typeText.typeText(left),
+        },
+      };
+    }
+    if (
+      this.typeSystem.typeQuestions.isOptional(left) &&
+      this.isCollectionOf(word, base)
+    ) {
+      return {
+        code: Code.InstanceOfOrUndefined,
+        loc: expr.loc,
+        details: {
+          first: this.typeSystem.typeText.typeText(base),
+        },
+      };
+    }
+
+    return {
+      code: Code.InstanceOfNeverBuiltin,
+      loc: expr.loc,
+      details: {
+        word,
+        first: this.typeSystem.typeText.typeText(left),
+      },
+    };
+  }
+
+  public collectionUnionCheck(
+    expr: BinaryExpr,
+    left: Type,
+    parts: Read<Type[]>,
+    word: string,
+  ): SourceError[] {
+    const errors: SourceError[] = [];
+
+    const matching = parts.filter((part) => this.isCollectionOf(word, part));
+    const first = this.typeSystem.typeText.typeText(
+      this.typeSystem.typeQuestions.definedType(left),
+    );
+    if (matching.length == 0) {
+      errors.push({
+        code: Code.InstanceOfNoneBuiltin,
+        loc: expr.loc,
+        details: {
+          word,
+          first,
+        },
+      });
+
+      return errors;
+    }
+
+    const isAll = matching.length == parts.length;
+    if (isAll && !this.typeSystem.typeQuestions.isOptional(left)) {
+      errors.push({
+        code: Code.InstanceOfAllBuiltin,
+        loc: expr.loc,
+        details: {
+          word,
+          first,
+        },
+      });
+    }
+
+    return errors;
+  }
+
+  private readonly relatedCheck(
+    expr: BinaryExpr,
+    base: Type,
+    instance: Type,
+    word: string,
+  ): SourceError[] {
+    const errors: SourceError[] = [];
+
+    const first = this.typeSystem.typeText.typeText(base);
+
+    if (base.kind == TypeKind.Instance) {
+      if (this.isUnrelatedClass(base, instance)) {
+        errors.push({
+          code: Code.InstanceOfNeverClass,
+          loc: expr.loc,
+          details: {
+            word,
+            first,
+          },
+        });
+      }
+
+      return errors;
+    }
+
+    const isPlain =
+      base.kind == TypeKind.Object &&
+      this.typeSystem.store.labelOf(base) == undefined;
+    if (
+      !isPlain ||
+      this.typeSystem.typeQuestions
+        .ancestorsOf(instance)
+        .some((one) => one.id == base.id)
+    ) {
+      return errors;
+    }
+
+    errors.push({
+      code: Code.InstanceOfNeverMade,
+      loc: expr.loc,
+      details: { word, first },
+    });
+
+    return errors;
+  }
+
+  public readonly staticError(
+    expr: MemberExpr,
+    entry: Read<ClassMemberEntry>,
+  ): SourceError | undefined {
+    return {
+      code: Code.StaticViaInstance,
+      loc: expr.loc,
+      details: {
+        word: expr.name,
+        first: entry.owner.name ?? "",
+      },
+    };
+  }
+
+  public instanceofCheck(
+    expr: BinaryExpr,
+    left: Type,
+    instance: Type,
+    decl: ClassDecl,
+  ): SourceError[] {
+    const tree = this.typeSystem.program.tree;
+
+    const errors: SourceError[] = [];
+
+    const base = this.typeSystem.typeQuestions.definedType(left);
+    const word = decl.name ?? "";
+    const first = this.typeSystem.typeText.typeText(base);
+
+    if (this.isOpenTested(base)) {
+      return errors;
+    }
+    if (base.kind == TypeKind.Union) {
+      if (!this.canHoldClass(this.typeSystem.store.partsOf(base), instance)) {
+        errors.push({
+          code: Code.InstanceOfNeverUnion,
+          loc: expr.loc,
+          details: {
+            word,
+            first,
+          },
+        });
+      }
+
+      return errors;
+    }
+    if (!this.isObjectTested(base)) {
+      const shown = this.typeSystem.typeText.typeText(left);
+
+      errors.push({
+        code: Code.InstanceOfNotObject,
+        loc: tree.exprOf(expr.lhsId).loc,
+        details: {
+          first: shown,
+        },
+      });
+
+      return errors;
+    }
+
+    const relatedErrors = this.relatedCheck(expr, base, instance, word);
+
+    for (const found of relatedErrors) {
+      errors.push(found);
+    }
+
+    return errors;
+  }
+
+  public readonly staticCallError(
+    expr: MemberExpr,
+    entry: Read<ClassMemberEntry>,
+  ): SourceError | undefined {
+    const tree = this.typeSystem.program.tree;
+
+    const owner = entry.owner;
+    const isMethod = this.typeSystem.methodIndex
+      .classMethodsNamed(owner, expr.name)
+      .some((one) => this.typeSystem.classRules.isStaticMethod(one));
+    if (!isMethod) {
+      const staticError = this.staticError(expr, entry);
+
+      return staticError;
+    }
+
+    return {
+      code: Code.StaticMethodViaInstance,
+      loc: expr.loc,
+      details: {
+        word: expr.name,
+        first: owner.name ?? "",
+      },
+    };
+  }
+
+  public readonly classValueMember(
+    expr: MemberExpr,
+    object: ClassType,
+  ): Checked<Type> {
+    const error = this.typeSystem.store.plain(TypeKind.Error);
+    if (expr.name == "prototype") {
+      return {
+        value: error,
+        error: {
+          code: Code.ClassValuePrototype,
+          loc: expr.loc,
+          details: kNoDetails,
+        },
+      };
+    }
+    if (expr.name == "name") {
+      return { value: this.typeSystem.store.plain(TypeKind.String) };
+    }
+    if (!object.exact) {
+      return {
+        value: error,
+        error: {
+          code: Code.ClassValueRuntime,
+          loc: expr.loc,
+          details: {
+            word: this.typeSystem.typeText.typeText(object),
+          },
+        },
+      };
+    }
+
+    return { value: error };
+  }
+
+  private readonly isSameLine(first: Type, second: Type): boolean {
+    const up = this.typeSystem.typeQuestions
+      .ancestorsOf(first)
+      .some((one) => one.id == second.id);
+    const down = this.typeSystem.typeQuestions
+      .ancestorsOf(second)
+      .some((one) => one.id == first.id);
+
+    return up || down;
+  }
+}

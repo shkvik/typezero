@@ -1,0 +1,345 @@
+import { ActPart, ClassLayout, LayoutField } from "../types/lowering.types.tz";
+import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ActPartLowering {
+  private readonly actPartless: Set<int>;
+  private readonly actParts: Map<int, ActPart[]>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.actPartless = new Set<int>();
+    this.actParts = new Map<int, ActPart[]>();
+  }
+
+  public partsOfKey(key: int): ActPart[] | undefined {
+    const known = this.actParts.get(key);
+    if (known != undefined) {
+      return known.slice();
+    }
+    if (this.actPartless.has(key)) {
+      return undefined;
+    }
+
+    const members = this.lowering.loweringContext.familyLists
+      .get(key)
+      ?.slice() ?? [key];
+    const made = this.partsOfMembers(members);
+    if (made == undefined) {
+      this.actPartless.add(key);
+
+      return undefined;
+    }
+
+    this.actParts.set(key, made.slice());
+
+    return made;
+  }
+
+  private partsOfMembers(members: Read<int[]>): ActPart[] | undefined {
+    const parts: ActPart[] = [];
+
+    for (const id of members) {
+      const member = this.lowering.values.types.store.typeOf(id);
+      const fields = this.memberFields(member);
+      if (fields == undefined) {
+        return undefined;
+      }
+
+      for (const field of this.partsAmong(member, fields)) {
+        const isKnown = parts.some((part) => this.isSamePart(part, field));
+        if (!isKnown) {
+          parts.push(field);
+        }
+      }
+    }
+
+    return parts;
+  }
+
+  private isSamePart(first: ActPart, second: ActPart): boolean {
+    if (first.name != second.name || first.kind != second.kind) {
+      return false;
+    }
+
+    const isLeaf = this.lowering.ledgerLowering.isSharedType(first.type);
+
+    return (
+      first.type.id == second.type.id ||
+      (isLeaf && this.lowering.ledgerLowering.isSharedType(second.type)) ||
+      this.isSameFamily(first.type, second.type)
+    );
+  }
+
+  private isSameFamily(first: Type, second: Type): boolean {
+    const own = this.lowering.optionalLowering.optionalInner(first) ?? first;
+    const other =
+      this.lowering.optionalLowering.optionalInner(second) ?? second;
+    const root = this.lowering.loweringContext.familyRoots.get(own.id);
+    if (
+      this.lowering.ledgerLowering.isSharedType(own) !=
+      this.lowering.ledgerLowering.isSharedType(other)
+    ) {
+      return false;
+    }
+
+    return (
+      root != undefined &&
+      root == this.lowering.loweringContext.familyRoots.get(other.id)
+    );
+  }
+
+  private memberFields(type: Type): InstanceField[] | undefined {
+    const isObject =
+      type.kind == TypeKind.Instance ||
+      type.kind == TypeKind.Object ||
+      type.kind == TypeKind.Tuple;
+    if (!isObject) {
+      const kind = this.lowering.typeLowering.kindName(type);
+
+      this.lowering.actShapeLowering.shapeMissed(type, `a ${kind}`);
+
+      return undefined;
+    }
+
+    const shape = this.lowering.layoutLowering.layoutShape(type);
+    if (shape == undefined) {
+      this.lowering.actShapeLowering.shapeMissed(type, "it has no layout");
+
+      return undefined;
+    }
+
+    return shape.fields.slice();
+  }
+
+  public partsAmong(
+    type: Type | undefined,
+    fields: Read<InstanceField[]>,
+  ): ActPart[] {
+    const parts: ActPart[] = [];
+
+    for (const field of fields) {
+      const part = this.lowering.actFamilyLowering.topField(type, field);
+      if (this.heldByField(part.type) != undefined) {
+        parts.push(part);
+      }
+    }
+
+    return parts;
+  }
+
+  public partsActShape(parts: Read<ActPart[]>): int {
+    let rest: int = kLeafShape;
+
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const part = parts[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      const held = this.heldByField(part.type);
+      if (held == undefined) {
+        continue;
+      }
+      if (!this.isActAddress(part.type)) {
+        return this.lowering.actShapeLowering.shapeMissed(
+          part.type,
+          "a field that is no address",
+        );
+      }
+
+      const item = this.lowering.actShapeLowering.actShapeOf(held);
+
+      rest = this.lowering.loweringContext.ledger.shapeMade(
+        part.kind,
+        item,
+        rest,
+      );
+    }
+
+    return rest;
+  }
+
+  public takeNamed(
+    load: LLVMValue,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    if (!this.lowering.ledgerLowering.isTrackedItem(field.type)) {
+      return;
+    }
+
+    const part = this.partOf(layout, field.name);
+    const isInside = this.lowering.actShapeLowering.isInsideObject(
+      object,
+      layout,
+    );
+    const isWhole = this.lowering.ledgerLowering.isSharedType(field.type);
+    let kind = HeapKind.Take;
+    if (this.lowering.optionalLowering.optionalInner(field.type) != undefined) {
+      kind = HeapKind.TakeMaybe;
+    }
+
+    this.lowering.loweringContext.ledger.heapNamed(load, {
+      kind,
+      holder: object,
+      part,
+      isTracked: true,
+      isInside,
+      isWhole,
+    });
+  }
+
+  public isActAddress(type: Type): boolean {
+    const inner = this.lowering.optionalLowering.optionalInner(type) ?? type;
+    if (
+      inner.kind == TypeKind.Result ||
+      this.lowering.recordLowering.isInPlace(inner)
+    ) {
+      return true;
+    }
+    if (this.lowering.ledgerLowering.isSharedType(inner)) {
+      return true;
+    }
+
+    return this.lowering.typeLowering.irType(type) == kPointerType;
+  }
+
+  public heldByField(type: Type): Type | undefined {
+    if (this.lowering.ledgerLowering.isTrackedItem(type)) {
+      return type;
+    }
+    if (!this.lowering.fixedLowering.isRawCells(type)) {
+      return undefined;
+    }
+
+    const cell = this.lowering.values.types.store.argsOf(type)[0];
+    if (
+      cell == undefined ||
+      !this.lowering.ledgerLowering.isTrackedItem(cell)
+    ) {
+      return undefined;
+    }
+
+    return cell;
+  }
+
+  public partOf(layout: Read<ClassLayout>, name: string): int {
+    const captured = this.lowering.loweringContext.closureFields.get(
+      `${layout.classId} ${name}`,
+    );
+    if (captured != undefined) {
+      return captured;
+    }
+
+    const field = this.lowering.layoutLowering
+      .shapeFieldsOf(layout)
+      .find((one) => one.name == name);
+    if (field == undefined || this.heldByField(field.type) == undefined) {
+      return -1;
+    }
+
+    const home = this.lowering.loweringContext.layoutHomes.get(layout.classId);
+    if (home == undefined) {
+      const own = this.partsAmong(
+        undefined,
+        this.lowering.layoutLowering.shapeFieldsOf(layout),
+      );
+      const part = this.lowering.actFamilyLowering.topField(undefined, field);
+
+      return own.findIndex((one) => this.isSamePart(one, part));
+    }
+
+    this.lowering.actFamilyLowering.familiesScanned();
+
+    const key = this.lowering.loweringContext.familyRoots.get(home) ?? home;
+    const type = this.lowering.values.types.store.typeOf(home);
+    const parts = this.partsOfKey(key) ?? [];
+    const mine = this.lowering.actFamilyLowering.topField(type, field);
+
+    return parts.findIndex((one) => this.isSamePart(one, mine));
+  }
+
+  public namedField(
+    made: IrFunction,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): LLVMValue {
+    const address = made.field(layout.struct, object, field.index);
+
+    this.addressNamed(address, object, layout, field);
+
+    return address;
+  }
+
+  public addressNamed(
+    address: LLVMValue,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    const part = this.partOf(layout, field.name);
+    const isTracked =
+      part >= 0 && this.lowering.ledgerLowering.isTrackedItem(field.type);
+    const isInside = this.lowering.actShapeLowering.isInsideObject(
+      object,
+      layout,
+    );
+    const isWhole = this.lowering.ledgerLowering.isSharedType(field.type);
+    let kind = HeapKind.Field;
+    let known = part;
+    if (this.lowering.optionalLowering.optionalInner(field.type) != undefined) {
+      kind = HeapKind.Maybe;
+    }
+    if (part < 0) {
+      known = 0;
+    }
+
+    this.lowering.loweringContext.ledger.heapNamed(address, {
+      kind,
+      holder: object,
+      part: known,
+      isTracked,
+      isInside,
+      isWhole,
+    });
+  }
+
+  public chosenNamed(
+    address: LLVMValue,
+    object: LLVMValue,
+    layouts: Read<ClassLayout[]>,
+    spots: Read<LayoutField[]>,
+  ): void {
+    const layout = layouts[0];
+    const spot = spots[0];
+    if (layout == undefined || spot == undefined) {
+      return;
+    }
+
+    const part = this.partOf(layout, spot.name);
+    const isNullable =
+      this.lowering.optionalLowering.optionalInner(spot.type) != undefined;
+    const isSame = spots.every((other, index) => {
+      const home = layouts[index];
+      if (home == undefined) {
+        return false;
+      }
+
+      const isMaybe =
+        this.lowering.optionalLowering.optionalInner(other.type) != undefined;
+
+      return this.partOf(home, other.name) == part && isMaybe == isNullable;
+    });
+    if (isSame) {
+      this.addressNamed(address, object, layout, spot);
+    }
+  }
+}

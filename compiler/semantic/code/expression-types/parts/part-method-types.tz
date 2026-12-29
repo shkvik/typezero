@@ -1,0 +1,28 @@
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { ExpressionTypes } from "../expression-types.tz";
+
+export class PartMethodTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public indexPart(part: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (!this.expressionTypes.expressionTypesContext.partHomes.has(part.id)) {
+      this.expressionTypes.expressionTypesContext.partHomes.set(
+        part.id,
+        module,
+      );
+    }
+
+    for (const method of tree.functionsOf(part.methodsList)) {
+      if (
+        !this.expressionTypes.expressionTypesContext.methodParts.has(method.id)
+      ) {
+        this.expressionTypes.expressionTypesContext.methodParts.set(
+          method.id,
+          part,
+        );
+      }
+    }
+  }
+}

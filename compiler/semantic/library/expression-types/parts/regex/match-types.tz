@@ -1,0 +1,264 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kMatchArrayName,
+  kMatchSlotMark,
+} from "../../../regex-rules/const/regex-rules.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class MatchTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public matchType(): Type {
+    return this.matchShape();
+  }
+
+  private matchShape(): Type {
+    return this.expressionTypes.intlTypes.namedLibraryType(
+      kMatchArrayName,
+      0,
+      0,
+    );
+  }
+
+  public foundMatch(): Type {
+    return this.expressionTypes.types.typeQuestions.optional(this.matchShape());
+  }
+
+  public allMatches(): Type {
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+
+    return this.expressionTypes.types.store.iteratorOf({
+      yielded: this.matchShape(),
+      returned: nothing,
+      sent: nothing,
+      async: false,
+    });
+  }
+
+  public readonly isListedMatch(expr: Read<Expr>): boolean {
+    return this.expressionTypes.expressionTypesContext.listedMatches.has(
+      expr.id,
+    );
+  }
+
+  public matchTexts(type: Type | undefined): Type {
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    const list = this.expressionTypes.types.store.readonlyArrayOf(
+      this.expressionTypes.types.typeQuestions.optional(text),
+    );
+    if (
+      type != undefined &&
+      this.expressionTypes.types.typeQuestions.isOptional(type)
+    ) {
+      return this.expressionTypes.types.typeQuestions.optional(list);
+    }
+
+    return list;
+  }
+
+  public matchItem(type: Type): Type | undefined {
+    if (type.kind != TypeKind.Object || type.id != this.matchShape().id) {
+      return undefined;
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    return this.expressionTypes.types.typeQuestions.optional(text);
+  }
+
+  public matchList(type: Type): Type | undefined {
+    const item = this.matchItem(type);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.readonlyArrayOf(item);
+  }
+
+  private matchListFor(type: Type, name: string): Type | undefined {
+    const list = this.matchList(type);
+    if (list == undefined || type.kind != TypeKind.Object) {
+      return undefined;
+    }
+    if (
+      this.expressionTypes.types.store
+        .fieldsOf(type)
+        .some((field) => field.name == name)
+    ) {
+      return undefined;
+    }
+
+    return list;
+  }
+
+  public matchBeforeList(lhs: Expr, given: Type, other: Expr): Type {
+    const list = this.matchList(
+      this.expressionTypes.types.typeQuestions.definedType(given),
+    );
+    if (list == undefined || other.kind != ExprKind.ArrayLit) {
+      return given;
+    }
+
+    this.expressionTypes.expressionTypesContext.listedMatches.add(lhs.id);
+
+    if (this.expressionTypes.types.typeQuestions.isOptional(given)) {
+      return this.expressionTypes.types.typeQuestions.optional(list);
+    }
+
+    return list;
+  }
+
+  public matchPart(expr: IndexExpr, object: Type): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const item = this.matchItem(object);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    this.expressionTypes.expressionTypesContext.listedMatches.add(
+      expr.objectId,
+    );
+
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind == ExprKind.IntLit && index.value == 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+
+    return item;
+  }
+
+  public matchIndexed(
+    expr: IndexExpr,
+    object: Type,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const list = this.matchList(object);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    this.expressionTypes.expressionTypesContext.listedMatches.add(
+      expr.objectId,
+    );
+
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind == ExprKind.IntLit && index.value == 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+
+    const given = this.expressionTypes.indexTypes.listIndexed(
+      expr,
+      list,
+      module,
+    );
+
+    return this.expressionTypes.flowTypes.pathFact(expr, module) ?? given;
+  }
+
+  public matchTargetMarked(target: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (target.kind != ExprKind.Index && target.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const isField = target.kind == ExprKind.Member && target.name != "length";
+    if (object.kind != ExprKind.Name || isField) {
+      return;
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      object,
+      undefined,
+      module,
+    );
+    if (
+      this.matchItem(
+        this.expressionTypes.types.typeQuestions.definedType(type),
+      ) != undefined
+    ) {
+      this.expressionTypes.expressionTypesContext.listedMatches.add(object.id);
+    }
+  }
+
+  public matchPath(expr: IndexExpr, module: int): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const index = tree.exprOf(expr.indexId);
+    const type = this.expressionTypes.answers.typeOf(object);
+    if (type == undefined || index.kind != ExprKind.IntLit) {
+      return undefined;
+    }
+    if (
+      this.matchItem(
+        this.expressionTypes.types.typeQuestions.definedType(type),
+      ) == undefined
+    ) {
+      return undefined;
+    }
+
+    const key = this.expressionTypes.flowTypes.pathKey(object, module);
+    if (key == undefined) {
+      return undefined;
+    }
+
+    return `${key}${kMatchSlotMark}${index.value}`;
+  }
+
+  public matchMemberRead(
+    expr: MemberExpr,
+    object: Type,
+    module: int,
+  ): Type | undefined {
+    const list = this.matchListFor(object, expr.name);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    this.expressionTypes.expressionTypesContext.listedMatches.add(
+      expr.objectId,
+    );
+
+    return this.expressionTypes.memberTypes.valueMember(expr, list, module);
+  }
+
+  public matchMemberCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const list = this.matchListFor(object, member.name);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    this.expressionTypes.expressionTypesContext.listedMatches.add(
+      member.objectId,
+    );
+
+    return this.expressionTypes.methodCallTypes.otherCall(
+      expr,
+      member,
+      list,
+      wanted,
+      module,
+    );
+  }
+}

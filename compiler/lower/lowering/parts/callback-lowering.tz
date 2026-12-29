@@ -1,0 +1,377 @@
+import { replace } from "tz:mem";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ReturnStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  kBooleanType,
+  kVoidType,
+  kKeptByObject,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  Frame,
+  InlineTarget,
+  IrValue,
+  Place,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class CallbackLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isInlineable(expr: Expr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Function) {
+      return false;
+    }
+
+    const fn = tree.functionOf(expr.fnId);
+
+    return (
+      tree.typeParamsOf(fn.typeParamsList).length == 0 &&
+      !fn.isAsync &&
+      !fn.isGenerator &&
+      tree.blockAt(fn.bodyId) != undefined
+    );
+  }
+
+  public callbackShape(
+    frame: Read<Frame>,
+    expr: Expr,
+  ): FunctionShape | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Function) {
+      return undefined;
+    }
+
+    const answered = this.lowering.chainLowering.typeOf(expr);
+    if (answered != undefined && answered.kind == TypeKind.Function) {
+      return this.lowering.values.types.store.functionShapeOf(answered);
+    }
+
+    const type = this.lowering.values.functionTypes.functionOf(
+      frame.module,
+      tree.functionOf(expr.fnId).loc,
+    );
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+    if (this.lowering.loweringContext.binding.size == 0) {
+      return this.lowering.values.types.store.functionShapeOf(type);
+    }
+
+    const binding = replace(
+      this.lowering.loweringContext.binding,
+      new Map<int, Type>(),
+    );
+    const shape = this.lowering.genericLowering.shapeWith(
+      this.lowering.values.types.store.functionShapeOf(type),
+      binding,
+    );
+
+    this.lowering.loweringContext.binding = binding;
+
+    return shape;
+  }
+
+  public inlineCall(
+    frame: Frame,
+    callee: Expr,
+    args: Read<IrValue[]>,
+    wanted?: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const word = this.lowering.wordCallbackLowering.builtinWord(frame, callee);
+    if (word != undefined) {
+      return this.lowering.wordCallbackLowering.wordCalled(
+        frame,
+        callee,
+        word,
+        args,
+      );
+    }
+    if (callee.kind != ExprKind.Function || !this.isInlineable(callee)) {
+      return this.lowering.namedCallbackLowering.functionCalled(
+        frame,
+        callee,
+        args,
+      );
+    }
+
+    const shape = this.callbackShape(frame, callee);
+
+    const fn = tree.functionOf(callee.fnId);
+    const body = tree.blockAt(fn.bodyId);
+    const returns = this.callbackResult(shape, wanted);
+    const resultIr = this.lowering.expressionLowering.typeOrUndefined(returns);
+    if (shape == undefined || body == undefined || resultIr == undefined) {
+      const kind = this.lowering.typeLowering.kindName(returns);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callee.loc,
+        `a callback of type ${kind}`,
+      );
+
+      return undefined;
+    }
+
+    const end = frame.made.block("inline.end");
+    if (returns == undefined) {
+      return undefined;
+    }
+
+    const result = this.inlineResult(frame, resultIr, returns);
+
+    this.lowering.memoryLowering.openScope(frame);
+
+    const target: InlineTarget = {
+      result,
+      end,
+      depth: frame.scopes.length,
+    };
+    const inner: Frame = {
+      made: frame.made,
+      id: frame.id,
+      module: frame.module,
+      body: { kind: BodyKind.Inline, result: returns, target },
+      loops: [],
+      scopes: replace(frame.scopes, []),
+      self: frame.self,
+      place: frame.place,
+      closure: frame.closure,
+    };
+    const isBound = this.callbackParameters(inner, callee, shape, args);
+    if (!isBound) {
+      frame.scopes = inner.scopes;
+
+      return undefined;
+    }
+
+    const bodyItem = tree.stmtsOf(body.bodyList);
+
+    this.lowering.statementLowering.statements(inner, bodyItem);
+    frame.scopes = inner.scopes;
+    frame.made.open(end);
+    this.lowering.memoryLowering.closeScope(frame);
+
+    if (result == undefined) {
+      const none = this.lowering.ir.zero(kBooleanType);
+
+      return { type: kVoidType, value: none, tz: returns };
+    }
+
+    const value = frame.made.load(result.type, result.pointer);
+
+    this.lowering.actHolderLowering.emptied(frame, result.type, result.pointer);
+
+    return { type: result.type, value, tz: returns, owned: true };
+  }
+
+  private readonly callbackResult(
+    shape: Read<FunctionShape | undefined>,
+    wanted: Type | undefined,
+  ): Type | undefined {
+    if (wanted != undefined) {
+      return wanted;
+    }
+
+    return shape?.result;
+  }
+
+  public inlineResult(
+    frame: Read<Frame>,
+    type: string,
+    returns: Type,
+  ): Place | undefined {
+    if (type == kVoidType) {
+      return undefined;
+    }
+
+    const pointer = frame.made.slot(type, "inline.result");
+
+    this.lowering.ledgerLowering.variableNoted(pointer, returns);
+    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+
+    return { pointer, type, tz: returns, owner: frame.id };
+  }
+
+  private callbackParameters(
+    frame: Frame,
+    callee: Expr,
+    shape: Read<FunctionShape>,
+    args: Read<IrValue[]>,
+  ): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (callee.kind != ExprKind.Function) {
+      return false;
+    }
+
+    const fn = tree.functionOf(callee.fnId);
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const tz = shape.params[index]?.type;
+      const given = args[index];
+      const type = this.lowering.expressionLowering.typeOrUndefined(tz);
+      if (param == undefined || tz == undefined || type == undefined) {
+        const kind = this.lowering.typeLowering.kindName(tz);
+
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          param.loc,
+          `a parameter of type ${kind}`,
+        );
+
+        return false;
+      }
+      if (given == undefined) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          param.loc,
+          "this callback parameter",
+        );
+
+        return false;
+      }
+
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        given,
+        tz,
+        param.loc,
+      );
+      if (value == undefined) {
+        return false;
+      }
+
+      const pointer = frame.made.slot(type, param.name);
+      const isLent =
+        value.owned != true && this.lowering.memoryLowering.isManaged(tz);
+      const flag = this.lowering.functionLowering.dropFlag(frame, isLent);
+      const keeper = this.lowering.textKeeperLowering.keeperOf(
+        frame,
+        type,
+        flag,
+      );
+      const owner = frame.id;
+      const place: Place = { pointer, type, tz, owner, flag, keeper };
+      const key = this.lowering.framePlaces.placeKey(frame.module, param.loc);
+
+      this.lowering.ledgerLowering.variableNoted(pointer, tz);
+      this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+      this.lowering.loweringContext.places.set(key, place);
+      this.lowering.memoryLowering.keepPlace(frame, place);
+      this.lowering.variableLowering.flaggedInitialized(
+        frame,
+        place,
+        value,
+        value.ownedFlag,
+      );
+    }
+
+    return true;
+  }
+
+  public inlineReturned(
+    frame: Frame,
+    statement: ReturnStmt,
+    inline: InlineTarget,
+    result: Type,
+  ): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const given = tree.exprAt(statement.valueId);
+    const place = inline.result;
+    if (given != undefined && place == undefined) {
+      this.lowering.statementLowering.discarded(frame, given);
+    }
+    if (given == undefined || place == undefined) {
+      this.lowering.memoryLowering.cleanupsTo(frame, inline.depth);
+
+      return frame.made.branch(inline.end);
+    }
+
+    const moved = this.inlineMoved(frame, inline, given);
+    const value =
+      moved ??
+      this.lowering.arrayLiteralLowering.wantedValue(frame, given, result);
+    if (value == undefined) {
+      return;
+    }
+
+    const returned = this.lowering.numberLowering.converted(
+      frame,
+      value,
+      result,
+      given.loc,
+    );
+    if (returned == undefined) {
+      return;
+    }
+
+    if (this.lowering.keyedLowering.isKeptByObject(frame, given, returned)) {
+      return this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        given.loc,
+        kKeptByObject,
+      );
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, returned);
+
+    frame.made.store(owned.value, place.pointer);
+    this.lowering.memoryLowering.cleanupsTo(frame, inline.depth);
+    frame.made.branch(inline.end);
+  }
+
+  private inlineMoved(
+    frame: Read<Frame>,
+    inline: Read<InlineTarget>,
+    given: Expr,
+  ): IrValue | undefined {
+    if (given.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const place = this.lowering.statementLowering.managedLocalPlace(
+      frame,
+      given,
+    );
+    if (place == undefined || !this.isInlineLocal(frame, inline, place)) {
+      return undefined;
+    }
+
+    return (
+      this.lowering.statementLowering.movedLocal(frame, given) ??
+      this.lowering.movedPlaceLowering.movedFlagged(frame, given)
+    );
+  }
+
+  public readonly isInlineLocal(
+    frame: Read<Frame>,
+    inline: Read<InlineTarget>,
+    place: Read<Place>,
+  ): boolean {
+    for (let at = inline.depth - 1; at < frame.scopes.length; at++) {
+      const scope = frame.scopes[at];
+      if (scope?.some((held) => held.pointer == place.pointer) == true) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}

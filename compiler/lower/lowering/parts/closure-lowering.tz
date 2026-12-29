@@ -1,0 +1,605 @@
+import { replace } from "tz:mem";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  FunctionExpr,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import {
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LedgerSelf } from "../../../ledger/types/ledger.types.notes.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kDescriptorWithSlots,
+  kIntType,
+  kPointerType,
+  kThisName,
+  kFunctionLayoutFlag,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  ClassLayout,
+  ClosureCapture,
+  Frame,
+  IrValue,
+  LayoutShape,
+  PassRule,
+  PendingClosure,
+  Place,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ClosureLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public closureMade(frame: Frame, expr: FunctionExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const fn = tree.functionOf(expr.fnId);
+    const type = this.lowering.chainLowering.typeOf(expr);
+    const shape = this.lowering.callbackLowering.callbackShape(frame, expr);
+    const body = tree.blockAt(fn.bodyId);
+    const isPlain =
+      !fn.isAsync &&
+      !fn.isGenerator &&
+      tree.typeParamsOf(fn.typeParamsList).length == 0 &&
+      tree
+        .paramsOf(fn.paramsList)
+        .every((param) =>
+          this.lowering.functionLowering.isPlainParameter(param),
+        );
+    if (
+      !isPlain ||
+      body == undefined ||
+      shape == undefined ||
+      this.lowering.values.types.store.takesRest(shape)
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this kind of function",
+      );
+
+      return undefined;
+    }
+
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.lowering.functionLowering.parameterTypes(
+      frame.module,
+      fn,
+      shape,
+    );
+    if (result == undefined || params == undefined || type == undefined) {
+      const kind = this.lowering.callLowering.shapeProblem(shape);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        `a function of type ${kind}`,
+      );
+
+      return undefined;
+    }
+
+    const isLent = this.lowering.loweringContext.lentClosures.has(fn.id);
+    const seen = this.capturesOf(frame, fn, isLent);
+    const captures = this.lowering.actClosureLowering.capturesPlaced(seen);
+    const name = this.lowering.ir.uniqueName(`tz.c${frame.module}.${fn.loc}.`);
+    const code = this.lowering.ir.declare(name, result, [
+      kPointerType,
+      ...params,
+    ]);
+    const title = this.lowering.functionTitleLowering.functionTitle(
+      frame.module,
+      fn,
+    );
+    const layout = this.closureLayout(name, title, captures, code.fn);
+
+    this.lowering.actClosureLowering.capturesNoted(layout, captures);
+
+    const object = this.lowering.classObjectLowering.allocated(frame, layout);
+
+    this.lowering.actClosureLowering.closureBound(
+      object,
+      code.fn,
+      captures,
+      type,
+    );
+
+    for (const capture of captures) {
+      this.captureStored(frame, layout, object, capture);
+    }
+
+    this.lowering.loweringContext.pendingClosures.push({
+      module: frame.module,
+      fn,
+      name,
+      shape,
+      captures: captures.map((one) => this.placedCapture(layout, one)),
+      struct: layout.struct,
+      bindingKeys: this.lowering.liftedFunctionLowering.bindingKeys(),
+      bindingTypes: this.lowering.liftedFunctionLowering.bindingTypes(),
+      instanceModule: this.lowering.loweringContext.instanceModule,
+      instanceStart: this.lowering.loweringContext.instanceStart,
+      instanceEnd: this.lowering.loweringContext.instanceEnd,
+      instanceSuffix: this.lowering.loweringContext.instanceSuffix,
+    });
+
+    return { type: kPointerType, value: object, tz: type, owned: true };
+  }
+
+  public capturesOf(
+    frame: Read<Frame>,
+    fn: FunctionDecl,
+    isLent: boolean,
+  ): ClosureCapture[] {
+    const exprs = this.lowering.values.types.expressionCollector.functionExprs(
+      fn,
+      true,
+    );
+    const found: ClosureCapture[] = [];
+    const seen = new Set<string>([
+      this.lowering.selfCallLowering.selfKeyOf(frame.module, fn),
+    ]);
+
+    for (const expr of exprs) {
+      if (expr.kind != ExprKind.Name) {
+        continue;
+      }
+
+      const capture = this.captureOf(frame, expr, seen, found.length);
+      if (capture != undefined) {
+        found.push(this.lentCapture(capture, isLent));
+      }
+    }
+
+    return found;
+  }
+
+  private readonly lentCapture(
+    capture: Read<ClosureCapture>,
+    isLent: boolean,
+  ): ClosureCapture {
+    return {
+      key: capture.key,
+      field: capture.field,
+      place: capture.place,
+      isShared: capture.isShared || isLent,
+      index: capture.index,
+      part: 0,
+    };
+  }
+
+  public captureOf(
+    frame: Read<Frame>,
+    expr: NameExpr,
+    seen: Set<string>,
+    count: int,
+  ): ClosureCapture | undefined {
+    const self = frame.self;
+    if (expr.name == kThisName) {
+      if (self == undefined || seen.has(kThisName)) {
+        return undefined;
+      }
+
+      seen.add(kThisName);
+
+      return {
+        key: kThisName,
+        field: kThisName,
+        place: self,
+        isShared: false,
+        index: 0,
+        part: 0,
+      };
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      expr,
+      frame.module,
+    );
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (target == undefined || !isValue) {
+      return undefined;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(target.module, target.loc);
+    const place = this.lowering.loweringContext.places.get(key);
+    if (place == undefined || place.owner != frame.id || seen.has(key)) {
+      return undefined;
+    }
+
+    seen.add(key);
+
+    const isShared = this.lowering.loweringContext.letKeys.has(key);
+
+    return { key, field: `c${count}`, place, isShared, index: 0, part: 0 };
+  }
+
+  private readonly capturedType(capture: Read<ClosureCapture>): Type {
+    if (capture.isShared) {
+      return this.lowering.values.types.store.integer(64, false);
+    }
+
+    return capture.place.tz;
+  }
+
+  public closureLayout(
+    name: string,
+    title: string,
+    captures: Read<ClosureCapture[]>,
+    code: LLVMValue,
+  ): ClassLayout {
+    const fields = captures.map((one): InstanceField => ({
+      name: one.field,
+      loc: 0,
+      type: this.capturedType(one),
+    }));
+    const placed =
+      this.lowering.layoutLowering.placedFields(fields, 16, 0, false) ?? [];
+    const irs = placed.map((field) => field.ir);
+    const types = [kIntType, kPointerType].concat(irs);
+    const struct = `{ ${types.join(", ")} }`;
+    const size = this.lowering.layoutLowering.structSize(placed);
+    const classId = this.lowering.classLowering.nextClassId();
+    const drop = this.lowering.layoutLowering.dropFunction(
+      name,
+      struct,
+      placed,
+      [],
+    );
+    const shape: LayoutShape = {
+      name: title,
+      fields,
+      flags: kFunctionLayoutFlag,
+    };
+    const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
+      shape,
+      drop,
+      placed,
+      classId,
+      [code],
+    );
+
+    this.lowering.loweringContext.layoutFields.set(classId, placed);
+    this.lowering.loweringContext.layoutShapes.set(classId, shape);
+    this.lowering.loweringContext.layoutSlots.set(classId, [code]);
+
+    return { struct, size, descriptor, classId, drop };
+  }
+
+  private readonly placedCapture(
+    layout: Read<ClassLayout>,
+    capture: Read<ClosureCapture>,
+  ): ClosureCapture {
+    const spot = this.lowering.layoutLowering.layoutField(
+      layout,
+      capture.field,
+    );
+
+    return {
+      key: capture.key,
+      field: capture.field,
+      place: capture.place,
+      isShared: capture.isShared,
+      index: spot?.index ?? 0,
+      part: capture.part,
+    };
+  }
+
+  private captureStored(
+    frame: Read<Frame>,
+    layout: Read<ClassLayout>,
+    object: LLVMValue,
+    capture: Read<ClosureCapture>,
+  ): void {
+    const spot = this.lowering.layoutLowering.layoutField(
+      layout,
+      capture.field,
+    );
+    if (spot == undefined) {
+      return;
+    }
+
+    const address = frame.made.field(layout.struct, object, spot.index);
+    const place = capture.place;
+
+    this.lowering.actClosureLowering.captureNamed(address, object, capture);
+
+    if (capture.isShared) {
+      frame.made.store(place.pointer, address);
+
+      return;
+    }
+
+    const value = frame.made.load(place.type, place.pointer);
+    const given: IrValue = { type: place.type, value, tz: place.tz };
+    if (
+      this.lowering.ownDropLowering.isMovable(given) &&
+      capture.key != kThisName
+    ) {
+      frame.made.store(value, address);
+      this.lowering.actHolderLowering.emptied(frame, place.type, place.pointer);
+
+      return;
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, given);
+
+    frame.made.store(owned.value, address);
+  }
+
+  public closuresLowered(): boolean {
+    let next = this.lowering.loweringContext.pendingClosures.pop();
+    let isAny = false;
+
+    while (next != undefined) {
+      this.closureLowered(next);
+      isAny = true;
+      next = this.lowering.loweringContext.pendingClosures.pop();
+    }
+
+    return isAny;
+  }
+
+  private closureLowered(pending: Read<PendingClosure>): void {
+    const binding = new Map<int, Type>();
+
+    for (let index = 0; index < pending.bindingKeys.length; index++) {
+      const key = pending.bindingKeys[index];
+      const type = pending.bindingTypes[index];
+      if (key != undefined && type != undefined) {
+        binding.set(key, type);
+      }
+    }
+
+    const savedBinding = replace(
+      this.lowering.loweringContext.binding,
+      binding,
+    );
+    const savedModule = this.lowering.loweringContext.instanceModule;
+    const savedStart = this.lowering.loweringContext.instanceStart;
+    const savedEnd = this.lowering.loweringContext.instanceEnd;
+    const savedSuffix = this.lowering.loweringContext.instanceSuffix;
+
+    this.lowering.loweringContext.instanceModule = pending.instanceModule;
+    this.lowering.loweringContext.instanceStart = pending.instanceStart;
+    this.lowering.loweringContext.instanceEnd = pending.instanceEnd;
+    this.lowering.loweringContext.instanceSuffix = pending.instanceSuffix;
+    this.lowering.genericLowering.forgetExpressions();
+    if (pending.isLifted == true) {
+      this.lowering.liftedFunctionLowering.liftedBody(pending);
+    } else {
+      this.closureBody(pending);
+    }
+
+    replace(this.lowering.loweringContext.binding, savedBinding);
+    this.lowering.loweringContext.instanceModule = savedModule;
+    this.lowering.loweringContext.instanceStart = savedStart;
+    this.lowering.loweringContext.instanceEnd = savedEnd;
+    this.lowering.loweringContext.instanceSuffix = savedSuffix;
+    this.lowering.genericLowering.forgetExpressions();
+  }
+
+  private closureBody(pending: Read<PendingClosure>): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const fn = pending.fn;
+    const body = tree.blockAt(fn.bodyId);
+    const shape = pending.shape;
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.lowering.functionLowering.parameterTypes(
+      pending.module,
+      fn,
+      shape,
+    );
+    if (body == undefined || result == undefined || params == undefined) {
+      return;
+    }
+
+    const made = new IrFunction(this.lowering.ir, pending.name, result, [
+      kPointerType,
+      ...params,
+    ]);
+    const env = made.param(0);
+
+    this.lowering.ledgerLowering.functionSigned(
+      made.callee.fn,
+      pending.module,
+      fn,
+      shape,
+      LedgerSelf.Closure,
+    );
+    const id = this.lowering.framePlaces.frameId();
+    let self: Place | undefined = undefined;
+
+    for (const capture of pending.captures) {
+      const address = made.field(pending.struct, env, capture.index);
+
+      this.lowering.actClosureLowering.captureNamed(address, env, capture);
+
+      const tz = capture.place.tz;
+      const type = capture.place.type;
+      if (capture.key == kThisName && capture.isShared) {
+        const slot = made.load(kPointerType, address);
+
+        self = { pointer: slot, type, tz, owner: id, isCaptured: true };
+
+        continue;
+      }
+      if (capture.key == kThisName) {
+        self = { pointer: address, type, tz, owner: id, isCaptured: true };
+
+        continue;
+      }
+
+      let pointer = address;
+
+      if (capture.isShared) {
+        pointer = made.load(kPointerType, address);
+      }
+
+      const place: Place = { pointer, type, tz, owner: id, isCaptured: true };
+
+      this.lowering.loweringContext.places.set(capture.key, place);
+    }
+
+    const inner: Frame = {
+      made,
+      id,
+      module: pending.module,
+      body: {
+        kind: BodyKind.Function,
+        result: shape.result,
+        isClosure: true,
+        isLending: this.isLendingGive(shape.give),
+      },
+      loops: [],
+      scopes: [],
+      self,
+      place: fn.name ?? "",
+      closure: this.lowering.selfCallLowering.closureSelf(pending, env),
+    };
+
+    this.lowering.memoryLowering.openScope(inner);
+    this.lowering.functionLowering.parametersStored(inner, fn, shape, params);
+    const bodyItem = tree.stmtsOf(body.bodyList);
+
+    this.lowering.statementLowering.statements(inner, bodyItem);
+    this.lowering.memoryLowering.closeScope(inner);
+    this.lowering.functionLowering.enumEnded(inner, fn);
+    this.lowering.functionLowering.finished(made, result, shape.result);
+  }
+
+  public readonly isLendingGive(give: GiveKind): boolean {
+    return give == GiveKind.Read || give == GiveKind.Mut;
+  }
+
+  public closureCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: Expr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.functionInside(
+      this.lowering.classStaticLowering.calledType(frame, callee),
+    );
+    if (type == undefined || type.kind != TypeKind.Function) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this function",
+      );
+
+      return undefined;
+    }
+
+    const shape = this.lowering.values.types.store.functionShapeOf(type);
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.lowering.callLowering.shapeTypes(shape);
+    if (
+      result == undefined ||
+      params == undefined ||
+      this.lowering.values.types.store.takesRest(shape)
+    ) {
+      const kind = this.lowering.callLowering.shapeProblem(shape);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        `a call of a function of type ${kind}`,
+      );
+
+      return undefined;
+    }
+
+    const self = this.lowering.selfCallLowering.selfCalled(frame, callee);
+    if (self != undefined) {
+      return this.lowering.selfCallLowering.selfCall(frame, call, self, shape);
+    }
+
+    const lifted = this.lowering.liftedFunctionLowering.liftedOf(frame, callee);
+    if (lifted != undefined) {
+      return this.lowering.liftedFunctionLowering.liftedCall(
+        frame,
+        call,
+        lifted,
+        shape,
+      );
+    }
+
+    const closure = this.lowering.chainLowering.presentCode(
+      frame,
+      call,
+      callee,
+    );
+    if (closure == undefined) {
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const args = this.lowering.callLowering.passedArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      shape,
+      call.loc,
+      undefined,
+      kept,
+      PassRule.Typed,
+    );
+    if (args == undefined) {
+      return undefined;
+    }
+
+    const value = this.codeCalled(frame, closure.value, result, params, args);
+
+    this.lowering.ledgerLowering.closureNoted(value, shape, type);
+
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const isLending = this.isLendingGive(shape.give);
+    const made = this.lowering.callLowering.givenResult(
+      frame,
+      answer,
+      isLending,
+      kept,
+    );
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+    this.lowering.memoryLowering.dropping(frame, closure);
+
+    return made;
+  }
+
+  public codeCalled(
+    frame: Read<Frame>,
+    closure: LLVMValue,
+    result: string,
+    params: Read<string[]>,
+    args: Read<LLVMValue[]>,
+  ): LLVMValue {
+    const layout = this.lowering.ledgerLowering.descriptorOf(
+      frame.made,
+      closure,
+    );
+    const slots = frame.made.field(kDescriptorWithSlots, layout, 2);
+    const code = frame.made.load(kPointerType, slots);
+    const signature = this.lowering.ir.signature(result, [
+      kPointerType,
+      ...params,
+    ]);
+
+    return frame.made.indirectCall(signature, code, [closure, ...args]);
+  }
+}

@@ -1,0 +1,36 @@
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Place } from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class MoveUseOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public noteMoveUse(id: int): void {
+    this.ownershipCheck.ownershipCheckContext.moveUses.add(id);
+    this.ownershipCheck.ownershipCheckContext.moveOrder.push(id);
+  }
+
+  public noteNameMoved(
+    expr: Expr,
+    place: Place,
+    nameId: int | undefined,
+  ): void {
+    const isWhole = place.depth == 0;
+    if (
+      nameId != undefined &&
+      isWhole &&
+      this.ownershipCheck.ownershipCheckContext.moveUses.has(expr.id)
+    ) {
+      this.noteMoveUse(nameId);
+    }
+  }
+
+  public forgetMoves(known: int): void {
+    while (this.ownershipCheck.ownershipCheckContext.moveOrder.length > known) {
+      const id = this.ownershipCheck.ownershipCheckContext.moveOrder.pop();
+      if (id != undefined) {
+        this.ownershipCheck.ownershipCheckContext.moveUses.delete(id);
+      }
+    }
+  }
+}

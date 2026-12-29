@@ -1,0 +1,528 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FlowState,
+  GoneKind,
+  Holding,
+  Loan,
+  LoanKind,
+  Moved,
+  Place,
+  Variable,
+} from "../types/ownership-check.types.tz";
+import {
+  kElementStep,
+  kStepJoin,
+  kThisKey,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class PlaceOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public readonly wholePlace(root: int): Place {
+    return { root, path: "", depth: 0 };
+  }
+
+  public readonly extended(place: Place, step: string): Place {
+    const depth = place.depth + 1;
+    if (place.depth == 0) {
+      return { root: place.root, path: step, depth, by: place.by };
+    }
+
+    const path = `${place.path}${kStepJoin}${step}`;
+
+    return { root: place.root, path, depth, by: place.by };
+  }
+
+  private readonly joined(outer: Place, inner: Place): Place {
+    const depth = outer.depth + inner.depth;
+    const by = outer.by;
+    if (inner.depth == 0) {
+      return { root: outer.root, path: outer.path, depth, by };
+    }
+    if (outer.depth == 0) {
+      return { root: outer.root, path: inner.path, depth, by };
+    }
+
+    const path = `${outer.path}${kStepJoin}${inner.path}`;
+
+    return { root: outer.root, path, depth, by };
+  }
+
+  public readonly stepsOf(place: Place): string[] {
+    if (place.depth == 0) {
+      return [];
+    }
+
+    return place.path.split(kStepJoin);
+  }
+
+  public readonly isPrefix(shorter: Place, longer: Place): boolean {
+    if (shorter.root != longer.root || shorter.depth > longer.depth) {
+      return false;
+    }
+    if (shorter.depth == 0 || shorter.path == longer.path) {
+      return true;
+    }
+    if (longer.path.startsWith(`${shorter.path}${kStepJoin}`)) {
+      return true;
+    }
+
+    const hasElement =
+      shorter.path.includes(kElementStep) || longer.path.includes(kElementStep);
+    if (!hasElement) {
+      return false;
+    }
+
+    const steps = this.stepsOf(longer);
+
+    return this.stepsOf(shorter).every((step, index) =>
+      this.isSameStep(step, steps[index] ?? ""),
+    );
+  }
+
+  private readonly isSameStep(first: string, second: string): boolean {
+    return first == second || first == kElementStep || second == kElementStep;
+  }
+
+  public readonly overlaps(first: Place, second: Place): boolean {
+    return this.isPrefix(first, second) || this.isPrefix(second, first);
+  }
+
+  public readonly placeText(place: Place): string {
+    const root = this.rootName(place.root);
+    const steps = this.stepsOf(place);
+    let text: string = root;
+
+    for (const step of steps) {
+      text = this.stepText(text, step);
+    }
+
+    return text;
+  }
+
+  private readonly stepText(text: string, step: string): string {
+    if (step == kElementStep) {
+      return `${text}[...]`;
+    }
+
+    return `${text}.${step}`;
+  }
+
+  public readonly rootName(root: int): string {
+    if (root == kThisKey) {
+      return "this";
+    }
+
+    const variable = this.ownershipCheck.variableOwnership.variableOf(root);
+    if (variable == undefined) {
+      return "the value";
+    }
+
+    return variable.name;
+  }
+
+  public readonly exprText(expr: Expr): string {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return expr.name;
+      case ExprKind.Member: {
+        const objectExpr = tree.exprOf(expr.objectId);
+        const object = this.exprText(objectExpr);
+
+        return `${object}.${expr.name}`;
+      }
+      case ExprKind.Index: {
+        const exprObject = tree.exprOf(expr.objectId);
+        const object = this.exprText(exprObject);
+
+        return `${object}[...]`;
+      }
+      case ExprKind.Cast:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.exprText(operand);
+      case ExprKind.OptionalChain:
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.exprText(chain);
+      case ExprKind.Call: {
+        const calleeExpr = tree.exprOf(expr.calleeId);
+        const callee = this.exprText(calleeExpr);
+
+        return `${callee}(...)`;
+      }
+      case ExprKind.New:
+        return this.ownershipCheck.givenStaticOwnership.callText(expr);
+      default:
+        return "the value";
+    }
+  }
+
+  public readonly isLive(variable: Read<Variable>, loc: int): boolean {
+    const at =
+      this.ownershipCheck.ownershipCheckContext.liveFrom > loc
+        ? this.ownershipCheck.ownershipCheckContext.liveFrom
+        : loc;
+
+    return variable.declared < loc && at < variable.lastUse;
+  }
+
+  public checkWrite(place: Place, loc: int, isMove: boolean): void {
+    this.checkWriteExcept(place, loc, isMove, place.root);
+  }
+
+  public checkWriteExcept(
+    place: Read<Place>,
+    loc: int,
+    isMove: boolean,
+    except: int,
+  ): void {
+    const targets = this.underlying(place);
+
+    this.ownershipCheck.codeStepOwnership.noteChangeStep(
+      place,
+      targets,
+      loc,
+      isMove,
+    );
+
+    for (const target of targets) {
+      const isReported = this.checkWriteOn(
+        target,
+        loc,
+        [except, place.root],
+        isMove,
+      );
+      if (isReported) {
+        return;
+      }
+    }
+  }
+
+  public checkWriteOn(
+    place: Place,
+    loc: int,
+    except: Read<int[]>,
+    isMove: boolean,
+  ): boolean {
+    if (
+      isMove &&
+      this.ownershipCheck.loopOwnership.checkWalkedShell(place, loc)
+    ) {
+      return true;
+    }
+
+    const found = this.conflictOn(place, loc, except, isMove);
+    if (found == undefined) {
+      return false;
+    }
+
+    this.reportInUse(place, found, loc);
+
+    return true;
+  }
+
+  public readonly conflictOn(
+    place: Read<Place>,
+    loc: int,
+    except: Read<int[]>,
+    isMove: boolean,
+  ): int | undefined {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (frame == undefined) {
+      return undefined;
+    }
+
+    for (const variable of frame.variables.values()) {
+      const isPassed =
+        except.includes(variable.key) ||
+        variable.key == place.by ||
+        variable.key == this.ownershipCheck.ownershipCheckContext.replacedKey ||
+        this.ownershipCheck.lookSourceOwnership.isLookAbove(
+          variable,
+          except,
+          place,
+        );
+      if (isPassed || !this.isLive(variable, loc)) {
+        continue;
+      }
+
+      const loan = this.conflictingLoan(variable, place, isMove);
+      if (loan != undefined) {
+        return variable.key;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly conflictingLoan(
+    variable: Read<Variable>,
+    place: Read<Place>,
+    isMove: boolean,
+  ): Loan | undefined {
+    for (const loan of variable.loans) {
+      if (!this.overlaps(loan.place, place)) {
+        continue;
+      }
+
+      const isAbove = place.depth < loan.place.depth;
+      if (loan.frozen && isAbove && !isMove) {
+        continue;
+      }
+
+      return loan;
+    }
+
+    return undefined;
+  }
+
+  public reportInUse(place: Place, key: int, loc: int): void {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (variable == undefined) {
+      return;
+    }
+
+    const lastUse = variable.lastUse;
+    const declared = variable.declared;
+    const name = variable.name;
+    const isBinding = this.ownershipCheck.variableOwnership.isLoopBinding(key);
+    const word = this.placeText(place);
+    const first = this.ownershipCheck.hintOwnership.lineOf(lastUse);
+
+    if (isBinding) {
+      const other = this.ownershipCheck.hintOwnership.lineOf(declared);
+
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        loc,
+        Code.OwnLoopChanged,
+        { word, other },
+      );
+
+      return;
+    }
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnInUse,
+      {
+        word,
+        other: name,
+        first,
+      },
+    );
+  }
+
+  public readonly underlying(place: Own<Place>): Place[] {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(
+      place.root,
+    );
+    if (variable == undefined || variable.holding != Holding.Borrow) {
+      return [place];
+    }
+
+    const found: Place[] = [];
+
+    for (const loan of variable.loans) {
+      found.push(this.placeThrough(loan, place));
+    }
+
+    return found;
+  }
+
+  public checkUsable(place: Place, loc: int): boolean {
+    const moved = this.movedOver(place);
+    if (moved == undefined) {
+      return true;
+    }
+
+    this.reportMoved(moved, loc);
+
+    return false;
+  }
+
+  public checkHolderUsable(place: Place, loc: int): void {
+    const moved = this.movedAbove(place);
+    if (moved != undefined) {
+      this.reportMoved(moved, loc);
+    }
+  }
+
+  private readonly movedAbove(place: Read<Place>): Moved | undefined {
+    for (const moved of this.ownershipCheck.ownershipCheckContext.state.moved) {
+      const isAbove = moved.place.depth < place.depth;
+      if (isAbove && this.isPrefix(moved.place, place)) {
+        return moved;
+      }
+    }
+
+    return undefined;
+  }
+
+  private reportMoved(moved: Moved, loc: int): void {
+    if (moved.kind == GoneKind.NotSet) {
+      return this.ownershipCheck.unsetOwnership.reportUnset(
+        moved.place.root,
+        loc,
+      );
+    }
+
+    const word = this.placeText(moved.place);
+    const other = this.ownershipCheck.hintOwnership.lineOf(moved.loc);
+
+    if (moved.loc >= loc) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        loc,
+        Code.OwnMovedInLoop,
+        { word },
+      );
+
+      return;
+    }
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnMovedUsed,
+      { word, other },
+    );
+  }
+
+  public readonly movedOver(place: Read<Place>): Moved | undefined {
+    for (const moved of this.ownershipCheck.ownershipCheckContext.state.moved) {
+      if (this.overlaps(moved.place, place)) {
+        return moved;
+      }
+    }
+
+    return undefined;
+  }
+
+  public markMoved(place: Own<Place>, loc: int): void {
+    this.ownershipCheck.topMoveOwnership.noteTopMove(place, loc);
+
+    if (place.depth == 0) {
+      this.ownershipCheck.filledPlaceOwnership.emptied(place.root);
+    }
+
+    this.ownershipCheck.ownershipCheckContext.state.moved.push({
+      place,
+      loc,
+      kind: GoneKind.Given,
+    });
+  }
+
+  public revive(root: int): void {
+    this.ownershipCheck.ownershipCheckContext.state.moved =
+      this.ownershipCheck.ownershipCheckContext.state.moved.filter(
+        (moved) => moved.place.root != root,
+      );
+  }
+
+  public readonly copyState(state: Read<FlowState>): FlowState {
+    const moved: Moved[] = state.moved.slice();
+
+    return {
+      moved,
+      filled: state.filled.slice(),
+      isDead: state.isDead,
+      at: state.at,
+      held: this.ownershipCheck.flowOwnership.heldCopy(state.held),
+    };
+  }
+
+  public merged(first: Read<FlowState>, second: Read<FlowState>): FlowState {
+    if (first.isDead) {
+      return this.copyState(second);
+    }
+    if (second.isDead) {
+      return this.copyState(first);
+    }
+
+    const moved: Moved[] = first.moved.slice();
+
+    for (const entry of second.moved) {
+      const isKnown = moved.some((known) => this.isSamePlace(known, entry));
+      if (!isKnown) {
+        moved.push(entry);
+      }
+    }
+
+    return {
+      moved,
+      filled: this.ownershipCheck.filledPlaceOwnership.filledBoth(
+        first.filled,
+        second.filled,
+      ),
+      isDead: false,
+      at: this.ownershipCheck.codeStepOwnership.joinedStep(first.at, second.at),
+      held: this.ownershipCheck.flowOwnership.heldJoined(
+        first.held,
+        second.held,
+      ),
+    };
+  }
+
+  private readonly isSamePlace(first: Moved, second: Moved): boolean {
+    const isPrefix = this.isPrefix(first.place, second.place);
+
+    return isPrefix && first.place.depth == second.place.depth;
+  }
+
+  public readonly loanOn(
+    place: Own<Place>,
+    kind: LoanKind,
+    frozen: boolean,
+  ): Loan {
+    return { place, kind, frozen };
+  }
+
+  public readonly loanInside(
+    place: Own<Place>,
+    kind: LoanKind,
+    frozen: boolean,
+  ): Loan {
+    return { place, kind, frozen, inside: true };
+  }
+
+  public readonly loanKinded(loan: Read<Loan>, kind: LoanKind): Loan {
+    if (loan.inside == true) {
+      return this.loanInside(loan.place, kind, loan.frozen);
+    }
+
+    return this.loanOn(loan.place, kind, loan.frozen);
+  }
+
+  private readonly placeThrough(loan: Read<Loan>, place: Place): Place {
+    if (loan.inside == true) {
+      return loan.place;
+    }
+
+    return this.joined(loan.place, place);
+  }
+
+  public readonly loanThrough(
+    loan: Read<Loan>,
+    place: Place,
+    kind: LoanKind,
+    frozen: boolean,
+  ): Loan {
+    if (loan.inside == true) {
+      return this.loanInside(loan.place, kind, frozen);
+    }
+
+    const inner = this.joined(loan.place, place);
+
+    return this.loanOn(inner, kind, frozen);
+  }
+}

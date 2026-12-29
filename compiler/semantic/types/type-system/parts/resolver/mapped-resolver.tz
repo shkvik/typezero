@@ -1,0 +1,283 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  MappedTypeForm,
+  ModifierChange,
+  TypeRef,
+  TypeRefKind,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  Change,
+  FieldForm,
+  LiteralKind,
+  ObjectField,
+  OperationKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  MappedPlan,
+  TypeContext,
+} from "../../../type-resolver/types/type-resolver.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class MappedResolver {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public mapped(
+    ref: TypeRef,
+    form: MappedTypeForm,
+    context: Read<TypeContext>,
+  ): Type {
+    const tree = this.typeSystem.program.tree;
+
+    const keysRef = tree.typeRefsOf(ref.argsList)[0];
+    const value = tree.typeRefsOf(ref.argsList)[1];
+    if (keysRef == undefined || value == undefined) {
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+
+    const keys = this.typeSystem.typeResolver.resolve(keysRef, context);
+    if (this.typeSystem.operationResolver.isOpen(keys)) {
+      return this.mappedLater(ref, form, keys, context);
+    }
+
+    if (keys.kind == TypeKind.Error) {
+      return keys;
+    }
+
+    const names = this.typeSystem.operationResolver.resolverPartsOf(keys);
+    const named = names.every((name) => name.kind == TypeKind.Literal);
+    if (keys.kind != TypeKind.Never && !named) {
+      const word = this.typeSystem.typeText.typeText(keys);
+
+      this.typeSystem.typeResolver.report(
+        context.module,
+        keysRef.loc,
+        Code.MappedKeys,
+        { word },
+      );
+
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+
+    const identity =
+      this.isIdentity(keysRef, value, ref.name) ||
+      this.isLibraryIdentity(value, ref.name, context.module);
+    const plan: MappedPlan = {
+      form,
+      value,
+      rename: tree.typeRefsOf(ref.argsList)[2],
+      source: this.mappedSource(keysRef, value, identity, context),
+      identity,
+    };
+    const fields: ObjectField[] = [];
+
+    for (const name of names) {
+      const inner = this.typeSystem.operationResolver.bound(
+        context,
+        ref.loc,
+        name,
+      );
+      const field = this.mappedField(plan, name, inner);
+      if (field != undefined) {
+        fields.push(field);
+      }
+    }
+
+    return this.typeSystem.store.objectOf(fields);
+  }
+
+  private mappedLater(
+    ref: TypeRef,
+    form: MappedTypeForm,
+    keys: Type,
+    context: Read<TypeContext>,
+  ): Type {
+    const tree = this.typeSystem.program.tree;
+
+    const operands = this.typeSystem.typeResolver.resolveAll(
+      tree.typeRefsOf(ref.argsList).slice(1),
+      context,
+    );
+
+    return this.typeSystem.store.operationOf({
+      op: OperationKind.Mapped,
+      operands: [keys].concat(operands),
+      word: ref.name,
+      optional: this.changeOf(form.optionalChange),
+      readonly: this.changeOf(form.readonlyChange),
+    });
+  }
+
+  private readonly changeOf(change: ModifierChange): Change {
+    switch (change) {
+      case ModifierChange.Add:
+        return Change.Add;
+      case ModifierChange.Remove:
+        return Change.Remove;
+      default:
+        return Change.None;
+    }
+  }
+
+  private mappedSource(
+    keys: TypeRef,
+    value: TypeRef,
+    identity: boolean,
+    context: Read<TypeContext>,
+  ): Type | undefined {
+    const tree = this.typeSystem.program.tree;
+
+    const isOfKeys = keys.form.kind == TypeRefKind.KeyOf;
+    const of = tree.typeRefsOf(keys.argsList)[0];
+    const object = tree.typeRefsOf(value.argsList)[0];
+    if (isOfKeys && of != undefined) {
+      return this.typeSystem.typeResolver.resolve(of, context);
+    }
+    if (identity && object != undefined) {
+      return this.typeSystem.typeResolver.resolve(object, context);
+    }
+
+    return undefined;
+  }
+
+  private isLibraryIdentity(
+    value: TypeRef,
+    variable: string,
+    module: int,
+  ): boolean {
+    const tree = this.typeSystem.program.tree;
+
+    const index = tree.typeRefsOf(value.argsList)[1];
+
+    return (
+      this.typeSystem.resolverRules.isLibrary(module) &&
+      value.form.kind == TypeRefKind.Indexed &&
+      index?.name == variable
+    );
+  }
+
+  private sourceField(
+    source: Type | undefined,
+    name: string,
+  ): ObjectField | undefined {
+    if (source == undefined) {
+      return undefined;
+    }
+    if (source.kind == TypeKind.Object) {
+      return this.typeSystem.openObjectResolver.fieldNamed(source, name);
+    }
+    if (source.kind == TypeKind.Instance) {
+      return this.typeSystem.memberResolver
+        .memberFields(source)
+        .find((field) => field.name == name);
+    }
+
+    return undefined;
+  }
+
+  private readonly isIdentity(
+    keys: TypeRef,
+    value: TypeRef,
+    variable: string,
+  ): boolean {
+    const tree = this.typeSystem.program.tree;
+
+    const of = tree.typeRefsOf(keys.argsList)[0];
+    const object = tree.typeRefsOf(value.argsList)[0];
+    const index = tree.typeRefsOf(value.argsList)[1];
+    const direct =
+      keys.form.kind == TypeRefKind.KeyOf &&
+      value.form.kind == TypeRefKind.Indexed;
+    if (!direct || of == undefined || object == undefined) {
+      return false;
+    }
+
+    return (
+      index != undefined && index.name == variable && of.name == object.name
+    );
+  }
+
+  private mappedField(
+    plan: Read<MappedPlan>,
+    key: Type,
+    inner: Read<TypeContext>,
+  ): ObjectField | undefined {
+    if (key.kind != TypeKind.Literal) {
+      return undefined;
+    }
+
+    const written = key.text;
+    const name = this.mappedName(plan.rename, written, inner);
+    if (name == undefined) {
+      return undefined;
+    }
+
+    const origin = this.sourceField(plan.source, written);
+    const type = this.mappedValue(plan, origin, inner);
+    const wasReadonly = origin?.readonly ?? false;
+    const wasOptional = plan.identity && (origin?.optional ?? false);
+    const readonly = this.changed(plan.form.readonlyChange, wasReadonly);
+    const optional = this.changed(plan.form.optionalChange, wasOptional);
+
+    return { name, type, optional, readonly, form: FieldForm.Value };
+  }
+
+  private mappedName(
+    rename: TypeRef | undefined,
+    key: string,
+    inner: Read<TypeContext>,
+  ): string | undefined {
+    if (rename == undefined) {
+      return key;
+    }
+
+    const renamed = this.typeSystem.typeResolver.resolve(rename, inner);
+    if (renamed.kind != TypeKind.Literal) {
+      return undefined;
+    }
+    if (renamed.literal != LiteralKind.String) {
+      this.typeSystem.typeResolver.report(
+        inner.module,
+        rename.loc,
+        Code.MappedRename,
+        {
+          word: renamed.text,
+        },
+      );
+
+      return undefined;
+    }
+
+    return renamed.text;
+  }
+
+  private mappedValue(
+    plan: Read<MappedPlan>,
+    origin: ObjectField | undefined,
+    inner: Read<TypeContext>,
+  ): Type {
+    if (plan.identity && origin != undefined) {
+      return origin.type;
+    }
+
+    const value = this.typeSystem.resolverRules.value(plan.value, inner);
+
+    if (plan.form.optionalChange == ModifierChange.Remove) {
+      return this.typeSystem.operationResolver.withoutUndefined(value);
+    }
+
+    return value;
+  }
+
+  private readonly changed(change: ModifierChange, before: boolean): boolean {
+    switch (change) {
+      case ModifierChange.Add:
+        return true;
+      case ModifierChange.Remove:
+        return false;
+      default:
+        return before;
+    }
+  }
+}

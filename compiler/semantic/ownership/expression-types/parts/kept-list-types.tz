@@ -1,0 +1,192 @@
+import { ItemSwap } from "../../../code/expression-types/types/expression-types.types.tz";
+import {
+  CallExpr,
+  ConditionalExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ArrayForm,
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  kCloneName,
+  kFilterName,
+  kMakingListMethods,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class KeptListTypes {
+  private readonly grownLists: Set<int>;
+  private readonly ownFilters: Set<int>;
+  private readonly keptFilters: Set<int>;
+  private readonly grownFilters: Set<int>;
+  private readonly itemSwaps: Map<int, ItemSwap>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.grownLists = new Set<int>();
+    this.ownFilters = new Set<int>();
+    this.keptFilters = new Set<int>();
+    this.grownFilters = new Set<int>();
+    this.itemSwaps = new Map<int, ItemSwap>();
+  }
+
+  public readonly isOwnFilter(id: int): boolean {
+    return this.ownFilters.has(id);
+  }
+
+  public noteKeptFilter(id: int): void {
+    this.keptFilters.add(id);
+  }
+
+  public readonly isKeptFilter(id: int): boolean {
+    return this.keptFilters.has(id);
+  }
+
+  public noteGrownList(id: int): void {
+    this.grownLists.add(id);
+  }
+
+  public readonly isGrownList(id: int): boolean {
+    return this.grownLists.has(id);
+  }
+
+  public noteGrownFilter(id: int): void {
+    this.grownFilters.add(id);
+  }
+
+  public readonly isGrownFilter(id: int): boolean {
+    return this.grownFilters.has(id);
+  }
+
+  public noteItemSwap(id: int, first: Expr, second: Expr): void {
+    this.itemSwaps.set(id, { firstId: first.id, secondId: second.id });
+  }
+
+  public readonly itemSwapOf(id: int): ItemSwap | undefined {
+    return this.itemSwaps.get(id);
+  }
+
+  public isPlainOwnList(type: Type): boolean {
+    if (type.kind != TypeKind.Array || type.form != ArrayForm.Plain) {
+      return false;
+    }
+
+    return !this.expressionTypes.traitTypes.isCopy(
+      this.expressionTypes.types.store.itemOf(type),
+    );
+  }
+
+  public filterResult(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    kept: Type,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const isOwn =
+      this.isSameList(object, kept) &&
+      !this.isLookWanted(wanted) &&
+      this.givesOwnList(member, module);
+    if (isOwn) {
+      this.ownFilters.add(expr.id);
+
+      return kept;
+    }
+
+    this.ownFilters.delete(expr.id);
+
+    return this.expressionTypes.libraryTypes.lentResult(member, object, kept);
+  }
+
+  public lookedBranch(
+    expr: ConditionalExpr,
+    isThen: boolean,
+    own: Type,
+    other: Type,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const branch = this.expressionTypes.types.narrowingRules.sideOf(
+      isThen,
+      tree.exprOf(expr.thenExprId),
+      tree.exprOf(expr.elseExprId),
+    );
+    const isMixed =
+      this.ownFilters.has(branch.id) &&
+      this.expressionTypes.types.store.isLentArray(other);
+    if (!isMixed) {
+      return own;
+    }
+
+    return this.expressionTypes.logicTypes.branchTyped(
+      expr,
+      isThen,
+      other,
+      module,
+    );
+  }
+
+  private isSameList(given: Type, kept: Type): boolean {
+    if (!this.isPlainOwnList(given) || !this.isPlainOwnList(kept)) {
+      return false;
+    }
+
+    return given.id == kept.id;
+  }
+
+  private isLookWanted(wanted: Type | undefined): boolean {
+    const goal = this.expressionTypes.types.typeQuestions.wantedPart(wanted);
+
+    return (
+      goal != undefined && this.expressionTypes.types.store.isLentArray(goal)
+    );
+  }
+
+  private givesOwnList(member: MemberExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const list = tree.exprOf(member.objectId);
+    if (list.kind != ExprKind.Call || member.optional) {
+      return false;
+    }
+    if (this.ownFilters.has(list.id)) {
+      return true;
+    }
+
+    const callee = tree.exprOf(list.calleeId);
+    if (callee.kind == ExprKind.Name) {
+      return callee.name == kCloneName || this.givesOwn(callee, module);
+    }
+    if (callee.kind != ExprKind.Member || callee.name == kFilterName) {
+      return false;
+    }
+
+    const holder = this.expressionTypes.expressionTyping.peekType(
+      tree.exprOf(callee.objectId),
+      module,
+    );
+    if (holder.kind == TypeKind.Array) {
+      return kMakingListMethods.includes(callee.name);
+    }
+
+    return (
+      this.expressionTypes.keyedIndexTypes.isKeyedHolder(holder) &&
+      this.givesOwn(callee, module)
+    );
+  }
+
+  private givesOwn(callee: Expr, module: int): boolean {
+    const type = this.expressionTypes.expressionTyping.peekType(callee, module);
+    if (type.kind != TypeKind.Function) {
+      return false;
+    }
+
+    return this.expressionTypes.types.store.giveOfType(type) == GiveKind.Own;
+  }
+}

@@ -1,0 +1,498 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+  IrRealPredicate,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kDoubleType,
+  kIntType,
+  kMathAbsolute,
+  kMathCeil,
+  kMathFloor,
+  kMathOfDoubles,
+  kMathsModule,
+  kMathTrunc,
+  kMathValues,
+  kPointerType,
+  kStaticHolders,
+  kTextModule,
+  kTimeModule,
+  kDateName,
+  kRegExpName,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class StaticLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isStaticHolder(frame: Read<Frame>, expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name || !kStaticHolders.includes(expr.name)) {
+      return false;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      expr,
+      frame.module,
+    );
+    if (target == undefined) {
+      return true;
+    }
+
+    const opened = this.lowering.values.types.program.modules[target.module];
+
+    return opened != undefined && opened.source.isLibrary;
+  }
+
+  public staticCall(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const holder = tree.exprOf(member.objectId);
+    const holderName = this.nameOf(holder);
+    const key = `${holderName}.${member.name}`;
+
+    switch (key) {
+      case "Math.min":
+      case "Math.max":
+        return this.mathPicked(frame, call, member.name == "min");
+      case "Math.abs":
+        return this.mathAbsolute(frame, call);
+      case "Math.trunc":
+      case "Math.floor":
+      case "Math.ceil":
+      case "Math.round":
+        return this.mathRounded(frame, call, member.name);
+      case "String.fromCharCode":
+        return this.charCodesText(frame, call);
+      case "String.fromCodePoint":
+        return this.codePointsText(frame, call);
+      case "performance.now": {
+        const name = "performanceNow";
+        const target: RuntimeTarget = { module: kTimeModule, name };
+
+        return this.lowering.genericLowering.runtimeFunctionCall(
+          frame,
+          target,
+          [],
+          [],
+          call.loc,
+        );
+      }
+      case "JSON.stringify":
+        return this.lowering.jsonLowering.jsonStringified(frame, call);
+      case "JSON.parse":
+        return this.lowering.jsonValueLowering.jsonParsed(frame, call);
+      case "Date.now": {
+        const target: RuntimeTarget = { module: kTimeModule, name: "dateNow" };
+
+        return this.lowering.genericLowering.runtimeFunctionCall(
+          frame,
+          target,
+          [],
+          [],
+          call.loc,
+        );
+      }
+      case "Math.random": {
+        const name = "random";
+        const target: RuntimeTarget = { module: kMathsModule, name };
+
+        return this.lowering.genericLowering.runtimeFunctionCall(
+          frame,
+          target,
+          [],
+          [],
+          call.loc,
+        );
+      }
+      case "Number.isInteger":
+      case "Number.isSafeInteger":
+      case "Number.parseInt":
+      case "Number.parseFloat":
+        return this.lowering.numberStaticLowering.numberCall(
+          frame,
+          call,
+          member.name,
+        );
+      case "Math.hypot":
+        return this.lowering.numberStaticLowering.mathLength(frame, call);
+      default:
+        if (holderName == kDateName) {
+          return this.lowering.dateLowering.dateStatic(
+            frame,
+            call,
+            member.name,
+          );
+        }
+        if (holderName == kRegExpName) {
+          return this.lowering.regexLowering.regexStaticCall(
+            frame,
+            call,
+            member.name,
+          );
+        }
+        if (holderName == "Math" && kMathOfDoubles.includes(member.name)) {
+          return this.mathOfDoubles(frame, call, member.name);
+        }
+        if (holderName == "Math") {
+          const more = this.lowering.numberStaticLowering.mathMore(
+            frame,
+            call,
+            member,
+          );
+          if (more != undefined) {
+            return more;
+          }
+        }
+
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          `a call of ${key}`,
+        );
+
+        return undefined;
+    }
+  }
+
+  public mathValue(frame: Read<Frame>, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const holder = tree.exprOf(expr.objectId);
+    const known = kMathValues.find((one) => one.name == expr.name);
+    const isMath = this.nameOf(holder) == "Math";
+    if (this.nameOf(holder) == "Number") {
+      return this.lowering.numberStaticLowering.numberValue(expr.name);
+    }
+    if (known == undefined || !isMath || !this.isStaticHolder(frame, holder)) {
+      return undefined;
+    }
+
+    return this.lowering.numberLowering.doubleValue(known.value);
+  }
+
+  private mathOfDoubles(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const double = this.lowering.values.types.store.plain(TypeKind.Double);
+    const values = this.mathArguments(frame, call, double);
+    if (values == undefined) {
+      return undefined;
+    }
+
+    const params = values.map((value) => kDoubleType);
+    const callee = this.lowering.ir.declare(name, kDoubleType, params);
+
+    return {
+      type: kDoubleType,
+      value: frame.made.call(callee, values),
+      tz: double,
+    };
+  }
+
+  private readonly nameOf(expr: Expr): string {
+    if (expr.kind != ExprKind.Name) {
+      return "";
+    }
+
+    return expr.name;
+  }
+
+  public mathArguments(
+    frame: Frame,
+    call: CallExpr,
+    type: Type,
+  ): LLVMValue[] | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const values: LLVMValue[] = [];
+
+    for (const argument of tree.argumentsOf(call.argsList)) {
+      const expr = tree.exprOf(argument.exprId);
+      const given = this.lowering.expressionLowering.value(frame, expr);
+      if (given == undefined || argument.spread) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          "these arguments",
+        );
+
+        return undefined;
+      }
+
+      const inside = this.lowering.optionalLowering.proven(frame, given);
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        inside,
+        type,
+        tree.exprOf(argument.exprId).loc,
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+
+      values.push(value.value);
+    }
+
+    return values;
+  }
+
+  private mathPicked(
+    frame: Frame,
+    call: CallExpr,
+    isMin: boolean,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (tree.argumentsOf(call.argsList).some((one) => one.spread)) {
+      return this.lowering.mathSpreadLowering.mathSpread(frame, call, isMin);
+    }
+
+    const result = this.lowering.chainLowering.typeOf(call);
+    const type = this.lowering.expressionLowering.typeOrUndefined(result);
+    if (result == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const values = this.mathArguments(frame, call, result);
+    const first = values?.[0];
+    if (values == undefined || first == undefined) {
+      return undefined;
+    }
+
+    let picked: LLVMValue = first;
+
+    for (const value of values.slice(1)) {
+      picked = this.lowering.mathSpreadLowering.mathBetter(
+        frame,
+        value,
+        picked,
+        result,
+        isMin,
+      );
+    }
+
+    return { type, value: picked, tz: result };
+  }
+
+  public readonly lessTest(
+    frame: Read<Frame>,
+    left: LLVMValue,
+    right: LLVMValue,
+    type: Type,
+  ): LLVMValue {
+    if (this.lowering.typeLowering.isDouble(type)) {
+      return frame.made.realCompare(IrRealPredicate.OrderedLess, left, right);
+    }
+    if (this.lowering.typeLowering.isUnsigned(type)) {
+      return frame.made.integerCompare(
+        IrIntPredicate.UnsignedLess,
+        left,
+        right,
+      );
+    }
+
+    return frame.made.integerCompare(IrIntPredicate.SignedLess, left, right);
+  }
+
+  private mathAbsolute(frame: Frame, call: CallExpr): IrValue | undefined {
+    const result = this.lowering.chainLowering.typeOf(call);
+    const type = this.lowering.expressionLowering.typeOrUndefined(result);
+    if (result == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const values = this.mathArguments(frame, call, result);
+    const value = values?.[0];
+    if (value == undefined) {
+      return undefined;
+    }
+
+    if (this.lowering.typeLowering.isDouble(result)) {
+      const params = [kDoubleType];
+      const callee = this.lowering.ir.declare(
+        kMathAbsolute,
+        kDoubleType,
+        params,
+      );
+
+      return { type, value: frame.made.call(callee, [value]), tz: result };
+    }
+    if (this.lowering.typeLowering.isUnsigned(result)) {
+      return { type, value, tz: result };
+    }
+
+    const zero = this.lowering.ir.zero(type);
+    const isNegative = frame.made.integerCompare(
+      IrIntPredicate.SignedLess,
+      value,
+      zero,
+    );
+    const negative = frame.made.binary(IrOpcode.Sub, zero, value);
+    const picked = frame.made.select(isNegative, negative, value);
+
+    return { type, value: picked, tz: result };
+  }
+
+  private mathRounded(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const result = this.lowering.chainLowering.typeOf(call);
+    const argument = tree.argumentsOf(call.argsList)[0];
+    const type = this.lowering.expressionLowering.typeOrUndefined(result);
+    if (result == undefined || type == undefined || argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const inside = this.lowering.optionalLowering.proven(frame, given);
+    if (!this.lowering.typeLowering.isDouble(inside.tz)) {
+      return this.lowering.numberLowering.converted(
+        frame,
+        inside,
+        result,
+        call.loc,
+      );
+    }
+
+    const rounded = this.roundedValue(frame, name, inside, call.loc);
+    const double = this.lowering.values.types.store.plain(TypeKind.Double);
+    if (this.lowering.typeLowering.isDouble(result)) {
+      return { type, value: rounded, tz: result };
+    }
+
+    const value: IrValue = { type: kDoubleType, value: rounded, tz: double };
+
+    return this.lowering.numberMethodLowering.integerFitted(
+      frame,
+      value,
+      this.lowering.typeLowering.widened(result),
+    );
+  }
+
+  private roundedValue(
+    frame: Read<Frame>,
+    name: string,
+    inside: IrValue,
+    loc: int,
+  ): LLVMValue {
+    if (name == "round") {
+      const target: RuntimeTarget = { module: kMathsModule, name };
+      const found = this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [inside],
+        loc,
+      );
+
+      return found?.value ?? inside.value;
+    }
+
+    const runtime = this.roundingRuntime(name);
+    const callee = this.lowering.ir.declare(runtime, kDoubleType, [
+      kDoubleType,
+    ]);
+
+    return frame.made.call(callee, [inside.value]);
+  }
+
+  private readonly roundingRuntime(name: string): string {
+    switch (name) {
+      case "floor":
+        return kMathFloor;
+      case "ceil":
+        return kMathCeil;
+      default:
+        return kMathTrunc;
+    }
+  }
+
+  private charCodesText(frame: Frame, call: CallExpr): IrValue | undefined {
+    const int32 = this.lowering.values.types.store.integer(32, false);
+    const values = this.mathArguments(frame, call, int32);
+    if (values == undefined) {
+      return undefined;
+    }
+
+    const count = values.length;
+    const array = `[${count} x i32]`;
+    const slot = frame.made.slot(array, "char.codes");
+
+    for (let index = 0; index < count; index++) {
+      const value = values[index];
+      if (value != undefined) {
+        frame.made.store(value, frame.made.field(array, slot, index));
+      }
+    }
+
+    return this.cellsText(frame, "fromCharCodes", slot, count, call.loc);
+  }
+
+  private codePointsText(frame: Frame, call: CallExpr): IrValue | undefined {
+    const double = this.lowering.values.types.store.plain(TypeKind.Double);
+    const values = this.mathArguments(frame, call, double);
+    if (values == undefined) {
+      return undefined;
+    }
+
+    const count = values.length;
+    const array = `[${count} x ${kDoubleType}]`;
+    const slot = frame.made.slot(array, "code.points");
+
+    for (let index = 0; index < count; index++) {
+      const value = values[index];
+      if (value != undefined) {
+        frame.made.store(value, frame.made.field(array, slot, index));
+      }
+    }
+
+    return this.cellsText(frame, "fromCodePoints", slot, count, call.loc);
+  }
+
+  private cellsText(
+    frame: Read<Frame>,
+    name: string,
+    slot: LLVMValue,
+    count: int,
+    loc: int,
+  ): IrValue | undefined {
+    const bare = this.lowering.values.types.store.plain(TypeKind.Void);
+    const int = this.lowering.values.types.store.integer(64, false);
+    const size = this.lowering.ir.integer(kIntType, `${count}`);
+    const cells: IrValue = { type: kPointerType, value: slot, tz: bare };
+    const total: IrValue = { type: kIntType, value: size, tz: int };
+    const target: RuntimeTarget = { module: kTextModule, name };
+
+    return this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [cells, total],
+      loc,
+    );
+  }
+}

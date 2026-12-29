@@ -1,0 +1,355 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  ClassType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kPlainClasses } from "../../../../class-values/const/class-values.const.tz";
+import {
+  kBusExample,
+  kExampleEnd,
+  kIntExample,
+} from "../../const/expression-types.const.tz";
+import {
+  StaticOwner,
+  ValueTarget,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ClassValueTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public genericClassValueCheck(
+    expr: NameExpr,
+    target: ValueTarget,
+    wanted: Type | undefined,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.classes.get(target.loc);
+    if (wanted == undefined || decl == undefined) {
+      return false;
+    }
+
+    const goal = this.expressionTypes.types.typeQuestions.definedType(wanted);
+    if (
+      tree.typeParamsOf(decl.typeParamsList).length == 0 ||
+      goal.kind != TypeKind.Class
+    ) {
+      return false;
+    }
+
+    const word = decl.name ?? expr.name;
+    const other = this.genericClassExample(word, target.module);
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.GenericClassConstructor,
+      {
+        word,
+        first: this.expressionTypes.types.typeText.typeText(wanted),
+        other,
+      },
+    );
+
+    return true;
+  }
+
+  private readonly genericClassExample(word: string, home: int): string {
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(home)) {
+      return `${kBusExample}${word}${kExampleEnd}`;
+    }
+
+    return `${kIntExample}${word} extends ${word}<int>${kExampleEnd}`;
+  }
+
+  public readonly isPlainClass(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || !kPlainClasses.includes(expr.name)) {
+      return false;
+    }
+
+    const type = this.expressionTypes.answers.typeOf(expr);
+
+    return (
+      type != undefined &&
+      type.kind == TypeKind.Class &&
+      this.expressionTypes.callbackTypes.isGlobalUse(expr, module)
+    );
+  }
+
+  public plainClassValue(
+    expr: NameExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const isPlain =
+      kPlainClasses.includes(expr.name) &&
+      !this.expressionTypes.expressionTypesContext.memberObjects.has(expr.id) &&
+      !this.expressionTypes.types.moduleQuestions.isLibraryModule(module) &&
+      this.expressionTypes.callbackTypes.isGlobalUse(expr, module);
+    const isArgument =
+      wanted == undefined &&
+      this.expressionTypes.expressionTypesContext.argumentExprs.has(expr.id);
+    if (!isPlain || isArgument) {
+      return undefined;
+    }
+
+    const goal = this.expressionTypes.types.typeQuestions.definedType(
+      wanted ?? this.expressionTypes.types.store.plain(TypeKind.Unknown),
+    );
+    if (goal.kind == TypeKind.Function || goal.kind == TypeKind.Object) {
+      return undefined;
+    }
+
+    const any = this.expressionTypes.types.store.plain(TypeKind.AnyObject);
+
+    return this.expressionTypes.types.store.classOf(any, false);
+  }
+
+  public classValue(target: ValueTarget): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module)
+    ) {
+      return error;
+    }
+
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.classes.get(target.loc);
+    if (
+      decl == undefined ||
+      tree.typeParamsOf(decl.typeParamsList).length > 0
+    ) {
+      return error;
+    }
+
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      target.module,
+      decl,
+      [],
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return error;
+    }
+
+    return this.expressionTypes.types.store.classOf(instance, true);
+  }
+
+  public valueNew(expr: NewExpr, callee: Type, loc: int, module: int): Type {
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+    switch (callee.kind) {
+      case TypeKind.Error:
+      case TypeKind.TypeParameter:
+        return error;
+      case TypeKind.Class:
+        return this.classValueNew(expr, callee, module);
+      default:
+        this.expressionTypes.errors.write(module, loc, Code.ValueNewNotClass, {
+          word: this.expressionTypes.types.typeText.typeText(callee),
+        });
+
+        return error;
+    }
+  }
+
+  private classValueNew(expr: NewExpr, callee: ClassType, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const instance = this.expressionTypes.types.store.classInstanceOf(callee);
+    const isSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    if (!isSpread) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.requirementTypes.requireConstruct(
+        instance,
+        args.length,
+      );
+    }
+    if (!callee.exact && !isSpread) {
+      this.expressionTypes.reflectedNewTypes.reflectedNewNote(
+        expr,
+        instance,
+        module,
+      );
+    }
+    if (!callee.exact || instance.kind != TypeKind.Instance) {
+      return instance;
+    }
+
+    const decl = this.expressionTypes.instanceTypes.classOf(instance);
+    if (decl == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.newCallTypes.constructed(
+      expr,
+      instance,
+      decl,
+      module,
+    );
+  }
+
+  public namedValueNew(
+    expr: NewExpr,
+    target: ValueTarget,
+    module: int,
+  ): Type | undefined {
+    const isValue =
+      target.kind == SymbolKind.Variable || target.kind == SymbolKind.Parameter;
+    if (
+      !isValue ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module)
+    ) {
+      return undefined;
+    }
+
+    const type = this.targetValue(target);
+
+    return this.valueNew(expr, type, expr.loc, module);
+  }
+
+  private targetValue(target: ValueTarget): Type {
+    const fact = this.expressionTypes.narrowingTypes.factOf(target);
+    if (fact != undefined) {
+      return fact;
+    }
+    if (target.kind == SymbolKind.Parameter) {
+      return this.expressionTypes.nameTypes.parameterTyped(target);
+    }
+
+    const door = this.expressionTypes.variableTypes.door(
+      target.module,
+      target.loc,
+    );
+
+    return door?.type ?? this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public classValueMember(
+    expr: MemberExpr,
+    object: ClassType,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.classValueRules.classValueMember(
+      expr,
+      object,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public classValueCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: ClassType,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (!object.exact) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ClassValueStatics,
+        {
+          word: this.expressionTypes.types.typeText.typeText(object),
+        },
+      );
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public valueOwner(target: ValueTarget): StaticOwner | undefined {
+    const isValue =
+      target.kind == SymbolKind.Variable || target.kind == SymbolKind.Parameter;
+    if (!isValue) {
+      return undefined;
+    }
+
+    const type = this.targetValue(target);
+    if (type.kind != TypeKind.Class || !type.exact) {
+      return undefined;
+    }
+
+    const instance = this.expressionTypes.types.store.classInstanceOf(type);
+    if (instance.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const decl = this.expressionTypes.instanceTypes.classOf(instance);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    return { decl, module: instance.module };
+  }
+
+  public readonly classNameCode(
+    expr: Expr,
+    code: Code,
+    base: Type,
+    module: int,
+  ): Code {
+    if (base.kind != TypeKind.Class || expr.kind != ExprKind.Name) {
+      return code;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Class) {
+      return code;
+    }
+    if (code == Code.ObjectCondition) {
+      return Code.ClassNameCondition;
+    }
+    if (code == Code.ObjectNot) {
+      return Code.ClassNameNot;
+    }
+
+    return code;
+  }
+
+  public valueClassOf(expr: Expr, module: int): ClassType | undefined {
+    if (expr.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    const isValue =
+      target?.kind == SymbolKind.Variable ||
+      target?.kind == SymbolKind.Parameter;
+    if (target == undefined || !isValue) {
+      return undefined;
+    }
+
+    const type = this.targetValue(target);
+    if (type.kind != TypeKind.Class) {
+      return undefined;
+    }
+
+    return type;
+  }
+}

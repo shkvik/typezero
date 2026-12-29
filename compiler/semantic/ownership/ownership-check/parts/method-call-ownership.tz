@@ -1,0 +1,269 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentUse,
+  Callee,
+  LoanKind,
+  Operand,
+  ParamMode,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+import { kPushName, kUnshiftName } from "../const/ownership-check.const.tz";
+import { kSymbolEqualsKey } from "../../hidden-code/const/hidden-code.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class MethodCallOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  private readonly borrowKeeper(
+    receiver: Read<Operand>,
+    callee: MemberExpr,
+    isLooks: boolean,
+  ): int | undefined {
+    const isPushing = callee.name == kPushName || callee.name == kUnshiftName;
+    if (!isPushing && !isLooks) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.lookListOwnership.lookKeeper(receiver);
+  }
+
+  public methodCall(expr: CallExpr, callee: MemberExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+    const floor = this.ownershipCheck.ownershipCheckContext.callFloor;
+    const receiver = this.ownershipCheck.expressionOwnership.evaluate(object);
+    const info = this.ownershipCheck.calleeOwnership.memberCallee(callee, expr);
+
+    this.ownershipCheck.textOwnership.noteTextRead(object);
+
+    this.ownershipCheck.ownershipCheckContext.callFloor = mark;
+    this.ownershipCheck.holdOwnership.hold(receiver, object);
+
+    this.ownershipCheck.namespaceCalleeOwnership.checkKnown(info, expr);
+    this.checkSearchEquality(expr, callee);
+
+    this.ownershipCheck.ruleOwnership.checkRequires(
+      info,
+      callee.loc,
+      callee.name,
+    );
+
+    const isLooks = this.ownershipCheck.lookArrayOwnership.isLookAdding(expr);
+    const keeper = this.borrowKeeper(receiver, callee, isLooks);
+    const args = tree.argumentsOf(expr.argsList);
+    const types = this.ownershipCheck.wideningOwnership.argumentTypes(expr);
+    const isMoving = keeper == undefined && !isLooks;
+    const given = this.ownershipCheck.callOwnership.argumentsOf(
+      args,
+      info,
+      isMoving,
+      types,
+    );
+    const uses = this.usesSeen(given, isMoving);
+
+    this.ownershipCheck.varianceOwnership.checkTypes(expr, uses);
+
+    const kind = this.receiverKindOf(info, uses);
+
+    this.ownershipCheck.givenStaticOwnership.noteOwnStatics(
+      mark,
+      expr,
+      callee,
+      info,
+    );
+    this.ownershipCheck.holdOwnership.dropValueHolds(mark);
+
+    const before = this.ownershipCheck.settledCallOwnership.settleCall(uses);
+    if (isLooks) {
+      this.ownershipCheck.guestLookOwnership.checkGuestsAdded(
+        uses,
+        args,
+        types,
+      );
+    }
+    if (keeper != undefined) {
+      this.ownershipCheck.lookListOwnership.keepBorrows(
+        keeper,
+        object,
+        uses,
+        args,
+      );
+    } else if (isLooks) {
+      this.ownershipCheck.lookListOwnership.reportLookAdded(object, uses);
+    } else {
+      this.ownershipCheck.callOwnership.applyArguments(uses, info);
+    }
+
+    this.applyReceiver(receiver, kind, callee);
+    this.ownershipCheck.ownershipCheckContext.liveFrom = before;
+
+    const isItemsChanged =
+      this.ownershipCheck.callbackOwnership.applyCallback(
+        receiver,
+        expr,
+        callee,
+      ) ||
+      this.ownershipCheck.callbackOwnership.applyResultAction(
+        receiver,
+        expr,
+        callee,
+      );
+    const access = this.ownershipCheck.callbackOwnership.joinedKind(
+      kind,
+      isItemsChanged,
+    );
+    const held = this.ownershipCheck.chainOwnership.receiverTypeOf(object);
+    const isHolder =
+      held != undefined &&
+      (held.kind == TypeKind.Array || held.kind == TypeKind.Dict);
+
+    this.ownershipCheck.twiceGivenOwnership.checkTwice(
+      receiver,
+      object,
+      kind,
+      uses,
+      isHolder,
+    );
+
+    const accesses = this.ownershipCheck.callbackOwnership.checkClosures(
+      receiver,
+      object,
+      access,
+      [],
+      uses,
+    );
+
+    this.ownershipCheck.staticLookOwnership.noteGivenStatics(
+      expr,
+      callee,
+      info,
+      accesses,
+    );
+    this.ownershipCheck.ruleOwnership.takeJoinedReceiver(
+      receiver,
+      callee,
+      expr,
+    );
+    this.ownershipCheck.staticCallOwnership.noteCall(expr, callee, info);
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+    this.ownershipCheck.ownershipCheckContext.callFloor = floor;
+
+    return this.ownershipCheck.callResultOwnership.resultOf(
+      info,
+      expr,
+      receiver,
+      uses,
+    );
+  }
+
+  private readonly usesSeen(
+    given: Own<ArgumentUse[]>,
+    isMoving: boolean,
+  ): ArgumentUse[] {
+    if (isMoving) {
+      return given;
+    }
+
+    const uses: ArgumentUse[] = [];
+
+    for (const use of given.drain()) {
+      uses.push({
+        operand: use.operand,
+        mode: ParamMode.Read,
+        expr: use.expr,
+      });
+    }
+
+    return uses;
+  }
+
+  private checkSearchEquality(call: CallExpr, callee: MemberExpr): void {
+    const isSearch =
+      callee.name == "includes" ||
+      callee.name == "indexOf" ||
+      callee.name == "lastIndexOf";
+    if (!isSearch) {
+      return;
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const object = tree.exprOf(callee.objectId);
+    const array = this.ownershipCheck.chainOwnership.receiverTypeOf(object);
+    if (array == undefined || array.kind != TypeKind.Array) {
+      return;
+    }
+
+    const item = this.ownershipCheck.values.types.store.itemOf(array);
+    const name = this.ownershipCheck.callOwnership.copiedName(item);
+    if (name == undefined) {
+      return;
+    }
+
+    const decl = this.ownershipCheck.values.instanceTypes.classDeclOf(item);
+    if (
+      decl != undefined &&
+      this.ownershipCheck.callOwnership.hasMethod(decl, kSymbolEqualsKey)
+    ) {
+      return;
+    }
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      call.loc,
+      Code.OwnEqualsMissing,
+      {
+        word: name,
+      },
+    );
+  }
+
+  private readonly receiverKindOf(
+    info: Read<Callee>,
+    uses: Read<ArgumentUse[]>,
+  ): LoanKind {
+    const hasLent = uses.some((use) => use.mode == ParamMode.Lent);
+    if (info.result == ResultMode.Mut && !hasLent) {
+      return LoanKind.Exclusive;
+    }
+
+    return info.receiver;
+  }
+
+  private applyReceiver(
+    receiver: Read<Operand>,
+    kind: LoanKind,
+    callee: MemberExpr,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (kind != LoanKind.Exclusive) {
+      return;
+    }
+
+    const calleeObject = tree.exprOf(callee.objectId);
+    if (this.ownershipCheck.frozenOwnership.isReadonlyArrayExpr(calleeObject)) {
+      const object = tree.exprOf(callee.objectId);
+      const word = this.ownershipCheck.placeOwnership.exprText(object);
+
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        callee.loc,
+        Code.OwnReadonlyArray,
+        { word },
+      );
+
+      return;
+    }
+
+    const objectExpr = tree.exprOf(callee.objectId);
+
+    this.ownershipCheck.valueOwnership.access(receiver, kind, objectExpr);
+  }
+}

@@ -1,0 +1,410 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { CallKind } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class MethodCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public instanceCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const emitted = this.expressionTypes.emitterTypes.emitterCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (emitted != undefined) {
+      return emitted;
+    }
+
+    const targeted = this.expressionTypes.emitterTypes.targetCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (targeted != undefined) {
+      return targeted;
+    }
+
+    const streamed = this.expressionTypes.streamCallTypes.streamCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (streamed != undefined) {
+      return streamed;
+    }
+    if (
+      !this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      )
+    ) {
+      const called = this.methodCall(expr, member, instance, wanted, module);
+
+      return this.expressionTypes.fetchTypes.fetchCallChecked(
+        expr,
+        member,
+        instance,
+        called,
+        module,
+      );
+    }
+    if (this.expressionTypes.types.typeQuestions.isDate(instance)) {
+      return this.expressionTypes.dateTypes.dateMethodCall(
+        expr,
+        member,
+        instance,
+        wanted,
+        module,
+      );
+    }
+    if (
+      this.expressionTypes.byteNumberTypes.refusedByteCall(
+        expr,
+        member,
+        instance,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const intlMethod = this.expressionTypes.intlCallTypes.intlMethodCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (intlMethod != undefined) {
+      return intlMethod;
+    }
+
+    const regexCall = this.expressionTypes.regexTypes.regexMethodCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (regexCall != undefined) {
+      return regexCall;
+    }
+
+    const cryptoCall = this.expressionTypes.cryptoFormTypes.cryptoMethodCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (cryptoCall != undefined) {
+      return cryptoCall;
+    }
+    if (
+      this.expressionTypes.byteMemberTypes.missingByteMethod(
+        expr,
+        member,
+        instance,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const set = this.expressionTypes.byteSourceTypes.typedSetCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (set != undefined) {
+      return set;
+    }
+
+    const decoded = this.expressionTypes.textCoderTypes.decodeCall(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    if (decoded != undefined) {
+      return decoded;
+    }
+
+    const result = this.otherCall(expr, member, instance, wanted, module);
+
+    this.expressionTypes.byteNumberTypes.byteNumberCheck(
+      expr,
+      member,
+      instance,
+      module,
+    );
+    this.expressionTypes.byteMethodTypes.byteMethodCheck(
+      expr,
+      member,
+      instance,
+      module,
+    );
+
+    return result;
+  }
+
+  public otherCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const plan = this.expressionTypes.types.callbackRules.callbackPlan(
+      expr,
+      member,
+      object,
+    );
+
+    this.expressionTypes.rangeTypes.rememberIndexParam(expr, plan, module);
+    this.expressionTypes.rangeTypes.rememberElementParam(
+      expr,
+      member,
+      plan,
+      module,
+    );
+
+    if (
+      this.expressionTypes.generatorTypes.iteratorCallCheck(
+        member,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.generatorTypes.nextUnionCheck(member, object, module);
+    this.expressionTypes.generatorTypes.flatMapResultCheck(
+      expr,
+      member,
+      object,
+      module,
+    );
+
+    if (
+      this.expressionTypes.dictRuleTypes.dictMemberCheck(
+        member,
+        object,
+        true,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.dictSourceTypes.setCombineCheck(
+        expr,
+        member,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.dictSourceTypes.recordMethodCheck(
+        expr,
+        member,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (!this.expressionTypes.expressionTypesContext.tupleCalls.has(expr.id)) {
+      this.expressionTypes.useOrderTypes.arrayTextCheck(member, object, module);
+      this.expressionTypes.useOrderTypes.arraySortCheck(
+        expr,
+        member,
+        object,
+        module,
+      );
+    }
+
+    if (plan != undefined) {
+      this.expressionTypes.callbackTypes.callbackArgumentsCheck(
+        expr,
+        plan,
+        module,
+      );
+    }
+
+    const found = this.expressionTypes.libraryTypes.libraryCall(
+      expr,
+      member,
+      object,
+      wanted,
+      module,
+    );
+
+    if (plan != undefined) {
+      this.expressionTypes.callbackTypes.callbackResultCheck(
+        expr,
+        plan,
+        module,
+      );
+    }
+
+    return found ?? this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public methodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      member.name,
+    );
+    const entry = lookup.entry;
+
+    if (!lookup.isKnown) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (entry == undefined) {
+      const word = member.name;
+      const first = this.expressionTypes.types.typeText.typeText(instance);
+
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.PropertyMissing,
+        {
+          word,
+          first,
+        },
+      );
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (entry.isStatic) {
+      const staticCallError =
+        this.expressionTypes.types.classValueRules.staticCallError(
+          member,
+          entry,
+        );
+
+      this.expressionTypes.errors.writeFound(module, staticCallError);
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(argsItem, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const field = entry.field;
+    if (field != undefined) {
+      this.expressionTypes.instanceTypes.checkAccess(
+        entry,
+        field.access,
+        member,
+        module,
+      );
+
+      const type = this.expressionTypes.instanceTypes.fieldTypeOf(entry, field);
+
+      return this.expressionTypes.fieldCallTypes.fieldValueCall(
+        expr,
+        member,
+        type,
+        CallKind.Own,
+        module,
+      );
+    }
+
+    const method = entry.methods[0];
+    if (entry.methods.length > 1) {
+      return this.expressionTypes.overloadTypes.overloadCall(
+        expr,
+        member,
+        entry,
+        module,
+      );
+    }
+    if (method == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const access = this.expressionTypes.types.classRules.classAccessOf(method);
+    if (
+      this.expressionTypes.instanceTypes.checkAccess(
+        entry,
+        access,
+        member,
+        module,
+      )
+    ) {
+      const exprArgs = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(exprArgs, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const typeParams = tree.typeParamsOf(method.typeParamsList);
+    if (typeParams.length > 0) {
+      return this.expressionTypes.genericClassTypes.genericMethodCall(
+        expr,
+        member,
+        entry,
+        method,
+        wanted,
+        module,
+      );
+    }
+    const typeArgs = tree.typeRefsOf(member.typeArgsList);
+    if (typeArgs.length > 0) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.NotGenericMethod,
+        {
+          word: member.name,
+        },
+      );
+    }
+
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, method);
+    if (type.kind != TypeKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.calledValueTypes.calledWith(
+      expr,
+      type,
+      member.loc,
+      CallKind.Own,
+      module,
+    );
+  }
+}

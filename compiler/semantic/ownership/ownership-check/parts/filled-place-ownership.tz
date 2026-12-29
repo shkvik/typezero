@@ -1,0 +1,309 @@
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { ParamKind } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  FreedValue,
+  Holding,
+  ParamMode,
+  Variable,
+} from "../types/ownership-check.types.tz";
+import { kNoCode } from "../../hidden-code/const/hidden-code.const.tz";
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class FilledPlaceOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public fill(value: FreedValue): void {
+    const key = value.loc;
+
+    this.ownershipCheck.ownershipCheckContext.freedPlaces.set(key, value);
+    if (!this.ownershipCheck.ownershipCheckContext.state.filled.includes(key)) {
+      this.ownershipCheck.ownershipCheckContext.state.filled.push(key);
+    }
+  }
+
+  public emptied(key: int): void {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    const isKept = variable != undefined && this.isSharedLet(variable);
+    if (
+      this.ownershipCheck.ownershipCheckContext.state.filled.length == 0 ||
+      isKept
+    ) {
+      return;
+    }
+
+    this.ownershipCheck.ownershipCheckContext.state.filled =
+      this.ownershipCheck.ownershipCheckContext.state.filled.filter(
+        (one) => one != key,
+      );
+  }
+
+  public readonly filledBoth(first: Read<int[]>, second: Read<int[]>): int[] {
+    const both = first.slice();
+
+    for (const key of second) {
+      if (!both.includes(key)) {
+        both.push(key);
+      }
+    }
+
+    return both;
+  }
+
+  private readonly isSharedLet(variable: Read<Variable>): boolean {
+    return variable.isCaptured && !variable.isConst;
+  }
+
+  public noteFilled(key: int): void {
+    if (
+      !this.ownershipCheck.ownershipCheckContext.isFreeing ||
+      !this.ownershipCheck.variableOwnership.hasVariable(key)
+    ) {
+      return;
+    }
+
+    const code = this.ownershipCheck.freedValueOwnership.freedAt(key);
+    if (code == kNoCode) {
+      return;
+    }
+    if (!this.isFull(key)) {
+      return this.emptied(key);
+    }
+
+    const name = this.ownershipCheck.placeOwnership.rootName(key);
+    const word = `'${name}' is freed at the end of its block`;
+
+    this.fill({ owner: key, code, loc: key, end: key, word });
+  }
+
+  private readonly isFull(key: int): boolean {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (variable == undefined) {
+      return false;
+    }
+    if (this.isSharedLet(variable)) {
+      return true;
+    }
+    if (variable.isEmpty || variable.closures.length > 0) {
+      return false;
+    }
+
+    return (
+      variable.holding == Holding.Own ||
+      this.ownershipCheck.flowOwnership.isSometimesOwn(key)
+    );
+  }
+
+  public fillParams(): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    const fn = this.ownershipCheck.functionOwnership.functionIn(frame);
+    if (
+      !this.ownershipCheck.ownershipCheckContext.isFreeing ||
+      fn == undefined
+    ) {
+      return;
+    }
+
+    const shape = this.ownershipCheck.functionOwnership.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (param == undefined || param.property != undefined) {
+        continue;
+      }
+
+      const type = this.ownershipCheck.parameterOwnership.paramTypeOf(
+        shape,
+        index,
+      );
+      const code = this.ownershipCheck.freedValueOwnership.freedBy(type);
+      const mode = this.ownershipCheck.typedCalleeOwnership.writtenMode(
+        fn,
+        param,
+        shape,
+        index,
+      );
+      const isOwn =
+        mode == ParamMode.Own ||
+        mode == ParamMode.Once ||
+        param.form.kind == ParamKind.Defaulted;
+      if (code != kNoCode && isOwn) {
+        const loc = param.loc;
+        const word = `'${param.name}' is freed at the end of the function`;
+
+        this.fill({ owner: loc, code, loc, end: loc, word });
+      }
+    }
+  }
+
+  public fillIterable(iterable: Expr): void {
+    const found = this.ownershipCheck.ownershipCheckContext.looseValues.filter(
+      (one) => one.owner == iterable.id,
+    );
+
+    for (const one of found) {
+      const { owner, code, end } = one;
+      const word = `${one.word} when the loop ends`;
+
+      this.fill({ owner, code, loc: iterable.loc, end, word });
+    }
+
+    this.ownershipCheck.looseValueOwnership.forgetLoose(iterable);
+  }
+
+  public replacedValue(
+    key: int,
+    name: string,
+    expr: Expr,
+  ): FreedValue | undefined {
+    if (!this.ownershipCheck.ownershipCheckContext.isFreeing) {
+      return undefined;
+    }
+
+    const isOuter =
+      this.ownershipCheck.variableOwnership.frame()?.outer.has(key) == true;
+    if (
+      !isOuter &&
+      !this.ownershipCheck.ownershipCheckContext.state.filled.includes(key)
+    ) {
+      return undefined;
+    }
+
+    const code = this.ownershipCheck.freedValueOwnership.freedAt(key);
+    if (code == kNoCode) {
+      return undefined;
+    }
+
+    const loc = expr.loc;
+    const end = this.ownershipCheck.assignOwnership.lastLocIn(expr);
+    const word = `the old value of '${name}' is freed here`;
+
+    return { owner: key, code, loc, end, word };
+  }
+
+  public freeScope(stmt: Stmt): void {
+    if (
+      this.ownershipCheck.ownershipCheckContext.state.filled.length == 0 ||
+      !this.isScope(stmt)
+    ) {
+      return;
+    }
+
+    const end = this.ownershipCheck.useOwnership.lastLocOf(stmt);
+    const gone = this.takeFilled(stmt.loc, end);
+    const at = this.leftAt(stmt, end);
+    if (!this.ownershipCheck.ownershipCheckContext.state.isDead) {
+      this.freePlaces(gone, at);
+    }
+  }
+
+  private readonly isScope(stmt: Stmt): boolean {
+    switch (stmt.kind) {
+      case StmtKind.Block:
+      case StmtKind.For:
+      case StmtKind.ForOf:
+      case StmtKind.Switch:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private takeFilled(start: int, end: int): int[] {
+    const gone = this.ownershipCheck.ownershipCheckContext.state.filled.filter(
+      (key) => key >= start && key <= end,
+    );
+
+    this.ownershipCheck.ownershipCheckContext.state.filled =
+      this.ownershipCheck.ownershipCheckContext.state.filled.filter(
+        (key) => !gone.includes(key),
+      );
+
+    return gone;
+  }
+
+  public freeBinding(key: int, stmt: Stmt): void {
+    if (
+      !this.ownershipCheck.ownershipCheckContext.state.filled.includes(key) ||
+      this.ownershipCheck.ownershipCheckContext.state.isDead
+    ) {
+      return;
+    }
+
+    const end = this.ownershipCheck.useOwnership.lastLocOf(stmt);
+
+    this.emptied(key);
+    this.freePlaces([key], end);
+  }
+
+  private readonly leftAt(stmt: Stmt, end: int): int {
+    const loops = this.ownershipCheck.variableOwnership.frame()?.loops ?? [];
+    const isShared = loops.some(
+      (loop) => loop.start < stmt.loc && loop.end == end,
+    );
+    if (isShared) {
+      return end;
+    }
+
+    return end + 1;
+  }
+
+  private freePlaces(keys: Read<int[]>, at: int): void {
+    for (const key of keys) {
+      const value =
+        this.ownershipCheck.ownershipCheckContext.freedPlaces.get(key);
+      if (value != undefined) {
+        this.ownershipCheck.freedValueOwnership.noteFreed(value, at);
+      }
+    }
+  }
+
+  public freeAll(): void {
+    if (this.ownershipCheck.ownershipCheckContext.state.isDead) {
+      return;
+    }
+
+    for (const key of this.ownershipCheck.ownershipCheckContext.state.filled.slice()) {
+      const value =
+        this.ownershipCheck.ownershipCheckContext.freedPlaces.get(key);
+      if (value == undefined) {
+        continue;
+      }
+
+      const ids = this.ownershipCheck.freedValueOwnership.codeIn(value.code);
+
+      this.ownershipCheck.freedValueOwnership.noteHiddenCall(
+        ids,
+        value.loc,
+        kDisposeKey,
+      );
+    }
+  }
+
+  public freeJumped(index: int, isBreak: boolean): void {
+    const scope = this.ownershipCheck.ownershipCheckContext.jumpScopes[index];
+    if (
+      this.ownershipCheck.ownershipCheckContext.state.filled.length == 0 ||
+      scope == undefined
+    ) {
+      return;
+    }
+
+    const stmt = scope.stmt;
+    const end = this.ownershipCheck.useOwnership.lastLocOf(stmt);
+    const gone = this.takeFilled(stmt.loc, end);
+    let at = end;
+
+    if (isBreak) {
+      at = this.leftAt(stmt, end);
+    }
+
+    this.freePlaces(gone, at);
+  }
+}

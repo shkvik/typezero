@@ -1,0 +1,563 @@
+import {
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kArrayShape,
+  kAtName,
+  kCodeMethods,
+  kFilterName,
+  kLentArrayMethods,
+  kLookListMethods,
+  kMathConstants,
+  kMathName,
+  kNumberLaterMethods,
+  kSpecialMethods,
+  kTakenMethods,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  CallKind,
+  GenericTarget,
+  LibraryVariants,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class LibraryTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public libraryMemberTyped(expr: MemberExpr, object: Type, module: int): Type {
+    const receiver =
+      this.expressionTypes.libraryReceiverTypes.libraryReceiver(object);
+    if (receiver == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const member = this.expressionTypes.declaredMemberTypes.libraryMemberType(
+      receiver,
+      expr.name,
+      false,
+    );
+    if (member == undefined || member.kind == TypeKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return member;
+  }
+
+  public libraryCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const receiver =
+      this.expressionTypes.libraryReceiverTypes.libraryReceiver(object);
+    if (receiver == undefined) {
+      return undefined;
+    }
+
+    const asyncNext = this.expressionTypes.forAwaitTypes.asyncNextCall(
+      expr,
+      member,
+      object,
+      module,
+    );
+    if (asyncNext != undefined) {
+      return asyncNext;
+    }
+
+    const patternCall =
+      this.expressionTypes.stringPatternTypes.stringPatternCall(
+        expr,
+        member,
+        object,
+        module,
+      );
+    if (patternCall != undefined) {
+      return patternCall;
+    }
+
+    const localeCall = this.expressionTypes.localeMethodTypes.localeMethodCall(
+      expr,
+      member,
+      object,
+      module,
+    );
+    if (localeCall != undefined) {
+      return localeCall;
+    }
+
+    this.expressionTypes.libraryStaticTypes.argumentRangeCheck(
+      expr,
+      member,
+      object,
+      module,
+    );
+
+    const isFilter =
+      member.name == kFilterName && object.kind == TypeKind.Array;
+    const isListed =
+      object.kind == TypeKind.Array || object.kind == TypeKind.String;
+    const isItemAt = member.name == kAtName && isListed;
+    const isWritten = isFilter || isItemAt;
+    const isProved =
+      (kSpecialMethods.includes(member.name) && !isWritten) ||
+      this.expressionTypes.types.libraryRules.isRegexSplit(expr, member);
+    const count = tree.argumentsOf(expr.argsList).length;
+    const overload = this.expressionTypes.libraryVariantTypes.objectOverload(
+      receiver,
+      member.name,
+      count,
+    );
+    if (overload != undefined) {
+      return this.expressionTypes.libraryVariantTypes.overloadCalled(
+        expr,
+        member,
+        overload,
+        wanted,
+        module,
+      );
+    }
+
+    const generic = this.expressionTypes.declaredMemberTypes.receiverMember(
+      receiver,
+      member.name,
+      true,
+    );
+    const isGeneric =
+      generic != undefined &&
+      generic.kind == TypeKind.Function &&
+      this.mentionsLibraryParameter(generic);
+    if (isGeneric && isProved) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (isGeneric && generic != undefined) {
+      return this.libraryMethodCall(expr, member, generic, wanted, module);
+    }
+
+    const method = this.expressionTypes.declaredMemberTypes.libraryMemberType(
+      receiver,
+      member.name,
+      true,
+    );
+    const variants = this.receiverVariants(receiver, member.name);
+    if (generic == undefined && variants.types.length > 0) {
+      return this.expressionTypes.libraryVariantTypes.variantLibraryCall(
+        expr,
+        member,
+        variants,
+        module,
+      );
+    }
+    if (generic == undefined && method == undefined) {
+      this.valueMissingCheck(expr, member, object, receiver, module);
+    }
+
+    const proved = this.provedResult(expr, member, object, module);
+    if (proved != undefined) {
+      return proved;
+    }
+    if (
+      this.expressionTypes.numberCallTypes.doubleConversionCheck(
+        member,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (method == undefined || isProved) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const kind = this.expressionTypes.types.libraryRules.receiverKind(object);
+
+    const marked = this.positionShape(object, member.name) ?? method;
+
+    this.expressionTypes.expressionTypesContext.positionMask =
+      this.expressionTypes.types.libraryRules.maskOf(object, marked);
+    this.expressionTypes.expressionTypesContext.positionMethod = member.name;
+
+    const called = this.expressionTypes.fieldCallTypes.fieldValueCall(
+      expr,
+      member,
+      method,
+      kind,
+      module,
+    );
+    if (isFilter) {
+      const kept = this.expressionTypes.filterTypes.filteredArray(
+        expr,
+        called,
+        wanted,
+        module,
+      );
+
+      return this.expressionTypes.keptListTypes.filterResult(
+        expr,
+        member,
+        object,
+        kept,
+        wanted,
+        module,
+      );
+    }
+
+    return this.lentResult(member, object, called);
+  }
+
+  public lentResult(member: MemberExpr, object: Type, result: Type): Type {
+    const isSame =
+      this.expressionTypes.types.store.isLentArray(object) &&
+      kLookListMethods.includes(member.name);
+    const isLooked = isSame || kLentArrayMethods.includes(member.name);
+    if (!isLooked || object.kind != TypeKind.Array) {
+      return result;
+    }
+    if (result.kind != TypeKind.Array) {
+      return result;
+    }
+
+    const item = this.expressionTypes.types.store.itemOf(result);
+    if (this.expressionTypes.traitTypes.isCopy(item)) {
+      return result;
+    }
+
+    return this.expressionTypes.types.store.lentArrayOf(item);
+  }
+
+  public readonly mentionsLibraryParameter(method: Type): boolean {
+    if (!this.expressionTypes.types.typeParts.mentionsParameter(method)) {
+      return false;
+    }
+
+    const params =
+      this.expressionTypes.types.typeParts.genericParameters(method);
+    if (params == undefined) {
+      return true;
+    }
+
+    return params.some((param) => this.isLibraryParameter(param));
+  }
+
+  private readonly isLibraryParameter(param: Type): boolean {
+    if (param.kind != TypeKind.TypeParameter) {
+      return true;
+    }
+
+    const isCode = this.expressionTypes.types.moduleQuestions.isCheckedLibrary(
+      param.module,
+    );
+
+    return (
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(
+        param.module,
+      ) && !isCode
+    );
+  }
+
+  private receiverVariants(receiver: Type, name: string): LibraryVariants {
+    if (receiver.kind != TypeKind.Instance) {
+      return { types: [], open: [] };
+    }
+
+    return this.expressionTypes.libraryVariantTypes.declaredVariants(
+      receiver,
+      name,
+      false,
+    );
+  }
+
+  public libraryMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    type: Type,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const mentioned =
+      this.expressionTypes.types.typeParts.genericParameters(type);
+    if (type.kind != TypeKind.Function || mentioned == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const params = mentioned.filter((param) => this.isLibraryParameter(param));
+    if (params.length == 0) {
+      const kind = this.namespaceKind(member, module);
+
+      this.expressionTypes.expressionTypesContext.positionMethod = member.name;
+
+      return this.expressionTypes.fieldCallTypes.fieldValueCall(
+        expr,
+        member,
+        type,
+        kind,
+        module,
+      );
+    }
+    if (
+      expr.optional ||
+      this.expressionTypes.types.store.selfTypeOf(type) != undefined
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const generic: GenericTarget = {
+      name: member.name,
+      params,
+      decls: [],
+      home: module,
+      shape: this.expressionTypes.types.store.functionShapeOf(type),
+      loc: member.loc,
+      typeArgs: tree.typeRefsOf(member.typeArgsList),
+      isLenient: true,
+    };
+
+    return this.expressionTypes.callTypes.genericResult(
+      expr,
+      generic,
+      wanted,
+      module,
+    );
+  }
+
+  private provedResult(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = member.name;
+    const base = this.expressionTypes.types.typeQuestions.apparent(object);
+    if (base.kind == TypeKind.Array && kTakenMethods.includes(name)) {
+      return this.takenItem(
+        member,
+        this.expressionTypes.types.store.itemOf(base),
+        module,
+      );
+    }
+
+    const isText =
+      base.kind == TypeKind.String || base.kind == TypeKind.Template;
+    const index = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (!isText || index == undefined || !kCodeMethods.includes(name)) {
+      return undefined;
+    }
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+
+    this.expressionTypes.expressionTyping.typed(index, int, module);
+
+    const objectExpr = tree.exprOf(member.objectId);
+    if (
+      this.expressionTypes.boundTypes.isProvenIndex(objectExpr, index, module)
+    ) {
+      return int;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(int);
+  }
+
+  private takenItem(member: MemberExpr, item: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const isFilled = this.expressionTypes.boundTypes.isProvenFilled(
+      object,
+      module,
+    );
+    if (isFilled) {
+      return item;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(item);
+  }
+
+  private valueMissingCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    receiver: Type,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = member.name;
+    if (
+      receiver.kind != TypeKind.Object ||
+      !this.expressionTypes.types.libraryRules.isPlainReceiver(object)
+    ) {
+      return;
+    }
+    if (kNumberLaterMethods.includes(name)) {
+      return;
+    }
+    if (
+      this.expressionTypes.types.store
+        .fieldsOf(receiver)
+        .some((field) => field.name == name)
+    ) {
+      return;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+    this.expressionTypes.errors.write(
+      module,
+      member.loc,
+      Code.PropertyMissing,
+      {
+        word: name,
+        first: this.expressionTypes.types.typeText.typeText(object),
+      },
+    );
+  }
+
+  public namespaceReadCheck(expr: MemberExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    if (
+      object.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(object, module)
+    ) {
+      return;
+    }
+
+    const code = this.expressionTypes.types.libraryRules.namespaceCode(
+      object.name,
+    );
+    if (code != Code.NamespaceMemberMissing) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, code, {
+      word: expr.name,
+      first: object.name,
+    });
+  }
+
+  public namespaceMissingCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    if (
+      object.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(object, module)
+    ) {
+      return;
+    }
+
+    const code = this.expressionTypes.types.libraryRules.namespaceCode(
+      object.name,
+    );
+    if (code == undefined) {
+      return;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+    this.expressionTypes.errors.write(module, member.loc, code, {
+      word: member.name,
+      first: object.name,
+    });
+  }
+
+  public mathMemberCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const isMath =
+      object.kind == ExprKind.Name &&
+      object.name == kMathName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+    if (!isMath) {
+      return false;
+    }
+
+    const word = member.name;
+    if (kMathConstants.includes(word)) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.MathConstantCalled,
+        { word },
+      );
+
+      return true;
+    }
+
+    const isRanged = word == "max" || word == "min";
+    if (!isRanged || tree.argumentsOf(expr.argsList).length > 0) {
+      return false;
+    }
+
+    const first = this.expressionTypes.types.libraryRules.mathEndSign(word);
+
+    this.expressionTypes.errors.write(module, member.loc, Code.MathNoValues, {
+      word,
+      first,
+    });
+
+    return true;
+  }
+
+  private positionShape(object: Type, name: string): Type | undefined {
+    if (object.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const open = this.expressionTypes.types.store.plain(TypeKind.Unknown);
+    const receiver = this.expressionTypes.types.libraryResolver.libraryShape(
+      kArrayShape,
+      [open],
+    );
+    if (receiver == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.declaredMemberTypes.receiverMember(
+      receiver,
+      name,
+      true,
+    );
+  }
+
+  private readonly namespaceKind(member: MemberExpr, module: int): CallKind {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const isMath =
+      object.kind == ExprKind.Name &&
+      object.name == kMathName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+    if (isMath) {
+      return CallKind.Math;
+    }
+
+    return CallKind.Library;
+  }
+}

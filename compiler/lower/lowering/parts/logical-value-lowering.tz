@@ -1,0 +1,279 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kBooleanType, kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class LogicalValueLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isChoiceExpr(frame: Read<Frame>, expr: Expr): boolean {
+    if (expr.kind != ExprKind.Binary) {
+      return false;
+    }
+    if (expr.op != BinaryOp.LogOr) {
+      return expr.op == BinaryOp.Nullish;
+    }
+
+    const lhs = this.lowering.values.types.program.tree.exprOf(expr.lhsId);
+    const left = this.lowering.genericLowering.boundOrNone(
+      this.lowering.chainLowering.typeOf(lhs),
+    );
+    if (left == undefined) {
+      return false;
+    }
+
+    const inner = this.lowering.optionalLowering.optionalInner(left);
+
+    return inner != undefined && this.isAlwaysTrue(inner);
+  }
+
+  private isAlwaysTrue(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+      case TypeKind.Object:
+      case TypeKind.Instance:
+      case TypeKind.Dict:
+        return true;
+      case TypeKind.Union: {
+        const parts =
+          this.lowering.values.types.typeQuestions.definedParts(type);
+
+        return parts.every((part) => this.isAlwaysTrue(part));
+      }
+      default:
+        return false;
+    }
+  }
+
+  public logicalValue(
+    frame: Frame,
+    expr: BinaryExpr,
+    result: Type,
+  ): IrValue | undefined {
+    if (this.isChoiceExpr(frame, expr)) {
+      return this.lowering.optionalLowering.nullish(frame, expr);
+    }
+
+    const tree = this.lowering.values.types.program.tree;
+    const lhs = tree.exprOf(expr.lhsId);
+    const rhs = tree.exprOf(expr.rhsId);
+    const left = this.lowering.expressionLowering.value(frame, lhs);
+    const type = this.lowering.expressionLowering.typeOrUndefined(result);
+    if (left == undefined || type == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this operator",
+      );
+
+      return undefined;
+    }
+
+    const isTrue = this.leftTruth(frame, left, lhs);
+    if (isTrue == undefined) {
+      return undefined;
+    }
+
+    const defined =
+      this.lowering.optionalLowering.optionalInner(result) ?? result;
+    const alone: IrValue = { type, value: left.value, tz: defined };
+    if (
+      expr.op == BinaryOp.LogAnd &&
+      this.lowering.ownDropLowering.isAlone(alone)
+    ) {
+      return this.logicalLook(frame, expr, left, isTrue, result);
+    }
+
+    const kept = frame.made.block("logic.left");
+    const other = frame.made.block("logic.right");
+    const end = frame.made.block("logic.end");
+
+    if (expr.op == BinaryOp.LogAnd) {
+      frame.made.conditionalBranch(isTrue, other, kept);
+    } else {
+      frame.made.conditionalBranch(isTrue, kept, other);
+    }
+
+    frame.made.open(kept);
+
+    const first = this.leftKept(frame, expr, left, result);
+    const firstBlock = frame.made.currentBlock();
+
+    this.lowering.statementLowering.jumpTo(frame, end);
+    frame.made.open(other);
+    this.lowering.memoryLowering.dropping(frame, left);
+
+    const second = this.lowering.expressionLowering.branchValue(
+      frame,
+      rhs,
+      result,
+    );
+    const secondBlock = frame.made.currentBlock();
+
+    this.lowering.statementLowering.jumpTo(frame, end);
+    frame.made.open(end);
+
+    if (first == undefined || second == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this operator",
+      );
+
+      return undefined;
+    }
+
+    const value = frame.made.phi(
+      type,
+      [first.value, second.value],
+      [firstBlock, secondBlock],
+    );
+
+    return { type, value, tz: result, owned: true };
+  }
+
+  private logicalLook(
+    frame: Frame,
+    expr: BinaryExpr,
+    left: IrValue,
+    isTrue: LLVMValue,
+    result: Type,
+  ): IrValue | undefined {
+    const rhs = this.lowering.values.types.program.tree.exprOf(expr.rhsId);
+    const type = this.lowering.typeLowering.irType(result) ?? kPointerType;
+    const start = frame.made.currentBlock();
+    const other = frame.made.block("logic.right");
+    const end = frame.made.block("logic.end");
+
+    this.lowering.memoryLowering.dropping(frame, left);
+    frame.made.conditionalBranch(isTrue, other, end);
+    frame.made.open(other);
+
+    const wanted = this.lowering.arrayLiteralLowering.wantedValue(
+      frame,
+      rhs,
+      result,
+    );
+    const second = this.lowering.functionLowering.convertedOrNone(
+      frame,
+      wanted,
+      result,
+      rhs.loc,
+    );
+    const otherBlock = frame.made.currentBlock();
+
+    this.lowering.statementLowering.jumpTo(frame, end);
+    frame.made.open(end);
+
+    if (second == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this operator",
+      );
+
+      return undefined;
+    }
+
+    const none = this.lowering.ir.zero(type);
+    const blocks = [start, otherBlock];
+    const value = frame.made.phi(type, [none, second.value], blocks);
+    const flags = [
+      this.lowering.ir.zero(kBooleanType),
+      this.lowering.optionalLowering.branchBit(second),
+    ];
+    const ownedFlag = this.lowering.optionalLowering.flagsMet(
+      frame,
+      flags,
+      blocks,
+      result,
+    );
+
+    return { type, value, tz: result, owned: false, ownedFlag };
+  }
+
+  private leftTruth(
+    frame: Read<Frame>,
+    left: IrValue,
+    expr: Expr,
+  ): LLVMValue | undefined {
+    const { type, value, tz } = left;
+    const looked: IrValue = { type, value, tz };
+    const inner = this.lowering.optionalLowering.optionalInner(tz);
+    if (inner == undefined) {
+      return this.lowering.expressionLowering.truthOf(frame, looked, expr);
+    }
+
+    const has = this.lowering.optionalLowering.hasValue(frame, looked);
+    if (this.isAlwaysTrue(inner)) {
+      return has;
+    }
+
+    const inside = this.lowering.optionalLowering.insideValue(
+      frame,
+      looked,
+      inner,
+    );
+    const truth = this.lowering.expressionLowering.truthOf(frame, inside, expr);
+    if (truth == undefined) {
+      return undefined;
+    }
+
+    return frame.made.binary(IrOpcode.And, has, truth);
+  }
+
+  private leftKept(
+    frame: Frame,
+    expr: BinaryExpr,
+    given: IrValue,
+    result: Type,
+  ): IrValue | undefined {
+    const inner = this.lowering.optionalLowering.optionalInner(given.tz);
+    let left = given;
+
+    if (given.ownedFlag != undefined) {
+      left = this.lowering.memoryLowering.owning(frame, given);
+    }
+    if (inner == undefined) {
+      return this.lowering.optionalLowering.nullishFirst(
+        frame,
+        left,
+        result,
+        expr.loc,
+      );
+    }
+    if (expr.op == BinaryOp.LogOr) {
+      const inside = this.lowering.optionalLowering.insideValue(
+        frame,
+        left,
+        inner,
+      );
+
+      return this.lowering.optionalLowering.nullishFirst(
+        frame,
+        inside,
+        result,
+        expr.loc,
+      );
+    }
+    if (this.isAlwaysTrue(inner)) {
+      return this.lowering.optionalLowering.undefinedValue(result);
+    }
+
+    return this.lowering.optionalLowering.nullishFirst(
+      frame,
+      left,
+      result,
+      expr.loc,
+    );
+  }
+}

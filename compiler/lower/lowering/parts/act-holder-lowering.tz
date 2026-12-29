@@ -1,0 +1,144 @@
+import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import {
+  LedgerOrigin,
+  LedgerSelf,
+  LockKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { PassKind, Type } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kIntType, kPointerType } from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ActHolderLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public staticHeld(frame: Read<Frame>, value: Read<IrValue>): LLVMValue {
+    const isPointer = value.type == kPointerType;
+    if (
+      value.owned == true ||
+      !isPointer ||
+      !this.lowering.ledgerLowering.isSharedType(value.tz)
+    ) {
+      return value.value;
+    }
+
+    const start = this.lowering.ir.zero(kIntType);
+    const held = frame.made.element("i8", value.value, start);
+
+    this.lowering.loweringContext.ledger.texts.holderMade(held);
+    this.lowering.ledgerLowering.copyNoted(held, value.tz);
+
+    if (this.lowering.optionalLowering.optionalInner(value.tz) != undefined) {
+      this.lowering.loweringContext.ledger.texts.maybeMade(held);
+    }
+
+    return held;
+  }
+
+  public staticLeft(frame: Read<Frame>, value: Read<IrValue>): void {
+    if (
+      value.owned != true ||
+      !this.lowering.loweringContext.ledger.texts.isHolder(value.value)
+    ) {
+      return;
+    }
+
+    const shape = this.lowering.actShapeLowering.actShapeOf(value.tz);
+
+    this.lowering.actLockLowering.lockPlaced(frame, {
+      value: value.value,
+      shape,
+      into: shape,
+      isMaybe: false,
+      kind: LockKind.Leave,
+    });
+  }
+
+  public copierSigned(
+    fn: LLVMValue,
+    source: Type,
+    target: Type,
+    isLent: boolean,
+  ): void {
+    let pass = PassKind.Own;
+    if (isLent) {
+      pass = PassKind.Read;
+    }
+
+    const result = this.lowering.ledgerLowering.ledgerType(target);
+    const type = this.lowering.ledgerLowering.ledgerType(source);
+
+    this.lowering.loweringContext.ledger.signed(fn, {
+      title: "",
+      module: 0,
+      loc: 0,
+      decl: kNoDecl,
+      origin: LedgerOrigin.Library,
+      self: LedgerSelf.None,
+      isLending: false,
+      takesFunction: false,
+      result,
+      params: [{ type, pass, isLent }],
+    });
+  }
+
+  public emptied(frame: Read<Frame>, type: string, slot: LLVMValue): void {
+    const store = frame.made.store(this.lowering.ir.zero(type), slot);
+
+    this.lowering.loweringContext.ledger.texts.emptied(store);
+  }
+
+  public emptyStarted(frame: Read<Frame>, type: string, slot: LLVMValue): void {
+    const store = frame.made.entryStore(this.lowering.ir.zero(type), slot);
+
+    this.lowering.loweringContext.ledger.texts.emptied(store);
+  }
+
+  public bareNoted(value: LLVMValue, type: Type): void {
+    if (this.lowering.ir.isConstant(value)) {
+      return this.lowering.ledgerLowering.copyNoted(value, type);
+    }
+
+    const noted = this.lowering.ledgerLowering.ledgerType(type);
+
+    this.lowering.loweringContext.ledger.texts.staticMade(value, noted.shape);
+  }
+
+  public bareKept(made: LLVMValue, source: Read<IrValue>): void {
+    const isBare =
+      this.lowering.ir.isConstant(source.value) ||
+      this.lowering.loweringContext.ledger.texts.isStatic(source.value);
+    if (isBare && this.lowering.ledgerLowering.isTrackedItem(source.tz)) {
+      this.bareNoted(made, source.tz);
+    }
+  }
+
+  public recordFilled(
+    whole: LLVMValue,
+    before: LLVMValue,
+    source: Read<IrValue>,
+    copy: LLVMValue,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): void {
+    if (before == source.value) {
+      this.lowering.ledgerLowering.copyNoted(whole, source.tz);
+    } else {
+      const known: IrValue = {
+        type: source.type,
+        value: before,
+        tz: source.tz,
+      };
+
+      this.lowering.actResultLowering.wholeKept(whole, known);
+    }
+
+    this.lowering.actResultLowering.recordPartPut(whole, copy, layout, field);
+  }
+}

@@ -1,0 +1,252 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ArrayLitExpr,
+  AssignExpr,
+  CallArgument,
+  Expr,
+  IndexExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentUse,
+  CallbackMode,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class LookListOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public lookedList(expr: ArrayLitExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const type = this.ownershipCheck.wideningOwnership.literalType(expr);
+    const wanted = this.itemWanted(type);
+    const word = this.ownershipCheck.lookArrayOwnership.listText(type);
+    const loans: Loan[] = [];
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+
+    for (const element of tree.elementsOf(expr.elementsList)) {
+      if (element.hole) {
+        continue;
+      }
+
+      const item = tree.exprOf(element.exprId);
+      const operand = this.ownershipCheck.expressionOwnership.evaluate(item);
+
+      this.ownershipCheck.lookArrayOwnership.checkLookedValue(
+        item,
+        operand,
+        element.spread,
+        word,
+      );
+      this.ownershipCheck.guestLookOwnership.checkGuestItem(
+        item,
+        wanted,
+        element.spread,
+      );
+      this.ownershipCheck.holdOwnership.hold(operand, item);
+
+      if (!element.spread) {
+        this.ownershipCheck.lentShareOwnership.checkLentShare(
+          item,
+          operand,
+          wanted,
+        );
+      }
+
+      loans.push(...this.valueLoans(operand, element.spread));
+    }
+
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+
+    return { kind: OperandKind.Fresh, loans, loc: expr.loc };
+  }
+
+  private itemWanted(type: Type | undefined): Type | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.values.iterableTypes.iteratedItem(type);
+  }
+
+  private readonly valueLoans(
+    operand: Read<Operand>,
+    isSpread: boolean,
+  ): Loan[] {
+    if (isSpread) {
+      return this.ownershipCheck.lookArrayOwnership.itemLooks(operand);
+    }
+
+    return this.ownershipCheck.expressionOwnership.loansOf(operand);
+  }
+
+  public keepBorrows(
+    keeper: int,
+    object: Expr,
+    uses: Read<ArgumentUse[]>,
+    args: Read<CallArgument[]>,
+  ): void {
+    const isLooks = this.ownershipCheck.lookArrayOwnership.isLookSource(object);
+    const word = this.ownershipCheck.placeOwnership.exprText(object);
+
+    for (let index = 0; index < uses.length; index++) {
+      const use = uses[index];
+      if (use == undefined) {
+        continue;
+      }
+      if (!isLooks) {
+        this.keepList(keeper, use);
+
+        continue;
+      }
+
+      const isSpread = args[index]?.spread == true;
+      const loans = this.valueLoans(use.operand, isSpread);
+
+      this.ownershipCheck.lookArrayOwnership.checkLookedValue(
+        use.expr,
+        use.operand,
+        isSpread,
+        word,
+      );
+      this.ownershipCheck.variableOwnership.addLoans(keeper, loans);
+    }
+  }
+
+  private keepList(keeper: int, use: Read<ArgumentUse>): void {
+    const operand = use.operand;
+    const loans = this.carriedLoans(operand);
+
+    this.ownershipCheck.valueOwnership.takeValue(operand, use.expr);
+    this.ownershipCheck.variableOwnership.addLoans(keeper, loans);
+  }
+
+  public readonly carriedLoans(operand: Read<Operand>): Loan[] {
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
+    }
+
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+    if (place == undefined || place.depth > 0) {
+      return [];
+    }
+
+    return (
+      this.ownershipCheck.variableOwnership
+        .variableOf(place.root)
+        ?.loans.slice() ?? []
+    );
+  }
+
+  public reportLookAdded(object: Expr, uses: Read<ArgumentUse[]>): void {
+    const word = this.ownershipCheck.placeOwnership.exprText(object);
+
+    for (const use of uses) {
+      if (this.ownershipCheck.expressionOwnership.isCopyExpr(use.expr)) {
+        continue;
+      }
+
+      const loc = use.expr.loc;
+
+      return this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        loc,
+        Code.OwnLookAdded,
+        { word },
+      );
+    }
+  }
+
+  public readonly lookKeeper(operand: Read<Operand>): int | undefined {
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+    const variable = this.ownershipCheck.variableOwnership.variableOf(
+      place?.root ?? -1,
+    );
+    if (place == undefined || variable == undefined) {
+      return undefined;
+    }
+    if (
+      variable.holding != Holding.Own ||
+      !this.ownershipCheck.variableOwnership.isBorrowLocal(variable)
+    ) {
+      return undefined;
+    }
+
+    return place.root;
+  }
+
+  public assignLook(expr: AssignExpr, target: IndexExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const object = tree.exprOf(target.objectId);
+    const valueExpr = tree.exprOf(expr.valueId);
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+
+    this.ownershipCheck.holdOwnership.holdTarget(target);
+
+    const value = this.ownershipCheck.looseValueOwnership.evaluateFor(
+      valueExpr,
+      CallbackMode.Local,
+    );
+
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+    this.ownershipCheck.expressionOwnership.evaluate(
+      tree.exprOf(target.indexId),
+    );
+
+    const base = this.ownershipCheck.valueOwnership.changedBase(
+      object,
+      expr.loc,
+    );
+    const place = this.ownershipCheck.flowOwnership.placeIn(base);
+    const keeper = this.lookKeeper(base);
+    const loans = this.ownershipCheck.expressionOwnership.loansOf(value);
+    const word = this.ownershipCheck.placeOwnership.exprText(object);
+    if (place != undefined) {
+      this.ownershipCheck.placeOwnership.checkUsable(place, expr.loc);
+    }
+    if (keeper == undefined) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        valueExpr.loc,
+        Code.OwnLookAdded,
+        { word },
+      );
+    } else {
+      this.ownershipCheck.lookArrayOwnership.checkLookedValue(
+        valueExpr,
+        value,
+        false,
+        word,
+      );
+      this.ownershipCheck.guestLookOwnership.checkGuest(
+        valueExpr,
+        this.ownershipCheck.assignOwnership.placeTypeOf(target),
+      );
+      this.ownershipCheck.lentShareOwnership.checkLentShare(
+        valueExpr,
+        value,
+        this.ownershipCheck.assignOwnership.placeTypeOf(target),
+      );
+      this.ownershipCheck.variableOwnership.addLoans(keeper, loans.slice());
+    }
+
+    return this.ownershipCheck.expressionOwnership.borrowedOperand(
+      loans,
+      expr.loc,
+    );
+  }
+
+  public isLookTarget(target: IndexExpr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    return this.ownershipCheck.lookArrayOwnership.isLookSource(
+      tree.exprOf(target.objectId),
+    );
+  }
+}

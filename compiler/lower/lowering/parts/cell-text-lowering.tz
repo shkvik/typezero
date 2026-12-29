@@ -1,0 +1,228 @@
+import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kAllBits,
+  kBooleanType,
+  kByteCell,
+  kIntType,
+  kTextModule,
+  kPointerType,
+  kStringType,
+  kTextAsciiBit,
+  kTextClosedMade,
+  kTextHighBits,
+  kTextShortAscii,
+  kTextShortCount,
+  kTextShortBits,
+  kWideCell,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class CellTextLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public textMade(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const raw = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const count = this.lowering.unsafeLowering.intArgument(frame, call, 1);
+    const isByte = cell == kByteCell;
+    if (!isByte && cell != kWideCell) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a string of cells of this size",
+      );
+
+      return undefined;
+    }
+    if (raw == undefined || count == undefined) {
+      return undefined;
+    }
+
+    const tree = this.lowering.values.types.program.tree;
+
+    const hint = tree.argumentsOf(call.argsList)[2];
+    if (hint == undefined) {
+      return undefined;
+    }
+
+    const known = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(hint.exprId),
+    );
+    if (known == undefined || known.type != kBooleanType) {
+      return undefined;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const boolean = this.lowering.values.types.store.plain(TypeKind.Boolean);
+    const isWide = this.lowering.ir.integer(
+      kBooleanType,
+      this.lowering.operatorLowering.pick(isByte, "0", "1"),
+    );
+    const closing: IrValue[] = [
+      { type: kPointerType, value: raw, tz: int },
+      { type: kIntType, value: count, tz: int },
+      { type: kBooleanType, value: isWide, tz: boolean },
+      known,
+    ];
+    const target: RuntimeTarget = {
+      module: kTextModule,
+      name: kTextClosedMade,
+    };
+    if (!isByte) {
+      return this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        closing,
+        call.loc,
+      );
+    }
+
+    const made = frame.made;
+    const out = made.slot(kStringType, "text.out");
+    const limit = this.lowering.ir.integer(kIntType, kTextShortCount);
+    const isLong = made.integerCompare(
+      IrIntPredicate.SignedGreater,
+      count,
+      limit,
+    );
+    const long = made.block("close.long");
+    const short = made.block("close.short");
+    const end = made.block("close.end");
+
+    made.conditionalBranch(isLong, long, short);
+    made.open(long);
+
+    const closed = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      closing,
+      call.loc,
+    );
+
+    if (closed != undefined) {
+      made.store(closed.value, out);
+    }
+
+    made.branch(end);
+    made.open(short);
+    made.store(this.shortText(frame, raw, count), out);
+    made.branch(end);
+    made.open(end);
+
+    const value = made.load(kStringType, out);
+    const tz = this.lowering.values.types.store.plain(TypeKind.String);
+
+    return { type: kStringType, value, tz, owned: true };
+  }
+
+  private shortText(
+    frame: Read<Frame>,
+    room: LLVMValue,
+    count: LLVMValue,
+  ): LLVMValue {
+    const made = frame.made;
+    const zero = this.lowering.ir.zero(kIntType);
+    const eight = this.lowering.ir.integer(kIntType, kTextShortCount);
+    const isEmpty = made.integerCompare(IrIntPredicate.Equal, count, zero);
+    const spare = made.binary(IrOpcode.Sub, eight, count);
+    const shift = made.binary(IrOpcode.Mul, spare, eight);
+    const safe = made.select(isEmpty, zero, shift);
+    const ones = this.lowering.ir.hexInteger(kIntType, kAllBits);
+    const mask = made.binary(IrOpcode.LShr, ones, safe);
+    const read = made.load(kIntType, room);
+    const kept = made.binary(IrOpcode.And, read, mask);
+    const bits = made.select(isEmpty, zero, kept);
+    const highBits = this.lowering.ir.hexInteger(kIntType, kTextHighBits);
+    const high = made.binary(IrOpcode.And, bits, highBits);
+    const isPlain = made.integerCompare(IrIntPredicate.Equal, high, zero);
+    const plain = this.lowering.ir.hexInteger(kIntType, kTextShortAscii);
+    const other = this.lowering.ir.hexInteger(kIntType, kTextShortBits);
+    const form = made.select(isPlain, plain, other);
+    const none = this.lowering.ir.hexInteger(kIntType, kTextAsciiBit);
+    const flags = made.select(isEmpty, none, form);
+    const meta = made.binary(IrOpcode.Or, count, flags);
+    const object = made.cast(IrOpcode.IntToPtr, bits, kPointerType);
+    const half = made.insert(this.lowering.ir.zero(kStringType), object, 0);
+
+    return made.insert(half, meta, 1);
+  }
+
+  public textPiece(
+    frame: Frame,
+    call: CallExpr,
+    isMeta: boolean,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const text = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    );
+    if (text == undefined || text.type != kStringType) {
+      return undefined;
+    }
+
+    const tz =
+      this.lowering.chainLowering.typeOf(call) ??
+      this.lowering.values.types.store.integer(64, true);
+    if (isMeta) {
+      const meta = frame.made.extract(text.value, 1);
+
+      this.lowering.memoryLowering.dropping(frame, text);
+
+      return { type: kIntType, value: meta, tz };
+    }
+
+    const object = frame.made.extract(text.value, 0);
+
+    this.lowering.memoryLowering.dropping(frame, text);
+
+    return { type: kPointerType, value: object, tz };
+  }
+
+  public textJoined(frame: Frame, call: CallExpr): IrValue | undefined {
+    const object = this.lowering.unsafeLowering.rawArgument(frame, call, 0);
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[1];
+    if (object == undefined || argument == undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    );
+    if (given == undefined || given.type != kIntType) {
+      return undefined;
+    }
+
+    const half = frame.made.insert(
+      this.lowering.ir.zero(kStringType),
+      object,
+      0,
+    );
+    const value = frame.made.insert(half, given.value, 1);
+    const tz = this.lowering.values.types.store.plain(TypeKind.String);
+
+    return { type: kStringType, value, tz, owned: true };
+  }
+}

@@ -1,0 +1,188 @@
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { kNoPlace } from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  kFillAbstract,
+  kFillError,
+  kFillJavascript,
+  kFillName,
+  kFillOwnCtor,
+  kFillOwnCtorEnd,
+  kFillValueError,
+  kReflectName,
+} from "../../library-rules/const/library-rules.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class ReflectFillTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public reflectFillCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner = tree.exprOf(member.objectId);
+    const isReflect =
+      owner.kind == ExprKind.Name &&
+      owner.name == kReflectName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(owner, module);
+    const hasSpread = tree.argumentsOf(expr.argsList).some((one) => one.spread);
+    const isFill = isReflect && member.name == kFillName && !hasSpread;
+    const cls = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const values = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    if (!isFill || tree.argumentsOf(expr.argsList).length != 2) {
+      return undefined;
+    }
+    if (cls == undefined || values == undefined) {
+      return undefined;
+    }
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return undefined;
+    }
+
+    return this.filledType(cls, values, module);
+  }
+
+  private filledType(cls: Expr, values: Expr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (this.libraryClassFill(cls, values, module)) {
+      return error;
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      cls,
+      undefined,
+      module,
+    );
+    const string = this.expressionTypes.types.store.plain(TypeKind.String);
+    const unknown = this.expressionTypes.types.store.plain(TypeKind.Unknown);
+    const map = this.expressionTypes.types.store.dictOf(
+      DictKind.Map,
+      string,
+      unknown,
+    );
+    const mapped = this.expressionTypes.expressionTyping.checked(
+      values,
+      map,
+      module,
+      kNoPlace,
+    );
+    if (given.kind == TypeKind.Error || mapped.kind == TypeKind.Error) {
+      return error;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (base.kind != TypeKind.Class) {
+      const word = this.expressionTypes.types.typeText.typeText(given);
+
+      this.expressionTypes.errors.write(
+        module,
+        cls.loc,
+        Code.ReflectFillNotClass,
+        { word },
+      );
+
+      return error;
+    }
+    if (!base.exact) {
+      return this.filledResult(
+        this.expressionTypes.types.store.classInstanceOf(base),
+        kFillError,
+        module,
+      );
+    }
+
+    const instance = this.expressionTypes.types.typeQuestions.definedType(
+      this.expressionTypes.types.store.classInstanceOf(base),
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return error;
+    }
+
+    const decl = this.expressionTypes.variableTypes
+      .record(instance.module)
+      ?.classes.get(instance.loc);
+    const word = instance.name;
+    if (decl == undefined) {
+      return error;
+    }
+    if (decl.isAbstract) {
+      return this.fillRefused(cls, word, kFillAbstract, module);
+    }
+    const constructors = tree.countOf(decl.constructorsList);
+    if (constructors > 0) {
+      const other = `${kFillOwnCtor}${word}${kFillOwnCtorEnd}`;
+
+      return this.fillRefused(cls, word, other, module);
+    }
+
+    return this.filledResult(
+      this.expressionTypes.types.store.classInstanceOf(base),
+      kFillValueError,
+      module,
+    );
+  }
+
+  private libraryClassFill(cls: Expr, values: Expr, module: int): boolean {
+    if (cls.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(cls, module);
+    if (target == undefined || target.kind != SymbolKind.Class) {
+      return false;
+    }
+    if (
+      !this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module)
+    ) {
+      return false;
+    }
+
+    this.fillRefused(cls, cls.name, kFillJavascript, module);
+    this.expressionTypes.expressionTyping.typed(values, undefined, module);
+
+    return true;
+  }
+
+  private fillRefused(
+    cls: Expr,
+    word: string,
+    other: string,
+    module: int,
+  ): Type {
+    this.expressionTypes.errors.write(module, cls.loc, Code.ReflectFillCannot, {
+      word,
+      other,
+    });
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public filledResult(made: Type, failure: string, module: int): Type {
+    const fails = this.expressionTypes.intlTypes.namedLibraryType(
+      failure,
+      0,
+      module,
+    );
+    if (fails.kind == TypeKind.Error) {
+      return fails;
+    }
+
+    return this.expressionTypes.types.store.resultOf(made, fails);
+  }
+}

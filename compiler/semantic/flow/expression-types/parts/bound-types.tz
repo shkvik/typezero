@@ -1,0 +1,662 @@
+import {
+  kByteLengthName,
+  kLengthTerm,
+  kZeroTerm,
+} from "../../bound-rules/const/bound-rules.const.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  AssignExpr,
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+  NameExpr,
+  UnaryExpr,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  BindingKind,
+  VarDeclarator,
+} from "../../../../program/ast/types/ast.types.patterns.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { kValueTerm } from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  BoundEdge,
+  BoundSide,
+  Linear,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { kLengthName } from "../../../code/expression-shapes/const/expression-shapes.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class BoundTypes {
+  private readonly fixedCounts: Map<string, decimal>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.fixedCounts = new Map<string, decimal>();
+  }
+
+  public linearOf(expr: Expr, module: int): Linear | undefined {
+    switch (expr.kind) {
+      case ExprKind.IntLit:
+        return this.expressionTypes.types.boundRules.constantLinear(expr.value);
+      case ExprKind.Name: {
+        const key = this.expressionTypes.flowTypes.pathKey(expr, module);
+        const type = this.valueTypeOf(expr, module);
+        if (key == undefined || type == undefined) {
+          return undefined;
+        }
+        if (type.kind != TypeKind.Int) {
+          return undefined;
+        }
+
+        const constant = this.expressionTypes.constantTypes.intConstant(
+          expr,
+          type,
+          module,
+        );
+        if (constant != undefined) {
+          return { term: kZeroTerm, offset: constant };
+        }
+
+        return { term: kValueTerm + key, offset: 0 };
+      }
+      case ExprKind.Member:
+        return this.lengthLinear(expr, module);
+      case ExprKind.Binary:
+        return this.shiftedLinear(expr, module);
+      case ExprKind.Unary:
+        return this.negatedLinear(expr);
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly negatedLinear(expr: UnaryExpr): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    if (expr.op != UnaryOp.Neg || operand.kind != ExprKind.IntLit) {
+      return undefined;
+    }
+
+    const value = this.expressionTypes.types.boundRules.constantLinear(
+      operand.value,
+    );
+    if (value == undefined) {
+      return undefined;
+    }
+
+    return { term: kZeroTerm, offset: -value.offset };
+  }
+
+  private valueTypeOf(expr: NameExpr, module: int): Type | undefined {
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (!isValue || target == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.narrowingTypes.declaredOf(target);
+  }
+
+  private lengthLinear(expr: Expr, module: int): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const isLength =
+      expr.name == kLengthName || this.isByteLength(expr, module);
+    if (!isLength) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+    const key = this.expressionTypes.elementPathTypes.holderKey(object, module);
+    if (key == undefined) {
+      return undefined;
+    }
+
+    const term = kLengthTerm + key;
+
+    const objectExpr = tree.exprOf(expr.objectId);
+
+    this.rememberFixedCount(objectExpr, term, module);
+
+    const exprObject = tree.exprOf(expr.objectId);
+    if (this.isFixedLength(exprObject, module)) {
+      this.expressionTypes.expressionTypesContext.fixedLengths.add(term);
+    }
+
+    return { term, offset: 0 };
+  }
+
+  public rememberFixedCount(object: Expr, term: string, module: int): void {
+    const count = this.fixedCount(object, module);
+    if (count != undefined) {
+      this.fixedCounts.set(term, count);
+    }
+  }
+
+  public fixedCount(object: Expr, module: int): decimal | undefined {
+    const count = this.constLength(object, module);
+    if (count == undefined || count.term != kZeroTerm) {
+      return undefined;
+    }
+
+    return count.offset;
+  }
+
+  public readonly pinnedLinear(linear: Linear | undefined): Linear | undefined {
+    if (linear == undefined || linear.term == kZeroTerm) {
+      return linear;
+    }
+
+    const least = this.bestRoom(kZeroTerm, linear.term);
+    const most = this.bestRoom(linear.term, kZeroTerm);
+    if (least == undefined || most == undefined || least != -most) {
+      return linear;
+    }
+
+    return { term: kZeroTerm, offset: least + linear.offset };
+  }
+
+  public constLength(object: Expr, module: int): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (object.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(object, module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return undefined;
+    }
+
+    const variable = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    if (variable == undefined || !variable.isConst || init == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.lengthTypes.sizedLinear(init, target.module);
+  }
+
+  private isByteLength(expr: MemberExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    if (expr.name != kByteLengthName || object.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const type = this.valueTypeOf(object, module);
+
+    return (
+      type != undefined &&
+      this.expressionTypes.types.bytesRules.isByteSized(type)
+    );
+  }
+
+  private shiftedLinear(expr: BinaryExpr, module: int): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isAdd = expr.op == BinaryOp.Add;
+    if (!isAdd && expr.op != BinaryOp.Sub) {
+      return undefined;
+    }
+    const lhs = tree.exprOf(expr.lhsId);
+    const base = this.linearOf(lhs, module);
+    const step = this.pinnedLinear(
+      this.linearOf(tree.exprOf(expr.rhsId), module),
+    );
+    if (base == undefined || step == undefined) {
+      return undefined;
+    }
+    if (isAdd) {
+      return this.expressionTypes.types.boundRules.linearSum(base, step);
+    }
+    if (step.term != kZeroTerm) {
+      return undefined;
+    }
+
+    return { term: base.term, offset: base.offset - step.offset };
+  }
+
+  public readonly canProve(
+    lower: string,
+    upper: string,
+    room: decimal,
+  ): boolean {
+    const found = this.bestRoom(lower, upper);
+
+    return found != undefined && found >= room;
+  }
+
+  public readonly bestRoom(lower: string, upper: string): decimal | undefined {
+    if (lower == upper) {
+      return 0;
+    }
+
+    const distances = new Map<string, decimal>();
+    const edges = this.boundEdges();
+
+    distances.set(lower, 0);
+
+    for (let round = 0; round <= edges.length; round++) {
+      let isChanged: boolean = false;
+
+      for (const edge of edges) {
+        const start = distances.get(edge.lower);
+        if (start == undefined) {
+          continue;
+        }
+
+        const reach = start + edge.room;
+        const known = distances.get(edge.upper);
+        if (known == undefined || reach > known) {
+          distances.set(edge.upper, reach);
+          isChanged = true;
+        }
+      }
+
+      if (!isChanged) {
+        break;
+      }
+    }
+
+    return distances.get(upper);
+  }
+
+  private readonly boundEdges(): BoundEdge[] {
+    const edges: BoundEdge[] = [];
+    const lengths = new Set<string>();
+
+    for (const key of this.expressionTypes.expressionTypesContext.facts.keys()) {
+      const edge = this.expressionTypes.types.boundRules.edgeOf(key);
+      if (edge == undefined) {
+        continue;
+      }
+
+      edges.push(edge);
+      this.expressionTypes.types.boundRules.keepLength(edge.upper, lengths);
+      this.expressionTypes.types.boundRules.keepLength(edge.lower, lengths);
+    }
+
+    for (const length of lengths) {
+      edges.push({ upper: length, lower: kZeroTerm, room: 0 });
+    }
+
+    for (const [term, count] of this.fixedCounts) {
+      edges.push({ upper: term, lower: kZeroTerm, room: count });
+      edges.push({ upper: kZeroTerm, lower: term, room: -count });
+    }
+
+    return edges;
+  }
+
+  public isProvenIndex(object: Expr, index: Expr, module: int): boolean {
+    const at = this.linearOf(index, module);
+    const key = this.expressionTypes.elementPathTypes.holderKey(object, module);
+    if (at == undefined || key == undefined) {
+      return false;
+    }
+
+    const length = kLengthTerm + key;
+    const isNatural = this.canProve(kZeroTerm, at.term, -at.offset);
+    if (!isNatural) {
+      return false;
+    }
+
+    return this.canProve(at.term, length, at.offset + 1);
+  }
+
+  public itemBounds(
+    expr: IndexExpr,
+    facts: Map<string, Type>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const key = this.expressionTypes.elementPathTypes.holderKey(
+      tree.exprOf(expr.objectId),
+      module,
+    );
+    const at = this.linearOf(tree.exprOf(expr.indexId), module);
+    if (key == undefined || at == undefined) {
+      return;
+    }
+
+    const length: Linear = { term: kLengthTerm + key, offset: 0 };
+    const zero: Linear = { term: kZeroTerm, offset: 0 };
+
+    this.expressionTypes.types.boundRules.addBound(facts, length, at, 1);
+    this.expressionTypes.types.boundRules.addBound(facts, at, zero, 0);
+  }
+
+  public comparisonBounds(
+    cond: BinaryExpr,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const facts = new Map<string, Type>();
+    const lhs = tree.exprOf(cond.lhsId);
+    const left = this.linearOf(lhs, module);
+    const rhs = tree.exprOf(cond.rhsId);
+    const right = this.linearOf(rhs, module);
+    if (left == undefined || right == undefined) {
+      return facts;
+    }
+
+    switch (cond.op) {
+      case BinaryOp.Lt:
+        return this.expressionTypes.types.boundRules.orderBounds(
+          facts,
+          left,
+          right,
+          isTrue,
+          1,
+        );
+      case BinaryOp.Le:
+        return this.expressionTypes.types.boundRules.orderBounds(
+          facts,
+          left,
+          right,
+          isTrue,
+          0,
+        );
+      case BinaryOp.Gt:
+        return this.expressionTypes.types.boundRules.orderBounds(
+          facts,
+          right,
+          left,
+          isTrue,
+          1,
+        );
+      case BinaryOp.Ge:
+        return this.expressionTypes.types.boundRules.orderBounds(
+          facts,
+          right,
+          left,
+          isTrue,
+          0,
+        );
+      default:
+        return this.expressionTypes.types.boundRules.equalBounds(
+          facts,
+          cond.op,
+          left,
+          right,
+          isTrue,
+        );
+    }
+  }
+
+  public declaredBounds(decl: VarDeclarator, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const init = tree.exprAt(decl.initId);
+    if (init == undefined) {
+      return;
+    }
+
+    const key = this.expressionTypes.sourceTypes.rootKey({
+      module,
+      kind: SymbolKind.Variable,
+      loc: decl.loc,
+    });
+
+    this.expressionTypes.lengthTypes.literalLength(key, init);
+    this.expressionTypes.lengthTypes.arrayMadeLength(key, init, module);
+    this.expressionTypes.lengthTypes.declaredLength(key, init, module);
+    this.expressionTypes.lengthTypes.embeddedLength(key, init, module);
+
+    if (decl.form.kind == BindingKind.Array) {
+      this.expressionTypes.lengthTypes.aliasLength(key, init, module);
+      this.expressionTypes.lengthTypes.awaitedLength(key, init);
+    }
+
+    const value = this.linearOf(init, module);
+    if (value == undefined) {
+      return this.rangeBounds(key, init, module);
+    }
+
+    const own: Linear = { term: kValueTerm + key, offset: 0 };
+    const facts = new Map<string, Type>(
+      this.expressionTypes.expressionTypesContext.facts,
+    );
+
+    this.expressionTypes.types.boundRules.addEquality(facts, own, value);
+    this.expressionTypes.expressionTypesContext.facts = facts;
+  }
+
+  public assignedBounds(expr: AssignExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = tree.exprOf(expr.targetId);
+    if (expr.op != undefined || target.kind != ExprKind.Name) {
+      return;
+    }
+
+    const key = this.expressionTypes.flowTypes.pathKey(target, module);
+    if (key == undefined) {
+      return;
+    }
+
+    const valueExpr = tree.exprOf(expr.valueId);
+
+    this.expressionTypes.lengthTypes.literalLength(key, valueExpr);
+    const exprValue = tree.exprOf(expr.valueId);
+
+    this.expressionTypes.lengthTypes.madeLength(key, exprValue, module);
+
+    const value = this.linearOf(tree.exprOf(expr.valueId), module);
+    if (value == undefined) {
+      return;
+    }
+
+    const term = kValueTerm + key;
+    if (value.term == term) {
+      return;
+    }
+
+    const own: Linear = { term, offset: 0 };
+    const facts = new Map<string, Type>(
+      this.expressionTypes.expressionTypesContext.facts,
+    );
+
+    this.expressionTypes.types.boundRules.addEquality(facts, own, value);
+    this.expressionTypes.expressionTypesContext.facts = facts;
+  }
+
+  private rangeBounds(key: string, init: Expr, module: int): void {
+    const declared =
+      this.expressionTypes.expressionTypesContext.doors.get(key)?.type;
+    if (declared == undefined || declared.kind != TypeKind.Int) {
+      return;
+    }
+
+    const range = this.expressionTypes.rangeTypes.valueRange(init, module);
+    const lo = range.lo;
+    const hi = range.hi;
+    if (lo == undefined && hi == undefined) {
+      return;
+    }
+
+    const own: Linear = { term: kValueTerm + key, offset: 0 };
+    const zero: Linear = { term: kZeroTerm, offset: 0 };
+    const facts = new Map<string, Type>(
+      this.expressionTypes.expressionTypesContext.facts,
+    );
+
+    if (
+      lo != undefined &&
+      this.expressionTypes.types.boundRules.isBoundConstant(lo)
+    ) {
+      this.expressionTypes.types.boundRules.addBound(facts, own, zero, lo);
+    }
+    if (
+      hi != undefined &&
+      this.expressionTypes.types.boundRules.isBoundConstant(hi)
+    ) {
+      this.expressionTypes.types.boundRules.addBound(facts, zero, own, -hi);
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = facts;
+  }
+
+  public isFixedLength(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const type = this.valueTypeOf(expr, module);
+
+    if (type == undefined) {
+      return false;
+    }
+
+    return (
+      this.expressionTypes.types.bytesRules.elementOf(type) != undefined ||
+      this.expressionTypes.types.bytesRules.isRaw(type)
+    );
+  }
+
+  public forgetBounds(key: string, kept: BoundSide): void {
+    const facts = new Map<string, Type>();
+
+    for (const [known, type] of this.expressionTypes.expressionTypesContext
+      .facts) {
+      const edge = this.expressionTypes.types.boundRules.edgeOf(known);
+      if (
+        edge == undefined ||
+        this.expressionTypes.types.boundRules.isKeptBound(edge, key, kept)
+      ) {
+        facts.set(known, type);
+      }
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = facts;
+  }
+
+  public readonly loopDirection(
+    changes: Read<Expr[]>,
+    loc: int,
+    module: int,
+  ): BoundSide {
+    let side: BoundSide = BoundSide.None;
+
+    for (const change of changes) {
+      const step = this.stepSide(change, loc, module);
+      if (step == BoundSide.None) {
+        continue;
+      }
+      if (step == BoundSide.Both || (side != BoundSide.None && side != step)) {
+        return BoundSide.Both;
+      }
+
+      side = step;
+    }
+
+    return side;
+  }
+
+  private readonly stepSide(change: Expr, loc: int, module: int): BoundSide {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = this.expressionTypes.types.boundRules.changedTarget(change);
+    if (target == undefined || target.kind != ExprKind.Name) {
+      return BoundSide.None;
+    }
+
+    const found = this.expressionTypes.variableTypes
+      .record(module)
+      ?.uses.get(target.loc)?.symbol;
+    if (found == undefined || found.loc != loc) {
+      return BoundSide.None;
+    }
+    if (change.kind == ExprKind.Update && change.increment) {
+      return BoundSide.Lower;
+    }
+    if (change.kind == ExprKind.Update) {
+      return BoundSide.Upper;
+    }
+    if (
+      change.kind != ExprKind.Assign ||
+      tree.exprOf(change.valueId).kind != ExprKind.IntLit
+    ) {
+      return BoundSide.Both;
+    }
+    if (change.op == BinaryOp.Add) {
+      return BoundSide.Lower;
+    }
+    if (change.op == BinaryOp.Sub) {
+      return BoundSide.Upper;
+    }
+
+    return BoundSide.Both;
+  }
+
+  public readonly isFixedTerm(term: string): boolean {
+    return this.expressionTypes.types.boundRules
+      .termParts(term)
+      .every(
+        (part) =>
+          !part.startsWith(kLengthTerm) ||
+          this.expressionTypes.expressionTypesContext.fixedLengths.has(part),
+      );
+  }
+
+  public isProvenFilled(object: Expr, module: int): boolean {
+    const key = this.expressionTypes.elementPathTypes.holderKey(object, module);
+    if (key == undefined) {
+      return false;
+    }
+
+    return this.canProve(kZeroTerm, kLengthTerm + key, 1);
+  }
+
+  public writeIndexCheck(
+    target: IndexExpr,
+    isCompound: boolean,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const index = tree.exprOf(target.indexId);
+    const at = this.linearOf(index, module);
+    const object = tree.exprOf(target.objectId);
+    const key = this.expressionTypes.elementPathTypes.holderKey(object, module);
+    const code = this.expressionTypes.types.boundRules.writeCode(isCompound);
+    if (at == undefined || key == undefined) {
+      this.expressionTypes.errors.write(module, target.loc, code, kNoDetails);
+
+      return;
+    }
+
+    const length = kLengthTerm + key;
+    const isLength = at.term.startsWith(kLengthTerm) && at.offset >= 0;
+    const isNatural = isLength || this.canProve(kZeroTerm, at.term, -at.offset);
+    const room = this.expressionTypes.types.boundRules.writeRoom(
+      isCompound,
+      at.offset,
+    );
+    const isFirst = at.term == kZeroTerm && at.offset == 0 && !isCompound;
+    const isInside =
+      isFirst || (isNatural && this.canProve(at.term, length, room));
+    if (!isInside) {
+      this.expressionTypes.errors.write(module, target.loc, code, kNoDetails);
+    }
+  }
+}

@@ -190,17 +190,17 @@ export class TypesCommand {
 
     switch (declaration.form) {
       case DeclarationForm.TypeAlias: {
-        const type = system.structureText(declaration.type);
+        const type = system.typeText.structureText(declaration.type);
 
         return `type ${name} = ${type}`;
       }
       case DeclarationForm.Enum: {
-        const type = system.structureText(declaration.type);
+        const type = system.typeText.structureText(declaration.type);
 
         return `enum ${name} = ${type}`;
       }
       default: {
-        const type = system.typeText(declaration.type);
+        const type = system.typeText.typeText(declaration.type);
 
         return `${name}: ${type}`;
       }

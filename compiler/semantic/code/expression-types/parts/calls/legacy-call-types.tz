@@ -1,0 +1,148 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  kDecodeComponentName,
+  kEncodeComponentName,
+  kEscapeName,
+  kJsonGlobalName,
+  kUnescapeName,
+} from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class LegacyCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public legacyCallCheck(expr: CallExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (
+      callee.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(callee, module)
+    ) {
+      return false;
+    }
+
+    const code = this.legacyCode(callee.name, expr, module);
+    if (code == undefined) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(module, callee.loc, code, kNoDetails);
+
+    if (code == Code.EscapeLegacy || code == Code.UnescapeLegacy) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+    }
+
+    return true;
+  }
+
+  private readonly legacyCode(
+    name: string,
+    expr: CallExpr,
+    module: int,
+  ): Code | undefined {
+    const inner = this.soleCallName(expr, module);
+
+    if (name == kUnescapeName && inner == kEncodeComponentName) {
+      return Code.UnescapeToBytes;
+    }
+    if (name == kDecodeComponentName && inner == kEscapeName) {
+      return Code.DecodeFromBytes;
+    }
+    if (name == kEscapeName) {
+      return Code.EscapeLegacy;
+    }
+    if (name == kUnescapeName) {
+      return Code.UnescapeLegacy;
+    }
+
+    return undefined;
+  }
+
+  private readonly soleCallName(expr: CallExpr, module: int): string {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (tree.argumentsOf(expr.argsList).length != 1 || arg == undefined) {
+      return "";
+    }
+    if (arg.kind != ExprKind.Call) {
+      return "";
+    }
+
+    const callee = tree.exprOf(arg.calleeId);
+    if (
+      callee.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(callee, module)
+    ) {
+      return "";
+    }
+
+    return callee.name;
+  }
+
+  public legacyValueCheck(expr: NameExpr, module: int): boolean {
+    const isEscape = expr.name == kEscapeName;
+    const isUnescape = expr.name == kUnescapeName;
+    if (!isEscape && !isUnescape) {
+      return false;
+    }
+    if (!this.expressionTypes.callbackTypes.isGlobalUse(expr, module)) {
+      return false;
+    }
+
+    const code = this.legacyValueCode(isEscape);
+
+    this.expressionTypes.errors.write(module, expr.loc, code, kNoDetails);
+
+    return true;
+  }
+
+  private readonly legacyValueCode(isEscape: boolean): Code {
+    if (isEscape) {
+      return Code.EscapeValueRefused;
+    }
+
+    return Code.UnescapeValueRefused;
+  }
+
+  public jsonParseTypesCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const isParse =
+      member.name == "parse" &&
+      tree.typeRefsOf(member.typeArgsList).length > 0 &&
+      object.kind == ExprKind.Name &&
+      object.name == kJsonGlobalName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+    if (!isParse) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      member.loc,
+      Code.JsonParseTypes,
+      kNoDetails,
+    );
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return true;
+  }
+}

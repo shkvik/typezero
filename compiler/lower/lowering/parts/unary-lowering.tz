@@ -1,0 +1,287 @@
+import {
+  Expr,
+  ExprKind,
+  IntLitExpr,
+  UnaryExpr,
+  UnaryOp,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import {
+  kBooleanType,
+  kDoubleType,
+  kHexPrefix,
+  kIntType,
+  kNineCode,
+  kZeroCode,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class UnaryLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public unary(frame: Frame, expr: UnaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    switch (expr.op) {
+      case UnaryOp.Plus:
+      case UnaryOp.NonNull:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.unaryValue(frame, expr, operand);
+      case UnaryOp.Not:
+        const operandExpr = tree.exprOf(expr.operandId);
+
+        return this.negated(frame, operandExpr);
+      case UnaryOp.Neg:
+        return this.minus(frame, expr);
+      case UnaryOp.BitNot:
+        return this.inverted(frame, expr);
+      case UnaryOp.TypeOf:
+        return this.lowering.jsonCallLowering.typeNamed(frame, expr);
+      case UnaryOp.Delete: {
+        const target = tree.exprOf(expr.operandId);
+        const deleted = this.lowering.recordTableLowering.tableDeleted(
+          frame,
+          target,
+        );
+        if (deleted == undefined) {
+          this.lowering.unloweredNotes.notLowered(
+            frame.module,
+            expr.loc,
+            "this operator",
+          );
+        }
+
+        return deleted;
+      }
+      default:
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          expr.loc,
+          "this operator",
+        );
+
+        return undefined;
+    }
+  }
+
+  private unaryValue(
+    frame: Frame,
+    expr: UnaryExpr,
+    operand: Expr,
+  ): IrValue | undefined {
+    const value = this.lowering.expressionLowering.value(frame, operand);
+    if (expr.op != UnaryOp.Plus) {
+      return value;
+    }
+
+    return this.lowering.dateLowering.timeOrSame(frame, value, operand.loc);
+  }
+
+  private negated(frame: Frame, operand: Expr): IrValue | undefined {
+    const test = this.lowering.expressionLowering.truth(frame, operand);
+    if (test == undefined) {
+      return undefined;
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+    const yes = this.lowering.ir.integer(kBooleanType, "1");
+    const value = frame.made.binary(IrOpcode.Xor, test, yes);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  private minus(frame: Frame, expr: UnaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const literal = this.negativeLiteral(frame, expr);
+    if (literal != undefined) {
+      return literal;
+    }
+
+    const operandExpr = tree.exprOf(expr.operandId);
+    const operand = this.lowering.expressionLowering.value(frame, operandExpr);
+    if (operand == undefined) {
+      return undefined;
+    }
+
+    const answered = this.lowering.chainLowering.typeOf(expr);
+    const isNarrow =
+      this.lowering.typeLowering.isInteger(operand.tz) ||
+      this.lowering.jsonValueLowering.isJsonish(operand.tz);
+    const isWidened =
+      answered != undefined &&
+      this.lowering.typeLowering.isDouble(answered) &&
+      isNarrow;
+    if (isWidened && answered != undefined) {
+      const wide = this.lowering.numberLowering.converted(
+        frame,
+        operand,
+        answered,
+        expr.loc,
+      );
+      if (wide != undefined) {
+        const value = frame.made.negated(wide.value);
+
+        return { type: wide.type, value, tz: wide.tz };
+      }
+    }
+
+    const given = this.lowering.optionalLowering.proven(frame, operand);
+    if (this.lowering.decimalLowering.isDecimal(given.tz)) {
+      return this.lowering.decimalLowering.decimalNegated(frame, given);
+    }
+    if (this.lowering.typeLowering.isDouble(given.tz)) {
+      const value = frame.made.negated(given.value);
+
+      return { type: given.type, value, tz: given.tz };
+    }
+    if (this.lowering.typeLowering.isInteger(given.tz)) {
+      const zero = this.lowering.ir.zero(given.type);
+      const value = frame.made.binary(IrOpcode.Sub, zero, given.value);
+
+      return { type: given.type, value, tz: given.tz };
+    }
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      expr.loc,
+      "this operator",
+    );
+
+    return undefined;
+  }
+
+  private inverted(frame: Frame, expr: UnaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    const given = this.lowering.expressionLowering.value(frame, operand);
+    if (given == undefined || !this.lowering.typeLowering.isInteger(given.tz)) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this operator",
+      );
+
+      return undefined;
+    }
+
+    const ones = this.lowering.ir.integer(given.type, "-1");
+    const value = frame.made.binary(IrOpcode.Xor, given.value, ones);
+
+    return { type: given.type, value, tz: given.tz };
+  }
+
+  public intLiteral(frame: Read<Frame>, expr: IntLitExpr): IrValue {
+    const answered = this.lowering.chainLowering.typeOf(expr);
+    let tz = this.lowering.values.types.store.integer(64, false);
+
+    if (
+      answered != undefined &&
+      this.lowering.typeLowering.isInteger(answered)
+    ) {
+      tz = this.lowering.typeLowering.widened(answered);
+    }
+
+    const type = this.lowering.typeLowering.irType(tz) ?? kIntType;
+    const written = this.writtenDigits(frame, expr);
+    if (written == undefined) {
+      return this.lowering.numberLowering.integerValue(
+        type,
+        `${expr.value}`,
+        tz,
+      );
+    }
+
+    const isWide =
+      answered != undefined &&
+      this.lowering.typeLowering.isDouble(answered) &&
+      !written.startsWith(kHexPrefix);
+    if (isWide) {
+      const wide = this.lowering.values.types.store.plain(TypeKind.Double);
+
+      return {
+        type: kDoubleType,
+        value: this.lowering.ir.realOf(written),
+        tz: wide,
+      };
+    }
+    if (written.startsWith(kHexPrefix)) {
+      const digits = written.slice(kHexPrefix.length);
+
+      return { type, value: this.lowering.ir.hexInteger(type, digits), tz };
+    }
+
+    return this.lowering.numberLowering.integerValue(type, written, tz);
+  }
+
+  private negativeLiteral(
+    frame: Read<Frame>,
+    expr: UnaryExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    const answered = this.lowering.chainLowering.typeOf(expr);
+    if (operand.kind != ExprKind.IntLit || answered == undefined) {
+      return undefined;
+    }
+    if (!this.lowering.typeLowering.isDouble(answered)) {
+      return undefined;
+    }
+
+    const written = this.writtenDigits(frame, operand);
+    if (written == undefined || written.startsWith(kHexPrefix)) {
+      return undefined;
+    }
+
+    const wide = this.lowering.values.types.store.plain(TypeKind.Double);
+
+    return {
+      type: kDoubleType,
+      value: this.lowering.ir.realOf(`-${written}`),
+      tz: wide,
+    };
+  }
+
+  private readonly writtenDigits(
+    frame: Read<Frame>,
+    expr: IntLitExpr,
+  ): string | undefined {
+    const span = expr.text;
+    const module = this.lowering.values.types.program.modules[frame.module];
+    if (span == undefined || module == undefined) {
+      return undefined;
+    }
+
+    const bytes = module.source.text.subarray(span.start, span.end);
+    const written = bytes.toString().replaceAll("_", "").toLowerCase();
+    if (written.startsWith(kHexPrefix)) {
+      return written;
+    }
+
+    if (!this.isDigitText(written)) {
+      return undefined;
+    }
+
+    return written;
+  }
+
+  private readonly isDigitText(text: string): boolean {
+    if (text.length == 0) {
+      return false;
+    }
+
+    for (let index = 0; index < text.length; index++) {
+      const code = text.charCodeAt(index);
+      if (code < kZeroCode || code > kNineCode) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+}

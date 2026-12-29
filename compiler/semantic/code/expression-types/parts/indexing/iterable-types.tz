@@ -1,0 +1,361 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { MethodKind } from "../../../../../program/ast/types/ast.types.classes.tz";
+import { Expr } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  ArgumentSlot,
+  CallTarget,
+} from "../../types/expression-types.types.tz";
+import { kIteratorKey } from "../../../../types/type-questions/const/type-questions.const.tz";
+import { kIterableName } from "../../../index-rules/const/index-rules.const.tz";
+import { kConcurrentMapName } from "../../../../library/fetch-rules/const/fetch-rules.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class IterableTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public iterablePlaceCheck(fn: FunctionDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      const typeRef = tree.typeRefAt(param.typeId);
+      const ref = this.iterableRef(typeRef);
+      if (ref != undefined) {
+        this.iterableParamCheck(fn, ref, module);
+      }
+    }
+
+    const returnType = tree.typeRefAt(fn.returnTypeId);
+    const result = this.iterableRef(returnType);
+    if (result != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        result.loc,
+        Code.IterableNotParameter,
+        kNoDetails,
+      );
+    }
+  }
+
+  private iterableParamCheck(
+    fn: FunctionDecl,
+    ref: TypeRef,
+    module: int,
+  ): void {
+    const word = this.iterableElementText(ref, module);
+    if (fn.place != FunctionPlace.Declared || fn.isArrow) {
+      this.expressionTypes.errors.write(
+        module,
+        ref.loc,
+        Code.IterableNotParameter,
+        kNoDetails,
+      );
+
+      return;
+    }
+    if (fn.role?.method == MethodKind.Constructor) {
+      this.expressionTypes.errors.write(
+        module,
+        ref.loc,
+        Code.IterableConstructor,
+        { word },
+      );
+
+      return;
+    }
+    if (fn.role == undefined && !this.isTopFunction(fn, module)) {
+      this.expressionTypes.errors.write(module, ref.loc, Code.IterableNested, {
+        word,
+      });
+    }
+  }
+
+  public readonly isTopFunction(fn: FunctionDecl, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const items =
+      tree.stmtsOf(
+        this.expressionTypes.types.program.modules[module]?.file.itemsList,
+      ) ?? [];
+
+    return items.some((one) => one.id == fn.id);
+  }
+
+  private readonly iterableRef(root: TypeRef | undefined): TypeRef | undefined {
+    if (root == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.aliasGrowthResolver.namedRefs(
+      root,
+      kIterableName,
+    )[0];
+  }
+
+  private iterableElementText(ref: TypeRef, module: int): string {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.typeRefsOf(ref.argsList)[0];
+    if (arg == undefined) {
+      return "T";
+    }
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const type = this.expressionTypes.types.typeResolver.resolve(arg, context);
+
+    return this.expressionTypes.types.typeText.typeText(type);
+  }
+
+  public iterableAnnotationCheck(ref: TypeRef | undefined, module: int): void {
+    const found = this.iterableRef(ref);
+    if (found != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        found.loc,
+        Code.IterableNotParameter,
+        kNoDetails,
+      );
+    }
+  }
+
+  public iterableArgumentCheck(
+    slot: ArgumentSlot,
+    to: Type,
+    target: Read<CallTarget>,
+    module: int,
+  ): boolean {
+    const wanted = this.expressionTypes.types.indexRules.iterableItem(to);
+    if (wanted == undefined) {
+      return false;
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      slot.expr,
+      undefined,
+      module,
+    );
+    if (given.kind == TypeKind.Error) {
+      return true;
+    }
+
+    const item = this.iteratedItem(given);
+    const second = target.checks?.method ?? "";
+    const word = this.expressionTypes.types.typeText.typeText(given);
+    const other = this.expressionTypes.types.typeText.typeText(wanted);
+    if (item == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.IterableNotIterable,
+        {
+          word,
+          other,
+          second,
+        },
+      );
+
+      return true;
+    }
+    if (
+      item.kind == TypeKind.Error ||
+      this.expressionTypes.types.typeConversion.converts(item, wanted)
+    ) {
+      return true;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      target.loc,
+      Code.IterableElements,
+      {
+        word,
+        first: this.expressionTypes.types.typeText.typeText(item),
+        other,
+        second,
+      },
+    );
+
+    return true;
+  }
+
+  public iteratedItem(given: Type): Type | undefined {
+    const base = this.expressionTypes.types.typeQuestions.apparent(given);
+
+    switch (base.kind) {
+      case TypeKind.Array:
+        return this.expressionTypes.types.store.itemOf(base);
+      case TypeKind.String:
+      case TypeKind.Template:
+        return this.expressionTypes.types.store.plain(TypeKind.String);
+      case TypeKind.Iterator:
+        return this.expressionTypes.types.store.iteratorShapeOf(base).yielded;
+      case TypeKind.Dict:
+        return this.expressionTypes.types.indexRules.iteratedDictItem(
+          base.dict,
+          this.expressionTypes.types.store.keyOf(base),
+          this.expressionTypes.types.store.valueOf(base),
+        );
+      case TypeKind.Instance:
+        return this.instanceItem(base);
+      case TypeKind.Object:
+        return this.expressionTypes.matchTypes.matchItem(base);
+      case TypeKind.Error:
+        return base;
+      default:
+        return undefined;
+    }
+  }
+
+  public instanceItem(instance: InstanceType): Type | undefined {
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const entryLookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      kIteratorKey,
+    );
+
+    const entry = entryLookup.entry;
+    const method = entry?.methods[0];
+    if (entry == undefined || method == undefined) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, method);
+    if (type.kind != TypeKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const result = this.expressionTypes.types.store.returnTypeOf(type);
+    if (result.kind != TypeKind.Iterator) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.iteratorShapeOf(result).yielded;
+  }
+
+  public isChangingWalk(type: Type): boolean {
+    const isOwn =
+      type.kind == TypeKind.Instance &&
+      !this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        type.module,
+        type.loc,
+      );
+    if (type.kind != TypeKind.Instance || !isOwn) {
+      return false;
+    }
+
+    const method = this.expressionTypes.instanceTypes.classMember(
+      type,
+      kIteratorKey,
+    ).entry?.methods[0];
+    if (method == undefined) {
+      return false;
+    }
+
+    return method.role?.isReadonly != true;
+  }
+
+  public instanceLoopCheck(
+    loop: Expr,
+    instance: InstanceType,
+    module: int,
+  ): void {
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      )
+    ) {
+      return;
+    }
+
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      kIteratorKey,
+    );
+    const entry = lookup.entry;
+    const word = this.expressionTypes.types.typeText.typeText(instance);
+    if (!lookup.isKnown) {
+      return;
+    }
+    if (entry == undefined && this.isConcurrentMap(instance)) {
+      this.expressionTypes.errors.write(
+        module,
+        loop.loc,
+        Code.ForOfConcurrentMap,
+        kNoDetails,
+      );
+
+      return;
+    }
+    if (entry == undefined) {
+      this.expressionTypes.errors.write(module, loop.loc, Code.ForOfCannot, {
+        word,
+      });
+
+      return;
+    }
+
+    const method = entry.methods[0];
+    if (method == undefined) {
+      return;
+    }
+
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, method);
+    if (type.kind != TypeKind.Function) {
+      return;
+    }
+
+    const result = this.expressionTypes.types.store.returnTypeOf(type);
+    const isOpen =
+      result.kind == TypeKind.Iterator ||
+      result.kind == TypeKind.Error ||
+      this.expressionTypes.types.indexRules.hasNextMethod(result);
+    if (isOpen) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      loop.loc,
+      Code.IteratorMethodResult,
+      {
+        word,
+        first: this.expressionTypes.types.typeText.typeText(result),
+      },
+    );
+  }
+
+  private readonly isConcurrentMap(instance: InstanceType): boolean {
+    return (
+      this.expressionTypes.types.moduleQuestions.isTypedLibrary(
+        instance.module,
+      ) && instance.name == kConcurrentMapName
+    );
+  }
+}

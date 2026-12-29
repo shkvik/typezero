@@ -1,0 +1,599 @@
+import {
+  CallExpr,
+  Expr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kArrayModule,
+  kBooleanType,
+  kIntType,
+  kPointerType,
+  kJoinComma,
+  kValuesModule,
+  kTextModule,
+} from "../const/lowering.const.tz";
+import {
+  EachLoop,
+  Frame,
+  GivenText,
+  IrValue,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ArrayMethodLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  private arrayAt(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (object.kind != TypeKind.Array || argument == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of method array.at",
+      );
+
+      return undefined;
+    }
+
+    const item = this.lowering.values.types.store.itemOf(object);
+    const empty = this.lowering.values.types.store.plain(TypeKind.Undefined);
+    const result = this.lowering.values.types.store.unionOf([item, empty]);
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    const int = this.lowering.values.types.store.integer(64, false);
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.arrayLiteralLowering.wantedValue(
+      frame,
+      expr,
+      int,
+    );
+    if (array == undefined || given == undefined) {
+      return undefined;
+    }
+
+    const index = this.lowering.operatorLowering.toLong(frame, given).value;
+    const length = this.lowering.arrayLowering.arrayLength(frame, array.value);
+    const zero = this.lowering.ir.zero(kIntType);
+    const isFromEnd = frame.made.integerCompare(
+      IrIntPredicate.SignedLess,
+      index,
+      zero,
+    );
+    const fromEnd = frame.made.binary(IrOpcode.Add, index, length);
+    const position = frame.made.select(isFromEnd, fromEnd, index);
+    const read = this.lowering.arrayLowering.checkedRead(
+      frame,
+      array,
+      position,
+      item,
+      result,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return read;
+  }
+
+  public arrayMethod(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    if (object.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    switch (member.name) {
+      case "push":
+        return this.lowering.arrayLowering.arrayCall(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "at":
+        return this.arrayAt(frame, call, member, object);
+      case "some":
+      case "every":
+      case "find":
+      case "findIndex":
+      case "findLast":
+      case "findLastIndex":
+      case "map":
+      case "flatMap":
+      case "forEach":
+      case "retain":
+        return this.lowering.arrayCallbackLowering.callbackMethod(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "filter":
+        return this.lowering.keptListLowering.filteredList(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "reduce":
+      case "reduceRight":
+        return this.lowering.foldLowering.foldedArray(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "includes":
+      case "indexOf":
+      case "lastIndexOf":
+        return this.searched(frame, call, member, object);
+      case "join":
+      case "toString":
+        return this.arrayJoined(frame, call, member);
+      case "fill":
+        return this.lowering.elementTargetLowering.filledArray(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "slice":
+      case "view":
+        return this.lowering.arraySliceLowering.arraySliced(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "drain":
+        return this.lowering.arraySliceLowering.drainedArray(
+          frame,
+          member,
+          object,
+        );
+      case "pop":
+      case "shift":
+        return this.lowering.arraySliceLowering.popped(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "concat":
+        return this.lowering.arraySliceLowering.concatArrays(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "sort":
+        return this.lowering.arrayOrderLowering.sortedArray(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "toSorted":
+      case "toReversed":
+        return this.lowering.listCopyLowering.orderedCopy(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "flat":
+        return this.lowering.listCopyLowering.flattened(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "reverse":
+        return this.lowering.arrayOrderLowering.reversedArray(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "splice":
+        return this.lowering.arrayEditLowering.splicedArray(
+          frame,
+          call,
+          member,
+          object,
+        );
+      case "unshift":
+        return this.lowering.arrayEditLowering.unshiftedArray(
+          frame,
+          call,
+          member,
+          object,
+        );
+      default: {
+        const name = this.lowering.callLowering.calledName(call);
+
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          `a call of method ${name}`,
+        );
+
+        return undefined;
+      }
+    }
+  }
+
+  public eachStart(
+    frame: Read<Frame>,
+    array: LLVMValue,
+    item: Type,
+    from: string = "0",
+    isBack: boolean = false,
+  ): EachLoop | undefined {
+    const element = this.lowering.typeLowering.irType(item);
+    if (element == undefined) {
+      return undefined;
+    }
+
+    const counter = frame.made.slot(kIntType, "each.index");
+    const cond = frame.made.block("each.cond");
+    const body = frame.made.block("each.body");
+    const step = frame.made.block("each.step");
+    const done = frame.made.block("each.done");
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    frame.made.store(this.lowering.ir.integer(kIntType, from), counter);
+    frame.made.open(cond);
+
+    const turn = frame.made.load(kIntType, counter);
+    const length = this.lowering.arrayLowering.arrayLength(frame, array);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      turn,
+      length,
+    );
+
+    frame.made.conditionalBranch(isInside, body, done);
+    frame.made.open(body);
+
+    let index = turn;
+
+    if (isBack) {
+      const one = this.lowering.ir.integer(kIntType, "1");
+      const last = frame.made.binary(IrOpcode.Sub, length, one);
+
+      index = frame.made.binary(IrOpcode.Sub, last, turn);
+    }
+
+    const data = this.lowering.arrayLowering.arrayData(frame, array);
+    const address = frame.made.element(element, data, index);
+    const value: IrValue = {
+      type: element,
+      value: frame.made.load(element, address),
+      tz: item,
+    };
+    const position: IrValue = { type: kIntType, value: index, tz };
+
+    this.lowering.ledgerLowering.itemNamed(value.value, array, item);
+
+    return { item: value, index: position, turn, counter, cond, step, done };
+  }
+
+  public eachEnd(frame: Read<Frame>, loop: EachLoop): void {
+    frame.made.open(loop.step);
+
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const next = frame.made.binary(IrOpcode.Add, loop.turn, one);
+
+    frame.made.store(next, loop.counter);
+    frame.made.branch(loop.cond);
+    frame.made.open(loop.done);
+  }
+
+  public emptyArray(frame: Read<Frame>, descriptor: LLVMValue): LLVMValue {
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const zero = this.lowering.ir.zero(kIntType);
+    const args: IrValue[] = [
+      { type: kPointerType, value: descriptor, tz },
+      { type: kIntType, value: zero, tz },
+      { type: kIntType, value: zero, tz },
+    ];
+
+    return this.lowering.callLowering.runtimeValue(
+      frame,
+      this.lowering.arrayLowering.arrayMaking(),
+      kPointerType,
+      args,
+    );
+  }
+
+  private searched(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (object.kind != TypeKind.Array || argument == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "these arguments",
+      );
+
+      return undefined;
+    }
+    const args = tree.argumentsOf(call.argsList);
+    if (args.length > 1) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a search from a position",
+      );
+
+      return undefined;
+    }
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (array == undefined || given == undefined) {
+      return undefined;
+    }
+
+    const loc = tree.exprOf(argument.exprId).loc;
+    const wanted = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      this.lowering.values.types.store.itemOf(object),
+      loc,
+    );
+    if (wanted == undefined) {
+      return undefined;
+    }
+
+    const item = this.lowering.values.types.store.itemOf(object);
+    if (this.isPlainElement(item) || this.lowering.boxLowering.isBoxed(item)) {
+      const items = [this.lowering.values.types.store.itemOf(object)];
+      const given = [array, wanted];
+      const target: RuntimeTarget = { module: kArrayModule, name: member.name };
+      const found = this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        items,
+        given,
+        loc,
+      );
+
+      this.lowering.memoryLowering.dropping(frame, wanted);
+      this.lowering.memoryLowering.dropping(frame, array);
+
+      return found;
+    }
+
+    const slot = frame.made.slot(wanted.type, "search.value");
+    const mode = this.searchMode(member.name);
+    const int = this.lowering.values.types.store.integer(64, false);
+    const modeValue = this.lowering.ir.integer(kIntType, `${mode}`);
+    const searchParts: IrValue[] = [
+      { type: kPointerType, value: array.value, tz: int },
+      { type: kPointerType, value: slot, tz: int },
+      { type: kIntType, value: modeValue, tz: int },
+    ];
+    const name = "indexOfValue";
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    frame.made.store(wanted.value, slot);
+
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      searchParts,
+      loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, wanted);
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    if (found == undefined) {
+      return undefined;
+    }
+    if (mode == 2) {
+      const zero = this.lowering.ir.zero(kIntType);
+      const value = frame.made.integerCompare(
+        IrIntPredicate.NotEqual,
+        found.value,
+        zero,
+      );
+      const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+      return { type: kBooleanType, value, tz };
+    }
+
+    return { type: kIntType, value: found.value, tz: int };
+  }
+
+  public isPlainElement(item: Type): boolean {
+    if (this.lowering.optionalLowering.optionalInner(item) != undefined) {
+      return false;
+    }
+
+    const isInstance =
+      item.kind == TypeKind.Instance &&
+      !this.lowering.foreignLowering.isHandleType(item);
+
+    return (
+      this.lowering.typeLowering.isInteger(item) ||
+      this.lowering.typeLowering.isBoolean(item) ||
+      this.lowering.typeLowering.isString(item) ||
+      isInstance
+    );
+  }
+
+  public readonly searchMode(name: string): int {
+    switch (name) {
+      case "lastIndexOf":
+        return 1;
+      case "includes":
+        return 2;
+      default:
+        return 0;
+    }
+  }
+
+  private arrayJoined(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, object);
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (array == undefined) {
+      return undefined;
+    }
+
+    const separator = this.optionalText(frame, tree.exprAt(argument?.exprId));
+    if (separator == undefined) {
+      return undefined;
+    }
+    if (this.isTextArray(array.tz)) {
+      return this.textsJoined(frame, call, array, separator);
+    }
+    if (
+      this.lowering.dateLowering.isDateType(
+        this.lowering.arrayLowering.itemOf(array.tz),
+      )
+    ) {
+      const texts = this.lowering.dateLowering.dateTexts(
+        frame,
+        array,
+        call.loc,
+      );
+      if (texts == undefined) {
+        return undefined;
+      }
+
+      return this.textsJoined(frame, call, texts, separator);
+    }
+
+    return this.valuesJoined(frame, call, array, separator);
+  }
+
+  private valuesJoined(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    separator: Read<GivenText>,
+  ): IrValue | undefined {
+    let cut = separator.text;
+
+    if (separator.given == 0) {
+      cut = this.lowering.stringLowering.stringValue(kJoinComma);
+    }
+
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const raw: IrValue = { type: kPointerType, value: array.value, tz };
+    const name = "joinedValues";
+    const target: RuntimeTarget = { module: kValuesModule, name };
+    const args = [raw, cut];
+    const joined = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      call.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, separator.text);
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return joined;
+  }
+
+  private optionalText(
+    frame: Frame,
+    expr: Expr | undefined,
+  ): GivenText | undefined {
+    if (expr == undefined) {
+      const empty = this.lowering.stringLowering.stringValue("");
+
+      return { value: empty.value, text: empty, given: 0 };
+    }
+
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const text = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      this.lowering.values.types.store.plain(TypeKind.String),
+      expr.loc,
+    );
+    if (text == undefined) {
+      return undefined;
+    }
+
+    return { value: text.value, text, given: 1 };
+  }
+
+  private isTextArray(type: Type): boolean {
+    const item = this.lowering.arrayLowering.itemOf(type) ?? type;
+
+    return (
+      type.kind == TypeKind.Array && this.lowering.typeLowering.isString(item)
+    );
+  }
+
+  private textsJoined(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    separator: Read<GivenText>,
+  ): IrValue | undefined {
+    let cut = separator.text;
+
+    if (separator.given == 0) {
+      cut = this.lowering.stringLowering.stringValue(kJoinComma);
+    }
+
+    const target: RuntimeTarget = { module: kTextModule, name: "join" };
+    const args = [array, cut];
+    const joined = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      call.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, separator.text);
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return joined;
+  }
+}

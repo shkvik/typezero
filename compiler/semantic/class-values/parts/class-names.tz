@@ -1,0 +1,233 @@
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+  NewKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kClassMark,
+  kClassName,
+  kNameJoin,
+} from "../const/class-values.const.tz";
+import { ProgramWalk } from "../program-walk/program-walk.tz";
+import { ClassRefKind, ValueClass } from "../types/class-values.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class ClassNames {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public exprsWalked(): void {
+    const tree = this.classValues.values.types.program.tree;
+    const walk = new ProgramWalk();
+
+    walk.partsNoted(tree, this.classValues.values.types.program.modules);
+
+    for (const module of this.classValues.values.types.program.modules) {
+      if (module.source.isLibrary) {
+        continue;
+      }
+
+      walk.module(tree, module);
+
+      for (const id of walk.classes) {
+        this.classValues.classValuesContext.walkedClasses.push({
+          id,
+          module: module.id,
+        });
+      }
+      for (const id of walk.functions) {
+        const fn = tree.functionOf(id);
+
+        this.classValues.classValuesContext.walkedFunctions.push({
+          id,
+          module: module.id,
+        });
+        this.classValues.classValuesContext.functionIds.set(
+          `${module.id} ${fn.loc}`,
+          id,
+        );
+      }
+      for (const id of walk.exprs) {
+        this.classValues.classValuesContext.walked.push({
+          id,
+          module: module.id,
+        });
+        this.staticNoted(tree.exprOf(id));
+      }
+    }
+  }
+
+  private staticNoted(expr: Expr): void {
+    if (expr.kind == ExprKind.Binary && expr.op == BinaryOp.InstanceOf) {
+      this.classValues.classValuesContext.statics.add(expr.rhsId);
+    }
+    if (expr.kind == ExprKind.Member && expr.name != "name") {
+      this.classValues.classValuesContext.statics.add(expr.objectId);
+    }
+    if (expr.kind == ExprKind.New && expr.form.kind == NewKind.Callee) {
+      this.classValues.classValuesContext.statics.add(expr.form.calleeId);
+    }
+    if (expr.kind == ExprKind.Call) {
+      this.classValues.classRecords.recordKeyNoted(expr);
+      this.classValues.classValuesContext.callees.add(expr.calleeId);
+    }
+  }
+
+  public classesFound(): void {
+    const tree = this.classValues.values.types.program.tree;
+
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(id);
+      const owner = this.classValues.values.classTypes.classOfName(
+        expr,
+        module,
+      );
+      if (this.classValues.classValuesContext.statics.has(id)) {
+        continue;
+      }
+      if (this.classValues.values.classValueTypes.isPlainClass(expr, module)) {
+        this.classValues.classValuesContext.arePlainsUsed = true;
+      }
+      if (owner != undefined) {
+        this.classNoted(owner.decl, owner.module);
+      }
+    }
+  }
+
+  public classNoted(decl: ClassDecl, module: int): ValueClass {
+    const known = this.classValues.classValuesContext.classes.get(decl.id);
+    if (known != undefined) {
+      const { number, declId, name, written } = known;
+
+      return { number, declId, module: known.module, name, written };
+    }
+
+    const name = decl.name ?? "";
+    const written = `${name}${kNameJoin}${module}`;
+    const number = this.classValues.classValuesContext.classes.size + 1;
+    const made: ValueClass = {
+      number,
+      declId: decl.id,
+      module,
+      name,
+      written,
+    };
+
+    this.classValues.classValuesContext.classes.set(decl.id, made);
+    this.parentNoted(decl, module, number);
+
+    return made;
+  }
+
+  private parentNoted(decl: ClassDecl, module: int, number: int): void {
+    const type = this.classValues.values.types.declaredResolver.classInstance(
+      module,
+      decl,
+      [],
+    );
+    const base = this.classValues.values.types.typeQuestions.baseClassOf(type);
+    if (base != undefined && base.kind == TypeKind.Instance) {
+      this.classValues.classValuesContext.parents.set(number, base.name);
+    }
+  }
+
+  public refsWritten(): void {
+    for (const {
+      module,
+      loc,
+      kind,
+    } of this.classValues.values.types.classes.allRefs()) {
+      if (
+        this.classValues.values.types.moduleQuestions.isLibraryModule(module)
+      ) {
+        continue;
+      }
+
+      let start = loc;
+      let end = this.classValues.classTexts.wordEnd(module, loc);
+
+      if (kind == ClassRefKind.TypeOf) {
+        const index = this.classValues.classTexts.tokenIndex(module, loc);
+        const isWord =
+          this.classValues.classTexts.wordAt(module, loc) == "typeof";
+        const before = this.classValues.classValuesContext.moduleTexts.token(
+          module,
+          index - 1,
+        )?.start;
+        const after = this.classValues.classValuesContext.moduleTexts.token(
+          module,
+          index + 1,
+        )?.end;
+
+        start = isWord ? loc : (before ?? loc);
+        end = isWord ? (after ?? end) : end;
+      }
+
+      this.classValues.classTexts.nameUsed(kClassName, module);
+      this.classValues.classValuesContext.moduleTexts.edited(
+        module,
+        start,
+        end,
+        kClassName,
+      );
+    }
+  }
+
+  public namesWritten(): void {
+    const tree = this.classValues.values.types.program.tree;
+
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (
+        expr.kind != ExprKind.Name ||
+        this.classValues.classValuesContext.statics.has(id)
+      ) {
+        continue;
+      }
+
+      if (this.classValues.values.classValueTypes.isPlainClass(expr, module)) {
+        this.nameWritten(expr, `${expr.name}${kClassMark}`, module);
+
+        continue;
+      }
+
+      const owner = this.classValues.values.classTypes.classOfName(
+        expr,
+        module,
+      );
+      if (owner == undefined) {
+        continue;
+      }
+
+      const known = this.classNoted(owner.decl, owner.module);
+
+      this.nameWritten(expr, `${known.written}${kClassMark}`, module);
+    }
+  }
+
+  private nameWritten(expr: Expr, text: string, module: int): void {
+    const end = this.classValues.classTexts.wordEnd(module, expr.loc);
+
+    this.classValues.classTexts.nameUsed(text, module);
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      expr.loc,
+      end,
+      text,
+    );
+  }
+
+  public readonly isClassValue(expr: Expr): boolean {
+    const type = this.classValues.values.answers.typeOf(expr);
+
+    return type != undefined && type.kind == TypeKind.Class;
+  }
+}

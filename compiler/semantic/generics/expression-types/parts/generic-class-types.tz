@@ -1,0 +1,426 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  MemberExpr,
+  NewExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionShape,
+  FunctionType,
+  GiveKind,
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { messageText } from "../../../../diagnostic/message.tz";
+import { Finding } from "../../../../diagnostic/types/message.types.tz";
+import { kNewWord } from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  CallTarget,
+  ClassMemberEntry,
+  GenericTarget,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { kConstructorName } from "../../../code/object-rules/const/object-rules.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class GenericClassTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public genericMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    entry: Read<ClassMemberEntry>,
+    method: FunctionDecl,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const most = tree.typeParamsOf(method.typeParamsList).length;
+    const typeArgsItem = tree.typeRefsOf(member.typeArgsList);
+    if (typeArgsItem.length > most) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.TypeArgumentsTooMany,
+        {
+          word: member.name,
+          other:
+            this.expressionTypes.types.genericCallRules.typeArgumentText(most),
+          first: `${tree.typeRefsOf(member.typeArgsList).length}`,
+        },
+      );
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const shape = this.genericMethodShape(entry, method);
+    if (shape == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const part = this.expressionTypes.instanceTypes.partOf(entry.owner, method);
+    const home = this.expressionTypes.instanceTypes.partModule(
+      part,
+      entry.instance.module,
+    );
+    const generic: GenericTarget = {
+      name: member.name,
+      params: this.expressionTypes.types.typeSubstitution.parameterTypes(
+        home,
+        tree.typeParamsOf(method.typeParamsList),
+      ),
+      decls: tree.typeParamsOf(method.typeParamsList),
+      home,
+      shape,
+      loc: member.loc,
+      typeArgs: tree.typeRefsOf(member.typeArgsList),
+      isLenient: false,
+    };
+
+    return this.expressionTypes.genericTypes.genericCall(
+      generic,
+      expr.argsList,
+      tree.argumentsOf(expr.argsList),
+      wanted,
+      module,
+    );
+  }
+
+  private genericMethodShape(
+    entry: Read<ClassMemberEntry>,
+    method: FunctionDecl,
+  ): FunctionShape | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner = entry.owner;
+    const instance = entry.instance;
+
+    const typeParams = tree.typeParamsOf(owner.typeParamsList);
+    if (typeParams.length == 0) {
+      const type = this.expressionTypes.classTypes.methodFunction(
+        owner,
+        method,
+        instance.module,
+      );
+      if (type.kind != TypeKind.Function) {
+        return undefined;
+      }
+
+      return this.expressionTypes.types.store.functionShapeOf(type);
+    }
+
+    const written = tree.typeRefAt(method.returnTypeId);
+    const sites = this.expressionTypes.types.classRules.parameterSites(method);
+    if (written == undefined || sites == undefined) {
+      return undefined;
+    }
+
+    const part = this.expressionTypes.instanceTypes.partOf(owner, method);
+    const home = this.expressionTypes.instanceTypes.partModule(
+      part,
+      instance.module,
+    );
+    const context = this.expressionTypes.types.memberResolver.classContext(
+      instance,
+      tree.typeParamsOf(part.typeParamsList),
+      home,
+    );
+    const type = this.expressionTypes.types.signatureResolver.signature(
+      sites,
+      written,
+      context,
+    );
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.functionShapeOf(type);
+  }
+
+  public genericNew(
+    expr: NewExpr,
+    decl: ClassDecl,
+    home: int,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      home,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      home,
+      decl,
+      params,
+    );
+    const word = decl.name ?? "";
+
+    if (instance.kind != TypeKind.Instance) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (decl.isAbstract) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.AbstractNew, {
+        word,
+      });
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const maker = this.expressionTypes.newCallTypes.makerOf(instance, decl);
+    if (maker == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const constructors = tree.functionsOf(maker.owner.constructorsList);
+    const chosen = constructors[0];
+
+    if (constructors.length > 1) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (chosen == undefined && tree.argumentsOf(expr.argsList).length > 0) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.NoConstructor, {
+        word,
+      });
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const loc = expr.loc;
+
+    if (chosen != undefined) {
+      const access =
+        this.expressionTypes.types.classRules.classAccessOf(chosen);
+
+      this.expressionTypes.instanceTypes.reportAccess(
+        maker.owner,
+        access,
+        kConstructorName,
+        loc,
+        module,
+      );
+    }
+
+    const made = this.makerTarget(maker, chosen, loc);
+    if (made == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const shape = this.expressionTypes.types.store.shaped(
+      undefined,
+      made.params.slice(),
+      instance,
+      GiveKind.Own,
+    );
+    const generic: GenericTarget = {
+      name: `${kNewWord}${word}`,
+      params,
+      decls: tree.typeParamsOf(decl.typeParamsList),
+      home,
+      shape,
+      loc,
+      typeArgs: [],
+      isLenient: false,
+    };
+
+    return this.expressionTypes.genericTypes.genericCall(
+      generic,
+      expr.argsList,
+      tree.argumentsOf(expr.argsList),
+      wanted,
+      module,
+    );
+  }
+
+  public copyVariantsCheck(
+    expr: NewExpr,
+    made: Type,
+    decl: ClassDecl,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (
+      made.kind != TypeKind.Instance ||
+      tree.typeParamsOf(decl.typeParamsList).length == 0
+    ) {
+      return;
+    }
+
+    const isOpen = this.expressionTypes.types.store
+      .argsOf(made)
+      .some((arg) => arg.kind == TypeKind.TypeParameter);
+    if (isOpen) {
+      return;
+    }
+
+    const found = this.copyVariantsFinding(made, decl);
+    if (found == undefined) {
+      return;
+    }
+
+    const names = tree
+      .typeParamsOf(decl.typeParamsList)
+      .map((param) => param.name);
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.GenericClassRefused,
+      {
+        word: decl.name ?? "",
+        first: this.expressionTypes.requirementTypes.bindingsText(
+          names,
+          this.expressionTypes.types.store.argsOf(made),
+        ),
+        other: messageText(found.code, found.details),
+      },
+    );
+  }
+
+  private copyVariantsFinding(
+    made: InstanceType,
+    decl: ClassDecl,
+  ): Finding | undefined {
+    const groups = this.expressionTypes.overloadTypes.variantGroups(decl);
+
+    for (const variants of groups) {
+      const found = this.copyPairsFinding(made, decl, variants);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private copyPairsFinding(
+    made: InstanceType,
+    decl: ClassDecl,
+    variants: Read<FunctionDecl[]>,
+  ): Finding | undefined {
+    if (variants.length < 2) {
+      return undefined;
+    }
+
+    const home = made.module;
+    const own = variants.map((fn) =>
+      this.expressionTypes.classHeritageTypes.ownMethodType(decl, fn, home),
+    );
+    const copied = variants.map((fn) => this.copiedMethodType(made, decl, fn));
+    const what = this.expressionTypes.overloadTypes.variantsWhat(variants);
+
+    for (let later = 1; later < variants.length; later++) {
+      for (let earlier = 0; earlier < later; earlier++) {
+        const first = variants[earlier];
+        const second = variants[later];
+        const ownFirst = own[earlier];
+        const ownSecond = own[later];
+        const one = copied[earlier];
+        const other = copied[later];
+        if (first == undefined || second == undefined) {
+          continue;
+        }
+        if (ownFirst == undefined || ownSecond == undefined) {
+          continue;
+        }
+        if (one == undefined || other == undefined) {
+          continue;
+        }
+
+        const declared =
+          this.expressionTypes.types.overloadRules.variantPairCheck(
+            first,
+            second,
+            ownFirst,
+            ownSecond,
+            what,
+          );
+        if (declared.value) {
+          continue;
+        }
+
+        const checked =
+          this.expressionTypes.types.overloadRules.variantPairCheck(
+            first,
+            second,
+            one,
+            other,
+            what,
+          );
+        const error = checked.error;
+        if (error != undefined) {
+          return { code: error.code, details: error.details };
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  private copiedMethodType(
+    made: InstanceType,
+    decl: ClassDecl,
+    method: FunctionDecl,
+  ): FunctionType | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const sites = this.expressionTypes.types.classRules.parameterSites(method);
+    if (sites == undefined) {
+      return undefined;
+    }
+
+    const part = this.expressionTypes.instanceTypes.partOf(decl, method);
+    const home = this.expressionTypes.instanceTypes.partModule(
+      part,
+      made.module,
+    );
+    const context = this.expressionTypes.types.memberResolver.classContext(
+      made,
+      tree.typeParamsOf(part.typeParamsList),
+      home,
+    );
+
+    this.expressionTypes.errors.beginTrial();
+
+    const type = this.expressionTypes.types.signatureResolver.signature(
+      sites,
+      tree.typeRefAt(method.returnTypeId),
+      context,
+    );
+
+    this.expressionTypes.errors.endTrial();
+
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return type;
+  }
+
+  private makerTarget(
+    maker: Read<ClassMemberEntry>,
+    chosen: FunctionDecl | undefined,
+    loc: int,
+  ): CallTarget | undefined {
+    if (chosen == undefined) {
+      return { params: [], rest: false, loc, isLenient: false };
+    }
+
+    return this.expressionTypes.newCallTypes.constructorTarget(
+      maker,
+      chosen,
+      loc,
+    );
+  }
+}

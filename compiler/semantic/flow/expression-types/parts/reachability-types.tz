@@ -1,0 +1,180 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  IfStmt,
+  Stmt,
+  StmtKind,
+  SwitchStmt,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  kExitName,
+  kPanicName,
+  kProcessName,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class ReachabilityTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly isExitCall(expr: Expr, module: int): boolean {
+    return this.isExit(expr, module);
+  }
+
+  public readonly isCoveredSwitch(statement: SwitchStmt, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const hasDefault = tree
+      .casesOf(statement.casesList)
+      .some((option) => tree.exprAt(option.testId) == undefined);
+
+    return (
+      hasDefault ||
+      this.expressionTypes.expressionTypesContext.coveredSwitches.has(
+        `${module} ${statement.loc}`,
+      )
+    );
+  }
+
+  public readonly isAlwaysReturning(
+    statement: Stmt | undefined,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (statement == undefined) {
+      return false;
+    }
+
+    switch (statement.kind) {
+      case StmtKind.Return:
+        return true;
+      case StmtKind.Expr:
+        const expr = tree.exprOf(statement.exprId);
+
+        return this.isExit(expr, module);
+      case StmtKind.Block:
+        return tree
+          .stmtsOf(statement.bodyList)
+          .some((one) => this.isAlwaysReturning(one, module));
+      case StmtKind.If:
+        return this.isIfReturning(statement, module);
+      case StmtKind.While:
+      case StmtKind.DoWhile:
+        return (
+          this.expressionTypes.types.expressionShapes.isTrueLiteral(
+            tree.exprOf(statement.condId),
+          ) &&
+          !this.expressionTypes.types.expressionShapes.hasBreak(
+            tree.stmtOf(statement.bodyId),
+          )
+        );
+      case StmtKind.For:
+        return (
+          this.expressionTypes.types.expressionShapes.isForever(
+            tree.exprAt(statement.condId),
+          ) &&
+          !this.expressionTypes.types.expressionShapes.hasBreak(
+            tree.stmtAt(statement.bodyId),
+          )
+        );
+      case StmtKind.Switch:
+        return this.isSwitchReturning(statement, module);
+      case StmtKind.Labeled:
+        return (
+          this.isAlwaysReturning(tree.stmtOf(statement.bodyId), module) &&
+          !this.expressionTypes.types.expressionShapes.hasBreak(
+            tree.stmtOf(statement.bodyId),
+          )
+        );
+      default:
+        return false;
+    }
+  }
+
+  private readonly isExit(expr: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind == ExprKind.Name) {
+      return (
+        callee.name == kPanicName &&
+        this.expressionTypes.nameTypes.isLibraryName(callee, module)
+      );
+    }
+    if (callee.kind != ExprKind.Member || callee.name != kExitName) {
+      return false;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+    if (owner.kind != ExprKind.Name || owner.name != kProcessName) {
+      return false;
+    }
+
+    return (
+      this.expressionTypes.variableTypes.record(module)?.uses.get(owner.loc)
+        ?.symbol == undefined
+    );
+  }
+
+  private readonly isIfReturning(statement: IfStmt, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const cond = tree.exprOf(statement.condId);
+    const literal =
+      this.expressionTypes.types.expressionShapes.literalCondition(cond);
+    const elseStmt = tree.stmtAt(statement.elseStmtId);
+    if (literal == true && elseStmt == undefined) {
+      const thenStmt = tree.stmtOf(statement.thenStmtId);
+
+      return this.isAlwaysReturning(thenStmt, module);
+    }
+
+    const isEmptyThen =
+      tree.stmtOf(statement.thenStmtId).kind == StmtKind.Empty;
+    if (literal == false && isEmptyThen) {
+      return this.isAlwaysReturning(elseStmt, module);
+    }
+    if (elseStmt == undefined) {
+      return false;
+    }
+
+    return (
+      this.isAlwaysReturning(tree.stmtOf(statement.thenStmtId), module) &&
+      this.isAlwaysReturning(elseStmt, module)
+    );
+  }
+
+  private readonly isSwitchReturning(
+    statement: SwitchStmt,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const cases = tree.casesOf(statement.casesList);
+    const last = cases[cases.length - 1];
+    if (!this.isCoveredSwitch(statement, module) || last == undefined) {
+      return false;
+    }
+
+    const isLeaving = cases.some((option) =>
+      tree
+        .stmtsOf(option.bodyList)
+        .some((one) =>
+          this.expressionTypes.types.expressionShapes.hasBreak(one),
+        ),
+    );
+    if (isLeaving) {
+      return false;
+    }
+
+    return tree
+      .stmtsOf(last.bodyList)
+      .some((one) => this.isAlwaysReturning(one, module));
+  }
+}

@@ -1,0 +1,505 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ClassDecl,
+  FieldKind,
+  MethodKind,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kSuperName,
+  kSwapName,
+  kThisName,
+} from "../../const/expression-types.const.tz";
+import { StaticOwner, ThisPlace } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ClassRuleTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public memberTargetDeclared(
+    target: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const objectExpr = tree.exprOf(target.objectId);
+    const owner = this.expressionTypes.classTypes.staticOwner(
+      objectExpr,
+      module,
+    );
+    if (owner != undefined) {
+      return this.staticTargetDeclared(target, owner, module);
+    }
+
+    if (
+      this.expressionTypes.objectRuleTypes.undefinedTargetCheck(target, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const targetObject = tree.exprOf(target.objectId);
+    const keyed = this.expressionTypes.dictSourceTypes.recordValueOf(
+      targetObject,
+      module,
+    );
+    if (keyed != undefined) {
+      return keyed;
+    }
+
+    const declared = this.expressionTypes.assignmentCheckTypes.fieldDeclared(
+      target,
+      module,
+    );
+
+    if (this.isMadeThis(tree.exprOf(target.objectId), module)) {
+      return declared;
+    }
+
+    const object = this.expressionTypes.expressionTyping.peekType(
+      tree.exprOf(target.objectId),
+      module,
+    );
+
+    if (object.kind == TypeKind.Instance) {
+      this.instanceTargetCheck(target, object, module);
+    }
+    if (
+      object.kind == TypeKind.Instance &&
+      this.isMethodTarget(target, object)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.objectFitTypes.objectTargetCheck(
+      target,
+      object,
+      module,
+    );
+
+    return declared;
+  }
+
+  private isMethodTarget(target: MemberExpr, object: InstanceType): boolean {
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        object.module,
+        object.loc,
+      )
+    ) {
+      return false;
+    }
+
+    const entryLookup = this.expressionTypes.instanceTypes.classMember(
+      object,
+      target.name,
+    );
+
+    const entry = entryLookup.entry;
+
+    return entry != undefined && entry.field == undefined && !entry.isStatic;
+  }
+
+  private readonly isMadeThis(object: Expr, module: int): boolean {
+    const isThis = object.kind == ExprKind.Name && object.name == kThisName;
+
+    return (
+      isThis && !this.expressionTypes.classTypes.isThisName(object, module)
+    );
+  }
+
+  public instanceTargetCheck(
+    target: MemberExpr,
+    object: Type,
+    module: int,
+  ): void {
+    if (
+      object.kind != TypeKind.Instance ||
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        object.module,
+        object.loc,
+      )
+    ) {
+      return;
+    }
+
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      object,
+      target.name,
+    );
+    const entry = lookup.entry;
+    const word = target.name;
+
+    if (!lookup.isKnown) {
+      return;
+    }
+    if (entry == undefined) {
+      const first = this.expressionTypes.types.typeText.typeText(object);
+
+      this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.PropertyMissing,
+        {
+          word,
+          first,
+        },
+      );
+
+      return;
+    }
+
+    const owner = entry.owner;
+    const first = owner.name ?? "";
+    const field = entry.field;
+
+    if (entry.isStatic) {
+      return;
+    }
+    if (field == undefined) {
+      return this.methodTargetReport(object, target, owner, module);
+    }
+    if (
+      this.expressionTypes.instanceTypes.checkAccess(
+        entry,
+        field.access,
+        target,
+        module,
+      )
+    ) {
+      return;
+    }
+    if (!field.readonly) {
+      return;
+    }
+    if (!this.isConstructorOf(owner)) {
+      return this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.ReadOnlyField,
+        {
+          word,
+          first,
+        },
+      );
+    }
+    if (this.expressionTypes.classInitTypes.isFieldFilled(target, module)) {
+      this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.ReadonlyFilledTwice,
+        {
+          word,
+          first,
+        },
+      );
+    }
+  }
+
+  public placeTargetsCheck(call: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (
+      callee.kind != ExprKind.Name ||
+      !this.expressionTypes.stepTypes.isPlaceCall(callee, module)
+    ) {
+      return;
+    }
+
+    const count = callee.name == kSwapName ? 2 : 1;
+
+    for (const argument of tree.argumentsOf(call.argsList).slice(0, count)) {
+      const expr = tree.exprOf(argument.exprId);
+      const place = this.placeUnder(expr);
+
+      this.placeTargetCheck(place, module);
+    }
+  }
+
+  private readonly placeUnder(expr: Expr): Expr {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let place = expr;
+    while (place.kind == ExprKind.Cast) {
+      place = tree.exprOf(place.operandId);
+    }
+
+    return place;
+  }
+
+  private placeTargetCheck(place: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (place.kind == ExprKind.Member) {
+      this.memberTargetDeclared(place, module);
+
+      return;
+    }
+    if (place.kind != ExprKind.Index) {
+      return;
+    }
+
+    const objectExpr = tree.exprOf(place.objectId);
+    const object = this.expressionTypes.expressionTyping.peekType(
+      objectExpr,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    const problem = this.expressionTypes.types.flowRules.tupleWriteCheck(
+      place,
+      base,
+    );
+
+    this.expressionTypes.errors.writeFound(module, problem);
+  }
+
+  private readonly isConstructorOf(owner: ClassDecl): boolean {
+    const method =
+      this.expressionTypes.expressionTypesContext.currentMethods[
+        this.expressionTypes.expressionTypesContext.currentMethods.length - 1
+      ];
+    const current =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    if (method == undefined || current == undefined) {
+      return false;
+    }
+
+    const inner =
+      this.expressionTypes.expressionTypesContext.openFunctions[
+        this.expressionTypes.expressionTypesContext.openFunctions.length - 1
+      ];
+    const isMaker = method.role?.method == MethodKind.Constructor;
+    const isInside = inner != undefined && inner.id != method.id;
+
+    return isMaker && !isInside && current.decl.id == owner.id;
+  }
+
+  private staticTargetDeclared(
+    target: MemberExpr,
+    owner: StaticOwner,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = owner.decl;
+    const name = target.name;
+    const first = decl.name ?? "";
+    const field = tree
+      .fieldsOf(decl.fieldsList)
+      .find((one) => one.name == name && one.form == FieldKind.Static);
+    const isMethod = this.expressionTypes.types.methodIndex
+      .classMethodsNamed(decl, name)
+      .some((one) => this.expressionTypes.types.classRules.isStaticMethod(one));
+
+    if (field != undefined) {
+      this.expressionTypes.instanceTypes.reportAccess(
+        decl,
+        field.access,
+        name,
+        target.loc,
+        module,
+      );
+
+      if (field.readonly) {
+        const word = `${first}.${name}`;
+
+        this.expressionTypes.errors.write(
+          module,
+          target.loc,
+          Code.ReadOnlyStatic,
+          { word },
+        );
+      }
+
+      return this.expressionTypes.classTypes.staticTypeOf(field, owner);
+    }
+    if (isMethod) {
+      this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.StaticMethodReplaced,
+        {
+          word: name,
+          first,
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (tree.typeRefAt(decl.baseId) == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.StaticFieldMissing,
+        {
+          word: name,
+          first,
+        },
+      );
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public thisPlaceCheck(expr: MemberExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    if (!this.expressionTypes.classTypes.isThisName(object, module)) {
+      return false;
+    }
+
+    const place =
+      this.expressionTypes.expressionTypesContext.thisPlaces[
+        this.expressionTypes.expressionTypesContext.thisPlaces.length - 1
+      ];
+    const owner =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    const isStatic =
+      place == ThisPlace.StaticMethod || place == ThisPlace.StaticField;
+    if (!isStatic || owner == undefined) {
+      return false;
+    }
+
+    const first = owner.decl.name ?? "";
+    const word = expr.name;
+    const loc = tree.exprOf(expr.objectId).loc;
+
+    if (place == ThisPlace.StaticField) {
+      this.expressionTypes.errors.write(module, loc, Code.StaticThisField, {
+        word,
+        first,
+      });
+    } else {
+      this.expressionTypes.errors.write(module, loc, Code.StaticThisMethod, {
+        word,
+        first,
+      });
+    }
+
+    return true;
+  }
+
+  public superReadCheck(expr: MemberExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    if (!this.isSuperName(object, module)) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.SuperRead, {
+      word: expr.name,
+    });
+
+    return true;
+  }
+
+  public readonly isSuperName(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kSuperName) {
+      return false;
+    }
+
+    const use = this.expressionTypes.variableTypes
+      .record(module)
+      ?.uses.get(expr.loc);
+
+    return use?.symbol == undefined;
+  }
+
+  public thisInFunction(expr: NameExpr, module: int): boolean {
+    const place =
+      this.expressionTypes.expressionTypesContext.thisPlaces[
+        this.expressionTypes.expressionTypesContext.thisPlaces.length - 1
+      ];
+    if (place != ThisPlace.Function) {
+      return false;
+    }
+
+    const isInMethod =
+      this.expressionTypes.expressionTypesContext.thisPlaces.some(
+        (one) => one == ThisPlace.Method || one == ThisPlace.StaticMethod,
+      );
+    if (!isInMethod) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.ThisInFunction,
+      kNoDetails,
+    );
+
+    return true;
+  }
+
+  private methodTargetReport(
+    object: InstanceType,
+    target: MemberExpr,
+    owner: ClassDecl,
+    module: int,
+  ): void {
+    const word = target.name;
+    const first = object.name;
+    if (
+      !this.expressionTypes.types.moduleQuestions.isTypedLibrary(object.module)
+    ) {
+      return this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.MethodReplaced,
+        {
+          word,
+          first,
+        },
+      );
+    }
+
+    const head = word.slice(0, 1).toUpperCase();
+    const setter = `set${head}${word.slice(1)}`;
+    const foundLookup = this.expressionTypes.instanceTypes.classMember(
+      object,
+      setter,
+    );
+    const found = foundLookup.entry;
+    if (found != undefined && found.field == undefined) {
+      return this.expressionTypes.errors.write(
+        module,
+        target.loc,
+        Code.LibrarySetterMethod,
+        {
+          word,
+          first,
+          other: setter,
+        },
+      );
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      target.loc,
+      Code.LibraryMethodAssigned,
+      {
+        word,
+        first,
+      },
+    );
+  }
+}

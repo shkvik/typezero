@@ -1,0 +1,120 @@
+import { kLeafShape, kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { ActShapeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kBooleanType, kStringType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class TextKeeperLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public keeperOf(
+    frame: Read<Frame>,
+    type: string,
+    flag: LLVMValue | undefined,
+  ): LLVMValue | undefined {
+    if (flag == undefined || type != kStringType) {
+      return undefined;
+    }
+
+    const keeper = frame.made.slot(type, "kept.text");
+
+    this.lowering.actHolderLowering.emptyStarted(frame, type, keeper);
+
+    return keeper;
+  }
+
+  public ownerNoted(place: Read<Place>, nest: int): void {
+    const keeper = place.keeper;
+    if (keeper == undefined) {
+      return this.lowering.loweringContext.ledger.ownerMade(
+        place.pointer,
+        place.flag,
+        nest,
+      );
+    }
+
+    let shape = kNoShape;
+    if (
+      nest != kNoShape ||
+      this.lowering.ledgerLowering.isTrackedItem(place.tz)
+    ) {
+      const inside = this.lowering.actShapeLowering.actShapeOf(place.tz);
+
+      shape = this.lowering.loweringContext.ledger.shapeMade(
+        ActShapeKind.Own,
+        inside,
+        kLeafShape,
+      );
+    }
+
+    this.lowering.ledgerLowering.variableNoted(keeper, place.tz);
+    this.lowering.loweringContext.ledger.ownerMade(keeper, undefined, shape);
+    this.lowering.loweringContext.ledger.ownerMade(
+      place.pointer,
+      place.flag,
+      kNoShape,
+    );
+  }
+
+  public keeperTaken(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    keeper: LLVMValue,
+  ): IrValue {
+    const { type, tz, pointer } = place;
+    const value = frame.made.load(type, keeper);
+
+    this.lowering.actHolderLowering.emptied(frame, type, keeper);
+    this.lowering.actHolderLowering.emptied(frame, type, pointer);
+
+    return { type, value, tz, owned: true };
+  }
+
+  public keeperReleased(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    keeper: LLVMValue,
+  ): void {
+    const old = this.keeperTaken(frame, place, keeper);
+
+    this.lowering.memoryLowering.dropping(frame, old);
+  }
+
+  public keeperFilled(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    value: Read<IrValue>,
+    ownedFlag: LLVMValue | undefined,
+  ): void {
+    const { type, keeper, flag, pointer } = place;
+    if (keeper == undefined || flag == undefined) {
+      return;
+    }
+    if (ownedFlag != undefined) {
+      const none = this.lowering.ir.zero(type);
+      const kept = frame.made.select(ownedFlag, value.value, none);
+
+      this.lowering.loweringContext.ledger.texts.picked(kept);
+      frame.made.store(kept, keeper);
+      frame.made.store(value.value, pointer);
+      frame.made.store(ownedFlag, flag);
+
+      return;
+    }
+    if (!this.lowering.optionalLowering.isOwnedBranch(value)) {
+      this.lowering.actHolderLowering.emptied(frame, type, keeper);
+      frame.made.store(value.value, pointer);
+      frame.made.store(this.lowering.ir.zero(kBooleanType), flag);
+
+      return;
+    }
+
+    frame.made.store(value.value, keeper);
+
+    const kept = frame.made.load(type, keeper);
+
+    frame.made.store(kept, pointer);
+    frame.made.store(this.lowering.ir.integer(kBooleanType, "1"), flag);
+  }
+}

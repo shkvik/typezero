@@ -1,0 +1,691 @@
+import {
+  AssignExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kUriValueNames } from "../../../semantic/code/callback-rules/const/callback-rules.const.tz";
+import {
+  kBooleanType,
+  kChildModule,
+  kFsModule,
+  kIntrinsicsModule,
+  kMemModule,
+  kUnsafeModule,
+  kInspectModule,
+  kVoidType,
+  kCharType,
+  kReplaceName,
+  kSwapName,
+  kTakeName,
+  kDropName,
+  kStructuredCloneName,
+  kStringName,
+  kBooleanName,
+  kArrayCopy,
+  kNumberName,
+  kIoModule,
+  kOsModule,
+  kOsTexts,
+  kReadLineName,
+  kReadTextName,
+  kProcessModule,
+  kPanicName,
+  kParseIntName,
+  kPathModule,
+  kPointerType,
+  kHeldAsName,
+  kHeldJsonName,
+  kStoppedName,
+  kTakenFromName,
+  kGuestShownName,
+  kGuestsClearedName,
+  kParseFloatName,
+  kDateName,
+  kRegExpName,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { SyntheticNode } from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+import { Lowering } from "../lowering.tz";
+
+export class LibraryCallLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  private memCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    const second = tree.argumentsOf(call.argsList)[1];
+    if (first != undefined && callee.name == kTakeName) {
+      const expr = tree.exprOf(first.exprId);
+
+      return this.memTaken(frame, expr);
+    }
+    if (callee.name == kHeldAsName) {
+      return this.lowering.boxPartLowering.boxHeld(frame, call);
+    }
+    if (callee.name == kStoppedName) {
+      return this.lowering.failureLowering.panicCalled(frame, call);
+    }
+    if (callee.name == kGuestShownName || callee.name == kGuestsClearedName) {
+      return this.lowering.consoleLowering.guestCalled(
+        frame,
+        call,
+        callee.name,
+      );
+    }
+    if (first != undefined && callee.name == kHeldJsonName) {
+      return this.lowering.boxPartLowering.jsonHeld(
+        frame,
+        tree.exprOf(first.exprId),
+        call.loc,
+      );
+    }
+    if (first != undefined && callee.name == kTakenFromName) {
+      return this.lowering.mapLowering.mapGiven(
+        frame,
+        tree.exprOf(first.exprId),
+        call,
+      );
+    }
+    if (first != undefined && callee.name == kDropName) {
+      const exprExpr = tree.exprOf(first.exprId);
+
+      return this.memDropped(frame, exprExpr);
+    }
+    if (first == undefined || second == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call",
+      );
+
+      return undefined;
+    }
+    if (callee.name == kReplaceName) {
+      return this.memReplaced(
+        frame,
+        call.loc,
+        tree.exprOf(first.exprId),
+        tree.exprOf(second.exprId),
+      );
+    }
+    if (callee.name == kSwapName) {
+      return this.lowering.memSwapLowering.memSwapped(
+        frame,
+        call.loc,
+        tree.exprOf(first.exprId),
+        tree.exprOf(second.exprId),
+      );
+    }
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      call.loc,
+      "a call of this function",
+    );
+
+    return undefined;
+  }
+
+  private memReplaced(
+    frame: Frame,
+    loc: int,
+    place: Expr,
+    value: Expr,
+  ): IrValue | undefined {
+    if (this.lowering.itemSwapLowering.isOwnItem(frame, place)) {
+      return this.lowering.itemSwapLowering.itemReplaced(frame, place, value);
+    }
+
+    const current = this.lowering.expressionLowering.value(frame, place);
+    if (current == undefined) {
+      return undefined;
+    }
+
+    const handed = this.handedOver(frame, place, current, value);
+    if (handed != undefined) {
+      return handed;
+    }
+
+    const tree = this.lowering.values.types.program.tree;
+    const old = this.lowering.memoryLowering.owning(frame, current);
+    const id = tree.syntheticId(SyntheticNode.ReplaceAssign, value.id);
+    const assignment: AssignExpr = {
+      kind: ExprKind.Assign,
+      id,
+      loc,
+      targetId: place.id,
+      valueId: value.id,
+    };
+
+    this.lowering.assignmentLowering.assigned(frame, assignment);
+
+    return old;
+  }
+
+  private handedOver(
+    frame: Frame,
+    place: Expr,
+    current: IrValue,
+    value: Expr,
+  ): IrValue | undefined {
+    const isPlace =
+      place.kind == ExprKind.Name || place.kind == ExprKind.Member;
+    if (
+      !isPlace ||
+      current.owned == true ||
+      !this.lowering.memoryLowering.isManaged(current.tz)
+    ) {
+      return undefined;
+    }
+
+    const target = this.lowering.assignmentLowering.targetPlace(frame, place);
+    if (target == undefined || target.flag != undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(frame, value);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const converted = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      target.tz,
+      value.loc,
+    );
+    if (converted == undefined) {
+      return undefined;
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, converted);
+
+    return this.handedFrom(frame, target, current, owned);
+  }
+
+  private readonly handedFrom(
+    frame: Read<Frame>,
+    target: Place,
+    current: Read<IrValue>,
+    owned: Read<IrValue>,
+  ): IrValue {
+    if (current.type != target.type) {
+      frame.made.store(owned.value, target.pointer);
+
+      return {
+        type: current.type,
+        value: current.value,
+        tz: current.tz,
+        owned: true,
+      };
+    }
+
+    const before = frame.made.load(target.type, target.pointer);
+
+    frame.made.store(owned.value, target.pointer);
+
+    return { type: target.type, value: before, tz: current.tz, owned: true };
+  }
+
+  public stringCalled(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return this.lowering.stringLowering.stringValue("");
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+
+    return this.lowering.textLowering.aloneValue(frame, expr);
+  }
+
+  private booleanCalled(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return this.lowering.expressionLowering.booleanValue(false);
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const test = this.lowering.expressionLowering.truth(frame, expr);
+    if (test == undefined) {
+      return undefined;
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    return { type: kBooleanType, value: test, tz };
+  }
+
+  private clonedValue(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const type = this.lowering.chainLowering.typeOf(expr);
+    const exprExpr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, exprExpr);
+    if (type == undefined || given == undefined) {
+      return undefined;
+    }
+
+    const objectClone = this.lowering.ownCopyLowering.objectCloneOf(
+      frame,
+      given,
+      type,
+    );
+    if (objectClone != undefined) {
+      return objectClone;
+    }
+    if (
+      !this.lowering.memoryLowering.isManaged(type) ||
+      this.lowering.typeLowering.isString(type) ||
+      this.lowering.values.traitTypes.isCopy(type)
+    ) {
+      return this.lowering.memoryLowering.owning(frame, given);
+    }
+
+    if (this.lowering.jsonValueLowering.isJsonish(type)) {
+      const made = this.lowering.jsonValueLowering.jsonCloned(
+        frame,
+        given,
+        call.loc,
+      );
+
+      this.lowering.memoryLowering.dropping(frame, given);
+
+      return made;
+    }
+
+    const isFlat =
+      type.kind == TypeKind.Array &&
+      (!this.lowering.memoryLowering.isManaged(
+        this.lowering.values.types.store.itemOf(type),
+      ) ||
+        this.lowering.typeLowering.isString(
+          this.lowering.values.types.store.itemOf(type),
+        ));
+    if (!isFlat) {
+      return this.lowering.deepCopyLowering.deepCopied(
+        frame,
+        given,
+        type,
+        call.loc,
+      );
+    }
+
+    const copyingName =
+      this.lowering.runtimeHelperLowering.countsHelper(kArrayCopy);
+
+    const copying = this.lowering.ir.declare(copyingName, kPointerType, [
+      kPointerType,
+    ]);
+    const value = frame.made.call(copying, [given.value]);
+
+    this.lowering.ledgerLowering.copyNoted(value, type);
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return { type: kPointerType, value, tz: type, owned: true };
+  }
+
+  private memDropped(frame: Frame, value: Expr): IrValue | undefined {
+    const place =
+      value.kind == ExprKind.Name
+        ? this.lowering.assignmentLowering.targetPlace(frame, value)
+        : undefined;
+    const empty =
+      place == undefined
+        ? undefined
+        : this.lowering.optionalLowering.undefinedValue(place.tz);
+
+    if (place != undefined && empty != undefined) {
+      this.lowering.memoryLowering.stored(frame, place, empty);
+    } else {
+      const given = this.lowering.expressionLowering.value(frame, value);
+      if (given == undefined) {
+        return undefined;
+      }
+
+      this.lowering.memoryLowering.dropping(frame, given);
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+
+  private memTaken(frame: Frame, place: Expr): IrValue | undefined {
+    const type = this.lowering.chainLowering.typeOf(place);
+    const current = this.lowering.expressionLowering.value(frame, place);
+    if (type == undefined || current == undefined) {
+      return undefined;
+    }
+
+    const empty = this.emptyValueOf(frame, type, place.loc);
+    const target = this.lowering.assignmentLowering.targetPlace(frame, place);
+    if (empty == undefined || target == undefined) {
+      return undefined;
+    }
+
+    const isHanded =
+      current.owned != true &&
+      target.flag == undefined &&
+      this.lowering.memoryLowering.isManaged(current.tz);
+    if (isHanded) {
+      const owned = this.lowering.memoryLowering.owning(frame, empty);
+
+      return this.handedFrom(frame, target, current, owned);
+    }
+
+    const old = this.lowering.memoryLowering.owning(frame, current);
+
+    this.lowering.memoryLowering.stored(frame, target, empty);
+
+    return old;
+  }
+
+  public emptyValueOf(
+    frame: Read<Frame>,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (this.lowering.typeLowering.isString(type)) {
+      return this.lowering.stringLowering.stringValue("");
+    }
+    if (type.kind == TypeKind.Array) {
+      const descriptor = this.lowering.descriptorLowering.descriptor(
+        this.lowering.values.types.store.itemOf(type),
+      );
+      if (descriptor != undefined) {
+        const value = this.lowering.arrayMethodLowering.emptyArray(
+          frame,
+          descriptor,
+        );
+
+        this.lowering.ledgerLowering.arrayNoted(value, type);
+
+        return { type: kPointerType, value, tz: type, owned: true };
+      }
+    }
+
+    const isPlain =
+      type.kind == TypeKind.Int ||
+      type.kind == TypeKind.Double ||
+      type.kind == TypeKind.Boolean ||
+      this.lowering.optionalLowering.optionalInner(type) != undefined;
+    if (isPlain) {
+      return this.lowering.optionalLowering.undefinedValue(type);
+    }
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      loc,
+      "take of a value without an empty one",
+    );
+
+    return undefined;
+  }
+
+  public libraryCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+    module: int,
+  ): IrValue | undefined {
+    if (callee.name == kNumberName) {
+      return this.lowering.failureLowering.numberOf(frame, call);
+    }
+    if (callee.name == kDateName) {
+      return this.lowering.dateLowering.dateNamedCall(frame, call);
+    }
+    if (callee.name == kRegExpName) {
+      const args = this.lowering.values.types.program.tree.argumentsOf(
+        call.argsList,
+      );
+
+      return this.lowering.regexLowering.regexNew(
+        frame,
+        call,
+        args,
+        this.lowering.values.regexTypes.regexType(),
+      );
+    }
+    if (callee.name == kParseIntName) {
+      return this.lowering.failureLowering.parsedInteger(frame, call);
+    }
+    if (callee.name == kParseFloatName) {
+      return this.lowering.failureLowering.parsedDouble(frame, call);
+    }
+    if (callee.name == kStructuredCloneName) {
+      return this.clonedValue(frame, call);
+    }
+    if (kUriValueNames.includes(callee.name)) {
+      return this.lowering.urlLowering.uriCalled(frame, call, callee.name);
+    }
+    if (callee.name == kStringName) {
+      return this.stringCalled(frame, call);
+    }
+    if (callee.name == kBooleanName) {
+      return this.booleanCalled(frame, call);
+    }
+
+    const opened = this.lowering.values.types.program.modules[module];
+    const isIntrinsic = opened != undefined && opened.name == kIntrinsicsModule;
+    if (isIntrinsic && callee.name == kPanicName) {
+      return this.lowering.failureLowering.panicCalled(frame, call);
+    }
+    if (isIntrinsic && callee.name == "jsonInside") {
+      return this.lowering.boxLowering.jsonInside(frame, call);
+    }
+    if (opened != undefined && opened.name == kMemModule) {
+      return this.memCall(frame, call, callee);
+    }
+    if (opened != undefined && opened.name == kUnsafeModule) {
+      return this.lowering.unsafeLowering.unsafeCall(frame, call, callee);
+    }
+    if (opened != undefined && opened.name == kInspectModule) {
+      return this.lowering.consoleLowering.inspectCall(frame, call, callee);
+    }
+    if (opened != undefined && opened.name == kFsModule) {
+      return this.lowering.fileLowering.filesCall(frame, call, callee);
+    }
+    if (opened != undefined && opened.name == kChildModule) {
+      return this.lowering.childrenLowering.childCall(frame, call, callee);
+    }
+    if (opened != undefined && opened.name == kOsModule) {
+      return this.osCall(frame, call, callee);
+    }
+    if (opened != undefined && opened.name == kIoModule) {
+      return this.ioCall(frame, call, callee);
+    }
+    if (opened == undefined || opened.name != kPathModule) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this function",
+      );
+
+      return undefined;
+    }
+
+    switch (callee.name) {
+      case "join":
+      case "resolve":
+        return this.lowering.pathCallLowering.pathJoined(
+          frame,
+          call,
+          callee.name,
+        );
+      case "dirname":
+      case "extname":
+      case "normalize":
+      case "toNamespacedPath":
+        return this.lowering.pathCallLowering.pathPart(
+          frame,
+          call,
+          callee.name,
+        );
+      case "basename":
+        return this.lowering.pathCallLowering.pathBase(frame, call);
+      case "relative":
+        return this.lowering.pathCallLowering.pathRelative(frame, call);
+      case "isAbsolute":
+        return this.lowering.pathCallLowering.pathAbsolute(frame, call);
+      default:
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          "a call of this function",
+        );
+
+        return undefined;
+    }
+  }
+
+  private ioCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    const given = tree.argumentsOf(call.argsList);
+    if (callee.name == kReadTextName && given.length == 1) {
+      return this.inputText(frame, call);
+    }
+    if (callee.name != kReadLineName || given.length > 1) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this function",
+      );
+
+      return undefined;
+    }
+    if (given.length == 0) {
+      const name = "lineRead";
+      const target: RuntimeTarget = { module: kProcessModule, name };
+
+      return this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [],
+        call.loc,
+      );
+    }
+
+    const texts = this.lowering.pathCallLowering.pathTexts(frame, call);
+    if (texts == undefined) {
+      return undefined;
+    }
+
+    const name = "lineAsked";
+    const target: RuntimeTarget = { module: kProcessModule, name };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      texts,
+      call.loc,
+    );
+
+    for (const text of texts) {
+      this.lowering.memoryLowering.dropping(frame, text);
+    }
+
+    return found;
+  }
+
+  private inputText(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (first == undefined || first.spread) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this function",
+      );
+
+      return undefined;
+    }
+
+    const expr = tree.exprOf(first.exprId);
+    const int = this.lowering.values.types.store.integer(64, false);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    const count = this.lowering.functionLowering.convertedOrNone(
+      frame,
+      given,
+      int,
+      expr.loc,
+    );
+    if (count == undefined) {
+      return undefined;
+    }
+
+    const name = "textTaken";
+    const target: RuntimeTarget = { module: kProcessModule, name };
+
+    return this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [count],
+      call.loc,
+    );
+  }
+
+  private osCall(
+    frame: Read<Frame>,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const which = kOsTexts.indexOf(callee.name);
+    if (which < 0 || tree.argumentsOf(call.argsList).length > 0) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this function",
+      );
+
+      return undefined;
+    }
+
+    let name = "homeFolder";
+
+    if (which == 1) {
+      name = "temporaryFolder";
+    }
+
+    const target: RuntimeTarget = { module: kProcessModule, name };
+
+    return this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [],
+      call.loc,
+    );
+  }
+}

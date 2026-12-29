@@ -31,7 +31,7 @@ export class TypeWriter {
   }
 
   public text(types: Read<TypeSystem>, type: Type): string {
-    const home = types.nameHomeOf(type);
+    const home = types.nameHomes.nameHomeOf(type);
     if (home != undefined) {
       return this.named(home) + this.argsText(types, type);
     }
@@ -67,12 +67,12 @@ export class TypeWriter {
       case TypeKind.Instance:
         return type.name + this.argsText(types, type);
       default:
-        return types.typeText(type);
+        return types.typeText.typeText(type);
     }
   }
 
   private argsText(types: Read<TypeSystem>, type: Type): string {
-    const args = types.writtenArgsOf(type);
+    const args = types.nameHomes.writtenArgsOf(type);
     if (args.length == 0) {
       return "";
     }

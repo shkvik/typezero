@@ -1,3 +1,0 @@
-import { ExpressionTypes } from "../../expression-types.tz";
-
-partial class ExpressionTypes {}

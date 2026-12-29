@@ -1,0 +1,483 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BodySource,
+  FunctionDecl,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  FunctionType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kCountedGlobals,
+  kNumberErrorName,
+  kNumberName,
+  kStrictGlobals,
+  kSystemModulePrefix,
+  kUnsafeModuleName,
+  kBooleanName,
+  kStringClass,
+} from "../../const/expression-types.const.tz";
+import { DoorState } from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  CallTarget,
+  GenericTarget,
+  ValueTarget,
+} from "../../types/expression-types.types.tz";
+import { kDateName } from "../../../../types/type-questions/const/type-questions.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class CallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public callTyped(
+    expr: CallExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+
+    if (expr.tagged && !this.isOwnTag(callee, module)) {
+      if (callee.kind == ExprKind.Member) {
+        this.expressionTypes.jsFormTypes.stringRawCheck(expr, callee, module);
+      }
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    if (this.expressionTypes.classRuleTypes.isSuperName(callee, module)) {
+      return this.expressionTypes.superCallTypes.superCallTyped(
+        expr,
+        callee,
+        module,
+      );
+    }
+
+    switch (callee.kind) {
+      case ExprKind.Name:
+        return this.namedCall(expr, callee, wanted, module);
+      case ExprKind.Member:
+        return this.expressionTypes.memberCallTypes.memberCall(
+          expr,
+          callee,
+          wanted,
+          module,
+        );
+      default:
+        return this.expressionTypes.calledValueTypes.valueCall(expr, module);
+    }
+  }
+
+  private readonly isOwnTag(callee: Expr, module: int): boolean {
+    if (callee.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return false;
+    }
+
+    return !this.expressionTypes.types.moduleQuestions.isLibraryModule(
+      target.module,
+    );
+  }
+
+  private namedCall(
+    expr: CallExpr,
+    callee: NameExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    this.expressionTypes.objectFitTypes.stringCallCheck(expr, callee, module);
+
+    if (
+      this.expressionTypes.nodeValueTypes.nodeCallCheck(expr, callee, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.resultMakerTypes.isResultMakerCall(callee, module)
+    ) {
+      return this.expressionTypes.resultMakerTypes.resultMakerCall(
+        expr,
+        callee,
+        wanted,
+        module,
+      );
+    }
+    if (this.expressionTypes.decimalCallTypes.isDecimalName(callee, module)) {
+      return this.expressionTypes.decimalCallTypes.decimalOfCall(
+        expr,
+        callee,
+        module,
+      );
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    if (target == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const eventsMade =
+      this.expressionTypes.eventsFunctionTypes.eventsFunctionCall(
+        expr,
+        callee,
+        target,
+        module,
+      );
+    if (eventsMade != undefined) {
+      return eventsMade;
+    }
+
+    const isLibrary =
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module);
+    const isClass = target.kind == SymbolKind.Class;
+    if (isLibrary && isClass && callee.name == kDateName) {
+      return this.expressionTypes.dateTypes.dateFunctionCall(
+        expr,
+        callee,
+        module,
+      );
+    }
+    if (isLibrary && callee.name == kNumberName) {
+      return this.numberCall(expr, module);
+    }
+    if (isLibrary && callee.name == kStringClass) {
+      const given = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(given, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+    if (isLibrary && callee.name == kBooleanName) {
+      const given = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(given, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    }
+    const isInside = target.module == module;
+    if (isLibrary && !isInside && target.kind != SymbolKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.useOrderTypes.earlyCallCheck(
+      expr,
+      callee,
+      target,
+      module,
+    );
+
+    if (this.expressionTypes.useOrderTypes.notLoadedCheck(callee, module)) {
+      const given = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(given, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    switch (target.kind) {
+      case SymbolKind.Function:
+        return this.functionCall(expr, callee, target, wanted, module);
+      case SymbolKind.Class:
+        this.expressionTypes.errors.write(
+          module,
+          callee.loc,
+          Code.NameNotFunction,
+          {
+            word: callee.name,
+          },
+        );
+        const args = tree.argumentsOf(expr.argsList);
+
+        this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      default:
+        return this.expressionTypes.calledValueTypes.valueCall(expr, module);
+    }
+  }
+
+  private numberCall(expr: CallExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const double = this.expressionTypes.types.store.plain(TypeKind.Double);
+    const arg = tree.argumentsOf(expr.argsList)[0];
+    if (arg == undefined) {
+      return double;
+    }
+
+    const exprExpr = tree.exprOf(arg.exprId);
+    const given = this.expressionTypes.expressionTyping.typed(
+      exprExpr,
+      undefined,
+      module,
+    );
+
+    return this.numberFor(given);
+  }
+
+  public numberFor(given: Type): Type {
+    const double = this.expressionTypes.types.store.plain(TypeKind.Double);
+    if (!this.expressionTypes.types.decimalRules.isDecimalTextType(given)) {
+      return double;
+    }
+
+    const error = this.expressionTypes.types.libraryResolver.libraryShape(
+      kNumberErrorName,
+      [],
+    );
+    if (error == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.resultOf(double, error);
+  }
+
+  private functionCall(
+    expr: CallExpr,
+    callee: NameExpr,
+    target: ValueTarget,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const fn = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.functions.get(target.loc);
+    if (fn == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      tree.typeParamsOf(fn.typeParamsList).length == 0 &&
+      tree.typeRefsOf(callee.typeArgsList).length > 0
+    ) {
+      this.expressionTypes.errors.write(
+        module,
+        callee.loc,
+        Code.NotGenericFunction,
+        {
+          word: callee.name,
+        },
+      );
+    }
+    const home = target.module;
+    const isLibraryHome =
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(home);
+    if (isLibraryHome && this.isOverloaded(fn, home)) {
+      return this.expressionTypes.libraryVariantTypes.overloadedLibraryCall(
+        expr,
+        callee,
+        fn,
+        home,
+        module,
+      );
+    }
+    if (!this.isCallable(fn, target.module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const key = `${target.module} ${target.loc}`;
+    const door =
+      this.expressionTypes.expressionTypesContext.functionDoors.get(key);
+    const isInferring =
+      door != undefined &&
+      door.state == DoorState.InWork &&
+      tree.typeRefAt(fn.returnTypeId) == undefined;
+    const isAssumed = door?.isAssumed == true;
+    if (isInferring && !isAssumed) {
+      const caller =
+        this.expressionTypes.expressionTypesContext.walking[
+          this.expressionTypes.expressionTypesContext.walking.length - 1
+        ];
+
+      if (caller != key) {
+        this.expressionTypes.expressionTypesContext.calledBack.add(key);
+      }
+
+      this.expressionTypes.expressionTypesContext.recursions.push(key);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (isInferring) {
+      this.expressionTypes.expressionTypesContext.assumedCalls.push(key);
+    }
+
+    const type = this.expressionTypes.functionTypes.functionAt(
+      target.module,
+      target.loc,
+    );
+    if (type.kind != TypeKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    const owner =
+      this.expressionTypes.types.program.modules[target.module]?.name ?? "";
+    if (owner == kUnsafeModuleName) {
+      this.expressionTypes.unsafeUseTypes.unsafeCallCheck(
+        callee,
+        module,
+        false,
+      );
+    }
+    if (owner.startsWith(kSystemModulePrefix)) {
+      this.expressionTypes.unsafeUseTypes.unsafeCallCheck(callee, module, true);
+    }
+    const typeParams = tree.typeParamsOf(fn.typeParamsList);
+    if (typeParams.length > 0) {
+      const generic = this.genericFunction(callee, fn, type, target);
+
+      return this.genericResult(expr, generic, wanted, module);
+    }
+
+    const shape = this.expressionTypes.types.store.functionShapeOf(type);
+    const self = this.expressionTypes.types.store.selfOf(shape);
+    const rest = this.expressionTypes.types.store.takesRest(shape);
+    const params = this.expressionTypes.types.callRules.directParams(
+      shape.params,
+      self,
+    );
+
+    const loc = callee.loc;
+    const isLenient =
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module);
+    const isListed = kStrictGlobals.includes(callee.name);
+    const isStrict =
+      isLenient &&
+      isListed &&
+      this.expressionTypes.types.callRules.isStrictShape(params);
+    const isCounted = isStrict || kCountedGlobals.includes(callee.name);
+    const call: CallTarget = {
+      params,
+      rest,
+      loc,
+      isLenient: isLenient && !isStrict,
+      checks: {
+        kind: this.expressionTypes.types.callRules.libraryKind(isLenient),
+        method: callee.name,
+        positions: [],
+        isCounted: isLenient && isCounted,
+        isTagged: expr.tagged,
+      },
+    };
+
+    if (isLenient) {
+      this.expressionTypes.expressionTypesContext.lenientCalls.add(expr.id);
+    }
+
+    const isPassed = this.expressionTypes.callArgumentTypes.argumentsCheck(
+      expr.argsList,
+      tree.argumentsOf(expr.argsList),
+      call,
+      module,
+    );
+
+    if (!isPassed) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return shape.result;
+  }
+
+  private genericFunction(
+    callee: NameExpr,
+    fn: FunctionDecl,
+    type: FunctionType,
+    target: ValueTarget,
+  ): GenericTarget {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const home = target.module;
+
+    return {
+      name: fn.name,
+      params: this.expressionTypes.types.typeSubstitution.parameterTypes(
+        home,
+        tree.typeParamsOf(fn.typeParamsList),
+      ),
+      decls: tree.typeParamsOf(fn.typeParamsList),
+      home,
+      shape: this.expressionTypes.types.store.functionShapeOf(type),
+      loc: callee.loc,
+      typeArgs: tree.typeRefsOf(callee.typeArgsList),
+      isLenient:
+        this.expressionTypes.types.moduleQuestions.isLenientLibrary(home),
+    };
+  }
+
+  public genericResult(
+    expr: CallExpr,
+    generic: Own<GenericTarget>,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isLenient = generic.isLenient;
+    if (isLenient) {
+      this.expressionTypes.expressionTypesContext.lenientCalls.add(expr.id);
+    }
+
+    const result = this.expressionTypes.genericTypes.genericCall(
+      generic,
+      expr.argsList,
+      tree.argumentsOf(expr.argsList),
+      wanted,
+      module,
+    );
+
+    if (
+      isLenient &&
+      this.expressionTypes.types.typeParts.isOpaqueResult(result)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return result;
+  }
+
+  public readonly isCallable(fn: FunctionDecl, module: int): boolean {
+    if (this.isOverloaded(fn, module)) {
+      return false;
+    }
+    if (fn.bodySource == BodySource.Written) {
+      return true;
+    }
+
+    if (fn.bodySource == BodySource.Foreign) {
+      return true;
+    }
+
+    return (
+      fn.bodySource == BodySource.External &&
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    );
+  }
+
+  private readonly isOverloaded(fn: FunctionDecl, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const items =
+      tree.stmtsOf(
+        this.expressionTypes.types.program.modules[module]?.file.itemsList,
+      ) ?? [];
+    const same = items.filter(
+      (item) => item.kind == StmtKind.Function && item.name == fn.name,
+    );
+
+    return same.length > 1;
+  }
+}

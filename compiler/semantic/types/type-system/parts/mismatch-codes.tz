@@ -1,0 +1,207 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { kWideBits } from "../../type-relation/const/type-relation.const.tz";
+import { TypeSystem } from "../type-system.tz";
+
+export class MismatchCodes {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public readonly numberCode(given: Type, target: Type): Code {
+    if (
+      given.kind == TypeKind.Int &&
+      this.typeSystem.typeQuestions.isNumber(target)
+    ) {
+      return Code.ConvertExplicitly;
+    }
+    if (given.kind == TypeKind.Double && target.kind == TypeKind.Int) {
+      return Code.RoundThenConvert;
+    }
+    if (given.kind == TypeKind.Double && target.kind == TypeKind.Decimal) {
+      return Code.DoubleIntoDecimal;
+    }
+    if (
+      given.kind == TypeKind.Decimal &&
+      this.typeSystem.typeQuestions.isNumber(target)
+    ) {
+      return Code.DecimalIntoNumber;
+    }
+
+    return Code.NotAssignable;
+  }
+
+  public readonly sharedTag(target: Type): string | undefined {
+    if (target.kind != TypeKind.Union) {
+      return undefined;
+    }
+
+    const parts = this.typeSystem.store.partsOf(target);
+    const front = parts[0];
+    if (front == undefined || front.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    const tag = this.typeSystem.store
+      .fieldsOf(front)
+      .find((field) =>
+        parts.every((part) =>
+          this.typeSystem.mismatchRules.hasLiteralField(part, field.name),
+        ),
+      );
+
+    return tag?.name;
+  }
+
+  public mismatchCode(
+    given: Type,
+    wanted: Type,
+    source: Type,
+    target: Type,
+    holds: string,
+  ): Code {
+    if (holds != "" && given.kind == TypeKind.Literal) {
+      return Code.LiteralOutsideRange;
+    }
+    if (holds != "") {
+      return Code.ValueOutsideRange;
+    }
+
+    const plain = this.typeSystem.typeQuestions.definedType(given);
+    const aim = this.typeSystem.typeQuestions.definedType(wanted);
+    if (aim.kind == TypeKind.Never) {
+      return Code.NeverNotAssignable;
+    }
+    if (plain.kind == TypeKind.Unknown) {
+      return Code.UnknownNotAssignable;
+    }
+    if (plain.kind == TypeKind.AnyObject || plain.kind == TypeKind.Shareable) {
+      return Code.ObjectNotAssignable;
+    }
+
+    const isShape =
+      source.kind == TypeKind.Object || source.kind == TypeKind.Tuple;
+    if (isShape && target.kind == TypeKind.Instance) {
+      return Code.LiteralNotInstance;
+    }
+    if (isShape && this.hasObjectMember(target)) {
+      return this.unionCode(target);
+    }
+    if (source.kind == TypeKind.Tuple && target.kind == TypeKind.Array) {
+      return Code.TupleNotArray;
+    }
+
+    const shut = this.typeSystem.pairRelation.shutCodeOf(given, wanted, 3);
+    if (shut != undefined) {
+      return shut;
+    }
+    if (this.typeSystem.classPlaces.isOtherClass(source, target)) {
+      return this.typeSystem.classPlaces.classCode(target);
+    }
+    if (this.isMaybeFitting(given, wanted)) {
+      return Code.OptionalNotAssignable;
+    }
+    if (this.isGuardMissing(given, wanted)) {
+      return Code.GuardNotShown;
+    }
+    if (this.isFunctionPair(given, wanted)) {
+      return Code.FunctionsMismatch;
+    }
+
+    const value = this.typeSystem.typeQuestions.definedType(given);
+    const goal = this.typeSystem.typeQuestions.definedType(wanted);
+
+    if (value.kind == TypeKind.Json) {
+      return Code.JsonUnchecked;
+    }
+    if (goal.kind == TypeKind.Shareable) {
+      return Code.ShareableNotClass;
+    }
+    if (goal.kind == TypeKind.AnyObject) {
+      return Code.NotAnObject;
+    }
+    if (goal.kind == TypeKind.Json) {
+      return this.jsonCode(source, value);
+    }
+
+    const only = this.typeSystem.typeQuestions.onlyPart(wanted);
+
+    return this.numberCode(given, only);
+  }
+
+  private readonly hasObjectMember(target: Type): boolean {
+    if (target.kind != TypeKind.Union) {
+      return false;
+    }
+
+    return this.typeSystem.store
+      .partsOf(target)
+      .some((part) => this.typeSystem.typeQuestions.isObjectKind(part));
+  }
+
+  private readonly unionCode(target: Type): Code {
+    if (this.sharedTag(target) == undefined) {
+      return Code.ObjectIntoUnion;
+    }
+
+    return Code.ObjectIntoTaggedUnion;
+  }
+
+  private readonly jsonCode(source: Type, value: Type): Code {
+    if (
+      this.typeSystem.typeQuestions.isObjectKind(source) ||
+      value.kind == TypeKind.Array
+    ) {
+      return Code.ObjectIntoJson;
+    }
+    if (value.kind == TypeKind.Dict) {
+      return this.dictionaryCode(this.typeSystem.store.valueOf(value));
+    }
+    if (value.kind == TypeKind.Decimal) {
+      return Code.DecimalIntoJson;
+    }
+
+    return Code.NotAssignable;
+  }
+
+  private readonly dictionaryCode(value: Type): Code {
+    const parts = this.typeSystem.typeQuestions.definedParts(value);
+    const isWide = parts.some(
+      (part) => part.kind == TypeKind.Int && part.bits >= kWideBits,
+    );
+    if (isWide) {
+      return Code.WideIntegersIntoJson;
+    }
+
+    return Code.NotAssignable;
+  }
+
+  private isFunctionPair(given: Type, wanted: Type): boolean {
+    const goal = this.typeSystem.typeQuestions.definedType(wanted);
+
+    return given.kind == TypeKind.Function && goal.kind == TypeKind.Function;
+  }
+
+  private isGuardMissing(given: Type, wanted: Type): boolean {
+    const goal = this.typeSystem.typeQuestions.definedType(wanted);
+    if (this.typeSystem.store.guardOf(goal) == undefined) {
+      return false;
+    }
+
+    return this.typeSystem.typeConversion.converts(
+      given,
+      this.typeSystem.store.guardedFunction(goal, undefined),
+    );
+  }
+
+  private isMaybeFitting(given: Type, wanted: Type): boolean {
+    if (
+      !this.typeSystem.typeQuestions.isOptional(given) ||
+      this.typeSystem.typeQuestions.isOptional(wanted)
+    ) {
+      return false;
+    }
+
+    const defined = this.typeSystem.typeQuestions.definedType(given);
+
+    return this.typeSystem.typeConversion.converts(defined, wanted);
+  }
+}

@@ -1,0 +1,117 @@
+import { LiteralRanges } from "../../literal-ranges/literal-ranges.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import { MismatchTexts } from "../../mismatch-rules/types/mismatch-rules.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class MismatchTypes {
+  private readonly ranges: LiteralRanges;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.ranges = new LiteralRanges();
+  }
+
+  public mismatch(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+    place: string,
+  ): void {
+    const texts: MismatchTexts = {
+      name: this.expressionTypes.types.sourceTexts.operandName(expr),
+      unknownCheck: this.expressionTypes.unknownUseTypes.unknownCheckText(
+        expr,
+        given,
+        wanted,
+      ),
+      isFresh: this.expressionTypes.types.expressionShapes.isFresh(expr),
+      isPlaced: this.expressionTypes.objectFitTypes.isPlacedLiteral(
+        expr,
+        wanted,
+        module,
+      ),
+      place:
+        place +
+        this.expressionTypes.fetchTypes.fetchMismatchHint(given, wanted),
+      both: this.expressionTypes.objectFitTypes.bothText(expr, wanted, module),
+    };
+    const isBytes =
+      this.expressionTypes.types.byteSourceRules.isBytesType(given) &&
+      this.expressionTypes.types.byteSourceRules.isBytesType(wanted);
+    if (isBytes) {
+      const first = this.expressionTypes.types.typeText.typeText(given);
+      const second = this.expressionTypes.types.typeText.typeText(wanted);
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.NotAssignable, {
+        first,
+        second,
+        place,
+      });
+
+      return;
+    }
+
+    const answer = this.expressionTypes.types.mismatchRules.answerOf(
+      given,
+      wanted,
+      texts,
+    );
+    if (answer == undefined) {
+      return this.expressionTypes.copyPlaceTypes.acceptedCheck(
+        expr,
+        given,
+        wanted,
+        module,
+        place,
+      );
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      answer.code,
+      answer.details,
+    );
+  }
+
+  public isRangeProven(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): boolean {
+    if (!this.ranges.isWordInt(given)) {
+      return false;
+    }
+
+    const goal = this.expressionTypes.types.typeQuestions.definedType(wanted);
+    const intervals = this.ranges.wholeIntervals(
+      this.expressionTypes.types.store,
+      goal,
+    );
+    if (intervals.length == 0) {
+      return false;
+    }
+
+    const value = this.expressionTypes.constantTypes.intConstant(
+      expr,
+      given,
+      module,
+    );
+    if (value == undefined) {
+      return intervals.some((interval) =>
+        this.expressionTypes.proofTypes.canProveBetween(
+          expr,
+          { what: "", low: interval.low.value, high: interval.high.value },
+          module,
+        ),
+      );
+    }
+
+    return intervals.some(
+      (interval) => interval.low.value <= value && value <= interval.high.value,
+    );
+  }
+}

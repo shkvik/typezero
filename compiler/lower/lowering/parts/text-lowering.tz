@@ -1,0 +1,550 @@
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  TemplateExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kRegexBits,
+  kFalse,
+  kIntType,
+  kLengthMask,
+  kNumberPartDouble,
+  kNumberPartInt,
+  kPointerType,
+  kStringType,
+  kTrue,
+  kUndefinedText,
+  kTextModule,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class TextLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public concatenated(
+    frame: Frame,
+    given: Read<IrValue[]>,
+    exprs: Read<Expr[]>,
+  ): IrValue | undefined {
+    const leaves: Expr[] = [];
+
+    for (const expr of exprs) {
+      this.concatLeaves(expr, leaves);
+    }
+
+    const parts = given.slice();
+
+    for (const leaf of leaves) {
+      const part = this.concatPart(frame, leaf);
+      if (part == undefined) {
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    return this.joined(frame, parts);
+  }
+
+  public appendedTo(
+    frame: Frame,
+    place: Place,
+    added: Expr,
+  ): IrValue | undefined {
+    const leaves: Expr[] = [];
+    const parts: IrValue[] = [];
+
+    this.concatLeaves(added, leaves);
+
+    for (const leaf of leaves) {
+      const part = this.concatPart(frame, leaf);
+      if (part == undefined) {
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    const current = this.lowering.textShareLowering.takenText(frame, place);
+
+    return this.joined(frame, [current].concat(parts));
+  }
+
+  private concatLeaves(expr: Expr, leaves: Expr[]): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.typeOf(expr);
+    const isText =
+      type == undefined || this.lowering.typeLowering.isString(type);
+    if (expr.kind != ExprKind.Binary || expr.op != BinaryOp.Add || !isText) {
+      leaves.push(expr);
+
+      return;
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+
+    this.concatLeaves(lhs, leaves);
+    const rhs = tree.exprOf(expr.rhsId);
+
+    this.concatLeaves(rhs, leaves);
+  }
+
+  private concatPart(frame: Frame, expr: Expr): IrValue | undefined {
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    return this.partOfValue(frame, given, expr.loc);
+  }
+
+  public partOfValue(
+    frame: Frame,
+    given: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const inner = this.lowering.optionalLowering.optionalInner(given.tz);
+    if (inner == undefined) {
+      return this.textPart(frame, given, loc);
+    }
+
+    return this.optionalTextPart(frame, given, inner, loc);
+  }
+
+  private optionalTextPart(
+    frame: Frame,
+    given: IrValue,
+    inner: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const has = this.lowering.optionalLowering.hasValue(frame, given);
+    const present = frame.made.block("text.present");
+    const absent = frame.made.block("text.absent");
+    const end = frame.made.block("text.end");
+
+    frame.made.conditionalBranch(has, present, absent);
+    frame.made.open(present);
+
+    const inside = this.lowering.optionalLowering.insideValue(
+      frame,
+      given,
+      inner,
+    );
+    const part = this.textPart(frame, inside, loc);
+    if (part == undefined) {
+      return undefined;
+    }
+
+    const presentEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(absent);
+
+    const none = this.lowering.stringLowering.stringValue(kUndefinedText);
+
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    const value = frame.made.phi(
+      kStringType,
+      [part.value, none.value],
+      [presentEnd, absent],
+    );
+
+    if (
+      !this.lowering.memoryLowering.isManaged(part.tz) ||
+      this.lowering.typeLowering.isBoolean(inner)
+    ) {
+      this.lowering.actHolderLowering.bareNoted(value, none.tz);
+
+      return { type: kStringType, value, tz: part.tz };
+    }
+
+    const joined: IrValue = {
+      type: kStringType,
+      value,
+      tz: part.tz,
+      owned: true,
+    };
+    const blocks = [presentEnd, absent];
+
+    return this.lowering.optionalLowering.branchesJoined(
+      frame,
+      joined,
+      part,
+      none,
+      blocks,
+    );
+  }
+
+  public textPart(frame: Frame, value: IrValue, loc: int): IrValue | undefined {
+    if (this.lowering.typeLowering.isString(value.tz)) {
+      return value;
+    }
+    if (this.lowering.boxLowering.isBoxed(value.tz)) {
+      return this.lowering.boxPartLowering.boxText(frame, value, loc);
+    }
+    if (this.lowering.dateLowering.isDateType(value.tz)) {
+      return this.lowering.dateLowering.dateText(frame, value, loc);
+    }
+    if (this.lowering.regexClassLowering.isRegexType(value.tz)) {
+      return this.lowering.regexLowering.regexTextOf(frame, value, loc);
+    }
+    if (this.lowering.urlLowering.isUrlType(value.tz)) {
+      return this.lowering.urlLowering.urlTextOf(frame, value, loc);
+    }
+    if (this.lowering.typeLowering.isBoolean(value.tz)) {
+      const yes = this.lowering.stringLowering.stringValue(kTrue);
+      const no = this.lowering.stringLowering.stringValue(kFalse);
+      const made = frame.made.select(value.value, yes.value, no.value);
+
+      this.lowering.actHolderLowering.bareNoted(made, yes.tz);
+
+      return { type: kStringType, value: made, tz: yes.tz };
+    }
+
+    if (this.lowering.decimalLowering.isDecimal(value.tz)) {
+      return this.lowering.decimalLowering.decimalText(frame, value);
+    }
+
+    const isWideUnsigned =
+      this.lowering.typeLowering.isUnsigned(value.tz) &&
+      this.lowering.typeLowering.bitsOf(value.tz) == 64;
+    if (isWideUnsigned) {
+      const name = "fromUnsigned";
+      const target: RuntimeTarget = { module: kTextModule, name };
+
+      return this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [value],
+        loc,
+      );
+    }
+    if (this.lowering.typeLowering.isInteger(value.tz)) {
+      const long = this.lowering.operatorLowering.toLong(frame, value);
+
+      return this.numberPart(frame, long.value, kNumberPartInt);
+    }
+    if (this.lowering.typeLowering.isDouble(value.tz)) {
+      const bits = frame.made.cast(IrOpcode.BitCast, value.value, kIntType);
+
+      return this.numberPart(frame, bits, kNumberPartDouble);
+    }
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      loc,
+      "this value in a text",
+    );
+
+    return undefined;
+  }
+
+  private numberPart(
+    frame: Read<Frame>,
+    bits: LLVMValue,
+    meta: string,
+  ): IrValue {
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+    const pointer = frame.made.cast(IrOpcode.IntToPtr, bits, kPointerType);
+    const empty = this.lowering.ir.undefinedOf(kStringType);
+    const first = frame.made.insert(empty, pointer, 0);
+    const mark = this.lowering.ir.hexInteger(kIntType, meta);
+    const value = frame.made.insert(first, mark, 1);
+    const text = this.lowering.stringLowering.stringValue("");
+
+    this.lowering.actHolderLowering.bareNoted(value, text.tz);
+
+    return { type: kStringType, value, tz };
+  }
+
+  public joined(frame: Read<Frame>, parts: Read<IrValue[]>): IrValue {
+    const count = parts.length;
+    if (count == 0) {
+      return this.lowering.stringLowering.stringValue("");
+    }
+
+    const first = parts[0];
+    const second = parts[1];
+    if (count == 2 && first != undefined && second != undefined) {
+      if (
+        this.lowering.typeLowering.isString(first.tz) &&
+        this.lowering.typeLowering.isString(second.tz)
+      ) {
+        return this.pairJoined(frame, first, second);
+      }
+    }
+    if (
+      count > 2 &&
+      first != undefined &&
+      this.lowering.textShareLowering.isAppendable(first)
+    ) {
+      const rest = this.joined(frame, parts.slice(1));
+
+      return this.lowering.textShareLowering.textAppended(frame, first, rest);
+    }
+
+    const array = `[${count} x ${kStringType}]`;
+    const slot = frame.made.slot(array, "concat.parts");
+
+    for (let index = 0; index < count; index++) {
+      const part = parts[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      const at = frame.made.field(array, slot, index);
+
+      frame.made.store(part.value, at);
+
+      const store = frame.made.lastInstruction();
+      if (store != undefined) {
+        this.lowering.loweringContext.ledger.texts.partPlaced(store);
+      }
+    }
+
+    const bare = this.lowering.values.types.store.plain(TypeKind.Void);
+    const int = this.lowering.values.types.store.integer(64, false);
+    const size = this.lowering.ir.integer(kIntType, `${count}`);
+    const cells: IrValue = { type: kPointerType, value: slot, tz: bare };
+    const total: IrValue = { type: kIntType, value: size, tz: int };
+    const target: RuntimeTarget = { module: kTextModule, name: "concatParts" };
+    const loc = this.lowering.loweringContext.statementLoc;
+    const args = [cells, total];
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      loc,
+    );
+    if (found != undefined) {
+      const seen = parts.map((part) => part.value);
+
+      this.lowering.loweringContext.ledger.texts.partsSeen(found.value, seen);
+    }
+
+    for (const part of parts) {
+      this.lowering.memoryLowering.dropping(frame, part);
+    }
+
+    return found ?? this.lowering.stringLowering.stringValue("");
+  }
+
+  private pairJoined(
+    frame: Read<Frame>,
+    first: IrValue,
+    second: IrValue,
+  ): IrValue {
+    if (this.lowering.textShareLowering.isAppendable(first)) {
+      return this.lowering.textShareLowering.textAppended(frame, first, second);
+    }
+
+    const target: RuntimeTarget = { module: kTextModule, name: "concatPair" };
+    const loc = this.lowering.loweringContext.statementLoc;
+    const args = [first, second];
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, first);
+    this.lowering.memoryLowering.dropping(frame, second);
+
+    return found ?? this.lowering.stringLowering.stringValue("");
+  }
+
+  public templateValue(frame: Frame, expr: TemplateExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const parts: IrValue[] = [];
+    const only = tree.exprsOf(expr.exprsList)[0];
+    const isAlone =
+      tree.exprsOf(expr.exprsList).length == 1 &&
+      tree.textsOf(expr.quasisList).every((quasi) => quasi.length == 0);
+    if (only != undefined && isAlone) {
+      return this.aloneValue(frame, only);
+    }
+
+    for (let index = 0; index < tree.textsOf(expr.quasisList).length; index++) {
+      const quasi = tree.textsOf(expr.quasisList)[index] ?? "";
+      const inner = tree.exprsOf(expr.exprsList)[index];
+
+      if (quasi.length > 0) {
+        parts.push(this.lowering.stringLowering.stringValue(quasi));
+      }
+      if (inner == undefined) {
+        continue;
+      }
+
+      const part = this.concatPart(frame, inner);
+      if (part == undefined) {
+        return undefined;
+      }
+
+      parts.push(part);
+    }
+
+    const first = parts[0];
+    if (
+      parts.length == 1 &&
+      first != undefined &&
+      this.lowering.typeLowering.isString(first.tz)
+    ) {
+      return first;
+    }
+
+    return this.joined(frame, parts);
+  }
+
+  public aloneValue(frame: Frame, expr: Expr): IrValue | undefined {
+    const part = this.concatPart(frame, expr);
+    if (part == undefined || this.lowering.typeLowering.isString(part.tz)) {
+      return part;
+    }
+
+    return this.joined(frame, [part]);
+  }
+
+  private isOptionalObject(type: Type): boolean {
+    const defined = this.lowering.optionalLowering.optionalInner(type);
+
+    return (
+      defined != undefined && this.lowering.typeLowering.isObjectLike(defined)
+    );
+  }
+
+  public memberValue(frame: Frame, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const fixed = this.lowering.values.classTypes.staticFieldOf(
+      expr,
+      frame.module,
+    );
+    if (fixed != undefined) {
+      return this.lowering.classStaticLowering.staticFieldValue(
+        frame,
+        expr,
+        fixed,
+      );
+    }
+
+    const math = this.lowering.staticLowering.mathValue(frame, expr);
+    if (math != undefined) {
+      return math;
+    }
+
+    const exprObject = tree.exprOf(expr.objectId);
+    if (this.lowering.processLowering.isProcessName(frame, exprObject)) {
+      return this.lowering.processLowering.processMember(frame, expr);
+    }
+
+    if (this.lowering.mixedPathLowering.isMixedPath(frame, expr)) {
+      return this.lowering.mixedPathLowering.mixedPathValue(frame, expr);
+    }
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const object = this.lowering.chainLowering.typeIn(frame, objectExpr);
+    if (this.lowering.jsonValueLowering.isJsonish(object)) {
+      return this.lowering.jsonValueLowering.jsonMember(frame, expr);
+    }
+
+    if (this.lowering.recordTableLowering.isTable(object)) {
+      return this.lowering.recordTableLowering.tableRead(frame, expr);
+    }
+    if (
+      this.lowering.regexClassLowering.isRegexType(object) &&
+      kRegexBits.has(expr.name)
+    ) {
+      return this.lowering.regexLowering.regexFlag(frame, expr);
+    }
+
+    if (object?.kind == TypeKind.Tuple && expr.name == "length") {
+      return this.lowering.elementTargetLowering.tupleLength(
+        frame,
+        expr,
+        object,
+      );
+    }
+
+    const isArray =
+      object != undefined && this.lowering.typeLowering.isArray(object);
+    if (isArray && expr.name == "length") {
+      return this.lowering.arrayLowering.arrayMember(frame, expr);
+    }
+    if (
+      object != undefined &&
+      this.lowering.foreignLowering.isBytesType(object)
+    ) {
+      return this.lowering.byteLowering.bytesMember(frame, expr);
+    }
+    if (
+      object != undefined &&
+      this.lowering.typeLowering.isObjectLike(object)
+    ) {
+      return this.lowering.classObjectLowering.fieldValue(frame, expr);
+    }
+    if (object != undefined && this.isOptionalObject(object)) {
+      return this.lowering.classObjectLowering.fieldValue(frame, expr);
+    }
+    if (object != undefined && object.kind == TypeKind.Dict) {
+      return this.lowering.dictionaryLowering.dictSize(frame, expr);
+    }
+    if (object != undefined && object.kind == TypeKind.Result) {
+      return this.lowering.resultPartLowering.resultMember(frame, expr);
+    }
+    if (object != undefined && object.kind == TypeKind.Int) {
+      return this.lowering.bitLowering.wrappedValue(frame, expr, object);
+    }
+
+    const isLength =
+      expr.name == "length" &&
+      object != undefined &&
+      this.lowering.typeLowering.isString(object);
+    if (!isLength) {
+      const kind = this.lowering.typeLowering.kindName(object);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        `a member of type ${kind}`,
+      );
+
+      return undefined;
+    }
+
+    const text = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(expr.objectId),
+    );
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const meta = frame.made.extract(text.value, 1);
+    const mask = this.lowering.ir.hexInteger(kIntType, kLengthMask);
+    const length = frame.made.binary(IrOpcode.And, meta, mask);
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    this.lowering.memoryLowering.dropping(frame, text);
+
+    return { type: kIntType, value: length, tz };
+  }
+}

@@ -1,0 +1,141 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kJoinName, kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class TupleListLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public tupleMethod(
+    frame: Frame,
+    call: CallExpr,
+    callee: MemberExpr,
+    tuple: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const text = this.lowering.values.types.store.plain(TypeKind.String);
+    let item = this.tupleItem(tuple);
+
+    if (item == undefined && callee.name == kJoinName) {
+      item = text;
+    }
+    if (item == undefined) {
+      const word = `a call of method tuple.${callee.name}`;
+
+      this.lowering.unloweredNotes.notLowered(frame.module, call.loc, word);
+
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const list = this.tupleListed(frame, given, item, call.loc);
+    if (list == undefined) {
+      return undefined;
+    }
+
+    this.lowering.loweringContext.evaluated.set(objectExpr.id, list);
+
+    return this.lowering.arrayMethodLowering.arrayMethod(
+      frame,
+      call,
+      callee,
+      list.tz,
+    );
+  }
+
+  public tupleItem(tuple: Type): Type | undefined {
+    if (tuple.kind != TypeKind.Tuple) {
+      return undefined;
+    }
+
+    const item = this.lowering.values.types.indexRules.tupleElement(tuple);
+    if (item == undefined || !this.lowering.values.traitTypes.isCopy(item)) {
+      return undefined;
+    }
+
+    return item;
+  }
+
+  public tupleListed(
+    frame: Frame,
+    given: IrValue,
+    item: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const type = this.lowering.values.types.store.arrayOf(item);
+    const descriptor = this.lowering.descriptorLowering.descriptor(item);
+    if (given.tz.kind != TypeKind.Tuple || descriptor == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a list of this tuple",
+      );
+
+      return undefined;
+    }
+
+    const count = this.lowering.values.types.store.itemsOf(given.tz).length;
+    const array = this.lowering.arrayMethodLowering.emptyArray(
+      frame,
+      descriptor,
+    );
+
+    this.lowering.ledgerLowering.arrayNoted(array, type);
+
+    for (let index = 0; index < count; index++) {
+      const name = `${index}`;
+      const place = this.lowering.classObjectLowering.fieldAt(
+        frame,
+        given.value,
+        given.tz,
+        name,
+        loc,
+      );
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const part = this.tuplePart(
+        frame,
+        this.lowering.assignmentLowering.loaded(frame, place),
+        item,
+        loc,
+      );
+      if (part == undefined) {
+        return undefined;
+      }
+
+      this.lowering.arrayLowering.pushed(frame, array, part, item);
+    }
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return { type: kPointerType, value: array, tz: type, owned: true };
+  }
+
+  private tuplePart(
+    frame: Frame,
+    part: IrValue,
+    item: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (
+      this.lowering.typeLowering.isString(item) &&
+      !this.lowering.typeLowering.isString(part.tz)
+    ) {
+      return this.lowering.wordCallbackLowering.textFrom(frame, part, loc);
+    }
+
+    return this.lowering.numberLowering.converted(frame, part, item, loc);
+  }
+}

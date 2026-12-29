@@ -1,0 +1,463 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FieldForm,
+  FunctionParameter,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  kAllName,
+  kPromiseClass,
+  kPromiseField,
+  kRaceName,
+  kResolveName,
+  kTypedStatics,
+  kWithResolversName,
+} from "../../library-rules/const/library-rules.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class PromiseStaticTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public promiseStaticCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner = tree.exprOf(member.objectId);
+    const isPromise =
+      owner.kind == ExprKind.Name &&
+      owner.name == kPromiseClass &&
+      this.expressionTypes.callbackTypes.isGlobalUse(owner, module);
+    const hasSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    if (
+      !isPromise ||
+      hasSpread ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return undefined;
+    }
+
+    const isTyped = kTypedStatics.includes(member.name);
+    if (isTyped && tree.typeRefsOf(member.typeArgsList).length > 0) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.PromiseStaticTypeArgs,
+        kNoDetails,
+      );
+    }
+
+    switch (member.name) {
+      case kResolveName:
+        return this.promiseResolveCall(expr, member, wanted, module);
+      case kWithResolversName:
+        return this.withResolversCall(expr, member, wanted, module);
+      case kAllName:
+      case kRaceName:
+        return this.expressionTypes.promiseCombinatorTypes.promiseCombinatorCall(
+          expr,
+          member,
+          wanted,
+          module,
+        );
+      default:
+        return undefined;
+    }
+  }
+
+  public promiseNew(
+    expr: NewExpr,
+    written: Read<Type[]>,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const known = this.expressionTypes.types.callRules.promiseNew(
+      written,
+      wanted,
+    );
+    const executor = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (
+      known.kind != TypeKind.Error ||
+      tree.typeRefsOf(expr.typeArgsList).length > 0
+    ) {
+      return known;
+    }
+    if (tree.argumentsOf(expr.argsList).length != 1 || executor == undefined) {
+      return known;
+    }
+    if (executor.kind != ExprKind.Function) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.PromiseValueNotInferred,
+        kNoDetails,
+      );
+
+      return known;
+    }
+
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    const resolve = tree.paramsOf(tree.functionOf(executor.fnId).paramsList)[0]
+      ?.name;
+    const fn = tree.functionOf(executor.fnId);
+    const values = this.resolvedExprs(fn, resolve);
+    if (values.length == 0) {
+      return this.expressionTypes.types.store.promiseOf(nothing);
+    }
+
+    const types = values.map((value) =>
+      this.expressionTypes.expressionTyping.peekType(value, module),
+    );
+    if (types.some((type) => type.kind == TypeKind.Error)) {
+      return known;
+    }
+
+    const value = this.joinedResolved(types);
+    if (value == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.PromiseValueNotInferred,
+        kNoDetails,
+      );
+
+      return known;
+    }
+
+    return this.expressionTypes.types.store.promiseOf(value);
+  }
+
+  private readonly resolvedExprs(
+    fn: FunctionDecl,
+    resolve: string | undefined,
+  ): Expr[] {
+    const values: Expr[] = [];
+
+    for (const expr of this.expressionTypes.types.expressionCollector.functionExprs(
+      fn,
+      true,
+    )) {
+      const value = this.resolvedExpr(expr, resolve);
+      if (value != undefined) {
+        values.push(value);
+      }
+    }
+
+    return values;
+  }
+
+  private readonly resolvedExpr(
+    expr: Expr,
+    resolve: string | undefined,
+  ): Expr | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Name || callee.name != resolve) {
+      return undefined;
+    }
+
+    return tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+  }
+
+  private joinedResolved(types: Read<Type[]>): Type | undefined {
+    let found: Type | undefined = undefined;
+
+    for (const type of types) {
+      const isNothing =
+        type.kind == TypeKind.Void || type.kind == TypeKind.Undefined;
+      if (isNothing) {
+        return undefined;
+      }
+
+      found = this.raceJoin(
+        found,
+        this.expressionTypes.types.typeQuestions.apparent(type),
+      );
+      if (found == undefined) {
+        return undefined;
+      }
+    }
+
+    return found;
+  }
+
+  public promisedWanted(wanted: Type | undefined): Type | undefined {
+    if (wanted == undefined) {
+      return undefined;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(wanted);
+    if (
+      base.kind != TypeKind.Promise ||
+      this.expressionTypes.types.store.valueOf(base).kind == TypeKind.Never
+    ) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.valueOf(base);
+  }
+
+  public staticCountCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    least: int,
+    most: int,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const count = tree.argumentsOf(expr.argsList).length;
+    if (count >= least && count <= most) {
+      return false;
+    }
+
+    const word = this.expressionTypes.types.callRules.argumentCountText(
+      least,
+      most,
+      false,
+    );
+
+    this.expressionTypes.errors.write(module, member.loc, Code.ArgumentCount, {
+      word,
+      other: `${count}`,
+    });
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return true;
+  }
+
+  private promiseResolveCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    if (this.staticCountCheck(expr, member, 0, 1, module)) {
+      return error;
+    }
+
+    const value = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (value == undefined) {
+      return this.expressionTypes.types.store.promiseOf(nothing);
+    }
+
+    const hint = this.resolveHint(value, wanted);
+    const given = this.expressionTypes.expressionTyping.typed(
+      value,
+      hint,
+      module,
+    );
+
+    switch (given.kind) {
+      case TypeKind.Error:
+        return error;
+      case TypeKind.Promise:
+        return given;
+      case TypeKind.Undefined:
+        return this.expressionTypes.types.store.promiseOf(nothing);
+      case TypeKind.Void:
+        this.expressionTypes.errors.write(
+          module,
+          value.loc,
+          Code.PromiseVoidGiven,
+          {
+            word: `${kPromiseClass}.${member.name}`,
+          },
+        );
+
+        return error;
+      default:
+        return this.expressionTypes.types.store.promiseOf(
+          this.resolvedValue(given, hint),
+        );
+    }
+  }
+
+  private resolveHint(value: Expr, wanted: Type | undefined): Type | undefined {
+    if (value.kind == ExprKind.Undefined) {
+      return undefined;
+    }
+
+    return this.promisedWanted(wanted);
+  }
+
+  private resolvedValue(given: Type, hint: Type | undefined): Type {
+    if (
+      hint != undefined &&
+      this.expressionTypes.types.typeConversion.converts(given, hint)
+    ) {
+      return hint;
+    }
+
+    return this.expressionTypes.types.typeQuestions.apparent(given);
+  }
+
+  private withResolversCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (this.staticCountCheck(expr, member, 0, 0, module)) {
+      return error;
+    }
+    const typeArgs = tree.typeRefsOf(member.typeArgsList);
+    if (typeArgs.length > 1) {
+      const code = Code.PromiseResolversTypeArgs;
+
+      this.expressionTypes.errors.write(module, member.loc, code, kNoDetails);
+
+      return error;
+    }
+
+    const value = this.resolversValue(member, wanted, module);
+    if (value == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.PromiseResolversUnknown,
+        kNoDetails,
+      );
+
+      return error;
+    }
+    if (value.kind == TypeKind.Error) {
+      return error;
+    }
+
+    const params: FunctionParameter[] = [];
+
+    if (value.kind != TypeKind.Void) {
+      params.push(this.expressionTypes.types.store.unmarked(value));
+    }
+
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    const resolver = this.expressionTypes.types.store.plainFunction(
+      params,
+      nothing,
+    );
+    const promise = this.expressionTypes.types.store.promiseOf(value);
+
+    return this.expressionTypes.types.store.objectOf([
+      {
+        name: kPromiseField,
+        type: promise,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
+      {
+        name: kResolveName,
+        type: resolver,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      },
+    ]);
+  }
+
+  private resolversValue(
+    member: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefsOf(member.typeArgsList)[0];
+    if (written == undefined) {
+      return this.expectedResolversValue(wanted);
+    }
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const type = this.expressionTypes.types.signatureResolver.returnType(
+      written,
+      context,
+    );
+
+    return this.awaitedValue(type);
+  }
+
+  private readonly expectedResolversValue(
+    wanted: Type | undefined,
+  ): Type | undefined {
+    if (wanted == undefined || wanted.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    const field = this.expressionTypes.types.store
+      .fieldsOf(wanted)
+      .find((one) => one.name == kPromiseField);
+    const promise = field?.type;
+    if (promise == undefined || promise.kind != TypeKind.Promise) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.valueOf(promise);
+  }
+
+  public readonly awaitedValue(type: Type): Type {
+    if (type.kind == TypeKind.Promise) {
+      return this.expressionTypes.types.store.valueOf(type);
+    }
+
+    return type;
+  }
+
+  public raceJoin(joined: Type | undefined, part: Type): Type | undefined {
+    if (joined == undefined || joined.id == part.id) {
+      return part;
+    }
+
+    const isVoid = joined.kind == TypeKind.Void || part.kind == TypeKind.Void;
+    if (isVoid) {
+      return undefined;
+    }
+
+    const common = this.expressionTypes.types.typeUnifier.unionUnify(
+      joined,
+      part,
+    );
+    if (common == undefined || common.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return common;
+  }
+}

@@ -1,0 +1,485 @@
+import {
+  CallExpr,
+  Expr,
+  IndexExpr,
+  MemberExpr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { kRewritingMethods } from "../../../index-rules/const/index-rules.const.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  TupleType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kResizingMethods,
+  kFoldNames,
+  kTupleJoin,
+} from "../../const/expression-types.const.tz";
+import { kSharedSlotName } from "../../../../shared-values/const/shared-values.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class IndexTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public indexTyped(expr: IndexExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isMade = tree.exprOf(expr.indexId).loc == expr.loc;
+    if (isMade) {
+      return this.expressionTypes.patternTypes.patternElement(expr, module);
+    }
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const home = this.expressionTypes.memberTypes.enumHomeOf(
+      objectExpr,
+      module,
+    );
+    if (home != undefined) {
+      return this.expressionTypes.enumUseTypes.enumIndexed(expr, home, module);
+    }
+
+    const object = this.expressionTypes.memberTypes.receiverOf(
+      tree.exprOf(expr.objectId),
+      expr.optional,
+      module,
+    );
+    if (this.expressionTypes.types.libraryRules.isJsonHolder(object)) {
+      return this.expressionTypes.jsonUseTypes.jsonIndexed(expr, module);
+    }
+
+    const matched = this.expressionTypes.matchTypes.matchIndexed(
+      expr,
+      object,
+      module,
+    );
+    if (matched != undefined) {
+      return matched;
+    }
+
+    switch (object.kind) {
+      case TypeKind.Tuple:
+        return this.tupleIndexed(expr, object, module);
+      case TypeKind.Object:
+        return this.expressionTypes.keyedIndexTypes.objectIndexed(
+          expr,
+          object,
+          module,
+        );
+      case TypeKind.Dict:
+        return this.expressionTypes.keyedIndexTypes.dictIndexed(
+          expr,
+          object,
+          module,
+        );
+      default:
+        return this.otherIndexed(expr, object, module);
+    }
+  }
+
+  private otherIndexed(expr: IndexExpr, object: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (
+      this.expressionTypes.unknownUseTypes.unknownIndexCheck(
+        expr,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    if (object.kind == TypeKind.Array || object.kind == TypeKind.String) {
+      return this.listIndexed(expr, object, module);
+    }
+
+    const element = this.expressionTypes.types.bytesRules.elementOf(object);
+    if (element != undefined) {
+      return this.bytesIndexed(expr, element, module);
+    }
+    if (
+      this.expressionTypes.byteMemberTypes.byteIndexCheck(expr, object, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.genericIndexCheck(expr, object, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      object.kind == TypeKind.Instance &&
+      this.expressionTypes.keyedIndexTypes.isKeyedHolder(object)
+    ) {
+      return this.expressionTypes.keyedIndexTypes.instanceIndexed(
+        expr,
+        object,
+        module,
+      );
+    }
+
+    const index = tree.exprOf(expr.indexId);
+
+    this.expressionTypes.walkTypes.walkedPart(index, module);
+
+    const defined =
+      this.expressionTypes.types.typeQuestions.definedType(object);
+    const isList =
+      defined.kind == TypeKind.Array ||
+      defined.kind == TypeKind.String ||
+      this.expressionTypes.matchTypes.matchItem(defined) != undefined;
+    if (this.expressionTypes.types.typeQuestions.isOptional(object) && isList) {
+      this.expressionTypes.errors.write(
+        module,
+        tree.exprOf(expr.objectId).loc,
+        Code.IndexMaybeUndefined,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.types.indexRules.isUnindexable(object)) {
+      const first = this.expressionTypes.types.typeText.typeText(object);
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.NotIndexable, {
+        first,
+      });
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private genericIndexCheck(
+    expr: IndexExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (object.kind != TypeKind.TypeParameter) {
+      return false;
+    }
+
+    const index = tree.exprOf(expr.indexId);
+    const key = this.expressionTypes.expressionTyping.peekType(index, module);
+    const base = this.expressionTypes.types.typeQuestions.definedType(key);
+    const isText =
+      base.kind == TypeKind.String || base.kind == TypeKind.Template;
+    if (!isText) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      tree.exprOf(expr.indexId).loc,
+      Code.GenericIndexKey,
+      {
+        word: this.expressionTypes.types.typeText.typeText(object),
+        other: this.expressionTypes.types.typeText.typeText(key),
+      },
+    );
+
+    return true;
+  }
+
+  public listIndexed(expr: IndexExpr, list: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+    const index = tree.exprOf(expr.indexId);
+    const key = this.expressionTypes.expressionTyping.typed(index, int, module);
+    const item = this.expressionTypes.types.indexRules.listItem(list);
+    if (key.kind != TypeKind.Int || item == undefined) {
+      const indexExpr = tree.exprOf(expr.indexId);
+
+      this.indexPositionCheck(indexExpr, key, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.isHolderSlot(index)) {
+      return this.expressionTypes.types.typeQuestions.definedType(item);
+    }
+    if (
+      this.expressionTypes.boundTypes.isProvenIndex(
+        tree.exprOf(expr.objectId),
+        tree.exprOf(expr.indexId),
+        module,
+      )
+    ) {
+      return item;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(item);
+  }
+
+  private readonly isHolderSlot(index: Expr): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (index.kind != ExprKind.Member || index.name != kSharedSlotName) {
+      return false;
+    }
+
+    const holder = this.expressionTypes.answers.typeOf(
+      tree.exprOf(index.objectId),
+    );
+    const decl =
+      holder == undefined
+        ? undefined
+        : this.expressionTypes.instanceTypes.classDeclOf(holder);
+
+    return (
+      decl != undefined && this.expressionTypes.traitTypes.isSharedHolder(decl)
+    );
+  }
+
+  private indexPositionCheck(index: Expr, key: Type, module: int): void {
+    const base = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.types.typeQuestions.definedType(key),
+    );
+    const isNumber = base.kind == TypeKind.Double || base.kind == TypeKind.Int;
+    if (key.kind == TypeKind.Error || !isNumber) {
+      return;
+    }
+
+    const code = this.expressionTypes.types.callRules.positionCode(key, base);
+    const word = this.expressionTypes.types.typeText.typeText(key);
+
+    this.expressionTypes.errors.write(module, index.loc, code, { word });
+  }
+
+  private bytesIndexed(expr: IndexExpr, item: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+    const index = tree.exprOf(expr.indexId);
+    const key = this.expressionTypes.expressionTyping.typed(index, int, module);
+    if (key.kind != TypeKind.Int) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.boundTypes.isProvenIndex(
+        tree.exprOf(expr.objectId),
+        tree.exprOf(expr.indexId),
+        module,
+      )
+    ) {
+      return item;
+    }
+    if (this.isMadeIndex(expr, key, module)) {
+      return item;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(item);
+  }
+
+  private isMadeIndex(expr: IndexExpr, key: Type, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const count = this.expressionTypes.types.expressionShapes.madeCount(object);
+    const index = tree.exprOf(expr.indexId);
+    const at = this.expressionTypes.constantTypes.intConstant(
+      index,
+      key,
+      module,
+    );
+    if (count == undefined || at == undefined) {
+      return false;
+    }
+
+    return at >= 0 && at < count.toDecimal();
+  }
+
+  public tupleIndexed(expr: IndexExpr, tuple: TupleType, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+    const index = tree.exprOf(expr.indexId);
+    const key = this.expressionTypes.expressionTyping.typed(index, int, module);
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+    if (key.kind == TypeKind.Error) {
+      return error;
+    }
+    if (key.kind != TypeKind.Int && key.kind != TypeKind.Literal) {
+      const first = this.expressionTypes.types.typeText.typeText(key);
+
+      this.expressionTypes.errors.write(
+        module,
+        tree.exprOf(expr.indexId).loc,
+        Code.TupleKeyNotNumber,
+        {
+          first,
+        },
+      );
+
+      return error;
+    }
+
+    const indexExpr = tree.exprOf(expr.indexId);
+    const value = this.expressionTypes.constantTypes.intConstant(
+      indexExpr,
+      key,
+      module,
+    );
+    if (value == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.TupleKeyNotConstant,
+        kNoDetails,
+      );
+
+      return error;
+    }
+
+    const position = this.expressionTypes.types.indexRules.positionOf(
+      value,
+      this.expressionTypes.types.store.itemsOf(tuple).length,
+    );
+    const item = this.expressionTypes.types.store.itemsOf(tuple)[position];
+    if (position < 0 || item == undefined) {
+      const tupleRangeError =
+        this.expressionTypes.types.indexRules.tupleRangeError(
+          expr,
+          tuple,
+          `${value}`,
+        );
+
+      this.expressionTypes.errors.writeFound(module, tupleRangeError);
+
+      return error;
+    }
+    if (position >= tuple.required) {
+      return this.expressionTypes.types.typeQuestions.optional(item);
+    }
+
+    return item;
+  }
+
+  public tupleCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    tuple: TupleType,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const word = member.name;
+    const object = tree.exprOf(member.objectId);
+    const first =
+      this.expressionTypes.types.sourceTexts.sourceTupleText(object);
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const element = this.expressionTypes.types.indexRules.tupleElement(tuple);
+    const isResizing = kResizingMethods.includes(word);
+    const isRewriting = kRewritingMethods.includes(word);
+
+    if (word == kTupleJoin) {
+      const text = this.expressionTypes.types.store.plain(TypeKind.String);
+      const list = this.expressionTypes.types.store.arrayOf(element ?? text);
+
+      this.expressionTypes.expressionTypesContext.tupleCalls.add(expr.id);
+
+      return this.expressionTypes.memberCallTypes.receiverCall(
+        expr,
+        member,
+        list,
+        undefined,
+        module,
+      );
+    }
+    if (!this.isArrayMethod(word, tuple)) {
+      return error;
+    }
+    if (element != undefined && !isResizing && !isRewriting) {
+      const list = this.expressionTypes.types.store.arrayOf(element);
+
+      this.expressionTypes.expressionTypesContext.tupleCalls.add(expr.id);
+
+      return this.expressionTypes.memberCallTypes.receiverCall(
+        expr,
+        member,
+        list,
+        undefined,
+        module,
+      );
+    }
+    if (isResizing) {
+      this.expressionTypes.errors.write(module, member.loc, Code.TupleResized, {
+        word,
+        first,
+      });
+
+      return error;
+    }
+
+    if (this.tupleUnion(tuple) == undefined) {
+      const code = Code.TupleMethodDestructure;
+
+      this.expressionTypes.errors.write(module, member.loc, code, {
+        word,
+        first,
+      });
+
+      return error;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      member.loc,
+      Code.TupleMethodCopy,
+      {
+        word,
+        first,
+      },
+    );
+
+    return error;
+  }
+
+  private tupleUnion(tuple: TupleType): Type | undefined {
+    let joined: Type | undefined = undefined;
+
+    for (const item of this.expressionTypes.types.store.itemsOf(tuple)) {
+      joined = this.joinedUnion(joined, item);
+      if (joined == undefined || joined.kind == TypeKind.Error) {
+        return undefined;
+      }
+    }
+
+    return joined;
+  }
+
+  private joinedUnion(joined: Type | undefined, item: Type): Type | undefined {
+    if (joined == undefined) {
+      return item;
+    }
+
+    return this.expressionTypes.types.typeUnifier.unionUnify(joined, item);
+  }
+
+  private isArrayMethod(name: string, tuple: TupleType): boolean {
+    if (kFoldNames.includes(name)) {
+      return true;
+    }
+
+    const item =
+      this.expressionTypes.types.store.itemsOf(tuple)[0] ??
+      this.expressionTypes.types.store.plain(TypeKind.Error);
+    const list = this.expressionTypes.types.store.arrayOf(item);
+    const receiver =
+      this.expressionTypes.libraryReceiverTypes.libraryReceiver(list);
+    if (receiver == undefined) {
+      return false;
+    }
+
+    return (
+      this.expressionTypes.declaredMemberTypes.receiverMember(
+        receiver,
+        name,
+        true,
+      ) != undefined
+    );
+  }
+}

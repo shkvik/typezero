@@ -1,0 +1,541 @@
+import {
+  GeneratorFrame,
+  FunctionFrame,
+} from "../../types/expression-types.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { messageText } from "../../../../../diagnostic/message.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  YieldExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  IteratorShape,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kArrayClass,
+  kFlatMapName,
+  kIteratorClass,
+  kNoPlace,
+  kUnsupportedMark,
+} from "../../const/expression-types.const.tz";
+import { kNextName } from "../../../index-rules/const/index-rules.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class GeneratorTypes {
+  private readonly generatorFrames: GeneratorFrame[];
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.generatorFrames = [];
+  }
+
+  public enterGenerator(
+    frame: Read<FunctionFrame>,
+    result: Type | undefined,
+  ): void {
+    const fn = frame.fn;
+    if (fn == undefined || !fn.isGenerator) {
+      return;
+    }
+
+    const generator = this.expressionTypes.types.functionRules.generatorFrameOf(
+      fn,
+      result,
+    );
+
+    this.generatorFrames.push(generator);
+  }
+
+  public leaveGenerator(frame: FunctionFrame): void {
+    const fn = frame.fn;
+    if (fn == undefined || !fn.isGenerator) {
+      return;
+    }
+
+    frame.generator = this.generatorFrames.pop();
+  }
+
+  private addYield(value: Expr, type: Type): void {
+    const frame = this.generatorFrames[this.generatorFrames.length - 1];
+    if (frame != undefined) {
+      frame.yields.push({ value, type });
+    }
+  }
+
+  private readonly sentOf(sent: Type | undefined): Type {
+    if (sent == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return sent;
+  }
+
+  public iteratorCallCheck(
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const checked = this.expressionTypes.types.functionRules.iteratorCallCheck(
+      member,
+      object,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private iteratorMissingCheck(
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const checked =
+      this.expressionTypes.types.functionRules.iteratorMissingCheck(
+        member,
+        object,
+      );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private readonly isOwnYield(): boolean {
+    const frame = this.generatorFrames[this.generatorFrames.length - 1];
+    const open =
+      this.expressionTypes.expressionTypesContext.openFunctions[
+        this.expressionTypes.expressionTypesContext.openFunctions.length - 1
+      ];
+
+    return frame != undefined && open?.id == frame.fn.id;
+  }
+
+  public yieldTyped(expr: YieldExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.exprAt(expr.valueId);
+    if (!this.isOwnYield()) {
+      return this.expressionTypes.walkTypes.childrenTyped(expr, module);
+    }
+
+    const frame = this.generatorFrames[this.generatorFrames.length - 1];
+    if (frame == undefined) {
+      return this.expressionTypes.walkTypes.childrenTyped(expr, module);
+    }
+
+    const fn = frame.fn;
+    const yielded = frame.shape?.yielded;
+    const sent = frame.shape?.sent;
+
+    if (expr.delegate) {
+      return this.delegateTyped(value, module);
+    }
+
+    const given = this.yieldValue(fn, yielded, value, module);
+
+    if (value != undefined) {
+      this.expressionTypes.expressionTypesContext.yieldOf.set(
+        value.id,
+        expr.loc,
+      );
+    }
+
+    if (
+      !this.expressionTypes.expressionTypesContext.unusedYields.has(expr.id) &&
+      sent == undefined
+    ) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.YieldSentUnknown,
+        {
+          word: this.expressionTypes.types.typeText.typeText(
+            this.expressionTypes.types.functionRules.widened(given),
+          ),
+        },
+      );
+    }
+
+    if (value != undefined) {
+      this.addYield(value, given);
+    }
+
+    return this.sentOf(sent);
+  }
+
+  private yieldValue(
+    fn: FunctionDecl,
+    yielded: Type | undefined,
+    value: Expr | undefined,
+    module: int,
+  ): Type {
+    if (value == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Undefined);
+    }
+
+    const promised = this.asyncYieldValue(fn, yielded, value, module);
+    if (promised != undefined) {
+      return promised;
+    }
+    if (yielded == undefined) {
+      return this.expressionTypes.expressionTyping.typed(
+        value,
+        undefined,
+        module,
+      );
+    }
+
+    return this.expressionTypes.expressionTyping.checked(
+      value,
+      yielded,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private asyncYieldValue(
+    fn: FunctionDecl,
+    yielded: Type | undefined,
+    value: Expr,
+    module: int,
+  ): Type | undefined {
+    if (!fn.isAsync) {
+      return undefined;
+    }
+
+    const peeked = this.expressionTypes.expressionTyping.peekType(
+      value,
+      module,
+    );
+    const parts = this.expressionTypes.types.genericRules.partsOfType(peeked);
+    if (!parts.some((part) => part.kind == TypeKind.Promise)) {
+      return undefined;
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      value,
+      undefined,
+      module,
+    );
+    const awaited = this.expressionTypes.awaitTypes.awaitedType(given);
+    if (awaited == undefined) {
+      const word = this.expressionTypes.types.typeText.typeText(given);
+
+      this.expressionTypes.errors.write(
+        module,
+        value.loc,
+        Code.YieldPromiseMixed,
+        { word },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.yieldPromiseCheck(fn, value, awaited, yielded, module);
+
+    return awaited;
+  }
+
+  private yieldPromiseCheck(
+    fn: FunctionDecl,
+    value: Expr,
+    awaited: Type,
+    yielded: Type | undefined,
+    module: int,
+  ): void {
+    if (yielded == undefined || awaited.kind == TypeKind.Error) {
+      return;
+    }
+    if (this.expressionTypes.types.typeConversion.converts(awaited, yielded)) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      value.loc,
+      Code.YieldPromiseOther,
+      {
+        word: this.expressionTypes.types.typeText.typeText(awaited),
+        first: this.expressionTypes.types.functionRules.functionName(fn),
+        other: this.expressionTypes.types.typeText.typeText(yielded),
+      },
+    );
+  }
+
+  private delegateTyped(value: Expr | undefined, module: int): Type {
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+    if (value == undefined) {
+      return error;
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      value,
+      undefined,
+      module,
+    );
+    const item = this.delegatedItem(value, type, module);
+
+    this.addYield(value, item);
+
+    return error;
+  }
+
+  private delegatedItem(value: Expr, type: Type, module: int): Type {
+    const checked = this.expressionTypes.types.functionRules.delegatedItem(
+      value,
+      type,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public generatorResult(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    generator: Read<GeneratorFrame>,
+    module: int,
+  ): Type {
+    const written = generator.yields.slice();
+    const yields = written.filter((one) => one.type.kind != TypeKind.Error);
+    if (written.length > 0 && yields.length == 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (yields.length == 0) {
+      const word = this.expressionTypes.types.functionRules.functionName(fn);
+
+      this.expressionTypes.errors.write(module, fn.loc, Code.GeneratorNoYield, {
+        word,
+      });
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const yielded = this.expressionTypes.functionInferenceTypes.joinedReturns(
+      fn,
+      yields,
+      module,
+      Code.YieldsDiffer,
+    );
+    if (yielded == undefined || yielded.kind == TypeKind.Error) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const returned = this.generatorReturned(fn, frame, module);
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    const shape: IteratorShape = {
+      yielded: this.expressionTypes.types.functionRules.widened(yielded),
+      returned,
+      sent: nothing,
+      async: fn.isAsync,
+    };
+
+    return this.expressionTypes.types.store.iteratorOf(shape);
+  }
+
+  private generatorReturned(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    const valued = frame.returns.filter(
+      (one) => !this.expressionTypes.types.functionRules.isVoided(one.value),
+    );
+    if (valued.length == 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.Void);
+    }
+
+    const joined = this.expressionTypes.functionInferenceTypes.joinedReturns(
+      fn,
+      valued,
+      module,
+      Code.ReturnsDiffer,
+    );
+
+    return this.expressionTypes.types.functionRules.widened(joined);
+  }
+
+  public nextUnionCheck(member: MemberExpr, object: Type, module: int): void {
+    if (object.kind != TypeKind.Iterator || member.name != kNextName) {
+      return;
+    }
+
+    const shape = this.expressionTypes.types.store.iteratorShapeOf(object);
+    const returned = shape.returned;
+    const isPlain =
+      returned.kind == TypeKind.Void ||
+      returned.kind == TypeKind.Undefined ||
+      returned.kind == TypeKind.Error;
+    if (isPlain) {
+      return;
+    }
+
+    const joined = this.expressionTypes.types.store.unionOf([
+      shape.yielded,
+      returned,
+    ]);
+    const problem =
+      this.expressionTypes.types.unionResolver.unionProblem(joined);
+    if (problem == undefined) {
+      return;
+    }
+
+    const full = messageText(problem.code, problem.details);
+    const mark = full.indexOf(kUnsupportedMark);
+    const other = full.slice(mark + kUnsupportedMark.length);
+
+    this.expressionTypes.errors.write(module, member.loc, Code.NextNoUnion, {
+      word: this.expressionTypes.types.typeText.typeText(object),
+      first: this.expressionTypes.types.typeText.typeText(shape.yielded),
+      second: this.expressionTypes.types.typeText.typeText(returned),
+      other,
+    });
+  }
+
+  public flatMapResultCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callback = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const isFlat =
+      object.kind == TypeKind.Iterator && member.name == kFlatMapName;
+    if (
+      !isFlat ||
+      callback == undefined ||
+      callback.kind != ExprKind.Function
+    ) {
+      return;
+    }
+    if (object.kind != TypeKind.Iterator) {
+      return;
+    }
+
+    const yielded =
+      this.expressionTypes.types.store.iteratorShapeOf(object).yielded;
+    const params = [this.expressionTypes.types.store.unmarked(yielded)];
+    const result = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const wanted = this.expressionTypes.types.store.plainFunction(
+      params,
+      result,
+    );
+
+    this.expressionTypes.errors.beginTrial();
+
+    const typed = this.expressionTypes.expressionTyping.typed(
+      callback,
+      wanted,
+      module,
+    );
+
+    this.expressionTypes.errors.endTrial();
+
+    if (typed.kind != TypeKind.Function) {
+      return;
+    }
+
+    const given = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.types.store.returnTypeOf(typed),
+    );
+    const isFlattened =
+      given.kind == TypeKind.Array ||
+      given.kind == TypeKind.Iterator ||
+      given.kind == TypeKind.Error;
+    if (isFlattened) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      callback.loc,
+      Code.FlatMapResult,
+      {
+        word: this.expressionTypes.types.typeText.typeText(given),
+      },
+    );
+  }
+
+  public staticSourceCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    if (
+      object.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(object, module)
+    ) {
+      return false;
+    }
+    if (object.name == kArrayClass && member.name == "of") {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ArrayStaticRefused,
+        {
+          word: member.name,
+        },
+      );
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return true;
+    }
+    if (object.name != kIteratorClass || member.name != "from") {
+      return false;
+    }
+
+    return this.iteratorSourceCheck(expr, module);
+  }
+
+  private iteratorSourceCheck(expr: CallExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (arg == undefined) {
+      return false;
+    }
+
+    const type = this.expressionTypes.expressionTyping.peekType(arg, module);
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+
+    switch (base.kind) {
+      case TypeKind.Array:
+      case TypeKind.String:
+      case TypeKind.Template:
+      case TypeKind.Iterator:
+      case TypeKind.Error:
+      case TypeKind.Dict:
+      case TypeKind.Instance:
+      case TypeKind.Object:
+      case TypeKind.TypeParameter:
+        return false;
+      default:
+        this.expressionTypes.errors.write(
+          module,
+          arg.loc,
+          Code.IteratorFromSource,
+          {
+            word: this.expressionTypes.types.typeText.typeText(type),
+          },
+        );
+
+        return true;
+    }
+  }
+}

@@ -1,0 +1,32 @@
+import { SourceError } from "../../../../../diagnostic/types/message.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ReportTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly problems(module: int): SourceError[] {
+    return this.expressionTypes.errors.of(module);
+  }
+
+  public moduleChecksDone(module: int): void {
+    this.expressionTypes.resultUseTypes.unreadResultsCheck(module);
+    this.expressionTypes.requirementTypes.pendingCallsCheck(module);
+    this.expressionTypes.reflectedNewTypes.reflectedNewsCheck(module);
+    this.expressionTypes.emitterTypes.unheardErrorsCheck(module);
+    this.expressionTypes.inferredEventTypes.unemittedListensCheck(module);
+    this.expressionTypes.listenerLifeTypes.droppedNewsCheck(module);
+  }
+
+  public variable(module: int, loc: int): Type {
+    const door = this.expressionTypes.variableTypes.door(module, loc);
+    if (door == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return door.type;
+  }
+}

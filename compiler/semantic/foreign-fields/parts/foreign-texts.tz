@@ -1,0 +1,698 @@
+import {
+  SlotPlace,
+  ForeignField,
+  PartSlot,
+  PartSource,
+  SourceRoot,
+  Where,
+} from "../types/foreign-fields.types.tz";
+import { dirname, relative } from "node:path";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  Expr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { ExprStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import { TypeMark } from "../../../program/ast/types/ast.types.types.tz";
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kClassMark,
+  kNoClass,
+  kSlotMark,
+  kThisWord,
+  kGuestShown,
+  kGuestsCleared,
+} from "../const/foreign-fields.const.tz";
+import { ForeignFields } from "../foreign-fields.tz";
+
+export class ForeignTexts {
+  private readonly aliases: Map<string, SlotPlace>;
+
+  constructor(private readonly foreignFields: ForeignFields) {
+    this.aliases = new Map<string, SlotPlace>();
+  }
+
+  public readonly slotName(owner: string, key: string): string {
+    return `${owner}${kSlotMark}${key.replaceAll(".", kSlotMark)}`;
+  }
+
+  public rendered(source: PartSource, expr: Expr, where: Where): string {
+    const seat = this.foreignFields.foreignSeats.seatHere(where);
+    const isInner =
+      source.root == SourceRoot.Self || source.root == SourceRoot.Field;
+    if (seat != undefined && isInner) {
+      return this.foreignFields.foreignSeats.seatRendered(
+        seat,
+        source,
+        expr,
+        where,
+      );
+    }
+
+    switch (source.root) {
+      case SourceRoot.Self:
+        return `${kThisWord}${source.path}`;
+      case SourceRoot.Field:
+        this.earlyChecked(source, expr, where);
+
+        return `${this.fieldRendered(source.key, where)}${source.path}`;
+      case SourceRoot.Name:
+        this.nameChecked(source, expr, where);
+
+        return `${source.name}${source.path}`;
+      case SourceRoot.Parameter:
+        this.foreignFields.foreignCalls.paramNeeded(
+          source.module,
+          source.loc,
+          source.key,
+        );
+
+        return `${this.slotName(source.name, source.key)}${source.path}`;
+      default:
+        return source.key;
+    }
+  }
+
+  private earlyChecked(source: PartSource, expr: Expr, where: Where): void {
+    const seat = this.foreignFields.foreignSeats.seatOf(where.classId);
+    if (where.isConstructor && seat != undefined && seat.key == source.key) {
+      this.foreignFields.foreignErrors.report(
+        where.module,
+        expr.loc,
+        Code.PartOwnerEarly,
+        {
+          word: source.key,
+        },
+      );
+    }
+  }
+
+  private fieldRendered(key: string, where: Where): string {
+    const tree = this.foreignFields.values.types.program.tree;
+
+    if (!where.isConstructor) {
+      this.foreignFields.foreignCalls.methodNeeded(where.method, key);
+
+      return this.slotName(kThisWord, key);
+    }
+
+    const origin = this.foreignFields.foreignSlots.originOf(where.classId, key);
+    const made = tree.functionAt(where.fnId);
+    const param = tree.paramsOf(made?.paramsList)[origin?.index ?? -1];
+    if (origin == undefined || param == undefined) {
+      return this.slotName(kThisWord, key);
+    }
+    if (origin.rest == "") {
+      return `${param.name}${origin.path}`;
+    }
+
+    this.foreignFields.foreignCalls.paramNeeded(
+      where.module,
+      param.loc,
+      origin.rest,
+    );
+
+    return this.slotName(param.name, origin.rest);
+  }
+
+  private nameChecked(source: PartSource, expr: Expr, where: Where): void {
+    if (source.module != where.module) {
+      return this.foreignFields.foreignErrors.report(
+        where.module,
+        expr.loc,
+        Code.PartPlace,
+        {
+          word: source.name,
+        },
+      );
+    }
+
+    const known =
+      this.foreignFields.foreignFieldsContext.named
+        .get(`${where.module} ${source.name}`)
+        ?.slice() ?? [];
+    const isHidden = known.some(
+      (one) =>
+        one.loc != source.loc &&
+        one.start <= expr.loc &&
+        expr.loc <= one.end &&
+        (source.loc < one.start || one.end < source.loc),
+    );
+    if (isHidden) {
+      this.foreignFields.foreignErrors.report(
+        where.module,
+        expr.loc,
+        Code.PartName,
+        {
+          word: source.name,
+        },
+      );
+    }
+  }
+
+  public renderedOr(
+    source: PartSource | undefined,
+    expr: MemberExpr,
+    where: Where,
+  ): string {
+    if (source != undefined) {
+      return this.rendered(source, expr, where);
+    }
+
+    this.foreignFields.foreignErrors.missed(
+      where.module,
+      expr.loc,
+      this.foreignFields.foreignTokens.shownText(expr),
+      expr.name,
+    );
+
+    return expr.name;
+  }
+
+  public renderedNeed(
+    source: PartSource | undefined,
+    key: string,
+    call: Expr,
+    where: Where,
+  ): string {
+    if (source != undefined) {
+      return this.rendered(source, call, where);
+    }
+
+    this.foreignFields.foreignErrors.missed(
+      where.module,
+      call.loc,
+      this.foreignFields.foreignTokens.shownText(call),
+      key,
+    );
+
+    return key;
+  }
+
+  public memberWritten(expr: MemberExpr, text: string, where: Where): void {
+    if (!this.foreignFields.foreignFieldsContext.isLast) {
+      return;
+    }
+
+    const module = where.module;
+    const from = this.foreignFields.foreignTokens.startOf(expr);
+    const at = this.foreignFields.foreignTokens.tokenAt(module, expr.loc);
+    const before = this.foreignFields.foreignTokens.kindAt(module, at - 1);
+    const isWritten =
+      before == TokenKind.Dot || before == TokenKind.QuestionDot;
+    if (from < 0 || at < 0 || !isWritten) {
+      return this.foreignFields.foreignErrors.report(
+        module,
+        expr.loc,
+        Code.PartForm,
+        {
+          word: expr.name,
+          other: this.foreignFields.foreignTokens.shownText(expr),
+        },
+      );
+    }
+
+    const end =
+      this.foreignFields.foreignTokens.token(module, at)?.end ?? expr.loc;
+
+    this.foreignFields.foreignTokens.edited(module, from, end, text);
+  }
+
+  public callWritten(loc: int, hidden: Read<string[]>, where: Where): void {
+    if (this.foreignFields.foreignFieldsContext.isLast && hidden.length > 0) {
+      this.insertedAfterParen(where.module, loc, hidden);
+    }
+  }
+
+  private insertedAfterParen(
+    module: int,
+    loc: int,
+    texts: Read<string[]>,
+  ): void {
+    const paren = this.foreignFields.foreignTokens.openParen(module, loc);
+    const end = this.foreignFields.foreignTokens.token(module, paren)?.end;
+    if (paren < 0 || end == undefined) {
+      return this.foreignFields.foreignErrors.report(
+        module,
+        loc,
+        Code.PartForm,
+        {
+          word: this.foreignFields.foreignTokens.tokenText(module, loc),
+          other: this.foreignFields.foreignTokens.tokenText(module, loc),
+        },
+      );
+    }
+
+    let text = texts.join(", ");
+
+    if (
+      this.foreignFields.foreignTokens.kindAt(module, paren + 1) !=
+      TokenKind.RParen
+    ) {
+      text = `${text}, `;
+    }
+
+    this.foreignFields.foreignTokens.edited(module, end, end, text);
+  }
+
+  public functionWritten(fn: FunctionDecl, where: Where): void {
+    const tree = this.foreignFields.values.types.program.tree;
+
+    const hidden: string[] = [];
+
+    const seat = this.foreignFields.foreignSeats.seatHere(where);
+    if (seat != undefined) {
+      const owner = this.foreignFields.foreignSeats.seatFunctionWritten(
+        fn,
+        seat,
+        where,
+      );
+      if (owner != undefined) {
+        hidden.push(owner);
+      }
+    } else if (where.method != "") {
+      const looks =
+        this.foreignFields.foreignFieldsContext.lookKeys.get(fn.id)?.slice() ??
+        [];
+      const rootId =
+        this.foreignFields.foreignFieldsContext.familyRoots.get(where.method) ??
+        where.classId;
+
+      for (const key of this.foreignFields.foreignCalls.needsOf(
+        this.foreignFields.foreignFieldsContext.methodNeeds,
+        where.method,
+      )) {
+        const slot =
+          this.foreignFields.foreignSlots.slotNamed(where.classId, key) ??
+          this.foreignFields.foreignSlots.slotNamed(rootId, key);
+        if (slot == undefined) {
+          continue;
+        }
+
+        const isLent = looks.includes(key);
+        const isFixed = this.foreignFields.foreignKin.isFixedSlot(
+          where.classId,
+          slot,
+        );
+        const isKept = this.foreignFields.foreignKin.isReadFamily(
+          where.classId,
+          fn.name,
+        );
+        const isRead = isFixed || (isKept && fn.role?.isReadonly == true);
+        const mode = this.modeText(isLent, isRead);
+        const name = this.slotName(kThisWord, key);
+        const type = this.slotType(slot, where);
+
+        hidden.push(`${name}: ${mode}<${type}>`);
+      }
+    }
+
+    const params = tree.paramsOf(fn.paramsList);
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      if (param == undefined) {
+        continue;
+      }
+
+      const place = `${where.module} ${param.loc}`;
+      const keys = this.foreignFields.foreignCalls.needsOf(
+        this.foreignFields.foreignFieldsContext.paramNeeds,
+        place,
+      );
+      if (keys.length == 0) {
+        continue;
+      }
+
+      const mark = this.foreignFields.foreignLooks.markOf(param.typeId);
+      const id = this.parameterPart(fn, where.module, index);
+
+      for (const key of keys) {
+        const slot = this.foreignFields.foreignSlots.slotNamed(id, key);
+        if (slot == undefined) {
+          continue;
+        }
+
+        const isFixed = this.foreignFields.foreignTwins.isReadSlot(id, slot);
+        const isRead = isFixed || mark == TypeMark.Read;
+        const mode = this.modeText(mark == TypeMark.Lent, isRead);
+        const name = this.slotName(param.name, key);
+        const type = this.aliasText(slot, where.module);
+
+        hidden.push(`${name}: ${mode}<${type}>`);
+      }
+    }
+
+    if (hidden.length > 0) {
+      this.insertedAfterParen(where.module, fn.loc, hidden);
+    }
+  }
+
+  private parameterPart(fn: FunctionDecl, module: int, index: int): int {
+    const type = this.foreignFields.values.functionTypes.functionTyped(
+      module,
+      fn.loc,
+    );
+    if (type.kind != TypeKind.Function) {
+      return kNoClass;
+    }
+
+    const shape = this.foreignFields.values.types.store.functionShapeOf(type);
+
+    return this.foreignFields.foreignSlots.partOf(shape.params[index]?.type);
+  }
+
+  public readonly modeText(isLent: boolean, isRead: boolean): string {
+    if (isLent) {
+      return "Lent";
+    }
+    if (isRead) {
+      return "Read";
+    }
+
+    return "Mut";
+  }
+
+  private slotType(slot: PartSlot, where: Where): string {
+    const entry = this.foreignFields.foreignClasses.entryOf(slot.home);
+    const isOwn = slot.home == where.classId && slot.rest == "";
+    if (entry == undefined || !isOwn || entry.module != where.module) {
+      return this.aliasText(slot, where.module);
+    }
+
+    return this.rawSlot(slot.home, slot.name);
+  }
+
+  public rawSlot(home: int, name: string): string {
+    const entry = this.foreignFields.foreignClasses.entryOf(home);
+    const field = this.foreignFields.foreignClasses
+      .fieldsOf(home)
+      .find((one) => one.name == name);
+    if (entry == undefined || field == undefined) {
+      return "";
+    }
+
+    return this.foreignFields.foreignTokens.rawType(entry.module, field.loc);
+  }
+
+  private aliasText(slot: PartSlot, module: int): string {
+    const entry = this.foreignFields.foreignClasses.entryOf(slot.home);
+    if (entry == undefined) {
+      return "";
+    }
+    if (entry.isGeneric) {
+      this.foreignFields.foreignErrors.report(
+        entry.module,
+        entry.loc,
+        Code.PartGeneric,
+        {
+          word: entry.name,
+          other: slot.name,
+        },
+      );
+    }
+
+    const { home, name } = slot;
+
+    this.aliases.set(`${home} ${name}`, { module, home, name });
+
+    if (entry.module != module) {
+      const place: SlotPlace = { module, home, name };
+
+      this.foreignFields.foreignFieldsContext.imports.set(
+        `${module} ${home} ${name}`,
+        place,
+      );
+    }
+
+    return this.slotName(entry.name, slot.name);
+  }
+
+  public storeWritten(stmt: ExprStmt, where: Where): void {
+    const module = where.module;
+    const first = this.foreignFields.foreignTokens.tokenAt(module, stmt.loc);
+    let last = first;
+
+    while (
+      last >= 0 &&
+      this.foreignFields.foreignTokens.kindAt(module, last) != TokenKind.Semi
+    ) {
+      if (
+        this.foreignFields.foreignTokens.kindAt(module, last) == TokenKind.End
+      ) {
+        return;
+      }
+
+      last += 1;
+    }
+
+    this.removed(module, first, last);
+  }
+
+  public removed(module: int, first: int, last: int): void {
+    const start = this.foreignFields.foreignTokens.token(module, first)?.start;
+    const end = this.foreignFields.foreignTokens.token(module, last)?.end;
+    if (start != undefined && end != undefined) {
+      this.foreignFields.foreignTokens.edited(module, start, end, "");
+    }
+  }
+
+  public classesWritten(): void {
+    const ids = Array.from(
+      this.foreignFields.foreignFieldsContext.entries.keys(),
+    );
+
+    for (const id of ids) {
+      const module =
+        this.foreignFields.foreignClasses.entryOf(id)?.module ?? -1;
+
+      for (const field of this.foreignFields.foreignClasses.fieldsOf(id)) {
+        this.fieldRemoved(field, module);
+      }
+
+      this.foreignFields.foreignKin.heritageRemoved(id, module);
+      this.foreignFields.foreignSeats.seatParameterRemoved(id, module);
+      this.foreignFields.foreignJoins.partJoined(id, module);
+    }
+
+    for (const place of Array.from(
+      this.foreignFields.foreignFieldsContext.opened.values(),
+    )) {
+      this.fieldShown(place);
+    }
+
+    this.aliasesWritten();
+    this.importsWritten();
+  }
+
+  private fieldRemoved(field: ForeignField, module: int): void {
+    const name = this.foreignFields.foreignTokens.tokenAt(module, field.loc);
+    const first = this.foreignFields.foreignTokens.firstModifier(module, name);
+    if (name < 0) {
+      return;
+    }
+    if (field.isProperty) {
+      const start =
+        this.foreignFields.foreignTokens.token(module, first)?.start ??
+        field.loc;
+
+      return this.foreignFields.foreignTokens.edited(
+        module,
+        start,
+        field.loc,
+        "",
+      );
+    }
+
+    let last = name;
+
+    while (
+      this.foreignFields.foreignTokens.kindAt(module, last) != TokenKind.Semi
+    ) {
+      if (
+        this.foreignFields.foreignTokens.kindAt(module, last) == TokenKind.End
+      ) {
+        return;
+      }
+
+      last += 1;
+    }
+
+    this.removed(module, first, last);
+  }
+
+  private fieldShown(place: SlotPlace): void {
+    const tree = this.foreignFields.values.types.program.tree;
+
+    const module = this.foreignFields.foreignClasses.entryOf(
+      place.home,
+    )?.module;
+    if (module == undefined) {
+      return;
+    }
+
+    const field = tree
+      .fieldsOf(tree.classOf(place.home).fieldsList)
+      .find((one) => one.name == place.name);
+    if (field == undefined) {
+      return;
+    }
+
+    this.memberShown(module, field.loc);
+  }
+
+  public memberShown(module: int, loc: int): void {
+    const index = this.foreignFields.foreignTokens.tokenAt(module, loc);
+    let first = this.foreignFields.foreignTokens.firstModifier(module, index);
+
+    while (
+      this.foreignFields.foreignTokens.kindAt(module, first - 1) ==
+      TokenKind.Static
+    ) {
+      first = this.foreignFields.foreignTokens.firstModifier(module, first - 1);
+    }
+
+    for (let at = first; at < index; at++) {
+      const kind = this.foreignFields.foreignTokens.kindAt(module, at);
+      const token = this.foreignFields.foreignTokens.token(module, at);
+      const isHidden = kind == TokenKind.Private || kind == TokenKind.Protected;
+      if (isHidden && token != undefined) {
+        this.foreignFields.foreignTokens.edited(
+          module,
+          token.start,
+          token.end,
+          "public",
+        );
+      }
+    }
+  }
+
+  private aliasesWritten(): void {
+    const texts = new Map<int, string[]>();
+
+    for (const place of Array.from(this.aliases.values())) {
+      const entry = this.foreignFields.foreignClasses.entryOf(place.home);
+      if (entry == undefined) {
+        continue;
+      }
+
+      const alias = this.slotName(entry.name, place.name);
+      const raw = this.rawSlot(place.home, place.name);
+
+      if (!texts.has(entry.module)) {
+        texts.set(entry.module, []);
+      }
+
+      texts.get(entry.module)?.push(`export type ${alias} = ${raw};`);
+    }
+
+    for (const [module, lines] of texts) {
+      const source =
+        this.foreignFields.values.types.program.modules[module]?.source;
+      const end = source?.text.length ?? 0;
+
+      this.foreignFields.foreignTokens.edited(
+        module,
+        end,
+        end,
+        `\n${lines.join("\n")}\n`,
+      );
+    }
+  }
+
+  private importsWritten(): void {
+    const texts = new Map<int, string[]>();
+
+    for (const place of Array.from(
+      this.foreignFields.foreignFieldsContext.imports.values(),
+    )) {
+      const module = place.module;
+      const entry = this.foreignFields.foreignClasses.entryOf(place.home);
+      if (entry == undefined) {
+        continue;
+      }
+
+      let alias = this.slotName(entry.name, place.name);
+      if (place.name == "") {
+        alias = `${entry.name} as ${entry.name}${kClassMark}`;
+      }
+
+      const path = this.pathBetween(module, entry.module);
+
+      if (!texts.has(module)) {
+        texts.set(module, []);
+      }
+
+      texts.get(module)?.push(`import { ${alias} } from "${path}"; `);
+    }
+
+    this.foreignFields.foreignJoins.partListsAdded(texts);
+
+    for (const module of Array.from(
+      this.foreignFields.foreignFieldsContext.guestModules,
+    )) {
+      const known = texts.get(module)?.slice() ?? [];
+
+      known.push(
+        `import { ${kGuestShown}, ${kGuestsCleared} } from "tz:mem"; `,
+      );
+      texts.set(module, known);
+    }
+
+    for (const [module, lines] of texts) {
+      this.foreignFields.foreignTokens.tokensNeeded(module);
+
+      const start =
+        this.foreignFields.foreignTokens.token(module, 0)?.start ?? 0;
+
+      this.foreignFields.foreignTokens.edited(
+        module,
+        start,
+        start,
+        lines.join(""),
+      );
+    }
+  }
+
+  public readonly pathBetween(from: int, to: int): string {
+    const modules = this.foreignFields.values.types.program.modules;
+    const first = modules[from]?.source.path ?? "";
+    const second = modules[to]?.source.path ?? "";
+    const path = relative(dirname(first), second).replaceAll("\\", "/");
+    if (path.startsWith(".")) {
+      return path;
+    }
+
+    return `./${path}`;
+  }
+
+  public readonly reasonOf(home: int, name: string): string {
+    const tree = this.foreignFields.values.types.program.tree;
+
+    const field = this.foreignFields.foreignClasses
+      .fieldsOf(home)
+      .find((one) => one.name == name);
+    const entry = this.foreignFields.foreignClasses.entryOf(home);
+    if (field == undefined || entry == undefined) {
+      return "";
+    }
+
+    const place = `the field '${name}' of '${entry.name}'`;
+    const type = this.foreignFields.values.types.typeText.typeText(field.type);
+    const id = this.foreignFields.foreignSlots.classOfType(field.type);
+    if (id == kNoClass) {
+      return `${place} is lent, since '${type}' is not copied`;
+    }
+
+    const open = tree
+      .fieldsOf(tree.classOf(id).fieldsList)
+      .find((one) => !one.readonly);
+    if (open == undefined) {
+      return `${place} is lent, since '${type}' is not copied`;
+    }
+
+    return `${place} is lent, since '${type}.${open.name}' can be changed`;
+  }
+}

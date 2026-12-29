@@ -1,0 +1,56 @@
+import { ConstFunction } from "../types/expression-types.types.tz";
+import { ExprKind } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { ExpressionTypes } from "../expression-types.tz";
+
+export class DeclaredFunctionTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly constFunctions(module: int): ConstFunction[] {
+    const tree = this.expressionTypes.types.program.tree;
+    const found: ConstFunction[] = [];
+
+    const variables =
+      this.expressionTypes.variableTypes.record(module)?.variables;
+    if (variables == undefined) {
+      return found;
+    }
+
+    for (const [loc, variable] of variables) {
+      const init = tree.exprAt(variable.decl.initId);
+      if (!variable.isConst || init == undefined) {
+        continue;
+      }
+      if (init.kind == ExprKind.Function) {
+        found.push({ loc, fn: tree.functionOf(init.fnId) });
+      }
+    }
+
+    return found;
+  }
+
+  public readonly functionDeclAt(
+    module: int,
+    loc: int,
+  ): FunctionDecl | undefined {
+    return this.expressionTypes.variableTypes
+      .record(module)
+      ?.functions.get(loc);
+  }
+
+  public declaredFunctionsTyped(id: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const module = this.expressionTypes.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
+
+    for (const item of tree.stmtsOf(module.file.itemsList)) {
+      if (item.kind == StmtKind.Function) {
+        this.expressionTypes.functionTypes.functionTyped(module.id, item.loc);
+      }
+    }
+  }
+}

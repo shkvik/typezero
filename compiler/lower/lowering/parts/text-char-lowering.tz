@@ -1,0 +1,255 @@
+import {
+  CallExpr,
+  IndexExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kIntType,
+  kLengthMask,
+  kStringType,
+  kTextModule,
+} from "../const/lowering.const.tz";
+import {
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+  TextArguments,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class TextCharLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public textAt(
+    frame: Frame,
+    call: CallExpr,
+    receiver: IrValue,
+    given: Read<TextArguments>,
+  ): IrValue | undefined {
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+    const empty = this.lowering.values.types.store.plain(TypeKind.Undefined);
+    const result = this.lowering.values.types.store.unionOf([string, empty]);
+    const index = this.lowering.stringMethodLowering.numberAt(given, 0);
+    const length = this.textLength(frame, receiver);
+    const zero = this.lowering.ir.zero(kIntType);
+    const isFromEnd = frame.made.integerCompare(
+      IrIntPredicate.SignedLess,
+      index,
+      zero,
+    );
+    const fromEnd = frame.made.binary(IrOpcode.Add, index, length);
+    const position = frame.made.select(isFromEnd, fromEnd, index);
+
+    return this.textCharOr(frame, receiver, position, result, call.loc);
+  }
+
+  public textIndexed(
+    frame: Frame,
+    expr: IndexExpr,
+    result: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const text = this.lowering.expressionLowering.value(frame, object);
+    const indexExpr = tree.exprOf(expr.indexId);
+    const index = this.lowering.expressionLowering.value(frame, indexExpr);
+    if (text == undefined || index == undefined) {
+      return undefined;
+    }
+
+    const position = this.lowering.operatorLowering.toLong(frame, index).value;
+    const read = this.textCharOr(frame, text, position, result, expr.loc);
+
+    this.lowering.memoryLowering.dropping(frame, text);
+
+    return read;
+  }
+
+  private textCharOr(
+    frame: Frame,
+    text: IrValue,
+    position: LLVMValue,
+    result: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const resultIr = this.lowering.typeLowering.irType(result);
+    if (resultIr == undefined) {
+      return undefined;
+    }
+
+    const length = this.textLength(frame, text);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      position,
+      length,
+    );
+    const before = frame.made.currentBlock();
+    const read = frame.made.block("char.read");
+    const end = frame.made.block("char.end");
+
+    frame.made.conditionalBranch(isInside, read, end);
+    frame.made.open(read);
+
+    const char = this.charOf(frame, text, position, loc);
+    if (char == undefined) {
+      return undefined;
+    }
+
+    const placed = this.lowering.numberLowering.converted(
+      frame,
+      char,
+      result,
+      loc,
+    );
+    const readEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    if (placed == undefined) {
+      return undefined;
+    }
+
+    const missing = this.lowering.ir.zero(resultIr);
+    const value = frame.made.phi(
+      resultIr,
+      [missing, placed.value],
+      [before, readEnd],
+    );
+
+    return { type: resultIr, value, tz: result, owned: true };
+  }
+
+  public textLoop(frame: Frame, statement: ForOfStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const cond = frame.made.block("text.of.cond");
+    const body = frame.made.block("text.of.body");
+    const end = frame.made.block("text.of.end");
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+
+    this.lowering.memoryLowering.openScope(frame);
+
+    const target = this.lowering.loopLowering.loopTarget(frame, end, cond);
+    const iterable = tree.exprOf(statement.iterableId);
+    const source = this.lowering.expressionLowering.value(frame, iterable);
+    if (source == undefined) {
+      return;
+    }
+
+    const holder: Place = {
+      pointer: frame.made.slot(kStringType, "for.text"),
+      type: kStringType,
+      tz: string,
+      owner: frame.id,
+    };
+    const counter = frame.made.slot(kIntType, "for.unit");
+
+    this.lowering.actHolderLowering.emptyStarted(
+      frame,
+      kStringType,
+      holder.pointer,
+    );
+    this.lowering.memoryLowering.keepPlace(frame, holder);
+    this.lowering.memoryLowering.stored(frame, holder, source);
+    frame.made.store(this.lowering.ir.zero(kIntType), counter);
+    frame.made.open(cond);
+
+    const text = this.lowering.assignmentLowering.loaded(frame, holder);
+    const index = frame.made.load(kIntType, counter);
+    const length = this.textLength(frame, text);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      index,
+      length,
+    );
+
+    frame.made.conditionalBranch(isInside, body, end);
+    frame.made.open(body);
+    this.lowering.memoryLowering.openScope(frame);
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const at: IrValue = { type: kIntType, value: index, tz: int };
+    const pointAt: RuntimeTarget = { module: kTextModule, name: "pointAt" };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      pointAt,
+      [],
+      [text, at],
+      statement.loc,
+    );
+    if (found == undefined) {
+      return;
+    }
+
+    const step = this.textLength(frame, found);
+
+    frame.made.store(frame.made.binary(IrOpcode.Add, index, step), counter);
+
+    const item: IrValue = {
+      type: kStringType,
+      value: found.value,
+      tz: string,
+      owned: true,
+    };
+
+    this.lowering.arrayLoopLowering.loopItem(frame, statement, item);
+    frame.loops.push(target);
+    const bodyStmt = tree.stmtOf(statement.bodyId);
+
+    this.lowering.statementLowering.statement(frame, bodyStmt);
+    frame.loops.pop();
+    this.lowering.memoryLowering.closeScope(frame);
+    this.lowering.statementLowering.jumpTo(frame, cond);
+    frame.made.open(end);
+    this.lowering.memoryLowering.closeScope(frame);
+  }
+
+  public textLength(frame: Read<Frame>, text: IrValue): LLVMValue {
+    const meta = frame.made.extract(text.value, 1);
+    const mask = this.lowering.ir.hexInteger(kIntType, kLengthMask);
+
+    return frame.made.binary(IrOpcode.And, meta, mask);
+  }
+
+  public textCharAt(
+    frame: Read<Frame>,
+    call: CallExpr,
+    receiver: IrValue,
+    given: Read<TextArguments>,
+  ): IrValue | undefined {
+    return this.charOf(
+      frame,
+      receiver,
+      this.lowering.stringMethodLowering.numberAt(given, 0),
+      call.loc,
+    );
+  }
+
+  private charOf(
+    frame: Read<Frame>,
+    text: IrValue,
+    position: LLVMValue,
+    loc: int,
+  ): IrValue | undefined {
+    const int = this.lowering.values.types.store.integer(64, false);
+    const at: IrValue = { type: kIntType, value: position, tz: int };
+    const target: RuntimeTarget = { module: kTextModule, name: "charAt" };
+
+    return this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [text, at],
+      loc,
+    );
+  }
+}

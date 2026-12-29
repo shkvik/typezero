@@ -1,0 +1,130 @@
+import {
+  AssignExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { kRetainName } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class GrownListLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public listGrown(frame: Frame, expr: AssignExpr): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const literal = tree.exprOf(expr.valueId);
+    if (literal.kind != ExprKind.ArrayLit) {
+      return;
+    }
+
+    const elements = tree.elementsOf(literal.elementsList).slice();
+    const at = elements.findIndex((element) => element.spread);
+    const spread = elements[at];
+    if (spread == undefined) {
+      return;
+    }
+
+    const given = tree.exprOf(spread.exprId);
+    const list = this.grownFrom(given);
+    const object = this.lowering.chainLowering.typeIn(frame, list);
+    if (object == undefined) {
+      return this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a list made of itself",
+      );
+    }
+
+    const item = this.lowering.arrayLowering.itemOf(object);
+    if (item == undefined) {
+      return this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a list made of itself",
+      );
+    }
+
+    const before = this.lowering.arrayEditLowering.insertedItems(
+      frame,
+      elements.slice(0, at),
+      item,
+    );
+    const array = this.lowering.expressionLowering.value(frame, list);
+    const places = this.grownPlaces(frame, given, object);
+    const after = this.lowering.arrayEditLowering.insertedItems(
+      frame,
+      elements.slice(at + 1),
+      item,
+    );
+    if (before == undefined || after == undefined || array == undefined) {
+      return;
+    }
+
+    if (places != undefined) {
+      this.lowering.arraySliceLowering.itemsKept(
+        frame,
+        array,
+        places,
+        object,
+        false,
+      );
+    }
+    for (const one of after) {
+      this.lowering.arrayLowering.pushed(frame, array.value, one, item);
+    }
+    if (before.length > 0) {
+      this.lowering.arrayEditLowering.itemsShifted(
+        frame,
+        array.value,
+        before,
+        object,
+      );
+    }
+
+    this.lowering.memoryLowering.dropping(frame, array);
+  }
+
+  private readonly grownFrom(given: Expr): Expr {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (given.kind != ExprKind.Call) {
+      return given;
+    }
+
+    const member = tree.exprOf(given.calleeId);
+    if (member.kind != ExprKind.Member) {
+      return given;
+    }
+
+    return tree.exprOf(member.objectId);
+  }
+
+  private grownPlaces(
+    frame: Frame,
+    given: Expr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (given.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const member = tree.exprOf(given.calleeId);
+    if (member.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const keeping: MemberExpr = { ...member, name: kRetainName };
+
+    return this.lowering.arrayCallbackLowering.callbackMethod(
+      frame,
+      given,
+      keeping,
+      object,
+    );
+  }
+}

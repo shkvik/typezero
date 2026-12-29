@@ -1,0 +1,467 @@
+import {
+  ComparedPair,
+  ComparedSide,
+  OperandPair,
+  RequirementKind,
+} from "../../types/expression-types.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  BinaryExpr,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ComparisonTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public equalityTyped(expr: BinaryExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const boolean = this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    const isNull =
+      this.isNullSide(tree.exprOf(expr.lhsId), module) ||
+      this.isNullSide(tree.exprOf(expr.rhsId), module);
+    if (isNull) {
+      this.nullEquality(expr, module);
+
+      return boolean;
+    }
+
+    const sides = this.comparedOperands(expr, module);
+
+    const rhsExpr = tree.exprOf(expr.rhsId);
+
+    this.expressionTypes.typeofTypes.typeOfCheck(sides.left, rhsExpr, module);
+    const lhs = tree.exprOf(expr.lhsId);
+
+    this.expressionTypes.typeofTypes.typeOfCheck(sides.right, lhs, module);
+
+    const pair: OperandPair = {
+      left: sides.left.type,
+      right: sides.right.type,
+    };
+
+    this.equalOperands(expr, pair, module);
+
+    return boolean;
+  }
+
+  private equalOperands(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): void {
+    const left = pair.left;
+    const right = pair.right;
+    const plainLeft =
+      this.expressionTypes.types.typeQuestions.definedType(left);
+    const plainRight =
+      this.expressionTypes.types.typeQuestions.definedType(right);
+
+    if (left.kind == TypeKind.Error || right.kind == TypeKind.Error) {
+      return;
+    }
+    if (left.kind == TypeKind.Void || right.kind == TypeKind.Void) {
+      const operandsError =
+        this.expressionTypes.types.operatorRules.operandsError(expr, pair);
+
+      return this.expressionTypes.errors.writeFound(module, operandsError);
+    }
+    if (left.kind == TypeKind.Undefined || right.kind == TypeKind.Undefined) {
+      return;
+    }
+
+    const hasJson =
+      plainLeft.kind == TypeKind.Json || plainRight.kind == TypeKind.Json;
+    if (hasJson) {
+      const jsonEqualityError =
+        this.expressionTypes.types.comparisonRules.jsonEqualityError(
+          expr,
+          pair,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, jsonEqualityError);
+    }
+
+    const hasResult =
+      plainLeft.kind == TypeKind.Result || plainRight.kind == TypeKind.Result;
+    if (hasResult) {
+      const other = this.expressionTypes.types.sourceTexts.operatorText(
+        expr.op,
+      );
+
+      return this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.ResultsCompared,
+        {
+          other,
+        },
+      );
+    }
+
+    const hasParameter =
+      plainLeft.kind == TypeKind.TypeParameter ||
+      plainRight.kind == TypeKind.TypeParameter;
+    if (hasParameter && plainLeft.id == plainRight.id) {
+      const word = this.expressionTypes.types.sourceTexts.operatorText(expr.op);
+
+      return this.expressionTypes.requirementTypes.requireOf(
+        plainLeft,
+        RequirementKind.Compare,
+        word,
+      );
+    }
+    if (hasParameter) {
+      return;
+    }
+
+    const adapted = this.expressionTypes.arithmeticTypes.adapted(
+      expr,
+      pair,
+      module,
+    );
+    const hasIntegers =
+      adapted.left.kind == TypeKind.Int && adapted.right.kind == TypeKind.Int;
+    if (hasIntegers) {
+      return;
+    }
+
+    const common = this.expressionTypes.types.comparisonRules.comparisonType(
+      adapted.left,
+      adapted.right,
+    );
+    if (common == undefined) {
+      const incomparableError =
+        this.expressionTypes.types.comparisonRules.incomparableError(
+          expr,
+          adapted,
+          module,
+        );
+
+      this.expressionTypes.errors.writeFound(module, incomparableError);
+    }
+  }
+
+  private comparedOperands(expr: BinaryExpr, module: int): ComparedPair {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const isLiteralLeft =
+      this.expressionTypes.types.comparisonRules.isComparedLiteral(lhs);
+    const isLiteralRight =
+      this.expressionTypes.types.comparisonRules.isComparedLiteral(
+        tree.exprOf(expr.rhsId),
+      );
+    if (isLiteralLeft && !isLiteralRight) {
+      const right = this.comparedSide(
+        tree.exprOf(expr.rhsId),
+        undefined,
+        module,
+      );
+      const leftHint =
+        this.expressionTypes.types.comparisonRules.comparisonHint(
+          right.type,
+          tree.exprOf(expr.lhsId),
+        );
+      const lhsExpr = tree.exprOf(expr.lhsId);
+      const left = this.comparedSide(lhsExpr, leftHint, module);
+
+      return { left, right };
+    }
+
+    const exprLhs = tree.exprOf(expr.lhsId);
+    const left = this.comparedSide(exprLhs, undefined, module);
+    const rightHint =
+      this.expressionTypes.types.comparisonRules.literalComparisonHint(
+        isLiteralRight,
+        left.type,
+        tree.exprOf(expr.rhsId),
+      );
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.comparedSide(rhs, rightHint, module);
+
+    return { left, right };
+  }
+
+  private comparedSide(
+    expr: Expr,
+    hint: Type | undefined,
+    module: int,
+  ): ComparedSide {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Unary || expr.op != UnaryOp.TypeOf) {
+      return {
+        type: this.expressionTypes.expressionTyping.typed(expr, hint, module),
+      };
+    }
+
+    const operand = tree.exprOf(expr.operandId);
+    const tested = this.expressionTypes.expressionTyping.typed(
+      operand,
+      undefined,
+      module,
+    );
+    const type = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    return { type, tested };
+  }
+
+  private readonly isNullSide(expr: Expr, module: int): boolean {
+    return (
+      expr.kind == ExprKind.Name &&
+      this.expressionTypes.literalTypes.isNullName(expr, module)
+    );
+  }
+
+  private nullEquality(expr: BinaryExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const isLeftNull = this.isNullSide(lhs, module);
+    const rhs = tree.exprOf(expr.rhsId);
+    const isRightNull = this.isNullSide(rhs, module);
+    const nullSide = this.expressionTypes.types.comparisonRules.nullOperand(
+      isLeftNull,
+      expr,
+    );
+    const type = this.nullOther(isLeftNull, isRightNull, expr, module);
+    const plain = this.expressionTypes.types.typeQuestions.definedType(type);
+    if (type.kind == TypeKind.Error || plain.kind == TypeKind.Json) {
+      return;
+    }
+
+    const first = this.expressionTypes.types.typeText.typeText(type);
+    const other = this.expressionTypes.types.sourceTexts.operatorText(expr.op);
+
+    this.expressionTypes.errors.write(
+      module,
+      nullSide.loc,
+      Code.NullNeverEqual,
+      {
+        first,
+        other,
+      },
+    );
+  }
+
+  private nullOther(
+    isLeftNull: boolean,
+    isRightNull: boolean,
+    expr: BinaryExpr,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (isLeftNull && isRightNull) {
+      return this.expressionTypes.types.store.plain(TypeKind.Undefined);
+    }
+    if (isLeftNull) {
+      const rhs = tree.exprOf(expr.rhsId);
+
+      return this.expressionTypes.expressionTyping.typed(
+        rhs,
+        undefined,
+        module,
+      );
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+
+    return this.expressionTypes.expressionTyping.typed(lhs, undefined, module);
+  }
+
+  public orderTyped(expr: BinaryExpr, module: int): Type {
+    const boolean = this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    const sides = this.comparedOperands(expr, module);
+    const written = sides.left.type;
+    const isSameParameter =
+      written.kind == TypeKind.TypeParameter &&
+      written.id == sides.right.type.id;
+    if (isSameParameter) {
+      const word = this.expressionTypes.types.sourceTexts.operatorText(expr.op);
+
+      this.expressionTypes.requirementTypes.requireOf(
+        written,
+        RequirementKind.Compare,
+        word,
+      );
+
+      return boolean;
+    }
+
+    const left = this.expressionTypes.types.typeQuestions.apparent(written);
+    const right = this.expressionTypes.types.typeQuestions.apparent(
+      sides.right.type,
+    );
+
+    this.orderOperands(expr, { left, right }, module);
+
+    return boolean;
+  }
+
+  private orderOperands(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): void {
+    const left = pair.left;
+    const right = pair.right;
+    const isBroken =
+      left.kind == TypeKind.Error || right.kind == TypeKind.Error;
+    const isText =
+      left.kind == TypeKind.String && right.kind == TypeKind.String;
+    if (isBroken || isText) {
+      return;
+    }
+    if (
+      this.expressionTypes.types.typeQuestions.isDate(left) ||
+      this.expressionTypes.types.typeQuestions.isDate(right)
+    ) {
+      const dateComparisonErrors =
+        this.expressionTypes.types.dateRules.dateComparisonErrors(expr, pair);
+
+      return this.expressionTypes.errors.writeAll(module, dateComparisonErrors);
+    }
+    if (left.kind == TypeKind.Decimal || right.kind == TypeKind.Decimal) {
+      return this.decimalComparison(expr, pair, module);
+    }
+    if (
+      !this.expressionTypes.types.typeQuestions.isNumeric(left) ||
+      !this.expressionTypes.types.typeQuestions.isNumeric(right)
+    ) {
+      const operandsError =
+        this.expressionTypes.types.operatorRules.operandsError(expr, pair);
+
+      return this.expressionTypes.errors.writeFound(module, operandsError);
+    }
+
+    const adapted = this.expressionTypes.arithmeticTypes.adapted(
+      expr,
+      pair,
+      module,
+    );
+    const isSame = adapted.left.id == adapted.right.id;
+    const hasIntegers =
+      adapted.left.kind == TypeKind.Int && adapted.right.kind == TypeKind.Int;
+    if (!isSame && !hasIntegers) {
+      const mixedError = this.expressionTypes.types.operatorRules.mixedError(
+        expr,
+        adapted,
+        module,
+      );
+
+      this.expressionTypes.errors.writeFound(module, mixedError);
+    }
+  }
+
+  private decimalComparison(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isLeftFitting = this.expressionTypes.decimalTypes.isDecimalSide(
+      tree.exprOf(expr.lhsId),
+      pair.left,
+      module,
+    );
+    const isRightFitting = this.expressionTypes.decimalTypes.isDecimalSide(
+      tree.exprOf(expr.rhsId),
+      pair.right,
+      module,
+    );
+    if (!isLeftFitting || !isRightFitting) {
+      const decimalMixError =
+        this.expressionTypes.types.decimalRules.decimalMixError(
+          expr,
+          pair,
+          module,
+        );
+
+      this.expressionTypes.errors.writeFound(module, decimalMixError);
+    }
+  }
+
+  public nullishTyped(
+    expr: BinaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expected =
+      this.expressionTypes.types.typeQuestions.wantedPart(wanted);
+    const lhs = tree.exprOf(expr.lhsId);
+    const given = this.expressionTypes.expressionTyping.typed(
+      lhs,
+      expected,
+      module,
+    );
+    const rhs = tree.exprOf(expr.rhsId);
+    const left = this.expressionTypes.matchTypes.matchBeforeList(
+      lhs,
+      given,
+      rhs,
+    );
+    if (left.kind == TypeKind.Error) {
+      return left;
+    }
+
+    const hint = this.expressionTypes.types.comparisonRules.nullishHint(
+      left,
+      expected,
+    );
+    const rhsExpr = tree.exprOf(expr.rhsId);
+    const right = this.expressionTypes.expressionTyping.typed(
+      rhsExpr,
+      hint,
+      module,
+    );
+    const pair: OperandPair = { left, right };
+
+    if (left.kind == TypeKind.Error || right.kind == TypeKind.Error) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (left.kind == TypeKind.Void || right.kind == TypeKind.Void) {
+      const operandsError =
+        this.expressionTypes.types.operatorRules.operandsError(expr, pair);
+
+      this.expressionTypes.errors.writeFound(module, operandsError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (left.kind == TypeKind.Undefined) {
+      return right;
+    }
+
+    const base = this.expressionTypes.types.comparisonRules.nullishBase(
+      left,
+      right,
+    );
+    if (base == undefined || base.kind == TypeKind.Error) {
+      const operandsError2 =
+        this.expressionTypes.types.operatorRules.operandsError(expr, pair);
+
+      this.expressionTypes.errors.writeFound(module, operandsError2);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.types.typeQuestions.isOptional(right) ||
+      right.kind == TypeKind.Undefined
+    ) {
+      return this.expressionTypes.types.typeQuestions.optional(base);
+    }
+
+    return base;
+  }
+}

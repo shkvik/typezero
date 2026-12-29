@@ -1,0 +1,484 @@
+import { VarDeclStmt } from "../../../../program/ast/types/ast.types.statements.tz";
+import { TypeMark } from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  FrameKind,
+  FunctionFrame,
+  Holding,
+  Loan,
+  LoanKind,
+  LookRoot,
+  Operand,
+  OperandKind,
+  Place,
+  SharedLook,
+  Variable,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
+import {
+  kForeignKeyBase,
+  kForeignModuleSpan,
+  kNobody,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class SharedLookOwnership {
+  private readonly nearKeys: Map<int, int[]>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.nearKeys = new Map<int, int[]>();
+  }
+
+  public noteConstants(module: int, stmt: VarDeclStmt): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const declarator of tree.declaratorsOf(stmt.declsList)) {
+      const loc = declarator.loc;
+      const shift = module * kForeignModuleSpan;
+      const key = kForeignKeyBase - shift - loc;
+      const name = declarator.name;
+      const written = tree.typeRefAt(declarator.typeAnnId);
+      const isReadOnly = tree.markOf(written) == TypeMark.Read;
+
+      this.ownershipCheck.ownershipCheckContext.constants.set(key, {
+        module,
+        loc,
+        name,
+        isReadOnly,
+      });
+    }
+  }
+
+  public readonly isConstantKey(key: int): boolean {
+    return this.ownershipCheck.ownershipCheckContext.constants.has(
+      this.ownershipCheck.staticWriteOwnership.universalKey(key),
+    );
+  }
+
+  public noteLookKind(key: int, operand: Read<Operand>): void {
+    if (
+      !this.ownershipCheck.topMoveOwnership.isTopFrame() ||
+      !this.isConstantKey(key)
+    ) {
+      return;
+    }
+    const isWrittenRead =
+      this.ownershipCheck.variableOwnership.variableOf(key)?.isReadOnly ??
+      false;
+    if (isWrittenRead || this.isReadOnlySource(operand)) {
+      this.ownershipCheck.ownershipCheckContext.readOnlyLooks.add(
+        this.ownershipCheck.staticWriteOwnership.universalKey(key),
+      );
+    }
+  }
+
+  private readonly isReadOnlySource(operand: Read<Operand>): boolean {
+    if (operand.kind == OperandKind.Borrowed) {
+      const isShared = operand.loans.every(
+        (loan) => loan.kind == LoanKind.Shared,
+      );
+
+      return isShared && !operand.isInferred;
+    }
+
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+    if (place == undefined) {
+      return false;
+    }
+
+    return this.ownershipCheck.ownershipCheckContext.readOnlyLooks.has(
+      this.ownershipCheck.staticWriteOwnership.universalKey(place.root),
+    );
+  }
+
+  public settleLooks(frame: Read<FunctionFrame>): void {
+    if (frame.code.kind != FrameKind.Module) {
+      return;
+    }
+
+    const keys: int[] = [];
+
+    for (const variable of frame.variables.values()) {
+      if (this.isLookingConstant(variable)) {
+        keys.push(variable.key);
+      }
+    }
+
+    for (const key of keys) {
+      const variable = frame.variables.get(key);
+      if (variable == undefined) {
+        continue;
+      }
+
+      const loans = variable.loans.length;
+      const look = this.lookOf(variable, frame);
+
+      this.ownershipCheck.staleLookOwnership.noteLateLook(look, loans);
+      this.ownershipCheck.ownershipCheckContext.sharedLooks.set(look.key, look);
+    }
+  }
+
+  public readonly isLookingConstant(variable: Read<Variable>): boolean {
+    if (variable.origin.kind != VariableKind.Local) {
+      return false;
+    }
+    if (!this.isConstantKey(variable.key)) {
+      return false;
+    }
+
+    const isArrow = this.ownershipCheck.ownershipCheckContext.namedArrows.has(
+      this.ownershipCheck.hintOwnership.keyOf(
+        this.ownershipCheck.ownershipCheckContext.module,
+        variable.key,
+      ),
+    );
+    const isLooking =
+      variable.holding == Holding.Borrow || variable.loans.length > 0;
+
+    return isLooking && !isArrow;
+  }
+
+  private readonly lookOf(
+    variable: Read<Variable>,
+    frame: Read<FunctionFrame>,
+  ): SharedLook {
+    const key = this.ownershipCheck.staticWriteOwnership.universalKey(
+      variable.key,
+    );
+    const isHolder = variable.holding != Holding.Borrow;
+    const roots: LookRoot[] = [];
+    const loans: Loan[] = [];
+    let isLasting = isHolder;
+
+    for (const loan of variable.loans) {
+      const root = this.lookRootOf(loan.place.root, frame);
+      if (root == undefined) {
+        isLasting = true;
+
+        continue;
+      }
+      const isKnown = roots.some((one) => one.key == root.key);
+      if (!isKnown && root.key != key) {
+        roots.push(root);
+      }
+
+      loans.push(this.sharedLoan(loan, root.key, isHolder));
+    }
+
+    if (isLasting || loans.length == 0) {
+      const own: Place = { root: key, path: "", depth: 0 };
+
+      loans.push(
+        this.ownershipCheck.placeOwnership.loanOn(own, LoanKind.Shared, false),
+      );
+    }
+
+    const isReadOnly =
+      this.ownershipCheck.ownershipCheckContext.readOnlyLooks.has(key);
+
+    return { key, name: variable.name, roots, loans, isReadOnly };
+  }
+
+  private readonly lookRootOf(
+    root: int,
+    frame: Read<FunctionFrame>,
+  ): LookRoot | undefined {
+    const name = frame.variables.get(root)?.name ?? "";
+    const key = this.ownershipCheck.staticWriteOwnership.universalKey(root);
+    if (this.ownershipCheck.ownershipCheckContext.constants.has(key)) {
+      return { key, name, isStatic: false };
+    }
+    if (root < 0 && frame.globals.has(root)) {
+      return { key, name, isStatic: true };
+    }
+
+    return undefined;
+  }
+
+  private readonly sharedLoan(
+    loan: Read<Loan>,
+    root: int,
+    isHolder: boolean,
+  ): Loan {
+    const path = loan.place.path;
+    const depth = loan.place.depth;
+    const place: Place = { root, path, depth };
+    if (isHolder || loan.inside == true) {
+      return this.ownershipCheck.placeOwnership.loanInside(
+        place,
+        loan.kind,
+        loan.frozen,
+      );
+    }
+
+    return this.ownershipCheck.placeOwnership.loanOn(
+      place,
+      loan.kind,
+      loan.frozen,
+    );
+  }
+
+  private readonly frameKey(shared: int): int {
+    const place =
+      this.ownershipCheck.ownershipCheckContext.constants.get(shared);
+    if (
+      place == undefined ||
+      place.module != this.ownershipCheck.ownershipCheckContext.module
+    ) {
+      return shared;
+    }
+
+    return place.loc;
+  }
+
+  public readonly lookAt(key: int): SharedLook | undefined {
+    const first = this.ownershipCheck.ownershipCheckContext.frames[0];
+    const isOwn =
+      key >= 0 && this.ownershipCheck.staticLookOwnership.isModuleRoot(key);
+    if (first != undefined && isOwn) {
+      const variable = first.variables.get(key);
+      if (variable != undefined && this.isLookingConstant(variable)) {
+        return this.lookOf(variable, first);
+      }
+
+      return undefined;
+    }
+
+    const known = this.ownershipCheck.ownershipCheckContext.sharedLooks.get(
+      this.ownershipCheck.staticWriteOwnership.universalKey(key),
+    );
+    if (known == undefined) {
+      return undefined;
+    }
+
+    return {
+      key: known.key,
+      name: known.name,
+      roots: known.roots.slice(),
+      loans: known.loans.slice(),
+      isReadOnly: known.isReadOnly,
+    };
+  }
+
+  public addLook(key: int, look: Read<SharedLook>): void {
+    for (const root of look.roots) {
+      this.addLookRoot(root);
+    }
+
+    const frame = this.ownershipCheck.variableOwnership.currentFrame();
+    if (frame == undefined) {
+      return;
+    }
+
+    const loans = this.framedLoans(look);
+
+    frame.globals.add(key);
+    frame.variables.set(key, {
+      key,
+      name: look.name,
+      origin: { kind: VariableKind.Look },
+      holding: Holding.Borrow,
+      loans,
+      isReadOnly: false,
+      isConst: true,
+      isUsing: false,
+      declared: -1,
+      lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
+      isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
+      closures: [],
+    });
+  }
+
+  private addLookRoot(root: LookRoot): void {
+    if (root.isStatic) {
+      return this.ownershipCheck.staticOwnership.addStatic(root.key, root.name);
+    }
+
+    const key = this.frameKey(root.key);
+    const place = this.ownershipCheck.ownershipCheckContext.constants.get(
+      root.key,
+    );
+    if (
+      place == undefined ||
+      this.ownershipCheck.variableOwnership.hasVariable(key)
+    ) {
+      return;
+    }
+
+    this.ownershipCheck.staticWriteOwnership.noteConstantPlace(
+      key,
+      place.module,
+      place.loc,
+    );
+    this.ownershipCheck.variableOwnership.addGlobal(key, root.name);
+  }
+
+  private readonly framedLoans(look: Read<SharedLook>): Loan[] {
+    const by = look.key;
+    const kind = look.isReadOnly ? LoanKind.Shared : LoanKind.Exclusive;
+    const loans: Loan[] = [];
+
+    for (const loan of look.loans) {
+      const root = this.frameKey(loan.place.root);
+      const path = loan.place.path;
+      const depth = loan.place.depth;
+      const place: Place = { root, path, depth, by };
+      if (loan.inside == true) {
+        loans.push(
+          this.ownershipCheck.placeOwnership.loanInside(
+            place,
+            kind,
+            loan.frozen,
+          ),
+        );
+      } else {
+        loans.push(
+          this.ownershipCheck.placeOwnership.loanOn(place, kind, loan.frozen),
+        );
+      }
+    }
+
+    return loans;
+  }
+
+  public readonly isLook(key: int): boolean {
+    return (
+      this.ownershipCheck.variableOwnership.variableOf(key)?.origin.kind ==
+      VariableKind.Look
+    );
+  }
+
+  public readonly lookBehind(place: Read<Place>): int {
+    const by = place.by ?? place.root;
+    if (by < 0 && place.by != undefined) {
+      return by;
+    }
+    if (this.isLook(by) || this.isTopLook(by)) {
+      return this.ownershipCheck.staticWriteOwnership.universalKey(by);
+    }
+
+    return kNobody;
+  }
+
+  public readonly isTopLook(key: int): boolean {
+    if (
+      key < 0 ||
+      !this.ownershipCheck.topMoveOwnership.isTopFrame() ||
+      !this.isConstantKey(key)
+    ) {
+      return false;
+    }
+
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+
+    return variable != undefined && this.isLookingConstant(variable);
+  }
+
+  public noteLookWrite(key: int): void {
+    this.ownershipCheck.ownershipCheckContext.writtenAnywhere.add(key);
+
+    for (const caller of this.ownershipCheck.staticCallOwnership.frameFunctions()) {
+      this.ownershipCheck.ownershipCheckContext.writtenInFunctions.add(key);
+      this.ownershipCheck.staticCallOwnership.addWrite(caller, key);
+    }
+  }
+
+  public readonly touching(key: int): int[] {
+    const near = this.nearKeys.get(key);
+    if (near == undefined) {
+      return [key];
+    }
+
+    return near.slice();
+  }
+
+  public settleNear(): void {
+    const keys = Array.from(
+      this.ownershipCheck.ownershipCheckContext.sharedLooks.keys(),
+    );
+
+    for (const look of this.ownershipCheck.ownershipCheckContext.sharedLooks.values()) {
+      for (const root of look.roots) {
+        keys.push(root.key);
+      }
+    }
+
+    for (const key of keys) {
+      const near = this.nearTo(key);
+
+      this.nearKeys.set(key, near);
+    }
+  }
+
+  private readonly nearTo(key: int): int[] {
+    const known =
+      this.ownershipCheck.ownershipCheckContext.sharedLooks.get(key);
+    const found: int[] = [key];
+
+    for (const root of known?.roots ?? []) {
+      found.push(root.key);
+    }
+
+    for (const look of this.ownershipCheck.ownershipCheckContext.sharedLooks.values()) {
+      const isRoot = look.roots.some((root) => root.key == key);
+      const isNear = isRoot || this.isBeside(look.key, key);
+      if (isNear && !found.includes(look.key)) {
+        found.push(look.key);
+      }
+    }
+
+    return found;
+  }
+
+  private readonly isBeside(first: int, second: int): boolean {
+    const loans =
+      this.ownershipCheck.ownershipCheckContext.sharedLooks.get(second)
+        ?.loans ?? [];
+    const others =
+      this.ownershipCheck.ownershipCheckContext.sharedLooks.get(first)?.loans ??
+      [];
+
+    return loans.some((loan) =>
+      others.some((other) =>
+        this.ownershipCheck.placeOwnership.overlaps(loan.place, other.place),
+      ),
+    );
+  }
+
+  public readonly isEverWritten(key: int): boolean {
+    return this.touching(key).some((one) =>
+      this.ownershipCheck.ownershipCheckContext.writtenAnywhere.has(one),
+    );
+  }
+
+  public noteChangedLooks(): void {
+    const changed: int[] = [];
+
+    for (const look of this.ownershipCheck.ownershipCheckContext.sharedLooks.values()) {
+      if (this.isEverWritten(look.key)) {
+        changed.push(look.key);
+      }
+      for (const root of look.roots) {
+        if (this.isEverWritten(root.key)) {
+          changed.push(look.key, root.key);
+        }
+      }
+    }
+
+    for (const key of changed) {
+      const place =
+        this.ownershipCheck.ownershipCheckContext.constants.get(key);
+      if (place != undefined) {
+        this.ownershipCheck.ownershipCheckContext.changedConstants.add(
+          `${place.module} ${place.loc}`,
+        );
+      }
+    }
+  }
+}

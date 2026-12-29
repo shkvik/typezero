@@ -1,0 +1,466 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  BinaryExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionType,
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kDateLocaleMethods,
+  kDateParseName,
+  kDateUtcName,
+  kMostDateFields,
+  kNoPlace,
+  kToJsonName,
+} from "../../../../code/expression-types/const/expression-types.const.tz";
+import { OperandPair } from "../../../../code/expression-types/types/expression-types.types.tz";
+import { kDateName } from "../../../../types/type-questions/const/type-questions.const.tz";
+import { kGetYearName } from "../../../date-rules/const/date-rules.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class DateTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly isDateName(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kDateName) {
+      return false;
+    }
+
+    return this.expressionTypes.callbackTypes.isGlobalUse(expr, module);
+  }
+
+  private dateInstance(): InstanceType | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = this.expressionTypes.nameTypes.globalValue(kDateName);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const opened = this.expressionTypes.types.program.modules[target.module];
+    const declared = tree
+      .declaredClassesOf(opened?.declaredList)
+      .find((one) => one.loc == target.loc);
+    if (declared == undefined) {
+      return undefined;
+    }
+
+    const made = this.expressionTypes.types.libraryResolver.declaredInstance(
+      target.module,
+      declared,
+      [],
+    );
+    if (made == undefined || made.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return made;
+  }
+
+  private dateType(): Type {
+    return (
+      this.dateInstance() ??
+      this.expressionTypes.types.store.plain(TypeKind.Error)
+    );
+  }
+
+  public dateNew(expr: NewExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+    const count = args.length;
+    if (count > kMostDateFields) {
+      const word = this.expressionTypes.types.callRules.argumentCountText(
+        0,
+        kMostDateFields,
+        false,
+      );
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.ArgumentCount, {
+        word,
+        other: `${count}`,
+      });
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const given = tree.exprAt(args[0]?.exprId);
+    if (given == undefined) {
+      return this.dateType();
+    }
+    if (count > 1) {
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.dateFieldTypes.dateFieldsCheck(
+        argsItem,
+        0,
+        "",
+        module,
+      );
+
+      return this.dateType();
+    }
+
+    const dateTextErrors =
+      this.expressionTypes.types.dateRules.dateTextCheck(given);
+
+    this.expressionTypes.errors.writeAll(module, dateTextErrors);
+
+    return this.dateOfValue(given, module);
+  }
+
+  private dateOfValue(given: Expr, module: int): Type {
+    const type = this.expressionTypes.expressionTyping.typed(
+      given,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    if (base.kind == TypeKind.Error) {
+      return base;
+    }
+    if (this.expressionTypes.types.typeQuestions.isDate(base)) {
+      return this.dateType();
+    }
+
+    const isText =
+      base.kind == TypeKind.String || base.kind == TypeKind.Template;
+    if (
+      isText &&
+      this.expressionTypes.types.dateRules.dateTextOf(given) == undefined
+    ) {
+      this.expressionTypes.errors.write(
+        module,
+        given.loc,
+        Code.DateNewText,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (isText) {
+      return this.dateType();
+    }
+    if (base.kind == TypeKind.Int || base.kind == TypeKind.Double) {
+      this.timeCoerce(given, type, module);
+
+      return this.dateType();
+    }
+
+    const place = this.expressionTypes.types.dateRules.dateValuePlace(
+      type,
+      base,
+    );
+
+    this.expressionTypes.errors.write(module, given.loc, Code.DateNewValue, {
+      word: this.expressionTypes.types.typeText.typeText(type),
+      place,
+    });
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public dateFunctionCall(expr: CallExpr, callee: NameExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const argsItem = tree.argumentsOf(expr.argsList);
+    if (argsItem.length > 0) {
+      this.expressionTypes.errors.write(
+        module,
+        callee.loc,
+        Code.DateWithoutNew,
+        kNoDetails,
+      );
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.String);
+  }
+
+  public dateStaticCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    if (!this.isDateName(tree.exprOf(member.objectId), module) || isSpread) {
+      return undefined;
+    }
+
+    const instance = this.dateInstance();
+    const name = member.name;
+    if (instance == undefined) {
+      return undefined;
+    }
+
+    const found = this.expressionTypes.declaredMemberTypes.declaredStatic(
+      instance,
+      name,
+    );
+    if (found == undefined || found.kind != TypeKind.Function) {
+      const dateStaticError =
+        this.expressionTypes.types.dateRules.dateStaticError(member);
+
+      this.expressionTypes.errors.writeFound(module, dateStaticError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (!this.dateCountCheck(expr, member, found, 0, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const result = this.expressionTypes.types.store.returnTypeOf(found);
+    if (name == kDateUtcName) {
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.dateFieldTypes.dateFieldsCheck(
+        argsItem,
+        0,
+        "",
+        module,
+      );
+
+      return result;
+    }
+
+    const text = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (name == kDateParseName && text != undefined) {
+      const dateTextErrors =
+        this.expressionTypes.types.dateRules.dateTextCheck(text);
+
+      this.expressionTypes.errors.writeAll(module, dateTextErrors);
+      this.textArgument(text, module);
+    }
+
+    return result;
+  }
+
+  private textArgument(arg: Expr, module: int): void {
+    const string = this.expressionTypes.types.store.plain(TypeKind.String);
+    const type = this.expressionTypes.expressionTyping.typed(
+      arg,
+      string,
+      module,
+    );
+    if (type.kind == TypeKind.Error) {
+      return;
+    }
+
+    this.expressionTypes.expressionTyping.coerce(
+      arg,
+      type,
+      string,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private dateCountCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    method: FunctionType,
+    extra: int,
+    module: int,
+  ): boolean {
+    const checked = this.expressionTypes.types.dateRules.dateCountCheck(
+      expr,
+      member,
+      method,
+      extra,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public dateStaticRead(expr: MemberExpr, module: int): Type {
+    const checked = this.expressionTypes.types.dateRules.dateStaticRead(expr);
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public dateMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = member.name;
+    const isSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    if (!isSpread && kDateLocaleMethods.includes(name)) {
+      const localeCall = this.expressionTypes.dateOptionTypes.dateLocaleCall(
+        expr,
+        member,
+        module,
+      );
+      if (localeCall != undefined) {
+        return localeCall;
+      }
+    }
+    if (isSpread || kDateLocaleMethods.includes(name)) {
+      return this.expressionTypes.methodCallTypes.otherCall(
+        expr,
+        member,
+        instance,
+        wanted,
+        module,
+      );
+    }
+
+    const method = this.expressionTypes.declaredMemberTypes.libraryMemberType(
+      instance,
+      name,
+      true,
+    );
+    if (method == undefined || method.kind != TypeKind.Function) {
+      const dateMissingError =
+        this.expressionTypes.types.dateRules.dateMissingError(member, instance);
+
+      this.expressionTypes.errors.writeFound(module, dateMissingError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isJson = name == kToJsonName;
+    const extra = this.expressionTypes.types.dateRules.jsonExtra(isJson);
+    if (!this.dateCountCheck(expr, member, method, extra, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const result = this.expressionTypes.types.store.returnTypeOf(method);
+    const key = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (isJson && key != undefined) {
+      this.textArgument(key, module);
+
+      return result;
+    }
+
+    const first = this.expressionTypes.types.dateRules.setterFirst(name);
+    if (first != undefined) {
+      this.expressionTypes.dateFieldTypes.dateFieldsCheck(
+        tree.argumentsOf(expr.argsList),
+        first,
+        name,
+        module,
+      );
+
+      return result;
+    }
+
+    for (const arg of tree.argumentsOf(expr.argsList)) {
+      const exprExpr = tree.exprOf(arg.exprId);
+
+      this.timeArgument(exprExpr, module);
+    }
+
+    return result;
+  }
+
+  public dateMemberRead(
+    expr: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type {
+    const word = expr.name;
+    const method = this.expressionTypes.declaredMemberTypes.libraryMemberType(
+      instance,
+      word,
+      true,
+    );
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (method != undefined) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.DateMethodRead, {
+        word,
+      });
+
+      return error;
+    }
+    if (word == kGetYearName) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.DateGetYearRead,
+        kNoDetails,
+      );
+
+      return error;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.PropertyMissing, {
+      word,
+      first: this.expressionTypes.types.typeText.typeText(instance),
+    });
+
+    return error;
+  }
+
+  public timeArgument(arg: Expr, module: int): Type {
+    const int = this.expressionTypes.types.store.integer(64, false);
+    const type = this.expressionTypes.expressionTyping.typed(arg, int, module);
+
+    this.timeCoerce(arg, type, module);
+
+    return type;
+  }
+
+  private timeCoerce(arg: Expr, type: Type, module: int): void {
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    if (base.kind == TypeKind.Error || base.kind == TypeKind.Int) {
+      return;
+    }
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+
+    this.expressionTypes.expressionTyping.coerce(
+      arg,
+      type,
+      int,
+      module,
+      kNoPlace,
+    );
+  }
+
+  public dateArithmetic(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.dateRules.dateArithmetic(
+      expr,
+      pair,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+}

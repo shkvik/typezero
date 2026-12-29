@@ -1,0 +1,465 @@
+import {
+  ArrayElement,
+  CallExpr,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import { TypeKind } from "../../../../../program/type/types/type.types.tz";
+import { FsCall, FsShape } from "../../../fs-rules/types/fs-rules.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ChildCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public childCallCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (
+      callee.kind != ExprKind.Name ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return;
+    }
+    if (
+      tree.argumentsOf(expr.argsList).some((one) => one.spread) ||
+      tree.argumentsOf(expr.argsList).length == 0
+    ) {
+      return;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    const opened =
+      this.expressionTypes.types.program.modules[target?.module ?? -1];
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return;
+    }
+    if (
+      opened == undefined ||
+      !this.expressionTypes.types.childRules.isChildModule(opened.name)
+    ) {
+      return;
+    }
+    if (!this.expressionTypes.types.childRules.isRun(callee.name)) {
+      return;
+    }
+
+    this.childRunCheck(expr, callee.name, module);
+  }
+
+  private childRunCheck(expr: CallExpr, name: string, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isExec = this.expressionTypes.types.childRules.isExec(name);
+    const file = tree.argumentsOf(expr.argsList)[0];
+    const list = tree.argumentsOf(expr.argsList)[1];
+    if (file == undefined) {
+      return;
+    }
+
+    const exprExpr = tree.exprOf(file.exprId);
+
+    this.childFileCheck(exprExpr, isExec, module);
+    const isList =
+      !isExec &&
+      list != undefined &&
+      tree.exprOf(list.exprId).kind != ExprKind.ObjectLit;
+    const later = tree.argumentsOf(expr.argsList)[2];
+    if (!isExec && !isList && later != undefined) {
+      const optionsAtError =
+        this.expressionTypes.types.childRules.optionsAtError(
+          tree.exprOf(later.exprId).loc,
+          name,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, optionsAtError);
+    }
+    const listExpr = tree.exprAt(list?.exprId);
+    if (isList && listExpr != undefined && listExpr.kind == ExprKind.ArrayLit) {
+      const elements = tree.elementsOf(listExpr.elementsList);
+
+      this.childZeroCheck(elements, module);
+    }
+
+    const index = this.childOptionsAt(isList);
+    const options = this.expressionTypes.expressionTypesContext.tables
+      .childOptions()
+      .slice();
+    const row: FsCall = {
+      name,
+      shape: FsShape.PathOnly,
+      options,
+      isUtf8Only: false,
+    };
+    if (
+      !this.expressionTypes.fsCallTypes.fsOptionsCheck(expr, index, row, module)
+    ) {
+      return;
+    }
+
+    this.childOptionsCheck(expr, index, name, isExec, module);
+  }
+
+  private readonly childOptionsAt(isList: boolean): int {
+    if (isList) {
+      return 2;
+    }
+
+    return 1;
+  }
+
+  private childFileCheck(file: Expr, isExec: boolean, module: int): boolean {
+    if (file.kind != ExprKind.StringLit) {
+      return true;
+    }
+    if (file.value.includes("\u0000")) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.zeroFileError(file.loc, isExec),
+      );
+
+      return false;
+    }
+    if (file.value == "" && !isExec) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.emptyNameError(file.loc),
+      );
+
+      return false;
+    }
+
+    return true;
+  }
+
+  private childZeroCheck(elements: Read<ArrayElement[]>, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let isFine = true;
+
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (element == undefined || element.spread) {
+        continue;
+      }
+
+      const value = tree.exprOf(element.exprId);
+      if (value.kind == ExprKind.StringLit && value.value.includes("\u0000")) {
+        this.expressionTypes.errors.writeFound(
+          module,
+          this.expressionTypes.types.childRules.zeroArgError(value.loc, index),
+        );
+
+        isFine = false;
+      }
+    }
+
+    return isFine;
+  }
+
+  private childOptionsCheck(
+    expr: CallExpr,
+    index: int,
+    name: string,
+    isExec: boolean,
+    module: int,
+  ): void {
+    const encoding = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "encoding",
+    );
+    const isBuffer = this.childEncodingCheck(encoding, name, module);
+
+    this.childStdioCheck(expr, index, name, module);
+    this.childLimitsCheck(expr, index, module);
+    this.childInputCheck(expr, index, name, isBuffer, module);
+    this.childSignalCheck(expr, index, module);
+    this.childShellCheck(expr, index, name, isExec, module);
+  }
+
+  private childEncodingCheck(
+    encoding: Expr | undefined,
+    name: string,
+    module: int,
+  ): boolean {
+    if (encoding == undefined || encoding.kind == ExprKind.Undefined) {
+      return true;
+    }
+    if (encoding.kind != ExprKind.StringLit) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.childEncodingError(
+          encoding.loc,
+          name,
+        ),
+      );
+
+      return false;
+    }
+    if (this.expressionTypes.types.childRules.isBufferMarker(encoding.value)) {
+      return true;
+    }
+
+    const unknownError =
+      this.expressionTypes.types.byteSourceRules.encodingError(encoding.loc, [
+        encoding.value,
+      ]);
+
+    this.expressionTypes.errors.writeFound(module, unknownError);
+
+    return false;
+  }
+
+  private childStdioCheck(
+    expr: CallExpr,
+    index: int,
+    name: string,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const stdio = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "stdio",
+    );
+    if (stdio == undefined || stdio.kind == ExprKind.Undefined) {
+      return;
+    }
+    if (stdio.kind == ExprKind.StringLit) {
+      const kindError = this.expressionTypes.types.childRules.stdioKindError(
+        stdio.loc,
+        stdio,
+      );
+
+      return this.expressionTypes.errors.writeFound(module, kindError);
+    }
+    if (stdio.kind != ExprKind.ArrayLit) {
+      return this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.stdioError(stdio.loc, name),
+      );
+    }
+
+    const fourth = tree.elementsOf(stdio.elementsList)[3];
+    if (fourth != undefined) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.threeError(
+          tree.exprOf(fourth.exprId).loc,
+        ),
+      );
+    }
+
+    for (const element of tree.elementsOf(stdio.elementsList).slice(0, 3)) {
+      const entryError =
+        this.expressionTypes.types.childRules.stdioEntryError(element);
+      if (entryError != undefined) {
+        this.expressionTypes.errors.writeFound(module, entryError);
+      }
+    }
+  }
+
+  private childLimitsCheck(expr: CallExpr, index: int, module: int): void {
+    const directory = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "cwd",
+    );
+    const isZero =
+      directory != undefined &&
+      directory.kind == ExprKind.StringLit &&
+      directory.value.includes("\u0000");
+    if (isZero && directory != undefined) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.zeroCwdError(directory.loc),
+      );
+    }
+
+    for (const limit of ["timeout", "maxBuffer"]) {
+      const value = this.expressionTypes.fsCallTypes.fsOptionValue(
+        expr,
+        index,
+        limit,
+      );
+      if (value != undefined && this.isNegativeNumber(value)) {
+        this.expressionTypes.errors.writeFound(
+          module,
+          this.expressionTypes.types.childRules.negativeError(value.loc, limit),
+        );
+      }
+    }
+
+    const signal = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "killSignal",
+    );
+    if (signal == undefined || signal.kind != ExprKind.StringLit) {
+      return;
+    }
+    if (!this.expressionTypes.types.childRules.isSignal(signal.value)) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.noSignalError(
+          signal.loc,
+          signal.value,
+        ),
+      );
+    }
+  }
+
+  private readonly isNegativeNumber(value: Expr): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (value.kind != ExprKind.Unary || value.op != UnaryOp.Neg) {
+      return false;
+    }
+
+    const operand = tree.exprOf(value.operandId);
+
+    return operand.kind == ExprKind.IntLit || operand.kind == ExprKind.FloatLit;
+  }
+
+  private childInputCheck(
+    expr: CallExpr,
+    index: int,
+    name: string,
+    isBuffer: boolean,
+    module: int,
+  ): void {
+    const input = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "input",
+    );
+    if (input == undefined) {
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(input, module);
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (base.kind == TypeKind.Error) {
+      return;
+    }
+
+    const isText = this.expressionTypes.types.intlRules.isTextLike(base);
+    if (
+      !isText &&
+      !this.expressionTypes.types.byteSourceRules.isByteView(base)
+    ) {
+      const inputError = this.expressionTypes.types.childRules.inputError(
+        input.loc,
+        name,
+        given,
+      );
+
+      return this.expressionTypes.errors.writeFound(module, inputError);
+    }
+
+    const encoding = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "encoding",
+    );
+    const isMarked =
+      encoding != undefined &&
+      encoding.kind == ExprKind.StringLit &&
+      this.expressionTypes.types.childRules.isBufferMarker(encoding.value);
+    if (isText && isMarked && isBuffer) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.bufferTextError(input.loc),
+      );
+    }
+  }
+
+  private childSignalCheck(expr: CallExpr, index: int, module: int): void {
+    const signal = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "killSignal",
+    );
+    if (signal == undefined) {
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(
+      signal,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    const isFitting =
+      this.expressionTypes.types.intlRules.isTextLike(base) ||
+      base.kind == TypeKind.Int ||
+      base.kind == TypeKind.Error ||
+      this.expressionTypes.types.intlRules.isIntlNumberLike(base);
+    if (!isFitting) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.killSignalError(
+          signal.loc,
+          given,
+        ),
+      );
+    }
+  }
+
+  private childShellCheck(
+    expr: CallExpr,
+    index: int,
+    name: string,
+    isExec: boolean,
+    module: int,
+  ): void {
+    const shell = this.expressionTypes.fsCallTypes.fsOptionValue(
+      expr,
+      index,
+      "shell",
+    );
+    if (shell == undefined) {
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(shell, module);
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (
+      this.expressionTypes.types.intlRules.isTextLike(base) ||
+      base.kind == TypeKind.Error
+    ) {
+      return;
+    }
+
+    const isFlag = this.expressionTypes.types.intlRules.isFlagType(base);
+    const isLiteral = shell.kind == ExprKind.BoolLit;
+    if (isFlag && isExec) {
+      const isTrue = isLiteral && shell.kind == ExprKind.BoolLit && shell.value;
+      if (!isTrue) {
+        this.expressionTypes.errors.writeFound(
+          module,
+          this.expressionTypes.types.childRules.execShellError(shell.loc),
+        );
+      }
+
+      return;
+    }
+    if (isFlag && !isLiteral) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.shellFlagError(shell.loc, name),
+      );
+
+      return;
+    }
+    if (!isFlag) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.childRules.shellError(shell.loc, given),
+      );
+    }
+  }
+}

@@ -1,0 +1,95 @@
+import { RegexPattern } from "../../../../library/regexp/regex_codes.tz";
+import { isAnchored } from "../../../../library/regexp/regex_looks.tz";
+import { cellPut } from "../../../ledger/cell-put/cell-put.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { RegexLooks } from "../../regex-native/regex-looks/regex-looks.tz";
+import { RegexNative } from "../../regex-native/regex-native.tz";
+import { NativeParts } from "../../regex-native/types/regex-native.types.tz";
+import {
+  kBooleanType,
+  kIntType,
+  kPointerType,
+  kRegexStackModule,
+  kRegexTextModule,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class RegexCodeLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public nativePut(
+    values: LLVMValue[],
+    place: int,
+    pattern: Read<RegexPattern>,
+    isWide: boolean,
+  ): void {
+    const flags = pattern.flags;
+    const isUnicode = flags.includes("u") || flags.includes("v");
+    const looks = new RegexLooks(isWide, isUnicode);
+    if (!looks.isSupported(pattern.root)) {
+      return;
+    }
+
+    const params = [
+      kPointerType,
+      kIntType,
+      kIntType,
+      kPointerType,
+      kPointerType,
+    ];
+    const parts = this.nativeParts(isWide);
+    const name = this.lowering.ir.uniqueName("tz.regex.code.");
+    const made = this.lowering.ledgerLowering.roleFunction(
+      name,
+      kIntType,
+      params,
+      CalleeKind.Ignored,
+    );
+    const native = new RegexNative(made, looks, parts, isWide);
+    const entry = native.finished(pattern.root, {
+      isSticky: flags.includes("y"),
+      isAnchored: isAnchored(pattern.root),
+    });
+
+    cellPut(values, place, this.lowering.ir.bitsOfPointer(entry));
+  }
+
+  private nativeParts(isWide: boolean): NativeParts {
+    const finder = this.lowering.runtimeHelperLowering.knownHelperName(
+      kRegexTextModule,
+      "isUnitIn",
+      "",
+      CalleeKind.Ignored,
+    );
+    const grower = this.lowering.runtimeHelperLowering.knownHelperName(
+      kRegexStackModule,
+      "stackGrown",
+      "",
+      CalleeKind.Ignored,
+    );
+    let lanes = "i16";
+
+    if (isWide) {
+      lanes = "i8";
+    }
+
+    return {
+      finder: this.lowering.ir.declare(finder, kBooleanType, [
+        kPointerType,
+        kIntType,
+        kIntType,
+      ]),
+      grower: this.lowering.ir.declare(grower, kVoidType, [
+        kPointerType,
+        kIntType,
+      ]),
+      zeros: this.lowering.ledgerLowering.intrinsic(
+        `llvm.cttz.${lanes}`,
+        lanes,
+        [lanes, kBooleanType],
+      ),
+    };
+  }
+}

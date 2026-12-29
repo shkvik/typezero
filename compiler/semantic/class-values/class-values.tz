@@ -1,131 +1,127 @@
-import "./partial/class-values.partial.decorator-texts.tz";
-import "./partial/class-values.partial.decorators.tz";
-import "./partial/class-values.partial.designs.tz";
-import "./partial/class-values.partial.fills.tz";
-import "./partial/class-values.partial.gets.tz";
-import "./partial/class-values.partial.lists.tz";
-import "./partial/class-values.partial.names.tz";
-import "./partial/class-values.partial.news.tz";
-import "./partial/class-values.partial.makers.tz";
-import "./partial/class-values.partial.method-values.tz";
-import "./partial/class-values.partial.open-makers.tz";
-import "./partial/class-values.partial.readers.tz";
-import "./partial/class-values.partial.records.tz";
-import "./partial/class-values.partial.reflects.tz";
-import "./partial/class-values.partial.tests.tz";
-import "./partial/class-values.partial.texts.tz";
-import "./partial/class-values.partial.thunks.tz";
-import "./partial/class-values.partial.wraps.tz";
-import { Code } from "../../diagnostic/code.tz";
-import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
-import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
-import { ModuleLinks } from "../../load/module-links/module-links.tz";
-import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
-import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
-import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
+import { ClassGets } from "./parts/class-gets.tz";
+import { ClassNews } from "./parts/class-news.tz";
+import { ClassFills } from "./parts/class-fills.tz";
+import { ClassLists } from "./parts/class-lists.tz";
+import { ClassNames } from "./parts/class-names.tz";
+import { ClassTests } from "./parts/class-tests.tz";
+import { ClassTexts } from "./parts/class-texts.tz";
+import { ClassWraps } from "./parts/class-wraps.tz";
+import { OpenMakers } from "./parts/open-makers.tz";
+import { ClassErrors } from "./parts/class-errors.tz";
+import { ClassMakers } from "./parts/class-makers.tz";
+import { ClassThunks } from "./parts/class-thunks.tz";
+import { ClassDesigns } from "./parts/class-designs.tz";
+import { ClassReaders } from "./parts/class-readers.tz";
+import { ClassRecords } from "./parts/class-records.tz";
+import { MethodValues } from "./parts/method-values.tz";
+import { ClassReflects } from "./parts/class-reflects.tz";
 import { kCallsFile } from "./const/class-values.const.tz";
-import {
-  DesignCall,
-  MadeCall,
-  ValueClass,
-  WalkedExpr,
-} from "./types/class-values.types.tz";
+import { DecoratorTexts } from "./parts/decorator-texts.tz";
+import { ClassDecorators } from "./parts/class-decorators.tz";
+import { ClassValuesContext } from "./class-values-context.tz";
+import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
+import { SourceError } from "../../diagnostic/types/message.types.tz";
+import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
 
 export class ClassValues {
+  readonly errors: ErrorLog;
   readonly values: ExpressionTypes;
-  private readonly errors: ErrorLog;
-  private readonly moduleTexts: ModuleTexts;
-  private readonly links: ModuleLinks;
-  private readonly walked: WalkedExpr[];
-  private readonly walkedClasses: WalkedExpr[];
-  private readonly walkedFunctions: WalkedExpr[];
-  private readonly functionIds: Map<string, int>;
-  private readonly classes: Map<int, ValueClass>;
-  private readonly parents: Map<int, string>;
-  private readonly statics: Set<int>;
-  private readonly callees: Set<int>;
-  private readonly compared: Set<int>;
-  private readonly methods: WalkedExpr[];
-  private readonly calls: Map<string, MadeCall>;
-  private readonly functions: Map<string, string[]>;
-  private readonly typeNames: Map<string, string>;
-  private readonly wrapNames: Map<string, string>;
-  private readonly readNames: Map<string, string>;
-  private readonly filled: Map<int, int>;
-  private readonly stores: Map<string, string>;
-  private readonly designs: Map<string, DesignCall>;
-  private areTargetsMade: boolean;
-  private areFillsMade: boolean;
-  private isReflecting: boolean;
-  private arePlainsUsed: boolean;
+
+  readonly classValuesContext: ClassValuesContext;
+
+  readonly classGets: ClassGets;
+  readonly classNews: ClassNews;
+  readonly classFills: ClassFills;
+  readonly classLists: ClassLists;
+  readonly classNames: ClassNames;
+  readonly classTests: ClassTests;
+  readonly classTexts: ClassTexts;
+  readonly classWraps: ClassWraps;
+  readonly openMakers: OpenMakers;
+  readonly classErrors: ClassErrors;
+  readonly classMakers: ClassMakers;
+  readonly classThunks: ClassThunks;
+  readonly classDesigns: ClassDesigns;
+  readonly classReaders: ClassReaders;
+  readonly classRecords: ClassRecords;
+  readonly methodValues: MethodValues;
+  readonly classReflects: ClassReflects;
+  readonly decoratorTexts: DecoratorTexts;
+  readonly classDecorators: ClassDecorators;
 
   constructor(values: Own<ExpressionTypes>) {
-    this.values = values;
     this.errors = new ErrorLog();
-    this.moduleTexts = new ModuleTexts();
-    this.links = new ModuleLinks();
-    this.walked = [];
-    this.walkedClasses = [];
-    this.walkedFunctions = [];
-    this.functionIds = new Map<string, int>();
-    this.classes = new Map<int, ValueClass>();
-    this.parents = new Map<int, string>();
-    this.statics = new Set<int>();
-    this.callees = new Set<int>();
-    this.compared = new Set<int>();
-    this.methods = [];
-    this.calls = new Map<string, MadeCall>();
-    this.functions = new Map<string, string[]>();
-    this.typeNames = new Map<string, string>();
-    this.wrapNames = new Map<string, string>();
-    this.readNames = new Map<string, string>();
-    this.filled = new Map<int, int>();
-    this.stores = new Map<string, string>();
-    this.designs = new Map<string, DesignCall>();
-    this.areTargetsMade = false;
-    this.areFillsMade = false;
-    this.isReflecting = false;
-    this.arePlainsUsed = false;
+    this.values = values;
+
+    this.classValuesContext = new ClassValuesContext();
+
+    this.classGets = new ClassGets(this);
+    this.classNews = new ClassNews(this);
+    this.classFills = new ClassFills(this);
+    this.classLists = new ClassLists(this);
+    this.classNames = new ClassNames(this);
+    this.classTests = new ClassTests(this);
+    this.classTexts = new ClassTexts(this);
+    this.classWraps = new ClassWraps(this);
+    this.openMakers = new OpenMakers(this);
+    this.classErrors = new ClassErrors(this);
+    this.classMakers = new ClassMakers(this);
+    this.classThunks = new ClassThunks(this);
+    this.classDesigns = new ClassDesigns(this);
+    this.classReaders = new ClassReaders(this);
+    this.classRecords = new ClassRecords(this);
+    this.methodValues = new MethodValues(this);
+    this.classReflects = new ClassReflects(this);
+    this.decoratorTexts = new DecoratorTexts(this);
+    this.classDecorators = new ClassDecorators(this);
   }
 
   public readonly isNeeded(): boolean {
     return (
-      this.isReflecting ||
-      this.arePlainsUsed ||
-      this.classes.size > 0 ||
-      this.methods.length > 0 ||
+      this.classValuesContext.isReflecting ||
+      this.classValuesContext.arePlainsUsed ||
+      this.classValuesContext.classes.size > 0 ||
+      this.classValuesContext.methods.length > 0 ||
       this.values.types.classes
         .allRefs()
-        .some((ref) => !this.values.types.isLibraryModule(ref.module))
+        .some(
+          (ref) =>
+            !this.values.types.moduleQuestions.isLibraryModule(ref.module),
+        )
     );
   }
 
   public run(entry: string): void {
-    this.exprsWalked();
-    this.classesFound();
-    this.methodsFound();
-    this.decoratedNoted();
-    this.reflectsFound();
+    this.classNames.exprsWalked();
+    this.classNames.classesFound();
+    this.methodValues.methodsFound();
+    this.classDecorators.decoratedNoted();
+    this.classReflects.reflectsFound();
 
     if (!this.isNeeded()) {
       return;
     }
 
-    this.replacedNoted();
-    this.designsFound();
-    this.designClassesFound();
-    this.listsWritten();
-    this.refsWritten();
-    this.namesWritten();
-    this.newsWritten();
-    this.testsWritten();
-    this.methodsWritten();
-    this.reflectsWritten();
-    this.givensWritten();
-    this.wrapsWritten();
-    this.makersWritten();
-    this.decoratorsWritten();
-    this.links.written(this.values.types.program, this.moduleTexts, entry);
+    this.classDecorators.replacedNoted();
+    this.classDesigns.designsFound();
+    this.classDesigns.designClassesFound();
+    this.classLists.listsWritten();
+    this.classNames.refsWritten();
+    this.classNames.namesWritten();
+    this.classNews.newsWritten();
+    this.classTests.testsWritten();
+    this.methodValues.methodsWritten();
+    this.classReflects.reflectsWritten();
+    this.openMakers.givensWritten();
+    this.classWraps.wrapsWritten();
+    this.classMakers.makersWritten();
+    this.classDecorators.decoratorsWritten();
+    this.classValuesContext.links.written(
+      this.values.types.program,
+      this.classValuesContext.moduleTexts,
+      entry,
+    );
   }
 
   public readonly problems(module: int): SourceError[] {
@@ -133,19 +129,17 @@ export class ClassValues {
   }
 
   public texts(entry: string): ExpandedText[] {
-    const made = this.moduleTexts.expanded(this.values.types.program);
+    const made = this.classValuesContext.moduleTexts.expanded(
+      this.values.types.program,
+    );
 
-    this.namesGiven(made);
-    made.push(this.valuesText(entry));
+    this.classTexts.namesGiven(made);
+    made.push(this.classTexts.valuesText(entry));
 
-    if (this.links.isFileUsed(kCallsFile)) {
-      made.push(this.callsText(entry));
+    if (this.classValuesContext.links.isFileUsed(kCallsFile)) {
+      made.push(this.classTexts.callsText(entry));
     }
 
     return made;
-  }
-
-  private report(module: int, loc: int, code: Code, details: Details): void {
-    this.errors.write(module, loc, code, details);
   }
 }

@@ -1,0 +1,511 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  ArgumentTypes,
+  Operand,
+  OperandKind,
+  ParamMode,
+  Place,
+} from "../types/ownership-check.types.tz";
+import {
+  kAddName,
+  kFillName,
+  kPushName,
+  kSetName,
+  kSpliceName,
+  kThisKey,
+  kUnshiftName,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class WideningOwnership {
+  private readonly widened: Set<int>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.widened = new Set<int>();
+  }
+
+  public widenFor(expr: Expr, wanted: Type | undefined): void {
+    if (wanted == undefined) {
+      return;
+    }
+
+    const isLiteral =
+      expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit;
+    if (isLiteral) {
+      this.ownershipCheck.ownershipCheckContext.literalWanted.set(
+        expr.id,
+        wanted,
+      );
+
+      return;
+    }
+
+    const given = this.ownershipCheck.values.answers.typeOf(expr);
+    if (given == undefined) {
+      return;
+    }
+
+    this.ownershipCheck.promiseOwnership.checkPromises(expr, given, wanted);
+    this.ownershipCheck.widerLookOwnership.checkWiderFace(expr, given, wanted);
+
+    if (this.isWidenedCopy(given, wanted)) {
+      return this.markWidened(expr);
+    }
+    if (this.hasWidenedItems(given, wanted, 0)) {
+      this.reportWidened(expr, given, wanted);
+    }
+  }
+
+  public widenSpread(expr: Expr, wanted: Type | undefined): void {
+    const given = this.ownershipCheck.values.answers.typeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+
+    const item = this.ownershipCheck.values.iterableTypes.iteratedItem(given);
+    if (item != undefined && this.isWidenedCopy(item, wanted)) {
+      this.reportWidened(expr, given, wanted);
+    }
+  }
+
+  private reportWidened(expr: Expr, given: Type, wanted: Type): void {
+    const word = this.ownershipCheck.placeOwnership.exprText(expr);
+    const first = this.ownershipCheck.values.types.typeText.typeText(given);
+    const other = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      Code.OwnCopyWidened,
+      {
+        word,
+        first,
+        other,
+      },
+    );
+  }
+
+  public isWidenedCopy(given: Type, wanted: Type): boolean {
+    if (
+      given.id == wanted.id ||
+      !this.ownershipCheck.values.traitTypes.isCopy(given)
+    ) {
+      return false;
+    }
+    if (this.ownershipCheck.values.traitTypes.isCopy(wanted)) {
+      return false;
+    }
+    if (this.ownershipCheck.values.types.typeParts.mentionsParameter(wanted)) {
+      return false;
+    }
+
+    const goal =
+      this.ownershipCheck.values.types.typeQuestions.definedType(wanted);
+    if (goal.kind == TypeKind.Unknown || goal.kind == TypeKind.AnyObject) {
+      return false;
+    }
+
+    return this.isObjectCopy(given);
+  }
+
+  private isObjectCopy(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Instance:
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+        return true;
+      case TypeKind.Union:
+        return this.hasObjectPart(type);
+      default:
+        return false;
+    }
+  }
+
+  private hasObjectPart(type: Type): boolean {
+    const parts = this.ownershipCheck.values.types.store.partsOf(type).slice();
+
+    for (const part of parts) {
+      if (this.isObjectCopy(part)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private hasWidenedItems(given: Type, wanted: Type, depth: int): boolean {
+    if (depth > 8 || given.id == wanted.id) {
+      return false;
+    }
+    if (depth > 0 && this.isWidenedCopy(given, wanted)) {
+      return true;
+    }
+
+    const pairs = this.ownershipCheck.values.types.pairRelation.innerPairs(
+      given,
+      wanted,
+    );
+
+    for (const pair of pairs) {
+      if (this.hasWidenedItems(pair.given, pair.wanted, depth + 1)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private markWidened(expr: Expr): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    this.widened.add(expr.id);
+
+    switch (expr.kind) {
+      case ExprKind.Conditional:
+        const thenExpr = tree.exprOf(expr.thenExprId);
+        const elseExpr = tree.exprOf(expr.elseExprId);
+
+        this.markWidened(thenExpr);
+        return this.markWidened(elseExpr);
+      case ExprKind.Binary:
+        const lhs = tree.exprOf(expr.lhsId);
+        const rhs = tree.exprOf(expr.rhsId);
+        if (!this.isChoiceOp(expr.op)) {
+          return;
+        }
+
+        this.markWidened(lhs);
+        return this.markWidened(rhs);
+      case ExprKind.Cast:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.markWidened(operand);
+      case ExprKind.Unary:
+        const inner = tree.exprOf(expr.operandId);
+        if (expr.op != UnaryOp.NonNull) {
+          return;
+        }
+
+        return this.markWidened(inner);
+      default:
+        return;
+    }
+  }
+
+  private readonly isChoiceOp(op: BinaryOp): boolean {
+    return (
+      op == BinaryOp.LogOr || op == BinaryOp.LogAnd || op == BinaryOp.Nullish
+    );
+  }
+
+  public readonly isWidened(expr: Expr): boolean {
+    return this.widened.has(expr.id);
+  }
+
+  public checkWidenedPart(operand: Read<Operand>, expr: Expr): void {
+    const isPart = expr.kind == ExprKind.Member || expr.kind == ExprKind.Index;
+    if (operand.kind != OperandKind.Copy || !isPart || !this.isWidened(expr)) {
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.exprText(expr);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      Code.OwnTakeBorrowed,
+      { word },
+    );
+  }
+
+  public copyTaken(place: Place, expr: Expr): void {
+    if (this.isOwnedCopyRoot(place.root)) {
+      return this.ownershipCheck.valueOwnership.ownedTaken(place, expr);
+    }
+    if (this.ownershipCheck.variableOwnership.isLoopBinding(place.root)) {
+      const word = this.ownershipCheck.placeOwnership.placeText(place);
+
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        expr.loc,
+        Code.OwnTakeElement,
+        { word },
+      );
+
+      return;
+    }
+
+    this.ownershipCheck.valueOwnership.reportLentTaken(
+      place.root,
+      place,
+      expr.loc,
+    );
+  }
+
+  public readonly isOwnedCopyRoot(key: int): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (frame == undefined || variable == undefined || key == kThisKey) {
+      return false;
+    }
+    if (
+      frame.outer.has(key) ||
+      this.ownershipCheck.variableOwnership.isLoopBinding(key)
+    ) {
+      return false;
+    }
+    if (variable.loans.length > 0) {
+      return false;
+    }
+
+    const fn = this.ownershipCheck.functionOwnership.functionIn(frame);
+    if (fn == undefined) {
+      return true;
+    }
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      if (param.loc == key) {
+        const mode = this.ownershipCheck.parameterOwnership.paramMode(param);
+
+        return mode == ParamMode.Own || mode == ParamMode.Once;
+      }
+    }
+
+    return true;
+  }
+
+  public argumentTypes(expr: Expr): ArgumentTypes {
+    const builtin = this.builtinArgumentTypes(expr);
+    if (builtin != undefined) {
+      return builtin;
+    }
+
+    const callee = this.wantedCallee(expr);
+    if (callee == undefined || callee.kind != TypeKind.Function) {
+      return { params: [] };
+    }
+
+    const shape =
+      this.ownershipCheck.values.types.store.functionShapeOf(callee);
+    const params: Type[] = [];
+
+    for (const param of shape.params) {
+      params.push(param.type);
+    }
+
+    const last = params[params.length - 1];
+    if (
+      !this.ownershipCheck.values.types.store.takesRest(shape) ||
+      last == undefined ||
+      last.kind != TypeKind.Array
+    ) {
+      return { params };
+    }
+
+    const rest = this.ownershipCheck.values.types.store.itemOf(last);
+
+    params.pop();
+
+    return { params, rest };
+  }
+
+  public builtinArgumentTypes(expr: Expr): ArgumentTypes | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const object =
+      this.ownershipCheck.chainOwnership.receiverTypeOf(objectExpr);
+    if (object == undefined) {
+      return undefined;
+    }
+    if (object.kind == TypeKind.Array) {
+      return this.arrayArgumentTypes(object, callee.name);
+    }
+    if (object.kind == TypeKind.Dict) {
+      return this.dictArgumentTypes(object, callee.name);
+    }
+
+    return undefined;
+  }
+
+  private arrayArgumentTypes(array: Type, name: string): ArgumentTypes {
+    const item = this.ownershipCheck.values.types.store.itemOf(array);
+    const count = this.ownershipCheck.values.types.store.integer(64, false);
+
+    switch (name) {
+      case kPushName:
+      case kUnshiftName:
+        return { params: [], rest: item };
+      case kSpliceName:
+        return { params: [count, count], rest: item };
+      case kFillName:
+        return { params: [item] };
+      default:
+        return { params: [] };
+    }
+  }
+
+  private dictArgumentTypes(dict: Type, name: string): ArgumentTypes {
+    const key = this.ownershipCheck.values.types.store.keyOf(dict);
+    const value = this.ownershipCheck.values.types.store.valueOf(dict);
+
+    switch (name) {
+      case kSetName:
+        return { params: [key, value] };
+      case kAddName:
+        return { params: [key] };
+      default:
+        return { params: [] };
+    }
+  }
+
+  public readonly wantedAt(
+    types: Read<ArgumentTypes>,
+    index: int,
+  ): Type | undefined {
+    const exact = types.params[index];
+    if (exact != undefined) {
+      return exact;
+    }
+
+    return types.rest;
+  }
+
+  public wantedCallee(expr: Expr): Type | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return this.ownershipCheck.callTypeOwnership.calleeTypeOf(expr);
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    const typed = this.ownershipCheck.values.answers.typeOf(callee);
+    if (typed != undefined && typed.kind == TypeKind.Function) {
+      return typed;
+    }
+
+    return this.ownershipCheck.callTypeOwnership.calleeTypeOf(expr);
+  }
+
+  public wantedResult(): Type | undefined {
+    const fn = this.ownershipCheck.functionOwnership.functionIn(
+      this.ownershipCheck.variableOwnership.frame(),
+    );
+    if (fn == undefined) {
+      return undefined;
+    }
+
+    const type = this.ownershipCheck.functionOwnership.functionTypeOf(fn);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.values.types.store.returnTypeOf(type);
+  }
+
+  public literalType(expr: Expr): Type | undefined {
+    const wanted = this.ownershipCheck.ownershipCheckContext.literalWanted.get(
+      expr.id,
+    );
+    if (wanted != undefined) {
+      return wanted;
+    }
+
+    return this.ownershipCheck.values.answers.typeOf(expr);
+  }
+
+  public elementWanted(
+    literal: Expr,
+    index: int,
+    isSpread: boolean,
+  ): Type | undefined {
+    const type = this.literalType(literal);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const defined =
+      this.ownershipCheck.values.types.typeQuestions.definedType(type);
+    if (defined.kind == TypeKind.Array && isSpread) {
+      return defined;
+    }
+    if (defined.kind == TypeKind.Array) {
+      return this.ownershipCheck.values.types.store.itemOf(defined);
+    }
+    if (defined.kind == TypeKind.Tuple && !isSpread) {
+      return this.ownershipCheck.values.types.store.itemsOf(defined)[index];
+    }
+
+    return undefined;
+  }
+
+  public propertyWanted(literal: Expr, name: string): Type | undefined {
+    const type = this.literalType(literal);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const defined =
+      this.ownershipCheck.values.types.typeQuestions.definedType(type);
+    if (defined.kind == TypeKind.Dict) {
+      return this.ownershipCheck.values.types.store.valueOf(defined);
+    }
+    if (defined.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    const fields = this.ownershipCheck.values.types.store
+      .fieldsOf(defined)
+      .slice();
+    const field = fields.find((one) => one.name == name);
+
+    return field?.type;
+  }
+
+  public readonly spreadFieldNames(value: Expr): string[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const type = this.ownershipCheck.values.answers.typeOf(value);
+    if (type == undefined) {
+      return [];
+    }
+    if (type.kind == TypeKind.Object) {
+      return this.ownershipCheck.values.types.store
+        .fieldsOf(type)
+        .map((field) => field.name);
+    }
+
+    const decl = this.ownershipCheck.values.instanceTypes.classDeclOf(type);
+
+    return tree.fieldsOf(decl?.fieldsList).map((field) => field.name) ?? [];
+  }
+
+  public readonly spreadFieldType(value: Expr, name: string): Type | undefined {
+    const type = this.ownershipCheck.values.answers.typeOf(value);
+    if (type == undefined || type.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.values.types.store
+      .fieldsOf(type)
+      .find((field) => field.name == name)?.type;
+  }
+}

@@ -1,0 +1,61 @@
+import {
+  CastExpr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class CastTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public castTyped(expr: CastExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const target = tree.typeRefOf(expr.targetId);
+    const to = this.expressionTypes.types.typeResolver.resolve(target, context);
+    const isArray = tree.exprOf(expr.operandId).kind == ExprKind.ArrayLit;
+    const hint = this.expressionTypes.types.operatorRules.castHint(isArray, to);
+    const operand = tree.exprOf(expr.operandId);
+    const from = this.expressionTypes.expressionTyping.typed(
+      operand,
+      hint,
+      module,
+    );
+    if (from.kind == TypeKind.Error) {
+      return to;
+    }
+
+    const code = this.expressionTypes.types.operatorRules.castCode(
+      from,
+      to,
+      isArray,
+    );
+    const word = this.expressionTypes.types.operatorRules.castWord(
+      expr,
+      code,
+      to,
+    );
+    const other = this.expressionTypes.types.mismatchRules.conversionName(to);
+
+    this.expressionTypes.errors.write(module, expr.loc, code, {
+      word,
+      other,
+      first: this.expressionTypes.types.typeText.typeText(from),
+      second: this.expressionTypes.types.typeText.typeText(to),
+    });
+
+    return to;
+  }
+}

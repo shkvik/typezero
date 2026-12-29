@@ -1,0 +1,627 @@
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  MethodTarget,
+  OwnedMethod,
+  Place,
+} from "../types/lowering.types.tz";
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Param } from "../../../program/ast/types/ast.types.functions.tz";
+import { kNoTrack } from "../../../ledger/const/ledger.const.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kBooleanType,
+  kByteType,
+  kDescriptorLayout,
+  kEqualsMethod,
+  kFlagType,
+  kHeaderSize,
+  kIntType,
+  kNoOwner,
+  kPointerType,
+  kRecordKind,
+  kThisName,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class RecordLowering {
+  private areUnionsScanned: boolean;
+  private readonly unionParts: Set<int>;
+  private readonly inPlaceTypes: Map<int, boolean>;
+  private readonly recordBoxes: Map<int, ClassLayout>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.areUnionsScanned = false;
+    this.unionParts = new Set<int>();
+    this.inPlaceTypes = new Map<int, boolean>();
+    this.recordBoxes = new Map<int, ClassLayout>();
+  }
+
+  public recordFieldValue(
+    frame: Frame,
+    expr: MemberExpr,
+    objectExpr: Expr,
+  ): IrValue | undefined {
+    const objectType = this.lowering.chainLowering.typeOf(objectExpr);
+    const isReady = this.lowering.loweringContext.evaluated.has(objectExpr.id);
+    if (objectType == undefined || isReady || !this.isInPlace(objectType)) {
+      return undefined;
+    }
+
+    const address = this.recordPlace(frame, objectExpr);
+    if (address == undefined) {
+      return undefined;
+    }
+
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      address,
+      objectType,
+      expr.name,
+      expr.loc,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const loaded = this.lowering.classObjectLowering.seenAs(
+      frame,
+      this.lowering.assignmentLowering.loaded(frame, place),
+      expr,
+    );
+    if (
+      this.lowering.classObjectLowering.isMovedField(frame, expr, place, loaded)
+    ) {
+      return this.lowering.ownDropLowering.emptiedField(frame, place, loaded);
+    }
+
+    return loaded;
+  }
+
+  public recordFieldPlace(
+    frame: Frame,
+    expr: MemberExpr,
+    objectExpr: Expr,
+  ): Place | undefined {
+    const objectType = this.lowering.chainLowering.typeOf(objectExpr);
+    const isReady = this.lowering.loweringContext.evaluated.has(objectExpr.id);
+    if (objectType == undefined || isReady || !this.isInPlace(objectType)) {
+      return undefined;
+    }
+
+    const address = this.recordPlace(frame, objectExpr);
+    if (address == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.classObjectLowering.fieldAt(
+      frame,
+      address,
+      objectType,
+      expr.name,
+      expr.loc,
+    );
+  }
+
+  public hasEquals(left: Read<IrValue>, right: Read<IrValue>): boolean {
+    const type = left.tz;
+    const isSame =
+      type.kind == TypeKind.Instance &&
+      type.id == right.tz.id &&
+      left.type == right.type;
+    if (!isSame) {
+      return false;
+    }
+
+    return (
+      this.lowering.inheritanceLowering.ownedMethod(type, kEqualsMethod) !=
+      undefined
+    );
+  }
+
+  public recordsEqual(
+    frame: Frame,
+    expr: BinaryExpr,
+    left: IrValue,
+    right: IrValue,
+  ): LLVMValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const found = this.lowering.inheritanceLowering.ownedMethod(
+      left.tz,
+      kEqualsMethod,
+    );
+    const target = this.targetOfFound(found);
+    const params = this.lowering.classLowering.shapeTypesOf(target?.shape);
+    const declared = tree.paramsOf(found?.fn.paramsList)[0];
+    if (target == undefined || params == undefined || declared == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a comparison of these values",
+      );
+
+      return undefined;
+    }
+
+    const all = [kPointerType].concat(params);
+    const callee = this.lowering.ir.declare(target.name, kBooleanType, all);
+    const self = this.recordAddress(frame, left);
+    const other = this.equalsArgument(frame, right, declared);
+
+    this.lowering.ledgerLowering.guestNoted(
+      self,
+      left.tz,
+      found?.owner ?? left.tz,
+    );
+
+    const same = frame.made.call(callee, [self, other]);
+    if (expr.op == BinaryOp.Eq) {
+      return same;
+    }
+
+    return frame.made.binary(
+      IrOpcode.Xor,
+      same,
+      this.lowering.ir.integer(kBooleanType, "1"),
+    );
+  }
+
+  public targetOfFound(
+    found: Read<OwnedMethod | undefined>,
+  ): MethodTarget | undefined {
+    if (found == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.classLowering.methodTarget(
+      found.owner,
+      found.decl,
+      found.fn,
+    );
+  }
+
+  private equalsArgument(
+    frame: Read<Frame>,
+    right: IrValue,
+    declared: Param,
+  ): LLVMValue {
+    if (this.lowering.functionLowering.isBorrowedParam(declared)) {
+      return right.value;
+    }
+
+    const looked: IrValue = {
+      type: right.type,
+      value: right.value,
+      tz: right.tz,
+    };
+
+    return this.lowering.memoryLowering.owning(frame, looked).value;
+  }
+
+  public recordPlace(frame: Frame, expr: Expr): LLVMValue | undefined {
+    if (expr.kind == ExprKind.Name) {
+      return this.recordNamePlace(frame, expr);
+    }
+    if (
+      expr.kind == ExprKind.Call &&
+      this.lowering.recordPlaceLowering.isViewCall(frame, expr)
+    ) {
+      return this.lowering.recordPlaceLowering.viewAtAddress(frame, expr);
+    }
+    if (expr.kind != ExprKind.Member || expr.optional) {
+      return undefined;
+    }
+
+    const tree = this.lowering.values.types.program.tree;
+    const objectExpr = tree.exprOf(expr.objectId);
+    const objectType = this.lowering.chainLowering.typeOf(objectExpr);
+    const fixed = this.lowering.values.classTypes.staticFieldOf(
+      expr,
+      frame.module,
+    );
+    if (fixed != undefined || objectType == undefined) {
+      return undefined;
+    }
+
+    const isHolder =
+      objectType.kind == TypeKind.Object ||
+      objectType.kind == TypeKind.Instance;
+    const base = this.holderAddress(frame, objectExpr, objectType);
+    if (!isHolder || base == undefined) {
+      return undefined;
+    }
+
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      base,
+      objectType,
+      expr.name,
+      expr.loc,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.lowering.loweringContext.ledger.insideSeen(place.pointer);
+
+    return place.pointer;
+  }
+
+  private holderAddress(
+    frame: Frame,
+    expr: Expr,
+    type: Type,
+  ): LLVMValue | undefined {
+    if (this.isInPlace(type)) {
+      return this.recordPlace(frame, expr);
+    }
+    if (expr.kind != ExprKind.Name || !this.isLocalName(frame, expr)) {
+      return undefined;
+    }
+
+    const value = this.lowering.expressionLowering.value(frame, expr);
+    if (value == undefined || value.type != kPointerType) {
+      return undefined;
+    }
+
+    return value.value;
+  }
+
+  public isLocalName(frame: Read<Frame>, expr: NameExpr): boolean {
+    if (expr.name == kThisName) {
+      return frame.self != undefined;
+    }
+    if (this.lowering.loweringContext.moves.has(expr.id)) {
+      return false;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      expr,
+      frame.module,
+    );
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (target == undefined || !isValue) {
+      return false;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(target.module, target.loc);
+    const place = this.lowering.loweringContext.places.get(key);
+    if (place == undefined) {
+      return false;
+    }
+
+    return place.owner == kNoOwner || place.owner == frame.id;
+  }
+
+  private selfAddress(frame: Read<Frame>, self: Place): LLVMValue | undefined {
+    if (!this.isInPlace(self.tz)) {
+      return undefined;
+    }
+
+    return frame.made.load(kPointerType, self.pointer);
+  }
+
+  public selfValue(frame: Read<Frame>, self: Place): IrValue {
+    const address = this.selfAddress(frame, self);
+    const struct = this.lowering.layoutLowering.layoutOf(self.tz)?.struct;
+    if (address == undefined || struct == undefined) {
+      return this.lowering.assignmentLowering.loaded(frame, self);
+    }
+
+    const whole = frame.made.load(struct, address);
+
+    return { type: struct, value: whole, tz: self.tz };
+  }
+
+  private recordNamePlace(
+    frame: Read<Frame>,
+    expr: NameExpr,
+  ): LLVMValue | undefined {
+    const self = frame.self;
+    if (expr.name == kThisName && self != undefined) {
+      return this.selfAddress(frame, self);
+    }
+    if (expr.name == kThisName || !this.isLocalName(frame, expr)) {
+      return undefined;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      expr,
+      frame.module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(target.module, target.loc);
+    const place = this.lowering.loweringContext.places.get(key);
+    if (place != undefined && place.view != undefined) {
+      return this.lowering.recordPlaceLowering.viewAddress(frame, expr, place);
+    }
+    if (place == undefined || place.type == kPointerType) {
+      return undefined;
+    }
+    if (this.isInPlace(place.tz)) {
+      return place.pointer;
+    }
+
+    const inner = this.lowering.optionalLowering.optionalInner(place.tz);
+    const seen = this.lowering.chainLowering.typeOf(expr);
+    if (inner == undefined || seen == undefined || inner.id != seen.id) {
+      return undefined;
+    }
+    if (!this.isInPlace(inner)) {
+      return undefined;
+    }
+
+    return place.pointer;
+  }
+
+  public isInPlace(type: Type): boolean {
+    if (type.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const known = this.inPlaceTypes.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    this.inPlaceTypes.set(type.id, false);
+
+    const isPlaced =
+      this.lowering.values.inPlaceTypes.isInPlaceClass(type) &&
+      !this.isUnionPart(type) &&
+      this.hasPlainFields(type);
+
+    this.inPlaceTypes.set(type.id, isPlaced);
+
+    return isPlaced;
+  }
+
+  private hasPlainFields(type: Type): boolean {
+    const fields =
+      this.lowering.values.instanceTypes.instanceFields(type) ?? [];
+    if (fields.length == 0) {
+      return false;
+    }
+
+    return fields.every((field) => this.isPlainLowerable(field.type));
+  }
+
+  private isPlainLowerable(type: Type): boolean {
+    if (
+      type.kind == TypeKind.Object ||
+      this.lowering.typeLowering.isObjectLike(type)
+    ) {
+      return true;
+    }
+
+    const inner = this.lowering.optionalLowering.optionalInner(type);
+    if (inner != undefined) {
+      return this.isPlainLowerable(inner);
+    }
+    if (type.kind == TypeKind.Void) {
+      return false;
+    }
+
+    return this.lowering.typeLowering.irType(type) != undefined;
+  }
+
+  public boxLayoutOf(type: Type): ClassLayout | undefined {
+    const known = this.recordBoxes.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lowering.layoutLowering.heapLayout(type);
+    if (made != undefined) {
+      this.recordBoxes.set(type.id, made);
+    }
+
+    return made;
+  }
+
+  public boxInside(frame: Read<Frame>, box: LLVMValue): LLVMValue {
+    const offset = this.lowering.ir.integer(kIntType, `${kHeaderSize}`);
+
+    return frame.made.element(kByteType, box, offset);
+  }
+
+  public partLayoutOf(type: Type): ClassLayout | undefined {
+    if (this.isInPlace(type)) {
+      return this.boxLayoutOf(type);
+    }
+
+    return this.lowering.layoutLowering.layoutOf(type);
+  }
+
+  private isUnionPart(type: Type): boolean {
+    if (!this.areUnionsScanned) {
+      this.unionsScanned();
+    }
+
+    return this.unionParts.has(type.id);
+  }
+
+  private unionsScanned(): void {
+    const store = this.lowering.values.types.store;
+    const count = store.typeCount();
+
+    this.areUnionsScanned = true;
+
+    for (let id = 0; id < count; id++) {
+      const union = store.typeOf(id);
+      if (union.kind != TypeKind.Union) {
+        continue;
+      }
+
+      const parts = store
+        .partsOf(union)
+        .filter((part) => part.kind != TypeKind.Undefined);
+      const isBoxed = parts.every(
+        (part) =>
+          part.kind == TypeKind.Instance ||
+          part.kind == TypeKind.Object ||
+          part.kind == TypeKind.Tuple,
+      );
+      if (parts.length < 2 || !isBoxed) {
+        continue;
+      }
+
+      for (const part of parts) {
+        this.unionParts.add(part.id);
+      }
+    }
+  }
+
+  public isRecordValue(value: Read<IrValue>): boolean {
+    return value.type != kPointerType && this.isInPlace(value.tz);
+  }
+
+  public objectIrType(type: Type): string | undefined {
+    if (this.lowering.fixedLowering.isFixed(type)) {
+      return this.lowering.fixedLowering.fixedIrType(type);
+    }
+    if (!this.isInPlace(type)) {
+      return kPointerType;
+    }
+
+    return this.lowering.layoutLowering.layoutOf(type)?.struct;
+  }
+
+  public objectSize(type: Type): int {
+    if (this.lowering.fixedLowering.isFixed(type)) {
+      return this.lowering.fixedLowering.fixedSize(type);
+    }
+    if (!this.isInPlace(type)) {
+      return 8;
+    }
+
+    return this.recordSize(type);
+  }
+
+  private recordSize(type: Type): int {
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return 8;
+    }
+
+    return layout.size;
+  }
+
+  public recordAddress(frame: Read<Frame>, value: Read<IrValue>): LLVMValue {
+    if (value.type == kPointerType && this.isInPlace(value.tz)) {
+      return this.boxInside(frame, value.value);
+    }
+    if (value.type == kPointerType) {
+      return value.value;
+    }
+
+    const slot = frame.made.slot(value.type, "record");
+
+    frame.made.store(value.value, slot);
+
+    return slot;
+  }
+
+  public recordSlot(frame: Read<Frame>, layout: Read<ClassLayout>): LLVMValue {
+    const slot = frame.made.slot(layout.struct, "record.new");
+    const madeShape = this.lowering.actShapeLowering.madeActShape(layout);
+    if (madeShape != kNoTrack) {
+      this.lowering.loweringContext.ledger.recordMade(slot, madeShape);
+    }
+
+    this.lowering.actHolderLowering.emptied(frame, layout.struct, slot);
+
+    return slot;
+  }
+
+  public recordMade(
+    frame: Read<Frame>,
+    slot: LLVMValue,
+    layout: Read<ClassLayout>,
+    type: Type,
+  ): IrValue {
+    const whole = frame.made.load(layout.struct, slot);
+
+    return { type: layout.struct, value: whole, tz: type, owned: true };
+  }
+
+  public recordCount(frame: Read<Frame>, value: IrValue): void {
+    const layout = this.lowering.layoutLowering.layoutOf(value.tz);
+    if (layout == undefined) {
+      return;
+    }
+    if (layout.struct != value.type) {
+      const form = `a record ${value.type} as ${layout.struct}`;
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        this.lowering.loweringContext.statementLoc,
+        form,
+      );
+
+      return;
+    }
+
+    for (const field of this.lowering.layoutLowering.fieldsOf(layout)) {
+      if (!this.lowering.memoryLowering.isManaged(field.type)) {
+        continue;
+      }
+
+      const part = frame.made.extract(value.value, field.index);
+      const held: IrValue = { type: field.ir, value: part, tz: field.type };
+
+      this.lowering.actResultLowering.recordPartNamed(
+        value.value,
+        part,
+        layout,
+        field,
+        true,
+      );
+      this.lowering.memoryLowering.countCall(frame, held);
+    }
+
+    this.lowering.actResultLowering.resultLeft(frame, value);
+  }
+
+  public recordDescriptor(type: Type): LLVMValue | undefined {
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const name = this.lowering.ir.uniqueName("tz.type.");
+    const value = this.lowering.ir.constStruct([
+      this.lowering.ir.integer(kFlagType, `${kRecordKind}`),
+      this.lowering.ir.integer(kFlagType, `${layout.size}`),
+      layout.descriptor,
+    ]);
+    const global = this.lowering.ir.global(
+      name,
+      kDescriptorLayout,
+      value,
+      true,
+    );
+
+    this.lowering.loweringContext.descriptors.set(type.id, global);
+
+    return global;
+  }
+}

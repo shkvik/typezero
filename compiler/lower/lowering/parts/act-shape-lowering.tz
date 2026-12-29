@@ -1,0 +1,387 @@
+import {
+  ActShapeKind,
+  TypeHold,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  kLeafShape,
+  kNoShape,
+  kNoTrack,
+} from "../../../ledger/const/ledger.const.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import {
+  ArrayForm,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kLateFamily,
+  kNoFamily,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { ClassLayout, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ActShapeLowering {
+  private readonly actKnots: Map<int, int>;
+  private readonly actShapesBusy: Set<int>;
+  private readonly actShapes: Map<int, int>;
+  private readonly openShapes: Map<int, int>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.actKnots = new Map<int, int>();
+    this.actShapesBusy = new Set<int>();
+    this.actShapes = new Map<int, int>();
+    this.openShapes = new Map<int, int>();
+  }
+
+  public actShapeOf(type: Type): int {
+    const inner = this.lowering.optionalLowering.optionalInner(type) ?? type;
+    const hold = this.lowering.ledgerLowering.ledgerHold(inner);
+    if (hold == TypeHold.Plain || hold == TypeHold.Shared) {
+      return kLeafShape;
+    }
+    if (inner.kind == TypeKind.Array) {
+      return this.arrayActShape(inner);
+    }
+    if (inner.kind == TypeKind.Function) {
+      return this.lowering.actClosureLowering.closureShape();
+    }
+
+    return this.objectActShape(inner);
+  }
+
+  private arrayActShape(type: Type): int {
+    const item = this.lowering.values.types.store.itemOf(type);
+    const inside = this.actShapeOf(item);
+    const hold = this.lowering.ledgerLowering.ledgerHold(
+      this.lowering.optionalLowering.optionalInner(item) ?? item,
+    );
+    if (!this.lowering.ledgerLowering.isTrackedHold(hold)) {
+      return kLeafShape;
+    }
+    if (this.lowering.ownDropLowering.isLookingArray(type)) {
+      return this.lowering.loweringContext.ledger.shapeMade(
+        ActShapeKind.Look,
+        inside,
+        kLeafShape,
+      );
+    }
+
+    const isReadonly =
+      type.kind == TypeKind.Array && type.form == ArrayForm.Readonly;
+    if (isReadonly) {
+      return this.lowering.loweringContext.ledger.shapeMade(
+        ActShapeKind.Fix,
+        inside,
+        kLeafShape,
+      );
+    }
+
+    return this.lowering.loweringContext.ledger.shapeMade(
+      ActShapeKind.Own,
+      inside,
+      kLeafShape,
+    );
+  }
+
+  public nestShape(place: Place): int {
+    const inner = this.lowering.optionalLowering.optionalInner(place.tz);
+    if (inner == undefined || place.view != undefined) {
+      return kNoShape;
+    }
+    if (
+      place.type != kPointerType &&
+      !this.lowering.typeLowering.isString(inner)
+    ) {
+      return kNoShape;
+    }
+    if (
+      !this.lowering.ledgerLowering.isTrackedHold(
+        this.lowering.ledgerLowering.ledgerHold(inner),
+      )
+    ) {
+      return kNoShape;
+    }
+
+    const inside = this.actShapeOf(inner);
+
+    return this.lowering.loweringContext.ledger.shapeMade(
+      ActShapeKind.Own,
+      inside,
+      kLeafShape,
+    );
+  }
+
+  public madeActShape(layout: Read<ClassLayout>): int {
+    const home = this.lowering.loweringContext.layoutHomes.get(layout.classId);
+    if (home == undefined) {
+      const fields = this.lowering.layoutLowering.shapeFieldsOf(layout);
+      const parts = this.lowering.actPartLowering.partsAmong(undefined, fields);
+
+      return this.lowering.actPartLowering.partsActShape(parts);
+    }
+
+    const type = this.lowering.values.types.store.typeOf(home);
+    const hold = this.lowering.ledgerLowering.ledgerHold(type);
+    if (!this.lowering.ledgerLowering.isTrackedHold(hold)) {
+      return kNoTrack;
+    }
+    if (hold == TypeHold.Shared) {
+      return this.openActShape(type);
+    }
+
+    return this.objectActShape(type);
+  }
+
+  public openActShape(type: Type): int {
+    const seen = this.shapedType(type);
+    const key = this.shapeKeyOf(seen);
+    const known = this.openShapes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const parts = this.lowering.actPartLowering.partsOfKey(key);
+    if (parts == undefined) {
+      return this.shapeMissed(type, "it has a part the model does not know");
+    }
+
+    const made = this.lowering.actPartLowering.partsActShape(parts);
+
+    this.openShapes.set(key, made);
+
+    return made;
+  }
+
+  public isInsideObject(object: LLVMValue, layout: Read<ClassLayout>): boolean {
+    const home = this.lowering.loweringContext.layoutHomes.get(layout.classId);
+    if (
+      home == undefined ||
+      this.lowering.loweringContext.openObjects.has(object)
+    ) {
+      return false;
+    }
+
+    const type = this.lowering.values.types.store.typeOf(home);
+
+    return (
+      !this.lowering.loweringContext.isLooseObject &&
+      this.lowering.ledgerLowering.ledgerHold(type) == TypeHold.Shared
+    );
+  }
+
+  public isLooseUnion(parts: Read<Type[]>): boolean {
+    return parts.some(
+      (part) =>
+        this.lowering.ledgerLowering.ledgerHold(part) != TypeHold.Shared,
+    );
+  }
+
+  private shapedType(type: Type): Type {
+    if (type.kind == TypeKind.AnyObject || type.kind == TypeKind.Shareable) {
+      return this.lowering.boxLowering.boxType(type.kind == TypeKind.Shareable);
+    }
+    if (this.lowering.boxLowering.isMixed(type)) {
+      return this.lowering.boxLowering.boxType(
+        this.lowering.boxLowering.isManyBox(type),
+      );
+    }
+
+    if (!this.lowering.mapLowering.isTzMap(type)) {
+      return this.lowering.regexClassLowering.regexInstance(type) ?? type;
+    }
+
+    return this.lowering.mapLowering.mapInstance(type) ?? type;
+  }
+
+  private objectActShape(type: Type): int {
+    const seen = this.shapedType(type);
+    const key = this.shapeKeyOf(seen);
+    if (key == kLateFamily) {
+      return this.shapeMissed(type, "a union the scan did not see");
+    }
+
+    const known = this.actShapes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+    if (this.actShapesBusy.has(key)) {
+      return this.knotOf(key);
+    }
+
+    this.actShapesBusy.add(key);
+
+    const body = this.keyActShape(seen, key);
+
+    this.actShapesBusy.delete(key);
+
+    const made = this.knotTied(key, body);
+
+    this.actShapes.set(key, made);
+
+    return made;
+  }
+
+  private knotOf(key: int): int {
+    const known = this.actKnots.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lowering.loweringContext.ledger.knotMade();
+
+    this.actKnots.set(key, made);
+
+    return made;
+  }
+
+  private knotTied(key: int, body: int): int {
+    const knot = this.actKnots.get(key);
+    if (knot == undefined) {
+      return body;
+    }
+
+    this.lowering.loweringContext.ledger.knotClosed(knot, body);
+
+    if (body == kNoShape) {
+      return kNoShape;
+    }
+
+    return knot;
+  }
+
+  private keyActShape(type: Type, key: int): int {
+    if (type.kind == TypeKind.Result) {
+      return this.lowering.actResultLowering.resultActShape(type);
+    }
+    if (type.kind == TypeKind.Json) {
+      return this.lowering.actJsonLowering.jsonActShape();
+    }
+
+    const parts = this.lowering.actPartLowering.partsOfKey(key);
+    if (parts == undefined) {
+      this.shapeMissed(type, "it has a part the model does not know");
+
+      return kNoShape;
+    }
+
+    const made = this.lowering.actPartLowering.partsActShape(parts);
+    if (made == kNoShape) {
+      const what = this.lowering.values.types.typeText.typeText(type);
+
+      this.lowering.loweringContext.ledger.shapeMissed(`+ ${what}`);
+    }
+
+    return made;
+  }
+
+  public shapeMissed(type: Type, why: string): int {
+    const what = this.lowering.values.types.typeText.typeText(type);
+
+    this.lowering.loweringContext.ledger.shapeMissed(`${what}: ${why}`);
+
+    return kNoShape;
+  }
+
+  private shapeKeyOf(type: Type): int {
+    this.lowering.actFamilyLowering.familiesScanned();
+
+    if (type.kind != TypeKind.Union) {
+      const kin = this.lowering.loweringContext.familyRoots.get(type.id);
+      if (
+        kin == undefined &&
+        this.lowering.inheritanceLowering.classParent(type) != undefined
+      ) {
+        return kLateFamily;
+      }
+
+      return kin ?? type.id;
+    }
+
+    let root: int = kLateFamily;
+
+    for (const part of this.lowering.values.types.store.partsOf(type)) {
+      if (part.kind == TypeKind.Undefined) {
+        continue;
+      }
+
+      const one =
+        this.lowering.loweringContext.familyRoots.get(part.id) ?? kNoFamily;
+      const isOther = root != kLateFamily && one != root;
+      if (one == kNoFamily || isOther) {
+        return kLateFamily;
+      }
+
+      root = one;
+    }
+
+    return root;
+  }
+
+  public isFixedField(type: Type | undefined, field: InstanceField): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (type == undefined) {
+      return false;
+    }
+    if (type.kind == TypeKind.Object) {
+      const written = this.lowering.values.types.store
+        .fieldsOf(type)
+        .find((one) => one.name == field.name);
+
+      return written?.readonly == true;
+    }
+
+    const decl = this.lowering.values.instanceTypes.classDeclOf(type);
+    if (decl == undefined) {
+      return false;
+    }
+
+    const declared = tree
+      .fieldsOf(decl.fieldsList)
+      .find((one) => one.name == field.name && one.loc == field.loc);
+
+    return declared?.readonly == true;
+  }
+
+  public viewActShape(target: Type, from: Read<ClassLayout>): int {
+    if (
+      !this.lowering.ledgerLowering.isTrackedHold(
+        this.lowering.ledgerLowering.ledgerHold(target),
+      )
+    ) {
+      return kNoShape;
+    }
+
+    const parts =
+      this.lowering.actPartLowering.partsOfKey(this.shapeKeyOf(target)) ?? [];
+    let rest: int = kLeafShape;
+
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const part = parts[index];
+      if (part == undefined) {
+        continue;
+      }
+
+      const spot = this.lowering.layoutLowering.layoutField(from, part.name);
+      const type = spot?.type ?? part.type;
+      const held =
+        this.lowering.actPartLowering.heldByField(type) ??
+        this.lowering.actPartLowering.heldByField(part.type);
+      if (held == undefined) {
+        continue;
+      }
+
+      const item = this.actShapeOf(held);
+
+      rest = this.lowering.loweringContext.ledger.shapeMade(
+        ActShapeKind.Look,
+        item,
+        rest,
+      );
+    }
+
+    return rest;
+  }
+}

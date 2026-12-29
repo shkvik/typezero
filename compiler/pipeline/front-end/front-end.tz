@@ -41,10 +41,10 @@ export class FrontEnd {
     const values = new ExpressionTypes(types);
 
     for (const name of wholeClasses) {
-      values.keepWhole(name);
+      values.traitTypes.keepWhole(name);
     }
 
-    values.prepare();
+    values.variableTypes.prepare();
 
     const steps: DeclarationTypes[] = [];
 
@@ -61,7 +61,7 @@ export class FrontEnd {
       typed.push(declarations.run(values));
     }
 
-    values.finish();
+    values.lateWorkTypes.finish();
 
     return { modules, values, typed };
   }
@@ -92,7 +92,7 @@ export class FrontEnd {
       return [];
     }
 
-    return checked.values.problems(module);
+    return checked.values.reportTypes.problems(module);
   }
 
   private readonly isChecked(program: Read<Program>, id: int): boolean {
@@ -108,8 +108,8 @@ export class FrontEnd {
     const found: ModuleProblems[] = [];
 
     for (const module of checked.modules) {
-      const scopeErrors = checked.values.types.scopeErrors(module);
-      const typeErrors = checked.values.types.problems(module);
+      const scopeErrors = checked.values.types.typeResolver.scopeErrors(module);
+      const typeErrors = checked.values.types.typeResolver.problems(module);
       const valueErrors = this.valueProblems(checked, module);
       const errors: SourceError[] = scopeErrors.concat(typeErrors, valueErrors);
 

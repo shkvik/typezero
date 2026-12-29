@@ -1,0 +1,226 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  Holding,
+  Operand,
+  OperandKind,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class LentShareOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public isOwnDeclaredName(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      expr,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const declared = this.ownershipCheck.values.variableTypes.variableOf(
+      target.module,
+      target.loc,
+    );
+
+    return (
+      declared != undefined &&
+      !this.ownershipCheck.values.traitTypes.isCopy(declared)
+    );
+  }
+
+  public readonly copyLookOf(expr: Expr): string {
+    if (
+      expr.kind != ExprKind.Name ||
+      this.ownershipCheck.ownershipCheckContext.copyLooks.size == 0
+    ) {
+      return "";
+    }
+
+    const key = this.ownershipCheck.useOwnership.keyOfName(expr);
+    if (key == undefined) {
+      return "";
+    }
+
+    const shared = this.ownershipCheck.staticWriteOwnership.universalKey(key);
+
+    return (
+      this.ownershipCheck.ownershipCheckContext.copyLooks.get(shared) ?? ""
+    );
+  }
+
+  public readonly modeFor(expr: Expr, mode: ParamMode): ParamMode {
+    if (mode == ParamMode.Mut && this.copyLookOf(expr) != "") {
+      return ParamMode.Read;
+    }
+
+    return mode;
+  }
+
+  public checkLentArgument(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const given = this.ownershipCheck.varianceOwnership.ownTypeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+    if (
+      mode == ParamMode.Mut &&
+      this.ownershipCheck.widerLookOwnership.isWiderPlace(given, wanted)
+    ) {
+      return;
+    }
+
+    const source = this.copyLookOf(expr);
+    if (source != "") {
+      return this.reportShared(expr, source, given);
+    }
+
+    const known = this.ownershipCheck.values.copyPlaceTypes.lentWantedOf(
+      expr,
+      wanted,
+    );
+
+    this.checkLentShare(expr, operand, known);
+  }
+
+  public checkLentLocal(
+    key: int,
+    init: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (variable == undefined || variable.holding != Holding.Borrow) {
+      return;
+    }
+
+    const isPattern =
+      this.ownershipCheck.variableOwnership.isPatternLocal(variable);
+    const given = this.ownershipCheck.varianceOwnership.ownTypeOf(init);
+    if (isPattern && given?.kind != TypeKind.Array) {
+      return;
+    }
+
+    this.checkLentShare(init, operand, wanted);
+
+    if (this.ownershipCheck.variableOwnership.isChangedVariable(key)) {
+      this.ownershipCheck.widerLookOwnership.checkWiderLook(
+        init,
+        operand,
+        wanted,
+      );
+    }
+  }
+
+  public putInCopy(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    const given = this.ownershipCheck.varianceOwnership.ownTypeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+
+    const isSplit = this.ownershipCheck.values.copyPlaceTypes.isLentSplit(
+      given,
+      wanted,
+    );
+    if (isSplit && this.isWholeOwn(operand)) {
+      return this.ownershipCheck.valueOwnership.take(operand, expr);
+    }
+
+    this.checkLentShare(expr, operand, wanted);
+  }
+
+  private readonly isWholeOwn(operand: Read<Operand>): boolean {
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+    if (operand.kind != OperandKind.Place || place == undefined) {
+      return false;
+    }
+
+    const holding = this.ownershipCheck.variableOwnership.holdingOf(place.root);
+
+    return place.depth == 0 && holding == Holding.Own;
+  }
+
+  public checkLentShare(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    const given = this.ownershipCheck.varianceOwnership.ownTypeOf(expr);
+    if (wanted == undefined || given == undefined) {
+      return;
+    }
+
+    const source = this.copyLookOf(expr);
+    if (source != "" && this.ownershipCheck.values.traitTypes.isCopy(wanted)) {
+      return this.reportShared(expr, source, wanted);
+    }
+
+    const isLeft = this.isLeftToOwner(operand);
+    if (
+      isLeft &&
+      this.ownershipCheck.values.copyPlaceTypes.isLentSplit(given, wanted)
+    ) {
+      const word = this.ownershipCheck.placeOwnership.exprText(expr);
+
+      return this.reportShared(expr, word, wanted);
+    }
+    if (
+      isLeft &&
+      this.ownershipCheck.values.copyPlaceTypes.isJsonOfLent(given, wanted)
+    ) {
+      const word = this.ownershipCheck.placeOwnership.exprText(expr);
+
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        expr.loc,
+        Code.OwnJsonOfLent,
+        { word },
+      );
+    }
+  }
+
+  private reportShared(expr: Expr, word: string, wanted: Type): void {
+    const first = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      Code.OwnCopyShared,
+      {
+        word,
+        first,
+      },
+    );
+  }
+
+  public readonly isLeftToOwner(operand: Read<Operand>): boolean {
+    switch (operand.kind) {
+      case OperandKind.Place:
+      case OperandKind.Borrowed:
+        return true;
+      case OperandKind.Fresh:
+        return operand.loans.length > 0;
+      default:
+        return false;
+    }
+  }
+}

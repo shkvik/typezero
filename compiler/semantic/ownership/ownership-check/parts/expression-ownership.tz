@@ -1,0 +1,586 @@
+import {
+  ArrayLitExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+  NameExpr,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  CallbackMode,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+  ParamMode,
+  Place,
+  Variable,
+} from "../types/ownership-check.types.tz";
+import { kElementStep, kEnvName } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ExpressionOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public evaluate(expr: Expr): Operand {
+    return this.ownershipCheck.looseValueOwnership.evaluateFor(
+      expr,
+      CallbackMode.Local,
+    );
+  }
+
+  public evaluateOnce(expr: Expr, callback: CallbackMode): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        this.ownershipCheck.givenFunctionOwnership.noteFunctionValue(expr);
+        return this.evaluateName(expr, true);
+      case ExprKind.Member:
+        this.ownershipCheck.givenFunctionOwnership.noteMethodValue(expr);
+        return this.evaluateMember(expr, true);
+      case ExprKind.Index:
+        return this.evaluateIndex(expr, true);
+      case ExprKind.Unary:
+        return this.ownershipCheck.operatorOwnership.evaluateUnary(
+          expr.op,
+          tree.exprOf(expr.operandId),
+          expr.loc,
+        );
+      case ExprKind.Binary:
+        return this.ownershipCheck.operatorOwnership.evaluateBinary(expr);
+      case ExprKind.Assign:
+        return this.ownershipCheck.assignOwnership.evaluateAssign(expr);
+      case ExprKind.Update:
+        const target = tree.exprOf(expr.targetId);
+
+        this.ownershipCheck.valueOwnership.changePlaceOf(target, expr.loc);
+        return this.copyOperand(expr.loc);
+      case ExprKind.Call:
+        return this.ownershipCheck.callOwnership.evaluateCall(expr);
+      case ExprKind.New:
+        return this.ownershipCheck.callOwnership.evaluateNew(expr);
+      case ExprKind.Conditional:
+        return this.ownershipCheck.operatorOwnership.evaluateConditional(expr);
+      case ExprKind.Cast:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.ownershipCheck.looseValueOwnership.evaluateFor(
+          operand,
+          callback,
+        );
+      case ExprKind.OptionalChain:
+        return this.ownershipCheck.chainOwnership.evaluateChain(expr, callback);
+      case ExprKind.Sequence:
+        const exprs = tree.exprsOf(expr.exprsList);
+
+        return this.ownershipCheck.operatorOwnership.evaluateSequence(
+          exprs,
+          expr.loc,
+        );
+      case ExprKind.Template:
+        const exprsItem = tree.exprsOf(expr.exprsList);
+
+        return this.evaluateUsed(exprsItem, expr.loc);
+      case ExprKind.ArrayLit:
+        return this.evaluateArray(expr);
+      case ExprKind.ObjectLit:
+        return this.ownershipCheck.objectValueOwnership.evaluateObject(expr);
+      case ExprKind.Function:
+        const fn = tree.functionOf(expr.fnId);
+
+        return this.ownershipCheck.closureOwnership.closureOperand(
+          fn,
+          callback,
+          expr.loc,
+        );
+      case ExprKind.Await:
+        const value = tree.exprOf(expr.valueId);
+
+        return this.evaluateAwait(value, expr.loc);
+      case ExprKind.Yield:
+        const valueExpr = tree.exprAt(expr.valueId);
+
+        return this.evaluateYield(valueExpr, expr.loc);
+      case ExprKind.RegexLit:
+        return this.freshOperand(expr.loc);
+      default:
+        return this.copyOperand(expr.loc);
+    }
+  }
+
+  public evaluateBase(expr: Expr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return this.evaluateName(expr, false);
+      case ExprKind.Member:
+        return this.evaluateMember(expr, false);
+      case ExprKind.Index:
+        return this.evaluateIndex(expr, false);
+      case ExprKind.Cast:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.evaluateBase(operand);
+      case ExprKind.OptionalChain:
+        return this.ownershipCheck.chainOwnership.evaluateChainBase(expr);
+      case ExprKind.Unary:
+        if (expr.op == UnaryOp.NonNull) {
+          const operandExpr = tree.exprOf(expr.operandId);
+
+          return this.evaluateBase(operandExpr);
+        }
+        return this.evaluate(expr);
+      default:
+        return this.evaluate(expr);
+    }
+  }
+
+  public evaluateName(expr: NameExpr, isChecked: boolean): Operand {
+    const key = this.ownershipCheck.useOwnership.keyOfName(expr);
+    if (key == undefined) {
+      return this.copyOperand(expr.loc);
+    }
+
+    if (!this.isKnownVariable(expr, key)) {
+      return this.copyOperand(expr.loc);
+    }
+
+    const holding = this.ownershipCheck.variableOwnership.holdingOf(key);
+    const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+
+    this.ownershipCheck.topMoveOwnership.noteSharedUse(key, expr.loc);
+    if (isChecked || holding == Holding.Copy) {
+      this.ownershipCheck.placeOwnership.checkUsable(place, expr.loc);
+    }
+
+    this.ownershipCheck.variableOwnership.checkLooked(key, expr.loc);
+    if (isChecked) {
+      this.ownershipCheck.variableOwnership.checkCaptured(key, expr.loc);
+    }
+    if (
+      holding == Holding.Copy &&
+      !this.ownershipCheck.wideningOwnership.isWidened(expr)
+    ) {
+      if (isChecked) {
+        this.ownershipCheck.textOwnership.noteLastText(expr, key);
+      }
+
+      return this.copyOperand(expr.loc);
+    }
+    if (isChecked && this.isCopyExpr(expr)) {
+      return this.copyOperand(expr.loc);
+    }
+
+    this.ownershipCheck.closureFactOwnership.lookedName(
+      place,
+      expr.loc,
+      isChecked,
+    );
+
+    return {
+      kind: OperandKind.Place,
+      place,
+      loc: expr.loc,
+      nameId: expr.id,
+      isPartlyFresh: false,
+    };
+  }
+
+  public isKnownVariable(expr: NameExpr, key: int): boolean {
+    if (this.ownershipCheck.variableOwnership.hasVariable(key)) {
+      return true;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      expr,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    this.ownershipCheck.staticWriteOwnership.noteConstantPlace(
+      key,
+      target.module,
+      target.loc,
+    );
+
+    return this.ownershipCheck.variableOwnership.addGlobal(key, expr.name);
+  }
+
+  private evaluateMember(expr: MemberExpr, isChecked: boolean): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const fromStatic = this.ownershipCheck.staticOwnership.staticOperand(
+      expr,
+      isChecked,
+    );
+    if (fromStatic != undefined) {
+      return fromStatic;
+    }
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    if (
+      this.ownershipCheck.objectValueOwnership.isProcessPart(objectExpr) &&
+      expr.name != kEnvName
+    ) {
+      return this.isCopyExpr(expr)
+        ? this.copyOperand(expr.loc)
+        : this.freshOperand(expr.loc);
+    }
+
+    const base = this.evaluateBase(objectExpr);
+    const object = this.keptBase(base, objectExpr, expr);
+    const stepped = this.stepInto(object, expr.name, expr.loc, isChecked);
+    const inner = this.ownershipCheck.valueOwnership.thawed(stepped, expr);
+    if (isChecked && this.isCopyExpr(expr)) {
+      this.ownershipCheck.callLookOwnership.noteCallLook(
+        expr,
+        objectExpr,
+        inner,
+      );
+
+      return this.copyOperand(expr.loc);
+    }
+
+    return this.ownershipCheck.closureFactOwnership.lookedAt(
+      inner,
+      isChecked,
+      expr.loc,
+    );
+  }
+
+  public readonly indexStep(expr: IndexExpr): string {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const index = tree.exprOf(expr.indexId);
+    const texts = this.indexTexts(expr);
+    const only = texts[0];
+    if (only != undefined && texts.length == 1) {
+      return only;
+    }
+    if (
+      index.kind != ExprKind.IntLit ||
+      !this.ownershipCheck.valueOwnership.isTupleItem(expr)
+    ) {
+      return kElementStep;
+    }
+
+    const position = index.value.toInt();
+
+    return `${position}`;
+  }
+
+  public readonly indexTexts(expr: IndexExpr): string[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const index = tree.exprOf(expr.indexId);
+    if (index.kind == ExprKind.StringLit) {
+      return [index.value];
+    }
+
+    const type = this.ownershipCheck.values.answers.typeOf(index);
+    const texts: string[] = [];
+    if (type == undefined) {
+      return texts;
+    }
+
+    for (const part of this.ownershipCheck.values.types.genericRules.partsOfType(
+      type,
+    )) {
+      const isText =
+        this.ownershipCheck.values.types.objectRules.isLiteralKeys(part);
+      if (!isText || part.kind != TypeKind.Literal) {
+        return [];
+      }
+
+      texts.push(part.text);
+    }
+
+    return texts;
+  }
+
+  private evaluateIndex(expr: IndexExpr, isChecked: boolean): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const base = this.evaluateBase(objectExpr);
+    const object = this.keptBase(base, objectExpr, expr);
+
+    const index = tree.exprOf(expr.indexId);
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+
+    this.ownershipCheck.holdOwnership.hold(object, objectExpr);
+    this.evaluate(index);
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+
+    const step = this.indexStep(expr);
+    const stepped = this.stepInto(object, step, expr.loc, isChecked);
+    const inner = this.ownershipCheck.valueOwnership.thawed(stepped, expr);
+    if (isChecked && this.isCopyExpr(expr)) {
+      this.ownershipCheck.callLookOwnership.noteCallLook(
+        expr,
+        objectExpr,
+        inner,
+      );
+
+      return this.copyOperand(expr.loc);
+    }
+
+    const seen = this.ownershipCheck.closureFactOwnership.lookedAt(
+      inner,
+      isChecked,
+      expr.loc,
+    );
+    if (!this.ownershipCheck.lookArrayOwnership.isLookSource(objectExpr)) {
+      return seen;
+    }
+
+    return this.ownershipCheck.lookArrayOwnership.lookedItem(
+      object,
+      seen,
+      expr,
+    );
+  }
+
+  private keptBase(object: Own<Operand>, base: Expr, part: Expr): Operand {
+    if (
+      !this.ownershipCheck.flowOwnership.isPartly(object) ||
+      this.isCopyExpr(part)
+    ) {
+      return object;
+    }
+
+    const loans: Loan[] = this.loansOf(object);
+    const kept = this.ownershipCheck.callResultOwnership.keptLoan(base);
+
+    loans.push(kept);
+
+    return this.borrowedOperand(loans, object.loc);
+  }
+
+  public stepInto(
+    object: Read<Operand>,
+    step: string,
+    loc: int,
+    isChecked: boolean,
+  ): Operand {
+    const place = this.ownershipCheck.flowOwnership.placeIn(object);
+
+    return this.stepped(object, step, loc, isChecked, place);
+  }
+
+  private stepped(
+    object: Read<Operand>,
+    step: string,
+    loc: int,
+    isChecked: boolean,
+    place: Read<Place | undefined>,
+  ): Operand {
+    switch (object.kind) {
+      case OperandKind.Place: {
+        if (place == undefined) {
+          return this.freshOperand(loc);
+        }
+
+        const inner = this.ownershipCheck.placeOwnership.extended(place, step);
+
+        if (isChecked) {
+          this.ownershipCheck.placeOwnership.checkUsable(inner, loc);
+        }
+
+        return this.placeOperand(inner, loc);
+      }
+      case OperandKind.Borrowed:
+        return this.ownershipCheck.chainOwnership.partOperand(object, loc);
+      case OperandKind.Copy:
+        return this.copyOperand(loc);
+      default:
+        return this.freshOperand(loc);
+    }
+  }
+
+  private evaluateUsed(exprs: Read<Expr[]>, loc: int): Operand {
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+
+    for (const expr of exprs) {
+      const part = this.evaluate(expr);
+
+      this.ownershipCheck.textOwnership.noteTextRead(expr);
+      this.ownershipCheck.holdOwnership.hold(part, expr);
+    }
+
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+
+    return this.copyOperand(loc);
+  }
+
+  private evaluateArray(expr: ArrayLitExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (
+      this.ownershipCheck.lookArrayOwnership.isLookList(
+        this.ownershipCheck.wideningOwnership.literalType(expr),
+      )
+    ) {
+      return this.ownershipCheck.lookListOwnership.lookedList(expr);
+    }
+
+    const elements = tree.elementsOf(expr.elementsList);
+    const loans: Loan[] = [];
+
+    for (let index: int = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (element == undefined || element.hole) {
+        continue;
+      }
+
+      const item = tree.exprOf(element.exprId);
+      const wanted = this.ownershipCheck.wideningOwnership.elementWanted(
+        expr,
+        index,
+        element.spread,
+      );
+
+      this.ownershipCheck.wideningOwnership.widenFor(item, wanted);
+      this.ownershipCheck.lookFlowOwnership.checkLooks(
+        item,
+        wanted,
+        ParamMode.Own,
+      );
+
+      if (!element.spread) {
+        this.ownershipCheck.choiceOwnership.noteChoice(item);
+      }
+
+      const operand = this.ownershipCheck.looseValueOwnership.evaluateFor(
+        item,
+        CallbackMode.Kept,
+      );
+      this.ownershipCheck.objectValueOwnership.walkedIterator(
+        element.spread,
+        item,
+        operand,
+      );
+
+      if (
+        element.spread &&
+        this.ownershipCheck.objectValueOwnership.isSpreadOfCopies(
+          tree.exprOf(element.exprId),
+        )
+      ) {
+        continue;
+      }
+
+      const exprExpr = tree.exprOf(element.exprId);
+      if (
+        !this.ownershipCheck.lookArrayOwnership.isKeptLook(operand, exprExpr)
+      ) {
+        this.ownershipCheck.valueOwnership.take(operand, exprExpr);
+
+        continue;
+      }
+
+      loans.push(
+        ...this.ownershipCheck.lookListOwnership.carriedLoans(operand),
+      );
+      this.ownershipCheck.valueOwnership.takeValue(operand, exprExpr);
+    }
+
+    return { kind: OperandKind.Fresh, loans, loc: expr.loc };
+  }
+
+  private evaluateAwait(value: Expr, loc: int): Operand {
+    this.evaluate(value);
+    this.ownershipCheck.heldWriteOwnership.breakCopies(loc);
+
+    return this.freshOperand(loc);
+  }
+
+  private evaluateYield(value: Expr | undefined, loc: int): Operand {
+    if (value != undefined) {
+      const operand = this.evaluate(value);
+
+      this.ownershipCheck.valueOwnership.take(operand, value);
+    }
+
+    this.ownershipCheck.heldWriteOwnership.breakCopies(loc);
+
+    return this.freshOperand(loc);
+  }
+
+  public isCopyExpr(expr: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (type == undefined) {
+      return true;
+    }
+    if (this.ownershipCheck.wideningOwnership.isWidened(expr)) {
+      return false;
+    }
+    if (!this.ownershipCheck.values.traitTypes.isCopy(type)) {
+      return false;
+    }
+    if (this.isValueCopy(type)) {
+      return true;
+    }
+
+    return (
+      !this.ownershipCheck.lentShareOwnership.isOwnDeclaredName(expr) &&
+      this.ownershipCheck.lentShareOwnership.copyLookOf(expr) == ""
+    );
+  }
+
+  private readonly isValueCopy(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Boolean:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+      case TypeKind.String:
+      case TypeKind.Int:
+      case TypeKind.Literal:
+      case TypeKind.Template:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public readonly loansOf(operand: Read<Operand>): Loan[] {
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+    if (operand.kind == OperandKind.Borrowed) {
+      return operand.loans.slice();
+    }
+    if (operand.kind == OperandKind.Place && place != undefined) {
+      return this.ownershipCheck.valueOwnership.loansOfPlace(place);
+    }
+
+    return [];
+  }
+
+  public readonly copyOperand(loc: int): Operand {
+    return { kind: OperandKind.Copy, loc };
+  }
+
+  public readonly freshOperand(loc: int): Operand {
+    return { kind: OperandKind.Fresh, loans: [], loc };
+  }
+
+  public readonly placeOperand(place: Own<Place>, loc: int): Operand {
+    return { kind: OperandKind.Place, place, loc, isPartlyFresh: false };
+  }
+
+  public readonly borrowedOperand(loans: Own<Loan[]>, loc: int): Operand {
+    return {
+      kind: OperandKind.Borrowed,
+      loans,
+      loc,
+      isInferred: false,
+      isPartlyFresh: false,
+    };
+  }
+}

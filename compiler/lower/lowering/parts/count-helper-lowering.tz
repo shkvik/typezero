@@ -1,0 +1,166 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  IrCallee,
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import {
+  kArrayRelease,
+  kArrayRetain,
+  kDecimalRelease,
+  kDecimalRetain,
+  kInstanceRelease,
+  kIntType,
+  kObjectHeader,
+  kPointerType,
+  kStringRelease,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { CountForm } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class CountHelperLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public countHelperOf(type: Type, isRetain: boolean): IrCallee {
+    const result = this.lowering.resultLowering.resultCounter(type);
+    if (result != undefined) {
+      return result;
+    }
+    if (this.lowering.typeLowering.isString(type)) {
+      return this.lowering.memoryLowering.countHelper(
+        kStringRelease,
+        false,
+        CountForm.Text,
+      );
+    }
+    if (this.lowering.decimalLowering.isDecimal(type)) {
+      const name = this.lowering.operatorLowering.pick(
+        isRetain,
+        kDecimalRetain,
+        kDecimalRelease,
+      );
+
+      return this.lowering.memoryLowering.countHelper(
+        name,
+        isRetain,
+        CountForm.Decimal,
+      );
+    }
+    if (this.lowering.typeLowering.isCounted(type) && !isRetain) {
+      return this.instanceReleaseHelper();
+    }
+    if (
+      !isRetain &&
+      type.kind == TypeKind.Array &&
+      this.lowering.memoryLowering.isManaged(
+        this.lowering.values.types.store.itemOf(type),
+      )
+    ) {
+      return this.arrayReleaseHelper(type);
+    }
+
+    const name = this.lowering.operatorLowering.pick(
+      isRetain,
+      kArrayRetain,
+      kArrayRelease,
+    );
+
+    return this.lowering.memoryLowering.countHelper(
+      name,
+      isRetain,
+      CountForm.Pointer,
+    );
+  }
+
+  private arrayReleaseHelper(type: Type): IrCallee {
+    const name = `${kArrayRelease}.${type.id}`;
+    const known = this.lowering.ir.callee(name);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lowering.ledgerLowering.roleFunction(
+      name,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Release,
+    );
+    const frame = this.lowering.ownCopyLowering.placedFrame(made, name);
+    const array = made.param(0);
+    const counted = made.block("counted");
+    const freed = made.block("free");
+    const done = made.block("done");
+    const none = this.lowering.ir.zero(kPointerType);
+    const isArray = made.integerCompare(IrIntPredicate.NotEqual, array, none);
+
+    made.conditionalBranch(isArray, counted, done);
+    made.open(counted);
+
+    const count = made.load(kIntType, array);
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const left = made.binary(IrOpcode.Sub, count, one);
+    const zero = this.lowering.ir.zero(kIntType);
+    const isLast = made.integerCompare(IrIntPredicate.Equal, left, zero);
+
+    made.store(left, array);
+    made.conditionalBranch(isLast, freed, done);
+    made.open(freed);
+    this.lowering.memoryLowering.cellsReleased(frame, array, type);
+    made.open(done);
+    made.finishVoid();
+
+    return made.callee;
+  }
+
+  private instanceReleaseHelper(): IrCallee {
+    const known = this.lowering.ir.callee(kInstanceRelease);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lowering.ledgerLowering.roleFunction(
+      kInstanceRelease,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Release,
+    );
+    const object = made.param(0);
+    const counted = made.block("counted");
+    const dropped = made.block("drop");
+    const done = made.block("done");
+    const none = this.lowering.ir.zero(kPointerType);
+    const isCounted = made.integerCompare(
+      IrIntPredicate.NotEqual,
+      object,
+      none,
+    );
+
+    made.conditionalBranch(isCounted, counted, done);
+    made.open(counted);
+
+    const count = made.load(kIntType, object);
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const left = made.binary(IrOpcode.Sub, count, one);
+    const zero = this.lowering.ir.zero(kIntType);
+    const isLast = made.integerCompare(IrIntPredicate.Equal, left, zero);
+
+    made.store(left, object);
+    made.conditionalBranch(isLast, dropped, done);
+    made.open(dropped);
+
+    const kind = made.field(kObjectHeader, object, 1);
+    const layout = made.load(kPointerType, kind);
+    const dropper = made.load(kPointerType, layout);
+    const dropType = this.lowering.ir.signature(kVoidType, [kPointerType]);
+
+    const call = made.indirectCall(dropType, dropper, [object]);
+
+    this.lowering.ledgerLowering.layoutDropNoted(call);
+    made.open(done);
+    made.finishVoid();
+
+    return made.callee;
+  }
+}

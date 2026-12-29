@@ -1,0 +1,367 @@
+import { MemberExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kImmortalCount,
+  kIntType,
+  kLackingFieldText,
+  kObjectHeader,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class MixedFieldLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public mixedSpots(type: Type, name: string): LayoutField[] {
+    const spots: LayoutField[] = [];
+    if (type.kind != TypeKind.Union) {
+      return spots;
+    }
+
+    for (const part of this.lowering.values.types.store.partsOf(type)) {
+      const partLayout = this.lowering.recordLowering.partLayoutOf(part);
+      const spot = this.lowering.layoutLowering.layoutField(partLayout, name);
+      if (spot != undefined) {
+        spots.push(spot);
+      }
+    }
+
+    return spots;
+  }
+
+  public isMixedField(type: Type, name: string): boolean {
+    const spots = this.mixedSpots(type, name);
+    const first = spots[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    return spots.some((spot) => spot.ir != first.ir);
+  }
+
+  public mixedFieldValue(
+    frame: Frame,
+    object: IrValue,
+    expr: MemberExpr,
+  ): IrValue | undefined {
+    const result = this.lowering.chainLowering.typeIn(frame, expr);
+    const resultIr = this.lowering.expressionLowering.typeOrUndefined(result);
+    const type = object.tz;
+    if (result == undefined || resultIr == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a field of these objects",
+      );
+
+      return undefined;
+    }
+    if (type.kind != TypeKind.Union) {
+      return undefined;
+    }
+
+    const end = frame.made.block("field.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    const isStatic = this.lowering.arenaLowering.isStaticUnionField(
+      object,
+      result,
+      expr,
+    );
+    const isLoose = this.lowering.actShapeLowering.isLooseUnion(
+      this.lowering.values.types.typeQuestions.unionMembers(type),
+    );
+
+    for (const part of this.lowering.values.types.store.partsOf(type)) {
+      const layout = this.lowering.recordLowering.partLayoutOf(part);
+      const spot = this.lowering.layoutLowering.layoutField(layout, expr.name);
+      if (layout == undefined || spot == undefined) {
+        continue;
+      }
+
+      const here = frame.made.block("field.here");
+      const next = frame.made.block("field.next");
+      const test = this.lowering.classTestLowering.partTest(
+        frame.made,
+        object.value,
+        part,
+        layout,
+      );
+
+      frame.made.conditionalBranch(test, here, next);
+      frame.made.open(here);
+
+      this.lowering.loweringContext.isLooseObject = isLoose;
+
+      const pointer = this.lowering.actPartLowering.namedField(
+        frame.made,
+        object.value,
+        layout,
+        spot,
+      );
+
+      this.lowering.loweringContext.isLooseObject = false;
+
+      const loaded: IrValue = {
+        type: spot.ir,
+        value: frame.made.load(spot.ir, pointer),
+        tz: spot.type,
+      };
+      const converted = this.lowering.numberLowering.converted(
+        frame,
+        loaded,
+        result,
+        expr.loc,
+      );
+      if (converted == undefined) {
+        return undefined;
+      }
+
+      const kept = this.lowering.arenaLowering.keptOrStatic(
+        frame,
+        converted,
+        isStatic,
+      );
+
+      values.push(kept.value);
+      blocks.push(frame.made.currentBlock());
+      frame.made.branch(end);
+      frame.made.open(next);
+    }
+
+    values.push(this.lowering.ir.zero(resultIr));
+    blocks.push(frame.made.currentBlock());
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    const value = frame.made.phi(resultIr, values, blocks);
+
+    this.lowering.memoryLowering.dropping(frame, object);
+
+    if (isStatic) {
+      return { type: resultIr, value, tz: result, isStatic: true };
+    }
+
+    return { type: resultIr, value, tz: result, owned: true };
+  }
+
+  public isReshaped(source: Type, target: Type): boolean {
+    if (source.id == target.id) {
+      return false;
+    }
+    if (source.kind != TypeKind.Object || target.kind != TypeKind.Object) {
+      return false;
+    }
+
+    const from = this.lowering.layoutLowering.layoutOf(source);
+    const to = this.lowering.layoutLowering.layoutOf(target);
+    if (from == undefined || to == undefined) {
+      return false;
+    }
+
+    return !this.lowering.layoutLowering
+      .fieldsOf(to)
+      .every((field) => this.isSameSpot(from, field));
+  }
+
+  private lacksField(
+    frame: Frame,
+    from: Read<ClassLayout>,
+    to: Read<ClassLayout>,
+    loc: int,
+  ): boolean {
+    for (const field of this.lowering.layoutLowering.fieldsOf(to)) {
+      const isGiven =
+        this.lowering.layoutLowering.layoutField(from, field.name) != undefined;
+      const isFree =
+        field.type.kind == TypeKind.Undefined ||
+        this.lowering.optionalLowering.optionalInner(field.type) != undefined;
+      if (!isGiven && !isFree) {
+        const text = `${kLackingFieldText} '${field.name}'`;
+
+        this.lowering.unloweredNotes.notLowered(frame.module, loc, text);
+
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public readonly isSameSpot(
+    layout: Read<ClassLayout>,
+    field: LayoutField,
+  ): boolean {
+    const spot = this.lowering.layoutLowering.layoutField(layout, field.name);
+    if (spot == undefined) {
+      return false;
+    }
+
+    return spot.index == field.index && spot.ir == field.ir;
+  }
+
+  public reshaped(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const from = this.lowering.layoutLowering.layoutOf(value.tz);
+    const to = this.lowering.layoutLowering.layoutOf(target);
+    if (from == undefined || to == undefined) {
+      return undefined;
+    }
+    if (this.lacksField(frame, from, to, loc)) {
+      return undefined;
+    }
+
+    const isLooking =
+      value.owned != true && !this.lowering.values.traitTypes.isCopy(target);
+    if (isLooking) {
+      return this.viewed(frame, value, target, loc);
+    }
+
+    const isGiven = value.owned == true && value.isStatic != true;
+    const object = this.lowering.classObjectLowering.allocated(frame, to);
+    const source = this.lowering.recordLowering.recordAddress(frame, value);
+
+    for (const field of this.lowering.layoutLowering.fieldsOf(to)) {
+      const spot = this.lowering.layoutLowering.layoutField(from, field.name);
+      if (spot == undefined) {
+        continue;
+      }
+
+      const isMoved = isGiven && this.isMovedPart(spot.type);
+      const pointer = frame.made.field(from.struct, source, spot.index);
+      const held = frame.made.load(spot.ir, pointer);
+      if (isMoved) {
+        this.lowering.actPartLowering.takeNamed(held, source, from, spot);
+      } else {
+        this.lowering.actPartLowering.addressNamed(pointer, source, from, spot);
+      }
+
+      const loaded: IrValue = { type: spot.ir, value: held, tz: spot.type };
+      const converted = this.lowering.numberLowering.converted(
+        frame,
+        loaded,
+        field.type,
+        loc,
+      );
+      if (converted == undefined) {
+        return undefined;
+      }
+
+      const place = this.lowering.objectLowering.fieldPlaceOf(
+        frame,
+        object,
+        to,
+        field,
+      );
+
+      this.lowering.memoryLowering.stored(frame, place, converted);
+
+      if (isMoved) {
+        this.lowering.actHolderLowering.emptied(frame, spot.ir, pointer);
+      }
+    }
+
+    this.lowering.memoryLowering.dropping(frame, value);
+    this.lowering.actLockLowering.objectClosed(frame, object, target);
+
+    return { type: kPointerType, value: object, tz: target, owned: true };
+  }
+
+  private isMovedPart(type: Type): boolean {
+    return (
+      this.lowering.memoryLowering.isManaged(type) &&
+      !this.lowering.values.traitTypes.isCopy(type)
+    );
+  }
+
+  private viewed(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const from = this.lowering.layoutLowering.layoutOf(value.tz);
+    const to = this.lowering.layoutLowering.layoutOf(target);
+    if (from == undefined || to == undefined) {
+      return undefined;
+    }
+
+    const isFixed = this.lowering.values.types.store
+      .fieldsOf(target)
+      .every((field) => field.readonly);
+    if (!isFixed) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a view of an object that can change",
+      );
+
+      return undefined;
+    }
+
+    const view = frame.made.slot(to.struct, "view");
+    const count = frame.made.field(kObjectHeader, view, 0);
+    const kind = frame.made.field(kObjectHeader, view, 1);
+    const source = this.lowering.recordLowering.recordAddress(frame, value);
+
+    const shape = this.lowering.actShapeLowering.viewActShape(target, from);
+    if (shape != kNoShape) {
+      this.lowering.loweringContext.ledger.viewMade(view, shape);
+    }
+
+    this.lowering.actHolderLowering.emptied(frame, to.struct, view);
+    frame.made.store(this.lowering.ir.integer(kIntType, kImmortalCount), count);
+    frame.made.store(to.descriptor, kind);
+
+    for (const field of this.lowering.layoutLowering.fieldsOf(to)) {
+      const spot = this.lowering.layoutLowering.layoutField(from, field.name);
+      if (spot == undefined) {
+        continue;
+      }
+
+      const pointer = this.lowering.actPartLowering.namedField(
+        frame.made,
+        source,
+        from,
+        spot,
+      );
+      const loaded: IrValue = {
+        type: spot.ir,
+        value: frame.made.load(spot.ir, pointer),
+        tz: spot.type,
+      };
+      const converted = this.lowering.numberLowering.converted(
+        frame,
+        loaded,
+        field.type,
+        loc,
+      );
+      if (converted == undefined) {
+        return undefined;
+      }
+
+      const place = this.lowering.actPartLowering.namedField(
+        frame.made,
+        view,
+        to,
+        field,
+      );
+
+      frame.made.store(converted.value, place);
+    }
+
+    return { type: kPointerType, value: view, tz: target };
+  }
+}

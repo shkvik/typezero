@@ -1,0 +1,158 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Frame, IrValue, PassRule } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class NamedCallbackLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isCallable(callee: Expr): boolean {
+    if (this.lowering.callbackLowering.isInlineable(callee)) {
+      return true;
+    }
+    if (callee.kind == ExprKind.Function) {
+      return false;
+    }
+
+    const type = this.lowering.chainLowering.typeOf(callee);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return false;
+    }
+
+    const shape = this.lowering.values.types.store.functionShapeOf(type);
+
+    return !this.lowering.values.types.store.takesRest(shape);
+  }
+
+  public functionCalled(
+    frame: Frame,
+    callee: Expr,
+    given: Read<IrValue[]>,
+  ): IrValue | undefined {
+    const type = this.lowering.chainLowering.typeOf(callee);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callee.loc,
+        "this callback",
+      );
+
+      return undefined;
+    }
+
+    const shape = this.lowering.values.types.store.functionShapeOf(type);
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.lowering.callLowering.shapeTypes(shape);
+    if (result == undefined || params == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callee.loc,
+        "this callback",
+      );
+
+      return undefined;
+    }
+
+    const closure = this.lowering.expressionLowering.value(frame, callee);
+    if (closure == undefined) {
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const args = this.callbackArguments(frame, callee, given, shape, kept);
+    if (args == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callee.loc,
+        "this callback",
+      );
+
+      return undefined;
+    }
+
+    const value = this.lowering.closureLowering.codeCalled(
+      frame,
+      closure.value,
+      result,
+      params,
+      args,
+    );
+
+    this.lowering.ledgerLowering.closureNoted(value, shape, type);
+
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const isLending = this.lowering.closureLowering.isLendingGive(shape.give);
+    const made = this.lowering.callLowering.givenResult(
+      frame,
+      answer,
+      isLending,
+      kept,
+    );
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+    this.lowering.memoryLowering.dropping(frame, closure);
+
+    return made;
+  }
+
+  private callbackArguments(
+    frame: Frame,
+    callee: Expr,
+    given: Read<IrValue[]>,
+    shape: Read<FunctionShape>,
+    kept: IrValue[],
+  ): LLVMValue[] | undefined {
+    const args: LLVMValue[] = [];
+
+    for (let index = 0; index < shape.params.length; index++) {
+      const param = shape.params[index];
+      const one = given[index];
+      if (param == undefined || one == undefined) {
+        return undefined;
+      }
+
+      const wanted = this.lowering.functionLowering.passedType(param);
+      if (this.lowering.recordPlaceLowering.isMovedRecord(wanted)) {
+        return undefined;
+      }
+
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        one,
+        wanted,
+        callee.loc,
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+
+      const isLent =
+        this.lowering.callLowering.isLentArgument(
+          PassRule.Typed,
+          undefined,
+          param,
+        ) && this.lowering.memoryLowering.isManaged(wanted);
+      if (isLent) {
+        kept.push(
+          this.lowering.optionalLowering.withOwnedFlag(value, one.ownedFlag),
+        );
+        args.push(value.value);
+
+        continue;
+      }
+
+      const owned = this.lowering.memoryLowering.owning(frame, value);
+
+      args.push(owned.value);
+    }
+
+    return args;
+  }
+}

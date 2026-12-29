@@ -1,0 +1,389 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  IrCallee,
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kArrayRetain,
+  kImmortalFloor,
+  kOwnDrop,
+  kIntType,
+  kObjectHeader,
+  kPointerType,
+  kSharedDropText,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  CountForm,
+  Frame,
+  IrValue,
+  Place,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class OwnDropLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public keptValue(frame: Frame, value: IrValue): IrValue {
+    const ownedFlag = value.ownedFlag;
+    const isLooked = value.owned != true && ownedFlag == undefined;
+    if (
+      isLooked ||
+      value.isStatic == true ||
+      !this.lowering.memoryLowering.isManaged(value.tz)
+    ) {
+      return value;
+    }
+
+    const { type, tz } = value;
+    const pointer = frame.made.slot(type, "kept");
+    const flag = this.lowering.functionLowering.dropFlag(
+      frame,
+      ownedFlag != undefined,
+    );
+    const keeper = this.lowering.textKeeperLowering.keeperOf(frame, type, flag);
+    const owner = frame.id;
+    const place: Place = { pointer, type, tz, owner, flag, keeper };
+
+    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+    this.lowering.memoryLowering.placeReleased(frame, place);
+
+    if (frame.scopes.length == 0) {
+      this.lowering.loweringContext.managedGlobals.push(place);
+      this.lowering.textKeeperLowering.ownerNoted(place, kNoShape);
+    } else {
+      this.lowering.memoryLowering.keepPlace(frame, place);
+    }
+
+    if (keeper != undefined) {
+      this.lowering.textKeeperLowering.keeperFilled(
+        frame,
+        place,
+        value,
+        ownedFlag,
+      );
+
+      return { type, value: value.value, tz, owned: false };
+    }
+
+    frame.made.store(value.value, pointer);
+
+    if (flag != undefined && ownedFlag != undefined) {
+      frame.made.store(ownedFlag, flag);
+    }
+
+    return { type, value: value.value, tz, owned: false };
+  }
+
+  public isCheckedDrop(value: Read<IrValue>): boolean {
+    return (
+      this.lowering.loweringContext.isCheckingCounts &&
+      this.isSingleOwner(value)
+    );
+  }
+
+  public isMovable(value: Read<IrValue>): boolean {
+    return (
+      this.lowering.memoryLowering.isManaged(value.tz) &&
+      !this.lowering.values.traitTypes.isCopy(value.tz)
+    );
+  }
+
+  public isAlone(value: Read<IrValue>): boolean {
+    if (value.type == kPointerType) {
+      return this.isSingleOwner(value);
+    }
+
+    return this.isMovable(value);
+  }
+
+  public emptiedField(
+    frame: Read<Frame>,
+    place: Read<Place>,
+    loaded: Read<IrValue>,
+  ): IrValue {
+    const { type, value, tz } = loaded;
+
+    this.lowering.actHolderLowering.emptied(frame, place.type, place.pointer);
+
+    return { type, value, tz, owned: true };
+  }
+
+  public copiedPart(
+    frame: Read<Frame>,
+    object: IrValue,
+    loaded: IrValue,
+  ): IrValue {
+    const kept = this.lowering.memoryLowering.owning(frame, loaded);
+
+    this.lowering.memoryLowering.dropping(frame, object);
+
+    return kept;
+  }
+
+  public restDropped(
+    frame: Read<Frame>,
+    object: Read<IrValue>,
+    address: LLVMValue,
+  ): void {
+    if (object.type == kPointerType) {
+      return this.lowering.memoryLowering.dropping(frame, object);
+    }
+
+    const value = frame.made.load(object.type, address);
+    const rest: IrValue = {
+      type: object.type,
+      value,
+      tz: object.tz,
+      owned: true,
+    };
+
+    this.lowering.memoryLowering.dropping(frame, rest);
+  }
+
+  public isSingleOwner(value: Read<IrValue>): boolean {
+    const type = value.tz;
+    if (value.type != kPointerType) {
+      return false;
+    }
+    if (
+      this.lowering.typeLowering.isString(type) ||
+      this.lowering.decimalLowering.isDecimal(type)
+    ) {
+      return false;
+    }
+    if (this.lowering.boxLowering.isBoxed(type)) {
+      return !this.lowering.values.traitTypes.isCopy(
+        this.lowering.boxLowering.boxType(
+          this.lowering.boxLowering.isManyBox(type),
+        ),
+      );
+    }
+    if (
+      this.lowering.optionalLowering.optionalInner(type) != undefined ||
+      this.lowering.values.traitTypes.isCopy(type)
+    ) {
+      return false;
+    }
+    if (
+      this.hasCopyPart(type) ||
+      this.lowering.jsonValueLowering.holdsJson(type)
+    ) {
+      return false;
+    }
+
+    return (
+      this.lowering.typeLowering.isArray(type) ||
+      this.lowering.typeLowering.isCounted(type)
+    );
+  }
+
+  private hasCopyPart(type: Type): boolean {
+    if (type.kind != TypeKind.Union) {
+      return false;
+    }
+
+    const parts = this.lowering.values.types.store.partsOf(type).slice();
+
+    for (const part of parts) {
+      if (this.lowering.values.traitTypes.isCopy(part)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public ownDropChecked(frame: Read<Frame>, value: Read<IrValue>): void {
+    const made = frame.made;
+    const check = made.block("own.check");
+    const shared = made.block("own.shared");
+    const done = made.block("own.done");
+    const none = this.lowering.ir.zero(kPointerType);
+    const isObject = made.integerCompare(
+      IrIntPredicate.NotEqual,
+      value.value,
+      none,
+    );
+
+    made.conditionalBranch(isObject, check, done);
+    made.open(check);
+
+    const count = made.load(kIntType, value.value);
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const floor = this.lowering.ir.integer(kIntType, kImmortalFloor);
+    const isAlone = made.integerCompare(IrIntPredicate.Equal, count, one);
+    const isImmortal = made.integerCompare(
+      IrIntPredicate.SignedLess,
+      floor,
+      count,
+    );
+    const isFine = made.binary(IrOpcode.Or, isAlone, isImmortal);
+
+    made.conditionalBranch(isFine, done, shared);
+    made.open(shared);
+    this.lowering.operatorLowering.panic(
+      frame,
+      this.sharedDropText(frame, value.tz),
+    );
+    made.open(done);
+  }
+
+  private sharedDropText(frame: Read<Frame>, type: Type): string {
+    const module = this.lowering.values.types.program.modules[frame.module];
+    const what = this.lowering.values.types.typeText.typeText(type);
+    const where = frame.place ?? "";
+    if (module == undefined) {
+      return `${kSharedDropText}: ${what} in ${where}`;
+    }
+
+    const lines = this.lowering.resultLowering.linesOf(frame.module);
+    const line =
+      lines?.placeOf(this.lowering.loweringContext.statementLoc).line ?? 0;
+    const path = module.source.path;
+
+    return `${kSharedDropText}: ${what} in ${where} near ${path}:${line}`;
+  }
+
+  public ownCount(
+    frame: Read<Frame>,
+    isRetain: boolean,
+    value: Read<IrValue>,
+  ): void {
+    if (isRetain && this.lowering.loweringContext.isCheckingCounts) {
+      const counting = this.lowering.memoryLowering.countHelper(
+        kArrayRetain,
+        true,
+        CountForm.Pointer,
+      );
+      const call = frame.made.call(counting, [value.value]);
+
+      this.lowering.loweringContext.ledger.countChecked(call);
+
+      return;
+    }
+    if (isRetain) {
+      return;
+    }
+
+    const helper = this.ownDropHelper(value.tz);
+
+    const call = frame.made.call(helper, [value.value]);
+
+    this.lowering.ledgerLowering.dropNoted(call, value.tz);
+  }
+
+  private readonly ownDropRole(isArray: boolean): CalleeKind {
+    if (isArray) {
+      return CalleeKind.Drop;
+    }
+
+    return CalleeKind.ObjectDrop;
+  }
+
+  private ownDropHelper(type: Type): IrCallee {
+    const isArray = type.kind == TypeKind.Array;
+    const key = this.lowering.arrayLowering.choose(isArray, type.id, 0);
+    const name = `${kOwnDrop}.${key}`;
+    const known = this.lowering.ir.callee(name);
+    if (known != undefined) {
+      return known;
+    }
+
+    const role = this.ownDropRole(isArray);
+    const made = this.lowering.ledgerLowering.roleFunction(
+      name,
+      kVoidType,
+      [kPointerType],
+      role,
+    );
+    const frame: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module: 0,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+      place: name,
+    };
+    const object = made.param(0);
+    const counted = made.block("counted");
+    const freed = made.block("free");
+    const done = made.block("done");
+    const none = this.lowering.ir.zero(kPointerType);
+    const isObject = made.integerCompare(IrIntPredicate.NotEqual, object, none);
+
+    made.conditionalBranch(isObject, counted, done);
+    made.open(counted);
+
+    const count = made.load(kIntType, object);
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const isAlone = made.integerCompare(IrIntPredicate.Equal, count, one);
+
+    made.conditionalBranch(isAlone, freed, done);
+    made.open(freed);
+    this.ownFreed(frame, object, type);
+    made.open(done);
+    made.finishVoid();
+
+    return made.callee;
+  }
+
+  private ownFreed(frame: Read<Frame>, object: LLVMValue, type: Type): void {
+    if (type.kind == TypeKind.Array) {
+      return this.lowering.memoryLowering.cellsReleased(frame, object, type);
+    }
+
+    const made = frame.made;
+    const kind = made.field(kObjectHeader, object, 1);
+    const layout = made.load(kPointerType, kind);
+    const dropper = made.load(kPointerType, layout);
+    const dropType = this.lowering.ir.signature(kVoidType, [kPointerType]);
+
+    const call = made.indirectCall(dropType, dropper, [object]);
+
+    this.lowering.ledgerLowering.layoutDropNoted(call);
+  }
+
+  public isManagedItems(type: Type): boolean {
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    return this.lowering.memoryLowering.isManaged(
+      this.lowering.values.types.store.itemOf(type),
+    );
+  }
+
+  public readonly isLookingTuple(type: Type): boolean {
+    return this.lowering.values.types.typeQuestions
+      .definedParts(type)
+      .some((part) => this.lowering.values.types.store.isLentTuple(part));
+  }
+
+  public isLookShell(type: Type): boolean {
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    return (
+      this.isLookingArray(type) ||
+      this.isLookShell(this.lowering.values.types.store.itemOf(type))
+    );
+  }
+
+  public isLookingArray(type: Type): boolean {
+    if (!this.lowering.values.types.store.isLentArray(type)) {
+      return false;
+    }
+
+    return !this.lowering.values.traitTypes.isCopy(
+      this.lowering.values.types.store.itemOf(type),
+    );
+  }
+}

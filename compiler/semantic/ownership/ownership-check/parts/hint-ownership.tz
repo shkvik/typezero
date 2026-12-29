@@ -1,0 +1,58 @@
+import { SourceLines } from "../../../../program/source-lines/source-lines.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class HintOwnership {
+  private readonly lines: Map<int, SourceLines>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.lines = new Map<int, SourceLines>();
+  }
+
+  public hint(loc: int, kind: string, name: string): void {
+    const module =
+      this.ownershipCheck.values.types.program.modules[
+        this.ownershipCheck.ownershipCheckContext.home
+      ];
+    if (module == undefined || module.source.isLibrary) {
+      return;
+    }
+
+    const text = `hint ${kind} ${name}`;
+
+    this.ownershipCheck.ownershipCheckContext.hintsFound.push({
+      module: this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      text,
+    });
+  }
+
+  public readonly keyOf(module: int, loc: int): string {
+    return `${module}:${loc}`;
+  }
+
+  public lineOf(loc: int): string {
+    return this.lineIn(this.ownershipCheck.ownershipCheckContext.home, loc);
+  }
+
+  public lineIn(home: int, loc: int): string {
+    const lines = this.linesIn(home);
+    if (lines == undefined) {
+      return "?";
+    }
+
+    const place = lines.placeOf(loc);
+
+    return `${place.line}`;
+  }
+
+  private linesIn(home: int): Read<SourceLines> | undefined {
+    const module = this.ownershipCheck.values.types.program.modules[home];
+    if (!this.lines.has(home) && module != undefined) {
+      const made = new SourceLines(module.source.text);
+
+      this.lines.set(home, made);
+    }
+
+    return this.lines.get(home);
+  }
+}

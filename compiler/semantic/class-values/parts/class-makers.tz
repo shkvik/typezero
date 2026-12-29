@@ -1,0 +1,178 @@
+import { TokenKind } from "../../../load/token/types/token.types.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { FillField } from "../types/class-values.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class ClassMakers {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public makersWritten(): void {
+    const tree = this.classValues.values.types.program.tree;
+
+    for (const id of Array.from(
+      this.classValues.classValuesContext.filled.keys(),
+    )) {
+      const module = this.classValues.classValuesContext.filled.get(id) ?? 0;
+      const decl = tree.classOf(id);
+      const type = this.classValues.values.types.declaredResolver.classInstance(
+        module,
+        decl,
+        [],
+      );
+      const base =
+        this.classValues.values.types.typeQuestions.baseClassOf(type);
+      const own = this.classValues.classFills.ownFields(id, type) ?? [];
+      const end = decl.source?.end;
+      if (end != undefined) {
+        this.makerWritten(module, end - 1, base, own);
+      }
+    }
+  }
+
+  private makerWritten(
+    module: int,
+    at: int,
+    base: Type | undefined,
+    own: Read<FillField[]>,
+  ): void {
+    const params: string[] = [];
+    const lines: string[] = [];
+
+    if (base != undefined) {
+      const fields = this.classValues.classFills.fieldsFrom(base) ?? [];
+      const names = fields.map((field) => field.name);
+
+      for (const field of fields) {
+        params.push(this.paramText(field, module));
+      }
+
+      lines.push(`super(${names.join(", ")});`);
+    }
+
+    for (const field of own) {
+      const start = this.startTaken(field, module);
+
+      params.push(this.paramText(field, module));
+
+      if (field.isOptional && start == "") {
+        lines.push(`this.${field.name} = ${field.name};`);
+      } else {
+        lines.push(`this.${field.name} = ${field.name} ?? ${start};`);
+      }
+    }
+
+    if (params.length == 0) {
+      return;
+    }
+
+    const head = `public constructor(${params.join(", ")})`;
+    const text = `\n  ${head} {\n    ${lines.join("\n    ")}\n  }\n`;
+
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      at,
+      at,
+      text,
+    );
+  }
+
+  private paramText(field: FillField, module: int): string {
+    const type = this.classValues.classThunks.typeNamed(field.type);
+
+    this.classValues.classTexts.callUsed(type, module);
+
+    if (this.classValues.values.traitTypes.isCopy(field.type)) {
+      return `${field.name}?: ${type}`;
+    }
+
+    return `${field.name}?: Own<${type}>`;
+  }
+
+  private startTaken(field: FillField, module: int): string {
+    let at = this.classValues.classTexts.tokenIndex(module, field.loc);
+
+    while (
+      this.classValues.classValuesContext.moduleTexts.kindAt(module, at) !=
+      TokenKind.End
+    ) {
+      const kind = this.classValues.classValuesContext.moduleTexts.kindAt(
+        module,
+        at,
+      );
+      if (kind == TokenKind.Semi) {
+        return field.start;
+      }
+      if (kind == TokenKind.LBrace) {
+        at = this.classValues.classValuesContext.moduleTexts.closeAt(
+          module,
+          at,
+        );
+      }
+      if (kind == TokenKind.Assign) {
+        return this.initTaken(field, module, at);
+      }
+
+      at += 1;
+    }
+
+    return field.start;
+  }
+
+  private initTaken(field: FillField, module: int, assign: int): string {
+    let last = assign + 1;
+
+    while (
+      this.classValues.classValuesContext.moduleTexts.kindAt(
+        module,
+        last + 1,
+      ) != TokenKind.Semi
+    ) {
+      const kind = this.classValues.classValuesContext.moduleTexts.kindAt(
+        module,
+        last + 1,
+      );
+      const isOpening =
+        kind == TokenKind.LParen ||
+        kind == TokenKind.LBracket ||
+        kind == TokenKind.LBrace;
+      if (kind == TokenKind.End) {
+        return field.start;
+      }
+
+      last += 1;
+
+      if (isOpening) {
+        last = this.classValues.classValuesContext.moduleTexts.closeAt(
+          module,
+          last,
+        );
+      }
+    }
+
+    const program = this.classValues.values.types.program;
+    const from =
+      this.classValues.classValuesContext.moduleTexts.token(module, assign)
+        ?.start ?? 0;
+    const start =
+      this.classValues.classValuesContext.moduleTexts.token(module, assign + 1)
+        ?.start ?? 0;
+    const end =
+      this.classValues.classValuesContext.moduleTexts.token(module, last)
+        ?.end ?? 0;
+    const text = this.classValues.classValuesContext.moduleTexts.movedText(
+      program,
+      module,
+      start,
+      end,
+    );
+
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      from,
+      end,
+      "",
+    );
+
+    return text;
+  }
+}

@@ -1,0 +1,115 @@
+import { FunctionForms } from "../../../function-forms/function-forms.tz";
+import { OpenForm } from "../types/ownership-check.types.tz";
+import {
+  FunctionShape,
+  Type,
+} from "../../../../program/type/types/type.types.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  kFunctionValues,
+  kOpenCodeBase,
+} from "../../hidden-code/const/hidden-code.const.tz";
+import { kNoStep } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class OpenCodeOwnership {
+  private readonly forms: FunctionForms;
+  private readonly openFunctions: Set<int>;
+  private readonly openCodes: Map<string, OpenForm>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.forms = new FunctionForms();
+    this.openFunctions = new Set<int>();
+    this.openCodes = new Map<string, OpenForm>();
+  }
+
+  public noteValueCode(id: int): void {
+    this.ownershipCheck.ownershipCheckContext.valueFunctions.add(id);
+    this.noteOpenCode(id);
+  }
+
+  private noteMadeStep(id: int): void {
+    if (
+      !this.ownershipCheck.topMoveOwnership.isTopFrame() ||
+      this.ownershipCheck.ownershipCheckContext.jumpScopes.length > 0
+    ) {
+      this.ownershipCheck.ownershipCheckContext.madeSteps.set(id, kNoStep);
+    } else if (!this.ownershipCheck.ownershipCheckContext.madeSteps.has(id)) {
+      this.ownershipCheck.ownershipCheckContext.madeSteps.set(
+        id,
+        this.ownershipCheck.ownershipCheckContext.steps.length,
+      );
+    }
+  }
+
+  public noteOpenCode(id: int): void {
+    this.noteMadeStep(id);
+    this.openFunctions.add(id);
+    this.ownershipCheck.staticCallOwnership.addCall(kFunctionValues, id);
+    this.ownershipCheck.staticCallOwnership.addCall(
+      kFunctionValues,
+      this.ownershipCheck.givenFunctionOwnership.defaultsCode(id),
+    );
+  }
+
+  public readonly isOpenCode(id: int): boolean {
+    return id == kFunctionValues || id >= kOpenCodeBase;
+  }
+
+  public noteForm(fn: FunctionDecl, shape: Read<FunctionShape>): void {
+    const form = this.forms.formOf(shape);
+
+    this.ownershipCheck.ownershipCheckContext.codeForms.set(fn.id, {
+      home: this.ownershipCheck.ownershipCheckContext.home,
+      form,
+    });
+  }
+
+  public openCodeOf(type: Type | undefined): int {
+    const shape = this.ownershipCheck.typedCalleeOwnership.calledShape(type);
+    if (shape == undefined) {
+      return kFunctionValues;
+    }
+
+    const form = this.forms.formOf(shape);
+    const { size, hasRest, isLoose, result, kinds } = form;
+    const key = `${size} ${hasRest} ${isLoose} ${result} ${kinds.join(" ")}`;
+    const known = this.openCodes.get(key);
+    if (known != undefined) {
+      return known.code;
+    }
+
+    const code = kOpenCodeBase + this.openCodes.size;
+
+    this.openCodes.set(key, { code, form });
+
+    return code;
+  }
+
+  public linkOpenCode(): void {
+    for (const key of Array.from(this.openCodes.keys())) {
+      const code = this.openCodes.get(key)?.code ?? kFunctionValues;
+
+      for (const id of Array.from(this.openFunctions)) {
+        if (this.isCalledAs(id, key)) {
+          this.ownershipCheck.staticCallOwnership.addCall(code, id);
+          this.ownershipCheck.staticCallOwnership.addCall(
+            code,
+            this.ownershipCheck.givenFunctionOwnership.defaultsCode(id),
+          );
+        }
+      }
+    }
+  }
+
+  private readonly isCalledAs(id: int, key: string): boolean {
+    const own =
+      this.ownershipCheck.ownershipCheckContext.codeForms.get(id)?.form;
+    const form = this.openCodes.get(key)?.form;
+    if (own == undefined || form == undefined) {
+      return true;
+    }
+
+    return this.forms.isCalledAs(own, form);
+  }
+}

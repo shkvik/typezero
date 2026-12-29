@@ -1,0 +1,326 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  AssignExpr,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  FreedValue,
+  HoldKind,
+  Operand,
+  OperandKind,
+  StepKind,
+} from "../types/ownership-check.types.tz";
+import { kAllLoose, kThisName } from "../const/ownership-check.const.tz";
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+import {
+  kAnyCode,
+  kFreedClosure,
+  kNoCode,
+  kUnknownCode,
+} from "../../hidden-code/const/hidden-code.const.tz";
+import { HiddenKind } from "../../hidden-code/types/hidden-code.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class FreedValueOwnership {
+  private hasFreedCode: boolean;
+  private readonly codeSets: int[][];
+  private readonly hiddenCodes: Map<string, int>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.hasFreedCode = false;
+    this.codeSets = [];
+    this.hiddenCodes = new Map<string, int>();
+  }
+
+  public linkHiddenCode(): void {
+    const freed = this.ownershipCheck.values.hiddenCodeTypes.hiddenMethods(
+      HiddenKind.Freed,
+    );
+    const compared = this.ownershipCheck.values.hiddenCodeTypes.hiddenMethods(
+      HiddenKind.Compared,
+    );
+
+    for (const id of freed.concat(compared)) {
+      this.ownershipCheck.staticCallOwnership.addCall(kUnknownCode, id);
+    }
+
+    this.codeSets.push([], freed.slice());
+
+    this.hasFreedCode = freed.length > 0;
+    this.ownershipCheck.ownershipCheckContext.hasComparedCode =
+      compared.length > 0;
+  }
+
+  public openHidden(isLibrary: boolean): void {
+    this.ownershipCheck.ownershipCheckContext.isFreeing =
+      this.hasFreedCode && !isLibrary;
+  }
+
+  public freedBy(type: Type | undefined): int {
+    if (!this.ownershipCheck.ownershipCheckContext.isFreeing) {
+      return kNoCode;
+    }
+    if (type == undefined) {
+      return kAnyCode;
+    }
+
+    return this.hiddenBehind(type, HiddenKind.Freed);
+  }
+
+  public hiddenBehind(type: Type, kind: HiddenKind): int {
+    const key = `${kind} ${type.id}`;
+    const known = this.hiddenCodes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const found = this.ownershipCheck.values.hiddenCodeTypes.hiddenCode(
+      type,
+      kind,
+    );
+    let code = kNoCode;
+
+    if (found.length > 0) {
+      code = this.codeSets.length;
+      this.codeSets.push(found);
+    }
+
+    this.hiddenCodes.set(key, code);
+
+    return code;
+  }
+
+  public freedAt(key: int): int {
+    const type =
+      this.ownershipCheck.values.variableTypes.variableOf(
+        this.ownershipCheck.ownershipCheckContext.module,
+        key,
+      ) ?? this.givenTypeOf(key);
+
+    return this.freedBy(type);
+  }
+
+  private givenTypeOf(key: int): Type | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    const fn = this.ownershipCheck.functionOwnership.functionIn(frame);
+    if (fn == undefined) {
+      return undefined;
+    }
+
+    const shape = this.ownershipCheck.functionOwnership.shapeOf(fn);
+    const params = tree.paramsOf(fn.paramsList);
+    const index = params.findIndex((param) => param.loc == key);
+
+    return this.ownershipCheck.parameterOwnership.paramTypeOf(shape, index);
+  }
+
+  public readonly codeIn(code: int): int[] {
+    return this.codeSets[code]?.slice() ?? [];
+  }
+
+  public noteFreed(value: FreedValue, at: int): void {
+    const code = Code.OwnFreedChanges;
+    const loc = value.loc;
+    const word = value.word;
+    const callees = this.codeIn(value.code);
+    const risks = this.ownershipCheck.staticCallOwnership.staticRisks(at);
+
+    this.noteHiddenCall(callees, loc, kDisposeKey);
+    this.ownershipCheck.staticCallOwnership.noteRisks(risks, {
+      code,
+      loc,
+      callees,
+      word,
+    });
+  }
+
+  public noteHiddenCall(ids: Read<int[]>, loc: int, word: string): void {
+    const home = this.ownershipCheck.ownershipCheckContext.home;
+
+    for (const caller of this.ownershipCheck.staticCallOwnership.frameFunctions()) {
+      for (const id of ids) {
+        this.ownershipCheck.staticCallOwnership.addCall(caller, id);
+      }
+    }
+
+    if (!this.ownershipCheck.ownershipCheckContext.isStepping) {
+      return;
+    }
+
+    const order = this.ownershipCheck.ownershipCheckContext.steps.length;
+    const at = this.ownershipCheck.ownershipCheckContext.state.at;
+    if (this.ownershipCheck.topMoveOwnership.isTopFrame()) {
+      this.ownershipCheck.ownershipCheckContext.earlyCalls.push({
+        home,
+        loc,
+        callees: ids.slice(),
+        word,
+        order,
+      });
+    }
+
+    this.ownershipCheck.codeStepOwnership.addStep({
+      kind: StepKind.Call,
+      before: [at],
+      home,
+      loc,
+      callees: ids.slice(),
+      isRepeated: false,
+      word,
+    });
+  }
+
+  public noteKeptCapture(key: int): void {
+    if (!this.ownershipCheck.ownershipCheckContext.isFreeing) {
+      return;
+    }
+
+    const code = this.freedAt(key);
+
+    for (const id of this.codeIn(code)) {
+      this.ownershipCheck.staticCallOwnership.addCall(kFreedClosure, id);
+    }
+  }
+
+  public noteReplaced(expr: AssignExpr, result: Read<Operand>): void {
+    if (!this.ownershipCheck.ownershipCheckContext.isFreeing) {
+      return;
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const target = tree.exprOf(expr.targetId);
+    const type =
+      this.cutItemOf(target) ??
+      this.ownershipCheck.assignOwnership.placeTypeOf(target);
+    const code = this.freedBy(type);
+    if (code == kNoCode || this.isFirstValue(target)) {
+      return;
+    }
+
+    const name = this.ownershipCheck.placeOwnership.exprText(target);
+    const word = `the old value of '${name}' is freed here`;
+    const mark = this.ownershipCheck.holdOwnership.holdMark();
+    const end = this.ownershipCheck.assignOwnership.lastLocIn(expr);
+    if (expr.id != this.ownershipCheck.ownershipCheckContext.unusedResult) {
+      this.holdResult(result, target);
+    }
+
+    this.noteFreed({ owner: expr.id, code, loc: expr.loc, end, word }, end);
+    this.ownershipCheck.holdOwnership.dropHolds(mark);
+  }
+
+  private holdResult(result: Read<Operand>, target: Expr): void {
+    if (result.kind != OperandKind.Borrowed) {
+      return;
+    }
+
+    const kind = HoldKind.Value;
+    const loans = result.loans.slice();
+
+    this.ownershipCheck.ownershipCheckContext.holds.push({
+      kind,
+      loans,
+      expr: target,
+      loose: kAllLoose,
+    });
+  }
+
+  public noteDeleted(target: Expr, loc: int): void {
+    if (!this.ownershipCheck.ownershipCheckContext.isFreeing) {
+      return;
+    }
+
+    const type = this.ownershipCheck.assignOwnership.placeTypeOf(target);
+    const code = this.freedBy(type);
+    if (code == kNoCode) {
+      return;
+    }
+
+    const name = this.ownershipCheck.placeOwnership.exprText(target);
+    const word = `'${name}' is freed here`;
+    const end = this.ownershipCheck.assignOwnership.lastLocIn(target);
+
+    this.noteFreed({ owner: target.id, code, loc, end, word }, end);
+  }
+
+  private readonly cutItemOf(target: Expr): Type | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (
+      !this.ownershipCheck.valueOwnership.isArrayLength(target) ||
+      target.kind != ExprKind.Member
+    ) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const type = this.ownershipCheck.values.answers.typeOf(object);
+    if (type == undefined || type.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.values.types.store.itemOf(type);
+  }
+
+  private isFirstValue(target: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (target.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const frame = this.ownershipCheck.variableOwnership.currentFrame();
+    const isOwn = object.kind == ExprKind.Name && object.name == kThisName;
+    if (!isOwn || frame == undefined || !this.isEmptyField(target.name)) {
+      return false;
+    }
+
+    const isRepeated = frame.loops.some(
+      (loop) => target.loc >= loop.start && target.loc <= loop.end,
+    );
+    const isKnown = frame.setFields.has(target.name);
+
+    frame.setFields.add(target.name);
+
+    return !isRepeated && !isKnown;
+  }
+
+  private readonly isEmptyField(name: string): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    const fn = this.ownershipCheck.functionOwnership.functionIn(frame);
+    const owner = this.ownershipCheck.functionOwnership.ownerIn(frame);
+    if (fn == undefined || owner == undefined) {
+      return false;
+    }
+    if (fn.role?.method != MethodKind.Constructor) {
+      return false;
+    }
+
+    const isParam = tree
+      .paramsOf(fn.paramsList)
+      .some((param) => param.name == name && param.property != undefined);
+    const field = tree
+      .fieldsOf(owner.fieldsList)
+      .find((one) => one.name == name);
+
+    return (
+      !isParam && field != undefined && tree.exprAt(field.initId) == undefined
+    );
+  }
+
+  public readonly freedText(expr: Expr): string {
+    if (expr.kind != ExprKind.New && expr.kind != ExprKind.Call) {
+      return "a value made here";
+    }
+
+    const text = this.ownershipCheck.givenStaticOwnership.callText(expr);
+
+    return `'${text}'`;
+  }
+}

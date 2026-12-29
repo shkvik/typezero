@@ -1,0 +1,11 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { Details } from "../../../diagnostic/types/message.types.tz";
+import { SharedValues } from "../shared-values.tz";
+
+export class SharedErrors {
+  constructor(private readonly sharedValues: SharedValues) {}
+
+  public report(module: int, loc: int, code: Code, details: Details): void {
+    this.sharedValues.errors.write(module, loc, code, details);
+  }
+}

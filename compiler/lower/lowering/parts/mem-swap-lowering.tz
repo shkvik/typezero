@@ -1,0 +1,123 @@
+import {
+  AssignExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { kBooleanType, kCharType, kVoidType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { SyntheticNode } from "../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+import { Lowering } from "../lowering.tz";
+
+export class MemSwapLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isSwapTarget(place: Expr): boolean {
+    return place.kind == ExprKind.Name || place.kind == ExprKind.Member;
+  }
+
+  private readonly isSwapPair(left: Place, right: Place): boolean {
+    const isWhole = left.view == undefined && right.view == undefined;
+    const isKept = left.keeper != undefined;
+    const isPaired = isKept == (right.keeper != undefined);
+
+    return isWhole && isPaired && left.type == right.type;
+  }
+
+  private swappedInPlace(
+    frame: Frame,
+    first: Expr,
+    second: Expr,
+  ): IrValue | undefined {
+    if (!this.isSwapTarget(first) || !this.isSwapTarget(second)) {
+      return undefined;
+    }
+
+    const left = this.lowering.assignmentLowering.targetPlace(frame, first);
+    const right = this.lowering.assignmentLowering.targetPlace(frame, second);
+    if (left == undefined || right == undefined) {
+      return undefined;
+    }
+    if (!this.isSwapPair(left, right)) {
+      return undefined;
+    }
+
+    const held = frame.made.load(left.type, left.pointer);
+    const other = frame.made.load(right.type, right.pointer);
+
+    this.lowering.loweringContext.ledger.moveNoted(held);
+    this.lowering.loweringContext.ledger.moveNoted(other);
+    frame.made.store(other, left.pointer);
+    frame.made.store(held, right.pointer);
+
+    const leftFlag = left.flag;
+    const rightFlag = right.flag;
+    if (leftFlag != undefined && rightFlag != undefined) {
+      const heldFlag = frame.made.load(kBooleanType, leftFlag);
+      const otherFlag = frame.made.load(kBooleanType, rightFlag);
+
+      frame.made.store(otherFlag, leftFlag);
+      frame.made.store(heldFlag, rightFlag);
+    }
+
+    const leftKeeper = left.keeper;
+    const rightKeeper = right.keeper;
+    if (leftKeeper != undefined && rightKeeper != undefined) {
+      const heldText = frame.made.load(left.type, leftKeeper);
+      const otherText = frame.made.load(right.type, rightKeeper);
+
+      this.lowering.loweringContext.ledger.moveNoted(heldText);
+      this.lowering.loweringContext.ledger.moveNoted(otherText);
+      frame.made.store(otherText, leftKeeper);
+      frame.made.store(heldText, rightKeeper);
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+
+  public memSwapped(
+    frame: Frame,
+    loc: int,
+    first: Expr,
+    second: Expr,
+  ): IrValue | undefined {
+    const inPlace =
+      this.swappedInPlace(frame, first, second) ??
+      this.lowering.itemSwapLowering.itemsSwapped(frame, first, second) ??
+      this.lowering.itemSwapLowering.mixedSwapped(frame, first, second);
+    if (inPlace != undefined) {
+      return inPlace;
+    }
+
+    const current = this.lowering.expressionLowering.value(frame, first);
+    if (current == undefined) {
+      return undefined;
+    }
+
+    const tree = this.lowering.values.types.program.tree;
+    const old = this.lowering.memoryLowering.owning(frame, current);
+    const id = tree.syntheticId(SyntheticNode.SwapAssign, second.id);
+    const toFirst: AssignExpr = {
+      kind: ExprKind.Assign,
+      id,
+      loc,
+      targetId: first.id,
+      valueId: second.id,
+    };
+
+    this.lowering.assignmentLowering.assigned(frame, toFirst);
+
+    const place = this.lowering.assignmentLowering.targetPlace(frame, second);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.stored(frame, place, old);
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+}

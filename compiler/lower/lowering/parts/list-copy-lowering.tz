@@ -1,0 +1,154 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kIntType,
+  kPointerType,
+  kToSortedName,
+} from "../const/lowering.const.tz";
+import { Frame, GivenNumber, IrValue, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ListCopyLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public orderedCopy(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const copy = this.wholeCopy(frame, call, member, object);
+    if (copy == undefined) {
+      return undefined;
+    }
+    if (member.name == kToSortedName) {
+      return this.lowering.arrayOrderLowering.itemsSorted(
+        frame,
+        call,
+        copy,
+        object,
+      );
+    }
+
+    return this.lowering.arrayOrderLowering.itemsReversed(
+      frame,
+      call,
+      copy,
+      object,
+    );
+  }
+
+  private wholeCopy(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (array == undefined) {
+      return undefined;
+    }
+
+    const start: GivenNumber = {
+      value: this.lowering.ir.zero(kIntType),
+      given: 0,
+    };
+    const end: GivenNumber = {
+      value: this.lowering.ir.zero(kIntType),
+      given: 0,
+    };
+
+    return this.lowering.arraySliceLowering.itemsSliced(
+      frame,
+      call,
+      array,
+      object,
+      start,
+      end,
+    );
+  }
+
+  public flattened(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const rows = this.lowering.arrayLowering.itemOf(object);
+    if (rows == undefined || rows.kind != TypeKind.Array) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a flat list of these items",
+      );
+
+      return undefined;
+    }
+
+    const item = this.lowering.values.types.store.itemOf(rows);
+    const result = this.lowering.chainLowering.typeOf(call) ?? rows;
+    const descriptor = this.lowering.descriptorLowering.descriptor(item);
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (descriptor == undefined || array == undefined) {
+      return undefined;
+    }
+
+    const slot = frame.made.slot(kPointerType, "flat.result");
+    const place: Place = {
+      pointer: slot,
+      type: kPointerType,
+      tz: result,
+      owner: frame.id,
+    };
+
+    this.lowering.actHolderLowering.emptyStarted(frame, kPointerType, slot);
+
+    const made = this.lowering.arrayMethodLowering.emptyArray(
+      frame,
+      descriptor,
+    );
+
+    this.lowering.ledgerLowering.arrayNoted(made, result);
+    frame.made.store(made, place.pointer);
+
+    const outer = this.lowering.arrayMethodLowering.eachStart(
+      frame,
+      array.value,
+      rows,
+    );
+    if (outer == undefined) {
+      return undefined;
+    }
+
+    const inner = this.lowering.arrayMethodLowering.eachStart(
+      frame,
+      outer.item.value,
+      item,
+    );
+    if (inner == undefined) {
+      return undefined;
+    }
+
+    const list = frame.made.load(kPointerType, place.pointer);
+
+    this.lowering.arrayLowering.pushed(frame, list, inner.item, item);
+    this.lowering.arrayMethodLowering.eachEnd(frame, inner);
+    this.lowering.arrayMethodLowering.eachEnd(frame, outer);
+
+    const value = frame.made.load(kPointerType, slot);
+
+    this.lowering.actHolderLowering.emptied(frame, kPointerType, slot);
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return { type: kPointerType, value, tz: result, owned: true };
+  }
+}

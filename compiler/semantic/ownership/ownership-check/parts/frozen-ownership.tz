@@ -1,0 +1,273 @@
+import { MethodKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ArrayForm,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { kThisName } from "../const/ownership-check.const.tz";
+import { Operand } from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class FrozenOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public isFrozenExpr(expr: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (type == undefined || !this.isReadonlyChain(expr)) {
+      return false;
+    }
+    if (this.ownershipCheck.values.traitTypes.isDeepImmutable(type)) {
+      return true;
+    }
+
+    return this.isUnderReadonlyArray(expr);
+  }
+
+  public isDeepExpr(expr: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+
+    return (
+      type != undefined &&
+      this.ownershipCheck.values.traitTypes.isDeepImmutable(type)
+    );
+  }
+
+  public isSteadyItems(iterable: Expr): boolean {
+    const isFixed =
+      this.isReadonlyArrayExpr(iterable) || this.isDeepExpr(iterable);
+
+    return isFixed && this.isReadonlyChain(iterable);
+  }
+
+  public isSteadyStep(expr: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member: {
+        const object = tree.exprOf(expr.objectId);
+
+        return this.isReadonlyMember(object, expr.name);
+      }
+      case ExprKind.Index: {
+        const object = tree.exprOf(expr.objectId);
+
+        return this.isReadonlyArrayExpr(object);
+      }
+      default:
+        return false;
+    }
+  }
+
+  private readonly isUnderReadonlyArray(expr: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Member: {
+        const object = tree.exprOf(expr.objectId);
+        if (this.isReadonlyArrayExpr(expr) && this.isThisRooted(object)) {
+          return true;
+        }
+
+        return this.isUnderReadonlyArray(object);
+      }
+      case ExprKind.Index: {
+        const object = tree.exprOf(expr.objectId);
+        if (this.isReadonlyArrayExpr(object) && this.isThisRooted(object)) {
+          return true;
+        }
+
+        return this.isUnderReadonlyArray(object);
+      }
+      case ExprKind.Cast:
+      case ExprKind.Unary:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.isUnderReadonlyArray(operand);
+      case ExprKind.OptionalChain:
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.isUnderReadonlyArray(chain);
+      default:
+        return false;
+    }
+  }
+
+  private readonly isMakingThis(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kThisName) {
+      return false;
+    }
+
+    const current = this.ownershipCheck.variableOwnership.frame();
+    const fn = this.ownershipCheck.functionOwnership.functionIn(current);
+
+    return fn != undefined && fn.role?.method == MethodKind.Constructor;
+  }
+
+  public checkFill(target: Expr, base: Read<Operand>, loc: int): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const place = this.ownershipCheck.flowOwnership.placeIn(base);
+    if (target.kind != ExprKind.Member || place == undefined) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const isFill =
+      this.isMakingThis(object) && this.isReadonlyMember(object, target.name);
+    if (!isFill) {
+      return;
+    }
+
+    for (const one of this.ownershipCheck.placeOwnership.underlying(place)) {
+      if (
+        this.ownershipCheck.placeOwnership.checkWriteOn(
+          one,
+          loc,
+          [place.root],
+          true,
+        )
+      ) {
+        return;
+      }
+    }
+  }
+
+  private readonly isThisRooted(expr: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return expr.name == kThisName;
+      case ExprKind.Member:
+      case ExprKind.Index:
+        const object = tree.exprOf(expr.objectId);
+
+        return this.isThisRooted(object);
+      case ExprKind.Cast:
+      case ExprKind.Unary:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.isThisRooted(operand);
+      case ExprKind.OptionalChain:
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.isThisRooted(chain);
+      default:
+        return false;
+    }
+  }
+
+  public isReadonlyChain(expr: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Name:
+        return true;
+      case ExprKind.Call:
+        return this.isFrozenLookup(expr);
+      case ExprKind.Member:
+        return (
+          this.isReadonlyMember(tree.exprOf(expr.objectId), expr.name) &&
+          this.isReadonlyChain(tree.exprOf(expr.objectId))
+        );
+      case ExprKind.Index:
+        return (
+          this.isReadonlyArrayExpr(tree.exprOf(expr.objectId)) &&
+          this.isReadonlyChain(tree.exprOf(expr.objectId))
+        );
+      case ExprKind.Cast:
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.isReadonlyChain(operand);
+      case ExprKind.OptionalChain:
+        const chain = tree.exprOf(expr.chainId);
+
+        return this.isReadonlyChain(chain);
+      case ExprKind.Unary:
+        const operandExpr = tree.exprOf(expr.operandId);
+
+        return this.isReadonlyChain(operandExpr);
+      default:
+        return false;
+    }
+  }
+
+  private isFrozenLookup(call: CallExpr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const owner = this.ownershipCheck.chainOwnership.writtenTypeOf(object);
+    const isCopied = tree
+      .argumentsOf(call.argsList)
+      .every((arg) =>
+        this.ownershipCheck.expressionOwnership.isCopyExpr(
+          tree.exprOf(arg.exprId),
+        ),
+      );
+    if (
+      owner == undefined ||
+      !isCopied ||
+      !this.ownershipCheck.values.traitTypes.isDeepImmutable(owner)
+    ) {
+      return false;
+    }
+
+    const objectExpr = tree.exprOf(callee.objectId);
+
+    return this.isReadonlyChain(objectExpr);
+  }
+
+  public readonly isReadonlyMember(object: Expr, name: string): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const type = this.ownershipCheck.chainOwnership.writtenTypeOf(object);
+    if (type == undefined) {
+      return false;
+    }
+    if (type.kind == TypeKind.Object) {
+      const field = this.ownershipCheck.values.types.store
+        .fieldsOf(type)
+        .find((one) => one.name == name);
+
+      const isOpened = this.ownershipCheck.values.types.store.isOpened(
+        type,
+        name,
+      );
+
+      return field != undefined && field.readonly && !isOpened;
+    }
+
+    const decl = this.ownershipCheck.values.instanceTypes.classDeclOf(type);
+    if (decl == undefined) {
+      return false;
+    }
+
+    const field = tree
+      .fieldsOf(decl.fieldsList)
+      .find((one) => one.name == name);
+
+    return field != undefined && field.readonly;
+  }
+
+  public readonly isReadonlyArrayExpr(object: Expr): boolean {
+    if (this.ownershipCheck.values.matchTypes.isListedMatch(object)) {
+      return true;
+    }
+
+    const type = this.ownershipCheck.chainOwnership.receiverTypeOf(object);
+    if (type == undefined || type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    return type.form == ArrayForm.Readonly;
+  }
+}

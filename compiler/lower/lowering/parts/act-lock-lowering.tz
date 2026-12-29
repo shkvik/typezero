@@ -1,0 +1,135 @@
+import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
+import {
+  LockDraft,
+  LockKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { ClassLayout, Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ActLockLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public openArrayType(type: Type): Type {
+    if (type.kind != TypeKind.Array) {
+      return type;
+    }
+
+    const item = this.lowering.values.types.store.itemOf(type);
+    const open = this.lowering.values.types.store.arrayOf(item);
+    const locked = this.lowering.actShapeLowering.actShapeOf(type);
+    const loose = this.lowering.actShapeLowering.actShapeOf(open);
+    if (!this.lowering.loweringContext.ledger.isLockOf(locked, loose)) {
+      return type;
+    }
+
+    return open;
+  }
+
+  public arrayMade(frame: Read<Frame>, array: LLVMValue, type: Type): IrValue {
+    const made = this.openArrayType(type);
+    if (made.id != type.id) {
+      const locked = this.lowering.actShapeLowering.actShapeOf(type);
+
+      this.lockPlaced(frame, {
+        value: array,
+        shape: locked,
+        into: locked,
+        isMaybe: false,
+        kind: LockKind.Lock,
+      });
+    }
+
+    return { type: kPointerType, value: array, tz: type, owned: true };
+  }
+
+  public lockNoted(
+    frame: Read<Frame>,
+    value: Read<IrValue>,
+    target: Type,
+  ): void {
+    const source = value.tz;
+    const isMaybe =
+      this.lowering.optionalLowering.optionalInner(source) != undefined;
+    if (value.owned != true || source.id == target.id) {
+      return;
+    }
+    if (
+      !this.lowering.ledgerLowering.isTrackedItem(source) ||
+      this.lowering.ledgerLowering.isSharedType(source)
+    ) {
+      return;
+    }
+
+    const loose = this.lowering.actShapeLowering.actShapeOf(source);
+    const locked = this.lowering.actShapeLowering.actShapeOf(target);
+    const made = value.value;
+    if (
+      !isMaybe &&
+      this.lowering.loweringContext.ledger.isLockOf(locked, loose)
+    ) {
+      return this.lockPlaced(frame, {
+        value: made,
+        shape: locked,
+        into: locked,
+        isMaybe,
+        kind: LockKind.Lock,
+      });
+    }
+
+    const isSame = this.lowering.loweringContext.ledger.isSameBody(
+      locked,
+      loose,
+    );
+    const isKnown = this.lowering.loweringContext.ledger.isCopyShape(locked);
+    if (
+      !isSame &&
+      isKnown &&
+      this.lowering.loweringContext.ledger.isFrozenOf(locked, loose, 0)
+    ) {
+      this.lockPlaced(frame, {
+        value: made,
+        shape: loose,
+        into: locked,
+        isMaybe,
+        kind: LockKind.Freeze,
+      });
+    }
+  }
+
+  public objectOpened(object: LLVMValue, layout: Read<ClassLayout>): void {
+    if (this.lowering.actShapeLowering.isInsideObject(object, layout)) {
+      this.lowering.loweringContext.openObjects.add(object);
+    }
+  }
+
+  public objectClosed(frame: Read<Frame>, object: LLVMValue, type: Type): void {
+    if (!this.lowering.loweringContext.openObjects.has(object)) {
+      return;
+    }
+
+    const shape = this.lowering.actShapeLowering.openActShape(type);
+
+    this.lowering.loweringContext.openObjects.delete(object);
+    this.lockPlaced(frame, {
+      value: object,
+      shape,
+      into: kLeafShape,
+      isMaybe: false,
+      kind: LockKind.Freeze,
+    });
+  }
+
+  public lockPlaced(frame: Read<Frame>, lock: Read<LockDraft>): void {
+    const last = frame.made.lastInstruction();
+    if (last == undefined) {
+      const block = frame.made.currentBlock();
+
+      this.lowering.loweringContext.ledger.locks.placedAt(block, lock);
+    } else {
+      this.lowering.loweringContext.ledger.locks.placedAfter(last, lock);
+    }
+  }
+}

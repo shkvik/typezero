@@ -1,0 +1,669 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  LogicSide,
+  OperandHints,
+  OperandPair,
+} from "../../types/expression-types.types.tz";
+import { ConcatLink } from "../../../concatenation-rules/types/concatenation-rules.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ArithmeticTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public binaryTyped(
+    expr: BinaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    switch (expr.op) {
+      case BinaryOp.Add:
+      case BinaryOp.Sub:
+      case BinaryOp.Mul:
+      case BinaryOp.Div:
+      case BinaryOp.Rem:
+      case BinaryOp.Pow:
+      case BinaryOp.BitAnd:
+      case BinaryOp.BitOr:
+      case BinaryOp.BitXor:
+        return this.arithmeticTyped(expr, wanted, module, undefined);
+      case BinaryOp.Shl:
+      case BinaryOp.Shr:
+      case BinaryOp.UShr:
+        return this.shiftTyped(expr, wanted, module);
+      case BinaryOp.Eq:
+      case BinaryOp.Ne:
+        return this.expressionTypes.comparisonTypes.equalityTyped(expr, module);
+      case BinaryOp.Lt:
+      case BinaryOp.Le:
+      case BinaryOp.Gt:
+      case BinaryOp.Ge:
+        return this.expressionTypes.comparisonTypes.orderTyped(expr, module);
+      case BinaryOp.Nullish:
+        return this.expressionTypes.comparisonTypes.nullishTyped(
+          expr,
+          wanted,
+          module,
+        );
+      case BinaryOp.LogAnd:
+      case BinaryOp.LogOr:
+        return this.expressionTypes.logicTypes.logicalTyped(
+          expr,
+          wanted,
+          LogicSide.Value,
+          module,
+        );
+      case BinaryOp.InstanceOf:
+        return this.expressionTypes.instanceofTypes.instanceofTyped(
+          expr,
+          module,
+        );
+      case BinaryOp.In:
+        return this.expressionTypes.keyOperatorTypes.keyInTyped(expr, module);
+      default:
+        return this.expressionTypes.walkTypes.childrenTyped(expr, module);
+    }
+  }
+
+  private parameterArithmetic(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): Type {
+    const checked =
+      this.expressionTypes.types.operatorRules.parameterArithmetic(expr, pair);
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+    this.expressionTypes.requirementTypes.requireJoin(expr, pair);
+
+    return checked.value;
+  }
+
+  private arithmeticTyped(
+    expr: BinaryExpr,
+    wanted: Type | undefined,
+    module: int,
+    chain: ConcatLink[] | undefined,
+  ): Type {
+    const links = chain ?? [];
+    const operands = this.arithmeticOperands(expr, wanted, module, links);
+    const type = this.arithmeticResult(expr, operands, module);
+
+    if (expr.op != BinaryOp.Add) {
+      return type;
+    }
+
+    links.push({
+      binary: expr,
+      left: operands.left,
+      right: operands.right,
+      type,
+    });
+
+    if (chain == undefined) {
+      this.expressionTypes.concatenationTypes.checkMixedConcat(links, module);
+    }
+
+    return type;
+  }
+
+  private arithmeticOperands(
+    expr: BinaryExpr,
+    wanted: Type | undefined,
+    module: int,
+    links: ConcatLink[],
+  ): OperandPair {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expected =
+      this.expressionTypes.types.typeQuestions.wantedPart(wanted);
+    const hints = this.expressionTypes.types.operatorRules.operandHints(
+      expr.op,
+      expected,
+    );
+    const isLiteralLeft =
+      this.expressionTypes.types.expressionShapes.isNumberTree(
+        tree.exprOf(expr.lhsId),
+      ) &&
+      !this.expressionTypes.types.expressionShapes.isNumberTree(
+        tree.exprOf(expr.rhsId),
+      ) &&
+      (hints.canHint ||
+        this.expressionTypes.types.expressionShapes.isIntTree(
+          tree.exprOf(expr.lhsId),
+        ));
+    if (isLiteralLeft) {
+      return this.literalLeftOperands(expr, hints, module, links);
+    }
+
+    const left = this.leftTyped(expr, hints.left, module, links);
+    const isLiteralRight =
+      hints.canHint &&
+      this.expressionTypes.types.expressionShapes.isNumberTree(
+        tree.exprOf(expr.rhsId),
+      );
+    const literalHint =
+      this.expressionTypes.types.operatorRules.literalSideHint(
+        isLiteralRight,
+        left,
+        hints.right,
+      );
+    const rightHint = this.integerHint(
+      tree.exprOf(expr.rhsId),
+      tree.exprOf(expr.lhsId),
+      left,
+      literalHint,
+      hints.isBitwise,
+      module,
+    );
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.operandTyped(rhs, rightHint, module);
+
+    return this.adapted(expr, { left, right }, module);
+  }
+
+  private literalLeftOperands(
+    expr: BinaryExpr,
+    hints: OperandHints,
+    module: int,
+    links: ConcatLink[],
+  ): OperandPair {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const right = this.operandTyped(
+      tree.exprOf(expr.rhsId),
+      hints.right,
+      module,
+    );
+    const literalHint =
+      this.expressionTypes.types.operatorRules.literalSideHint(
+        hints.canHint,
+        right,
+        hints.left,
+      );
+    const leftHint = this.integerHint(
+      tree.exprOf(expr.lhsId),
+      tree.exprOf(expr.rhsId),
+      right,
+      literalHint,
+      hints.isBitwise,
+      module,
+    );
+    const left = this.leftTyped(expr, leftHint, module, links);
+
+    return this.adapted(expr, { left, right }, module);
+  }
+
+  private leftTyped(
+    expr: BinaryExpr,
+    hint: Type | undefined,
+    module: int,
+    links: ConcatLink[],
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const left = tree.exprOf(expr.lhsId);
+    if (expr.op != BinaryOp.Add || left.kind != ExprKind.Binary) {
+      return this.operandTyped(left, hint, module);
+    }
+    if (left.op != BinaryOp.Add) {
+      return this.operandTyped(left, hint, module);
+    }
+
+    const type = this.arithmeticTyped(left, hint, module, links);
+
+    return this.expressionTypes.types.typeQuestions.apparent(type);
+  }
+
+  public operandTyped(expr: Expr, hint: Type | undefined, module: int): Type {
+    const type = this.valueTyped(expr, hint, module);
+
+    return this.expressionTypes.types.typeQuestions.apparent(type);
+  }
+
+  private valueTyped(expr: Expr, hint: Type | undefined, module: int): Type {
+    if (expr.kind == ExprKind.Name) {
+      return this.expressionTypes.nameTypes.named(expr, hint, module);
+    }
+
+    return this.expressionTypes.expressionTyping.typed(expr, hint, module);
+  }
+
+  private integerHint(
+    literal: Expr,
+    other: Expr,
+    otherType: Type,
+    hint: Type | undefined,
+    isBitwise: boolean,
+    module: int,
+  ): Type | undefined {
+    const type =
+      this.expressionTypes.types.typeQuestions.definedType(otherType);
+    const isFraction = type.kind == TypeKind.Double && !isBitwise;
+    const isOtherNumber = type.kind == TypeKind.Int || isFraction;
+    if (
+      !isOtherNumber ||
+      !this.expressionTypes.types.expressionShapes.isIntTree(literal)
+    ) {
+      return hint;
+    }
+    if (this.expressionTypes.constantTypes.isWholeTree(other, module)) {
+      return hint;
+    }
+
+    return type;
+  }
+
+  public adapted(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): OperandPair {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const left = pair.left;
+    const right = pair.right;
+    const isBroken =
+      left.kind == TypeKind.Error || right.kind == TypeKind.Error;
+    if (left.id == right.id || isBroken) {
+      return pair;
+    }
+
+    const isBitwise =
+      this.expressionTypes.types.operatorRules.isOperatorBitwise(expr.op) ||
+      this.expressionTypes.types.operatorRules.isOperatorShift(expr.op);
+    const hasNumbers =
+      this.expressionTypes.types.typeQuestions.isNumberLike(left) &&
+      this.expressionTypes.types.typeQuestions.isNumberLike(right);
+    const hasIntegers = left.kind == TypeKind.Int && right.kind == TypeKind.Int;
+    if (!hasNumbers || (isBitwise && !hasIntegers)) {
+      return pair;
+    }
+
+    const isPower = expr.op == BinaryOp.Pow;
+    const toRight = this.expressionTypes.constantTypes.literalTarget(
+      tree.exprOf(expr.lhsId),
+      left,
+      right,
+      module,
+    );
+    const isRightDecimal = right.kind == TypeKind.Decimal;
+    if (toRight != undefined && !(isPower && isRightDecimal)) {
+      return { left: toRight, right };
+    }
+
+    const toLeft = this.expressionTypes.constantTypes.literalTarget(
+      tree.exprOf(expr.rhsId),
+      right,
+      left,
+      module,
+    );
+    const isLeftFraction =
+      left.kind == TypeKind.Decimal || left.kind == TypeKind.Double;
+    if (toLeft != undefined && !(isPower && isLeftFraction)) {
+      return { left, right: toLeft };
+    }
+
+    return pair;
+  }
+
+  private arithmeticResult(
+    expr: BinaryExpr,
+    given: OperandPair,
+    module: int,
+  ): Type {
+    const pair = this.expressionTypes.types.operatorRules.withoutNever(given);
+    const left = pair.left;
+    const right = pair.right;
+    const isBroken =
+      left.kind == TypeKind.Error ||
+      right.kind == TypeKind.Error ||
+      left.kind == TypeKind.TypeParameter ||
+      right.kind == TypeKind.TypeParameter;
+    if (isBroken) {
+      return this.parameterArithmetic(expr, pair, module);
+    }
+
+    const hasText =
+      left.kind == TypeKind.String || right.kind == TypeKind.String;
+    if (expr.op == BinaryOp.Add && hasText) {
+      return this.expressionTypes.concatenationTypes.concatenated(
+        expr,
+        pair,
+        module,
+      );
+    }
+    if (
+      this.expressionTypes.types.typeQuestions.isDate(left) ||
+      this.expressionTypes.types.typeQuestions.isDate(right)
+    ) {
+      return this.expressionTypes.dateTypes.dateArithmetic(expr, pair, module);
+    }
+    if (this.expressionTypes.types.operatorRules.isOperatorBitwise(expr.op)) {
+      return this.bitsResult(expr, pair, module);
+    }
+    if (left.kind == TypeKind.Decimal || right.kind == TypeKind.Decimal) {
+      return this.expressionTypes.decimalTypes.decimalResult(
+        expr,
+        pair,
+        module,
+      );
+    }
+
+    const isWrapping =
+      this.expressionTypes.types.operatorRules.isOperatorWrapping(left) ||
+      this.expressionTypes.types.operatorRules.isOperatorWrapping(right);
+    const hasIntegers = left.kind == TypeKind.Int && right.kind == TypeKind.Int;
+    if (isWrapping && hasIntegers) {
+      return this.wrappingResult(expr, pair, module);
+    }
+
+    return this.numberResult(expr, pair, module);
+  }
+
+  private numberResult(expr: BinaryExpr, pair: OperandPair, module: int): Type {
+    const left = pair.left;
+    const written = pair.right;
+    const isFloatPower =
+      expr.op == BinaryOp.Pow &&
+      left.kind == TypeKind.Double &&
+      written.kind == TypeKind.Int;
+    const right = this.expressionTypes.types.operatorRules.powerSide(
+      isFloatPower,
+      left,
+      written,
+    );
+    const hasNumbers =
+      this.expressionTypes.types.typeQuestions.isNumeric(left) &&
+      this.expressionTypes.types.typeQuestions.isNumeric(right);
+    const common = this.expressionTypes.types.operatorRules.commonNumber(
+      hasNumbers,
+      left,
+      right,
+    );
+    if (hasNumbers && common == undefined) {
+      const mixedError = this.expressionTypes.types.operatorRules.mixedError(
+        expr,
+        pair,
+        module,
+      );
+
+      this.expressionTypes.errors.writeFound(module, mixedError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (common == undefined) {
+      const operandsError =
+        this.expressionTypes.types.operatorRules.operandsError(expr, pair);
+
+      this.expressionTypes.errors.writeFound(module, operandsError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (common.kind == TypeKind.Int) {
+      this.integerChecks(expr, common, written, module);
+      this.expressionTypes.foldingTypes.foldBinary(expr, common, module);
+    }
+    if (common.kind == TypeKind.Double) {
+      this.doubleDivisorCheck(expr, module);
+    }
+
+    return common;
+  }
+
+  private integerChecks(
+    expr: BinaryExpr,
+    common: Type,
+    right: Type,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.op == BinaryOp.Pow) {
+      const rhs = tree.exprOf(expr.rhsId);
+      const exponent = this.expressionTypes.constantTypes.intConstant(
+        rhs,
+        right,
+        module,
+      );
+      const isNegative = exponent != undefined && exponent < 0;
+      if (isNegative) {
+        const first = this.expressionTypes.types.typeText.typeText(common);
+
+        this.expressionTypes.errors.write(
+          module,
+          tree.exprOf(expr.rhsId).loc,
+          Code.NegativePower,
+          { first },
+        );
+      }
+
+      return;
+    }
+
+    this.divisorCheck(expr, right, module);
+  }
+
+  private doubleDivisorCheck(expr: BinaryExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isDividing = expr.op == BinaryOp.Div || expr.op == BinaryOp.Rem;
+    const divisor = tree.exprOf(expr.rhsId);
+    if (!isDividing || divisor.kind != ExprKind.IntLit) {
+      return;
+    }
+    const value = divisor.value;
+    const loc = divisor.loc;
+    if (value == 0) {
+      this.expressionTypes.errors.write(
+        module,
+        loc,
+        Code.DivisionByZero,
+        kNoDetails,
+      );
+    }
+  }
+
+  private divisorCheck(expr: BinaryExpr, right: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isDividing = expr.op == BinaryOp.Div || expr.op == BinaryOp.Rem;
+    if (!isDividing) {
+      return;
+    }
+
+    const rhs = tree.exprOf(expr.rhsId);
+    const divisor = this.expressionTypes.constantTypes.intConstant(
+      rhs,
+      right,
+      module,
+    );
+    if (divisor == undefined || divisor != 0) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      tree.exprOf(expr.rhsId).loc,
+      Code.DivisionByZero,
+      kNoDetails,
+    );
+  }
+
+  private wrappingResult(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): Type {
+    const left = pair.left;
+    const right = pair.right;
+    const isBoth =
+      this.expressionTypes.types.operatorRules.isOperatorWrapping(left) &&
+      this.expressionTypes.types.operatorRules.isOperatorWrapping(right);
+    if (isBoth && left.id != right.id) {
+      const mixedError = this.expressionTypes.types.operatorRules.mixedError(
+        expr,
+        pair,
+        module,
+      );
+
+      this.expressionTypes.errors.writeFound(module, mixedError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.divisorCheck(expr, right, module);
+
+    if (this.expressionTypes.types.operatorRules.isOperatorWrapping(left)) {
+      return left;
+    }
+
+    return right;
+  }
+
+  private shiftTyped(
+    expr: BinaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expected =
+      this.expressionTypes.types.typeQuestions.wantedPart(wanted);
+    const isInteger = expected != undefined && expected.kind == TypeKind.Int;
+    const hint = this.expressionTypes.types.operatorRules.shiftHint(
+      expr,
+      isInteger,
+      expected,
+    );
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.operandTyped(lhs, hint, module);
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.operandTyped(rhs, undefined, module);
+    const pair = this.adapted(expr, { left, right }, module);
+    const isBroken =
+      pair.left.kind == TypeKind.Error || pair.right.kind == TypeKind.Error;
+    if (isBroken) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.bitsResult(expr, pair, module);
+  }
+
+  private bitsResult(expr: BinaryExpr, pair: OperandPair, module: int): Type {
+    const left = pair.left;
+    const right = pair.right;
+
+    if (this.reportsBits(expr, pair, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.types.operatorRules.isOperatorShift(expr.op)) {
+      this.shiftConstants(expr, pair, module);
+
+      return left;
+    }
+    if (
+      this.expressionTypes.types.operatorRules.isOperatorWrapping(left) ||
+      this.expressionTypes.types.operatorRules.isOperatorWrapping(right)
+    ) {
+      return this.wrappingResult(expr, pair, module);
+    }
+    if (left.id != right.id) {
+      const mixedError = this.expressionTypes.types.operatorRules.mixedError(
+        expr,
+        pair,
+        module,
+      );
+
+      this.expressionTypes.errors.writeFound(module, mixedError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.foldingTypes.foldBinary(expr, left, module);
+
+    return left;
+  }
+
+  private reportsBits(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): boolean {
+    const checked = this.expressionTypes.types.operatorRules.reportsBits(
+      expr,
+      pair,
+      module,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private shiftConstants(
+    expr: BinaryExpr,
+    pair: OperandPair,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const shifted = pair.left;
+    if (shifted.kind != TypeKind.Int || shifted.wraps) {
+      return;
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const value = this.expressionTypes.constantTypes.intConstant(
+      lhs,
+      shifted,
+      module,
+    );
+    const rhs = tree.exprOf(expr.rhsId);
+    const count = this.expressionTypes.constantTypes.intConstant(
+      rhs,
+      shifted,
+      module,
+    );
+    const isWide = shifted.unsigned && shifted.bits == 64;
+    if (value == undefined || count == undefined || isWide) {
+      return;
+    }
+
+    const width = shifted.bits;
+    const isInside = count >= 0 && count < width.toDecimal();
+    if (isInside) {
+      return this.expressionTypes.foldingTypes.foldShift(
+        expr,
+        shifted,
+        value,
+        count,
+        module,
+      );
+    }
+
+    const first = this.expressionTypes.types.typeText.typeText(shifted);
+    const last = width - 1;
+
+    this.expressionTypes.errors.write(
+      module,
+      tree.exprOf(expr.rhsId).loc,
+      Code.ShiftCount,
+      {
+        word: `${count}`,
+        other: `${last}`,
+        first,
+      },
+    );
+  }
+}

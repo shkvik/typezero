@@ -1,0 +1,212 @@
+import {
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kPathStopText, kPointerType } from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class MixedPathLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isMixedPath(frame: Frame, expr: MemberExpr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+    const holder = tree.exprOf(expr.objectId);
+    if (holder.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const base = this.lowering.chainLowering.typeIn(
+      frame,
+      tree.exprOf(holder.objectId),
+    );
+    const result = this.lowering.chainLowering.typeIn(frame, expr);
+    if (base == undefined || result == undefined) {
+      return false;
+    }
+
+    const isTaken =
+      !this.lowering.memoryLowering.isManaged(result) ||
+      this.lowering.values.traitTypes.isCopy(result);
+    if (base.kind != TypeKind.Union || !isTaken) {
+      return false;
+    }
+
+    return this.isMixedHolder(base, holder.name, expr.name);
+  }
+
+  private isMixedHolder(base: Type, name: string, inner: string): boolean {
+    const spots = this.lowering.mixedFieldLowering.mixedSpots(base, name);
+    const first = spots[0];
+    if (first == undefined || spots.length < 2) {
+      return false;
+    }
+    if (
+      spots.length !=
+      this.lowering.values.types.typeQuestions.definedParts(base).length
+    ) {
+      return false;
+    }
+
+    let isOneType: boolean = true;
+
+    for (const spot of spots) {
+      const isObject =
+        spot.type.kind == TypeKind.Object ||
+        spot.type.kind == TypeKind.Instance;
+      if (!isObject) {
+        return false;
+      }
+      if (
+        this.lowering.layoutLowering.layoutField(
+          this.lowering.layoutLowering.layoutOf(spot.type),
+          inner,
+        ) == undefined
+      ) {
+        return false;
+      }
+      if (spot.type.id != first.type.id) {
+        isOneType = false;
+      }
+    }
+
+    return !isOneType;
+  }
+
+  public mixedPathValue(frame: Frame, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    const holder = tree.exprOf(expr.objectId);
+    const result = this.lowering.chainLowering.typeIn(frame, expr);
+    const resultIr = this.lowering.expressionLowering.typeOrUndefined(result);
+    if (holder.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(holder.objectId),
+    );
+    if (object == undefined || result == undefined || resultIr == undefined) {
+      return undefined;
+    }
+
+    const made = frame.made;
+    const end = made.block("path.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    const parts = this.lowering.values.types.typeQuestions.definedParts(
+      object.tz,
+    );
+    const isLoose = this.lowering.actShapeLowering.isLooseUnion(parts);
+
+    for (const part of parts) {
+      const layout = this.lowering.recordLowering.partLayoutOf(part);
+      const spot = this.lowering.layoutLowering.layoutField(
+        layout,
+        holder.name,
+      );
+      if (layout == undefined || spot == undefined) {
+        continue;
+      }
+
+      const here = made.block("path.here");
+      const next = made.block("path.next");
+      const test = this.lowering.classTestLowering.partTest(
+        made,
+        object.value,
+        part,
+        layout,
+      );
+
+      made.conditionalBranch(test, here, next);
+      made.open(here);
+      this.lowering.loweringContext.isLooseObject = isLoose;
+
+      const inside = this.pathHolder(frame, object.value, layout, spot);
+
+      this.lowering.loweringContext.isLooseObject = false;
+
+      const found = this.pathEnd(frame, inside, spot.type, expr, result);
+      if (found == undefined) {
+        return undefined;
+      }
+
+      values.push(found.value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    this.lowering.operatorLowering.panic(frame, kPathStopText);
+    made.open(end);
+
+    const value = made.phi(resultIr, values, blocks);
+
+    this.lowering.memoryLowering.dropping(frame, object);
+
+    return { type: resultIr, value, tz: result, owned: true };
+  }
+
+  private pathHolder(
+    frame: Read<Frame>,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    spot: LayoutField,
+  ): LLVMValue {
+    const pointer = this.lowering.actPartLowering.namedField(
+      frame.made,
+      object,
+      layout,
+      spot,
+    );
+    if (spot.ir != kPointerType) {
+      return pointer;
+    }
+
+    return frame.made.load(kPointerType, pointer);
+  }
+
+  private pathEnd(
+    frame: Frame,
+    holder: LLVMValue,
+    type: Type,
+    expr: MemberExpr,
+    result: Type,
+  ): IrValue | undefined {
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    const spot = this.lowering.layoutLowering.layoutField(layout, expr.name);
+    if (layout == undefined || spot == undefined) {
+      return undefined;
+    }
+
+    const pointer = this.lowering.actPartLowering.namedField(
+      frame.made,
+      holder,
+      layout,
+      spot,
+    );
+    const loaded: IrValue = {
+      type: spot.ir,
+      value: frame.made.load(spot.ir, pointer),
+      tz: spot.type,
+    };
+    const converted = this.lowering.numberLowering.converted(
+      frame,
+      loaded,
+      result,
+      expr.loc,
+    );
+    if (converted == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.memoryLowering.owning(frame, converted);
+  }
+}

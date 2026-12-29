@@ -1,0 +1,317 @@
+import {
+  Expr,
+  ExprKind,
+  PropertyKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BoundSide,
+  DeclaredVariable,
+  Destination,
+  HiddenName,
+  ParamSlot,
+  ValueDraft,
+  ValueRecord,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { Stmt } from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  NameSymbol,
+  NameUse,
+  SymbolKind,
+} from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  ClassDecl,
+  EnumDecl,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import { kDot } from "../../../code/source-texts/const/source-texts.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class ChangeTypes {
+  private readonly callChanged: Map<int, string[]>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.callChanged = new Map<int, string[]>();
+  }
+
+  public forgetPatterned(target: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.Member: {
+        this.expressionTypes.classInitTypes.fieldFilledMark(target, module);
+        const key = this.expressionTypes.flowTypes.pathKey(target, module);
+        if (key != undefined) {
+          this.forgetPath(key);
+        }
+
+        return;
+      }
+      case ExprKind.Name: {
+        const key = this.expressionTypes.flowTypes.pathKey(target, module);
+        if (key != undefined) {
+          this.forgetPath(key);
+        }
+
+        return;
+      }
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(target.elementsList)) {
+          const expr = tree.exprOf(element.exprId);
+
+          this.forgetPatterned(expr, module);
+        }
+
+        return;
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(target.propsList)) {
+          if (property.form.kind != PropertyKind.Computed) {
+            const value = tree.exprOf(property.valueId);
+
+            this.forgetPatterned(value, module);
+          }
+        }
+
+        return;
+      case ExprKind.Assign:
+        const targetExpr = tree.exprOf(target.targetId);
+
+        return this.forgetPatterned(targetExpr, module);
+      default:
+        return;
+    }
+  }
+
+  public forgetCallChanged(module: int): void {
+    for (const key of this.callChangedKeys(module)) {
+      if (this.hasFactOf(key)) {
+        this.forgetPath(key);
+      }
+    }
+  }
+
+  private readonly hasFactOf(key: string): boolean {
+    for (const known of this.expressionTypes.expressionTypesContext.facts.keys()) {
+      if (known.includes(key)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private callChangedKeys(module: int): string[] {
+    const known = this.callChanged.get(module)?.slice();
+    if (known != undefined) {
+      return known;
+    }
+
+    const keys: string[] = [];
+
+    this.callChanged.set(module, []);
+
+    const record =
+      this.expressionTypes.expressionTypesContext.records.get(module);
+
+    if (record == undefined) {
+      return keys;
+    }
+
+    const functions = Array.from(record.functions.values());
+    const seen = new Set<int>();
+    const written = new Set<int>();
+
+    for (const target of this.writtenTargetsOf(record, module)) {
+      written.add(target.loc);
+    }
+
+    for (const use of record.uses.values()) {
+      const symbol = use.symbol;
+      if (symbol == undefined || seen.has(symbol.loc)) {
+        continue;
+      }
+      if (!this.isChangeable(symbol, module)) {
+        continue;
+      }
+
+      const home = this.innermostFunction(functions, symbol.loc);
+      if (home != undefined && !written.has(use.loc)) {
+        continue;
+      }
+
+      const user = this.innermostFunction(functions, use.loc);
+      if (user != undefined && user.id != home?.id) {
+        const key = `${module} ${symbol.loc}`;
+
+        seen.add(symbol.loc);
+        keys.push(key);
+        this.callChanged.get(module)?.push(key);
+      }
+    }
+
+    return keys;
+  }
+
+  public readonly writtenTargetsOf(
+    record: Read<ValueRecord>,
+    module: int,
+  ): Expr[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const targets: Expr[] = [];
+
+    for (const change of record.changes) {
+      const target =
+        this.expressionTypes.types.boundRules.changedTarget(change);
+      if (target != undefined) {
+        targets.push(target);
+      }
+    }
+    for (const call of record.calls) {
+      if (call.kind != ExprKind.Call) {
+        continue;
+      }
+
+      const callee = tree.exprOf(call.calleeId);
+      if (!this.expressionTypes.stepTypes.isPlaceCall(callee, module)) {
+        continue;
+      }
+
+      for (const arg of tree.argumentsOf(call.argsList)) {
+        const place = tree.exprOf(arg.exprId);
+
+        targets.push(place);
+      }
+    }
+
+    return targets;
+  }
+
+  private readonly isChangeable(symbol: NameSymbol, module: int): boolean {
+    if (symbol.kind == SymbolKind.Parameter) {
+      return true;
+    }
+    if (symbol.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const variable = this.expressionTypes.variableTypes
+      .record(module)
+      ?.variables.get(symbol.loc);
+
+    return variable != undefined && !variable.isConst;
+  }
+
+  public readonly innermostFunction(
+    functions: Read<FunctionDecl[]>,
+    loc: int,
+  ): FunctionDecl | undefined {
+    let found: FunctionDecl | undefined = undefined;
+    let start = -1;
+
+    for (const fn of functions) {
+      const span = fn.source;
+      if (span == undefined || loc < span.start || loc >= span.end) {
+        continue;
+      }
+      if (span.start > start) {
+        found = fn;
+        start = span.start;
+      }
+    }
+
+    return found;
+  }
+
+  public forgetPath(key: string): void {
+    this.forgetFacts(key);
+    this.expressionTypes.boundTypes.forgetBounds(key, BoundSide.None);
+  }
+
+  public forgetFacts(key: string): void {
+    this.expressionTypes.elementPathTypes.forgetPlacedAt(key);
+
+    const prefix = key + kDot;
+    const kept = new Map<string, Type>();
+
+    for (const [known, type] of this.expressionTypes.expressionTypesContext
+      .facts) {
+      if (known != key && !known.startsWith(prefix)) {
+        kept.set(known, type);
+      }
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = kept;
+  }
+
+  public forgetLooped(statement: Stmt, module: int): void {
+    const record = this.expressionTypes.variableTypes.record(module);
+    if (record == undefined) {
+      return;
+    }
+
+    const draft = this.emptyDraft();
+
+    this.expressionTypes.valueIndexTypes.indexStatement(statement, draft);
+
+    for (const loc of this.assignedLocs(draft, module)) {
+      const side = this.expressionTypes.boundTypes.loopDirection(
+        draft.changes,
+        loc,
+        module,
+      );
+      const key = `${module} ${loc}`;
+
+      this.forgetFacts(key);
+      this.expressionTypes.boundTypes.forgetBounds(key, side);
+    }
+
+    this.expressionTypes.effectTypes.forgetParts(draft.changes, module);
+    this.expressionTypes.effectTypes.forgetSteps(draft, module);
+  }
+
+  private readonly assignedLocs(
+    draft: Read<ValueDraft>,
+    module: int,
+  ): Set<int> {
+    const found = new Set<int>();
+
+    for (const change of draft.changes) {
+      const target =
+        this.expressionTypes.types.boundRules.changedTarget(change);
+      if (target == undefined || target.kind != ExprKind.Name) {
+        continue;
+      }
+
+      const loc = this.expressionTypes.variableTypes
+        .record(module)
+        ?.uses.get(target.loc)?.symbol?.loc;
+      if (loc != undefined) {
+        found.add(loc);
+      }
+    }
+
+    return found;
+  }
+
+  public readonly emptyDraft(): ValueDraft {
+    return {
+      uses: new Map<int, NameUse>(),
+      hidden: new Map<string, HiddenName>(),
+      variables: new Map<int, DeclaredVariable>(),
+      functions: new Map<int, FunctionDecl>(),
+      params: new Map<int, ParamSlot>(),
+      assigned: new Set<int>(),
+      changes: [],
+      calls: [],
+      walks: [],
+      names: [],
+      properties: new Set<string>(),
+      callers: new Map<int, int>(),
+      enums: new Map<int, EnumDecl>(),
+      classes: new Map<int, ClassDecl>(),
+      destinations: new Map<int, Destination[]>(),
+      owners: [],
+    };
+  }
+}

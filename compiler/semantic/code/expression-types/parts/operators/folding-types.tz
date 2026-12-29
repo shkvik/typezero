@@ -1,0 +1,338 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  UnaryExpr,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  IntType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kRoundDown } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class FoldingTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public foldBinary(expr: BinaryExpr, type: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (type.kind != TypeKind.Int || type.wraps) {
+      return;
+    }
+    if (type.unsigned && type.bits == 64) {
+      return this.foldUnsigned(expr, type, module);
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.expressionTypes.constantTypes.intConstant(
+      lhs,
+      type,
+      module,
+    );
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.expressionTypes.constantTypes.intConstant(
+      rhs,
+      type,
+      module,
+    );
+    if (left == undefined || right == undefined) {
+      return;
+    }
+
+    switch (expr.op) {
+      case BinaryOp.Add:
+        return this.settle(expr, type, left + right, module);
+      case BinaryOp.Sub:
+        return this.settle(expr, type, left - right, module);
+      case BinaryOp.Mul:
+        return this.settle(expr, type, left * right, module);
+      case BinaryOp.Div:
+      case BinaryOp.Rem:
+        return this.foldDivision(expr, type, left, right, module);
+      case BinaryOp.Pow:
+        return this.foldPower(expr, type, left, right, module);
+      case BinaryOp.BitAnd:
+      case BinaryOp.BitOr:
+      case BinaryOp.BitXor:
+        return this.foldBits(expr, type, left, right);
+      default:
+        return;
+    }
+  }
+
+  private foldUnsigned(expr: BinaryExpr, type: IntType, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.expressionTypes.constantTypes.rawConstant(
+      lhs,
+      type,
+      module,
+    );
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.expressionTypes.constantTypes.rawConstant(
+      rhs,
+      type,
+      module,
+    );
+    if (left == undefined || right == undefined) {
+      return;
+    }
+
+    const value =
+      this.expressionTypes.expressionTypesContext.integers.unsignedValue(
+        expr.op,
+        left,
+        right,
+      );
+    if (value == undefined) {
+      return;
+    }
+    if (
+      this.expressionTypes.expressionTypesContext.integers.isInside(value, type)
+    ) {
+      this.expressionTypes.answers.fold(expr, value);
+
+      return;
+    }
+
+    const overflowError =
+      this.expressionTypes.types.operatorRules.overflowError(
+        expr,
+        type,
+        `${value}`,
+        0,
+      );
+
+    this.expressionTypes.errors.writeFound(module, overflowError);
+  }
+
+  public foldUnary(expr: UnaryExpr, type: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (type.kind != TypeKind.Int || type.wraps) {
+      return;
+    }
+
+    const operand = tree.exprOf(expr.operandId);
+    const value = this.expressionTypes.constantTypes.intConstant(
+      operand,
+      type,
+      module,
+    );
+    if (value == undefined) {
+      return;
+    }
+
+    switch (expr.op) {
+      case UnaryOp.Plus:
+        this.expressionTypes.answers.fold(expr, value);
+
+        return;
+      case UnaryOp.Neg:
+        return this.settle(expr, type, -value, module);
+      case UnaryOp.BitNot: {
+        const pattern =
+          this.expressionTypes.expressionTypesContext.integers.wrapTo(
+            value,
+            type,
+          );
+        const inverted =
+          this.expressionTypes.expressionTypesContext.integers.wrapTo(
+            -pattern - 1,
+            type,
+          );
+
+        this.expressionTypes.answers.fold(expr, inverted);
+
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  private settle(expr: Expr, type: IntType, value: decimal, module: int): void {
+    if (
+      this.expressionTypes.expressionTypesContext.integers.isInside(value, type)
+    ) {
+      this.expressionTypes.answers.fold(expr, value);
+
+      return;
+    }
+
+    const wrapped = this.expressionTypes.expressionTypesContext.integers.wrapTo(
+      value,
+      type,
+    );
+
+    const overflowError =
+      this.expressionTypes.types.operatorRules.overflowError(
+        expr,
+        type,
+        `${value}`,
+        wrapped,
+      );
+
+    this.expressionTypes.errors.writeFound(module, overflowError);
+  }
+
+  private foldDivision(
+    expr: BinaryExpr,
+    type: IntType,
+    left: decimal,
+    right: decimal,
+    module: int,
+  ): void {
+    if (right == 0) {
+      return;
+    }
+    if (expr.op == BinaryOp.Rem) {
+      return this.settle(expr, type, left % right, module);
+    }
+
+    const quotient = left.div(right, 0, kRoundDown);
+
+    this.settle(expr, type, quotient, module);
+  }
+
+  private foldPower(
+    expr: BinaryExpr,
+    type: IntType,
+    base: decimal,
+    exponent: decimal,
+    module: int,
+  ): void {
+    if (exponent < 0) {
+      return;
+    }
+
+    const exact =
+      this.expressionTypes.expressionTypesContext.integers.exactPower(
+        base,
+        exponent,
+      );
+    if (
+      exact != undefined &&
+      this.expressionTypes.expressionTypesContext.integers.isInside(exact, type)
+    ) {
+      this.expressionTypes.answers.fold(expr, exact);
+
+      return;
+    }
+
+    const shown =
+      this.expressionTypes.expressionTypesContext.integers.powerShown(
+        exact,
+        base,
+        exponent,
+      );
+    const wrapped =
+      this.expressionTypes.expressionTypesContext.integers.wrappedPower(
+        base,
+        exponent,
+        type,
+      );
+
+    const overflowError =
+      this.expressionTypes.types.operatorRules.overflowError(
+        expr,
+        type,
+        shown,
+        wrapped,
+      );
+
+    this.expressionTypes.errors.writeFound(module, overflowError);
+  }
+
+  private foldBits(
+    expr: BinaryExpr,
+    type: IntType,
+    left: decimal,
+    right: decimal,
+  ): void {
+    const span =
+      this.expressionTypes.expressionTypesContext.integers.spanOf(type);
+    let first = this.expressionTypes.expressionTypesContext.integers.patternOf(
+      left,
+      span,
+    );
+    let second = this.expressionTypes.expressionTypesContext.integers.patternOf(
+      right,
+      span,
+    );
+    let result: decimal = 0;
+    let place: decimal = 1;
+
+    for (let index = 0; index < type.bits; index += 1) {
+      const one = first % 2;
+      const other = second % 2;
+      const bit = this.expressionTypes.expressionTypesContext.integers.bitOf(
+        expr.op,
+        one,
+        other,
+      );
+
+      result += bit * place;
+      first = (first - one) / 2;
+      second = (second - other) / 2;
+      place *= 2;
+    }
+
+    const value = this.expressionTypes.expressionTypesContext.integers.wrapTo(
+      result,
+      type,
+    );
+
+    this.expressionTypes.answers.fold(expr, value);
+  }
+
+  public foldShift(
+    expr: BinaryExpr,
+    shifted: IntType,
+    value: decimal,
+    count: decimal,
+    module: int,
+  ): void {
+    const factor =
+      this.expressionTypes.expressionTypesContext.integers.twoPower(count);
+
+    if (expr.op != BinaryOp.Shl) {
+      const dropped =
+        this.expressionTypes.expressionTypesContext.integers.patternOf(
+          value,
+          factor,
+        );
+      const moved = (value - dropped).div(factor, 0, kRoundDown);
+
+      this.expressionTypes.answers.fold(expr, moved);
+
+      return;
+    }
+
+    const exact = value * factor;
+    if (
+      this.expressionTypes.expressionTypesContext.integers.isInside(
+        exact,
+        shifted,
+      )
+    ) {
+      this.expressionTypes.answers.fold(expr, exact);
+
+      return;
+    }
+
+    const overflowError =
+      this.expressionTypes.types.operatorRules.overflowError(
+        expr,
+        shifted,
+        `${exact}`,
+        0,
+      );
+
+    this.expressionTypes.errors.writeFound(module, overflowError);
+  }
+}

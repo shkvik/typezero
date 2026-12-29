@@ -1,0 +1,262 @@
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kArrayLengthField,
+  kArraySplice,
+  kArrayUnshift,
+  kFlagType,
+  kIntType,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ArrayEditLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public insertedItems(
+    frame: Frame,
+    args: Read<CallArgument[]>,
+    item: Type,
+  ): IrValue[] | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const items: IrValue[] = [];
+
+    for (const argument of args) {
+      if (argument.spread) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          tree.exprOf(argument.exprId).loc,
+          "a spread argument",
+        );
+
+        return undefined;
+      }
+
+      const expr = tree.exprOf(argument.exprId);
+      const given = this.lowering.arrayLiteralLowering.wantedValue(
+        frame,
+        expr,
+        item,
+      );
+      if (given == undefined) {
+        return undefined;
+      }
+
+      const loc = tree.exprOf(argument.exprId).loc;
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        given,
+        item,
+        loc,
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+
+      items.push(this.lowering.memoryLowering.owning(frame, value));
+    }
+
+    return items;
+  }
+
+  private itemsPlaced(
+    frame: Read<Frame>,
+    array: LLVMValue,
+    slots: LLVMValue,
+    items: Read<IrValue[]>,
+    object: Type,
+  ): void {
+    const type = this.lowering.arrayLowering.itemOf(object);
+    const element = this.lowering.unsafeLowering.typeOrNone(type);
+    if (type == undefined || element == undefined) {
+      return;
+    }
+
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      if (item == undefined) {
+        continue;
+      }
+
+      const position = this.lowering.ir.integer(kIntType, `${index}`);
+      const address = frame.made.element(element, slots, position);
+
+      frame.made.store(item.value, address);
+      this.lowering.ledgerLowering.itemPut(frame, array, type);
+    }
+  }
+
+  public splicedArray(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (object.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const element = this.lowering.typeLowering.irType(
+      this.lowering.values.types.store.itemOf(object),
+    );
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    const start = this.lowering.arraySliceLowering.integerArgument(
+      frame,
+      call,
+      0,
+    );
+    const count = this.lowering.arraySliceLowering.integerArgument(
+      frame,
+      call,
+      1,
+    );
+    if (element == undefined || array == undefined) {
+      return undefined;
+    }
+    if (start == undefined || count == undefined) {
+      return undefined;
+    }
+
+    const items = this.insertedItems(
+      frame,
+      tree.argumentsOf(call.argsList).slice(2),
+      this.lowering.values.types.store.itemOf(object),
+    );
+    if (items == undefined) {
+      return undefined;
+    }
+
+    const slots = frame.made.slot(kPointerType, "splice.slots");
+    const params = [
+      kPointerType,
+      kIntType,
+      kIntType,
+      kFlagType,
+      kIntType,
+      kPointerType,
+    ];
+    const splicingName =
+      this.lowering.runtimeHelperLowering.countsHelper(kArraySplice);
+    const splicing = this.lowering.ir.declare(
+      splicingName,
+      kPointerType,
+      params,
+    );
+    const hasCount = this.lowering.ir.integer(kFlagType, `${count.given}`);
+    const inserted = this.lowering.ir.integer(kIntType, `${items.length}`);
+    const removed = frame.made.call(splicing, [
+      array.value,
+      start.value,
+      count.value,
+      hasCount,
+      inserted,
+      slots,
+    ]);
+    const data = frame.made.load(kPointerType, slots);
+
+    this.lowering.ledgerLowering.copyNoted(removed, object);
+    this.itemsPlaced(frame, array.value, data, items, object);
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return { type: kPointerType, value: removed, tz: object, owned: true };
+  }
+
+  public unshiftedArray(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (object.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const element = this.lowering.typeLowering.irType(
+      this.lowering.values.types.store.itemOf(object),
+    );
+    const objectExpr = tree.exprOf(member.objectId);
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (element == undefined || array == undefined) {
+      return undefined;
+    }
+
+    const items = this.insertedItems(
+      frame,
+      tree.argumentsOf(call.argsList),
+      this.lowering.values.types.store.itemOf(object),
+    );
+    if (items == undefined) {
+      return undefined;
+    }
+
+    this.itemsShifted(frame, array.value, items, object);
+
+    const lengthField = this.lowering.arrayLowering.arrayField(
+      frame,
+      array.value,
+      kArrayLengthField,
+    );
+    const length = frame.made.load(kFlagType, lengthField);
+    const value = frame.made.cast(IrOpcode.ZExt, length, kIntType);
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return { type: kIntType, value, tz };
+  }
+
+  public itemsShifted(
+    frame: Read<Frame>,
+    array: LLVMValue,
+    items: Read<IrValue[]>,
+    object: Type,
+  ): void {
+    const params = [kPointerType, kIntType];
+    const openingName =
+      this.lowering.runtimeHelperLowering.countsHelper(kArrayUnshift);
+    const opening = this.lowering.ir.declare(openingName, kPointerType, params);
+    const count = this.lowering.ir.integer(kIntType, `${items.length}`);
+    const data = frame.made.call(opening, [array, count]);
+
+    this.itemsPlaced(frame, array, data, items, object);
+  }
+
+  public flatPushed(
+    frame: Frame,
+    place: Place,
+    returned: IrValue,
+    callback: Expr,
+  ): boolean {
+    const part = this.lowering.numberLowering.converted(
+      frame,
+      returned,
+      place.tz,
+      callback.loc,
+    );
+    if (part == undefined) {
+      return false;
+    }
+
+    const array = frame.made.load(kPointerType, place.pointer);
+    const element = this.lowering.values.types.store.itemOf(place.tz);
+    const isCopy = this.lowering.values.traitTypes.isCopy(element);
+
+    this.lowering.arraySliceLowering.concatAppend(frame, array, part, isCopy);
+
+    return true;
+  }
+}

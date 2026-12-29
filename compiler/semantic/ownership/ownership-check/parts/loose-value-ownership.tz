@@ -1,0 +1,261 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  CallbackMode,
+  FreedValue,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
+import { kNoCode } from "../../hidden-code/const/hidden-code.const.tz";
+import { kDisposeKey } from "../../../code/dispose-rules/const/dispose-rules.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class LooseValueOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public evaluateFor(expr: Expr, callback: CallbackMode): Operand {
+    if (!this.ownershipCheck.ownershipCheckContext.isFreeing) {
+      return this.ownershipCheck.expressionOwnership.evaluateOnce(
+        expr,
+        callback,
+      );
+    }
+
+    const mark = this.ownershipCheck.ownershipCheckContext.looseValues.length;
+    const operand = this.ownershipCheck.expressionOwnership.evaluateOnce(
+      expr,
+      callback,
+    );
+    const results = this.resultParts(expr);
+
+    this.settleParts(expr, operand, results, mark);
+
+    if (results.length == 0 && operand.kind == OperandKind.Fresh) {
+      this.noteLoose(expr, callback);
+    }
+
+    return operand;
+  }
+
+  public evaluateWhole(expr: Expr): void {
+    const mark = this.ownershipCheck.ownershipCheckContext.looseValues.length;
+
+    this.ownershipCheck.expressionOwnership.evaluate(expr);
+    this.freeLoose(mark);
+  }
+
+  public readonly resultParts(expr: Expr): int[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Conditional:
+        return [expr.thenExprId, expr.elseExprId];
+      case ExprKind.Binary:
+        return this.sideParts(expr);
+      case ExprKind.Cast:
+        return [expr.operandId];
+      case ExprKind.Unary:
+        if (expr.op != UnaryOp.NonNull) {
+          return [];
+        }
+        return [expr.operandId];
+      case ExprKind.OptionalChain:
+        return [expr.chainId];
+      case ExprKind.Sequence: {
+        const exprs = tree.exprsOf(expr.exprsList);
+        const last = exprs[exprs.length - 1];
+        if (last == undefined) {
+          return [];
+        }
+
+        return [last.id];
+      }
+      default:
+        return [];
+    }
+  }
+
+  private readonly sideParts(expr: BinaryExpr): int[] {
+    switch (expr.op) {
+      case BinaryOp.LogAnd:
+        return [expr.rhsId];
+      case BinaryOp.LogOr:
+      case BinaryOp.Nullish:
+        return [expr.lhsId, expr.rhsId];
+      default:
+        return [];
+    }
+  }
+
+  public freeTested(expr: BinaryExpr, side: Expr): void {
+    if (expr.op != BinaryOp.LogAnd) {
+      return;
+    }
+
+    const found = this.ownershipCheck.ownershipCheckContext.looseValues.filter(
+      (one) => one.owner == side.id,
+    );
+
+    for (const one of found) {
+      const { owner, code, loc, end } = one;
+      const word = `${one.word} as soon as it is used`;
+
+      this.ownershipCheck.freedValueOwnership.noteFreed(
+        { owner, code, loc, end, word },
+        end,
+      );
+    }
+  }
+
+  private settleParts(
+    expr: Expr,
+    operand: Read<Operand>,
+    results: Read<int[]>,
+    mark: int,
+  ): void {
+    if (this.ownershipCheck.ownershipCheckContext.looseValues.length == mark) {
+      return;
+    }
+
+    const used: FreedValue[] = [];
+    const end = this.ownershipCheck.assignOwnership.lastLocIn(expr);
+
+    for (const one of this.takeLoose(mark)) {
+      const { owner, code, loc } = one;
+      if (results.includes(owner)) {
+        const word = one.word;
+
+        this.ownershipCheck.ownershipCheckContext.looseValues.push({
+          owner: expr.id,
+          code,
+          loc,
+          end,
+          word,
+        });
+      } else if (
+        this.ownershipCheck.ownershipCheckContext.keptValues.has(owner)
+      ) {
+        const word = `${one.word} at the end of its block`;
+
+        this.keepLoose({ owner, code, loc, end, word });
+      } else {
+        used.push(one);
+      }
+    }
+    if (used.length == 0) {
+      return;
+    }
+
+    const holds = this.ownershipCheck.holdOwnership.holdMark();
+
+    this.ownershipCheck.holdOwnership.hold(operand, expr);
+
+    for (const one of used) {
+      const { owner, code, loc } = one;
+      const word = `${one.word} as soon as it is used`;
+
+      this.ownershipCheck.freedValueOwnership.noteFreed(
+        { owner, code, loc, end, word },
+        end,
+      );
+    }
+
+    this.ownershipCheck.holdOwnership.dropHolds(holds);
+  }
+
+  private keepLoose(value: FreedValue): void {
+    const before = this.ownershipCheck.ownershipCheckContext.freedPlaces.get(
+      value.loc,
+    );
+    if (
+      before != undefined &&
+      this.ownershipCheck.ownershipCheckContext.state.filled.includes(value.loc)
+    ) {
+      this.ownershipCheck.freedValueOwnership.noteFreed(before, value.end);
+    }
+
+    this.ownershipCheck.filledPlaceOwnership.fill(value);
+  }
+
+  private takeLoose(mark: int): FreedValue[] {
+    return this.ownershipCheck.ownershipCheckContext.looseValues.splice(
+      mark,
+      this.ownershipCheck.ownershipCheckContext.looseValues.length - mark,
+    );
+  }
+
+  private noteLoose(expr: Expr, callback: CallbackMode): void {
+    const isKept =
+      callback == CallbackMode.Kept || callback == CallbackMode.Once;
+    if (expr.kind == ExprKind.Function && !isKept) {
+      return;
+    }
+
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    const code = this.ownershipCheck.freedValueOwnership.freedBy(type);
+    if (code == kNoCode) {
+      return;
+    }
+
+    const loc = expr.loc;
+    const end = this.ownershipCheck.assignOwnership.lastLocIn(expr);
+    const text = this.ownershipCheck.freedValueOwnership.freedText(expr);
+    const word = `${text} is freed`;
+
+    this.ownershipCheck.ownershipCheckContext.looseValues.push({
+      owner: expr.id,
+      code,
+      loc,
+      end,
+      word,
+    });
+  }
+
+  public forgetLoose(expr: Expr): void {
+    if (this.ownershipCheck.ownershipCheckContext.looseValues.length == 0) {
+      return;
+    }
+
+    this.ownershipCheck.ownershipCheckContext.looseValues =
+      this.ownershipCheck.ownershipCheckContext.looseValues.filter(
+        (one) => one.owner != expr.id,
+      );
+  }
+
+  public freeLoose(mark: int): void {
+    for (const one of this.takeLoose(mark)) {
+      const { owner, code, loc, end } = one;
+      const word = `${one.word} here`;
+
+      this.ownershipCheck.freedValueOwnership.noteFreed(
+        { owner, code, loc, end, word },
+        end,
+      );
+    }
+  }
+
+  public freeReturned(value: Expr, mark: int): void {
+    if (
+      this.ownershipCheck.wideningOwnership.wantedResult()?.kind !=
+      TypeKind.Void
+    ) {
+      this.forgetLoose(value);
+    }
+
+    for (const one of this.takeLoose(mark)) {
+      const ids = this.ownershipCheck.freedValueOwnership.codeIn(one.code);
+
+      this.ownershipCheck.freedValueOwnership.noteHiddenCall(
+        ids,
+        one.loc,
+        kDisposeKey,
+      );
+    }
+  }
+}

@@ -1,0 +1,267 @@
+import {
+  OpenJoin,
+  TypeContext,
+} from "../../../type-resolver/types/type-resolver.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  FieldForm,
+  ObjectField,
+  OperationKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class IntersectionResolver {
+  private readonly openJoins: Map<string, OpenJoin>;
+
+  constructor(private readonly typeSystem: TypeSystem) {
+    this.openJoins = new Map<string, OpenJoin>();
+  }
+
+  public intersection(ref: TypeRef, context: Read<TypeContext>): Type {
+    const tree = this.typeSystem.program.tree;
+
+    const args = tree.typeRefsOf(ref.argsList);
+    const parts = this.typeSystem.typeResolver.resolveAll(args, context);
+    if (
+      parts.some((part) =>
+        this.typeSystem.typeSystemContext.openObjects.has(part.id),
+      )
+    ) {
+      return this.openIntersection(ref, parts, context);
+    }
+
+    return this.joinedAll(parts, ref.loc, context);
+  }
+
+  private openIntersection(
+    ref: TypeRef,
+    parts: Read<Type[]>,
+    context: Read<TypeContext>,
+  ): Type {
+    const ids = parts.map((part) => `${part.id}`);
+    const key = `${context.module} ${ref.loc} ${ids.join(" ")}`;
+    const known = this.openJoins.get(key);
+    if (known != undefined) {
+      this.openJoins.set(key, { type: known.type, isEntered: true });
+
+      return known.type;
+    }
+
+    const type = this.typeSystem.store.reserveObject();
+    const label = parts
+      .map((part) => this.typeSystem.typeText.typeText(part))
+      .join(" & ");
+
+    this.typeSystem.store.label(type, label);
+    this.openJoins.set(key, { type, isEntered: false });
+
+    const joined = this.joinedAll(parts, ref.loc, context);
+    const isEntered = this.openJoins.get(key)?.isEntered == true;
+
+    this.openJoins.delete(key);
+
+    if (!isEntered || joined.kind == TypeKind.Error) {
+      return joined;
+    }
+    if (joined.kind != TypeKind.Object) {
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+
+    this.typeSystem.store.fillObject(
+      type,
+      this.typeSystem.store.fieldsOf(joined),
+    );
+
+    return type;
+  }
+
+  private joinedAll(
+    parts: Read<Type[]>,
+    loc: int,
+    context: Read<TypeContext>,
+  ): Type {
+    let joined = parts[0] ?? this.typeSystem.store.plain(TypeKind.Error);
+
+    for (let index = 1; index < parts.length; index++) {
+      const part = parts[index];
+
+      joined = this.joined(joined, part, loc, context);
+    }
+
+    return joined;
+  }
+
+  private joined(
+    first: Type,
+    second: Type,
+    loc: int,
+    context: Read<TypeContext>,
+  ): Type {
+    if (first.id == second.id) {
+      return first;
+    }
+    if (first.kind == TypeKind.Error || second.kind == TypeKind.Error) {
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+    if (
+      this.typeSystem.operationResolver.isOpen(first) ||
+      this.typeSystem.operationResolver.isOpen(second)
+    ) {
+      return this.typeSystem.operationResolver.operation(
+        OperationKind.Intersection,
+        [first, second],
+        "",
+      );
+    }
+    if (second.kind == TypeKind.String) {
+      return this.typeSystem.operationResolver.onlyTexts(first);
+    }
+    if (
+      second.kind == TypeKind.Object &&
+      this.typeSystem.openObjectResolver.fieldNames(second).length == 0
+    ) {
+      return this.typeSystem.operationResolver.withoutUndefined(first);
+    }
+
+    const other = this.notObject(first) ?? this.notObject(second);
+    if (other != undefined) {
+      const word = this.typeSystem.typeText.typeText(other);
+
+      this.typeSystem.typeResolver.report(
+        context.module,
+        loc,
+        Code.IntersectionNeedsObjects,
+        { word },
+      );
+
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+
+    return this.eachWithEach(first, second, loc, context);
+  }
+
+  private readonly notObject(type: Type): Type | undefined {
+    const parts = this.typeSystem.operationResolver.resolverPartsOf(type);
+    if (parts.some((part) => part.kind == TypeKind.Undefined)) {
+      return type;
+    }
+
+    return parts.find((part) => part.kind != TypeKind.Object);
+  }
+
+  private eachWithEach(
+    first: Type,
+    second: Type,
+    loc: int,
+    context: Read<TypeContext>,
+  ): Type {
+    const merged: Type[] = [];
+
+    for (const left of this.typeSystem.operationResolver.resolverPartsOf(
+      first,
+    )) {
+      for (const right of this.typeSystem.operationResolver.resolverPartsOf(
+        second,
+      )) {
+        const fields = this.mergedFields(left, right, loc, context);
+        if (fields == undefined) {
+          return this.typeSystem.store.plain(TypeKind.Error);
+        }
+
+        const object = this.typeSystem.store.objectOf(fields);
+
+        merged.push(object);
+      }
+    }
+
+    return this.typeSystem.store.unionOf(merged);
+  }
+
+  private mergedFields(
+    left: Type,
+    right: Type,
+    loc: int,
+    context: Read<TypeContext>,
+  ): ObjectField[] | undefined {
+    if (left.kind != TypeKind.Object || right.kind != TypeKind.Object) {
+      return undefined;
+    }
+
+    const fields: ObjectField[] = [];
+    const first = this.typeSystem.openObjectResolver.shownFields(left);
+    const second = this.typeSystem.openObjectResolver.shownFields(right);
+
+    for (const own of first) {
+      const other = second.find((one) => one.name == own.name);
+      const both = this.sameField(own, other, loc, context);
+      if (both == undefined) {
+        return undefined;
+      }
+
+      fields.push(both);
+    }
+
+    for (const added of second) {
+      if (!first.some((one) => one.name == added.name)) {
+        fields.push(added);
+      }
+    }
+
+    return fields;
+  }
+
+  private sameField(
+    first: ObjectField,
+    second: ObjectField | undefined,
+    loc: int,
+    context: Read<TypeContext>,
+  ): ObjectField | undefined {
+    if (second == undefined) {
+      return first;
+    }
+
+    const type = this.commonType(first.type, second.type);
+    if (type == undefined) {
+      const one = this.typeSystem.typeText.typeText(first.type);
+      const other = this.typeSystem.typeText.typeText(second.type);
+
+      this.typeSystem.typeResolver.report(
+        context.module,
+        loc,
+        Code.IntersectionFieldTypes,
+        {
+          word: second.name,
+          first: one,
+          second: other,
+        },
+      );
+
+      return undefined;
+    }
+
+    return {
+      name: second.name,
+      type,
+      optional: first.optional && second.optional,
+      readonly: first.readonly || second.readonly,
+      form: FieldForm.Value,
+    };
+  }
+
+  private readonly commonType(first: Type, second: Type): Type | undefined {
+    if (
+      first.id == second.id ||
+      this.typeSystem.typeConversion.baseOf(first)?.id == second.id
+    ) {
+      return first;
+    }
+    if (this.typeSystem.typeConversion.baseOf(second)?.id == first.id) {
+      return second;
+    }
+
+    return undefined;
+  }
+}

@@ -1,0 +1,220 @@
+import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kBooleanType,
+  kIntType,
+  kPathStyle,
+  kPathsModule,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class PathCallLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public pathTexts(frame: Frame, call: CallExpr): IrValue[] | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const texts: IrValue[] = [];
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+
+    for (const argument of tree.argumentsOf(call.argsList)) {
+      const expr = tree.exprOf(argument.exprId);
+      const given = this.lowering.expressionLowering.value(frame, expr);
+      if (given == undefined || argument.spread) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          "these arguments",
+        );
+
+        return undefined;
+      }
+
+      const text = this.lowering.numberLowering.converted(
+        frame,
+        given,
+        string,
+        tree.exprOf(argument.exprId).loc,
+      );
+      if (text == undefined) {
+        return undefined;
+      }
+
+      texts.push(text);
+    }
+
+    return texts;
+  }
+
+  private pathStyle(): LLVMValue {
+    return this.lowering.ir.integer(kIntType, `${kPathStyle}`);
+  }
+
+  private textsDropped(frame: Read<Frame>, texts: Read<IrValue[]>): void {
+    for (const text of texts) {
+      this.lowering.memoryLowering.dropping(frame, text);
+    }
+  }
+
+  public pathJoined(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+    const descriptor = this.lowering.descriptorLowering.descriptor(string);
+    if (texts == undefined || descriptor == undefined) {
+      return undefined;
+    }
+
+    const array = this.lowering.arrayLowering.newArray(
+      frame,
+      descriptor,
+      texts.length,
+    );
+    const tz = this.lowering.values.types.store.arrayOf(string);
+    const data = this.lowering.arrayLowering.arrayData(frame, array);
+
+    this.lowering.ledgerLowering.arrayNoted(array, tz);
+
+    for (let index = 0; index < texts.length; index++) {
+      const text = texts[index];
+      if (text == undefined) {
+        continue;
+      }
+
+      const owned = this.lowering.memoryLowering.owning(frame, text);
+      const position = this.lowering.ir.integer(kIntType, `${index}`);
+      const at = frame.made.element(text.type, data, position);
+
+      frame.made.store(owned.value, at);
+      this.lowering.ledgerLowering.itemPut(frame, array, string);
+    }
+
+    const list: IrValue = {
+      type: kPointerType,
+      value: array,
+      tz,
+      owned: true,
+    };
+    if (name == "join" || name == "resolve") {
+      const target: RuntimeTarget = { module: kPathsModule, name };
+      const joined = this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [list],
+        call.loc,
+      );
+
+      this.lowering.memoryLowering.dropping(frame, list);
+
+      return joined;
+    }
+
+    this.lowering.memoryLowering.dropping(frame, list);
+
+    return undefined;
+  }
+
+  public pathPart(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const text = texts?.[0];
+    if (texts == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kPathsModule, name };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [text],
+      call.loc,
+    );
+
+    this.textsDropped(frame, texts);
+
+    return found;
+  }
+
+  public pathBase(frame: Frame, call: CallExpr): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const text = texts?.[0];
+    if (texts == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const suffix = texts[1];
+    const flag = this.lowering.stringLowering.flagIf(suffix != undefined, 1);
+    const truth = this.lowering.values.types.store.plain(TypeKind.Boolean);
+    const marked = this.lowering.ir.integer(kBooleanType, `${flag}`);
+    const hasSuffix: IrValue = { type: kBooleanType, value: marked, tz: truth };
+    const cut = suffix ?? this.lowering.stringLowering.stringValue("");
+    const target: RuntimeTarget = { module: kPathsModule, name: "basename" };
+    const args = [text, cut, hasSuffix];
+    const result = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      call.loc,
+    );
+
+    this.textsDropped(frame, texts);
+
+    return result;
+  }
+
+  public pathRelative(frame: Frame, call: CallExpr): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const from = texts?.[0];
+    const to = texts?.[1];
+    if (texts == undefined || from == undefined || to == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kPathsModule, name: "relative" };
+    const args = [from, to];
+    const result = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      call.loc,
+    );
+
+    this.textsDropped(frame, texts);
+
+    return result;
+  }
+
+  public pathAbsolute(frame: Frame, call: CallExpr): IrValue | undefined {
+    const texts = this.pathTexts(frame, call);
+    const text = texts?.[0];
+    if (texts == undefined || text == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kPathsModule, name: "isAbsolute" };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [text],
+      call.loc,
+    );
+
+    this.textsDropped(frame, texts);
+
+    return found;
+  }
+}

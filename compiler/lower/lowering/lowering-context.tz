@@ -1,0 +1,105 @@
+import { LLVMValue } from "../llvm-api/llvm-api.tz";
+import { BoxFamily } from "../box-family/box-family.tz";
+import { Type } from "../../program/type/types/type.types.tz";
+import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+import {
+  IrValue,
+  LayoutField,
+  LayoutShape,
+  PendingClosure,
+  Place,
+  Unlowered,
+  LiftedFunction,
+} from "./types/lowering.types.tz";
+
+export class LoweringContext {
+  kept: Set<int>;
+  instanceEnd: int;
+  audited: string[];
+  statementLoc: int;
+  instanceStart: int;
+  anyBoxes: BoxFamily;
+  instanceModule: int;
+  isAuditing: boolean;
+  heldCopies: Set<int>;
+  ledger: MemoryLedger;
+  pendingLabel: string;
+  instanceSuffix: string;
+  isLooseObject: boolean;
+  unlowered: Unlowered[];
+  binding: Map<int, Type>;
+  managedGlobals: Place[];
+  readonly moves: Set<int>;
+  isCheckingCounts: boolean;
+  knownTypes: Map<int, Type>;
+  changedGlobals: Set<string>;
+  evaluated: Map<int, IrValue>;
+  replacedGlobals: Set<string>;
+  readonly borrows: Set<string>;
+  readonly letKeys: Set<string>;
+  readonly lentClosures: Set<int>;
+  readonly openedMatches: Set<int>;
+  readonly staticTables: Set<string>;
+  readonly familyRoots: Map<int, int>;
+  readonly layoutHomes: Map<int, int>;
+  readonly places: Map<string, Place>;
+  readonly openObjects: Set<LLVMValue>;
+  readonly familyLists: Map<int, int[]>;
+  readonly immortalGlobals: Set<string>;
+  readonly closureFields: Map<string, int>;
+  readonly descriptors: Map<int, LLVMValue>;
+  readonly layoutMarks: Map<int, LLVMValue>;
+  readonly pendingClosures: PendingClosure[];
+  readonly layoutSlots: Map<int, LLVMValue[]>;
+  readonly layoutShapes: Map<int, LayoutShape>;
+  readonly lifted: Map<string, LiftedFunction>;
+  readonly layoutFields: Map<int, LayoutField[]>;
+
+  constructor(
+    moves: Own<Set<int>>,
+    borrows: Own<Set<string>>,
+    closures: Own<Set<int>>,
+  ) {
+    this.kept = new Set<int>();
+    this.instanceEnd = 0;
+    this.audited = [];
+    this.statementLoc = 0;
+    this.instanceStart = 0;
+    this.anyBoxes = new BoxFamily([]);
+    this.instanceModule = -1;
+    this.isAuditing = false;
+    this.heldCopies = new Set<int>();
+    this.ledger = new MemoryLedger();
+    this.pendingLabel = "";
+    this.instanceSuffix = "";
+    this.isLooseObject = false;
+    this.unlowered = [];
+    this.binding = new Map<int, Type>();
+    this.managedGlobals = [];
+    this.moves = moves;
+    this.isCheckingCounts = false;
+    this.knownTypes = new Map<int, Type>();
+    this.changedGlobals = new Set<string>();
+    this.evaluated = new Map<int, IrValue>();
+    this.replacedGlobals = new Set<string>();
+    this.borrows = borrows;
+    this.letKeys = new Set<string>();
+    this.lentClosures = closures;
+    this.openedMatches = new Set<int>();
+    this.staticTables = new Set<string>();
+    this.familyRoots = new Map<int, int>();
+    this.layoutHomes = new Map<int, int>();
+    this.places = new Map<string, Place>();
+    this.openObjects = new Set<LLVMValue>();
+    this.familyLists = new Map<int, int[]>();
+    this.immortalGlobals = new Set<string>();
+    this.closureFields = new Map<string, int>();
+    this.descriptors = new Map<int, LLVMValue>();
+    this.layoutMarks = new Map<int, LLVMValue>();
+    this.pendingClosures = [];
+    this.layoutSlots = new Map<int, LLVMValue[]>();
+    this.layoutShapes = new Map<int, LayoutShape>();
+    this.lifted = new Map<string, LiftedFunction>();
+    this.layoutFields = new Map<int, LayoutField[]>();
+  }
+}

@@ -1,0 +1,520 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionParameter,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kThisParameter } from "../../../../types/type-resolver/const/type-resolver.const.tables.tz";
+import {
+  DoorState,
+  ParameterSite,
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { kNoPlace } from "../../const/expression-types.const.tz";
+import {
+  FunctionDoor,
+  ParameterShape,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class FunctionTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly functionOf(module: int, loc: int): Type {
+    const door = this.expressionTypes.expressionTypesContext.functionDoors.get(
+      `${module} ${loc}`,
+    );
+    if (door == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return door.type;
+  }
+
+  public functionTyped(module: int, loc: int): Type {
+    return this.functionAt(module, loc);
+  }
+
+  public readonly typedFunctionOf(module: int, loc: int): Type | undefined {
+    const door = this.expressionTypes.expressionTypesContext.functionDoors.get(
+      `${module} ${loc}`,
+    );
+    if (door == undefined || door.state != DoorState.Done) {
+      return undefined;
+    }
+
+    return door.type;
+  }
+
+  public functionAt(module: int, loc: int): Type {
+    const fn = this.expressionTypes.variableTypes
+      .record(module)
+      ?.functions.get(loc);
+    if (fn == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.functionType(fn, module);
+  }
+
+  public functionType(fn: FunctionDecl, module: int): Type {
+    const key = `${module} ${fn.loc}`;
+    const known =
+      this.expressionTypes.expressionTypesContext.functionDoors.get(key);
+    if (known != undefined) {
+      return known.type;
+    }
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const door: FunctionDoor = {
+      state: DoorState.InWork,
+      type: error,
+      isAssumed: false,
+    };
+
+    this.expressionTypes.lateWorkTypes.noteLate("function", module, fn.loc);
+
+    const before = replace(
+      this.expressionTypes.expressionTypesContext.facts,
+      new Map<string, Type>(),
+    );
+    const owned = this.expressionTypes.errors.mark();
+
+    this.expressionTypes.expressionTypesContext.functionDoors.set(key, door);
+    this.expressionTypes.expressionTypesContext.functionOrder.push(key);
+    this.expressionTypes.expressionTypesContext.walking.push(key);
+    this.openFunction(key, fn, module);
+    this.expressionTypes.errors.keepSince(owned);
+    this.expressionTypes.expressionTypesContext.walking.pop();
+    this.expressionTypes.expressionTypesContext.facts = before;
+
+    return this.functionDone(key, error);
+  }
+
+  private functionDone(key: string, error: Type): Type {
+    const door =
+      this.expressionTypes.expressionTypesContext.functionDoors.get(key);
+    if (door == undefined) {
+      return error;
+    }
+
+    const type = door.type;
+
+    this.expressionTypes.expressionTypesContext.functionDoors.set(key, {
+      state: DoorState.Done,
+      type,
+      isAssumed: door.isAssumed,
+    });
+
+    return type;
+  }
+
+  public setFunctionType(key: string, type: Type): void {
+    const door =
+      this.expressionTypes.expressionTypesContext.functionDoors.get(key);
+    if (door == undefined) {
+      return;
+    }
+
+    const state = door.state;
+    const isAssumed = door.isAssumed;
+
+    this.expressionTypes.expressionTypesContext.functionDoors.set(key, {
+      state,
+      type,
+      isAssumed,
+    });
+  }
+
+  public assumeFunctionType(key: string, type: Type): void {
+    const door =
+      this.expressionTypes.expressionTypesContext.functionDoors.get(key);
+    if (door == undefined) {
+      return;
+    }
+
+    const state = door.state;
+
+    this.expressionTypes.expressionTypesContext.functionDoors.set(key, {
+      state,
+      type,
+      isAssumed: true,
+    });
+  }
+
+  private openFunction(key: string, fn: FunctionDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+
+    const typeParams = tree.typeParamsOf(fn.typeParamsList);
+
+    this.expressionTypes.types.constraintResolver.typeParameters(
+      module,
+      typeParams,
+    );
+    this.expressionTypes.iterableTypes.iterablePlaceCheck(fn, module);
+    const parameterPlaceErrors =
+      this.expressionTypes.types.decoratorRules.parameterPlaceCheck(fn);
+
+    this.expressionTypes.errors.writeAll(module, parameterPlaceErrors);
+
+    const shape = this.parameterShape(fn, context, module);
+
+    this.expressionTypes.foreignTypes.foreignCheck(fn, shape, context, module);
+
+    const self = shape.self;
+    const place = this.expressionTypes.types.functionRules.functionPlace(
+      fn,
+      self,
+    );
+
+    if (self != undefined) {
+      this.expressionTypes.expressionTypesContext.selves.push(self);
+    }
+    if (place != undefined) {
+      this.expressionTypes.expressionTypesContext.thisPlaces.push(place);
+    }
+
+    this.expressionTypes.unsafeUseTypes.unsafeMarkCheck(fn, module);
+    this.expressionTypes.expressionTypesContext.openFunctions.push(fn);
+    this.openBody(key, fn, shape, context, module);
+    this.expressionTypes.errorPathTypes.errorPathsCheck(fn, module);
+    this.expressionTypes.expressionTypesContext.openFunctions.pop();
+    this.expressionTypes.unsafeUseTypes.unsafeUsesCheck(fn, module);
+
+    if (place != undefined) {
+      this.expressionTypes.expressionTypesContext.thisPlaces.pop();
+    }
+    if (self != undefined) {
+      this.expressionTypes.expressionTypesContext.selves.pop();
+    }
+  }
+
+  private openBody(
+    key: string,
+    fn: FunctionDecl,
+    shape: Read<ParameterShape>,
+    context: Read<TypeContext>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(fn.returnTypeId);
+
+    if (written != undefined) {
+      const result = this.expressionTypes.types.signatureResolver.returnType(
+        written,
+        context,
+      );
+
+      const asyncResultError =
+        this.expressionTypes.types.functionRules.asyncResultCheck(
+          fn,
+          written,
+          result,
+        );
+
+      this.expressionTypes.errors.writeFound(module, asyncResultError);
+      this.expressionTypes.predicateTypes.predicateDeclCheck(
+        fn,
+        written,
+        module,
+      );
+
+      const signature = this.expressionTypes.types.functionRules.signatureOf(
+        shape,
+        result,
+      );
+
+      this.setFunctionType(key, signature);
+
+      return this.expressionTypes.functionInferenceTypes.walkWritten(
+        fn,
+        result,
+        module,
+      );
+    }
+
+    const inherited = this.expressionTypes.classHeritageTypes.inheritedResult(
+      fn,
+      module,
+    );
+    if (inherited != undefined) {
+      const signature = this.expressionTypes.types.functionRules.signatureOf(
+        shape,
+        inherited,
+      );
+
+      this.setFunctionType(key, signature);
+
+      return this.expressionTypes.functionInferenceTypes.walkWritten(
+        fn,
+        inherited,
+        module,
+      );
+    }
+
+    this.expressionTypes.functionInferenceTypes.inferRounds(
+      key,
+      fn,
+      shape,
+      module,
+    );
+  }
+
+  private parameterShape(
+    fn: FunctionDecl,
+    context: Read<TypeContext>,
+    module: int,
+  ): ParameterShape {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const params: FunctionParameter[] = [];
+    let self: Type | undefined = undefined;
+    let isAfterOptional = false;
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      const kind = param.form.kind;
+      const type = this.methodParameter(fn, param, context, module);
+      const inside = this.expressionTypes.types.functionRules.insideType(
+        type,
+        kind,
+      );
+
+      this.expressionTypes.expressionTypesContext.paramTypes.set(
+        `${module} ${param.loc}`,
+        inside,
+      );
+      this.expressionTypes.types.classValueResolver.typeofKnown(
+        `${module} ${param.loc}`,
+        inside,
+      );
+
+      if (param.name == kThisParameter) {
+        const thisParameterErrors =
+          this.expressionTypes.types.callRules.thisParameterCheck(fn, param);
+
+        this.expressionTypes.errors.writeAll(module, thisParameterErrors);
+        self = type;
+
+        continue;
+      }
+      if (kind == ParamKind.Required && isAfterOptional) {
+        this.expressionTypes.errors.write(
+          module,
+          param.loc,
+          Code.RequiredAfterOptional,
+          kNoDetails,
+        );
+      }
+
+      const written = tree.typeRefAt(param.typeId);
+      const pass = this.expressionTypes.types.markResolver.passOf(
+        written,
+        kind,
+      );
+      const shaped =
+        this.expressionTypes.types.markResolver.parameterKindOf(kind);
+      const taken = this.expressionTypes.types.store.parameter(
+        shaped,
+        type,
+        pass,
+      );
+
+      isAfterOptional = isAfterOptional || kind == ParamKind.Optional;
+      params.push(taken);
+    }
+
+    const give = this.expressionTypes.types.markResolver.giveOf(
+      tree.typeRefAt(fn.returnTypeId),
+    );
+
+    return { params, self, give };
+  }
+
+  public parameterOf(
+    param: Param,
+    context: Read<TypeContext>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(param.typeId);
+    const form = param.form;
+    const word = param.name;
+
+    if (written != undefined) {
+      const site: ParameterSite = {
+        name: word,
+        loc: param.loc,
+        kind: form.kind,
+        type: written,
+        isDeclared: true,
+      };
+      const type = this.expressionTypes.types.signatureResolver.parameterType(
+        site,
+        context,
+      );
+      if (form.kind == ParamKind.Defaulted && type.kind != TypeKind.Error) {
+        const defaultValue = tree.exprOf(form.defaultValueId);
+
+        this.expressionTypes.expressionTyping.checked(
+          defaultValue,
+          type,
+          module,
+          kNoPlace,
+        );
+      }
+
+      return type;
+    }
+    if (form.kind != ParamKind.Defaulted) {
+      this.expressionTypes.errors.write(
+        module,
+        param.loc,
+        Code.ParameterNeedsType,
+        {
+          word: this.expressionTypes.types.sourceTexts.parameterText(
+            param,
+            module,
+          ),
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    const formDefaultValue = tree.exprOf(form.defaultValueId);
+    if (
+      !this.expressionTypes.types.expressionShapes.isPlainLiteral(
+        formDefaultValue,
+      )
+    ) {
+      this.expressionTypes.errors.write(
+        module,
+        param.loc,
+        Code.DefaultNeedsType,
+        { word },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const defaultValueExpr = tree.exprOf(form.defaultValueId);
+
+    return this.expressionTypes.expressionTyping.typed(
+      defaultValueExpr,
+      undefined,
+      module,
+    );
+  }
+
+  private methodParameter(
+    fn: FunctionDecl,
+    param: Param,
+    context: Read<TypeContext>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isOpen =
+      tree.typeRefAt(param.typeId) == undefined &&
+      param.form.kind != ParamKind.Defaulted &&
+      fn.role != undefined &&
+      this.isExtending();
+    if (isOpen || this.isLibraryOverride(fn)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const type = this.parameterOf(param, context, module);
+
+    return this.expressionTypes.streamClassTypes.hookedParameter(
+      fn,
+      param,
+      type,
+    );
+  }
+
+  private isLibraryOverride(fn: FunctionDecl): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const current =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    if (current == undefined || fn.role == undefined) {
+      return false;
+    }
+
+    const decl = current.decl;
+    if (
+      tree.typeRefAt(decl.baseId) == undefined ||
+      tree.typeParamsOf(decl.typeParamsList).length > 0
+    ) {
+      return false;
+    }
+
+    const self = this.expressionTypes.types.declaredResolver.classInstance(
+      current.module,
+      decl,
+      [],
+    );
+    if (self.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(self, decl);
+    if (
+      parent == undefined ||
+      !this.expressionTypes.types.moduleQuestions.isLibraryModule(parent.module)
+    ) {
+      return false;
+    }
+    if (
+      this.expressionTypes.types.moduleQuestions.isTypedLibrary(parent.module)
+    ) {
+      return false;
+    }
+
+    const owner = this.expressionTypes.variableTypes
+      .record(parent.module)
+      ?.classes.get(parent.loc);
+    const isOwn =
+      this.expressionTypes.types.methodIndex.hasClassMethod(owner, fn.name) ==
+      true;
+
+    return (
+      isOwn ||
+      this.expressionTypes.declaredMemberTypes.receiverMember(
+        parent,
+        fn.name,
+        true,
+      ) != undefined
+    );
+  }
+
+  private readonly isExtending(): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const current =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+
+    return (
+      current != undefined && tree.typeRefAt(current.decl.baseId) != undefined
+    );
+  }
+}

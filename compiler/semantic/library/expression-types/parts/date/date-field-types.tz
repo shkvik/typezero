@@ -1,0 +1,82 @@
+import {
+  CallArgument,
+  Expr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../../program/type/types/type.types.tz";
+import { kDateFieldLimit } from "../../../../code/expression-types/const/expression-types.const.tz";
+import { DateFieldValues } from "../../../../code/expression-types/types/expression-types.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class DateFieldTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public dateFieldsCheck(
+    args: Own<CallArgument[]>,
+    first: int,
+    setter: string,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const values: (int | undefined)[] = [];
+
+    for (const arg of args) {
+      const expr = tree.exprOf(arg.exprId);
+      const type = this.expressionTypes.dateTypes.timeArgument(expr, module);
+      const exprExpr = tree.exprOf(arg.exprId);
+      const value = this.dateConstant(exprExpr, type, module);
+
+      values.push(value);
+    }
+
+    const fields: DateFieldValues = { args, first, setter, values };
+
+    const yearFieldErrors =
+      this.expressionTypes.types.dateRules.yearFieldCheck(fields);
+
+    this.expressionTypes.errors.writeAll(module, yearFieldErrors);
+
+    const month = this.validMonth(fields, module);
+
+    const dayFieldErrors = this.expressionTypes.types.dateRules.dayFieldCheck(
+      fields,
+      month,
+    );
+
+    this.expressionTypes.errors.writeAll(module, dayFieldErrors);
+    const timeFieldsErrors =
+      this.expressionTypes.types.dateRules.timeFieldsCheck(fields);
+
+    this.expressionTypes.errors.writeAll(module, timeFieldsErrors);
+  }
+
+  private dateConstant(arg: Expr, type: Type, module: int): int | undefined {
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    const value = this.expressionTypes.constantTypes.intConstant(
+      arg,
+      base,
+      module,
+    );
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const double = Number(value);
+    if (double < -kDateFieldLimit || double > kDateFieldLimit) {
+      return undefined;
+    }
+
+    return Math.trunc(double).toInt();
+  }
+
+  private validMonth(
+    fields: Read<DateFieldValues>,
+    module: int,
+  ): int | undefined {
+    const checked = this.expressionTypes.types.dateRules.validMonth(fields);
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+}

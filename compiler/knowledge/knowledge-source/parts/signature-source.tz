@@ -70,10 +70,11 @@ export class SignatureSource {
       text += `<${names.join(", ")}>`;
     }
 
-    const type = this.knowledgeSourceComposition.values.functionOf(
-      module,
-      fn.loc,
-    );
+    const type =
+      this.knowledgeSourceComposition.values.functionTypes.functionOf(
+        module,
+        fn.loc,
+      );
     const isKnown = type.kind == TypeKind.Function;
     const store = this.knowledgeSourceComposition.values.types.store;
     const shape = store.paramsOf(type);
@@ -108,9 +109,10 @@ export class SignatureSource {
   }
 
   private readonly givenText(param: Param, given: FunctionParameter): string {
-    const word = this.knowledgeSourceComposition.values.types.passWord(
-      given.pass,
-    );
+    const word =
+      this.knowledgeSourceComposition.values.types.markResolver.passWord(
+        given.pass,
+      );
     if (word == "") {
       return this.optionalText(given.type, this.isOptional(param));
     }
@@ -122,7 +124,7 @@ export class SignatureSource {
         given.type,
       );
 
-      return `${word}<${this.knowledgeSourceComposition.values.types.typeText(item)}>[]`;
+      return `${word}<${this.knowledgeSourceComposition.values.types.typeText.typeText(item)}>[]`;
     }
 
     return `${word}<${this.optionalText(given.type, this.isOptional(param))}>`;
@@ -132,16 +134,20 @@ export class SignatureSource {
     const store = this.knowledgeSourceComposition.values.types.store;
     const shape = store.functionShapeOf(type);
     const result = shape.result;
-    const plain = this.knowledgeSourceComposition.values.types.typeText(result);
-    const word = this.knowledgeSourceComposition.values.types.giveWord(
-      shape.give,
-    );
+    const plain =
+      this.knowledgeSourceComposition.values.types.typeText.typeText(result);
+    const word =
+      this.knowledgeSourceComposition.values.types.markResolver.giveWord(
+        shape.give,
+      );
     if (word == "" || store.isLentArray(result)) {
       return plain;
     }
 
     const parts =
-      this.knowledgeSourceComposition.values.types.definedParts(result);
+      this.knowledgeSourceComposition.values.types.typeQuestions.definedParts(
+        result,
+      );
     const only = parts[0];
     if (
       result.kind != TypeKind.Union ||
@@ -151,7 +157,7 @@ export class SignatureSource {
       return `${word}<${plain}>`;
     }
 
-    return `${word}<${this.knowledgeSourceComposition.values.types.typeText(only)}> | undefined`;
+    return `${word}<${this.knowledgeSourceComposition.values.types.typeText.typeText(only)}> | undefined`;
   }
 
   private readonly paramHead(param: Param): string {
@@ -175,7 +181,9 @@ export class SignatureSource {
 
   private readonly optionalText(type: Type, isOptional: boolean): string {
     if (!isOptional || type.kind != TypeKind.Union) {
-      return this.knowledgeSourceComposition.values.types.typeText(type);
+      return this.knowledgeSourceComposition.values.types.typeText.typeText(
+        type,
+      );
     }
 
     const parts =
@@ -183,10 +191,12 @@ export class SignatureSource {
     const defined = parts.filter((one) => one.kind != TypeKind.Undefined);
     const only = defined[0];
     if (defined.length != 1 || only == undefined) {
-      return this.knowledgeSourceComposition.values.types.typeText(type);
+      return this.knowledgeSourceComposition.values.types.typeText.typeText(
+        type,
+      );
     }
 
-    return this.knowledgeSourceComposition.values.types.typeText(only);
+    return this.knowledgeSourceComposition.values.types.typeText.typeText(only);
   }
 
   private readonly typeRefText(module: int, id: int | undefined): string {
@@ -209,10 +219,11 @@ export class SignatureSource {
   }
 
   public readonly paramTypes(module: int, fn: FunctionDecl): Type[] {
-    const type = this.knowledgeSourceComposition.values.functionOf(
-      module,
-      fn.loc,
-    );
+    const type =
+      this.knowledgeSourceComposition.values.functionTypes.functionOf(
+        module,
+        fn.loc,
+      );
     if (type.kind != TypeKind.Function) {
       return [];
     }
@@ -277,7 +288,7 @@ export class SignatureSource {
       return kUnknownText;
     }
 
-    return this.knowledgeSourceComposition.values.types.typeText(type);
+    return this.knowledgeSourceComposition.values.types.typeText.typeText(type);
   }
 
   public readonly variableText(
@@ -290,12 +301,14 @@ export class SignatureSource {
       head = "const ";
     }
 
-    const type = this.knowledgeSourceComposition.values.variableOf(
-      module,
-      declarator.loc,
-    );
+    const type =
+      this.knowledgeSourceComposition.values.variableTypes.variableOf(
+        module,
+        declarator.loc,
+      );
     if (type != undefined) {
-      const text = this.knowledgeSourceComposition.values.types.typeText(type);
+      const text =
+        this.knowledgeSourceComposition.values.types.typeText.typeText(type);
 
       return `${head}${declarator.name}: ${text}`;
     }

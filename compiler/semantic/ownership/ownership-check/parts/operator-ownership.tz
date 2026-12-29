@@ -1,0 +1,200 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  BinaryExpr,
+  BinaryOp,
+  ConditionalExpr,
+  Expr,
+  UnaryOp,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import { Operand } from "../types/ownership-check.types.tz";
+import { kSymbolEqualsKey } from "../../hidden-code/const/hidden-code.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class OperatorOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public evaluateUnary(op: UnaryOp, operand: Expr, loc: int): Operand {
+    if (op == UnaryOp.NonNull) {
+      return this.ownershipCheck.expressionOwnership.evaluate(operand);
+    }
+    if (op == UnaryOp.Delete) {
+      this.ownershipCheck.valueOwnership.changePlaceOf(operand, loc);
+      this.ownershipCheck.freedValueOwnership.noteDeleted(operand, loc);
+
+      return this.ownershipCheck.expressionOwnership.copyOperand(loc);
+    }
+
+    this.ownershipCheck.expressionOwnership.evaluate(operand);
+
+    return this.ownershipCheck.expressionOwnership.copyOperand(loc);
+  }
+
+  public evaluateBinary(expr: BinaryExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const isLogical =
+      expr.op == BinaryOp.LogAnd ||
+      expr.op == BinaryOp.LogOr ||
+      expr.op == BinaryOp.Nullish;
+    if (!isLogical) {
+      const lhsExpr = tree.exprOf(expr.lhsId);
+      const mark = this.ownershipCheck.holdOwnership.holdMark();
+      const left = this.ownershipCheck.expressionOwnership.evaluate(lhsExpr);
+      const rhsExpr = tree.exprOf(expr.rhsId);
+
+      this.ownershipCheck.holdOwnership.hold(left, lhsExpr);
+
+      const right = this.ownershipCheck.expressionOwnership.evaluate(rhsExpr);
+
+      this.ownershipCheck.textOwnership.noteTextRead(lhsExpr);
+      this.ownershipCheck.textOwnership.noteTextRead(rhsExpr);
+      this.ownershipCheck.hiddenCallOwnership.noteCompared(expr, right, mark);
+      this.ownershipCheck.holdOwnership.dropHolds(mark);
+      this.checkEquality(expr);
+
+      return this.ownershipCheck.expressionOwnership.copyOperand(expr.loc);
+    }
+
+    const exprLhs = tree.exprOf(expr.lhsId);
+    const lhs = this.ownershipCheck.expressionOwnership.evaluate(exprLhs);
+
+    this.ownershipCheck.looseValueOwnership.freeTested(expr, exprLhs);
+
+    const before = this.ownershipCheck.flowOwnership.snapshot();
+    const exprRhs = tree.exprOf(expr.rhsId);
+    const rhs = this.ownershipCheck.expressionOwnership.evaluate(exprRhs);
+    if (this.ownershipCheck.choiceOwnership.isGivenChoice(expr, lhs, rhs)) {
+      this.ownershipCheck.lookFlowOwnership.checkEither(expr, exprLhs, lhs);
+      this.ownershipCheck.lookFlowOwnership.checkEither(expr, exprRhs, rhs);
+
+      return this.ownershipCheck.choiceOwnership.choiceTaken(
+        lhs,
+        exprLhs,
+        before,
+        rhs,
+        exprRhs,
+        expr.loc,
+      );
+    }
+
+    this.ownershipCheck.flowOwnership.joinWith(before);
+    this.ownershipCheck.lookFlowOwnership.checkEither(expr, exprLhs, lhs);
+    this.ownershipCheck.lookFlowOwnership.checkEither(expr, exprRhs, rhs);
+
+    if (this.ownershipCheck.expressionOwnership.isCopyExpr(expr)) {
+      return this.ownershipCheck.expressionOwnership.copyOperand(expr.loc);
+    }
+
+    return this.ownershipCheck.flowOwnership.either(lhs, rhs, expr.loc);
+  }
+
+  private checkEquality(expr: BinaryExpr): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.op != BinaryOp.Eq && expr.op != BinaryOp.Ne) {
+      return;
+    }
+    if (
+      this.isUndefinedSide(tree.exprOf(expr.lhsId)) ||
+      this.isUndefinedSide(tree.exprOf(expr.rhsId))
+    ) {
+      return;
+    }
+
+    const name =
+      this.equalityWithout(tree.exprOf(expr.lhsId)) ??
+      this.equalityWithout(tree.exprOf(expr.rhsId));
+    if (name != undefined) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        expr.loc,
+        Code.OwnEqualsMissing,
+        {
+          word: name,
+        },
+      );
+    }
+  }
+
+  public readonly isUndefinedSide(side: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(side);
+
+    return type == undefined || type.kind == TypeKind.Undefined;
+  }
+
+  private equalityWithout(side: Expr): string | undefined {
+    const type = this.ownershipCheck.values.answers.typeOf(side);
+    const name =
+      type == undefined
+        ? undefined
+        : this.ownershipCheck.callOwnership.copiedName(type);
+    if (type == undefined || name == undefined) {
+      return undefined;
+    }
+
+    const decl = this.ownershipCheck.values.instanceTypes.classDeclOf(type);
+    if (
+      decl != undefined &&
+      this.ownershipCheck.callOwnership.hasMethod(decl, kSymbolEqualsKey)
+    ) {
+      return undefined;
+    }
+
+    return name;
+  }
+
+  public evaluateConditional(expr: ConditionalExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const cond = tree.exprOf(expr.condId);
+
+    this.ownershipCheck.looseValueOwnership.evaluateWhole(cond);
+
+    const before = this.ownershipCheck.flowOwnership.snapshot();
+    const thenExpr = tree.exprOf(expr.thenExprId);
+    const first = this.ownershipCheck.expressionOwnership.evaluate(thenExpr);
+    const afterThen = this.ownershipCheck.flowOwnership.snapshot();
+
+    this.ownershipCheck.flowOwnership.enter(before);
+
+    const elseExpr = tree.exprOf(expr.elseExprId);
+    const second = this.ownershipCheck.expressionOwnership.evaluate(elseExpr);
+    if (
+      this.ownershipCheck.choiceOwnership.isGivenChoice(expr, first, second)
+    ) {
+      this.ownershipCheck.lookFlowOwnership.checkEither(expr, thenExpr, first);
+      this.ownershipCheck.lookFlowOwnership.checkEither(expr, elseExpr, second);
+
+      return this.ownershipCheck.choiceOwnership.choiceTaken(
+        first,
+        thenExpr,
+        afterThen,
+        second,
+        elseExpr,
+        expr.loc,
+      );
+    }
+
+    this.ownershipCheck.flowOwnership.joinWith(afterThen);
+    this.ownershipCheck.lookFlowOwnership.checkEither(expr, thenExpr, first);
+    this.ownershipCheck.lookFlowOwnership.checkEither(expr, elseExpr, second);
+
+    if (this.ownershipCheck.expressionOwnership.isCopyExpr(expr)) {
+      return this.ownershipCheck.expressionOwnership.copyOperand(expr.loc);
+    }
+
+    return this.ownershipCheck.flowOwnership.either(first, second, expr.loc);
+  }
+
+  public evaluateSequence(exprs: Read<Expr[]>, loc: int): Operand {
+    let last: Operand =
+      this.ownershipCheck.expressionOwnership.copyOperand(loc);
+
+    for (const expr of exprs) {
+      last = this.ownershipCheck.expressionOwnership.evaluate(expr);
+    }
+
+    return last;
+  }
+}

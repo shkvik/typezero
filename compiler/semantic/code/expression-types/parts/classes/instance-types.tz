@@ -1,0 +1,528 @@
+import {
+  Type,
+  InstanceType,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  Access,
+  ClassDecl,
+  ClassField,
+  FieldKind,
+  FieldPresence,
+  TypeAliasDecl,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  ClassLookup,
+  ClassMemberEntry,
+} from "../../types/expression-types.types.tz";
+import { InstanceField } from "../../../../../program/expression-answers/types/expression-answers.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class InstanceTypes {
+  private readonly arrowFields: Map<string, Type>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.arrowFields = new Map<string, Type>();
+  }
+
+  public instanceMember(
+    expr: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type {
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      ) &&
+      this.expressionTypes.types.typeQuestions.isDate(instance)
+    ) {
+      return this.expressionTypes.dateTypes.dateMemberRead(
+        expr,
+        instance,
+        module,
+      );
+    }
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      )
+    ) {
+      const intlMember = this.expressionTypes.intlCallTypes.intlMemberRead(
+        expr,
+        instance,
+        module,
+      );
+      if (intlMember != undefined) {
+        return intlMember;
+      }
+
+      const regexRead = this.expressionTypes.regexTypes.regexMemberRead(
+        expr,
+        instance,
+        module,
+      );
+      if (regexRead != undefined) {
+        return regexRead;
+      }
+
+      const cryptoRead = this.expressionTypes.cryptoFormTypes.cryptoMemberRead(
+        expr,
+        instance,
+        module,
+      );
+      if (cryptoRead != undefined) {
+        return cryptoRead;
+      }
+
+      const byteMember = this.expressionTypes.byteMemberTypes.byteMemberRead(
+        expr,
+        instance,
+        module,
+      );
+
+      return (
+        byteMember ??
+        this.expressionTypes.libraryTypes.libraryMemberTyped(
+          expr,
+          instance,
+          module,
+        )
+      );
+    }
+
+    const lookup = this.classMember(instance, expr.name);
+    const entry = lookup.entry;
+
+    if (!lookup.isKnown) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (entry == undefined) {
+      const word = expr.name;
+      const first = this.expressionTypes.types.typeText.typeText(instance);
+
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.PropertyMissing,
+        {
+          word,
+          first,
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (entry.isStatic) {
+      const staticError =
+        this.expressionTypes.types.classValueRules.staticError(expr, entry);
+
+      this.expressionTypes.errors.writeFound(module, staticError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const field = entry.field;
+    if (field != undefined) {
+      this.checkAccess(entry, field.access, expr, module);
+
+      return this.fieldTypeOf(entry, field);
+    }
+
+    const method = entry.methods[0];
+    if (entry.methods.length > 1) {
+      this.expressionTypes.overloadTypes.variantValueCheck(expr, entry, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (method == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const access = this.expressionTypes.types.classRules.classAccessOf(method);
+
+    this.checkAccess(entry, access, expr, module);
+
+    if (
+      this.expressionTypes.genericRuleTypes.genericMethodValue(
+        expr,
+        method,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.methodTypeOf(entry, method);
+  }
+
+  public checkAccess(
+    entry: Read<ClassMemberEntry>,
+    access: Access,
+    expr: MemberExpr,
+    module: int,
+  ): boolean {
+    if (
+      this.expressionTypes.classHeritageTypes.protectedElsewhere(
+        entry.owner,
+        access,
+        expr,
+        module,
+      )
+    ) {
+      return true;
+    }
+
+    return this.reportAccess(entry.owner, access, expr.name, expr.loc, module);
+  }
+
+  public reportAccess(
+    owner: ClassDecl,
+    access: Access,
+    word: string,
+    loc: int,
+    module: int,
+  ): boolean {
+    const first = owner.name ?? "";
+
+    if (
+      access == Access.Public ||
+      this.expressionTypes.classTypes.isInsideClass(owner)
+    ) {
+      return false;
+    }
+    if (
+      access == Access.Protected &&
+      this.expressionTypes.classTypes.isDerivedInside(owner)
+    ) {
+      return false;
+    }
+    if (access == Access.Protected) {
+      this.expressionTypes.errors.write(module, loc, Code.ProtectedMember, {
+        word,
+        first,
+      });
+
+      return true;
+    }
+
+    this.expressionTypes.errors.write(module, loc, Code.PrivateMember, {
+      word,
+      first,
+    });
+
+    return true;
+  }
+
+  public readonly classDeclOf(type: Type): ClassDecl | undefined {
+    if (type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return this.classOf(type);
+  }
+
+  public declaredClassType(module: int, decl: ClassDecl): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      module,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+
+    return this.expressionTypes.types.declaredResolver.classInstance(
+      module,
+      decl,
+      params,
+    );
+  }
+
+  private declaredAliasType(module: int, decl: TypeAliasDecl): Type {
+    return this.expressionTypes.types.typeResolver.declaredAlias(module, decl);
+  }
+
+  public instanceFields(type: Type): InstanceField[] | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = this.classDeclOf(type);
+    if (decl == undefined || type.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const fields: InstanceField[] = [];
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      if (field.form == FieldKind.Static) {
+        continue;
+      }
+
+      const entry = this.expressionTypes.types.classRules.ownMember(
+        type,
+        decl,
+        field.name,
+      );
+      if (entry == undefined) {
+        return undefined;
+      }
+
+      const fieldType = this.seenFieldType(entry, field);
+      if (fieldType == undefined) {
+        return undefined;
+      }
+
+      fields.push({ name: field.name, loc: field.loc, type: fieldType });
+    }
+
+    return fields;
+  }
+
+  private seenFieldType(
+    entry: Read<ClassMemberEntry>,
+    field: ClassField,
+  ): Type | undefined {
+    if (this.isArrowFieldOf(field)) {
+      return this.arrowFields.get(`${entry.instance.module} ${field.loc}`);
+    }
+
+    return this.writtenFieldType(entry, field);
+  }
+
+  private readonly isArrowFieldOf(field: ClassField): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isArrow = this.expressionTypes.types.classRules.isArrowField(field);
+
+    return (
+      field.form == FieldKind.ArrowMethod ||
+      (isArrow && tree.typeRefAt(field.typeId) == undefined)
+    );
+  }
+
+  public readonly classOf(instance: InstanceType): ClassDecl | undefined {
+    if (
+      this.expressionTypes.newCallTypes.isDeclaredLibrary(
+        instance.module,
+        instance.loc,
+      )
+    ) {
+      return undefined;
+    }
+
+    return this.expressionTypes.variableTypes
+      .record(instance.module)
+      ?.classes.get(instance.loc);
+  }
+
+  public classMember(instance: InstanceType, name: string): ClassLookup {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = this.classOf(instance);
+    if (
+      decl == undefined ||
+      this.expressionTypes.decoratorTypes.isReplaced(decl, instance.module)
+    ) {
+      return { isKnown: false };
+    }
+
+    const own = this.expressionTypes.types.classRules.ownMember(
+      instance,
+      decl,
+      name,
+    );
+    if (own != undefined) {
+      return { isKnown: true, entry: own };
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      instance,
+      decl,
+    );
+    if (parent == undefined) {
+      const isKnown = tree.typeRefAt(decl.baseId) == undefined;
+
+      return { isKnown };
+    }
+
+    return this.classMember(parent, name);
+  }
+
+  private arrowFieldType(
+    entry: Read<ClassMemberEntry>,
+    field: ClassField,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const init = tree.exprAt(field.initId);
+    const owner = entry.owner;
+    if (init == undefined || init.kind != ExprKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    const typeParams = tree.typeParamsOf(owner.typeParamsList);
+    if (typeParams.length > 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.classTypes.methodFunction(
+      owner,
+      tree.functionOf(init.fnId),
+      entry.instance.module,
+    );
+  }
+
+  public fieldTypeOf(entry: Read<ClassMemberEntry>, field: ClassField): Type {
+    if (!this.isArrowFieldOf(field)) {
+      return this.writtenFieldType(entry, field);
+    }
+
+    const type = this.arrowFieldType(entry, field);
+
+    this.arrowFields.set(`${entry.instance.module} ${field.loc}`, type);
+
+    return type;
+  }
+
+  private writtenFieldType(
+    entry: Read<ClassMemberEntry>,
+    field: ClassField,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(field.typeId);
+    if (written == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const owner = entry.owner;
+    const instance = entry.instance;
+    const context = this.expressionTypes.types.memberResolver.classContext(
+      instance,
+      tree.typeParamsOf(owner.typeParamsList),
+      instance.module,
+    );
+    const type = this.expressionTypes.types.typeResolver.resolve(
+      written,
+      context,
+    );
+
+    if (field.presence == FieldPresence.Optional) {
+      return this.expressionTypes.types.typeQuestions.optional(type);
+    }
+
+    return type;
+  }
+
+  public methodTypeOf(
+    entry: Read<ClassMemberEntry>,
+    method: FunctionDecl,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(method.returnTypeId);
+    const owner = entry.owner;
+
+    const typeParams = tree.typeParamsOf(method.typeParamsList);
+    if (typeParams.length > 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    const typeParamsItem = tree.typeParamsOf(owner.typeParamsList);
+    if (typeParamsItem.length == 0) {
+      return this.expressionTypes.classTypes.methodFunction(
+        owner,
+        method,
+        entry.instance.module,
+      );
+    }
+    if (written == undefined) {
+      return this.inferredGenericMethod(entry, method);
+    }
+
+    const sites = this.expressionTypes.types.classRules.parameterSites(method);
+    if (sites == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const instance = entry.instance;
+    const part = this.partOf(entry.owner, method);
+    const context = this.expressionTypes.types.memberResolver.classContext(
+      instance,
+      tree.typeParamsOf(part.typeParamsList),
+      this.partModule(part, instance.module),
+    );
+
+    return this.expressionTypes.types.signatureResolver.signature(
+      sites,
+      written,
+      context,
+    );
+  }
+
+  private inferredGenericMethod(
+    entry: Read<ClassMemberEntry>,
+    method: FunctionDecl,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const instance = entry.instance;
+    const part = this.partOf(entry.owner, method);
+    const home = this.partModule(part, instance.module);
+    const opened = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      home,
+      tree.typeParamsOf(part.typeParamsList),
+    );
+    const generic = this.expressionTypes.classTypes.methodFunction(
+      entry.owner,
+      method,
+      instance.module,
+    );
+    if (generic.kind != TypeKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const bound = new Map<int, Type>();
+
+    for (let index = 0; index < opened.length; index++) {
+      const param = opened[index];
+      const arg = this.expressionTypes.types.store.argsOf(instance)[index];
+      if (param != undefined && arg != undefined) {
+        bound.set(param.id, arg);
+      }
+    }
+
+    return this.expressionTypes.types.typeSubstitution.substitute(
+      generic,
+      bound,
+    );
+  }
+
+  public readonly partOf(owner: ClassDecl, method: FunctionDecl): ClassDecl {
+    return (
+      this.expressionTypes.expressionTypesContext.methodParts.get(method.id) ??
+      owner
+    );
+  }
+
+  public readonly methodHome(module: int, method: FunctionDecl): int {
+    const part = this.expressionTypes.expressionTypesContext.methodParts.get(
+      method.id,
+    );
+    if (part == undefined) {
+      return module;
+    }
+
+    return this.partModule(part, module);
+  }
+
+  public readonly partModule(part: ClassDecl, module: int): int {
+    return (
+      this.expressionTypes.expressionTypesContext.partHomes.get(part.id) ??
+      module
+    );
+  }
+}

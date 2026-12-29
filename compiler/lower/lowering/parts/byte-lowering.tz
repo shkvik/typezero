@@ -1,0 +1,521 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kBufferAlloc,
+  kBufferKindCode,
+  kBufferName,
+  kBuffersModule,
+  kByteType,
+  kBytesDataField,
+  kBytesFromBytes,
+  kBytesLengthField,
+  kBytesOffsetField,
+  kBytesStruct,
+  kBytesSubarray,
+  kCharType,
+  kEncodingField,
+  kFlagType,
+  kIntType,
+  kPointerType,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ByteLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly bytesLength(frame: Read<Frame>, bytes: LLVMValue): LLVMValue {
+    const field = frame.made.field(kBytesStruct, bytes, kBytesLengthField);
+    const length = frame.made.load(kFlagType, field);
+
+    return frame.made.cast(IrOpcode.SExt, length, kIntType);
+  }
+
+  public bytesMember(frame: Frame, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (expr.name != "length") {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this member of bytes",
+      );
+
+      return undefined;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+    const bytes = this.lowering.expressionLowering.value(frame, object);
+    if (bytes == undefined) {
+      return undefined;
+    }
+
+    const value = this.bytesLength(frame, bytes.value);
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    this.lowering.memoryLowering.dropping(frame, bytes);
+
+    return { type: kIntType, value, tz };
+  }
+
+  public bytesIndexed(
+    frame: Frame,
+    expr: IndexExpr,
+    result: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const resultIr = this.lowering.typeLowering.irType(result);
+    const object = tree.exprOf(expr.objectId);
+    const bytes = this.lowering.expressionLowering.value(frame, object);
+    const indexExpr = tree.exprOf(expr.indexId);
+    const index = this.lowering.expressionLowering.value(frame, indexExpr);
+    if (resultIr == undefined || bytes == undefined || index == undefined) {
+      return undefined;
+    }
+
+    const position = this.lowering.operatorLowering.toLong(frame, index).value;
+    const length = this.bytesLength(frame, bytes.value);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      position,
+      length,
+    );
+    const before = frame.made.currentBlock();
+    const read = frame.made.block("byte.read");
+    const end = frame.made.block("byte.end");
+
+    frame.made.conditionalBranch(isInside, read, end);
+    frame.made.open(read);
+
+    const data = this.lowering.foreignLowering.bytesData(frame, bytes.value);
+    const address = frame.made.element(kByteType, data, position);
+    const byte = frame.made.load(kByteType, address);
+    const tz = this.lowering.values.types.store.integer(8, true);
+    const loaded: IrValue = { type: kByteType, value: byte, tz };
+    const placed = this.lowering.numberLowering.converted(
+      frame,
+      loaded,
+      result,
+      expr.loc,
+    );
+    const readEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    if (placed == undefined) {
+      return undefined;
+    }
+
+    const missing = this.lowering.ir.zero(resultIr);
+    const value = frame.made.phi(
+      resultIr,
+      [missing, placed.value],
+      [before, readEnd],
+    );
+
+    this.lowering.memoryLowering.dropping(frame, bytes);
+
+    return { type: resultIr, value, tz: result };
+  }
+
+  public bytesMethod(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    switch (member.name) {
+      case "toString":
+        return this.bytesText(frame, call, member);
+      case "subarray":
+        return this.bytesView(frame, call, member);
+      case "advance":
+        return this.bytesAdvanced(frame, call, member);
+      case "indexOf":
+      case "lastIndexOf":
+      case "includes":
+        return this.lowering.bytesExtraLowering.bytesSearched(
+          frame,
+          call,
+          member,
+        );
+      case "writeDoubleBE":
+      case "writeDoubleLE":
+        return this.lowering.bytesExtraLowering.doubleWritten(
+          frame,
+          call,
+          member,
+        );
+      default: {
+        const name = this.lowering.callLowering.calledName(call);
+
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          `a call of method ${name}`,
+        );
+
+        return undefined;
+      }
+    }
+  }
+
+  public encodingOf(frame: Frame, expr: Expr | undefined): LLVMValue {
+    const source = this.encodingSource(expr);
+    if (source == undefined) {
+      return this.lowering.ir.zero(kFlagType);
+    }
+
+    const type = this.lowering.chainLowering.typeOf(source);
+    if (type == undefined || !this.lowering.typeLowering.isString(type)) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        source.loc,
+        "these options",
+      );
+
+      return this.lowering.ir.zero(kFlagType);
+    }
+
+    const given = this.lowering.expressionLowering.value(frame, source);
+    if (given == undefined) {
+      return this.lowering.ir.zero(kFlagType);
+    }
+
+    const name = "encodingOf";
+    const target: RuntimeTarget = { module: kBuffersModule, name };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [given],
+      0,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    if (found == undefined) {
+      return this.lowering.ir.zero(kFlagType);
+    }
+
+    return frame.made.cast(IrOpcode.Trunc, found.value, kFlagType);
+  }
+
+  private readonly encodingSource(expr: Expr | undefined): Expr | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (expr == undefined || expr.kind != ExprKind.ObjectLit) {
+      return expr;
+    }
+
+    const field = tree
+      .propertiesOf(expr.propsList)
+      .find((one) => one.name == kEncodingField);
+
+    return tree.exprAt(field?.valueId);
+  }
+
+  private positionsOf(
+    frame: Frame,
+    call: CallExpr,
+    from: int,
+  ): LLVMValue[] | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const values: LLVMValue[] = [];
+    let has: int = 0;
+
+    for (let step = 0; step < 2; step++) {
+      const argument = tree.argumentsOf(call.argsList)[from + step];
+      if (argument == undefined) {
+        values.push(this.lowering.ir.zero(kIntType));
+
+        continue;
+      }
+
+      const expr = tree.exprOf(argument.exprId);
+      const given = this.lowering.expressionLowering.value(frame, expr);
+      if (given == undefined) {
+        return undefined;
+      }
+
+      values.push(
+        this.lowering.operatorLowering.toLong(
+          frame,
+          this.lowering.optionalLowering.proven(frame, given),
+        ).value,
+      );
+      has += 1 << step;
+    }
+
+    values.push(this.lowering.ir.integer(kFlagType, `${has}`));
+
+    return values;
+  }
+
+  private bytesText(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const bytes = this.lowering.expressionLowering.value(frame, object);
+    if (bytes == undefined) {
+      return undefined;
+    }
+
+    const encoding = this.encodingOf(
+      frame,
+      tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId),
+    );
+    const positions = this.positionsOf(frame, call, 1);
+    if (positions == undefined) {
+      return undefined;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const code = frame.made.cast(IrOpcode.SExt, encoding, kIntType);
+    const start = positions[0] ?? this.lowering.ir.zero(kIntType);
+    const end = positions[1] ?? this.lowering.ir.zero(kIntType);
+    const has = positions[2] ?? this.lowering.ir.zero(kFlagType);
+    const flags = frame.made.cast(IrOpcode.SExt, has, kIntType);
+    const given: IrValue[] = [
+      { type: kPointerType, value: bytes.value, tz: int },
+      { type: kIntType, value: code, tz: int },
+      { type: kIntType, value: start, tz: int },
+      { type: kIntType, value: end, tz: int },
+      { type: kIntType, value: flags, tz: int },
+    ];
+    const name = "bufferText";
+    const target: RuntimeTarget = { module: kBuffersModule, name };
+    const text = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      given,
+      call.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, bytes);
+
+    return text;
+  }
+
+  private bytesView(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const bytes = this.lowering.expressionLowering.value(frame, object);
+    if (bytes == undefined) {
+      return undefined;
+    }
+
+    const positions = this.positionsOf(frame, call, 0);
+    if (positions == undefined) {
+      return undefined;
+    }
+
+    const params = [kPointerType, kIntType, kIntType, kFlagType];
+    const args = [bytes.value].concat(positions);
+    const value = this.lowering.bytesExtraLowering.bytesMade(
+      frame,
+      kBytesSubarray,
+      "bytesViewed",
+      {
+        params,
+        args,
+      },
+    );
+
+    this.lowering.actResultLowering.answerNoted(value, bytes.tz);
+    this.lowering.memoryLowering.dropping(frame, bytes);
+
+    return { type: kPointerType, value, tz: bytes.tz, owned: true };
+  }
+
+  private bytesAdvanced(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const bytes = this.lowering.expressionLowering.value(frame, object);
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (bytes == undefined || argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const count = frame.made.cast(IrOpcode.Trunc, given.value, kFlagType);
+    const dataAt = frame.made.field(kBytesStruct, bytes.value, kBytesDataField);
+    const lengthAt = frame.made.field(
+      kBytesStruct,
+      bytes.value,
+      kBytesLengthField,
+    );
+    const offsetAt = frame.made.field(
+      kBytesStruct,
+      bytes.value,
+      kBytesOffsetField,
+    );
+    const data = frame.made.load(kPointerType, dataAt);
+    const length = frame.made.load(kFlagType, lengthAt);
+    const offset = frame.made.load(kFlagType, offsetAt);
+
+    this.lowering.ledgerLowering.innerNamed(data, bytes.value);
+
+    frame.made.store(frame.made.element(kByteType, data, count), dataAt);
+    frame.made.store(frame.made.binary(IrOpcode.Sub, length, count), lengthAt);
+    frame.made.store(frame.made.binary(IrOpcode.Add, offset, count), offsetAt);
+    this.lowering.memoryLowering.dropping(frame, bytes);
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+
+  public isBufferName(expr: Expr): boolean {
+    if (expr.kind != ExprKind.Name || expr.name != kBufferName) {
+      return false;
+    }
+
+    const answered = this.lowering.chainLowering.typeOf(expr);
+
+    return answered == undefined || answered.kind != TypeKind.Instance;
+  }
+
+  public bufferStatic(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const result = this.lowering.chainLowering.typeOf(call);
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (result == undefined || first == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call of Buffer",
+      );
+
+      return undefined;
+    }
+
+    const expr = tree.exprOf(first.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+    if (member.name == "byteLength") {
+      return this.lowering.bytesExtraLowering.bufferByteLength(
+        frame,
+        call,
+        given,
+      );
+    }
+    if (member.name == "concat") {
+      return this.lowering.bytesExtraLowering.bufferConcat(
+        frame,
+        call,
+        given,
+        result,
+      );
+    }
+    if (member.name == "alloc") {
+      const size = this.lowering.operatorLowering.toLong(frame, given).value;
+      const params = [kIntType, kFlagType];
+      const zeroed = this.lowering.ir.integer(kFlagType, "1");
+      const value = this.lowering.bytesExtraLowering.bytesMade(
+        frame,
+        kBufferAlloc,
+        "bufferMade",
+        {
+          params,
+          args: [size, zeroed],
+        },
+      );
+
+      this.lowering.actResultLowering.answerNoted(value, result);
+
+      return { type: kPointerType, value, tz: result, owned: true };
+    }
+    if (
+      member.name == "from" &&
+      this.lowering.typeLowering.isString(given.tz)
+    ) {
+      const encoding = this.encodingOf(
+        frame,
+        tree.exprAt(tree.argumentsOf(call.argsList)[1]?.exprId),
+      );
+      const value = this.lowering.bytesExtraLowering.bufferOfTextMade(
+        frame,
+        given,
+        encoding,
+      );
+
+      this.lowering.actResultLowering.answerNoted(value, result);
+
+      this.lowering.memoryLowering.dropping(frame, given);
+
+      return { type: kPointerType, value, tz: result, owned: true };
+    }
+    if (
+      member.name == "from" &&
+      this.lowering.foreignLowering.isBytesType(given.tz)
+    ) {
+      const params = [kFlagType, kPointerType];
+      const kind = this.lowering.ir.integer(kFlagType, kBufferKindCode);
+      const value = this.lowering.bytesExtraLowering.bytesMade(
+        frame,
+        kBytesFromBytes,
+        "bytesCopied",
+        {
+          params,
+          args: [kind, given.value],
+        },
+      );
+
+      this.lowering.actResultLowering.answerNoted(value, result);
+      this.lowering.memoryLowering.dropping(frame, given);
+
+      return { type: kPointerType, value, tz: result, owned: true };
+    }
+
+    this.lowering.memoryLowering.dropping(frame, given);
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      call.loc,
+      "this call of Buffer",
+    );
+
+    return undefined;
+  }
+}

@@ -1,0 +1,179 @@
+import {
+  FunctionShape,
+  LiteralKind,
+  ParameterKind,
+  TemplateType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { InferHole } from "../../../type-relation/types/type-relation.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class PatternRelation {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public capture(hole: InferHole, source: Type): boolean {
+    const value = this.fitted(hole, source);
+    if (value == undefined) {
+      return false;
+    }
+
+    const before = this.typeSystem.typeSystemContext.captured.get(hole.loc);
+    if (before == undefined) {
+      this.typeSystem.typeSystemContext.captured.set(hole.loc, value);
+
+      return true;
+    }
+
+    const both = this.typeSystem.store.unionOf([before, value]);
+
+    this.typeSystem.typeSystemContext.captured.set(hole.loc, both);
+
+    return true;
+  }
+
+  private fitted(hole: InferHole, source: Type): Type | undefined {
+    const constraint = hole.constraint;
+    if (constraint == undefined) {
+      return source;
+    }
+
+    const value = this.asNumber(source, constraint);
+    if (!this.typeSystem.typeRelation.extends(value, constraint)) {
+      return undefined;
+    }
+
+    return value;
+  }
+
+  private asNumber(source: Type, constraint: Type): Type {
+    if (source.kind != TypeKind.Literal || constraint.kind != TypeKind.Int) {
+      return source;
+    }
+
+    const text = source.text;
+    const number = parseInt(text);
+    if (source.literal != LiteralKind.String || number.isErr()) {
+      return source;
+    }
+    if (`${number.value}` != text) {
+      return source;
+    }
+
+    return this.typeSystem.store.literal(LiteralKind.Int, text);
+  }
+
+  public readonly openRest(target: Read<FunctionShape>): int {
+    const last = target.params.length - 1;
+    const rest = target.params[last]?.type;
+    if (
+      !this.typeSystem.store.takesRest(target) ||
+      rest == undefined ||
+      !this.typeSystem.typeSystemContext.inferHoles.has(rest.id)
+    ) {
+      return -1;
+    }
+
+    return last;
+  }
+
+  public captureArguments(
+    source: Read<FunctionShape>,
+    target: Read<FunctionShape>,
+    open: int,
+  ): boolean {
+    const wanted = target.params[open]?.type;
+    if (wanted == undefined) {
+      return false;
+    }
+
+    const params = source.params.slice(open);
+    const items = params.map((param) => param.type);
+    let required = 0;
+
+    for (const param of params) {
+      if (param.kind != ParameterKind.Optional) {
+        required += 1;
+      }
+    }
+
+    const given = this.typeSystem.store.tupleOf({
+      items,
+      readonly: false,
+      required,
+      rest: -1,
+    });
+
+    return this.typeSystem.typeRelation.extends(given, wanted);
+  }
+
+  public textFits(text: string, target: Type): boolean {
+    if (target.kind == TypeKind.Template) {
+      return this.templateFits(text, target);
+    }
+
+    return target.kind == TypeKind.String;
+  }
+
+  public templateFits(text: string, target: TemplateType): boolean {
+    const first = this.typeSystem.store.textsOf(target)[0] ?? "";
+    if (!text.startsWith(first)) {
+      return false;
+    }
+
+    const last = this.typeSystem.store.partsOf(target).length - 1;
+    let rest = text.slice(first.length);
+
+    for (let index = 0; index <= last; index++) {
+      const after = this.typeSystem.store.textsOf(target)[index + 1] ?? "";
+      const size = this.pieceSize(rest, after, index == last);
+      const part = this.typeSystem.store.partsOf(target)[index];
+      if (size < 0 || part == undefined) {
+        return false;
+      }
+
+      const piece = rest.slice(0, size);
+      if (!this.pieceFits(piece, part)) {
+        return false;
+      }
+
+      rest = rest.slice(size + after.length);
+    }
+
+    return rest == "";
+  }
+
+  private readonly pieceSize(
+    rest: string,
+    after: string,
+    isLast: boolean,
+  ): int {
+    if (isLast) {
+      if (!rest.endsWith(after)) {
+        return -1;
+      }
+
+      return rest.length - after.length;
+    }
+    if (after != "") {
+      return rest.indexOf(after);
+    }
+    if (rest.length == 0) {
+      return -1;
+    }
+
+    return 1;
+  }
+
+  private pieceFits(piece: string, part: Type): boolean {
+    if (part.kind == TypeKind.Int || part.kind == TypeKind.Double) {
+      const number = Number(piece);
+
+      return piece != "" && number.isOk();
+    }
+
+    const literal = this.typeSystem.store.literal(LiteralKind.String, piece);
+
+    return this.typeSystem.typeRelation.extends(literal, part);
+  }
+}

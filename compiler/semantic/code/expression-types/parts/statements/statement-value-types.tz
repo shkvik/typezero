@@ -1,0 +1,155 @@
+import { RequirementKind } from "../../types/expression-types.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class StatementValueTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public usedCheck(
+    expr: Expr,
+    type: Type,
+    at: int | undefined,
+    module: int,
+  ): void {
+    if (this.expressionTypes.expressionTypesContext.lenientCalls.has(expr.id)) {
+      return this.libraryUsedCheck(expr, type, at, module);
+    }
+
+    const isKept =
+      expr.kind == ExprKind.Assign ||
+      this.expressionTypes.types.statementRules.isTakingElement(expr);
+    if (isKept) {
+      return;
+    }
+
+    const defined = this.expressionTypes.types.typeQuestions.definedType(type);
+    const held = this.expressionTypes.types.statementRules.heldType(type);
+    if (held.kind != defined.kind) {
+      return;
+    }
+
+    this.expressionTypes.requirementTypes.requireOf(
+      defined,
+      RequirementKind.Unused,
+      "",
+    );
+
+    if (defined.kind == TypeKind.Promise) {
+      const promiseUsedError =
+        this.expressionTypes.types.statementRules.promiseUsedError(
+          expr,
+          this.expressionTypes.types.store.valueOf(defined),
+          at,
+          module,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, promiseUsedError);
+    }
+    if (defined.kind == TypeKind.Result) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.ResultUnused,
+        kNoDetails,
+      );
+    }
+  }
+
+  private libraryUsedCheck(
+    expr: Expr,
+    type: Type,
+    at: int | undefined,
+    module: int,
+  ): void {
+    const defined = this.expressionTypes.types.typeQuestions.definedType(type);
+    const loc = this.expressionTypes.types.statementRules.calleeLoc(expr);
+    if (!this.isValueMethodCall(expr, module)) {
+      return;
+    }
+    if (defined.kind == TypeKind.Array) {
+      const item = this.expressionTypes.types.typeQuestions.definedType(
+        this.expressionTypes.types.store.itemOf(defined),
+      );
+      if (item.kind == TypeKind.Promise) {
+        this.expressionTypes.errors.write(
+          module,
+          loc,
+          Code.PromisesNotAwaited,
+          kNoDetails,
+        );
+      }
+      if (
+        item.kind == TypeKind.Result &&
+        this.expressionTypes.types.statementRules.isMappingCall(expr)
+      ) {
+        this.expressionTypes.errors.write(
+          module,
+          loc,
+          Code.ResultsUnused,
+          kNoDetails,
+        );
+      }
+
+      return;
+    }
+    if (defined.kind != TypeKind.Promise) {
+      return;
+    }
+
+    const held = this.expressionTypes.types.statementRules.heldType(
+      this.expressionTypes.types.store.valueOf(defined),
+    );
+    if (held.kind == TypeKind.Result) {
+      return;
+    }
+
+    const text = this.expressionTypes.types.sourceTexts.statementText(
+      at,
+      module,
+    );
+    if (text == "") {
+      return this.expressionTypes.errors.write(
+        module,
+        loc,
+        Code.PromiseNotAwaited,
+        kNoDetails,
+      );
+    }
+
+    this.expressionTypes.errors.write(module, loc, Code.PromiseNotAwaitedHere, {
+      word: text,
+    });
+  }
+
+  private isValueMethodCall(expr: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const object = this.expressionTypes.expressionTyping.peekType(
+      objectExpr,
+      module,
+    );
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+
+    return base.kind == TypeKind.Array || base.kind == TypeKind.Promise;
+  }
+}

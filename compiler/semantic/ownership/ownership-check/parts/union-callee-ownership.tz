@@ -1,0 +1,146 @@
+import {
+  Expr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  CalleeKind,
+  CalleeParam,
+  LoanKind,
+  ParamMode,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+import {
+  kStrictModes,
+  kStrictResults,
+} from "../const/ownership-check.const.tz";
+import { kMaxBounds } from "../../../types/type-questions/const/type-questions.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class UnionCalleeOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public readonly receiverParts(object: Expr): Type[] {
+    const parts: Type[] = [];
+    const type = this.ownershipCheck.values.answers.typeOf(object);
+    if (type != undefined) {
+      this.addParts(type, parts, 0);
+    }
+
+    return parts;
+  }
+
+  private readonly addParts(type: Type, parts: Type[], depth: int): void {
+    for (const part of this.ownershipCheck.values.types.typeQuestions.definedParts(
+      type,
+    )) {
+      const bound = this.ownershipCheck.values.types.store.constraintOf(part);
+      if (bound != undefined && depth < kMaxBounds) {
+        this.addParts(bound, parts, depth + 1);
+
+        continue;
+      }
+      if (!parts.some((one) => one.id == part.id)) {
+        parts.push(part);
+      }
+    }
+  }
+
+  public unionCallee(
+    parts: Read<Type[]>,
+    callee: MemberExpr,
+    call: Expr,
+  ): Callee {
+    const first = parts[0];
+    if (first == undefined) {
+      return this.ownershipCheck.calleeOwnership.unknownCallee(call);
+    }
+
+    let joined = this.ownershipCheck.calleeOwnership.partCallee(
+      first,
+      callee,
+      call,
+    );
+
+    for (const part of parts.slice(1)) {
+      const next = this.ownershipCheck.calleeOwnership.partCallee(
+        part,
+        callee,
+        call,
+      );
+
+      joined = this.joinedCallee(joined, next);
+    }
+
+    return joined;
+  }
+
+  public readonly joinedCallee(
+    first: Read<Callee>,
+    second: Read<Callee>,
+  ): Callee {
+    const count = Math.max(first.params.length, second.params.length);
+    const params: CalleeParam[] = [];
+
+    for (let index: int = 0; index < count; index++) {
+      const one = this.ownershipCheck.callOwnership.paramAt(first, index);
+      const two = this.ownershipCheck.callOwnership.paramAt(second, index);
+
+      params.push({
+        mode: this.strictMode(one.mode, two.mode),
+        isRest: one.isRest || two.isRest,
+        isCallback: one.isCallback || two.isCallback,
+      });
+    }
+
+    const decls: FunctionDecl[] = this.calleeDecls(first).concat(
+      this.calleeDecls(second),
+    );
+
+    const receiver = this.strictReceiver(first.receiver, second.receiver);
+    const result = this.strictResult(first.result, second.result);
+    const isUnknown =
+      first.kind == CalleeKind.Unknown || second.kind == CalleeKind.Unknown;
+    if (isUnknown) {
+      return { kind: CalleeKind.Unknown, params, receiver, result };
+    }
+
+    return { kind: CalleeKind.Union, params, receiver, result, decls };
+  }
+
+  private readonly strictReceiver(first: LoanKind, second: LoanKind): LoanKind {
+    if (first == LoanKind.Exclusive) {
+      return first;
+    }
+
+    return second;
+  }
+
+  private readonly strictMode(first: ParamMode, second: ParamMode): ParamMode {
+    return (
+      kStrictModes.find((mode) => mode == first || mode == second) ?? first
+    );
+  }
+
+  private readonly strictResult(
+    first: ResultMode,
+    second: ResultMode,
+  ): ResultMode {
+    return (
+      kStrictResults.find((mode) => mode == first || mode == second) ?? first
+    );
+  }
+
+  public readonly calleeDecls(info: Read<Callee>): FunctionDecl[] {
+    switch (info.kind) {
+      case CalleeKind.Declared:
+        return [info.decl];
+      case CalleeKind.Union:
+        return info.decls.slice();
+      default:
+        return [];
+    }
+  }
+}

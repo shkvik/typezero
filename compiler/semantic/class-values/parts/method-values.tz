@@ -1,0 +1,231 @@
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  GiveKind,
+  ParameterKind,
+  Type,
+} from "../../../program/type/types/type.types.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class MethodValues {
+  private readonly compared: Set<int>;
+
+  constructor(private readonly classValues: ClassValues) {
+    this.compared = new Set<int>();
+  }
+
+  public methodsFound(): void {
+    const tree = this.classValues.values.types.program.tree;
+
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(id);
+      if (expr.kind == ExprKind.Call) {
+        this.reflectedKept(expr, module);
+      }
+      if (expr.kind == ExprKind.Binary) {
+        this.comparedNoted(expr);
+      }
+    }
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(id);
+      const isValue =
+        expr.kind == ExprKind.Member &&
+        !this.classValues.classValuesContext.callees.has(id);
+      if (
+        isValue &&
+        this.classValues.values.methodValueTypes.methodTaken(expr, module) !=
+          undefined
+      ) {
+        this.classValues.classValuesContext.methods.push({ id, module });
+      }
+    }
+  }
+
+  private comparedNoted(expr: BinaryExpr): void {
+    const tree = this.classValues.values.types.program.tree;
+    const isEquality = expr.op == BinaryOp.Eq || expr.op == BinaryOp.Ne;
+    const hasNothing =
+      tree.exprOf(expr.lhsId).kind == ExprKind.Undefined ||
+      tree.exprOf(expr.rhsId).kind == ExprKind.Undefined;
+    if (isEquality && !hasNothing) {
+      this.compared.add(expr.lhsId);
+      this.compared.add(expr.rhsId);
+    }
+  }
+
+  private reflectedKept(call: Expr, module: int): void {
+    const tree = this.classValues.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return;
+    }
+    if (
+      !this.classValues.classReflects.isReflect(
+        tree.exprOf(call.calleeId),
+        module,
+      )
+    ) {
+      return;
+    }
+
+    for (const arg of tree.argumentsOf(call.argsList)) {
+      this.classValues.classValuesContext.callees.add(arg.exprId);
+    }
+  }
+
+  public methodsWritten(): void {
+    for (const {
+      id,
+      module,
+    } of this.classValues.classValuesContext.methods.slice()) {
+      this.methodWritten(id, module);
+    }
+  }
+
+  private methodWritten(id: int, module: int): void {
+    const tree = this.classValues.values.types.program.tree;
+    const expr = tree.exprOf(id);
+    const type = this.classValues.values.methodValueTypes.methodTaken(
+      expr,
+      module,
+    );
+    if (type == undefined || expr.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+    const word = expr.name;
+    if (this.compared.has(id)) {
+      return this.classValues.classErrors.report(
+        module,
+        expr.loc,
+        Code.MethodCompared,
+        { word },
+      );
+    }
+    if (
+      expr.optional ||
+      !this.classValues.values.methodValueTypes.isFixedPath(object)
+    ) {
+      return this.classValues.classErrors.report(
+        module,
+        expr.loc,
+        Code.MethodOfMoment,
+        { word },
+      );
+    }
+
+    const start = this.pathStart(object);
+    const end = this.classValues.classTexts.wordEnd(module, expr.loc);
+    const shape = this.classValues.values.types.store.functionShapeOf(type);
+    const head = this.arrowHead(shape, module);
+    if (head == "") {
+      return this.classValues.classErrors.report(
+        module,
+        expr.loc,
+        Code.MethodOpenTypes,
+        { word },
+      );
+    }
+
+    const names = this.arrowNames(shape);
+
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      start,
+      start,
+      `(${head} => `,
+    );
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      end,
+      end,
+      `(${names.join(", ")}))`,
+    );
+  }
+
+  private readonly pathStart(expr: Expr): int {
+    if (expr.kind != ExprKind.Member) {
+      return expr.loc;
+    }
+
+    const object = this.classValues.values.types.program.tree.exprOf(
+      expr.objectId,
+    );
+
+    return this.pathStart(object);
+  }
+
+  private readonly arrowNames(shape: Read<FunctionShape>): string[] {
+    return shape.params.map((param, index) => {
+      if (param.kind == ParameterKind.Rest) {
+        return `...part${index}`;
+      }
+
+      return `part${index}`;
+    });
+  }
+
+  private arrowHead(shape: Read<FunctionShape>, module: int): string {
+    const writer = new TypeWriter();
+    const parts: string[] = [];
+
+    for (const param of shape.params) {
+      const name = `part${parts.length}`;
+      const type = this.nameHere(param.type, module);
+      const text = writer.passText(param.pass, type);
+      if (type == "") {
+        return "";
+      }
+      if (param.kind == ParameterKind.Rest) {
+        parts.push(`...${name}: ${text}`);
+      } else if (param.kind == ParameterKind.Optional) {
+        parts.push(`${name}?: ${text}`);
+      } else {
+        parts.push(`${name}: ${text}`);
+      }
+    }
+
+    const head = `(${parts.join(", ")})`;
+    if (shape.give != GiveKind.Read) {
+      return head;
+    }
+
+    const result = this.nameHere(shape.result, module);
+    if (result == "") {
+      return "";
+    }
+
+    return `${head}: Read<${result}>`;
+  }
+
+  private nameHere(type: Type, module: int): string {
+    if (!this.classValues.openMakers.isOpenType(type)) {
+      const name = this.classValues.classThunks.typeNamed(type);
+
+      this.classValues.classTexts.callUsed(name, module);
+
+      return name;
+    }
+
+    const writer = new TypeWriter();
+    const text = writer.text(this.classValues.values.types, type);
+    if (writer.used().length > 0) {
+      return "";
+    }
+
+    return text;
+  }
+}

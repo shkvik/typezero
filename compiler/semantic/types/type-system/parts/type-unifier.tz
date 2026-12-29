@@ -1,0 +1,307 @@
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { UnifyAnswer } from "../../type-unifier/types/type-unifier.types.tz";
+import { TypeSystem } from "../type-system.tz";
+
+export class TypeUnifier {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public unify(first: Type, second: Type): Type | undefined {
+    const known = this.shortUnify(first, second);
+    if (known.decided) {
+      return known.type;
+    }
+
+    const plainFirst = this.typeSystem.typeQuestions.definedType(first);
+    const plainSecond = this.typeSystem.typeQuestions.definedType(second);
+    const isResults =
+      plainFirst.kind == TypeKind.Result && plainSecond.kind == TypeKind.Result;
+    if (isResults && plainFirst.id != plainSecond.id) {
+      const result = this.resultUnify(plainFirst, plainSecond);
+
+      return this.optionalLike(first, second, result);
+    }
+
+    const base = this.baseUnify(plainFirst, plainSecond);
+
+    return this.optionalLike(first, second, base);
+  }
+
+  public unionUnify(first: Type, second: Type): Type | undefined {
+    const common = this.unify(first, second);
+    if (common != undefined) {
+      return common;
+    }
+
+    return this.unionFallback(first, second);
+  }
+
+  public unifierCommonType(first: Type, second: Type): Type | undefined {
+    if (this.typeSystem.typeConversion.converts(first, second)) {
+      return second;
+    }
+    if (this.typeSystem.typeConversion.converts(second, first)) {
+      return first;
+    }
+
+    return undefined;
+  }
+
+  private shortUnify(first: Type, second: Type): UnifyAnswer {
+    if (first.id == second.id) {
+      return this.unifierDecided(first);
+    }
+    if (first.kind == TypeKind.Error || second.kind == TypeKind.Error) {
+      const error = this.typeSystem.store.plain(TypeKind.Error);
+
+      return this.unifierDecided(error);
+    }
+    if (first.kind == TypeKind.Never) {
+      return this.unifierDecided(second);
+    }
+    if (second.kind == TypeKind.Never) {
+      return this.unifierDecided(first);
+    }
+    if (first.kind == TypeKind.Void || second.kind == TypeKind.Void) {
+      return this.unifierDecided(undefined);
+    }
+    if (first.kind == TypeKind.Undefined) {
+      const optional = this.typeSystem.typeQuestions.optional(second);
+
+      return this.unifierDecided(optional);
+    }
+    if (second.kind == TypeKind.Undefined) {
+      const optional = this.typeSystem.typeQuestions.optional(first);
+
+      return this.unifierDecided(optional);
+    }
+    if (first.kind == TypeKind.Unknown || second.kind == TypeKind.Unknown) {
+      const unknown = this.typeSystem.store.plain(TypeKind.Unknown);
+
+      return this.unifierDecided(unknown);
+    }
+
+    const plainFirst = this.typeSystem.typeQuestions.definedType(first);
+    const plainSecond = this.typeSystem.typeQuestions.definedType(second);
+    if (this.isChoice(plainFirst) || this.isChoice(plainSecond)) {
+      const wider = this.unifierCommonType(plainFirst, plainSecond);
+      const unified = this.optionalLike(first, second, wider);
+
+      return this.unifierDecided(unified);
+    }
+
+    const isText =
+      plainFirst.kind == TypeKind.String && plainSecond.kind == TypeKind.String;
+    if (isText) {
+      const unified = this.optionalLike(first, second, plainFirst);
+
+      return this.unifierDecided(unified);
+    }
+
+    return { decided: false };
+  }
+
+  private readonly unifierDecided(type: Type | undefined): UnifyAnswer {
+    return { decided: true, type };
+  }
+
+  private readonly isChoice(type: Type): boolean {
+    return type.kind == TypeKind.Literal || type.kind == TypeKind.Union;
+  }
+
+  private resultUnify(first: Type, second: Type): Type | undefined {
+    if (first.kind != TypeKind.Result || second.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const value = this.halfUnify(
+      this.typeSystem.store.valueOf(first),
+      this.typeSystem.store.valueOf(second),
+    );
+    const error = this.halfUnify(
+      this.typeSystem.store.errorOf(first),
+      this.typeSystem.store.errorOf(second),
+    );
+    if (value == undefined || error == undefined) {
+      return undefined;
+    }
+
+    return this.typeSystem.store.resultOf(value, error);
+  }
+
+  private halfUnify(first: Type, second: Type): Type | undefined {
+    if (first.id == second.id || second.kind == TypeKind.Never) {
+      return first;
+    }
+    if (first.kind == TypeKind.Never) {
+      return second;
+    }
+    if (first.kind == TypeKind.Void || second.kind == TypeKind.Void) {
+      return undefined;
+    }
+
+    const common = this.unionUnify(first, second);
+    if (common == undefined || common.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return common;
+  }
+
+  private baseUnify(first: Type, second: Type): Type | undefined {
+    if (first.id == second.id) {
+      return first;
+    }
+
+    return (
+      this.widerOfRelated(first, second) ??
+      this.widerJson(first, second) ??
+      this.commonParent(first, second) ??
+      this.widerArray(first, second) ??
+      this.settledPromise(first, second) ??
+      this.commonConstructor(first, second) ??
+      this.commonAnyObject(first, second)
+    );
+  }
+
+  private widerOfRelated(first: Type, second: Type): Type | undefined {
+    const isNumbers =
+      this.typeSystem.typeQuestions.isNumberLike(first) &&
+      this.typeSystem.typeQuestions.isNumberLike(second);
+    const isObjects =
+      this.typeSystem.typeQuestions.isObjectKind(first) &&
+      this.typeSystem.typeQuestions.isObjectKind(second);
+    const isIterators =
+      first.kind == TypeKind.Iterator && second.kind == TypeKind.Iterator;
+    if (!isNumbers && !isObjects && !isIterators) {
+      return undefined;
+    }
+
+    return this.unifierCommonType(first, second);
+  }
+
+  private widerJson(first: Type, second: Type): Type | undefined {
+    if (first.kind != TypeKind.Json && second.kind != TypeKind.Json) {
+      return undefined;
+    }
+
+    return this.unifierCommonType(second, first);
+  }
+
+  private commonParent(first: Type, second: Type): Type | undefined {
+    if (first.kind != TypeKind.Instance || second.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    let current: Type | undefined = first;
+
+    while (current != undefined) {
+      if (this.typeSystem.typeConversion.converts(second, current)) {
+        return current;
+      }
+
+      current = this.typeSystem.typeQuestions.baseClassOf(current);
+    }
+
+    return undefined;
+  }
+
+  private widerArray(first: Type, second: Type): Type | undefined {
+    if (first.kind != TypeKind.Array || second.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    return this.unifierCommonType(first, second);
+  }
+
+  private readonly settledPromise(first: Type, second: Type): Type | undefined {
+    if (first.kind != TypeKind.Promise || second.kind != TypeKind.Promise) {
+      return undefined;
+    }
+    if (this.typeSystem.store.valueOf(first).kind == TypeKind.Never) {
+      return second;
+    }
+    if (this.typeSystem.store.valueOf(second).kind == TypeKind.Never) {
+      return first;
+    }
+
+    return undefined;
+  }
+
+  private commonConstructor(first: Type, second: Type): Type | undefined {
+    if (first.kind != TypeKind.Class || second.kind != TypeKind.Class) {
+      return undefined;
+    }
+
+    const made = this.commonParent(
+      this.typeSystem.store.classInstanceOf(first),
+      this.typeSystem.store.classInstanceOf(second),
+    );
+    if (made == undefined) {
+      const any = this.typeSystem.store.plain(TypeKind.AnyObject);
+
+      return this.typeSystem.store.classOf(any, false);
+    }
+
+    return this.typeSystem.store.classOf(made, false);
+  }
+
+  private readonly commonAnyObject(
+    first: Type,
+    second: Type,
+  ): Type | undefined {
+    const hasAnyObject =
+      first.kind == TypeKind.AnyObject || second.kind == TypeKind.AnyObject;
+    const isReferences =
+      this.typeSystem.typeQuestions.isObjectReference(first) &&
+      this.typeSystem.typeQuestions.isObjectReference(second);
+    if (!hasAnyObject || !isReferences) {
+      return undefined;
+    }
+
+    return this.typeSystem.store.plain(TypeKind.AnyObject);
+  }
+
+  private unionFallback(first: Type, second: Type): Type | undefined {
+    if (first.kind == TypeKind.Error || second.kind == TypeKind.Error) {
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+    if (first.kind == TypeKind.Void || second.kind == TypeKind.Void) {
+      return undefined;
+    }
+
+    const plainFirst = this.typeSystem.typeQuestions.definedType(first);
+    const plainSecond = this.typeSystem.typeQuestions.definedType(second);
+    if (
+      this.typeSystem.typeQuestions.isNumberLike(plainFirst) &&
+      this.typeSystem.typeQuestions.isNumberLike(plainSecond)
+    ) {
+      return undefined;
+    }
+
+    const joined = this.typeSystem.store.unionOf([first, second]);
+    const problem = this.typeSystem.unionResolver.unionProblem(joined);
+    if (joined.kind == TypeKind.Error || problem != undefined) {
+      return undefined;
+    }
+
+    return joined;
+  }
+
+  private optionalLike(
+    first: Type,
+    second: Type,
+    base: Type | undefined,
+  ): Type | undefined {
+    if (base == undefined) {
+      return undefined;
+    }
+    if (
+      this.typeSystem.typeQuestions.isOptional(first) ||
+      this.typeSystem.typeQuestions.isOptional(second)
+    ) {
+      return this.typeSystem.typeQuestions.optional(base);
+    }
+
+    return base;
+  }
+}

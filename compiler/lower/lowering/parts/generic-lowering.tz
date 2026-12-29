@@ -1,0 +1,404 @@
+import {
+  PendingInstance,
+  Frame,
+  IrValue,
+  RuntimeTarget,
+} from "../types/lowering.types.tz";
+import { replace } from "tz:mem";
+import {
+  CallExpr,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  FunctionParameter,
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+
+export class GenericLowering {
+  private readonly wantedInstances: Set<string>;
+  private readonly pendingInstances: PendingInstance[];
+
+  constructor(private readonly lowering: Lowering) {
+    this.wantedInstances = new Set<string>();
+    this.pendingInstances = [];
+  }
+
+  public bound(type: Type): Type {
+    if (this.lowering.loweringContext.binding.size == 0) {
+      return type;
+    }
+
+    return this.lowering.values.types.typeSubstitution.substitute(
+      type,
+      this.lowering.loweringContext.binding,
+    );
+  }
+
+  public boundOrNone(type: Type | undefined): Type | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.bound(type);
+  }
+
+  public shapeWith(
+    shape: Read<FunctionShape>,
+    binding: Read<Map<int, Type>>,
+  ): FunctionShape {
+    const params: FunctionParameter[] = [];
+
+    for (const param of shape.params) {
+      const type = this.lowering.values.types.typeSubstitution.substitute(
+        param.type,
+        binding,
+      );
+      const bound = this.lowering.values.types.store.retyped(param, type);
+
+      params.push(bound);
+    }
+
+    const result = this.lowering.values.types.typeSubstitution.substitute(
+      shape.result,
+      binding,
+    );
+    const written = this.lowering.values.types.store.selfOf(shape);
+    const self = this.selfWith(written, binding);
+
+    return this.lowering.values.types.store.shaped(
+      self,
+      params,
+      result,
+      shape.give,
+    );
+  }
+
+  private selfWith(
+    self: Type | undefined,
+    binding: Read<Map<int, Type>>,
+  ): Type | undefined {
+    if (self == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.values.types.typeSubstitution.substitute(
+      self,
+      binding,
+    );
+  }
+
+  public readonly bindingOf(
+    params: Read<Type[]>,
+    args: Read<Type[]>,
+  ): Map<int, Type> {
+    const binding = new Map<int, Type>();
+
+    for (let index = 0; index < params.length; index++) {
+      const param = params[index];
+      const arg = args[index];
+      if (param != undefined && arg != undefined) {
+        binding.set(param.id, arg);
+      }
+    }
+
+    return binding;
+  }
+
+  public genericCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+    fn: FunctionDecl,
+    home: int,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const written = this.lowering.values.typeArgumentTypes
+      .typeArgumentsOf(frame.module, callee.loc)
+      ?.slice();
+    const declared = this.lowering.values.functionTypes.functionOf(
+      home,
+      fn.loc,
+    );
+    if (written == undefined || declared.kind != TypeKind.Function) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this generic function",
+      );
+
+      return undefined;
+    }
+
+    const params = this.lowering.values.types.typeSubstitution.parameterTypes(
+      home,
+      tree.typeParamsOf(fn.typeParamsList),
+    );
+    const args = written.map((type) => this.bound(type));
+    const binding = this.bindingOf(params, args);
+    const shape = this.shapeWith(
+      this.lowering.values.types.store.functionShapeOf(declared),
+      binding,
+    );
+    const name = this.instanceName(home, fn, args);
+
+    this.instanceWanted({ module: home, fn, name, params, args });
+
+    const kept: IrValue[] = [];
+    const given = this.lowering.callLowering.callArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      shape,
+      call.loc,
+      fn,
+      kept,
+    );
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const types = this.lowering.callLowering.shapeTypes(shape);
+    if (given == undefined || result == undefined || types == undefined) {
+      return undefined;
+    }
+
+    const made = this.lowering.ir.declare(name, result, types);
+    const value = frame.made.call(made, given);
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const returned = this.lowering.callLowering.callResult(
+      frame,
+      answer,
+      fn,
+      kept,
+    );
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+
+    return returned;
+  }
+
+  public runtimeFunctionCall(
+    frame: Read<Frame>,
+    target: RuntimeTarget,
+    items: Read<Type[]>,
+    given: Read<IrValue[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const { module, name } = target;
+    const homeId = this.moduleIdNamed(module);
+    const fn = this.functionNamed(homeId, name);
+    if (homeId == undefined || fn == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `${module} ${name}`,
+      );
+
+      return undefined;
+    }
+
+    this.lowering.ledgerLowering.helperNoted(
+      fn,
+      target.helper ?? CalleeKind.Signed,
+    );
+
+    const declared = this.lowering.values.functionTypes.functionOf(
+      homeId,
+      fn.loc,
+    );
+    if (declared.kind != TypeKind.Function) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `${module} ${name}`,
+      );
+
+      return undefined;
+    }
+
+    const params = this.lowering.values.types.typeSubstitution.parameterTypes(
+      homeId,
+      tree.typeParamsOf(fn.typeParamsList),
+    );
+    const args = items.slice();
+    const binding = this.bindingOf(params, args);
+    const shape = this.shapeWith(
+      this.lowering.values.types.store.functionShapeOf(declared),
+      binding,
+    );
+    const instance = this.instanceName(homeId, fn, args);
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const types = this.lowering.callLowering.shapeTypes(shape);
+    if (result == undefined || types == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `${module} ${name}`,
+      );
+
+      return undefined;
+    }
+
+    this.instanceWanted({ module: homeId, fn, name: instance, params, args });
+
+    const values: LLVMValue[] = [];
+
+    for (let index = 0; index < given.length; index++) {
+      const one = given[index];
+      const param = tree.paramsOf(fn.paramsList)[index];
+      if (one == undefined) {
+        continue;
+      }
+
+      const isLent =
+        param != undefined &&
+        this.lowering.functionLowering.isBorrowedParam(param);
+      const isMoved = one.owned == true;
+      if (
+        !isLent &&
+        !isMoved &&
+        this.lowering.memoryLowering.isManaged(one.tz)
+      ) {
+        const own = this.lowering.memoryLowering.owning(frame, one);
+
+        values.push(own.value);
+
+        continue;
+      }
+
+      values.push(one.value);
+    }
+
+    const made = this.lowering.ir.declare(instance, result, types);
+    const value = frame.made.call(made, values);
+    const answer: IrValue = { type: result, value, tz: shape.result };
+
+    return this.lowering.callLowering.callResult(frame, answer, fn, given);
+  }
+
+  public readonly moduleIdNamed(name: string): int | undefined {
+    const module = this.lowering.values.types.program.modules.find(
+      (one) => one.name == name,
+    );
+
+    return module?.id;
+  }
+
+  public readonly functionNamed(
+    module: int | undefined,
+    name: string,
+  ): FunctionDecl | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    if (module == undefined) {
+      return undefined;
+    }
+
+    const items =
+      this.lowering.values.types.program.modules[module]?.file.itemsList;
+
+    for (const item of tree.stmtsOf(items)) {
+      if (item.kind == StmtKind.Function && item.name == name) {
+        return item;
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly instanceName(
+    module: int,
+    fn: FunctionDecl,
+    args: Read<Type[]>,
+  ): string {
+    const base = this.lowering.functionLowering.functionName(module, fn.loc);
+    const ids = args.map((type) => `${type.id}`);
+
+    return `${base}.i${ids.join("_")}`;
+  }
+
+  public instanceWanted(instance: Own<PendingInstance>): void {
+    if (this.wantedInstances.has(instance.name)) {
+      return;
+    }
+
+    this.wantedInstances.add(instance.name);
+    this.pendingInstances.push(instance);
+  }
+
+  public instancesLowered(): void {
+    let next = this.pendingInstances.pop();
+
+    while (next != undefined) {
+      this.instanceLowered(next);
+      next = this.pendingInstances.pop();
+    }
+  }
+
+  private instanceLowered(instance: PendingInstance): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const fn = instance.fn;
+    const body = tree.blockAt(fn.bodyId);
+
+    const suffixAt = instance.name.lastIndexOf(".") + 1;
+
+    this.lowering.loweringContext.binding = this.bindingOf(
+      instance.params,
+      instance.args,
+    );
+    this.lowering.loweringContext.instanceModule = instance.module;
+    this.lowering.loweringContext.instanceStart = body?.loc ?? fn.loc;
+    this.lowering.loweringContext.instanceEnd = body?.end ?? fn.loc;
+    this.lowering.loweringContext.instanceSuffix =
+      instance.name.slice(suffixAt);
+    this.forgetExpressions();
+    this.instanceBody(instance);
+    this.lowering.loweringContext.binding = new Map<int, Type>();
+    this.lowering.loweringContext.instanceModule = -1;
+    this.lowering.loweringContext.instanceSuffix = "";
+    this.forgetExpressions();
+  }
+
+  private instanceBody(instance: PendingInstance): void {
+    const method = instance.method;
+    if (method == undefined) {
+      return this.lowering.functionLowering.functionLowered(
+        instance.module,
+        instance.fn,
+        instance.name,
+      );
+    }
+
+    const self = method.self;
+    if (self.kind != TypeKind.Instance) {
+      return;
+    }
+
+    this.lowering.classLowering.methodLowered(
+      self.module,
+      method.owner,
+      instance.fn,
+      instance.name,
+      self,
+    );
+  }
+
+  public forgetExpressions(): void {
+    replace(this.lowering.loweringContext.knownTypes, new Map<int, Type>());
+    replace(this.lowering.loweringContext.evaluated, new Map<int, IrValue>());
+  }
+
+  public readonly isInsideInstance(module: int, loc: int): boolean {
+    return (
+      module == this.lowering.loweringContext.instanceModule &&
+      loc > this.lowering.loweringContext.instanceStart &&
+      loc < this.lowering.loweringContext.instanceEnd
+    );
+  }
+}

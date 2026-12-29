@@ -1,0 +1,149 @@
+import { IntegerMath } from "../integer-math/integer-math.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { EventMarks } from "../../library/event-marks/event-marks.tz";
+import { IntervalMath } from "../../flow/interval-math/interval-math.tz";
+import { ProcessRules } from "../../library/process-rules/process-rules.tz";
+import { EmbeddedFiles } from "../../../load/embedded-files/embedded-files.tz";
+import { LibraryTables } from "../../library/library-tables/library-tables.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  ClassDecl,
+  ClassField,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  ConstructorCast,
+  FunctionDoor,
+  InitFrame,
+  InitializingVariable,
+  PendingCall,
+  StaticOwner,
+  SuperFrame,
+  ThisPlace,
+  ValueRecord,
+  ValueTarget,
+  VariableDoor,
+} from "./types/expression-types.types.tz";
+
+export class ExpressionTypesContext {
+  freedMade: int;
+  positionMethod: string;
+  positionMask: boolean[];
+  readonly selves: Type[];
+  facts: Map<string, Type>;
+  isIndexingOthers: boolean;
+  readonly openChains: int[];
+  readonly walking: string[];
+  readonly doorOrder: string[];
+  readonly heirs: StaticOwner[];
+  readonly recursions: string[];
+  readonly tupleCalls: Set<int>;
+  readonly integers: IntegerMath;
+  readonly process: ProcessRules;
+  readonly tables: LibraryTables;
+  readonly thisObjects: Set<int>;
+  readonly assumedCalls: string[];
+  readonly constKeys: Set<string>;
+  readonly eventMarks: EventMarks;
+  readonly lenientCalls: Set<int>;
+  readonly unusedYields: Set<int>;
+  readonly yieldOf: Map<int, int>;
+  readonly argumentExprs: Set<int>;
+  readonly calledBack: Set<string>;
+  readonly embedded: EmbeddedFiles;
+  readonly functionOrder: string[];
+  readonly initFrames: InitFrame[];
+  readonly intervals: IntervalMath;
+  readonly listedMatches: Set<int>;
+  readonly memberObjects: Set<int>;
+  readonly printedValues: Set<int>;
+  readonly thisPlaces: ThisPlace[];
+  readonly walkedClasses: Set<int>;
+  readonly partHomes: Map<int, int>;
+  readonly writtenTargets: Set<int>;
+  pathSources: Map<string, string[]>;
+  readonly fixedLengths: Set<string>;
+  readonly superFrames: SuperFrame[];
+  readonly wordItems: Map<int, Type>;
+  readonly staticFields: ClassField[];
+  readonly ownerClasses: StaticOwner[];
+  readonly pendingCalls: PendingCall[];
+  readonly closureTypes: Map<int, Type>;
+  readonly coveredSwitches: Set<string>;
+  readonly extendedClasses: Set<string>;
+  readonly openFunctions: FunctionDecl[];
+  readonly paramTypes: Map<string, Type>;
+  readonly currentMethods: FunctionDecl[];
+  readonly records: Map<int, ValueRecord>;
+  readonly doorTexts: Map<string, string[]>;
+  readonly doors: Map<string, VariableDoor>;
+  readonly methodParts: Map<int, ClassDecl>;
+  readonly metadataRecords: Map<string, Type>;
+  readonly constructorCasts: ConstructorCast[];
+  readonly initializing: InitializingVariable[];
+  readonly rootTargets: Map<string, ValueTarget>;
+  readonly functionDoors: Map<string, FunctionDoor>;
+  readonly typeArguments: Map<string, readonly Type[]>;
+
+  constructor() {
+    const integers = new IntegerMath();
+
+    this.freedMade = 0;
+    this.positionMethod = "";
+    this.positionMask = [];
+    this.selves = [];
+    this.facts = new Map<string, Type>();
+    this.isIndexingOthers = false;
+    this.openChains = [];
+    this.walking = [];
+    this.doorOrder = [];
+    this.heirs = [];
+    this.recursions = [];
+    this.tupleCalls = new Set<int>();
+    this.integers = integers;
+    this.process = new ProcessRules();
+    this.tables = new LibraryTables();
+    this.thisObjects = new Set<int>();
+    this.assumedCalls = [];
+    this.constKeys = new Set<string>();
+    this.eventMarks = new EventMarks();
+    this.lenientCalls = new Set<int>();
+    this.unusedYields = new Set<int>();
+    this.yieldOf = new Map<int, int>();
+    this.argumentExprs = new Set<int>();
+    this.calledBack = new Set<string>();
+    this.embedded = new EmbeddedFiles();
+    this.functionOrder = [];
+    this.initFrames = [];
+    this.intervals = new IntervalMath(integers);
+    this.listedMatches = new Set<int>();
+    this.memberObjects = new Set<int>();
+    this.printedValues = new Set<int>();
+    this.thisPlaces = [];
+    this.walkedClasses = new Set<int>();
+    this.partHomes = new Map<int, int>();
+    this.writtenTargets = new Set<int>();
+    this.pathSources = new Map<string, string[]>();
+    this.fixedLengths = new Set<string>();
+    this.superFrames = [];
+    this.wordItems = new Map<int, Type>();
+    this.staticFields = [];
+    this.ownerClasses = [];
+    this.pendingCalls = [];
+    this.closureTypes = new Map<int, Type>();
+    this.coveredSwitches = new Set<string>();
+    this.extendedClasses = new Set<string>();
+    this.openFunctions = [];
+    this.paramTypes = new Map<string, Type>();
+    this.currentMethods = [];
+    this.records = new Map<int, ValueRecord>();
+    this.doorTexts = new Map<string, string[]>();
+    this.doors = new Map<string, VariableDoor>();
+    this.methodParts = new Map<int, ClassDecl>();
+    this.metadataRecords = new Map<string, Type>();
+    this.constructorCasts = [];
+    this.initializing = [];
+    this.rootTargets = new Map<string, ValueTarget>();
+    this.functionDoors = new Map<string, FunctionDoor>();
+    this.typeArguments = new Map<string, readonly Type[]>();
+  }
+}

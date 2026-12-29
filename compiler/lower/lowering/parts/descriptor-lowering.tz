@@ -1,0 +1,200 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kDescriptorLayout,
+  kFlagType,
+  kHandleKind,
+  kHandleLayout,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { DescriptorShape } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class DescriptorLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public descriptor(type: Type): LLVMValue | undefined {
+    if (type.kind == TypeKind.Result) {
+      return this.lowering.resultLowering.resultDescriptor(type);
+    }
+
+    const plain = this.lowering.typeLowering.widened(type);
+    const known = this.lowering.loweringContext.descriptors.get(plain.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    if (
+      this.lowering.foreignLowering.isHandleType(plain) ||
+      this.lowering.fixedLowering.isFixed(plain)
+    ) {
+      return this.handleDescriptor(plain);
+    }
+    if (this.lowering.recordLowering.isInPlace(plain)) {
+      return this.lowering.recordLowering.recordDescriptor(plain);
+    }
+
+    const shape = this.descriptorShape(plain);
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    const name = this.lowering.ir.uniqueName("tz.type.");
+    const inner = shape.inner ?? this.lowering.ir.zero(kPointerType);
+    const value = this.lowering.ir.constStruct([
+      this.lowering.ir.integer(kFlagType, `${shape.kind}`),
+      this.lowering.ir.integer(kFlagType, `${shape.size}`),
+      inner,
+    ]);
+    const global = this.lowering.ir.global(
+      name,
+      kDescriptorLayout,
+      value,
+      true,
+    );
+
+    this.lowering.loweringContext.descriptors.set(plain.id, global);
+
+    return global;
+  }
+
+  private handleDescriptor(type: Type): LLVMValue {
+    let label = "";
+
+    if (type.kind == TypeKind.Instance) {
+      label = type.name;
+    }
+
+    const name = this.lowering.ir.uniqueName("tz.type.");
+    const base = this.lowering.ir.constStruct([
+      this.lowering.ir.integer(kFlagType, `${kHandleKind}`),
+      this.lowering.ir.integer(kFlagType, "8"),
+      this.lowering.ir.zero(kPointerType),
+    ]);
+    const length = Buffer.from(label, "utf8").length;
+    const value = this.lowering.ir.constStruct([
+      base,
+      this.lowering.layoutDescriptorLowering.cText(label),
+      this.lowering.ir.integer(kFlagType, `${length}`),
+    ]);
+    const global = this.lowering.ir.global(name, kHandleLayout, value, true);
+
+    this.lowering.loweringContext.descriptors.set(type.id, global);
+
+    return global;
+  }
+
+  private descriptorShape(type: Type): DescriptorShape | undefined {
+    switch (type.kind) {
+      case TypeKind.Int:
+        return {
+          kind: this.integerKind(type.bits, type.unsigned),
+          size: type.bits >> 3,
+        };
+      case TypeKind.Double:
+        return { kind: 3, size: 8 };
+      case TypeKind.Boolean:
+        return { kind: 4, size: 1 };
+      case TypeKind.String:
+        return { kind: 5, size: 16 };
+      case TypeKind.Decimal:
+        return { kind: 11, size: 16 };
+      case TypeKind.Array: {
+        const inner = this.descriptor(
+          this.lowering.values.types.store.itemOf(type),
+        );
+        if (inner == undefined) {
+          return undefined;
+        }
+
+        return { kind: 6, size: 8, inner };
+      }
+      case TypeKind.Undefined:
+        return { kind: 8, size: 1 };
+      case TypeKind.Instance:
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+      case TypeKind.Json:
+      case TypeKind.Function:
+        return { kind: 10, size: 8 };
+      case TypeKind.Dict:
+        return { kind: 10, size: 8, inner: this.mapDescriptor(type) };
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return { kind: 10, size: 8 };
+      case TypeKind.Unknown:
+        return this.optionalShape(type);
+      case TypeKind.Union:
+        return this.unionShape(type);
+      default:
+        return undefined;
+    }
+  }
+
+  private mapDescriptor(type: Type): LLVMValue | undefined {
+    if (!this.lowering.mapLowering.isTzMap(type)) {
+      return undefined;
+    }
+
+    const none = this.lowering.ir.zero(kPointerType);
+    const key = this.descriptor(this.lowering.values.types.store.keyOf(type));
+    let value = none;
+
+    if (!this.lowering.mapLowering.isTzSet(type)) {
+      const item = this.lowering.values.types.store.valueOf(type);
+
+      value = this.descriptor(item) ?? none;
+    }
+
+    let mark = none;
+
+    if (this.lowering.recordTableLowering.isTable(type)) {
+      mark = key ?? none;
+    }
+
+    const parts = [key ?? none, value, mark];
+    const pair = this.lowering.ir.constStruct(parts);
+    const name = this.lowering.ir.uniqueName("tz.map.");
+
+    return this.lowering.ir.global(name, "{ ptr, ptr, ptr }", pair, true);
+  }
+
+  private unionShape(type: Type): DescriptorShape | undefined {
+    if (this.lowering.typeLowering.isObjectLike(type)) {
+      return { kind: 10, size: 8 };
+    }
+
+    return this.optionalShape(type);
+  }
+
+  private optionalShape(type: Type): DescriptorShape | undefined {
+    const inner = this.lowering.optionalLowering.optionalInner(type);
+    if (inner == undefined) {
+      return undefined;
+    }
+
+    const described = this.descriptor(inner);
+    if (described == undefined) {
+      return undefined;
+    }
+
+    return {
+      kind: 7,
+      size: this.lowering.typeLowering.sizeOf(type),
+      inner: described,
+    };
+  }
+
+  private readonly integerKind(bits: int, isUnsigned: boolean): int {
+    switch (bits) {
+      case 8:
+        return this.lowering.arrayLowering.choose(isUnsigned, 20, 18);
+      case 16:
+        return this.lowering.arrayLowering.choose(isUnsigned, 21, 19);
+      case 32:
+        return this.lowering.arrayLowering.choose(isUnsigned, 22, 1);
+      default:
+        return this.lowering.arrayLowering.choose(isUnsigned, 23, 2);
+    }
+  }
+}

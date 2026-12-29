@@ -170,5 +170,5 @@ naturals().filter(n => n % 3 == 0).map(n => n * n).take(4).toArray()   // [0, 9,
   написанному через `next()`. На каждое компилятор говорит «is not done yet».
 - Тело цикла повторяется в коде у каждого `yield`; больше ста повторений для одного цикла
   компилятор не делает.
-- Код — lowering.partial.generators.tz и lowering.partial.generator-sources.tz, тест —
+- Код — generator-lowering.tz и generator-source-lowering.tz, тест —
   run/generator_loops.

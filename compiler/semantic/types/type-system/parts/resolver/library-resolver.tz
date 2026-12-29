@@ -1,0 +1,142 @@
+import { TypeParamDecl } from "../../../../../program/ast/types/ast.types.types.tz";
+import { DeclaredClass } from "../../../../../program/ast/types/ast.types.declarations.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
+import { Type } from "../../../../../program/type/types/type.types.tz";
+import {
+  ClassHome,
+  LibraryAlias,
+  LibraryClass,
+} from "../../../type-resolver/types/type-resolver.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class LibraryResolver {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public libraryShape(name: string, args: Own<Type[]>): Type | undefined {
+    const tree = this.typeSystem.program.tree;
+
+    const module = this.typeSystem.typeSystemContext.globals.get(name);
+    if (module == undefined) {
+      return undefined;
+    }
+
+    const found = this.typeSystem.moduleTypeResolver
+      .record(module)
+      ?.declarations.get(name);
+    if (found == undefined || found.kind != StmtKind.TypeAlias) {
+      return undefined;
+    }
+    const typeParams = tree.typeParamsOf(found.typeParamsList);
+    if (typeParams.length != args.length) {
+      return undefined;
+    }
+
+    this.typeSystem.errors.beginTrial();
+
+    const shape = this.typeSystem.aliasResolver.alias(
+      module,
+      found,
+      args,
+      false,
+    );
+
+    this.typeSystem.errors.endTrial();
+
+    return shape;
+  }
+
+  public readonly isLibraryShape(type: Type): boolean {
+    return this.typeSystem.typeSystemContext.libraryShapes.has(type.id);
+  }
+
+  public readonly libraryAlias(name: string): LibraryAlias | undefined {
+    const module = this.typeSystem.typeSystemContext.globals.get(name);
+    if (module == undefined) {
+      return undefined;
+    }
+
+    const decl = this.typeSystem.typeSystemContext.records
+      .get(module)
+      ?.declarations.get(name);
+    if (decl == undefined || decl.kind != StmtKind.TypeAlias) {
+      return undefined;
+    }
+
+    return { module, decl };
+  }
+
+  public readonly libraryClass(name: string): LibraryClass | undefined {
+    const module = this.typeSystem.typeSystemContext.globals.get(name);
+    if (module == undefined) {
+      return undefined;
+    }
+
+    const declared = this.typeSystem.typeSystemContext.records
+      .get(module)
+      ?.classes.get(name);
+    if (declared == undefined) {
+      return undefined;
+    }
+
+    return { module, declared };
+  }
+
+  public libraryInstance(name: string, args: Read<Type[]>): Type | undefined {
+    const found = this.libraryClass(name);
+    if (found == undefined) {
+      return undefined;
+    }
+
+    return this.declaredInstance(found.module, found.declared, args);
+  }
+
+  public declaredInstance(
+    module: int,
+    declared: DeclaredClass,
+    args: Read<Type[]>,
+  ): Type | undefined {
+    const tree = this.typeSystem.program.tree;
+
+    const typeParams = tree.typeParamsOf(declared.typeParamsList);
+    if (!this.isFilling(typeParams, args)) {
+      return undefined;
+    }
+
+    const name = declared.name;
+    const parents = this.typeSystem.declaredResolver.parentRefs(
+      tree.typeRefAt(declared.baseId),
+      tree.typeRefsOf(declared.implementedList),
+    );
+    const home: ClassHome = { module, name, loc: declared.loc };
+
+    this.typeSystem.errors.beginTrial();
+
+    const instance = this.typeSystem.declaredResolver.instance(
+      home,
+      tree.typeParamsOf(declared.typeParamsList),
+      args,
+      parents,
+    );
+
+    this.typeSystem.errors.endTrial();
+
+    return instance;
+  }
+
+  private readonly isFilling(
+    params: Read<TypeParamDecl[]>,
+    args: Read<Type[]>,
+  ): boolean {
+    const tree = this.typeSystem.program.tree;
+
+    if (args.length > params.length) {
+      return false;
+    }
+
+    const missing = params.slice(args.length);
+
+    return missing.every(
+      (param) => tree.typeRefAt(param.defaultTypeId) != undefined,
+    );
+  }
+}

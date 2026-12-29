@@ -1,0 +1,619 @@
+import {
+  CallArgument,
+  CallExpr,
+  ExprKind,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BodySource,
+  FunctionDecl,
+  Param,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  TypeMark,
+  TypeRef,
+} from "../../../program/ast/types/ast.types.types.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import {
+  FunctionParameter,
+  FunctionShape,
+  ParameterKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kDecimalName,
+  kErrName,
+  kOkName,
+  kPointerType,
+  kRuntimeModules,
+  kSystemModulePrefix,
+  kGeneratorValue,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, PassRule } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class CallLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public callValue(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (this.lowering.inheritanceLowering.isSuperName(call)) {
+      return this.lowering.inheritanceLowering.superCall(frame, call);
+    }
+    if (
+      this.lowering.generatorSourceLowering.generatorSource(frame, call) !=
+      undefined
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        kGeneratorValue,
+      );
+
+      return undefined;
+    }
+
+    const superMember = this.lowering.inheritanceLowering.isSuperMember(call);
+    if (superMember != undefined) {
+      return this.lowering.inheritanceLowering.superMethodCall(
+        frame,
+        call,
+        superMember,
+      );
+    }
+    if (callee.kind == ExprKind.Member) {
+      return this.lowering.memberCallLowering.memberCall(frame, call);
+    }
+    if (callee.kind != ExprKind.Name) {
+      return this.lowering.closureLowering.closureCall(frame, call, callee);
+    }
+
+    return this.namedCall(frame, call, callee);
+  }
+
+  private namedCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      callee,
+      frame.module,
+    );
+    const opened =
+      this.lowering.values.types.program.modules[target?.module ?? -1];
+    const isValue =
+      target != undefined &&
+      opened != undefined &&
+      (!opened.source.isLibrary || target.module == frame.module) &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (isValue) {
+      return this.lowering.closureLowering.closureCall(frame, call, callee);
+    }
+
+    const isOwn =
+      target != undefined &&
+      target.kind == SymbolKind.Function &&
+      opened != undefined &&
+      (!opened.source.isLibrary || kRuntimeModules.includes(opened.name));
+    if (callee.name == kDecimalName && !isOwn) {
+      return this.lowering.decimalLowering.decimalOf(frame, call);
+    }
+    if (callee.name == kOkName && !isOwn) {
+      return this.lowering.resultLowering.resultMade(frame, call, true);
+    }
+    if (callee.name == kErrName && !isOwn) {
+      return this.lowering.resultLowering.resultMade(frame, call, false);
+    }
+    const isSystem =
+      opened != undefined && opened.name.startsWith(kSystemModulePrefix);
+    if (target != undefined && !isOwn && !isSystem) {
+      return this.lowering.libraryCallLowering.libraryCall(
+        frame,
+        call,
+        callee,
+        target.module,
+      );
+    }
+    if (target == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this function",
+      );
+
+      return undefined;
+    }
+
+    const shape = this.lowering.functionLowering.shapeOf(
+      target.module,
+      target.loc,
+    );
+    if (shape == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call",
+      );
+
+      return undefined;
+    }
+
+    const foreign = this.lowering.foreignLowering.declaredFunction(
+      target.module,
+      target.loc,
+    );
+    const isBodiless =
+      foreign != undefined && foreign.bodySource != BodySource.Written;
+    if (foreign != undefined && (isSystem || isBodiless)) {
+      return this.lowering.foreignLowering.foreignCall(
+        frame,
+        call,
+        foreign,
+        shape,
+      );
+    }
+    if (
+      foreign != undefined &&
+      tree.typeParamsOf(foreign.typeParamsList).length > 0
+    ) {
+      return this.lowering.genericLowering.genericCall(
+        frame,
+        call,
+        callee,
+        foreign,
+        target.module,
+      );
+    }
+
+    const known = this.lowering.values.declaredFunctionTypes.functionDeclAt(
+      target.module,
+      target.loc,
+    );
+    const calleeDecl = known ?? foreign;
+    const kept: IrValue[] = [];
+    const args = this.callArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      shape,
+      call.loc,
+      calleeDecl,
+      kept,
+    );
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.shapeTypes(shape);
+    if (args == undefined || result == undefined || params == undefined) {
+      return undefined;
+    }
+
+    const name = this.lowering.functionLowering.functionName(
+      target.module,
+      target.loc,
+    );
+    const declared = this.lowering.ir.declare(name, result, params);
+    const value = frame.made.call(declared, args);
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const made = this.callResult(frame, answer, calleeDecl, kept);
+
+    if (
+      opened != undefined &&
+      opened.source.isLibrary &&
+      calleeDecl != undefined
+    ) {
+      this.lowering.genericLowering.instanceWanted({
+        module: target.module,
+        fn: calleeDecl,
+        name,
+        params: [],
+        args: [],
+      });
+    }
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+
+    return made;
+  }
+
+  public readonly isLending(fn: FunctionDecl | undefined): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    const ref = tree.typeRefAt(fn?.returnTypeId);
+    if (ref == undefined) {
+      return false;
+    }
+
+    return this.isLendingRef(ref);
+  }
+
+  private readonly isLendingRef(ref: TypeRef): boolean {
+    const mark = this.lowering.values.types.program.tree.markOf(ref);
+
+    return mark == TypeMark.Read || mark == TypeMark.Mut;
+  }
+
+  public receiverResult(
+    frame: Read<Frame>,
+    answer: IrValue,
+    decl: FunctionDecl | undefined,
+    temporaries: Read<IrValue[]>,
+    receiver: Read<IrValue>,
+  ): IrValue {
+    if (!this.isLendingThis(decl)) {
+      return this.callResult(frame, answer, decl, temporaries);
+    }
+
+    const { type, value, tz } = answer;
+    const lent: IrValue = { type, value, tz, owned: false };
+    if (receiver.isStatic == true) {
+      return this.lowering.arenaLowering.staticValue(lent);
+    }
+
+    return this.lentResult(frame, lent, [receiver]);
+  }
+
+  public readonly isLendingThis(fn: FunctionDecl | undefined): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (fn == undefined || !this.isLending(fn)) {
+      return false;
+    }
+
+    return !tree
+      .paramsOf(fn.paramsList)
+      .some((param) => this.isLentRef(tree.typeRefAt(param.typeId)));
+  }
+
+  private readonly isLentRef(ref: TypeRef | undefined): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    return tree.markOf(ref) == TypeMark.Lent;
+  }
+
+  public callResult(
+    frame: Read<Frame>,
+    answer: IrValue,
+    decl: FunctionDecl | undefined,
+    temporaries: Read<IrValue[]>,
+  ): IrValue {
+    return this.givenResult(frame, answer, this.isLending(decl), temporaries);
+  }
+
+  public givenResult(
+    frame: Read<Frame>,
+    answer: IrValue,
+    isLending: boolean,
+    temporaries: Read<IrValue[]>,
+  ): IrValue {
+    const { type, value, tz } = answer;
+    if (!isLending) {
+      return { type, value, tz, owned: true };
+    }
+
+    const lent: IrValue = { type, value, tz, owned: false };
+
+    return this.lentResult(frame, lent, temporaries);
+  }
+
+  private lentResult(
+    frame: Read<Frame>,
+    lent: IrValue,
+    sources: Read<IrValue[]>,
+  ): IrValue {
+    const isFromTemporary = sources.some(
+      (one) =>
+        (one.owned == true || one.ownedFlag != undefined) &&
+        this.lowering.memoryLowering.isManaged(one.tz),
+    );
+    if (!isFromTemporary || !this.lowering.values.traitTypes.isCopy(lent.tz)) {
+      return lent;
+    }
+
+    return this.lowering.memoryLowering.owning(frame, lent);
+  }
+
+  public shapeProblem(shape: Read<FunctionShape>): string {
+    const types = [shape.result].concat(shape.params.map((one) => one.type));
+    const failed = types.find(
+      (type) => this.lowering.typeLowering.irType(type) == undefined,
+    );
+    if (failed == undefined) {
+      return "optional parameter";
+    }
+
+    return this.lowering.typeLowering.kindName(failed);
+  }
+
+  public shapeTypes(shape: Read<FunctionShape>): string[] | undefined {
+    const types: string[] = [];
+
+    for (const param of shape.params) {
+      const passed = this.lowering.functionLowering.passedType(param);
+      const type = this.lowering.typeLowering.irType(passed);
+      if (type == undefined) {
+        return undefined;
+      }
+      if (this.lowering.recordPlaceLowering.isMovedRecord(passed)) {
+        types.push(kPointerType);
+
+        continue;
+      }
+
+      types.push(type);
+    }
+
+    return types;
+  }
+
+  public callArguments(
+    frame: Frame,
+    passed: Read<CallArgument[]>,
+    shape: Read<FunctionShape>,
+    loc: int,
+    callee: FunctionDecl | undefined,
+    kept: IrValue[],
+  ): LLVMValue[] | undefined {
+    return this.passedArguments(
+      frame,
+      passed,
+      shape,
+      loc,
+      callee,
+      kept,
+      PassRule.Declared,
+    );
+  }
+
+  public passedArguments(
+    frame: Frame,
+    passed: Read<CallArgument[]>,
+    shape: Read<FunctionShape>,
+    loc: int,
+    callee: FunctionDecl | undefined,
+    kept: IrValue[],
+    rule: PassRule,
+  ): LLVMValue[] | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const args: LLVMValue[] = [];
+    const hasRest = this.lowering.values.types.store.takesRest(shape);
+    if (passed.length > shape.params.length && !hasRest) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "these arguments",
+      );
+
+      return undefined;
+    }
+
+    for (let index = 0; index < shape.params.length; index++) {
+      const arg = passed[index];
+      const param = shape.params[index];
+      if (param == undefined) {
+        return undefined;
+      }
+
+      const wanted = this.lowering.functionLowering.passedType(param);
+      if (param.kind == ParameterKind.Rest) {
+        const rest = this.restArray(frame, passed.slice(index), wanted, loc);
+        if (rest == undefined) {
+          return undefined;
+        }
+
+        args.push(rest.value);
+
+        return args;
+      }
+      if (arg == undefined) {
+        const missing = this.missingArgument(frame, param, wanted, loc);
+        if (missing == undefined) {
+          return undefined;
+        }
+
+        args.push(missing);
+
+        continue;
+      }
+      if (arg.spread) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          loc,
+          "a spread argument",
+        );
+
+        return undefined;
+      }
+
+      const declared = tree.paramsOf(callee?.paramsList)[index];
+      if (this.lowering.recordPlaceLowering.isMovedRecord(wanted)) {
+        const address = this.lowering.recordPlaceLowering.recordArgument(
+          frame,
+          tree.exprOf(arg.exprId),
+          wanted,
+          declared,
+          kept,
+        );
+        if (address == undefined) {
+          return undefined;
+        }
+
+        args.push(address);
+
+        continue;
+      }
+
+      const isLent =
+        this.isLentArgument(rule, declared, param) &&
+        this.lowering.memoryLowering.isManaged(wanted);
+      const given = this.lowering.optionalLowering.argumentValue(
+        frame,
+        tree.exprOf(arg.exprId),
+        wanted,
+        isLent,
+      );
+      if (given == undefined) {
+        return undefined;
+      }
+
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        given,
+        wanted,
+        tree.exprOf(arg.exprId).loc,
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+      if (isLent) {
+        const lent = this.lowering.optionalLowering.withOwnedFlag(
+          value,
+          given.ownedFlag,
+        );
+
+        kept.push(lent);
+        args.push(value.value);
+
+        continue;
+      }
+
+      const owned = this.lowering.memoryLowering.owning(frame, value);
+
+      args.push(owned.value);
+    }
+
+    return args;
+  }
+
+  private restArray(
+    frame: Frame,
+    passed: Read<CallArgument[]>,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const item = this.lowering.arrayLowering.itemOf(type);
+    const descriptor = this.lowering.arrayLowering.descriptorOfArray(type);
+    if (item == undefined || descriptor == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "these arguments",
+      );
+
+      return undefined;
+    }
+    if (
+      this.lowering.memoryLowering.isManaged(item) &&
+      !this.lowering.values.traitTypes.isCopy(item)
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a rest of values that are not copied",
+      );
+
+      return undefined;
+    }
+
+    const array = this.lowering.arrayMethodLowering.emptyArray(
+      frame,
+      descriptor,
+    );
+
+    this.lowering.ledgerLowering.arrayNoted(array, type);
+
+    for (const argument of passed) {
+      if (
+        !this.lowering.arrayLowering.itemAdded(frame, array, argument, type)
+      ) {
+        return undefined;
+      }
+    }
+
+    return this.lowering.actLockLowering.arrayMade(frame, array, type);
+  }
+
+  public readonly isLentArgument(
+    rule: PassRule,
+    declared: Param | undefined,
+    param: FunctionParameter,
+  ): boolean {
+    if (rule == PassRule.Typed) {
+      return !this.lowering.functionLowering.isGivenPass(param.pass);
+    }
+
+    return (
+      declared != undefined &&
+      this.lowering.functionLowering.isBorrowedParam(declared)
+    );
+  }
+
+  private missingArgument(
+    frame: Read<Frame>,
+    param: FunctionParameter,
+    wanted: Type,
+    loc: int,
+  ): LLVMValue | undefined {
+    const type = this.lowering.typeLowering.irType(wanted);
+    if (param.kind != ParameterKind.Optional || type == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "these arguments",
+      );
+
+      return undefined;
+    }
+
+    return this.lowering.ir.zero(type);
+  }
+
+  public fieldTypeIn(object: Type, name: string): Type | undefined {
+    const part =
+      this.lowering.values.types.typeQuestions.definedParts(object)[0];
+    const isObject =
+      part?.kind == TypeKind.Instance || part?.kind == TypeKind.Object;
+    if (part == undefined || !isObject) {
+      return undefined;
+    }
+
+    return this.lowering.layoutLowering.layoutField(
+      this.lowering.recordLowering.partLayoutOf(part),
+      name,
+    )?.type;
+  }
+
+  public calledName(call: CallExpr): string {
+    const tree = this.lowering.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return "?";
+    }
+
+    const objectExpr = tree.exprOf(callee.objectId);
+    const object = this.lowering.chainLowering.typeOf(objectExpr);
+    const kind = this.lowering.typeLowering.kindName(object);
+
+    return `${kind}.${callee.name}`;
+  }
+
+  public runtimeValue(
+    frame: Read<Frame>,
+    name: string,
+    result: string,
+    args: Read<IrValue[]>,
+  ): LLVMValue {
+    const params = args.map((arg) => arg.type);
+    const given = args.map((arg) => arg.value);
+    const callee = this.lowering.ir.declare(name, result, params);
+
+    return frame.made.call(callee, given);
+  }
+}

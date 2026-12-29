@@ -1,0 +1,182 @@
+import {
+  BinaryExpr,
+  Expr,
+  ExprKind,
+  UnaryExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class KeyOperatorTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public keyInTyped(expr: BinaryExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const boolean = this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    const rhs = tree.exprOf(expr.rhsId);
+    const object = this.expressionTypes.expressionTyping.typed(
+      rhs,
+      undefined,
+      module,
+    );
+
+    const lhsExpr = tree.exprOf(expr.lhsId);
+
+    this.expressionTypes.walkTypes.walkedPart(lhsExpr, module);
+
+    if (this.expressionTypes.dictRuleTypes.dictInCheck(expr, object, module)) {
+      return boolean;
+    }
+    if (this.expressionTypes.jsFormTypes.listInCheck(expr, object, module)) {
+      return boolean;
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const isUnion = object.kind == TypeKind.Union;
+
+    if (lhs.kind == ExprKind.StringLit && object.kind == TypeKind.Union) {
+      this.expressionTypes.variantTypes.unionInCheck(
+        expr,
+        lhs.value,
+        object,
+        module,
+      );
+    }
+    if (lhs.kind != ExprKind.StringLit || object.kind != TypeKind.Object) {
+      return boolean;
+    }
+    if (
+      isUnion ||
+      this.expressionTypes.types.libraryResolver.isLibraryShape(object)
+    ) {
+      return boolean;
+    }
+
+    const name = lhs.value;
+    const field = this.expressionTypes.types.store
+      .fieldsOf(object)
+      .find((one) => one.name == name);
+    if (field == undefined) {
+      const first = this.expressionTypes.types.typeText.typeText(object);
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.InObjectFalse, {
+        word: name,
+        first,
+      });
+
+      return boolean;
+    }
+    if (
+      field.optional ||
+      this.expressionTypes.types.typeQuestions.isOptional(field.type)
+    ) {
+      const rhsExpr = tree.exprOf(expr.rhsId);
+      const word = `${this.expressionTypes.types.sourceTexts.sourceTupleText(rhsExpr)}.${name}`;
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.InObjectMaybe, {
+        word,
+      });
+
+      return boolean;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.InObjectTrue,
+      kNoDetails,
+    );
+
+    return boolean;
+  }
+
+  public deleteTyped(expr: UnaryExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = tree.exprOf(expr.operandId);
+    const boolean = this.expressionTypes.types.store.plain(TypeKind.Boolean);
+
+    this.expressionTypes.writtenNameTypes.forgetFieldsNamed(target, module);
+
+    if (this.expressionTypes.dictRuleTypes.dictDeleteCheck(expr, module)) {
+      return boolean;
+    }
+    if (
+      this.expressionTypes.jsFormTypes.plainDeleteCheck(expr, target, module)
+    ) {
+      return boolean;
+    }
+    if (target.kind == ExprKind.Index) {
+      if (
+        this.expressionTypes.jsFormTypes.indexDeleteCheck(expr, target, module)
+      ) {
+        return boolean;
+      }
+    }
+
+    const name = this.deletedName(target, module);
+    const holder = this.expressionTypes.types.indexRules.deletedHolder(target);
+    if (name == undefined || holder == undefined) {
+      return boolean;
+    }
+
+    const object = this.expressionTypes.expressionTyping.typed(
+      holder,
+      undefined,
+      module,
+    );
+    if (
+      object.kind != TypeKind.Object ||
+      this.expressionTypes.types.libraryResolver.isLibraryShape(object)
+    ) {
+      return boolean;
+    }
+
+    const field = this.expressionTypes.types.store
+      .fieldsOf(object)
+      .find((one) => one.name == name);
+    if (field == undefined) {
+      return boolean;
+    }
+    if (
+      field.optional ||
+      this.expressionTypes.types.typeQuestions.isOptional(field.type)
+    ) {
+      const first = `${this.expressionTypes.types.sourceTexts.sourceTupleText(holder)}.${name}`;
+
+      this.expressionTypes.errors.write(module, expr.loc, Code.DeleteOptional, {
+        word: name,
+        first,
+      });
+
+      return boolean;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.DeleteRequired, {
+      word: name,
+    });
+
+    return boolean;
+  }
+
+  private deletedName(target: Expr, module: int): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (target.kind == ExprKind.Member) {
+      return target.name;
+    }
+    if (target.kind == ExprKind.Index) {
+      const index = tree.exprOf(target.indexId);
+
+      return this.expressionTypes.objectTypes.constantKey(index, module);
+    }
+
+    return undefined;
+  }
+}

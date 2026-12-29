@@ -1,0 +1,664 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionParameter,
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kNoPlace } from "../../../../code/expression-types/const/expression-types.const.tz";
+import {
+  kEmitName,
+  kListenerQueries,
+  kEmitterBaseName,
+  kEmitterName,
+  kEventsModule,
+  kEventTargetName,
+  kWebModule,
+  kEventName,
+  kTargetListenerMethods,
+  kDataEvent,
+  kStreamEmitterName,
+  kStreamModule,
+  kErrorEvent,
+  kOffName,
+  kRemoveListenerName,
+} from "../../../event-rules/const/event-rules.const.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class EmitterTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public emitterMapCheck(expr: NewExpr, made: Type, module: int): void {
+    const events = this.eventMapOf(made);
+    if (
+      events == undefined ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return;
+    }
+
+    this.expressionTypes.errors.writeFound(
+      module,
+      this.expressionTypes.types.eventRules.mapError(expr.loc, events),
+    );
+  }
+
+  public emitterCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isListening = this.expressionTypes.types.eventRules.isListenerMethod(
+      member.name,
+    );
+    const isEmitting = member.name == kEmitName;
+    const isQuery = kListenerQueries.includes(member.name);
+    if (!isListening && !isEmitting && !isQuery) {
+      return undefined;
+    }
+    if (
+      !this.isEmitter(instance) ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return undefined;
+    }
+    if (!this.isPlainEmitter(instance)) {
+      return undefined;
+    }
+    const typeArgs = tree.typeRefsOf(member.typeArgsList);
+    if (typeArgs.length > 0) {
+      this.expressionTypes.errors.write(module, member.loc, Code.EmitTypeArgs, {
+        word: member.name,
+      });
+    }
+    if (isListening) {
+      this.expressionTypes.listenerLifeTypes.listenerLife(expr, member, module);
+      this.expressionTypes.errorPathTypes.noteErrorPending(
+        expr,
+        member,
+        instance,
+        module,
+      );
+    }
+
+    const events = this.eventMapOf(instance);
+    if (events == undefined) {
+      this.noteErrorEvent(expr, member, isEmitting, module);
+
+      return this.expressionTypes.inferredEventTypes.inferredCall(
+        expr,
+        member,
+        instance,
+        module,
+      );
+    }
+
+    const args = this.encodedArgs(
+      expr,
+      member,
+      this.eventArgsOf(expr, member, events, module),
+      module,
+    );
+
+    this.noteErrorEvent(expr, member, isEmitting, module);
+    this.expressionTypes.streamCallTypes.noteStreamListened(
+      member,
+      isListening,
+      module,
+    );
+    if (isEmitting) {
+      return this.emitChecked(expr, args, module);
+    }
+    if (isQuery) {
+      return this.listenersOf(args);
+    }
+
+    this.expressionTypes.listenerTypes.listenerChecked(
+      expr,
+      instance,
+      args,
+      module,
+    );
+
+    return instance;
+  }
+
+  private eventArgsOf(
+    expr: CallExpr,
+    member: MemberExpr,
+    events: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (name == undefined) {
+      return undefined;
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    this.expressionTypes.expressionTyping.checked(name, text, module, kNoPlace);
+
+    if (events == undefined) {
+      return undefined;
+    }
+    if (events.kind == TypeKind.Dict) {
+      return this.expressionTypes.types.store.valueOf(events);
+    }
+
+    const key = this.expressionTypes.objectTypes.constantKey(name, module);
+    if (key == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        name.loc,
+        Code.EventNameUnknown,
+        {
+          word: member.name,
+        },
+      );
+
+      return undefined;
+    }
+
+    const args = this.expressionTypes.types.eventRules.eventArgs(events, key);
+    if (args == undefined) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.eventRules.noEventError(
+          name.loc,
+          events,
+          key,
+        ),
+      );
+    }
+
+    return args;
+  }
+
+  public listenersOf(args: Type | undefined): Type {
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    if (args == undefined) {
+      const unknown = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+      return this.expressionTypes.types.store.arrayOf(unknown);
+    }
+
+    const listener = this.expressionTypes.types.eventRules.listenerType(
+      args,
+      nothing,
+      undefined,
+    );
+
+    return this.expressionTypes.types.store.arrayOf(listener);
+  }
+
+  private emitChecked(
+    expr: CallExpr,
+    args: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const given = tree.argumentsOf(expr.argsList).slice(1);
+    const boolean = this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    if (args == undefined || args.kind != TypeKind.Tuple) {
+      this.expressionTypes.callArgumentTypes.looseArguments(given, module);
+
+      return boolean;
+    }
+
+    const name = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const event =
+      this.expressionTypes.objectTypes.constantKey(
+        name ?? tree.exprOf(expr.calleeId),
+        module,
+      ) ?? "";
+    const isFitting =
+      given.length >= args.required &&
+      (args.rest >= 0 ||
+        given.length <= this.expressionTypes.types.store.itemsOf(args).length);
+    if (
+      !isFitting &&
+      this.expressionTypes.types.store.itemsOf(args).length == 1 &&
+      given.length > 1
+    ) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.EmitOneValue, {
+        word: event,
+      });
+      this.expressionTypes.callArgumentTypes.looseArguments(given, module);
+
+      return boolean;
+    }
+    if (!isFitting) {
+      const most = this.expressionTypes.types.store.itemsOf(args).length;
+      const wanted = this.expressionTypes.types.callRules.argumentCountText(
+        args.required,
+        most,
+        false,
+      );
+      const error = this.expressionTypes.types.eventRules.arityError(
+        expr.loc,
+        event,
+        args,
+        wanted,
+        given.length,
+      );
+
+      this.expressionTypes.errors.writeFound(module, error);
+      this.expressionTypes.callArgumentTypes.looseArguments(given, module);
+
+      return boolean;
+    }
+
+    this.emittedChecked(given, args, module);
+
+    return boolean;
+  }
+
+  private emittedChecked(
+    given: Read<CallArgument[]>,
+    args: Type,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (args.kind != TypeKind.Tuple) {
+      return;
+    }
+
+    for (let index = 0; index < given.length; index++) {
+      const arg = given[index];
+      const item =
+        this.expressionTypes.types.store.itemsOf(args)[index] ??
+        this.expressionTypes.types.store.itemsOf(args)[
+          this.expressionTypes.types.store.itemsOf(args).length - 1
+        ];
+      if (arg == undefined || item == undefined) {
+        continue;
+      }
+
+      const expr = tree.exprOf(arg.exprId);
+
+      this.expressionTypes.expressionTyping.checked(
+        expr,
+        item,
+        module,
+        kNoPlace,
+      );
+    }
+  }
+
+  public emitterMethodValueCheck(
+    expr: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const isMethod =
+      this.expressionTypes.types.eventRules.isListenerMethod(expr.name) ||
+      expr.name == kEmitName;
+    if (!isMethod || object.kind != TypeKind.Instance) {
+      return false;
+    }
+    if (
+      !this.isEmitter(object) ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.EmitterMethodValue,
+      {
+        word: expr.name,
+      },
+    );
+
+    return true;
+  }
+
+  public emitterNew(
+    expr: NewExpr,
+    decl: ClassDecl,
+    home: int,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isEmitter =
+      decl.name == kEmitterName &&
+      this.expressionTypes.types.program.modules[home]?.name == kEventsModule;
+    if (!isEmitter || tree.typeRefsOf(expr.typeArgsList).length > 0) {
+      return undefined;
+    }
+
+    const unknown = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      home,
+      decl,
+      [unknown],
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return this.expressionTypes.newCallTypes.constructed(
+      expr,
+      instance,
+      decl,
+      module,
+    );
+  }
+
+  private readonly isPlainEmitter(type: Type): boolean {
+    return this.expressionTypes.types.typeQuestions
+      .ancestorsOf(type)
+      .some(
+        (one) =>
+          this.isEventsClass(one, kEmitterName) || this.isStreamEmitter(one),
+      );
+  }
+
+  private readonly isStreamEmitter(type: Type): boolean {
+    if (type.kind != TypeKind.Instance || type.name != kStreamEmitterName) {
+      return false;
+    }
+
+    return (
+      this.expressionTypes.types.program.modules[type.module]?.name ==
+      kStreamModule
+    );
+  }
+
+  public readonly isEmitter(type: Type): boolean {
+    return this.expressionTypes.types.typeQuestions
+      .ancestorsOf(type)
+      .some((one) => this.isEventsClass(one, kEmitterBaseName));
+  }
+
+  public readonly eventMapOf(type: Type): Type | undefined {
+    for (const one of this.expressionTypes.types.typeQuestions.ancestorsOf(
+      type,
+    )) {
+      const isMap =
+        one.kind == TypeKind.Instance &&
+        (this.isEventsClass(one, kEmitterName) || this.isStreamEmitter(one));
+      if (isMap && one.kind == TypeKind.Instance) {
+        return this.knownMap(this.expressionTypes.types.store.argsOf(one)[0]);
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly knownMap(events: Type | undefined): Type | undefined {
+    if (events == undefined || events.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return events;
+  }
+
+  public readonly isEventsClass(type: Type, name: string): boolean {
+    if (type.kind != TypeKind.Instance || type.name != name) {
+      return false;
+    }
+
+    return (
+      this.expressionTypes.types.program.modules[type.module]?.name ==
+      kEventsModule
+    );
+  }
+
+  private encodedArgs(
+    expr: CallExpr,
+    member: MemberExpr,
+    args: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const object = tree.exprOf(member.objectId);
+    const key = this.emitterKey(object, module);
+    const isData =
+      name != undefined &&
+      this.expressionTypes.objectTypes.constantKey(name, module) == kDataEvent;
+    if (
+      !isData ||
+      key == undefined ||
+      !this.expressionTypes.expressionTypesContext.eventMarks.encodedStreams.has(
+        key,
+      )
+    ) {
+      return args;
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    return this.expressionTypes.types.store.tupleOf({
+      items: [text],
+      readonly: false,
+      required: 1,
+      rest: -1,
+    });
+  }
+
+  public readonly isWebClass(type: Type, name: string): boolean {
+    if (type.kind != TypeKind.Instance || type.name != name) {
+      return false;
+    }
+
+    return (
+      this.expressionTypes.types.program.modules[type.module]?.name ==
+      kWebModule
+    );
+  }
+
+  public targetCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isListening = kTargetListenerMethods.includes(member.name);
+    const isTarget = this.expressionTypes.types.typeQuestions
+      .ancestorsOf(instance)
+      .some((one) => this.isWebClass(one, kEventTargetName));
+    if (!isListening || !isTarget) {
+      return undefined;
+    }
+
+    const name = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const listener = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    if (name != undefined) {
+      this.expressionTypes.expressionTyping.checked(
+        name,
+        text,
+        module,
+        kNoPlace,
+      );
+    }
+    if (listener != undefined) {
+      this.targetListenerCheck(listener, instance.module, module);
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(
+      args.slice(2),
+      module,
+    );
+
+    return this.expressionTypes.types.store.plain(TypeKind.Undefined);
+  }
+
+  private targetListenerCheck(listener: Expr, home: int, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const event = this.webEventType(home);
+    if (event == undefined) {
+      this.expressionTypes.expressionTyping.typed(listener, undefined, module);
+
+      return;
+    }
+
+    const isWritten =
+      listener.kind == ExprKind.Function &&
+      tree
+        .paramsOf(tree.functionOf(listener.fnId).paramsList)
+        .some((param) => tree.typeRefAt(param.typeId) != undefined);
+    if (listener.kind == ExprKind.Function && !isWritten) {
+      const result = this.expressionTypes.listenerTypes.listenerResult(
+        tree.functionOf(listener.fnId).isAsync,
+      );
+      const params: FunctionParameter[] = tree
+        .paramsOf(tree.functionOf(listener.fnId).paramsList)
+        .map(() => this.expressionTypes.types.store.unmarked(event));
+      const wanted = this.expressionTypes.types.store.plainFunction(
+        params,
+        result,
+      );
+
+      this.expressionTypes.expressionTyping.typed(listener, wanted, module);
+
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      listener,
+      undefined,
+      module,
+    );
+    if (given.kind != TypeKind.Function) {
+      return;
+    }
+
+    const first = this.expressionTypes.types.store.paramsOf(given)[0]?.type;
+    if (first == undefined || this.isEventKind(first, event)) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      listener.loc,
+      Code.TargetListenerEvent,
+      {
+        first: this.expressionTypes.types.typeText.typeText(first),
+      },
+    );
+  }
+
+  private readonly isEventKind(type: Type, event: Type): boolean {
+    if (type.kind == TypeKind.Error) {
+      return true;
+    }
+
+    return this.expressionTypes.types.typeQuestions
+      .ancestorsOf(type)
+      .some((one) => one.id == event.id);
+  }
+
+  private webEventType(home: int): Type | undefined {
+    const classes =
+      this.expressionTypes.expressionTypesContext.records.get(home)?.classes;
+    if (classes == undefined) {
+      return undefined;
+    }
+
+    for (const decl of classes.values()) {
+      if (decl.name == kEventName) {
+        return this.expressionTypes.types.declaredResolver.classInstance(
+          home,
+          decl,
+          [],
+        );
+      }
+    }
+
+    return undefined;
+  }
+
+  private noteErrorEvent(
+    expr: CallExpr,
+    member: MemberExpr,
+    isEmitting: boolean,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const isError =
+      name != undefined &&
+      this.expressionTypes.objectTypes.constantKey(name, module) == kErrorEvent;
+    const object = tree.exprOf(member.objectId);
+    const key = this.emitterKey(object, module);
+    if (!isError || key == undefined) {
+      return;
+    }
+    if (isEmitting) {
+      this.expressionTypes.expressionTypesContext.eventMarks.errorEmits.push({
+        key,
+        loc: member.loc,
+        module,
+      });
+
+      return;
+    }
+    if (member.name != kOffName && member.name != kRemoveListenerName) {
+      this.expressionTypes.expressionTypesContext.eventMarks.errorListened.add(
+        key,
+      );
+    }
+  }
+
+  public readonly emitterKey(object: Expr, module: int): string | undefined {
+    if (object.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(object, module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    return `${target.module} ${target.loc}`;
+  }
+
+  public unheardErrorsCheck(module: int): void {
+    for (const emit of this.expressionTypes.expressionTypesContext.eventMarks
+      .errorEmits) {
+      const isHeard =
+        this.expressionTypes.expressionTypesContext.eventMarks.errorListened.has(
+          emit.key,
+        );
+      if (emit.module == module && !isHeard) {
+        this.expressionTypes.errors.write(
+          module,
+          emit.loc,
+          Code.EventErrorUnheard,
+          kNoDetails,
+        );
+      }
+    }
+  }
+}

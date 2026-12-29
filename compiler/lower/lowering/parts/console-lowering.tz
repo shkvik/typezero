@@ -1,0 +1,462 @@
+import {
+  CallExpr,
+  NameExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../program/scopes/types/scopes.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kBooleanType,
+  kCharType,
+  kConsoleName,
+  kProcessName,
+  kStderrName,
+  kStdoutName,
+  kWriteName,
+  kErrorBegin,
+  kErrorEnd,
+  kIntType,
+  kNewlineCode,
+  kPointerType,
+  kPrintChar,
+  kPrintNestedName,
+  kPrintString,
+  kRuntimeModule,
+  kStringType,
+  kValuesModule,
+  kQuoteCode,
+  kSpaceCode,
+  kStderrPrints,
+  kStdoutPrints,
+  kUndefinedText,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ConsoleLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly printStream(
+    frame: Read<Frame>,
+    call: CallExpr,
+  ): boolean | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (object.kind != ExprKind.Name || object.name != kConsoleName) {
+      return undefined;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      object,
+      frame.module,
+    );
+    const opened =
+      this.lowering.values.types.program.modules[target?.module ?? -1];
+    if (opened == undefined || !opened.source.isLibrary) {
+      return undefined;
+    }
+    if (kStderrPrints.includes(callee.name)) {
+      return true;
+    }
+    if (kStdoutPrints.includes(callee.name)) {
+      return false;
+    }
+
+    return undefined;
+  }
+
+  public readonly writeStream(
+    frame: Read<Frame>,
+    call: CallExpr,
+  ): boolean | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member || callee.name != kWriteName) {
+      return undefined;
+    }
+
+    const stream = tree.exprOf(callee.objectId);
+    if (stream.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(stream.objectId);
+    if (object.kind != ExprKind.Name || object.name != kProcessName) {
+      return undefined;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      object,
+      frame.module,
+    );
+    const opened =
+      this.lowering.values.types.program.modules[target?.module ?? -1];
+    if (opened == undefined || !opened.source.isLibrary) {
+      return undefined;
+    }
+    if (stream.name == kStderrName) {
+      return true;
+    }
+    if (stream.name == kStdoutName) {
+      return false;
+    }
+
+    return undefined;
+  }
+
+  public streamWrite(
+    frame: Frame,
+    call: CallExpr,
+    isError: boolean,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const given = tree.argumentsOf(call.argsList);
+    const first = given[0];
+    if (first == undefined || given.length > 1 || first.spread) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call of write",
+      );
+
+      return undefined;
+    }
+
+    const expr = tree.exprOf(first.exprId);
+    const value = this.lowering.expressionLowering.value(frame, expr);
+    if (value == undefined || !this.lowering.typeLowering.isString(value.tz)) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call of write",
+      );
+
+      return undefined;
+    }
+    if (isError) {
+      this.lowering.programLowering.ownRuntimeCall(frame.made, kErrorBegin);
+    }
+
+    this.textPrinted(frame, value);
+    this.lowering.memoryLowering.dropping(frame, value);
+
+    if (isError) {
+      this.lowering.programLowering.ownRuntimeCall(frame.made, kErrorEnd);
+    }
+
+    const boolean = this.lowering.values.types.store.plain(TypeKind.Boolean);
+    const yes = this.lowering.ir.integer(kBooleanType, "1");
+
+    return { type: kBooleanType, value: yes, tz: boolean };
+  }
+
+  public printed(
+    frame: Frame,
+    call: CallExpr,
+    isError: boolean,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const values: IrValue[] = [];
+
+    for (const arg of tree.argumentsOf(call.argsList)) {
+      if (arg.spread) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          tree.exprOf(arg.exprId).loc,
+          "a spread argument",
+        );
+
+        return undefined;
+      }
+
+      const expr = tree.exprOf(arg.exprId);
+      const value = this.printedValue(frame, expr);
+      if (value == undefined) {
+        return undefined;
+      }
+
+      values.push(value);
+    }
+
+    if (isError) {
+      this.lowering.programLowering.ownRuntimeCall(frame.made, kErrorBegin);
+    }
+
+    for (let index = 0; index < values.length; index++) {
+      const value = values[index];
+      if (value == undefined) {
+        continue;
+      }
+      if (index > 0) {
+        this.printCode(frame, kSpaceCode);
+      }
+
+      this.printOne(frame, value);
+    }
+
+    this.printCode(frame, kNewlineCode);
+
+    for (const value of values) {
+      this.lowering.memoryLowering.dropping(frame, value);
+    }
+
+    if (isError) {
+      this.lowering.programLowering.ownRuntimeCall(frame.made, kErrorEnd);
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+
+  private printedValue(frame: Frame, expr: Expr): IrValue | undefined {
+    if (expr.kind == ExprKind.Undefined) {
+      return this.lowering.stringLowering.stringValue(kUndefinedText);
+    }
+
+    if (expr.kind != ExprKind.Name) {
+      return this.lowering.expressionLowering.value(frame, expr);
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      expr,
+      frame.module,
+    );
+    if (target?.kind == SymbolKind.Function) {
+      const decl = this.lowering.values.declaredFunctionTypes.functionDeclAt(
+        target.module,
+        target.loc,
+      );
+      const name = decl?.name ?? expr.name;
+
+      return this.lowering.stringLowering.stringValue(`[Function: ${name}]`);
+    }
+
+    return this.lowering.expressionLowering.value(frame, expr);
+  }
+
+  private printOne(frame: Read<Frame>, value: IrValue): void {
+    const tz = this.lowering.values.types.store.integer(64, false);
+    if (this.lowering.typeLowering.isString(value.tz)) {
+      return this.textPrinted(frame, value);
+    }
+    if (this.lowering.typeLowering.isDouble(value.tz)) {
+      return this.numberPrinted(frame, "printDouble", value);
+    }
+    const isWhole =
+      this.lowering.optionalLowering.isReferenceLike(value.tz) ||
+      this.lowering.recordLowering.isInPlace(value.tz) ||
+      this.lowering.decimalLowering.isDecimal(value.tz) ||
+      value.tz.kind == TypeKind.Result ||
+      this.lowering.optionalLowering.optionalInner(value.tz) != undefined;
+    if (isWhole) {
+      return this.printedWhole(frame, value);
+    }
+    if (this.lowering.typeLowering.isBoolean(value.tz)) {
+      return this.numberPrinted(frame, "printBoolean", value);
+    }
+
+    const isLong = this.lowering.typeLowering.bitsOf(value.tz) == 64;
+    if (isLong && this.lowering.typeLowering.isUnsigned(value.tz)) {
+      return this.numberPrinted(frame, "printUnsigned", value);
+    }
+
+    const long = this.lowering.operatorLowering.toLong(frame, value);
+    const signed: IrValue = { type: kIntType, value: long.value, tz };
+
+    this.numberPrinted(frame, "printSigned", signed);
+  }
+
+  private numberPrinted(
+    frame: Read<Frame>,
+    name: string,
+    value: IrValue,
+  ): void {
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [value],
+      0,
+    );
+  }
+
+  public inspectCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const value = this.lowering.expressionLowering.value(frame, expr);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const isQuoted =
+      callee.name == kPrintNestedName &&
+      this.lowering.typeLowering.isString(value.tz);
+    if (isQuoted) {
+      this.printCode(frame, kQuoteCode);
+    }
+
+    this.printOne(frame, value);
+
+    if (isQuoted) {
+      this.printCode(frame, kQuoteCode);
+    }
+
+    this.lowering.memoryLowering.dropping(frame, value);
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+
+  private printedWhole(frame: Read<Frame>, value: IrValue): void {
+    this.lowering.regexMatchLowering.inputPrinted(value.tz);
+
+    const descriptor = this.lowering.descriptorLowering.descriptor(value.tz);
+    if (descriptor == undefined) {
+      return;
+    }
+
+    const spill = frame.made.slot(value.type, "print.value");
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const args: IrValue[] = [
+      { type: kPointerType, value: descriptor, tz },
+      { type: kPointerType, value: spill, tz },
+    ];
+
+    frame.made.store(value.value, spill);
+
+    const name = "printValue";
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      0,
+    );
+  }
+
+  public guestCalled(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    const args = tree.argumentsOf(call.argsList);
+    const given: IrValue[] = [];
+    const kept: IrValue[] = [];
+
+    for (let index = 0; index < args.length; index++) {
+      const value = this.lowering.expressionLowering.value(
+        frame,
+        tree.exprOf(args[index]?.exprId ?? 0),
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+
+      kept.push(value);
+
+      if (index == 0) {
+        given.push(
+          this.addressValue(
+            this.lowering.recordLowering.recordAddress(frame, value),
+          ),
+        );
+      } else if (index == 3) {
+        const descriptor = this.lowering.descriptorLowering.descriptor(
+          value.tz,
+        );
+        const spill = frame.made.slot(value.type, "print.guest");
+        if (descriptor == undefined) {
+          this.lowering.unloweredNotes.notLowered(
+            frame.module,
+            call.loc,
+            "printing of this value",
+          );
+
+          return undefined;
+        }
+
+        frame.made.store(value.value, spill);
+        given.push(this.addressValue(descriptor), this.addressValue(spill));
+      } else {
+        given.push(value);
+      }
+    }
+
+    const target: RuntimeTarget = { module: kValuesModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      given,
+      call.loc,
+    );
+    this.lowering.functionLowering.droppedAll(frame, kept);
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+
+  private addressValue(value: LLVMValue): IrValue {
+    const tz = this.lowering.values.types.store.integer(64, false);
+
+    return { type: kPointerType, value, tz };
+  }
+
+  private textPrinted(frame: Read<Frame>, value: IrValue): void {
+    const tz = this.lowering.values.types.store.plain(TypeKind.String);
+    const text: IrValue = { type: kStringType, value: value.value, tz };
+    const name = kPrintString;
+    const target: RuntimeTarget = { module: kRuntimeModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [text],
+      0,
+    );
+  }
+
+  private printCode(frame: Read<Frame>, code: int): void {
+    const tz = this.lowering.values.types.store.integer(32, false);
+    const made = this.lowering.ir.integer(kCharType, `${code}`);
+    const value: IrValue = { type: kCharType, value: made, tz };
+    const name = kPrintChar;
+    const target: RuntimeTarget = { module: kRuntimeModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [value],
+      0,
+    );
+  }
+}

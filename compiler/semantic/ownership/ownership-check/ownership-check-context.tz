@@ -1,0 +1,168 @@
+import { Type } from "../../../program/type/types/type.types.tz";
+import { kNoStep, kNoKey } from "./const/ownership-check.const.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  CodeStep,
+  ConstantPlace,
+  EarlyCall,
+  FlowState,
+  FreedValue,
+  FunctionFrame,
+  GivenCheck,
+  HeldWrite,
+  Hold,
+  JumpScope,
+  LookCheck,
+  SharedLook,
+  StaticCheck,
+  TopMove,
+  OwnershipHint,
+  CodeForm,
+} from "./types/ownership-check.types.tz";
+
+export class OwnershipCheckContext {
+  home: int;
+  module: int;
+  holds: Hold[];
+  liveFrom: int;
+  callFloor: int;
+  replacedKey: int;
+  state: FlowState;
+  unusedResult: int;
+  hadAccess: boolean;
+  isFreeing: boolean;
+  isTracing: boolean;
+  moveUses: Set<int>;
+  isStepping: boolean;
+  statementStart: int;
+  heldCopies: Set<int>;
+  keptValues: Set<int>;
+  areTypesKnown: boolean;
+  lentClosures: Set<int>;
+  captor: int | undefined;
+  borrowDecls: Set<string>;
+  hasComparedCode: boolean;
+  isShowingCopies: boolean;
+  looseValues: FreedValue[];
+  readonly moveOrder: int[];
+  readonly walked: Set<int>;
+  textLooks: Map<int, Hold>;
+  readonly clashed: Set<int>;
+  readonly ownCode: Set<int>;
+  readonly steps: CodeStep[];
+  readonly keptCode: Set<int>;
+  readonly arrowCode: Set<int>;
+  readonly topMoves: TopMove[];
+  changedConstants: Set<string>;
+  readonly keptArrows: Set<int>;
+  readonly givenArrows: Set<int>;
+  readonly shownCopies: Set<int>;
+  replacedConstants: Set<string>;
+  readonly givenStatics: Set<int>;
+  readonly movedStatics: Set<int>;
+  readonly earlyCalls: EarlyCall[];
+  readonly frames: FunctionFrame[];
+  readonly jumpScopes: JumpScope[];
+  readonly lookChecks: LookCheck[];
+  readonly readOnlyLooks: Set<int>;
+  readonly codeSteps: Map<int, int>;
+  readonly madeSteps: Map<int, int>;
+  readonly partHomes: Map<int, int>;
+  readonly pendingHeld: HeldWrite[];
+  readonly unknownCallers: Set<int>;
+  readonly valueFunctions: Set<int>;
+  readonly givenChecks: GivenCheck[];
+  readonly writtenAnywhere: Set<int>;
+  readonly copyLooks: Map<int, string>;
+  readonly declareSteps: Map<int, int>;
+  readonly hintsFound: OwnershipHint[];
+  readonly staticChecks: StaticCheck[];
+  readonly writtenInFunctions: Set<int>;
+  readonly codeForms: Map<int, CodeForm>;
+  readonly literalWanted: Map<int, Type>;
+  readonly classes: Map<string, ClassDecl>;
+  readonly staticCalls: Map<int, Set<int>>;
+  readonly closureCaptured: Map<int, int[]>;
+  readonly staticWrites: Map<int, Set<int>>;
+  readonly freedPlaces: Map<int, FreedValue>;
+  readonly sharedLooks: Map<int, SharedLook>;
+  readonly constants: Map<int, ConstantPlace>;
+  readonly codePlaces: Map<int, ConstantPlace>;
+  readonly functions: Map<string, FunctionDecl>;
+  readonly staticPlaces: Map<int, ConstantPlace>;
+  readonly namedArrows: Map<string, FunctionDecl>;
+
+  constructor(keptArrows: Own<Set<int>> = new Set<int>()) {
+    this.home = -1;
+    this.module = -1;
+    this.holds = [];
+    this.liveFrom = -1;
+    this.callFloor = 0;
+    this.replacedKey = kNoKey;
+    this.state = { moved: [], filled: [], isDead: false, at: kNoStep };
+    this.unusedResult = -1;
+    this.hadAccess = false;
+    this.isFreeing = false;
+    this.isTracing = false;
+    this.moveUses = new Set<int>();
+    this.isStepping = false;
+    this.statementStart = -1;
+    this.heldCopies = new Set<int>();
+    this.keptValues = new Set<int>();
+    this.areTypesKnown = true;
+    this.lentClosures = new Set<int>();
+    this.captor = undefined;
+    this.borrowDecls = new Set<string>();
+    this.hasComparedCode = false;
+    this.isShowingCopies = false;
+    this.looseValues = [];
+    this.moveOrder = [];
+    this.walked = new Set<int>();
+    this.textLooks = new Map<int, Hold>();
+    this.clashed = new Set<int>();
+    this.ownCode = new Set<int>();
+    this.steps = [];
+    this.keptCode = new Set<int>();
+    this.arrowCode = new Set<int>();
+    this.topMoves = [];
+    this.changedConstants = new Set<string>();
+    this.keptArrows = keptArrows;
+    this.givenArrows = new Set<int>();
+    this.shownCopies = new Set<int>();
+    this.replacedConstants = new Set<string>();
+    this.givenStatics = new Set<int>();
+    this.movedStatics = new Set<int>();
+    this.earlyCalls = [];
+    this.frames = [];
+    this.jumpScopes = [];
+    this.lookChecks = [];
+    this.readOnlyLooks = new Set<int>();
+    this.codeSteps = new Map<int, int>();
+    this.madeSteps = new Map<int, int>();
+    this.partHomes = new Map<int, int>();
+    this.pendingHeld = [];
+    this.unknownCallers = new Set<int>();
+    this.valueFunctions = new Set<int>();
+    this.givenChecks = [];
+    this.writtenAnywhere = new Set<int>();
+    this.copyLooks = new Map<int, string>();
+    this.declareSteps = new Map<int, int>();
+    this.hintsFound = [];
+    this.staticChecks = [];
+    this.writtenInFunctions = new Set<int>();
+    this.codeForms = new Map<int, CodeForm>();
+    this.literalWanted = new Map<int, Type>();
+    this.classes = new Map<string, ClassDecl>();
+    this.staticCalls = new Map<int, Set<int>>();
+    this.closureCaptured = new Map<int, int[]>();
+    this.staticWrites = new Map<int, Set<int>>();
+    this.freedPlaces = new Map<int, FreedValue>();
+    this.sharedLooks = new Map<int, SharedLook>();
+    this.constants = new Map<int, ConstantPlace>();
+    this.codePlaces = new Map<int, ConstantPlace>();
+    this.functions = new Map<string, FunctionDecl>();
+    this.staticPlaces = new Map<int, ConstantPlace>();
+    this.namedArrows = new Map<string, FunctionDecl>();
+  }
+}

@@ -1,0 +1,477 @@
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { DeclaredMember } from "../../../../program/ast/types/ast.types.declarations.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  Callee,
+  CalleeKind,
+  LoanKind,
+  Operand,
+  OperandKind,
+  Place,
+  ResultMode,
+  Signature,
+} from "../types/ownership-check.types.tz";
+import {
+  kElementMethods,
+  kMaxParents,
+  kSuperName,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class CalleeOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public calleeOf(callee: Expr, call: Expr): Callee {
+    switch (callee.kind) {
+      case ExprKind.Member:
+        return this.memberCallee(callee, call);
+      case ExprKind.Name:
+        return this.nameCallee(callee, call);
+      default:
+        return (
+          this.ownershipCheck.typedCalleeOwnership.typedCallee(callee) ??
+          this.unknownCallee(call)
+        );
+    }
+  }
+
+  public memberCallee(callee: MemberExpr, call: Expr): Callee {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const variant = this.variantCallee(call);
+    if (variant != undefined) {
+      return variant;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const found =
+      this.ownershipCheck.namespaceCalleeOwnership.namespaceSignatures(
+        object,
+        callee.name,
+      );
+    const named = this.ownershipCheck.signatureOwnership.chosenCallee(
+      found,
+      call,
+    );
+    if (named != undefined) {
+      return named;
+    }
+
+    const parts =
+      this.ownershipCheck.unionCalleeOwnership.receiverParts(object);
+
+    return this.ownershipCheck.unionCalleeOwnership.unionCallee(
+      parts,
+      callee,
+      call,
+    );
+  }
+
+  private readonly variantCallee(call: Expr): Callee | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const chosen = this.ownershipCheck.values.answers.chosenOf(call);
+    if (chosen == undefined) {
+      return undefined;
+    }
+
+    const fn = tree.functionOf(chosen);
+
+    return this.declCallee(fn, false);
+  }
+
+  public partCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
+    const found = this.ownershipCheck.libraryCalleeOwnership.methodSignatures(
+      type,
+      callee.name,
+      0,
+    );
+    const named = this.ownershipCheck.signatureOwnership.chosenCallee(
+      found,
+      call,
+    );
+    if (named != undefined) {
+      return this.builtinCallee(type, callee.name, named);
+    }
+    if (type.kind == TypeKind.Class) {
+      return this.ownershipCheck.staticCallOwnership.staticCallee(
+        type,
+        callee,
+        call,
+      );
+    }
+
+    return this.ownershipCheck.typedCalleeOwnership.fieldCallee(
+      type,
+      callee,
+      call,
+    );
+  }
+
+  private readonly builtinCallee(
+    type: Type,
+    name: string,
+    found: Own<Callee>,
+  ): Callee {
+    if (found.kind != CalleeKind.Rule) {
+      return found;
+    }
+
+    const isCursor = type.kind == TypeKind.Iterator;
+    const isElement = this.holdsItems(type) && kElementMethods.includes(name);
+    let receiver = found.receiver;
+    let result = found.result;
+
+    if (isCursor) {
+      receiver = LoanKind.Shared;
+      result = ResultMode.Passed;
+    }
+    if (isElement) {
+      result = ResultMode.Element;
+    }
+
+    return {
+      kind: CalleeKind.Rule,
+      params: found.params.slice(),
+      receiver,
+      result,
+    };
+  }
+
+  public readonly holdsItems(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+      case TypeKind.Dict:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private nameCallee(callee: NameExpr, call: Expr): Callee {
+    if (callee.name == kSuperName) {
+      return this.superCallee(call);
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      callee,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return this.valueCallee(callee, call);
+    }
+
+    const key = this.ownershipCheck.hintOwnership.keyOf(
+      target.module,
+      target.loc,
+    );
+    const decl = this.ownershipCheck.ownershipCheckContext.functions.get(key);
+    if (decl != undefined) {
+      return this.declCallee(decl, false);
+    }
+
+    const nested =
+      this.ownershipCheck.values.declaredFunctionTypes.functionDeclAt(
+        target.module,
+        target.loc,
+      );
+    if (nested != undefined) {
+      return this.declCallee(nested, false);
+    }
+
+    const found: Signature[] = [];
+
+    for (const one of this.ownershipCheck.namespaceCalleeOwnership.libraryFunctions(
+      target.module,
+      callee.name,
+    )) {
+      found.push(
+        this.ownershipCheck.signatureOwnership.declSignature(one, true),
+      );
+    }
+
+    return (
+      this.ownershipCheck.signatureOwnership.chosenCallee(found, call) ??
+      this.unknownCallee(call)
+    );
+  }
+
+  private valueCallee(callee: NameExpr, call: Expr): Callee {
+    const typed = this.ownershipCheck.typedCalleeOwnership.typedCallee(callee);
+    if (typed != undefined) {
+      return typed;
+    }
+
+    const found =
+      this.ownershipCheck.namespaceCalleeOwnership.valueSignatures(callee);
+
+    return (
+      this.ownershipCheck.signatureOwnership.chosenCallee(found, call) ??
+      this.unknownCallee(call)
+    );
+  }
+
+  public readonly isOwnFunction(callee: Expr): boolean {
+    if (callee.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      callee,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return false;
+    }
+
+    const home =
+      this.ownershipCheck.values.types.program.modules[target.module];
+
+    return home != undefined && !home.source.isLibrary;
+  }
+
+  private superCallee(call: Expr): Callee {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    const module = frame?.module;
+    const owner = this.ownershipCheck.functionOwnership.ownerIn(frame);
+
+    return this.superCalleeOf(module, owner, call);
+  }
+
+  public superCalleeOf(
+    module: int | undefined,
+    owner: ClassDecl | undefined,
+    call: Expr,
+  ): Callee {
+    if (module == undefined || owner == undefined) {
+      return this.unknownCallee(call);
+    }
+
+    const self = this.ownershipCheck.values.instanceTypes.declaredClassType(
+      module,
+      owner,
+    );
+    const parent =
+      this.ownershipCheck.values.types.typeQuestions.baseClassOf(self);
+    if (parent == undefined) {
+      return this.unknownCallee(call);
+    }
+
+    return this.makerCallee(parent, call);
+  }
+
+  private readonly ownMakers(type: Type): Signature[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const found: Signature[] = [];
+    let current: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxParents && current != undefined; depth++) {
+      const decl =
+        this.ownershipCheck.values.instanceTypes.classDeclOf(current);
+
+      for (const made of tree.functionsOf(decl?.constructorsList)) {
+        found.push(
+          this.ownershipCheck.signatureOwnership.declSignature(made, false),
+        );
+      }
+
+      if (found.length > 0) {
+        return found;
+      }
+
+      current =
+        this.ownershipCheck.values.types.typeQuestions.baseClassOf(current);
+    }
+
+    return found;
+  }
+
+  public constructorCallee(expr: NewExpr): Callee {
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (type == undefined) {
+      return this.untypedMaker(expr);
+    }
+    if (type.kind == TypeKind.Dict && type.dict != DictKind.Record) {
+      return this.ownershipCheck.ruleOwnership.collectionCallee(type);
+    }
+
+    return this.makerCallee(type, expr);
+  }
+
+  private untypedMaker(expr: NewExpr): Callee {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const target = this.ownershipCheck.values.nameTypes.newTargetOf(
+      expr,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined || target.kind != SymbolKind.Class) {
+      return this.unknownCallee(expr);
+    }
+
+    const key = this.ownershipCheck.hintOwnership.keyOf(
+      target.module,
+      target.loc,
+    );
+    const decl = this.ownershipCheck.ownershipCheckContext.classes.get(key);
+    const declared = this.ownershipCheck.libraryCalleeOwnership.declaredClassAt(
+      target.module,
+      target.loc,
+    );
+    const found =
+      this.ownershipCheck.namespaceCalleeOwnership.constructorSignatures(
+        declared,
+      );
+
+    for (const made of tree.functionsOf(decl?.constructorsList)) {
+      found.push(
+        this.ownershipCheck.signatureOwnership.declSignature(made, false),
+      );
+    }
+
+    return (
+      this.ownershipCheck.signatureOwnership.chosenCallee(found, expr) ??
+      this.unknownCallee(expr)
+    );
+  }
+
+  private makerCallee(type: Type, call: Expr): Callee {
+    const variant = this.variantCallee(call);
+    if (variant != undefined) {
+      return variant;
+    }
+
+    const own = this.ownMakers(type);
+    const made = this.ownershipCheck.signatureOwnership.chosenCallee(own, call);
+    if (made != undefined) {
+      return made;
+    }
+
+    const found = this.ownershipCheck.namespaceCalleeOwnership.makerSignatures(
+      type,
+      0,
+    );
+    const named = this.ownershipCheck.signatureOwnership.chosenCallee(
+      found,
+      call,
+    );
+    if (named != undefined) {
+      return named;
+    }
+    if (type.kind == TypeKind.Instance) {
+      return this.plainCallee();
+    }
+
+    return this.unknownCallee(call);
+  }
+
+  public readonly declCallee(fn: FunctionDecl, isLibrary: boolean): Callee {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const written = tree.paramsOf(fn.paramsList);
+    const params =
+      this.ownershipCheck.libraryCalleeOwnership.calleeParams(written);
+    const receiver = this.receiverOf(fn);
+    const result = this.ownershipCheck.functionOwnership.resultModeOf(fn);
+
+    return { kind: CalleeKind.Declared, params, receiver, result, decl: fn };
+  }
+
+  public readonly declaredReceiver(
+    member: DeclaredMember | undefined,
+  ): LoanKind {
+    if (member != undefined && member.isReadonly) {
+      return LoanKind.Shared;
+    }
+
+    return LoanKind.Exclusive;
+  }
+
+  private readonly receiverOf(fn: FunctionDecl): LoanKind {
+    if (fn.role?.isReadonly == true) {
+      return LoanKind.Shared;
+    }
+
+    return LoanKind.Exclusive;
+  }
+
+  private readonly plainCallee(): Callee {
+    return {
+      kind: CalleeKind.Rule,
+      params: [],
+      receiver: LoanKind.Shared,
+      result: ResultMode.Own,
+    };
+  }
+
+  public unknownCallee(call: Expr): Callee {
+    return {
+      kind: CalleeKind.Unknown,
+      params: [],
+      receiver: LoanKind.Shared,
+      result: ResultMode.Own,
+    };
+  }
+
+  public readonly declOf(info: Read<Callee>): FunctionDecl | undefined {
+    if (info.kind == CalleeKind.Declared) {
+      return info.decl;
+    }
+
+    return undefined;
+  }
+
+  public readonly isChangingMethod(object: Expr, method: string): boolean {
+    const parts =
+      this.ownershipCheck.unionCalleeOwnership.receiverParts(object);
+
+    return parts.some((part) => this.isChangingIn(part, method));
+  }
+
+  private readonly isChangingIn(type: Type, method: string): boolean {
+    const found = this.ownershipCheck.libraryCalleeOwnership.methodSignatures(
+      type,
+      method,
+      0,
+    );
+    const isCursor = type.kind == TypeKind.Iterator;
+
+    return (
+      !isCursor &&
+      found.some((one) => one.callee.receiver == LoanKind.Exclusive)
+    );
+  }
+
+  private readonly isOperandPlace(operand: Read<Operand>): boolean {
+    return operand.kind == OperandKind.Place;
+  }
+
+  public readonly calleeMember(expr: Expr): MemberExpr | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    if (expr.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    return callee;
+  }
+}

@@ -305,7 +305,7 @@ export class ExpressionKnowledge {
     const values = source.expressionTypes();
 
     for (const instance of source.instancesOf(type)) {
-      const chain = values.types.ancestorsOf(instance);
+      const chain = values.types.typeQuestions.ancestorsOf(instance);
 
       for (const one of chain) {
         if (one.kind != TypeKind.Instance) {

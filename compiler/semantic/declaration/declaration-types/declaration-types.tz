@@ -50,7 +50,7 @@ export class DeclarationTypes {
         item.kind == StmtKind.TypeAlias &&
         tree.typeParamsOf(item.typeParamsList).length == 0
       ) {
-        types.declaredAlias(this.module, item);
+        types.typeResolver.declaredAlias(this.module, item);
       }
     }
   }
@@ -58,7 +58,7 @@ export class DeclarationTypes {
   public run(expressions: ExpressionTypes): ModuleTypes {
     const tree = expressions.types.program.tree;
 
-    expressions.checkModule(this.module);
+    expressions.statementTypes.checkModule(this.module);
 
     for (const item of tree.stmtsOf(this.file.itemsList)) {
       this.typeItem(item, expressions);
@@ -83,13 +83,13 @@ export class DeclarationTypes {
         this.typeFunction(item, expressions);
         break;
       case StmtKind.Class:
-        expressions.types.typeParameters(
+        expressions.types.constraintResolver.typeParameters(
           this.module,
           tree.typeParamsOf(item.typeParamsList),
         );
         break;
       case StmtKind.TypeAlias:
-        expressions.types.typeParameters(
+        expressions.types.constraintResolver.typeParameters(
           this.module,
           tree.typeParamsOf(item.typeParamsList),
         );
@@ -109,7 +109,7 @@ export class DeclarationTypes {
   ): void {
     const tree = expressions.types.program.tree;
 
-    const type = expressions.variable(this.module, decl.loc);
+    const type = expressions.reportTypes.variable(this.module, decl.loc);
     if (
       tree.typeRefAt(decl.typeAnnId) == undefined &&
       type.kind == TypeKind.Error
@@ -123,7 +123,7 @@ export class DeclarationTypes {
   private typeFunction(fn: FunctionDecl, expressions: ExpressionTypes): void {
     const tree = expressions.types.program.tree;
 
-    const type = expressions.functionTyped(this.module, fn.loc);
+    const type = expressions.functionTypes.functionTyped(this.module, fn.loc);
     if (type.kind == TypeKind.Error) {
       return;
     }
@@ -234,7 +234,10 @@ export class DeclarationTypes {
   private typeAlias(decl: TypeAliasDecl, expressions: ExpressionTypes): void {
     const tree = expressions.types.program.tree;
 
-    const type = expressions.types.declaredAlias(this.module, decl);
+    const type = expressions.types.typeResolver.declaredAlias(
+      this.module,
+      decl,
+    );
     const params = tree
       .typeParamsOf(decl.typeParamsList)
       .map((param) => param.name);
@@ -244,7 +247,7 @@ export class DeclarationTypes {
   }
 
   private typeEnum(decl: EnumDecl, expressions: ExpressionTypes): void {
-    const type = expressions.types.declaredEnum(this.module, decl);
+    const type = expressions.types.typeResolver.declaredEnum(this.module, decl);
 
     this.declare(DeclarationForm.Enum, decl.name, decl.loc, type);
   }

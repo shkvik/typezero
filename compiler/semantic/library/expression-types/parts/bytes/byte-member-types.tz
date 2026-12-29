@@ -1,0 +1,229 @@
+import { kArrayBufferClass } from "../../../byte-source-rules/const/byte-source-rules.const.tz";
+import {
+  DeclaredMember,
+  DeclaredMemberKind,
+} from "../../../../../program/ast/types/ast.types.declarations.tz";
+import {
+  BinaryExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  InstanceType,
+  Type,
+  UnionType,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ByteMemberTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public byteMemberRead(
+    expr: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    if (!this.expressionTypes.types.byteSourceRules.isBytesType(instance)) {
+      return undefined;
+    }
+
+    const found = this.declaredNamed(instance, expr.name);
+    const isTyped =
+      this.expressionTypes.types.byteSourceRules.typedName(instance) !=
+      undefined;
+    if (found == undefined) {
+      const missingError =
+        this.expressionTypes.types.byteSourceRules.missingMemberError(
+          expr.loc,
+          expr.name,
+          instance,
+          false,
+        );
+
+      this.expressionTypes.errors.writeFound(module, missingError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isMethod = found.form.kind != DeclaredMemberKind.Field;
+    if (!isMethod || !isTyped) {
+      return undefined;
+    }
+
+    const missingError =
+      this.expressionTypes.types.byteSourceRules.missingMemberError(
+        expr.loc,
+        expr.name,
+        instance,
+        true,
+      );
+
+    this.expressionTypes.errors.writeFound(module, missingError);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public missingByteMethod(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (!this.expressionTypes.types.byteSourceRules.isBytesType(instance)) {
+      return false;
+    }
+    if (this.declaredNamed(instance, member.name) != undefined) {
+      return false;
+    }
+
+    const isTyped =
+      this.expressionTypes.types.byteSourceRules.typedName(instance) !=
+      undefined;
+    const methodError =
+      this.expressionTypes.types.byteSourceRules.missingMethodError(
+        member.loc,
+        member.name,
+        instance,
+        isTyped,
+      );
+
+    this.expressionTypes.errors.writeFound(module, methodError);
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return true;
+  }
+
+  public readonly declaredNamed(
+    instance: InstanceType,
+    name: string,
+  ): DeclaredMember | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const opened = this.expressionTypes.types.program.modules[instance.module];
+    const declared = tree
+      .declaredClassesOf(opened?.declaredList)
+      .find((one) => one.loc == instance.loc);
+    const found = tree
+      .declaredMembersOf(declared?.membersList)
+      .find((one) => one.name == name && !one.isStatic);
+    if (found != undefined) {
+      return found;
+    }
+
+    const parent =
+      this.expressionTypes.types.typeQuestions.baseClassOf(instance);
+    if (parent == undefined || parent.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return this.declaredNamed(parent, name);
+  }
+
+  public byteIndexCheck(expr: IndexExpr, object: Type, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const indexError =
+      this.expressionTypes.types.byteSourceRules.notIndexedError(
+        expr.loc,
+        object,
+      );
+    if (indexError == undefined) {
+      return false;
+    }
+
+    this.expressionTypes.errors.writeFound(module, indexError);
+    const index = tree.exprOf(expr.indexId);
+
+    this.expressionTypes.expressionTyping.typed(index, undefined, module);
+
+    return true;
+  }
+
+  public byteTextCheck(operand: Expr, base: Type, module: int): boolean {
+    const textError = this.expressionTypes.types.byteSourceRules.noTextError(
+      operand.loc,
+      base,
+    );
+    if (textError == undefined) {
+      return false;
+    }
+
+    this.expressionTypes.errors.writeFound(module, textError);
+
+    return true;
+  }
+
+  public byteUnionMember(
+    expr: MemberExpr,
+    union: UnionType,
+    module: int,
+  ): Type | undefined {
+    if (
+      !this.expressionTypes.types.byteSourceRules.isBytesUnion(
+        this.expressionTypes.types.store.partsOf(union),
+      )
+    ) {
+      return undefined;
+    }
+
+    const unionError =
+      this.expressionTypes.types.byteSourceRules.unionMemberError(
+        expr.loc,
+        expr.name,
+        this.expressionTypes.types.store.partsOf(union),
+        union,
+      );
+    if (unionError != undefined) {
+      this.expressionTypes.errors.writeFound(module, unionError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.types.byteSourceRules.isBufferName(expr.name)) {
+      const buffer = this.expressionTypes.types.libraryResolver.libraryInstance(
+        kArrayBufferClass,
+        [],
+      );
+
+      return buffer ?? this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.integer(64, false);
+  }
+
+  public bytesInstanceof(expr: BinaryExpr, left: Type, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const rhs = tree.exprOf(expr.rhsId);
+    if (
+      rhs.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(rhs, module)
+    ) {
+      return false;
+    }
+    if (!this.expressionTypes.types.byteSourceRules.isKindName(rhs.name)) {
+      return false;
+    }
+    if (left.kind == TypeKind.Error) {
+      return true;
+    }
+
+    const instanceofError =
+      this.expressionTypes.types.byteSourceRules.instanceofError(
+        expr.loc,
+        left,
+        rhs.name,
+      );
+
+    this.expressionTypes.errors.writeFound(module, instanceofError);
+
+    return true;
+  }
+}

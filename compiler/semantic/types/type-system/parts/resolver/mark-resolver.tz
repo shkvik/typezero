@@ -1,0 +1,128 @@
+import { ParamKind } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  TypeMark,
+  TypeRef,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  kLentMode,
+  kMutMode,
+  kOnceMode,
+  kOwnMode,
+  kReadMode,
+} from "../../../../../program/type/type-store/const/type-store.const.tz";
+import {
+  FunctionShape,
+  GiveKind,
+  ParameterKind,
+  PassKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class MarkResolver {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public readonly parameterKindOf(kind: ParamKind): ParameterKind {
+    switch (kind) {
+      case ParamKind.Optional:
+      case ParamKind.Defaulted:
+        return ParameterKind.Optional;
+      case ParamKind.Rest:
+        return ParameterKind.Rest;
+      default:
+        return ParameterKind.Required;
+    }
+  }
+
+  public readonly passOf(ref: TypeRef | undefined, kind: ParamKind): PassKind {
+    const mark = this.typeSystem.program.tree.paramMarkOf(ref, kind);
+
+    switch (mark) {
+      case TypeMark.Read:
+        return PassKind.Read;
+      case TypeMark.Own:
+        return PassKind.Own;
+      case TypeMark.Lent:
+        return PassKind.Lent;
+      case TypeMark.Once:
+        return PassKind.Once;
+      default:
+        return PassKind.Mut;
+    }
+  }
+
+  public readonly giveOf(ref: TypeRef | undefined): GiveKind {
+    const tree = this.typeSystem.program.tree;
+
+    switch (tree.markOf(ref)) {
+      case TypeMark.Read:
+        return GiveKind.Read;
+      case TypeMark.Mut:
+        return GiveKind.Mut;
+      default:
+        break;
+    }
+
+    if (tree.isLookListRef(ref)) {
+      return GiveKind.Looks;
+    }
+
+    return GiveKind.Own;
+  }
+
+  public readonly isSameMarks(
+    source: Read<FunctionShape>,
+    target: Read<FunctionShape>,
+  ): boolean {
+    const isGiveFree =
+      this.typeSystem.store.isMarkless(source.result) ||
+      this.typeSystem.store.isMarkless(target.result);
+    if (source.give != target.give && !isGiveFree) {
+      return false;
+    }
+
+    for (let index = 0; index < source.params.length; index++) {
+      const taken = source.params[index];
+      const given = target.params[index];
+      if (taken == undefined || given == undefined) {
+        continue;
+      }
+      if (taken.pass == given.pass) {
+        continue;
+      }
+      const isFree =
+        this.typeSystem.store.isMarkless(taken.type) ||
+        this.typeSystem.store.isMarkless(given.type);
+      if (!isFree) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  public readonly passWord(pass: PassKind): string {
+    switch (pass) {
+      case PassKind.Read:
+        return kReadMode;
+      case PassKind.Own:
+        return kOwnMode;
+      case PassKind.Lent:
+        return kLentMode;
+      case PassKind.Once:
+        return kOnceMode;
+      default:
+        return "";
+    }
+  }
+
+  public readonly giveWord(give: GiveKind): string {
+    switch (give) {
+      case GiveKind.Read:
+        return kReadMode;
+      case GiveKind.Mut:
+        return kMutMode;
+      default:
+        return "";
+    }
+  }
+}

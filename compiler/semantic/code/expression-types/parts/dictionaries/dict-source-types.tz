@@ -1,0 +1,650 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+  Property,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kNoPlace,
+  kSetCombiners,
+  kSetClass,
+} from "../../const/expression-types.const.tz";
+import { kMapClass } from "../../../class-rules/const/class-rules.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class DictSourceTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public dictSourceTyped(
+    expr: NewExpr,
+    dict: DictKind,
+    written: Read<Type[]>,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const first = written[0];
+    const second = written[1] ?? first;
+    const source = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (first != undefined && second != undefined) {
+      const typed = this.expressionTypes.types.store.dictOf(
+        dict,
+        first,
+        second,
+      );
+
+      this.dictSourceCheck(source, dict, first, second, module);
+
+      return typed;
+    }
+
+    const goal = this.expressionTypes.types.dictionaryRules.wantedDict(
+      wanted,
+      dict,
+    );
+    if (goal != undefined && goal.kind == TypeKind.Dict) {
+      this.dictSourceCheck(
+        source,
+        dict,
+        this.expressionTypes.types.store.keyOf(goal),
+        this.expressionTypes.types.store.valueOf(goal),
+        module,
+      );
+
+      return goal;
+    }
+    if (source == undefined) {
+      const code =
+        this.expressionTypes.types.dictionaryRules.dictTypesCode(dict);
+
+      this.expressionTypes.errors.write(module, expr.loc, code, kNoDetails);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (dict == DictKind.Map) {
+      return this.mapFromPairs(source, module);
+    }
+
+    return this.setFromValues(source, module);
+  }
+
+  private dictSourceCheck(
+    source: Expr | undefined,
+    dict: DictKind,
+    key: Type,
+    value: Type,
+    module: int,
+  ): void {
+    if (source == undefined) {
+      return;
+    }
+
+    const element = this.expressionTypes.types.dictionaryRules.dictElement(
+      dict,
+      key,
+      value,
+    );
+    const list = this.expressionTypes.types.store.arrayOf(element);
+    if (source.kind != ExprKind.ArrayLit) {
+      const given = this.expressionTypes.expressionTyping.typed(
+        source,
+        list,
+        module,
+      );
+
+      return this.dictGivenCheck(source, dict, given, element, module);
+    }
+
+    this.expressionTypes.expressionTyping.checked(
+      source,
+      list,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private dictGivenCheck(
+    source: Expr,
+    dict: DictKind,
+    given: Type,
+    element: Type,
+    module: int,
+  ): void {
+    const item = this.expressionTypes.iterableTypes.iteratedItem(given);
+    if (item == undefined || item.kind == TypeKind.Error) {
+      return;
+    }
+    if (
+      this.expressionTypes.types.typeConversion.converts(item, element) ||
+      this.isPairFor(item, element)
+    ) {
+      return;
+    }
+
+    let second = `new ${kMapClass}`;
+    if (dict == DictKind.Set) {
+      second = `new ${kSetClass}`;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      source.loc,
+      Code.IterableElements,
+      {
+        word: this.expressionTypes.types.typeText.typeText(given),
+        first: this.expressionTypes.types.typeText.typeText(item),
+        other: this.expressionTypes.types.typeText.typeText(element),
+        second,
+      },
+    );
+  }
+
+  private isPairFor(item: Type, element: Type): boolean {
+    if (item.kind != TypeKind.Tuple || element.kind != TypeKind.Tuple) {
+      return false;
+    }
+
+    const given = this.expressionTypes.types.store.itemsOf(item);
+    const wanted = this.expressionTypes.types.store.itemsOf(element);
+
+    return (
+      given.length == wanted.length &&
+      given.every((one, index) => {
+        const part = wanted[index];
+
+        return (
+          part != undefined &&
+          this.expressionTypes.types.typeConversion.converts(one, part)
+        );
+      })
+    );
+  }
+
+  private mapFromPairs(source: Expr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (source.kind != ExprKind.ArrayLit) {
+      const open = this.expressionTypes.types.store.plainTuple([error, error]);
+      const hint = this.expressionTypes.types.store.arrayOf(open);
+      const from = this.expressionTypes.expressionTyping.typed(
+        source,
+        hint,
+        module,
+      );
+
+      return this.mapFromValue(from);
+    }
+
+    let key: Type | undefined = undefined;
+    let value: Type | undefined = undefined;
+
+    for (const element of tree.elementsOf(source.elementsList)) {
+      const pair = tree.exprOf(element.exprId);
+      if (element.spread || pair.kind != ExprKind.ArrayLit) {
+        const found = this.expressionTypes.expressionTyping.typed(
+          pair,
+          undefined,
+          module,
+        );
+
+        this.expressionTypes.errors.write(
+          module,
+          source.loc,
+          Code.MapNotPairs,
+          {
+            word: this.expressionTypes.types.typeText.typeText(
+              this.expressionTypes.types.functionRules.widened(found),
+            ),
+          },
+        );
+
+        return error;
+      }
+
+      const parts = tree.elementsOf(pair.elementsList);
+      const head = tree.exprAt(parts[0]?.exprId);
+      const tail = tree.exprAt(parts[1]?.exprId);
+      if (parts.length != 2 || head == undefined || tail == undefined) {
+        return error;
+      }
+
+      const keyType = this.expressionTypes.types.functionRules.widened(
+        this.expressionTypes.expressionTyping.typed(head, undefined, module),
+      );
+      const valueType = this.expressionTypes.types.functionRules.widened(
+        this.expressionTypes.expressionTyping.typed(tail, undefined, module),
+      );
+
+      if (key != undefined && key.id != keyType.id) {
+        const pairsDifferError =
+          this.expressionTypes.types.dictionaryRules.pairsDifferError(
+            head,
+            Code.MapKeysDiffer,
+            key,
+            keyType,
+          );
+
+        this.expressionTypes.errors.writeFound(module, pairsDifferError);
+
+        return error;
+      }
+      if (value != undefined && value.id != valueType.id) {
+        const pairsDifferError2 =
+          this.expressionTypes.types.dictionaryRules.pairsDifferError(
+            tail,
+            Code.MapValuesDiffer,
+            value,
+            valueType,
+          );
+
+        this.expressionTypes.errors.writeFound(module, pairsDifferError2);
+
+        return error;
+      }
+
+      key = keyType;
+      value = valueType;
+    }
+
+    if (key == undefined || value == undefined) {
+      return error;
+    }
+
+    this.dictSourceCheck(source, DictKind.Map, key, value, module);
+
+    return this.expressionTypes.types.store.dictOf(DictKind.Map, key, value);
+  }
+
+  private mapFromValue(from: Type): Type {
+    const base = this.expressionTypes.types.typeQuestions.apparent(from);
+    if (base.kind == TypeKind.Dict && base.dict == DictKind.Map) {
+      return this.expressionTypes.types.store.dictOf(
+        DictKind.Map,
+        this.expressionTypes.types.store.keyOf(base),
+        this.expressionTypes.types.store.valueOf(base),
+      );
+    }
+    if (
+      base.kind != TypeKind.Array ||
+      this.expressionTypes.types.store.itemOf(base).kind != TypeKind.Tuple
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const pair = this.expressionTypes.types.store.itemOf(base);
+    const items = this.expressionTypes.types.store.itemsOf(pair);
+    const key = items[0];
+    const value = items[1];
+    if (key == undefined || value == undefined || items.length != 2) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.dictOf(DictKind.Map, key, value);
+  }
+
+  private setFromValues(source: Expr, module: int): Type {
+    const type = this.expressionTypes.expressionTyping.typed(
+      source,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+    switch (base.kind) {
+      case TypeKind.Array:
+        return this.expressionTypes.types.store.dictOf(
+          DictKind.Set,
+          this.expressionTypes.types.store.itemOf(base),
+          this.expressionTypes.types.store.itemOf(base),
+        );
+      case TypeKind.Dict:
+        return this.expressionTypes.types.store.dictOf(
+          DictKind.Set,
+          this.expressionTypes.types.store.valueOf(base),
+          this.expressionTypes.types.store.valueOf(base),
+        );
+      case TypeKind.String:
+        return this.expressionTypes.types.store.dictOf(
+          DictKind.Set,
+          base,
+          base,
+        );
+      default:
+        return error;
+    }
+  }
+
+  public setCombineCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const isSet = base.kind == TypeKind.Dict && base.dict == DictKind.Set;
+    if (!isSet || arg == undefined || !kSetCombiners.includes(member.name)) {
+      return false;
+    }
+    if (base.kind != TypeKind.Dict) {
+      return false;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(arg, module);
+
+    const other = this.expressionTypes.types.typeQuestions.definedType(given);
+    const isDict = other.kind == TypeKind.Dict && other.dict != DictKind.Record;
+    if (isDict || other.kind == TypeKind.Error) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      arg.loc,
+      Code.SetCombineNeedsSet,
+      {
+        word: member.name,
+        first: this.expressionTypes.types.typeText.typeText(
+          this.expressionTypes.types.store.valueOf(base),
+        ),
+        other: this.expressionTypes.types.typeText.typeText(given),
+      },
+    );
+
+    return true;
+  }
+
+  public recordTargetCheck(target: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (target.kind != ExprKind.Member && target.kind != ExprKind.Index) {
+      return false;
+    }
+
+    const holder = tree.exprOf(target.objectId);
+
+    const object = this.expressionTypes.expressionTyping.peekType(
+      holder,
+      module,
+    );
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    if (base.kind != TypeKind.Dict || base.dict != DictKind.Record) {
+      return false;
+    }
+
+    const word =
+      this.expressionTypes.types.dictionaryRules.recordKeyText(target);
+    const code = this.expressionTypes.types.dictionaryRules.recordMissingCode(
+      this.expressionTypes.types.store.valueOf(base),
+    );
+
+    this.expressionTypes.errors.write(module, target.loc, code, { word });
+
+    return true;
+  }
+
+  public recordValueOf(holder: Expr, module: int): Type | undefined {
+    const object = this.expressionTypes.expressionTyping.peekType(
+      holder,
+      module,
+    );
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    if (base.kind != TypeKind.Dict || base.dict != DictKind.Record) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.valueOf(base);
+  }
+
+  public recordMethodCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    if (base.kind != TypeKind.Dict || base.dict != DictKind.Record) {
+      return false;
+    }
+    if (member.name != "hasOwnProperty") {
+      return false;
+    }
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const other =
+      this.expressionTypes.types.sourceTexts.sourceTupleText(objectExpr);
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+    this.expressionTypes.errors.write(module, member.loc, Code.RecordHasOwn, {
+      word: `${other}.${member.name}`,
+      other,
+    });
+
+    return true;
+  }
+
+  public spreadCheck(property: Property, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.exprOf(property.valueId);
+    const type = this.expressionTypes.expressionTyping.peekType(value, module);
+
+    const code = this.expressionTypes.types.dictionaryRules.spreadCode(type);
+    if (code == undefined) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      tree.exprOf(property.valueId).loc,
+      code,
+      {
+        word: this.expressionTypes.types.typeText.typeText(type),
+      },
+    );
+  }
+
+  public recordSpreadCheck(property: Property, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.exprOf(property.valueId);
+    const type = this.expressionTypes.expressionTyping.peekType(value, module);
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    const code =
+      this.expressionTypes.types.dictionaryRules.recordSpreadCode(base);
+    if (code == undefined) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      tree.exprOf(property.valueId).loc,
+      code,
+      {
+        word: this.expressionTypes.types.typeText.typeText(type),
+      },
+    );
+
+    return true;
+  }
+
+  public objectKeysCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+    const isObject =
+      holder.kind == ExprKind.Name &&
+      holder.name == "Object" &&
+      this.expressionTypes.callbackTypes.isGlobalUse(holder, module);
+    if (!isObject) {
+      return;
+    }
+    if (callee.name == "groupBy") {
+      return this.groupByKeysCheck(expr, module);
+    }
+    if (callee.name == "fromEntries") {
+      this.fromEntriesKeysCheck(expr, module);
+    }
+    if (callee.name == "values" || callee.name == "entries") {
+      this.numberEnumListCheck(expr, callee.name, module);
+    }
+  }
+
+  private numberEnumListCheck(expr: CallExpr, name: string, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const listed = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (listed == undefined || tree.argumentsOf(expr.argsList).length != 1) {
+      return;
+    }
+
+    const home = this.expressionTypes.memberTypes.enumHomeOf(listed, module);
+    if (home == undefined) {
+      return;
+    }
+
+    const decl = home.decl;
+    const isText = tree
+      .enumMembersOf(decl.membersList)
+      .some((member) => this.isTextInit(tree.exprAt(member.initId)));
+    if (isText) {
+      return;
+    }
+
+    const other = tree.enumMembersOf(decl.membersList)[0]?.name ?? "A";
+
+    this.expressionTypes.errors.write(
+      module,
+      listed.loc,
+      Code.ObjectNumberEnum,
+      {
+        word: name,
+        first: decl.name,
+        other,
+      },
+    );
+  }
+
+  private groupByKeysCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const items = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    const callback = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    if (items == undefined || callback == undefined) {
+      return;
+    }
+    if (callback.kind != ExprKind.Function) {
+      return;
+    }
+
+    this.expressionTypes.errors.beginTrial();
+
+    const list = this.expressionTypes.expressionTyping.typed(
+      items,
+      undefined,
+      module,
+    );
+    const element = this.expressionTypes.types.callbackRules.callbackElementOf(
+      this.expressionTypes.types.typeQuestions.apparent(list),
+    );
+    const result = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const params = [this.expressionTypes.types.store.unmarked(element)];
+    const wanted = this.expressionTypes.types.store.plainFunction(
+      params,
+      result,
+    );
+    const typed = this.expressionTypes.expressionTyping.typed(
+      callback,
+      wanted,
+      module,
+    );
+
+    this.expressionTypes.errors.endTrial();
+
+    if (typed.kind != TypeKind.Function) {
+      return;
+    }
+
+    const key = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.types.store.returnTypeOf(typed),
+    );
+    const isNumeric = key.kind == TypeKind.Int || key.kind == TypeKind.Double;
+    if (!isNumeric) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(module, callback.loc, Code.GroupByKeys, {
+      word: this.expressionTypes.types.typeText.typeText(key),
+    });
+  }
+
+  private fromEntriesKeysCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const pairs = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (pairs == undefined || pairs.kind != ExprKind.ArrayLit) {
+      return;
+    }
+
+    const first = tree.exprAt(tree.elementsOf(pairs.elementsList)[0]?.exprId);
+    if (first == undefined || first.kind != ExprKind.ArrayLit) {
+      return;
+    }
+
+    const head = tree.exprAt(tree.elementsOf(first.elementsList)[0]?.exprId);
+    if (head == undefined) {
+      return;
+    }
+
+    this.expressionTypes.errors.beginTrial();
+
+    const key = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.expressionTyping.typed(head, undefined, module),
+    );
+
+    this.expressionTypes.errors.endTrial();
+
+    const isNumeric = key.kind == TypeKind.Int || key.kind == TypeKind.Double;
+    if (!isNumeric) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(module, pairs.loc, Code.FromEntriesKeys, {
+      word: this.expressionTypes.types.typeText.typeText(key),
+    });
+  }
+
+  private readonly isTextInit(init: Expr | undefined): boolean {
+    if (init == undefined) {
+      return false;
+    }
+
+    return init.kind == ExprKind.StringLit || init.kind == ExprKind.Template;
+  }
+}

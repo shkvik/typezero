@@ -1,0 +1,276 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { MethodKind } from "../../../../../program/ast/types/ast.types.classes.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { ReturnStmt } from "../../../../../program/ast/types/ast.types.statements.tz";
+import {
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kNoPlace } from "../../const/expression-types.const.tz";
+import { FunctionFrame } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ReturnTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public walkReturn(
+    statement: ReturnStmt,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    this.walkReturnValue(statement, frame, module);
+    const value = tree.exprAt(statement.valueId);
+
+    this.expressionTypes.guardSummaryTypes.noteGuardExit(value, frame, module);
+  }
+
+  private walkReturnValue(
+    statement: ReturnStmt,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.exprAt(statement.valueId);
+    const fn = frame.fn;
+
+    this.expressionTypes.superCallTypes.returnBeforeSuper(
+      statement.loc,
+      module,
+    );
+    this.expressionTypes.classInitTypes.returnFieldsCheck(
+      statement,
+      fn,
+      module,
+    );
+    const returnAwaitError =
+      this.expressionTypes.types.statementRules.returnAwaitCheck(value, frame);
+
+    this.expressionTypes.errors.writeFound(module, returnAwaitError);
+
+    if (fn == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        statement.loc,
+        Code.ReturnOutsideFunction,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.statementTypes.valueCheck(value, module);
+    }
+
+    if (value != undefined && fn.role?.method == MethodKind.Constructor) {
+      this.expressionTypes.errors.write(
+        module,
+        value.loc,
+        Code.ConstructorReturn,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.statementTypes.valueCheck(value, module);
+    }
+
+    const result = frame.result;
+    if (result == undefined) {
+      return this.collectReturn(value, frame, module);
+    }
+    if (result.kind == TypeKind.Void) {
+      return this.voidReturn(value, frame, module);
+    }
+    if (value == undefined) {
+      const emptyReturnError =
+        this.expressionTypes.types.statementRules.emptyReturnError(
+          statement,
+          result,
+          frame,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, emptyReturnError);
+    }
+
+    const given = this.returnedType(value, result, frame, module);
+    const ref = this.expressionTypes.types.program.tree.typeRefAt(
+      fn.returnTypeId,
+    );
+    if (this.expressionTypes.types.markResolver.giveOf(ref) == GiveKind.Read) {
+      this.expressionTypes.callArgumentTypes.readCoerce(
+        value,
+        given,
+        result,
+        module,
+      );
+    } else {
+      this.expressionTypes.expressionTyping.coerce(
+        value,
+        given,
+        result,
+        module,
+        kNoPlace,
+      );
+    }
+    if (this.expressionTypes.types.markResolver.giveOf(ref) == GiveKind.Mut) {
+      this.expressionTypes.classPlaceTypes.widerClassCheck(
+        value,
+        result,
+        Code.OwnWiderLook,
+        module,
+      );
+    }
+
+    this.expressionTypes.predicateTypes.predicateReturnCheck(fn, value, module);
+  }
+
+  private returnedType(
+    value: Expr,
+    wanted: Type | undefined,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    const given = this.expressionTypes.expressionTyping.typed(
+      value,
+      wanted,
+      module,
+    );
+    if (frame.isAsync && given.kind == TypeKind.Promise) {
+      return this.expressionTypes.types.store.valueOf(given);
+    }
+
+    return given;
+  }
+
+  private collectReturn(
+    value: Expr | undefined,
+    frame: FunctionFrame,
+    module: int,
+  ): void {
+    if (value == undefined) {
+      frame.hasEmptyReturn = true;
+
+      return;
+    }
+
+    const before =
+      this.expressionTypes.expressionTypesContext.recursions.length;
+    const hint = this.returnShapeHint(value, frame, module);
+    const type = this.hintedReturn(value, hint, frame, module);
+    const calls =
+      this.expressionTypes.expressionTypesContext.recursions.slice(before);
+    if (calls.length > 0 && type.kind == TypeKind.Error) {
+      for (const call of calls) {
+        frame.recursive.push(call);
+      }
+
+      return;
+    }
+
+    frame.returns.push({ value, type });
+  }
+
+  private hintedReturn(
+    value: Expr,
+    hint: Type | undefined,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    const given = this.returnedType(value, hint, frame, module);
+
+    if (hint != undefined) {
+      this.expressionTypes.expressionTyping.coerce(
+        value,
+        given,
+        hint,
+        module,
+        kNoPlace,
+      );
+    }
+
+    return given;
+  }
+
+  private returnShapeHint(
+    value: Expr,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type | undefined {
+    if (!this.isReturnShaped(value, module)) {
+      return undefined;
+    }
+
+    const earlier = frame.returns.find((one) =>
+      this.expressionTypes.types.statementRules.isShapedType(one.type),
+    );
+
+    return earlier?.type;
+  }
+
+  private readonly isReturnShaped(value: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (value.kind) {
+      case ExprKind.ObjectLit:
+      case ExprKind.ArrayLit:
+        return true;
+      case ExprKind.Conditional:
+        return (
+          this.isReturnShaped(tree.exprOf(value.thenExprId), module) ||
+          this.isReturnShaped(tree.exprOf(value.elseExprId), module)
+        );
+      case ExprKind.Call: {
+        const callee = tree.exprOf(value.calleeId);
+        const isMaker =
+          callee.kind == ExprKind.Name &&
+          this.expressionTypes.shapeTypes.isResultMaker(callee, module);
+        const isSpread = tree
+          .argumentsOf(value.argsList)
+          .some((arg) => arg.spread);
+
+        return (
+          isMaker && tree.argumentsOf(value.argsList).length <= 1 && !isSpread
+        );
+      }
+      default:
+        return false;
+    }
+  }
+
+  private voidReturn(
+    value: Expr | undefined,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): void {
+    if (value == undefined) {
+      return;
+    }
+
+    const given = this.returnedType(value, undefined, frame, module);
+    const isNothing =
+      given.kind == TypeKind.Void ||
+      given.kind == TypeKind.Undefined ||
+      given.kind == TypeKind.Error;
+    if (isNothing || frame.fn == undefined) {
+      return;
+    }
+
+    const word = this.expressionTypes.types.functionRules.functionLabel(
+      frame.fn,
+    );
+    const first = this.expressionTypes.types.typeText.typeText(given);
+
+    this.expressionTypes.errors.write(
+      module,
+      value.loc,
+      Code.VoidReturnsValue,
+      {
+        word,
+        first,
+      },
+    );
+  }
+}

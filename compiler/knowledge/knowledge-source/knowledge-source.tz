@@ -39,7 +39,7 @@ export class KnowledgeSource {
   }
 
   public readonly typeText(type: Type): string {
-    return this.knowledgeSourceComposition.values.types.typeText(type);
+    return this.knowledgeSourceComposition.values.types.typeText.typeText(type);
   }
 
   public readonly baseText(type: Type): string {

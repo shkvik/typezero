@@ -1,0 +1,260 @@
+import { ExpandedText } from "../../../load/module-texts/types/module-texts.types.tz";
+import { TextEdits } from "../../../load/text-edits/text-edits.tz";
+import { Renaming } from "../../../load/text-edits/types/text-edits.types.tz";
+import {
+  kCallsFile,
+  kCallsText,
+  kClassMark,
+  kClassName,
+  kClassText,
+  kClassesFile,
+  kConstructorName,
+  kFillText,
+  kMemNames,
+  kNobodyText,
+  kNotMadeLines,
+  kPlainClasses,
+  kReflectName,
+  kStoreText,
+} from "../const/class-values.const.tz";
+import { TypeWriter } from "../type-writer/type-writer.tz";
+import { ClassCase } from "../types/class-values.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class ClassTexts {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public homesNoted(writer: Read<TypeWriter>): void {
+    for (const home of writer.used()) {
+      this.classValues.classValuesContext.links.homeNoted(home);
+    }
+  }
+
+  public nameUsed(name: string, module: int): void {
+    this.classValues.classValuesContext.links.nameUsed(
+      module,
+      kClassesFile,
+      name,
+    );
+  }
+
+  public callUsed(name: string, module: int): void {
+    this.classValues.classValuesContext.links.nameUsed(
+      module,
+      kCallsFile,
+      name,
+    );
+  }
+
+  public wordEnd(module: int, loc: int): int {
+    const program = this.classValues.values.types.program;
+
+    return this.classValues.classValuesContext.moduleTexts.wordEnd(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public tokenIndex(module: int, loc: int): int {
+    const program = this.classValues.values.types.program;
+
+    return this.classValues.classValuesContext.moduleTexts.tokenAt(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public parenAfter(module: int, loc: int): int {
+    const program = this.classValues.values.types.program;
+
+    return this.classValues.classValuesContext.moduleTexts.openParen(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public wordAt(module: int, loc: int): string {
+    const program = this.classValues.values.types.program;
+
+    return this.classValues.classValuesContext.moduleTexts.tokenText(
+      program,
+      module,
+      loc,
+    );
+  }
+
+  public readonly moduleCount(): int {
+    return this.classValues.values.types.program.modules.length;
+  }
+
+  public readonly valuesText(entry: string): ExpandedText {
+    const lines: string[] = [kClassText];
+
+    for (const {
+      number,
+      name,
+      written,
+    } of this.classValues.classValuesContext.classes.values()) {
+      const parent =
+        this.classValues.classValuesContext.parents.get(number) ?? "";
+
+      lines.push(
+        `export const ${written}${kClassMark} = ` +
+          `new ${kClassName}(${number}, "${name}", "${parent}");`,
+      );
+    }
+
+    if (
+      this.classValues.classValuesContext.designs.size > 0 ||
+      this.classValues.classValuesContext.arePlainsUsed
+    ) {
+      for (let index = 0; index < kPlainClasses.length; index++) {
+        const name = kPlainClasses[index] ?? "";
+
+        lines.push(
+          `export const ${name}${kClassMark} = ` +
+            `new ${kClassName}(${-index - 1}, "${name}");`,
+        );
+      }
+    }
+
+    lines.push("");
+
+    const path = this.classValues.classValuesContext.links.pathOf(
+      entry,
+      kClassesFile,
+    );
+    const text = Buffer.from(lines.join("\n"), "utf8");
+
+    return { path, module: -1, text, edits: new TextEdits() };
+  }
+
+  public callsText(entry: string): ExpandedText {
+    const path = this.classValues.classValuesContext.links.pathOf(
+      entry,
+      kCallsFile,
+    );
+    const lines = this.classValues.classValuesContext.links.homesText(
+      this.classValues.values.types.program,
+      path,
+    );
+    const names = [kClassName];
+
+    names.push(...this.markNames());
+
+    lines.push(`import { ${kMemNames} } from "tz:mem";`);
+
+    lines.push(
+      this.classValues.classValuesContext.links.importLine(
+        path,
+        this.classValues.classValuesContext.links.pathOf(entry, kClassesFile),
+        names,
+      ),
+      "",
+      kCallsText,
+    );
+
+    if (this.classValues.classValuesContext.areFillsMade) {
+      lines.push(kFillText);
+    }
+
+    for (const [text, name] of this.classValues.classValuesContext.typeNames) {
+      lines.push(`export type ${name} = ${text};`, "");
+    }
+    if (this.classValues.classValuesContext.areTargetsMade) {
+      lines.push(kNobodyText);
+    }
+    if (this.classValues.classValuesContext.stores.size > 0) {
+      lines.push(kStoreText, ...this.classValues.classRecords.storesText());
+    }
+    for (const text of this.classValues.classValuesContext.functions.values()) {
+      lines.push(...text);
+    }
+    lines.push(...this.classValues.classDesigns.designTexts());
+
+    for (const call of this.classValues.classValuesContext.calls.values()) {
+      const params = call.params.join(", ");
+
+      lines.push(
+        `export function ${call.name}(${params}): ${call.result} {`,
+        ...this.casesText(call.cases),
+        "}",
+        "",
+      );
+    }
+
+    const text = Buffer.from(lines.join("\n"), "utf8");
+
+    return { path, module: -1, text, edits: new TextEdits() };
+  }
+
+  private readonly markNames(): string[] {
+    const names: string[] = [];
+
+    if (this.classValues.classValuesContext.designs.size > 0) {
+      names.push(...kPlainClasses.map((name) => `${name}${kClassMark}`));
+    }
+    if (
+      this.classValues.classValuesContext.designs.size +
+        this.classValues.classValuesContext.stores.size ==
+        0 &&
+      !this.classValues.classValuesContext.areTargetsMade
+    ) {
+      return names;
+    }
+
+    for (const {
+      written,
+    } of this.classValues.classValuesContext.classes.values()) {
+      names.push(`${written}${kClassMark}`);
+    }
+
+    return names;
+  }
+
+  private readonly casesText(cases: Read<ClassCase[]>): string[] {
+    const lines = ["  switch (cls.number) {"];
+    const other = cases.find((one) => one.number == 0);
+
+    for (const one of cases) {
+      if (one.number != 0) {
+        lines.push(`    case ${one.number}:`, `      ${one.line}`);
+      }
+    }
+
+    lines.push("    default:");
+
+    if (other == undefined) {
+      lines.push(...kNotMadeLines);
+    } else {
+      lines.push(`      ${other.line}`);
+    }
+
+    lines.push("  }");
+
+    return lines;
+  }
+
+  public readonly namesGiven(made: ExpandedText[]): void {
+    const names: Renaming[] = [{ from: kClassName, to: kConstructorName }];
+
+    for (const {
+      name,
+      written,
+    } of this.classValues.classValuesContext.classes.values()) {
+      names.push({ from: `${written}${kClassMark}`, to: name });
+      names.push({ from: written, to: name });
+    }
+
+    for (const name of this.classValues.classValuesContext.stores.values()) {
+      names.push({ from: name, to: kReflectName });
+    }
+
+    for (const one of made) {
+      one.edits.renamed(names);
+    }
+  }
+}

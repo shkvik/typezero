@@ -1,0 +1,434 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { SourceError } from "../../../../../diagnostic/types/message.types.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { Param } from "../../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { RegexShape } from "../../../regex-rules/types/regex-rules.types.tz";
+import {
+  kMatchAllName,
+  kMatchName,
+  kReplaceAllName,
+  kSearchName,
+  kSplitName,
+} from "../../../regex-rules/const/regex-rules.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class StringPatternTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public stringPatternCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const method = member.name;
+    const receiver =
+      this.expressionTypes.types.typeQuestions.definedType(object);
+    const isBareSplit =
+      method == kSplitName && tree.argumentsOf(expr.argsList).length == 0;
+    const hasSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    const isPattern =
+      this.expressionTypes.types.regexRules.isRegexText(receiver) &&
+      this.expressionTypes.types.regexRules.isPatternMethod(method);
+    if (!isPattern || isBareSplit || hasSpread) {
+      return undefined;
+    }
+
+    const count = tree.argumentsOf(expr.argsList).length;
+    const least =
+      this.expressionTypes.types.regexRules.regexLeastArguments(method);
+    const most = this.expressionTypes.types.regexRules.mostArguments(method);
+    const pattern = tree.argumentsOf(expr.argsList)[0];
+    if (count < least || count > most || pattern == undefined) {
+      const word = this.expressionTypes.types.callRules.argumentCountText(
+        least,
+        most,
+        false,
+      );
+
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ArgumentCount,
+        {
+          word,
+          other: `${count}`,
+        },
+      );
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const exprExpr = tree.exprOf(pattern.exprId);
+    const given = this.expressionTypes.expressionTyping.typed(
+      exprExpr,
+      undefined,
+      module,
+    );
+
+    return this.patternGivenCall(expr, member, given, module);
+  }
+
+  private patternGivenCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    given: Type,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (given.kind == TypeKind.Error) {
+      return this.patternRestLoosely(expr, module);
+    }
+    if (this.expressionTypes.types.regexRules.isRegexRegExp(given)) {
+      return this.regexPatternCall(expr, member, module);
+    }
+    if (this.expressionTypes.types.regexRules.isRegexText(given)) {
+      return this.textPatternCall(expr, member, module);
+    }
+
+    const pattern =
+      tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId) ?? member;
+    const notPattern = this.expressionTypes.types.regexRules.notPatternError(
+      pattern.loc,
+      member.name,
+      given,
+    );
+
+    this.expressionTypes.errors.writeFound(module, notPattern);
+
+    return this.patternRestLoosely(expr, module);
+  }
+
+  private patternRestLoosely(expr: CallExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(
+      args.slice(1),
+      module,
+    );
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private regexPatternCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const method = member.name;
+    const pattern =
+      tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId) ?? member;
+    const shape = this.expressionTypes.regexTypes.knownRegex(pattern, module);
+    if (method == kMatchName) {
+      return this.regexMatchCall(member, shape, module);
+    }
+
+    const isNeedingGlobal =
+      method == kMatchAllName || method == kReplaceAllName;
+    const isMissing =
+      shape != undefined &&
+      !this.expressionTypes.types.regexRules.isGlobal(shape);
+    if (isNeedingGlobal && isMissing && shape != undefined) {
+      const needsGlobal =
+        this.expressionTypes.types.regexRules.needsGlobalError(
+          pattern.loc,
+          method,
+          shape,
+        );
+
+      this.expressionTypes.errors.writeFound(module, needsGlobal);
+
+      return this.patternRestLoosely(expr, module);
+    }
+
+    switch (method) {
+      case kMatchAllName:
+        return this.expressionTypes.matchTypes.allMatches();
+      case kSearchName:
+        return this.expressionTypes.types.store.integer(64, false);
+      case kSplitName:
+        this.splitLimitCheck(expr, module);
+
+        return this.expressionTypes.types.regexRules.splitType(shape);
+      default:
+        return this.regexReplaceCall(expr, member, shape, module);
+    }
+  }
+
+  private regexMatchCall(
+    member: MemberExpr,
+    shape: Read<RegexShape | undefined>,
+    module: int,
+  ): Type {
+    if (shape == undefined) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.regexRules.matchFlagError(member.loc),
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.types.regexRules.isGlobal(shape)) {
+      const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+      return this.expressionTypes.types.typeQuestions.optional(
+        this.expressionTypes.types.store.arrayOf(text),
+      );
+    }
+
+    return this.expressionTypes.matchTypes.foundMatch();
+  }
+
+  private splitLimitCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const limit = tree.argumentsOf(expr.argsList)[1];
+    if (limit != undefined) {
+      this.expressionTypes.expressionTyping.checked(
+        tree.exprOf(limit.exprId),
+        this.expressionTypes.types.store.integer(64, false),
+        module,
+        "",
+      );
+    }
+  }
+
+  private regexReplaceCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    shape: Read<RegexShape | undefined>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const replacement = tree.argumentsOf(expr.argsList)[1];
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    if (replacement == undefined) {
+      return text;
+    }
+
+    const value = tree.exprOf(replacement.exprId);
+    if (this.isFunctionReplacement(value, module)) {
+      return this.functionReplaceCall(value, member, shape, module);
+    }
+
+    this.expressionTypes.expressionTyping.checked(value, text, module, "");
+
+    if (shape != undefined && value.kind == ExprKind.StringLit) {
+      const groupError =
+        this.expressionTypes.types.regexRules.groupReferenceError(
+          value.loc,
+          shape,
+          value.value,
+        );
+
+      this.expressionTypes.errors.writeFound(module, groupError);
+    }
+
+    return text;
+  }
+
+  private isFunctionReplacement(value: Expr, module: int): boolean {
+    if (value.kind == ExprKind.Function) {
+      return true;
+    }
+    if (value.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(value, module);
+    if (target == undefined) {
+      return false;
+    }
+    if (target.kind == SymbolKind.Function) {
+      return true;
+    }
+    if (target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(value, module);
+
+    return (
+      this.expressionTypes.types.typeQuestions.definedType(given).kind ==
+      TypeKind.Function
+    );
+  }
+
+  private functionReplaceCall(
+    value: Expr,
+    member: MemberExpr,
+    shape: Read<RegexShape | undefined>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const params = this.expressionTypes.types.regexRules.replacerParams(shape);
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    const written = this.closureParams(value);
+    if (written.length > params.length) {
+      const extraError = this.extraParamsError(member, shape, written, params);
+
+      this.expressionTypes.errors.writeFound(module, extraError);
+    }
+
+    while (params.length < written.length) {
+      params.push(text);
+    }
+
+    const replacer = this.expressionTypes.types.regexRules.replacerType(params);
+    const peeked = this.expressionTypes.expressionTyping.peekType(
+      value,
+      module,
+    );
+    const isAsyncClosure =
+      value.kind == ExprKind.Function && tree.functionOf(value.fnId).isAsync;
+    const isAsync =
+      isAsyncClosure ||
+      (peeked.kind == TypeKind.Function &&
+        this.expressionTypes.types.store.returnTypeOf(peeked).kind ==
+          TypeKind.Promise);
+    if (isAsync) {
+      this.expressionTypes.errors.write(
+        module,
+        value.loc,
+        Code.CallbackAsyncReplace,
+        {
+          word: member.name,
+          first: "string",
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const given = this.expressionTypes.expressionTyping.checked(
+      value,
+      replacer,
+      module,
+      "",
+    );
+    if (
+      this.expressionTypes.types.typeQuestions.definedType(given).kind !=
+      TypeKind.Function
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return text;
+  }
+
+  private readonly closureParams(value: Expr): Param[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (value.kind != ExprKind.Function) {
+      return [];
+    }
+
+    const fn = tree.functionOf(value.fnId);
+
+    return tree.paramsOf(fn.paramsList);
+  }
+
+  private readonly extraParamsError(
+    member: MemberExpr,
+    shape: Read<RegexShape | undefined>,
+    written: Read<Param[]>,
+    params: Read<Type[]>,
+  ): SourceError | undefined {
+    if (shape == undefined) {
+      const second = written[1];
+      if (second == undefined) {
+        return undefined;
+      }
+
+      return this.expressionTypes.types.regexRules.onlyMatchError(second.loc);
+    }
+
+    const count = params.length;
+    const extra = written[count];
+    if (extra == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.regexRules.passesError(
+      extra.loc,
+      member.name,
+      count,
+      shape,
+    );
+  }
+
+  private textPatternCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const method = member.name;
+    const pattern =
+      tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId) ?? member;
+    if (method == kSplitName) {
+      this.splitLimitCheck(expr, module);
+
+      return this.expressionTypes.types.regexRules.textsType();
+    }
+    if (method != kReplaceAllName) {
+      const textError = this.expressionTypes.types.regexRules.textPatternError(
+        member.loc,
+        method,
+        pattern,
+      );
+
+      this.expressionTypes.errors.writeFound(module, textError);
+
+      return this.patternRestLoosely(expr, module);
+    }
+
+    const replacement =
+      tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId) ?? member;
+    if (replacement.kind == ExprKind.Function) {
+      const functionError =
+        this.expressionTypes.types.regexRules.functionTextError(
+          replacement.loc,
+          pattern,
+        );
+
+      this.expressionTypes.errors.writeFound(module, functionError);
+
+      return this.patternRestLoosely(expr, module);
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    this.expressionTypes.expressionTyping.checked(
+      replacement,
+      text,
+      module,
+      "",
+    );
+
+    return text;
+  }
+}

@@ -1,0 +1,44 @@
+import { ExpressionTypes } from "../expression-types.tz";
+
+export class LateWorkTypes {
+  private isFinished: boolean;
+  private readonly lateWork: string[];
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.isFinished = false;
+    this.lateWork = [];
+  }
+
+  public finish(): void {
+    for (const module of this.expressionTypes.types.program.modules) {
+      if (module.isDeclarationOnly) {
+        this.expressionTypes.declaredFunctionTypes.declaredFunctionsTyped(
+          module.id,
+        );
+      } else {
+        this.expressionTypes.statementTypes.checkModule(module.id);
+      }
+    }
+    for (const module of this.expressionTypes.types.program.modules) {
+      this.expressionTypes.reportTypes.moduleChecksDone(module.id);
+    }
+
+    this.expressionTypes.writtenNameTypes.keyedWritesCheck();
+    this.expressionTypes.unknownVariableTypes.reportUnknownTypes();
+    this.isFinished = true;
+  }
+
+  public readonly lateWorkList(): string[] {
+    return this.lateWork.slice();
+  }
+
+  public noteLate(kind: string, module: int, loc: int): void {
+    if (!this.isFinished) {
+      return;
+    }
+
+    const name = this.expressionTypes.types.program.modules[module]?.name ?? "";
+
+    this.lateWork.push(`late ${kind} ${name} ${module} ${loc}`);
+  }
+}

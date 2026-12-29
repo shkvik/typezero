@@ -1,0 +1,109 @@
+import {
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import {
+  LedgerOrigin,
+  LedgerSelf,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kBoxMakerName, kPointerType } from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutField,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class BoxMakerLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public boxMaker(
+    type: Type,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+  ): IrCallee | undefined {
+    const inner =
+      this.lowering.optionalLowering.optionalInner(field.type) ?? field.type;
+    if (inner.kind == TypeKind.Function) {
+      return undefined;
+    }
+
+    const name = `${kBoxMakerName}.${type.id}.${field.name}`;
+    const known = this.lowering.ir.callee(name);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = new IrFunction(this.lowering.ir, name, kPointerType, [
+      field.ir,
+    ]);
+    const frame: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module: 0,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+    };
+    const given: IrValue = {
+      type: field.ir,
+      value: made.param(0),
+      tz: field.type,
+      owned: true,
+    };
+
+    this.boxMakerSigned(made.callee.fn, type, field.type);
+
+    const object = this.boxWritten(frame, type, layout, field, given);
+
+    made.finishValue(object);
+
+    return made.callee;
+  }
+
+  private boxMakerSigned(fn: LLVMValue, type: Type, given: Type): void {
+    const result = this.lowering.ledgerLowering.ledgerType(type);
+    const taken = this.lowering.ledgerLowering.ledgerType(given);
+
+    this.lowering.loweringContext.ledger.signed(fn, {
+      title: kBoxMakerName,
+      module: 0,
+      loc: 0,
+      decl: kNoDecl,
+      origin: LedgerOrigin.Program,
+      self: LedgerSelf.None,
+      isLending: false,
+      takesFunction: false,
+      result,
+      params: [{ type: taken, pass: PassKind.Own, isLent: false }],
+    });
+  }
+
+  public boxWritten(
+    frame: Read<Frame>,
+    type: Type,
+    layout: Read<ClassLayout>,
+    field: Read<LayoutField>,
+    value: IrValue,
+  ): LLVMValue {
+    const object = this.lowering.classObjectLowering.allocated(frame, layout);
+    const place = this.lowering.objectLowering.fieldPlaceOf(
+      frame,
+      object,
+      layout,
+      field,
+    );
+
+    this.lowering.memoryLowering.stored(frame, place, value);
+    this.lowering.actLockLowering.objectClosed(frame, object, type);
+
+    return object;
+  }
+}

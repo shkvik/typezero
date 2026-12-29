@@ -1,0 +1,140 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class BoxKinLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public boxKin(wanted: Type, isMany: boolean): Type[] | undefined {
+    const parts = this.lowering.values.types.typeQuestions.definedParts(wanted);
+    if (!parts.every((part) => part.kind == TypeKind.Instance)) {
+      return undefined;
+    }
+
+    const kin: Type[] = [];
+
+    for (const part of this.lowering.boxLowering.familyTypes(isMany)) {
+      const isClass = part.kind == TypeKind.Instance;
+      if (
+        isClass &&
+        this.lowering.values.types.typeConversion.converts(part, wanted)
+      ) {
+        kin.push(part);
+      }
+    }
+
+    if (parts.length == 1 && kin.length < 2) {
+      return undefined;
+    }
+
+    return kin;
+  }
+
+  public kinUnboxed(
+    frame: Frame,
+    box: IrValue,
+    target: Type,
+    kin: Read<Type[]>,
+    loc: int,
+  ): IrValue | undefined {
+    if (kin.length == 0) {
+      return this.lowering.boxLowering.boxAbsent(target);
+    }
+
+    const made = frame.made;
+    const isMany = this.lowering.boxLowering.isManyBox(box.tz);
+    const end = made.block("box.kin");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    for (const part of kin) {
+      const name = this.lowering.boxLowering.boxedPart(part, isMany) ?? "";
+      const place = this.lowering.boxLowering.boxPlace(frame, box, name);
+      if (place == undefined) {
+        continue;
+      }
+
+      const raw = this.lowering.assignmentLowering.loaded(frame, place);
+      const opened = this.partOpened(frame, box, place, raw);
+      const hit = made.block("box.hit");
+      const next = made.block("box.next");
+
+      made.conditionalBranch(
+        this.lowering.optionalLowering.hasValue(frame, raw),
+        hit,
+        next,
+      );
+      made.open(hit);
+
+      const taken = this.partTaken(frame, box, raw, opened);
+      const found = this.lowering.numberLowering.converted(
+        frame,
+        taken,
+        target,
+        loc,
+      );
+      if (found == undefined) {
+        return undefined;
+      }
+
+      values.push(found.value);
+      blocks.push(made.currentBlock());
+      made.branch(end);
+      made.open(next);
+    }
+
+    this.lowering.boxLowering.boxStopped(frame);
+    made.open(end);
+
+    const value = made.phi(kPointerType, values, blocks);
+
+    return { type: kPointerType, value, tz: target, owned: box.owned };
+  }
+
+  public isKinAlike(kin: Read<Type[]>, wanted: Type): boolean {
+    const parts = this.lowering.values.types.typeQuestions.definedParts(wanted);
+    const isShared = parts.every((part) =>
+      this.lowering.ledgerLowering.isSharedType(part),
+    );
+
+    return kin.every(
+      (one) => this.lowering.ledgerLowering.isSharedType(one) == isShared,
+    );
+  }
+
+  public partOpened(
+    frame: Frame,
+    box: Read<IrValue>,
+    place: Place,
+    raw: IrValue,
+  ): IrValue {
+    const inner =
+      this.lowering.optionalLowering.optionalInner(place.tz) ?? place.tz;
+    const found = this.lowering.optionalLowering.insideValue(frame, raw, inner);
+    if (box.owned == true && this.lowering.ownDropLowering.isMovable(raw)) {
+      return this.lowering.ownDropLowering.emptiedField(frame, place, found);
+    }
+
+    return found;
+  }
+
+  public partTaken(
+    frame: Frame,
+    box: IrValue,
+    raw: IrValue,
+    found: IrValue,
+  ): IrValue {
+    if (box.owned != true) {
+      return found;
+    }
+    if (this.lowering.ownDropLowering.isMovable(raw)) {
+      this.lowering.memoryLowering.dropping(frame, box);
+
+      return found;
+    }
+
+    return this.lowering.ownDropLowering.copiedPart(frame, box, found);
+  }
+}

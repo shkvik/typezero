@@ -1,0 +1,195 @@
+import {
+  BinaryExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import { VarDeclStmt } from "../../../program/ast/types/ast.types.statements.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kBooleanType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class VariableLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public variables(frame: Frame, statement: VarDeclStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    for (const decl of tree.declaratorsOf(statement.declsList)) {
+      if (!statement.isConst) {
+        this.lowering.loweringContext.letKeys.add(
+          this.lowering.framePlaces.placeKey(frame.module, decl.loc),
+        );
+      } else {
+        this.lowering.selfCallLowering.selfNamed(frame.module, decl);
+      }
+      if (
+        statement.isConst &&
+        this.lowering.liftedFunctionLowering.isLifted(frame, decl)
+      ) {
+        continue;
+      }
+
+      this.variable(frame, decl);
+    }
+  }
+
+  private variable(frame: Frame, decl: VarDeclarator): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const key = this.lowering.framePlaces.placeKey(frame.module, decl.loc);
+    if (this.lowering.loweringContext.staticTables.has(key)) {
+      return;
+    }
+
+    const known = this.lowering.loweringContext.places.get(key);
+    const place =
+      this.lowering.statementLowering.globalOrNone(known) ??
+      this.lowering.statementLowering.localPlace(frame, decl);
+    if (place == undefined) {
+      return;
+    }
+
+    const init = tree.exprAt(decl.initId);
+    if (init == undefined) {
+      return this.lowering.actHolderLowering.emptied(
+        frame,
+        place.type,
+        place.pointer,
+      );
+    }
+
+    this.lowering.functionTitleLowering.functionTitled(
+      frame.module,
+      decl.name,
+      init,
+    );
+
+    if (place.view != undefined) {
+      return this.lowering.recordPlaceLowering.recordBorrowed(
+        frame,
+        place,
+        init,
+      );
+    }
+    if (
+      place.flag != undefined &&
+      init.kind == ExprKind.Binary &&
+      this.lowering.logicalValueLowering.isChoiceExpr(frame, init) &&
+      !this.lowering.loweringContext.heldCopies.has(init.id)
+    ) {
+      return this.nullishInitialized(frame, place, init);
+    }
+
+    const given = this.initValue(frame, init, place.tz);
+    if (given == undefined) {
+      return;
+    }
+
+    const value = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      place.tz,
+      init.loc,
+    );
+    if (value == undefined) {
+      return;
+    }
+
+    this.flaggedInitialized(frame, place, value, given.ownedFlag);
+    this.lowering.arenaLowering.immortalGlobal(frame, place, key);
+  }
+
+  private initValue(
+    frame: Frame,
+    init: Expr,
+    wanted: Type,
+  ): IrValue | undefined {
+    const source = this.lowering.chainLowering.typeIn(frame, init);
+    const isOpened =
+      source != undefined &&
+      (this.lowering.typeLowering.isString(source) ||
+        source.kind == TypeKind.Dict ||
+        source.kind == TypeKind.Iterator ||
+        source.kind == TypeKind.Instance);
+    if (wanted.kind == TypeKind.Array && isOpened) {
+      return this.lowering.dictSourceLowering.spreadItems(frame, init, wanted);
+    }
+
+    return this.lowering.arrayLiteralLowering.wantedValue(frame, init, wanted);
+  }
+
+  private nullishInitialized(
+    frame: Frame,
+    place: Place,
+    init: BinaryExpr,
+  ): void {
+    const given = this.lowering.optionalLowering.nullishValue(
+      frame,
+      init,
+      true,
+    );
+    if (given == undefined) {
+      return;
+    }
+
+    const value = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      place.tz,
+      init.loc,
+    );
+    if (value != undefined) {
+      this.flaggedInitialized(frame, place, value, given.ownedFlag);
+    }
+  }
+
+  public flaggedInitialized(
+    frame: Read<Frame>,
+    place: Place,
+    value: IrValue,
+    ownedFlag: LLVMValue | undefined,
+  ): void {
+    const flag = place.flag;
+    if (flag == undefined || ownedFlag == undefined) {
+      return this.initialized(frame, place, value);
+    }
+
+    if (place.keeper != undefined) {
+      return this.lowering.textKeeperLowering.keeperFilled(
+        frame,
+        place,
+        value,
+        ownedFlag,
+      );
+    }
+
+    frame.made.store(value.value, place.pointer);
+    frame.made.store(ownedFlag, flag);
+  }
+
+  public initialized(frame: Read<Frame>, place: Place, value: IrValue): void {
+    const flag = place.flag;
+    if (flag == undefined) {
+      return this.lowering.memoryLowering.stored(frame, place, value);
+    }
+    if (place.keeper != undefined) {
+      return this.lowering.textKeeperLowering.keeperFilled(
+        frame,
+        place,
+        value,
+        value.ownedFlag,
+      );
+    }
+    if (value.owned == true) {
+      frame.made.store(this.lowering.ir.zero(kBooleanType), flag);
+
+      return this.lowering.memoryLowering.stored(frame, place, value);
+    }
+
+    frame.made.store(value.value, place.pointer);
+    frame.made.store(this.lowering.ir.zero(kBooleanType), flag);
+  }
+}

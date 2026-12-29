@@ -1,0 +1,294 @@
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  InstanceType,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kZeroTerm } from "../../../../flow/bound-rules/const/bound-rules.const.tz";
+import { ByteOwner } from "../../../byte-number-rules/types/byte-number-rules.types.tz";
+import {
+  kEndWhat,
+  kFillName,
+  kMapName,
+  kOffsetWhat,
+  kSearchNames,
+  kWithName,
+} from "../../../byte-source-rules/const/byte-source-rules.const.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ByteMethodTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public byteMethodCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return;
+    }
+    if (tree.argumentsOf(expr.argsList).some((arg) => arg.spread)) {
+      return;
+    }
+
+    const name = member.name;
+    const isTyped =
+      this.expressionTypes.types.byteSourceRules.typedName(instance) !=
+      undefined;
+    const mapper = tree.argumentsOf(expr.argsList)[0];
+    if (isTyped && name == kWithName) {
+      return this.withIndexCheck(expr, member, module);
+    }
+    if (isTyped && name == kMapName && mapper != undefined) {
+      return this.expressionTypes.byteSourceTypes.namedMapperCheck(
+        tree.exprOf(mapper.exprId),
+        instance,
+        module,
+      );
+    }
+    if (
+      this.expressionTypes.types.byteNumberRules.ownerOf(instance) !=
+      ByteOwner.Buffer
+    ) {
+      return;
+    }
+    if (name == kFillName || kSearchNames.includes(name)) {
+      return this.bufferValueCheck(expr, member, module);
+    }
+
+    this.bufferPositionsCheck(expr, member, module);
+  }
+
+  private withIndexCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const index = tree.argumentsOf(expr.argsList)[0];
+    if (index == undefined) {
+      return;
+    }
+
+    const exprExpr = tree.exprOf(index.exprId);
+    const given = this.expressionTypes.expressionTyping.peekType(
+      exprExpr,
+      module,
+    );
+    if (given.kind == TypeKind.Error) {
+      return;
+    }
+    if (
+      this.isAtInBounds(
+        tree.exprOf(member.objectId),
+        tree.exprOf(index.exprId),
+        module,
+      )
+    ) {
+      return;
+    }
+
+    const object = tree.exprOf(member.objectId);
+    const shown = this.expressionTypes.types.sourceTexts.valueText(
+      object,
+      module,
+    );
+    const withIndexError =
+      this.expressionTypes.types.byteSourceRules.withIndexError(
+        tree.exprOf(index.exprId).loc,
+        shown,
+      );
+
+    this.expressionTypes.errors.writeFound(module, withIndexError);
+  }
+
+  private isAtInBounds(object: Expr, index: Expr, module: int): boolean {
+    const at = this.expressionTypes.boundTypes.linearOf(index, module);
+    const length = this.expressionTypes.proofTypes.measuredLength(
+      object,
+      module,
+    );
+    const isFromEnd =
+      at != undefined &&
+      length != undefined &&
+      at.term == kZeroTerm &&
+      at.offset < 0;
+    if (isFromEnd && at != undefined && length != undefined) {
+      const room = -(length.offset + at.offset);
+
+      return this.expressionTypes.boundTypes.canProve(
+        kZeroTerm,
+        length.term,
+        room,
+      );
+    }
+
+    return this.expressionTypes.boundTypes.isProvenIndex(object, index, module);
+  }
+
+  private bufferValueCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.argumentsOf(expr.argsList)[0];
+    if (value == undefined) {
+      return;
+    }
+
+    const exprExpr = tree.exprOf(value.exprId);
+    const type = this.expressionTypes.expressionTyping.peekType(
+      exprExpr,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(type);
+    if (base.kind == TypeKind.Error) {
+      return;
+    }
+    if (!this.expressionTypes.types.byteSourceRules.isFillValue(base)) {
+      const valueArgumentError =
+        this.expressionTypes.types.byteSourceRules.valueArgumentError(
+          tree.exprOf(value.exprId).loc,
+          member.name,
+          type,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, valueArgumentError);
+    }
+    if (member.name != kFillName) {
+      return;
+    }
+
+    const valueExpr = tree.exprOf(value.exprId);
+
+    this.expressionTypes.byteSourceTypes.byteValueFitCheck(
+      valueExpr,
+      base,
+      module,
+    );
+    this.fillPositionsCheck(
+      tree.argumentsOf(expr.argsList),
+      tree.exprOf(member.objectId),
+      module,
+    );
+  }
+
+  private fillPositionsCheck(
+    args: Read<CallArgument[]>,
+    buffer: Expr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (let index = 1; index < args.length && index < 3; index++) {
+      const position = tree.exprAt(args[index]?.exprId);
+      if (position == undefined) {
+        return;
+      }
+
+      const type = this.expressionTypes.expressionTyping.peekType(
+        position,
+        module,
+      );
+      const base = this.expressionTypes.types.typeQuestions.definedType(type);
+      if (base.kind == TypeKind.String) {
+        return;
+      }
+
+      const what = this.fillWhat(index);
+
+      this.expressionTypes.proofTypes.requireUpTo(
+        position,
+        buffer,
+        { what, less: 0 },
+        module,
+      );
+    }
+  }
+
+  private readonly fillWhat(index: int): string {
+    if (index == 1) {
+      return kOffsetWhat;
+    }
+
+    return kEndWhat;
+  }
+
+  private bufferPositionsCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const positions = this.expressionTypes.types.byteSourceRules.positionsOf(
+      member.name,
+    );
+    const target = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (positions.length == 0 || target == undefined) {
+      return;
+    }
+
+    for (
+      let index = 1;
+      index < tree.argumentsOf(expr.argsList).length;
+      index++
+    ) {
+      const position = positions[index - 1];
+      const value = tree.exprAt(tree.argumentsOf(expr.argsList)[index]?.exprId);
+      if (position == undefined || value == undefined) {
+        continue;
+      }
+
+      const what = `'${position.name}'`;
+      if (!position.isEnd) {
+        const given = this.expressionTypes.expressionTyping.peekType(
+          value,
+          module,
+        );
+
+        this.expressionTypes.proofTypes.requireBetween(
+          value,
+          given,
+          { what, low: 0 },
+          module,
+        );
+
+        continue;
+      }
+
+      const array = this.positionArray(position.isTarget, target, member);
+
+      this.expressionTypes.proofTypes.requireUpTo(
+        value,
+        array,
+        { what, less: 0 },
+        module,
+      );
+    }
+  }
+
+  private readonly positionArray(
+    isTarget: boolean,
+    target: Expr,
+    member: MemberExpr,
+  ): Expr {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (isTarget) {
+      return target;
+    }
+
+    return tree.exprOf(member.objectId);
+  }
+}

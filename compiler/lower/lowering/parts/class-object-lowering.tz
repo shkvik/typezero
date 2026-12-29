@@ -1,0 +1,518 @@
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  Expr,
+  MemberExpr,
+  NewExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import {
+  LiteralKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { kClassName } from "../../../semantic/class-values/const/class-values.const.tz";
+import {
+  kRegexInput,
+  kClassLayoutFlag,
+  kHolderLayoutFlag,
+  kIntType,
+  kCountsModule,
+  kObjectAllocate,
+  kObjectMade,
+  kObjectHeader,
+  kPointerType,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import {
+  ClassLayout,
+  Frame,
+  IrValue,
+  LayoutShape,
+  Place,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ClassObjectLowering {
+  private readonly orderedDescriptors: Map<string, LLVMValue>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.orderedDescriptors = new Map<string, LLVMValue>();
+  }
+
+  public classFlags(decl: ClassDecl): int {
+    if (this.lowering.values.traitTypes.isSharedHolder(decl)) {
+      return kHolderLayoutFlag;
+    }
+    if (decl.name == kClassName) {
+      return kClassLayoutFlag;
+    }
+
+    const flags = this.lowering.regexClassLowering.regexFlags(decl);
+    if (flags != 0) {
+      return flags;
+    }
+
+    return this.lowering.urlLowering.urlFlags(decl);
+  }
+
+  public newValue(frame: Frame, expr: NewExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.typeOf(expr);
+    if (type != undefined && type.kind == TypeKind.Dict) {
+      return this.lowering.dictSourceLowering.newDictFrom(frame, expr, type);
+    }
+    const array =
+      this.lowering.arrayLowering.madeArrayType(type) ??
+      this.lowering.arrayLowering.writtenArrayType(frame, expr);
+    if (array != undefined) {
+      return this.lowering.arrayLiteralLowering.arrayOfLength(
+        frame,
+        expr,
+        array,
+      );
+    }
+    if (type == undefined || type.kind != TypeKind.Instance) {
+      const kind = this.lowering.typeLowering.kindName(type);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        `a new ${kind}`,
+      );
+
+      return undefined;
+    }
+    if (this.lowering.fixedLowering.isFixed(type)) {
+      return this.lowering.fixedLowering.fixedMade(type);
+    }
+
+    if (this.lowering.dateLowering.isDateType(type)) {
+      return this.lowering.dateLowering.newDate(frame, expr, type);
+    }
+    if (this.lowering.regexClassLowering.isRegexType(type)) {
+      const args = tree.argumentsOf(expr.argsList);
+
+      return this.lowering.regexLowering.regexNew(frame, expr, args, type);
+    }
+
+    const decl = this.lowering.values.instanceTypes.classDeclOf(type);
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (decl == undefined || layout == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this new",
+      );
+
+      return undefined;
+    }
+
+    const isPlaced = this.lowering.recordLowering.isInPlace(type);
+    const object = this.newStorage(frame, layout, isPlaced);
+
+    this.lowering.fieldInitLowering.fieldsInitialized(frame, type, object);
+
+    const owned =
+      this.lowering.inheritanceLowering.chosenMethod(type, expr) ??
+      this.lowering.inheritanceLowering.ownConstructor(type);
+    if (owned == undefined) {
+      return this.newMade(frame, object, layout, type);
+    }
+
+    const ctor = owned.fn;
+    const target = this.lowering.classLowering.methodTarget(
+      owned.owner,
+      owned.decl,
+      ctor,
+    );
+    const params = this.lowering.classLowering.shapeTypesOf(target?.shape);
+    if (target == undefined || params == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this new",
+      );
+
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const args = this.lowering.callLowering.callArguments(
+      frame,
+      tree.argumentsOf(expr.argsList),
+      target.shape,
+      expr.loc,
+      ctor,
+      kept,
+    );
+    if (args == undefined) {
+      return undefined;
+    }
+
+    const all = [kPointerType].concat(params);
+    const callee = this.lowering.ir.declare(target.name, kVoidType, all);
+
+    this.lowering.ledgerLowering.guestNoted(object, type, owned.owner);
+    frame.made.call(callee, [object].concat(args));
+    this.lowering.functionLowering.droppedAll(frame, kept);
+
+    return this.newMade(frame, object, layout, type);
+  }
+
+  private newStorage(
+    frame: Read<Frame>,
+    layout: Read<ClassLayout>,
+    isPlaced: boolean,
+  ): LLVMValue {
+    if (isPlaced) {
+      return this.lowering.recordLowering.recordSlot(frame, layout);
+    }
+
+    return this.allocated(frame, layout);
+  }
+
+  public newMade(
+    frame: Read<Frame>,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+    type: Type,
+  ): IrValue {
+    if (this.lowering.recordLowering.isInPlace(type)) {
+      return this.lowering.recordLowering.recordMade(
+        frame,
+        object,
+        layout,
+        type,
+      );
+    }
+
+    this.lowering.actLockLowering.objectClosed(frame, object, type);
+
+    return { type: kPointerType, value: object, tz: type, owned: true };
+  }
+
+  public orderedDescriptor(
+    layout: Read<ClassLayout>,
+    names: Read<string[]>,
+  ): LLVMValue {
+    const fields = this.lowering.layoutLowering.shapeFieldsOf(layout);
+    const isSame = names.every((name, index) => fields[index]?.name == name);
+    if (isSame) {
+      return layout.descriptor;
+    }
+
+    const key = `${layout.classId} ${names.join(" ")}`;
+    const known = this.orderedDescriptors.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const ordered: InstanceField[] = [];
+
+    for (const name of names) {
+      const field = fields.find((one) => one.name == name);
+      if (field != undefined) {
+        ordered.push(field);
+      }
+    }
+
+    const rest = fields.filter((field) => !names.includes(field.name));
+    const layoutShape = this.lowering.loweringContext.layoutShapes.get(
+      layout.classId,
+    );
+    const shape: LayoutShape = {
+      name: layoutShape?.name ?? "",
+      fields: ordered.concat(rest),
+      flags: layoutShape?.flags ?? 0,
+    };
+    const placed = this.lowering.layoutLowering.fieldsOf(layout);
+    const slots =
+      this.lowering.loweringContext.layoutSlots.get(layout.classId)?.slice() ??
+      [];
+    const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
+      shape,
+      layout.drop,
+      placed,
+      layout.classId,
+      slots,
+    );
+
+    this.orderedDescriptors.set(key, descriptor);
+
+    return descriptor;
+  }
+
+  public allocated(frame: Read<Frame>, layout: Read<ClassLayout>): LLVMValue {
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const size = this.lowering.ir.integer(kIntType, `${layout.size}`);
+    const sizeValue: IrValue = { type: kIntType, value: size, tz };
+    const making = this.lowering.runtimeHelperLowering.knownHelperName(
+      kCountsModule,
+      kObjectMade,
+      kObjectAllocate,
+      CalleeKind.ObjectMade,
+    );
+    const object = this.lowering.callLowering.runtimeValue(
+      frame,
+      making,
+      kPointerType,
+      [sizeValue],
+    );
+
+    const madeShape = this.lowering.actShapeLowering.madeActShape(layout);
+
+    this.lowering.loweringContext.ledger.madeNoted(object, madeShape);
+    this.lowering.actLockLowering.objectOpened(object, layout);
+
+    const count = frame.made.field(kObjectHeader, object, 0);
+    const kind = frame.made.field(kObjectHeader, object, 1);
+
+    frame.made.store(this.lowering.ir.integer(kIntType, "1"), count);
+    frame.made.store(layout.descriptor, kind);
+    this.zeroFields(frame, object, layout);
+
+    return object;
+  }
+
+  private zeroFields(
+    frame: Read<Frame>,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+  ): void {
+    for (const field of this.lowering.layoutLowering.fieldsOf(layout)) {
+      const address = this.lowering.actPartLowering.namedField(
+        frame.made,
+        object,
+        layout,
+        field,
+      );
+      const born = this.bornValue(field.type);
+      if (born == undefined) {
+        this.lowering.actHolderLowering.emptied(frame, field.ir, address);
+      } else {
+        frame.made.store(born, address);
+      }
+    }
+  }
+
+  private bornValue(type: Type): LLVMValue | undefined {
+    if (type.kind != TypeKind.Literal || type.literal == LiteralKind.String) {
+      return undefined;
+    }
+
+    return this.lowering.fieldInitLowering.literalValue(type, type)?.value;
+  }
+
+  private fieldPlace(
+    frame: Frame,
+    object: Place,
+    name: string,
+    loc: int,
+  ): Place | undefined {
+    if (
+      object.type != kPointerType &&
+      this.lowering.recordLowering.isInPlace(object.tz)
+    ) {
+      return this.fieldAt(frame, object.pointer, object.tz, name, loc);
+    }
+
+    const pointer = frame.made.load(kPointerType, object.pointer);
+
+    return this.fieldAt(frame, pointer, object.tz, name, loc);
+  }
+
+  public fieldAt(
+    frame: Frame,
+    object: LLVMValue,
+    type: Type,
+    name: string,
+    loc: int,
+  ): Place | undefined {
+    if (type.kind == TypeKind.Union) {
+      const parts = this.lowering.values.types.store
+        .partsOf(type)
+        .filter((part) => part.kind != TypeKind.Undefined);
+      const single = parts[0];
+      if (parts.length == 1 && single != undefined) {
+        return this.fieldAt(frame, object, single, name, loc);
+      }
+
+      return this.lowering.objectLowering.unionFieldAt(
+        frame,
+        object,
+        parts,
+        name,
+        loc,
+      );
+    }
+
+    if (
+      name == kRegexInput &&
+      this.lowering.regexClassLowering.isMatchType(type)
+    ) {
+      this.lowering.regexMatchLowering.inputKept();
+    }
+
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    const field = this.lowering.layoutLowering.layoutField(layout, name);
+    if (layout == undefined || field == undefined) {
+      const problem = this.lowering.layoutLowering.layoutProblem(type);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `a field of ${problem}`,
+      );
+
+      return undefined;
+    }
+
+    const pointer = this.lowering.actPartLowering.namedField(
+      frame.made,
+      object,
+      layout,
+      field,
+    );
+
+    return { pointer, type: field.ir, tz: field.type, owner: -1 };
+  }
+
+  public fieldValue(frame: Frame, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const direct = this.lowering.recordLowering.recordFieldValue(
+      frame,
+      expr,
+      objectExpr,
+    );
+    if (direct != undefined) {
+      return direct;
+    }
+
+    const object = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (object == undefined) {
+      return undefined;
+    }
+    if (this.lowering.mixedFieldLowering.isMixedField(object.tz, expr.name)) {
+      return this.lowering.mixedFieldLowering.mixedFieldValue(
+        frame,
+        object,
+        expr,
+      );
+    }
+
+    const address = this.lowering.recordLowering.recordAddress(frame, object);
+    const place = this.fieldAt(frame, address, object.tz, expr.name, expr.loc);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const raw = this.lowering.assignmentLowering.loaded(frame, place);
+
+    this.fullNoted(raw, expr);
+
+    const loaded = this.seenAs(frame, raw, expr);
+    const isFlagged = object.ownedFlag != undefined;
+    const isLooked =
+      object.owned != true ||
+      !this.lowering.memoryLowering.isManaged(object.tz);
+    if (
+      isLooked &&
+      !isFlagged &&
+      this.lowering.arenaLowering.isStaticField(object, expr)
+    ) {
+      return this.lowering.arenaLowering.staticValue(loaded);
+    }
+    if (object.owned != true && this.isMovedField(frame, expr, place, loaded)) {
+      return this.lowering.ownDropLowering.emptiedField(frame, place, loaded);
+    }
+    if (isFlagged && !this.lowering.ownDropLowering.isMovable(loaded)) {
+      return this.lowering.ownDropLowering.copiedPart(frame, object, loaded);
+    }
+    if (
+      object.owned != true ||
+      !this.lowering.memoryLowering.isManaged(object.tz)
+    ) {
+      return loaded;
+    }
+    if (this.lowering.ownDropLowering.isMovable(loaded)) {
+      const taken = this.lowering.ownDropLowering.emptiedField(
+        frame,
+        place,
+        loaded,
+      );
+
+      this.lowering.ownDropLowering.restDropped(frame, object, address);
+
+      return taken;
+    }
+
+    return this.lowering.ownDropLowering.copiedPart(frame, object, loaded);
+  }
+
+  public isMovedField(
+    frame: Read<Frame>,
+    expr: Expr,
+    place: Read<Place>,
+    loaded: Read<IrValue>,
+  ): boolean {
+    const isManaged =
+      this.lowering.memoryLowering.isManaged(place.tz) ||
+      this.lowering.memoryLowering.isManaged(loaded.tz);
+
+    return (
+      this.lowering.movedPlaceLowering.isMoveHere(frame, expr) && isManaged
+    );
+  }
+
+  private fullNoted(loaded: Read<IrValue>, expr: Read<Expr>): void {
+    const seen = this.lowering.chainLowering.typeOf(expr);
+    if (seen == undefined || seen.kind == TypeKind.Error) {
+      return;
+    }
+    if (
+      loaded.type == kPointerType &&
+      this.lowering.optionalLowering.optionalInner(loaded.tz) != undefined &&
+      this.lowering.optionalLowering.optionalInner(seen) == undefined
+    ) {
+      this.lowering.loweringContext.ledger.fullNoted(loaded.value);
+    }
+  }
+
+  public isOtherForm(given: Type, seen: Type): boolean {
+    const isJson =
+      this.lowering.jsonValueLowering.isJsonish(given) &&
+      !this.lowering.jsonValueLowering.isJsonish(seen);
+    const isBox =
+      this.lowering.boxLowering.isBoxed(given) &&
+      !this.lowering.boxLowering.isBoxed(seen);
+
+    return isJson || isBox;
+  }
+
+  public seenAs(frame: Frame, loaded: IrValue, expr: Expr): IrValue {
+    const seen = this.lowering.chainLowering.typeOf(expr);
+    if (seen == undefined || seen.kind == TypeKind.Error) {
+      return loaded;
+    }
+    if (this.lowering.typeLowering.irType(seen) == undefined) {
+      return loaded;
+    }
+
+    const isNarrowed =
+      this.lowering.optionalLowering.optionalInner(loaded.tz) != undefined &&
+      this.lowering.optionalLowering.optionalInner(seen) == undefined;
+    if (!isNarrowed && !this.isOtherForm(loaded.tz, seen)) {
+      return loaded;
+    }
+
+    return (
+      this.lowering.numberLowering.converted(frame, loaded, seen, expr.loc) ??
+      loaded
+    );
+  }
+}

@@ -1,0 +1,285 @@
+import { SharedField, SharedPool } from "../types/shared-values.types.tz";
+import { Code } from "../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  ClassField,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeRef } from "../../../program/ast/types/ast.types.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kSharedName, kSharedNameMark } from "../const/shared-values.const.tz";
+import { SharedValues } from "../shared-values.tz";
+
+export class SharedPools {
+  private readonly targets: Map<int, string>;
+  private readonly refHomes: Map<string, string>;
+  private readonly fieldTypes: Map<string, string>;
+  private readonly fields: Map<string, SharedField>;
+
+  constructor(private readonly sharedValues: SharedValues) {
+    this.targets = new Map<int, string>();
+    this.refHomes = new Map<string, string>();
+    this.fieldTypes = new Map<string, string>();
+    this.fields = new Map<string, SharedField>();
+  }
+
+  public fieldsGathered(): void {
+    for (const module of this.sharedValues.values.types.program.modules) {
+      if (module.source.isLibrary) {
+        continue;
+      }
+
+      for (const decl of this.sharedValues.values.hiddenCodeTypes.ownClasses(
+        module.id,
+      )) {
+        this.classGathered(module.id, decl);
+      }
+    }
+  }
+
+  private classGathered(module: int, decl: ClassDecl): void {
+    const tree = this.sharedValues.values.types.program.tree;
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const ref = this.sharedRef(tree.typeRefAt(field.typeId));
+      if (ref == undefined) {
+        continue;
+      }
+
+      const key = `${decl.id} ${field.name}`;
+
+      this.fields.set(key, {
+        key,
+        owner: decl.name ?? "",
+        name: field.name,
+        module,
+        typeLoc: ref.loc,
+      });
+
+      if (this.isPlainField(decl, field)) {
+        this.fieldTypes.set(`${module} ${ref.loc}`, key);
+      }
+    }
+  }
+
+  private readonly sharedRef(ref: TypeRef | undefined): TypeRef | undefined {
+    if (ref == undefined || ref.name != kSharedName) {
+      return undefined;
+    }
+
+    return ref;
+  }
+
+  private readonly isPlainField(decl: ClassDecl, field: ClassField): boolean {
+    const tree = this.sharedValues.values.types.program.tree;
+    const isGiven = tree
+      .functionsOf(decl.constructorsList)
+      .some((fn) =>
+        tree
+          .paramsOf(fn.paramsList)
+          .some(
+            (param) => param.property != undefined && param.name == field.name,
+          ),
+      );
+
+    return !isGiven && field.readonly;
+  }
+
+  public fieldsOpened(): void {
+    const tree = this.sharedValues.values.types.program.tree;
+    const values = this.sharedValues.values.types.shared.allValues();
+    const stored = new Set<int>();
+
+    for (const id of values) {
+      const expr = tree.exprOf(id);
+      if (expr.kind != ExprKind.Assign || expr.op != undefined) {
+        continue;
+      }
+
+      const target = tree.exprOf(expr.targetId);
+      const key = this.fieldOf(target);
+      const isMade = this.sharedValues.values.types.shared.isNew(expr.valueId);
+      if (key == undefined) {
+        continue;
+      }
+      if (!isMade) {
+        this.fieldEscaped(key);
+
+        continue;
+      }
+
+      stored.add(target.id);
+      this.targets.set(expr.valueId, key);
+    }
+
+    for (const id of values) {
+      const key = this.fieldOf(tree.exprOf(id));
+      const isUse = this.sharedValues.values.types.shared.isUse(id);
+      if (key != undefined && !isUse && !stored.has(id)) {
+        this.fieldEscaped(key);
+      }
+    }
+  }
+
+  private fieldEscaped(key: string): void {
+    const field = this.fields.get(key);
+    if (field != undefined) {
+      this.fieldTypes.delete(`${field.module} ${field.typeLoc}`);
+    }
+  }
+
+  private readonly isOwnPool(key: string): boolean {
+    const field = this.fields.get(key);
+
+    return (
+      field != undefined &&
+      this.fieldTypes.has(`${field.module} ${field.typeLoc}`)
+    );
+  }
+
+  private fieldOf(expr: Expr): string | undefined {
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    return this.memberField(expr);
+  }
+
+  private memberField(expr: MemberExpr): string | undefined {
+    const tree = this.sharedValues.values.types.program.tree;
+    const object = tree.exprOf(expr.objectId);
+    const type = this.sharedValues.values.answers.typeOf(object);
+    let current = type == undefined ? type : this.definedClass(type);
+
+    while (current != undefined) {
+      const id =
+        this.sharedValues.values.instanceTypes.classDeclOf(current)?.id ?? -1;
+      const key = `${id} ${expr.name}`;
+      if (this.fields.has(key)) {
+        return key;
+      }
+
+      current =
+        this.sharedValues.values.types.typeQuestions.baseClassOf(current);
+    }
+
+    return undefined;
+  }
+
+  private definedClass(type: Type): Type | undefined {
+    const defined =
+      this.sharedValues.values.types.typeQuestions.definedType(type);
+    const content =
+      this.sharedValues.values.types.sharedTypes.sharedContent(defined) ??
+      defined;
+    if (content.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return content;
+  }
+
+  public poolsGathered(): void {
+    for (const ref of this.sharedValues.values.types.shared.allRefs()) {
+      const place = `${ref.module} ${ref.loc}`;
+      const field = this.fields.get(this.fieldTypes.get(place) ?? "");
+      if (ref.isMixed) {
+        const word = this.sharedValues.values.types.typeText.typeText(
+          ref.content,
+        );
+
+        this.sharedValues.sharedErrors.report(
+          ref.module,
+          ref.loc,
+          Code.SharedGeneric,
+          { word },
+        );
+      }
+
+      this.refHomes.set(
+        place,
+        this.poolMade(ref.content, field, ref.module, ref.loc),
+      );
+    }
+  }
+
+  public poolMade(
+    content: Type,
+    field: SharedField | undefined,
+    module: int,
+    from: int,
+  ): string {
+    const key = field?.key ?? `${content.id}`;
+    if (this.sharedValues.sharedValuesContext.pools.has(key)) {
+      return key;
+    }
+
+    const text = this.sharedValues.values.types.typeText.typeText(content);
+    let name = `${kSharedName}${kSharedNameMark}${this.sharedValues.sharedValuesContext.pools.size + 1}`;
+    let shown = `${kSharedName}<${text}>`;
+
+    if (field != undefined) {
+      name = `${field.owner}${kSharedNameMark}${field.name}`;
+      shown = `${field.owner}.${field.name}`;
+    }
+
+    this.contentChecked(content, module, from);
+
+    const pool: SharedPool = { key, name, shown, content, module, from };
+
+    this.sharedValues.sharedValuesContext.pools.set(key, pool);
+
+    return key;
+  }
+
+  private contentChecked(content: Type, module: int, loc: int): void {
+    const word = this.sharedValues.values.types.typeText.typeText(content);
+    if (this.sharedValues.values.types.typeParts.mentionsParameter(content)) {
+      return this.sharedValues.sharedErrors.report(
+        module,
+        loc,
+        Code.SharedGeneric,
+        { word },
+      );
+    }
+
+    const isPlain =
+      content.kind != TypeKind.Dict &&
+      content.kind != TypeKind.Array &&
+      content.kind != TypeKind.Instance &&
+      content.kind != TypeKind.Object;
+    if (isPlain || this.sharedValues.values.traitTypes.isCopy(content)) {
+      this.sharedValues.sharedErrors.report(module, loc, Code.SharedContent, {
+        word,
+      });
+    }
+  }
+
+  public readonly poolOfRef(module: int, loc: int): SharedPool | undefined {
+    return this.sharedValues.sharedValuesContext.pools.get(
+      this.refHomes.get(`${module} ${loc}`) ?? "",
+    );
+  }
+
+  public poolOfExpr(expr: Expr, content: Type): SharedPool | undefined {
+    const key = this.fieldOf(expr);
+    if (key != undefined && this.isOwnPool(key)) {
+      return this.sharedValues.sharedValuesContext.pools.get(key);
+    }
+
+    return this.sharedValues.sharedValuesContext.pools.get(`${content.id}`);
+  }
+
+  public poolOfNew(id: int, content: Type): SharedPool | undefined {
+    const key = this.targets.get(id);
+    if (key != undefined && this.isOwnPool(key)) {
+      return this.sharedValues.sharedValuesContext.pools.get(key);
+    }
+
+    return this.sharedValues.sharedValuesContext.pools.get(`${content.id}`);
+  }
+}

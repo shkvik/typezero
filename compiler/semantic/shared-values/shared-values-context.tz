@@ -1,0 +1,12 @@
+import { SharedPool } from "./types/shared-values.types.tz";
+import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
+
+export class SharedValuesContext {
+  readonly moduleTexts: ModuleTexts;
+  readonly pools: Map<string, SharedPool>;
+
+  constructor() {
+    this.moduleTexts = new ModuleTexts();
+    this.pools = new Map<string, SharedPool>();
+  }
+}

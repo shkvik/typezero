@@ -1,0 +1,124 @@
+import {
+  OperandPair,
+  RequirementKind,
+} from "../../types/expression-types.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  BinaryExpr,
+  Expr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kToStringName } from "../../const/expression-types.const.tz";
+import { ConcatLink } from "../../../concatenation-rules/types/concatenation-rules.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ConcatenationTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public concatenated(expr: BinaryExpr, pair: OperandPair, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+
+    this.textCheck(lhs, pair.left, module);
+    const rhs = tree.exprOf(expr.rhsId);
+
+    this.textCheck(rhs, pair.right, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.String);
+  }
+
+  public textCheck(operand: Expr, type: Type, module: int): void {
+    const base = this.expressionTypes.types.typeQuestions.definedType(type);
+    const isText = type.kind == TypeKind.String || type.kind == TypeKind.Error;
+
+    if (base.kind == TypeKind.Instance) {
+      return this.instanceTextCheck(operand, base, module);
+    }
+    if (isText || base.kind == TypeKind.TypeParameter) {
+      return this.expressionTypes.requirementTypes.requireOf(
+        base,
+        RequirementKind.Text,
+        "",
+      );
+    }
+
+    const answer = this.expressionTypes.types.concatenationRules.textAnswer(
+      type,
+      base,
+    );
+    if (answer != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        operand.loc,
+        answer.code,
+        answer.details,
+      );
+    }
+  }
+
+  private instanceTextCheck(operand: Expr, base: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (
+      this.expressionTypes.byteMemberTypes.byteTextCheck(operand, base, module)
+    ) {
+      return;
+    }
+    if (
+      base.kind != TypeKind.Instance ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(base.module)
+    ) {
+      return;
+    }
+
+    const decl = this.expressionTypes.instanceTypes.classOf(base);
+    if (
+      decl == undefined ||
+      tree.typeParamsOf(decl.typeParamsList).length > 0
+    ) {
+      return;
+    }
+
+    const hasOwn = this.expressionTypes.types.methodIndex.hasClassMethod(
+      decl,
+      kToStringName,
+    );
+    if (!hasOwn) {
+      this.expressionTypes.errors.write(
+        module,
+        operand.loc,
+        Code.ObjectToText,
+        kNoDetails,
+      );
+
+      return;
+    }
+
+    const word =
+      this.expressionTypes.types.sourceTexts.sourceTupleText(operand);
+
+    this.expressionTypes.errors.write(module, operand.loc, Code.OwnToString, {
+      word,
+    });
+  }
+
+  public checkMixedConcat(links: Read<ConcatLink[]>, module: int): void {
+    const answer = this.expressionTypes.types.concatenationRules.mixedAnswer(
+      links,
+      module,
+    );
+    if (answer != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        answer.loc,
+        answer.code,
+        answer.details,
+      );
+    }
+  }
+}

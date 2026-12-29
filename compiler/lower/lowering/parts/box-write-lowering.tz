@@ -1,0 +1,170 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kIntType,
+  kImmortalCount,
+  kObjectHeader,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { kNoShape } from "../../../ledger/const/ledger.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class BoxWriteLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public boxPut(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (this.lowering.ownDropLowering.isLookingArray(value.tz)) {
+      const item = this.lowering.values.types.store.itemOf(value.tz);
+      const plain = this.lowering.values.types.store.arrayOf(item);
+      const copied = this.lowering.deepCopyLowering.deepCopied(
+        frame,
+        value,
+        plain,
+        loc,
+      );
+      if (copied == undefined) {
+        return undefined;
+      }
+
+      return this.boxPut(frame, copied, target, loc);
+    }
+
+    const wide = this.wideNumber(value.tz, target);
+    const given = wide ?? value.tz;
+    const name = this.lowering.boxLowering.boxedPart(
+      given,
+      this.lowering.boxLowering.isManyBox(target),
+    );
+    if (name == undefined) {
+      return this.lowering.boxLowering.boxDummy(target);
+    }
+
+    const part = this.lowering.boxLowering.boxedAs(given);
+    const placed = this.lowering.numberLowering.converted(
+      frame,
+      value,
+      part,
+      loc,
+    );
+    if (placed == undefined) {
+      return undefined;
+    }
+
+    const isLent =
+      placed.owned != true &&
+      placed.ownedFlag == undefined &&
+      this.lowering.ownDropLowering.isMovable(placed);
+    if (isLent) {
+      return this.boxLooking(frame, placed, name, target);
+    }
+
+    return this.boxHolding(frame, placed, name, target);
+  }
+
+  private wideNumber(given: Type, target: Type): Type | undefined {
+    const goal = this.lowering.values.types.typeQuestions.definedType(target);
+    if (
+      !this.lowering.typeLowering.isInteger(given) ||
+      goal.kind != TypeKind.Union
+    ) {
+      return undefined;
+    }
+
+    const parts = this.lowering.values.types.store.partsOf(goal);
+    if (parts.some((part) => this.lowering.typeLowering.isInteger(part))) {
+      return undefined;
+    }
+
+    return parts.find(
+      (part) =>
+        this.lowering.typeLowering.isDouble(part) ||
+        this.lowering.decimalLowering.isDecimal(part),
+    );
+  }
+
+  private boxHolding(
+    frame: Read<Frame>,
+    value: IrValue,
+    name: string,
+    target: Type,
+  ): IrValue | undefined {
+    const type = this.lowering.boxLowering.boxType(
+      this.lowering.boxLowering.isManyBox(target),
+    );
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    const field = this.lowering.layoutLowering.layoutField(layout, name);
+    if (layout == undefined || field == undefined) {
+      return undefined;
+    }
+
+    const whole = this.lowering.optionalLowering.somewhere(
+      frame,
+      value,
+      field.type,
+    );
+    const maker = this.lowering.boxMakerLowering.boxMaker(type, layout, field);
+    if (maker == undefined) {
+      const object = this.lowering.boxMakerLowering.boxWritten(
+        frame,
+        type,
+        layout,
+        field,
+        whole,
+      );
+
+      return { type: kPointerType, value: object, tz: target, owned: true };
+    }
+
+    const given = this.lowering.memoryLowering.owning(frame, whole);
+    const made = frame.made.call(maker, [given.value]);
+
+    return { type: kPointerType, value: made, tz: target, owned: true };
+  }
+
+  private boxLooking(
+    frame: Read<Frame>,
+    value: IrValue,
+    name: string,
+    target: Type,
+  ): IrValue | undefined {
+    const type = this.lowering.boxLowering.boxType(
+      this.lowering.boxLowering.isManyBox(target),
+    );
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    const field = this.lowering.layoutLowering.layoutField(layout, name);
+    if (layout == undefined || field == undefined) {
+      return undefined;
+    }
+
+    const view = frame.made.slot(layout.struct, "box");
+    const count = frame.made.field(kObjectHeader, view, 0);
+    const kind = frame.made.field(kObjectHeader, view, 1);
+    const shape = this.lowering.actShapeLowering.viewActShape(type, layout);
+    if (shape != kNoShape) {
+      this.lowering.loweringContext.ledger.viewMade(view, shape);
+    }
+
+    this.lowering.actHolderLowering.emptied(frame, layout.struct, view);
+    frame.made.store(this.lowering.ir.integer(kIntType, kImmortalCount), count);
+    frame.made.store(layout.descriptor, kind);
+
+    const place = this.lowering.actPartLowering.namedField(
+      frame.made,
+      view,
+      layout,
+      field,
+    );
+
+    frame.made.store(
+      this.lowering.optionalLowering.somewhere(frame, value, field.type).value,
+      place,
+    );
+
+    return { type: kPointerType, value: view, tz: target };
+  }
+}

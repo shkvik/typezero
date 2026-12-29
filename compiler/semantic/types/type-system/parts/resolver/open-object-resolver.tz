@@ -1,0 +1,193 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { TypeAliasDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  ObjectTypeField,
+  TypeRefKind,
+} from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  ObjectField,
+  Type,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  OpenObject,
+  TypeContext,
+} from "../../../type-resolver/types/type-resolver.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class OpenObjectResolver {
+  private readonly openFields: Set<string>;
+
+  constructor(private readonly typeSystem: TypeSystem) {
+    this.openFields = new Set<string>();
+  }
+
+  public openObject(
+    type: Type | undefined,
+    decl: TypeAliasDecl,
+    context: Read<TypeContext>,
+    inherited: Own<ObjectField[] | undefined>,
+  ): void {
+    const tree = this.typeSystem.program.tree;
+
+    const form = tree.typeRefOf(decl.typeId).form;
+    if (type == undefined || form.kind != TypeRefKind.Object) {
+      return;
+    }
+
+    const bindings = new Map<int, Type>(context.bindings);
+    const module = context.module;
+    const place = context.place;
+
+    this.typeSystem.typeSystemContext.openObjects.set(type.id, {
+      decl,
+      context: { module, bindings, place },
+      inherited,
+    });
+  }
+
+  public closeObject(type: Type | undefined): void {
+    if (type != undefined) {
+      this.typeSystem.typeSystemContext.openObjects.delete(type.id);
+    }
+  }
+
+  private readonly openCopy(type: Type): OpenObject | undefined {
+    const open = this.typeSystem.typeSystemContext.openObjects.get(type.id);
+    if (open == undefined) {
+      return undefined;
+    }
+
+    const { module, place } = open.context;
+    const bindings = new Map<int, Type>(open.context.bindings);
+    const decl = open.decl;
+    const context: TypeContext = { module, bindings, place };
+    const inherited = open.inherited?.slice();
+
+    return { decl, context, inherited };
+  }
+
+  public fieldNames(type: Type): string[] {
+    const open = this.openCopy(type);
+    if (open == undefined) {
+      return this.typeSystem.store.fieldsOf(type).map((field) => field.name);
+    }
+
+    const names = this.inheritedOf(open).map((field) => field.name);
+
+    for (const field of this.writtenFields(open)) {
+      if (!field.call && !names.includes(field.name)) {
+        names.push(field.name);
+      }
+    }
+
+    return names;
+  }
+
+  public fieldNamed(type: Type, name: string): ObjectField | undefined {
+    const open = this.openCopy(type);
+    if (open == undefined) {
+      return this.typeSystem.store
+        .fieldsOf(type)
+        .find((field) => field.name == name);
+    }
+
+    const written = this.writtenFields(open).find(
+      (field) => !field.call && field.name == name,
+    );
+    if (written == undefined) {
+      return this.inheritedOf(open).find((field) => field.name == name);
+    }
+
+    const place = `${type.id} ${name}`;
+    if (this.openFields.has(place)) {
+      this.refersToItself(open);
+
+      return undefined;
+    }
+
+    this.openFields.add(place);
+
+    const field = this.writtenField(written, open.context);
+
+    this.openFields.delete(place);
+
+    return field;
+  }
+
+  public shownFields(type: Type): ObjectField[] {
+    const fields: ObjectField[] = [];
+
+    for (const name of this.fieldNames(type)) {
+      const field = this.fieldNamed(type, name);
+      if (field != undefined) {
+        fields.push(field);
+      }
+    }
+
+    return fields;
+  }
+
+  private writtenField(
+    field: ObjectTypeField,
+    context: Read<TypeContext>,
+  ): ObjectField {
+    const tree = this.typeSystem.program.tree;
+
+    const typeRef = tree.typeRefOf(field.typeId);
+    const type = this.typeSystem.resolverRules.value(typeRef, context);
+    const form = this.typeSystem.formResolver.formOf(
+      field.isReadonlyMethod == true,
+    );
+
+    return {
+      name: field.name,
+      type,
+      optional: field.optional,
+      readonly: field.readonly,
+      form,
+    };
+  }
+
+  private readonly writtenFields(open: Read<OpenObject>): ObjectTypeField[] {
+    const tree = this.typeSystem.program.tree;
+
+    const form = tree.typeRefOf(open.decl.typeId).form;
+    if (form.kind != TypeRefKind.Object) {
+      return [];
+    }
+
+    return tree.objectFieldsOf(form.fieldsList);
+  }
+
+  private inheritedOf(open: Read<OpenObject>): ObjectField[] {
+    if (open.inherited == undefined) {
+      this.refersToItself(open);
+    }
+
+    return open.inherited?.slice() ?? [];
+  }
+
+  public isStillOpen(type: Type): boolean {
+    const open = this.openCopy(type);
+    if (open == undefined) {
+      return false;
+    }
+
+    this.refersToItself(open);
+
+    return true;
+  }
+
+  private refersToItself(open: Read<OpenObject>): void {
+    const { decl, context } = open;
+
+    this.typeSystem.typeResolver.report(
+      context.module,
+      decl.loc,
+      Code.AliasRefersToItself,
+      {
+        word: decl.name,
+      },
+    );
+  }
+}

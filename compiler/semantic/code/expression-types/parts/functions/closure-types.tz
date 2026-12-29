@@ -1,0 +1,537 @@
+import {
+  Type,
+  FunctionParameter,
+  FunctionType,
+  GiveKind,
+  ParameterKind,
+  PassKind,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { FunctionExpr } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
+import { kThisParameter } from "../../../../types/type-resolver/const/type-resolver.const.tables.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { ParameterShape } from "../../types/expression-types.types.tz";
+import { kDot } from "../../../source-texts/const/source-texts.const.tz";
+import { kZeroTerm } from "../../../../flow/bound-rules/const/bound-rules.const.tz";
+import { kValueTerm } from "../../const/expression-types.const.tz";
+import { StmtKind } from "../../../../../program/ast/types/ast.types.statements.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ClosureTypes {
+  private readonly closureFunctions: Map<int, Type>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.closureFunctions = new Map<int, Type>();
+  }
+
+  public closureTyped(
+    expr: FunctionExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const fn = tree.functionOf(expr.fnId);
+    const isPlain =
+      tree.typeParamsOf(fn.typeParamsList).length == 0 && !fn.isGenerator;
+    if (!isPlain || tree.blockAt(fn.bodyId) == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const goal =
+      this.expressionTypes.types.functionRules.contextualFunction(wanted);
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    };
+    const before = this.expressionTypes.narrowingTypes.factsCopy();
+    const shape = this.closureShape(fn, goal, context, module);
+    if (
+      this.expressionTypes.types.functionRules.isParameterClash(shape, goal)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isInitClosure = this.expressionTypes.classInitTypes.isInitClosure();
+
+    this.expressionTypes.classInitTypes.enterInitClosure(isInitClosure);
+    this.expressionTypes.expressionTypesContext.facts = this.constFacts(before);
+
+    const owner = shape.self;
+    const place = this.expressionTypes.types.functionRules.functionPlace(
+      fn,
+      owner,
+    );
+
+    if (place != undefined) {
+      this.expressionTypes.expressionTypesContext.thisPlaces.push(place);
+    }
+    if (owner != undefined) {
+      this.expressionTypes.expressionTypesContext.selves.push(owner);
+    }
+
+    this.expressionTypes.expressionTypesContext.openFunctions.push(fn);
+
+    const result = this.closureResult(fn, shape, goal, context, module);
+
+    this.expressionTypes.expressionTypesContext.openFunctions.pop();
+    this.expressionTypes.classInitTypes.leaveInitClosure(isInitClosure);
+
+    if (owner != undefined) {
+      this.expressionTypes.expressionTypesContext.selves.pop();
+    }
+    if (place != undefined) {
+      this.expressionTypes.expressionTypesContext.thisPlaces.pop();
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = before;
+
+    const params = this.expressionTypes.types.functionRules.adaptedParams(
+      shape.params,
+      goal,
+    );
+    const self =
+      shape.self ?? this.expressionTypes.types.store.selfTypeOf(goal);
+    const isBroken = params.some((param) => param.type.kind == TypeKind.Error);
+    if (isBroken) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const give = shape.give;
+    const made = this.expressionTypes.types.store.functionFrom(
+      self,
+      params,
+      result,
+      give,
+    );
+
+    this.expressionTypes.expressionTypesContext.closureTypes.set(expr.id, made);
+    this.closureFunctions.set(fn.id, made);
+
+    return made;
+  }
+
+  public readonly closureTypeOf(fn: FunctionDecl): Type | undefined {
+    return this.closureFunctions.get(fn.id);
+  }
+
+  private closureShape(
+    fn: FunctionDecl,
+    goal: FunctionType | undefined,
+    context: Read<TypeContext>,
+    module: int,
+  ): ParameterShape {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const params: FunctionParameter[] = [];
+    let self: Type | undefined = undefined;
+    let index = 0;
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      const kind = param.form.kind;
+      const given = this.closureGiven(
+        goal,
+        index,
+        param.name == kThisParameter,
+      );
+      const type = this.closureParameter(param, given, context, module);
+      const isTaken =
+        tree.typeRefAt(param.typeId) == undefined &&
+        kind == ParamKind.Required &&
+        given != undefined &&
+        given.kind == ParameterKind.Optional;
+      const inside = this.closureInside(type, kind, isTaken);
+
+      this.expressionTypes.expressionTypesContext.paramTypes.set(
+        `${module} ${param.loc}`,
+        inside,
+      );
+      this.expressionTypes.types.classValueResolver.typeofKnown(
+        `${module} ${param.loc}`,
+        inside,
+      );
+
+      if (param.name == kThisParameter) {
+        const thisParameterErrors =
+          this.expressionTypes.types.callRules.thisParameterCheck(fn, param);
+
+        this.expressionTypes.errors.writeAll(module, thisParameterErrors);
+        self = type;
+
+        continue;
+      }
+
+      const pass = this.closurePass(param, given);
+      const shaped = this.closureKind(kind, isTaken);
+      const taken = this.expressionTypes.types.store.parameter(
+        shaped,
+        type,
+        pass,
+      );
+
+      params.push(taken);
+      index += 1;
+    }
+
+    const give = this.closureGive(fn, goal);
+
+    return { params, self, give };
+  }
+
+  private readonly closurePass(
+    param: Param,
+    given: FunctionParameter | undefined,
+  ): PassKind {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(param.typeId);
+    if (written == undefined && given != undefined) {
+      return given.pass;
+    }
+
+    return this.expressionTypes.types.markResolver.passOf(
+      written,
+      param.form.kind,
+    );
+  }
+
+  private readonly closureKind(
+    kind: ParamKind,
+    isTaken: boolean,
+  ): ParameterKind {
+    if (isTaken) {
+      return ParameterKind.Optional;
+    }
+
+    return this.expressionTypes.types.markResolver.parameterKindOf(kind);
+  }
+
+  private readonly closureGive(
+    fn: FunctionDecl,
+    goal: FunctionType | undefined,
+  ): GiveKind {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(fn.returnTypeId);
+    if (written == undefined && goal != undefined) {
+      return this.expressionTypes.types.store.giveOfType(goal);
+    }
+
+    return this.expressionTypes.types.markResolver.giveOf(written);
+  }
+
+  private readonly closureGiven(
+    goal: FunctionType | undefined,
+    index: int,
+    isThis: boolean,
+  ): FunctionParameter | undefined {
+    if (!isThis) {
+      return this.expressionTypes.types.store.paramsOf(goal)[index];
+    }
+
+    const self = this.expressionTypes.types.store.selfTypeOf(goal);
+    if (self == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.unmarked(self);
+  }
+
+  private closureInside(type: Type, kind: ParamKind, isTaken: boolean): Type {
+    if (isTaken) {
+      return this.expressionTypes.types.typeQuestions.optional(type);
+    }
+
+    return this.expressionTypes.types.functionRules.insideType(type, kind);
+  }
+
+  private closureParameter(
+    param: Param,
+    given: FunctionParameter | undefined,
+    context: Read<TypeContext>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isWritten =
+      tree.typeRefAt(param.typeId) != undefined ||
+      param.form.kind == ParamKind.Defaulted;
+    if (isWritten) {
+      const type = this.expressionTypes.functionTypes.parameterOf(
+        param,
+        context,
+        module,
+      );
+
+      return this.checkedParameter(param, type, given, module);
+    }
+    if (given != undefined) {
+      return given.type;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      param.loc,
+      Code.ClosureParameterNeedsType,
+      {
+        word: param.name,
+      },
+    );
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private checkedParameter(
+    param: Param,
+    type: Type,
+    given: FunctionParameter | undefined,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.functionRules.checkedParameter(
+      param,
+      type,
+      given,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    if (checked.error == undefined && given != undefined) {
+      this.lentParameterCheck(param, type, given, module);
+    }
+
+    return checked.value;
+  }
+
+  private lentParameterCheck(
+    param: Param,
+    type: Type,
+    given: FunctionParameter,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isTaken = given.pass == PassKind.Own || given.pass == PassKind.Once;
+    if (isTaken) {
+      return;
+    }
+
+    const word = param.name;
+    const first = this.expressionTypes.types.typeText.typeText(type);
+    if (this.expressionTypes.copyPlaceTypes.isLentSplit(given.type, type)) {
+      const code = Code.OwnCopyShared;
+
+      return this.expressionTypes.errors.write(module, param.loc, code, {
+        word,
+        first,
+      });
+    }
+
+    const written = tree.typeRefAt(param.typeId);
+    const pass = this.expressionTypes.types.markResolver.passOf(
+      written,
+      param.form.kind,
+    );
+    const isRead = given.pass == PassKind.Read || pass == PassKind.Read;
+    if (
+      !isRead &&
+      this.expressionTypes.types.placeRelation.isWiderPlace(given.type, type)
+    ) {
+      const code = Code.OwnWiderLook;
+
+      this.expressionTypes.errors.write(module, param.loc, code, {
+        word,
+        first,
+      });
+    }
+  }
+
+  private selfTyped(
+    fn: FunctionDecl,
+    shape: Read<ParameterShape>,
+    result: Type,
+  ): void {
+    const isBroken = shape.params.some(
+      (param) => param.type.kind == TypeKind.Error,
+    );
+    if (!isBroken) {
+      this.closureFunctions.set(
+        fn.id,
+        this.expressionTypes.types.functionRules.signatureOf(shape, result),
+      );
+    }
+  }
+
+  private closureResult(
+    fn: FunctionDecl,
+    shape: Read<ParameterShape>,
+    goal: FunctionType | undefined,
+    context: Read<TypeContext>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const written = tree.typeRefAt(fn.returnTypeId);
+    if (written != undefined) {
+      const result = this.expressionTypes.types.signatureResolver.returnType(
+        written,
+        context,
+      );
+
+      this.selfTyped(fn, shape, result);
+      this.expressionTypes.functionInferenceTypes.walkWritten(
+        fn,
+        result,
+        module,
+      );
+
+      return result;
+    }
+
+    if (goal == undefined) {
+      return this.inferredClosure(fn, false, module);
+    }
+
+    const expected = this.expressionTypes.types.store.returnTypeOf(goal);
+    if (expected.kind == TypeKind.Void) {
+      this.inferredClosure(fn, true, module);
+
+      return expected;
+    }
+    if (expected.kind == TypeKind.Error) {
+      return this.inferredClosure(fn, false, module);
+    }
+    if (fn.isAsync && !this.isPromising(expected)) {
+      return this.inferredClosure(fn, false, module);
+    }
+
+    this.selfTyped(fn, shape, expected);
+    this.expressionTypes.functionInferenceTypes.walkWritten(
+      fn,
+      expected,
+      module,
+    );
+
+    if (this.expressionTypes.types.typeConversion.isOpenTuple(expected)) {
+      return this.returnedTuple(fn) ?? expected;
+    }
+
+    return expected;
+  }
+
+  private readonly returnedTuple(fn: FunctionDecl): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+    const body = tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList);
+    const last = body[body.length - 1];
+    if (last == undefined || last.kind != StmtKind.Return) {
+      return undefined;
+    }
+
+    const value = tree.exprAt(last.valueId);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.answers.typeOf(value);
+  }
+
+  private readonly isPromising(type: Type): boolean {
+    if (type.kind == TypeKind.Union) {
+      return this.expressionTypes.types.store
+        .partsOf(type)
+        .some((part) => part.kind == TypeKind.Promise);
+    }
+
+    return type.kind == TypeKind.Promise;
+  }
+
+  private inferredClosure(
+    fn: FunctionDecl,
+    isQuiet: boolean,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const frame = this.expressionTypes.types.functionRules.frameOf(
+      fn,
+      undefined,
+    );
+    const body = tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList) ?? [];
+
+    this.expressionTypes.statementTypes.walkStatements(body, frame, module);
+    this.expressionTypes.guardSummaryTypes.rememberGuard(fn, frame, module);
+
+    if (isQuiet) {
+      return this.expressionTypes.functionInferenceTypes.quietResult(
+        fn,
+        frame,
+        module,
+      );
+    }
+
+    return this.expressionTypes.functionInferenceTypes.frameResult(
+      fn,
+      frame,
+      module,
+    );
+  }
+
+  private constFacts(facts: Read<Map<string, Type>>): Map<string, Type> {
+    const names = this.expressionTypes.writtenNameTypes.assignedFieldNames();
+    const survived: string[] = [];
+    const kept = new Map<string, Type>();
+
+    for (const [key, type] of facts) {
+      const isKnown = this.isConstPath(key) || this.isConstBound(key);
+      if (
+        isKnown &&
+        !this.expressionTypes.writtenNameTypes.isWrittenPath(key, names)
+      ) {
+        survived.push(key);
+        kept.set(key, type);
+      }
+    }
+
+    this.expressionTypes.writtenNameTypes.noteSurvived(survived);
+
+    return kept;
+  }
+
+  private readonly isConstBound(key: string): boolean {
+    const edge = this.expressionTypes.types.boundRules.edgeOf(key);
+    if (edge == undefined) {
+      return false;
+    }
+
+    return this.isConstTerm(edge.upper) && this.isConstTerm(edge.lower);
+  }
+
+  private readonly isConstTerm(term: string): boolean {
+    if (term == kZeroTerm) {
+      return true;
+    }
+    if (!term.startsWith(kValueTerm)) {
+      return false;
+    }
+
+    return this.expressionTypes.expressionTypesContext.constKeys.has(
+      term.slice(kValueTerm.length),
+    );
+  }
+
+  private readonly isConstPath(key: string): boolean {
+    const dot = key.indexOf(kDot);
+    const root = this.expressionTypes.types.functionRules.rootOf(key, dot);
+
+    return this.expressionTypes.expressionTypesContext.constKeys.has(root);
+  }
+}

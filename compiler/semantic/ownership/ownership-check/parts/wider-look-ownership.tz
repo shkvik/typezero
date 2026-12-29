@@ -1,0 +1,153 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  GiveKind,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { Operand, ResultMode } from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class WiderLookOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public isWiderPlace(given: Type, wanted: Type): boolean {
+    return this.ownershipCheck.values.types.placeRelation.isWiderPlace(
+      given,
+      wanted,
+    );
+  }
+
+  public widerPartOf(expr: Expr, wanted: Type): Expr | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.Conditional: {
+        const first = tree.exprOf(expr.thenExprId);
+        const second = tree.exprOf(expr.elseExprId);
+
+        return (
+          this.widerPartOf(first, wanted) ?? this.widerPartOf(second, wanted)
+        );
+      }
+      case ExprKind.Binary: {
+        const isChoice =
+          expr.op == BinaryOp.Nullish ||
+          expr.op == BinaryOp.LogOr ||
+          expr.op == BinaryOp.LogAnd;
+        if (!isChoice) {
+          return undefined;
+        }
+
+        const left = tree.exprOf(expr.lhsId);
+        const right = tree.exprOf(expr.rhsId);
+
+        return (
+          this.widerPartOf(left, wanted) ?? this.widerPartOf(right, wanted)
+        );
+      }
+      case ExprKind.Cast: {
+        const operand = tree.exprOf(expr.operandId);
+
+        return this.widerPartOf(operand, wanted);
+      }
+      case ExprKind.Name:
+      case ExprKind.Member:
+      case ExprKind.Index:
+      case ExprKind.OptionalChain:
+        return this.widerItself(expr, wanted);
+      case ExprKind.Call:
+        const callee = this.ownershipCheck.callTypeOwnership.calleeTypeOf(expr);
+        const isGiving =
+          callee != undefined &&
+          callee.kind == TypeKind.Function &&
+          this.ownershipCheck.values.types.store.giveOfType(callee) ==
+            GiveKind.Own;
+        if (isGiving) {
+          return undefined;
+        }
+
+        return this.widerItself(expr, wanted);
+      default:
+        return undefined;
+    }
+  }
+
+  private widerItself(expr: Expr, wanted: Type): Expr | undefined {
+    const given = this.ownershipCheck.varianceOwnership.ownTypeOf(expr);
+    if (given == undefined || !this.isWiderPlace(given, wanted)) {
+      return undefined;
+    }
+
+    return expr;
+  }
+
+  public checkWiderLook(
+    expr: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    if (
+      wanted == undefined ||
+      !this.ownershipCheck.lentShareOwnership.isLeftToOwner(operand)
+    ) {
+      return;
+    }
+
+    const part = this.widerPartOf(expr, wanted);
+    if (part == undefined) {
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.exprText(part);
+    const first = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      part.loc,
+      Code.OwnWiderLook,
+      { word, first },
+    );
+  }
+
+  public checkWiderFace(expr: Expr, given: Type, wanted: Type): void {
+    if (
+      !this.ownershipCheck.values.types.placeRelation.isWiderFace(
+        given,
+        wanted,
+        0,
+      )
+    ) {
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.exprText(expr);
+    const first = this.ownershipCheck.values.types.typeText.typeText(given);
+    const other = this.ownershipCheck.values.types.typeText.typeText(wanted);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      Code.OwnWiderFace,
+      {
+        word,
+        first,
+        other,
+      },
+    );
+  }
+
+  public checkWiderReturn(
+    value: Expr,
+    operand: Read<Operand>,
+    wanted: Type | undefined,
+  ): void {
+    if (this.ownershipCheck.variableOwnership.frameResult() == ResultMode.Mut) {
+      this.checkWiderLook(value, operand, wanted);
+    }
+  }
+}

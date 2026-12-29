@@ -1,0 +1,253 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kCharType,
+  kPointerType,
+  kVoidType,
+  kBooleanType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, ItemPlace } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ItemSwapLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isOwnItem(frame: Frame, place: Expr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (!this.isListItem(frame, place) || place.kind != ExprKind.Index) {
+      return false;
+    }
+
+    const list = this.lowering.chainLowering.typeIn(
+      frame,
+      tree.exprOf(place.objectId),
+    );
+    if (list == undefined) {
+      return false;
+    }
+
+    const item = this.lowering.arrayLowering.itemOf(list);
+
+    return (
+      item != undefined &&
+      this.lowering.typeLowering.irType(item) == kPointerType &&
+      this.lowering.memoryLowering.isManaged(item) &&
+      !this.lowering.values.traitTypes.isCopy(item)
+    );
+  }
+
+  private isListItem(frame: Frame, place: Expr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (place.kind != ExprKind.Index) {
+      return false;
+    }
+
+    const list = this.lowering.chainLowering.typeIn(
+      frame,
+      tree.exprOf(place.objectId),
+    );
+    const known = this.lowering.chainLowering.typeOf(place);
+    if (list == undefined || known == undefined) {
+      return false;
+    }
+
+    const item = this.lowering.arrayLowering.itemOf(list);
+    if (item == undefined) {
+      return false;
+    }
+
+    const isWhole =
+      this.lowering.optionalLowering.optionalInner(known) == undefined ||
+      this.lowering.optionalLowering.optionalInner(item) != undefined;
+
+    return (
+      isWhole &&
+      this.lowering.typeLowering.irType(item) != undefined &&
+      !this.lowering.ownDropLowering.isLookingArray(list)
+    );
+  }
+
+  private itemPlace(frame: Frame, place: Expr): ItemPlace | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (place.kind != ExprKind.Index) {
+      return undefined;
+    }
+
+    const list = tree.exprOf(place.objectId);
+    const array = this.lowering.expressionLowering.value(frame, list);
+    const index = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(place.indexId),
+    );
+    if (array == undefined || index == undefined) {
+      return undefined;
+    }
+
+    const item = this.lowering.arrayLowering.itemOf(array.tz);
+    const type = this.lowering.expressionLowering.typeOrUndefined(item);
+    if (item == undefined || type == undefined || array.owned == true) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        place.loc,
+        "a place in a temporary list",
+      );
+
+      return undefined;
+    }
+
+    return {
+      array: array.value,
+      index: this.lowering.operatorLowering.toLong(frame, index).value,
+      item,
+      type,
+    };
+  }
+
+  private itemTaken(frame: Read<Frame>, place: Read<ItemPlace>): LLVMValue {
+    const address = this.itemAddress(frame, place);
+    const value = frame.made.load(place.type, address);
+
+    this.lowering.ledgerLowering.popNamed(value, place.array, place.item, true);
+
+    return value;
+  }
+
+  private itemAddress(frame: Read<Frame>, place: Read<ItemPlace>): LLVMValue {
+    const data = this.lowering.arrayLowering.arrayData(frame, place.array);
+
+    return frame.made.element(place.type, data, place.index);
+  }
+
+  private itemFilled(
+    frame: Read<Frame>,
+    place: Read<ItemPlace>,
+    value: LLVMValue,
+  ): void {
+    frame.made.store(value, this.itemAddress(frame, place));
+    this.lowering.ledgerLowering.itemPut(frame, place.array, place.item);
+  }
+
+  public itemsSwapped(
+    frame: Frame,
+    first: Expr,
+    second: Expr,
+  ): IrValue | undefined {
+    if (!this.isListItem(frame, first) || !this.isListItem(frame, second)) {
+      return undefined;
+    }
+
+    const left = this.itemPlace(frame, first);
+    const right = this.itemPlace(frame, second);
+    if (left == undefined || right == undefined) {
+      return undefined;
+    }
+
+    const held = this.itemTaken(frame, left);
+    const other = this.itemTaken(frame, right);
+
+    this.itemFilled(frame, left, other);
+    this.itemFilled(frame, right, held);
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+
+  public mixedSwapped(
+    frame: Frame,
+    first: Expr,
+    second: Expr,
+  ): IrValue | undefined {
+    if (
+      this.isListItem(frame, first) &&
+      this.lowering.memSwapLowering.isSwapTarget(second)
+    ) {
+      return this.placeSwapped(frame, second, first);
+    }
+    if (
+      this.isListItem(frame, second) &&
+      this.lowering.memSwapLowering.isSwapTarget(first)
+    ) {
+      return this.placeSwapped(frame, first, second);
+    }
+
+    return undefined;
+  }
+
+  private placeSwapped(
+    frame: Frame,
+    target: Expr,
+    listed: Expr,
+  ): IrValue | undefined {
+    const place = this.lowering.assignmentLowering.targetPlace(frame, target);
+    const spot = this.itemPlace(frame, listed);
+    if (place == undefined || spot == undefined || place.type != spot.type) {
+      return undefined;
+    }
+    if (place.view != undefined || place.keeper != undefined) {
+      return undefined;
+    }
+
+    const held = frame.made.load(place.type, place.pointer);
+
+    this.lowering.loweringContext.ledger.moveNoted(held);
+
+    const old = this.itemTaken(frame, spot);
+
+    this.itemFilled(frame, spot, held);
+    frame.made.store(old, place.pointer);
+
+    const flag = place.flag;
+    if (flag != undefined) {
+      frame.made.store(this.lowering.ir.integer(kBooleanType, "1"), flag);
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+
+  public itemReplaced(
+    frame: Frame,
+    place: Expr,
+    value: Expr,
+  ): IrValue | undefined {
+    if (!this.isOwnItem(frame, place)) {
+      return undefined;
+    }
+
+    const spot = this.itemPlace(frame, place);
+    if (spot == undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.arrayLiteralLowering.wantedValue(
+      frame,
+      value,
+      spot.item,
+    );
+    const wanted = this.lowering.functionLowering.convertedOrNone(
+      frame,
+      given,
+      spot.item,
+      value.loc,
+    );
+    if (wanted == undefined) {
+      return undefined;
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, wanted);
+    const old = this.itemTaken(frame, spot);
+
+    this.itemFilled(frame, spot, owned.value);
+
+    return { type: spot.type, value: old, tz: spot.item, owned: true };
+  }
+}

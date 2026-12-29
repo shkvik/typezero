@@ -1,0 +1,537 @@
+import { kErrnoHint, kErrnoName } from "../../const/expression-types.const.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  BinaryExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+  UnionType,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class VariantTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public variantMember(expr: MemberExpr, union: UnionType, module: int): Type {
+    const isUnknown = this.expressionTypes.types.store
+      .partsOf(union)
+      .some(
+        (part) =>
+          part.kind == TypeKind.Error || part.kind == TypeKind.Operation,
+      );
+    if (isUnknown) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const byteMember = this.expressionTypes.byteMemberTypes.byteUnionMember(
+      expr,
+      union,
+      module,
+    );
+    if (byteMember != undefined) {
+      return byteMember;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(union);
+    if (base.kind != TypeKind.Union) {
+      return this.expressionTypes.memberTypes.memberOf(expr, base, module);
+    }
+
+    const common = this.commonBaseWith(union, expr.name);
+    if (common != undefined) {
+      return this.expressionTypes.memberTypes.memberOf(expr, common, module);
+    }
+    if (
+      this.expressionTypes.types.referenceRelation.isTagged(
+        this.expressionTypes.types.store.partsOf(union),
+      )
+    ) {
+      return this.reportValueMember(expr, union, module);
+    }
+
+    const types: Type[] = [];
+
+    for (const part of this.expressionTypes.types.store.partsOf(union)) {
+      const found = this.variantField(expr, part, union, module);
+      if (found == undefined) {
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+      if (!types.some((one) => one.id == found.id)) {
+        types.push(found);
+      }
+    }
+
+    const joined = this.expressionTypes.types.store.unionOf(types);
+    if (
+      this.expressionTypes.types.unionResolver.unionProblem(joined) != undefined
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return joined;
+  }
+
+  public reportValueMember(
+    expr: MemberExpr,
+    union: UnionType,
+    module: int,
+  ): Type {
+    const checked =
+      this.expressionTypes.types.objectMemberRules.reportValueMember(
+        expr,
+        union,
+      );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private variantField(
+    expr: MemberExpr,
+    part: Type,
+    union: UnionType,
+    module: int,
+  ): Type | undefined {
+    if (part.kind != TypeKind.Object && part.kind != TypeKind.Instance) {
+      return undefined;
+    }
+    if (part.kind == TypeKind.Instance) {
+      const lookup = this.expressionTypes.instanceTypes.classMember(
+        part,
+        expr.name,
+      );
+      if (!lookup.isKnown) {
+        return undefined;
+      }
+
+      const entry = lookup.entry;
+      const field = entry?.field;
+      if (entry != undefined && field != undefined) {
+        this.expressionTypes.instanceTypes.checkAccess(
+          entry,
+          field.access,
+          expr,
+          module,
+        );
+
+        return this.expressionTypes.instanceTypes.fieldTypeOf(entry, field);
+      }
+    }
+
+    const found = this.partField(part, expr.name);
+    if (found != undefined) {
+      return found;
+    }
+
+    this.reportLacking(expr, part, union, module);
+
+    return undefined;
+  }
+
+  public partField(part: Type, name: string): Type | undefined {
+    if (part.kind == TypeKind.Object) {
+      const field = this.expressionTypes.types.store
+        .fieldsOf(part)
+        .find((one) => one.name == name);
+      if (field == undefined) {
+        return undefined;
+      }
+
+      return this.expressionTypes.types.objectRules.fieldWanted(field);
+    }
+    if (part.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const entryLookup = this.expressionTypes.instanceTypes.classMember(
+      part,
+      name,
+    );
+
+    const entry = entryLookup.entry;
+    const field = entry?.field;
+    if (entry == undefined || field == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.instanceTypes.fieldTypeOf(entry, field);
+  }
+
+  private reportLacking(
+    expr: MemberExpr,
+    part: Type,
+    union: UnionType,
+    module: int,
+  ): void {
+    const word = expr.name;
+    const isPlain = this.expressionTypes.types.store
+      .partsOf(union)
+      .every(
+        (one) =>
+          one.kind == TypeKind.Object && this.partField(one, word) == undefined,
+      );
+    if (isPlain) {
+      const first = this.expressionTypes.types.typeText.typeText(union);
+      const place = this.errnoHint(word);
+
+      return this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.UnionNoField,
+        {
+          word,
+          first,
+          place,
+        },
+      );
+    }
+
+    const first = this.expressionTypes.types.typeText.typeText(part);
+    const second = this.expressionTypes.types.typeText.typeText(union);
+    const place = this.lackingHint(expr, union);
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.UnionMayLack, {
+      word,
+      first,
+      second,
+      place,
+    });
+  }
+
+  private lackingHint(expr: MemberExpr, union: UnionType): string {
+    const first = this.expressionTypes.types.store.partsOf(union)[0];
+    let fallback = "";
+
+    if (first != undefined && first.kind == TypeKind.Object) {
+      for (const tag of this.expressionTypes.types.store.fieldsOf(first)) {
+        const hint = this.tagHint(expr, union, tag.name);
+        if (hint != undefined && this.isTagUnique(expr, union, tag.name)) {
+          return hint;
+        }
+        if (hint != undefined && fallback == "") {
+          fallback = hint;
+        }
+      }
+    }
+
+    if (fallback != "") {
+      return fallback;
+    }
+
+    return this.holderHint(expr, union);
+  }
+
+  private tagHint(
+    expr: MemberExpr,
+    union: UnionType,
+    tagName: string,
+  ): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (!this.isTagField(union, tagName)) {
+      return undefined;
+    }
+
+    const tag = this.holderTag(expr, union, tagName);
+    if (tag == undefined) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+    const field = this.expressionTypes.types.objectRules.chainField(
+      object,
+      tagName,
+    );
+    const shown = this.expressionTypes.types.typeText.typeText(tag);
+
+    return `, e.g. 'if (${field} == ${shown})'`;
+  }
+
+  private isTagField(union: UnionType, tagName: string): boolean {
+    return this.expressionTypes.types.store.partsOf(union).every((part) => {
+      const type = this.partField(part, tagName);
+
+      return (
+        type != undefined &&
+        this.expressionTypes.types.objectRules.isLiteralSet(type)
+      );
+    });
+  }
+
+  private holderTag(
+    expr: MemberExpr,
+    union: UnionType,
+    tagName: string,
+  ): Type | undefined {
+    for (const part of this.expressionTypes.types.store.partsOf(union)) {
+      const tag = this.partField(part, tagName);
+      const holds = this.partField(part, expr.name) != undefined;
+      if (holds && tag != undefined && tag.kind == TypeKind.Literal) {
+        return tag;
+      }
+    }
+
+    return undefined;
+  }
+
+  private isTagUnique(
+    expr: MemberExpr,
+    union: UnionType,
+    tagName: string,
+  ): boolean {
+    const tag = this.holderTag(expr, union, tagName);
+    if (tag == undefined) {
+      return false;
+    }
+
+    for (const part of this.expressionTypes.types.store.partsOf(union)) {
+      const isLacking = this.partField(part, expr.name) == undefined;
+      const set = this.partField(part, tagName);
+      if (
+        isLacking &&
+        set != undefined &&
+        this.expressionTypes.types.objectRules.holdsLiteral(set, tag)
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private holderHint(expr: MemberExpr, union: UnionType): string {
+    const holders = this.expressionTypes.types.store
+      .partsOf(union)
+      .filter((part) => this.partField(part, expr.name) != undefined);
+    const holder = holders[holders.length - 1];
+    if (holder == undefined) {
+      return "";
+    }
+    if (holder.kind == TypeKind.Instance) {
+      return `, e.g. 'if (x instanceof ${this.expressionTypes.types.typeText.typeText(holder)})'`;
+    }
+
+    return `, e.g. 'if ("${expr.name}" in x)'`;
+  }
+
+  public commonBaseWith(union: UnionType, name: string): Type | undefined {
+    const isAllClasses = this.expressionTypes.types.store
+      .partsOf(union)
+      .every((part) => part.kind == TypeKind.Instance);
+    const first = this.expressionTypes.types.store.partsOf(union)[0];
+    if (!isAllClasses || first == undefined) {
+      return undefined;
+    }
+
+    const chain: Type[] = [first];
+
+    for (let index = 0; index < chain.length; index++) {
+      const candidate = chain[index];
+      if (candidate == undefined) {
+        break;
+      }
+      if (this.isCommonBase(candidate, union, name)) {
+        return candidate;
+      }
+
+      for (const parent of this.expressionTypes.types.store.parentsOf(
+        candidate,
+      )) {
+        if (!chain.some((one) => one.id == parent.id)) {
+          chain.push(parent);
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  public lackingVariantCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    union: UnionType,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lacking = this.expressionTypes.types.store
+      .partsOf(union)
+      .find((part) => this.isLackingMethod(part, member.name));
+    if (lacking == undefined) {
+      return;
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+    this.expressionTypes.errors.write(
+      module,
+      member.loc,
+      Code.VariantLacksMethod,
+      {
+        word: this.expressionTypes.types.typeText.typeText(union),
+        first: this.expressionTypes.types.typeText.typeText(lacking),
+        other: member.name,
+      },
+    );
+  }
+
+  private isLackingMethod(part: Type, name: string): boolean {
+    if (
+      part.kind != TypeKind.Instance ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(part.module)
+    ) {
+      return false;
+    }
+
+    const lookup = this.expressionTypes.instanceTypes.classMember(part, name);
+
+    return lookup.entry == undefined;
+  }
+
+  public unionInCheck(
+    expr: BinaryExpr,
+    name: string,
+    union: UnionType,
+    module: int,
+  ): void {
+    const parts = this.expressionTypes.types.store.partsOf(union);
+    const isObjects = parts.every(
+      (part) =>
+        part.kind == TypeKind.Object &&
+        !this.expressionTypes.types.libraryResolver.isLibraryShape(part),
+    );
+    if (!isObjects) {
+      return;
+    }
+
+    const having = parts.filter((part) =>
+      this.expressionTypes.types.objectRules.hasFieldNamed(part, name),
+    );
+    const first = this.expressionTypes.types.typeText.typeText(union);
+    if (having.length == parts.length) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.InUnionTrue, {
+        word: name,
+        first,
+      });
+    }
+    if (having.length == 0) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.InUnionFalse, {
+        word: name,
+        first,
+      });
+    }
+  }
+
+  public unionTargetCheck(target: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (target.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const objectExpr = tree.exprOf(target.objectId);
+    const object = this.expressionTypes.expressionTyping.peekType(
+      objectExpr,
+      module,
+    );
+
+    if (
+      object.kind != TypeKind.Union ||
+      this.expressionTypes.types.typeQuestions.isOptional(object)
+    ) {
+      return false;
+    }
+
+    const types: Type[] = [];
+
+    for (const part of this.expressionTypes.types.store.partsOf(object)) {
+      const field = this.ownFieldType(part, target.name);
+      if (field == undefined) {
+        return false;
+      }
+      if (!types.some((one) => one.id == field.id)) {
+        types.push(field);
+      }
+    }
+
+    const first = types[0];
+    const second = types[1];
+    if (first == undefined || second == undefined) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      target.loc,
+      Code.UnionFieldsDiffer,
+      {
+        word: this.expressionTypes.types.typeText.typeText(object),
+        other: target.name,
+        first: this.expressionTypes.types.typeText.typeText(first),
+        second: this.expressionTypes.types.typeText.typeText(second),
+      },
+    );
+
+    return true;
+  }
+
+  private readonly ownFieldType(part: Type, name: string): Type | undefined {
+    if (
+      part.kind != TypeKind.Object ||
+      this.expressionTypes.types.libraryResolver.isLibraryShape(part)
+    ) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store
+      .fieldsOf(part)
+      .find((field) => field.name == name)?.type;
+  }
+
+  private isCommonBase(
+    candidate: Type,
+    union: UnionType,
+    name: string,
+  ): boolean {
+    const isShared = this.expressionTypes.types.store
+      .partsOf(union)
+      .every((part) =>
+        this.expressionTypes.types.typeConversion.converts(part, candidate),
+      );
+    if (!isShared) {
+      return false;
+    }
+    if (candidate.kind == TypeKind.Object) {
+      return this.expressionTypes.types.store
+        .fieldsOf(candidate)
+        .some((field) => field.name == name);
+    }
+    if (candidate.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const entryLookup = this.expressionTypes.instanceTypes.classMember(
+      candidate,
+      name,
+    );
+
+    const entry = entryLookup.entry;
+
+    return entry != undefined && !entry.isStatic;
+  }
+
+  private readonly errnoHint(word: string): string {
+    if (word == kErrnoName) {
+      return kErrnoHint;
+    }
+
+    return "";
+  }
+}

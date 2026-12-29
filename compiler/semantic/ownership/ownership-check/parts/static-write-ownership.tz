@@ -1,0 +1,152 @@
+import {
+  LentGlobal,
+  FrameKind,
+  Holding,
+  Operand,
+} from "../types/ownership-check.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  kForeignKeyBase,
+  kForeignModuleSpan,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class StaticWriteOwnership {
+  private readonly lentGlobals: LentGlobal[];
+  private readonly constantPlaces: Map<int, string>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.lentGlobals = [];
+    this.constantPlaces = new Map<int, string>();
+  }
+
+  public noteStaticWrite(key: int, holding: Holding): void {
+    const shared = this.universalKey(key);
+    const callers = this.ownershipCheck.staticCallOwnership.frameFunctions();
+
+    this.ownershipCheck.ownershipCheckContext.writtenAnywhere.add(shared);
+
+    const place = this.constantPlaces.get(shared);
+    if (holding == Holding.Global && place != undefined) {
+      this.ownershipCheck.ownershipCheckContext.changedConstants.add(place);
+    }
+    if (callers.length > 0) {
+      this.ownershipCheck.ownershipCheckContext.writtenInFunctions.add(shared);
+    }
+
+    for (const caller of callers) {
+      this.ownershipCheck.staticCallOwnership.addWrite(caller, shared);
+    }
+  }
+
+  public noteEmptied(place: Expr): void {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (place.kind != ExprKind.Name || frame == undefined) {
+      return;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      place,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target != undefined && frame.code.kind != FrameKind.Module) {
+      this.ownershipCheck.ownershipCheckContext.replacedConstants.add(
+        `${target.module} ${target.loc}`,
+      );
+    }
+  }
+
+  public noteTopWrite(key: int): void {
+    const shared = this.universalKey(key);
+
+    this.ownershipCheck.ownershipCheckContext.writtenAnywhere.add(shared);
+    this.ownershipCheck.ownershipCheckContext.changedConstants.add(
+      `${this.ownershipCheck.ownershipCheckContext.module} ${key}`,
+    );
+  }
+
+  public noteGivenConstant(key: int): void {
+    const shared = this.universalKey(key);
+    const place =
+      this.constantPlaces.get(shared) ??
+      `${this.ownershipCheck.ownershipCheckContext.module} ${key}`;
+
+    this.ownershipCheck.ownershipCheckContext.changedConstants.add(place);
+  }
+
+  public readonly universalKey(key: int): int {
+    if (key < 0) {
+      return key;
+    }
+
+    const shift =
+      this.ownershipCheck.ownershipCheckContext.module * kForeignModuleSpan;
+
+    return kForeignKeyBase - shift - key;
+  }
+
+  public noteConstantPlace(key: int, module: int, loc: int): void {
+    const shared = this.universalKey(key);
+
+    this.constantPlaces.set(shared, `${module} ${loc}`);
+  }
+
+  public noteLentGlobals(operand: Read<Operand>, value: Expr): void {
+    const loans = this.ownershipCheck.ruleOwnership.heldLoans(operand);
+
+    for (const loan of loans) {
+      const root = loan.place.root;
+      const variable = this.ownershipCheck.variableOwnership.variableOf(root);
+      if (variable == undefined) {
+        continue;
+      }
+
+      const holding = variable.holding;
+      const other = variable.name;
+      const isStatic = holding == Holding.Static;
+      if (!isStatic && holding != Holding.Global) {
+        continue;
+      }
+
+      const key = this.universalKey(root);
+      const home = this.ownershipCheck.ownershipCheckContext.home;
+      const loc = value.loc;
+
+      this.lentGlobals.push({ home, loc, key, other, isStatic });
+    }
+  }
+
+  public reportLentGlobals(): void {
+    const lent = this.lentGlobals.splice(0, this.lentGlobals.length);
+    const reported = new Set<string>();
+
+    for (const one of lent) {
+      const site = `${one.home} ${one.loc}`;
+      if (
+        !this.ownershipCheck.sharedLookOwnership.isEverWritten(one.key) ||
+        reported.has(site)
+      ) {
+        continue;
+      }
+
+      const code = this.lentCode(one.isStatic);
+
+      reported.add(site);
+      this.ownershipCheck.errors.write(one.home, one.loc, code, {
+        other: one.other,
+      });
+    }
+  }
+
+  private readonly lentCode(isStatic: boolean): Code {
+    if (isStatic) {
+      return Code.OwnStaticLent;
+    }
+
+    return Code.OwnConstantLent;
+  }
+}

@@ -1,0 +1,246 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../../program/type/types/type.types.tz";
+import {
+  kAnyCryptoData,
+  kArgonAlgorithms,
+  kArgonLabel,
+  kArgonOptions,
+  kArgonRequired,
+  kBigintName,
+  kDataLabel,
+  kKeyLabel,
+  kKeyOption,
+  kPrimeOptions,
+  kSignatureLabel,
+  kSignKeyOptions,
+  kTextOrBuffers,
+} from "../../../crypto-rules/const/crypto-rules.const.tz";
+import { CryptoCall } from "../../../crypto-rules/types/crypto-rules.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class CryptoSignTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public signOnceCheck(
+    call: CryptoCall,
+    keyLabel: string,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const keyArg = tree.exprAt(tree.argumentsOf(expr.argsList)[2]?.exprId);
+    if (!isCounted || keyArg == undefined) {
+      return;
+    }
+
+    this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+      expr,
+      [{ index: 1, what: kDataLabel, kinds: kTextOrBuffers }],
+      module,
+    );
+    this.signKeyCheck(call, keyArg, keyLabel, module);
+  }
+
+  public verifyOnceCheck(
+    call: CryptoCall,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (!isCounted) {
+      return;
+    }
+
+    this.signOnceCheck(call, kKeyLabel, isCounted, module);
+    this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+      call.expr,
+      [{ index: 3, what: kSignatureLabel, kinds: kTextOrBuffers }],
+      module,
+    );
+  }
+
+  private signKeyCheck(
+    call: CryptoCall,
+    keyArg: Expr,
+    keyLabel: string,
+    module: int,
+  ): void {
+    if (keyArg.kind != ExprKind.ObjectLit) {
+      return this.cryptoKeyDataCheck(keyArg, keyLabel, module);
+    }
+
+    const expr = call.expr;
+    const shown = call.shown;
+    if (
+      !this.expressionTypes.cryptoFormTypes.cryptoOptionsFine(
+        expr,
+        2,
+        shown,
+        kSignKeyOptions,
+        module,
+      )
+    ) {
+      return;
+    }
+
+    const key = this.expressionTypes.cryptoCipherTypes.cryptoOptionAt(
+      expr,
+      2,
+      kKeyOption,
+    );
+    if (key == undefined) {
+      return this.expressionTypes.errors.write(
+        module,
+        keyArg.loc,
+        Code.CryptoNeedsKey,
+        {
+          word: shown,
+        },
+      );
+    }
+
+    this.cryptoKeyDataCheck(key, kKeyLabel, module);
+  }
+
+  private cryptoKeyDataCheck(key: Expr, label: string, module: int): void {
+    const given = this.expressionTypes.expressionTyping.peekType(key, module);
+    const dataError = this.expressionTypes.types.cryptoRules.dataError(
+      key.loc,
+      label,
+      kAnyCryptoData,
+      given,
+    );
+
+    this.expressionTypes.errors.writeFound(module, dataError);
+  }
+
+  public argonCheck(call: CryptoCall, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const first = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (tree.argumentsOf(expr.argsList).length != 2 || first == undefined) {
+      return;
+    }
+
+    const algorithm = this.expressionTypes.regexTypes.constantText(first);
+    if (algorithm != undefined) {
+      const choiceError = this.expressionTypes.types.cryptoRules.choiceError(
+        first.loc,
+        kArgonLabel,
+        algorithm,
+        kArgonAlgorithms,
+      );
+      if (choiceError != undefined) {
+        return this.expressionTypes.errors.writeFound(module, choiceError);
+      }
+    }
+    if (
+      !this.expressionTypes.cryptoFormTypes.cryptoOptionsFine(
+        expr,
+        1,
+        call.shown,
+        kArgonOptions,
+        module,
+      )
+    ) {
+      return;
+    }
+
+    this.argonNeedsCheck(call, module);
+  }
+
+  private argonNeedsCheck(call: CryptoCall, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const options = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    if (options == undefined || options.kind != ExprKind.ObjectLit) {
+      return;
+    }
+
+    const missing = kArgonRequired.find(
+      (name) =>
+        this.expressionTypes.cryptoCipherTypes.cryptoOptionAt(expr, 1, name) ==
+        undefined,
+    );
+    if (missing == undefined) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(module, options.loc, Code.CryptoNeeds, {
+      word: call.shown,
+      other: missing,
+    });
+  }
+
+  public primeCheck(call: CryptoCall, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const count = tree.argumentsOf(expr.argsList).length;
+    if (count < 1 || count > 2) {
+      return;
+    }
+
+    this.cryptoIntAt(expr, 0, module);
+
+    if (
+      !this.expressionTypes.cryptoFormTypes.cryptoOptionsFine(
+        expr,
+        1,
+        call.shown,
+        kPrimeOptions,
+        module,
+      )
+    ) {
+      return;
+    }
+
+    const big = this.expressionTypes.cryptoCipherTypes.cryptoOptionAt(
+      expr,
+      1,
+      kBigintName,
+    );
+    if (big != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        big.loc,
+        Code.CryptoPrimeBigint,
+        kNoDetails,
+      );
+    }
+  }
+
+  public cryptoIntAt(expr: CallExpr, index: int, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[index]?.exprId);
+    if (arg == undefined) {
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(arg, module);
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (base.kind != TypeKind.Double) {
+      return;
+    }
+
+    const wanted = this.expressionTypes.types.store.integer(64, false);
+
+    this.expressionTypes.expressionTyping.coerce(
+      arg,
+      given,
+      wanted,
+      module,
+      "",
+    );
+  }
+}

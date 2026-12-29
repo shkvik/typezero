@@ -1,0 +1,346 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+  UnaryExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind, Type } from "../../../program/type/types/type.types.tz";
+import { IrIntPredicate } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kBooleanType, kIntType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class JsonCallLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public jsonCompared(
+    frame: Frame,
+    expr: BinaryExpr,
+    left: IrValue,
+    right: IrValue,
+  ): LLVMValue | undefined {
+    let node = left;
+    let other = right;
+
+    if (!this.lowering.jsonValueLowering.isJsonish(left.tz)) {
+      node = right;
+      other = left;
+    }
+
+    const raw = this.lowering.jsonValueLowering.jsonRaw(node);
+    let found: IrValue | undefined = undefined;
+
+    if (this.lowering.jsonValueLowering.isJsonish(other.tz)) {
+      const given = [raw, this.lowering.jsonValueLowering.jsonRaw(other)];
+
+      found = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonEqual",
+        given,
+        expr.loc,
+      );
+    } else if (
+      this.lowering.typeLowering.isInteger(other.tz) ||
+      this.lowering.typeLowering.isDouble(other.tz)
+    ) {
+      const given = [
+        raw,
+        this.lowering.jsonValueLowering.jsonDouble(frame, other),
+      ];
+
+      found = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonEqualsNumber",
+        given,
+        expr.loc,
+      );
+    } else if (this.lowering.typeLowering.isString(other.tz)) {
+      found = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonEqualsText",
+        [raw, other],
+        expr.loc,
+      );
+    } else if (other.tz.kind == TypeKind.Boolean) {
+      const name = "jsonEqualsBoolean";
+
+      found = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        name,
+        [raw, other],
+        expr.loc,
+      );
+    }
+
+    if (found == undefined) {
+      const kind = this.lowering.typeLowering.kindName(other.tz);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        `a Json compared with ${kind}`,
+      );
+
+      return undefined;
+    }
+    if (expr.op == BinaryOp.Eq) {
+      return found.value;
+    }
+
+    const yes = this.lowering.ir.integer(kBooleanType, "1");
+
+    return frame.made.integerCompare(IrIntPredicate.NotEqual, found.value, yes);
+  }
+
+  public typeNamed(frame: Frame, expr: UnaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const operand = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(expr.operandId),
+    );
+    if (operand == undefined) {
+      return undefined;
+    }
+    if (this.lowering.boxLowering.isBoxed(operand.tz)) {
+      const word = this.lowering.boxTestLowering.boxTypeNamed(frame, operand);
+
+      this.lowering.memoryLowering.dropping(frame, operand);
+
+      return word;
+    }
+    if (this.lowering.jsonValueLowering.isJsonish(operand.tz)) {
+      const given = [this.lowering.jsonValueLowering.jsonRaw(operand)];
+      const name = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonTypeName",
+        given,
+        expr.loc,
+      );
+
+      this.lowering.memoryLowering.dropping(frame, operand);
+
+      return name;
+    }
+
+    this.lowering.memoryLowering.dropping(frame, operand);
+
+    if (this.lowering.typeLowering.isString(operand.tz)) {
+      return this.lowering.stringLowering.stringValue("string");
+    }
+    if (this.lowering.typeLowering.isDouble(operand.tz)) {
+      return this.lowering.stringLowering.stringValue("double");
+    }
+
+    const word = this.typeWord(operand.tz);
+    if (word == undefined) {
+      const kind = this.lowering.typeLowering.kindName(operand.tz);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        `typeof of a ${kind}`,
+      );
+
+      return undefined;
+    }
+
+    return this.lowering.stringLowering.stringValue(word);
+  }
+
+  private typeWord(type: Type): string | undefined {
+    if (this.lowering.optionalLowering.optionalInner(type) != undefined) {
+      return undefined;
+    }
+    if (this.lowering.decimalLowering.isDecimal(type)) {
+      return "decimal";
+    }
+
+    switch (type.kind) {
+      case TypeKind.Int:
+        return this.integerWord(type.bits, type.unsigned);
+      case TypeKind.Boolean:
+        return "boolean";
+      case TypeKind.Undefined:
+        return "undefined";
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+        return "array";
+      case TypeKind.Object:
+      case TypeKind.Instance:
+      case TypeKind.Dict:
+      case TypeKind.Result:
+        return "object";
+      case TypeKind.Function:
+        return "function";
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly integerWord(bits: int, isUnsigned: boolean): string {
+    if (isUnsigned) {
+      return `uint${bits}`;
+    }
+    if (bits == 64) {
+      return "int";
+    }
+
+    return `int${bits}`;
+  }
+
+  public isJsonHelper(
+    frame: Frame,
+    call: CallExpr,
+    callee: MemberExpr,
+  ): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    const holder = tree.exprOf(callee.objectId);
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (holder.kind != ExprKind.Name || first == undefined) {
+      return false;
+    }
+
+    const key = `${holder.name}.${callee.name}`;
+    const isKnown =
+      key == "Array.isArray" || key == "Object.keys" || key == "Object.values";
+    if (!isKnown && key != "Object.entries") {
+      return false;
+    }
+
+    return this.lowering.jsonValueLowering.isJsonish(
+      this.lowering.chainLowering.typeIn(frame, tree.exprOf(first.exprId)),
+    );
+  }
+
+  public jsonHelperCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(first.exprId),
+    );
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const raw = this.lowering.jsonValueLowering.jsonRaw(given);
+    let made: IrValue | undefined = undefined;
+
+    if (callee.name == "isArray") {
+      made = this.jsonIsArray(frame, raw, call.loc);
+    } else if (callee.name == "keys") {
+      made = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonKeys",
+        [raw],
+        call.loc,
+      );
+    } else if (callee.name == "entries") {
+      made = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonEntries",
+        [raw],
+        call.loc,
+      );
+    } else {
+      const pair = [raw, this.lowering.jsonValueLowering.jsonLayoutValue()];
+      const values = this.lowering.jsonValueLowering.jsonCall(
+        frame,
+        "jsonValues",
+        pair,
+        call.loc,
+      );
+      const json = this.lowering.values.types.store.plain(TypeKind.Json);
+
+      made = this.lowering.jsonValueLowering.jsonOwned(
+        values,
+        this.lowering.values.types.store.arrayOf(json),
+      );
+    }
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return made;
+  }
+
+  private jsonIsArray(
+    frame: Read<Frame>,
+    raw: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const kind = this.lowering.jsonValueLowering.jsonCall(
+      frame,
+      "jsonKind",
+      [raw],
+      loc,
+    );
+    if (kind == undefined) {
+      return undefined;
+    }
+
+    const array = this.lowering.ir.integer(kIntType, "4");
+    const value = frame.made.integerCompare(
+      IrIntPredicate.Equal,
+      kind.value,
+      array,
+    );
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  public jsonPresent(
+    frame: Read<Frame>,
+    value: Read<IrValue>,
+    loc: int,
+  ): LLVMValue | undefined {
+    const kind = this.lowering.jsonValueLowering.jsonCall(
+      frame,
+      "jsonKind",
+      [this.lowering.jsonValueLowering.jsonRaw(value)],
+      loc,
+    );
+    if (kind == undefined) {
+      return undefined;
+    }
+
+    const zero = this.lowering.ir.zero(kIntType);
+
+    return frame.made.integerCompare(
+      IrIntPredicate.SignedGreater,
+      kind.value,
+      zero,
+    );
+  }
+
+  public jsonLoopKeys(
+    frame: Read<Frame>,
+    node: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const keys = this.lowering.jsonValueLowering.jsonCall(
+      frame,
+      "jsonKeys",
+      [this.lowering.jsonValueLowering.jsonRaw(node)],
+      loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, node);
+
+    return keys;
+  }
+}

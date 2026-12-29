@@ -1,0 +1,576 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  ObjectLitExpr,
+  Property,
+  PropertyKind,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FieldForm,
+  LiteralKind,
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { FieldEntry, ObjectDraft } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ObjectTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public objectTyped(
+    expr: ObjectLitExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const target = this.expressionTypes.types.typeQuestions.wantedPart(wanted);
+    if (target != undefined && target.kind == TypeKind.Json) {
+      return this.expressionTypes.dictionaryTypes.jsonObject(
+        expr,
+        target,
+        module,
+      );
+    }
+    if (
+      target != undefined &&
+      this.expressionTypes.types.dictionaryRules.isRecord(target)
+    ) {
+      return this.expressionTypes.dictionaryTypes.recordObject(
+        expr,
+        target,
+        module,
+      );
+    }
+    if (target == undefined) {
+      const spread = this.expressionTypes.objectListTypes.spreadRecord(
+        expr,
+        module,
+      );
+      if (spread != undefined) {
+        return this.expressionTypes.dictionaryTypes.recordObject(
+          expr,
+          spread,
+          module,
+        );
+      }
+    }
+
+    const draft = this.objectKeys(expr, module);
+
+    const uniqueErrors =
+      this.expressionTypes.types.objectRules.uniqueErrors(draft);
+
+    this.expressionTypes.errors.writeAll(module, uniqueErrors);
+
+    if (draft.deferred) {
+      return this.deferredObject(expr, target, module);
+    }
+    if (target == undefined) {
+      return this.inferredObject(draft, module);
+    }
+    if (target.kind == TypeKind.Union) {
+      return this.unionObject(expr, draft, target, module);
+    }
+    if (target.kind == TypeKind.Object) {
+      return this.targetedObject(expr, draft, target, module);
+    }
+
+    return this.inferredObject(draft, module);
+  }
+
+  private deferredObject(
+    expr: ObjectLitExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const target = this.expressionTypes.objectSpreadTypes.spreadTarget(
+      expr,
+      wanted,
+      module,
+    );
+    const isPlain =
+      !this.expressionTypes.types.expressionShapes.hasSpread(expr);
+    if (
+      isPlain &&
+      this.expressionTypes.keyedObjectTypes.keyedLiteralFails(
+        expr,
+        target,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.objectSpreadTypes.spreadObject(
+      expr,
+      target,
+      module,
+    );
+  }
+
+  private unionObject(
+    expr: ObjectLitExpr,
+    draft: ObjectDraft,
+    target: Type,
+    module: int,
+  ): Type {
+    if (target.kind != TypeKind.Union) {
+      return this.inferredObject(draft, module);
+    }
+
+    const member = this.literalMember(
+      draft,
+      this.expressionTypes.types.store.partsOf(target),
+      module,
+    );
+    if (member != undefined) {
+      return this.targetedObject(expr, draft, member, module);
+    }
+
+    const record = this.expressionTypes.types.store
+      .partsOf(target)
+      .find((part) =>
+        this.expressionTypes.types.dictionaryRules.isRecord(part),
+      );
+    if (record != undefined) {
+      return this.expressionTypes.dictionaryTypes.recordObject(
+        expr,
+        record,
+        module,
+      );
+    }
+
+    return this.inferredObject(draft, module);
+  }
+
+  private objectKeys(expr: ObjectLitExpr, module: int): ObjectDraft {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const draft: ObjectDraft = { entries: [], typed: true, deferred: false };
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const entry = this.keyEntry(property, draft, module);
+
+      draft.entries.push(entry);
+    }
+
+    return draft;
+  }
+
+  private keyEntry(
+    property: Property,
+    draft: ObjectDraft,
+    module: int,
+  ): FieldEntry {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = property.name;
+    const value = tree.exprOf(property.valueId);
+    const form = property.form;
+
+    switch (form.kind) {
+      case PropertyKind.Spread:
+        draft.deferred = true;
+        this.expressionTypes.dictSourceTypes.spreadCheck(property, module);
+
+        return { property, name, value, named: false };
+      case PropertyKind.Defaulted: {
+        const fallback =
+          this.expressionTypes.types.objectRules.fallbackOf(value);
+
+        this.expressionTypes.errors.write(
+          module,
+          property.loc,
+          Code.DefaultedProperty,
+          {
+            word: name,
+          },
+        );
+        draft.typed = false;
+
+        return { property, name, value: fallback, named: true };
+      }
+      case PropertyKind.Computed:
+        return this.computedEntry(
+          property,
+          tree.exprOf(form.keyId),
+          draft,
+          module,
+        );
+      default:
+        return { property, name, value, named: true };
+    }
+  }
+
+  private computedEntry(
+    property: Property,
+    key: Expr,
+    draft: ObjectDraft,
+    module: int,
+  ): FieldEntry {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.exprOf(property.valueId);
+    const keyType = this.expressionTypes.expressionTyping.typed(
+      key,
+      undefined,
+      module,
+    );
+    const constant = this.constantKey(key, module);
+    if (constant != undefined) {
+      return { property, name: constant, value, named: true };
+    }
+
+    if (keyType.kind == TypeKind.Literal) {
+      const isText = keyType.literal == LiteralKind.String;
+      if (isText) {
+        return { property, name: keyType.text, value, named: true };
+      }
+    }
+
+    const entry: FieldEntry = { property, name: "", value, named: false };
+    const isUnknown = keyType.kind == TypeKind.Error;
+    if (
+      isUnknown ||
+      this.expressionTypes.types.objectRules.isLiteralKeys(keyType)
+    ) {
+      draft.deferred = true;
+
+      return entry;
+    }
+
+    draft.typed = false;
+
+    const keyError =
+      this.expressionTypes.types.objectMemberRules.objectMemberKeyError(
+        key,
+        keyType,
+      );
+
+    this.expressionTypes.errors.writeFound(module, keyError);
+
+    return entry;
+  }
+
+  public constantKey(key: Expr, module: int): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (key.kind) {
+      case ExprKind.StringLit:
+        return key.value;
+      case ExprKind.Template:
+        const exprs = tree.exprsOf(key.exprsList);
+        if (exprs.length > 0) {
+          return undefined;
+        }
+
+        return tree.textsOf(key.quasisList)[0];
+      case ExprKind.Name: {
+        const literal = this.expressionTypes.variableTypes.doorOfName(
+          key,
+          module,
+        )?.literal;
+        if (literal == undefined || literal.kind != LiteralKind.String) {
+          return undefined;
+        }
+
+        return literal.text;
+      }
+      case ExprKind.Member: {
+        const member = this.expressionTypes.memberTypes.enumLiteral(
+          key,
+          module,
+        );
+        if (member == undefined || member.kind != LiteralKind.String) {
+          return undefined;
+        }
+
+        return member.text;
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  private inferredObject(draft: ObjectDraft, module: int): Type {
+    const fields: ObjectField[] = [];
+
+    for (const entry of draft.entries) {
+      const given = this.expressionTypes.expressionTyping.typed(
+        entry.value,
+        undefined,
+        module,
+      );
+      if (!entry.named) {
+        continue;
+      }
+
+      const type = this.printedField(entry, given);
+
+      const voidFieldErrors =
+        this.expressionTypes.types.objectMemberRules.voidFieldCheck(
+          entry.value,
+          type,
+          entry.name,
+        );
+
+      this.expressionTypes.errors.writeAll(module, voidFieldErrors);
+
+      if (!this.isUsableField(entry, type, module)) {
+        draft.typed = false;
+      }
+
+      fields.push({
+        name: entry.name,
+        type,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      });
+    }
+
+    if (!draft.typed) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.objectOf(fields);
+  }
+
+  private printedField(entry: FieldEntry, given: Type): Type {
+    const isPrinted =
+      this.expressionTypes.expressionTypesContext.printedValues.has(
+        entry.value.id,
+      );
+    if (given.kind != TypeKind.Undefined || !isPrinted) {
+      return given;
+    }
+
+    return this.expressionTypes.consoleCallTypes.printedNothing();
+  }
+
+  private isUsableField(entry: FieldEntry, type: Type, module: int): boolean {
+    const checked = this.expressionTypes.types.objectMemberRules.isUsableField(
+      entry,
+      type,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private targetedObject(
+    expr: ObjectLitExpr,
+    draft: ObjectDraft,
+    target: Type,
+    module: int,
+  ): Type {
+    if (target.kind != TypeKind.Object) {
+      return this.inferredObject(draft, module);
+    }
+
+    for (const entry of draft.entries) {
+      const field = this.expressionTypes.types.store
+        .fieldsOf(target)
+        .find((one) => one.name == entry.name);
+      if (!entry.named || field == undefined) {
+        const noFieldError =
+          this.expressionTypes.types.objectMemberRules.noFieldError(
+            entry,
+            target,
+          );
+
+        this.expressionTypes.errors.writeFound(module, noFieldError);
+        this.expressionTypes.expressionTyping.typed(
+          entry.value,
+          undefined,
+          module,
+        );
+
+        continue;
+      }
+
+      const wanted = this.expressionTypes.types.objectRules.fieldWanted(field);
+      const place = this.expressionTypes.types.objectRules.fieldPlace(
+        entry.name,
+      );
+
+      this.expressionTypes.expressionTyping.checked(
+        entry.value,
+        wanted,
+        module,
+        place,
+      );
+    }
+
+    const first = this.expressionTypes.types.typeText.typeText(target);
+
+    for (const field of this.expressionTypes.types.store.fieldsOf(target)) {
+      const isGiven = draft.entries.some((entry) => entry.name == field.name);
+      if (
+        !isGiven &&
+        !this.expressionTypes.types.objectRules.isOptionalField(field)
+      ) {
+        this.expressionTypes.errors.write(module, expr.loc, Code.FieldMissing, {
+          word: field.name,
+          first,
+        });
+      }
+    }
+
+    const overloaded =
+      this.expressionTypes.types.objectRules.overloadedNames(target);
+
+    for (const word of overloaded) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.LiteralOverloadsTarget,
+        {
+          first,
+          word,
+        },
+      );
+    }
+
+    return target;
+  }
+
+  private literalMember(
+    draft: Read<ObjectDraft>,
+    members: Read<Type[]>,
+    module: int,
+  ): Type | undefined {
+    let best: Type | undefined = undefined;
+    let bestScore = -1;
+    let isAmbiguous = false;
+
+    for (const member of members) {
+      const score = this.candidateScore(draft, member, module);
+      if (score == undefined) {
+        continue;
+      }
+      if (score > bestScore) {
+        best = member;
+        bestScore = score;
+        isAmbiguous = false;
+
+        continue;
+      }
+      if (score == bestScore) {
+        isAmbiguous = true;
+      }
+    }
+
+    if (isAmbiguous) {
+      return undefined;
+    }
+
+    return best;
+  }
+
+  private candidateScore(
+    draft: Read<ObjectDraft>,
+    member: Type,
+    module: int,
+  ): int | undefined {
+    if (
+      !this.expressionTypes.types.objectRules.hasFittingNames(draft, member)
+    ) {
+      return undefined;
+    }
+
+    let score = 0;
+
+    for (const entry of draft.entries) {
+      const gained = this.propertyScore(entry, member, module);
+      if (gained == undefined) {
+        return undefined;
+      }
+
+      score += gained;
+    }
+
+    return score;
+  }
+
+  private propertyScore(
+    entry: FieldEntry,
+    member: Type,
+    module: int,
+  ): int | undefined {
+    if (member.kind != TypeKind.Object) {
+      return 0;
+    }
+
+    const field = this.expressionTypes.types.store
+      .fieldsOf(member)
+      .find((one) => one.name == entry.name);
+    const tag = this.propertyTag(entry.value, module);
+    if (field == undefined || tag == undefined) {
+      return 0;
+    }
+
+    const fieldType = this.expressionTypes.types.typeQuestions.definedType(
+      field.type,
+    );
+    const isChoice =
+      this.expressionTypes.types.objectRules.isLiteralSet(fieldType) ||
+      fieldType.kind == TypeKind.Union;
+    const isConvertible =
+      this.expressionTypes.types.objectRules.isTagConvertible(tag, fieldType);
+    if (!isConvertible && isChoice) {
+      return undefined;
+    }
+    if (!isConvertible) {
+      return 0;
+    }
+
+    const hasAtoms =
+      fieldType.kind == TypeKind.Union &&
+      this.expressionTypes.types.store
+        .partsOf(fieldType)
+        .some((part) => part.kind == TypeKind.Literal);
+    if (
+      this.expressionTypes.types.objectRules.isLiteralSet(fieldType) ||
+      hasAtoms
+    ) {
+      return 1;
+    }
+
+    return 0;
+  }
+
+  public propertyTag(value: Expr, module: int): Type | undefined {
+    const isPlus = value.kind == ExprKind.Unary && value.op == UnaryOp.Plus;
+
+    if (value.kind == ExprKind.Name) {
+      return this.knownLiteralSet(value, module);
+    }
+
+    const literal = this.expressionTypes.literalTypes.literalOf(value, module);
+    if (literal == undefined || isPlus) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.literal(literal.kind, literal.text);
+  }
+
+  private knownLiteralSet(value: Expr, module: int): Type | undefined {
+    if (value.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.nameTypes.valueOfName(value, module);
+    if (
+      type == undefined ||
+      !this.expressionTypes.types.objectRules.isLiteralSet(type)
+    ) {
+      return undefined;
+    }
+
+    return type;
+  }
+}

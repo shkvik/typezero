@@ -1,0 +1,160 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kConstructedName,
+  kFilledName,
+  kNotMadeLines,
+  kOpenName,
+} from "../const/class-values.const.tz";
+import { MadeCall } from "../types/class-values.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class OpenMakers {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public givensWritten(): void {
+    const count = this.classValues.values.genericUseTypes.classUses().length;
+
+    for (let index = 0; index < count; index++) {
+      const use = this.classValues.values.genericUseTypes.classUses()[index];
+      if (use == undefined || use.isWritten) {
+        continue;
+      }
+
+      const { module, loc } = use;
+      const types = use.types.slice();
+
+      if (
+        !this.classValues.values.types.moduleQuestions.isLibraryModule(module)
+      ) {
+        this.givenWritten(module, loc, types);
+      }
+    }
+  }
+
+  private givenWritten(module: int, loc: int, types: Read<Type[]>): void {
+    const names: string[] = [];
+
+    for (const type of types) {
+      const name = this.givenName(type, module);
+      if (name == "") {
+        return;
+      }
+
+      names.push(name);
+    }
+
+    const end = this.classValues.classTexts.wordEnd(module, loc);
+
+    this.classValues.classValuesContext.moduleTexts.edited(
+      module,
+      end,
+      end,
+      `<${names.join(", ")}>`,
+    );
+  }
+
+  private givenName(type: Type, module: int): string {
+    if (type.kind == TypeKind.TypeParameter) {
+      return type.name;
+    }
+    if (this.isOpenType(type)) {
+      return "";
+    }
+
+    const name = this.classValues.classThunks.typeNamed(type);
+
+    this.classValues.classTexts.callUsed(name, module);
+
+    return name;
+  }
+
+  public isOpenType(type: Type): boolean {
+    const found =
+      this.classValues.values.types.typeParts.genericParameters(type);
+
+    return found == undefined || found.length > 0;
+  }
+
+  public closedMade(made: Type): Type {
+    if (made.kind == TypeKind.TypeParameter) {
+      return this.classValues.values.types.store.plain(TypeKind.AnyObject);
+    }
+
+    return made;
+  }
+
+  public readonly nameOnly(text: string): string {
+    return text.split("<")[0] ?? text;
+  }
+
+  public openedCall(name: string, wanted: Type): string {
+    if (wanted.kind != TypeKind.TypeParameter || name == "") {
+      return name;
+    }
+
+    const opened = `${kOpenName}${name}`;
+    const text = `${opened}<${wanted.name}>`;
+    if (this.classValues.classValuesContext.functions.has(opened)) {
+      return text;
+    }
+
+    for (const call of this.classValues.classValuesContext.calls.values()) {
+      if (call.name == name) {
+        this.classValues.classValuesContext.functions.set(
+          opened,
+          this.openedText(opened, call),
+        );
+      }
+    }
+
+    return text;
+  }
+
+  private readonly openedText(opened: string, call: Read<MadeCall>): string[] {
+    const params = call.params.join(", ");
+    const names = call.params.map((one) => one.split(":")[0] ?? "");
+    const inner = `${call.name}(${names.join(", ")})`;
+    const isFilled = call.name.startsWith(kFilledName);
+    if (!isFilled && !call.name.startsWith(kConstructedName)) {
+      return [
+        `export function ${opened}<T>(${params}): T {`,
+        `  const held = heldAs<T>(${inner});`,
+        "",
+        "  if (held == undefined) {",
+        ...kNotMadeLines,
+        "  }",
+        "",
+        "  return held;",
+        "}",
+        "",
+      ];
+    }
+
+    let failure = "classError$";
+
+    if (isFilled) {
+      failure = "classFill$";
+    }
+
+    const result = `Result<T${call.result.slice(call.result.indexOf(","))}`;
+
+    return [
+      `export function ${opened}<T>(${params}): ${result} {`,
+      `  const made = ${inner};`,
+      "",
+      "  if (made.isErr()) {",
+      "    return err(made.error);",
+      "  }",
+      "",
+      "  const held = heldAs<T>(made.value);",
+      "",
+      "  if (held == undefined) {",
+      `    return err(${failure}(cls.name));`,
+      "  }",
+      "",
+      "  return ok(held);",
+      "}",
+      "",
+    ];
+  }
+}

@@ -1,0 +1,464 @@
+import {
+  Expr,
+  ExprKind,
+  PropertyKind,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ObjectField,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kCurrencyOption,
+  kDisplayNamesClass,
+  kKeywordOptions,
+  kNumberFormatClass,
+  kStyleOption,
+  kTypeOption,
+  kUnitOption,
+} from "../../../intl-rules/const/intl-rules.const.tz";
+import {
+  IntlOption,
+  IntlOptionKind,
+  IntlService,
+} from "../../../intl-rules/types/intl-rules.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class IntlOptionTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public intlOptionsCheck(
+    options: Expr,
+    service: Read<IntlService>,
+    what: string,
+    isLocaleOk: boolean,
+    isDisplay: boolean,
+    module: int,
+  ): boolean {
+    const given = this.expressionTypes.expressionTyping.typed(
+      options,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (
+      given.kind == TypeKind.Error ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return false;
+    }
+    if (given.kind == TypeKind.Undefined && isDisplay) {
+      const noTypeError =
+        this.expressionTypes.types.intlRules.optionsNoTypeError(options.loc);
+
+      this.expressionTypes.errors.writeFound(module, noTypeError);
+
+      return false;
+    }
+    if (!this.expressionTypes.types.intlRules.isPlainOptions(given)) {
+      const objectError =
+        this.expressionTypes.types.intlRules.optionsObjectError(
+          options.loc,
+          what,
+          given,
+        );
+
+      this.expressionTypes.errors.writeFound(module, objectError);
+
+      return false;
+    }
+    if (base.kind != TypeKind.Object) {
+      return isLocaleOk;
+    }
+
+    let isFine = isLocaleOk;
+
+    for (const field of this.expressionTypes.types.store.fieldsOf(base)) {
+      const isFieldOk = this.intlFieldCheck(
+        options,
+        field,
+        service,
+        what,
+        module,
+      );
+
+      isFine = isFine && isFieldOk;
+    }
+
+    if (!isFine) {
+      return false;
+    }
+
+    const isTextOk = this.intlTextsCheck(
+      options,
+      this.expressionTypes.types.store.fieldsOf(base),
+      service,
+      module,
+    );
+    const isDeclared =
+      options.kind != ExprKind.ObjectLit &&
+      this.expressionTypes.types.store.labelOf(base) != undefined;
+    if (isDeclared) {
+      return isTextOk;
+    }
+
+    const isRangeOk = this.expressionTypes.intlRangeTypes.intlRangesCheck(
+      options,
+      this.expressionTypes.types.store.fieldsOf(base),
+      module,
+    );
+    const isPairOk = this.expressionTypes.intlRangeTypes.intlPairsCheck(
+      options,
+      this.expressionTypes.types.store.fieldsOf(base),
+      module,
+    );
+    const isRoundOk = this.expressionTypes.intlRangeTypes.intlRoundingCheck(
+      options,
+      this.expressionTypes.types.store.fieldsOf(base),
+      module,
+    );
+
+    return isTextOk && isRangeOk && isPairOk && isRoundOk;
+  }
+
+  private intlFieldCheck(
+    options: Expr,
+    field: ObjectField,
+    service: Read<IntlService>,
+    what: string,
+    module: int,
+  ): boolean {
+    const option =
+      this.expressionTypes.expressionTypesContext.tables.intlOption(
+        service,
+        field.name,
+      );
+    const loc = this.optionLoc(options, field.name);
+    if (option == undefined) {
+      const unknownError =
+        this.expressionTypes.types.intlRules.intlUnknownOptionError(
+          loc,
+          field.name,
+          what,
+          service,
+        );
+
+      this.expressionTypes.errors.writeFound(module, unknownError);
+
+      return false;
+    }
+
+    const value = this.expressionTypes.types.typeQuestions.definedType(
+      field.type,
+    );
+    if (value.kind == TypeKind.Undefined) {
+      return true;
+    }
+    if (!this.expressionTypes.types.intlRules.kindFits(option.kind, value)) {
+      const kindError = this.expressionTypes.types.intlRules.optionKindError(
+        loc,
+        option,
+        field.type,
+      );
+
+      this.expressionTypes.errors.writeFound(module, kindError);
+
+      return false;
+    }
+
+    const text = this.optionText(options, field);
+    const isListed = option.values.length > 0;
+    if (
+      text != undefined &&
+      isListed &&
+      !this.expressionTypes.types.intlRules.isAllowedText(option, text)
+    ) {
+      const badValueError = this.expressionTypes.types.intlRules.badValueError(
+        loc,
+        option,
+        text,
+      );
+
+      this.expressionTypes.errors.writeFound(module, badValueError);
+
+      return false;
+    }
+
+    const isClosed =
+      option.kind != IntlOptionKind.Number &&
+      option.kind != IntlOptionKind.Flag;
+    if (text != undefined || !isListed || !isClosed) {
+      return true;
+    }
+
+    return this.intlValuesCheck(options, field, option, loc, module);
+  }
+
+  private intlValuesCheck(
+    options: Expr,
+    field: ObjectField,
+    option: Read<IntlOption>,
+    loc: int,
+    module: int,
+  ): boolean {
+    const value = this.optionValue(options, field.name);
+    let texts = this.expressionTypes.types.intlRules.literalTexts(field.type);
+
+    if (value != undefined) {
+      const given = this.expressionTypes.expressionTyping.peekType(
+        value,
+        module,
+      );
+      const known = this.expressionTypes.byteEncodingTypes.encodingTexts(
+        value,
+        given,
+        module,
+        0,
+      );
+
+      if (known != undefined) {
+        texts = known;
+      }
+    }
+    if (texts == undefined) {
+      const openError = this.expressionTypes.types.intlRules.openValueError(
+        loc,
+        option,
+      );
+
+      this.expressionTypes.errors.writeFound(module, openError);
+
+      return false;
+    }
+
+    const wrong = texts.find(
+      (one) => !this.expressionTypes.types.intlRules.isAllowedText(option, one),
+    );
+    if (wrong == undefined) {
+      return true;
+    }
+
+    const badValueError = this.expressionTypes.types.intlRules.badValueError(
+      loc,
+      option,
+      wrong,
+    );
+
+    this.expressionTypes.errors.writeFound(module, badValueError);
+
+    return false;
+  }
+
+  private intlTextsCheck(
+    options: Expr,
+    fields: Read<ObjectField[]>,
+    service: Read<IntlService>,
+    module: int,
+  ): boolean {
+    let isFine = true;
+    const currency = this.optionTextNamed(options, fields, kCurrencyOption);
+    const unit = this.optionTextNamed(options, fields, kUnitOption);
+
+    if (
+      currency != undefined &&
+      !this.expressionTypes.types.intlRules.isCurrency(currency)
+    ) {
+      const loc = this.optionLoc(options, kCurrencyOption);
+
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.intlRules.currencyError(loc, currency),
+      );
+
+      isFine = false;
+    }
+    if (
+      unit != undefined &&
+      !this.expressionTypes.types.intlRules.isUnit(unit)
+    ) {
+      const loc = this.optionLoc(options, kUnitOption);
+
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.intlRules.unitError(loc, unit),
+      );
+
+      isFine = false;
+    }
+
+    for (const name of kKeywordOptions) {
+      const value = this.optionTextNamed(options, fields, name);
+      if (
+        value != undefined &&
+        !this.expressionTypes.types.intlRules.isKeywordType(value)
+      ) {
+        const loc = this.optionLoc(options, name);
+
+        this.expressionTypes.errors.writeFound(
+          module,
+          this.expressionTypes.types.intlRules.keywordError(loc, value, name),
+        );
+
+        isFine = false;
+      }
+    }
+
+    const isStyleOk = this.intlStyleCheck(options, fields, service, module);
+    const hasType = fields.some((one) => one.name == kTypeOption);
+    if (service.name == kDisplayNamesClass && !hasType) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.intlRules.optionsNoTypeError(options.loc),
+      );
+
+      return false;
+    }
+
+    return isFine && isStyleOk;
+  }
+
+  private intlStyleCheck(
+    options: Expr,
+    fields: Read<ObjectField[]>,
+    service: Read<IntlService>,
+    module: int,
+  ): boolean {
+    const style = fields.find((one) => one.name == kStyleOption);
+    if (style == undefined || service.name != kNumberFormatClass) {
+      return true;
+    }
+
+    const written = this.optionText(options, style);
+    const listed =
+      this.expressionTypes.types.intlRules.literalTexts(style.type) ?? [];
+    const styles = this.writtenStyles(written, listed);
+    const hasCurrency = fields.some((one) => one.name == kCurrencyOption);
+    const hasUnit = fields.some((one) => one.name == kUnitOption);
+    const loc = this.optionLoc(options, kStyleOption);
+    let isFine = true;
+
+    if (styles.includes(kCurrencyOption) && !hasCurrency) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.intlRules.styleCurrencyError(loc),
+      );
+
+      isFine = false;
+    }
+    if (styles.includes(kUnitOption) && !hasUnit) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.intlRules.styleUnitError(loc),
+      );
+
+      isFine = false;
+    }
+
+    return isFine;
+  }
+
+  private readonly writtenStyles(
+    written: string | undefined,
+    listed: Own<string[]>,
+  ): string[] {
+    if (written != undefined) {
+      return [written];
+    }
+
+    return listed;
+  }
+
+  public readonly optionValue(options: Expr, name: string): Expr | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (options.kind != ExprKind.ObjectLit) {
+      return undefined;
+    }
+
+    const found = tree
+      .propertiesOf(options.propsList)
+      .find((one) => one.form.kind != PropertyKind.Spread && one.name == name);
+
+    return tree.exprAt(found?.valueId);
+  }
+
+  public readonly optionLoc(options: Expr, name: string): int {
+    const value = this.optionValue(options, name);
+
+    return value?.loc ?? options.loc;
+  }
+
+  private optionText(options: Expr, field: ObjectField): string | undefined {
+    const value = this.optionValue(options, field.name);
+    if (value != undefined) {
+      const written =
+        this.expressionTypes.types.textCoderRules.literalLabel(value);
+      if (written != undefined) {
+        return written;
+      }
+    }
+
+    const texts = this.expressionTypes.types.intlRules.literalTexts(field.type);
+    const base = this.expressionTypes.types.typeQuestions.definedType(
+      field.type,
+    );
+    if (
+      texts == undefined ||
+      texts.length != 1 ||
+      base.kind != TypeKind.Literal
+    ) {
+      return undefined;
+    }
+
+    return texts[0];
+  }
+
+  private optionTextNamed(
+    options: Expr,
+    fields: Read<ObjectField[]>,
+    name: string,
+  ): string | undefined {
+    const field = fields.find((one) => one.name == name);
+    if (field == undefined) {
+      return undefined;
+    }
+
+    return this.optionText(options, field);
+  }
+
+  public optionNumber(options: Expr, field: ObjectField): decimal | undefined {
+    const value = this.optionValue(options, field.name);
+    if (value != undefined) {
+      const written = this.writtenNumber(value);
+      if (written != undefined) {
+        return written;
+      }
+    }
+
+    return this.expressionTypes.types.intlRules.literalNumber(field.type);
+  }
+
+  private readonly writtenNumber(value: Expr): decimal | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (value.kind == ExprKind.Unary && value.op == UnaryOp.Neg) {
+      const operand = tree.exprOf(value.operandId);
+      const inner = this.writtenNumber(operand);
+
+      return this.expressionTypes.rangeTypes.oppositeOf(inner);
+    }
+    if (value.kind == ExprKind.IntLit) {
+      return value.value.toDecimal();
+    }
+    if (value.kind != ExprKind.FloatLit) {
+      return undefined;
+    }
+
+    const parsed = decimal(`${value.value}`);
+    if (parsed.isErr()) {
+      return undefined;
+    }
+
+    return parsed.value;
+  }
+}

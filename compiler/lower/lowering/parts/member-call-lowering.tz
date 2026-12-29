@@ -1,0 +1,269 @@
+import {
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kToArrayName } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class MemberCallLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public memberCall(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const isError = this.lowering.consoleLowering.printStream(frame, call);
+    if (isError != undefined) {
+      return this.lowering.consoleLowering.printed(frame, call, isError);
+    }
+
+    const isErrors = this.lowering.consoleLowering.writeStream(frame, call);
+    if (isErrors != undefined) {
+      return this.lowering.consoleLowering.streamWrite(frame, call, isErrors);
+    }
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind == ExprKind.Member) {
+      const fixed = this.lowering.classStaticLowering.staticMethodOf(
+        frame,
+        callee,
+      );
+      if (fixed != undefined) {
+        return this.lowering.classStaticLowering.staticMethodCall(
+          frame,
+          call,
+          callee,
+          fixed,
+        );
+      }
+      if (this.lowering.classStaticLowering.isStaticFunction(frame, callee)) {
+        return this.lowering.closureLowering.closureCall(frame, call, callee);
+      }
+
+      const calleeObject = tree.exprOf(callee.objectId);
+      if (this.lowering.boxTestLowering.isBoxArrayTest(frame, call, callee)) {
+        return this.lowering.boxTestLowering.boxArrayTest(frame, call);
+      }
+      if (this.lowering.jsonCallLowering.isJsonHelper(frame, call, callee)) {
+        return this.lowering.jsonCallLowering.jsonHelperCall(
+          frame,
+          call,
+          callee,
+        );
+      }
+      if (this.lowering.byteLowering.isBufferName(calleeObject)) {
+        return this.lowering.byteLowering.bufferStatic(frame, call, callee);
+      }
+      if (this.lowering.processLowering.isProcessCall(frame, call)) {
+        return this.lowering.processLowering.processCalled(
+          frame,
+          call,
+          callee.name,
+        );
+      }
+      const combining = this.lowering.objectListLowering.combineName(
+        call,
+        frame.module,
+      );
+      if (combining != undefined) {
+        return this.lowering.objectListLowering.resultsJoined(
+          frame,
+          call,
+          combining,
+        );
+      }
+      if (this.lowering.objectListLowering.isGroupBy(call, frame.module)) {
+        return this.lowering.objectListLowering.itemsGrouped(frame, call);
+      }
+      if (this.lowering.objectListLowering.isFromEntries(call, frame.module)) {
+        return this.lowering.objectListLowering.tableFrom(frame, call);
+      }
+      if (
+        this.lowering.objectListLowering.listedObject(call, frame.module) !=
+        undefined
+      ) {
+        return this.lowering.objectListLowering.objectListed(
+          frame,
+          call,
+          callee,
+        );
+      }
+      if (this.lowering.arrayFromLowering.isArrayFrom(callee)) {
+        return this.lowering.arrayFromLowering.arrayFrom(frame, call);
+      }
+      if (
+        this.lowering.bitLowering.isBitHolder(
+          frame,
+          tree.exprOf(callee.objectId),
+        )
+      ) {
+        return this.lowering.bitLowering.bitCall(frame, call, callee);
+      }
+      if (
+        this.lowering.staticLowering.isStaticHolder(
+          frame,
+          tree.exprOf(callee.objectId),
+        )
+      ) {
+        return this.lowering.staticLowering.staticCall(frame, call, callee);
+      }
+
+      const objectExpr = tree.exprOf(callee.objectId);
+      const object = this.lowering.chainLowering.typeIn(frame, objectExpr);
+      if (
+        object != undefined &&
+        this.lowering.foreignLowering.isBytesType(object)
+      ) {
+        return this.lowering.byteLowering.bytesMethod(frame, call, callee);
+      }
+      if (object != undefined && object.kind == TypeKind.Array) {
+        return this.lowering.arrayMethodLowering.arrayMethod(
+          frame,
+          call,
+          callee,
+          object,
+        );
+      }
+      if (object != undefined && object.kind == TypeKind.Tuple) {
+        return this.lowering.tupleListLowering.tupleMethod(
+          frame,
+          call,
+          callee,
+          object,
+        );
+      }
+      if (callee.name == kToArrayName) {
+        const items = this.lowering.generatorLowering.generatorItems(
+          frame,
+          objectExpr,
+        );
+        if (items != undefined) {
+          return items;
+        }
+      }
+      if (
+        object != undefined &&
+        this.lowering.fileKindLowering.isFileKindCall(object, callee)
+      ) {
+        return this.lowering.fileKindLowering.fileKindCall(frame, callee);
+      }
+      if (object != undefined && this.lowering.fixedLowering.isFixed(object)) {
+        return this.lowering.fixedLowering.fixedCall(
+          frame,
+          call,
+          callee,
+          object,
+        );
+      }
+      if (object != undefined && this.isFieldCall(object, callee)) {
+        return this.lowering.closureLowering.closureCall(frame, call, callee);
+      }
+      if (this.lowering.dateLowering.isDateType(object)) {
+        return this.lowering.dateLowering.dateMethod(frame, call, callee);
+      }
+      if (this.lowering.regexClassLowering.isRegexType(object)) {
+        return this.lowering.regexLowering.regexMethod(frame, call, callee);
+      }
+      if (object != undefined && object.kind == TypeKind.Instance) {
+        return this.lowering.classLowering.methodCall(
+          frame,
+          call,
+          callee,
+          object,
+        );
+      }
+      if (
+        object != undefined &&
+        this.lowering.unionCallLowering.isClassUnion(object)
+      ) {
+        return this.lowering.unionCallLowering.unionMethodCall(
+          frame,
+          call,
+          callee,
+          object,
+        );
+      }
+      if (object != undefined && object.kind == TypeKind.Dict) {
+        return this.lowering.dictionaryLowering.dictCall(
+          frame,
+          call,
+          callee,
+          object,
+        );
+      }
+      if (object != undefined && this.lowering.typeLowering.isString(object)) {
+        if (this.lowering.regexLowering.isPatternCall(call)) {
+          return this.lowering.regexLowering.patternCall(frame, call, callee);
+        }
+
+        return this.lowering.stringMethodLowering.stringMethod(
+          frame,
+          call,
+          callee,
+        );
+      }
+      if (
+        object != undefined &&
+        this.lowering.decimalLowering.isDecimal(object)
+      ) {
+        return this.lowering.decimalLowering.decimalMethod(frame, call, callee);
+      }
+      if (object != undefined && object.kind == TypeKind.Result) {
+        return this.lowering.resultLowering.resultMethod(frame, call, callee);
+      }
+
+      const isNumber =
+        object != undefined &&
+        (this.lowering.typeLowering.isInteger(object) ||
+          this.lowering.typeLowering.isDouble(object));
+      if (isNumber) {
+        return this.lowering.numberMethodLowering.numberMethod(
+          frame,
+          call,
+          callee,
+        );
+      }
+    }
+
+    const name = this.lowering.callLowering.calledName(call);
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      call.loc,
+      `a call of method ${name}`,
+    );
+
+    return undefined;
+  }
+
+  private isFieldCall(object: Type, callee: MemberExpr): boolean {
+    const type = this.lowering.chainLowering.functionInside(
+      this.lowering.chainLowering.typeOf(callee) ??
+        this.lowering.callLowering.fieldTypeIn(object, callee.name),
+    );
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return false;
+    }
+
+    return this.lowering.values.types.typeQuestions
+      .definedParts(object)
+      .every((part) => {
+        if (part.kind != TypeKind.Instance && part.kind != TypeKind.Object) {
+          return false;
+        }
+
+        const layout = this.lowering.recordLowering.partLayoutOf(part);
+        const isMethod =
+          this.lowering.inheritanceLowering.ownedMethod(part, callee.name) !=
+          undefined;
+
+        return (
+          !isMethod &&
+          this.lowering.layoutLowering.layoutField(layout, callee.name) !=
+            undefined
+        );
+      });
+  }
+}

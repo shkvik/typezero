@@ -1,0 +1,114 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { IndexExpr } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  LiteralKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { EnumHome } from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class EnumUseTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public enumIndexed(expr: IndexExpr, home: EnumHome, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const whole = this.expressionTypes.types.store.integer(64, false);
+    const indexExpr = tree.exprOf(expr.indexId);
+    const index = this.expressionTypes.expressionTyping.typed(
+      indexExpr,
+      whole,
+      module,
+    );
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (index.kind == TypeKind.Error) {
+      return error;
+    }
+
+    const decl = home.decl;
+    const values = this.expressionTypes.types.typeResolver.declaredEnum(
+      home.module,
+      decl,
+    );
+    if (values.kind != TypeKind.Int) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.EnumStringIndex,
+        {
+          word: decl.name,
+        },
+      );
+
+      return error;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(index);
+    if (base.kind != TypeKind.Int) {
+      this.expressionTypes.errors.write(
+        module,
+        tree.exprOf(expr.indexId).loc,
+        Code.EnumIndexNotInteger,
+        {
+          word: this.expressionTypes.types.typeText.typeText(index),
+        },
+      );
+
+      return error;
+    }
+
+    return this.enumNameType(expr, home, whole, module);
+  }
+
+  private enumNameType(
+    expr: IndexExpr,
+    home: EnumHome,
+    whole: Type,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const index = tree.exprOf(expr.indexId);
+    const value = this.expressionTypes.constantTypes.intConstant(
+      index,
+      whole,
+      module,
+    );
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    if (value == undefined) {
+      const nothing = this.expressionTypes.types.store.plain(
+        TypeKind.Undefined,
+      );
+
+      return this.expressionTypes.types.store.unionOf([text, nothing]);
+    }
+
+    const name = this.memberNamed(home, value);
+    if (name == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Undefined);
+    }
+
+    return this.expressionTypes.types.store.literal(LiteralKind.String, name);
+  }
+
+  private memberNamed(home: EnumHome, value: decimal): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let found: string | undefined = undefined;
+
+    for (const member of tree.enumMembersOf(home.decl.membersList)) {
+      const step = this.expressionTypes.types.enumResolver.enumMember(
+        home.module,
+        home.decl,
+        member.name,
+      );
+      const number = step?.number;
+      if (number != undefined && decimal(number) == value) {
+        found = member.name;
+      }
+    }
+
+    return found;
+  }
+}

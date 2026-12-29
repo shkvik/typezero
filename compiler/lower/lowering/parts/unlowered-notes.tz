@@ -1,0 +1,9 @@
+import { Lowering } from "../lowering.tz";
+
+export class UnloweredNotes {
+  constructor(private readonly lowering: Lowering) {}
+
+  public notLowered(module: int, loc: int, form: string): void {
+    this.lowering.loweringContext.unlowered.push({ module, loc, form });
+  }
+}

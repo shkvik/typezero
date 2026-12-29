@@ -1,0 +1,143 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { CallArgument } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  ArgumentSlot,
+  CallTarget,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ListArgumentTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public listArgumentsCheck(
+    args: Read<CallArgument[]>,
+    target: Read<CallTarget>,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const only = target.params[0];
+    if (!target.rest || target.params.length != 1 || only == undefined) {
+      return false;
+    }
+
+    const slots: ArgumentSlot[] = args.map((arg) => ({
+      expr: tree.exprOf(arg.exprId),
+      spread: arg.spread,
+    }));
+
+    return this.listRestCheck(slots, only.type, target.loc, module);
+  }
+
+  private listRestCheck(
+    slots: Read<ArgumentSlot[]>,
+    to: Type,
+    loc: int,
+    module: int,
+  ): boolean {
+    const parts = this.listParts(to);
+    if (parts.length == 0) {
+      return false;
+    }
+
+    const given = slots.map((slot) =>
+      this.expressionTypes.expressionTyping.typed(slot.expr, undefined, module),
+    );
+    const word = this.expressionTypes.types.typeText.typeText(to);
+
+    for (let index = 0; index < slots.length; index++) {
+      const slot = slots[index];
+      const type = given[index];
+      const part = parts[index];
+      if (slot == undefined || type == undefined) {
+        continue;
+      }
+      if (part == undefined) {
+        this.expressionTypes.errors.write(
+          module,
+          slot.expr.loc,
+          Code.ListArgumentsMany,
+          {
+            word,
+          },
+        );
+
+        return true;
+      }
+
+      const isList = this.expressionTypes.types.typeParts.isListParameter(part);
+      if (slot.spread && type.id != part.id) {
+        this.expressionTypes.errors.write(
+          module,
+          slot.expr.loc,
+          Code.ListSpreadWrong,
+          {
+            word: this.expressionTypes.types.typeText.typeText(type),
+            first: word,
+            other: this.listPartText(part),
+          },
+        );
+
+        return true;
+      }
+      if (!slot.spread && isList) {
+        this.expressionTypes.errors.write(
+          module,
+          slot.expr.loc,
+          Code.ListNotSpread,
+          {
+            word: this.expressionTypes.types.typeText.typeText(part),
+          },
+        );
+
+        return true;
+      }
+    }
+
+    const missing = parts[slots.length];
+    if (missing != undefined) {
+      this.expressionTypes.errors.write(module, loc, Code.ListMissing, {
+        word,
+        other: this.listPartText(missing),
+      });
+    }
+
+    return true;
+  }
+
+  private readonly listParts(to: Type): Type[] {
+    if (
+      to.kind == TypeKind.TypeParameter &&
+      this.expressionTypes.types.typeParts.isListParameter(to)
+    ) {
+      return [to];
+    }
+    if (to.kind != TypeKind.Tuple) {
+      return [];
+    }
+
+    const hasList = this.expressionTypes.types.store
+      .itemsOf(to)
+      .some((item) =>
+        this.expressionTypes.types.typeParts.isListParameter(item),
+      );
+    if (!hasList) {
+      return [];
+    }
+
+    return this.expressionTypes.types.store.itemsOf(to);
+  }
+
+  private readonly listPartText(part: Type): string {
+    const name = this.expressionTypes.types.typeText.typeText(part);
+    if (this.expressionTypes.types.typeParts.isListParameter(part)) {
+      return `'...${name}'`;
+    }
+
+    return `'${name}'`;
+  }
+}

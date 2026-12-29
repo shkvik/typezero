@@ -1,0 +1,11 @@
+import { Code } from "../../../diagnostic/code.tz";
+import { Details } from "../../../diagnostic/types/message.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class ClassErrors {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public report(module: int, loc: int, code: Code, details: Details): void {
+    this.classValues.errors.write(module, loc, code, details);
+  }
+}

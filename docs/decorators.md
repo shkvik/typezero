@@ -117,7 +117,7 @@ Reflect.getMetadata(Deprecated, User, "plus")
 - **Как сделано.** На каждый тип значения компилятор пишет своё хранилище (`Records$<T>`) в файл,
   который загружается раньше остальных; `Reflect.defineMetadata(Table, name, cls)` становится
   `records$1.define("…", name, cls)`. Текст покажет `tz types main.tz --ownership --expanded`. Код —
-  compiler/semantic/class-values/partial/class-values.partial.records.tz, тесты —
+  compiler/semantic/class-values/parts/class-records.tz, тесты —
   run/reflect_metadata, ownership/metadata_wrong, ownership/metadata_keys.
 - **Что дают типы из кода.** `design:type` — класс поля (у метода `Function`), `design:returntype` —
   класс результата метода, `design:paramtypes` — классы параметров метода, а без имени — параметров
@@ -127,7 +127,7 @@ Reflect.getMetadata(Deprecated, User, "plus")
   `Object`, `void` — `undefined`. В отличие от TypeScript, `string | undefined` — это `String`, а не
   `Object`, и декоратор на члене не нужен. Член родителя находится и через наследника, а
   `getOwnMetadata` видит только свои. Писать и удалять эти записи нельзя (TZ3489). Код —
-  class-values.partial.designs.tz, тест — run/reflect_design.
+  class-designs.tz, тест — run/reflect_design.
 - **Классы языка — тоже значения**: `String`, `Number`, `Boolean`, `Array`, `Object`, `Map`, `Set`,
   `Date`, `Promise`. Их тип — `Constructor`: `type == Number`, `[String, Number].includes(type)`,
   ключ в `Map<Constructor, string>`. Создать объект через такую переменную нельзя: `new type()`,

@@ -1,0 +1,535 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  BodySource,
+  FunctionDecl,
+  FunctionPlace,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  TypeMark,
+  TypeRef,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  CallbackMode,
+  FlowState,
+  FrameCode,
+  FrameKind,
+  FunctionFrame,
+  Hold,
+  Holding,
+  OuterUse,
+  ResultMode,
+  Variable,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
+import { kThisKey } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class FunctionOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public checkTop(id: int): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const module = this.ownershipCheck.values.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
+
+    this.ownershipCheck.ownershipCheckContext.module = module.id;
+    this.ownershipCheck.ownershipCheckContext.home = module.id;
+    this.ownershipCheck.freedValueOwnership.openHidden(module.source.isLibrary);
+
+    const last = this.ownershipCheck.ownershipCheckContext.state.at;
+
+    this.ownershipCheck.ownershipCheckContext.state = {
+      moved: [],
+      filled: [],
+      isDead: false,
+      at: last,
+    };
+
+    const frame = this.emptyFrame(
+      { kind: FrameKind.Module },
+      CallbackMode.During,
+      ResultMode.Own,
+    );
+
+    const items = tree.stmtsOf(module.file.itemsList);
+
+    this.reportGlobalLets(items);
+    const itemsItem = tree.stmtsOf(module.file.itemsList);
+
+    this.runFrame(frame, itemsItem);
+  }
+
+  public checkModule(id: int): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const module = this.ownershipCheck.values.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
+
+    this.ownershipCheck.ownershipCheckContext.module = module.id;
+    this.ownershipCheck.ownershipCheckContext.home = module.id;
+    this.ownershipCheck.freedValueOwnership.openHidden(module.source.isLibrary);
+
+    for (const item of tree.stmtsOf(module.file.itemsList)) {
+      this.checkDeclared(item, false);
+    }
+    for (const part of tree.classesOf(module.partsList)) {
+      this.checkClass(part, false);
+    }
+  }
+
+  private reportGlobalLets(items: Read<Stmt[]>): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const item of items) {
+      if (item.kind != StmtKind.VarDecl || item.isConst) {
+        continue;
+      }
+
+      for (const declarator of tree.declaratorsOf(item.declsList)) {
+        this.ownershipCheck.errors.write(
+          this.ownershipCheck.ownershipCheckContext.home,
+          declarator.loc,
+          Code.OwnGlobalLet,
+          {
+            word: declarator.name,
+          },
+        );
+      }
+    }
+  }
+
+  private checkDeclared(stmt: Stmt, isNested: boolean): void {
+    switch (stmt.kind) {
+      case StmtKind.Function:
+        this.checkFunction(stmt, undefined, CallbackMode.During, isNested);
+        break;
+      case StmtKind.Class:
+        this.checkClass(stmt, isNested);
+        break;
+      default:
+        break;
+    }
+  }
+
+  public checkClass(decl: ClassDecl, isNested: boolean): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const ref = tree.typeRefAt(field.typeId);
+      if (this.holdsBorrowRef(ref)) {
+        this.ownershipCheck.errors.write(
+          this.ownershipCheck.ownershipCheckContext.home,
+          field.loc,
+          Code.OwnBorrowField,
+          {
+            word: field.name,
+          },
+        );
+      }
+    }
+
+    for (const method of tree.functionsOf(decl.methodsList)) {
+      const isPart =
+        !decl.isPartial &&
+        this.ownershipCheck.ownershipCheckContext.partHomes.has(method.id);
+      if (!isPart) {
+        this.checkFunction(method, decl, CallbackMode.During, isNested);
+      }
+    }
+
+    for (const made of tree.functionsOf(decl.constructorsList)) {
+      this.checkFunction(made, decl, CallbackMode.During, isNested);
+    }
+  }
+
+  public checkFunction(
+    fn: FunctionDecl,
+    owner: ClassDecl | undefined,
+    callback: CallbackMode,
+    isNested: boolean,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const body = tree.blockAt(fn.bodyId);
+    if (body == undefined) {
+      return;
+    }
+
+    if (
+      isNested &&
+      !this.ownershipCheck.ownershipCheckContext.ownCode.has(fn.id)
+    ) {
+      this.ownershipCheck.openCodeOwnership.noteOpenCode(fn.id);
+    }
+
+    const shape = this.shapeOf(fn);
+    if (shape != undefined) {
+      this.ownershipCheck.openCodeOwnership.noteForm(fn, shape);
+    }
+
+    const result = this.ownershipCheck.typedCalleeOwnership.writtenResult(
+      fn,
+      shape,
+    );
+    const code = this.frameCode(fn, owner);
+    const frame = this.emptyFrame(code, callback, result);
+
+    this.ownershipCheck.parameterOwnership.addThis(frame, fn, owner);
+
+    for (
+      let index: int = 0;
+      index < tree.paramsOf(fn.paramsList).length;
+      index++
+    ) {
+      const param = tree.paramsOf(fn.paramsList)[index];
+      if (param != undefined) {
+        const type = this.ownershipCheck.parameterOwnership.paramTypeOf(
+          shape,
+          index,
+        );
+        const mode = this.ownershipCheck.typedCalleeOwnership.writtenMode(
+          fn,
+          param,
+          shape,
+          index,
+        );
+
+        this.ownershipCheck.parameterOwnership.addParam(
+          frame,
+          param,
+          type,
+          mode,
+        );
+      }
+    }
+
+    if (isNested) {
+      this.copyOuter(frame);
+    }
+
+    const at = this.ownershipCheck.codeStepOwnership.startStep();
+    const fresh: FlowState = { moved: [], filled: [], isDead: false, at };
+    const saved = replace(
+      this.ownershipCheck.ownershipCheckContext.state,
+      fresh,
+    );
+    const bodyItem = tree.stmtsOf(body.bodyList);
+
+    this.runFrame(frame, bodyItem);
+    this.ownershipCheck.ownershipCheckContext.state = saved;
+  }
+
+  private runFrame(frame: Own<FunctionFrame>, items: Read<Stmt[]>): void {
+    const held = replace(this.ownershipCheck.ownershipCheckContext.holds, []);
+    const looks = replace(
+      this.ownershipCheck.ownershipCheckContext.textLooks,
+      new Map<int, Hold>(),
+    );
+    const loose = replace(
+      this.ownershipCheck.ownershipCheckContext.looseValues,
+      [],
+    );
+    const floor = this.ownershipCheck.ownershipCheckContext.callFloor;
+
+    this.ownershipCheck.ownershipCheckContext.callFloor = 0;
+    this.noteWalked(frame);
+    this.ownershipCheck.useOwnership.collectUses(frame, items);
+    this.ownershipCheck.ownershipCheckContext.frames.push(frame);
+    this.ownershipCheck.defaultOwnership.walkDefaults();
+    this.ownershipCheck.filledPlaceOwnership.fillParams();
+    this.ownershipCheck.statementOwnership.walkStatements(items);
+    this.ownershipCheck.filledPlaceOwnership.freeAll();
+    this.ownershipCheck.ownershipCheckContext.holds = held;
+    this.ownershipCheck.ownershipCheckContext.textLooks = looks;
+    this.ownershipCheck.ownershipCheckContext.looseValues = loose;
+    this.ownershipCheck.ownershipCheckContext.callFloor = floor;
+
+    const done = this.ownershipCheck.ownershipCheckContext.frames.pop();
+    if (done != undefined) {
+      this.ownershipCheck.sharedLookOwnership.settleLooks(done);
+      this.ownershipCheck.closureFactOwnership.noteFacts(done);
+      this.noteHints(done);
+    }
+  }
+
+  private noteWalked(frame: Read<FunctionFrame>): void {
+    const fn = this.functionIn(frame);
+    if (fn != undefined) {
+      this.ownershipCheck.ownershipCheckContext.walked.add(fn.id);
+    }
+  }
+
+  private noteHints(frame: Read<FunctionFrame>): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const fn = this.functionIn(frame);
+    if (fn == undefined || fn.isArrow) {
+      return;
+    }
+    if (fn.bodySource == BodySource.Foreign) {
+      return;
+    }
+
+    const role = fn.role;
+    const isPlainMethod =
+      role != undefined &&
+      role.method == MethodKind.Instance &&
+      !role.isOverride &&
+      !role.isReadonly &&
+      frame.result != ResultMode.Mut;
+    const self = frame.variables.get(kThisKey);
+    if (isPlainMethod && self != undefined && !self.isChanged) {
+      this.ownershipCheck.hintOwnership.hint(
+        fn.loc,
+        "readonly-method",
+        fn.name,
+      );
+    }
+
+    for (const param of tree.paramsOf(fn.paramsList)) {
+      const variable = frame.variables.get(param.loc);
+      if (variable == undefined || variable.holding != Holding.Lent) {
+        continue;
+      }
+      if (!variable.isReadOnly && !variable.isChanged) {
+        this.ownershipCheck.hintOwnership.hint(
+          param.loc,
+          "read-param",
+          param.name,
+        );
+      }
+    }
+  }
+
+  private readonly frameCode(
+    fn: FunctionDecl,
+    owner: ClassDecl | undefined,
+  ): FrameCode {
+    if (owner == undefined) {
+      return { kind: FrameKind.Function, fn };
+    }
+
+    return { kind: FrameKind.Member, fn, owner };
+  }
+
+  private readonly codeIdOf(code: FrameCode): int | undefined {
+    if (code.kind == FrameKind.Module) {
+      return undefined;
+    }
+
+    return code.fn.id;
+  }
+
+  public readonly functionIn(
+    frame: Read<FunctionFrame | undefined>,
+  ): FunctionDecl | undefined {
+    if (frame == undefined || frame.code.kind == FrameKind.Module) {
+      return undefined;
+    }
+
+    return frame.code.fn;
+  }
+
+  public readonly ownerIn(
+    frame: Read<FunctionFrame | undefined>,
+  ): ClassDecl | undefined {
+    if (frame == undefined || frame.code.kind != FrameKind.Member) {
+      return undefined;
+    }
+
+    return frame.code.owner;
+  }
+
+  public readonly emptyFrame(
+    code: FrameCode,
+    callback: CallbackMode,
+    result: ResultMode,
+  ): FunctionFrame {
+    return {
+      code,
+      module: this.ownershipCheck.ownershipCheckContext.module,
+      variables: new Map<int, Variable>(),
+      lentParams: new Set<int>(),
+      result,
+      callback,
+      loops: [],
+      outer: new Set<int>(),
+      bindings: new Set<int>(),
+      globals: new Set<int>(),
+      outerLooks: new Map<string, OuterUse>(),
+      outerChanges: new Map<string, OuterUse>(),
+      replacedParams: new Set<int>(),
+      setFields: new Set<string>(),
+      given: new Set<int>(),
+      runs: this.codeIdOf(code),
+    };
+  }
+
+  private readonly copyOuter(frame: FunctionFrame): void {
+    const outer = this.ownershipCheck.variableOwnership.frame();
+    if (outer == undefined) {
+      return;
+    }
+
+    for (const variable of outer.variables.values()) {
+      if (frame.variables.has(variable.key) || this.isLookedAgain(variable)) {
+        continue;
+      }
+
+      const holding = this.capturedHolding(frame, variable);
+      const isGlobal = holding == Holding.Global || holding == Holding.Static;
+
+      if (isGlobal) {
+        frame.globals.add(variable.key);
+      }
+
+      frame.variables.set(variable.key, {
+        key: variable.key,
+        name: variable.name,
+        origin: { kind: VariableKind.Outer },
+        holding,
+        loans: [],
+        isReadOnly: variable.isReadOnly,
+        isConst: variable.isConst,
+        isUsing: variable.isUsing,
+        declared: -1,
+        lastUse: -1,
+        lastName: -1,
+        earlierName: -1,
+        isChanged: false,
+        isCaptured: false,
+        isGone: false,
+        isEmpty: false,
+        captured: [],
+        changed: [],
+        closures: [],
+      });
+      frame.outer.add(variable.key);
+    }
+  }
+
+  private readonly isLookedAgain(variable: Read<Variable>): boolean {
+    if (variable.origin.kind == VariableKind.Look) {
+      return true;
+    }
+
+    return (
+      this.ownershipCheck.topMoveOwnership.isTopFrame() &&
+      this.ownershipCheck.sharedLookOwnership.isLookingConstant(variable)
+    );
+  }
+
+  private readonly capturedHolding(
+    frame: Read<FunctionFrame>,
+    variable: Read<Variable>,
+  ): Holding {
+    if (variable.holding == Holding.Copy) {
+      return Holding.Copy;
+    }
+    if (variable.holding == Holding.Static) {
+      return Holding.Static;
+    }
+    if (variable.holding == Holding.Global) {
+      return Holding.Global;
+    }
+
+    const isKept = this.ownershipCheck.keptCodeOwnership.isKeptMode(
+      frame.callback,
+    );
+    if (
+      isKept &&
+      this.ownershipCheck.closureOwnership.isOwnConstant(variable.key)
+    ) {
+      return Holding.Global;
+    }
+    if (
+      variable.holding == Holding.Own &&
+      frame.callback == CallbackMode.Once
+    ) {
+      return Holding.Own;
+    }
+
+    return Holding.Lent;
+  }
+
+  private readonly holdsBorrowRef(ref: TypeRef | undefined): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const isMut = tree.markOf(ref) == TypeMark.Mut;
+
+    return isMut || tree.isLookRef(ref) || this.holdsLookListRef(ref);
+  }
+
+  private readonly holdsLookListRef(ref: TypeRef | undefined): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (tree.isLookListRef(ref)) {
+      return true;
+    }
+
+    return tree
+      .typeRefsOf(ref?.argsList)
+      .some((arg) => this.holdsLookListRef(arg));
+  }
+
+  public readonly resultModeOf(fn: FunctionDecl | undefined): ResultMode {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const ref = tree.typeRefAt(fn?.returnTypeId);
+
+    return this.resultModeOfRef(ref);
+  }
+
+  public readonly resultModeOfRef(ref: TypeRef | undefined): ResultMode {
+    const give = this.ownershipCheck.values.types.markResolver.giveOf(ref);
+
+    return this.ownershipCheck.typedCalleeOwnership.modeOfGive(give);
+  }
+
+  public readonly shapeOf(fn: FunctionDecl): FunctionShape | undefined {
+    const type = this.functionTypeOf(fn);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.ownershipCheck.values.types.store.functionShapeOf(type);
+  }
+
+  public readonly functionTypeOf(fn: FunctionDecl): Type | undefined {
+    if (fn.place != FunctionPlace.Expression) {
+      return this.ownershipCheck.values.functionTypes.functionOf(
+        this.ownershipCheck.ownershipCheckContext.module,
+        fn.loc,
+      );
+    }
+
+    const made = this.ownershipCheck.values.closureTypes.closureTypeOf(fn);
+
+    return (
+      made ??
+      this.ownershipCheck.values.functionTypes.typedFunctionOf(
+        this.ownershipCheck.ownershipCheckContext.module,
+        fn.loc,
+      )
+    );
+  }
+}

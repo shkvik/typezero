@@ -1,0 +1,265 @@
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { kDoubleType, kFaceText } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class NumberLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public converted(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const type = this.lowering.typeLowering.irType(target);
+    if (type == undefined) {
+      const kind = this.lowering.typeLowering.kindName(target);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        `a value of type ${kind}`,
+      );
+
+      return undefined;
+    }
+    if (value.tz.kind == TypeKind.Undefined) {
+      return { type, value: this.lowering.ir.zero(type), tz: target };
+    }
+    if (this.lowering.regexClassLowering.isRegexSame(value.tz, target)) {
+      return this.lowering.arenaLowering.retyped(value, value.type, target);
+    }
+    if (this.lowering.faceLowering.isMisread(value.tz, target, 0)) {
+      return this.misreadReport(frame, value.tz, target, loc);
+    }
+    if (
+      this.lowering.boxLowering.isBoxed(value.tz) ||
+      this.lowering.boxLowering.isBoxed(target)
+    ) {
+      return this.lowering.boxLowering.boxConverted(frame, value, target, loc);
+    }
+    if (
+      this.lowering.jsonValueLowering.isJsonish(value.tz) ||
+      this.lowering.jsonValueLowering.isJsonish(target)
+    ) {
+      return this.lowering.jsonValueLowering.jsonConverted(
+        frame,
+        value,
+        target,
+        loc,
+      );
+    }
+
+    const inner = this.lowering.optionalLowering.optionalInner(target);
+    const sourceInner = this.lowering.optionalLowering.optionalInner(value.tz);
+    if (inner != undefined && sourceInner == undefined) {
+      const placed = this.converted(frame, value, inner, loc);
+      if (placed == undefined) {
+        return undefined;
+      }
+
+      return this.lowering.optionalLowering.somewhere(frame, placed, target);
+    }
+    if (sourceInner != undefined && inner == undefined) {
+      const inside = this.lowering.optionalLowering.insideValue(
+        frame,
+        value,
+        sourceInner,
+      );
+
+      return this.converted(frame, inside, target, loc);
+    }
+    if (inner != undefined && sourceInner != undefined && type != value.type) {
+      return this.lowering.recordShiftLowering.optionalShifted(
+        frame,
+        value,
+        target,
+        loc,
+      );
+    }
+    const isResults =
+      value.tz.kind == TypeKind.Result && target.kind == TypeKind.Result;
+    if (isResults && value.tz.id != target.id) {
+      return this.lowering.resultLowering.resultConverted(frame, value, target);
+    }
+    if (this.lowering.recordShiftLowering.isRecordShift(value, target, type)) {
+      return this.lowering.recordShiftLowering.recordShifted(
+        frame,
+        value,
+        target,
+        loc,
+      );
+    }
+    if (this.lowering.mixedFieldLowering.isReshaped(value.tz, target)) {
+      return this.lowering.mixedFieldLowering.reshaped(
+        frame,
+        value,
+        target,
+        loc,
+      );
+    }
+    if (type == value.type) {
+      if (this.lowering.otherCellLowering.isOtherCells(value.tz, target, 0)) {
+        return this.misreadReport(frame, value.tz, target, loc);
+      }
+
+      return this.samePointer(frame, value, target);
+    }
+    if (
+      this.lowering.typeLowering.isInteger(value.tz) &&
+      this.lowering.typeLowering.isInteger(target)
+    ) {
+      return this.integerConverted(frame, value, target, type);
+    }
+    if (this.lowering.decimalLowering.isDecimal(target)) {
+      const decimal = this.lowering.decimalLowering.decimalFrom(frame, value);
+      if (decimal != undefined) {
+        return decimal;
+      }
+    }
+    if (
+      this.lowering.decimalLowering.isDecimal(value.tz) &&
+      this.lowering.typeLowering.isDouble(target)
+    ) {
+      return this.lowering.decimalLowering.decimalToDouble(frame, value);
+    }
+    if (
+      this.lowering.typeLowering.isDouble(value.tz) &&
+      this.lowering.typeLowering.isInteger(target)
+    ) {
+      return this.saturated(frame, value, target, type);
+    }
+    if (
+      this.lowering.typeLowering.isInteger(value.tz) &&
+      this.lowering.typeLowering.isDouble(target)
+    ) {
+      const opcode = this.integerToDouble(value.tz);
+      const made = frame.made.cast(opcode, value.value, kDoubleType);
+
+      return { type, value: made, tz: target };
+    }
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      loc,
+      "this conversion",
+    );
+
+    return undefined;
+  }
+
+  public samePointer(
+    frame: Read<Frame>,
+    value: IrValue,
+    target: Type,
+  ): IrValue {
+    const kept = this.keptLent(value.tz, target);
+    const retyped = this.lowering.arenaLowering.retyped(
+      value,
+      value.type,
+      kept,
+    );
+
+    this.lowering.actLockLowering.lockNoted(frame, value, kept);
+    this.lowering.ledgerLowering.guestNoted(value.value, value.tz, kept);
+
+    return this.lowering.ownCopyLowering.uniqueOwned(frame, value, retyped);
+  }
+
+  private misreadReport(
+    frame: Read<Frame>,
+    given: Type,
+    wanted: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const own = this.lowering.values.types.typeText.typeText(given);
+    const face = this.lowering.values.types.typeText.typeText(wanted);
+    const text = `'${own}' ${kFaceText} '${face}'`;
+
+    this.lowering.unloweredNotes.notLowered(frame.module, loc, text);
+
+    return undefined;
+  }
+
+  private keptLent(source: Type, target: Type): Type {
+    if (
+      !this.lowering.ownDropLowering.isLookingArray(source) ||
+      target.kind != TypeKind.Array
+    ) {
+      return target;
+    }
+
+    return this.lowering.values.types.store.lentArrayOf(
+      this.lowering.values.types.store.itemOf(target),
+    );
+  }
+
+  private readonly integerConverted(
+    frame: Read<Frame>,
+    value: IrValue,
+    target: Type,
+    type: string,
+  ): IrValue {
+    const from = this.lowering.typeLowering.bitsOf(value.tz);
+    const to = this.lowering.typeLowering.bitsOf(target);
+    const opcode = this.resizing(from, to, value.tz);
+    const made = frame.made.cast(opcode, value.value, type);
+
+    return { type, value: made, tz: target };
+  }
+
+  public readonly resizing(from: int, to: int, source: Type): IrOpcode {
+    if (to < from) {
+      return IrOpcode.Trunc;
+    }
+    if (this.lowering.typeLowering.isUnsigned(source)) {
+      return IrOpcode.ZExt;
+    }
+
+    return IrOpcode.SExt;
+  }
+
+  public readonly integerToDouble(source: Type): IrOpcode {
+    if (this.lowering.typeLowering.isUnsigned(source)) {
+      return IrOpcode.UIToFP;
+    }
+
+    return IrOpcode.SIToFP;
+  }
+
+  public readonly isConstant(value: IrValue): boolean {
+    return this.lowering.ir.isConstant(value.value);
+  }
+
+  public doubleValue(value: double): IrValue {
+    const tz = this.lowering.values.types.store.plain(TypeKind.Double);
+
+    return { type: kDoubleType, value: this.lowering.ir.real(value), tz };
+  }
+
+  public integerValue(type: string, text: string, tz: Type): IrValue {
+    return { type, value: this.lowering.ir.integer(type, text), tz };
+  }
+
+  private saturated(
+    frame: Read<Frame>,
+    value: IrValue,
+    target: Type,
+    type: string,
+  ): IrValue {
+    const sign = this.lowering.operatorLowering.pick(
+      this.lowering.typeLowering.isUnsigned(target),
+      "u",
+      "s",
+    );
+    const name = `llvm.fpto${sign}i.sat.${type}.f64`;
+    const callee = this.lowering.ledgerLowering.intrinsic(name, type, [
+      kDoubleType,
+    ]);
+    const made = frame.made.call(callee, [value.value]);
+
+    return { type, value: made, tz: target };
+  }
+}

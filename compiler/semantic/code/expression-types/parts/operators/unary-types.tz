@@ -1,0 +1,241 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ExprKind,
+  UnaryExpr,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kUnnamedOperand } from "../../../source-texts/const/source-texts.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class UnaryTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public unaryTyped(
+    expr: UnaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    switch (expr.op) {
+      case UnaryOp.Neg:
+      case UnaryOp.Plus:
+        return this.signTyped(expr, wanted, module);
+      case UnaryOp.BitNot:
+        return this.bitNotTyped(expr, wanted, module);
+      case UnaryOp.Not:
+        return this.expressionTypes.logicTypes.notTyped(expr, module);
+      case UnaryOp.TypeOf:
+        return this.expressionTypes.typeofTypes.typeofTyped(expr, module);
+      case UnaryOp.Void:
+        return this.voidTyped(expr, module);
+      case UnaryOp.NonNull:
+        return this.nonNullTyped(expr, wanted, module);
+      case UnaryOp.Delete:
+        return this.expressionTypes.keyOperatorTypes.deleteTyped(expr, module);
+      default:
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+  }
+
+  private voidTyped(expr: UnaryExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    const type = this.expressionTypes.expressionTyping.typed(
+      operand,
+      undefined,
+      module,
+    );
+    const isPromised = type.kind == TypeKind.Promise;
+    const dropped = this.expressionTypes.types.operatorRules.droppedValue(type);
+    if (
+      this.expressionTypes.types.typeQuestions.holdsKind(
+        dropped,
+        TypeKind.Result,
+      )
+    ) {
+      const code =
+        this.expressionTypes.types.operatorRules.droppedCode(isPromised);
+
+      this.expressionTypes.errors.write(module, expr.loc, code, kNoDetails);
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Undefined);
+  }
+
+  private nonNullTyped(
+    expr: UnaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    const type = this.expressionTypes.expressionTyping.typed(
+      operand,
+      wanted,
+      module,
+    );
+    const word =
+      this.expressionTypes.types.operatorRules.operatorAssertedText(
+        tree.exprOf(expr.operandId),
+      ) ?? kUnnamedOperand;
+
+    if (type.kind == TypeKind.Error) {
+      return type;
+    }
+    if (type.kind == TypeKind.Undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.NonNullUndefined,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (!this.expressionTypes.types.typeQuestions.isOptional(type)) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.NonNullNever, {
+        word,
+      });
+
+      return type;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.NonNullCheck, {
+      word,
+    });
+
+    return this.expressionTypes.types.typeQuestions.definedType(type);
+  }
+
+  private signTyped(
+    expr: UnaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const hint = this.expressionTypes.types.operatorRules.signHint(
+      expr,
+      wanted,
+    );
+    const operand = tree.exprOf(expr.operandId);
+    const type = this.expressionTypes.arithmeticTypes.operandTyped(
+      operand,
+      hint,
+      module,
+    );
+    const other = this.expressionTypes.types.operatorRules.unaryText(expr.op);
+    const isPlus = expr.op == UnaryOp.Plus;
+
+    if (type.kind == TypeKind.String) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.SignOfText, {
+        other,
+      });
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (type.kind == TypeKind.Boolean) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.SignOfBoolean, {
+        other,
+      });
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.types.typeQuestions.isDate(type) && isPlus) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isLiteral =
+      tree.exprOf(expr.operandId).kind == ExprKind.IntLit ||
+      tree.exprOf(expr.operandId).kind == ExprKind.FloatLit;
+    if (type.kind == TypeKind.Decimal && isPlus && !isLiteral) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.DecimalPlus,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isNumber =
+      this.expressionTypes.types.typeQuestions.isNumberLike(type) ||
+      type.kind == TypeKind.Error;
+    if (!isNumber) {
+      const first = this.expressionTypes.types.typeText.typeText(type);
+
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.UnaryOperandType,
+        {
+          other,
+          first,
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.foldingTypes.foldUnary(expr, type, module);
+
+    return type;
+  }
+
+  private bitNotTyped(
+    expr: UnaryExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expected =
+      this.expressionTypes.types.typeQuestions.wantedPart(wanted);
+    const hint = this.expressionTypes.types.operatorRules.integerOf(expected);
+    const operand = tree.exprOf(expr.operandId);
+    const type = this.expressionTypes.arithmeticTypes.operandTyped(
+      operand,
+      hint,
+      module,
+    );
+    if (type.kind == TypeKind.Double) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.BitNotOfDouble,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isInteger = type.kind == TypeKind.Int || type.kind == TypeKind.Error;
+    if (!isInteger) {
+      const other = this.expressionTypes.types.operatorRules.unaryText(expr.op);
+      const first = this.expressionTypes.types.typeText.typeText(type);
+
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.UnaryOperandType,
+        {
+          other,
+          first,
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.foldingTypes.foldUnary(expr, type, module);
+
+    return type;
+  }
+}

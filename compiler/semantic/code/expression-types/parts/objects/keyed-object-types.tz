@@ -1,0 +1,295 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  ObjectLitExpr,
+  Property,
+  PropertyKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ObjectType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kNoPlace } from "../../const/expression-types.const.tz";
+import { SpreadSlot } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class KeyedObjectTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public keyedLiteralFails(
+    expr: ObjectLitExpr,
+    target: Type | undefined,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const seen = new Map<string, Type>();
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const form = property.form;
+      if (form.kind != PropertyKind.Computed) {
+        continue;
+      }
+
+      const key = tree.exprOf(form.keyId);
+      if (
+        this.expressionTypes.objectTypes.constantKey(key, module) != undefined
+      ) {
+        continue;
+      }
+      if (this.isEnumMemberKey(key, module)) {
+        continue;
+      }
+
+      const keyType = this.expressionTypes.expressionTyping.peekType(
+        key,
+        module,
+      );
+      if (keyType.kind != TypeKind.Union) {
+        continue;
+      }
+      if (!this.expressionTypes.types.objectRules.isLiteralKeys(keyType)) {
+        continue;
+      }
+
+      const isFailed = this.keyedPropertyFails(
+        property,
+        key,
+        keyType,
+        target,
+        seen,
+        module,
+      );
+      if (isFailed) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public computedNames(property: Property, module: int): string[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const form = property.form;
+    if (form.kind != PropertyKind.Computed) {
+      return [property.name];
+    }
+
+    const key = tree.exprOf(form.keyId);
+    const constant = this.expressionTypes.objectTypes.constantKey(key, module);
+    if (constant != undefined) {
+      return [constant];
+    }
+
+    const type = this.expressionTypes.expressionTyping.peekType(key, module);
+    const names: string[] = [];
+
+    for (const part of this.expressionTypes.types.genericRules.partsOfType(
+      type,
+    )) {
+      if (
+        part.kind != TypeKind.Literal ||
+        !this.expressionTypes.types.objectRules.isLiteralKeys(part)
+      ) {
+        return [];
+      }
+
+      names.push(part.text);
+    }
+
+    return names;
+  }
+
+  public keyedMerged(
+    property: Property,
+    names: Read<string[]>,
+    target: Type | undefined,
+    slots: SpreadSlot[],
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const hint = this.expressionTypes.types.objectRules.spreadFieldHint(
+      target,
+      names[0] ?? "",
+    );
+    const value = tree.exprOf(property.valueId);
+    const type = this.expressionTypes.expressionTyping.typed(
+      value,
+      hint,
+      module,
+    );
+    if (type.kind == TypeKind.Error) {
+      return false;
+    }
+
+    const optional = this.expressionTypes.types.typeQuestions.optional(type);
+
+    for (const name of names) {
+      const slot = slots.find((one) => one.name == name);
+      if (slot == undefined) {
+        slots.push({ name, type: optional });
+
+        continue;
+      }
+
+      const joined = this.expressionTypes.types.typeUnifier.unify(
+        slot.type,
+        type,
+      );
+      if (joined == undefined || joined.kind == TypeKind.Error) {
+        this.expressionTypes.errors.write(
+          module,
+          property.loc,
+          Code.KeyedValuesDiffer,
+          {
+            word: name,
+          },
+        );
+
+        return false;
+      }
+
+      slot.type = joined;
+    }
+
+    return true;
+  }
+
+  private readonly isEnumMemberKey(key: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (key.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(key.objectId);
+
+    return (
+      this.expressionTypes.memberTypes.enumHomeOf(object, module) != undefined
+    );
+  }
+
+  private keyedPropertyFails(
+    property: Property,
+    key: Expr,
+    keyType: Type,
+    target: Type | undefined,
+    seen: Map<string, Type>,
+    module: int,
+  ): boolean {
+    if (target == undefined) {
+      return this.inferredKeyFails(property, key, keyType, seen, module);
+    }
+    if (target.kind == TypeKind.Object) {
+      return this.targetedKeyFails(property, key, keyType, target, module);
+    }
+
+    return false;
+  }
+
+  private targetedKeyFails(
+    property: Property,
+    key: Expr,
+    keyType: Type,
+    target: ObjectType,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const word = this.expressionTypes.types.typeText.typeText(keyType);
+    const field = this.expressionTypes.keyedIndexTypes.keyedFieldType(
+      target,
+      keyType,
+    );
+    if (field == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        key.loc,
+        Code.KeyedFieldsDiffer,
+        {
+          word,
+          other: this.expressionTypes.types.typeText.typeText(target),
+        },
+      );
+
+      return true;
+    }
+    if (!this.expressionTypes.types.typeQuestions.isOptional(field)) {
+      this.expressionTypes.errors.write(
+        module,
+        key.loc,
+        Code.KeyedNotOptional,
+        {
+          word,
+          other: this.expressionTypes.types.typeText.typeText(field),
+        },
+      );
+
+      return true;
+    }
+
+    const value = tree.exprOf(property.valueId);
+
+    this.expressionTypes.expressionTyping.checked(
+      value,
+      field,
+      module,
+      kNoPlace,
+    );
+
+    return false;
+  }
+
+  private inferredKeyFails(
+    property: Property,
+    key: Expr,
+    keyType: Type,
+    seen: Map<string, Type>,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const valueExpr = tree.exprOf(property.valueId);
+    const value = this.expressionTypes.expressionTyping.typed(
+      valueExpr,
+      undefined,
+      module,
+    );
+    if (value.kind == TypeKind.Error) {
+      return true;
+    }
+
+    const optional = this.expressionTypes.types.typeQuestions.optional(value);
+
+    for (const part of this.expressionTypes.types.genericRules.partsOfType(
+      keyType,
+    )) {
+      if (part.kind != TypeKind.Literal) {
+        continue;
+      }
+
+      const name = part.text;
+      const same = seen.get(name);
+      if (same != undefined && same.id != optional.id) {
+        this.expressionTypes.errors.write(
+          module,
+          key.loc,
+          Code.KeyedValuesDiffer,
+          {
+            word: name,
+          },
+        );
+
+        return true;
+      }
+
+      seen.set(name, optional);
+    }
+
+    return false;
+  }
+}

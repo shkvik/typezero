@@ -1,0 +1,661 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import {
+  FieldForm,
+  GiveKind,
+  InstanceType,
+  ObjectField,
+  ObjectType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  ClassMemberEntry,
+  ContractPair,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ClassContractTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public contractChecks(decl: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const instance = this.expressionTypes.instanceTypes.declaredClassType(
+      module,
+      decl,
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return;
+    }
+
+    for (const ref of tree.typeRefsOf(decl.interfacesList)) {
+      this.implementsCheck(decl, instance, ref, module);
+    }
+
+    if (tree.typeParamsOf(decl.typeParamsList).length > 0) {
+      return;
+    }
+
+    this.extendsCheck(decl, module);
+    const abstractMethodsErrors =
+      this.expressionTypes.types.classOverrideRules.abstractMethodsCheck(decl);
+
+    this.expressionTypes.errors.writeAll(module, abstractMethodsErrors);
+    this.abstractParentsCheck(decl, instance, module);
+  }
+
+  private extendsCheck(decl: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const base = tree.typeRefAt(decl.baseId);
+    if (base == undefined) {
+      return;
+    }
+
+    const context = this.expressionTypes.types.classRules.contextOf(
+      module,
+      TypePlace.Base,
+    );
+    const type = this.expressionTypes.types.typeResolver.resolve(base, context);
+    if (type.kind != TypeKind.Object) {
+      return;
+    }
+
+    const word = base.name;
+    const first = decl.name ?? "";
+
+    this.expressionTypes.errors.write(module, base.loc, Code.ExtendsNotClass, {
+      word,
+      first,
+    });
+  }
+
+  private abstractParentsCheck(
+    decl: ClassDecl,
+    instance: InstanceType,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (decl.isAbstract) {
+      return;
+    }
+
+    const done = new Set<string>();
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      instance,
+      decl,
+    );
+
+    for (const method of tree.functionsOf(decl.methodsList)) {
+      const hook = this.expressionTypes.streamClassTypes.streamHookVariant(
+        method,
+        decl,
+        parent,
+        module,
+      );
+      if (hook == undefined) {
+        done.add(method.name);
+      }
+    }
+
+    const seen = new Set<int>();
+
+    seen.add(decl.id);
+    let current: InstanceType | undefined =
+      this.expressionTypes.types.classRules.parentOf(instance, decl);
+    let owner: ClassDecl | undefined = this.parentDeclOf(current);
+
+    while (owner != undefined && current != undefined) {
+      if (seen.has(owner.id)) {
+        return;
+      }
+
+      seen.add(owner.id);
+      this.abstractOwnerCheck(decl, owner, current, done, module);
+
+      const parent = this.expressionTypes.types.classRules.parentOf(
+        current,
+        owner,
+      );
+
+      current = parent;
+      owner = this.parentDeclOf(parent);
+    }
+  }
+
+  public readonly parentDeclOf(
+    parent: InstanceType | undefined,
+  ): ClassDecl | undefined {
+    if (parent == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.instanceTypes.classOf(parent);
+  }
+
+  private abstractOwnerCheck(
+    decl: ClassDecl,
+    owner: ClassDecl,
+    instance: InstanceType,
+    done: Set<string>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const method of tree.functionsOf(owner.methodsList)) {
+      const isAbstract = method.role?.method == MethodKind.Abstract;
+      if (
+        !isAbstract &&
+        !this.expressionTypes.types.classRules.isStaticMethod(method)
+      ) {
+        done.add(method.name);
+      }
+    }
+
+    for (const method of tree.functionsOf(owner.methodsList)) {
+      const isAbstract = method.role?.method == MethodKind.Abstract;
+      if (isAbstract && !done.has(method.name)) {
+        this.reportAbstract(decl, owner, instance, method, module);
+        done.add(method.name);
+      }
+    }
+  }
+
+  private reportAbstract(
+    decl: ClassDecl,
+    owner: ClassDecl,
+    instance: InstanceType,
+    method: FunctionDecl,
+    module: int,
+  ): void {
+    const entry: ClassMemberEntry = {
+      owner,
+      instance,
+      methods: [method],
+      isStatic: false,
+    };
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, method);
+    if (type.kind != TypeKind.Function) {
+      return;
+    }
+
+    const first = decl.name ?? "";
+    const second = owner.name ?? "";
+    const other = this.expressionTypes.types.classRules.variantText(
+      method,
+      type,
+    );
+
+    this.expressionTypes.errors.write(
+      module,
+      decl.loc,
+      Code.AbstractNotImplemented,
+      {
+        first,
+        second,
+        other,
+      },
+    );
+  }
+
+  private implementsCheck(
+    decl: ClassDecl,
+    instance: InstanceType,
+    ref: TypeRef,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const params = tree.typeParamsOf(decl.typeParamsList);
+    const inside = this.expressionTypes.types.memberResolver.classContext(
+      instance,
+      params,
+      module,
+    );
+    const context: TypeContext = {
+      module,
+      bindings: inside.bindings,
+      place: TypePlace.Base,
+    };
+    const type = this.expressionTypes.types.typeResolver.resolve(ref, context);
+
+    if (
+      type.kind == TypeKind.Instance &&
+      !this.expressionTypes.types.moduleQuestions.isLibraryModule(type.module)
+    ) {
+      const implementsClassError =
+        this.expressionTypes.types.classOverrideRules.implementsClassError(
+          decl,
+          ref,
+        );
+
+      return this.expressionTypes.errors.writeFound(
+        module,
+        implementsClassError,
+      );
+    }
+    if (type.kind == TypeKind.Object) {
+      this.contractCheck(decl, instance, type, ref.name, module);
+    }
+  }
+
+  private contractCheck(
+    decl: ClassDecl,
+    instance: InstanceType,
+    type: ObjectType,
+    word: string,
+    module: int,
+  ): void {
+    const done = new Set<string>();
+
+    for (const field of this.expressionTypes.types.store.fieldsOf(type)) {
+      const same = this.expressionTypes.types.store
+        .fieldsOf(type)
+        .filter((one) => one.name == field.name);
+      if (same.length == 1) {
+        this.openedFieldNote(instance, type, field);
+        this.contractMember(decl, instance, word, field, module);
+      }
+      if (same.length > 1 && !done.has(field.name)) {
+        done.add(field.name);
+        this.expressionTypes.signatureTypes.contractSignatures(
+          decl,
+          instance,
+          word,
+          same,
+          module,
+        );
+      }
+    }
+
+    for (const parent of this.expressionTypes.types.store.parentsOf(type)) {
+      if (parent.kind == TypeKind.Object) {
+        const name = this.expressionTypes.types.typeText.typeText(parent);
+
+        this.contractCheck(decl, instance, parent, name, module);
+      }
+    }
+  }
+
+  private openedFieldNote(
+    instance: InstanceType,
+    type: ObjectType,
+    field: ObjectField,
+  ): void {
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      field.name,
+    );
+    const own = lookup.entry?.field;
+    if (own != undefined && field.readonly && !own.readonly) {
+      this.expressionTypes.types.store.markOpened(type, field.name);
+    }
+  }
+
+  private contractMember(
+    decl: ClassDecl,
+    instance: InstanceType,
+    iface: string,
+    field: ObjectField,
+    module: int,
+  ): void {
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      field.name,
+    );
+    const entry = lookup.entry;
+    const first = decl.name ?? "";
+
+    if (!lookup.isKnown) {
+      return;
+    }
+    if (entry == undefined) {
+      if (!field.optional) {
+        const missingMemberError =
+          this.expressionTypes.types.classOverrideRules.classOverrideMissingMemberError(
+            decl,
+            iface,
+            field,
+          );
+
+        this.expressionTypes.errors.writeFound(module, missingMemberError);
+      }
+
+      return;
+    }
+
+    const own = entry.field;
+    const method = entry.methods[0];
+
+    if (own != undefined) {
+      return this.contractField(entry, iface, field, first, module);
+    }
+    if (method == undefined) {
+      return;
+    }
+
+    const wanted = this.expressionTypes.types.objectRules.fieldWanted(field);
+    const word = field.name;
+    if (wanted.kind != TypeKind.Function) {
+      return this.expressionTypes.errors.write(
+        module,
+        method.loc,
+        Code.ImplementsFieldAsMethod,
+        {
+          word,
+          first: iface,
+          second: first,
+          other: this.expressionTypes.types.typeText.typeText(wanted),
+        },
+      );
+    }
+    if (!field.readonly) {
+      return this.expressionTypes.errors.write(
+        module,
+        method.loc,
+        Code.ImplementsMustField,
+        {
+          word,
+          first: iface,
+          second: first,
+        },
+      );
+    }
+
+    this.readonlyPromiseCheck(entry, iface, field, first, module);
+    this.expressionTypes.signatureTypes.contractMethods(
+      entry,
+      iface,
+      field,
+      first,
+      module,
+    );
+  }
+
+  private readonlyPromiseCheck(
+    entry: Read<ClassMemberEntry>,
+    iface: string,
+    field: ObjectField,
+    second: string,
+    module: int,
+  ): void {
+    if (field.form != FieldForm.ReadonlyMethod) {
+      return;
+    }
+
+    const word = field.name;
+
+    for (const method of entry.methods) {
+      if (method.role?.isReadonly != true) {
+        this.expressionTypes.errors.write(
+          module,
+          method.loc,
+          Code.OwnReadonlyPromise,
+          {
+            word,
+            first: iface,
+            second,
+          },
+        );
+      }
+    }
+  }
+
+  private contractField(
+    entry: Read<ClassMemberEntry>,
+    iface: string,
+    field: ObjectField,
+    first: string,
+    module: int,
+  ): void {
+    const own = entry.field;
+    if (own == undefined) {
+      return;
+    }
+
+    const isCallable = field.type.kind == TypeKind.Function;
+    if (own.readonly && !field.readonly && !isCallable) {
+      this.expressionTypes.errors.write(
+        module,
+        own.loc,
+        Code.ImplementsReadonlyField,
+        {
+          word: field.name,
+          first,
+          second: iface,
+        },
+      );
+
+      return;
+    }
+
+    const type = this.expressionTypes.instanceTypes.fieldTypeOf(entry, own);
+    const wanted = this.expressionTypes.types.objectRules.fieldWanted(field);
+    if (this.isHeldFitting(type, wanted)) {
+      if (this.isNarrowedField(type, wanted, field)) {
+        this.expressionTypes.errors.write(module, own.loc, Code.FieldNarrowed, {
+          word: field.name,
+          first,
+          second: this.expressionTypes.types.typeText.typeText(type),
+          other: iface,
+          place: this.expressionTypes.types.typeText.typeText(wanted),
+        });
+      }
+
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      own.loc,
+      Code.ImplementsFieldType,
+      {
+        word: field.name,
+        first,
+        second: iface,
+        other: this.expressionTypes.types.typeText.typeText(wanted),
+        place: this.expressionTypes.types.typeText.typeText(type),
+      },
+    );
+  }
+
+  private isNarrowedField(
+    own: Type,
+    wanted: Type,
+    field: ObjectField,
+  ): boolean {
+    const isOpen = own.kind == TypeKind.Error || wanted.kind == TypeKind.Error;
+    if (isOpen || field.type.kind == TypeKind.Function) {
+      return false;
+    }
+    if (!field.readonly) {
+      return own.id != wanted.id;
+    }
+
+    return this.expressionTypes.types.placeRelation.isWiderPlace(own, wanted);
+  }
+
+  private isHeldFitting(own: Type, wanted: Type): boolean {
+    const isOpen = own.kind == TypeKind.Error || wanted.kind == TypeKind.Error;
+    if (isOpen || own.id == wanted.id) {
+      return true;
+    }
+
+    return (
+      this.expressionTypes.types.typeConversion.converts(own, wanted) &&
+      !this.expressionTypes.copyPlaceTypes.isLentSplit(own, wanted)
+    );
+  }
+
+  public contractResultCheck(
+    method: FunctionDecl,
+    pair: ContractPair,
+    iface: string,
+    first: string,
+    module: int,
+  ): void {
+    const error =
+      this.expressionTypes.types.classOverrideRules.contractResultError(
+        method,
+        pair.own,
+        pair.wanted,
+        iface,
+        first,
+      );
+    if (error != undefined) {
+      return this.expressionTypes.errors.writeFound(module, error);
+    }
+
+    const mine = this.expressionTypes.types.store.returnTypeOf(pair.own);
+    const theirs = this.expressionTypes.types.store.returnTypeOf(pair.wanted);
+    const give = this.expressionTypes.types.store.giveOfType(pair.own);
+    const isWider =
+      give == GiveKind.Mut &&
+      this.expressionTypes.types.placeRelation.isWiderPlace(mine, theirs);
+    const isSplit =
+      give != GiveKind.Own &&
+      this.expressionTypes.copyPlaceTypes.isLentSplit(mine, theirs);
+    if (!isWider && !isSplit) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      method.loc,
+      Code.ImplementsReturns,
+      {
+        word: method.name,
+        first: this.expressionTypes.types.typeText.typeText(mine),
+        second: iface,
+        other: first,
+        place: this.expressionTypes.types.typeText.typeText(theirs),
+      },
+    );
+  }
+
+  public contractMethod(
+    entry: Read<ClassMemberEntry>,
+    method: FunctionDecl,
+    iface: string,
+    field: ObjectField,
+    first: string,
+    module: int,
+  ): void {
+    const wanted = field.type;
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, method);
+    if (wanted.kind != TypeKind.Function || type.kind != TypeKind.Function) {
+      return;
+    }
+    if (!this.expressionTypes.types.classRules.isSameParameters(type, wanted)) {
+      this.expressionTypes.errors.write(
+        module,
+        method.loc,
+        Code.ImplementsParameters,
+        {
+          word: field.name,
+          first,
+          second: iface,
+          other: this.expressionTypes.types.typeText.typeText(wanted),
+          place: this.expressionTypes.types.classRules.variantText(
+            method,
+            type,
+          ),
+        },
+      );
+
+      return;
+    }
+
+    this.contractResultCheck(
+      method,
+      { own: type, wanted },
+      iface,
+      first,
+      module,
+    );
+  }
+
+  public superMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+
+    if (owner == undefined) {
+      return error;
+    }
+
+    const self = this.expressionTypes.classTypes.methodSelf(
+      owner.module,
+      owner.decl,
+    );
+    if (self.kind != TypeKind.Instance) {
+      return error;
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      self,
+      owner.decl,
+    );
+    if (parent == undefined) {
+      return error;
+    }
+
+    const object = tree.exprOf(member.objectId);
+
+    this.expressionTypes.expressionTyping.answered(object, parent);
+
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      parent,
+      member.name,
+    );
+    const method = lookup.entry?.methods[0];
+    const isAbstract = method?.role?.method == MethodKind.Abstract;
+    if (isAbstract && lookup.entry != undefined) {
+      const first = lookup.entry.owner.name ?? "";
+
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.SuperAbstract,
+        {
+          word: member.name,
+          first,
+        },
+      );
+
+      return error;
+    }
+
+    return this.expressionTypes.methodCallTypes.methodCall(
+      expr,
+      member,
+      parent,
+      wanted,
+      module,
+    );
+  }
+}

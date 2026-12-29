@@ -1,0 +1,208 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  BinaryExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kStringClass } from "../../const/expression-types.const.tz";
+import { OperandPair } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class JsFormTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public listInCheck(expr: BinaryExpr, object: Type, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const right = this.expressionTypes.types.typeQuestions.definedType(object);
+    if (right.kind != TypeKind.Array && right.kind != TypeKind.String) {
+      return false;
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.expressionTypes.expressionTyping.peekType(lhs, module);
+
+    if (left.kind == TypeKind.Error || object.kind == TypeKind.Error) {
+      return true;
+    }
+    if (right.kind == TypeKind.String) {
+      const pair: OperandPair = { left, right: object };
+
+      const operandsError =
+        this.expressionTypes.types.operatorRules.operandsError(expr, pair);
+
+      this.expressionTypes.errors.writeFound(module, operandsError);
+
+      return true;
+    }
+
+    const lhsExpr = tree.exprOf(expr.lhsId);
+    const key = this.expressionTypes.types.statementRules.simpleText(lhsExpr);
+    const isKnown =
+      this.expressionTypes.types.typeQuestions.apparent(left).kind ==
+        TypeKind.Int && key != "";
+    const index = this.expressionTypes.types.statementRules.knownOr(
+      isKnown,
+      key,
+      "i",
+    );
+    const rhs = tree.exprOf(expr.rhsId);
+    const array = this.expressionTypes.types.statementRules.simpleOr(rhs, "a");
+    const below = `${index} < ${array}.length`;
+    const word = this.expressionTypes.types.statementRules.boundsText(
+      tree.exprOf(expr.lhsId).kind == ExprKind.IntLit,
+      index,
+      below,
+    );
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.ArrayIn, { word });
+
+    return true;
+  }
+
+  public indexDeleteCheck(expr: Expr, target: IndexExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const objectExpr = tree.exprOf(target.objectId);
+    const object = this.expressionTypes.expressionTyping.typed(
+      objectExpr,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+
+    switch (base.kind) {
+      case TypeKind.Array:
+        const index = tree.exprOf(target.indexId);
+
+        this.expressionTypes.expressionTyping.typed(index, undefined, module);
+        this.expressionTypes.errors.write(
+          module,
+          expr.loc,
+          Code.DeleteArrayHole,
+          {
+            word: this.expressionTypes.types.statementRules.simpleOr(
+              tree.exprOf(target.objectId),
+              "a",
+            ),
+            other: this.expressionTypes.types.statementRules.simpleOr(
+              tree.exprOf(target.indexId),
+              "i",
+            ),
+          },
+        );
+
+        return true;
+      case TypeKind.String:
+      case TypeKind.Template:
+        const indexExpr = tree.exprOf(target.indexId);
+
+        this.expressionTypes.expressionTyping.typed(
+          indexExpr,
+          undefined,
+          module,
+        );
+        this.expressionTypes.errors.write(
+          module,
+          expr.loc,
+          Code.DeleteCharacter,
+          kNoDetails,
+        );
+
+        return true;
+      case TypeKind.Tuple:
+        const targetIndex = tree.exprOf(target.indexId);
+
+        this.expressionTypes.expressionTyping.typed(
+          targetIndex,
+          undefined,
+          module,
+        );
+        this.expressionTypes.errors.write(
+          module,
+          expr.loc,
+          Code.DeleteTupleHole,
+          kNoDetails,
+        );
+
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  public plainDeleteCheck(expr: Expr, target: Expr, module: int): boolean {
+    const isPath =
+      target.kind == ExprKind.Member || target.kind == ExprKind.Index;
+    if (isPath) {
+      return false;
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      target,
+      undefined,
+      module,
+    );
+    if (type.kind != TypeKind.Error) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.DeleteNotField,
+        kNoDetails,
+      );
+    }
+
+    return true;
+  }
+
+  public rawTextsCheck(expr: MemberExpr, object: Type, module: int): boolean {
+    const checked = this.expressionTypes.types.statementRules.rawTextsCheck(
+      expr,
+      object,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public stringRawCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const isRaw =
+      member.name == "raw" &&
+      object.kind == ExprKind.Name &&
+      object.name == kStringClass &&
+      this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+    if (!isRaw) {
+      return false;
+    }
+    if (!expr.tagged) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.StringRawCall,
+        kNoDetails,
+      );
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return true;
+  }
+}

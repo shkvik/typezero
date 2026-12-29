@@ -1,0 +1,113 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kBooleanName,
+  kBooleanType,
+  kNumberName,
+  kStringName,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class WordCallbackLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly builtinWord(
+    frame: Read<Frame>,
+    callee: Expr,
+  ): string | undefined {
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const isWord =
+      callee.name == kBooleanName ||
+      callee.name == kNumberName ||
+      callee.name == kStringName;
+    if (!isWord) {
+      return undefined;
+    }
+
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      callee,
+      frame.module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+    if (
+      !this.lowering.values.types.moduleQuestions.isLibraryModule(target.module)
+    ) {
+      return undefined;
+    }
+
+    return callee.name;
+  }
+
+  public wordCalled(
+    frame: Frame,
+    callee: Expr,
+    word: string,
+    args: Read<IrValue[]>,
+  ): IrValue | undefined {
+    const type = this.lowering.chainLowering.typeOf(callee);
+    const given = args[0];
+    if (type == undefined || type.kind != TypeKind.Function) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callee.loc,
+        "this callback",
+      );
+
+      return undefined;
+    }
+    if (given == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        callee.loc,
+        "this callback",
+      );
+
+      return undefined;
+    }
+
+    const result =
+      this.lowering.values.types.store.functionShapeOf(type).result;
+
+    switch (word) {
+      case kNumberName:
+        return this.lowering.failureLowering.numberFrom(
+          frame,
+          given,
+          result,
+          callee.loc,
+        );
+      case kStringName:
+        return this.textFrom(frame, given, callee.loc);
+      default: {
+        const value = this.lowering.expressionLowering.truthInside(
+          frame,
+          given,
+          callee,
+        );
+        if (value == undefined) {
+          return undefined;
+        }
+
+        return { type: kBooleanType, value, tz: result };
+      }
+    }
+  }
+
+  public textFrom(frame: Frame, given: IrValue, loc: int): IrValue | undefined {
+    const part = this.lowering.textLowering.partOfValue(frame, given, loc);
+    if (part == undefined || this.lowering.typeLowering.isString(part.tz)) {
+      return part;
+    }
+
+    return this.lowering.textLowering.joined(frame, [part]);
+  }
+}

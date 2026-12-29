@@ -1,0 +1,45 @@
+import {
+  Expr,
+  ExprKind,
+  UnaryExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ComparedSide } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class TypeofTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public typeofTyped(expr: UnaryExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+
+    this.expressionTypes.expressionTyping.typed(operand, undefined, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.String);
+  }
+
+  public typeOfCheck(side: ComparedSide, other: Expr, module: int): void {
+    const tested = side.tested;
+    if (tested == undefined || other.kind != ExprKind.StringLit) {
+      return;
+    }
+
+    const answer = this.expressionTypes.types.typeOfRules.typeOfAnswerOf(
+      tested,
+      other.value,
+    );
+    if (answer != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        other.loc,
+        answer.code,
+        answer.details,
+      );
+    }
+  }
+}

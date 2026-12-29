@@ -1,0 +1,221 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  BinaryExpr,
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kCollectionExamples,
+  kSetClass,
+} from "../../const/expression-types.const.tz";
+import { kDateName } from "../../../../types/type-questions/const/type-questions.const.tz";
+import { kMapClass } from "../../../class-rules/const/class-rules.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class InstanceofTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public instanceofTyped(expr: BinaryExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.expressionTypes.expressionTyping.typed(
+      lhs,
+      undefined,
+      module,
+    );
+    const boolean = this.expressionTypes.types.store.plain(TypeKind.Boolean);
+    if (this.collectionInstanceof(expr, left, module)) {
+      return boolean;
+    }
+    if (
+      this.expressionTypes.byteMemberTypes.bytesInstanceof(expr, left, module)
+    ) {
+      return boolean;
+    }
+    const rhs = tree.exprOf(expr.rhsId);
+    const decl = this.testedClass(rhs, module);
+    if (decl == undefined) {
+      return boolean;
+    }
+
+    const rhsExpr = tree.exprOf(expr.rhsId);
+    const instance = this.testedInstance(rhsExpr, decl, module);
+    const exprRhs = tree.exprOf(expr.rhsId);
+    const home = this.classHomeOf(exprRhs, module);
+    if (instance == undefined && home != undefined) {
+      this.expressionTypes.genericRuleTypes.genericInstanceofCheck(
+        expr,
+        left,
+        decl,
+        home,
+        module,
+      );
+
+      return boolean;
+    }
+    if (instance == undefined) {
+      return boolean;
+    }
+
+    const instanceofErrors =
+      this.expressionTypes.types.classValueRules.instanceofCheck(
+        expr,
+        left,
+        instance,
+        decl,
+      );
+
+    this.expressionTypes.errors.writeAll(module, instanceofErrors);
+
+    return boolean;
+  }
+
+  private collectionInstanceof(
+    expr: BinaryExpr,
+    left: Type,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const rhs = tree.exprOf(expr.rhsId);
+    if (
+      rhs.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(rhs, module)
+    ) {
+      return false;
+    }
+
+    const word = rhs.name;
+    const isCollection =
+      word == kDateName || word == kMapClass || word == kSetClass;
+    if (!isCollection) {
+      return false;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(left);
+    const isOpaque =
+      base.kind == TypeKind.Unknown || base.kind == TypeKind.AnyObject;
+    const example = kCollectionExamples.find((one) => one.name == word);
+    if (isOpaque && example != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.InstanceOfUntyped,
+        {
+          word,
+          other: example.example,
+        },
+      );
+
+      return true;
+    }
+    if (
+      isOpaque ||
+      this.expressionTypes.types.classValueRules.isOpenTested(base)
+    ) {
+      return true;
+    }
+    if (base.kind == TypeKind.Union) {
+      const collectionUnionErrors =
+        this.expressionTypes.types.classValueRules.collectionUnionCheck(
+          expr,
+          left,
+          this.expressionTypes.types.store.partsOf(base),
+          word,
+        );
+
+      this.expressionTypes.errors.writeAll(module, collectionUnionErrors);
+
+      return true;
+    }
+
+    const collectionTypeError =
+      this.expressionTypes.types.classValueRules.collectionTypeCheck(
+        expr,
+        left,
+        base,
+        word,
+      );
+
+    this.expressionTypes.errors.writeFound(module, collectionTypeError);
+
+    return true;
+  }
+
+  private testedClass(rhs: Expr, module: int): ClassDecl | undefined {
+    if (rhs.kind != ExprKind.Name) {
+      this.expressionTypes.expressionTyping.typed(rhs, undefined, module);
+
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(rhs, module);
+    if (target != undefined && target.kind == SymbolKind.Class) {
+      return this.expressionTypes.variableTypes
+        .record(target.module)
+        ?.classes.get(target.loc);
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      rhs,
+      undefined,
+      module,
+    );
+    const isClass = type.kind == TypeKind.Class;
+    if (type.kind != TypeKind.Error && !isClass) {
+      this.expressionTypes.errors.write(
+        module,
+        rhs.loc,
+        Code.InstanceOfNotClass,
+        kNoDetails,
+      );
+    }
+
+    return undefined;
+  }
+
+  private readonly classHomeOf(rhs: Expr, module: int): int | undefined {
+    if (rhs.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    return this.expressionTypes.nameTypes.targetOfName(rhs, module)?.module;
+  }
+
+  private testedInstance(
+    rhs: Expr,
+    decl: ClassDecl,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (
+      rhs.kind != ExprKind.Name ||
+      tree.typeParamsOf(decl.typeParamsList).length > 0
+    ) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(rhs, module);
+    if (
+      target == undefined ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module)
+    ) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.declaredResolver.classInstance(
+      target.module,
+      decl,
+      [],
+    );
+  }
+}

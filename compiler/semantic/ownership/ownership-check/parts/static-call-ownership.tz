@@ -1,0 +1,551 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  CallSite,
+  Callee,
+  FrameKind,
+  HoldStage,
+  Holding,
+  Signature,
+  StaticRisk,
+} from "../types/ownership-check.types.tz";
+import {
+  kMaxParents,
+  kNobody,
+  kStoringMethods,
+} from "../const/ownership-check.const.tz";
+import {
+  kFunctionValues,
+  kUnknownCode,
+} from "../../hidden-code/const/hidden-code.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class StaticCallOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public staticCallee(type: Type, callee: MemberExpr, call: Expr): Callee {
+    if (type.kind != TypeKind.Class || !type.exact) {
+      return this.ownershipCheck.calleeOwnership.unknownCallee(call);
+    }
+
+    const instance =
+      this.ownershipCheck.values.types.store.classInstanceOf(type);
+    const found = this.staticSignatures(instance, callee.name);
+    const named = this.ownershipCheck.signatureOwnership.chosenCallee(
+      found,
+      call,
+    );
+
+    return (
+      named ??
+      this.ownershipCheck.typedCalleeOwnership.typedCallee(callee) ??
+      this.ownershipCheck.calleeOwnership.unknownCallee(call)
+    );
+  }
+
+  private staticSignatures(type: Type, name: string): Signature[] {
+    let current: Type | undefined = type;
+
+    for (let depth = 0; depth < kMaxParents && current != undefined; depth++) {
+      const decl =
+        this.ownershipCheck.values.instanceTypes.classDeclOf(current);
+      const found = this.ownershipCheck.namespaceCalleeOwnership.ownStatics(
+        decl,
+        name,
+      );
+      if (found.length > 0) {
+        return found;
+      }
+      if (decl == undefined) {
+        const declared =
+          this.ownershipCheck.libraryCalleeOwnership.declaredClassOf(current);
+
+        return this.ownershipCheck.libraryCalleeOwnership.memberSignatures(
+          declared,
+          name,
+          true,
+        );
+      }
+
+      current =
+        this.ownershipCheck.values.types.typeQuestions.baseClassOf(current);
+    }
+
+    return [];
+  }
+
+  public readonly frameFunctions(): int[] {
+    const ids: int[] = [];
+
+    for (
+      let index = this.ownershipCheck.ownershipCheckContext.frames.length - 1;
+      index >= 0;
+      index--
+    ) {
+      const frame = this.ownershipCheck.ownershipCheckContext.frames[index];
+      const id = frame?.runs;
+      if (id != undefined) {
+        ids.push(id);
+      }
+      if (this.ownershipCheck.keptCodeOwnership.isKeptMode(frame?.callback)) {
+        break;
+      }
+    }
+
+    return ids;
+  }
+
+  public addWrite(id: int, key: int): boolean {
+    const known =
+      this.ownershipCheck.ownershipCheckContext.staticWrites.get(id);
+    if (known == undefined) {
+      const made = new Set<int>();
+
+      made.add(key);
+      this.ownershipCheck.ownershipCheckContext.staticWrites.set(id, made);
+
+      return true;
+    }
+    if (known.has(key)) {
+      return false;
+    }
+
+    known.add(key);
+
+    return true;
+  }
+
+  public addCall(caller: int, callee: int): void {
+    if (callee == kUnknownCode) {
+      this.ownershipCheck.ownershipCheckContext.unknownCallers.add(caller);
+
+      return;
+    }
+
+    const known =
+      this.ownershipCheck.ownershipCheckContext.staticCalls.get(caller);
+    if (known == undefined) {
+      const made = new Set<int>();
+
+      made.add(callee);
+      this.ownershipCheck.ownershipCheckContext.staticCalls.set(caller, made);
+
+      return;
+    }
+
+    known.add(callee);
+  }
+
+  public noteCall(expr: Expr, callee: Expr, info: Read<Callee>): void {
+    const args = this.callArguments(expr);
+    const callees = this.calleeIds(callee, info, args);
+    const callers = this.frameFunctions();
+
+    this.ownershipCheck.givenFunctionOwnership.noteGivenFunctions(
+      callee,
+      info,
+      args,
+    );
+    this.ownershipCheck.topMoveOwnership.noteMovedCall(expr.loc, callees);
+    this.ownershipCheck.codeStepOwnership.noteCallStep(
+      expr,
+      callee,
+      info,
+      args,
+      callees,
+    );
+
+    for (const caller of callers) {
+      for (const one of callees) {
+        if (
+          one != this.ownershipCheck.givenFunctionOwnership.givenCode(caller)
+        ) {
+          this.addCall(caller, one);
+        }
+      }
+    }
+
+    this.ownershipCheck.heldCallOwnership.settleHeld(
+      expr.loc,
+      callee,
+      info,
+      callees,
+    );
+    this.noteStaticLoans(expr.loc, callee, callees);
+  }
+
+  public readonly callArguments(expr: Expr): CallArgument[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.kind == ExprKind.Call || expr.kind == ExprKind.New) {
+      return tree.argumentsOf(expr.argsList).slice();
+    }
+
+    return [];
+  }
+
+  public calleeIds(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): int[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const ids = this.declaredIds(info).concat(
+      this.ownershipCheck.givenFunctionOwnership.arrowIds(callee),
+    );
+    const own = ids.slice();
+    const owner = this.ownershipCheck.givenFunctionOwnership.paramOwner(callee);
+    if (owner != undefined) {
+      ids.push(this.ownershipCheck.givenFunctionOwnership.givenCode(owner.id));
+    }
+
+    if (this.isStoringCall(callee)) {
+      return ids.concat(
+        this.ownershipCheck.hiddenCallOwnership.hiddenIn(callee, info, args),
+      );
+    }
+
+    const given = this.openArguments(args);
+
+    for (const arg of args) {
+      const value = tree.exprOf(arg.exprId);
+
+      given.push(
+        ...this.ownershipCheck.givenFunctionOwnership.argumentIds(value),
+      );
+    }
+
+    ids.push(
+      ...this.ownershipCheck.keptCodeOwnership.givenIds(
+        callee,
+        args,
+        own,
+        given,
+      ),
+    );
+    ids.push(...this.valueCodeIn(callee));
+    ids.push(
+      ...this.ownershipCheck.hiddenCallOwnership.hiddenIn(callee, info, args),
+    );
+
+    return ids;
+  }
+
+  private isStoringCall(callee: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const owner = this.ownershipCheck.varianceOwnership.ownTypeOf(
+      tree.exprOf(callee.objectId),
+    );
+    const isList =
+      owner?.kind == TypeKind.Array || owner?.kind == TypeKind.Dict;
+
+    return isList && kStoringMethods.includes(callee.name);
+  }
+
+  private valueCodeIn(callee: Expr): int[] {
+    if (callee.kind == ExprKind.Member) {
+      return this.memberCodeIn(callee);
+    }
+    if (callee.kind == ExprKind.New || !this.isOpenCallee(callee)) {
+      return [];
+    }
+
+    return [
+      this.ownershipCheck.openCodeOwnership.openCodeOf(
+        this.ownershipCheck.varianceOwnership.ownTypeOf(callee),
+      ),
+    ];
+  }
+
+  private memberCodeIn(callee: MemberExpr): int[] {
+    if (!this.isOpenMethod(callee)) {
+      return [];
+    }
+
+    const code = this.ownershipCheck.openCodeOwnership.openCodeOf(
+      this.ownershipCheck.varianceOwnership.ownTypeOf(callee),
+    );
+
+    return [code].concat(
+      this.ownershipCheck.heldCallOwnership.methodsNamed(callee.name),
+    );
+  }
+
+  public readonly declaredIds(info: Read<Callee>): int[] {
+    const ids: int[] = [];
+
+    for (const decl of this.ownershipCheck.unionCalleeOwnership.calleeDecls(
+      info,
+    )) {
+      ids.push(...this.ownershipCheck.givenFunctionOwnership.codeIds(decl));
+
+      if (decl.role != undefined) {
+        ids.push(
+          ...this.ownershipCheck.staticLookOwnership.overridesNamed(decl.name),
+        );
+      }
+    }
+
+    return ids;
+  }
+
+  private openArguments(args: Read<CallArgument[]>): int[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const ids: int[] = [];
+
+    for (const arg of args) {
+      if (!this.ownershipCheck.givenFunctionOwnership.isOpenArgument(arg)) {
+        continue;
+      }
+      if (arg.spread) {
+        ids.push(kFunctionValues);
+      } else {
+        const type = this.ownershipCheck.varianceOwnership.ownTypeOf(
+          tree.exprOf(arg.exprId),
+        );
+
+        ids.push(this.ownershipCheck.openCodeOwnership.openCodeOf(type));
+      }
+    }
+
+    return ids;
+  }
+
+  public readonly isOpenCallee(callee: Expr): boolean {
+    if (callee.kind != ExprKind.Name) {
+      return true;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      callee,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined) {
+      return false;
+    }
+
+    if (target.kind == SymbolKind.Variable) {
+      return (
+        this.ownershipCheck.givenFunctionOwnership.argumentFunction(callee) ==
+        undefined
+      );
+    }
+    if (target.kind != SymbolKind.Parameter) {
+      return false;
+    }
+
+    const owner = this.ownershipCheck.givenFunctionOwnership.paramOwner(callee);
+
+    return (
+      owner == undefined ||
+      !this.ownershipCheck.givenFunctionOwnership.isNamedCode(owner)
+    );
+  }
+
+  public isOpenMethod(callee: MemberExpr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const parts =
+      this.ownershipCheck.unionCalleeOwnership.receiverParts(object);
+
+    return parts.some((part) => this.isOpenIn(part, callee.name));
+  }
+
+  private isOpenIn(type: Type, name: string): boolean {
+    switch (type.kind) {
+      case TypeKind.Object:
+        return this.isOwnInterface(type);
+      case TypeKind.Function:
+        return true;
+      case TypeKind.Instance:
+        return this.isFieldFunction(type, name);
+      default:
+        return false;
+    }
+  }
+
+  public readonly isOwnInterface(type: Type): boolean {
+    const home =
+      this.ownershipCheck.values.types.aliasResolver.aliasHomeOf(type);
+    if (home == undefined) {
+      return true;
+    }
+
+    const opened =
+      this.ownershipCheck.values.types.program.modules[home.module];
+
+    return opened != undefined && !opened.source.isLibrary;
+  }
+
+  private isFieldFunction(type: Type, name: string): boolean {
+    return (
+      this.ownershipCheck.libraryCalleeOwnership.methodSignatures(type, name, 0)
+        .length == 0
+    );
+  }
+
+  private noteStaticLoans(loc: int, callee: Expr, callees: Own<int[]>): void {
+    const risks = this.staticRisks(loc);
+    if (risks.length == 0) {
+      return;
+    }
+
+    const code = Code.OwnStaticCallChanges;
+    const word = this.ownershipCheck.placeOwnership.exprText(callee);
+
+    this.noteRisks(risks, { code, loc, callees, word });
+  }
+
+  public noteRisks(risks: Read<StaticRisk[]>, site: Read<CallSite>): void {
+    const { code, loc, word } = site;
+    const home = this.ownershipCheck.ownershipCheckContext.home;
+
+    for (const risk of risks) {
+      this.ownershipCheck.ownershipCheckContext.staticChecks.push({
+        code,
+        home,
+        loc,
+        callees: site.callees.slice(),
+        key: this.ownershipCheck.staticWriteOwnership.universalKey(risk.key),
+        borrower: risk.borrower,
+        word,
+        other: risk.other,
+        first: risk.first,
+        second: risk.second,
+      });
+    }
+  }
+
+  public staticRisks(at: int): StaticRisk[] {
+    const risks: StaticRisk[] = [];
+
+    for (const key of this.staticKeys()) {
+      const other = this.ownershipCheck.variableOwnership.variableOf(key)?.name;
+      const held = this.ownershipCheck.heldWriteOwnership.staticHoldOn(
+        key,
+        at,
+        0,
+        HoldStage.Waiting,
+      );
+      if (other == undefined) {
+        continue;
+      }
+      if (held != undefined) {
+        const first = this.ownershipCheck.placeOwnership.exprText(held);
+        const second = this.ownershipCheck.hintOwnership.lineOf(at);
+
+        risks.push({
+          key,
+          look: kNobody,
+          borrower: kNobody,
+          other,
+          first,
+          second,
+        });
+      }
+
+      risks.push(...this.lookRisks(key, other, at));
+    }
+
+    return risks;
+  }
+
+  public lookRisks(key: int, other: string, at: int): StaticRisk[] {
+    const risks: StaticRisk[] = [];
+
+    for (const look of this.borrowersOf(key, at)) {
+      const looking = this.ownershipCheck.variableOwnership.variableOf(look);
+      const isTop = this.ownershipCheck.sharedLookOwnership.isTopLook(look);
+      if (looking == undefined) {
+        continue;
+      }
+
+      const first = looking.name;
+      const lastUse = looking.lastUse;
+      const second = this.ownershipCheck.hintOwnership.lineOf(lastUse);
+      const borrower = isTop
+        ? this.ownershipCheck.staticWriteOwnership.universalKey(look)
+        : kNobody;
+
+      risks.push({ key, look, borrower, other, first, second });
+    }
+
+    return risks;
+  }
+
+  private readonly borrowersOf(key: int, loc: int): int[] {
+    const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+    const except: int[] = [key];
+    const found: int[] = [];
+    let isMore = true;
+
+    while (isMore) {
+      const borrower = this.ownershipCheck.placeOwnership.conflictOn(
+        place,
+        loc,
+        except,
+        false,
+      );
+
+      isMore =
+        borrower != undefined &&
+        this.ownershipCheck.sharedLookOwnership.isTopLook(borrower);
+
+      if (borrower != undefined) {
+        found.push(borrower);
+        except.push(borrower);
+      }
+    }
+
+    return found;
+  }
+
+  public readonly staticKeys(): int[] {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (frame == undefined) {
+      return [];
+    }
+
+    const keys = Array.from(frame.globals);
+    if (frame.code.kind != FrameKind.Module) {
+      for (const key of frame.outer) {
+        if (this.ownershipCheck.staticLookOwnership.isModuleRoot(key)) {
+          keys.push(key);
+        }
+      }
+
+      return keys;
+    }
+
+    for (const variable of frame.variables.values()) {
+      if (variable.holding == Holding.Own) {
+        keys.push(variable.key);
+      }
+    }
+
+    return keys;
+  }
+
+  public readonly calleesOf(caller: int): int[] {
+    const known =
+      this.ownershipCheck.ownershipCheckContext.staticCalls.get(caller);
+    if (known == undefined) {
+      return [];
+    }
+
+    return Array.from(known);
+  }
+}

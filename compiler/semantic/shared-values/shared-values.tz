@@ -1,43 +1,40 @@
-import "./partial/shared-values.partial.chains.tz";
-import "./partial/shared-values.partial.circles.tz";
-import "./partial/shared-values.partial.pools.tz";
-import "./partial/shared-values.partial.spans.tz";
-import "./partial/shared-values.partial.texts.tz";
-import { Code } from "../../diagnostic/code.tz";
+import { SharedPools } from "./parts/shared-pools.tz";
+import { SharedSpans } from "./parts/shared-spans.tz";
+import { SharedTexts } from "./parts/shared-texts.tz";
+import { SharedChains } from "./parts/shared-chains.tz";
+import { SharedErrors } from "./parts/shared-errors.tz";
+import { SharedCircles } from "./parts/shared-circles.tz";
+import { SharedValuesContext } from "./shared-values-context.tz";
 import { ErrorLog } from "../../diagnostic/error-log/error-log.tz";
-import { Details, SourceError } from "../../diagnostic/types/message.types.tz";
-import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
-import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
+import { SourceError } from "../../diagnostic/types/message.types.tz";
 import { ExpressionTypes } from "../code/expression-types/expression-types.tz";
-import {
-  SharedField,
-  SharedPool,
-  Insertion,
-} from "./types/shared-values.types.tz";
+import { ExpandedText } from "../../load/module-texts/types/module-texts.types.tz";
 
 export class SharedValues {
+  readonly errors: ErrorLog;
   readonly values: ExpressionTypes;
-  private readonly errors: ErrorLog;
-  private readonly moduleTexts: ModuleTexts;
-  private readonly fields: Map<string, SharedField>;
-  private readonly fieldTypes: Map<string, string>;
-  private readonly pools: Map<string, SharedPool>;
-  private readonly targets: Map<int, string>;
-  private readonly refHomes: Map<string, string>;
-  private readonly imported: Map<int, Set<string>>;
-  private insertions: Insertion[];
+
+  readonly sharedValuesContext: SharedValuesContext;
+
+  readonly sharedPools: SharedPools;
+  readonly sharedSpans: SharedSpans;
+  readonly sharedTexts: SharedTexts;
+  readonly sharedChains: SharedChains;
+  readonly sharedErrors: SharedErrors;
+  readonly sharedCircles: SharedCircles;
 
   constructor(values: Own<ExpressionTypes>) {
-    this.values = values;
     this.errors = new ErrorLog();
-    this.moduleTexts = new ModuleTexts();
-    this.fields = new Map<string, SharedField>();
-    this.fieldTypes = new Map<string, string>();
-    this.pools = new Map<string, SharedPool>();
-    this.targets = new Map<int, string>();
-    this.refHomes = new Map<string, string>();
-    this.imported = new Map<int, Set<string>>();
-    this.insertions = [];
+    this.values = values;
+
+    this.sharedValuesContext = new SharedValuesContext();
+
+    this.sharedPools = new SharedPools(this);
+    this.sharedSpans = new SharedSpans(this);
+    this.sharedTexts = new SharedTexts(this);
+    this.sharedChains = new SharedChains(this);
+    this.sharedErrors = new SharedErrors(this);
+    this.sharedCircles = new SharedCircles(this);
   }
 
   public readonly isNeeded(): boolean {
@@ -50,19 +47,19 @@ export class SharedValues {
     }
 
     this.triedKept();
-    this.fieldsGathered();
-    this.fieldsOpened();
-    this.poolsGathered();
-    this.circlesFound();
+    this.sharedPools.fieldsGathered();
+    this.sharedPools.fieldsOpened();
+    this.sharedPools.poolsGathered();
+    this.sharedCircles.circlesFound();
 
-    this.refsWritten();
-    this.newsWritten();
-    this.usesWritten();
-    this.maybesWritten();
-    this.sidesWritten();
-    this.typesWritten();
-    this.importsWritten(entry);
-    this.insertionsWritten();
+    this.sharedTexts.refsWritten();
+    this.sharedTexts.newsWritten();
+    this.sharedTexts.usesWritten();
+    this.sharedChains.maybesWritten();
+    this.sharedTexts.sidesWritten();
+    this.sharedTexts.typesWritten();
+    this.sharedTexts.importsWritten(entry);
+    this.sharedTexts.insertionsWritten();
   }
 
   private triedKept(): void {
@@ -81,15 +78,13 @@ export class SharedValues {
   }
 
   public texts(entry: string): ExpandedText[] {
-    const made = this.moduleTexts.expanded(this.values.types.program);
+    const made = this.sharedValuesContext.moduleTexts.expanded(
+      this.values.types.program,
+    );
 
-    this.namesGiven(made);
-    made.push(this.poolsText(entry));
+    this.sharedTexts.namesGiven(made);
+    made.push(this.sharedTexts.poolsText(entry));
 
     return made;
-  }
-
-  private report(module: int, loc: int, code: Code, details: Details): void {
-    this.errors.write(module, loc, code, details);
   }
 }

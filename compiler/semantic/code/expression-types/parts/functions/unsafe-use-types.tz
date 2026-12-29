@@ -1,0 +1,170 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  kUnsafeMemory,
+  kUnsafeReason,
+  kUnsafeForeign,
+  kUnsafeUses,
+  kUnsafeUsesName,
+} from "../../const/expression-types.const.tz";
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class UnsafeUseTypes {
+  private readonly unsafeUsed: Set<int>;
+  private readonly foreignUsed: Set<int>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.unsafeUsed = new Set<int>();
+    this.foreignUsed = new Set<int>();
+  }
+
+  public unsafeMarkCheck(fn: FunctionDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const mark = fn.unsafe;
+    if (mark == undefined) {
+      return;
+    }
+
+    const options = tree.exprAt(mark.optionsId);
+    const reason = this.unsafeReason(options);
+    if (reason == undefined || reason.trim().length == 0) {
+      this.expressionTypes.errors.write(
+        module,
+        mark.loc,
+        Code.OwnUnsafeReason,
+        kNoDetails,
+      );
+    }
+  }
+
+  private readonly unsafeReason(options: Expr | undefined): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (options == undefined || options.kind != ExprKind.ObjectLit) {
+      return undefined;
+    }
+
+    for (const property of tree.propertiesOf(options.propsList)) {
+      const value = tree.exprOf(property.valueId);
+      const isReason =
+        property.name == kUnsafeReason && value.kind == ExprKind.StringLit;
+      if (isReason && value.kind == ExprKind.StringLit) {
+        return value.value;
+      }
+    }
+
+    return undefined;
+  }
+
+  public unsafeUsesCheck(fn: FunctionDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const mark = fn.unsafe;
+    if (mark == undefined) {
+      return;
+    }
+
+    const options = tree.exprAt(mark.optionsId);
+    const listed = this.unsafeUses(options);
+    const isUsed = this.unsafeUsed.has(fn.id);
+    const isForeign = this.foreignUsed.has(fn.id);
+
+    for (const name of listed) {
+      const isMemory = name == kUnsafeMemory && isUsed;
+      const isSystem = name == kUnsafeForeign && isForeign;
+      if (!kUnsafeUses.includes(name)) {
+        this.expressionTypes.errors.write(
+          module,
+          mark.loc,
+          Code.OwnUnsafeUses,
+          { word: name },
+        );
+      } else if (!isMemory && !isSystem) {
+        this.expressionTypes.errors.write(
+          module,
+          mark.loc,
+          Code.OwnUnsafeUnused,
+          {
+            word: name,
+          },
+        );
+      }
+    }
+
+    if (isUsed && !listed.includes(kUnsafeMemory)) {
+      this.expressionTypes.errors.write(module, mark.loc, Code.OwnUnsafeUses, {
+        word: kUnsafeMemory,
+      });
+    }
+    if (isForeign && !listed.includes(kUnsafeForeign)) {
+      this.expressionTypes.errors.write(module, mark.loc, Code.OwnUnsafeUses, {
+        word: kUnsafeForeign,
+      });
+    }
+  }
+
+  private readonly unsafeUses(options: Expr | undefined): string[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const names: string[] = [];
+    if (options == undefined || options.kind != ExprKind.ObjectLit) {
+      return names;
+    }
+
+    for (const property of tree.propertiesOf(options.propsList)) {
+      const value = tree.exprOf(property.valueId);
+      if (property.name != kUnsafeUsesName || value.kind != ExprKind.ArrayLit) {
+        continue;
+      }
+
+      for (const element of tree.elementsOf(value.elementsList)) {
+        const item = tree.exprOf(element.exprId);
+        if (item.kind == ExprKind.Member) {
+          names.push(item.name);
+        }
+      }
+    }
+
+    return names;
+  }
+
+  public unsafeCallCheck(
+    name: NameExpr,
+    module: int,
+    isForeign: boolean,
+  ): void {
+    const open =
+      this.expressionTypes.expressionTypesContext.openFunctions.slice();
+
+    for (let index = open.length - 1; index >= 0; index--) {
+      const fn = open[index];
+      if (fn == undefined) {
+        continue;
+      }
+      if (fn.unsafe != undefined && isForeign) {
+        this.foreignUsed.add(fn.id);
+
+        return;
+      }
+      if (fn.unsafe != undefined) {
+        this.unsafeUsed.add(fn.id);
+
+        return;
+      }
+      if (!fn.isArrow) {
+        break;
+      }
+    }
+
+    this.expressionTypes.errors.write(module, name.loc, Code.OwnUnsafeOutside, {
+      word: name.name,
+    });
+  }
+}

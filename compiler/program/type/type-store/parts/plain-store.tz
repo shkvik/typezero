@@ -1,0 +1,109 @@
+import {
+  LiteralKind,
+  PlainKind,
+  Type,
+  TypeKind,
+} from "../../types/type.types.tz";
+import { TypeStoreComposition } from "../type-store-composition.tz";
+
+export class PlainStore {
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
+
+  public readonly plain(kind: PlainKind): Type {
+    const known = this.typeStoreComposition.typeStoreContext.plains.get(kind);
+    if (known != undefined) {
+      return known;
+    }
+
+    return this.typeStoreComposition.typeStoreContext.errorPlain;
+  }
+
+  public readonly integer(bits: int, unsigned: boolean): Type {
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(
+      `int ${bits} ${unsigned}`,
+    );
+    if (known != undefined) {
+      return known;
+    }
+
+    return this.typeStoreComposition.typeStoreContext.errorPlain;
+  }
+
+  public madePlain(kind: PlainKind): Type {
+    const known = this.typeStoreComposition.typeStoreContext.plains.get(kind);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind,
+    };
+
+    this.typeStoreComposition.typeStoreContext.plains.set(kind, made);
+
+    return this.typeStoreComposition.typeTable.recorded(made);
+  }
+
+  public madeInteger(bits: int, unsigned: boolean): Type {
+    const key = `int ${bits} ${unsigned}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Int,
+      bits,
+      unsigned,
+      wraps: false,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public literal(literal: LiteralKind, text: string): Type {
+    const word = this.literalWord(literal);
+    const key = `literal ${word} ${text}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Literal,
+      literal,
+      text,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public typeParameter(module: int, loc: int, name: string): Type {
+    const key = `parameter ${module} ${loc}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = { id, kind: TypeKind.TypeParameter, module, loc, name };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  private readonly literalWord(literal: LiteralKind): string {
+    switch (literal) {
+      case LiteralKind.String:
+        return "string";
+      case LiteralKind.Int:
+        return "int";
+      case LiteralKind.Double:
+        return "double";
+      default:
+        return "boolean";
+    }
+  }
+}

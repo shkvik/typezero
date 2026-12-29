@@ -1,0 +1,316 @@
+import {
+  Checked,
+  SourceError,
+} from "../../../../diagnostic/types/message.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  Expr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  TupleType,
+  Type,
+  TypeKind,
+  UnionType,
+} from "../../../../program/type/types/type.types.tz";
+import { FieldEntry } from "../../expression-types/types/expression-types.types.tz";
+import { kLengthName } from "../../expression-shapes/const/expression-shapes.const.tz";
+import {
+  kConstructorName,
+  kPrototypeNames,
+  kRawName,
+  kStreamErrorName,
+  kWrappedValueName,
+} from "../../object-rules/const/object-rules.const.tz";
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+
+export class ObjectMemberRules {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  private readonly isSized(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.String:
+      case TypeKind.Template:
+      case TypeKind.Array:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private readonly isWrappedValue(type: Type, name: string): boolean {
+    return type.kind == TypeKind.Int && type.wraps && name == kWrappedValueName;
+  }
+
+  private readonly unsignedOf(type: Type): Type {
+    if (type.kind != TypeKind.Int) {
+      return type;
+    }
+
+    return this.typeSystem.store.integer(type.bits, true);
+  }
+
+  private readonly isTextList(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Array &&
+      this.typeSystem.store.itemOf(type).kind == TypeKind.String
+    );
+  }
+
+  public objectMemberKeyError(
+    key: Expr,
+    keyType: Type,
+  ): SourceError | undefined {
+    const plain = this.typeSystem.typeQuestions.definedType(keyType);
+    if (this.typeSystem.typeQuestions.isNumeric(plain)) {
+      return { code: Code.NumberKey, loc: key.loc, details: kNoDetails };
+    }
+    if (keyType.kind == TypeKind.String) {
+      return { code: Code.RuntimeKey, loc: key.loc, details: kNoDetails };
+    }
+
+    const first = this.typeSystem.typeText.typeText(keyType);
+
+    return { code: Code.KeyNotString, loc: key.loc, details: { first } };
+  }
+
+  public readonly missingFieldError(
+    expr: MemberExpr,
+    object: Type,
+  ): SourceError | undefined {
+    const word = expr.name;
+    const first = this.typeSystem.typeText.typeText(object);
+
+    if (kPrototypeNames.includes(word)) {
+      return {
+        code: Code.PrototypeMember,
+        loc: expr.loc,
+        details: {
+          word,
+          first,
+        },
+      };
+    }
+
+    return {
+      code: Code.PropertyMissing,
+      loc: expr.loc,
+      details: { word, first },
+    };
+  }
+
+  public readonly noFieldError(
+    entry: FieldEntry,
+    target: Type,
+  ): SourceError | undefined {
+    if (!entry.named) {
+      return undefined;
+    }
+
+    const first = this.typeSystem.typeText.typeText(target);
+    const word = entry.name;
+    const loc = entry.property.loc;
+
+    if (first == kStreamErrorName) {
+      return {
+        code: Code.NoSuchStreamField,
+        loc,
+        details: { first, word },
+      };
+    }
+
+    return { code: Code.NoSuchField, loc, details: { first, word } };
+  }
+
+  public readonly unknownUseError(
+    value: Expr,
+    object: Type,
+    what: string,
+  ): SourceError | undefined {
+    const word = this.typeSystem.sourceTexts.operandName(value);
+    const isObject = object.kind != TypeKind.Unknown;
+    const code = this.unknownUseCode(isObject, what == "");
+
+    return { code, loc: value.loc, details: { word, other: what } };
+  }
+
+  public readonly voidFieldCheck(
+    value: Expr,
+    type: Type,
+    name: string,
+  ): SourceError[] {
+    const errors: SourceError[] = [];
+
+    if (type.kind == TypeKind.Void) {
+      errors.push({
+        code: Code.VoidFieldValue,
+        loc: value.loc,
+        details: { word: name },
+      });
+    }
+
+    return errors;
+  }
+
+  private readonly unknownUseCode(isObject: boolean, isIndex: boolean): Code {
+    if (isObject && isIndex) {
+      return Code.ObjectIndexUnknown;
+    }
+    if (isObject) {
+      return Code.ObjectMemberUnknown;
+    }
+    if (isIndex) {
+      return Code.UnknownIndexed;
+    }
+
+    return Code.UnknownMember;
+  }
+
+  public readonly isUsableField(
+    entry: FieldEntry,
+    type: Type,
+  ): Checked<boolean> {
+    if (type.kind == TypeKind.Error) {
+      return { value: false };
+    }
+    if (type.kind != TypeKind.Undefined) {
+      return { value: true };
+    }
+
+    return {
+      value: false,
+      error: {
+        code: Code.UndefinedField,
+        loc: entry.value.loc,
+        details: {
+          word: entry.name,
+        },
+      },
+    };
+  }
+
+  public readonly objectMemberTupleMember(
+    expr: MemberExpr,
+    tuple: TupleType,
+  ): Checked<Type> {
+    if (expr.name == kLengthName) {
+      return { value: this.typeSystem.store.integer(64, false) };
+    }
+
+    const word = expr.name;
+    const first = this.typeSystem.typeText.typeText(tuple);
+
+    return {
+      value: this.typeSystem.store.plain(TypeKind.Error),
+      error: {
+        code: Code.PropertyMissing,
+        loc: expr.loc,
+        details: { word, first },
+      },
+    };
+  }
+
+  public readonly valueMember(expr: MemberExpr, object: Type): Checked<Type> {
+    const name = expr.name;
+    const isSized = this.isSized(object);
+    if (isSized && name == kLengthName) {
+      return { value: this.typeSystem.store.integer(64, false) };
+    }
+    if (this.isWrappedValue(object, name)) {
+      return { value: this.unsignedOf(object) };
+    }
+    if (this.isTextList(object) && name == kRawName) {
+      return { value: this.typeSystem.store.plain(TypeKind.Error) };
+    }
+
+    const word = name;
+    const first = this.typeSystem.typeText.typeText(object);
+
+    if (isSized || object.kind == TypeKind.Iterator) {
+      return {
+        value: this.typeSystem.store.plain(TypeKind.Error),
+        error: {
+          code: Code.MethodNotCalled,
+          loc: expr.loc,
+          details: { word, first },
+        },
+      };
+    }
+
+    return {
+      value: this.typeSystem.store.plain(TypeKind.Error),
+      error: {
+        code: Code.PropertyMissing,
+        loc: expr.loc,
+        details: { word, first },
+      },
+    };
+  }
+
+  public readonly reportValueMember(
+    expr: MemberExpr,
+    union: UnionType,
+  ): Checked<Type> {
+    const head = this.typeSystem.store.partsOf(union)[0];
+    if (head != undefined) {
+      const word = expr.name;
+      const first = this.typeSystem.typeText.typeText(union);
+      const other = this.typeSystem.typeOfRules.typeOfName(head);
+
+      return {
+        value: this.typeSystem.store.plain(TypeKind.Error),
+        error: {
+          code: Code.UnionValueMember,
+          loc: expr.loc,
+          details: {
+            word,
+            first,
+            other,
+          },
+        },
+      };
+    }
+
+    return { value: this.typeSystem.store.plain(TypeKind.Error) };
+  }
+
+  public readonly unknownMemberCheck(
+    expr: MemberExpr,
+    object: Type,
+  ): Checked<boolean> {
+    const tree = this.typeSystem.program.tree;
+
+    if (!this.isUnknownValue(object)) {
+      return { value: false };
+    }
+    if (expr.name == kConstructorName) {
+      return {
+        value: true,
+        error: {
+          code: Code.ConstructorRefused,
+          loc: expr.loc,
+          details: kNoDetails,
+        },
+      };
+    }
+
+    const what = `property '${expr.name}'`;
+
+    const unknownUseError = this.unknownUseError(
+      tree.exprOf(expr.objectId),
+      object,
+      what,
+    );
+
+    return { value: true, error: unknownUseError };
+  }
+
+  public readonly isUnknownValue(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Unknown ||
+      type.kind == TypeKind.AnyObject ||
+      type.kind == TypeKind.Shareable
+    );
+  }
+}

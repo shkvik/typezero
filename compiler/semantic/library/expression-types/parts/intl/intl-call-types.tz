@@ -1,0 +1,493 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { SourceError } from "../../../../../diagnostic/types/message.types.tz";
+import { DeclaredMemberKind } from "../../../../../program/ast/types/ast.types.declarations.tz";
+import {
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kCanonicalName,
+  kDateTimeFormatClass,
+  kIntlName,
+  kIntlPrefix,
+  kLocaleClass,
+  kSupportedName,
+  kValuesOfName,
+} from "../../../intl-rules/const/intl-rules.const.tz";
+import { IntlMethodKind } from "../../../intl-rules/types/intl-rules.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class IntlCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public intlNamespaceCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    if (object.kind == ExprKind.Member) {
+      return this.intlStaticCall(expr, member, object, module);
+    }
+    if (object.kind != ExprKind.Name || object.name != kIntlName) {
+      return undefined;
+    }
+    if (
+      !this.expressionTypes.callbackTypes.isGlobalUse(object, module) ||
+      tree.argumentsOf(expr.argsList).some((one) => one.spread)
+    ) {
+      return undefined;
+    }
+
+    const name = member.name;
+    if (name == kDateTimeFormatClass) {
+      return undefined;
+    }
+    if (name == kCanonicalName) {
+      return this.canonicalCall(expr, module);
+    }
+    if (name == kValuesOfName || name == kLocaleClass) {
+      return this.intlRefusedCall(expr, member, module);
+    }
+
+    const service =
+      this.expressionTypes.expressionTypesContext.tables.intlService(name);
+    if (service == undefined) {
+      const unknownError =
+        this.expressionTypes.types.intlRules.unknownServiceError(
+          member.loc,
+          name,
+        );
+
+      this.expressionTypes.errors.writeFound(module, unknownError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (!service.callable) {
+      const withNewError = this.expressionTypes.types.intlRules.withNewError(
+        member.loc,
+        name,
+      );
+
+      this.expressionTypes.errors.writeFound(module, withNewError);
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(argsItem, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const what = `${kIntlPrefix}${name}`;
+
+    this.expressionTypes.intlTypes.intlArguments(
+      tree.argumentsOf(expr.argsList),
+      0,
+      service,
+      what,
+      module,
+    );
+
+    return this.expressionTypes.intlTypes.namedLibraryType(
+      what,
+      member.loc,
+      module,
+    );
+  }
+
+  private intlRefusedCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const refusedError = this.intlRefusedError(member);
+
+    this.expressionTypes.errors.writeFound(module, refusedError);
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private readonly intlRefusedError(member: MemberExpr): SourceError {
+    if (member.name == kLocaleClass) {
+      return this.expressionTypes.types.intlRules.localeNewError(member.loc);
+    }
+
+    return this.expressionTypes.types.intlRules.valuesOfError(member.loc);
+  }
+
+  private canonicalCall(expr: CallExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const list = tree.argumentsOf(expr.argsList)[0];
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    if (list != undefined) {
+      this.expressionTypes.intlTypes.localeListCheck(
+        tree.exprOf(list.exprId),
+        "Intl.getCanonicalLocales",
+        module,
+      );
+    }
+
+    return this.expressionTypes.types.store.arrayOf(text);
+  }
+
+  private intlStaticCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    owner: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const root = tree.exprOf(owner.objectId);
+    if (root.kind != ExprKind.Name || root.name != kIntlName) {
+      return undefined;
+    }
+    if (
+      !this.expressionTypes.callbackTypes.isGlobalUse(root, module) ||
+      owner.name == kLocaleClass
+    ) {
+      return undefined;
+    }
+
+    const what = `${kIntlPrefix}${owner.name}.${member.name}`;
+    const isService =
+      owner.name == kDateTimeFormatClass ||
+      this.expressionTypes.expressionTypesContext.tables.intlService(
+        owner.name,
+      ) != undefined;
+    if (!isService || member.name != kSupportedName) {
+      const staticError = this.expressionTypes.types.intlRules.staticOnlyError(
+        member.loc,
+        what,
+      );
+
+      this.expressionTypes.errors.writeFound(module, staticError);
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const list = tree.argumentsOf(expr.argsList)[0];
+    const options = tree.argumentsOf(expr.argsList)[1];
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    if (list == undefined) {
+      return this.expressionTypes.types.store.arrayOf(text);
+    }
+    if (
+      this.expressionTypes.intlTypes.localeListCheck(
+        tree.exprOf(list.exprId),
+        what,
+        module,
+      ) &&
+      options != undefined
+    ) {
+      const service =
+        this.expressionTypes.expressionTypesContext.tables.supportedService();
+
+      this.expressionTypes.intlOptionTypes.intlOptionsCheck(
+        tree.exprOf(options.exprId),
+        service,
+        what,
+        true,
+        false,
+        module,
+      );
+    }
+
+    return this.expressionTypes.types.store.arrayOf(text);
+  }
+
+  public intlMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const service = this.intlServiceOf(instance);
+    const row = this.expressionTypes.types.intlRules.method(
+      service ?? "",
+      member.name,
+    );
+    if (service == undefined || row == undefined) {
+      return undefined;
+    }
+    if (tree.argumentsOf(expr.argsList).some((one) => one.spread)) {
+      return undefined;
+    }
+
+    switch (row.kind) {
+      case IntlMethodKind.Unsupported:
+        return this.intlUnsupported(expr, member, false, module);
+      case IntlMethodKind.SelectRange:
+        return this.intlUnsupported(expr, member, true, module);
+      case IntlMethodKind.Compare:
+        return this.compareCall(expr, member, module);
+      case IntlMethodKind.Number:
+        return this.intlNumberCall(expr, member, instance, module);
+      case IntlMethodKind.Relative:
+        return this.relativeCall(expr, member, instance, module);
+      case IntlMethodKind.Containing:
+        return this.containingCall(expr, member, instance, module);
+      case IntlMethodKind.DateRange:
+        return this.expressionTypes.dateOptionTypes.dateFormatRange(
+          expr,
+          member,
+          module,
+        );
+      default:
+        return undefined;
+    }
+  }
+
+  private readonly intlServiceOf(instance: InstanceType): string | undefined {
+    const home =
+      this.expressionTypes.types.globalResolver.namespaceModule(kIntlName);
+    if (home == undefined || instance.module != home) {
+      return undefined;
+    }
+
+    return instance.name;
+  }
+
+  private intlUnsupported(
+    expr: CallExpr,
+    member: MemberExpr,
+    isSelect: boolean,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const unsupportedError = this.intlUnsupportedError(member, isSelect);
+
+    this.expressionTypes.errors.writeFound(module, unsupportedError);
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private readonly intlUnsupportedError(
+    member: MemberExpr,
+    isSelect: boolean,
+  ): SourceError {
+    if (isSelect) {
+      return this.expressionTypes.types.intlRules.selectRangeError(member.loc);
+    }
+
+    return this.expressionTypes.types.intlRules.rangeUnsupportedError(
+      member.loc,
+      member.name,
+    );
+  }
+
+  private compareCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const argsItem = tree.argumentsOf(expr.argsList);
+    if (argsItem.length == 2) {
+      return undefined;
+    }
+
+    const word = this.expressionTypes.types.callRules.argumentCountText(
+      2,
+      2,
+      false,
+    );
+    const other = `${tree.argumentsOf(expr.argsList).length}`;
+
+    this.expressionTypes.errors.write(module, member.loc, Code.ArgumentCount, {
+      word,
+      other,
+    });
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private intlNumberCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.argumentsOf(expr.argsList)[0];
+    if (value == undefined || tree.argumentsOf(expr.argsList).length != 1) {
+      return undefined;
+    }
+
+    const exprExpr = tree.exprOf(value.exprId);
+    const given = this.expressionTypes.expressionTyping.typed(
+      exprExpr,
+      undefined,
+      module,
+    );
+    const notNumberError = this.expressionTypes.types.intlRules.notNumberError(
+      tree.exprOf(value.exprId).loc,
+      member.name,
+      given,
+    );
+
+    this.expressionTypes.errors.writeFound(module, notNumberError);
+
+    return this.intlResult(instance, member.name);
+  }
+
+  private intlResult(instance: InstanceType, name: string): Type {
+    const method = this.expressionTypes.declaredMemberTypes.receiverMember(
+      instance,
+      name,
+      true,
+    );
+    if (method == undefined || method.kind != TypeKind.Function) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.types.store.returnTypeOf(method);
+  }
+
+  private relativeCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.argumentsOf(expr.argsList)[0];
+    const unit = tree.argumentsOf(expr.argsList)[1];
+    if (
+      value == undefined ||
+      unit == undefined ||
+      tree.argumentsOf(expr.argsList).length != 2
+    ) {
+      return undefined;
+    }
+
+    const exprExpr = tree.exprOf(value.exprId);
+
+    this.expressionTypes.expressionTyping.typed(exprExpr, undefined, module);
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    const unitExpr = tree.exprOf(unit.exprId);
+    const given = this.expressionTypes.expressionTyping.checked(
+      unitExpr,
+      text,
+      module,
+      "",
+    );
+    const units =
+      this.expressionTypes.expressionTypesContext.tables.relativeUnits();
+    const written = this.expressionTypes.types.textCoderRules.literalLabel(
+      tree.exprOf(unit.exprId),
+    );
+
+    if (
+      written != undefined &&
+      !this.expressionTypes.types.intlRules.isRelativeUnit(written)
+    ) {
+      const unitError = this.expressionTypes.types.intlRules.relativeUnitError(
+        tree.exprOf(unit.exprId).loc,
+        written,
+      );
+
+      this.expressionTypes.errors.writeFound(module, unitError);
+    }
+    if (written == undefined) {
+      this.expressionTypes.localeMethodTypes.closedTextCheck(
+        tree.exprOf(unit.exprId),
+        given,
+        units,
+        "unit of time",
+        module,
+      );
+    }
+
+    return this.intlResult(instance, member.name);
+  }
+
+  private containingCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const index = tree.argumentsOf(expr.argsList)[0];
+    const args = tree.argumentsOf(expr.argsList);
+    if (args.length > 1) {
+      return undefined;
+    }
+    if (index != undefined) {
+      const exprExpr = tree.exprOf(index.exprId);
+
+      this.expressionTypes.expressionTyping.typed(exprExpr, undefined, module);
+    }
+
+    return this.intlResult(instance, member.name);
+  }
+
+  public intlMemberRead(
+    expr: MemberExpr,
+    instance: InstanceType,
+    module: int,
+  ): Type | undefined {
+    const service = this.intlServiceOf(instance);
+    if (service == undefined) {
+      return undefined;
+    }
+
+    const found = this.expressionTypes.byteMemberTypes.declaredNamed(
+      instance,
+      expr.name,
+    );
+    const isMethod =
+      found != undefined && found.form.kind != DeclaredMemberKind.Field;
+    if (
+      !isMethod ||
+      this.expressionTypes.types.intlRules.isValueMethod(service, expr.name)
+    ) {
+      return undefined;
+    }
+
+    const onlyCalledError =
+      this.expressionTypes.types.intlRules.onlyCalledError(
+        expr.loc,
+        expr.name,
+        service,
+      );
+
+    this.expressionTypes.errors.writeFound(module, onlyCalledError);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+}

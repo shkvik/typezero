@@ -1,0 +1,238 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ArgumentUse,
+  Loan,
+  LoanKind,
+  Operand,
+  OperandKind,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { kSwapName } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class TwiceGivenOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public checkTwice(
+    receiver: Read<Operand | undefined>,
+    receiverExpr: Expr | undefined,
+    kind: LoanKind,
+    uses: Read<ArgumentUse[]>,
+    isDuring: boolean,
+  ): void {
+    const loans: Loan[] = [];
+    const exclusive: boolean[] = [];
+    const exprs: Expr[] = [];
+
+    if (receiver != undefined && receiverExpr != undefined) {
+      const isExclusive = kind == LoanKind.Exclusive;
+      const isLooked = isDuring && !isExclusive;
+      const isFrozen =
+        isLooked &&
+        this.ownershipCheck.frozenOwnership.isFrozenExpr(receiverExpr);
+
+      this.notePlaces(
+        receiver,
+        isExclusive,
+        receiverExpr,
+        loans,
+        exclusive,
+        exprs,
+        isFrozen,
+      );
+    }
+
+    for (const use of uses) {
+      const isExclusive =
+        use.mode != ParamMode.Read && use.mode != ParamMode.Lent;
+
+      this.notePlaces(
+        use.operand,
+        isExclusive,
+        use.expr,
+        loans,
+        exclusive,
+        exprs,
+        false,
+      );
+      if (isDuring) {
+        this.noteChangedCaptures(use, loans, exclusive, exprs);
+      }
+    }
+
+    this.reportTwice(loans, exclusive, exprs);
+  }
+
+  public readonly isItemSwap(callee: Expr, uses: Read<ArgumentUse[]>): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const isSwap =
+      callee.kind == ExprKind.Name &&
+      callee.name == kSwapName &&
+      this.ownershipCheck.callOwnership.isMemFunction(callee);
+
+    const first = uses[0]?.expr;
+    const second = uses[1]?.expr;
+    if (first?.kind != ExprKind.Index || second?.kind != ExprKind.Index) {
+      return false;
+    }
+
+    const list = this.ownershipCheck.placeOwnership.exprText(
+      tree.exprOf(first.objectId),
+    );
+    const other = this.ownershipCheck.placeOwnership.exprText(
+      tree.exprOf(second.objectId),
+    );
+
+    return isSwap && uses.length == 2 && list == other;
+  }
+
+  private readonly noteChangedCaptures(
+    use: Read<ArgumentUse>,
+    loans: Loan[],
+    exclusive: boolean[],
+    exprs: Expr[],
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const operand = use.operand;
+    const made = use.expr;
+    if (operand.kind != OperandKind.Fresh || made.kind != ExprKind.Function) {
+      return;
+    }
+
+    const changed = operand.links?.changed;
+    if (changed == undefined) {
+      return;
+    }
+
+    const fn = tree.functionOf(made.fnId);
+    const inside = this.ownershipCheck.closureOwnership.closureExprs(fn);
+
+    for (const key of changed) {
+      const name = this.ownershipCheck.closureOwnership.firstNameOf(
+        key,
+        inside,
+      );
+      if (name == undefined) {
+        continue;
+      }
+
+      const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+
+      loans.push(
+        this.ownershipCheck.placeOwnership.loanOn(
+          place,
+          LoanKind.Exclusive,
+          false,
+        ),
+      );
+      exclusive.push(true);
+      exprs.push(name);
+    }
+  }
+
+  private notePlaces(
+    operand: Read<Operand>,
+    isExclusive: boolean,
+    expr: Expr,
+    loans: Loan[],
+    exclusive: boolean[],
+    exprs: Expr[],
+    isFrozen: boolean,
+  ): void {
+    const isDeep = this.ownershipCheck.frozenOwnership.isDeepExpr(expr);
+
+    for (const loan of this.ownershipCheck.valueOwnership.exprLoans(
+      operand,
+      expr,
+    )) {
+      const frozen = isDeep && (loan.frozen || isFrozen);
+      const isItem = loan.place.by != undefined;
+
+      loans.push({
+        place: loan.place,
+        kind: loan.kind,
+        frozen,
+        inside: loan.inside,
+      });
+      exclusive.push(isExclusive && !isItem);
+      exprs.push(expr);
+    }
+  }
+
+  private reportTwice(
+    loans: Read<Loan[]>,
+    exclusive: Read<boolean[]>,
+    exprs: Read<Expr[]>,
+  ): void {
+    for (let second: int = 1; second < loans.length; second++) {
+      for (let first: int = 0; first < second; first++) {
+        const isConflict = this.isTwiceConflict(
+          loans,
+          exclusive,
+          first,
+          second,
+        );
+        const expr = exprs[second];
+        const earlier = exprs[first];
+        if (!isConflict || expr == undefined || earlier?.id == expr.id) {
+          continue;
+        }
+
+        const word = this.ownershipCheck.placeOwnership.exprText(expr);
+
+        this.ownershipCheck.errors.write(
+          this.ownershipCheck.ownershipCheckContext.home,
+          expr.loc,
+          Code.OwnArgumentTwice,
+          { word },
+        );
+
+        return;
+      }
+    }
+  }
+
+  private readonly isTwiceConflict(
+    loans: Read<Loan[]>,
+    exclusive: Read<boolean[]>,
+    first: int,
+    second: int,
+  ): boolean {
+    const one = loans[first];
+    const two = loans[second];
+    const isOneExclusive = exclusive[first] == true;
+    const isTwoExclusive = exclusive[second] == true;
+    if (one == undefined || two == undefined) {
+      return false;
+    }
+    if (!isOneExclusive && !isTwoExclusive) {
+      return false;
+    }
+    if (this.isFrozenBelow(one, two, isTwoExclusive)) {
+      return false;
+    }
+    if (this.isFrozenBelow(two, one, isOneExclusive)) {
+      return false;
+    }
+
+    return this.ownershipCheck.placeOwnership.overlaps(one.place, two.place);
+  }
+
+  private readonly isFrozenBelow(
+    looked: Loan,
+    changed: Loan,
+    isChangedExclusive: boolean,
+  ): boolean {
+    return (
+      looked.frozen &&
+      isChangedExclusive &&
+      changed.place.depth < looked.place.depth
+    );
+  }
+}

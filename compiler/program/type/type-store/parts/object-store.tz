@@ -1,0 +1,104 @@
+import { ObjectField, Type, TypeKind } from "../../types/type.types.tz";
+import { TypeStoreComposition } from "../type-store-composition.tz";
+
+export class ObjectStore {
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
+
+  public objectOf(fields: Own<ObjectField[]>): Type {
+    const sorted = fields.slice();
+
+    sorted.sort((first, second) =>
+      this.typeStoreComposition.operationStore.compareNames(first, second),
+    );
+
+    const parts = sorted.map((field) =>
+      this.typeStoreComposition.typeTable.fieldKey(field),
+    );
+    const key = `object ${parts.join(" ")}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = { id, kind: TypeKind.Object };
+
+    this.typeStoreComposition.typeStoreContext.fieldTable.set(id, fields);
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public reserveObject(): Type {
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = { id, kind: TypeKind.Object };
+
+    this.typeStoreComposition.typeStoreContext.fieldTable.set(id, []);
+
+    return this.typeStoreComposition.typeTable.recorded(made);
+  }
+
+  public fillObject(reserved: Type, fields: Read<ObjectField[]>): void {
+    const known = this.typeStoreComposition.typeStoreContext.fieldTable.get(
+      reserved.id,
+    );
+    if (reserved.kind == TypeKind.Object && known != undefined) {
+      known.push(...fields);
+    }
+  }
+
+  public reserveUnion(): Type {
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = { id, kind: TypeKind.Union, recursive: true };
+
+    this.typeStoreComposition.typeStoreContext.partTable.set(id, []);
+
+    return this.typeStoreComposition.typeTable.recorded(made);
+  }
+
+  public fillUnion(reserved: Type, parts: Read<Type[]>): void {
+    const known = this.typeStoreComposition.typeStoreContext.partTable.get(
+      reserved.id,
+    );
+    if (reserved.kind == TypeKind.Union && known != undefined) {
+      known.push(...parts);
+    }
+  }
+
+  public instanceOf(
+    module: int,
+    loc: int,
+    name: string,
+    args: Own<Type[]>,
+  ): Type {
+    const ids = this.typeStoreComposition.typeTable.idsText(args);
+    const key = `instance ${module} ${loc} ${ids}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = { id, kind: TypeKind.Instance, module, loc, name };
+
+    this.typeStoreComposition.typeStoreContext.argTable.set(id, args);
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public classOf(instance: Type, exact: boolean): Type {
+    const key = `class ${exact} ${instance.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Class,
+      instanceId: instance.id,
+      exact,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+}

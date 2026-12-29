@@ -1,0 +1,302 @@
+import { kBufferName } from "../../../library/byte-source-rules/const/byte-source-rules.const.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { Linear } from "../../../code/expression-types/types/expression-types.types.tz";
+import {
+  kLengthTerm,
+  kZeroTerm,
+} from "../../bound-rules/const/bound-rules.const.tz";
+import {
+  OffsetLimit,
+  ProofRange,
+} from "../../proof-rules/types/proof-rules.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class ProofTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public requireBetween(
+    expr: Expr,
+    given: Type,
+    range: ProofRange,
+    module: int,
+  ): boolean {
+    const isExempt =
+      given.kind == TypeKind.Error ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module);
+    if (isExempt) {
+      return false;
+    }
+    if (this.canProveBetween(expr, range, module)) {
+      return true;
+    }
+
+    const constant = this.expressionTypes.constantTypes.intConstant(
+      expr,
+      given,
+      module,
+    );
+    if (
+      constant != undefined &&
+      this.expressionTypes.types.proofRules.isInside(constant, range)
+    ) {
+      return true;
+    }
+
+    const shown = this.expressionTypes.types.sourceTexts.valueText(
+      expr,
+      module,
+    );
+    const betweenError = this.expressionTypes.types.proofRules.betweenError(
+      expr.loc,
+      range,
+      constant,
+      given,
+      shown,
+    );
+
+    this.expressionTypes.errors.writeFound(module, betweenError);
+
+    return false;
+  }
+
+  public canProveBetween(expr: Expr, range: ProofRange, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind == ExprKind.Conditional) {
+      return (
+        this.canProveBetween(tree.exprOf(expr.thenExprId), range, module) &&
+        this.canProveBetween(tree.exprOf(expr.elseExprId), range, module)
+      );
+    }
+
+    const value = this.expressionTypes.boundTypes.linearOf(expr, module);
+    const known = this.expressionTypes.rangeTypes.valueRange(expr, module);
+    const high = range.high;
+    const isLower =
+      this.isAtLeast(value, range.low) ||
+      this.expressionTypes.types.proofRules.isFrom(known, range.low);
+    if (high == undefined || !isLower) {
+      return isLower;
+    }
+
+    return (
+      this.isAtMost(value, high) ||
+      this.expressionTypes.types.proofRules.isUpTo(known, high)
+    );
+  }
+
+  private readonly isAtLeast(value: Linear | undefined, low: decimal): boolean {
+    if (value == undefined) {
+      return false;
+    }
+    if (value.term == kZeroTerm) {
+      return value.offset >= low;
+    }
+
+    return this.expressionTypes.boundTypes.canProve(
+      kZeroTerm,
+      value.term,
+      low - value.offset,
+    );
+  }
+
+  private readonly isAtMost(value: Linear | undefined, high: decimal): boolean {
+    if (value == undefined) {
+      return false;
+    }
+    if (value.term == kZeroTerm) {
+      return value.offset <= high;
+    }
+
+    return this.expressionTypes.boundTypes.canProve(
+      value.term,
+      kZeroTerm,
+      value.offset - high,
+    );
+  }
+
+  public requireUpTo(
+    value: Expr | undefined,
+    object: Expr,
+    limit: OffsetLimit,
+    module: int,
+  ): boolean {
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return false;
+    }
+    if (value != undefined) {
+      const given = this.expressionTypes.expressionTyping.peekType(
+        value,
+        module,
+      );
+      if (given.kind == TypeKind.Error) {
+        return true;
+      }
+    }
+    if (this.canProveUpTo(value, object, limit.less, module)) {
+      return true;
+    }
+
+    const holder = this.expressionTypes.expressionTyping.peekType(
+      object,
+      module,
+    );
+    const hasBytes = this.expressionTypes.types.bytesRules.isRaw(holder);
+    const shown = this.shownOffset(value, module);
+    const objectText = this.expressionTypes.types.sourceTexts.valueText(
+      object,
+      module,
+    );
+    const place = this.expressionTypes.types.proofRules.limitText(
+      objectText,
+      hasBytes,
+      limit.less,
+    );
+    const loc = value?.loc ?? object.loc;
+    const upToError = this.expressionTypes.types.proofRules.upToError(
+      loc,
+      limit.what,
+      shown,
+      place,
+    );
+
+    this.expressionTypes.errors.writeFound(module, upToError);
+
+    return false;
+  }
+
+  public readonly shownOffset(
+    value: Expr | undefined,
+    module: int,
+  ): string | undefined {
+    if (value == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.sourceTexts.valueText(value, module);
+  }
+
+  private canProveUpTo(
+    value: Expr | undefined,
+    object: Expr,
+    less: decimal,
+    module: int,
+  ): boolean {
+    const length = this.measuredLength(object, module);
+    if (length == undefined) {
+      return false;
+    }
+    if (value == undefined) {
+      const zero: Linear = { term: kZeroTerm, offset: 0 };
+
+      return this.isLinearUpTo(zero, length, less);
+    }
+
+    const natural: ProofRange = { what: "", low: 0 };
+    if (!this.canProveBetween(value, natural, module)) {
+      return false;
+    }
+
+    const at = this.expressionTypes.boundTypes.linearOf(value, module);
+    if (at != undefined && this.isLinearUpTo(at, length, less)) {
+      return true;
+    }
+
+    const highest = this.expressionTypes.rangeTypes.valueRange(
+      value,
+      module,
+    ).hi;
+    if (highest == undefined) {
+      return false;
+    }
+
+    const top: Linear = { term: kZeroTerm, offset: highest };
+
+    return this.isLinearUpTo(top, length, less);
+  }
+
+  public readonly isLinearUpTo(
+    value: Linear,
+    length: Linear,
+    less: decimal,
+  ): boolean {
+    const room = value.offset + less - length.offset;
+
+    return this.expressionTypes.boundTypes.canProve(
+      value.term,
+      length.term,
+      room,
+    );
+  }
+
+  public measuredLength(object: Expr, module: int): Linear | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (object.kind == ExprKind.Member && object.name == kBufferName) {
+      const objectExpr = tree.exprOf(object.objectId);
+
+      return this.bufferLength(objectExpr, module);
+    }
+    if (object.kind != ExprKind.Name) {
+      return this.expressionTypes.lengthTypes.madeLinear(object, module);
+    }
+
+    const key = this.expressionTypes.flowTypes.pathKey(object, module);
+    if (key == undefined) {
+      return undefined;
+    }
+
+    const term = kLengthTerm + key;
+
+    this.expressionTypes.boundTypes.rememberFixedCount(object, term, module);
+
+    if (this.expressionTypes.boundTypes.isFixedLength(object, module)) {
+      this.expressionTypes.expressionTypesContext.fixedLengths.add(term);
+    }
+
+    return { term, offset: 0 };
+  }
+
+  private bufferLength(view: Expr, module: int): Linear | undefined {
+    const type = this.expressionTypes.expressionTyping.peekType(view, module);
+    const size = this.expressionTypes.types.byteSourceRules.elementSize(type);
+    const length = this.measuredLength(view, module);
+    if (size == undefined || length == undefined) {
+      return undefined;
+    }
+    if (size == 1) {
+      return length;
+    }
+
+    const exact = this.settledLinear(length);
+    if (exact.term != kZeroTerm) {
+      return undefined;
+    }
+
+    return { term: kZeroTerm, offset: exact.offset * size };
+  }
+
+  public readonly settledLinear(value: Linear): Linear {
+    if (value.term == kZeroTerm) {
+      return value;
+    }
+
+    const above = this.expressionTypes.boundTypes.bestRoom(
+      kZeroTerm,
+      value.term,
+    );
+    const below = this.expressionTypes.boundTypes.bestRoom(
+      value.term,
+      kZeroTerm,
+    );
+    if (above == undefined || below == undefined || above != -below) {
+      return value;
+    }
+
+    return { term: kZeroTerm, offset: above + value.offset };
+  }
+}

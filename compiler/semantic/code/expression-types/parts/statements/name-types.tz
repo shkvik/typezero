@@ -1,0 +1,435 @@
+import { ValueTarget } from "../../types/expression-types.types.tz";
+import { kObjectExamples } from "../../const/expression-types.const.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ExprKind,
+  NameExpr,
+  NewExpr,
+  NewKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../../program/ast/types/ast.types.statements.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { DoorState } from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class NameTypes {
+  private readonly overloadedGlobals: Set<string>;
+  private readonly globalValues: Map<string, ValueTarget>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.overloadedGlobals = new Set<string>();
+    this.globalValues = new Map<string, ValueTarget>();
+  }
+
+  public named(expr: NameExpr, wanted: Type | undefined, module: int): Type {
+    if (this.expressionTypes.literalTypes.isNullName(expr, module)) {
+      return this.expressionTypes.literalTypes.nullTyped(expr, wanted, module);
+    }
+    if (this.expressionTypes.classTypes.isThisName(expr, module)) {
+      return this.expressionTypes.classTypes.thisTyped(expr, module);
+    }
+    if (this.expressionTypes.legacyCallTypes.legacyValueCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.decimalCallTypes.isDecimalName(expr, module)) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.DecimalNameValue,
+        kNoDetails,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.functionValueTypes.builtinValueCheck(
+        expr,
+        wanted,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const plain = this.expressionTypes.classValueTypes.plainClassValue(
+      expr,
+      wanted,
+      module,
+    );
+    if (plain != undefined) {
+      return plain;
+    }
+    if (this.objectValueCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.nodeValueTypes.nodeValueCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const forwarded =
+      this.expressionTypes.functionValueTypes.builtinFunctionValue(
+        expr,
+        wanted,
+        module,
+      );
+    if (forwarded != undefined) {
+      return forwarded;
+    }
+    if (this.expressionTypes.useOrderTypes.notLoadedCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const target = this.targetOfName(expr, module);
+    if (target == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.useOrderTypes.laterBlockCheck(expr, target, module);
+    this.expressionTypes.objectRuleTypes.ownInitializerCheck(
+      expr,
+      target,
+      module,
+    );
+    this.expressionTypes.useOrderTypes.importBackCheck(target, module);
+
+    const fact = this.expressionTypes.narrowingTypes.factOf(target);
+    if (fact != undefined) {
+      return fact;
+    }
+
+    switch (target.kind) {
+      case SymbolKind.Variable:
+        return this.variableTyped(target, wanted);
+      case SymbolKind.Parameter:
+        return this.parameterTyped(target);
+      case SymbolKind.Function: {
+        const value = this.expressionTypes.genericValueTypes.genericValue(
+          expr,
+          target,
+          wanted,
+          module,
+        );
+
+        return (
+          value ??
+          this.expressionTypes.functionInferenceTypes.usedFunction(
+            target.module,
+            target.loc,
+          )
+        );
+      }
+      case SymbolKind.Class:
+        if (
+          this.expressionTypes.classValueTypes.genericClassValueCheck(
+            expr,
+            target,
+            wanted,
+            module,
+          )
+        ) {
+          return this.expressionTypes.types.store.plain(TypeKind.Error);
+        }
+
+        return this.expressionTypes.classValueTypes.classValue(target);
+      case SymbolKind.Enum:
+        if (this.expressionTypes.types.statementRules.isRecordWanted(wanted)) {
+          return this.expressionTypes.types.store.plain(TypeKind.Error);
+        }
+
+        this.expressionTypes.errors.write(module, expr.loc, Code.EnumAsValue, {
+          word: expr.name,
+        });
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      default:
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+  }
+
+  public valueOfName(expr: NameExpr, module: int): Type | undefined {
+    const target = this.targetOfName(expr, module);
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const fact = this.expressionTypes.narrowingTypes.factOf(target);
+    if (fact != undefined) {
+      return fact;
+    }
+
+    switch (target.kind) {
+      case SymbolKind.Variable:
+        return this.expressionTypes.variableTypes.door(
+          target.module,
+          target.loc,
+        )?.type;
+      case SymbolKind.Parameter:
+        return this.parameterTyped(target);
+      default:
+        return undefined;
+    }
+  }
+
+  public variableTyped(target: ValueTarget, wanted: Type | undefined): Type {
+    const door = this.expressionTypes.variableTypes.door(
+      target.module,
+      target.loc,
+    );
+    if (door == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (door.state == DoorState.InWork && door.type.kind == TypeKind.Error) {
+      return this.selfFunction(target) ?? door.type;
+    }
+
+    const key = `${target.module} ${target.loc}`;
+    const texts = this.expressionTypes.expressionTypesContext.doorTexts
+      .get(key)
+      ?.slice();
+    if (wanted == undefined || texts == undefined) {
+      return door.type;
+    }
+
+    return (
+      this.expressionTypes.types.literalRules.textChoice(texts, wanted) ??
+      door.type
+    );
+  }
+
+  private selfFunction(target: ValueTarget): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const variable = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    if (init == undefined || init.kind != ExprKind.Function) {
+      return undefined;
+    }
+
+    return this.expressionTypes.closureTypes.closureTypeOf(
+      tree.functionOf(init.fnId),
+    );
+  }
+
+  public parameterTyped(target: ValueTarget): Type {
+    const key = `${target.module} ${target.loc}`;
+    const known =
+      this.expressionTypes.expressionTypesContext.paramTypes.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const slot = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.params.get(target.loc);
+    if (slot == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.functionTypes.functionAt(target.module, slot.fn.loc);
+
+    return (
+      this.expressionTypes.expressionTypesContext.paramTypes.get(key) ??
+      this.expressionTypes.types.store.plain(TypeKind.Error)
+    );
+  }
+
+  public readonly isLibraryName(expr: NameExpr, module: int): boolean {
+    const symbol = this.expressionTypes.variableTypes
+      .record(module)
+      ?.uses.get(expr.loc)?.symbol;
+    if (symbol == undefined) {
+      return true;
+    }
+
+    const target = this.targetOfName(expr, module);
+    if (target == undefined) {
+      return false;
+    }
+
+    const opened = this.expressionTypes.types.program.modules[target.module];
+
+    return opened != undefined && opened.source.isLibrary;
+  }
+
+  public readonly valueTargetOf(
+    expr: NameExpr,
+    module: int,
+  ): ValueTarget | undefined {
+    return this.targetOfName(expr, module);
+  }
+
+  public readonly newTargetOf(
+    expr: NewExpr,
+    module: int,
+  ): ValueTarget | undefined {
+    const form = expr.form;
+    if (form.kind != NewKind.Named || form.member != undefined) {
+      return undefined;
+    }
+
+    return this.targetOfUse(expr.loc, form.name, module);
+  }
+
+  public readonly targetOfName(
+    expr: NameExpr,
+    module: int,
+  ): ValueTarget | undefined {
+    return this.targetOfUse(expr.loc, expr.name, module);
+  }
+
+  public readonly targetOfUse(
+    loc: int,
+    name: string,
+    module: int,
+  ): ValueTarget | undefined {
+    const record = this.expressionTypes.variableTypes.record(module);
+    const hidden = record?.hidden.get(name);
+    if (hidden != undefined) {
+      return { module, kind: hidden.kind, loc: hidden.loc };
+    }
+
+    const use = record?.uses.get(loc);
+    const symbol = use?.symbol;
+    if (use != undefined && symbol == undefined) {
+      return this.globalValue(name);
+    }
+    if (symbol == undefined) {
+      return undefined;
+    }
+    if (symbol.kind != SymbolKind.Import) {
+      return { module, kind: symbol.kind, loc: symbol.loc };
+    }
+
+    const target = symbol.target;
+    if (target == undefined) {
+      return undefined;
+    }
+
+    return this.exportedValue(target.module, target.name);
+  }
+
+  public readonly globalValue(name: string): ValueTarget | undefined {
+    if (this.overloadedGlobals.has(name)) {
+      return undefined;
+    }
+
+    return this.globalValues.get(name);
+  }
+
+  public indexGlobalValues(): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const module of this.expressionTypes.types.program.globals) {
+      const opened = this.expressionTypes.types.program.modules[module];
+      const items = tree.stmtsOf(opened?.file.itemsList);
+      const classes = tree.declaredClassesOf(opened?.declaredList);
+
+      for (const item of items) {
+        this.indexGlobalItem(item, module);
+      }
+
+      for (const declared of classes) {
+        this.keepGlobal(declared.name, {
+          module,
+          kind: SymbolKind.Class,
+          loc: declared.loc,
+        });
+      }
+    }
+  }
+
+  private indexGlobalItem(item: Stmt, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (item.kind) {
+      case StmtKind.VarDecl:
+        for (const decl of tree.declaratorsOf(item.declsList)) {
+          this.keepGlobal(decl.name, {
+            module,
+            kind: SymbolKind.Variable,
+            loc: decl.loc,
+          });
+        }
+
+        return;
+      case StmtKind.Function:
+        return this.keepGlobal(item.name, {
+          module,
+          kind: SymbolKind.Function,
+          loc: item.loc,
+        });
+      default:
+        return;
+    }
+  }
+
+  private keepGlobal(name: string, target: ValueTarget): void {
+    if (this.globalValues.has(name)) {
+      this.overloadedGlobals.add(name);
+    }
+
+    this.globalValues.set(name, target);
+  }
+
+  public readonly exportedValue(
+    module: int,
+    name: string,
+  ): ValueTarget | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const opened = this.expressionTypes.types.program.modules[module];
+    if (module < 0 || opened == undefined) {
+      return undefined;
+    }
+
+    for (const item of tree.stmtsOf(opened.file.itemsList)) {
+      const found = this.expressionTypes.types.statementRules.itemTarget(
+        item,
+        module,
+        name,
+      );
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    const declared = tree
+      .declaredClassesOf(opened.declaredList)
+      .find((one) => one.name == name);
+    if (declared == undefined) {
+      return undefined;
+    }
+
+    return { module, kind: SymbolKind.Class, loc: declared.loc };
+  }
+
+  private objectValueCheck(expr: NameExpr, module: int): boolean {
+    const found = kObjectExamples.find((one) => one.name == expr.name);
+    if (
+      found == undefined ||
+      this.expressionTypes.expressionTypesContext.memberObjects.has(expr.id)
+    ) {
+      return false;
+    }
+    if (!this.expressionTypes.callbackTypes.isGlobalUse(expr, module)) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.ObjectNameValue, {
+      word: expr.name,
+      other: found.example,
+    });
+
+    return true;
+  }
+}

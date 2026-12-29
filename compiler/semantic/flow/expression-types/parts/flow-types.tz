@@ -1,0 +1,466 @@
+import {
+  AssignExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kNoPlace,
+  kThisName,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import {
+  kDot,
+  kHiddenMark,
+} from "../../../code/source-texts/const/source-texts.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class FlowTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public pathKey(expr: Expr, module: int): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind == ExprKind.OptionalChain) {
+      const chain = tree.exprOf(expr.chainId);
+
+      return this.pathKey(chain, module);
+    }
+    if (expr.kind == ExprKind.Member) {
+      const objectExpr = tree.exprOf(expr.objectId);
+      const object = this.expressionTypes.elementPathTypes.holderKey(
+        objectExpr,
+        module,
+      );
+      if (object == undefined) {
+        return undefined;
+      }
+
+      return object + kDot + expr.name;
+    }
+    if (expr.kind == ExprKind.Index) {
+      return (
+        this.expressionTypes.matchTypes.matchPath(expr, module) ??
+        this.expressionTypes.sharedPathTypes.slotPath(expr, module) ??
+        this.expressionTypes.keyedIndexTypes.keyedPath(expr, module)
+      );
+    }
+    if (expr.kind != ExprKind.Name) {
+      return undefined;
+    }
+    if (this.expressionTypes.classTypes.isThisName(expr, module)) {
+      return kThisName;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (target == undefined || !isValue) {
+      return undefined;
+    }
+
+    const key = this.expressionTypes.sourceTypes.rootKey(target);
+    const variable = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.variables.get(target.loc);
+    if (variable != undefined && variable.isConst) {
+      this.expressionTypes.expressionTypesContext.constKeys.add(key);
+    }
+
+    return key;
+  }
+
+  public pathFact(expr: Expr, module: int): Type | undefined {
+    const key = this.pathKey(expr, module);
+    if (key == undefined) {
+      return undefined;
+    }
+
+    const fact = this.expressionTypes.narrowingTypes.knownFact(key);
+    if (fact != undefined) {
+      return fact;
+    }
+
+    return this.unknownPrefix(key);
+  }
+
+  private readonly unknownPrefix(key: string): Type | undefined {
+    let dot = key.lastIndexOf(kDot);
+
+    while (dot > 0) {
+      const prefix = key.slice(0, dot);
+      const fact =
+        this.expressionTypes.expressionTypesContext.facts.get(prefix);
+      if (fact != undefined && fact.kind == TypeKind.Error) {
+        return fact;
+      }
+
+      dot = prefix.lastIndexOf(kDot);
+    }
+
+    return undefined;
+  }
+
+  private targetObjectTyped(target: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (target.kind != ExprKind.Member && target.kind != ExprKind.Index) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const isNamed = object.kind == ExprKind.Name;
+    if (
+      isNamed ||
+      this.expressionTypes.classTypes.staticOwner(object, module) != undefined
+    ) {
+      return;
+    }
+
+    this.expressionTypes.expressionTyping.typed(object, undefined, module);
+  }
+
+  public assignedTyped(expr: AssignExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = tree.exprOf(expr.targetId);
+
+    this.expressionTypes.expressionTypesContext.writtenTargets.add(target.id);
+    this.expressionTypes.newCallTypes.ownerGivenMarked(expr, module);
+
+    if (
+      this.expressionTypes.assignmentCheckTypes.logicalTargetCheck(expr, module)
+    ) {
+      const value = tree.exprOf(expr.valueId);
+
+      this.expressionTypes.expressionTyping.typed(value, undefined, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.processTypes.processAssignCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.fsCallTypes.statsDateCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const isCompound = this.expressionTypes.types.assignmentRules.isArithmetic(
+      expr.op,
+    );
+    const isRefused =
+      this.expressionTypes.dictRuleTypes.dictTargetCheck(target, module) ||
+      this.expressionTypes.keyedIndexTypes.keyedWriteCheck(target, module) ||
+      this.expressionTypes.variantTypes.unionTargetCheck(target, module) ||
+      (isCompound &&
+        this.expressionTypes.dictSourceTypes.recordTargetCheck(target, module));
+    if (isRefused) {
+      const valueExpr = tree.exprOf(expr.valueId);
+
+      this.expressionTypes.expressionTyping.typed(valueExpr, undefined, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      expr.op != undefined &&
+      this.expressionTypes.classInitTypes.fieldReadEarly(target, module)
+    ) {
+      const exprValue = tree.exprOf(expr.valueId);
+
+      this.expressionTypes.expressionTyping.typed(exprValue, undefined, module);
+      this.expressionTypes.classInitTypes.fieldSetMark(target, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.targetObjectTyped(target, module);
+    this.expressionTypes.matchTypes.matchTargetMarked(target, module);
+
+    const source = tree.exprOf(expr.valueId);
+    const isMade =
+      source.kind == ExprKind.Name && source.name.startsWith(kHiddenMark);
+    if (target.kind == ExprKind.Index && !isMade) {
+      this.expressionTypes.assignmentCheckTypes.arrayWriteCheck(
+        target,
+        expr.op != undefined,
+        module,
+      );
+    }
+
+    const key = this.pathKey(target, module);
+    const declared = this.expressionTypes.assignmentCheckTypes.assignedDeclared(
+      target,
+      module,
+    );
+    const current = this.assignedCurrent(key, declared);
+
+    if (declared == undefined || declared.kind == TypeKind.Error) {
+      this.expressionTypes.expressionTyping.typed(source, undefined, module);
+      this.expressionTypes.changeTypes.forgetPatterned(target, module);
+      this.expressionTypes.classInitTypes.fieldSetMark(target, module);
+      this.expressionTypes.writtenNameTypes.forgetKeyed(target, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    if (expr.op == BinaryOp.Nullish) {
+      this.expressionTypes.objectFitTypes.nullishTargetCheck(
+        expr,
+        declared,
+        module,
+      );
+    }
+    const isOwnTarget =
+      !this.expressionTypes.assignmentCheckTypes.isLibraryTarget(
+        target,
+        module,
+      );
+    const tested = current ?? declared;
+
+    this.expressionTypes.decimalCallTypes.decimalAssignCheck(
+      expr,
+      tested,
+      module,
+    );
+
+    if (
+      isOwnTarget &&
+      this.expressionTypes.assignmentCheckTypes.compoundUndefinedCheck(
+        expr,
+        tested,
+        module,
+      )
+    ) {
+      this.expressionTypes.expressionTyping.typed(
+        tree.exprOf(expr.valueId),
+        undefined,
+        module,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (expr.op == BinaryOp.LogOr || expr.op == BinaryOp.LogAnd) {
+      const tested = current ?? declared;
+      const use = this.expressionTypes.types.flowRules.assignUse(expr.op);
+
+      this.expressionTypes.truthTypes.checkTruthy(
+        target,
+        tested,
+        use,
+        tree.exprOf(expr.valueId),
+        module,
+      );
+    }
+
+    const given = this.assignedValue(expr, declared, tested, module);
+    if (
+      target.kind == ExprKind.Index &&
+      !isMade &&
+      this.expressionTypes.effectTypes.hasEffects(source)
+    ) {
+      this.expressionTypes.assignmentCheckTypes.arrayWriteCheck(
+        target,
+        expr.op != undefined,
+        module,
+      );
+    }
+
+    this.expressionTypes.changeTypes.forgetPatterned(target, module);
+    this.expressionTypes.classInitTypes.fieldSetMark(target, module);
+    this.expressionTypes.writtenNameTypes.forgetKeyed(target, module);
+
+    if (key == undefined) {
+      this.expressionTypes.freedFactTypes.freedEffects(declared, module);
+
+      return given;
+    }
+
+    const placed = this.expressionTypes.constantTypes.placedNumber(
+      source,
+      given,
+      declared,
+      module,
+    );
+    const fact = this.expressionTypes.types.flowRules.assignedFact(
+      expr.op,
+      declared,
+      current,
+      placed,
+    );
+
+    this.expressionTypes.changeTypes.forgetPath(key);
+    this.expressionTypes.writtenNameTypes.forgetFieldsNamed(target, module);
+    this.expressionTypes.effectTypes.forgetCutLength(target, module);
+
+    if (fact != undefined) {
+      this.expressionTypes.expressionTypesContext.facts =
+        this.expressionTypes.types.flowRules.withFact(
+          this.expressionTypes.expressionTypesContext.facts,
+          key,
+          fact,
+        );
+      this.expressionTypes.writtenNameTypes.recordTargetNote(target, module);
+    }
+
+    this.expressionTypes.boundTypes.assignedBounds(expr, module);
+    this.expressionTypes.freedFactTypes.freedEffects(declared, module);
+
+    return given;
+  }
+
+  private assignedValue(
+    expr: AssignExpr,
+    declared: Type,
+    tested: Type,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const op = expr.op;
+    if (
+      op != undefined &&
+      this.expressionTypes.types.assignmentRules.isArithmetic(op)
+    ) {
+      const type = this.expressionTypes.types.assignmentRules.compoundTarget(
+        declared,
+        tested,
+      );
+
+      return this.expressionTypes.assignmentCheckTypes.compoundValue(
+        expr,
+        op,
+        type,
+        module,
+      );
+    }
+
+    const target = tree.exprOf(expr.targetId);
+    const wanted = this.expressionTypes.types.flowRules.assignedWanted(
+      op,
+      declared,
+    );
+    const value = tree.exprOf(expr.valueId);
+    const given = this.expressionTypes.expressionTyping.typed(
+      value,
+      wanted,
+      module,
+    );
+    if (
+      wanted != undefined &&
+      !this.expressionTypes.assignmentCheckTypes.isLibraryTarget(target, module)
+    ) {
+      this.assignedCheck(expr, given, wanted, module);
+    }
+
+    this.expressionTypes.assignmentCheckTypes.lengthAssignCheck(
+      expr,
+      given,
+      module,
+    );
+    this.expressionTypes.byteEncodingTypes.bytesLengthCheck(expr, module);
+
+    return given;
+  }
+
+  private assignedCheck(
+    expr: AssignExpr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = tree.exprOf(expr.targetId);
+    const value = tree.exprOf(expr.valueId);
+    if (
+      this.expressionTypes.objectFitTypes.isPlacedLiteral(target, given, module)
+    ) {
+      return this.expressionTypes.copyPlaceTypes.acceptedCheck(
+        value,
+        given,
+        wanted,
+        module,
+        kNoPlace,
+      );
+    }
+
+    this.expressionTypes.expressionTyping.coerce(
+      value,
+      given,
+      wanted,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private readonly assignedCurrent(
+    key: string | undefined,
+    declared: Type | undefined,
+  ): Type | undefined {
+    if (key == undefined) {
+      return declared;
+    }
+
+    return this.expressionTypes.narrowingTypes.knownFact(key) ?? declared;
+  }
+
+  private fixedUpdateCheck(target: Expr, module: int): boolean {
+    if (target.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const found = this.expressionTypes.nameTypes.targetOfName(target, module);
+    if (found == undefined) {
+      return false;
+    }
+
+    return this.expressionTypes.assignmentCheckTypes.fixedTargetCheck(
+      target,
+      found,
+      module,
+    );
+  }
+
+  public updatedTyped(target: Expr, module: int): Type {
+    if (this.expressionTypes.dictRuleTypes.dictTargetCheck(target, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (target.kind == ExprKind.Index) {
+      this.expressionTypes.assignmentCheckTypes.arrayWriteCheck(
+        target,
+        true,
+        module,
+      );
+    }
+    if (
+      this.expressionTypes.dictSourceTypes.recordTargetCheck(target, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    this.expressionTypes.objectFitTypes.updateTargetCheck(target, module);
+
+    if (target.kind == ExprKind.Index) {
+      this.expressionTypes.assignmentCheckTypes.elementDeclared(target, module);
+    }
+    if (this.fixedUpdateCheck(target, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      target,
+      undefined,
+      module,
+    );
+    const key = this.pathKey(target, module);
+    if (key != undefined) {
+      this.expressionTypes.changeTypes.forgetPath(key);
+    }
+
+    this.expressionTypes.writtenNameTypes.forgetKeyed(target, module);
+
+    return type;
+  }
+}

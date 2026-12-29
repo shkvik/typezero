@@ -1,0 +1,460 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  CallbackMode,
+  FrameKind,
+  FunctionFrame,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+  VariableKind,
+  WriteKind,
+} from "../types/ownership-check.types.tz";
+import { kThisKey } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ClosureOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public closureOperand(
+    fn: FunctionDecl,
+    mode: CallbackMode,
+    loc: int,
+  ): Operand {
+    const loans = this.closure(fn, mode, loc);
+    if (mode == CallbackMode.Kept || mode == CallbackMode.Once) {
+      return this.ownershipCheck.expressionOwnership.freshOperand(loc);
+    }
+
+    const captured = this.capturedBy(fn);
+    const exprs = this.closureExprs(fn);
+    const changed = captured.filter((key) => this.isChangedIn(key, exprs));
+    if (mode != CallbackMode.Local) {
+      return {
+        kind: OperandKind.Fresh,
+        loans: [],
+        loc,
+        links: { captured: [], changed, closures: [fn.id] },
+      };
+    }
+
+    return {
+      kind: OperandKind.Fresh,
+      loans,
+      loc,
+      links: { captured, changed, closures: [fn.id] },
+    };
+  }
+
+  private closure(fn: FunctionDecl, mode: CallbackMode, loc: int): Loan[] {
+    const loans: Loan[] = [];
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (frame == undefined) {
+      return loans;
+    }
+
+    const owner = this.ownershipCheck.functionOwnership.ownerIn(frame);
+    const exprs = this.closureExprs(fn);
+    const captured = this.capturedKeys(frame, exprs);
+    const isKept = this.ownershipCheck.keptCodeOwnership.isKeptMode(mode);
+    if (isKept) {
+      this.ownershipCheck.ownershipCheckContext.keptCode.add(fn.id);
+      this.ownershipCheck.keptCodeOwnership.noteKeptEdge(fn);
+    } else {
+      this.ownershipCheck.ownershipCheckContext.lentClosures.add(fn.id);
+    }
+
+    for (const key of captured) {
+      if (isKept && !this.isCopiedCapture(key, exprs)) {
+        const used = this.firstUseOf(key, exprs, loc);
+
+        this.ownershipCheck.ownershipCheckContext.captor = fn.id;
+        this.captureKept(key, loc, used);
+        this.ownershipCheck.ownershipCheckContext.captor = undefined;
+      } else if (!isKept) {
+        this.captureDuring(key, exprs, loc);
+        this.captureLooked(key, exprs, loans);
+      }
+    }
+
+    this.ownershipCheck.functionOwnership.checkFunction(fn, owner, mode, true);
+
+    if (!isKept) {
+      const known = captured.filter((key) => this.isChangedIn(key, exprs));
+
+      this.ownershipCheck.closureFactOwnership.spreadFacts(fn, known, loc);
+      this.noteCapturedLooks(fn, captured, loc);
+      this.ownershipCheck.ownershipCheckContext.closureCaptured.set(
+        fn.id,
+        captured,
+      );
+    }
+
+    return loans;
+  }
+
+  private noteCapturedLooks(
+    fn: FunctionDecl,
+    captured: Read<int[]>,
+    loc: int,
+  ): void {
+    const code = Code.OwnStaticCallChanges;
+    const word = "this function";
+    if (captured.length == 0) {
+      return;
+    }
+
+    for (const key of this.ownershipCheck.staticCallOwnership.staticKeys()) {
+      const other = this.ownershipCheck.placeOwnership.rootName(key);
+      const risks = this.ownershipCheck.staticCallOwnership
+        .lookRisks(key, other, loc)
+        .filter((risk) => captured.includes(risk.look));
+
+      const callees = this.ownershipCheck.givenFunctionOwnership.codeIds(fn);
+
+      this.ownershipCheck.staticCallOwnership.noteRisks(risks, {
+        code,
+        loc,
+        callees,
+        word,
+      });
+    }
+  }
+
+  private readonly capturedBy(fn: FunctionDecl): int[] {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (frame == undefined) {
+      return [];
+    }
+
+    const exprs = this.closureExprs(fn);
+
+    return this.capturedKeys(frame, exprs);
+  }
+
+  private captureLooked(key: int, exprs: Read<Expr[]>, loans: Loan[]): void {
+    if (this.ownershipCheck.unsetOwnership.isUnset(key)) {
+      return this.ownershipCheck.unsetOwnership.captureUnset(key, exprs);
+    }
+
+    const name = this.firstNameOf(key, exprs);
+    if (name == undefined) {
+      return;
+    }
+
+    this.ownershipCheck.expressionOwnership.evaluateName(name, true);
+
+    const holding = this.ownershipCheck.variableOwnership.holdingOf(key);
+    if (holding != Holding.Borrow) {
+      return;
+    }
+
+    const isChanged = this.isChangedIn(key, exprs);
+    const kind = this.ownershipCheck.statementOwnership.loanKindOf(isChanged);
+    const whole = this.ownershipCheck.placeOwnership.wholePlace(key);
+    const looked = this.ownershipCheck.valueOwnership.loansOfPlaceAs(
+      whole,
+      kind,
+      false,
+      true,
+    );
+
+    for (const loan of looked) {
+      loans.push(loan);
+    }
+
+    const own = this.ownershipCheck.placeOwnership.wholePlace(key);
+
+    loans.push(this.ownershipCheck.placeOwnership.loanOn(own, kind, false));
+  }
+
+  public readonly firstNameOf(
+    key: int,
+    exprs: Read<Expr[]>,
+  ): NameExpr | undefined {
+    for (const expr of exprs) {
+      if (
+        expr.kind == ExprKind.Name &&
+        this.ownershipCheck.useOwnership.keyOfName(expr) == key
+      ) {
+        return expr;
+      }
+    }
+
+    return undefined;
+  }
+
+  public reportKeptInPlace(
+    captured: Read<int[] | undefined>,
+    closures: Read<int[] | undefined>,
+    loc: int,
+  ): boolean {
+    const first = captured?.[0];
+    if (first == undefined) {
+      return false;
+    }
+
+    for (const id of closures ?? []) {
+      this.ownershipCheck.ownershipCheckContext.givenArrows.add(id);
+    }
+
+    const word = this.ownershipCheck.placeOwnership.rootName(first);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnKeptBorrow,
+      { word },
+    );
+
+    return true;
+  }
+
+  public readonly isOwnConstant(key: int): boolean {
+    const first = this.ownershipCheck.ownershipCheckContext.frames[0];
+    if (
+      first?.code.kind != FrameKind.Module ||
+      !this.ownershipCheck.sharedLookOwnership.isConstantKey(key)
+    ) {
+      return false;
+    }
+
+    const variable = first.variables.get(key);
+
+    return variable?.holding == Holding.Own && !variable.isUsing;
+  }
+
+  public readonly isHeldByKept(root: int): boolean {
+    const first = this.ownershipCheck.ownershipCheckContext.frames[0];
+    const isOfModule =
+      first?.code.kind == FrameKind.Module && first.variables.has(root);
+    if (
+      !isOfModule ||
+      this.ownershipCheck.sharedLookOwnership.isConstantKey(root)
+    ) {
+      return false;
+    }
+
+    return this.ownershipCheck.ownershipCheckContext.frames.some((frame) =>
+      this.ownershipCheck.keptCodeOwnership.isKeptMode(frame.callback),
+    );
+  }
+
+  public readonly arrowMode(init: Expr): CallbackMode {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const isKept =
+      init.kind == ExprKind.Function &&
+      this.ownershipCheck.ownershipCheckContext.keptArrows.has(
+        tree.functionOf(init.fnId).id,
+      );
+    if (isKept) {
+      return CallbackMode.Kept;
+    }
+
+    return CallbackMode.Local;
+  }
+
+  public readonly closureExprs(fn: FunctionDecl): Expr[] {
+    return this.ownershipCheck.values.types.expressionCollector.functionExprs(
+      fn,
+      true,
+    );
+  }
+
+  public readonly capturedKeys(
+    frame: Read<FunctionFrame>,
+    exprs: Read<Expr[]>,
+  ): int[] {
+    const keys: int[] = [];
+
+    for (const expr of exprs) {
+      if (expr.kind != ExprKind.Name) {
+        continue;
+      }
+
+      const key = this.ownershipCheck.useOwnership.keyOfName(expr);
+      if (key == undefined || keys.includes(key)) {
+        continue;
+      }
+      if (frame.variables.has(key)) {
+        keys.push(key);
+      }
+    }
+
+    return keys;
+  }
+
+  private readonly firstUseOf(
+    key: int,
+    exprs: Read<Expr[]>,
+    fallback: int,
+  ): int {
+    for (const expr of exprs) {
+      if (
+        expr.kind == ExprKind.Name &&
+        this.ownershipCheck.useOwnership.keyOfName(expr) == key
+      ) {
+        return expr.loc;
+      }
+    }
+
+    return fallback;
+  }
+
+  private captureKept(key: int, loc: int, used: int): void {
+    if (this.isOwnConstant(key)) {
+      return;
+    }
+
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (variable == undefined || variable.holding == Holding.Global) {
+      return;
+    }
+    if (variable.origin.kind == VariableKind.Look) {
+      return;
+    }
+
+    const word = variable.name;
+    const holding = variable.holding;
+    const isConst = variable.isConst;
+
+    if (key == kThisKey) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        used,
+        Code.OwnKeptThis,
+        {},
+      );
+
+      return;
+    }
+    if (!isConst) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        used,
+        Code.OwnKeptLet,
+        { word },
+      );
+
+      return;
+    }
+
+    switch (holding) {
+      case Holding.Own: {
+        const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+        const captured = this.ownershipCheck.variableOwnership.capturedOf(key);
+        const closures =
+          this.ownershipCheck.closureFactOwnership.closuresOf(key);
+        if (this.reportKeptInPlace(captured, closures, loc)) {
+          return;
+        }
+
+        this.ownershipCheck.freedValueOwnership.noteKeptCapture(key);
+        this.ownershipCheck.valueOwnership.moveOwned(place, loc);
+        return;
+      }
+      case Holding.Borrow:
+      case Holding.Lent:
+        this.ownershipCheck.errors.write(
+          this.ownershipCheck.ownershipCheckContext.home,
+          loc,
+          Code.OwnKeptBorrow,
+          { word },
+        );
+        return;
+      default:
+        return;
+    }
+  }
+
+  private isCopiedCapture(key: int, exprs: Read<Expr[]>): boolean {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (variable == undefined || !variable.isConst) {
+      return false;
+    }
+
+    for (const expr of exprs) {
+      if (
+        expr.kind != ExprKind.Name ||
+        this.ownershipCheck.useOwnership.keyOfName(expr) != key
+      ) {
+        continue;
+      }
+
+      return this.ownershipCheck.expressionOwnership.isCopyExpr(expr);
+    }
+
+    return false;
+  }
+
+  private captureDuring(key: int, exprs: Read<Expr[]>, loc: int): void {
+    if (!this.isChangedIn(key, exprs)) {
+      return;
+    }
+
+    const place = this.ownershipCheck.placeOwnership.wholePlace(key);
+    const isStepping = replace(
+      this.ownershipCheck.ownershipCheckContext.isStepping,
+      false,
+    );
+
+    this.ownershipCheck.heldWriteOwnership.checkHeldBelow(
+      place,
+      loc,
+      WriteKind.Whole,
+      this.ownershipCheck.ownershipCheckContext.callFloor,
+    );
+    this.ownershipCheck.valueOwnership.changedPlace(place, loc, key);
+    this.ownershipCheck.ownershipCheckContext.isStepping = isStepping;
+  }
+
+  private readonly isChangedIn(key: int, exprs: Read<Expr[]>): boolean {
+    for (const expr of exprs) {
+      const changed = this.changedRoot(expr);
+      if (changed == undefined) {
+        continue;
+      }
+
+      const found = this.ownershipCheck.useOwnership.keyOfName(changed);
+      if (found == key) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly changedRoot(expr: Expr): NameExpr | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.kind == ExprKind.Assign || expr.kind == ExprKind.Update) {
+      const target = tree.exprOf(expr.targetId);
+
+      return this.ownershipCheck.useOwnership.rootNameOf(target);
+    }
+    const member = this.ownershipCheck.calleeOwnership.calleeMember(expr);
+    if (member == undefined) {
+      return undefined;
+    }
+    const objectExpr = tree.exprOf(member.objectId);
+    if (
+      !this.ownershipCheck.calleeOwnership.isChangingMethod(
+        objectExpr,
+        member.name,
+      )
+    ) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(member.objectId);
+
+    return this.ownershipCheck.useOwnership.rootNameOf(object);
+  }
+}

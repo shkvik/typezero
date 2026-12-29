@@ -1,0 +1,424 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import {
+  Access,
+  ClassDecl,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import { MemberExpr } from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionType,
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ClassMemberEntry } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ClassHeritageTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public overrideChecks(decl: ClassDecl, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const base = tree.typeRefAt(decl.baseId);
+    if (base == undefined) {
+      return;
+    }
+
+    const isOpen = tree.typeParamsOf(decl.typeParamsList).length > 0;
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      module,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      module,
+      decl,
+      params,
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return;
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      instance,
+      decl,
+    );
+    if (
+      parent == undefined ||
+      this.expressionTypes.instanceTypes.classOf(parent) == undefined
+    ) {
+      return;
+    }
+
+    for (const method of tree.functionsOf(decl.methodsList)) {
+      if (!this.expressionTypes.types.classRules.isStaticMethod(method)) {
+        this.overrideCheck(method, decl, parent, isOpen, module);
+      }
+    }
+  }
+
+  private overrideCheck(
+    method: FunctionDecl,
+    decl: ClassDecl,
+    parent: InstanceType,
+    isOpen: boolean,
+    module: int,
+  ): void {
+    const word = method.name;
+    const lookup = this.expressionTypes.instanceTypes.classMember(parent, word);
+    const entry = lookup.entry;
+    const isMarked = method.role?.isOverride == true;
+
+    if (!lookup.isKnown) {
+      return;
+    }
+    if (entry != undefined) {
+      if (
+        this.expressionTypes.classRedeclareTypes.methodOverFieldCheck(
+          method,
+          entry,
+          parent,
+          module,
+        )
+      ) {
+        return;
+      }
+    }
+    if (entry == undefined && isMarked) {
+      this.expressionTypes.errors.write(
+        module,
+        method.loc,
+        Code.OverrideMissing,
+        {
+          word,
+          first: parent.name,
+        },
+      );
+
+      return;
+    }
+
+    const overridden = entry?.methods[0];
+    if (overridden != undefined) {
+      this.overrideReadonlyCheck(method, overridden, parent, module);
+    }
+    if (isOpen) {
+      return;
+    }
+
+    const theirs = entry?.methods[0];
+    const isSingle = entry != undefined && entry.methods.length == 1;
+    if (entry == undefined || theirs == undefined || !isSingle) {
+      return;
+    }
+
+    const theirType = this.expressionTypes.instanceTypes.methodTypeOf(
+      entry,
+      theirs,
+    );
+    const ownType = this.ownMethodType(decl, method, module);
+    if (theirType.kind != TypeKind.Function || ownType == undefined) {
+      return;
+    }
+    const isSame =
+      this.expressionTypes.types.classRules.isSameParameters(
+        ownType,
+        theirType,
+      ) || this.isLibraryHookPrefix(ownType, theirType, entry.instance.module);
+    if (!isSame) {
+      this.expressionTypes.streamClassTypes.streamHookCheck(
+        method,
+        decl,
+        parent,
+        module,
+      );
+      if (isMarked) {
+        const other = this.expressionTypes.types.classRules.variantText(
+          theirs,
+          theirType,
+        );
+
+        this.expressionTypes.errors.write(
+          module,
+          method.loc,
+          Code.OverrideParameters,
+          {
+            word,
+            first: parent.name,
+            other,
+          },
+        );
+      }
+
+      return;
+    }
+
+    const overrideResultError =
+      this.expressionTypes.types.classOverrideRules.overrideResultCheck(
+        method,
+        decl,
+        ownType,
+        theirType,
+        parent,
+      );
+
+    this.expressionTypes.errors.writeFound(module, overrideResultError);
+    const overrideAccessError =
+      this.expressionTypes.types.classOverrideRules.overrideAccessCheck(
+        method,
+        theirs,
+        parent,
+      );
+
+    this.expressionTypes.errors.writeFound(module, overrideAccessError);
+  }
+
+  private overrideReadonlyCheck(
+    method: FunctionDecl,
+    theirs: FunctionDecl,
+    parent: InstanceType,
+    module: int,
+  ): void {
+    const isTheirsReadonly = theirs.role?.isReadonly == true;
+    if (!isTheirsReadonly || method.role?.isReadonly == true) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      method.loc,
+      Code.OwnOverrideReadonly,
+      {
+        word: method.name,
+        first: parent.name,
+      },
+    );
+  }
+
+  public ownMethodType(
+    decl: ClassDecl,
+    method: FunctionDecl,
+    module: int,
+  ): FunctionType | undefined {
+    const type = this.expressionTypes.classTypes.methodFunction(
+      decl,
+      method,
+      module,
+    );
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return type;
+  }
+
+  public inheritedResult(fn: FunctionDecl, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    const isMethod =
+      fn.role != undefined &&
+      !this.expressionTypes.types.classRules.isStaticMethod(fn);
+    if (
+      owner == undefined ||
+      !isMethod ||
+      tree.typeParamsOf(owner.decl.typeParamsList).length > 0
+    ) {
+      return undefined;
+    }
+
+    const decl = owner.decl;
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      owner.module,
+      decl,
+      [],
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return undefined;
+    }
+    const base = tree.typeRefAt(decl.baseId);
+    if (base == undefined) {
+      return this.contractResultOf(decl, fn, owner.module);
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      instance,
+      decl,
+    );
+    if (parent == undefined) {
+      return this.contractResultOf(decl, fn, owner.module);
+    }
+
+    const entry = this.parentEntry(parent, fn);
+    const theirs = entry?.methods[0];
+    if (entry == undefined || theirs == undefined) {
+      return undefined;
+    }
+    if (
+      tree.paramsOf(theirs.paramsList).length !=
+      tree.paramsOf(fn.paramsList).length
+    ) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, theirs);
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const result = this.expressionTypes.types.store.returnTypeOf(type);
+    if (result.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return result;
+  }
+
+  private contractResultOf(
+    decl: ClassDecl,
+    fn: FunctionDecl,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const context: TypeContext = {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Base,
+    };
+
+    for (const ref of tree.typeRefsOf(decl.interfacesList)) {
+      const type = this.expressionTypes.types.typeResolver.resolve(
+        ref,
+        context,
+      );
+      if (type.kind != TypeKind.Object) {
+        continue;
+      }
+
+      const same = this.expressionTypes.types.store
+        .fieldsOf(type)
+        .filter((one) => one.name == fn.name);
+      const field = same[0];
+      if (field != undefined && same.length == 1) {
+        return this.expressionTypes.types.classOverrideRules.contractFieldResult(
+          field.type,
+        );
+      }
+    }
+
+    return undefined;
+  }
+
+  private parentEntry(
+    parent: InstanceType,
+    fn: FunctionDecl,
+  ): ClassMemberEntry | undefined {
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      parent,
+      fn.name,
+    );
+    if (lookup.entry == undefined || lookup.entry.methods.length != 1) {
+      return undefined;
+    }
+
+    return lookup.entry;
+  }
+
+  public readonly isLibraryHookPrefix(
+    own: Type,
+    theirs: Type,
+    home: int,
+  ): boolean {
+    const isFunctions =
+      own.kind == TypeKind.Function && theirs.kind == TypeKind.Function;
+    if (
+      !isFunctions ||
+      !this.expressionTypes.types.moduleQuestions.isTypedLibrary(home)
+    ) {
+      return false;
+    }
+    if (own.kind != TypeKind.Function || theirs.kind != TypeKind.Function) {
+      return false;
+    }
+
+    const mine = this.expressionTypes.types.store.paramsOf(own);
+    const wider = this.expressionTypes.types.store.paramsOf(theirs);
+
+    return (
+      mine.length < wider.length &&
+      mine.every((param, index) => param.type.id == wider[index]?.type.id)
+    );
+  }
+
+  public protectedElsewhere(
+    owner: ClassDecl,
+    access: Access,
+    expr: MemberExpr,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const current =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    const isOwnInside = this.expressionTypes.classTypes.isInsideClass(owner);
+    if (access != Access.Protected || current == undefined || isOwnInside) {
+      return false;
+    }
+    if (!this.expressionTypes.classTypes.isDerivedInside(owner)) {
+      return false;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+    const isSelf =
+      this.expressionTypes.classTypes.isThisName(object, module) ||
+      this.expressionTypes.classRuleTypes.isSuperName(object, module);
+    if (isSelf) {
+      return false;
+    }
+
+    const given = this.expressionTypes.types.typeQuestions.definedType(
+      this.expressionTypes.expressionTyping.peekType(object, module),
+    );
+    if (given.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const ownLoc = current.decl.loc;
+    const ownModule = current.module;
+    const isOwn = this.expressionTypes.types.typeQuestions
+      .ancestorsOf(given)
+      .some(
+        (one) =>
+          one.kind == TypeKind.Instance &&
+          one.loc == ownLoc &&
+          one.module == ownModule,
+      );
+    if (isOwn) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      expr.loc,
+      Code.ProtectedElsewhere,
+      {
+        word: expr.name,
+        first: owner.name ?? "",
+        second: current.decl.name ?? "",
+        other: given.name,
+      },
+    );
+
+    return true;
+  }
+}

@@ -1,0 +1,230 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { Expr } from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  CallAccess,
+  Callee,
+  FrameKind,
+  Holding,
+  LoanKind,
+  LookCheck,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class StaticLookOwnership {
+  private readonly overrideIds: Map<string, int[]>;
+  private readonly staticLooks: Map<int, Set<int>>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.overrideIds = new Map<string, int[]>();
+    this.staticLooks = new Map<int, Set<int>>();
+  }
+
+  public readonly isModuleRoot(root: int): boolean {
+    const first = this.ownershipCheck.ownershipCheckContext.frames[0];
+    if (first == undefined || first.code.kind != FrameKind.Module) {
+      return false;
+    }
+
+    return (
+      this.ownershipCheck.ownershipCheckContext.frames.length > 1 &&
+      first.variables.has(root)
+    );
+  }
+
+  public readonly isSharedRoot(root: int): boolean {
+    const holding = this.ownershipCheck.variableOwnership.holdingOf(root);
+
+    return (
+      holding == Holding.Global ||
+      holding == Holding.Static ||
+      this.ownershipCheck.sharedLookOwnership.isLook(root) ||
+      this.isModuleRoot(root)
+    );
+  }
+
+  public noteStaticLook(root: int): void {
+    if (!this.isSharedRoot(root)) {
+      return;
+    }
+
+    const shared = this.ownershipCheck.staticWriteOwnership.universalKey(root);
+
+    for (const caller of this.ownershipCheck.staticCallOwnership.frameFunctions()) {
+      this.addStaticLook(caller, shared);
+    }
+  }
+
+  public addStaticLook(id: int, key: int): boolean {
+    const known = this.staticLooks.get(id);
+    if (known == undefined) {
+      const made = new Set<int>();
+
+      made.add(key);
+      this.staticLooks.set(id, made);
+
+      return true;
+    }
+    if (known.has(key)) {
+      return false;
+    }
+
+    known.add(key);
+
+    return true;
+  }
+
+  public readonly looksOf(id: int): int[] {
+    const known = this.staticLooks.get(id);
+    if (known == undefined) {
+      return [];
+    }
+
+    return Array.from(known);
+  }
+
+  public noteGivenStatics(
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+    accesses: Read<CallAccess[]>,
+  ): void {
+    const roots = this.givenRoots(accesses);
+    if (roots.length == 0) {
+      return;
+    }
+
+    const args = this.ownershipCheck.staticCallOwnership.callArguments(expr);
+    const callees = this.ownershipCheck.staticCallOwnership.calleeIds(
+      callee,
+      info,
+      args,
+    );
+    if (callees.length == 0) {
+      return;
+    }
+
+    for (const root of roots) {
+      const key = this.ownershipCheck.staticWriteOwnership.universalKey(root);
+
+      this.ownershipCheck.ownershipCheckContext.givenStatics.add(key);
+      this.ownershipCheck.ownershipCheckContext.lookChecks.push({
+        home: this.ownershipCheck.ownershipCheckContext.home,
+        loc: expr.loc,
+        callees: callees.slice(),
+        key,
+        word: this.ownershipCheck.givenStaticOwnership.callText(callee),
+        other: this.ownershipCheck.placeOwnership.rootName(root),
+      });
+    }
+  }
+
+  private readonly givenRoots(accesses: Read<CallAccess[]>): int[] {
+    const roots: int[] = [];
+
+    for (const access of accesses) {
+      if (access.kind != LoanKind.Exclusive) {
+        continue;
+      }
+
+      for (const loan of access.loans) {
+        const root = loan.place.root;
+        if (this.isGivenStatic(root) && !roots.includes(root)) {
+          roots.push(root);
+        }
+      }
+    }
+
+    return roots;
+  }
+
+  private readonly isGivenStatic(root: int): boolean {
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (frame == undefined) {
+      return false;
+    }
+    if (frame.globals.has(root) || this.isModuleRoot(root)) {
+      return true;
+    }
+
+    const isTop = frame.code.kind == FrameKind.Module;
+
+    return (
+      isTop &&
+      this.ownershipCheck.variableOwnership.holdingOf(root) == Holding.Own
+    );
+  }
+
+  public reportStaticLooks(): Set<string> {
+    const checks = this.ownershipCheck.ownershipCheckContext.lookChecks.splice(
+      0,
+      this.ownershipCheck.ownershipCheckContext.lookChecks.length,
+    );
+    const reported = new Set<string>();
+
+    for (const check of checks) {
+      const site = `${check.home} ${check.loc}`;
+      if (reported.has(site) || !this.isLookedBy(check)) {
+        continue;
+      }
+
+      reported.add(site);
+      this.ownershipCheck.errors.write(
+        check.home,
+        check.loc,
+        Code.OwnStaticPartGiven,
+        {
+          word: check.word,
+          other: check.other,
+        },
+      );
+    }
+
+    return reported;
+  }
+
+  private readonly isLookedBy(check: Read<LookCheck>): boolean {
+    if (
+      this.ownershipCheck.staticReportOwnership.isChangedBy(
+        check.callees,
+        check.key,
+      )
+    ) {
+      return true;
+    }
+
+    return this.ownershipCheck.sharedLookOwnership
+      .touching(check.key)
+      .some((key) => this.isKeyLookedBy(check, key));
+  }
+
+  private readonly isKeyLookedBy(check: Read<LookCheck>, key: int): boolean {
+    for (const callee of check.callees) {
+      const looks = this.staticLooks.get(callee);
+      if (looks != undefined && looks.has(key)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public readonly overridesNamed(name: string): int[] {
+    const known = this.overrideIds.get(name);
+    if (known == undefined) {
+      return [];
+    }
+
+    return known.slice();
+  }
+
+  public noteOverride(name: string, id: int): void {
+    const known = this.overrideIds.get(name);
+    if (known != undefined) {
+      known.push(id);
+
+      return;
+    }
+
+    this.overrideIds.set(name, [id]);
+  }
+}

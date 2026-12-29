@@ -1,0 +1,201 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  LookClash,
+  Operand,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class LookFlowOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public checkLooks(
+    expr: Expr,
+    wanted: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const given = this.ownershipCheck.values.answers.typeOf(expr);
+    if (given == undefined || wanted == undefined || given.id == wanted.id) {
+      return;
+    }
+    if (expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.ObjectLit) {
+      return;
+    }
+
+    const isRead = mode == ParamMode.Read || mode == ParamMode.Lent;
+    const clash = this.lookClash(given, wanted, isRead, 0);
+    if (clash == undefined) {
+      return;
+    }
+
+    this.reportClash(expr, clash);
+  }
+
+  public checkEither(whole: Expr, part: Expr, operand: Read<Operand>): void {
+    const wanted = this.ownershipCheck.values.answers.typeOf(whole);
+
+    this.checkLooks(part, wanted, ParamMode.Own);
+    this.ownershipCheck.lentShareOwnership.checkLentShare(
+      part,
+      operand,
+      wanted,
+    );
+    this.ownershipCheck.guestLookOwnership.checkGuestSide(part, wanted);
+  }
+
+  public checkGiven(
+    arg: CallArgument,
+    wanted: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const expr = tree.exprOf(arg.exprId);
+    if (!arg.spread) {
+      return this.checkLooks(expr, wanted, mode);
+    }
+
+    const given = this.ownershipCheck.values.answers.typeOf(expr);
+    const isRead = mode == ParamMode.Read || mode == ParamMode.Lent;
+    if (isRead || given == undefined || wanted == undefined) {
+      return;
+    }
+    if (
+      this.ownershipCheck.lookArrayOwnership.isLookList(given) &&
+      !this.ownershipCheck.lookArrayOwnership.isLookList(wanted)
+    ) {
+      const list = this.ownershipCheck.values.types.store.arrayOf(wanted);
+
+      this.reportClash(expr, { given, wanted: list });
+    }
+  }
+
+  public reportClash(expr: Expr, clash: Read<LookClash>): void {
+    const word = this.ownershipCheck.placeOwnership.exprText(expr);
+    const first = this.ownershipCheck.values.types.typeText.typeText(
+      clash.given,
+    );
+    const second = this.ownershipCheck.values.types.typeText.typeText(
+      clash.wanted,
+    );
+    let code = Code.OwnListAsLooks;
+
+    if (this.ownershipCheck.lookArrayOwnership.holdsLooks(clash.given)) {
+      code = Code.OwnLooksAsOwn;
+    }
+
+    this.ownershipCheck.ownershipCheckContext.clashed.add(expr.id);
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      expr.loc,
+      code,
+      { word, first, second },
+    );
+  }
+
+  private lookClash(
+    given: Type,
+    wanted: Type,
+    isRead: boolean,
+    depth: int,
+  ): LookClash | undefined {
+    if (depth > 8 || given.id == wanted.id) {
+      return undefined;
+    }
+    if (
+      !this.ownershipCheck.lookArrayOwnership.holdsLooks(given) &&
+      !this.ownershipCheck.lookArrayOwnership.holdsLooks(wanted)
+    ) {
+      return undefined;
+    }
+
+    const source =
+      this.ownershipCheck.values.types.typeQuestions.definedType(given);
+    const target =
+      this.ownershipCheck.values.types.typeQuestions.definedType(wanted);
+    const isOpen =
+      target.kind == TypeKind.TypeParameter ||
+      target.kind == TypeKind.Unknown ||
+      target.kind == TypeKind.Json;
+    if (isOpen) {
+      return this.openClash(source, target, isRead);
+    }
+    if (source.kind == TypeKind.Union || target.kind == TypeKind.Union) {
+      return this.partClash(source, target, isRead, depth);
+    }
+
+    const isSame =
+      this.ownershipCheck.lookArrayOwnership.isLookPart(source) ==
+      this.ownershipCheck.lookArrayOwnership.isLookPart(target);
+    if (!isSame && !isRead && this.isSameShape(source, target)) {
+      return { given: source, wanted: target };
+    }
+
+    for (const pair of this.ownershipCheck.values.types.pairRelation.innerPairs(
+      source,
+      target,
+    )) {
+      const found = this.lookClash(pair.given, pair.wanted, false, depth + 1);
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private openClash(
+    given: Type,
+    wanted: Type,
+    isRead: boolean,
+  ): LookClash | undefined {
+    if (isRead || !this.ownershipCheck.lookArrayOwnership.holdsLooks(given)) {
+      return undefined;
+    }
+
+    return { given, wanted };
+  }
+
+  private partClash(
+    given: Type,
+    wanted: Type,
+    isRead: boolean,
+    depth: int,
+  ): LookClash | undefined {
+    const sources =
+      this.ownershipCheck.values.types.typeQuestions.definedParts(given);
+    const targets =
+      this.ownershipCheck.values.types.typeQuestions.definedParts(wanted);
+
+    for (const source of sources) {
+      let found: LookClash | undefined = undefined;
+
+      for (const target of targets) {
+        const clash = this.lookClash(source, target, isRead, depth + 1);
+        if (clash == undefined && this.isSameShape(source, target)) {
+          found = undefined;
+
+          break;
+        }
+
+        found = found ?? clash;
+      }
+
+      if (found != undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  private readonly isSameShape(first: Type, second: Type): boolean {
+    return first.kind == second.kind;
+  }
+}

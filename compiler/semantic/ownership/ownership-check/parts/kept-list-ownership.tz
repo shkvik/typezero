@@ -1,0 +1,236 @@
+import {
+  AssignExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BlockStmt,
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { TypeKind } from "../../../../program/type/types/type.types.tz";
+import { SwappedPlaces } from "../../../code/expression-types/types/expression-types.types.tz";
+import { kFilterName } from "../../../code/expression-types/const/expression-types.const.tz";
+import { kHiddenMark } from "../../../code/source-texts/const/source-texts.const.tz";
+import {
+  Holding,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class KeptListOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public ownFilterResult(
+    call: CallExpr,
+    receiver: Read<Operand | undefined>,
+  ): Operand {
+    const isOwn =
+      receiver != undefined &&
+      receiver.kind == OperandKind.Fresh &&
+      receiver.loans.length == 0;
+    const type = this.ownershipCheck.values.answers.typeOf(call);
+    if (!isOwn && type != undefined && type.kind == TypeKind.Array) {
+      const item = this.ownershipCheck.values.types.store.itemOf(type);
+      const given = this.ownershipCheck.values.types.store.lentArrayOf(item);
+
+      this.ownershipCheck.lookFlowOwnership.reportClash(call, {
+        given,
+        wanted: type,
+      });
+    }
+
+    return this.ownershipCheck.expressionOwnership.freshOperand(call.loc);
+  }
+
+  public walkedKeptFilter(expr: AssignExpr): boolean {
+    if (!this.isKeptFilter(expr)) {
+      return false;
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const target = tree.exprOf(expr.targetId);
+
+    this.ownershipCheck.looseValueOwnership.evaluateWhole(
+      tree.exprOf(expr.valueId),
+    );
+    this.ownershipCheck.valueOwnership.changePlaceOf(target, expr.loc);
+    this.ownershipCheck.values.keptListTypes.noteKeptFilter(expr.id);
+
+    return true;
+  }
+
+  private isKeptFilter(expr: AssignExpr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const call = tree.exprOf(expr.valueId);
+    const target = tree.exprOf(expr.targetId);
+
+    return expr.op == undefined && this.isFilterOf(call, target);
+  }
+
+  public isFilterOf(call: Expr, target: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const member = this.ownershipCheck.calleeOwnership.calleeMember(call);
+    if (member == undefined || member.name != kFilterName) {
+      return false;
+    }
+
+    const list = tree.exprOf(member.objectId);
+    if (member.optional) {
+      return false;
+    }
+    if (!this.ownershipCheck.values.types.pathRules.isSamePath(target, list)) {
+      return false;
+    }
+
+    const given = this.ownershipCheck.values.answers.typeOf(list);
+    const made = this.ownershipCheck.values.answers.typeOf(call);
+    if (given?.kind != TypeKind.Array || made?.kind != TypeKind.Array) {
+      return false;
+    }
+
+    const store = this.ownershipCheck.values.types.store;
+    const isSame = store.itemOf(given).id == store.itemOf(made).id;
+    const isLooked =
+      this.ownershipCheck.values.keptListTypes.isPlainOwnList(given) &&
+      this.ownershipCheck.lookArrayOwnership.isLookList(made);
+
+    return isSame && isLooked && this.isOwnTarget(target);
+  }
+
+  private readonly isOwnTarget(target: Expr): boolean {
+    if (target.kind == ExprKind.Member) {
+      return true;
+    }
+    if (target.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const key = this.ownershipCheck.useOwnership.keyOfName(target);
+
+    return (
+      key != undefined &&
+      this.ownershipCheck.variableOwnership.holdingOf(key) == Holding.Own
+    );
+  }
+
+  public walkedItemSwap(stmt: BlockStmt): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const places = this.swappedPlaces(tree.stmtsOf(stmt.bodyList));
+    if (places == undefined) {
+      return false;
+    }
+
+    const { first, second } = places;
+
+    this.ownershipCheck.valueOwnership.changePlaceOf(first, first.loc);
+    this.ownershipCheck.valueOwnership.changePlaceOf(second, second.loc);
+    this.ownershipCheck.callOwnership.checkMemHeld(first);
+    this.ownershipCheck.callOwnership.checkMemHeld(second);
+    this.ownershipCheck.values.keptListTypes.noteItemSwap(
+      stmt.id,
+      first,
+      second,
+    );
+
+    return true;
+  }
+
+  private swappedPlaces(body: Read<Stmt[]>): SwappedPlaces | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const made = body[0];
+    if (body.length != 3 || made?.kind != StmtKind.VarDecl) {
+      return undefined;
+    }
+
+    const decls = tree.declaratorsOf(made.declsList);
+    const one = decls[0];
+    const other = decls[1];
+    if (one == undefined || other == undefined || decls.length != 2) {
+      return undefined;
+    }
+
+    const first = this.filledFrom(body[1], one.name);
+    const second = this.filledFrom(body[2], other.name);
+    const given = tree.exprAt(one.initId);
+    const back = tree.exprAt(other.initId);
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+    if (given == undefined || back == undefined) {
+      return undefined;
+    }
+
+    const isCrossed =
+      this.ownershipCheck.values.types.pathRules.isSamePath(first, back) &&
+      this.ownershipCheck.values.types.pathRules.isSamePath(second, given);
+    if (!isCrossed || !this.areOwnParts(first, second, given)) {
+      return undefined;
+    }
+
+    return { first: back, second: given };
+  }
+
+  private readonly filledFrom(
+    stmt: Stmt | undefined,
+    name: string,
+  ): Expr | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (stmt?.kind != StmtKind.Expr || !name.startsWith(kHiddenMark)) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(stmt.exprId);
+    if (expr.kind != ExprKind.Assign || expr.op != undefined) {
+      return undefined;
+    }
+
+    const value = tree.exprOf(expr.valueId);
+    if (value.kind != ExprKind.Name || value.name != name) {
+      return undefined;
+    }
+
+    return tree.exprOf(expr.targetId);
+  }
+
+  private areOwnParts(first: Expr, second: Expr, given: Expr): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const type = this.ownershipCheck.values.answers.typeOf(given);
+    if (
+      type == undefined ||
+      this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      return false;
+    }
+    if (first.kind == ExprKind.Index && second.kind == ExprKind.Index) {
+      const list = tree.exprOf(first.objectId);
+      const other = tree.exprOf(second.objectId);
+      const holder = this.ownershipCheck.values.answers.typeOf(list);
+
+      return (
+        holder != undefined &&
+        this.ownershipCheck.values.keptListTypes.isPlainOwnList(holder) &&
+        this.ownershipCheck.values.types.pathRules.isSamePath(list, other)
+      );
+    }
+    if (first.kind != ExprKind.Member || second.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(first.objectId);
+    const other = tree.exprOf(second.objectId);
+
+    return (
+      first.name != second.name &&
+      this.ownershipCheck.values.types.pathRules.isSamePath(object, other)
+    );
+  }
+}

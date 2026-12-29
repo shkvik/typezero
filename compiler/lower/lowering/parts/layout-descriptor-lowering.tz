@@ -1,0 +1,153 @@
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kFlagType,
+  kLayoutHead,
+  kPointerType,
+  kHolderLayoutFlag,
+} from "../const/lowering.const.tz";
+import { LayoutField, LayoutShape } from "../types/lowering.types.tz";
+import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
+import {
+  kPoolsFile,
+  kSharedHolderMark,
+} from "../../../semantic/shared-values/const/shared-values.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class LayoutDescriptorLowering {
+  private readonly cTexts: Map<string, LLVMValue>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.cTexts = new Map<string, LLVMValue>();
+  }
+
+  public layoutDescriptor(
+    shape: Read<LayoutShape>,
+    drop: LLVMValue,
+    placed: Read<LayoutField[]>,
+    classId: int,
+    methods: Read<LLVMValue[]>,
+  ): LLVMValue {
+    const entries: LLVMValue[] = [];
+    const name = shape.name;
+    const title = this.layoutTitle(name);
+
+    for (const field of shape.fields) {
+      if (this.lowering.dateLowering.isStatusDate(shape, field)) {
+        continue;
+      }
+
+      const spot = placed.find((one) => one.name == field.name);
+      const type =
+        this.lowering.descriptorLowering.descriptor(field.type) ??
+        this.lowering.ir.zero(kPointerType);
+      const offset = spot?.offset ?? 0;
+
+      entries.push(
+        this.lowering.ir.constStruct([
+          this.cText(field.name),
+          this.lowering.ir.integer(
+            kFlagType,
+            `${this.lowering.functionTitleLowering.byteCount(field.name)}`,
+          ),
+          this.lowering.ir.integer(kFlagType, `${offset}`),
+          type,
+        ]),
+      );
+    }
+
+    const entry = "{ ptr, i32, i32, ptr }";
+    const written = entries.length;
+
+    if (shape.flags == kHolderLayoutFlag) {
+      entries.push(this.poolEntry(name));
+    }
+
+    const count = entries.length;
+    const tableName = this.lowering.ir.uniqueName(`tz.fields.${title}.`);
+    const tableType = `[${count} x ${entry}]`;
+    const values = this.lowering.ir.constArray(entry, entries);
+    const table = this.lowering.ir.global(tableName, tableType, values, true);
+    const head = this.lowering.ir.constStruct([
+      drop,
+      table,
+      this.lowering.ir.integer(kFlagType, `${written}`),
+      this.lowering.ir.integer(kFlagType, `${shape.flags}`),
+      this.nameText(name),
+      this.lowering.ir.integer(
+        kFlagType,
+        `${this.lowering.functionTitleLowering.byteCount(name)}`,
+      ),
+      this.lowering.ir.integer(kFlagType, `${classId}`),
+    ]);
+    const slots = this.lowering.ir.constArray(kPointerType, methods);
+    const mark =
+      this.lowering.loweringContext.layoutMarks.get(classId) ??
+      this.lowering.ir.zero(kPointerType);
+    const descriptor = this.lowering.ir.constStruct([head, mark, slots]);
+    const globalName = this.lowering.ir.uniqueName(`tz.layout.${title}.`);
+    const globalType = `{ ${kLayoutHead}, ptr, [${methods.length} x ptr] }`;
+
+    return this.lowering.ir.global(globalName, globalType, descriptor, true);
+  }
+
+  private poolEntry(holder: string): LLVMValue {
+    const tree = this.lowering.values.types.program.tree;
+    const name = holder.slice(0, -kSharedHolderMark.length);
+    const none = this.lowering.ir.integer(kFlagType, "0");
+    const empty = this.lowering.ir.zero(kPointerType);
+    const home = this.lowering.values.types.program.modules.find((one) =>
+      one.source.path.endsWith(kPoolsFile),
+    );
+    let pool = empty;
+
+    for (const item of tree.stmtsOf(home?.file.itemsList)) {
+      if (item.kind != StmtKind.VarDecl || home == undefined) {
+        continue;
+      }
+
+      for (const decl of tree.declaratorsOf(item.declsList)) {
+        const place = this.lowering.loweringContext.places.get(
+          this.lowering.framePlaces.placeKey(home.id, decl.loc),
+        );
+        if (decl.name == name && place != undefined) {
+          pool = place.pointer;
+        }
+      }
+    }
+
+    return this.lowering.ir.constStruct([pool, none, none, empty]);
+  }
+
+  public readonly layoutTitle(name: string): string {
+    if (name.length == 0) {
+      return "object";
+    }
+
+    return name;
+  }
+
+  private nameText(name: string): LLVMValue {
+    if (name.length == 0) {
+      return this.lowering.ir.zero(kPointerType);
+    }
+
+    return this.cText(name);
+  }
+
+  public cText(text: string): LLVMValue {
+    const known = this.cTexts.get(text);
+    if (known != undefined) {
+      return known;
+    }
+
+    const bytes = Buffer.from(text, "utf8");
+    const name = this.lowering.ir.uniqueName(".name.");
+    const data = this.lowering.ir.bytes(bytes, true);
+    const array = `[${bytes.length + 1} x i8]`;
+    const global = this.lowering.ir.global(name, array, data, true);
+
+    this.cTexts.set(text, global);
+
+    return global;
+  }
+}

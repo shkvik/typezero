@@ -1,0 +1,291 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { SourceError } from "../../../../diagnostic/types/message.types.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  CallbackMode,
+  FunctionFrame,
+  Holding,
+  Loan,
+  Operand,
+  OperandKind,
+  ParamMode,
+  Place,
+} from "../types/ownership-check.types.tz";
+import { kThisKey } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ReturnOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public walkReturn(value: Expr | undefined, loc: int): void {
+    const result = this.ownershipCheck.variableOwnership.frameResult();
+    if (value == undefined || result == undefined) {
+      this.ownershipCheck.filledPlaceOwnership.freeAll();
+      this.ownershipCheck.ownershipCheckContext.state.isDead = true;
+
+      return;
+    }
+
+    const isLending =
+      this.ownershipCheck.typedCalleeOwnership.isLendingMode(result);
+    const wanted = this.ownershipCheck.wideningOwnership.wantedResult();
+
+    this.ownershipCheck.lookFlowOwnership.checkLooks(
+      value,
+      wanted,
+      ParamMode.Own,
+    );
+    if (!isLending) {
+      this.ownershipCheck.wideningOwnership.widenFor(value, wanted);
+      this.ownershipCheck.choiceOwnership.noteChoice(value);
+    } else if (
+      wanted != undefined &&
+      this.ownershipCheck.lookArrayOwnership.holdsLooks(wanted)
+    ) {
+      this.ownershipCheck.ownershipCheckContext.literalWanted.set(
+        value.id,
+        wanted,
+      );
+    }
+
+    const mark = this.ownershipCheck.ownershipCheckContext.looseValues.length;
+
+    this.ownershipCheck.keptCodeOwnership.noteReturnedArrow(value);
+
+    const operand = this.ownershipCheck.looseValueOwnership.evaluateFor(
+      value,
+      CallbackMode.Kept,
+    );
+
+    if (isLending) {
+      this.ownershipCheck.lentShareOwnership.checkLentShare(
+        value,
+        operand,
+        wanted,
+      );
+      this.ownershipCheck.guestLookOwnership.checkGuest(value, wanted);
+      this.ownershipCheck.widerLookOwnership.checkWiderReturn(
+        value,
+        operand,
+        wanted,
+      );
+      this.returnBorrow(operand, value);
+    } else {
+      this.returnOwn(operand, value);
+    }
+
+    this.ownershipCheck.looseValueOwnership.freeReturned(value, mark);
+    this.ownershipCheck.filledPlaceOwnership.freeAll();
+    this.ownershipCheck.ownershipCheckContext.state.isDead = true;
+  }
+
+  private returnOwn(operand: Read<Operand>, value: Expr): void {
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+    if (operand.kind == OperandKind.Borrowed) {
+      const firstRoot = this.firstLoanRoot(operand.loans);
+
+      this.reportReturnPart(value, firstRoot);
+
+      return;
+    }
+    if (this.ownershipCheck.lookArrayOwnership.isKeptLook(operand, value)) {
+      return this.reportReturnLook(operand, value);
+    }
+    if (operand.kind != OperandKind.Place || place == undefined) {
+      return;
+    }
+
+    const root = this.ownershipCheck.variableOwnership.variableOf(place.root);
+    if (root == undefined) {
+      return;
+    }
+
+    const holding = root.holding;
+    const name = root.name;
+    const firstRoot = this.firstLoanRoot(root.loans);
+    if (holding == Holding.Borrow) {
+      this.reportReturnPart(value, firstRoot);
+
+      return;
+    }
+    const isTaken =
+      holding == Holding.Own ||
+      holding == Holding.Global ||
+      holding == Holding.Static ||
+      holding == Holding.Copy;
+    if (isTaken) {
+      this.ownershipCheck.valueOwnership.take(operand, value);
+
+      return;
+    }
+    if (place.depth == 0) {
+      this.ownershipCheck.valueOwnership.reportLentTaken(
+        place.root,
+        place,
+        value.loc,
+      );
+
+      return;
+    }
+
+    const word = this.ownershipCheck.placeOwnership.exprText(value);
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      value.loc,
+      Code.OwnReturnPart,
+      {
+        word,
+        other: name,
+      },
+    );
+  }
+
+  private reportReturnLook(operand: Read<Operand>, value: Expr): void {
+    const isKnown = this.ownershipCheck.ownershipCheckContext.clashed.has(
+      value.id,
+    );
+    if (isKnown || operand.kind != OperandKind.Fresh) {
+      return this.ownershipCheck.lookArrayOwnership.reportKeptLook(value);
+    }
+    if (value.kind != ExprKind.Call) {
+      return this.ownershipCheck.lookArrayOwnership.reportKeptLook(value);
+    }
+
+    const root = this.firstLoanRoot(operand.loans);
+
+    this.reportReturnPart(value, root);
+  }
+
+  private readonly firstLoanRoot(loans: Read<Loan[]>): int | undefined {
+    const first = loans[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    return first.place.root;
+  }
+
+  private reportReturnPart(value: Expr, root: int | undefined): void {
+    const word = this.ownershipCheck.placeOwnership.exprText(value);
+    let other: string = "another value";
+
+    if (root != undefined) {
+      other = this.ownershipCheck.placeOwnership.rootName(root);
+    }
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      value.loc,
+      Code.OwnReturnPart,
+      {
+        word,
+        other,
+      },
+    );
+  }
+
+  private returnBorrow(operand: Read<Operand>, value: Expr): void {
+    const problem = this.returnBorrowProblem(operand, value);
+
+    this.ownershipCheck.errors.writeFound(
+      this.ownershipCheck.ownershipCheckContext.home,
+      problem,
+    );
+    this.ownershipCheck.staticWriteOwnership.noteLentGlobals(operand, value);
+  }
+
+  private returnBorrowProblem(
+    operand: Read<Operand>,
+    value: Expr,
+  ): SourceError | undefined {
+    const isMade = this.isMadeList(value);
+    const frame = this.ownershipCheck.variableOwnership.frame();
+    if (frame == undefined) {
+      return undefined;
+    }
+
+    const fresh: SourceError = {
+      code: Code.OwnFreshBorrow,
+      loc: value.loc,
+      details: {},
+    };
+    if (this.ownershipCheck.flowOwnership.isTemporary(operand) && !isMade) {
+      return fresh;
+    }
+
+    const loans = this.returnedLoans(operand);
+
+    for (const loan of loans) {
+      const root = loan.place.root;
+      const variable = this.ownershipCheck.variableOwnership.variableOf(root);
+      const isGlobal =
+        variable != undefined &&
+        (variable.holding == Holding.Global ||
+          variable.holding == Holding.Static);
+      if (variable == undefined || isGlobal) {
+        continue;
+      }
+      if (variable.holding == Holding.Own && !frame.outer.has(root)) {
+        return fresh;
+      }
+
+      const problem = this.sourceProblem(frame, root, value.loc);
+      if (problem != undefined) {
+        return problem;
+      }
+    }
+
+    return undefined;
+  }
+
+  private isMadeList(value: Expr): boolean {
+    if (value.kind == ExprKind.ArrayLit) {
+      return this.ownershipCheck.ownershipCheckContext.literalWanted.has(
+        value.id,
+      );
+    }
+
+    return this.ownershipCheck.lookArrayOwnership.isLookSource(value);
+  }
+
+  private readonly returnedLoans(operand: Read<Operand>): Loan[] {
+    if (operand.kind == OperandKind.Fresh) {
+      return operand.loans.slice();
+    }
+
+    return this.ownershipCheck.ruleOwnership.heldLoans(operand);
+  }
+
+  private readonly sourceProblem(
+    frame: Read<FunctionFrame>,
+    root: int,
+    loc: int,
+  ): SourceError | undefined {
+    if (frame.lentParams.size > 0) {
+      if (frame.lentParams.has(root)) {
+        return undefined;
+      }
+
+      const other = this.ownershipCheck.placeOwnership.rootName(root);
+      const details = { word: "its Lent parameters", other };
+
+      return { code: Code.OwnReturnSource, loc, details };
+    }
+    if (frame.variables.has(kThisKey)) {
+      if (root == kThisKey) {
+        return undefined;
+      }
+
+      const other = this.ownershipCheck.placeOwnership.rootName(root);
+      const details = { word: "this", other };
+
+      return { code: Code.OwnReturnSource, loc, details };
+    }
+
+    return { code: Code.OwnLentMissing, loc, details: {} };
+  }
+}

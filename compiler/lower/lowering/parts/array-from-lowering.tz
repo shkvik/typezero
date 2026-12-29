@@ -1,0 +1,148 @@
+import {
+  CallExpr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kArrayName,
+  kArraySlice,
+  kArraySliceLent,
+  kFlagType,
+  kFromName,
+  kIntType,
+  kMapPairsName,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ArrayFromLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isArrayFrom(member: MemberExpr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+
+    return (
+      object.kind == ExprKind.Name &&
+      object.name == kArrayName &&
+      member.name == kFromName
+    );
+  }
+
+  public arrayFrom(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const source = tree.argumentsOf(call.argsList)[0];
+    if (source == undefined || tree.argumentsOf(call.argsList).length != 1) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call of Array.from",
+      );
+
+      return undefined;
+    }
+
+    const expr = tree.exprOf(source.exprId);
+    const type = this.lowering.chainLowering.typeIn(frame, expr);
+    const exprExpr = tree.exprOf(source.exprId);
+    const generated = this.lowering.generatorLowering.generatorItems(
+      frame,
+      expr,
+    );
+    if (generated != undefined) {
+      return generated;
+    }
+
+    const listed = this.lowering.dictSourceLowering.listedDict(exprExpr);
+    if (listed != undefined) {
+      return this.lowering.dictSourceLowering.dictItems(
+        frame,
+        tree.exprOf(listed.objectId),
+        this.lowering.dictSourceLowering.isKeyList(listed),
+      );
+    }
+    if (
+      type != undefined &&
+      this.lowering.dictSourceLowering.isPairsMap(type)
+    ) {
+      return this.lowering.mapLowering.mapListed(
+        frame,
+        kMapPairsName,
+        expr,
+        type,
+      );
+    }
+    if (type != undefined && type.kind == TypeKind.Dict) {
+      const sourceExpr = tree.exprOf(source.exprId);
+
+      return this.lowering.dictSourceLowering.dictItems(
+        frame,
+        sourceExpr,
+        true,
+      );
+    }
+    if (type != undefined && this.lowering.typeLowering.isString(type)) {
+      const string = this.lowering.values.types.store.plain(TypeKind.String);
+      const units = this.lowering.values.types.store.arrayOf(string);
+
+      return this.lowering.elementTargetLowering.textSpread(
+        frame,
+        tree.exprOf(source.exprId),
+        units,
+      );
+    }
+    if (type == undefined || type.kind != TypeKind.Array) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call of Array.from",
+      );
+
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(source.exprId),
+    );
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const result = this.lowering.chainLowering.typeOf(call) ?? type;
+    const isLent = this.lowering.ownDropLowering.isLookingArray(result);
+    const picked = this.lowering.operatorLowering.pick(
+      isLent,
+      kArraySliceLent,
+      kArraySlice,
+    );
+    const name = this.lowering.runtimeHelperLowering.countsHelper(picked);
+    const copying = this.lowering.ir.declare(name, kPointerType, [
+      kPointerType,
+      kIntType,
+      kIntType,
+      kFlagType,
+    ]);
+    const zero = this.lowering.ir.zero(kIntType);
+    const none = this.lowering.ir.zero(kFlagType);
+    const copy = frame.made.call(copying, [given.value, zero, zero, none]);
+    const tz = this.fromType(result, type);
+
+    this.lowering.ledgerLowering.copyNoted(copy, tz);
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return { type: kPointerType, value: copy, tz, owned: true };
+  }
+
+  private fromType(result: Type, source: Type): Type {
+    if (this.lowering.ownDropLowering.isLookingArray(result)) {
+      return result;
+    }
+
+    return source;
+  }
+}

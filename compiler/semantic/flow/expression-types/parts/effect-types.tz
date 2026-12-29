@@ -1,0 +1,392 @@
+import { replace } from "tz:mem";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  NewExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { VarDeclarator } from "../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  BoundEdge,
+  ValueDraft,
+} from "../../../code/expression-types/types/expression-types.types.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import { kEveryPath } from "../../../code/expression-types/const/expression-types.const.tz";
+import { kLengthName } from "../../../code/expression-shapes/const/expression-shapes.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class EffectTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public callEffects(call: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+
+    this.receiverSeen(call, module);
+    this.expressionTypes.classRuleTypes.placeTargetsCheck(call, module);
+    this.stepEffects(call, module);
+    this.closureEffects(args, module);
+  }
+
+  private receiverSeen(call: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (this.expressionTypes.answers.typeOf(object) == undefined) {
+      this.expressionTypes.expressionTyping.peekType(object, module);
+    }
+  }
+
+  public newEffects(made: NewExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const args = tree.argumentsOf(made.argsList);
+
+    this.stepEffects(made, module);
+    this.closureEffects(args, module);
+  }
+
+  public laterEffects(module: int): void {
+    this.expressionTypes.changeTypes.forgetCallChanged(module);
+    this.forgetReached([kEveryPath]);
+  }
+
+  public hiddenEffects(module: int): void {
+    this.expressionTypes.changeTypes.forgetCallChanged(module);
+    this.expressionTypes.globalTypes.exposeFacts(module);
+    this.forgetExposed();
+  }
+
+  public walkEffects(iterable: Expr, module: int): void {
+    if (this.expressionTypes.stepTypes.isOwnWalk(iterable, module)) {
+      const reached = this.expressionTypes.sourceTypes.reachOf(
+        iterable,
+        module,
+      );
+
+      this.hiddenEffects(module);
+      this.forgetReached(reached);
+    }
+  }
+
+  public declaredEffects(decl: VarDeclarator, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const init = tree.exprAt(decl.initId);
+    if (
+      init != undefined &&
+      this.expressionTypes.expressionTypesContext.doors.has(
+        `${module} ${decl.loc}`,
+      )
+    ) {
+      this.forgetChangedIn(init, module);
+    }
+  }
+
+  private stepEffects(step: Expr, module: int): void {
+    this.expressionTypes.freedFactTypes.madeEffects(step, module);
+
+    if (step.kind == ExprKind.Call) {
+      this.expressionTypes.elementPathTypes.forgetMoved(step);
+    }
+
+    if (this.expressionTypes.stepTypes.isOwnStep(step, module)) {
+      const reached = this.expressionTypes.sourceTypes.reachedPaths(
+        step,
+        module,
+      );
+
+      this.hiddenEffects(module);
+      this.forgetReached(reached);
+
+      return;
+    }
+    if (step.kind == ExprKind.Call) {
+      this.forgetResized(step, module);
+      this.forgetPlaces(step, module);
+      this.expressionTypes.freedFactTypes.givenEffects(step, module);
+    }
+  }
+
+  private closureEffects(args: Read<CallArgument[]>, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const arg of args) {
+      const expr = tree.exprOf(arg.exprId);
+      if (expr.kind == ExprKind.Function) {
+        this.forgetChangedIn(expr, module);
+      }
+    }
+  }
+
+  private forgetChangedIn(expr: Expr, module: int): void {
+    const draft = this.expressionTypes.changeTypes.emptyDraft();
+
+    this.expressionTypes.valueIndexTypes.indexExpression(expr, draft);
+
+    for (const change of draft.changes) {
+      const target =
+        this.expressionTypes.types.boundRules.changedTarget(change);
+      if (target != undefined) {
+        this.forgetTarget(target, module);
+      }
+    }
+
+    this.forgetSteps(draft, module);
+  }
+
+  public readonly hasEffects(expr: Expr): boolean {
+    const draft = this.expressionTypes.changeTypes.emptyDraft();
+
+    this.expressionTypes.valueIndexTypes.indexExpression(expr, draft);
+
+    return draft.calls.length > 0 || draft.changes.length > 0;
+  }
+
+  public factsAfter(
+    facts: Own<Map<string, Type>>,
+    expr: Expr,
+    module: int,
+  ): Map<string, Type> {
+    if (facts.size == 0) {
+      return facts;
+    }
+
+    const before = replace(
+      this.expressionTypes.expressionTypesContext.facts,
+      facts,
+    );
+
+    this.forgetChangedIn(expr, module);
+
+    return replace(this.expressionTypes.expressionTypesContext.facts, before);
+  }
+
+  public forgetParts(changes: Read<Expr[]>, module: int): void {
+    for (const change of changes) {
+      const target =
+        this.expressionTypes.types.boundRules.changedTarget(change);
+      if (target != undefined && target.kind != ExprKind.Name) {
+        this.forgetTarget(target, module);
+      }
+    }
+  }
+
+  public forgetSteps(draft: Read<ValueDraft>, module: int): void {
+    this.expressionTypes.freedFactTypes.replacedEffects(draft, module);
+
+    for (const step of draft.calls) {
+      this.stepEffects(step, module);
+    }
+    for (const walk of draft.walks) {
+      this.walkEffects(walk, module);
+    }
+  }
+
+  private forgetTarget(target: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    this.expressionTypes.changeTypes.forgetPatterned(target, module);
+
+    switch (target.kind) {
+      case ExprKind.Member:
+        this.expressionTypes.writtenNameTypes.forgetFieldsNamed(target, module);
+        this.forgetCutLength(target, module);
+
+        return;
+      case ExprKind.Index: {
+        const object = tree.exprOf(target.objectId);
+        const key = this.expressionTypes.flowTypes.pathKey(object, module);
+        if (key != undefined) {
+          this.expressionTypes.changeTypes.forgetFacts(key);
+        }
+
+        this.expressionTypes.writtenNameTypes.forgetKeyed(target, module);
+
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  public forgetCutLength(target: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (target.kind != ExprKind.Member || target.name != kLengthName) {
+      return;
+    }
+
+    const object = tree.exprOf(target.objectId);
+    const reached = this.expressionTypes.sourceTypes.reachOf(object, module);
+
+    this.expressionTypes.elementPathTypes.forgetElements();
+    this.forgetLengths(reached);
+  }
+
+  private forgetResized(call: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const isGrowing = this.expressionTypes.types.methodNames
+      .growingMethods()
+      .has(callee.name);
+    if (
+      !isGrowing &&
+      !this.expressionTypes.types.methodNames
+        .shorteningMethods()
+        .has(callee.name)
+    ) {
+      return;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const reached = this.expressionTypes.sourceTypes.reachOf(object, module);
+    if (isGrowing) {
+      return this.forgetMostLengths(reached);
+    }
+
+    this.forgetLengths(reached);
+  }
+
+  private forgetPlaces(call: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (!this.expressionTypes.stepTypes.isPlaceCall(callee, module)) {
+      return;
+    }
+
+    for (const arg of tree.argumentsOf(call.argsList)) {
+      const expr = tree.exprOf(arg.exprId);
+      const reached = this.expressionTypes.sourceTypes.reachOf(expr, module);
+
+      this.forgetTarget(expr, module);
+      this.forgetReached(reached);
+    }
+  }
+
+  private forgetReached(reached: Read<string[]>): void {
+    const names = this.expressionTypes.writtenNameTypes.assignedFieldNames();
+    const survived: string[] = [];
+    const kept = new Map<string, Type>();
+
+    for (const [key, type] of this.expressionTypes.expressionTypesContext
+      .facts) {
+      const isUnder = this.expressionTypes.types.pathRules.isUnderAny(
+        key,
+        reached,
+      );
+      if (
+        isUnder &&
+        this.expressionTypes.writtenNameTypes.isWrittenPath(key, names)
+      ) {
+        continue;
+      }
+      if (isUnder) {
+        survived.push(key);
+      }
+
+      kept.set(key, type);
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = kept;
+    this.expressionTypes.writtenNameTypes.noteSurvived(survived);
+    this.forgetLengths(reached);
+  }
+
+  private forgetExposed(): void {
+    const names = this.expressionTypes.writtenNameTypes.assignedFieldNames();
+    const survived: string[] = [];
+    const kept = new Map<string, Type>();
+
+    for (const [key, type] of this.expressionTypes.expressionTypesContext
+      .facts) {
+      const edge = this.expressionTypes.types.boundRules.edgeOf(key);
+      const isWritten =
+        edge == undefined &&
+        this.expressionTypes.writtenNameTypes.isWrittenPath(key, names);
+      const isExposed =
+        (isWritten && this.expressionTypes.globalTypes.isShared(key)) ||
+        (edge != undefined && !this.isEdgeHeld(edge));
+      if (!isExposed) {
+        survived.push(key);
+        kept.set(key, type);
+      }
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = kept;
+    this.expressionTypes.writtenNameTypes.noteSurvived(survived);
+  }
+
+  private readonly isEdgeHeld(edge: BoundEdge): boolean {
+    return this.isTermHeld(edge.upper) && this.isTermHeld(edge.lower);
+  }
+
+  private readonly isTermHeld(term: string): boolean {
+    return (
+      this.expressionTypes.boundTypes.isFixedTerm(term) ||
+      this.expressionTypes.types.pathRules
+        .lengthPaths(term)
+        .every((path) => !this.expressionTypes.globalTypes.isShared(path))
+    );
+  }
+
+  private forgetLengths(reached: Read<string[]>): void {
+    const kept = new Map<string, Type>();
+
+    for (const [key, type] of this.expressionTypes.expressionTypesContext
+      .facts) {
+      const edge = this.expressionTypes.types.boundRules.edgeOf(key);
+      const isKept =
+        edge == undefined ||
+        (this.isLengthKept(edge.upper, reached) &&
+          this.isLengthKept(edge.lower, reached));
+      if (isKept) {
+        kept.set(key, type);
+      }
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = kept;
+  }
+
+  private forgetMostLengths(reached: Read<string[]>): void {
+    const kept = new Map<string, Type>();
+
+    for (const [key, type] of this.expressionTypes.expressionTypesContext
+      .facts) {
+      const edge = this.expressionTypes.types.boundRules.edgeOf(key);
+      if (edge == undefined || this.isLengthKept(edge.lower, reached)) {
+        kept.set(key, type);
+      }
+    }
+
+    this.expressionTypes.expressionTypesContext.facts = kept;
+  }
+
+  private readonly isLengthKept(
+    term: string,
+    reached: Read<string[]>,
+  ): boolean {
+    return (
+      this.expressionTypes.boundTypes.isFixedTerm(term) ||
+      this.expressionTypes.types.pathRules
+        .lengthPaths(term)
+        .every(
+          (path) =>
+            !this.expressionTypes.types.pathRules.isUnderAny(path, reached),
+        )
+    );
+  }
+}

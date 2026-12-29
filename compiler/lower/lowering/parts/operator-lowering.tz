@@ -1,0 +1,556 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import {
+  kBooleanType,
+  kDivisionByZero,
+  kDoubleType,
+  kIntType,
+  kPanic,
+  kPointerType,
+  kMathsModule,
+  kRuntimeModule,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { Lowering } from "../lowering.tz";
+
+export class OperatorLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public binary(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    switch (expr.op) {
+      case BinaryOp.LogAnd:
+      case BinaryOp.LogOr:
+        return this.logical(frame, expr);
+      case BinaryOp.Eq:
+      case BinaryOp.Ne:
+        if (this.isUndefinedTest(expr)) {
+          return this.lowering.optionalLowering.undefinedTest(frame, expr);
+        }
+
+        return this.lowering.comparisonLowering.comparison(frame, expr);
+      case BinaryOp.Lt:
+      case BinaryOp.Le:
+      case BinaryOp.Gt:
+      case BinaryOp.Ge:
+        return this.lowering.comparisonLowering.comparison(frame, expr);
+      case BinaryOp.Nullish:
+        return this.lowering.optionalLowering.nullish(frame, expr);
+      case BinaryOp.InstanceOf:
+        return this.lowering.classTestLowering.instanceTest(frame, expr);
+      case BinaryOp.In: {
+        const has =
+          this.lowering.recordTableLowering.tableHas(frame, expr) ??
+          this.lowering.keyTestLowering.partHas(frame, expr);
+        if (has == undefined) {
+          this.lowering.unloweredNotes.notLowered(
+            frame.module,
+            expr.loc,
+            "this operator",
+          );
+        }
+
+        return has;
+      }
+      default:
+        return this.arithmeticExpr(frame, expr);
+    }
+  }
+
+  private joinedTypeIn(frame: Frame, expr: BinaryExpr): Type | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.definedIn(frame, lhs);
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.definedIn(frame, rhs);
+    if (left == undefined || right == undefined) {
+      return undefined;
+    }
+
+    const isText =
+      this.lowering.typeLowering.isString(left) ||
+      this.lowering.typeLowering.isString(right);
+    if (expr.op == BinaryOp.Add && isText) {
+      return this.lowering.values.types.store.plain(TypeKind.String);
+    }
+    if (
+      this.lowering.decimalLowering.isDecimal(left) ||
+      this.lowering.decimalLowering.isDecimal(right)
+    ) {
+      return this.lowering.values.types.store.plain(TypeKind.Decimal);
+    }
+    if (
+      this.lowering.typeLowering.isDouble(left) ||
+      this.lowering.typeLowering.isDouble(right)
+    ) {
+      return this.lowering.values.types.store.plain(TypeKind.Double);
+    }
+    if (
+      this.lowering.typeLowering.isInteger(left) &&
+      this.lowering.typeLowering.isInteger(right)
+    ) {
+      return this.lowering.typeLowering.widened(left);
+    }
+
+    return undefined;
+  }
+
+  private definedIn(frame: Frame, expr: Expr): Type | undefined {
+    const type = this.lowering.chainLowering.typeIn(frame, expr);
+    if (type != undefined) {
+      return this.lowering.foreignLowering.definedOf(type);
+    }
+    if (expr.kind != ExprKind.Binary) {
+      return undefined;
+    }
+
+    return this.joinedTypeIn(frame, expr);
+  }
+
+  private readonly isUndefinedTest(expr: BinaryExpr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    return (
+      tree.exprOf(expr.lhsId).kind == ExprKind.Undefined ||
+      tree.exprOf(expr.rhsId).kind == ExprKind.Undefined
+    );
+  }
+
+  private arithmeticExpr(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type =
+      this.lowering.chainLowering.typeOf(expr) ??
+      this.joinedTypeIn(frame, expr);
+    if (type == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this operator",
+      );
+
+      return undefined;
+    }
+    if (expr.op == BinaryOp.Add && this.lowering.typeLowering.isString(type)) {
+      return this.lowering.textLowering.concatenated(frame, [], [expr]);
+    }
+    if (this.lowering.decimalLowering.isDecimal(type)) {
+      return this.lowering.decimalLowering.decimalArithmetic(frame, expr);
+    }
+
+    const span = this.lowering.dateLowering.datesSubtracted(frame, expr);
+    if (span != undefined) {
+      return span;
+    }
+
+    const isNumber =
+      this.lowering.typeLowering.isInteger(type) ||
+      this.lowering.typeLowering.isDouble(type);
+    if (!isNumber) {
+      const kind = this.lowering.typeLowering.kindName(type);
+
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        `an operator of type ${kind}`,
+      );
+
+      return undefined;
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.operand(frame, lhs, type);
+    const rhs = tree.exprOf(expr.rhsId);
+    const right = this.operand(frame, rhs, type);
+    if (left == undefined || right == undefined) {
+      return undefined;
+    }
+
+    return this.arithmetic(frame, expr.op, left, right, expr.loc);
+  }
+
+  public operand(frame: Frame, expr: Expr, type: Type): IrValue | undefined {
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.numberLowering.converted(
+      frame,
+      given,
+      this.lowering.typeLowering.widened(type),
+      expr.loc,
+    );
+  }
+
+  public arithmetic(
+    frame: Read<Frame>,
+    op: BinaryOp,
+    left: IrValue,
+    right: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const isDouble = left.type == kDoubleType;
+    const simple = this.simpleOpcode(op, isDouble);
+    if (simple != undefined) {
+      return this.operated(frame, simple, left, right);
+    }
+
+    switch (op) {
+      case BinaryOp.Div:
+        return this.integerDivision(frame, left, right, false);
+      case BinaryOp.Rem:
+        return this.integerDivision(frame, left, right, true);
+      case BinaryOp.Pow:
+        return this.power(frame, left, right);
+      case BinaryOp.Shl:
+      case BinaryOp.Shr:
+      case BinaryOp.UShr:
+        return this.shifted(frame, op, left, right, loc);
+      default:
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          loc,
+          "this operator",
+        );
+
+        return undefined;
+    }
+  }
+
+  private readonly simpleOpcode(
+    op: BinaryOp,
+    isDouble: boolean,
+  ): IrOpcode | undefined {
+    switch (op) {
+      case BinaryOp.Add:
+        return this.opcodeFor(isDouble, IrOpcode.FAdd, IrOpcode.Add);
+      case BinaryOp.Sub:
+        return this.opcodeFor(isDouble, IrOpcode.FSub, IrOpcode.Sub);
+      case BinaryOp.Mul:
+        return this.opcodeFor(isDouble, IrOpcode.FMul, IrOpcode.Mul);
+      case BinaryOp.BitAnd:
+        return IrOpcode.And;
+      case BinaryOp.BitOr:
+        return IrOpcode.Or;
+      case BinaryOp.BitXor:
+        return IrOpcode.Xor;
+      default:
+        return this.doubleOpcode(op, isDouble);
+    }
+  }
+
+  private readonly doubleOpcode(
+    op: BinaryOp,
+    isDouble: boolean,
+  ): IrOpcode | undefined {
+    if (!isDouble) {
+      return undefined;
+    }
+    if (op == BinaryOp.Div) {
+      return IrOpcode.FDiv;
+    }
+    if (op == BinaryOp.Rem) {
+      return IrOpcode.FRem;
+    }
+
+    return undefined;
+  }
+
+  public readonly opcodeFor(
+    isFirst: boolean,
+    first: IrOpcode,
+    second: IrOpcode,
+  ): IrOpcode {
+    if (isFirst) {
+      return first;
+    }
+
+    return second;
+  }
+
+  public readonly pick(
+    isFirst: boolean,
+    first: string,
+    second: string,
+  ): string {
+    if (isFirst) {
+      return first;
+    }
+
+    return second;
+  }
+
+  private readonly operated(
+    frame: Read<Frame>,
+    opcode: IrOpcode,
+    left: IrValue,
+    right: IrValue,
+  ): IrValue {
+    const value = frame.made.binary(opcode, left.value, right.value);
+
+    return { type: left.type, value, tz: left.tz };
+  }
+
+  private integerDivision(
+    frame: Read<Frame>,
+    left: IrValue,
+    right: IrValue,
+    isRemainder: boolean,
+  ): IrValue {
+    const type = left.type;
+    const zero = this.lowering.ir.zero(type);
+    const isZero = frame.made.integerCompare(
+      IrIntPredicate.Equal,
+      right.value,
+      zero,
+    );
+    const fails = frame.made.block("div.zero");
+    const goes = frame.made.block("div.ok");
+
+    frame.made.conditionalBranch(isZero, fails, goes);
+    frame.made.open(fails);
+    this.panic(frame, kDivisionByZero);
+    frame.made.open(goes);
+
+    if (this.lowering.typeLowering.isUnsigned(left.tz)) {
+      const opcode = this.opcodeFor(isRemainder, IrOpcode.URem, IrOpcode.UDiv);
+
+      return this.operated(frame, opcode, left, right);
+    }
+
+    const minusOne = this.lowering.ir.integer(type, "-1");
+    const one = this.lowering.ir.integer(type, "1");
+    const isMinusOne = frame.made.integerCompare(
+      IrIntPredicate.Equal,
+      right.value,
+      minusOne,
+    );
+    const divisor = frame.made.select(isMinusOne, one, right.value);
+    if (isRemainder) {
+      const value = frame.made.binary(IrOpcode.SRem, left.value, divisor);
+
+      return { type, value, tz: left.tz };
+    }
+
+    const quotient = frame.made.binary(IrOpcode.SDiv, left.value, divisor);
+    const negative = frame.made.binary(IrOpcode.Sub, zero, left.value);
+    const value = frame.made.select(isMinusOne, negative, quotient);
+
+    return { type, value, tz: left.tz };
+  }
+
+  public power(frame: Read<Frame>, left: IrValue, right: IrValue): IrValue {
+    const loc = this.lowering.loweringContext.statementLoc;
+    if (left.type == kDoubleType) {
+      const target: RuntimeTarget = { module: kMathsModule, name: "power" };
+      const found = this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        [],
+        [left, right],
+        loc,
+      );
+      const value = found?.value ?? left.value;
+
+      return { type: kDoubleType, value, tz: left.tz };
+    }
+
+    const wideLeft = this.toLong(frame, left);
+    const wideRight = this.toLong(frame, right);
+    const target: RuntimeTarget = { module: kMathsModule, name: "powerOf" };
+    const args = [wideLeft, wideRight];
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      loc,
+    );
+    const long = found?.value ?? wideLeft.value;
+    if (left.type == kIntType) {
+      return { type: kIntType, value: long, tz: left.tz };
+    }
+
+    const value = frame.made.cast(IrOpcode.Trunc, long, left.type);
+
+    return { type: left.type, value, tz: left.tz };
+  }
+
+  public readonly toLong(frame: Read<Frame>, value: IrValue): IrValue {
+    const tz = this.lowering.values.types.store.integer(64, false);
+    if (value.type == kIntType) {
+      return { type: kIntType, value: value.value, tz };
+    }
+
+    const opcode = this.lowering.numberLowering.resizing(
+      this.lowering.typeLowering.bitsOf(value.tz),
+      64,
+      value.tz,
+    );
+    const made = frame.made.cast(opcode, value.value, kIntType);
+
+    return { type: kIntType, value: made, tz };
+  }
+
+  private wrapShifted(
+    frame: Read<Frame>,
+    op: BinaryOp,
+    left: IrValue,
+    right: IrValue,
+  ): IrValue {
+    const bits = this.lowering.typeLowering.bitsOf(left.tz);
+    const count = this.toLong(frame, right).value;
+    const most = this.lowering.ir.integer(kIntType, `${bits}`);
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      count,
+      most,
+    );
+    const near = frame.made.select(
+      isInside,
+      count,
+      this.lowering.ir.zero(kIntType),
+    );
+    const narrow: IrValue = { type: kIntType, value: near, tz: right.tz };
+    const steps = this.narrowed(frame, narrow, left.type);
+    const picked = op == BinaryOp.Shl ? IrOpcode.Shl : IrOpcode.LShr;
+    const moved = frame.made.binary(picked, left.value, steps);
+    const value = frame.made.select(
+      isInside,
+      moved,
+      this.lowering.ir.zero(left.type),
+    );
+
+    return { type: left.type, value, tz: left.tz };
+  }
+
+  private readonly narrowed(
+    frame: Read<Frame>,
+    value: IrValue,
+    type: string,
+  ): LLVMValue {
+    if (value.type == type) {
+      return value.value;
+    }
+
+    return frame.made.cast(IrOpcode.Trunc, value.value, type);
+  }
+
+  private shifted(
+    frame: Read<Frame>,
+    op: BinaryOp,
+    left: IrValue,
+    right: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const plain = this.lowering.typeLowering.widened(left.tz);
+    if (plain.kind == TypeKind.Int && plain.wraps) {
+      return this.wrapShifted(frame, op, left, right);
+    }
+
+    const bits = this.lowering.typeLowering.bitsOf(left.tz);
+    const mask = this.lowering.ir.integer(left.type, `${bits - 1}`);
+    const count = frame.made.binary(IrOpcode.And, right.value, mask);
+    let opcode: IrOpcode = IrOpcode.LShr;
+
+    if (op == BinaryOp.Shl) {
+      opcode = IrOpcode.Shl;
+    } else if (
+      op == BinaryOp.Shr &&
+      !this.lowering.typeLowering.isUnsigned(left.tz)
+    ) {
+      opcode = IrOpcode.AShr;
+    }
+
+    const value = frame.made.binary(opcode, left.value, count);
+
+    return { type: left.type, value, tz: left.tz };
+  }
+
+  private logical(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const result = this.lowering.chainLowering.typeOf(expr);
+    if (result != undefined && !this.lowering.typeLowering.isBoolean(result)) {
+      return this.lowering.logicalValueLowering.logicalValue(
+        frame,
+        expr,
+        result,
+      );
+    }
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const left = this.lowering.expressionLowering.truth(frame, lhs);
+    if (left == undefined) {
+      return undefined;
+    }
+
+    const isAnd = expr.op == BinaryOp.LogAnd;
+    const start = frame.made.currentBlock();
+    const rest = frame.made.block("logic.rhs");
+    const end = frame.made.block("logic.end");
+
+    if (isAnd) {
+      frame.made.conditionalBranch(left, rest, end);
+    } else {
+      frame.made.conditionalBranch(left, end, rest);
+    }
+
+    frame.made.open(rest);
+
+    const rhsExpr = tree.exprOf(expr.rhsId);
+    const right = this.lowering.expressionLowering.truth(frame, rhsExpr);
+    const restEnd = frame.made.currentBlock();
+
+    this.lowering.statementLowering.jumpTo(frame, end);
+    frame.made.open(end);
+
+    if (right == undefined) {
+      return undefined;
+    }
+
+    const early = this.pick(isAnd, "0", "1");
+    const first = this.lowering.ir.integer(kBooleanType, early);
+    const value = frame.made.phi(
+      kBooleanType,
+      [first, right],
+      [start, restEnd],
+    );
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    return { type: kBooleanType, value, tz };
+  }
+
+  public panic(frame: Read<Frame>, message: string): void {
+    this.stopped(frame, message);
+    frame.made.unreachable();
+  }
+
+  public stopped(frame: Read<Frame>, message: string): void {
+    const text = this.lowering.stringLowering.byteText(message);
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const length = this.lowering.ir.integer(kIntType, `${text.length}`);
+    const pointer: IrValue = { type: kPointerType, value: text.pointer, tz };
+    const size: IrValue = { type: kIntType, value: length, tz };
+    const target: RuntimeTarget = { module: kRuntimeModule, name: kPanic };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [pointer, size],
+      0,
+    );
+  }
+}

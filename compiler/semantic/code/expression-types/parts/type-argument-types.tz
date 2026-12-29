@@ -1,0 +1,15 @@
+import { Type } from "../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../expression-types.tz";
+
+export class TypeArgumentTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly typeArgumentsOf(
+    module: int,
+    loc: int,
+  ): Read<readonly Type[]> | undefined {
+    return this.expressionTypes.expressionTypesContext.typeArguments.get(
+      `${module} ${loc}`,
+    );
+  }
+}

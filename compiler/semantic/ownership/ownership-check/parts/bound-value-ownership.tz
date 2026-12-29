@@ -1,0 +1,262 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BorrowedOperand,
+  Holding,
+  Loan,
+  LoanKind,
+  Operand,
+  OperandKind,
+  Place,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class BoundValueOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  private copiedHolding(key: int): Holding {
+    const declared = this.ownershipCheck.variableOwnership.declaredOf(key);
+    const type = this.ownershipCheck.values.variableTypes.variableOf(
+      this.ownershipCheck.ownershipCheckContext.module,
+      declared,
+    );
+    if (
+      type != undefined &&
+      !this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      return Holding.Own;
+    }
+
+    return Holding.Copy;
+  }
+
+  public bind(key: int, operand: Read<Operand>, init: Expr): void {
+    this.ownershipCheck.sharedLookOwnership.noteLookKind(key, operand);
+    this.ownershipCheck.looseValueOwnership.forgetLoose(init);
+
+    if (this.ownershipCheck.operatorOwnership.isUndefinedSide(init)) {
+      const declared = this.ownershipCheck.variableOwnership.declaredOf(key);
+      const holding =
+        this.ownershipCheck.statementOwnership.declaredHolding(declared);
+
+      this.ownershipCheck.variableOwnership.setHeld(key, holding, []);
+      this.ownershipCheck.variableOwnership.setEmpty(key);
+
+      return;
+    }
+    if (
+      operand.kind == OperandKind.Copy ||
+      this.ownershipCheck.expressionOwnership.isCopyExpr(init)
+    ) {
+      const holding = this.copiedHolding(key);
+      const isLook = this.ownershipCheck.holdOwnership.noteTextLook(key, init);
+      if (!isLook) {
+        this.ownershipCheck.textOwnership.noteBoundCopy(key, init);
+      }
+
+      this.ownershipCheck.wideningOwnership.checkWidenedPart(operand, init);
+
+      this.ownershipCheck.variableOwnership.setHeld(key, holding, []);
+
+      return;
+    }
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+
+    switch (operand.kind) {
+      case OperandKind.Borrowed:
+        this.bindBorrowed(key, operand, init.loc);
+        this.ownershipCheck.lookSourceOwnership.noteLookSource(key, init);
+        return this.noteOwnWay(key, operand);
+      case OperandKind.Place:
+        if (place != undefined) {
+          this.bindPlace(key, place, init, operand.nameId);
+        }
+
+        this.ownershipCheck.lookSourceOwnership.noteLookSource(key, init);
+        return this.noteOwnWay(key, operand);
+      default:
+        return this.bindFresh(key, operand);
+    }
+  }
+
+  private bindFresh(key: int, operand: Read<Operand>): void {
+    if (operand.kind != OperandKind.Fresh) {
+      return this.ownershipCheck.variableOwnership.setHeld(
+        key,
+        Holding.Own,
+        [],
+      );
+    }
+
+    this.ownershipCheck.variableOwnership.setHeld(
+      key,
+      Holding.Own,
+      operand.loans.slice(),
+    );
+    this.ownershipCheck.variableOwnership.noteCaptured(
+      key,
+      operand.links?.captured,
+    );
+    this.ownershipCheck.variableOwnership.noteChanged(
+      key,
+      operand.links?.changed,
+    );
+    this.ownershipCheck.closureFactOwnership.noteClosures(
+      key,
+      operand.links?.closures,
+    );
+  }
+
+  private noteOwnWay(key: int, operand: Read<Operand>): void {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    if (
+      variable == undefined ||
+      !this.ownershipCheck.flowOwnership.isPartly(operand)
+    ) {
+      return;
+    }
+    if (variable.holding != Holding.Borrow) {
+      return;
+    }
+
+    const loans: Loan[] = variable.loans.slice();
+    const whole = this.ownershipCheck.placeOwnership.wholePlace(key);
+    const self = this.ownershipCheck.placeOwnership.loanOn(
+      whole,
+      LoanKind.Exclusive,
+      false,
+    );
+
+    this.ownershipCheck.flowOwnership.loanAdded(loans, self);
+    this.ownershipCheck.variableOwnership.setLoans(key, loans);
+  }
+
+  private bindBorrowed(
+    key: int,
+    operand: Read<BorrowedOperand>,
+    loc: int,
+  ): void {
+    this.ownershipCheck.variableOwnership.setHolding(key, Holding.Borrow);
+
+    const loans = this.inferredLoans(key, operand, loc);
+
+    this.ownershipCheck.variableOwnership.setLoans(key, loans);
+  }
+
+  public inferredLoans(
+    key: int,
+    operand: Read<BorrowedOperand>,
+    loc: int,
+  ): Loan[] {
+    if (
+      !operand.isInferred ||
+      !this.ownershipCheck.variableOwnership.isChangedVariable(key)
+    ) {
+      return operand.loans.slice();
+    }
+
+    const loans: Loan[] = [];
+
+    for (const loan of operand.loans) {
+      this.ownershipCheck.valueOwnership.changePlaceExcept(
+        loan.place,
+        loc,
+        key,
+      );
+      loans.push(
+        this.ownershipCheck.placeOwnership.loanKinded(loan, LoanKind.Exclusive),
+      );
+    }
+
+    return loans;
+  }
+
+  private bindPlace(
+    key: int,
+    place: Place,
+    init: Expr,
+    nameId: int | undefined,
+  ): void {
+    const variable = this.ownershipCheck.variableOwnership.variableOf(key);
+    const root = this.ownershipCheck.variableOwnership.variableOf(place.root);
+    if (variable == undefined) {
+      return;
+    }
+
+    const isChanged =
+      this.ownershipCheck.variableOwnership.isChangedVariable(key);
+    const isPattern =
+      this.ownershipCheck.variableOwnership.isPatternLocal(variable);
+    if (root == undefined) {
+      this.ownershipCheck.variableOwnership.setHolding(key, Holding.Own);
+
+      return;
+    }
+
+    const isWhole = place.depth == 0 && !isPattern;
+    const isOwnedCopy =
+      root.holding == Holding.Copy &&
+      this.ownershipCheck.wideningOwnership.isOwnedCopyRoot(place.root);
+    const isOwned = root.holding == Holding.Own || isOwnedCopy;
+    const isMove = isOwned && isWhole;
+    if (isMove) {
+      const carried: Loan[] = root.loans.slice();
+      const captured = this.ownershipCheck.variableOwnership.capturedOf(
+        place.root,
+      );
+      const changed = this.ownershipCheck.variableOwnership.changedOf(
+        place.root,
+      );
+      const closures = this.ownershipCheck.closureFactOwnership.closuresOf(
+        place.root,
+      );
+      const isMoved = this.ownershipCheck.valueOwnership.moveOwned(
+        place,
+        init.loc,
+      );
+
+      this.ownershipCheck.variableOwnership.setHeld(key, Holding.Own, carried);
+      this.ownershipCheck.variableOwnership.noteCaptured(key, captured);
+      this.ownershipCheck.variableOwnership.noteChanged(key, changed);
+      this.ownershipCheck.closureFactOwnership.noteClosures(key, closures);
+
+      if (isMoved && init.kind == ExprKind.Name) {
+        this.ownershipCheck.moveUseOwnership.noteMoveUse(init.id);
+      }
+      if (isMoved && nameId != undefined) {
+        this.ownershipCheck.moveUseOwnership.noteMoveUse(nameId);
+      }
+
+      return;
+    }
+
+    if (
+      isOwned &&
+      this.ownershipCheck.givenPartOwnership.isGivenPart(key, place, init)
+    ) {
+      return this.ownershipCheck.givenPartOwnership.partTaken(key, place, init);
+    }
+
+    const kind = this.ownershipCheck.statementOwnership.loanKindOf(isChanged);
+    const frozen = this.ownershipCheck.frozenOwnership.isFrozenExpr(init);
+    const isSteady = this.ownershipCheck.frozenOwnership.isReadonlyChain(init);
+    const loans = this.ownershipCheck.valueOwnership.loansOfPlaceAs(
+      place,
+      kind,
+      frozen,
+      isSteady,
+    );
+
+    this.ownershipCheck.variableOwnership.setHeld(key, Holding.Borrow, loans);
+
+    if (kind == LoanKind.Exclusive) {
+      this.ownershipCheck.valueOwnership.changePlaceExcept(
+        place,
+        init.loc,
+        key,
+      );
+    }
+  }
+}

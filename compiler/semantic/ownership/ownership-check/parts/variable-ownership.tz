@@ -1,0 +1,556 @@
+import { replace } from "tz:mem";
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  FunctionFrame,
+  Holding,
+  Loan,
+  ResultMode,
+  Variable,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class VariableOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public readonly frame(): Read<FunctionFrame> | undefined {
+    return this.ownershipCheck.ownershipCheckContext.frames[
+      this.ownershipCheck.ownershipCheckContext.frames.length - 1
+    ];
+  }
+
+  public currentFrame(): Mut<FunctionFrame> | undefined {
+    return this.ownershipCheck.ownershipCheckContext.frames[
+      this.ownershipCheck.ownershipCheckContext.frames.length - 1
+    ];
+  }
+
+  public readonly frameResult(): ResultMode | undefined {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return undefined;
+    }
+
+    return frame.result;
+  }
+
+  public readonly variableOf(key: int): Read<Variable> | undefined {
+    return this.frame()?.variables.get(key);
+  }
+
+  public currentVariable(key: int): Mut<Variable> | undefined {
+    return this.currentFrame()?.variables.get(key);
+  }
+
+  public readonly hasVariable(key: int): boolean {
+    const frame = this.frame();
+
+    return frame != undefined && frame.variables.has(key);
+  }
+
+  public readonly holdingOf(key: int): Holding | undefined {
+    const variable = this.variableOf(key);
+    if (variable == undefined) {
+      return undefined;
+    }
+
+    return variable.holding;
+  }
+
+  public readonly declaredOf(key: int): int {
+    const variable = this.variableOf(key);
+    if (variable == undefined) {
+      return -1;
+    }
+
+    return variable.declared;
+  }
+
+  public readonly isChangedVariable(key: int): boolean {
+    const variable = this.variableOf(key);
+
+    return variable != undefined && variable.isChanged && !variable.isReadOnly;
+  }
+
+  public readonly isLoopBinding(key: int): boolean {
+    const frame = this.frame();
+
+    return frame != undefined && frame.bindings.has(key);
+  }
+
+  public setHolding(key: int, holding: Holding): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.holding = holding;
+      variable.isEmpty = false;
+      variable.lost = undefined;
+    }
+  }
+
+  public setEmpty(key: int): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.isEmpty = true;
+    }
+  }
+
+  public setLoans(key: int, loans: Own<readonly Loan[]>): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.loans = loans;
+    }
+  }
+
+  public setHeld(key: int, holding: Holding, loans: Own<Loan[]>): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined) {
+      return;
+    }
+
+    variable.holding = holding;
+    variable.loans = loans;
+    variable.isEmpty = false;
+    variable.lost = undefined;
+  }
+
+  public setLost(key: int, lost: string | undefined): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.lost = lost;
+    }
+  }
+
+  public noteChanged(key: int, changed: Read<int[] | undefined>): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined || changed == undefined) {
+      return;
+    }
+
+    const known = this.changedOf(key);
+
+    for (const one of changed) {
+      if (!known.includes(one)) {
+        known.push(one);
+      }
+    }
+
+    if (known.length > 0) {
+      variable.changed = known;
+    }
+  }
+
+  public readonly changedOf(key: int): int[] {
+    const changed: int[] = [];
+
+    for (const one of this.variableOf(key)?.changed ?? []) {
+      changed.push(one);
+    }
+
+    return changed;
+  }
+
+  public noteCaptured(key: int, captured: Read<int[] | undefined>): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined || captured == undefined) {
+      return;
+    }
+
+    const known = this.capturedOf(key);
+
+    for (const one of captured) {
+      if (!known.includes(one)) {
+        known.push(one);
+      }
+    }
+
+    if (known.length > 0) {
+      variable.captured = known;
+    }
+  }
+
+  public readonly capturedOf(key: int): int[] {
+    const used: int[] = [];
+
+    for (const one of this.variableOf(key)?.captured ?? []) {
+      used.push(one);
+    }
+
+    return used;
+  }
+
+  public checkCaptured(key: int, loc: int): void {
+    const isStepping = replace(
+      this.ownershipCheck.ownershipCheckContext.isStepping,
+      false,
+    );
+
+    this.checkCapturedNow(key, loc);
+    this.ownershipCheck.ownershipCheckContext.isStepping = isStepping;
+  }
+
+  private checkCapturedNow(key: int, loc: int): void {
+    const used = this.capturedOf(key);
+
+    for (const one of used) {
+      const whole = this.ownershipCheck.placeOwnership.wholePlace(one);
+
+      this.ownershipCheck.placeOwnership.checkUsable(whole, loc);
+      this.checkLooked(one, loc);
+      this.checkCapturedGone(key, one, loc);
+    }
+
+    for (const one of this.changedOf(key)) {
+      const whole = this.ownershipCheck.placeOwnership.wholePlace(one);
+
+      this.ownershipCheck.valueOwnership.changePlace(whole, loc);
+    }
+
+    this.ownershipCheck.closureFactOwnership.checkCapturedChanges(key, loc);
+
+    for (const root of this.ownershipCheck.closureFactOwnership.closureRoots(
+      key,
+    )) {
+      this.checkCaptured(root, loc);
+    }
+  }
+
+  private checkCapturedGone(key: int, captured: int, loc: int): void {
+    const target = this.variableOf(captured);
+    if (target == undefined || !target.isGone) {
+      return;
+    }
+
+    const word = this.variableOf(key)?.name ?? "";
+    const other = target.name;
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnGone,
+      { word, other },
+    );
+  }
+
+  public addLoans(key: int, loans: Own<Loan[]>): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.loans = variable.loans.concat(loans);
+    }
+  }
+
+  public takeLoans(key: int): readonly Loan[] {
+    const variable = this.currentVariable(key);
+    if (variable == undefined) {
+      return [];
+    }
+
+    return replace(variable.loans, []);
+  }
+
+  public setLastUse(key: int, loc: int): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.lastUse = loc;
+    }
+  }
+
+  public markChanged(key: int): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined) {
+      variable.isChanged = true;
+    }
+  }
+
+  public arrive(key: int): void {
+    const name = this.goneName(key);
+    if (name != undefined) {
+      this.loseLooks(key, name);
+    }
+
+    this.setGone(key, false);
+  }
+
+  private loseLooks(root: int, name: string): void {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return;
+    }
+
+    const looking: int[] = [];
+
+    for (const variable of frame.variables.values()) {
+      const isLooking = variable.loans.some((loan) => loan.place.root == root);
+      const isUsing = variable.captured.includes(root);
+      if (variable.key != root && (isLooking || isUsing)) {
+        looking.push(variable.key);
+      }
+    }
+
+    for (const key of looking) {
+      this.loseLook(key, root, name);
+    }
+  }
+
+  private readonly goneName(key: int): string | undefined {
+    const variable = this.variableOf(key);
+    if (variable == undefined || !variable.isGone) {
+      return undefined;
+    }
+
+    return variable.name;
+  }
+
+  private loseLook(key: int, root: int, name: string): void {
+    const variable = this.currentVariable(key);
+    if (variable == undefined) {
+      return;
+    }
+
+    variable.loans = variable.loans.filter((loan) => loan.place.root != root);
+    variable.lost = name;
+  }
+
+  public setGone(key: int, isGone: boolean): void {
+    const variable = this.currentVariable(key);
+    if (variable != undefined && variable.isGone != isGone) {
+      variable.isGone = isGone;
+    }
+  }
+
+  public endScope(stmt: Stmt): void {
+    this.ownershipCheck.filledPlaceOwnership.freeScope(stmt);
+
+    const frame = this.frame();
+    if (frame == undefined || this.isLeftByReturn(stmt)) {
+      return;
+    }
+
+    const start = stmt.loc;
+    const gone: int[] = [];
+    let end: int = -1;
+
+    for (const variable of frame.variables.values()) {
+      if (variable.declared >= start) {
+        continue;
+      }
+
+      for (const loan of variable.loans) {
+        const root = frame.variables.get(loan.place.root);
+        if (root == undefined || root.declared < start) {
+          continue;
+        }
+        if (end < 0) {
+          end = this.ownershipCheck.useOwnership.lastLocOf(stmt);
+        }
+        if (root.declared <= end) {
+          gone.push(root.key);
+        }
+      }
+
+      for (const one of variable.captured) {
+        const root = frame.variables.get(one);
+        if (root == undefined || root.declared < start) {
+          continue;
+        }
+        if (end < 0) {
+          end = this.ownershipCheck.useOwnership.lastLocOf(stmt);
+        }
+        if (root.declared <= end) {
+          gone.push(root.key);
+        }
+      }
+    }
+
+    for (const key of gone) {
+      this.setGone(key, true);
+    }
+  }
+
+  private readonly isLeftByReturn(stmt: Stmt): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (
+      !this.ownershipCheck.ownershipCheckContext.state.isDead ||
+      stmt.kind != StmtKind.Block
+    ) {
+      return false;
+    }
+
+    const body = tree.stmtsOf(stmt.bodyList);
+    const last = body[body.length - 1];
+
+    return last != undefined && last.kind == StmtKind.Return;
+  }
+
+  public checkLooked(key: int, loc: int): void {
+    const other = this.goneTarget(key);
+    if (other == undefined) {
+      return;
+    }
+
+    const word = this.variableOf(key)?.name ?? "";
+
+    this.ownershipCheck.errors.write(
+      this.ownershipCheck.ownershipCheckContext.home,
+      loc,
+      Code.OwnGone,
+      { word, other },
+    );
+  }
+
+  private readonly goneTarget(key: int): string | undefined {
+    const variable = this.variableOf(key);
+    if (variable == undefined) {
+      return undefined;
+    }
+    if (variable.lost != undefined) {
+      return variable.lost;
+    }
+
+    for (const loan of variable.loans) {
+      const root = this.variableOf(loan.place.root);
+      if (root != undefined && root.isGone) {
+        return root.name;
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly stateText(): string {
+    const frame = this.frame();
+    if (frame == undefined) {
+      return "";
+    }
+
+    const keys: int[] = [];
+
+    for (const variable of frame.variables.values()) {
+      if (variable.declared >= 0) {
+        keys.push(variable.key);
+      }
+    }
+
+    keys.sort((first, second) => first - second);
+
+    const parts: string[] = [];
+
+    for (const key of keys) {
+      const variable = frame.variables.get(key);
+      if (variable != undefined) {
+        parts.push(this.variableText(variable, keys));
+      }
+    }
+    if (this.ownershipCheck.ownershipCheckContext.state.isDead) {
+      parts.push("dead");
+    }
+
+    return parts.join(" ");
+  }
+
+  private readonly variableText(
+    variable: Read<Variable>,
+    keys: Read<int[]>,
+  ): string {
+    let name = variable.name;
+
+    if (variable.origin.kind == VariableKind.Local) {
+      name = variable.origin.written;
+    }
+
+    let text = `${name}:${variable.holding}`;
+
+    for (const moved of this.ownershipCheck.ownershipCheckContext.state.moved) {
+      if (moved.place.root == variable.key) {
+        text += "m";
+      }
+    }
+    if (variable.isGone) {
+      text += "g";
+    }
+
+    for (const loan of variable.loans) {
+      const root = keys.indexOf(loan.place.root);
+      text += `>${root}${loan.place.path}.${loan.kind}`;
+
+      if (loan.frozen) {
+        text += "f";
+      }
+    }
+
+    return text;
+  }
+
+  public readonly isPlainLocal(variable: Read<Variable>): boolean {
+    const origin = variable.origin;
+
+    return origin.kind == VariableKind.Local && origin.isPlain;
+  }
+
+  public readonly isPatternLocal(variable: Read<Variable>): boolean {
+    const origin = variable.origin;
+
+    return origin.kind == VariableKind.Local && origin.isPattern;
+  }
+
+  public readonly isBorrowLocal(variable: Read<Variable>): boolean {
+    const origin = variable.origin;
+
+    return origin.kind == VariableKind.Local && origin.isBorrowArray;
+  }
+
+  public noteBinding(key: int): void {
+    const frame = this.currentFrame();
+    if (frame != undefined) {
+      frame.bindings.add(key);
+    }
+  }
+
+  public addGlobal(key: int, name: string): boolean {
+    const look = this.ownershipCheck.sharedLookOwnership.lookAt(key);
+    if (look != undefined) {
+      this.ownershipCheck.sharedLookOwnership.addLook(key, look);
+
+      return true;
+    }
+
+    const frame = this.currentFrame();
+    if (frame == undefined) {
+      return false;
+    }
+
+    const shared = this.ownershipCheck.staticWriteOwnership.universalKey(key);
+    const isReadOnly =
+      this.ownershipCheck.ownershipCheckContext.constants.get(shared)
+        ?.isReadOnly ?? false;
+
+    frame.globals.add(key);
+    frame.variables.set(key, {
+      key,
+      name,
+      origin: { kind: VariableKind.Global },
+      holding: Holding.Global,
+      loans: [],
+      isReadOnly,
+      isConst: true,
+      isUsing: false,
+      declared: -1,
+      lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
+      isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
+      closures: [],
+    });
+
+    return true;
+  }
+}

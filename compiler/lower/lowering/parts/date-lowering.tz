@@ -1,0 +1,608 @@
+import {
+  BinaryExpr,
+  BinaryOp,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NewExpr,
+  CallArgument,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kBooleanType,
+  kDateFields,
+  kDateTextMethods,
+  kDateTime,
+  kDateTimeMethods,
+  kDatesModule,
+  kIntType,
+  kPointerType,
+  kTimeModule,
+  kBoxPartName,
+} from "../const/lowering.const.tz";
+import {
+  BoxTest,
+  Frame,
+  IrValue,
+  RuntimeTarget,
+  ClassLayout,
+  LayoutShape,
+} from "../types/lowering.types.tz";
+import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class DateLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isDateType(type: Type | undefined): boolean {
+    return (
+      type != undefined &&
+      this.lowering.values.types.typeQuestions.isDate(type) &&
+      this.lowering.values.instanceTypes.classDeclOf(type) == undefined
+    );
+  }
+
+  private dateNow(frame: Read<Frame>, loc: int): IrValue | undefined {
+    const target: RuntimeTarget = { module: kTimeModule, name: "dateNow" };
+
+    return this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [],
+      loc,
+    );
+  }
+
+  private dateCall(
+    frame: Read<Frame>,
+    name: string,
+    args: Read<IrValue[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const target: RuntimeTarget = { module: kDatesModule, name };
+
+    return this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      loc,
+    );
+  }
+
+  private dateTime(
+    frame: Frame,
+    date: Read<IrValue>,
+    loc: int,
+  ): IrValue | undefined {
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      date.value,
+      date.tz,
+      kDateTime,
+      loc,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.assignmentLowering.loaded(frame, place);
+  }
+
+  public dateTaken(frame: Frame, date: IrValue, loc: int): IrValue | undefined {
+    const time = this.dateTime(frame, date, loc);
+
+    this.lowering.memoryLowering.dropping(frame, date);
+
+    return time;
+  }
+
+  public timeOrSame(
+    frame: Frame,
+    value: IrValue | undefined,
+    loc: int,
+  ): IrValue | undefined {
+    if (value == undefined || !this.isDateType(value.tz)) {
+      return value;
+    }
+
+    return this.dateTaken(frame, value, loc);
+  }
+
+  private dateMade(
+    frame: Frame,
+    type: Type,
+    time: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const object = this.lowering.classObjectLowering.allocated(frame, layout);
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      object,
+      type,
+      kDateTime,
+      loc,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.stored(frame, place, time);
+
+    return this.lowering.classObjectLowering.newMade(
+      frame,
+      object,
+      layout,
+      type,
+    );
+  }
+
+  public newDate(frame: Frame, expr: NewExpr, type: Type): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+    const time = this.newDateTime(frame, args, expr.loc);
+    if (time == undefined) {
+      return undefined;
+    }
+
+    return this.dateMade(frame, type, time, expr.loc);
+  }
+
+  private newDateTime(
+    frame: Frame,
+    args: Read<CallArgument[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const first = tree.exprAt(args[0]?.exprId);
+    if (first == undefined) {
+      return this.dateNow(frame, loc);
+    }
+    if (args.length > 1) {
+      return this.dateOfFields(frame, "dateLocal", args, loc);
+    }
+
+    const given = this.lowering.expressionLowering.value(frame, first);
+    if (given == undefined) {
+      return undefined;
+    }
+    if (this.isDateType(given.tz)) {
+      return this.dateTaken(frame, given, loc);
+    }
+    if (this.lowering.typeLowering.isString(given.tz)) {
+      const time = this.dateCall(frame, "textTime", [given], loc);
+
+      this.lowering.memoryLowering.dropping(frame, given);
+
+      return time;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+
+    return this.lowering.numberLowering.converted(frame, given, int, first.loc);
+  }
+
+  private dateOfFields(
+    frame: Frame,
+    name: string,
+    args: Read<CallArgument[]>,
+    loc: int,
+  ): IrValue | undefined {
+    const values = this.dateNumbers(frame, args, kDateFields);
+    if (values == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, name, values, loc);
+  }
+
+  private dateNumbers(
+    frame: Frame,
+    args: Read<CallArgument[]>,
+    size: int,
+  ): IrValue[] | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const values: IrValue[] = [this.longValue(args.length)];
+
+    for (let index = 0; index < size; index++) {
+      const expr = tree.exprAt(args[index]?.exprId);
+      if (expr == undefined) {
+        values.push(this.longValue(0));
+
+        continue;
+      }
+
+      const given = this.lowering.arrayLiteralLowering.wantedValue(
+        frame,
+        expr,
+        int,
+      );
+      const number = this.lowering.functionLowering.convertedOrNone(
+        frame,
+        given,
+        int,
+        expr.loc,
+      );
+      if (number == undefined) {
+        return undefined;
+      }
+
+      values.push(number);
+    }
+
+    return values;
+  }
+
+  public longValue(value: int): IrValue {
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const number = this.lowering.ir.integer(kIntType, `${value}`);
+
+    return { type: kIntType, value: number, tz };
+  }
+
+  public dateStatic(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+    if (name == "UTC") {
+      return this.dateOfFields(frame, "dateUTC", args, call.loc);
+    }
+
+    const text = tree.exprAt(args[0]?.exprId);
+    if (name != "parse" || text == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        `a call of Date.${name}`,
+      );
+
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(frame, text);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const parsed = this.dateCall(frame, "dateParsed", [given], call.loc);
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return parsed;
+  }
+
+  public dateNamedCall(frame: Frame, call: CallExpr): IrValue | undefined {
+    const now = this.dateNow(frame, call.loc);
+    if (now == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, "toString", [now], call.loc);
+  }
+
+  public dateMethod(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const name = member.name;
+    const date = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(member.objectId),
+    );
+    if (date == undefined) {
+      return undefined;
+    }
+    if (kDateTimeMethods.includes(name)) {
+      return this.dateTaken(frame, date, call.loc);
+    }
+    if (name.startsWith("set")) {
+      return this.dateSet(frame, call, name, date);
+    }
+
+    const isRead = name.startsWith("get") || kDateTextMethods.includes(name);
+    if (!isRead) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        `a call of Date.${name}`,
+      );
+
+      return undefined;
+    }
+
+    const time = this.dateTaken(frame, date, call.loc);
+    if (time == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, name, [time], call.loc);
+  }
+
+  private dateSet(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+    date: IrValue,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const args = tree.argumentsOf(call.argsList);
+    const size = this.setterSize(name);
+    const values = this.dateNumbers(frame, args, size);
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      date.value,
+      date.tz,
+      kDateTime,
+      call.loc,
+    );
+    if (values == undefined || place == undefined) {
+      return undefined;
+    }
+
+    const time = this.lowering.assignmentLowering.loaded(frame, place);
+    const changed = this.dateCall(frame, name, [time].concat(values), call.loc);
+    if (changed == undefined) {
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.stored(frame, place, changed);
+    this.lowering.memoryLowering.dropping(frame, date);
+
+    return changed;
+  }
+
+  private readonly setterSize(name: string): int {
+    if (name.endsWith("Hours")) {
+      return 4;
+    }
+    if (name.endsWith("Minutes") || name.endsWith("FullYear")) {
+      return 3;
+    }
+    if (name.endsWith("Month") || name == "setSeconds") {
+      return 2;
+    }
+    if (name == "setUTCSeconds") {
+      return 2;
+    }
+
+    return 1;
+  }
+
+  public dateText(frame: Frame, date: IrValue, loc: int): IrValue | undefined {
+    const time = this.dateTaken(frame, date, loc);
+    if (time == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, "toString", [time], loc);
+  }
+
+  public datesSubtracted(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const lhs = tree.exprOf(expr.lhsId);
+    const rhs = tree.exprOf(expr.rhsId);
+    const isDates =
+      expr.op == BinaryOp.Sub &&
+      this.isDateType(this.lowering.chainLowering.typeIn(frame, lhs)) &&
+      this.isDateType(this.lowering.chainLowering.typeIn(frame, rhs));
+    if (!isDates) {
+      return undefined;
+    }
+
+    const later = this.timeOrSame(
+      frame,
+      this.lowering.expressionLowering.value(frame, lhs),
+      lhs.loc,
+    );
+    const earlier = this.timeOrSame(
+      frame,
+      this.lowering.expressionLowering.value(frame, rhs),
+      rhs.loc,
+    );
+    if (later == undefined || earlier == undefined) {
+      return undefined;
+    }
+
+    return this.dateCall(frame, "timeBetween", [later, earlier], expr.loc);
+  }
+
+  public readonly isDateName(frame: Read<Frame>, expr: Expr): boolean {
+    return (
+      expr.kind == ExprKind.Name &&
+      expr.name == "Date" &&
+      this.lowering.values.classTypes.classOfName(expr, frame.module) ==
+        undefined
+    );
+  }
+
+  public dateTest(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const value = this.lowering.optionalLowering.rawValue(
+      frame,
+      tree.exprOf(expr.lhsId),
+    );
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+    const answer = this.dateFound(frame, value);
+    if (answer == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a test of this date",
+      );
+
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.dropping(frame, value);
+
+    return { type: kBooleanType, value: answer, tz };
+  }
+
+  private dateFound(frame: Frame, value: IrValue): LLVMValue | undefined {
+    if (this.lowering.boxLowering.isBoxed(value.tz)) {
+      const tests = this.boxDateTests(value);
+
+      return this.lowering.boxTestLowering.boxTested(frame, value, tests);
+    }
+
+    const inner =
+      this.lowering.optionalLowering.optionalInner(value.tz) ?? value.tz;
+    if (this.isDateType(inner)) {
+      return this.lowering.optionalLowering.hasValue(frame, value);
+    }
+
+    const parts = this.lowering.values.types.typeQuestions.unionMembers(inner);
+    const date = parts.find((part) => this.isDateType(part));
+    const layout = this.lowering.layoutLowering.layoutOf(date ?? inner);
+    const isPlain =
+      value.type == kPointerType &&
+      this.lowering.optionalLowering.optionalInner(value.tz) == undefined;
+    if (date == undefined || layout == undefined || !isPlain) {
+      return undefined;
+    }
+
+    return this.lowering.classTestLowering.partTest(
+      frame.made,
+      value.value,
+      date,
+      layout,
+    );
+  }
+
+  private boxDateTests(box: Read<IrValue>): BoxTest[] {
+    const tests: BoxTest[] = [];
+    const types = this.lowering.boxLowering.familyTypes(
+      this.lowering.boxLowering.isManyBox(box.tz),
+    );
+
+    for (let index = 0; index < types.length; index++) {
+      if (this.isDateType(types[index])) {
+        tests.push({ name: `${kBoxPartName}${index + 1}`, module: 0 });
+      }
+    }
+
+    return tests;
+  }
+
+  public dateTexts(
+    frame: Frame,
+    dates: IrValue,
+    loc: int,
+  ): IrValue | undefined {
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+    const result = this.lowering.values.types.store.arrayOf(string);
+    const item = this.lowering.arrayLowering.itemOf(dates.tz);
+    const descriptor = this.lowering.descriptorLowering.descriptor(string);
+    if (item == undefined || descriptor == undefined) {
+      return undefined;
+    }
+
+    const slot = frame.made.slot(kPointerType, "dates.texts");
+
+    this.lowering.actHolderLowering.emptyStarted(frame, kPointerType, slot);
+
+    const made = this.lowering.arrayMethodLowering.emptyArray(
+      frame,
+      descriptor,
+    );
+
+    this.lowering.ledgerLowering.arrayNoted(made, result);
+    frame.made.store(made, slot);
+
+    const loop = this.lowering.arrayMethodLowering.eachStart(
+      frame,
+      dates.value,
+      item,
+    );
+    if (loop == undefined) {
+      return undefined;
+    }
+
+    const text = this.dateText(frame, loop.item, loc);
+    if (text == undefined) {
+      return undefined;
+    }
+
+    const list = frame.made.load(kPointerType, slot);
+
+    this.lowering.arrayLowering.pushed(frame, list, text, string);
+    this.lowering.arrayMethodLowering.eachEnd(frame, loop);
+
+    const value = frame.made.load(kPointerType, slot);
+
+    this.lowering.actHolderLowering.emptied(frame, kPointerType, slot);
+    this.lowering.memoryLowering.dropping(frame, dates);
+
+    return { type: kPointerType, value, tz: result, owned: true };
+  }
+
+  public readonly isStatusDate(
+    shape: Read<LayoutShape>,
+    field: Read<InstanceField>,
+  ): boolean {
+    return (
+      this.isDateType(field.type) &&
+      shape.fields.some((one) => one.name == `${field.name}Ms`)
+    );
+  }
+
+  public statusDates(
+    frame: Frame,
+    object: LLVMValue,
+    layout: Read<ClassLayout>,
+  ): void {
+    for (const field of this.lowering.layoutLowering.fieldsOf(layout)) {
+      const source = this.lowering.layoutLowering.layoutField(
+        layout,
+        `${field.name}Ms`,
+      );
+      if (source == undefined || !this.isDateType(field.type)) {
+        continue;
+      }
+
+      const from = frame.made.field(layout.struct, object, source.index);
+      const given: IrValue = {
+        type: source.ir,
+        value: frame.made.load(source.ir, from),
+        tz: source.type,
+      };
+      const time = this.dateCall(frame, "nearestTime", [given], 0);
+      if (time == undefined) {
+        continue;
+      }
+
+      const date = this.dateMade(frame, field.type, time, 0);
+      if (date != undefined) {
+        const into = frame.made.field(layout.struct, object, field.index);
+
+        frame.made.store(date.value, into);
+      }
+    }
+  }
+}

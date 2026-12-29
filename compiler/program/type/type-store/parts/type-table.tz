@@ -1,0 +1,81 @@
+import { ObjectField, Type, TypeId, TypeKind } from "../../types/type.types.tz";
+import { TypeStoreComposition } from "../type-store-composition.tz";
+
+export class TypeTable {
+  private readonly defined: Map<int, Type>;
+
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {
+    this.defined = new Map<int, Type>();
+  }
+
+  public readonly typeOf(id: TypeId): Type {
+    const type = this.typeStoreComposition.typeStoreContext.all[id];
+    if (type == undefined) {
+      return this.typeStoreComposition.typeStoreContext.errorPlain;
+    }
+
+    return type;
+  }
+
+  public readonly typeCount(): int {
+    return this.typeStoreComposition.typeStoreContext.all.length;
+  }
+
+  public definedOf(type: Type): Type {
+    const known = this.defined.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    const parts = this.partsBesideUndefined(type);
+    if (parts.length == 0) {
+      return type;
+    }
+
+    const defined = this.typeStoreComposition.unionStore.unionOf(parts);
+    if (type.kind == TypeKind.Union && !type.recursive) {
+      this.defined.set(type.id, defined);
+    }
+
+    return defined;
+  }
+
+  private readonly partsBesideUndefined(type: Type): Type[] {
+    if (type.kind != TypeKind.Union) {
+      return [type];
+    }
+
+    const parts = this.typeStoreComposition.listStore.partsOf(type);
+
+    return parts.filter((part) => part.kind != TypeKind.Undefined);
+  }
+
+  public readonly fieldKey(field: ObjectField): string {
+    const name = `${field.name.length}:${field.name}`;
+    const flags = `${field.optional}:${field.readonly}:${field.form}`;
+
+    return `${name}:${field.type.id}:${flags}`;
+  }
+
+  public readonly idsText(types: Read<Type[]>): string {
+    const ids = types.map((type) => `${type.id}`);
+
+    return ids.join(" ");
+  }
+
+  public keep(key: string, made: Type): Type {
+    this.typeStoreComposition.typeStoreContext.byKey.set(key, made);
+
+    return this.recorded(made);
+  }
+
+  public recorded(made: Type): Type {
+    this.typeStoreComposition.typeStoreContext.all.push(made);
+
+    return made;
+  }
+
+  public readonly nextId(): int {
+    return this.typeStoreComposition.typeStoreContext.all.length;
+  }
+}

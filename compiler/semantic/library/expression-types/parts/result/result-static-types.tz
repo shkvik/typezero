@@ -1,0 +1,368 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  ArrayLitExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ResultType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kResultName } from "../../../../code/expression-types/const/expression-types.const.tz";
+import { CombineDraft } from "../../../../code/expression-types/types/expression-types.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ResultStaticTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public resultStaticCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(member.objectId);
+    const isResult =
+      object.kind == ExprKind.Name &&
+      object.name == kResultName &&
+      !expr.optional &&
+      !member.optional &&
+      this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+    if (!isResult) {
+      return undefined;
+    }
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const name = member.name;
+    const isCombine = name == "combine" || name == "combineWithAllErrors";
+    if (!isCombine) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ResultStaticMissing,
+        {
+          word: kResultName,
+          other: name,
+        },
+      );
+      const args = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+      return error;
+    }
+    if (tree.argumentsOf(expr.argsList).some((arg) => arg.spread)) {
+      const argsItem = tree.argumentsOf(expr.argsList);
+
+      this.expressionTypes.callArgumentTypes.looseArguments(argsItem, module);
+
+      return error;
+    }
+
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (arg == undefined || tree.argumentsOf(expr.argsList).length != 1) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ArgumentCount,
+        {
+          word: this.expressionTypes.types.callRules.argumentCountText(
+            1,
+            1,
+            false,
+          ),
+          other: `${tree.argumentsOf(expr.argsList).length}`,
+        },
+      );
+
+      return error;
+    }
+
+    const draft: CombineDraft = {
+      what: `${kResultName}.${name}`,
+      isAll: name == "combineWithAllErrors",
+    };
+    if (
+      arg.kind == ExprKind.ArrayLit &&
+      this.expressionTypes.types.expressionShapes.isPlainList(arg)
+    ) {
+      return this.combinedList(arg, draft, module);
+    }
+
+    return this.combinedArray(arg, draft, module);
+  }
+
+  public resultSearchCheck(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const name = member.name;
+    const isSearch =
+      name == "includes" || name == "indexOf" || name == "lastIndexOf";
+    if (!isSearch) {
+      return false;
+    }
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const object = this.expressionTypes.expressionTyping.peekType(
+      objectExpr,
+      module,
+    );
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    if (
+      base.kind != TypeKind.Array ||
+      !this.expressionTypes.types.resultRules.holdsResults(
+        this.expressionTypes.types.store.itemOf(base),
+      )
+    ) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      member.loc,
+      Code.ArraySearchResults,
+      {
+        word: name,
+      },
+    );
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return true;
+  }
+
+  private combinedList(
+    literal: ArrayLitExpr,
+    draft: CombineDraft,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const results: ResultType[] = [];
+    const types = tree
+      .elementsOf(literal.elementsList)
+      .map((element) =>
+        this.expressionTypes.expressionTyping.typed(
+          tree.exprOf(element.exprId),
+          undefined,
+          module,
+        ),
+      );
+    if (types.some((type) => type.kind == TypeKind.Error)) {
+      return error;
+    }
+
+    for (let index = 0; index < types.length; index++) {
+      const type = types[index];
+      const element = tree.elementsOf(literal.elementsList)[index];
+      if (type == undefined || element == undefined) {
+        return error;
+      }
+
+      const defined =
+        this.expressionTypes.types.typeQuestions.definedType(type);
+      if (defined.kind != TypeKind.Result) {
+        this.expressionTypes.errors.write(
+          module,
+          tree.exprOf(element.exprId).loc,
+          Code.ResultCombineNotResult,
+          {
+            word: draft.what,
+            first: this.expressionTypes.types.typeText.typeText(type),
+          },
+        );
+
+        return error;
+      }
+
+      results.push(defined);
+    }
+
+    const common = this.combinedCommon(results);
+    if (common != undefined) {
+      return this.sameCombined(literal, common, draft, module);
+    }
+
+    return this.tupleCombined(literal, results, draft, module);
+  }
+
+  private combinedCommon(results: Read<ResultType[]>): ResultType | undefined {
+    let common = results[0];
+
+    for (const result of results) {
+      if (common == undefined) {
+        return undefined;
+      }
+
+      common = this.sameValues(common, result);
+    }
+
+    return common;
+  }
+
+  private sameValues(
+    first: ResultType,
+    second: ResultType,
+  ): ResultType | undefined {
+    const value = this.expressionTypes.types.resultRules.joinedValue(
+      this.expressionTypes.types.store.valueOf(first),
+      this.expressionTypes.types.store.valueOf(second),
+    );
+    const error = this.expressionTypes.resultMethodTypes.resultHalfJoin(
+      this.expressionTypes.types.store.errorOf(first),
+      this.expressionTypes.types.store.errorOf(second),
+    );
+    if (value == undefined || error == undefined) {
+      return undefined;
+    }
+
+    const made = this.expressionTypes.types.store.resultOf(value, error);
+    if (made.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    return made;
+  }
+
+  private sameCombined(
+    literal: ArrayLitExpr,
+    common: ResultType,
+    draft: CombineDraft,
+    module: int,
+  ): Type {
+    const checked = this.expressionTypes.types.resultRules.sameCombined(
+      literal,
+      common,
+      draft,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  private tupleCombined(
+    literal: ArrayLitExpr,
+    results: Read<ResultType[]>,
+    draft: CombineDraft,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const values: Type[] = [];
+    let error: Type = this.expressionTypes.types.store.plain(TypeKind.Never);
+
+    for (let index = 0; index < results.length; index++) {
+      const result = results[index];
+      const element = tree.elementsOf(literal.elementsList)[index];
+      if (result == undefined || element == undefined) {
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+      if (
+        !this.expressionTypes.types.resultRules.isHoldingValues(draft, result)
+      ) {
+        const noValuesError =
+          this.expressionTypes.types.resultRules.noValuesError(
+            draft,
+            result,
+            tree.exprOf(element.exprId),
+          );
+
+        this.expressionTypes.errors.writeFound(module, noValuesError);
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+
+      values.push(this.expressionTypes.types.store.valueOf(result));
+
+      const joined = this.expressionTypes.resultMethodTypes.resultHalfJoin(
+        error,
+        this.expressionTypes.types.store.errorOf(result),
+      );
+      if (joined == undefined) {
+        this.expressionTypes.errors.write(
+          module,
+          tree.exprOf(element.exprId).loc,
+          Code.ResultCombineNoUnion,
+          {
+            word: draft.what,
+            other: this.expressionTypes.resultMethodTypes.resultUnionWhy(
+              error,
+              this.expressionTypes.types.store.errorOf(result),
+            ),
+          },
+        );
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+
+      error = joined;
+    }
+
+    const tuple = this.expressionTypes.types.store.plainTuple(values);
+
+    return this.expressionTypes.types.store.resultOf(
+      tuple,
+      this.expressionTypes.types.resultRules.combinedErrors(draft, error),
+    );
+  }
+
+  private combinedArray(arg: Expr, draft: CombineDraft, module: int): Type {
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const type = this.expressionTypes.expressionTyping.typed(
+      arg,
+      undefined,
+      module,
+    );
+    if (type.kind == TypeKind.Error) {
+      return type;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(type);
+    const item = this.expressionTypes.types.resultRules.arrayResultItem(base);
+    if (item == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.ResultCombineNotArray,
+        {
+          word: draft.what,
+          first: this.expressionTypes.types.typeText.typeText(type),
+        },
+      );
+
+      return error;
+    }
+    if (!this.expressionTypes.types.resultRules.isHoldingValues(draft, item)) {
+      const noValuesError =
+        this.expressionTypes.types.resultRules.noValuesError(draft, item, arg);
+
+      this.expressionTypes.errors.writeFound(module, noValuesError);
+
+      return error;
+    }
+
+    const values = this.expressionTypes.types.store.arrayOf(
+      this.expressionTypes.types.store.valueOf(item),
+    );
+
+    return this.expressionTypes.types.store.resultOf(
+      values,
+      this.expressionTypes.types.resultRules.combinedErrors(
+        draft,
+        this.expressionTypes.types.store.errorOf(item),
+      ),
+    );
+  }
+}

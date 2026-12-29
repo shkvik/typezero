@@ -346,7 +346,7 @@ self/             компилятор на tz, пробный (порт compile
                   где стоит тип: обычное место, образец после `extends`, список остаточного
                   параметра }; одна ошибка на место и код (ModuleRecord.reported): тело
                   обобщённого псевдонима разбирается на каждый набор аргументов; части —
-                  partial/type-resolver.partial.<часть>.tz: builtins (имена встроенных
+                  type-system/parts/resolver/<часть>-resolver.tz: builtin (имена встроенных
                   видов по таблицам const/type-resolver.const.tables.tz: kPlainTypes,
                   kGenericTypes с числом аргументов и примером для ошибки), forms (кортеж,
                   объект, функция, литерал), declared (имя, объявленное в программе:
@@ -412,7 +412,7 @@ self/             компилятор на tz, пробный (порт compile
                   ссылка (sameReference: `Child[]` в `Base[]`), `Result` — по половинам,
                   в `Json` — то, что Json хранит, в `object` — объекты, в `unknown` — всё,
                   кроме `void`; расширение обобщённого класса по его параметрам (ковариантность)
-                  пока не разбирается. TypeRelation (части partial/type-relation.partial.patterns):
+                  пока не разбирается. TypeRelation (type-system/parts/relation/pattern-relation):
                   образцы массива, кортежа с `...` в любом месте, функции (`...args: infer
                   A` берёт параметры кортежем, необязательные — с `?`), обобщённых типов,
                   объекта, текста (`${infer H}-${infer R}`, `infer N extends int` — число из
@@ -734,8 +734,8 @@ self/             компилятор на tz, пробный (порт compile
                   С 22.11 ExpressionTypes режется: то, что не разбирает выражений и не
                   пишет ошибок, уходит в обычные классы вопросов по группам — класс
                   отвечает находкой (код и детали), пишет её тот, кто спросил; сам обход
-                  остаётся одним классом из частей, части разложены по группам и темам:
-                  semantic/<группа>/expression-types/partial/[<тема>/]expression-types.partial.<часть>.tz.
+                  остаётся одним классом из частей (раздел «Большой класс из частей»), части разложены по
+                  группам и темам: semantic/<группа>/expression-types/parts/[<тема>/]<часть>-types.tz.
                   Сам класс, его types/ и const/ — в semantic/code/expression-types/. Темы
                   есть там, где частей много: code — calls, classes, dictionaries,
                   functions, indexing, members, objects, operators, statements; library —
@@ -797,8 +797,8 @@ self/             компилятор на tz, пробный (порт compile
                   целых типов); semantic/inference/destination-rules/ — DestinationRules: какой тип
                   ждёт аргумент вызова метода (push, set, add…), чтобы литерал взял его;
                   semantic/flow/proof-rules/ — ProofRules: «докажи, что число в диапазоне»
-                  (betweenError), части обхода flow/…/partial.proofs (requireBetween) и
-                  partial.ranges (valueRange — отрезок значений выражения);
+                  (betweenError), части обхода flow/…/proof-types (requireBetween) и
+                  range-types (valueRange — отрезок значений выражения);
                   semantic/flow/interval-math/ — IntervalMath: арифметика отрезков;
                   semantic/library/bytes-rules/ — BytesRules: элемент типизированного массива и
                   ошибка записи по недоказанному индексу; semantic/declaration/library-exports/ —
@@ -811,11 +811,11 @@ self/             компилятор на tz, пробный (порт compile
                   Добавлено 23.11 позже: semantic/library/byte-number-rules/ — ByteNumberRules:
                   числовые методы Buffer и DataView (вид числа по имени метода, место значения,
                   смещения и числа байтов, ошибки «не влезает»), часть обхода
-                  library/…/partial/bytes/…byte-numbers; flow/…/partial.proofs — requireUpTo
-                  (смещение от 0 до длины минус размер); library/…/partial.library-variants —
+                  library/…/parts/bytes/byte-number-types; flow/…/proof-types — requireUpTo
+                  (смещение от 0 до длины минус размер); library/…/library-variant-types —
                   выбор варианта у перегруженных членов библиотеки; генерик-требования — часть
-                  generics/…/partial.requirements; тип части выражения без ожидаемого типа
-                  спрашивают только через peekType (code/…/partial/expressions/…typing, рядом с
+                  generics/…/requirement-types; тип части выражения без ожидаемого типа
+                  спрашивают только через peekType (code/…/parts/expressions/expression-typing, рядом с
                   typed), чтобы потом его заменила таблица ответов. Файлы длиннее 700 строк
                   поделены: ClassRules → ClassRules (поиск членов и доступ), ClassValueRules
                   (`instanceof`, классы как значения, коллекции), ClassOverrideRules
@@ -836,20 +836,20 @@ self/             компилятор на tz, пробный (порт compile
                   хэшей и шифров, длины, опции, обратные вызовы, классы node:crypto; таблицы
                   const/…names сняты скриптом из C++) (SubtleRules — Web Crypto — убран
                   24.11 вместе с Web Crypto в языке);
-                  части обхода library/…/partial/: bytes/…byte-sources, byte-encodings,
-                  text-coders, intl/…intl, date-options, fs/…fs-calls, process/…process,
-                  child/…child-calls, weakref/…weak-refs, regex/…regexes, string-patterns,
-                  crypto/…crypto-calls, crypto-forms;
+                  части обхода library/…/parts/ (к имени прибавлено -types): bytes/byte-source,
+                  byte-encoding, text-coder, intl/intl, date-option, fs/fs-call,
+                  process/process, child/child-call, regex/regex, string-pattern,
+                  crypto/crypto-call, crypto-form;
                   ещё: library/foreign-rules/ — ForeignRules (функции C: виды параметров и
-                  результата, handle), части library/…/partial/: crypto/…crypto-numbers,
-                  fs/…readline, timers/…timer-promises, ffi/…foreign, …promise-lists,
-                  …embeds, …reflect-calls, …console-calls; code/…/partial/statements/…for-await,
-                  code/…/partial/expressions/…reports (problems, variable, report*);
+                  результата, handle), части library/…/parts/: crypto/crypto-number,
+                  fs/readline, timers/timer-promise, ffi/foreign, promise-list,
+                  embed, reflect-call, console-call; code/…/parts/statements/for-await,
+                  code/…/parts/expressions/report (problems, variable, report*);
                   declaration/scope-traversal/parts/import-traversal — импорт по умолчанию и
                   `import * as` встроенных модулей, 'neverthrow';
                   добавлено 23–24.11: library/node-value-rules/ — NodeValueRules (имена
                   модулей node как значения, вызовы и члены, File-классы; часть обхода
-                  library/…/partial/dispatch/…node-values), library/json-text/ — JsonText
+                  library/…/parts/dispatch/node-value-types), library/json-text/ — JsonText
                   (ошибка в тексте JSON и её место, перенос checkJsonText; части
                   …json-uses, …json-stringify, …json-tests), library/intl-date-rules/ —
                   IntlDateRules (опции дат Intl, отделены от IntlRules; части
@@ -1031,11 +1031,36 @@ load/parser/file-parser/
   конструктора композиции стоят по длине, при равной длине — по алфавиту.
 - Часть не создаёт своих частей и не трогает композицию в конструкторе (TZ4098).
 
-Так устроены 21 класс: FileParser, Lexer, Loader, AstFlattener, ModuleResolver, ManifestReader,
+Так устроены 22 класса: FileParser, Lexer, Loader, AstFlattener, ModuleResolver, ManifestReader,
 AstTree, ModuleBinder, ScopeTraversal, ActsReader, ActsCheck, ActsInliner, ActsColors, RegexNative,
-KnowledgePass, KnowledgeAnswers, KnowledgeSource, LspServer, LspFeatures, McpServer, Dumper. На
-`partial class` остались восемь: ExpressionTypes, TypeSystem, TypeStore, OwnershipCheck, Lowering,
-ForeignFields, ClassValues, SharedValues.
+KnowledgePass, KnowledgeAnswers, KnowledgeSource, LspServer, LspFeatures, McpServer, Dumper,
+TypeStore.
+
+Ещё семь классов (29 декабря 2026 года) создают свои части сами, без `…Composition`:
+ExpressionTypes, TypeSystem, OwnershipCheck, Lowering, ForeignFields, ClassValues, SharedValues.
+
+```
+semantic/ownership/ownership-check/
+  ownership-check.tz           OwnershipCheck: открытые поля, контекст, все части, run и другие
+                               методы, которые зовут снаружи
+  ownership-check-context.tz   OwnershipCheckContext: общее состояние частей
+  parts/call-ownership.tz      CallOwnership и остальные части, по классу на файл
+```
+
+- Причина — открытые поля. Код снаружи читает `values.types.store` и забирает значение целиком:
+  `return foreign.values`. Из закрытой композиции поле не забрать, а геттеров в tz нет.
+- Часть получает сам класс: `constructor(private readonly ownershipCheck: OwnershipCheck)`, соседа
+  зовёт `this.ownershipCheck.returnOwnership.walkReturn(...)`.
+- Журнал ошибок `errors` лежит прямо в классе, а не в контексте. Модель памяти различает только поля
+  верхнего уровня: запись в `context.errors` во время обхода списка из того же контекста она не
+  доказывает, и программа не собирается.
+- У ExpressionTypes и TypeSystem своих методов нет, снаружи зовут части:
+  `types.typeConversion.converts(from, to)`. Таких методов почти тысяча, пересказывать их в главном
+  классе негде.
+- Часть, которая создаётся в чужой папке, там и лежит: `semantic/flow/expression-types/parts/`,
+  `semantic/library/type-system/parts/`.
+
+`partial class` в компиляторе больше нет.
 
 ## Сейчас
 

@@ -1,0 +1,459 @@
+import {
+  CallExpr,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { IrOpcode } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kCharType,
+  kIntType,
+  kMemoryAllocate,
+  kMemoryFree,
+  kMemoryMove,
+  kMemoryResize,
+  kPointerType,
+  kUrlModule,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class UnsafeLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public unsafeCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: NameExpr,
+  ): IrValue | undefined {
+    if (callee.name == "isAscii") {
+      return this.lowering.cellLowering.textIsAscii(frame, call);
+    }
+    if (callee.name == "textObject" || callee.name == "textMeta") {
+      return this.lowering.cellTextLowering.textPiece(
+        frame,
+        call,
+        callee.name == "textMeta",
+      );
+    }
+    if (callee.name == "isInputRead") {
+      return this.lowering.regexMatchLowering.inputAsked(frame);
+    }
+    if (callee.name == "isUrlKnown") {
+      return this.lowering.expressionLowering.booleanValue(
+        this.lowering.genericLowering.moduleIdNamed(kUrlModule) != undefined,
+      );
+    }
+    if (callee.name == "textOf") {
+      return this.lowering.cellTextLowering.textJoined(frame, call);
+    }
+    if (callee.name == "doubleBits") {
+      return this.lowering.numberBitLowering.bitsOfDouble(frame, call);
+    }
+    if (callee.name == "bitsDouble") {
+      return this.lowering.numberBitLowering.doubleOfBits(frame, call);
+    }
+    if (callee.name == "productShifted") {
+      return this.lowering.numberBitLowering.shiftedProduct(frame, call);
+    }
+    if (callee.name == "rawBits") {
+      return this.lowering.rawBitLowering.bitsOfRaw(frame, call);
+    }
+    if (callee.name == "invoked") {
+      return this.lowering.rawBitLowering.invokedCall(frame, call);
+    }
+    if (callee.name == "entryOf") {
+      return this.lowering.rawBitLowering.entryOfFunction(frame, call);
+    }
+    if (callee.name == "bufferOf" || callee.name == "jsonOf") {
+      return this.lowering.rawBitLowering.bufferOfRaw(frame, call);
+    }
+    if (callee.name == "wrappedProduct") {
+      return this.lowering.numberBitLowering.productWrapped(frame, call);
+    }
+    if (callee.name == "compared") {
+      return this.lowering.rawBitLowering.comparedCall(frame, call);
+    }
+    if (callee.name == "threadState") {
+      return this.lowering.rawBitLowering.threadStateOf(call);
+    }
+    if (callee.name == "dropped") {
+      return this.lowering.rawBitLowering.droppedCall(frame, call);
+    }
+    if (callee.name == "bitsRaw") {
+      return this.lowering.rawBitLowering.rawOfBits(frame, call);
+    }
+    if (callee.name == "decimalCoef" || callee.name == "decimalMeta") {
+      return this.lowering.rawBitLowering.decimalPiece(
+        frame,
+        call,
+        callee.name == "decimalMeta",
+      );
+    }
+    if (callee.name == "decimalOf") {
+      return this.lowering.rawBitLowering.decimalJoined(frame, call);
+    }
+
+    const written = this.lowering.values.typeArgumentTypes.typeArgumentsOf(
+      frame.module,
+      callee.loc,
+    );
+    const first = written?.[0];
+    const other = written?.[1];
+    const item = this.lowering.genericLowering.boundOrNone(first);
+    const cell = this.typeOrNone(item);
+    const second = this.lowering.genericLowering.boundOrNone(other);
+    const targetCell = this.typeOrNone(second) ?? cell;
+    if (item == undefined || cell == undefined || targetCell == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this unsafe function",
+      );
+
+      return undefined;
+    }
+
+    switch (callee.name) {
+      case "allocate":
+        return this.rawAllocated(frame, call, cell);
+      case "reallocate":
+        return this.rawReallocated(frame, call, cell);
+      case "release":
+        return this.rawReleased(frame, call);
+      case "putAt":
+        return this.cellPut(frame, call, cell, item);
+      case "takeAt":
+        return this.cellRead(frame, call, cell, item, true);
+      case "peekAt":
+        return this.cellRead(frame, call, cell, item, false);
+      case "destroyAt":
+        return this.cellDestroyed(frame, call, cell, item);
+      case "shiftCells":
+        return this.cellsShifted(frame, call, cell);
+      case "forget":
+        return this.forgotten(frame, call);
+      case "arrayCells":
+        return this.arrayCellsOf(frame, call);
+      case "hashOf":
+        return this.lowering.keyHashLowering.keyHash(frame, call, item);
+      case "sameKey":
+        return this.lowering.keyHashLowering.keysCompared(frame, call, item);
+      case "textCells":
+        return this.lowering.cellLowering.textCellsOf(frame, call, cell);
+      case "unitAt":
+        return this.lowering.cellLowering.unitRead(frame, call, cell);
+      case "findUnit":
+        return this.lowering.cellLowering.unitFound(frame, call, cell);
+      case "sameCells":
+        return this.lowering.cellLowering.cellsCompared(frame, call, cell);
+      case "copyCells":
+        return this.lowering.cellLowering.cellsCopied(
+          frame,
+          call,
+          cell,
+          targetCell,
+        );
+      case "putUnit":
+        return this.lowering.cellLowering.unitWritten(frame, call, cell);
+      case "frameCells":
+        return this.lowering.cellLowering.frameCellsOf(frame, call, cell);
+      case "cellsAt":
+        return this.lowering.rawBitLowering.cellsAtMade(frame, call);
+      case "viewAt":
+        return this.lowering.recordPlaceLowering.viewRead(
+          frame,
+          call,
+          item,
+          cell,
+        );
+      case "textRoom":
+        return this.lowering.cellLowering.textRoomOf(frame, call, cell);
+      case "textClosed":
+        return this.lowering.cellTextLowering.textMade(frame, call, cell);
+      default:
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          call.loc,
+          "a call of this unsafe function",
+        );
+
+        return undefined;
+    }
+  }
+
+  public typeOrNone(type: Type | undefined): string | undefined {
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.typeLowering.irType(type);
+  }
+
+  private rawAllocated(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const count = this.intArgument(frame, call, 0);
+    if (count == undefined) {
+      return undefined;
+    }
+
+    const bytes = this.cellBytes(frame, cell, count);
+    const name = this.lowering.rawBitLowering.memoryHelper(kMemoryAllocate);
+    const allocating = this.lowering.ir.declare(name, kPointerType, [kIntType]);
+    const value = frame.made.call(allocating, [bytes]);
+
+    return this.rawMade(call, value);
+  }
+
+  private rawReallocated(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const raw = this.rawArgument(frame, call, 0);
+    const count = this.intArgument(frame, call, 1);
+    if (raw == undefined || count == undefined) {
+      return undefined;
+    }
+
+    const bytes = this.cellBytes(frame, cell, count);
+    const params = [kPointerType, kIntType];
+    const name = this.lowering.rawBitLowering.memoryHelper(kMemoryResize);
+    const resizing = this.lowering.ir.declare(name, kPointerType, params);
+    const value = frame.made.call(resizing, [raw, bytes]);
+
+    return this.rawMade(call, value);
+  }
+
+  private rawReleased(frame: Frame, call: CallExpr): IrValue | undefined {
+    const raw = this.rawArgument(frame, call, 0);
+    if (raw == undefined) {
+      return undefined;
+    }
+
+    const name = this.lowering.rawBitLowering.memoryHelper(kMemoryFree);
+    const freeing = this.lowering.ir.declare(name, kVoidType, [kPointerType]);
+
+    frame.made.call(freeing, [raw]);
+
+    return this.nothing();
+  }
+
+  private cellPut(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+    item: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const raw = this.rawArgument(frame, call, 0);
+    const index = this.intArgument(frame, call, 1);
+    const argument = tree.argumentsOf(call.argsList)[2];
+    if (raw == undefined || index == undefined || argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.arrayLiteralLowering.wantedValue(
+      frame,
+      expr,
+      item,
+    );
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const value = this.lowering.numberLowering.converted(
+      frame,
+      given,
+      item,
+      tree.exprOf(argument.exprId).loc,
+    );
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, value);
+    const address = frame.made.element(cell, raw, index);
+
+    frame.made.store(owned.value, address);
+
+    return this.nothing();
+  }
+
+  private cellRead(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+    item: Type,
+    isTaken: boolean,
+  ): IrValue | undefined {
+    const raw = this.rawArgument(frame, call, 0);
+    const index = this.intArgument(frame, call, 1);
+    if (raw == undefined || index == undefined) {
+      return undefined;
+    }
+
+    const address = frame.made.element(cell, raw, index);
+    const value = frame.made.load(cell, address);
+
+    return { type: cell, value, tz: item, owned: isTaken };
+  }
+
+  private cellDestroyed(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+    item: Type,
+  ): IrValue | undefined {
+    const read = this.cellRead(frame, call, cell, item, true);
+    if (read == undefined) {
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.dropping(frame, read);
+
+    return this.nothing();
+  }
+
+  private cellsShifted(
+    frame: Frame,
+    call: CallExpr,
+    cell: string,
+  ): IrValue | undefined {
+    const raw = this.rawArgument(frame, call, 0);
+    const from = this.intArgument(frame, call, 1);
+    const to = this.intArgument(frame, call, 2);
+    const count = this.intArgument(frame, call, 3);
+    if (raw == undefined || from == undefined) {
+      return undefined;
+    }
+    if (to == undefined || count == undefined) {
+      return undefined;
+    }
+
+    const source = frame.made.element(cell, raw, from);
+    const target = frame.made.element(cell, raw, to);
+    const bytes = this.cellBytes(frame, cell, count);
+    const params = [kPointerType, kPointerType, kIntType];
+    const moving = this.lowering.ir.declare(kMemoryMove, kPointerType, params);
+
+    frame.made.call(moving, [target, source, bytes]);
+
+    return this.nothing();
+  }
+
+  private forgotten(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined) {
+      return undefined;
+    }
+
+    return this.nothing();
+  }
+
+  private arrayCellsOf(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const array = this.lowering.expressionLowering.value(frame, expr);
+    if (array == undefined) {
+      return undefined;
+    }
+
+    const data = this.lowering.arrayLowering.arrayData(frame, array.value);
+
+    return this.rawMade(call, data);
+  }
+
+  public cellBytes(
+    frame: Read<Frame>,
+    cell: string,
+    count: LLVMValue,
+  ): LLVMValue {
+    const size = this.lowering.ir.sizeOf(cell);
+
+    return frame.made.binary(IrOpcode.Mul, count, size);
+  }
+
+  public rawArgument(
+    frame: Frame,
+    call: CallExpr,
+    position: int,
+  ): LLVMValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[position];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    )?.value;
+  }
+
+  public intArgument(
+    frame: Frame,
+    call: CallExpr,
+    position: int,
+  ): LLVMValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[position];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.arrayLiteralLowering.wantedValue(
+      frame,
+      expr,
+      int,
+    );
+    if (given == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.numberLowering.converted(
+      frame,
+      given,
+      int,
+      tree.exprOf(argument.exprId).loc,
+    )?.value;
+  }
+
+  public rawMade(call: CallExpr, value: LLVMValue): IrValue {
+    const type =
+      this.lowering.chainLowering.typeOf(call) ??
+      this.lowering.values.types.store.plain(TypeKind.Error);
+
+    return { type: kPointerType, value, tz: type, owned: true };
+  }
+
+  public nothing(): IrValue {
+    const tz = this.lowering.values.types.store.plain(TypeKind.Void);
+
+    return { type: kVoidType, value: this.lowering.ir.zero(kCharType), tz };
+  }
+}

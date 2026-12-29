@@ -1,0 +1,379 @@
+import {
+  CallArgument,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionDecl,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { BindingKind } from "../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  StmtKind,
+  VarDeclStmt,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { Callee } from "../types/ownership-check.types.tz";
+import { kFunctionValues } from "../../hidden-code/const/hidden-code.const.tz";
+import {
+  kCodeStep,
+  kDefaultsCodeBase,
+  kGivenCodeBase,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class GivenFunctionOwnership {
+  private readonly givenCallers: Set<int>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.givenCallers = new Set<int>();
+  }
+
+  public readonly givenCode(id: int): int {
+    return kGivenCodeBase - id * kCodeStep;
+  }
+
+  public readonly defaultsCode(id: int): int {
+    return kDefaultsCodeBase - id * kCodeStep;
+  }
+
+  public readonly codeIds(fn: FunctionDecl): int[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const ids: int[] = [fn.id];
+    const hasDefaults = tree
+      .paramsOf(fn.paramsList)
+      .some((param) => param.form.kind == ParamKind.Defaulted);
+    if (hasDefaults) {
+      ids.push(this.defaultsCode(fn.id));
+    }
+
+    return ids;
+  }
+
+  public readonly argumentFunction(value: Expr): FunctionDecl | undefined {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (value.kind == ExprKind.Function) {
+      return tree.functionOf(value.fnId);
+    }
+    if (value.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.ownershipCheck.values.nameTypes.valueTargetOf(
+      value,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.ownershipCheck.hintOwnership.keyOf(
+      target.module,
+      target.loc,
+    );
+
+    switch (target.kind) {
+      case SymbolKind.Function:
+        return this.ownershipCheck.ownershipCheckContext.functions.get(key);
+      case SymbolKind.Variable:
+        return this.ownershipCheck.ownershipCheckContext.namedArrows.get(key);
+      default:
+        return undefined;
+    }
+  }
+
+  public noteNamedArrows(module: int, stmt: VarDeclStmt): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (!stmt.isConst) {
+      return;
+    }
+
+    for (const declarator of tree.declaratorsOf(stmt.declsList)) {
+      const init = tree.exprAt(declarator.initId);
+      const isNamed = declarator.form.kind == BindingKind.Plain;
+      if (init != undefined && init.kind == ExprKind.Function && isNamed) {
+        const key = this.ownershipCheck.hintOwnership.keyOf(
+          module,
+          declarator.loc,
+        );
+        const fn = tree.functionOf(init.fnId);
+
+        this.ownershipCheck.ownershipCheckContext.namedArrows.set(key, fn);
+        this.ownershipCheck.ownershipCheckContext.arrowCode.add(fn.id);
+      }
+    }
+  }
+
+  public readonly argumentIds(value: Expr): int[] {
+    const fn = this.argumentFunction(value);
+    if (fn == undefined) {
+      return this.passedIds(value);
+    }
+
+    const ids = this.codeIds(fn);
+
+    ids.push(this.givenCode(fn.id));
+
+    return ids;
+  }
+
+  public readonly arrowIds(callee: Expr): int[] {
+    const fn = this.argumentFunction(callee);
+    if (fn == undefined || !fn.isArrow) {
+      return [];
+    }
+
+    return this.codeIds(fn);
+  }
+
+  private readonly passedIds(value: Expr): int[] {
+    if (!this.mayBeFunction(value)) {
+      return [];
+    }
+
+    const owner = this.paramOwner(value);
+    if (owner == undefined || !this.isNamedCode(owner)) {
+      return [];
+    }
+
+    return [this.givenCode(owner.id)];
+  }
+
+  public isOpenArgument(arg: CallArgument): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const value = tree.exprOf(arg.exprId);
+    if (arg.spread) {
+      return this.spreadsFunction(value);
+    }
+
+    return this.mayBeFunction(value) && this.argumentIds(value).length == 0;
+  }
+
+  private spreadsFunction(value: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(value);
+    if (type == undefined) {
+      return true;
+    }
+
+    const item = this.ownershipCheck.values.iterableTypes.iteratedItem(type);
+
+    return item != undefined && this.holdsFunction(item);
+  }
+
+  public readonly mayBeFunction(value: Expr): boolean {
+    const type = this.ownershipCheck.values.answers.typeOf(value);
+
+    return type != undefined && this.holdsFunction(type);
+  }
+
+  private readonly holdsFunction(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Function:
+        return true;
+      case TypeKind.Union:
+        return this.ownershipCheck.values.types.store
+          .partsOf(type)
+          .some((part) => part.kind == TypeKind.Function);
+      default:
+        return false;
+    }
+  }
+
+  public readonly paramOwner(callee: Expr): FunctionDecl | undefined {
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const key = this.ownershipCheck.useOwnership.keyOfName(callee);
+
+    for (
+      let index = this.ownershipCheck.ownershipCheckContext.frames.length - 1;
+      index >= 0;
+      index--
+    ) {
+      const fn = this.ownershipCheck.functionOwnership.functionIn(
+        this.ownershipCheck.ownershipCheckContext.frames[index],
+      );
+      if (fn != undefined && this.isPlainParam(fn, key)) {
+        return fn;
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly isNamedCode(fn: FunctionDecl): boolean {
+    return (
+      this.ownershipCheck.ownershipCheckContext.ownCode.has(fn.id) ||
+      this.ownershipCheck.ownershipCheckContext.arrowCode.has(fn.id)
+    );
+  }
+
+  private readonly isPlainParam(
+    fn: FunctionDecl,
+    key: int | undefined,
+  ): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    return tree
+      .paramsOf(fn.paramsList)
+      .some(
+        (param) =>
+          param.loc == key &&
+          param.pattern == undefined &&
+          param.form.kind != ParamKind.Rest,
+      );
+  }
+
+  public noteOwnCode(id: int): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const module = this.ownershipCheck.values.types.program.modules[id];
+    if (module == undefined) {
+      return;
+    }
+
+    for (const item of tree.stmtsOf(module.file.itemsList)) {
+      if (item.kind == StmtKind.Function) {
+        this.ownershipCheck.ownershipCheckContext.ownCode.add(item.id);
+      }
+      if (item.kind != StmtKind.Class) {
+        continue;
+      }
+      for (const method of tree.functionsOf(item.methodsList)) {
+        this.ownershipCheck.ownershipCheckContext.ownCode.add(method.id);
+      }
+      for (const made of tree.functionsOf(item.constructorsList)) {
+        this.ownershipCheck.ownershipCheckContext.ownCode.add(made.id);
+      }
+    }
+    for (const part of tree.classesOf(module.partsList)) {
+      for (const method of tree.functionsOf(part.methodsList)) {
+        this.ownershipCheck.ownershipCheckContext.ownCode.add(method.id);
+      }
+    }
+  }
+
+  public noteFunctionValue(expr: NameExpr): void {
+    const fn = this.argumentFunction(expr);
+    if (fn != undefined) {
+      this.ownershipCheck.openCodeOwnership.noteValueCode(fn.id);
+    }
+  }
+
+  public noteMethodValue(expr: MemberExpr): void {
+    if (this.mayBeFunction(expr)) {
+      this.noteNamedValues(expr.name);
+    }
+  }
+
+  private noteNamedValues(name: string): void {
+    for (const id of this.ownershipCheck.heldCallOwnership.methodsNamed(name)) {
+      this.ownershipCheck.openCodeOwnership.noteValueCode(id);
+    }
+  }
+
+  public noteGivenFunctions(
+    callee: Expr,
+    info: Read<Callee>,
+    args: Read<CallArgument[]>,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const given = args
+      .map((arg) => tree.exprOf(arg.exprId))
+      .filter((value) => this.mayBeFunction(value));
+
+    this.noteGivenCaller(callee);
+
+    const isSpread = args.some((arg) => arg.spread && this.isOpenArgument(arg));
+    if (given.length == 0 && !isSpread) {
+      return;
+    }
+
+    const callees = this.ownershipCheck.staticCallOwnership
+      .declaredIds(info)
+      .concat(this.arrowIds(callee));
+    if (isSpread) {
+      for (const one of callees) {
+        this.ownershipCheck.openCodeOwnership.noteValueCode(one);
+      }
+    }
+    if (
+      callee.kind == ExprKind.Member &&
+      this.ownershipCheck.staticCallOwnership.isOpenMethod(callee)
+    ) {
+      this.noteNamedValues(callee.name);
+    }
+
+    for (const value of given) {
+      this.noteGivenCaller(value);
+
+      for (const one of callees) {
+        this.noteGivenTo(one, value);
+      }
+    }
+  }
+
+  private noteGivenCaller(value: Expr): void {
+    const owner = this.paramOwner(value);
+    if (owner != undefined) {
+      this.givenCallers.add(owner.id);
+      this.ownershipCheck.keptCodeOwnership.noteGivenRun(owner.id);
+    }
+  }
+
+  public noteGivenTo(callee: int, value: Expr): void {
+    if (callee < 0) {
+      return;
+    }
+
+    const code = this.givenCode(callee);
+
+    this.noteCodeOf(code, value);
+  }
+
+  public noteCodeOf(caller: int, value: Expr): void {
+    const ids = this.argumentIds(value);
+    if (ids.length == 0) {
+      return this.ownershipCheck.staticCallOwnership.addCall(
+        caller,
+        this.ownershipCheck.openCodeOwnership.openCodeOf(
+          this.ownershipCheck.varianceOwnership.ownTypeOf(value),
+        ),
+      );
+    }
+
+    for (const id of ids) {
+      this.ownershipCheck.staticCallOwnership.addCall(caller, id);
+    }
+  }
+
+  public noteReplacedFunction(target: Expr, value: Expr): void {
+    const owner = this.paramOwner(target);
+    if (owner == undefined || !this.mayBeFunction(value)) {
+      return;
+    }
+
+    this.noteGivenTo(owner.id, value);
+
+    for (const caller of this.ownershipCheck.staticCallOwnership.frameFunctions()) {
+      this.noteCodeOf(caller, value);
+    }
+  }
+
+  public openGivenCode(): void {
+    for (const id of Array.from(this.givenCallers)) {
+      if (this.ownershipCheck.ownershipCheckContext.valueFunctions.has(id)) {
+        this.ownershipCheck.staticCallOwnership.addCall(
+          this.givenCode(id),
+          kFunctionValues,
+        );
+      }
+    }
+  }
+}

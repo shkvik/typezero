@@ -1,0 +1,321 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../../program/ast/types/ast.types.statements.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  CallTarget,
+  ClassMemberEntry,
+  SuperFrame,
+  ThisPlace,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class SuperCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public superFrameOf(
+    decl: ClassDecl,
+    fn: FunctionDecl,
+    module: int,
+  ): SuperFrame {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const roots = new Set<int>();
+    const parent = this.parentClassName(decl, module);
+    const isMaker = fn.role?.method == MethodKind.Constructor;
+    const isDerived = tree.typeRefAt(decl.baseId) != undefined;
+    const isConstructor = isMaker && isDerived;
+
+    for (const statement of tree.stmtsOf(tree.blockAt(fn.bodyId)?.bodyList) ??
+      []) {
+      const call = this.rootSuperOf(statement, module);
+      if (call != undefined && isConstructor) {
+        roots.add(call.id);
+      }
+    }
+
+    return { isConstructor, roots, parent: parent ?? "", isBefore: true };
+  }
+
+  private readonly rootSuperOf(statement: Stmt, module: int): Expr | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (statement.kind != StmtKind.Expr) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(statement.exprId);
+    if (expr.kind != ExprKind.Call) {
+      return undefined;
+    }
+    const callee = tree.exprOf(expr.calleeId);
+    if (!this.expressionTypes.classRuleTypes.isSuperName(callee, module)) {
+      return undefined;
+    }
+
+    return expr;
+  }
+
+  private parentClassName(decl: ClassDecl, module: int): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const base = tree.typeRefAt(decl.baseId);
+    if (base == undefined) {
+      return undefined;
+    }
+
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      module,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      module,
+      decl,
+      params,
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(
+      instance,
+      decl,
+    );
+
+    return parent?.name;
+  }
+
+  public superCheck(decl: ClassDecl, fn: FunctionDecl, module: int): void {
+    const frame =
+      this.expressionTypes.expressionTypesContext.superFrames[
+        this.expressionTypes.expressionTypesContext.superFrames.length - 1
+      ];
+    if (frame == undefined || !frame.isConstructor || frame.roots.size > 0) {
+      return;
+    }
+    if (frame.parent == "") {
+      return;
+    }
+
+    const first = decl.name ?? "";
+    const word = frame.parent;
+
+    this.expressionTypes.errors.write(module, fn.loc, Code.MustCallSuper, {
+      word,
+      first,
+    });
+  }
+
+  public superCallTyped(expr: CallExpr, callee: Expr, module: int): Type {
+    const frame =
+      this.expressionTypes.expressionTypesContext.superFrames[
+        this.expressionTypes.expressionTypesContext.superFrames.length - 1
+      ];
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    const place =
+      this.expressionTypes.expressionTypesContext.thisPlaces[
+        this.expressionTypes.expressionTypesContext.thisPlaces.length - 1
+      ];
+    const isInside = frame != undefined && place != ThisPlace.Function;
+    if (frame == undefined || !frame.isConstructor || !isInside) {
+      this.expressionTypes.errors.write(
+        module,
+        callee.loc,
+        Code.SuperOutside,
+        kNoDetails,
+      );
+
+      return nothing;
+    }
+    if (!frame.roots.has(expr.id)) {
+      this.expressionTypes.errors.write(
+        module,
+        callee.loc,
+        Code.SuperNotStatement,
+        kNoDetails,
+      );
+
+      return nothing;
+    }
+    if (!frame.isBefore && frame.parent != "") {
+      this.expressionTypes.errors.write(module, callee.loc, Code.SuperTwice, {
+        word: frame.parent,
+      });
+    }
+
+    frame.isBefore = false;
+    this.expressionTypes.classInitTypes.superFieldsSet();
+    this.superArgumentsCheck(expr, module);
+
+    return nothing;
+  }
+
+  private superArgumentsCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const maker = this.parentMaker();
+    const constructors =
+      maker == undefined
+        ? []
+        : this.expressionTypes.newCallTypes.visibleConstructors(maker.owner);
+    if (maker != undefined && constructors.length > 1) {
+      return this.superVariant(expr, maker, constructors, module);
+    }
+
+    const chosen = constructors[0];
+    const target =
+      maker == undefined || chosen == undefined
+        ? undefined
+        : this.expressionTypes.newCallTypes.constructorTarget(
+            maker,
+            chosen,
+            expr.loc,
+          );
+    if (target == undefined) {
+      for (const arg of tree.argumentsOf(expr.argsList)) {
+        const exprExpr = tree.exprOf(arg.exprId);
+
+        this.expressionTypes.listenerTypes.listenerLoose(exprExpr, module);
+      }
+
+      return;
+    }
+
+    this.expressionTypes.callArgumentTypes.argumentsCheck(
+      expr.argsList,
+      tree.argumentsOf(expr.argsList),
+      target,
+      module,
+    );
+  }
+
+  private superVariant(
+    expr: CallExpr,
+    maker: Read<ClassMemberEntry>,
+    constructors: Read<FunctionDecl[]>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const targets: CallTarget[] = [];
+
+    for (const fn of constructors) {
+      const target = this.expressionTypes.newCallTypes.constructorTarget(
+        maker,
+        fn,
+        expr.loc,
+      );
+      if (target == undefined) {
+        return;
+      }
+
+      targets.push(target);
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+    const name = maker.owner.name ?? "";
+    const at = this.expressionTypes.overloadTypes.constructorChoice(
+      expr,
+      args,
+      targets,
+      constructors,
+      name,
+      module,
+    );
+    const chosen = targets[at ?? -1];
+    if (chosen != undefined) {
+      this.expressionTypes.callArgumentTypes.argumentsCheck(
+        expr.argsList,
+        args,
+        chosen,
+        module,
+      );
+    }
+  }
+
+  private parentMaker(): ClassMemberEntry | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner =
+      this.expressionTypes.expressionTypesContext.ownerClasses[
+        this.expressionTypes.expressionTypesContext.ownerClasses.length - 1
+      ];
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    const decl = owner.decl;
+    const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
+      owner.module,
+      tree.typeParamsOf(decl.typeParamsList),
+    );
+    const self = this.expressionTypes.types.declaredResolver.classInstance(
+      owner.module,
+      decl,
+      params,
+    );
+    if (self.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const parent = this.expressionTypes.types.classRules.parentOf(self, decl);
+    const parentDecl =
+      this.expressionTypes.classContractTypes.parentDeclOf(parent);
+    if (parent == undefined || parentDecl == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.newCallTypes.makerOf(parent, parentDecl);
+  }
+
+  public thisBeforeSuper(expr: NameExpr, module: int): void {
+    const frame =
+      this.expressionTypes.expressionTypesContext.superFrames[
+        this.expressionTypes.expressionTypesContext.superFrames.length - 1
+      ];
+    if (frame == undefined || !frame.isConstructor || !frame.isBefore) {
+      return;
+    }
+    if (frame.parent == "") {
+      return;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.ThisBeforeSuper, {
+      word: frame.parent,
+    });
+  }
+
+  public returnBeforeSuper(loc: int, module: int): void {
+    const frame =
+      this.expressionTypes.expressionTypesContext.superFrames[
+        this.expressionTypes.expressionTypesContext.superFrames.length - 1
+      ];
+    if (frame == undefined || !frame.isConstructor || !frame.isBefore) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      loc,
+      Code.ReturnBeforeSuper,
+      kNoDetails,
+    );
+  }
+}

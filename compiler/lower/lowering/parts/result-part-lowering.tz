@@ -1,0 +1,151 @@
+import {
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ResultPartLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public resultMember(frame: Frame, expr: MemberExpr): IrValue | undefined {
+    const half = this.resultPart(frame, expr);
+    const seen = this.lowering.chainLowering.typeOf(expr);
+    if (half == undefined || seen == undefined) {
+      return half;
+    }
+    if (seen.kind == TypeKind.Error) {
+      return half;
+    }
+    if (this.lowering.classObjectLowering.isOtherForm(half.tz, seen)) {
+      return this.lowering.numberLowering.converted(
+        frame,
+        half,
+        seen,
+        expr.loc,
+      );
+    }
+    if (this.lowering.typeLowering.irType(seen) != half.type) {
+      return half;
+    }
+
+    return this.lowering.arenaLowering.retyped(half, half.type, seen);
+  }
+
+  private resultPart(frame: Frame, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const moved = this.movedHalf(frame, expr);
+    if (moved != undefined) {
+      return moved;
+    }
+
+    const object = tree.exprOf(expr.objectId);
+    const result = this.lowering.expressionLowering.value(frame, object);
+    if (result == undefined) {
+      return undefined;
+    }
+
+    const from = result.tz;
+    const layout = this.lowering.resultLowering.resultLayout(from);
+    if (layout == undefined || from.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const isValue = expr.name == "value";
+    if (!isValue && expr.name != "error") {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "this member of a result",
+      );
+
+      return undefined;
+    }
+
+    const position = this.lowering.arrayLowering.choose(
+      isValue,
+      layout.value,
+      layout.error,
+    );
+    const type = this.lowering.resultLowering.pickType(
+      isValue,
+      this.lowering.values.types.store.valueOf(from),
+      this.lowering.values.types.store.errorOf(from),
+    );
+    const half = this.lowering.resultLowering.resultHalf(
+      frame,
+      result,
+      position,
+      type,
+    );
+    if (result.owned != true) {
+      return half;
+    }
+
+    const kept = this.lowering.memoryLowering.owning(frame, half);
+
+    this.lowering.memoryLowering.dropping(frame, result);
+
+    return kept;
+  }
+
+  private movedHalf(frame: Read<Frame>, expr: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const isMoved = this.lowering.movedPlaceLowering.isMoveHere(frame, expr);
+    if (!isMoved || object.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const place = this.lowering.statementLowering.managedLocalPlace(
+      frame,
+      object,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const from = place.tz;
+    const layout = this.lowering.resultLowering.resultLayout(from);
+    if (layout == undefined || from.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const isValue = expr.name == "value";
+    const position = this.lowering.arrayLowering.choose(
+      isValue,
+      layout.value,
+      layout.error,
+    );
+    const type = this.lowering.resultLowering.pickType(
+      isValue,
+      this.lowering.values.types.store.valueOf(from),
+      this.lowering.values.types.store.errorOf(from),
+    );
+    const ir = this.lowering.resultLowering.halfType(type);
+    if (ir == undefined || !this.lowering.memoryLowering.isManaged(type)) {
+      return undefined;
+    }
+
+    const value = frame.made.load(place.type, place.pointer);
+    const whole: IrValue = { type: place.type, value, tz: from };
+    const inside = frame.made.extract(value, position);
+    const half: IrValue = { type: ir, value: inside, tz: type, owned: true };
+
+    this.lowering.actResultLowering.halfNamed(half, whole, position, true);
+
+    const emptied = frame.made.insert(
+      value,
+      this.lowering.ir.zero(ir),
+      position,
+    );
+
+    this.lowering.actResultLowering.resultEmptied(frame, emptied, whole);
+    frame.made.store(emptied, place.pointer);
+
+    return half;
+  }
+}

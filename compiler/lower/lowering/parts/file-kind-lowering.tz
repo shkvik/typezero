@@ -1,0 +1,68 @@
+import { MemberExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import {
+  kBooleanType,
+  kFileKindMask,
+  kFileKinds,
+  kStatsName,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class FileKindLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isFileKindCall(object: Type, member: MemberExpr): boolean {
+    if (object.kind != TypeKind.Instance || object.name != kStatsName) {
+      return false;
+    }
+
+    const opened = this.lowering.values.types.program.modules[object.module];
+    if (opened == undefined || !opened.source.isLibrary) {
+      return false;
+    }
+
+    return kFileKinds.has(member.name);
+  }
+
+  public fileKindCall(frame: Frame, member: MemberExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const kind = kFileKinds.get(member.name);
+    const object = tree.exprOf(member.objectId);
+    const stats = this.lowering.expressionLowering.value(frame, object);
+    if (kind == undefined || stats == undefined) {
+      return undefined;
+    }
+
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      stats.value,
+      stats.tz,
+      "mode",
+      member.loc,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const mode = frame.made.load(place.type, place.pointer);
+    const mask = this.lowering.ir.integer(place.type, `${kFileKindMask}`);
+    const masked = frame.made.binary(IrOpcode.And, mode, mask);
+    const wanted = this.lowering.ir.integer(place.type, `${kind}`);
+    const value = frame.made.integerCompare(
+      IrIntPredicate.Equal,
+      masked,
+      wanted,
+    );
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    this.lowering.memoryLowering.dropping(frame, stats);
+
+    return { type: kBooleanType, value, tz };
+  }
+}

@@ -1,0 +1,539 @@
+import {
+  StalledFunction,
+  FunctionFrame,
+  ParameterShape,
+  ReturnedValue,
+} from "../../types/expression-types.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { MethodKind } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  BodySource,
+  FunctionDecl,
+} from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kInferenceRounds } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class FunctionInferenceTypes {
+  private readonly stalled: Map<string, StalledFunction[]>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.stalled = new Map<string, StalledFunction[]>();
+  }
+
+  public inferRounds(
+    key: string,
+    fn: FunctionDecl,
+    shape: Read<ParameterShape>,
+    module: int,
+  ): void {
+    let assumed: Type | undefined = undefined;
+
+    for (let round = 1; round <= kInferenceRounds; round++) {
+      const doors =
+        this.expressionTypes.expressionTypesContext.doorOrder.length;
+      const functions =
+        this.expressionTypes.expressionTypesContext.functionOrder.length;
+      const pending =
+        this.expressionTypes.expressionTypesContext.recursions.length;
+      const used =
+        this.expressionTypes.expressionTypesContext.assumedCalls.length;
+      const frame = this.inferredFrame(fn, module);
+      if (frame == undefined) {
+        const unknown = this.expressionTypes.types.store.plain(TypeKind.Error);
+        const signature = this.expressionTypes.types.functionRules.signatureOf(
+          shape,
+          unknown,
+        );
+
+        this.expressionTypes.functionTypes.setFunctionType(key, signature);
+
+        return;
+      }
+
+      const hits =
+        this.expressionTypes.expressionTypesContext.recursions.slice(pending);
+      const uses =
+        this.expressionTypes.expressionTypesContext.assumedCalls.slice(used);
+      const isOwn = hits.includes(key) || uses.includes(key);
+      if (!isOwn && hits.length > 0) {
+        const found = this.quietResult(fn, frame, module);
+
+        this.stall(fn, frame, hits, module);
+
+        const signature = this.expressionTypes.types.functionRules.signatureOf(
+          shape,
+          found,
+        );
+
+        this.expressionTypes.functionTypes.setFunctionType(key, signature);
+
+        return;
+      }
+
+      const found = this.cycleResult(fn, frame, isOwn, assumed, module);
+      const next = this.expressionTypes.types.functionRules.widenedResult(
+        assumed,
+        found,
+      );
+      if (isOwn && assumed != undefined && next.kind == TypeKind.Error) {
+        const word = this.expressionTypes.types.functionRules.functionName(fn);
+
+        this.expressionTypes.errors.write(
+          module,
+          fn.loc,
+          Code.ReturnsCycleDiffer,
+          { word },
+        );
+
+        const signature = this.expressionTypes.types.functionRules.signatureOf(
+          shape,
+          next,
+        );
+
+        this.expressionTypes.functionTypes.setFunctionType(key, signature);
+
+        return;
+      }
+
+      const isLast = round == kInferenceRounds || next.kind == TypeKind.Error;
+      if (!isOwn || next.id == assumed?.id || isLast) {
+        const result = this.frameResult(fn, frame, module);
+        const signature = this.expressionTypes.types.functionRules.signatureOf(
+          shape,
+          result,
+        );
+
+        this.expressionTypes.functionTypes.setFunctionType(key, signature);
+
+        return;
+      }
+
+      assumed = next;
+
+      const signature = this.expressionTypes.types.functionRules.signatureOf(
+        shape,
+        next,
+      );
+
+      this.expressionTypes.functionTypes.assumeFunctionType(key, signature);
+      this.forgetSince(doors, functions);
+    }
+  }
+
+  private stall(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    hits: Read<string[]>,
+    module: int,
+  ): void {
+    const isValued = frame.returns.some(
+      (one) => !this.expressionTypes.types.functionRules.isVoided(one.value),
+    );
+    if (isValued || frame.recursive.length == 0) {
+      return;
+    }
+
+    for (const hit of hits) {
+      const stall: StalledFunction = { fn, module };
+
+      if (!this.stalled.has(hit)) {
+        this.stalled.set(hit, []);
+      }
+
+      this.stalled.get(hit)?.push(stall);
+    }
+  }
+
+  public forgetSince(doors: int, functions: int): void {
+    for (const key of this.expressionTypes.expressionTypesContext.doorOrder.slice(
+      doors,
+    )) {
+      this.expressionTypes.expressionTypesContext.doors.delete(key);
+      this.expressionTypes.expressionTypesContext.doorTexts.delete(key);
+    }
+
+    for (const key of this.expressionTypes.expressionTypesContext.functionOrder.slice(
+      functions,
+    )) {
+      this.expressionTypes.expressionTypesContext.functionDoors.delete(key);
+    }
+  }
+
+  private cycleResult(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    isOwn: boolean,
+    assumed: Type | undefined,
+    module: int,
+  ): Type {
+    const found = this.quietResult(fn, frame, module);
+    if (!isOwn || assumed != undefined || found.kind != TypeKind.Error) {
+      return found;
+    }
+
+    const known = frame.returns.filter(
+      (one) =>
+        !this.expressionTypes.types.functionRules.isVoided(one.value) &&
+        one.type.kind != TypeKind.Error,
+    );
+    if (known.length == 0 || known.length == frame.returns.length) {
+      return found;
+    }
+
+    this.expressionTypes.errors.beginTrial();
+
+    const joined = this.joinedReturns(fn, known, module);
+
+    this.expressionTypes.errors.endTrial();
+
+    return joined ?? found;
+  }
+
+  public quietResult(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    this.expressionTypes.errors.beginTrial();
+
+    const result = this.frameResult(fn, frame, module);
+
+    this.expressionTypes.errors.endTrial();
+
+    return result;
+  }
+
+  public usedFunction(module: int, loc: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const fn = this.expressionTypes.variableTypes
+      .record(module)
+      ?.functions.get(loc);
+    const type = this.expressionTypes.functionTypes.functionAt(module, loc);
+
+    if (fn == undefined || tree.typeParamsOf(fn.typeParamsList).length > 0) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (type.kind != TypeKind.Function) {
+      return type;
+    }
+
+    const shape = this.expressionTypes.types.store.functionShapeOf(type);
+    const isBroken =
+      shape.result.kind == TypeKind.Error ||
+      shape.params.some((param) => param.type.kind == TypeKind.Error);
+    if (isBroken) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return type;
+  }
+
+  private readonly isBodyWalked(fn: FunctionDecl, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const opened = this.expressionTypes.types.program.modules[module];
+    if (opened == undefined) {
+      return false;
+    }
+    if (
+      opened.source.isLibrary &&
+      !this.expressionTypes.types.moduleQuestions.isTypedLibrary(module)
+    ) {
+      return false;
+    }
+    if (fn.role?.method == MethodKind.Abstract) {
+      return false;
+    }
+
+    return (
+      tree.blockAt(fn.bodyId) != undefined &&
+      fn.bodySource == BodySource.Written
+    );
+  }
+
+  public walkWritten(fn: FunctionDecl, result: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const body = tree.blockAt(fn.bodyId);
+    if (body == undefined || !this.isBodyWalked(fn, module)) {
+      return;
+    }
+    if (this.expressionTypes.types.functionRules.isAssertion(fn)) {
+      return;
+    }
+
+    const inner = this.expressionTypes.types.functionRules.innerResult(
+      result,
+      fn,
+    );
+    const frame = this.expressionTypes.types.functionRules.frameOf(fn, inner);
+
+    this.expressionTypes.generatorTypes.enterGenerator(frame, result);
+    this.expressionTypes.classInitTypes.initStart(fn);
+    const bodyItem = tree.stmtsOf(body.bodyList);
+
+    this.expressionTypes.statementTypes.walkStatements(bodyItem, frame, module);
+    this.expressionTypes.classInitTypes.initEnd(fn, body, module);
+    this.expressionTypes.generatorTypes.leaveGenerator(frame);
+    this.expressionTypes.guardSummaryTypes.rememberGuard(fn, frame, module);
+    const writtenResultError =
+      this.expressionTypes.types.functionRules.writtenResultCheck(
+        fn,
+        result,
+        frame,
+      );
+
+    this.expressionTypes.errors.writeFound(module, writtenResultError);
+
+    const isOpen =
+      inner.kind == TypeKind.Void ||
+      inner.kind == TypeKind.Error ||
+      inner.kind == TypeKind.Unknown ||
+      inner.kind == TypeKind.Undefined ||
+      this.expressionTypes.types.typeQuestions.isOptional(inner);
+    if (isOpen || this.expressionTypes.enumEndTypes.isEnding(fn, module)) {
+      return;
+    }
+
+    const word = this.expressionTypes.types.functionRules.functionLabel(fn);
+    const first = this.expressionTypes.types.typeText.typeText(inner);
+
+    this.expressionTypes.errors.write(module, fn.loc, Code.ReturnOnEveryPath, {
+      word,
+      first,
+    });
+  }
+
+  private inferredFrame(
+    fn: FunctionDecl,
+    module: int,
+  ): FunctionFrame | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const body = tree.blockAt(fn.bodyId);
+    if (body == undefined || !this.isBodyWalked(fn, module)) {
+      return undefined;
+    }
+
+    const frame = this.expressionTypes.types.functionRules.frameOf(
+      fn,
+      undefined,
+    );
+
+    this.expressionTypes.expressionTypesContext.facts = new Map<string, Type>();
+    this.expressionTypes.generatorTypes.enterGenerator(frame, undefined);
+    this.expressionTypes.classInitTypes.initStart(fn);
+    const bodyItem = tree.stmtsOf(body.bodyList);
+
+    this.expressionTypes.statementTypes.walkStatements(bodyItem, frame, module);
+    this.expressionTypes.classInitTypes.initEnd(fn, body, module);
+    this.expressionTypes.generatorTypes.leaveGenerator(frame);
+    this.expressionTypes.guardSummaryTypes.rememberGuard(fn, frame, module);
+
+    return frame;
+  }
+
+  public frameResult(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    const generator = frame.generator;
+    if (generator != undefined) {
+      return this.expressionTypes.generatorTypes.generatorResult(
+        fn,
+        frame,
+        generator,
+        module,
+      );
+    }
+    if (fn.isGenerator) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const value = this.commonResult(fn, frame, module);
+    if (!fn.isAsync || value.kind == TypeKind.Error) {
+      return value;
+    }
+
+    return this.expressionTypes.types.store.promiseOf(value);
+  }
+
+  private commonResult(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const returns = frame.returns;
+    const isValued = returns.some(
+      (one) => !this.expressionTypes.types.functionRules.isVoided(one.value),
+    );
+    if (!isValued && frame.recursive.length > 0) {
+      return this.reportRecursive(fn, frame, module);
+    }
+    if (!isValued) {
+      return this.expressionTypes.types.store.plain(TypeKind.Void);
+    }
+
+    const isUnknown = returns.some((one) => one.type.kind == TypeKind.Error);
+    if (isUnknown) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const common = this.joinedReturns(fn, returns, module);
+    if (common != undefined && common.kind == TypeKind.Error) {
+      return common;
+    }
+
+    const isFallingOff = !this.expressionTypes.enumEndTypes.isEnding(
+      fn,
+      module,
+    );
+    const isUndefined =
+      isFallingOff ||
+      frame.hasEmptyReturn ||
+      returns.some((one) => one.type.kind == TypeKind.Undefined);
+    if (common != undefined && isUndefined && common.kind != TypeKind.Void) {
+      return this.expressionTypes.types.typeQuestions.optional(common);
+    }
+    if (common != undefined) {
+      return common;
+    }
+
+    const word = this.expressionTypes.types.functionRules.functionName(fn);
+
+    this.expressionTypes.errors.write(
+      module,
+      fn.loc,
+      Code.ReturnsOnlyUndefined,
+      { word },
+    );
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private reportRecursive(
+    fn: FunctionDecl,
+    frame: Read<FunctionFrame>,
+    module: int,
+  ): Type {
+    const key = `${module} ${fn.loc}`;
+    const word = this.expressionTypes.types.functionRules.functionName(fn);
+    const isSelfOnly =
+      !this.expressionTypes.expressionTypesContext.calledBack.has(key) &&
+      frame.recursive.every((call) => call == key);
+
+    if (isSelfOnly) {
+      this.expressionTypes.errors.write(
+        module,
+        fn.loc,
+        Code.ReturnsOnlySelfCalls,
+        { word },
+      );
+    } else {
+      this.expressionTypes.errors.write(
+        module,
+        fn.loc,
+        Code.ReturnsOnlyCalledBack,
+        { word },
+      );
+    }
+
+    for (const one of this.stalled.get(key) ?? []) {
+      const other = this.expressionTypes.types.functionRules.functionName(
+        one.fn,
+      );
+
+      this.expressionTypes.errors.write(
+        one.module,
+        one.fn.loc,
+        Code.ReturnsOnlyCalledBack,
+        {
+          word: other,
+        },
+      );
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public joinedReturns(
+    fn: FunctionDecl,
+    returns: Read<ReturnedValue[]>,
+    module: int,
+    code: Code = Code.ReturnsDiffer,
+  ): Type | undefined {
+    const ordered = this.literalsLast(returns, module);
+    let common: Type | undefined = undefined;
+
+    for (const one of ordered) {
+      if (common == undefined) {
+        common = one.type;
+
+        continue;
+      }
+
+      const adapted = this.expressionTypes.constantTypes.literalTarget(
+        one.value,
+        one.type,
+        common,
+        module,
+      );
+      if (one.type.id != common.id && adapted != undefined) {
+        continue;
+      }
+
+      const joined = this.expressionTypes.types.typeUnifier.unionUnify(
+        common,
+        one.type,
+      );
+      if (joined == undefined || joined.kind == TypeKind.Error) {
+        const word = this.expressionTypes.types.functionRules.functionName(fn);
+        const first = this.expressionTypes.types.typeText.typeText(one.type);
+        const second = this.expressionTypes.types.typeText.typeText(common);
+
+        const at =
+          this.expressionTypes.expressionTypesContext.yieldOf.get(
+            one.value.id,
+          ) ?? one.value.loc;
+
+        this.expressionTypes.errors.write(module, at, code, {
+          word,
+          first,
+          second,
+        });
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+
+      common = joined;
+    }
+
+    return common;
+  }
+
+  private literalsLast(
+    returns: Read<ReturnedValue[]>,
+    module: int,
+  ): ReturnedValue[] {
+    const typed = returns.filter((one) => one.type.kind != TypeKind.Undefined);
+    const plain = typed.filter((one) => !this.isWholeReturn(one, module));
+    const wholes = typed.filter((one) => this.isWholeReturn(one, module));
+
+    return plain.concat(wholes);
+  }
+
+  private isWholeReturn(one: ReturnedValue, module: int): boolean {
+    return (
+      one.type.kind == TypeKind.Int &&
+      this.expressionTypes.constantTypes.isWholeTree(one.value, module)
+    );
+  }
+}

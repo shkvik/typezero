@@ -1,0 +1,292 @@
+import { FieldKind } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  UnaryExpr,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  LiteralKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kLargestInt } from "../../../integer-math/const/integer-math.const.tz";
+import { EnumRow } from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ConstantTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public enumRows(object: Expr, module: int): EnumRow[] | undefined {
+    const home = this.expressionTypes.memberTypes.enumHomeOf(object, module);
+    if (home == undefined) {
+      return undefined;
+    }
+
+    const rows: EnumRow[] = [];
+    const members = this.expressionTypes.types.program.tree.enumMembersOf(
+      home.decl.membersList,
+    );
+
+    for (const member of members) {
+      const step = this.expressionTypes.types.enumResolver.enumMember(
+        home.module,
+        home.decl,
+        member.name,
+      );
+      const text = this.rowText(step?.type);
+      const number = text == undefined ? step?.number?.toString() : undefined;
+
+      rows.push({ name: member.name, text, number });
+    }
+
+    return rows;
+  }
+
+  private readonly rowText(type: Type | undefined): string | undefined {
+    if (type == undefined || type.kind != TypeKind.Literal) {
+      return undefined;
+    }
+    if (type.literal != LiteralKind.String) {
+      return undefined;
+    }
+
+    return type.text;
+  }
+
+  public enumText(expr: Expr, module: int): string | undefined {
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const literal = this.expressionTypes.memberTypes.enumLiteral(expr, module);
+    if (literal == undefined || literal.kind != LiteralKind.String) {
+      return undefined;
+    }
+
+    return literal.text;
+  }
+
+  public enumNumber(expr: Expr, module: int): decimal | undefined {
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    return this.expressionTypes.memberTypes.enumConstant(expr, module);
+  }
+
+  public intConstant(expr: Expr, type: Type, module: int): decimal | undefined {
+    const value = this.rawConstant(expr, type, module);
+    if (value == undefined || value > kLargestInt) {
+      return undefined;
+    }
+
+    return value;
+  }
+
+  public rawConstant(expr: Expr, type: Type, module: int): decimal | undefined {
+    if (type.kind != TypeKind.Int) {
+      return undefined;
+    }
+
+    const value = this.plainConstant(expr, module);
+    if (
+      value == undefined ||
+      !this.expressionTypes.expressionTypesContext.integers.isInside(
+        value,
+        type,
+      )
+    ) {
+      return undefined;
+    }
+
+    return value;
+  }
+
+  public plainConstant(expr: Expr, module: int): decimal | undefined {
+    switch (expr.kind) {
+      case ExprKind.IntLit:
+        return expr.value.toDecimal();
+      case ExprKind.Name:
+        return this.expressionTypes.variableTypes.doorOfName(expr, module)
+          ?.constant;
+      case ExprKind.Unary:
+        return this.unaryConstant(expr);
+      case ExprKind.Binary:
+        return this.expressionTypes.answers.foldedOf(expr);
+      case ExprKind.Member:
+        return this.memberConstant(expr, module);
+      default:
+        return undefined;
+    }
+  }
+
+  private memberConstant(expr: MemberExpr, module: int): decimal | undefined {
+    const known = this.expressionTypes.memberTypes.enumConstant(expr, module);
+    if (known != undefined) {
+      return known;
+    }
+
+    return this.staticConstant(expr, module);
+  }
+
+  private readonly staticConstant(
+    expr: MemberExpr,
+    module: int,
+  ): decimal | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const owner = this.expressionTypes.classTypes.classOfName(object, module);
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    const name = expr.name;
+    const field = tree
+      .fieldsOf(owner.decl.fieldsList)
+      .find((one) => one.name == name && one.form == FieldKind.Static);
+    const init = tree.exprAt(field?.initId);
+    if (field == undefined || !field.readonly || init == undefined) {
+      return undefined;
+    }
+    if (init.kind == ExprKind.IntLit) {
+      return init.value.toDecimal();
+    }
+    if (init.kind == ExprKind.Unary) {
+      return this.unaryConstant(init);
+    }
+
+    return undefined;
+  }
+
+  private readonly unaryConstant(expr: UnaryExpr): decimal | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    if (operand.kind != ExprKind.IntLit) {
+      return this.expressionTypes.answers.foldedOf(expr);
+    }
+
+    const value = operand.value.toDecimal();
+
+    switch (expr.op) {
+      case UnaryOp.Plus:
+        return value;
+      case UnaryOp.Neg:
+        return -value;
+      default:
+        return this.expressionTypes.answers.foldedOf(expr);
+    }
+  }
+
+  public isWholeTree(expr: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.IntLit:
+        return true;
+      case ExprKind.Name:
+        return (
+          this.expressionTypes.variableTypes.doorOfName(expr, module)
+            ?.isWhole == true
+        );
+      case ExprKind.Member:
+        return this.memberConstant(expr, module) != undefined;
+      case ExprKind.Unary:
+        return (
+          this.expressionTypes.types.expressionShapes.isSign(expr.op) &&
+          this.isWholeTree(tree.exprOf(expr.operandId), module)
+        );
+      case ExprKind.Binary:
+        return (
+          this.expressionTypes.types.expressionShapes.isWholeArithmetic(
+            expr.op,
+          ) &&
+          this.isWholeTree(tree.exprOf(expr.lhsId), module) &&
+          this.isWholeTree(tree.exprOf(expr.rhsId), module)
+        );
+      default:
+        return false;
+    }
+  }
+
+  public literalTarget(
+    expr: Expr,
+    type: Type,
+    to: Type,
+    module: int,
+  ): Type | undefined {
+    const cstring = this.expressionTypes.foreignTypes.cstringLiteral(expr, to);
+    if (cstring != undefined) {
+      return cstring;
+    }
+
+    const target = this.numberTarget(to);
+    const isLiteral =
+      target != undefined &&
+      type.kind == TypeKind.Int &&
+      type.id != target.id &&
+      this.isWholeTree(expr, module);
+    if (!isLiteral || target == undefined) {
+      return undefined;
+    }
+
+    switch (target.kind) {
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+        return target;
+      case TypeKind.Int: {
+        const value = this.intConstant(expr, type, module);
+        if (
+          value == undefined ||
+          !this.expressionTypes.expressionTypesContext.integers.isInside(
+            value,
+            target,
+          )
+        ) {
+          return undefined;
+        }
+
+        return target;
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  public placedNumber(
+    expr: Expr,
+    given: Type,
+    wanted: Type,
+    module: int,
+  ): Type {
+    const goal = this.expressionTypes.types.typeQuestions.definedType(wanted);
+    const isChoice =
+      goal.kind == TypeKind.Union ||
+      this.expressionTypes.types.typeQuestions.isOptional(wanted);
+    const isOther =
+      given.kind == TypeKind.Int &&
+      isChoice &&
+      !this.expressionTypes.types.typeConversion.converts(given, wanted);
+    if (!isOther) {
+      return given;
+    }
+
+    return this.literalTarget(expr, given, wanted, module) ?? given;
+  }
+
+  private numberTarget(to: Type): Type | undefined {
+    const target = this.expressionTypes.types.typeQuestions.definedType(to);
+    if (target.kind != TypeKind.Union) {
+      return target;
+    }
+
+    return this.expressionTypes.types.store
+      .partsOf(target)
+      .find((part) =>
+        this.expressionTypes.types.typeQuestions.isNumberLike(part),
+      );
+  }
+}

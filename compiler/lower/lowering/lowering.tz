@@ -1,287 +1,340 @@
-import "./partial/lowering.partial.self-calls.tz";
-import "./partial/lowering.partial.statements.tz";
-import "./partial/lowering.partial.loops.tz";
-import "./partial/lowering.partial.functions.tz";
-import "./partial/lowering.partial.calls.tz";
-import "./partial/lowering.partial.expressions.tz";
-import "./partial/lowering.partial.operators.tz";
-import "./partial/lowering.partial.comparisons.tz";
-import "./partial/lowering.partial.assignments.tz";
-import "./partial/lowering.partial.moved-places.tz";
-import "./partial/lowering.partial.numbers.tz";
-import "./partial/lowering.partial.strings.tz";
-import "./partial/lowering.partial.console.tz";
-import "./partial/lowering.partial.types.tz";
-import "./partial/lowering.partial.memory.tz";
-import "./partial/lowering.partial.own-drops.tz";
-import "./partial/lowering.partial.own-copies.tz";
-import "./partial/lowering.partial.text-keepers.tz";
-import "./partial/lowering.partial.text-shares.tz";
-import "./partial/lowering.partial.texts.tz";
-import "./partial/lowering.partial.arrays.tz";
-import "./partial/lowering.partial.descriptors.tz";
-import "./partial/lowering.partial.array-loops.tz";
-import "./partial/lowering.partial.optionals.tz";
-import "./partial/lowering.partial.classes.tz";
-import "./partial/lowering.partial.class-objects.tz";
-import "./partial/lowering.partial.act-results.tz";
-import "./partial/lowering.partial.act-shapes.tz";
-import "./partial/lowering.partial.act-families.tz";
-import "./partial/lowering.partial.act-locks.tz";
-import "./partial/lowering.partial.act-holders.tz";
-import "./partial/lowering.partial.layouts.tz";
-import "./partial/lowering.partial.objects.tz";
-import "./partial/lowering.partial.mixed-fields.tz";
-import "./partial/lowering.partial.mixed-paths.tz";
-import "./partial/lowering.partial.switches.tz";
-import "./partial/lowering.partial.dictionaries.tz";
-import "./partial/lowering.partial.dict-sources.tz";
-import "./partial/lowering.partial.callbacks.tz";
-import "./partial/lowering.partial.named-callbacks.tz";
-import "./partial/lowering.partial.array-methods.tz";
-import "./partial/lowering.partial.array-order.tz";
-import "./partial/lowering.partial.captured-orders.tz";
-import "./partial/lowering.partial.array-slices.tz";
-import "./partial/lowering.partial.array-callbacks.tz";
-import "./partial/lowering.partial.chains.tz";
-import "./partial/lowering.partial.string-methods.tz";
-import "./partial/lowering.partial.text-chars.tz";
-import "./partial/lowering.partial.decimals.tz";
-import "./partial/lowering.partial.number-methods.tz";
-import "./partial/lowering.partial.results.tz";
-import "./partial/lowering.partial.result-parts.tz";
-import "./partial/lowering.partial.result-moves.tz";
-import "./partial/lowering.partial.library-calls.tz";
-import "./partial/lowering.partial.path-calls.tz";
-import "./partial/lowering.partial.mem-swaps.tz";
-import "./partial/lowering.partial.folds.tz";
-import "./partial/lowering.partial.foreign.tz";
-import "./partial/lowering.partial.bytes.tz";
-import "./partial/lowering.partial.failures.tz";
-import "./partial/lowering.partial.statics.tz";
-import "./partial/lowering.partial.math-spreads.tz";
-import "./partial/lowering.partial.number-statics.tz";
-import "./partial/lowering.partial.record-tables.tz";
-import "./partial/lowering.partial.element-targets.tz";
-import "./partial/lowering.partial.regex-classes.tz";
-import "./partial/lowering.partial.regex-code.tz";
-import "./partial/lowering.partial.regex-edits.tz";
-import "./partial/lowering.partial.regex-matches.tz";
-import "./partial/lowering.partial.regexes.tz";
-import "./partial/lowering.partial.result-chains.tz";
-import "./partial/lowering.partial.field-lists.tz";
-import "./partial/lowering.partial.deep-copies.tz";
-import "./partial/lowering.partial.object-lists.tz";
-import "./partial/lowering.partial.logical-assigns.tz";
-import "./partial/lowering.partial.logical-values.tz";
-import "./partial/lowering.partial.files.tz";
-import "./partial/lowering.partial.process.tz";
-import "./partial/lowering.partial.array-edits.tz";
-import "./partial/lowering.partial.bits.tz";
-import "./partial/lowering.partial.element-writes.tz";
-import "./partial/lowering.partial.keyed.tz";
-import "./partial/lowering.partial.file-kinds.tz";
-import "./partial/lowering.partial.bytes-extras.tz";
-import "./partial/lowering.partial.children.tz";
-import "./partial/lowering.partial.generics.tz";
-import "./partial/lowering.partial.union-calls.tz";
-import "./partial/lowering.partial.key-hashes.tz";
-import "./partial/lowering.partial.unsafe.tz";
-import "./partial/lowering.partial.urls.tz";
-import "./partial/lowering.partial.word-callbacks.tz";
-import "./partial/lowering.partial.tuple-lists.tz";
-import "./partial/lowering.partial.list-copies.tz";
-import "./partial/lowering.partial.keyed-writes.tz";
-import "./partial/lowering.partial.key-tests.tz";
-import "./partial/lowering.partial.dates.tz";
-import "./partial/lowering.partial.maps.tz";
-import "./partial/lowering.partial.set-combines.tz";
-import "./partial/lowering.partial.inheritance.tz";
-import "./partial/lowering.partial.closures.tz";
-import "./partial/lowering.partial.lifted-functions.tz";
-import "./partial/lowering.partial.generators.tz";
-import "./partial/lowering.partial.generator-sources.tz";
-import "./partial/lowering.partial.function-titles.tz";
-import "./partial/lowering.partial.faces.tz";
-import "./partial/lowering.partial.other-cells.tz";
-import "./partial/lowering.partial.field-inits.tz";
-import "./partial/lowering.partial.arena.tz";
-import "./partial/lowering.partial.map-loops.tz";
-import "./partial/lowering.partial.class-statics.tz";
-import "./partial/lowering.partial.immortal-unions.tz";
-import "./partial/lowering.partial.immortal-entries.tz";
-import "./partial/lowering.partial.records.tz";
-import "./partial/lowering.partial.record-places.tz";
-import "./partial/lowering.partial.fixed.tz";
-import "./partial/lowering.partial.tables.tz";
-import "./partial/lowering.partial.number-bits.tz";
-import "./partial/lowering.partial.raw-bits.tz";
-import "./partial/lowering.partial.json.tz";
-import "./partial/lowering.partial.json-values.tz";
-import "./partial/lowering.partial.item-swaps.tz";
-import "./partial/lowering.partial.grown-lists.tz";
-import "./partial/lowering.partial.kept-lists.tz";
-import "./partial/lowering.partial.json-calls.tz";
-import "./partial/lowering.partial.json-writes.tz";
-import "./partial/lowering.partial.cells.tz";
-import "./partial/lowering.partial.ledger.tz";
-import "./partial/lowering.partial.act-closures.tz";
-import "./partial/lowering.partial.act-jsons.tz";
-import "./partial/lowering.partial.runtime-helpers.tz";
-import "./partial/lowering.partial.constants.tz";
-import "./partial/lowering.partial.class-tests.tz";
-import "./partial/lowering.partial.boxes.tz";
-import "./partial/lowering.partial.box-lists.tz";
-import "./partial/lowering.partial.box-makers.tz";
-import "./partial/lowering.partial.box-kin.tz";
-import "./partial/lowering.partial.box-tests.tz";
-import "./partial/lowering.partial.box-parts.tz";
-import "./partial/lowering.partial.jumps.tz";
 import { replace } from "tz:mem";
-import { Program } from "../../program/module/types/module.types.tz";
-import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
-import { IrFunction } from "../ir-function/ir-function.tz";
-import { IrCallee } from "../ir-function/types/ir-function.types.tz";
-import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
-import { kNoShape } from "../../ledger/const/ledger.const.tz";
-import { CalleeKind, TypeHold } from "../../ledger/types/ledger.types.notes.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
-import { LLVMBlock, LLVMValue } from "../llvm-api/llvm-api.tz";
-import { StmtKind } from "../../program/ast/types/ast.types.statements.tz";
+import { BitLowering } from "./parts/bit-lowering.tz";
+import { BoxLowering } from "./parts/box-lowering.tz";
+import { FramePlaces } from "./parts/frame-places.tz";
+import { MapLowering } from "./parts/map-lowering.tz";
+import { UrlLowering } from "./parts/url-lowering.tz";
+import { ByteLowering } from "./parts/byte-lowering.tz";
+import { CallLowering } from "./parts/call-lowering.tz";
+import { CellLowering } from "./parts/cell-lowering.tz";
+import { DateLowering } from "./parts/date-lowering.tz";
+import { FaceLowering } from "./parts/face-lowering.tz";
+import { FileLowering } from "./parts/file-lowering.tz";
+import { FoldLowering } from "./parts/fold-lowering.tz";
+import { JsonLowering } from "./parts/json-lowering.tz";
+import { JumpLowering } from "./parts/jump-lowering.tz";
+import { LoopLowering } from "./parts/loop-lowering.tz";
+import { LoweringContext } from "./lowering-context.tz";
+import { TextLowering } from "./parts/text-lowering.tz";
+import { TypeLowering } from "./parts/type-lowering.tz";
+import { ArenaLowering } from "./parts/arena-lowering.tz";
+import { ArrayLowering } from "./parts/array-lowering.tz";
+import { ChainLowering } from "./parts/chain-lowering.tz";
+import { ClassLowering } from "./parts/class-lowering.tz";
+import { FixedLowering } from "./parts/fixed-lowering.tz";
+import { KeyedLowering } from "./parts/keyed-lowering.tz";
+import { RegexLowering } from "./parts/regex-lowering.tz";
+import { TableLowering } from "./parts/table-lowering.tz";
+import { TupleLowering } from "./parts/tuple-lowering.tz";
+import { UnaryLowering } from "./parts/unary-lowering.tz";
+import { LayoutLowering } from "./parts/layout-lowering.tz";
+import { LedgerLowering } from "./parts/ledger-lowering.tz";
+import { MemoryLowering } from "./parts/memory-lowering.tz";
+import { NumberLowering } from "./parts/number-lowering.tz";
+import { ObjectLowering } from "./parts/object-lowering.tz";
+import { RecordLowering } from "./parts/record-lowering.tz";
+import { ResultLowering } from "./parts/result-lowering.tz";
+import { StaticLowering } from "./parts/static-lowering.tz";
+import { StringLowering } from "./parts/string-lowering.tz";
+import { SwitchLowering } from "./parts/switch-lowering.tz";
+import { UnloweredNotes } from "./parts/unlowered-notes.tz";
+import { UnsafeLowering } from "./parts/unsafe-lowering.tz";
+import { BoxKinLowering } from "./parts/box-kin-lowering.tz";
+import { RawBitLowering } from "./parts/raw-bit-lowering.tz";
+import { ClosureLowering } from "./parts/closure-lowering.tz";
+import { ConsoleLowering } from "./parts/console-lowering.tz";
+import { DecimalLowering } from "./parts/decimal-lowering.tz";
+import { FailureLowering } from "./parts/failure-lowering.tz";
+import { ForeignLowering } from "./parts/foreign-lowering.tz";
+import { GenericLowering } from "./parts/generic-lowering.tz";
+import { ProcessLowering } from "./parts/process-lowering.tz";
+import { ProgramLowering } from "./parts/program-lowering.tz";
 import { Type } from "../../program/type/types/type.types.tz";
-import { SourceLines } from "../../program/source-lines/source-lines.tz";
+import { ActJsonLowering } from "./parts/act-json-lowering.tz";
+import { ActLockLowering } from "./parts/act-lock-lowering.tz";
+import { ActPartLowering } from "./parts/act-part-lowering.tz";
+import { BoxListLowering } from "./parts/box-list-lowering.tz";
+import { BoxPartLowering } from "./parts/box-part-lowering.tz";
+import { BoxTestLowering } from "./parts/box-test-lowering.tz";
+import { KeyHashLowering } from "./parts/key-hash-lowering.tz";
+import { KeyTestLowering } from "./parts/key-test-lowering.tz";
+import { MapLoopLowering } from "./parts/map-loop-lowering.tz";
+import { MemSwapLowering } from "./parts/mem-swap-lowering.tz";
+import { OwnCopyLowering } from "./parts/own-copy-lowering.tz";
+import { OwnDropLowering } from "./parts/own-drop-lowering.tz";
+import { CallbackLowering } from "./parts/callback-lowering.tz";
+import { ChildrenLowering } from "./parts/children-lowering.tz";
+import { ConstantLowering } from "./parts/constant-lowering.tz";
+import { FunctionLowering } from "./parts/function-lowering.tz";
+import { OperatorLowering } from "./parts/operator-lowering.tz";
+import { OptionalLowering } from "./parts/optional-lowering.tz";
+import { VariableLowering } from "./parts/variable-lowering.tz";
+import { ActShapeLowering } from "./parts/act-shape-lowering.tz";
+import { BoxMakerLowering } from "./parts/box-maker-lowering.tz";
+import { BoxWriteLowering } from "./parts/box-write-lowering.tz";
+import { CellTextLowering } from "./parts/cell-text-lowering.tz";
+import { DeepCopyLowering } from "./parts/deep-copy-lowering.tz";
+import { FileKindLowering } from "./parts/file-kind-lowering.tz";
+import { ItemSwapLowering } from "./parts/item-swap-lowering.tz";
+import { JsonCallLowering } from "./parts/json-call-lowering.tz";
+import { KeptListLowering } from "./parts/kept-list-lowering.tz";
+import { ListCopyLowering } from "./parts/list-copy-lowering.tz";
+import { PathCallLowering } from "./parts/path-call-lowering.tz";
+import { SelfCallLowering } from "./parts/self-call-lowering.tz";
+import { TextCharLowering } from "./parts/text-char-lowering.tz";
+import { GeneratorLowering } from "./parts/generator-lowering.tz";
+import { StatementLowering } from "./parts/statement-lowering.tz";
+import { ActFamilyLowering } from "./parts/act-family-lowering.tz";
+import { ActHolderLowering } from "./parts/act-holder-lowering.tz";
+import { ActResultLowering } from "./parts/act-result-lowering.tz";
+import { ArrayEditLowering } from "./parts/array-edit-lowering.tz";
+import { ArrayFromLowering } from "./parts/array-from-lowering.tz";
+import { ArrayLoopLowering } from "./parts/array-loop-lowering.tz";
+import { ClassTestLowering } from "./parts/class-test-lowering.tz";
+import { FieldInitLowering } from "./parts/field-init-lowering.tz";
+import { FieldListLowering } from "./parts/field-list-lowering.tz";
+import { GrownListLowering } from "./parts/grown-list-lowering.tz";
+import { JsonValueLowering } from "./parts/json-value-lowering.tz";
+import { JsonWriteLowering } from "./parts/json-write-lowering.tz";
+import { MixedPathLowering } from "./parts/mixed-path-lowering.tz";
+import { NumberBitLowering } from "./parts/number-bit-lowering.tz";
+import { OtherCellLowering } from "./parts/other-cell-lowering.tz";
+import { RegexCodeLowering } from "./parts/regex-code-lowering.tz";
+import { RegexEditLowering } from "./parts/regex-edit-lowering.tz";
+import { TextShareLowering } from "./parts/text-share-lowering.tz";
+import { TupleListLowering } from "./parts/tuple-list-lowering.tz";
+import { UnionCallLowering } from "./parts/union-call-lowering.tz";
+import { AssignmentLowering } from "./parts/assignment-lowering.tz";
+import { ComparisonLowering } from "./parts/comparison-lowering.tz";
+import { DescriptorLowering } from "./parts/descriptor-lowering.tz";
+import { DictionaryLowering } from "./parts/dictionary-lowering.tz";
+import { ExpressionLowering } from "./parts/expression-lowering.tz";
+import { ActClosureLowering } from "./parts/act-closure-lowering.tz";
+import { ArrayOrderLowering } from "./parts/array-order-lowering.tz";
+import { ArraySliceLowering } from "./parts/array-slice-lowering.tz";
+import { BytesExtraLowering } from "./parts/bytes-extra-lowering.tz";
+import { DictLayoutLowering } from "./parts/dict-layout-lowering.tz";
+import { DictSourceLowering } from "./parts/dict-source-lowering.tz";
+import { KeyedWriteLowering } from "./parts/keyed-write-lowering.tz";
+import { MathSpreadLowering } from "./parts/math-spread-lowering.tz";
+import { MemberCallLowering } from "./parts/member-call-lowering.tz";
+import { MixedFieldLowering } from "./parts/mixed-field-lowering.tz";
+import { MovedPlaceLowering } from "./parts/moved-place-lowering.tz";
+import { ObjectListLowering } from "./parts/object-list-lowering.tz";
+import { Program } from "../../program/module/types/module.types.tz";
+import { RegexClassLowering } from "./parts/regex-class-lowering.tz";
+import { RegexMatchLowering } from "./parts/regex-match-lowering.tz";
+import { ResultMoveLowering } from "./parts/result-move-lowering.tz";
+import { ResultPartLowering } from "./parts/result-part-lowering.tz";
+import { SetCombineLowering } from "./parts/set-combine-lowering.tz";
+import { TextKeeperLowering } from "./parts/text-keeper-lowering.tz";
+import { CalleeKind } from "../../ledger/types/ledger.types.notes.tz";
+import { InheritanceLowering } from "./parts/inheritance-lowering.tz";
+import { ArrayMethodLowering } from "./parts/array-method-lowering.tz";
+import { ClassObjectLowering } from "./parts/class-object-lowering.tz";
+import { ClassStaticLowering } from "./parts/class-static-lowering.tz";
+import { CountHelperLowering } from "./parts/count-helper-lowering.tz";
+import { LibraryCallLowering } from "./parts/library-call-lowering.tz";
+import { RecordPlaceLowering } from "./parts/record-place-lowering.tz";
+import { RecordShiftLowering } from "./parts/record-shift-lowering.tz";
+import { RecordTableLowering } from "./parts/record-table-lowering.tz";
+import { ResultChainLowering } from "./parts/result-chain-lowering.tz";
+import { ArrayLiteralLowering } from "./parts/array-literal-lowering.tz";
+import { ElementWriteLowering } from "./parts/element-write-lowering.tz";
+import { LogicalValueLowering } from "./parts/logical-value-lowering.tz";
+import { NumberMethodLowering } from "./parts/number-method-lowering.tz";
+import { NumberStaticLowering } from "./parts/number-static-lowering.tz";
+import { StringMethodLowering } from "./parts/string-method-lowering.tz";
+import { WordCallbackLowering } from "./parts/word-callback-lowering.tz";
+import { ArrayCallbackLowering } from "./parts/array-callback-lowering.tz";
+import { CapturedOrderLowering } from "./parts/captured-order-lowering.tz";
+import { ElementTargetLowering } from "./parts/element-target-lowering.tz";
+import { FunctionTitleLowering } from "./parts/function-title-lowering.tz";
+import { FunctionValueLowering } from "./parts/function-value-lowering.tz";
+import { ImmortalEntryLowering } from "./parts/immortal-entry-lowering.tz";
+import { ImmortalUnionLowering } from "./parts/immortal-union-lowering.tz";
+import { LogicalAssignLowering } from "./parts/logical-assign-lowering.tz";
+import { MemoryLedger } from "../../ledger/memory-ledger/memory-ledger.tz";
+import { NamedCallbackLowering } from "./parts/named-callback-lowering.tz";
+import { RuntimeHelperLowering } from "./parts/runtime-helper-lowering.tz";
+import { BodyKind, Frame, LoweredProgram } from "./types/lowering.types.tz";
+import { LiftedFunctionLowering } from "./parts/lifted-function-lowering.tz";
+import { GeneratorSourceLowering } from "./parts/generator-source-lowering.tz";
+import { LayoutDescriptorLowering } from "./parts/layout-descriptor-lowering.tz";
+import { ExpressionTypes } from "../../semantic/code/expression-types/expression-types.tz";
 import {
-  kFirstClassId,
   kMainFrame,
   kFlagType,
   kMainName,
   kRuntimeFinished,
   kRuntimeMainDone,
   kRuntimeModule,
-  kRuntimeModules,
   kRuntimeStarted,
-  kVoidType,
 } from "./const/lowering.const.tz";
-import {
-  BodyKind,
-  ActPart,
-  ClassLayout,
-  DictLayout,
-  Frame,
-  IrValue,
-  LayoutField,
-  LayoutShape,
-  LoweredProgram,
-  PendingClosure,
-  PendingInstance,
-  Place,
-  Unlowered,
-  LiftedFunction,
-  GeneratorRun,
-  BindingContext,
-} from "./types/lowering.types.tz";
-import {
-  kPoolsEmptied,
-  kPoolsFile,
-} from "../../semantic/shared-values/const/shared-values.const.tz";
-import { BoxFamily } from "../box-family/box-family.tz";
 
 export class Lowering {
-  readonly values: ExpressionTypes;
   readonly ir: IrModule;
-  private ledger: MemoryLedger;
-  private unlowered: Unlowered[];
-  private readonly places: Map<string, Place>;
-  private managedGlobals: Place[];
-  private readonly strings: Map<string, LLVMValue>;
-  private readonly descriptors: Map<int, LLVMValue>;
-  private readonly layouts: Map<int, ClassLayout>;
-  private readonly layoutFields: Map<int, LayoutField[]>;
-  private readonly layoutShapes: Map<int, LayoutShape>;
-  private readonly layoutSlots: Map<int, LLVMValue[]>;
-  private readonly layoutMarks: Map<int, LLVMValue>;
-  private readonly classMarks: Map<int, LLVMValue>;
-  private readonly marksBelow: Map<int, LLVMValue[]>;
-  private readonly dictLayouts: Map<int, DictLayout>;
-  private readonly cTexts: Map<string, LLVMValue>;
-  private knownTypes: Map<int, Type>;
-  private evaluated: Map<int, IrValue>;
-  private readonly chainExits: LLVMBlock[];
-  private readonly sites: Map<string, LLVMValue>;
-  private readonly lines: Map<int, SourceLines>;
-  private readonly handles: Map<int, boolean>;
-  private readonly cstrings: Map<string, LLVMValue>;
-  private cstringLayoutGlobal: LLVMValue | undefined;
-  private bytesLayoutsGlobal: LLVMValue | undefined;
-  private jsonLayoutGlobal: LLVMValue | undefined;
-  private threadGlobal: LLVMValue | undefined;
-  private readonly orderedDescriptors: Map<string, LLVMValue>;
-  private readonly orderMakers: Map<string, LLVMValue>;
-  private readonly keyedFinders: Map<string, IrCallee>;
-  private classIds: int;
-  private pendingLabel: string;
-  private nextFrame: int;
-  private binding: Map<int, Type>;
-  private readonly wantedInstances: Set<string>;
-  private readonly pendingInstances: PendingInstance[];
-  private instanceModule: int;
-  private instanceStart: int;
-  private instanceEnd: int;
-  private instanceSuffix: string;
-  private readonly moves: Set<int>;
-  private readonly lentClosures: Set<int>;
-  private readonly borrows: Set<string>;
-  private kept: Set<int>;
-  private heldCopies: Set<int>;
-  private isAuditing: boolean;
-  private isCheckingCounts: boolean;
-  private audited: string[];
-  private statementLoc: int;
-  private readonly pendingClosures: PendingClosure[];
-  private readonly runs: GeneratorRun[];
-  private readonly contexts: BindingContext[];
-  private yieldCount: int;
-  private runDepth: int;
-  private readonly lifted: Map<string, LiftedFunction>;
-  private readonly liftWanted: Map<int, Set<int>>;
-  private readonly letKeys: Set<string>;
-  private readonly selfKeys: Map<string, string>;
-  private changedGlobals: Set<string>;
-  private replacedGlobals: Set<string>;
-  private readonly jsonSigns: Set<string>;
-  private readonly immortalGlobals: Set<string>;
-  private readonly functionObjects: Map<string, LLVMValue>;
-  private readonly functionTitles: Map<string, string>;
-  private readonly initFunctions: Map<int, IrCallee>;
-  private readonly noInits: Set<int>;
-  private readonly inPlaceTypes: Map<int, boolean>;
-  private readonly actShapes: Map<int, int>;
-  private readonly actShapesBusy: Set<int>;
-  private readonly openShapes: Map<int, int>;
-  private readonly recordHolds: Map<int, TypeHold>;
-  private readonly openObjects: Set<LLVMValue>;
-  private closureKnot: int;
-  private readonly closureParts: int[];
-  private readonly closureFields: Map<string, int>;
-  private readonly actKnots: Map<int, int>;
-  private readonly actParts: Map<int, ActPart[]>;
-  private readonly actPartless: Set<int>;
-  private readonly familyRoots: Map<int, int>;
-  private readonly familyLists: Map<int, int[]>;
-  private readonly layoutHomes: Map<int, int>;
-  private areFamiliesScanned: boolean;
-  private readonly unionParts: Set<int>;
-  private readonly recordBoxes: Map<int, ClassLayout>;
-  private readonly staticTables: Set<string>;
-  private areUnionsScanned: boolean;
-  private anyBoxes: BoxFamily;
-  private manyBoxes: BoxFamily;
-  private isLooseObject: boolean;
-  private readonly mixedTypes: Map<int, boolean>;
-  private missedPart: LLVMBlock | undefined;
-  private readonly regexTables: Map<string, LLVMValue>;
-  private inputFlag: LLVMValue | undefined;
-  private readonly openedMatches: Set<int>;
+  readonly values: ExpressionTypes;
+
+  readonly loweringContext: LoweringContext;
+
+  readonly bitLowering: BitLowering;
+  readonly boxLowering: BoxLowering;
+  readonly framePlaces: FramePlaces;
+  readonly mapLowering: MapLowering;
+  readonly urlLowering: UrlLowering;
+  readonly byteLowering: ByteLowering;
+  readonly callLowering: CallLowering;
+  readonly cellLowering: CellLowering;
+  readonly dateLowering: DateLowering;
+  readonly faceLowering: FaceLowering;
+  readonly fileLowering: FileLowering;
+  readonly foldLowering: FoldLowering;
+  readonly jsonLowering: JsonLowering;
+  readonly jumpLowering: JumpLowering;
+  readonly loopLowering: LoopLowering;
+  readonly textLowering: TextLowering;
+  readonly typeLowering: TypeLowering;
+  readonly arenaLowering: ArenaLowering;
+  readonly arrayLowering: ArrayLowering;
+  readonly chainLowering: ChainLowering;
+  readonly classLowering: ClassLowering;
+  readonly fixedLowering: FixedLowering;
+  readonly keyedLowering: KeyedLowering;
+  readonly regexLowering: RegexLowering;
+  readonly tableLowering: TableLowering;
+  readonly tupleLowering: TupleLowering;
+  readonly unaryLowering: UnaryLowering;
+  readonly boxKinLowering: BoxKinLowering;
+  readonly layoutLowering: LayoutLowering;
+  readonly ledgerLowering: LedgerLowering;
+  readonly memoryLowering: MemoryLowering;
+  readonly numberLowering: NumberLowering;
+  readonly objectLowering: ObjectLowering;
+  readonly rawBitLowering: RawBitLowering;
+  readonly recordLowering: RecordLowering;
+  readonly resultLowering: ResultLowering;
+  readonly staticLowering: StaticLowering;
+  readonly stringLowering: StringLowering;
+  readonly switchLowering: SwitchLowering;
+  readonly unloweredNotes: UnloweredNotes;
+  readonly unsafeLowering: UnsafeLowering;
+  readonly actJsonLowering: ActJsonLowering;
+  readonly actLockLowering: ActLockLowering;
+  readonly actPartLowering: ActPartLowering;
+  readonly boxListLowering: BoxListLowering;
+  readonly boxPartLowering: BoxPartLowering;
+  readonly boxTestLowering: BoxTestLowering;
+  readonly closureLowering: ClosureLowering;
+  readonly consoleLowering: ConsoleLowering;
+  readonly decimalLowering: DecimalLowering;
+  readonly failureLowering: FailureLowering;
+  readonly foreignLowering: ForeignLowering;
+  readonly genericLowering: GenericLowering;
+  readonly keyHashLowering: KeyHashLowering;
+  readonly keyTestLowering: KeyTestLowering;
+  readonly mapLoopLowering: MapLoopLowering;
+  readonly memSwapLowering: MemSwapLowering;
+  readonly ownCopyLowering: OwnCopyLowering;
+  readonly ownDropLowering: OwnDropLowering;
+  readonly processLowering: ProcessLowering;
+  readonly programLowering: ProgramLowering;
+  readonly actShapeLowering: ActShapeLowering;
+  readonly boxMakerLowering: BoxMakerLowering;
+  readonly boxWriteLowering: BoxWriteLowering;
+  readonly callbackLowering: CallbackLowering;
+  readonly cellTextLowering: CellTextLowering;
+  readonly childrenLowering: ChildrenLowering;
+  readonly constantLowering: ConstantLowering;
+  readonly deepCopyLowering: DeepCopyLowering;
+  readonly fileKindLowering: FileKindLowering;
+  readonly functionLowering: FunctionLowering;
+  readonly itemSwapLowering: ItemSwapLowering;
+  readonly jsonCallLowering: JsonCallLowering;
+  readonly keptListLowering: KeptListLowering;
+  readonly listCopyLowering: ListCopyLowering;
+  readonly operatorLowering: OperatorLowering;
+  readonly optionalLowering: OptionalLowering;
+  readonly pathCallLowering: PathCallLowering;
+  readonly selfCallLowering: SelfCallLowering;
+  readonly textCharLowering: TextCharLowering;
+  readonly variableLowering: VariableLowering;
+  readonly actFamilyLowering: ActFamilyLowering;
+  readonly actHolderLowering: ActHolderLowering;
+  readonly actResultLowering: ActResultLowering;
+  readonly arrayEditLowering: ArrayEditLowering;
+  readonly arrayFromLowering: ArrayFromLowering;
+  readonly arrayLoopLowering: ArrayLoopLowering;
+  readonly classTestLowering: ClassTestLowering;
+  readonly fieldInitLowering: FieldInitLowering;
+  readonly fieldListLowering: FieldListLowering;
+  readonly generatorLowering: GeneratorLowering;
+  readonly grownListLowering: GrownListLowering;
+  readonly jsonValueLowering: JsonValueLowering;
+  readonly jsonWriteLowering: JsonWriteLowering;
+  readonly mixedPathLowering: MixedPathLowering;
+  readonly numberBitLowering: NumberBitLowering;
+  readonly otherCellLowering: OtherCellLowering;
+  readonly regexCodeLowering: RegexCodeLowering;
+  readonly regexEditLowering: RegexEditLowering;
+  readonly statementLowering: StatementLowering;
+  readonly textShareLowering: TextShareLowering;
+  readonly tupleListLowering: TupleListLowering;
+  readonly unionCallLowering: UnionCallLowering;
+  readonly actClosureLowering: ActClosureLowering;
+  readonly arrayOrderLowering: ArrayOrderLowering;
+  readonly arraySliceLowering: ArraySliceLowering;
+  readonly assignmentLowering: AssignmentLowering;
+  readonly bytesExtraLowering: BytesExtraLowering;
+  readonly comparisonLowering: ComparisonLowering;
+  readonly descriptorLowering: DescriptorLowering;
+  readonly dictLayoutLowering: DictLayoutLowering;
+  readonly dictSourceLowering: DictSourceLowering;
+  readonly dictionaryLowering: DictionaryLowering;
+  readonly expressionLowering: ExpressionLowering;
+  readonly keyedWriteLowering: KeyedWriteLowering;
+  readonly mathSpreadLowering: MathSpreadLowering;
+  readonly memberCallLowering: MemberCallLowering;
+  readonly mixedFieldLowering: MixedFieldLowering;
+  readonly movedPlaceLowering: MovedPlaceLowering;
+  readonly objectListLowering: ObjectListLowering;
+  readonly regexClassLowering: RegexClassLowering;
+  readonly regexMatchLowering: RegexMatchLowering;
+  readonly resultMoveLowering: ResultMoveLowering;
+  readonly resultPartLowering: ResultPartLowering;
+  readonly setCombineLowering: SetCombineLowering;
+  readonly textKeeperLowering: TextKeeperLowering;
+  readonly arrayMethodLowering: ArrayMethodLowering;
+  readonly classObjectLowering: ClassObjectLowering;
+  readonly classStaticLowering: ClassStaticLowering;
+  readonly countHelperLowering: CountHelperLowering;
+  readonly inheritanceLowering: InheritanceLowering;
+  readonly libraryCallLowering: LibraryCallLowering;
+  readonly recordPlaceLowering: RecordPlaceLowering;
+  readonly recordShiftLowering: RecordShiftLowering;
+  readonly recordTableLowering: RecordTableLowering;
+  readonly resultChainLowering: ResultChainLowering;
+  readonly arrayLiteralLowering: ArrayLiteralLowering;
+  readonly elementWriteLowering: ElementWriteLowering;
+  readonly logicalValueLowering: LogicalValueLowering;
+  readonly numberMethodLowering: NumberMethodLowering;
+  readonly numberStaticLowering: NumberStaticLowering;
+  readonly stringMethodLowering: StringMethodLowering;
+  readonly wordCallbackLowering: WordCallbackLowering;
+  readonly arrayCallbackLowering: ArrayCallbackLowering;
+  readonly capturedOrderLowering: CapturedOrderLowering;
+  readonly elementTargetLowering: ElementTargetLowering;
+  readonly functionTitleLowering: FunctionTitleLowering;
+  readonly functionValueLowering: FunctionValueLowering;
+  readonly immortalEntryLowering: ImmortalEntryLowering;
+  readonly immortalUnionLowering: ImmortalUnionLowering;
+  readonly logicalAssignLowering: LogicalAssignLowering;
+  readonly namedCallbackLowering: NamedCallbackLowering;
+  readonly runtimeHelperLowering: RuntimeHelperLowering;
+  readonly liftedFunctionLowering: LiftedFunctionLowering;
+  readonly generatorSourceLowering: GeneratorSourceLowering;
+  readonly layoutDescriptorLowering: LayoutDescriptorLowering;
 
   constructor(
     values: Own<ExpressionTypes>,
@@ -291,129 +344,195 @@ export class Lowering {
   ) {
     const name = values.types.program.modules[0]?.name ?? "";
 
-    this.values = values;
     this.ir = new IrModule(name);
-    this.ledger = new MemoryLedger();
-    this.unlowered = [];
-    this.places = new Map<string, Place>();
-    this.regexTables = new Map<string, LLVMValue>();
-    this.inputFlag = undefined;
-    this.openedMatches = new Set<int>();
-    this.managedGlobals = [];
-    this.strings = new Map<string, LLVMValue>();
-    this.descriptors = new Map<int, LLVMValue>();
-    this.layouts = new Map<int, ClassLayout>();
-    this.layoutFields = new Map<int, LayoutField[]>();
-    this.layoutShapes = new Map<int, LayoutShape>();
-    this.layoutSlots = new Map<int, LLVMValue[]>();
-    this.layoutMarks = new Map<int, LLVMValue>();
-    this.classMarks = new Map<int, LLVMValue>();
-    this.marksBelow = new Map<int, LLVMValue[]>();
-    this.dictLayouts = new Map<int, DictLayout>();
-    this.cTexts = new Map<string, LLVMValue>();
-    this.knownTypes = new Map<int, Type>();
-    this.evaluated = new Map<int, IrValue>();
-    this.chainExits = [];
-    this.sites = new Map<string, LLVMValue>();
-    this.lines = new Map<int, SourceLines>();
-    this.handles = new Map<int, boolean>();
-    this.cstrings = new Map<string, LLVMValue>();
-    this.cstringLayoutGlobal = undefined;
-    this.bytesLayoutsGlobal = undefined;
-    this.jsonLayoutGlobal = undefined;
-    this.threadGlobal = undefined;
-    this.orderedDescriptors = new Map<string, LLVMValue>();
-    this.orderMakers = new Map<string, LLVMValue>();
-    this.keyedFinders = new Map<string, IrCallee>();
-    this.classIds = kFirstClassId;
-    this.pendingLabel = "";
-    this.nextFrame = kMainFrame + 1;
-    this.binding = new Map<int, Type>();
-    this.wantedInstances = new Set<string>();
-    this.pendingInstances = [];
-    this.instanceModule = -1;
-    this.instanceStart = 0;
-    this.instanceEnd = 0;
-    this.instanceSuffix = "";
-    this.moves = moves;
-    this.borrows = borrows;
-    this.kept = new Set<int>();
-    this.heldCopies = new Set<int>();
-    this.lentClosures = closures;
-    this.isAuditing = false;
-    this.isCheckingCounts = false;
-    this.audited = [];
-    this.statementLoc = 0;
-    this.pendingClosures = [];
-    this.runs = [];
-    this.contexts = [];
-    this.yieldCount = 0;
-    this.runDepth = 0;
-    this.lifted = new Map<string, LiftedFunction>();
-    this.liftWanted = new Map<int, Set<int>>();
-    this.letKeys = new Set<string>();
-    this.selfKeys = new Map<string, string>();
-    this.changedGlobals = new Set<string>();
-    this.replacedGlobals = new Set<string>();
-    this.jsonSigns = new Set<string>();
-    this.immortalGlobals = new Set<string>();
-    this.functionObjects = new Map<string, LLVMValue>();
-    this.functionTitles = new Map<string, string>();
-    this.initFunctions = new Map<int, IrCallee>();
-    this.noInits = new Set<int>();
-    this.inPlaceTypes = new Map<int, boolean>();
-    this.actShapes = new Map<int, int>();
-    this.actShapesBusy = new Set<int>();
-    this.openShapes = new Map<int, int>();
-    this.recordHolds = new Map<int, TypeHold>();
-    this.openObjects = new Set<LLVMValue>();
-    this.closureKnot = kNoShape;
-    this.closureParts = [];
-    this.closureFields = new Map<string, int>();
-    this.actKnots = new Map<int, int>();
-    this.actParts = new Map<int, ActPart[]>();
-    this.actPartless = new Set<int>();
-    this.familyRoots = new Map<int, int>();
-    this.familyLists = new Map<int, int[]>();
-    this.layoutHomes = new Map<int, int>();
-    this.areFamiliesScanned = false;
-    this.unionParts = new Set<int>();
-    this.recordBoxes = new Map<int, ClassLayout>();
-    this.staticTables = new Set<string>();
-    this.areUnionsScanned = false;
-    this.anyBoxes = new BoxFamily([]);
-    this.manyBoxes = new BoxFamily([]);
-    this.isLooseObject = false;
-    this.mixedTypes = new Map<int, boolean>();
-    this.missedPart = undefined;
+    this.values = values;
+
+    this.loweringContext = new LoweringContext(moves, borrows, closures);
+
+    this.bitLowering = new BitLowering(this);
+    this.boxLowering = new BoxLowering(this);
+    this.framePlaces = new FramePlaces();
+    this.mapLowering = new MapLowering(this);
+    this.urlLowering = new UrlLowering(this);
+    this.byteLowering = new ByteLowering(this);
+    this.callLowering = new CallLowering(this);
+    this.cellLowering = new CellLowering(this);
+    this.dateLowering = new DateLowering(this);
+    this.faceLowering = new FaceLowering(this);
+    this.fileLowering = new FileLowering(this);
+    this.foldLowering = new FoldLowering(this);
+    this.jsonLowering = new JsonLowering(this);
+    this.jumpLowering = new JumpLowering(this);
+    this.loopLowering = new LoopLowering(this);
+    this.textLowering = new TextLowering(this);
+    this.typeLowering = new TypeLowering(this);
+    this.arenaLowering = new ArenaLowering(this);
+    this.arrayLowering = new ArrayLowering(this);
+    this.chainLowering = new ChainLowering(this);
+    this.classLowering = new ClassLowering(this);
+    this.fixedLowering = new FixedLowering(this);
+    this.keyedLowering = new KeyedLowering(this);
+    this.regexLowering = new RegexLowering(this);
+    this.tableLowering = new TableLowering(this);
+    this.tupleLowering = new TupleLowering(this);
+    this.unaryLowering = new UnaryLowering(this);
+    this.boxKinLowering = new BoxKinLowering(this);
+    this.layoutLowering = new LayoutLowering(this);
+    this.ledgerLowering = new LedgerLowering(this);
+    this.memoryLowering = new MemoryLowering(this);
+    this.numberLowering = new NumberLowering(this);
+    this.objectLowering = new ObjectLowering(this);
+    this.rawBitLowering = new RawBitLowering(this);
+    this.recordLowering = new RecordLowering(this);
+    this.resultLowering = new ResultLowering(this);
+    this.staticLowering = new StaticLowering(this);
+    this.stringLowering = new StringLowering(this);
+    this.switchLowering = new SwitchLowering(this);
+    this.unloweredNotes = new UnloweredNotes(this);
+    this.unsafeLowering = new UnsafeLowering(this);
+    this.actJsonLowering = new ActJsonLowering(this);
+    this.actLockLowering = new ActLockLowering(this);
+    this.actPartLowering = new ActPartLowering(this);
+    this.boxListLowering = new BoxListLowering(this);
+    this.boxPartLowering = new BoxPartLowering(this);
+    this.boxTestLowering = new BoxTestLowering(this);
+    this.closureLowering = new ClosureLowering(this);
+    this.consoleLowering = new ConsoleLowering(this);
+    this.decimalLowering = new DecimalLowering(this);
+    this.failureLowering = new FailureLowering(this);
+    this.foreignLowering = new ForeignLowering(this);
+    this.genericLowering = new GenericLowering(this);
+    this.keyHashLowering = new KeyHashLowering(this);
+    this.keyTestLowering = new KeyTestLowering(this);
+    this.mapLoopLowering = new MapLoopLowering(this);
+    this.memSwapLowering = new MemSwapLowering(this);
+    this.ownCopyLowering = new OwnCopyLowering(this);
+    this.ownDropLowering = new OwnDropLowering(this);
+    this.processLowering = new ProcessLowering(this);
+    this.programLowering = new ProgramLowering(this);
+    this.actShapeLowering = new ActShapeLowering(this);
+    this.boxMakerLowering = new BoxMakerLowering(this);
+    this.boxWriteLowering = new BoxWriteLowering(this);
+    this.callbackLowering = new CallbackLowering(this);
+    this.cellTextLowering = new CellTextLowering(this);
+    this.childrenLowering = new ChildrenLowering(this);
+    this.constantLowering = new ConstantLowering(this);
+    this.deepCopyLowering = new DeepCopyLowering(this);
+    this.fileKindLowering = new FileKindLowering(this);
+    this.functionLowering = new FunctionLowering(this);
+    this.itemSwapLowering = new ItemSwapLowering(this);
+    this.jsonCallLowering = new JsonCallLowering(this);
+    this.keptListLowering = new KeptListLowering(this);
+    this.listCopyLowering = new ListCopyLowering(this);
+    this.operatorLowering = new OperatorLowering(this);
+    this.optionalLowering = new OptionalLowering(this);
+    this.pathCallLowering = new PathCallLowering(this);
+    this.selfCallLowering = new SelfCallLowering(this);
+    this.textCharLowering = new TextCharLowering(this);
+    this.variableLowering = new VariableLowering(this);
+    this.actFamilyLowering = new ActFamilyLowering(this);
+    this.actHolderLowering = new ActHolderLowering(this);
+    this.actResultLowering = new ActResultLowering(this);
+    this.arrayEditLowering = new ArrayEditLowering(this);
+    this.arrayFromLowering = new ArrayFromLowering(this);
+    this.arrayLoopLowering = new ArrayLoopLowering(this);
+    this.classTestLowering = new ClassTestLowering(this);
+    this.fieldInitLowering = new FieldInitLowering(this);
+    this.fieldListLowering = new FieldListLowering(this);
+    this.generatorLowering = new GeneratorLowering(this);
+    this.grownListLowering = new GrownListLowering(this);
+    this.jsonValueLowering = new JsonValueLowering(this);
+    this.jsonWriteLowering = new JsonWriteLowering(this);
+    this.mixedPathLowering = new MixedPathLowering(this);
+    this.numberBitLowering = new NumberBitLowering(this);
+    this.otherCellLowering = new OtherCellLowering(this);
+    this.regexCodeLowering = new RegexCodeLowering(this);
+    this.regexEditLowering = new RegexEditLowering(this);
+    this.statementLowering = new StatementLowering(this);
+    this.textShareLowering = new TextShareLowering(this);
+    this.tupleListLowering = new TupleListLowering(this);
+    this.unionCallLowering = new UnionCallLowering(this);
+    this.actClosureLowering = new ActClosureLowering(this);
+    this.arrayOrderLowering = new ArrayOrderLowering(this);
+    this.arraySliceLowering = new ArraySliceLowering(this);
+    this.assignmentLowering = new AssignmentLowering(this);
+    this.bytesExtraLowering = new BytesExtraLowering(this);
+    this.comparisonLowering = new ComparisonLowering(this);
+    this.descriptorLowering = new DescriptorLowering(this);
+    this.dictLayoutLowering = new DictLayoutLowering(this);
+    this.dictSourceLowering = new DictSourceLowering(this);
+    this.dictionaryLowering = new DictionaryLowering(this);
+    this.expressionLowering = new ExpressionLowering(this);
+    this.keyedWriteLowering = new KeyedWriteLowering(this);
+    this.mathSpreadLowering = new MathSpreadLowering(this);
+    this.memberCallLowering = new MemberCallLowering(this);
+    this.mixedFieldLowering = new MixedFieldLowering(this);
+    this.movedPlaceLowering = new MovedPlaceLowering(this);
+    this.objectListLowering = new ObjectListLowering(this);
+    this.regexClassLowering = new RegexClassLowering(this);
+    this.regexMatchLowering = new RegexMatchLowering(this);
+    this.resultMoveLowering = new ResultMoveLowering(this);
+    this.resultPartLowering = new ResultPartLowering(this);
+    this.setCombineLowering = new SetCombineLowering(this);
+    this.textKeeperLowering = new TextKeeperLowering(this);
+    this.arrayMethodLowering = new ArrayMethodLowering(this);
+    this.classObjectLowering = new ClassObjectLowering(this);
+    this.classStaticLowering = new ClassStaticLowering(this);
+    this.countHelperLowering = new CountHelperLowering(this);
+    this.inheritanceLowering = new InheritanceLowering(this);
+    this.libraryCallLowering = new LibraryCallLowering(this);
+    this.recordPlaceLowering = new RecordPlaceLowering(this);
+    this.recordShiftLowering = new RecordShiftLowering(this);
+    this.recordTableLowering = new RecordTableLowering(this);
+    this.resultChainLowering = new ResultChainLowering(this);
+    this.arrayLiteralLowering = new ArrayLiteralLowering(this);
+    this.elementWriteLowering = new ElementWriteLowering(this);
+    this.logicalValueLowering = new LogicalValueLowering(this);
+    this.numberMethodLowering = new NumberMethodLowering(this);
+    this.numberStaticLowering = new NumberStaticLowering(this);
+    this.stringMethodLowering = new StringMethodLowering(this);
+    this.wordCallbackLowering = new WordCallbackLowering(this);
+    this.arrayCallbackLowering = new ArrayCallbackLowering(this);
+    this.capturedOrderLowering = new CapturedOrderLowering(this);
+    this.elementTargetLowering = new ElementTargetLowering(this);
+    this.functionTitleLowering = new FunctionTitleLowering(this);
+    this.functionValueLowering = new FunctionValueLowering(this);
+    this.immortalEntryLowering = new ImmortalEntryLowering(this);
+    this.immortalUnionLowering = new ImmortalUnionLowering(this);
+    this.logicalAssignLowering = new LogicalAssignLowering(this);
+    this.namedCallbackLowering = new NamedCallbackLowering(this);
+    this.runtimeHelperLowering = new RuntimeHelperLowering(this);
+    this.liftedFunctionLowering = new LiftedFunctionLowering(this);
+    this.generatorSourceLowering = new GeneratorSourceLowering(this);
+    this.layoutDescriptorLowering = new LayoutDescriptorLowering(this);
   }
 
   public audit(): void {
-    this.isAuditing = true;
+    this.loweringContext.isAuditing = true;
   }
 
   public keepTemporaries(ids: Own<Set<int>>): void {
-    this.kept = ids;
+    this.loweringContext.kept = ids;
   }
 
   public copyHeld(ids: Own<Set<int>>): void {
-    this.heldCopies = ids;
+    this.loweringContext.heldCopies = ids;
   }
 
   public keepChangedConstants(keys: Own<Set<string>>): void {
-    this.changedGlobals = keys;
+    this.loweringContext.changedGlobals = keys;
   }
 
   public keepReplacedConstants(keys: Own<Set<string>>): void {
-    this.replacedGlobals = keys;
+    this.loweringContext.replacedGlobals = keys;
   }
 
   public checkCounts(): void {
-    this.isCheckingCounts = true;
+    this.loweringContext.isCheckingCounts = true;
   }
 
   public readonly lateWork(): string[] {
-    return this.values.lateWorkList();
+    return this.values.lateWorkTypes.lateWorkList();
   }
 
   public readonly sourceProgram(): Read<Program> {
@@ -421,35 +540,40 @@ export class Lowering {
   }
 
   public takeLedger(): MemoryLedger {
-    return replace(this.ledger, new MemoryLedger());
+    return replace(this.loweringContext.ledger, new MemoryLedger());
   }
 
   public auditedCounts(): string[] {
-    return replace(this.audited, []);
+    return replace(this.loweringContext.audited, []);
   }
 
   public run(): LoweredProgram {
     const tree = this.values.types.program.tree;
 
-    const main = this.roleFunction(kMainName, kFlagType, [], CalleeKind.Start);
+    const main = this.ledgerLowering.roleFunction(
+      kMainName,
+      kFlagType,
+      [],
+      CalleeKind.Start,
+    );
     const modules = this.values.types.program.order.filter((module) =>
-      this.isProgramModule(module),
+      this.programLowering.isProgramModule(module),
     );
     const runtime = this.values.types.program.order.filter((module) =>
-      this.isRuntimeModule(module),
+      this.programLowering.isRuntimeModule(module),
     );
 
     for (const module of runtime) {
-      this.moduleGlobals(module);
+      this.statementLowering.moduleGlobals(module);
     }
     for (const module of modules) {
-      this.moduleGlobals(module);
+      this.statementLowering.moduleGlobals(module);
     }
     for (const module of runtime) {
-      this.runtimeGlobalsMade(main, module);
+      this.programLowering.runtimeGlobalsMade(main, module);
 
       if (this.values.types.program.modules[module]?.name == kRuntimeModule) {
-        this.ownRuntimeCall(main, kRuntimeStarted);
+        this.programLowering.ownRuntimeCall(main, kRuntimeStarted);
       }
     }
 
@@ -466,121 +590,47 @@ export class Lowering {
       const items = this.values.types.program.modules[module]?.file.itemsList;
 
       for (const statement of tree.stmtsOf(items)) {
-        this.statement(frame, statement);
+        this.statementLowering.statement(frame, statement);
       }
     }
 
-    this.instancesLowered();
+    this.genericLowering.instancesLowered();
 
-    while (this.closuresLowered()) {
-      this.instancesLowered();
+    while (this.closureLowering.closuresLowered()) {
+      this.genericLowering.instancesLowered();
     }
 
-    this.ownRuntimeCall(main, kRuntimeMainDone);
-    this.poolsEmptied(main);
-    this.ledger.globalsEnded(main.lastInstruction());
-    this.globalsReleased(main);
-    this.ownRuntimeCall(main, kRuntimeFinished);
-    this.instancesLowered();
+    this.programLowering.ownRuntimeCall(main, kRuntimeMainDone);
+    this.programLowering.poolsEmptied(main);
+    this.loweringContext.ledger.globalsEnded(main.lastInstruction());
+    this.programLowering.globalsReleased(main);
+    this.programLowering.ownRuntimeCall(main, kRuntimeFinished);
+    this.genericLowering.instancesLowered();
 
-    while (this.closuresLowered()) {
-      this.instancesLowered();
+    while (this.closureLowering.closuresLowered()) {
+      this.genericLowering.instancesLowered();
     }
 
     main.finishValue(this.ir.integer(kFlagType, "0"));
-    this.closuresClosed();
-    this.closuresMatched();
+    this.actClosureLowering.closuresClosed();
+    this.actClosureLowering.closuresMatched();
 
-    return { unlowered: replace(this.unlowered, []) };
+    return { unlowered: replace(this.loweringContext.unlowered, []) };
   }
 
-  private ownRuntimeCall(made: IrFunction, name: string): void {
-    const callee = this.runtimeHelperName(kRuntimeModule, name, name);
-
-    made.call(this.ir.declare(callee, kVoidType, []), []);
+  public knowBoxed(any: Own<Type[]>, many: Own<Type[]>): void {
+    this.boxLowering.knowBoxed(any, many);
   }
 
-  private globalsReleased(main: Own<IrFunction>): void {
-    const frame: Frame = {
-      made: main,
-      id: kMainFrame,
-      module: 0,
-      body: { kind: BodyKind.Helper },
-      loops: [],
-      scopes: [replace(this.managedGlobals, [])],
-    };
-
-    this.cleanupsTo(frame, 0);
+  public readonly anyBoxed(): Type[] {
+    return this.boxLowering.anyBoxed();
   }
 
-  private poolsEmptied(main: IrFunction): void {
-    const home = this.values.types.program.modules.find((one) =>
-      one.source.path.endsWith(kPoolsFile),
-    );
-    const fn = this.functionNamed(home?.id, kPoolsEmptied);
-    if (home == undefined || fn == undefined) {
-      return;
-    }
-
-    const name = this.functionName(home.id, fn.loc);
-
-    main.call(this.ir.declare(name, kVoidType, []), []);
+  public readonly manyBoxed(): Type[] {
+    return this.boxLowering.manyBoxed();
   }
 
-  private runtimeGlobalsMade(main: IrFunction, module: int): void {
-    const tree = this.values.types.program.tree;
-
-    const frame: Frame = {
-      made: main,
-      id: kMainFrame,
-      module,
-      body: { kind: BodyKind.Helper },
-      loops: [],
-      scopes: [],
-    };
-    const items = this.values.types.program.modules[module]?.file.itemsList;
-
-    for (const statement of tree.stmtsOf(items)) {
-      if (statement.kind == StmtKind.VarDecl) {
-        this.statement(frame, statement);
-      }
-      if (statement.kind == StmtKind.Class) {
-        this.staticsInitialized(frame, statement);
-      }
-    }
-  }
-
-  private readonly isRuntimeModule(id: int): boolean {
-    const module = this.values.types.program.modules[id];
-    if (module == undefined || !module.source.isLibrary) {
-      return false;
-    }
-
-    return kRuntimeModules.includes(module.name);
-  }
-
-  private readonly isProgramModule(id: int): boolean {
-    const module = this.values.types.program.modules[id];
-    if (module == undefined) {
-      return false;
-    }
-
-    return !module.source.isLibrary && !module.isDeclarationOnly;
-  }
-
-  private readonly placeKey(module: int, loc: int): string {
-    return `${module} ${loc}`;
-  }
-
-  private frameId(): int {
-    const id = this.nextFrame;
-
-    this.nextFrame += 1;
-
-    return id;
-  }
-
-  private notLowered(module: int, loc: int, form: string): void {
-    this.unlowered.push({ module, loc, form });
+  public readonly lacksBoxed(): boolean {
+    return this.boxLowering.lacksBoxed();
   }
 }

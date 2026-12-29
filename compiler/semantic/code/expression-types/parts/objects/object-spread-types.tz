@@ -1,0 +1,259 @@
+import {
+  ObjectLitExpr,
+  Property,
+  PropertyKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FieldForm,
+  ObjectField,
+  ObjectType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { SpreadSlot } from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ObjectSpreadTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public spreadObject(
+    expr: ObjectLitExpr,
+    target: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const slots: SpreadSlot[] = [];
+    let isTyped = true;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const isTaken = this.spreadProperty(property, target, slots, module);
+
+      isTyped = isTyped && isTaken;
+    }
+
+    if (!isTyped) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const fields: ObjectField[] = slots.map((slot) => ({
+      name: slot.name,
+      type: slot.type,
+      optional: false,
+      readonly: false,
+      form: FieldForm.Value,
+    }));
+    const result = this.expressionTypes.types.store.objectOf(fields);
+    if (target == undefined || target.kind != TypeKind.Object) {
+      return result;
+    }
+    if (this.expressionTypes.types.objectRules.isSpreadFitting(slots, target)) {
+      return target;
+    }
+
+    return result;
+  }
+
+  public spreadTarget(
+    expr: ObjectLitExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    if (wanted == undefined || wanted.kind != TypeKind.Union) {
+      return wanted;
+    }
+
+    const fitting: Type[] = [];
+
+    for (const part of this.expressionTypes.types.store.partsOf(wanted)) {
+      if (this.isSpreadMember(expr, part, module)) {
+        fitting.push(part);
+      }
+    }
+
+    if (fitting.length != 1) {
+      return wanted;
+    }
+
+    return fitting[0];
+  }
+
+  private isSpreadMember(
+    expr: ObjectLitExpr,
+    member: Type,
+    module: int,
+  ): boolean {
+    if (member.kind != TypeKind.Object) {
+      return false;
+    }
+
+    for (const field of this.expressionTypes.types.store.fieldsOf(member)) {
+      if (field.type.kind != TypeKind.Literal) {
+        continue;
+      }
+
+      const given = this.spreadTag(expr, field.name, module);
+      if (given == undefined || given.id != field.type.id) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private spreadTag(
+    expr: ObjectLitExpr,
+    name: string,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let tag: Type | undefined = undefined;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const value = tree.exprOf(property.valueId);
+      if (property.form.kind == PropertyKind.Spread) {
+        const type = this.expressionTypes.expressionTyping.peekType(
+          value,
+          module,
+        );
+        const given = this.expressionTypes.types.typeQuestions.apparent(type);
+        const field = this.expressionTypes.types.objectRules.fieldNamedIn(
+          given,
+          name,
+        );
+
+        tag = field?.type ?? tag;
+      }
+      if (property.form.kind == PropertyKind.Value && property.name == name) {
+        tag = this.expressionTypes.objectTypes.propertyTag(value, module);
+      }
+    }
+
+    return tag;
+  }
+
+  private spreadProperty(
+    property: Property,
+    target: Type | undefined,
+    slots: SpreadSlot[],
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (property.form.kind == PropertyKind.Spread) {
+      return this.spreadMerged(property, slots, module);
+    }
+
+    const names = this.expressionTypes.keyedObjectTypes.computedNames(
+      property,
+      module,
+    );
+    const name = names[0];
+    if (name == undefined) {
+      return false;
+    }
+    if (names.length > 1) {
+      return this.expressionTypes.keyedObjectTypes.keyedMerged(
+        property,
+        names,
+        target,
+        slots,
+        module,
+      );
+    }
+
+    const hint = this.expressionTypes.types.objectRules.spreadFieldHint(
+      target,
+      name,
+    );
+    const value = tree.exprOf(property.valueId);
+    const type = this.expressionTypes.expressionTyping.typed(
+      value,
+      hint,
+      module,
+    );
+    if (type.kind == TypeKind.Error) {
+      return false;
+    }
+
+    const slot = slots.find((one) => one.name == name);
+    if (slot == undefined) {
+      slots.push({ name, type });
+
+      return true;
+    }
+    if (type.kind == TypeKind.Undefined) {
+      slot.type = this.expressionTypes.types.typeQuestions.optional(slot.type);
+
+      return true;
+    }
+
+    slot.type = type;
+
+    return true;
+  }
+
+  private spreadMerged(
+    property: Property,
+    slots: SpreadSlot[],
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const value = tree.exprOf(property.valueId);
+    const type = this.expressionTypes.expressionTyping.peekType(value, module);
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    if (
+      base.kind != TypeKind.Object ||
+      this.expressionTypes.types.dictionaryRules.spreadCode(type) != undefined
+    ) {
+      return false;
+    }
+
+    const form = property.form;
+    if (form.kind != PropertyKind.Spread) {
+      return false;
+    }
+
+    for (const field of this.expressionTypes.types.store.fieldsOf(base)) {
+      const omit = tree.textsOf(form.omitList);
+      if (omit.includes(field.name)) {
+        continue;
+      }
+
+      const isMerged = this.mergeSpreadField(
+        property,
+        field,
+        base,
+        slots,
+        module,
+      );
+      if (!isMerged) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private mergeSpreadField(
+    property: Property,
+    field: ObjectField,
+    spread: ObjectType,
+    slots: SpreadSlot[],
+    module: int,
+  ): boolean {
+    const checked = this.expressionTypes.types.objectRules.mergeSpreadField(
+      property,
+      field,
+      spread,
+      slots,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+}

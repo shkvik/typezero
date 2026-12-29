@@ -1,0 +1,587 @@
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
+import {
+  IfStmt,
+  ReturnStmt,
+  Stmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMBlock } from "../../llvm-api/llvm-api.tz";
+import {
+  kNoOwner,
+  kPointerType,
+  kProcessModule,
+  kKeptByObject,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  Place,
+  RuntimeTarget,
+  TargetKind,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class StatementLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public statement(frame: Frame, statement: Stmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    this.lowering.loweringContext.statementLoc = statement.loc;
+
+    switch (statement.kind) {
+      case StmtKind.Expr:
+        const expr = tree.exprOf(statement.exprId);
+        const isKept = this.lowering.values.keptListTypes.isKeptFilter(expr.id);
+        if (isKept && expr.kind == ExprKind.Assign) {
+          return this.lowering.keptListLowering.listFiltered(frame, expr);
+        }
+        if (
+          this.lowering.values.keptListTypes.isGrownList(expr.id) &&
+          expr.kind == ExprKind.Assign
+        ) {
+          return this.lowering.grownListLowering.listGrown(frame, expr);
+        }
+
+        return this.discarded(frame, expr);
+      case StmtKind.VarDecl:
+        return this.lowering.variableLowering.variables(frame, statement);
+      case StmtKind.Block:
+        const body = tree.stmtsOf(statement.bodyList);
+        if (this.lowering.keptListLowering.itemsSwappedIn(frame, statement)) {
+          return;
+        }
+
+        return this.block(frame, body);
+      case StmtKind.If:
+        return this.ifStatement(frame, statement);
+      case StmtKind.While:
+        return this.lowering.loopLowering.whileLoop(frame, statement);
+      case StmtKind.DoWhile:
+        return this.lowering.loopLowering.doWhileLoop(frame, statement);
+      case StmtKind.For:
+        return this.lowering.loopLowering.forLoop(frame, statement);
+      case StmtKind.ForOf:
+        return this.lowering.arrayLoopLowering.forOfLoop(frame, statement);
+      case StmtKind.Labeled:
+        return this.lowering.jumpLowering.labeled(frame, statement);
+      case StmtKind.Switch:
+        return this.lowering.switchLowering.switchStatement(frame, statement);
+      case StmtKind.Return:
+        return this.returned(frame, statement);
+      case StmtKind.Break:
+      case StmtKind.Continue:
+        return this.lowering.jumpLowering.jump(frame, statement);
+      case StmtKind.Function:
+        return this.lowering.functionLowering.functionDeclared(
+          frame,
+          statement,
+        );
+      case StmtKind.Class:
+        this.lowering.classLowering.classDeclared(frame, statement);
+        return this.lowering.classStaticLowering.staticsInitialized(
+          frame,
+          statement,
+        );
+      case StmtKind.Debugger: {
+        const name = "debuggerStopped";
+        const target: RuntimeTarget = { module: kProcessModule, name };
+
+        this.lowering.genericLowering.runtimeFunctionCall(
+          frame,
+          target,
+          [],
+          [],
+          statement.loc,
+        );
+
+        return;
+      }
+      case StmtKind.Empty:
+      case StmtKind.Enum:
+      case StmtKind.TypeAlias:
+      case StmtKind.Handle:
+        return;
+      default:
+        return this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          statement.loc,
+          "this statement",
+        );
+    }
+  }
+
+  private block(frame: Frame, body: Read<Stmt[]>): void {
+    this.lowering.memoryLowering.openScope(frame);
+    this.statements(frame, body);
+    this.lowering.memoryLowering.closeScope(frame);
+  }
+
+  public statements(frame: Frame, body: Read<Stmt[]>): void {
+    for (const statement of body) {
+      this.statement(frame, statement);
+    }
+  }
+
+  public discarded(frame: Frame, expr: Expr): void {
+    const value = this.lowering.expressionLowering.value(frame, expr);
+    if (value != undefined) {
+      this.lowering.memoryLowering.dropping(frame, value);
+    }
+  }
+
+  public moduleGlobals(module: int): void {
+    const tree = this.lowering.values.types.program.tree;
+    const items =
+      this.lowering.values.types.program.modules[module]?.file.itemsList;
+
+    for (const statement of tree.stmtsOf(items)) {
+      if (statement.kind == StmtKind.Class) {
+        this.lowering.classStaticLowering.staticGlobals(module, statement);
+      }
+      if (statement.kind != StmtKind.VarDecl) {
+        continue;
+      }
+
+      for (const decl of tree.declaratorsOf(statement.declsList)) {
+        this.moduleGlobal(module, decl, statement.isConst);
+      }
+    }
+  }
+
+  private moduleGlobal(
+    module: int,
+    decl: VarDeclarator,
+    isConst: boolean,
+  ): void {
+    const tz = this.lowering.values.variableTypes.variableOf(module, decl.loc);
+    const type = this.typeOfVariable(module, decl, tz);
+    if (tz == undefined || type == undefined) {
+      return;
+    }
+
+    const name = `tz.g${module}.${decl.loc}`;
+    const key = this.lowering.framePlaces.placeKey(module, decl.loc);
+    const table = this.lowering.tableLowering.staticTable(module, decl, tz);
+    if (table != undefined) {
+      const pointer = this.lowering.ir.global(name, type, table, false);
+      const place: Place = { pointer, type, tz, owner: kNoOwner };
+
+      this.lowering.loweringContext.places.set(key, place);
+      this.lowering.loweringContext.staticTables.add(key);
+
+      return;
+    }
+
+    const zero = this.lowering.ir.zero(type);
+    const pointer = this.lowering.ir.global(name, type, zero, false);
+    const flag = this.lowering.arenaLowering.globalFlag(key, name, tz);
+
+    const noted = this.lowering.ledgerLowering.ledgerType(tz);
+    const isNullable =
+      this.lowering.optionalLowering.optionalInner(tz) != undefined;
+    const isChanged = this.lowering.loweringContext.changedGlobals.has(key);
+    const isReplaced = this.lowering.loweringContext.replacedGlobals.has(key);
+
+    this.lowering.loweringContext.ledger.globalMade({
+      value: pointer,
+      hold: noted.hold,
+      flag,
+      shape: noted.shape,
+      isFixed: isConst && !isReplaced,
+      isKept: isConst && !isChanged,
+      isNullable,
+    });
+
+    const place: Place = { pointer, type, tz, owner: kNoOwner, flag };
+
+    this.lowering.loweringContext.places.set(key, place);
+
+    if (this.lowering.memoryLowering.isManaged(tz)) {
+      this.lowering.loweringContext.managedGlobals.push(place);
+    }
+    const isRuntime = this.lowering.programLowering.isRuntimeModule(module);
+    if (
+      isConst &&
+      !isChanged &&
+      !isRuntime &&
+      this.lowering.arenaLowering.isImmortalKind(tz)
+    ) {
+      this.lowering.loweringContext.immortalGlobals.add(key);
+    }
+  }
+
+  private variableTypeIn(frame: Frame, decl: VarDeclarator): Type | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const variable = this.lowering.values.variableTypes.variableOf(
+      frame.module,
+      decl.loc,
+    );
+    const tz = this.lowering.genericLowering.boundOrNone(variable);
+    const init = tree.exprAt(decl.initId);
+    if (init != undefined && init.kind == ExprKind.Binary) {
+      if (this.lowering.logicalValueLowering.isChoiceExpr(frame, init)) {
+        return this.lowering.optionalLowering.nullishResult(frame, init) ?? tz;
+      }
+    }
+    if (tz != undefined && init != undefined && tz.kind == TypeKind.Array) {
+      return this.lentHolding(frame, init, tz);
+    }
+    if (tz == undefined || tz.kind != TypeKind.Error || init == undefined) {
+      return tz;
+    }
+
+    return this.lowering.chainLowering.typeIn(frame, init) ?? tz;
+  }
+
+  private lentHolding(frame: Frame, init: Expr, declared: Type): Type {
+    const given = this.lowering.chainLowering.typeIn(frame, init);
+    if (
+      given == undefined ||
+      !this.lowering.ownDropLowering.isLookingArray(given)
+    ) {
+      return declared;
+    }
+
+    return this.lowering.values.types.store.lentArrayOf(
+      this.lowering.values.types.store.itemOf(declared),
+    );
+  }
+
+  private typeOfVariable(
+    module: int,
+    decl: VarDeclarator,
+    tz: Type | undefined,
+  ): string | undefined {
+    if (tz == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        module,
+        decl.loc,
+        "a variable without a type",
+      );
+
+      return undefined;
+    }
+
+    const type = this.lowering.typeLowering.irType(tz);
+    if (type == undefined) {
+      const kind = this.lowering.typeLowering.kindName(tz);
+
+      this.lowering.unloweredNotes.notLowered(
+        module,
+        decl.loc,
+        `a variable of type ${kind}`,
+      );
+    }
+
+    return type;
+  }
+
+  public readonly globalOrNone(place: Place | undefined): Place | undefined {
+    if (place == undefined || place.owner != kNoOwner) {
+      return undefined;
+    }
+
+    return place;
+  }
+
+  public boundPlace(
+    frame: Frame,
+    decl: VarDeclarator,
+    item: Type,
+    isUnknown: boolean,
+  ): Place | undefined {
+    if (!isUnknown) {
+      return this.localPlace(frame, decl);
+    }
+
+    const type = this.typeOfVariable(frame.module, decl, item);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const pointer = frame.made.slot(type, decl.name);
+    const place: Place = { pointer, type, tz: item, owner: frame.id };
+    const key = this.lowering.framePlaces.placeKey(frame.module, decl.loc);
+
+    this.lowering.ledgerLowering.variableNoted(pointer, item);
+    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+    this.lowering.loweringContext.places.set(key, place);
+    this.lowering.memoryLowering.keepPlace(frame, place);
+
+    return place;
+  }
+
+  public localPlace(frame: Frame, decl: VarDeclarator): Place | undefined {
+    const tz = this.variableTypeIn(frame, decl);
+    const type = this.typeOfVariable(frame.module, decl, tz);
+    if (tz == undefined || type == undefined) {
+      return undefined;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(frame.module, decl.loc);
+    if (
+      this.lowering.loweringContext.borrows.has(key) &&
+      this.lowering.recordPlaceLowering.isRecordView(tz)
+    ) {
+      return this.viewLocal(frame, decl, tz, key);
+    }
+    if (
+      this.lowering.recordPlaceLowering.isViewInit(frame, decl) &&
+      this.lowering.recordLowering.isInPlace(tz)
+    ) {
+      return this.viewLocal(frame, decl, tz, key);
+    }
+
+    const pointer = frame.made.slot(type, decl.name);
+    const isBorrow =
+      this.lowering.loweringContext.borrows.has(key) &&
+      this.lowering.memoryLowering.isManaged(tz);
+    const flag = this.lowering.functionLowering.dropFlag(frame, isBorrow);
+    const keeper = this.lowering.textKeeperLowering.keeperOf(frame, type, flag);
+    const owner = frame.id;
+    const place: Place = { pointer, type, tz, owner, flag, keeper };
+
+    this.lowering.ledgerLowering.variableNoted(pointer, tz);
+    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+    this.lowering.loweringContext.places.set(key, place);
+    this.lowering.memoryLowering.keepPlace(frame, place);
+
+    return place;
+  }
+
+  private viewLocal(
+    frame: Frame,
+    decl: VarDeclarator,
+    tz: Type,
+    key: string,
+  ): Place | undefined {
+    const pointer = frame.made.slot(kPointerType, decl.name);
+    const flag = this.lowering.functionLowering.dropFlag(frame, true);
+    const place = this.lowering.recordPlaceLowering.viewPlace(
+      frame,
+      pointer,
+      tz,
+      flag,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    this.lowering.actHolderLowering.emptyStarted(frame, kPointerType, pointer);
+    this.lowering.loweringContext.places.set(key, place);
+    this.lowering.memoryLowering.keepPlace(frame, place);
+
+    return place;
+  }
+
+  private ifStatement(frame: Frame, statement: IfStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const cond = tree.exprOf(statement.condId);
+    const test = this.lowering.expressionLowering.truth(frame, cond);
+    if (test == undefined) {
+      return;
+    }
+
+    const then = frame.made.block("if.then");
+    const otherwise = frame.made.block("if.else");
+    const end = frame.made.block("if.end");
+    const elseStmt = tree.stmtAt(statement.elseStmtId);
+    let missed: LLVMBlock = end;
+
+    if (elseStmt != undefined) {
+      missed = otherwise;
+    }
+
+    frame.made.conditionalBranch(test, then, missed);
+    frame.made.open(then);
+    const thenStmt = tree.stmtOf(statement.thenStmtId);
+
+    this.statement(frame, thenStmt);
+    this.jumpTo(frame, end);
+
+    frame.made.open(otherwise);
+
+    if (elseStmt != undefined) {
+      this.statement(frame, elseStmt);
+    }
+
+    this.jumpTo(frame, end);
+    frame.made.open(end);
+  }
+
+  public readonly jumpTo(frame: Read<Frame>, block: LLVMBlock): void {
+    if (!frame.made.isClosed()) {
+      frame.made.branch(block);
+    }
+  }
+
+  public readonly isNearestTarget(kind: TargetKind, isBreak: boolean): boolean {
+    return kind == TargetKind.Loop || (isBreak && kind == TargetKind.Switch);
+  }
+
+  private returned(frame: Frame, statement: ReturnStmt): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    const body = frame.body;
+    if (body.kind == BodyKind.Inline) {
+      return this.lowering.callbackLowering.inlineReturned(
+        frame,
+        statement,
+        body.target,
+        body.result,
+      );
+    }
+
+    const given = tree.exprAt(statement.valueId);
+    if (given == undefined || body.kind != BodyKind.Function) {
+      this.lowering.memoryLowering.cleanupsTo(frame, 0);
+
+      return frame.made.returnedVoid();
+    }
+
+    const result = body.result;
+
+    if (result.kind == TypeKind.Void) {
+      this.discarded(frame, given);
+      this.lowering.memoryLowering.cleanupsTo(frame, 0);
+
+      return frame.made.returnedVoid();
+    }
+
+    const moved =
+      this.movedLocal(frame, given) ??
+      this.lowering.movedPlaceLowering.givenBack(frame, given);
+    const seen = this.lowering.expressionLowering.seenMember(
+      frame,
+      moved,
+      given,
+      result,
+    );
+    const value =
+      seen ??
+      this.lowering.arrayLiteralLowering.wantedValue(frame, given, result);
+    if (value == undefined) {
+      return;
+    }
+
+    const returned = this.lowering.numberLowering.converted(
+      frame,
+      value,
+      result,
+      given.loc,
+    );
+    if (returned == undefined) {
+      return;
+    }
+    if (body.isLending) {
+      return this.lentReturned(frame, returned);
+    }
+    if (this.lowering.keyedLowering.isKeptByObject(frame, given, returned)) {
+      return this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        given.loc,
+        kKeptByObject,
+      );
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, returned);
+
+    this.lowering.memoryLowering.cleanupsTo(frame, 0);
+    frame.made.returned(owned.value);
+  }
+
+  private ownLocalPlace(
+    frame: Read<Frame>,
+    given: NameExpr,
+  ): Place | undefined {
+    const place = this.managedLocalPlace(frame, given);
+    if (place == undefined || place.flag != undefined) {
+      return undefined;
+    }
+
+    return place;
+  }
+
+  public managedLocalPlace(
+    frame: Read<Frame>,
+    given: NameExpr,
+  ): Place | undefined {
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      given,
+      frame.module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(target.module, target.loc);
+    const place = this.lowering.loweringContext.places.get(key);
+    if (
+      place == undefined ||
+      place.owner != frame.id ||
+      place.isCaptured == true
+    ) {
+      return undefined;
+    }
+    if (!this.lowering.memoryLowering.isManaged(place.tz)) {
+      return undefined;
+    }
+
+    return place;
+  }
+
+  private lentReturned(frame: Read<Frame>, returned: IrValue): void {
+    this.lowering.memoryLowering.cleanupsTo(frame, 0);
+    this.lowering.memoryLowering.dropping(frame, returned);
+    frame.made.returned(returned.value);
+  }
+
+  public movedLocal(frame: Read<Frame>, given: Expr): IrValue | undefined {
+    if (
+      given.kind == ExprKind.Name &&
+      this.lowering.boxLowering.isCopiedOut(frame, given)
+    ) {
+      return undefined;
+    }
+
+    if (given.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const look = this.lowering.textShareLowering.lookMoved(frame, given);
+    if (look != undefined) {
+      return look;
+    }
+
+    const place = this.ownLocalPlace(frame, given);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const record = place.view?.record;
+    if (record != undefined) {
+      const address = frame.made.load(kPointerType, place.pointer);
+      const whole = frame.made.load(record, address);
+
+      this.lowering.actHolderLowering.emptied(frame, record, address);
+
+      return { type: record, value: whole, tz: place.tz, owned: true };
+    }
+
+    const value = frame.made.load(place.type, place.pointer);
+
+    this.lowering.actHolderLowering.emptied(frame, place.type, place.pointer);
+
+    return { type: place.type, value, tz: place.tz, owned: true };
+  }
+}

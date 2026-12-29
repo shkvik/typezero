@@ -1,0 +1,232 @@
+import {
+  ArrayLitExpr,
+  Expr,
+  ExprKind,
+  ObjectLitExpr,
+  PropertyKind,
+  UnaryExpr,
+  UnaryOp,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  FieldForm,
+  FunctionShape,
+  ObjectField,
+  Type,
+  TypeKind,
+  OperationKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kResultMakers } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ShapeTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public literalShapeOf(expr: Expr): Type | undefined {
+    switch (expr.kind) {
+      case ExprKind.IntLit:
+        return this.expressionTypes.types.store.integer(64, false);
+      case ExprKind.FloatLit:
+        return this.expressionTypes.types.store.plain(TypeKind.Double);
+      case ExprKind.StringLit:
+        return this.expressionTypes.types.store.plain(TypeKind.String);
+      case ExprKind.BoolLit:
+        return this.expressionTypes.types.store.plain(TypeKind.Boolean);
+      case ExprKind.Undefined:
+        return this.expressionTypes.types.store.plain(TypeKind.Undefined);
+      case ExprKind.Unary:
+        return this.signedShape(expr);
+      case ExprKind.ArrayLit:
+        return this.arrayShape(expr);
+      case ExprKind.ObjectLit:
+        return this.objectShape(expr);
+      default:
+        return undefined;
+    }
+  }
+
+  private signedShape(expr: UnaryExpr): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const operand = tree.exprOf(expr.operandId);
+    const isNumber =
+      operand.kind == ExprKind.IntLit || operand.kind == ExprKind.FloatLit;
+    if (expr.op != UnaryOp.Neg || !isNumber) {
+      return undefined;
+    }
+
+    return this.literalShapeOf(operand);
+  }
+
+  private arrayShape(expr: ArrayLitExpr): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let element: Type | undefined = undefined;
+
+    for (const item of tree.elementsOf(expr.elementsList)) {
+      if (item.spread || item.hole) {
+        return undefined;
+      }
+
+      const exprExpr = tree.exprOf(item.exprId);
+      const shape = this.literalShapeOf(exprExpr);
+      if (shape == undefined) {
+        return undefined;
+      }
+
+      const joined = this.expressionTypes.types.genericRules.joinedWith(
+        element,
+        shape,
+      );
+      if (joined == undefined) {
+        return undefined;
+      }
+
+      element = joined;
+    }
+
+    if (element == undefined || element.kind == TypeKind.Undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.arrayOf(element);
+  }
+
+  private objectShape(expr: ObjectLitExpr): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const fields: ObjectField[] = [];
+
+    for (const prop of tree.propertiesOf(expr.propsList)) {
+      if (prop.form.kind != PropertyKind.Value) {
+        return undefined;
+      }
+
+      const value = tree.exprOf(prop.valueId);
+      const type = this.literalShapeOf(value);
+      const name = prop.name;
+      const isRepeated = fields.some((field) => field.name == name);
+      if (type == undefined || type.kind == TypeKind.Undefined || isRepeated) {
+        return undefined;
+      }
+
+      fields.push({
+        name,
+        type,
+        optional: false,
+        readonly: false,
+        form: FieldForm.Value,
+      });
+    }
+
+    return this.expressionTypes.types.store.objectOf(fields);
+  }
+
+  public readonly isContextual(expr: Expr, module: int): boolean {
+    if (this.expressionTypes.types.expressionShapes.isNeedingContext(expr)) {
+      return true;
+    }
+
+    return this.isResultMaker(expr, module) || this.isBareGeneric(expr, module);
+  }
+
+  public readonly isResultMaker(expr: Expr, module: int): boolean {
+    if (expr.kind != ExprKind.Name || !kResultMakers.includes(expr.name)) {
+      return false;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+
+    return (
+      target != undefined &&
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(target.module)
+    );
+  }
+
+  private readonly isBareGeneric(expr: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (
+      expr.kind != ExprKind.Name ||
+      tree.typeRefsOf(expr.typeArgsList).length > 0
+    ) {
+      return false;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return false;
+    }
+
+    const fn = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.functions.get(target.loc);
+
+    return fn != undefined && tree.typeParamsOf(fn.typeParamsList).length > 0;
+  }
+
+  public readonly hasOperationParameter(shape: Read<FunctionShape>): boolean {
+    const seen = new Set<int>();
+
+    return shape.params.some((param) =>
+      this.isOperationInside(param.type, seen),
+    );
+  }
+
+  private readonly isOperationInside(type: Type, seen: Set<int>): boolean {
+    if (seen.has(type.id)) {
+      return false;
+    }
+
+    seen.add(type.id);
+
+    if (this.expressionTypes.types.typeSubstitution.hasAliasOrigin(type)) {
+      return false;
+    }
+    if (type.kind == TypeKind.Template) {
+      return true;
+    }
+    if (type.kind == TypeKind.Operation) {
+      const shape = this.expressionTypes.types.store.operationShapeOf(type);
+      const isRead =
+        shape.op == OperationKind.Indexed || shape.op == OperationKind.KeyOf;
+
+      return (
+        !isRead ||
+        shape.operands.some((one) => this.isOperationInside(one, seen))
+      );
+    }
+
+    const parts = this.expressionTypes.types.typeParts.typeParts(type);
+
+    return parts.some((part) => this.isOperationInside(part, seen));
+  }
+
+  public lenientClosure(expr: Expr, pattern: Type, module: int): void {
+    if (expr.kind != ExprKind.Function) {
+      return;
+    }
+
+    const wanted =
+      this.expressionTypes.types.typeQuestions.definedType(pattern);
+    if (
+      wanted.kind != TypeKind.Function ||
+      this.expressionTypes.types.callRules.isOpenParam(wanted)
+    ) {
+      return;
+    }
+
+    const shape = this.expressionTypes.types.store.functionShapeOf(wanted);
+    const params = shape.params.slice();
+    const result = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const give = shape.give;
+    const open = this.expressionTypes.types.store.functionFrom(
+      undefined,
+      params,
+      result,
+      give,
+    );
+
+    this.expressionTypes.expressionTyping.typed(expr, open, module);
+  }
+}

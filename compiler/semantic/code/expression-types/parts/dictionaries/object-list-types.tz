@@ -1,0 +1,375 @@
+import {
+  ArrayLitExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  ObjectLitExpr,
+  PropertyKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  DictKind,
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kEntriesName,
+  kFromEntriesName,
+  kObjectGlobal,
+  kValuesName,
+  kGroupByName,
+  kMapGlobal,
+} from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class ObjectListTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  private groupedCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner = tree.exprOf(member.objectId);
+    const args = tree.argumentsOf(expr.argsList);
+    const items = tree.exprAt(args[0]?.exprId);
+    const callback = tree.exprAt(args[1]?.exprId);
+    if (member.name != kGroupByName || args.length != 2) {
+      return undefined;
+    }
+    if (items == undefined || callback == undefined) {
+      return undefined;
+    }
+
+    const isRecord = this.expressionTypes.consoleCallTypes.isGlobalNamed(
+      owner,
+      kObjectGlobal,
+      module,
+    );
+    if (
+      !isRecord &&
+      !this.expressionTypes.consoleCallTypes.isGlobalNamed(
+        owner,
+        kMapGlobal,
+        module,
+      )
+    ) {
+      return undefined;
+    }
+
+    const list = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.expressionTyping.peekType(items, module),
+    );
+    if (list.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const item = this.expressionTypes.types.store.itemOf(list);
+    if (!this.expressionTypes.traitTypes.isCopy(item)) {
+      return undefined;
+    }
+
+    const int = this.expressionTypes.types.store.integer(64, false);
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const params = [
+      this.expressionTypes.types.store.unmarked(item),
+      this.expressionTypes.types.store.unmarked(int),
+    ];
+    const wanted = this.expressionTypes.types.store.plainFunction(
+      params,
+      error,
+    );
+
+    this.expressionTypes.expressionTyping.typed(items, undefined, module);
+
+    const typed = this.expressionTypes.expressionTyping.typed(
+      callback,
+      wanted,
+      module,
+    );
+    if (typed.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const found = this.expressionTypes.types.store.returnTypeOf(typed);
+    const key = this.expressionTypes.types.functionRules.widened(found);
+    const group = this.expressionTypes.types.store.arrayOf(item);
+    const isText =
+      this.expressionTypes.types.typeQuestions.definedType(key).kind ==
+      TypeKind.String;
+    if (key.kind == TypeKind.Error || (isRecord && !isText)) {
+      return undefined;
+    }
+    if (isRecord) {
+      return this.expressionTypes.types.store.dictOf(
+        DictKind.Record,
+        key,
+        group,
+      );
+    }
+
+    return this.expressionTypes.types.store.dictOf(DictKind.Map, key, group);
+  }
+
+  public objectListCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner = tree.exprOf(member.objectId);
+    const args = tree.argumentsOf(expr.argsList);
+    const first = args[0];
+    const grouped = this.groupedCall(expr, member, module);
+    if (grouped != undefined) {
+      return grouped;
+    }
+    if (first == undefined || args.length != 1 || first.spread) {
+      return undefined;
+    }
+    if (
+      !this.expressionTypes.consoleCallTypes.isGlobalNamed(
+        owner,
+        kObjectGlobal,
+        module,
+      )
+    ) {
+      return undefined;
+    }
+
+    const source = tree.exprOf(first.exprId);
+    if (member.name == kFromEntriesName) {
+      return this.entriesRecord(source, module);
+    }
+
+    const isEntries = member.name == kEntriesName;
+    if (!isEntries && member.name != kValuesName) {
+      return undefined;
+    }
+
+    const parsed = this.expressionTypes.types.typeQuestions.definedType(
+      this.expressionTypes.expressionTyping.peekType(source, module),
+    );
+    if (parsed.kind == TypeKind.Json) {
+      this.expressionTypes.expressionTyping.typed(source, undefined, module);
+
+      return this.jsonList(parsed, isEntries);
+    }
+
+    const item = this.fieldItem(source, module);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    return this.fieldList(item, isEntries);
+  }
+
+  private jsonList(json: Type, isEntries: boolean): Type {
+    if (!isEntries) {
+      return this.expressionTypes.types.store.arrayOf(json);
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    const pair = this.expressionTypes.types.store.plainTuple([text, json]);
+
+    return this.expressionTypes.types.store.arrayOf(pair);
+  }
+
+  public spreadRecord(expr: ObjectLitExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      if (property.form.kind != PropertyKind.Spread) {
+        continue;
+      }
+
+      const value = tree.exprOf(property.valueId);
+      const given = this.expressionTypes.types.typeQuestions.definedType(
+        this.expressionTypes.expressionTyping.peekType(value, module),
+      );
+      if (this.expressionTypes.types.dictionaryRules.isRecord(given)) {
+        return given;
+      }
+    }
+
+    return undefined;
+  }
+
+  private fieldList(item: Type, isEntries: boolean): Type {
+    const isCopy = this.expressionTypes.traitTypes.isCopy(item);
+    if (!isEntries && isCopy) {
+      return this.expressionTypes.types.store.arrayOf(item);
+    }
+    if (!isEntries) {
+      return this.expressionTypes.types.store.lentArrayOf(item);
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    if (isCopy) {
+      const pair = this.expressionTypes.types.store.plainTuple([text, item]);
+
+      return this.expressionTypes.types.store.arrayOf(pair);
+    }
+
+    const looked = this.expressionTypes.types.store.lentTuple([text, item]);
+
+    return this.expressionTypes.types.store.arrayOf(looked);
+  }
+
+  private fieldItem(source: Expr, module: int): Type | undefined {
+    const home = this.expressionTypes.memberTypes.enumHomeOf(source, module);
+    if (home != undefined) {
+      return this.enumItem(
+        this.expressionTypes.types.typeResolver.declaredEnum(
+          home.module,
+          home.decl,
+        ),
+      );
+    }
+
+    const peeked = this.expressionTypes.types.typeQuestions.definedType(
+      this.expressionTypes.expressionTyping.peekType(source, module),
+    );
+    if (peeked.kind == TypeKind.Dict && peeked.dict == DictKind.Record) {
+      this.expressionTypes.expressionTyping.typed(source, undefined, module);
+
+      return this.expressionTypes.types.store.valueOf(peeked);
+    }
+    if (
+      peeked.kind != TypeKind.Object ||
+      this.expressionTypes.types.libraryResolver.isLibraryShape(peeked)
+    ) {
+      return undefined;
+    }
+
+    const fields = this.expressionTypes.types.store.fieldsOf(peeked);
+    if (fields.length == 0) {
+      return undefined;
+    }
+
+    this.expressionTypes.expressionTyping.typed(source, undefined, module);
+
+    const types = fields.map((field) => this.heldFieldType(field));
+
+    return this.expressionTypes.types.store.unionOf(types);
+  }
+
+  private heldFieldType(field: Read<ObjectField>): Type {
+    if (!field.optional) {
+      return field.type;
+    }
+
+    return this.expressionTypes.types.typeQuestions.definedType(field.type);
+  }
+
+  private enumItem(type: Type): Type | undefined {
+    if (type.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return type;
+  }
+
+  private pairedRecord(source: ArrayLitExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let value: Type | undefined = undefined;
+
+    for (const element of tree.elementsOf(source.elementsList)) {
+      const pair = tree.exprOf(element.exprId);
+      if (element.spread || pair.kind != ExprKind.ArrayLit) {
+        return undefined;
+      }
+
+      const items = tree.elementsOf(pair.elementsList);
+      const first = items[0];
+      const second = items[1];
+      if (first == undefined || second == undefined || items.length != 2) {
+        return undefined;
+      }
+
+      const key = this.expressionTypes.expressionTyping.peekType(
+        tree.exprOf(first.exprId),
+        module,
+      );
+      if (
+        this.expressionTypes.types.typeQuestions.isNumeric(
+          this.expressionTypes.types.typeQuestions.definedType(key),
+        )
+      ) {
+        return undefined;
+      }
+
+      const item = this.expressionTypes.expressionTyping.peekType(
+        tree.exprOf(second.exprId),
+        module,
+      );
+
+      value = this.expressionTypes.types.arrayRules.joinedItem(
+        value,
+        this.expressionTypes.types.functionRules.widened(item),
+      );
+    }
+
+    if (value == undefined || value.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    const pair = this.expressionTypes.types.store.plainTuple([text, value]);
+
+    this.expressionTypes.expressionTyping.typed(
+      source,
+      this.expressionTypes.types.store.arrayOf(pair),
+      module,
+    );
+
+    return this.expressionTypes.types.store.dictOf(
+      DictKind.Record,
+      text,
+      value,
+    );
+  }
+
+  private entriesRecord(source: Expr, module: int): Type | undefined {
+    if (source.kind == ExprKind.ArrayLit) {
+      const written = this.pairedRecord(source, module);
+      if (written != undefined) {
+        return written;
+      }
+    }
+
+    const peeked = this.expressionTypes.expressionTyping.peekType(
+      source,
+      module,
+    );
+    const item = this.expressionTypes.iterableTypes.iteratedItem(peeked);
+    if (item == undefined || item.kind != TypeKind.Tuple) {
+      return undefined;
+    }
+
+    const items = this.expressionTypes.types.store.itemsOf(item);
+    const key = items[0];
+    const value = items[1];
+    if (key == undefined || value == undefined || items.length != 2) {
+      return undefined;
+    }
+
+    const plainKey = this.expressionTypes.types.typeQuestions.definedType(key);
+    if (plainKey.kind != TypeKind.String) {
+      return undefined;
+    }
+
+    this.expressionTypes.expressionTyping.typed(source, undefined, module);
+
+    return this.expressionTypes.types.store.dictOf(
+      DictKind.Record,
+      plainKey,
+      value,
+    );
+  }
+}

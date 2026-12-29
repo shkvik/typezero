@@ -1,0 +1,81 @@
+import {
+  Expr,
+  OptionalChainExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import {
+  BorrowedOperand,
+  CallbackMode,
+  Operand,
+  OperandKind,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ChainOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public readonly receiverTypeOf(object: Expr): Type | undefined {
+    const parts =
+      this.ownershipCheck.unionCalleeOwnership.receiverParts(object);
+    if (parts.length != 1) {
+      return this.ownershipCheck.values.answers.typeOf(object);
+    }
+
+    return parts[0];
+  }
+
+  public readonly writtenTypeOf(object: Expr): Type | undefined {
+    const type = this.ownershipCheck.values.answers.typeOf(object);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const parts =
+      this.ownershipCheck.values.types.typeQuestions.definedParts(type);
+    if (parts.length != 1) {
+      return type;
+    }
+
+    return parts[0];
+  }
+
+  public readonly partOperand(whole: Read<BorrowedOperand>, loc: int): Operand {
+    return {
+      kind: OperandKind.Borrowed,
+      loans: whole.loans.slice(),
+      loc,
+      isInferred: whole.isInferred,
+      isPartlyFresh: false,
+    };
+  }
+
+  public evaluateChain(
+    expr: OptionalChainExpr,
+    callback: CallbackMode,
+  ): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const chain = tree.exprOf(expr.chainId);
+    const before = this.ownershipCheck.flowOwnership.snapshot();
+    const operand = this.ownershipCheck.looseValueOwnership.evaluateFor(
+      chain,
+      callback,
+    );
+
+    this.ownershipCheck.flowOwnership.joinWith(before);
+
+    return operand;
+  }
+
+  public evaluateChainBase(expr: OptionalChainExpr): Operand {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const chain = tree.exprOf(expr.chainId);
+    const before = this.ownershipCheck.flowOwnership.snapshot();
+    const operand = this.ownershipCheck.expressionOwnership.evaluateBase(chain);
+
+    this.ownershipCheck.flowOwnership.joinWith(before);
+
+    return operand;
+  }
+}

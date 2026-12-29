@@ -1,0 +1,21 @@
+import { kMainFrame } from "../const/lowering.const.tz";
+
+export class FramePlaces {
+  private nextFrame: int;
+
+  constructor() {
+    this.nextFrame = kMainFrame + 1;
+  }
+
+  public readonly placeKey(module: int, loc: int): string {
+    return `${module} ${loc}`;
+  }
+
+  public frameId(): int {
+    const id = this.nextFrame;
+
+    this.nextFrame += 1;
+
+    return id;
+  }
+}

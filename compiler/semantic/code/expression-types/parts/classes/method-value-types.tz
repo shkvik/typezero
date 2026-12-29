@@ -1,0 +1,103 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionType,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class MethodValueTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public methodTaken(expr: Expr, module: int): FunctionType | undefined {
+    if (expr.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const tree = this.expressionTypes.types.program.tree;
+    const object = tree.exprOf(expr.objectId);
+    const type = this.expressionTypes.answers.typeOf(expr);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const name = expr.name;
+    const owner = this.expressionTypes.classTypes.classOfName(object, module);
+    if (owner != undefined) {
+      const isOwn = tree
+        .functionsOf(owner.decl.methodsList)
+        .some((method) => method.name == name);
+
+      if (!isOwn) {
+        return undefined;
+      }
+
+      return type;
+    }
+    if (!this.isMethodOf(this.expressionTypes.answers.typeOf(object), name)) {
+      return undefined;
+    }
+
+    return type;
+  }
+
+  private isMethodOf(given: Type | undefined, name: string): boolean {
+    if (given == undefined) {
+      return false;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (base.kind != TypeKind.Instance) {
+      return false;
+    }
+    if (
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(base.module)
+    ) {
+      return false;
+    }
+
+    const entry = this.expressionTypes.instanceTypes.classMember(
+      base,
+      name,
+    ).entry;
+
+    return entry?.field == undefined && entry?.methods.length == 1;
+  }
+
+  public readonly isFixedPath(expr: Expr): boolean {
+    if (expr.kind == ExprKind.Name) {
+      return true;
+    }
+    if (expr.kind != ExprKind.Member || expr.optional) {
+      return false;
+    }
+
+    const object = this.expressionTypes.types.program.tree.exprOf(
+      expr.objectId,
+    );
+
+    return this.isFixedField(object, expr.name) && this.isFixedPath(object);
+  }
+
+  private readonly isFixedField(object: Expr, name: string): boolean {
+    const type = this.expressionTypes.answers.typeOf(object);
+    if (type == undefined) {
+      return false;
+    }
+    if (type.kind == TypeKind.Object) {
+      const fields = this.expressionTypes.types.store.fieldsOf(type);
+
+      return fields.some((field) => field.name == name && field.readonly);
+    }
+
+    const decl = this.expressionTypes.instanceTypes.classDeclOf(type);
+    const fields = this.expressionTypes.types.program.tree.fieldsOf(
+      decl?.fieldsList,
+    );
+
+    return fields.some((field) => field.name == name && field.readonly);
+  }
+}

@@ -1,0 +1,252 @@
+import { FieldKind } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  kEveryPath,
+  kThisName,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import { ValueTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class GlobalTypes {
+  private isChanging: boolean;
+  private globalsKnown: boolean;
+  private readonly changedGlobals: Set<string>;
+  private readonly exposedRoots: Map<string, boolean>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.isChanging = false;
+    this.globalsKnown = false;
+    this.changedGlobals = new Set<string>();
+    this.exposedRoots = new Map<string, boolean>();
+  }
+
+  public exposeFacts(module: int): void {
+    this.indexGlobals();
+
+    const roots = new Set<string>();
+
+    for (const key of this.expressionTypes.expressionTypesContext.facts.keys()) {
+      for (const path of this.expressionTypes.types.pathRules.factPaths(key)) {
+        const root = this.expressionTypes.types.pathRules.rootPath(path);
+
+        roots.add(root);
+      }
+    }
+    for (const root of roots) {
+      if (root != kThisName && !this.exposedRoots.has(root)) {
+        const isExposed = this.isExposedRoot(root, module);
+
+        this.exposedRoots.set(root, isExposed);
+      }
+    }
+  }
+
+  private isExposedRoot(root: string, module: int): boolean {
+    const paths = this.expressionTypes.sourceTypes.withSources([root], module);
+
+    return paths.some((path) =>
+      this.isLent(this.expressionTypes.types.pathRules.rootPath(path)),
+    );
+  }
+
+  private readonly isLent(root: string): boolean {
+    if (root == kEveryPath || this.changedGlobals.has(root)) {
+      return true;
+    }
+
+    return this.isChanging && !this.isKnownRoot(root);
+  }
+
+  private readonly isKnownRoot(root: string): boolean {
+    return (
+      root == kThisName ||
+      this.expressionTypes.expressionTypesContext.rootTargets.has(root)
+    );
+  }
+
+  public readonly isShared(path: string): boolean {
+    const root = this.expressionTypes.types.pathRules.rootPath(path);
+
+    return root != kThisName && this.exposedRoots.get(root) != false;
+  }
+
+  private indexGlobals(): void {
+    if (this.globalsKnown) {
+      return;
+    }
+
+    this.globalsKnown = true;
+    this.expressionTypes.expressionTypesContext.isIndexingOthers = true;
+
+    for (
+      let index = 0;
+      index < this.expressionTypes.types.program.modules.length;
+      index++
+    ) {
+      const opened = this.expressionTypes.types.program.modules[index];
+      if (opened != undefined && !opened.source.isLibrary) {
+        this.indexStatics(index);
+        this.indexGlobalChanges(index);
+      }
+    }
+
+    this.expressionTypes.expressionTypesContext.isIndexingOthers = false;
+    this.isChanging = this.isChanging || this.changedGlobals.size > 0;
+    this.expressionTypes.expressionTypesContext.pathSources = new Map<
+      string,
+      string[]
+    >();
+  }
+
+  private indexStatics(module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const classes = this.expressionTypes.variableTypes.record(module)?.classes;
+    if (classes == undefined) {
+      return;
+    }
+
+    let hasStatics = false;
+
+    for (const decl of classes.values()) {
+      for (const field of tree.fieldsOf(decl.fieldsList)) {
+        hasStatics = hasStatics || field.form == FieldKind.Static;
+      }
+    }
+
+    this.isChanging = this.isChanging || hasStatics;
+  }
+
+  private indexGlobalChanges(module: int): void {
+    for (const step of this.innerSteps(module)) {
+      const reached = this.changedPaths(step, module);
+
+      this.keepGlobals(reached);
+    }
+  }
+
+  private changedPaths(step: Expr, module: int): string[] {
+    const target = this.expressionTypes.types.boundRules.changedTarget(step);
+    if (target != undefined) {
+      return this.targetPaths(target, module);
+    }
+    if (this.expressionTypes.stepTypes.isOwnStep(step, module)) {
+      return this.expressionTypes.sourceTypes.reachedPaths(step, module);
+    }
+    if (step.kind != ExprKind.Call) {
+      return [];
+    }
+
+    return this.libraryPaths(step, module);
+  }
+
+  private targetPaths(target: Expr, module: int): string[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.Name:
+        return this.expressionTypes.sourceTypes.namePaths(target, module);
+      case ExprKind.Member:
+      case ExprKind.Index:
+        return this.expressionTypes.sourceTypes.reachOf(
+          tree.exprOf(target.objectId),
+          module,
+        );
+      default:
+        return this.expressionTypes.sourceTypes.reachOf(target, module);
+    }
+  }
+
+  private libraryPaths(call: CallExpr, module: int): string[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(call.calleeId);
+    if (this.expressionTypes.stepTypes.isPlaceCall(callee, module)) {
+      const args = tree.argumentsOf(call.argsList);
+
+      return this.expressionTypes.sourceTypes.argumentPaths(args, [], module);
+    }
+    if (callee.kind != ExprKind.Member) {
+      return [];
+    }
+    if (
+      this.expressionTypes.types.methodNames.readingMethods().has(callee.name)
+    ) {
+      return [];
+    }
+
+    return this.expressionTypes.sourceTypes.reachOf(
+      tree.exprOf(callee.objectId),
+      module,
+    );
+  }
+
+  private readonly innerSteps(module: int): Expr[] {
+    const steps: Expr[] = [];
+    const record = this.expressionTypes.variableTypes.record(module);
+    if (record == undefined) {
+      return steps;
+    }
+
+    const functions = Array.from(record.functions.values());
+
+    for (const change of record.changes) {
+      if (
+        this.expressionTypes.changeTypes.innermostFunction(
+          functions,
+          change.loc,
+        ) != undefined
+      ) {
+        steps.push(change);
+      }
+    }
+    for (const call of record.calls) {
+      if (
+        this.expressionTypes.changeTypes.innermostFunction(
+          functions,
+          call.loc,
+        ) != undefined
+      ) {
+        steps.push(call);
+      }
+    }
+
+    return steps;
+  }
+
+  private keepGlobals(paths: Read<string[]>): void {
+    for (const path of paths) {
+      const root = this.expressionTypes.types.pathRules.rootPath(path);
+      const target =
+        this.expressionTypes.expressionTypesContext.rootTargets.get(root);
+      if (target != undefined && this.isGlobalTarget(target)) {
+        this.changedGlobals.add(root);
+      }
+    }
+  }
+
+  public readonly isGlobalTarget(target: ValueTarget): boolean {
+    if (target.kind != SymbolKind.Variable) {
+      return false;
+    }
+
+    const record = this.expressionTypes.variableTypes.record(target.module);
+    if (record == undefined) {
+      return true;
+    }
+
+    const functions = Array.from(record.functions.values());
+
+    return (
+      this.expressionTypes.changeTypes.innermostFunction(
+        functions,
+        target.loc,
+      ) == undefined
+    );
+  }
+}

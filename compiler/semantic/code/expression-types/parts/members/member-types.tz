@@ -1,0 +1,605 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { EnumDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  OptionalChainExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  LiteralKind,
+  ObjectType,
+  TupleType,
+  Type,
+  TypeKind,
+  UnionType,
+} from "../../../../../program/type/types/type.types.tz";
+import { EnumHome } from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { LiteralValue } from "../../types/expression-types.types.tz";
+import {
+  kCryptoName,
+  kGlobalThisName,
+} from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class MemberTypes {
+  private shortCircuits: int;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.shortCircuits = 0;
+  }
+
+  public memberTyped(expr: MemberExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isRefused =
+      this.expressionTypes.classRuleTypes.thisPlaceCheck(expr, module) ||
+      this.expressionTypes.classRuleTypes.superReadCheck(expr, module);
+    if (
+      isRefused ||
+      this.expressionTypes.classInitTypes.memberReadEarly(expr, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.nodeValueTypes.nodeMemberReadCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const fact = this.expressionTypes.flowTypes.pathFact(expr, module);
+    if (fact != undefined) {
+      const objectExpr = tree.exprOf(expr.objectId);
+
+      this.objectAnswered(objectExpr, module);
+
+      return fact;
+    }
+
+    const exprObject = tree.exprOf(expr.objectId);
+    const home = this.enumHomeOf(exprObject, module);
+    if (home != undefined) {
+      return this.enumMemberTyped(expr, home, module);
+    }
+    if (
+      this.expressionTypes.dateTypes.isDateName(
+        tree.exprOf(expr.objectId),
+        module,
+      )
+    ) {
+      return this.expressionTypes.dateTypes.dateStaticRead(expr, module);
+    }
+    if (
+      this.expressionTypes.decimalCallTypes.isDecimalName(
+        tree.exprOf(expr.objectId),
+        module,
+      )
+    ) {
+      return this.expressionTypes.decimalCallTypes.decimalStaticRead(
+        expr,
+        module,
+      );
+    }
+    if (
+      this.expressionTypes.regexTypes.isRegExpName(
+        tree.exprOf(expr.objectId),
+        module,
+      )
+    ) {
+      return this.expressionTypes.regexTypes.regExpStaticRead(expr, module);
+    }
+
+    const globalCrypto = this.expressionTypes.cryptoCallTypes.globalCryptoRead(
+      expr,
+      module,
+    );
+    if (globalCrypto != undefined) {
+      return globalCrypto;
+    }
+
+    const globalThisValue = this.globalThisRead(expr, module);
+    if (globalThisValue != undefined) {
+      return globalThisValue;
+    }
+
+    const performanceValue =
+      this.expressionTypes.consoleCallTypes.performanceRead(expr, module);
+    if (performanceValue != undefined) {
+      return performanceValue;
+    }
+
+    const owner = this.expressionTypes.classTypes.staticOwner(
+      tree.exprOf(expr.objectId),
+      module,
+    );
+    if (owner != undefined) {
+      return this.expressionTypes.classTypes.staticMemberTyped(
+        expr,
+        owner,
+        module,
+      );
+    }
+
+    const object = this.receiverOf(
+      tree.exprOf(expr.objectId),
+      expr.optional,
+      module,
+    );
+
+    this.expressionTypes.writtenNameTypes.recordPathNote(expr, object, module);
+
+    if (
+      this.expressionTypes.dictRuleTypes.dictMemberCheck(
+        expr,
+        object,
+        false,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.jsFormTypes.rawTextsCheck(expr, object, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.memberOf(expr, object, module);
+  }
+
+  public chainTyped(
+    expr: OptionalChainExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const before = this.shortCircuits;
+    const chain = tree.exprOf(expr.chainId);
+
+    this.expressionTypes.expressionTypesContext.openChains.push(expr.id);
+
+    const inner = this.expressionTypes.expressionTyping.typed(
+      chain,
+      wanted,
+      module,
+    );
+
+    this.expressionTypes.expressionTypesContext.openChains.pop();
+
+    const isShort = this.shortCircuits > before;
+
+    this.shortCircuits = before;
+
+    const isBare = inner.kind == TypeKind.Error || inner.kind == TypeKind.Void;
+    if (!isShort || isBare) {
+      return inner;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(inner);
+  }
+
+  public receiverOf(object: Expr, optional: boolean, module: int): Type {
+    this.expressionTypes.expressionTypesContext.memberObjects.add(object.id);
+    this.expressionTypes.classInitTypes.markThisObject(object, module);
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      object,
+      undefined,
+      module,
+    );
+    const linked = this.expressionTypes.sharedValueTypes.sharedLink(
+      object,
+      type,
+      optional,
+      module,
+    );
+    if (linked != undefined) {
+      this.shortCircuits += 1;
+
+      return linked;
+    }
+
+    const given = this.expressionTypes.sharedValueTypes.sharedReceiver(
+      object,
+      type,
+      module,
+    );
+
+    return this.linkOf(given, optional);
+  }
+
+  public linkOf(type: Type, optional: boolean): Type {
+    if (
+      !optional ||
+      !this.expressionTypes.types.typeQuestions.isOptional(type)
+    ) {
+      return type;
+    }
+
+    this.shortCircuits += 1;
+
+    return this.expressionTypes.types.typeQuestions.definedType(type);
+  }
+
+  public memberOf(expr: MemberExpr, object: Type, module: int): Type {
+    if (
+      this.expressionTypes.unknownUseTypes.unknownMemberCheck(
+        expr,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.readlineTypes.readlineMemberRead(
+        expr,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (this.expressionTypes.fsCallTypes.fsConstantCheck(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    const processStream = this.expressionTypes.processTypes.processStreamTyped(
+      expr,
+      module,
+    );
+    if (processStream != undefined) {
+      return processStream;
+    }
+    if (this.expressionTypes.processTypes.processMemberRead(expr, module)) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (
+      this.expressionTypes.emitterTypes.emitterMethodValueCheck(
+        expr,
+        object,
+        module,
+      )
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const keyed = this.expressionTypes.types.dictionaryRules.recordMemberTyped(
+      expr,
+      object,
+    );
+    if (keyed != undefined) {
+      return keyed;
+    }
+
+    const matched = this.expressionTypes.matchTypes.matchMemberRead(
+      expr,
+      object,
+      module,
+    );
+    if (matched != undefined) {
+      return matched;
+    }
+
+    switch (object.kind) {
+      case TypeKind.Union:
+        return this.unionMemberOf(expr, object, module);
+      case TypeKind.TypeParameter:
+        return this.parameterMemberOf(expr, object, module);
+      case TypeKind.Object:
+        return this.objectField(expr, object, module);
+      case TypeKind.Class:
+        return this.expressionTypes.classValueTypes.classValueMember(
+          expr,
+          object,
+          module,
+        );
+      case TypeKind.Tuple:
+        return this.tupleMember(expr, object, module);
+      case TypeKind.Instance:
+        return this.expressionTypes.instanceTypes.instanceMember(
+          expr,
+          object,
+          module,
+        );
+      case TypeKind.Result:
+        return this.expressionTypes.resultMethodTypes.resultMemberRead(
+          expr,
+          object,
+          module,
+        );
+      case TypeKind.Json:
+        return this.expressionTypes.types.typeQuestions.optional(object);
+      case TypeKind.Dict:
+      case TypeKind.Promise:
+        return this.expressionTypes.libraryTypes.libraryMemberTyped(
+          expr,
+          object,
+          module,
+        );
+      case TypeKind.Literal: {
+        const base = this.expressionTypes.types.typeQuestions.apparent(object);
+
+        return this.valueMember(expr, base, module);
+      }
+      case TypeKind.String:
+      case TypeKind.Template:
+      case TypeKind.Array:
+      case TypeKind.Iterator:
+      case TypeKind.Int:
+      case TypeKind.Double:
+      case TypeKind.Decimal:
+      case TypeKind.Boolean:
+      case TypeKind.Function:
+        return this.valueMember(expr, object, module);
+      default:
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+  }
+
+  private unionMemberOf(
+    expr: MemberExpr,
+    object: UnionType,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (!this.expressionTypes.types.typeQuestions.isOptional(object)) {
+      return this.expressionTypes.variantTypes.variantMember(
+        expr,
+        object,
+        module,
+      );
+    }
+
+    const defined =
+      this.expressionTypes.types.typeQuestions.definedType(object);
+    if (defined.kind == TypeKind.Json) {
+      return this.expressionTypes.types.typeQuestions.optional(defined);
+    }
+    if (defined.kind != TypeKind.Error) {
+      this.expressionTypes.errors.write(
+        module,
+        tree.exprOf(expr.objectId).loc,
+        Code.ReadOfUndefined,
+        {
+          word: expr.name,
+        },
+      );
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private parameterMemberOf(expr: MemberExpr, object: Type, module: int): Type {
+    const constraint = this.expressionTypes.types.store.constraintOf(object);
+    if (constraint == undefined) {
+      const word = expr.name;
+      const first = this.expressionTypes.types.typeText.typeText(object);
+
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.PropertyMissing,
+        {
+          word,
+          first,
+        },
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.memberOf(expr, constraint, module);
+  }
+
+  private objectField(expr: MemberExpr, object: ObjectType, module: int): Type {
+    const fields = this.expressionTypes.types.store
+      .fieldsOf(object)
+      .filter((one) => one.name == expr.name);
+    const field = fields[0];
+    const isLibrary =
+      this.expressionTypes.types.libraryResolver.isLibraryShape(object);
+    const isData = this.expressionTypes.types.store
+      .fieldsOf(object)
+      .every((one) => one.type.kind != TypeKind.Function);
+    if (field == undefined && isLibrary && !isData) {
+      this.expressionTypes.libraryTypes.namespaceReadCheck(expr, module);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (field == undefined) {
+      const missingFieldError =
+        this.expressionTypes.types.objectMemberRules.missingFieldError(
+          expr,
+          object,
+        );
+
+      this.expressionTypes.errors.writeFound(module, missingFieldError);
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const type = this.expressionTypes.types.objectRules.fieldWanted(field);
+    const isMethod =
+      type.kind == TypeKind.Function &&
+      this.expressionTypes.types.store.selfTypeOf(type) == undefined;
+    if (isLibrary && isMethod) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (fields.length > 1) {
+      this.expressionTypes.signatureTypes.signatureValueCheck(
+        expr,
+        fields,
+        module,
+      );
+
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return type;
+  }
+
+  private tupleMember(expr: MemberExpr, tuple: TupleType, module: int): Type {
+    const checked =
+      this.expressionTypes.types.objectMemberRules.objectMemberTupleMember(
+        expr,
+        tuple,
+      );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public valueMember(expr: MemberExpr, object: Type, module: int): Type {
+    const checked = this.expressionTypes.types.objectMemberRules.valueMember(
+      expr,
+      object,
+    );
+
+    this.expressionTypes.errors.writeFound(module, checked.error);
+
+    return checked.value;
+  }
+
+  public readonly enumOfObject(
+    object: Expr,
+    module: int,
+  ): EnumDecl | undefined {
+    return this.enumHomeOf(object, module)?.decl;
+  }
+
+  public readonly enumHomeOf(object: Expr, module: int): EnumHome | undefined {
+    if (object.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(object, module);
+    if (target == undefined || target.kind != SymbolKind.Enum) {
+      return undefined;
+    }
+
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.enums.get(target.loc);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    return { module: target.module, decl };
+  }
+
+  private objectAnswered(object: Expr, module: int): void {
+    if (this.expressionTypes.answers.isVisited(object)) {
+      return;
+    }
+
+    this.expressionTypes.errors.beginTrial();
+    this.expressionTypes.expressionTyping.typed(object, undefined, module);
+    this.expressionTypes.errors.endTrial();
+  }
+
+  private enumMemberTyped(expr: MemberExpr, home: EnumHome, module: int): Type {
+    const step = this.expressionTypes.types.enumResolver.enumMember(
+      home.module,
+      home.decl,
+      expr.name,
+    );
+    if (step == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.EnumMemberMissing,
+        {
+          word: expr.name,
+          other: home.decl.name,
+        },
+      );
+    }
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  public enumLiteral(expr: MemberExpr, module: int): LiteralValue | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const home = this.enumHomeOf(object, module);
+    if (home == undefined) {
+      return undefined;
+    }
+
+    const step = this.expressionTypes.types.enumResolver.enumMember(
+      home.module,
+      home.decl,
+      expr.name,
+    );
+    if (step == undefined) {
+      return undefined;
+    }
+
+    const type = step.type;
+    if (type.kind != TypeKind.Literal) {
+      return undefined;
+    }
+    if (type.literal == LiteralKind.String) {
+      return this.expressionTypes.types.literalRules.plainLiteral(
+        LiteralKind.String,
+        type.text,
+      );
+    }
+
+    const number = step.number;
+    if (number == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.objectRules.wholeLiteral(number);
+  }
+
+  public enumConstant(expr: MemberExpr, module: int): decimal | undefined {
+    const literal = this.enumLiteral(expr, module);
+    if (literal == undefined || literal.kind != LiteralKind.Int) {
+      return undefined;
+    }
+
+    const value = decimal(literal.text);
+    if (value.isErr()) {
+      return undefined;
+    }
+
+    return value.value;
+  }
+
+  public enumWhole(expr: MemberExpr, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const home = this.enumHomeOf(object, module);
+    if (home == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.String);
+    }
+
+    return this.expressionTypes.types.typeResolver.declaredEnum(
+      home.module,
+      home.decl,
+    );
+  }
+
+  private globalThisRead(expr: MemberExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    const isGlobal =
+      object.kind == ExprKind.Name &&
+      object.name == kGlobalThisName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+    if (!isGlobal || expr.name == kCryptoName) {
+      return undefined;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.GlobalThisMember, {
+      word: expr.name,
+    });
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+}

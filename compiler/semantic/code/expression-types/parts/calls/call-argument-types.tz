@@ -1,0 +1,653 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  ArrayLitExpr,
+  CallArgument,
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  FunctionParameter,
+  ParameterKind,
+  PassKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kRoundingNames,
+  kNoPlace,
+} from "../../const/expression-types.const.tz";
+import {
+  ArgumentSlot,
+  CallKind,
+  CallTarget,
+} from "../../types/expression-types.types.tz";
+import { AstList } from "../../../../../program/ast/types/ast.types.span.tz";
+import { SyntheticNode } from "../../../../../program/ast/ast-tree/types/ast-tree.types.synthetic.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class CallArgumentTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public argumentsCheck(
+    list: AstList | undefined,
+    args: Read<CallArgument[]>,
+    target: Read<CallTarget>,
+    module: int,
+  ): boolean {
+    if (
+      this.expressionTypes.listArgumentTypes.listArgumentsCheck(
+        args,
+        target,
+        module,
+      )
+    ) {
+      return true;
+    }
+    if (target.isLenient && this.countCheck(args, target, module)) {
+      return true;
+    }
+    if (target.isLenient) {
+      this.closureArguments(args, target, module);
+      this.literalPlaces(args, module);
+      this.expressionTypes.copyPlaceTypes.acceptedArguments(
+        args,
+        target,
+        module,
+      );
+
+      return true;
+    }
+
+    const slots = this.argumentSlots(args, module);
+    const params = target.params;
+    const fixed = this.expressionTypes.types.callRules.callFixedCount(target);
+    const limit = this.expressionTypes.types.callRules.spreadLimit(
+      target,
+      fixed,
+      slots.length,
+    );
+    const spread = slots.find((slot, index) => slot.spread && index < limit);
+    if (spread != undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        spread.expr.loc,
+        Code.SpreadNotRest,
+        kNoDetails,
+      );
+      this.looseArguments(args, module);
+
+      return false;
+    }
+
+    const least = this.expressionTypes.types.callRules.leastArguments(target);
+    const count = slots.length;
+    const isTooMany = !target.rest && count > params.length;
+    if (count < least || isTooMany) {
+      const word = this.expressionTypes.types.callRules.argumentCountText(
+        least,
+        params.length,
+        target.rest,
+      );
+      const other = `${count}`;
+
+      if (target.checks?.isTagged ?? false) {
+        this.expressionTypes.errors.write(
+          module,
+          target.loc,
+          Code.TaggedArgumentCount,
+          {
+            word,
+            other,
+            place: this.expressionTypes.types.statementRules.taggedPlace(count),
+          },
+        );
+      } else {
+        this.expressionTypes.errors.write(
+          module,
+          target.loc,
+          Code.ArgumentCount,
+          {
+            word,
+            other,
+          },
+        );
+      }
+
+      this.looseArguments(args, module);
+
+      return true;
+    }
+
+    for (let index = 0; index < fixed; index++) {
+      const slot = slots[index];
+      const param = params[index];
+      if (slot != undefined && param != undefined) {
+        this.kindArgumentCheck(slot, param, index, target, module);
+        this.expressionTypes.classPlaceTypes.classGivenCheck(
+          slot.expr,
+          param,
+          module,
+        );
+      }
+    }
+
+    const restParam = params[fixed];
+    if (target.rest && restParam != undefined) {
+      const rest = slots.slice(fixed);
+
+      const restList = this.restList(list, fixed, rest.length);
+
+      this.restCheck(rest, restList, restParam.type, target.loc, module);
+    }
+
+    return true;
+  }
+
+  private countCheck(
+    args: Read<CallArgument[]>,
+    target: Read<CallTarget>,
+    module: int,
+  ): boolean {
+    const isSpread = args.some((arg) => arg.spread);
+    if (!(target.checks?.isCounted ?? false) || isSpread) {
+      return false;
+    }
+
+    const params = target.params;
+    const least = this.expressionTypes.types.callRules.leastArguments(target);
+    const count = args.length;
+    const isTooMany = !target.rest && count > params.length;
+    if (count >= least && !isTooMany) {
+      return false;
+    }
+
+    const word = this.expressionTypes.types.callRules.argumentCountText(
+      least,
+      params.length,
+      target.rest,
+    );
+    const other = `${count}`;
+
+    this.expressionTypes.errors.write(module, target.loc, Code.ArgumentCount, {
+      word,
+      other,
+    });
+    this.looseArguments(args, module);
+
+    return true;
+  }
+
+  private closureArguments(
+    args: Read<CallArgument[]>,
+    target: Read<CallTarget>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      const wanted = this.wantedArgument(target, index);
+      if (arg != undefined && wanted != undefined && !arg.spread) {
+        const expr = tree.exprOf(arg.exprId);
+
+        this.expressionTypes.shapeTypes.lenientClosure(expr, wanted, module);
+      }
+    }
+  }
+
+  private readonly wantedArgument(
+    target: Read<CallTarget>,
+    index: int,
+  ): Type | undefined {
+    const last = target.params.length - 1;
+    if (!target.rest || index < last) {
+      return target.params[index]?.type;
+    }
+
+    const rest = target.params[last]?.type;
+    if (rest == undefined || rest.kind != TypeKind.Array) {
+      return rest;
+    }
+
+    return this.expressionTypes.types.store.itemOf(rest);
+  }
+
+  private literalPlaces(args: Read<CallArgument[]>, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const arg of args) {
+      const expr = tree.exprOf(arg.exprId);
+
+      this.placesPeeked(expr, module);
+    }
+  }
+
+  private placesPeeked(expr: Expr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (expr.kind) {
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(expr.propsList)) {
+          const value = tree.exprOf(property.valueId);
+
+          this.placesPeeked(value, module);
+        }
+
+        return;
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(expr.elementsList)) {
+          const item = tree.exprOf(element.exprId);
+
+          this.placesPeeked(item, module);
+        }
+
+        return;
+      case ExprKind.Name:
+      case ExprKind.Member:
+      case ExprKind.Index:
+        if (this.expressionTypes.answers.typeOf(expr) == undefined) {
+          this.expressionTypes.expressionTyping.peekType(expr, module);
+        }
+
+        return;
+      default:
+        return;
+    }
+  }
+
+  private argumentSlots(
+    args: Read<CallArgument[]>,
+    module: int,
+  ): ArgumentSlot[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const slots: ArgumentSlot[] = [];
+
+    for (const arg of args) {
+      const items = this.spreadItems(arg, module);
+      if (items == undefined) {
+        const exprExpr = tree.exprOf(arg.exprId);
+
+        slots.push({ expr: exprExpr, spread: arg.spread });
+
+        continue;
+      }
+
+      for (const item of items) {
+        slots.push({
+          expr: tree.exprOf(arg.exprId),
+          spread: false,
+          element: item,
+        });
+      }
+    }
+
+    return slots;
+  }
+
+  private spreadItems(arg: CallArgument, module: int): Type[] | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = tree.exprOf(arg.exprId);
+    if (!arg.spread || expr.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    const isValue =
+      target != undefined &&
+      (target.kind == SymbolKind.Variable ||
+        target.kind == SymbolKind.Parameter);
+    if (!isValue) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      expr,
+      undefined,
+      module,
+    );
+    const isFixed =
+      type.kind == TypeKind.Tuple &&
+      type.rest < 0 &&
+      type.required == this.expressionTypes.types.store.itemsOf(type).length;
+    if (!isFixed || type.kind != TypeKind.Tuple) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.itemsOf(type);
+  }
+
+  private kindArgumentCheck(
+    slot: ArgumentSlot,
+    param: FunctionParameter,
+    index: int,
+    target: Read<CallTarget>,
+    module: int,
+  ): void {
+    const wanted = this.expressionTypes.types.callRules.parameterWanted(param);
+    const isRead = param.pass == PassKind.Read;
+    const kind = target.checks?.kind ?? CallKind.Own;
+    const isPlain = slot.element == undefined && !slot.spread;
+    if (
+      isPlain &&
+      this.expressionTypes.iterableTypes.iterableArgumentCheck(
+        slot,
+        param.type,
+        target,
+        module,
+      )
+    ) {
+      return;
+    }
+    if (kind == CallKind.Own || !isPlain) {
+      return this.argumentCheck(slot, wanted, module, isRead);
+    }
+    if (this.expressionTypes.byteEncodingTypes.isEncodingParam(param.type)) {
+      return this.expressionTypes.byteEncodingTypes.encodingArgumentCheck(
+        slot.expr,
+        module,
+      );
+    }
+    if (
+      slot.expr.kind == ExprKind.Undefined &&
+      param.kind == ParameterKind.Optional
+    ) {
+      return this.argumentCheck(slot, wanted, module, isRead);
+    }
+
+    const to = param.type;
+    const base = this.expressionTypes.types.typeQuestions.definedType(to);
+    const isMarked = target.checks?.positions[index] ?? false;
+    const method = target.checks?.method ?? "";
+    const isPosition = kind == CallKind.Positional && isMarked;
+    const isMath = kind == CallKind.Math && base.kind == TypeKind.Double;
+    if (isPosition) {
+      return this.positionCheck(slot, to, method, module);
+    }
+    if (isMath) {
+      return this.mathArgumentCheck(slot, to, method, module);
+    }
+
+    this.argumentCheck(slot, to, module, isRead);
+  }
+
+  private positionCheck(
+    slot: ArgumentSlot,
+    to: Type,
+    method: string,
+    module: int,
+  ): void {
+    const given = this.expressionTypes.expressionTyping.typed(
+      slot.expr,
+      to,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.types.typeQuestions.definedType(given),
+    );
+    if (given.kind == TypeKind.Error) {
+      return;
+    }
+    if (
+      base.kind == TypeKind.Int &&
+      !this.expressionTypes.types.typeQuestions.isOptional(given)
+    ) {
+      return this.expressionTypes.expressionTyping.coerce(
+        slot.expr,
+        given,
+        to,
+        module,
+        kNoPlace,
+      );
+    }
+
+    const code = this.expressionTypes.types.callRules.positionCode(given, base);
+    const word = this.expressionTypes.types.typeText.typeText(given);
+
+    this.expressionTypes.errors.write(module, slot.expr.loc, code, { word });
+    const positionUseErrors =
+      this.expressionTypes.types.callRules.positionUseErrors(
+        slot,
+        word,
+        method,
+      );
+
+    this.expressionTypes.errors.writeAll(module, positionUseErrors);
+  }
+
+  private mathArgumentCheck(
+    slot: ArgumentSlot,
+    to: Type,
+    method: string,
+    module: int,
+  ): void {
+    const given = this.expressionTypes.expressionTyping.typed(
+      slot.expr,
+      to,
+      module,
+    );
+    if (given.kind == TypeKind.Error) {
+      return;
+    }
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(
+      this.expressionTypes.types.typeQuestions.definedType(given),
+    );
+    const isRounding = kRoundingNames.includes(method);
+    if (
+      base.kind == TypeKind.Int &&
+      isRounding &&
+      !this.expressionTypes.types.typeQuestions.isOptional(given)
+    ) {
+      this.expressionTypes.errors.write(
+        module,
+        slot.expr.loc,
+        Code.MathRoundsInteger,
+        {
+          word: method,
+          first: this.expressionTypes.types.typeText.typeText(given),
+        },
+      );
+
+      return;
+    }
+    if (
+      base.kind == TypeKind.Int &&
+      !this.expressionTypes.types.typeQuestions.isOptional(given)
+    ) {
+      return this.expressionTypes.expressionTyping.coerce(
+        slot.expr,
+        given,
+        to,
+        module,
+        kNoPlace,
+      );
+    }
+    if (this.expressionTypes.types.typeConversion.converts(given, to)) {
+      return;
+    }
+    if (
+      this.expressionTypes.constantTypes.literalTarget(
+        slot.expr,
+        given,
+        to,
+        module,
+      ) != undefined
+    ) {
+      return;
+    }
+
+    const code = this.expressionTypes.types.callRules.mathArgumentCode(
+      given,
+      base,
+    );
+
+    this.expressionTypes.errors.write(module, slot.expr.loc, code, {
+      word: this.expressionTypes.types.typeText.typeText(given),
+    });
+  }
+
+  private argumentCheck(
+    slot: ArgumentSlot,
+    to: Type,
+    module: int,
+    isRead: boolean,
+  ): void {
+    const element = slot.element;
+    if (element != undefined) {
+      return this.expressionTypes.expressionTyping.coerce(
+        slot.expr,
+        element,
+        to,
+        module,
+        kNoPlace,
+      );
+    }
+    if (to.kind == TypeKind.Error) {
+      this.expressionTypes.expressionTyping.typed(slot.expr, undefined, module);
+
+      return;
+    }
+    if (!isRead) {
+      this.expressionTypes.expressionTyping.checked(
+        slot.expr,
+        to,
+        module,
+        kNoPlace,
+      );
+
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      slot.expr,
+      to,
+      module,
+    );
+
+    this.readCoerce(slot.expr, given, to, module);
+  }
+
+  public readCoerce(expr: Expr, given: Type, wanted: Type, module: int): void {
+    const isView = wanted.kind == TypeKind.Unknown;
+
+    this.expressionTypes.types.typeConversion.viewing(isView);
+
+    const isPlain = this.expressionTypes.types.typeConversion.converts(
+      given,
+      wanted,
+    );
+    if (
+      !isPlain &&
+      this.expressionTypes.types.pairRelation.readFits(given, wanted)
+    ) {
+      this.expressionTypes.types.typeConversion.viewing(false);
+
+      return this.expressionTypes.copyPlaceTypes.acceptedCheck(
+        expr,
+        given,
+        wanted,
+        module,
+        kNoPlace,
+      );
+    }
+
+    this.expressionTypes.expressionTyping.coerce(
+      expr,
+      given,
+      wanted,
+      module,
+      kNoPlace,
+    );
+    this.expressionTypes.types.typeConversion.viewing(false);
+  }
+
+  private restCheck(
+    slots: Read<ArgumentSlot[]>,
+    list: AstList | undefined,
+    to: Type,
+    loc: int,
+    module: int,
+  ): void {
+    if (to.kind == TypeKind.Error) {
+      for (const slot of slots) {
+        this.expressionTypes.expressionTyping.typed(
+          slot.expr,
+          undefined,
+          module,
+        );
+      }
+
+      return;
+    }
+
+    const isExpanded = slots.some((slot) => slot.element != undefined);
+    if (isExpanded || list == undefined) {
+      return this.restSlotsCheck(slots, to, module);
+    }
+
+    const tree = this.expressionTypes.types.program.tree;
+    const first = slots[0];
+    const base = first?.expr.id ?? 0;
+    const id = tree.syntheticId(SyntheticNode.RestArguments, base);
+    const literal: ArrayLitExpr = {
+      kind: ExprKind.ArrayLit,
+      id,
+      loc: first?.expr.loc ?? loc,
+      elementsList: list,
+    };
+
+    this.expressionTypes.expressionTyping.checked(
+      literal,
+      to,
+      module,
+      kNoPlace,
+    );
+  }
+
+  private restSlotsCheck(
+    slots: Read<ArgumentSlot[]>,
+    to: Type,
+    module: int,
+  ): void {
+    const item = this.expressionTypes.types.callRules.restItem(to);
+
+    for (const slot of slots) {
+      if (slot.spread) {
+        this.expressionTypes.expressionTyping.checked(
+          slot.expr,
+          to,
+          module,
+          kNoPlace,
+        );
+      } else {
+        this.argumentCheck(slot, item, module, false);
+      }
+    }
+  }
+
+  public looseArguments(args: Read<CallArgument[]>, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const arg of args) {
+      const expr = tree.exprOf(arg.exprId);
+
+      this.expressionTypes.expressionTyping.typed(expr, undefined, module);
+    }
+  }
+
+  private readonly restList(
+    list: AstList | undefined,
+    fixed: int,
+    count: int,
+  ): AstList | undefined {
+    if (list == undefined || list.end - list.start != fixed + count) {
+      return undefined;
+    }
+
+    return { start: list.start + fixed, end: list.end };
+  }
+}

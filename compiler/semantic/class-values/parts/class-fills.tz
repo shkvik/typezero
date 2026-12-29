@@ -1,0 +1,313 @@
+import { FieldKind } from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kClassName,
+  kFillErrorName,
+  kFillValueErrorName,
+  kFilledName,
+  kNameJoin,
+} from "../const/class-values.const.tz";
+import {
+  ClassCase,
+  FillField,
+  ValueClass,
+} from "../types/class-values.types.tz";
+import { ClassValues } from "../class-values.tz";
+
+export class ClassFills {
+  constructor(private readonly classValues: ClassValues) {}
+
+  public fillCall(call: Expr, module: int): string {
+    const tree = this.classValues.values.types.program.tree;
+    if (call.kind != ExprKind.Call) {
+      return "";
+    }
+
+    const cls = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    if (cls == undefined) {
+      return "";
+    }
+
+    const named = this.classTypeOf(cls, module);
+    const given = named ?? this.classValues.values.answers.typeOf(cls);
+    if (given == undefined || given.kind != TypeKind.Class) {
+      return "";
+    }
+
+    const wanted = this.classValues.values.types.store.classInstanceOf(given);
+    const made = this.classValues.openMakers.closedMade(wanted);
+    if (this.classValues.classNews.isLooseMade(made, module, call.loc)) {
+      return "";
+    }
+
+    const madeName = this.classValues.classThunks.typeNamed(made);
+    let failure = kFillErrorName;
+
+    if (given.exact) {
+      failure = kFillValueErrorName;
+    }
+
+    const cases: ClassCase[] = [];
+
+    for (const one of this.classValues.classNews.classesOf(made)) {
+      const name = this.filledCall(one, madeName, failure);
+      if (name != "") {
+        cases.push({ number: one.number, line: `return ${name}(values);` });
+      }
+    }
+
+    if (!given.exact) {
+      cases.push({ number: 0, line: "return err(classFill$(cls.name));" });
+    }
+
+    const result = `Result<${madeName}, ${failure}>`;
+
+    const name = this.classValues.classNews.callNamed(
+      `fill ${result}`,
+      kFilledName,
+      {
+        name: "",
+        result,
+        params: [`cls: ${kClassName}`, "values: Own<Map<string, unknown>>"],
+        cases,
+      },
+    );
+
+    return this.classValues.openMakers.openedCall(name, wanted);
+  }
+
+  private classTypeOf(expr: Expr, module: int): Type | undefined {
+    const owner = this.classValues.values.classTypes.classOfName(expr, module);
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    const type = this.classValues.values.types.declaredResolver.classInstance(
+      owner.module,
+      owner.decl,
+      [],
+    );
+
+    return this.classValues.values.types.store.classOf(type, true);
+  }
+
+  public filledCall(one: ValueClass, made: string, failure: string): string {
+    const name = `fill${kNameJoin}${one.number}${kNameJoin}${made}`;
+    if (this.classValues.classValuesContext.functions.has(name)) {
+      return name;
+    }
+
+    const fields = this.fillFields(one);
+    if (fields == undefined) {
+      return "";
+    }
+
+    this.classValues.classValuesContext.functions.set(name, []);
+
+    const lines = this.partsRead(fields, one.name);
+    if (lines == undefined) {
+      this.classValues.classValuesContext.functions.delete(name);
+
+      return "";
+    }
+
+    const given = fields.map((field) => `${field.name}$read.value`);
+
+    this.classValues.classValuesContext.functions.set(name, [
+      `export function ${name}(`,
+      "  values: Own<Map<string, unknown>>,",
+      `): Result<${made}, ${failure}> {`,
+      ...lines,
+      `  return ok(new ${this.classValues.classThunks.classUsed(one)}(${given.join(", ")}));`,
+      "}",
+      "",
+    ]);
+    this.makerNeeded(one);
+
+    return name;
+  }
+
+  private makerNeeded(one: ValueClass): void {
+    let current: Type | undefined = this.instanceOf(one);
+
+    while (current != undefined && current.kind == TypeKind.Instance) {
+      const decl = this.classValues.values.instanceTypes.classDeclOf(current);
+      if (decl != undefined) {
+        this.classValues.classValuesContext.filled.set(decl.id, current.module);
+      }
+
+      current =
+        this.classValues.values.types.typeQuestions.baseClassOf(current);
+    }
+  }
+
+  public instanceOf(one: ValueClass): Type {
+    const decl = this.classValues.values.types.program.tree.classOf(one.declId);
+
+    return this.classValues.values.types.declaredResolver.classInstance(
+      one.module,
+      decl,
+      [],
+    );
+  }
+
+  private fillFields(one: ValueClass): FillField[] | undefined {
+    const type = this.instanceOf(one);
+    if (this.classValues.classThunks.makerOf(type) != undefined) {
+      return undefined;
+    }
+
+    return this.fieldsFrom(type);
+  }
+
+  public fieldsFrom(type: Type): FillField[] | undefined {
+    const decl = this.classValues.values.instanceTypes.classDeclOf(type);
+    if (decl == undefined || type.kind != TypeKind.Instance) {
+      return [];
+    }
+
+    const base = this.classValues.values.types.typeQuestions.baseClassOf(type);
+    const fields = base == undefined ? [] : this.fieldsFrom(base);
+    const own = this.ownFields(decl.id, type);
+    if (fields == undefined || own == undefined) {
+      return undefined;
+    }
+
+    return fields.concat(own);
+  }
+
+  public ownFields(declId: int, type: Type): FillField[] | undefined {
+    const tree = this.classValues.values.types.program.tree;
+    const types =
+      this.classValues.values.instanceTypes.instanceFields(type) ?? [];
+    const fields: FillField[] = [];
+
+    for (const field of tree.fieldsOf(tree.classOf(declId).fieldsList)) {
+      const found = types.find((one) => one.name == field.name);
+      if (field.form != FieldKind.Instance || found == undefined) {
+        continue;
+      }
+
+      const inner = this.classValues.values.types.typeQuestions.definedType(
+        found.type,
+      );
+      const hasInit = field.initId != undefined;
+      const isOptional = this.classValues.values.types.typeQuestions.isOptional(
+        found.type,
+      );
+      const reader = this.classValues.classReaders.readerOf(inner);
+      let start = "";
+
+      if (!isOptional) {
+        start = this.classValues.classReaders.startText(inner, field.typeId);
+      }
+      if (reader == "" && (hasInit || isOptional)) {
+        continue;
+      }
+      if (reader == "" || (start == "" && !hasInit && !isOptional)) {
+        return undefined;
+      }
+
+      fields.push({
+        name: field.name,
+        loc: field.loc,
+        type: inner,
+        reader,
+        start,
+        isOpen: hasInit || isOptional,
+        isOptional,
+      });
+    }
+
+    return fields;
+  }
+
+  private partsRead(
+    fields: Read<FillField[]>,
+    owner: string,
+  ): string[] | undefined {
+    const names = fields.map((field) => JSON.stringify(field.name));
+    const lines = [
+      `  const names: string[] = [${names.join(", ")}];`,
+      "  const extra = extraField$(values, names);",
+      "",
+      "  if (extra != undefined) {",
+      `    return err(unknownField$("${owner}", extra, names));`,
+      "  }",
+      "",
+    ];
+
+    this.classValues.classValuesContext.areFillsMade = true;
+
+    for (const field of fields) {
+      lines.push(...this.partRead(field, owner));
+    }
+
+    return lines;
+  }
+
+  private partRead(field: FillField, owner: string): string[] {
+    const { name, reader } = field;
+    const key = JSON.stringify(name);
+    const wanted = JSON.stringify(
+      this.classValues.values.types.typeText.typeText(field.type),
+    );
+    const lines = [`  const ${name}$given = takenFrom(values, ${key});`, ""];
+    let call = reader;
+
+    if (field.isOpen) {
+      call = this.maybeReader(field);
+    } else {
+      lines.push(
+        `  if (${name}$given == undefined) {`,
+        `    return err(missingField$("${owner}", ${key}, ${wanted}));`,
+        "  }",
+        "",
+      );
+    }
+
+    return lines.concat([
+      `  const ${name}$read = ${call}(${name}$given, "${owner}", ${key});`,
+      "",
+      `  if (${name}$read.isErr()) {`,
+      `    return err(${name}$read.error);`,
+      "  }",
+      "",
+    ]);
+  }
+
+  private maybeReader(field: FillField): string {
+    const name = `maybe${kNameJoin}${field.reader}`;
+    const type = this.classValues.classThunks.typeNamed(field.type);
+    if (this.classValues.classValuesContext.functions.has(name)) {
+      return name;
+    }
+
+    this.classValues.classValuesContext.functions.set(name, [
+      `function ${name}(`,
+      "  value: Read<unknown>,",
+      "  owner: string,",
+      "  field: string,",
+      `): Result<${type} | undefined, ${kFillValueErrorName}> {`,
+      "  if (value == undefined) {",
+      "    return ok(undefined);",
+      "  }",
+      "",
+      `  const read = ${field.reader}(value, owner, field);`,
+      "",
+      "  if (read.isErr()) {",
+      "    return err(read.error);",
+      "  }",
+      "",
+      "  return ok(read.value);",
+      "}",
+      "",
+    ]);
+
+    return name;
+  }
+}

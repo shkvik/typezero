@@ -34,7 +34,7 @@ export class UseKnowledge {
 
     const values = source.expressionTypes();
 
-    for (const use of values.types.usesOf(module)) {
+    for (const use of values.types.typeResolver.usesOf(module)) {
       this.bindUse(source, module, use);
     }
   }
@@ -296,7 +296,7 @@ export class UseKnowledge {
     useLoc: int,
   ): string {
     const values = source.expressionTypes();
-    const type = values.variableOf(module, loc);
+    const type = values.variableTypes.variableOf(module, loc);
     if (type != undefined) {
       return source.typeText(type);
     }

@@ -1,0 +1,219 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  TypeMark,
+  TypeRef,
+} from "../../../../program/ast/types/ast.types.types.tz";
+import {
+  FunctionShape,
+  Type,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  FunctionFrame,
+  Holding,
+  ParamMode,
+  Variable,
+  VariableKind,
+} from "../types/ownership-check.types.tz";
+import { kThisKey } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ParameterOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public readonly addThis(
+    frame: FunctionFrame,
+    fn: FunctionDecl,
+    owner: ClassDecl | undefined,
+  ): void {
+    const role = fn.role;
+    if (owner == undefined || role == undefined) {
+      return;
+    }
+    if (role.method == MethodKind.Static) {
+      return;
+    }
+
+    const isConstructor = role.method == MethodKind.Constructor;
+    let holding: Holding = Holding.Lent;
+
+    if (isConstructor) {
+      holding = Holding.Own;
+    }
+
+    frame.variables.set(kThisKey, {
+      key: kThisKey,
+      name: "this",
+      origin: { kind: VariableKind.This },
+      holding,
+      loans: [],
+      isReadOnly: role.isReadonly,
+      isConst: true,
+      isUsing: false,
+      declared: fn.loc,
+      lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
+      isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
+      closures: [],
+    });
+  }
+
+  public addParam(
+    frame: FunctionFrame,
+    param: Param,
+    type: Type | undefined,
+    mode: ParamMode,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const holding = this.paramHolding(mode, type);
+    const isGiven = mode == ParamMode.Own || mode == ParamMode.Once;
+    const isKept = param.property != undefined && !isGiven;
+
+    if (mode == ParamMode.Lent) {
+      frame.lentParams.add(param.loc);
+    }
+    if (
+      isKept &&
+      type != undefined &&
+      !this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        param.loc,
+        Code.OwnNeedsOwnParam,
+        {
+          word: param.name,
+        },
+      );
+    }
+    if (
+      mode == ParamMode.Lent &&
+      type != undefined &&
+      this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        param.loc,
+        Code.OwnLentCopy,
+        {
+          word: param.name,
+        },
+      );
+    }
+
+    const written = tree.typeRefAt(param.typeId);
+    const isMarkedMut = tree.markOf(written) == TypeMark.Mut;
+    if (
+      isMarkedMut &&
+      type != undefined &&
+      this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      this.ownershipCheck.errors.write(
+        this.ownershipCheck.ownershipCheckContext.home,
+        param.loc,
+        Code.OwnMutCopy,
+        {
+          word: param.name,
+        },
+      );
+    }
+
+    const variable = this.paramVariable(param, holding, mode);
+
+    frame.variables.set(param.loc, variable);
+  }
+
+  public readonly paramVariable(
+    param: Param,
+    holding: Holding,
+    mode: ParamMode,
+  ): Variable {
+    return {
+      key: param.loc,
+      name: param.name,
+      origin: { kind: VariableKind.Parameter },
+      holding,
+      loans: [],
+      isReadOnly: mode == ParamMode.Read || mode == ParamMode.Lent,
+      isConst: true,
+      isUsing: false,
+      declared: param.loc,
+      lastUse: -1,
+      lastName: -1,
+      earlierName: -1,
+      isChanged: false,
+      isCaptured: false,
+      isGone: false,
+      isEmpty: false,
+      captured: [],
+      changed: [],
+      closures: [],
+    };
+  }
+
+  private paramHolding(mode: ParamMode, type: Type | undefined): Holding {
+    if (
+      type != undefined &&
+      this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      return Holding.Copy;
+    }
+    if (mode == ParamMode.Own || mode == ParamMode.Once) {
+      return Holding.Own;
+    }
+
+    return Holding.Lent;
+  }
+
+  public readonly paramMode(param: Param): ParamMode {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const ref = tree.typeRefAt(param.typeId);
+    const pass = this.ownershipCheck.values.types.markResolver.passOf(
+      ref,
+      param.form.kind,
+    );
+
+    return this.ownershipCheck.typedCalleeOwnership.modeOfPass(pass);
+  }
+
+  public readonly modeOfRef(ref: TypeRef): ParamMode {
+    const pass = this.ownershipCheck.values.types.markResolver.passOf(
+      ref,
+      ParamKind.Required,
+    );
+
+    return this.ownershipCheck.typedCalleeOwnership.modeOfPass(pass);
+  }
+
+  public readonly paramTypeOf(
+    shape: Read<FunctionShape | undefined>,
+    index: int,
+  ): Type | undefined {
+    if (shape == undefined) {
+      return undefined;
+    }
+
+    const param = shape.params[index];
+    if (param == undefined) {
+      return undefined;
+    }
+
+    return param.type;
+  }
+}

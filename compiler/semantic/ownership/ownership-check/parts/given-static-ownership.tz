@@ -1,0 +1,121 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  NewKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Callee,
+  HeldStatic,
+  HoldStage,
+} from "../types/ownership-check.types.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class GivenStaticOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public noteOwnStatics(
+    mark: int,
+    expr: Expr,
+    callee: Expr,
+    info: Read<Callee>,
+  ): void {
+    if (this.ownershipCheck.ownershipCheckContext.holds.length <= mark) {
+      return;
+    }
+
+    const args = this.ownershipCheck.staticCallOwnership.callArguments(expr);
+    const callees = this.ownershipCheck.staticCallOwnership.calleeIds(
+      callee,
+      info,
+      args,
+    );
+    const loc = expr.loc;
+
+    for (const held of this.heldStatics(mark, loc)) {
+      this.ownershipCheck.ownershipCheckContext.givenChecks.push({
+        home: this.ownershipCheck.ownershipCheckContext.home,
+        loc,
+        callees: callees.slice(),
+        key: held.key,
+        word: this.callText(callee),
+        other: held.other,
+        first: held.first,
+      });
+    }
+  }
+
+  public heldStatics(mark: int, loc: int): HeldStatic[] {
+    const found: HeldStatic[] = [];
+
+    for (const root of this.ownershipCheck.staticCallOwnership.staticKeys()) {
+      const held = this.ownershipCheck.heldWriteOwnership.staticHoldOn(
+        root,
+        loc,
+        mark,
+        HoldStage.Given,
+      );
+      const other =
+        this.ownershipCheck.variableOwnership.variableOf(root)?.name;
+      if (held != undefined && other != undefined) {
+        const key = this.ownershipCheck.staticWriteOwnership.universalKey(root);
+
+        found.push({
+          key,
+          other,
+          first: this.ownershipCheck.placeOwnership.exprText(held),
+        });
+      }
+    }
+
+    return found;
+  }
+
+  public readonly callText(callee: Expr): string {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (callee.kind != ExprKind.New) {
+      return this.ownershipCheck.placeOwnership.exprText(callee);
+    }
+
+    const form = callee.form;
+    if (form.kind == NewKind.Named) {
+      return `new ${form.name}`;
+    }
+
+    const made = tree.exprOf(form.calleeId);
+    const name = this.ownershipCheck.placeOwnership.exprText(made);
+
+    return `new ${name}`;
+  }
+
+  public reportGivenStatics(reported: Set<string>): void {
+    const checks = this.ownershipCheck.ownershipCheckContext.givenChecks.splice(
+      0,
+      this.ownershipCheck.ownershipCheckContext.givenChecks.length,
+    );
+
+    for (const check of checks) {
+      const site = `${check.home} ${check.loc}`;
+      const isChanged = this.ownershipCheck.staticReportOwnership.isChangedBy(
+        check.callees,
+        check.key,
+      );
+      if (!isChanged || reported.has(site)) {
+        continue;
+      }
+
+      reported.add(site);
+      this.ownershipCheck.errors.write(
+        check.home,
+        check.loc,
+        Code.OwnStaticReadGiven,
+        {
+          word: check.word,
+          other: check.other,
+          first: check.first,
+        },
+      );
+    }
+  }
+}

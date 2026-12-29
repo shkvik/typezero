@@ -1,0 +1,248 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  Expr,
+  ObjectLitExpr,
+  Property,
+  PropertyKind,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kKeyPlace, kValuePlace } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class DictionaryTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public recordObject(expr: ObjectLitExpr, record: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (record.kind != TypeKind.Dict) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    let failed = false;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      const isFailed = this.recordProperty(property, record, module);
+
+      failed = failed || isFailed;
+    }
+
+    if (failed) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return record;
+  }
+
+  private recordProperty(
+    property: Property,
+    record: Type,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (record.kind != TypeKind.Dict) {
+      return true;
+    }
+
+    const name = property.name;
+    const value = this.expressionTypes.types.store.valueOf(record);
+    const form = property.form;
+    const place = this.expressionTypes.types.dictionaryRules.keyPlace(name);
+
+    switch (form.kind) {
+      case PropertyKind.Spread: {
+        if (
+          this.expressionTypes.dictSourceTypes.recordSpreadCheck(
+            property,
+            module,
+          )
+        ) {
+          return true;
+        }
+
+        const spread = this.expressionTypes.expressionTyping.typed(
+          tree.exprOf(property.valueId),
+          record,
+          module,
+        );
+
+        return spread.kind == TypeKind.Error;
+      }
+      case PropertyKind.Defaulted: {
+        const propertyValue = tree.exprOf(property.valueId);
+        const fallback =
+          this.expressionTypes.types.objectRules.fallbackOf(propertyValue);
+
+        this.expressionTypes.errors.write(
+          module,
+          property.loc,
+          Code.RecordDefaulted,
+          {
+            word: name,
+          },
+        );
+        this.expressionTypes.expressionTyping.checked(
+          fallback,
+          value,
+          module,
+          place,
+        );
+
+        return true;
+      }
+      case PropertyKind.Computed:
+        const key = tree.exprOf(form.keyId);
+
+        this.recordKey(key, module);
+        this.expressionTypes.expressionTyping.checked(
+          tree.exprOf(property.valueId),
+          value,
+          module,
+          kValuePlace,
+        );
+
+        return false;
+      default:
+        this.expressionTypes.expressionTyping.checked(
+          tree.exprOf(property.valueId),
+          value,
+          module,
+          place,
+        );
+
+        return false;
+    }
+  }
+
+  public recordKey(key: Expr, module: int): void {
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+    const keyType = this.expressionTypes.expressionTyping.typed(
+      key,
+      text,
+      module,
+    );
+    const plain = this.expressionTypes.types.typeQuestions.definedType(keyType);
+    if (this.expressionTypes.types.typeQuestions.isNumeric(plain)) {
+      const first = this.expressionTypes.types.typeText.typeText(keyType);
+
+      return this.expressionTypes.errors.write(
+        module,
+        key.loc,
+        Code.RecordNumberKey,
+        {
+          first,
+        },
+      );
+    }
+
+    this.expressionTypes.expressionTyping.coerce(
+      key,
+      keyType,
+      text,
+      module,
+      kKeyPlace,
+    );
+  }
+
+  public jsonObject(expr: ObjectLitExpr, json: Type, module: int): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const property of tree.propertiesOf(expr.propsList)) {
+      this.jsonProperty(property, json, module);
+    }
+
+    return json;
+  }
+
+  private jsonProperty(property: Property, json: Type, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const form = property.form;
+    const loc = property.loc;
+    const word = property.name;
+
+    if (form.kind == PropertyKind.Spread) {
+      this.expressionTypes.errors.write(
+        module,
+        loc,
+        Code.JsonSpread,
+        kNoDetails,
+      );
+      const value = tree.exprOf(property.valueId);
+
+      this.expressionTypes.expressionTyping.typed(value, undefined, module);
+
+      return;
+    }
+    const valueExpr = tree.exprOf(property.valueId);
+    if (valueExpr.kind == ExprKind.Function) {
+      this.expressionTypes.errors.write(
+        module,
+        loc,
+        Code.JsonFunction,
+        kNoDetails,
+      );
+      this.expressionTypes.expressionTyping.typed(valueExpr, undefined, module);
+
+      return;
+    }
+    if (form.kind == PropertyKind.Defaulted) {
+      const propertyValue = tree.exprOf(property.valueId);
+      const fallback =
+        this.expressionTypes.types.objectRules.fallbackOf(propertyValue);
+
+      this.expressionTypes.errors.write(module, loc, Code.JsonDefaulted, {
+        word,
+      });
+      this.expressionTypes.expressionTyping.typed(fallback, undefined, module);
+
+      return;
+    }
+    if (form.kind == PropertyKind.Computed) {
+      const key = tree.exprOf(form.keyId);
+
+      this.jsonKey(key, module);
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      tree.exprOf(property.valueId),
+      json,
+      module,
+    );
+    const target = this.expressionTypes.types.dictionaryRules.jsonTarget(
+      json,
+      given,
+    );
+    const place = this.expressionTypes.types.dictionaryRules.keyPlace(word);
+
+    this.expressionTypes.expressionTyping.coerce(
+      tree.exprOf(property.valueId),
+      given,
+      target,
+      module,
+      place,
+    );
+  }
+
+  private jsonKey(key: Expr, module: int): void {
+    const keyType = this.expressionTypes.expressionTyping.typed(
+      key,
+      undefined,
+      module,
+    );
+    const isText = keyType.kind == TypeKind.String;
+    if (isText || keyType.kind == TypeKind.Error) {
+      return;
+    }
+
+    const first = this.expressionTypes.types.typeText.typeText(keyType);
+
+    this.expressionTypes.errors.write(module, key.loc, Code.JsonKey, { first });
+  }
+}

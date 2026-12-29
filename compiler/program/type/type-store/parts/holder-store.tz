@@ -1,0 +1,112 @@
+import {
+  DictKind,
+  IteratorShape,
+  Type,
+  TypeKind,
+} from "../../types/type.types.tz";
+import { TypeStoreComposition } from "../type-store-composition.tz";
+
+export class HolderStore {
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
+
+  public wrapping(bits: int): Type {
+    const key = `wrap ${bits}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Int,
+      bits,
+      unsigned: true,
+      wraps: true,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public resultOf(value: Type, error: Type): Type {
+    const key = `result ${value.id} ${error.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Result,
+      valueId: value.id,
+      errorId: error.id,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public promiseOf(value: Type): Type {
+    const key = `promise ${value.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Promise,
+      valueId: value.id,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public iteratorOf(shape: IteratorShape): Type {
+    const ids = this.typeStoreComposition.typeTable.idsText([
+      shape.yielded,
+      shape.returned,
+      shape.sent,
+    ]);
+    const key = `iterator ${shape.async} ${ids}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const id = this.typeStoreComposition.typeTable.nextId();
+    const made: Type = { id, kind: TypeKind.Iterator, isAsync: shape.async };
+
+    this.typeStoreComposition.typeStoreContext.iteratorTable.set(id, shape);
+
+    return this.typeStoreComposition.typeTable.keep(key, made);
+  }
+
+  public dictOf(dict: DictKind, key: Type, value: Type): Type {
+    const word = this.dictWord(dict);
+    const text = `dict ${word} ${key.id} ${value.id}`;
+    const known = this.typeStoreComposition.typeStoreContext.byKey.get(text);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Dict,
+      dict,
+      keyId: key.id,
+      valueId: value.id,
+    };
+
+    return this.typeStoreComposition.typeTable.keep(text, made);
+  }
+
+  private readonly dictWord(dict: DictKind): string {
+    switch (dict) {
+      case DictKind.Record:
+        return "record";
+      case DictKind.Map:
+        return "map";
+      default:
+        return "set";
+    }
+  }
+}

@@ -1,0 +1,50 @@
+import { Type } from "../../../program/type/types/type.types.tz";
+import { IntegerMath } from "../../code/integer-math/integer-math.tz";
+import { InferHole } from "../type-relation/types/type-relation.types.tz";
+import { ModuleScopes } from "../../../program/scopes/types/scopes.types.tz";
+import {
+  AliasDoor,
+  AliasOrigin,
+  ModuleRecord,
+  OpenObject,
+} from "../type-resolver/types/type-resolver.types.tz";
+
+export class TypeSystemContext {
+  captured: Map<int, Type>;
+  readonly holes: Set<int>;
+  readonly tailUses: Set<int>;
+  readonly integers: IntegerMath;
+  inferHoles: Map<int, InferHole>;
+  readonly libraryShapes: Set<int>;
+  readonly globals: Map<string, int>;
+  readonly prefixes: Map<int, string>;
+  readonly namespaces: Map<string, int>;
+  readonly doors: Map<string, AliasDoor>;
+  readonly enumWholes: Map<string, Type>;
+  readonly scopes: Map<int, ModuleScopes>;
+  readonly records: Map<int, ModuleRecord>;
+  readonly openObjects: Map<int, OpenObject>;
+  readonly aliasOrigins: Map<int, AliasOrigin>;
+
+  constructor(resolved: Own<ModuleScopes[]>) {
+    this.captured = new Map<int, Type>();
+    this.holes = new Set<int>();
+    this.tailUses = new Set<int>();
+    this.integers = new IntegerMath();
+    this.inferHoles = new Map<int, InferHole>();
+    this.libraryShapes = new Set<int>();
+    this.globals = new Map<string, int>();
+    this.prefixes = new Map<int, string>();
+    this.namespaces = new Map<string, int>();
+    this.doors = new Map<string, AliasDoor>();
+    this.enumWholes = new Map<string, Type>();
+    this.scopes = new Map<int, ModuleScopes>();
+    this.records = new Map<int, ModuleRecord>();
+    this.openObjects = new Map<int, OpenObject>();
+    this.aliasOrigins = new Map<int, AliasOrigin>();
+
+    for (const scopes of resolved.drain()) {
+      this.scopes.set(scopes.module, scopes);
+    }
+  }
+}

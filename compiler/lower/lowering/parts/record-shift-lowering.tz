@@ -1,0 +1,183 @@
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import {
+  kIntType,
+  kCountsModule,
+  kObjectAllocate,
+  kObjectMade,
+  kObjectHeader,
+  kPointerType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class RecordShiftLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isRecordShift(
+    value: Read<IrValue>,
+    target: Type,
+    type: string,
+  ): boolean {
+    if (this.lowering.recordLowering.isInPlace(target)) {
+      return value.type != type;
+    }
+
+    return (
+      type == kPointerType && this.lowering.recordLowering.isRecordValue(value)
+    );
+  }
+
+  public recordShifted(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    if (!this.lowering.recordLowering.isInPlace(target)) {
+      return this.recordBoxed(frame, value, target);
+    }
+    if (value.type == kPointerType) {
+      return this.recordUnboxed(frame, value, target);
+    }
+
+    this.lowering.unloweredNotes.notLowered(
+      frame.module,
+      loc,
+      "this conversion",
+    );
+
+    return undefined;
+  }
+
+  public optionalShifted(
+    frame: Frame,
+    value: IrValue,
+    target: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const type = this.lowering.typeLowering.irType(target);
+    const inner = this.lowering.optionalLowering.optionalInner(target);
+    const sourceInner = this.lowering.optionalLowering.optionalInner(value.tz);
+    if (type == undefined || inner == undefined || sourceInner == undefined) {
+      return undefined;
+    }
+
+    const has = this.lowering.optionalLowering.hasValue(frame, value);
+    const given = frame.made.block("optional.given");
+    const missing = frame.made.block("optional.missing");
+    const end = frame.made.block("optional.end");
+
+    frame.made.conditionalBranch(has, given, missing);
+    frame.made.open(given);
+
+    const inside = this.lowering.optionalLowering.insideValue(
+      frame,
+      value,
+      sourceInner,
+    );
+    const shifted = this.lowering.numberLowering.converted(
+      frame,
+      inside,
+      inner,
+      loc,
+    );
+    if (shifted == undefined) {
+      return undefined;
+    }
+
+    const placed = this.lowering.optionalLowering.somewhere(
+      frame,
+      shifted,
+      target,
+    );
+    const givenEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(missing);
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    const none = this.lowering.ir.zero(type);
+    const merged = frame.made.phi(
+      type,
+      [placed.value, none],
+      [givenEnd, missing],
+    );
+
+    const blocks = [givenEnd, missing];
+    const flag = placed.ownedFlag;
+    const ownedFlag = this.lowering.optionalLowering.flagJoined(
+      frame,
+      flag,
+      blocks,
+      target,
+    );
+    const owned = placed.owned;
+
+    return { type, value: merged, tz: target, owned, ownedFlag };
+  }
+
+  private recordBoxed(
+    frame: Read<Frame>,
+    value: IrValue,
+    target: Type,
+  ): IrValue | undefined {
+    const layout = this.lowering.recordLowering.boxLayoutOf(value.tz);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const owned = this.lowering.memoryLowering.owning(frame, value);
+    const tz = this.lowering.values.types.store.integer(64, false);
+    const size = this.lowering.ir.integer(kIntType, `${layout.size}`);
+    const sizeValue: IrValue = { type: kIntType, value: size, tz };
+    const making = this.lowering.runtimeHelperLowering.knownHelperName(
+      kCountsModule,
+      kObjectMade,
+      kObjectAllocate,
+      CalleeKind.ObjectMade,
+    );
+    const object = this.lowering.callLowering.runtimeValue(
+      frame,
+      making,
+      kPointerType,
+      [sizeValue],
+    );
+    const count = frame.made.field(kObjectHeader, object, 0);
+    const kind = frame.made.field(kObjectHeader, object, 1);
+
+    frame.made.store(this.lowering.ir.integer(kIntType, "1"), count);
+    frame.made.store(layout.descriptor, kind);
+    frame.made.store(
+      owned.value,
+      this.lowering.recordLowering.boxInside(frame, object),
+    );
+
+    return { type: kPointerType, value: object, tz: target, owned: true };
+  }
+
+  private recordUnboxed(
+    frame: Read<Frame>,
+    value: IrValue,
+    target: Type,
+  ): IrValue | undefined {
+    const layout = this.lowering.layoutLowering.layoutOf(target);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const inside = this.lowering.recordLowering.boxInside(frame, value.value);
+    const whole = frame.made.load(layout.struct, inside);
+    const looked: IrValue = { type: layout.struct, value: whole, tz: target };
+    if (value.owned != true || value.isStatic == true) {
+      return looked;
+    }
+
+    const kept = this.lowering.memoryLowering.owning(frame, looked);
+
+    this.lowering.memoryLowering.dropping(frame, value);
+
+    return kept;
+  }
+}

@@ -1,0 +1,438 @@
+import {
+  TypeHold,
+  CalleeKind,
+  HeapKind,
+  LedgerOrigin,
+  LedgerParam,
+  LedgerSelf,
+  LedgerSignature,
+  LedgerType,
+  NoteKind,
+} from "../../../ledger/types/ledger.types.notes.tz";
+import { kNoDecl } from "../../../ledger/const/ledger.const.tz";
+import { MethodKind } from "../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { HiddenKind } from "../../../semantic/ownership/hidden-code/types/hidden-code.types.tz";
+import { IrFunction } from "../../ir-function/ir-function.tz";
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kObjectHeader,
+  kPointerType,
+  kProvenLibraries,
+} from "../const/lowering.const.tz";
+import { Frame } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class LedgerLowering {
+  private readonly recordHolds: Map<int, TypeHold>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.recordHolds = new Map<int, TypeHold>();
+  }
+
+  public roleFunction(
+    name: string,
+    result: string,
+    params: Read<string[]>,
+    role: CalleeKind,
+  ): IrFunction {
+    const made = new IrFunction(this.lowering.ir, name, result, params);
+
+    this.lowering.loweringContext.ledger.roleSet(made.callee.fn, role);
+
+    return made;
+  }
+
+  public intrinsic(
+    name: string,
+    result: string,
+    params: Read<string[]>,
+  ): IrCallee {
+    const callee = this.lowering.ir.declare(name, result, params);
+
+    this.lowering.loweringContext.ledger.roleSet(callee.fn, CalleeKind.Ignored);
+
+    return callee;
+  }
+
+  public helperNoted(fn: FunctionDecl, kind: CalleeKind): void {
+    if (kind != CalleeKind.Signed) {
+      this.lowering.loweringContext.ledger.helperNoted(fn.id, kind);
+    }
+  }
+
+  public functionSigned(
+    made: LLVMValue,
+    module: int,
+    fn: FunctionDecl,
+    shape: Read<FunctionShape>,
+    self: LedgerSelf,
+  ): void {
+    const signature = this.signatureMade(module, fn, shape, self);
+
+    this.lowering.loweringContext.ledger.signed(made, signature);
+  }
+
+  public signatureMade(
+    module: int,
+    fn: FunctionDecl,
+    shape: Read<FunctionShape>,
+    self: LedgerSelf,
+  ): LedgerSignature {
+    const tree = this.lowering.values.types.program.tree;
+
+    const home = this.lowering.values.types.program.modules[module];
+    let origin = LedgerOrigin.Program;
+    const isProven = kProvenLibraries.includes(home?.name ?? "");
+    if (home?.source.isLibrary == true && !isProven) {
+      origin = LedgerOrigin.Library;
+    }
+
+    let isLending = this.lowering.callLowering.isLending(fn);
+    if (self == LedgerSelf.Closure) {
+      isLending = this.lowering.closureLowering.isLendingGive(shape.give);
+    }
+
+    const declared = tree.paramsOf(fn.paramsList);
+    const params: LedgerParam[] = [];
+
+    for (const param of shape.params) {
+      const one = declared[params.length];
+      let isLent = !this.lowering.functionLowering.isGivenPass(param.pass);
+      if (self != LedgerSelf.Closure && one != undefined) {
+        isLent = this.lowering.functionLowering.isBorrowedParam(one);
+      }
+
+      const type = this.ledgerType(
+        this.lowering.functionLowering.passedType(param),
+      );
+
+      params.push({ type, pass: param.pass, isLent });
+    }
+
+    const takesFunction = this.takesFunction(shape);
+    const result = this.ledgerType(shape.result);
+
+    return {
+      title: fn.name,
+      module,
+      loc: fn.loc,
+      decl: fn.id,
+      origin,
+      self,
+      isLending,
+      takesFunction,
+      result,
+      params,
+    };
+  }
+
+  public copyNoted(value: LLVMValue, type: Type): void {
+    const noted = this.ledgerType(type);
+    if (this.isTrackedHold(noted.hold)) {
+      this.lowering.loweringContext.ledger.madeNoted(value, noted.shape);
+    }
+  }
+
+  public readonly receiverOf(fn: FunctionDecl): LedgerSelf {
+    if (fn.role?.isReadonly == true) {
+      return LedgerSelf.ReadReceiver;
+    }
+    if (fn.role?.method == MethodKind.Constructor) {
+      return LedgerSelf.Maker;
+    }
+
+    return LedgerSelf.Receiver;
+  }
+
+  private takesFunction(shape: Read<FunctionShape>): boolean {
+    return shape.params.some((param) => {
+      const inner =
+        this.lowering.optionalLowering.optionalInner(param.type) ?? param.type;
+
+      return inner.kind == TypeKind.Function;
+    });
+  }
+
+  public closureNoted(
+    call: LLVMValue,
+    shape: Read<FunctionShape>,
+    type: Type,
+  ): void {
+    const params = shape.params.map((param): LedgerParam => {
+      return {
+        type: this.ledgerType(this.lowering.functionLowering.passedType(param)),
+        pass: param.pass,
+        isLent: !this.lowering.functionLowering.isGivenPass(param.pass),
+      };
+    });
+    const signature: LedgerSignature = {
+      title: "",
+      module: 0,
+      loc: 0,
+      decl: kNoDecl,
+      origin: LedgerOrigin.Program,
+      self: LedgerSelf.Closure,
+      isLending: this.lowering.closureLowering.isLendingGive(shape.give),
+      takesFunction: this.takesFunction(shape),
+      result: this.ledgerType(shape.result),
+      params,
+    };
+
+    this.lowering.loweringContext.ledger.closureNoted(call, signature, type.id);
+  }
+
+  public variableNoted(slot: LLVMValue, type: Type): void {
+    if (this.isTrackedHold(this.ledgerType(type).hold)) {
+      this.lowering.loweringContext.ledger.values.variableMade(slot);
+    }
+  }
+
+  public guestNoted(value: LLVMValue, from: Type, into: Type): void {
+    const isTracked = this.isTrackedItem(from) && this.isTrackedItem(into);
+    const isShared = this.isSharedType(from);
+    if (!isTracked || isShared == this.isSharedType(into)) {
+      return;
+    }
+
+    this.lowering.loweringContext.ledger.values.guestMade(value);
+
+    if (!isShared) {
+      this.lowering.loweringContext.openObjects.add(value);
+    }
+  }
+
+  public readonly classLine(type: Type): Type[] {
+    const line: Type[] = [];
+    let current: Type | undefined = type;
+
+    while (current != undefined) {
+      line.push(current);
+      current = this.lowering.inheritanceLowering.classParent(current);
+    }
+
+    return line;
+  }
+
+  public layoutDropNoted(call: LLVMValue): void {
+    this.lowering.loweringContext.ledger.noted(call, {
+      kind: NoteKind.LayoutDrop,
+    });
+  }
+
+  public arrayNoted(array: LLVMValue, type: Type): void {
+    const noted = this.ledgerType(
+      this.lowering.actLockLowering.openArrayType(type),
+    );
+
+    this.lowering.loweringContext.ledger.noted(array, {
+      kind: NoteKind.Array,
+      type: noted,
+    });
+  }
+
+  public dropNoted(call: LLVMValue, type: Type): void {
+    const noted = this.ledgerType(type);
+    const runs = this.lowering.values.hiddenCodeTypes.hiddenCode(
+      type,
+      HiddenKind.Freed,
+    );
+
+    this.lowering.loweringContext.ledger.noted(call, {
+      kind: NoteKind.Drop,
+      type: noted,
+      runs,
+    });
+  }
+
+  public ledgerType(type: Type): LedgerType {
+    const inner = this.lowering.optionalLowering.optionalInner(type);
+
+    return {
+      id: type.id,
+      hold: this.ledgerHold(inner ?? type),
+      isNullable: inner != undefined,
+      shape: this.lowering.actShapeLowering.actShapeOf(inner ?? type),
+    };
+  }
+
+  public isTrackedHold(hold: TypeHold): boolean {
+    return hold != TypeHold.Plain;
+  }
+
+  public ledgerHold(type: Type): TypeHold {
+    if (!this.lowering.memoryLowering.isManaged(type)) {
+      return TypeHold.Plain;
+    }
+    if (this.lowering.values.types.store.isLentTuple(type)) {
+      return TypeHold.LookTuple;
+    }
+    if (this.lowering.ownDropLowering.isLookingArray(type)) {
+      return TypeHold.Looks;
+    }
+    if (this.lowering.recordLowering.isInPlace(type)) {
+      return this.recordHold(type);
+    }
+    if (this.lowering.loweringContext.anyBoxes.isShape(type)) {
+      return TypeHold.Single;
+    }
+    if (
+      this.lowering.values.traitTypes.isCopy(type) &&
+      type.kind != TypeKind.Result
+    ) {
+      return TypeHold.Shared;
+    }
+
+    return TypeHold.Single;
+  }
+
+  private recordHold(type: Type): TypeHold {
+    const known = this.recordHolds.get(type.id);
+    if (known != undefined) {
+      return known;
+    }
+
+    let hold = TypeHold.Record;
+    if (
+      this.lowering.values.traitTypes.isCopy(type) &&
+      !this.isHoldingRecord(type)
+    ) {
+      hold = TypeHold.Plain;
+    }
+
+    this.recordHolds.set(type.id, hold);
+
+    return hold;
+  }
+
+  private isHoldingRecord(type: Type): boolean {
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return true;
+    }
+
+    return this.lowering.layoutLowering.fieldsOf(layout).some((field) => {
+      return this.isTrackedItem(field.type);
+    });
+  }
+
+  public isSharedType(type: Type): boolean {
+    const inner = this.lowering.optionalLowering.optionalInner(type) ?? type;
+
+    return this.ledgerHold(inner) == TypeHold.Shared;
+  }
+
+  public isTrackedItem(item: Type): boolean {
+    const inner = this.lowering.optionalLowering.optionalInner(item) ?? item;
+
+    return this.isTrackedHold(this.ledgerHold(inner));
+  }
+
+  private heapNamed(
+    instruction: LLVMValue,
+    kind: HeapKind,
+    holder: LLVMValue,
+    item: Type | undefined,
+  ): void {
+    let isTracked = false;
+    let real = kind;
+    if (item != undefined) {
+      isTracked = this.isTrackedItem(item);
+    }
+    if (
+      item != undefined &&
+      this.lowering.optionalLowering.optionalInner(item) != undefined
+    ) {
+      real = this.maybeKind(kind);
+    }
+
+    this.lowering.loweringContext.ledger.heapNamed(instruction, {
+      kind: real,
+      holder,
+      part: 0,
+      isTracked,
+      isInside: false,
+      isWhole: false,
+    });
+  }
+
+  private readonly maybeKind(kind: HeapKind): HeapKind {
+    switch (kind) {
+      case HeapKind.Item:
+        return HeapKind.Maybe;
+      case HeapKind.Put:
+        return HeapKind.PutMaybe;
+      case HeapKind.Take:
+        return HeapKind.TakeMaybe;
+      default:
+        return kind;
+    }
+  }
+
+  public itemNamed(load: LLVMValue, holder: LLVMValue, item: Type): void {
+    this.heapNamed(load, HeapKind.Item, holder, item);
+  }
+
+  public itemPlaced(
+    address: LLVMValue,
+    holder: LLVMValue,
+    item: Type,
+    kind: HeapKind,
+  ): void {
+    if (!this.lowering.recordPlaceLowering.isMovedRecord(item)) {
+      return;
+    }
+
+    const isTracked = this.isTrackedItem(item);
+
+    this.lowering.loweringContext.ledger.heapNamed(address, {
+      kind,
+      holder,
+      part: 0,
+      isTracked,
+      isInside: false,
+      isWhole: false,
+    });
+    this.lowering.loweringContext.ledger.insideSeen(address);
+  }
+
+  public itemPut(frame: Read<Frame>, holder: LLVMValue, item: Type): void {
+    const store = frame.made.lastInstruction();
+    if (store != undefined) {
+      this.heapNamed(store, HeapKind.Put, holder, item);
+      this.copyNoted(store, item);
+    }
+  }
+
+  public popNamed(
+    load: LLVMValue,
+    holder: LLVMValue,
+    item: Type,
+    isGiven: boolean,
+  ): void {
+    if (isGiven) {
+      return this.heapNamed(load, HeapKind.Take, holder, item);
+    }
+
+    this.heapNamed(load, HeapKind.Item, holder, item);
+  }
+
+  public innerNamed(load: LLVMValue, holder: LLVMValue): void {
+    this.heapNamed(load, HeapKind.Inner, holder, undefined);
+  }
+
+  public descriptorOf(made: IrFunction, object: LLVMValue): LLVMValue {
+    const kind = made.field(kObjectHeader, object, 1);
+    const layout = made.load(kPointerType, kind);
+
+    this.innerNamed(layout, object);
+
+    return layout;
+  }
+}

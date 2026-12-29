@@ -1,0 +1,264 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  kCreateInterfaceName,
+  kInterfaceName,
+  kReadlineEvents,
+  kReadlineMethods,
+  kReadlineModules,
+  kReadlineOptions,
+  kReadlineUnsupported,
+} from "../../../fs-rules/const/fs-rules.const.tz";
+import { FsCall, FsShape } from "../../../fs-rules/types/fs-rules.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class ReadlineTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readlineCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (
+      callee.kind != ExprKind.Name ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return;
+    }
+
+    const count = tree.argumentsOf(expr.argsList).length;
+    const hasSpread = tree.argumentsOf(expr.argsList).some((one) => one.spread);
+    const first = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (hasSpread || count > 2 || first == undefined) {
+      return;
+    }
+    if (!this.isReadlineCreate(callee, module)) {
+      return;
+    }
+    if (first.kind == ExprKind.ObjectLit) {
+      return this.readlineOptionsCheck(expr, first, module);
+    }
+
+    this.readlineStreamsCheck(
+      first,
+      tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId),
+      module,
+    );
+  }
+
+  private readonly isReadlineCreate(callee: Expr, module: int): boolean {
+    if (callee.kind != ExprKind.Name) {
+      return false;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    const isCallable =
+      target != undefined &&
+      (target.kind == SymbolKind.Function ||
+        target.kind == SymbolKind.Variable);
+    if (!isCallable || target == undefined) {
+      return false;
+    }
+
+    const opened = this.expressionTypes.types.program.modules[target.module];
+    const name = this.expressionTypes.timerPromiseTypes.importedName(
+      callee,
+      module,
+    );
+
+    return (
+      opened != undefined &&
+      kReadlineModules.includes(opened.name) &&
+      name == kCreateInterfaceName
+    );
+  }
+
+  private readlineOptionsCheck(
+    expr: CallExpr,
+    options: Expr,
+    module: int,
+  ): void {
+    const known = kReadlineOptions.slice();
+    const row: FsCall = {
+      name: kCreateInterfaceName,
+      shape: FsShape.PathOnly,
+      options: known,
+      isUtf8Only: false,
+    };
+    if (
+      !this.expressionTypes.fsCallTypes.fsOptionsCheck(expr, 0, row, module)
+    ) {
+      return;
+    }
+
+    for (const name of kReadlineUnsupported) {
+      const value = this.expressionTypes.intlOptionTypes.optionValue(
+        options,
+        name,
+      );
+      if (value != undefined) {
+        return this.expressionTypes.errors.write(
+          module,
+          value.loc,
+          Code.ReadlineOption,
+          {
+            word: name,
+          },
+        );
+      }
+    }
+
+    const input = this.expressionTypes.intlOptionTypes.optionValue(
+      options,
+      "input",
+    );
+    if (input == undefined) {
+      return this.expressionTypes.errors.write(
+        module,
+        options.loc,
+        Code.ReadlineNoInput,
+        kNoDetails,
+      );
+    }
+
+    const output = this.expressionTypes.intlOptionTypes.optionValue(
+      options,
+      "output",
+    );
+
+    this.readlineStreamsCheck(input, output, module);
+  }
+
+  private readlineStreamsCheck(
+    input: Expr,
+    output: Expr | undefined,
+    module: int,
+  ): void {
+    if (!this.isProcessStream(input, "stdin", module)) {
+      return this.expressionTypes.errors.write(
+        module,
+        input.loc,
+        Code.ReadlineNotStdin,
+        kNoDetails,
+      );
+    }
+    if (output == undefined || output.kind == ExprKind.Undefined) {
+      return;
+    }
+
+    const isWritten =
+      this.isProcessStream(output, "stdout", module) ||
+      this.isProcessStream(output, "stderr", module);
+    if (!isWritten) {
+      this.expressionTypes.errors.write(
+        module,
+        output.loc,
+        Code.ReadlineOutput,
+        kNoDetails,
+      );
+    }
+  }
+
+  private readonly isProcessStream(
+    value: Expr,
+    name: string,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    return (
+      value.kind == ExprKind.Member &&
+      value.name == name &&
+      this.expressionTypes.processTypes.isProcessName(
+        tree.exprOf(value.objectId),
+        module,
+      )
+    );
+  }
+
+  private isReadlineInterface(object: Type, module: int): boolean {
+    const base = this.expressionTypes.types.typeQuestions.definedType(object);
+    if (base.kind != TypeKind.Instance || base.name != kInterfaceName) {
+      return false;
+    }
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return false;
+    }
+
+    const opened = this.expressionTypes.types.program.modules[base.module];
+
+    return opened != undefined && kReadlineModules.includes(opened.name);
+  }
+
+  public readlineMemberRead(
+    expr: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    if (!this.isReadlineInterface(object, module)) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.ReadlineNoMember, {
+      word: expr.name,
+      first: this.expressionTypes.types.typeText.typeText(object),
+    });
+
+    return true;
+  }
+
+  public readlineMethodCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const word = member.name;
+    if (!this.isReadlineInterface(object, module)) {
+      return undefined;
+    }
+    if (kReadlineMethods.includes(word)) {
+      return undefined;
+    }
+
+    if (kReadlineEvents.includes(word)) {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ReadlineEvents,
+        { word },
+      );
+    } else {
+      const first = this.expressionTypes.types.typeText.typeText(object);
+
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.ReadlineNoMember,
+        {
+          word,
+          first,
+        },
+      );
+    }
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    this.expressionTypes.callArgumentTypes.looseArguments(args, module);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+}

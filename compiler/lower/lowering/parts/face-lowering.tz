@@ -1,0 +1,170 @@
+import {
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { kFaceDepth } from "../const/lowering.const.tz";
+import { ClassLayout } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class FaceLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isMisread(given: Type, wanted: Type, depth: int): boolean {
+    const own = this.lowering.values.types.typeQuestions.definedType(given);
+    const wide = this.lowering.values.types.typeQuestions.definedType(wanted);
+    if (own.id == wide.id || depth > kFaceDepth) {
+      return false;
+    }
+    if (own.kind == TypeKind.Union || wide.kind == TypeKind.Union) {
+      return this.isMemberMisread(own, wide, depth);
+    }
+    if (this.isMixup(own, wide)) {
+      return true;
+    }
+    if (own.kind != TypeKind.Instance) {
+      return this.isInnerMisread(own, wide, depth);
+    }
+    if (wide.kind == TypeKind.Instance) {
+      const same = this.lowering.values.types.classPlaces.ancestorAs(own, wide);
+
+      return same != undefined && this.isInnerMisread(same, wide, depth);
+    }
+
+    const isBehind = this.lowering.values.types.typeQuestions
+      .ancestorsOf(own)
+      .some((one) => one.id == wide.id);
+
+    return isBehind && !this.isSameFace(own, wide);
+  }
+
+  private isMemberMisread(own: Type, wide: Type, depth: int): boolean {
+    const parts = this.lowering.values.types.typeQuestions.unionMembers(own);
+    const members = this.lowering.values.types.typeQuestions.unionMembers(wide);
+    const isLost = parts.some((part) =>
+      members.every(
+        (one) => this.isMixup(part, one) || this.isApart(part, one),
+      ),
+    );
+    if (isLost && !this.lowering.boxLowering.isBoxed(own)) {
+      return true;
+    }
+
+    return parts.some((part) => this.isPartMisread(part, members, depth));
+  }
+
+  private isPartMisread(
+    part: Type,
+    members: Read<Type[]>,
+    depth: int,
+  ): boolean {
+    const fits = members.filter(
+      (one) => !this.isMixup(part, one) && !this.isApart(part, one),
+    );
+
+    return (
+      fits.length > 0 &&
+      fits.every((one) => this.isMisread(part, one, depth + 1))
+    );
+  }
+
+  private isMixup(own: Type, wide: Type): boolean {
+    if (
+      this.lowering.boxLowering.isBoxed(own) ||
+      this.lowering.boxLowering.isBoxed(wide)
+    ) {
+      return false;
+    }
+    if (own.kind == TypeKind.Instance && wide.kind == TypeKind.Instance) {
+      return !this.isKin(own, wide);
+    }
+
+    const from = this.solidKind(own);
+    const to = this.solidKind(wide);
+
+    return from != undefined && to != undefined && from != to;
+  }
+
+  private readonly isApart(own: Type, wide: Type): boolean {
+    if (own.kind != TypeKind.Object || wide.kind != TypeKind.Object) {
+      return false;
+    }
+
+    const store = this.lowering.values.types.store;
+    const given = store.fieldsOf(own);
+    const wanted = store.fieldsOf(wide);
+    const isMissing = wanted.some(
+      (field) =>
+        !field.optional && !given.some((one) => one.name == field.name),
+    );
+
+    return (
+      isMissing ||
+      given.some((field) => {
+        const other = wanted.find((one) => one.name == field.name);
+
+        return other != undefined && this.isOtherTag(field.type, other.type);
+      })
+    );
+  }
+
+  private readonly isOtherTag(own: Type, wide: Type): boolean {
+    const isTag = own.kind == TypeKind.Literal && wide.kind == TypeKind.Literal;
+
+    return isTag && own.id != wide.id;
+  }
+
+  private isKin(own: InstanceType, wide: InstanceType): boolean {
+    const isUp =
+      this.lowering.values.types.classPlaces.ancestorAs(own, wide) != undefined;
+
+    return (
+      isUp ||
+      this.lowering.values.types.classPlaces.ancestorAs(wide, own) != undefined
+    );
+  }
+
+  private readonly solidKind(type: Type): TypeKind | undefined {
+    switch (type.kind) {
+      case TypeKind.Array:
+      case TypeKind.Tuple:
+      case TypeKind.Function:
+      case TypeKind.String:
+        return type.kind;
+      case TypeKind.Template:
+        return TypeKind.String;
+      case TypeKind.Instance:
+      case TypeKind.Object:
+        return TypeKind.Object;
+      default:
+        return undefined;
+    }
+  }
+
+  private isInnerMisread(own: Type, wide: Type, depth: int): boolean {
+    return this.lowering.values.types.pairRelation
+      .innerPairs(own, wide)
+      .some((pair) => this.isMisread(pair.given, pair.wanted, depth + 1));
+  }
+
+  private isSameFace(own: Type, face: Type): boolean {
+    const from = this.lowering.layoutLowering.layoutOf(own);
+    const to = this.lowering.layoutLowering.layoutOf(face);
+    if (from == undefined || to == undefined) {
+      return false;
+    }
+
+    return this.isFaceSpot(from, to);
+  }
+
+  private readonly isFaceSpot(
+    from: Read<ClassLayout>,
+    to: Read<ClassLayout>,
+  ): boolean {
+    return this.lowering.layoutLowering
+      .fieldsOf(to)
+      .every((field) =>
+        this.lowering.mixedFieldLowering.isSameSpot(from, field),
+      );
+  }
+}

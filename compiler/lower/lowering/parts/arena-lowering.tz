@@ -1,0 +1,532 @@
+import {
+  ArrayLitExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import {
+  IrCallee,
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kArrayForget,
+  kBooleanType,
+  kFreshArrayMethods,
+  kImmortalCount,
+  kImmortalFloor,
+  kImmortalName,
+  kIntType,
+  kNoOwner,
+  kObjectForget,
+  kPointerType,
+  kRuntimeModule,
+  kThisName,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  LayoutField,
+  Place,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ArenaLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public isImmortalKind(type: Type): boolean {
+    const inner = this.lowering.optionalLowering.optionalInner(type) ?? type;
+    if (
+      this.lowering.typeLowering.isString(inner) ||
+      !this.lowering.memoryLowering.isManaged(inner)
+    ) {
+      return false;
+    }
+    if (
+      this.lowering.recordLowering.isInPlace(inner) ||
+      this.lowering.boxLowering.isBoxed(type)
+    ) {
+      return false;
+    }
+    if (this.lowering.typeLowering.isArray(inner)) {
+      return true;
+    }
+
+    return (
+      this.lowering.typeLowering.isObjectLike(inner) &&
+      inner.kind != TypeKind.Union &&
+      this.lowering.layoutLowering.layoutOf(inner) != undefined
+    );
+  }
+
+  public staticValue(value: Read<IrValue>): IrValue {
+    const isStatic = this.isImmortalKind(value.tz);
+    if (!isStatic) {
+      return {
+        type: value.type,
+        value: value.value,
+        tz: value.tz,
+        owned: value.owned,
+      };
+    }
+
+    return {
+      type: value.type,
+      value: value.value,
+      tz: value.tz,
+      isStatic: true,
+    };
+  }
+
+  public retyped(value: Read<IrValue>, type: string, tz: Type): IrValue {
+    const isStatic = value.isStatic == true;
+
+    return {
+      type,
+      value: value.value,
+      tz,
+      owned: value.owned,
+      ownedFlag: value.ownedFlag,
+      isStatic,
+    };
+  }
+
+  public madeLiteral(frame: Frame, expr: ArrayLitExpr): IrValue | undefined {
+    return this.lowering.arrayLiteralLowering.arrayLiteral(frame, expr);
+  }
+
+  public madeObject(frame: Frame, expr: NewExpr): IrValue | undefined {
+    return this.lowering.classObjectLowering.newValue(frame, expr);
+  }
+
+  public isStaticUnionField(
+    object: Read<IrValue>,
+    result: Type,
+    expr: MemberExpr,
+  ): boolean {
+    const type = object.tz;
+    if (type.kind != TypeKind.Union || !this.isStaticSource(object)) {
+      return false;
+    }
+    return this.isImmortalKind(result);
+  }
+
+  public keptOrStatic(
+    frame: Read<Frame>,
+    value: IrValue,
+    isStatic: boolean,
+  ): IrValue {
+    if (isStatic) {
+      return value;
+    }
+
+    return this.lowering.memoryLowering.owning(frame, value);
+  }
+
+  public isTakenItem(
+    source: Read<IrValue>,
+    iterable: Expr,
+    element: string,
+    item: Type,
+    isOwnItem: boolean,
+  ): boolean {
+    const isWhole = source.owned == true && source.ownedFlag == undefined;
+    const isLooks = this.lowering.ownDropLowering.isLookingArray(source.tz);
+    const isGiven = isOwnItem || this.isFreshArray(iterable);
+    const isFresh = isWhole && isGiven && !isLooks;
+    const isMovable =
+      element == kPointerType || !this.lowering.values.traitTypes.isCopy(item);
+
+    return isFresh && isMovable && this.lowering.memoryLowering.isManaged(item);
+  }
+
+  private isFreshArray(expr: Expr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (expr.kind == ExprKind.ArrayLit) {
+      return true;
+    }
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    const receiver = this.lowering.chainLowering.typeOf(object);
+    const isArray = receiver != undefined && receiver.kind == TypeKind.Array;
+
+    return isArray && kFreshArrayMethods.includes(callee.name);
+  }
+
+  public staticOrSame(value: IrValue, isStatic: boolean): IrValue {
+    if (!isStatic) {
+      return value;
+    }
+
+    return this.staticValue(value);
+  }
+
+  private readonly isStaticSource(object: Read<IrValue>): boolean {
+    return object.isStatic == true;
+  }
+
+  public isStaticField(object: Read<IrValue>, expr: MemberExpr): boolean {
+    const tree = this.lowering.values.types.program.tree;
+
+    const holder = tree.exprOf(expr.objectId);
+    const isThis = holder.kind == ExprKind.Name && holder.name == kThisName;
+
+    return this.isStaticSource(object) && !isThis;
+  }
+
+  public deepImmortalCallee(type: Type): IrCallee | undefined {
+    const given = this.lowering.optionalLowering.optionalInner(type) ?? type;
+    const inner = this.immortalShape(given);
+    const isKnown =
+      this.lowering.boxLowering.isBoxed(given) ||
+      given.kind == TypeKind.Function ||
+      this.isImmortalKind(inner);
+    if (!isKnown) {
+      return this.lowering.immortalUnionLowering.unionImmortalCallee(inner);
+    }
+
+    const name = `${kImmortalName}.${inner.id}`;
+    const known = this.lowering.ir.callee(name);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lowering.ledgerLowering.roleFunction(
+      name,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Lasting,
+    );
+    const frame: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module: 0,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+    };
+    const object = made.param(0);
+    const check = made.block("check");
+    const work = made.block("work");
+    const done = made.block("done");
+    const none = this.lowering.ir.zero(kPointerType);
+    const isObject = made.integerCompare(IrIntPredicate.NotEqual, object, none);
+
+    made.conditionalBranch(isObject, check, done);
+    made.open(check);
+
+    const count = made.load(kIntType, object);
+    const floor = this.lowering.ir.integer(kIntType, kImmortalFloor);
+    const isImmortal = made.integerCompare(
+      IrIntPredicate.SignedLess,
+      floor,
+      count,
+    );
+
+    made.conditionalBranch(isImmortal, done, work);
+    made.open(work);
+    made.store(this.lowering.ir.integer(kIntType, kImmortalCount), object);
+    made.call(this.forgetCallee(inner), []);
+    this.immortalChildren(frame, object, inner);
+    this.lowering.immortalEntryLowering.immortalEntries(frame, object, given);
+    made.branch(done);
+    made.open(done);
+    made.finishVoid();
+
+    return made.callee;
+  }
+
+  private immortalShape(type: Type): Type {
+    if (this.lowering.boxLowering.isBoxed(type)) {
+      return this.lowering.boxLowering.boxType(
+        this.lowering.boxLowering.isManyBox(type),
+      );
+    }
+    if (!this.lowering.mapLowering.isTzMap(type)) {
+      return this.lowering.regexClassLowering.regexInstance(type) ?? type;
+    }
+
+    return this.lowering.mapLowering.mapInstance(type) ?? type;
+  }
+
+  private forgetCallee(type: Type): IrCallee {
+    let name = kObjectForget;
+
+    if (this.lowering.typeLowering.isArray(type)) {
+      name = kArrayForget;
+    }
+
+    const callee = this.lowering.runtimeHelperLowering.runtimeHelperName(
+      kRuntimeModule,
+      name,
+      name,
+    );
+
+    return this.lowering.ir.declare(callee, kVoidType, []);
+  }
+
+  public globalFlag(
+    key: string,
+    name: string,
+    tz: Type,
+  ): LLVMValue | undefined {
+    if (
+      !this.lowering.loweringContext.borrows.has(key) ||
+      !this.lowering.memoryLowering.isManaged(tz)
+    ) {
+      return undefined;
+    }
+
+    const zero = this.lowering.ir.zero(kBooleanType);
+
+    return this.lowering.ir.global(`${name}.owned`, kBooleanType, zero, false);
+  }
+
+  private isImmortalGlobal(place: Read<Place>, key: string): boolean {
+    const isGlobal =
+      place.owner == kNoOwner &&
+      !this.lowering.loweringContext.letKeys.has(key);
+    const isChanged = this.lowering.loweringContext.changedGlobals.has(key);
+    const isKept = isGlobal && !isChanged && this.isImmortalKind(place.tz);
+
+    return isKept && this.lowering.loweringContext.immortalGlobals.has(key);
+  }
+
+  public immortalGlobal(frame: Read<Frame>, place: Place, key: string): void {
+    if (!this.isImmortalGlobal(place, key)) {
+      return;
+    }
+
+    const kept = this.lowering.assignmentLowering.loaded(frame, place);
+
+    this.immortalized(frame, kept);
+    this.lowering.loweringContext.immortalGlobals.add(key);
+  }
+
+  public movedPlace(frame: Read<Frame>, given: NameExpr): IrValue | undefined {
+    const local =
+      this.lowering.statementLowering.movedLocal(frame, given) ??
+      this.lowering.movedPlaceLowering.movedChecked(frame, given);
+    if (local != undefined) {
+      return local;
+    }
+
+    return this.movedGlobal(frame, given);
+  }
+
+  private movedGlobal(
+    frame: Read<Frame>,
+    given: NameExpr,
+  ): IrValue | undefined {
+    const target = this.lowering.values.nameTypes.valueTargetOf(
+      given,
+      frame.module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const key = this.lowering.framePlaces.placeKey(target.module, target.loc);
+    const place = this.lowering.loweringContext.places.get(key);
+    if (place == undefined || place.owner != kNoOwner) {
+      return undefined;
+    }
+    if (
+      place.view != undefined ||
+      !this.lowering.memoryLowering.isManaged(place.tz)
+    ) {
+      return undefined;
+    }
+    if (
+      this.lowering.loweringContext.immortalGlobals.has(key) ||
+      this.lowering.loweringContext.staticTables.has(key)
+    ) {
+      return undefined;
+    }
+
+    return this.lowering.movedPlaceLowering.takenOut(frame, place);
+  }
+
+  private immortalChildren(frame: Frame, object: LLVMValue, type: Type): void {
+    if (
+      this.lowering.typeLowering.isArray(type) &&
+      type.kind == TypeKind.Array
+    ) {
+      return this.immortalItems(
+        frame,
+        object,
+        this.lowering.values.types.store.itemOf(type),
+      );
+    }
+
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return;
+    }
+
+    for (const field of this.lowering.layoutLowering.fieldsOf(layout)) {
+      this.immortalField(frame, object, type, layout.struct, field);
+    }
+  }
+
+  private immortalField(
+    frame: Frame,
+    object: LLVMValue,
+    owner: Type,
+    struct: string,
+    field: Read<LayoutField>,
+  ): void {
+    const isPointer = field.ir == kPointerType;
+    if (!isPointer) {
+      return this.immortalRecord(frame, object, struct, field);
+    }
+
+    const callee = this.deepImmortalCallee(field.type);
+    if (callee == undefined) {
+      return;
+    }
+
+    const address = frame.made.field(struct, object, field.index);
+    const value = frame.made.load(kPointerType, address);
+
+    frame.made.call(callee, [value]);
+  }
+
+  private immortalRecord(
+    frame: Frame,
+    object: LLVMValue,
+    struct: string,
+    field: Read<LayoutField>,
+  ): void {
+    const record =
+      this.lowering.optionalLowering.optionalInner(field.type) ?? field.type;
+    if (!this.lowering.recordLowering.isInPlace(record)) {
+      return;
+    }
+
+    const layout = this.lowering.layoutLowering.layoutOf(record);
+    if (layout == undefined) {
+      return;
+    }
+
+    const address = frame.made.field(struct, object, field.index);
+
+    for (const inner of this.lowering.layoutLowering.fieldsOf(layout)) {
+      this.immortalField(frame, address, record, layout.struct, inner);
+    }
+  }
+
+  private immortalItems(frame: Frame, array: LLVMValue, item: Type): void {
+    const isPointer = this.lowering.typeLowering.irType(item) == kPointerType;
+    if (!isPointer) {
+      return;
+    }
+
+    const callee = this.deepImmortalCallee(item);
+    if (callee == undefined) {
+      return;
+    }
+
+    const made = frame.made;
+    const data = this.lowering.arrayLowering.arrayData(frame, array);
+    const length = this.lowering.arrayLowering.arrayLength(frame, array);
+    const counter = made.slot(kIntType, "immortal.index");
+    const cond = made.block("immortal.cond");
+    const body = made.block("immortal.body");
+    const end = made.block("immortal.end");
+
+    made.store(this.lowering.ir.zero(kIntType), counter);
+    made.branch(cond);
+    made.open(cond);
+
+    const index = made.load(kIntType, counter);
+    const isInside = made.integerCompare(
+      IrIntPredicate.SignedLess,
+      index,
+      length,
+    );
+
+    made.conditionalBranch(isInside, body, end);
+    made.open(body);
+
+    const address = made.element(kPointerType, data, index);
+    const element = made.load(kPointerType, address);
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const next = made.binary(IrOpcode.Add, index, one);
+
+    made.call(callee, [element]);
+    made.store(next, counter);
+    made.branch(cond);
+    made.open(end);
+  }
+
+  private immortalized(frame: Read<Frame>, value: IrValue): void {
+    const inner = this.lowering.optionalLowering.optionalInner(value.tz);
+    if (inner != undefined) {
+      const inside = this.lowering.optionalLowering.insideValue(
+        frame,
+        value,
+        inner,
+      );
+
+      return this.immortalized(frame, inside);
+    }
+    if (value.type != kPointerType) {
+      return;
+    }
+
+    const deep = this.deepImmortalCallee(value.tz);
+    if (deep != undefined) {
+      frame.made.call(deep, [value.value]);
+
+      return;
+    }
+
+    const helper = this.immortalHelper();
+
+    frame.made.call(helper, [value.value]);
+  }
+
+  private immortalHelper(): IrCallee {
+    const known = this.lowering.ir.callee(kImmortalName);
+    if (known != undefined) {
+      return known;
+    }
+
+    const made = this.lowering.ledgerLowering.roleFunction(
+      kImmortalName,
+      kVoidType,
+      [kPointerType],
+      CalleeKind.Lasting,
+    );
+    const object = made.param(0);
+    const kept = made.block("kept");
+    const done = made.block("done");
+    const none = this.lowering.ir.zero(kPointerType);
+    const isObject = made.integerCompare(IrIntPredicate.NotEqual, object, none);
+
+    made.conditionalBranch(isObject, kept, done);
+    made.open(kept);
+    made.store(this.lowering.ir.integer(kIntType, kImmortalCount), object);
+    made.open(done);
+    made.finishVoid();
+
+    return made.callee;
+  }
+}

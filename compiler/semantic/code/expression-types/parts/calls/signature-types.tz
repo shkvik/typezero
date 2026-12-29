@@ -1,0 +1,219 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  FunctionType,
+  InstanceType,
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  CallKind,
+  ClassMemberEntry,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class SignatureTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public signatureCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    fields: Read<ObjectField[]>,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const ranked = this.expressionTypes.types.callRules.signatureVariants(
+      member.name,
+      fields,
+    );
+    const what = `'${member.name}'`;
+    const loc = member.loc;
+    const chosen = this.expressionTypes.overloadTypes.chosenVariant(
+      tree.argumentsOf(expr.argsList),
+      ranked,
+      what,
+      loc,
+      module,
+    );
+    if (chosen == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.calledValueTypes.calledWith(
+      expr,
+      chosen.type,
+      loc,
+      CallKind.Own,
+      module,
+    );
+  }
+
+  public signatureValueCheck(
+    expr: MemberExpr,
+    fields: Read<ObjectField[]>,
+    module: int,
+  ): void {
+    const ranked = this.expressionTypes.types.callRules.signatureVariants(
+      expr.name,
+      fields,
+    );
+
+    this.expressionTypes.overloadTypes.rankedValueCheck(expr, ranked, module);
+  }
+
+  public contractSignatures(
+    decl: ClassDecl,
+    instance: InstanceType,
+    iface: string,
+    fields: Read<ObjectField[]>,
+    module: int,
+  ): void {
+    const word = fields[0]?.name ?? "";
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      word,
+    );
+    if (!lookup.isKnown) {
+      return;
+    }
+
+    const first = decl.name ?? "";
+
+    for (const field of fields) {
+      const wanted = field.type;
+      if (wanted.kind != TypeKind.Function) {
+        continue;
+      }
+
+      const entry = lookup.entry;
+      const found = this.methodTaking(entry, wanted);
+      if (found == undefined || entry == undefined) {
+        this.expressionTypes.errors.write(
+          module,
+          decl.loc,
+          Code.ImplementsNoVariant,
+          {
+            word,
+            first,
+            second: iface,
+            other: this.expressionTypes.types.typeText.typeText(wanted),
+          },
+        );
+
+        continue;
+      }
+
+      const type = this.expressionTypes.instanceTypes.methodTypeOf(
+        entry,
+        found,
+      );
+      if (type.kind == TypeKind.Function) {
+        this.expressionTypes.classContractTypes.contractResultCheck(
+          found,
+          { own: type, wanted },
+          iface,
+          first,
+          module,
+        );
+      }
+    }
+  }
+
+  private methodTaking(
+    entry: Read<ClassMemberEntry | undefined>,
+    wanted: FunctionType,
+  ): FunctionDecl | undefined {
+    if (entry == undefined) {
+      return undefined;
+    }
+
+    for (const fn of entry.methods) {
+      const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, fn);
+      if (
+        type.kind == TypeKind.Function &&
+        this.expressionTypes.types.classRules.isSameParameters(type, wanted)
+      ) {
+        return fn;
+      }
+    }
+
+    return undefined;
+  }
+
+  public contractMethods(
+    entry: Read<ClassMemberEntry>,
+    iface: string,
+    field: ObjectField,
+    first: string,
+    module: int,
+  ): void {
+    const wanted = field.type;
+    const method = entry.methods[0];
+    if (method == undefined || wanted.kind != TypeKind.Function) {
+      return;
+    }
+    if (entry.methods.length == 1) {
+      return this.expressionTypes.classContractTypes.contractMethod(
+        entry,
+        method,
+        iface,
+        field,
+        first,
+        module,
+      );
+    }
+
+    const found = this.methodTaking(entry, wanted);
+    if (found != undefined) {
+      const type = this.expressionTypes.instanceTypes.methodTypeOf(
+        entry,
+        found,
+      );
+      if (type.kind != TypeKind.Function) {
+        return;
+      }
+
+      return this.expressionTypes.classContractTypes.contractResultCheck(
+        found,
+        { own: type, wanted },
+        iface,
+        first,
+        module,
+      );
+    }
+
+    const texts = entry.methods.map((fn) => this.methodVariantText(entry, fn));
+
+    this.expressionTypes.errors.write(
+      module,
+      method.loc,
+      Code.ImplementsParameters,
+      {
+        word: field.name,
+        first,
+        second: iface,
+        other: this.expressionTypes.types.typeText.typeText(wanted),
+        place: this.expressionTypes.types.overloadRules.variantList(texts),
+      },
+    );
+  }
+
+  private methodVariantText(
+    entry: Read<ClassMemberEntry>,
+    fn: FunctionDecl,
+  ): string {
+    const type = this.expressionTypes.instanceTypes.methodTypeOf(entry, fn);
+    if (type.kind != TypeKind.Function) {
+      return fn.name;
+    }
+
+    return this.expressionTypes.types.classRules.variantText(fn, type);
+  }
+}

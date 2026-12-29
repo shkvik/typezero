@@ -1,0 +1,251 @@
+import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kFlagType,
+  kIntType,
+  kPanicText,
+  kPointerType,
+  kRuntimeModule,
+  kStringType,
+  kTextCompareC,
+  kTextModule,
+  kDoubleType,
+} from "../const/lowering.const.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class FailureLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public codeChosen(
+    frame: Read<Frame>,
+    text: LLVMValue,
+    type: Type,
+  ): LLVMValue {
+    const literals = this.textLiterals(type);
+    const first = literals[0] ?? "";
+    let chosen: LLVMValue =
+      this.lowering.stringLowering.stringValue(first).value;
+    const compare = this.lowering.ir.declare(kTextCompareC, kFlagType, [
+      kPointerType,
+      kPointerType,
+    ]);
+    const zero = this.lowering.ir.zero(kFlagType);
+
+    for (const literal of literals.slice(1)) {
+      const order = frame.made.call(compare, [
+        text,
+        this.lowering.layoutDescriptorLowering.cText(literal),
+      ]);
+      const isSame = frame.made.integerCompare(
+        IrIntPredicate.Equal,
+        order,
+        zero,
+      );
+      const value = this.lowering.stringLowering.stringValue(literal).value;
+
+      chosen = frame.made.select(isSame, value, chosen);
+    }
+
+    return chosen;
+  }
+
+  public readonly textLiterals(type: Type): string[] {
+    if (type.kind == TypeKind.Literal) {
+      return [type.text];
+    }
+    if (type.kind != TypeKind.Union) {
+      return [];
+    }
+
+    const texts: string[] = [];
+
+    for (const part of this.lowering.values.types.store.partsOf(type)) {
+      if (part.kind == TypeKind.Literal) {
+        texts.push(part.text);
+      }
+    }
+
+    return texts;
+  }
+
+  public numberOf(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.typeOf(call);
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return this.lowering.numberLowering.doubleValue(0.0);
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    if (given == undefined || type == undefined) {
+      return undefined;
+    }
+    if (this.lowering.dateLowering.isDateType(given.tz)) {
+      const time = this.lowering.dateLowering.dateTaken(frame, given, call.loc);
+
+      return this.lowering.functionLowering.convertedOrNone(
+        frame,
+        time,
+        type,
+        call.loc,
+      );
+    }
+
+    return this.numberFrom(frame, given, type, call.loc);
+  }
+
+  public numberFrom(
+    frame: Frame,
+    given: IrValue,
+    type: Type,
+    loc: int,
+  ): IrValue | undefined {
+    const double = this.lowering.values.types.store.plain(TypeKind.Double);
+    if (this.lowering.typeLowering.isBoolean(given.tz)) {
+      const opcode = IrOpcode.UIToFP;
+      const value = frame.made.cast(opcode, given.value, kDoubleType);
+
+      return { type: kDoubleType, value, tz: double };
+    }
+    if (
+      !this.lowering.typeLowering.isString(given.tz) ||
+      type.kind != TypeKind.Result
+    ) {
+      return this.lowering.numberLowering.converted(frame, given, double, loc);
+    }
+
+    const target: RuntimeTarget = { module: kTextModule, name: "numberOf" };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [given],
+      loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return found;
+  }
+
+  public parsedInteger(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.typeOf(call);
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined || type == undefined) {
+      return undefined;
+    }
+    if (type.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const expr = tree.exprOf(argument.exprId);
+    const given = this.lowering.expressionLowering.value(frame, expr);
+    const radix = this.lowering.arraySliceLowering.integerArgument(
+      frame,
+      call,
+      1,
+    );
+    if (given == undefined || radix == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call of parseInt",
+      );
+
+      return undefined;
+    }
+
+    const int = this.lowering.values.types.store.integer(64, false);
+    const base: IrValue = { type: kIntType, value: radix.value, tz: int };
+    const target: RuntimeTarget = { module: kTextModule, name: "integerOf" };
+    const args = [given, base];
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      call.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return found;
+  }
+
+  public parsedDouble(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    );
+    if (given == undefined) {
+      return undefined;
+    }
+
+    const name = "leadingNumberOf";
+    const target: RuntimeTarget = { module: kTextModule, name };
+    const found = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [given],
+      call.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, given);
+
+    return found;
+  }
+
+  public panicCalled(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const argument = tree.argumentsOf(call.argsList)[0];
+    if (argument == undefined) {
+      return undefined;
+    }
+
+    const message = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(argument.exprId),
+    );
+    if (message == undefined || message.type != kStringType) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a panic with this message",
+      );
+
+      return undefined;
+    }
+
+    const name = kPanicText;
+    const target: RuntimeTarget = { module: kRuntimeModule, name };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      [message],
+      call.loc,
+    );
+    frame.made.unreachable();
+
+    return this.lowering.unsafeLowering.nothing();
+  }
+}

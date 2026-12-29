@@ -1,0 +1,52 @@
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { NameHome } from "../../../../load/module-links/types/module-links.types.tz";
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+
+export class NameHomes {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public readonly nameHomeOf(type: Type): NameHome | undefined {
+    if (type.kind == TypeKind.Instance) {
+      return this.ownHome(type.module, type.name);
+    }
+
+    const alias = this.typeSystem.aliasResolver.aliasHomeOf(type);
+    if (alias != undefined) {
+      return this.ownHome(alias.module, alias.decl.name);
+    }
+
+    if (type.kind != TypeKind.Union) {
+      return undefined;
+    }
+
+    for (const [key, whole] of this.typeSystem.typeSystemContext.enumWholes) {
+      if (whole.id == type.id) {
+        const module = parseInt(key.split(" ")[0] ?? "").unwrapOr(-1);
+
+        return this.ownHome(module, this.typeSystem.typeText.typeText(type));
+      }
+    }
+
+    return undefined;
+  }
+
+  public readonly writtenArgsOf(type: Type): Type[] {
+    if (type.kind == TypeKind.Instance) {
+      return this.typeSystem.store.argsOf(type);
+    }
+
+    return (
+      this.typeSystem.typeSystemContext.aliasOrigins
+        .get(type.id)
+        ?.args.slice() ?? []
+    );
+  }
+
+  private readonly ownHome(module: int, name: string): NameHome | undefined {
+    if (this.typeSystem.moduleQuestions.isLibraryModule(module)) {
+      return undefined;
+    }
+
+    return { module, name };
+  }
+}

@@ -1,0 +1,128 @@
+import {
+  CallExpr,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  kMapModule,
+  kSetApartName,
+  kSetAroundName,
+  kSetDifferenceName,
+  kSetInsideName,
+  kSetIntersectionName,
+  kSetSymmetricName,
+  kSetUnionName,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class SetCombineLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly setCombineName(name: string): string | undefined {
+    switch (name) {
+      case "union":
+        return kSetUnionName;
+      case "intersection":
+        return kSetIntersectionName;
+      case "difference":
+        return kSetDifferenceName;
+      case "symmetricDifference":
+        return kSetSymmetricName;
+      case "isSubsetOf":
+        return kSetInsideName;
+      case "isSupersetOf":
+        return kSetAroundName;
+      case "isDisjointFrom":
+        return kSetApartName;
+      default:
+        return undefined;
+    }
+  }
+
+  public setCombined(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const name = this.setCombineName(member.name);
+    const result = this.lowering.chainLowering.typeOf(call);
+    const argument = tree.argumentsOf(call.argsList)[0];
+    const otherExpr = tree.exprAt(argument?.exprId);
+    if (name == undefined || result == undefined || otherExpr == undefined) {
+      return undefined;
+    }
+
+    const given = this.lowering.chainLowering.typeIn(frame, otherExpr);
+    const base = this.lowering.values.types.typeQuestions.definedType(object);
+    const from = this.lowering.values.types.typeQuestions.definedType(
+      given ?? base,
+    );
+    const isMade = result.kind == TypeKind.Dict;
+    const item = this.lowering.dictSourceLowering.dictKeyType(base);
+    const isKnown =
+      from.kind == TypeKind.Dict &&
+      this.lowering.dictSourceLowering.dictKeyType(from).id == item.id;
+    if (!isKnown || (isMade && !this.lowering.values.traitTypes.isCopy(item))) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        `a call of Set.${member.name}`,
+      );
+
+      return undefined;
+    }
+
+    const set = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(member.objectId),
+    );
+    const other = this.lowering.expressionLowering.value(frame, otherExpr);
+    if (set == undefined || other == undefined) {
+      return undefined;
+    }
+
+    const target: RuntimeTarget = { module: kMapModule, name };
+    const types = [item, this.lowering.mapLowering.mapValueType(from)];
+    if (!isMade) {
+      const answer = this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        target,
+        types,
+        [set, other],
+        call.loc,
+      );
+
+      this.lowering.memoryLowering.dropping(frame, other);
+      this.lowering.memoryLowering.dropping(frame, set);
+
+      return answer;
+    }
+
+    const made = this.lowering.dictionaryLowering.newDict(
+      frame,
+      result,
+      call.loc,
+    );
+    if (made == undefined) {
+      return undefined;
+    }
+
+    const looked: IrValue = { type: made.type, value: made.value, tz: made.tz };
+
+    this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      types,
+      [looked, set, other],
+      call.loc,
+    );
+    this.lowering.memoryLowering.dropping(frame, other);
+    this.lowering.memoryLowering.dropping(frame, set);
+
+    return made;
+  }
+}

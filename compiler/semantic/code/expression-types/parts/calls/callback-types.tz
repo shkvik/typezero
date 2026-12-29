@@ -1,0 +1,440 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  CallArgument,
+  CallExpr,
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  FunctionType,
+  ParameterKind,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kCallbackOrdinals,
+  kTestingCallbacks,
+} from "../../const/expression-types.const.tz";
+import {
+  ArrayCallback,
+  CallbackPlan,
+} from "../../types/expression-types.types.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class CallbackTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public callbackArgumentsCheck(
+    expr: CallExpr,
+    plan: CallbackPlan,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const member = plan.member;
+    const word = member.name;
+    const count = tree.argumentsOf(expr.argsList).length;
+    const isReduce = plan.kind == ArrayCallback.Reduce;
+
+    if (count == 0) {
+      return this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.CallbackMissing,
+        {
+          word,
+        },
+      );
+    }
+
+    const extraCallbackArgumentsError =
+      this.expressionTypes.types.callbackRules.extraCallbackArgumentsError(
+        expr,
+        plan,
+      );
+
+    this.expressionTypes.errors.writeFound(module, extraCallbackArgumentsError);
+
+    const first = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (first != undefined) {
+      plan.isValue = this.expressionTypes.functionValueTypes.functionValueCheck(
+        first,
+        plan,
+        module,
+      );
+      const item = plan.params[0];
+      if (plan.isValue && item != undefined) {
+        this.expressionTypes.expressionTypesContext.wordItems.set(
+          first.id,
+          item,
+        );
+      }
+
+      this.expressionTypes.truthTypes.booleanCallbackCheck(first, plan, module);
+    }
+  }
+
+  public readonly isGlobalUse(expr: NameExpr, module: int): boolean {
+    const use = this.expressionTypes.variableTypes
+      .record(module)
+      ?.uses.get(expr.loc);
+
+    return use != undefined && use.symbol == undefined;
+  }
+
+  public callbackResultCheck(
+    expr: CallExpr,
+    plan: Read<CallbackPlan>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (arg == undefined || plan.isValue) {
+      return;
+    }
+    if (arg.kind == ExprKind.Function) {
+      this.asyncCallbackCheck(expr, arg, plan, module);
+
+      return this.literalCallbackCheck(arg, plan, module);
+    }
+
+    const type = this.expressionTypes.expressionTyping.typed(
+      arg,
+      undefined,
+      module,
+    );
+
+    this.passedFunctionCheck(arg, type, plan, module);
+  }
+
+  private literalCallbackCheck(
+    arg: Expr,
+    plan: Read<CallbackPlan>,
+    module: int,
+  ): void {
+    const type = this.expressionTypes.expressionTypesContext.closureTypes.get(
+      arg.id,
+    );
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return;
+    }
+
+    const result = this.expressionTypes.types.store.returnTypeOf(type);
+    const word = plan.member.name;
+
+    if (plan.kind == ArrayCallback.ForEach) {
+      const droppedPromiseErrors =
+        this.expressionTypes.types.callbackRules.droppedPromiseCheck(
+          arg,
+          result,
+        );
+
+      return this.expressionTypes.errors.writeAll(module, droppedPromiseErrors);
+    }
+
+    const isMapping =
+      plan.kind == ArrayCallback.Map || plan.kind == ArrayCallback.FlatMap;
+    const isEmpty =
+      result.kind == TypeKind.Void || result.kind == TypeKind.Undefined;
+    if (isMapping && isEmpty) {
+      return this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.CallbackNoValue,
+        { word },
+      );
+    }
+    if (
+      plan.kind != ArrayCallback.Compare ||
+      this.expressionTypes.types.callbackRules.isNumberResult(result)
+    ) {
+      return;
+    }
+
+    const found = this.expressionTypes.types.typeText.typeText(result);
+
+    this.expressionTypes.errors.write(module, arg.loc, Code.CompareNotNumber, {
+      word: found,
+    });
+  }
+
+  private passedFunctionCheck(
+    arg: Expr,
+    type: Type,
+    plan: Read<CallbackPlan>,
+    module: int,
+  ): void {
+    const method = plan.member.name;
+
+    if (type.kind == TypeKind.Error) {
+      return;
+    }
+    if (type.kind != TypeKind.Function) {
+      const first = this.expressionTypes.types.typeText.typeText(type);
+
+      return this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.CallbackNotFunction,
+        {
+          word: method,
+          first,
+        },
+      );
+    }
+
+    const name = this.callbackName(arg, module);
+
+    if (this.expressionTypes.types.store.hasRest(type)) {
+      return this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.CallbackRest,
+        {
+          word: name,
+        },
+      );
+    }
+    if (plan.params.length == 0) {
+      return;
+    }
+    if (this.callbackParamsCheck(arg, type, plan, name, module)) {
+      return;
+    }
+
+    const least =
+      this.expressionTypes.types.callbackRules.requiredCallbackParams(type);
+    if (least > plan.params.length) {
+      const passes = this.expressionTypes.types.callRules.argumentCountText(
+        plan.params.length,
+        plan.params.length,
+        false,
+      );
+
+      return this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.CallbackTooFew,
+        {
+          word: method,
+          other: passes,
+          first: name,
+          second: `${least}`,
+        },
+      );
+    }
+
+    const passedResultErrors =
+      this.expressionTypes.types.callbackRules.passedResultCheck(
+        arg,
+        type,
+        plan,
+        name,
+      );
+
+    this.expressionTypes.errors.writeAll(module, passedResultErrors);
+  }
+
+  private readonly callbackName(arg: Expr, module: int): string {
+    if (arg.kind != ExprKind.Name) {
+      return "the function";
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(arg, module);
+    const isNamed =
+      target?.kind == SymbolKind.Function ||
+      (target?.kind == SymbolKind.Variable &&
+        this.isConstFunction(target.module, target.loc));
+    if (!isNamed) {
+      return "the function";
+    }
+
+    return `'${arg.name}'`;
+  }
+
+  public readonly isConstFunction(module: int, loc: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const variable = this.expressionTypes.variableTypes
+      .record(module)
+      ?.variables.get(loc);
+    const init = tree.exprAt(variable?.decl.initId);
+
+    return variable?.isConst == true && init?.kind == ExprKind.Function;
+  }
+
+  private isChoiceWith(wanted: Type, given: Type): boolean {
+    const choice = this.expressionTypes.types.typeQuestions.definedType(wanted);
+    if (choice.kind != TypeKind.Union) {
+      return false;
+    }
+
+    return this.expressionTypes.types.store
+      .partsOf(choice)
+      .some((one) => one.id == given.id);
+  }
+
+  private callbackParamsCheck(
+    arg: Expr,
+    type: FunctionType,
+    plan: Read<CallbackPlan>,
+    name: string,
+    module: int,
+  ): boolean {
+    const method = plan.member.name;
+    const params = this.expressionTypes.types.store.paramsOf(type);
+    const passed = Math.min(params.length, plan.params.length);
+    const primary = this.expressionTypes.types.callbackRules.primaryCount(
+      plan.kind,
+    );
+    const least =
+      this.expressionTypes.types.callbackRules.requiredCallbackParams(type);
+
+    for (let index = 0; index < passed; index++) {
+      const param = params[index];
+      const given = plan.params[index];
+      if (param == undefined || given == undefined) {
+        continue;
+      }
+
+      const isFitting =
+        param.type.id == given.id ||
+        this.isChoiceWith(param.type, given) ||
+        (param.kind == ParameterKind.Optional &&
+          this.expressionTypes.types.typeQuestions.definedType(param.type).id ==
+            given.id);
+      if (!isFitting) {
+        this.expressionTypes.errors.write(
+          module,
+          arg.loc,
+          Code.CallbackParamType,
+          {
+            word: name,
+            first: this.expressionTypes.types.typeText.typeText(param.type),
+            second: kCallbackOrdinals[index] ?? "next",
+            other: method,
+            place: this.expressionTypes.types.typeText.typeText(given),
+          },
+        );
+
+        return true;
+      }
+      if (index >= primary && index >= least) {
+        this.expressionTypes.errors.write(
+          module,
+          arg.loc,
+          Code.CallbackExtraParam,
+          {
+            word: name,
+            other:
+              this.expressionTypes.types.callbackRules.callbackArgumentName(
+                plan.kind,
+                index,
+              ),
+            first: this.optionalParamName(arg, index, module),
+            second: method,
+            place: this.expressionTypes.types.callbackRules.callbackShapeText(
+              plan.kind,
+            ),
+          },
+        );
+
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly optionalParamName(
+    arg: Expr,
+    index: int,
+    module: int,
+  ): string {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (arg.kind != ExprKind.Name) {
+      return "";
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(arg, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return "";
+    }
+
+    const fn = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.functions.get(target.loc);
+    const param = tree.paramsOf(fn?.paramsList)[index];
+    if (param == undefined) {
+      return "";
+    }
+
+    return ` '${param.name}'`;
+  }
+
+  public noteArguments(args: Read<CallArgument[]>): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    for (const arg of args) {
+      const expr = tree.exprOf(arg.exprId);
+
+      this.expressionTypes.expressionTypesContext.argumentExprs.add(expr.id);
+    }
+  }
+
+  private asyncCallbackCheck(
+    expr: CallExpr,
+    arg: Expr,
+    plan: Read<CallbackPlan>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (arg.kind != ExprKind.Function || !tree.functionOf(arg.fnId).isAsync) {
+      return;
+    }
+
+    const word = plan.member.name;
+    if (kTestingCallbacks.includes(plan.kind)) {
+      return this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.CallbackAsyncTest,
+        {
+          word,
+          first: "boolean",
+        },
+      );
+    }
+
+    const initial = tree.exprAt(tree.argumentsOf(expr.argsList)[1]?.exprId);
+    if (plan.kind != ArrayCallback.Reduce || initial == undefined) {
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(
+      initial,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    const isPlain =
+      base.kind != TypeKind.Promise && base.kind != TypeKind.Error;
+    if (isPlain) {
+      const first = this.expressionTypes.types.typeText.typeText(given);
+
+      this.expressionTypes.errors.write(
+        module,
+        arg.loc,
+        Code.CallbackAsyncValue,
+        {
+          word,
+          first,
+        },
+      );
+    }
+  }
+}

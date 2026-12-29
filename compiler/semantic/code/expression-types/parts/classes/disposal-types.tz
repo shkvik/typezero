@@ -1,0 +1,196 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { ClassDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  Stmt,
+  VarDeclStmt,
+} from "../../../../../program/ast/types/ast.types.statements.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import { kSuperName } from "../../../dispose-rules/const/dispose-rules.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class DisposalTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public disposeCheck(decl: ClassDecl, module: int): void {
+    const dispose = this.expressionTypes.types.disposeRules.ownDispose(decl);
+    if (
+      dispose == undefined ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return;
+    }
+
+    const type = this.expressionTypes.expressionTypesContext.functionDoors.get(
+      `${module} ${dispose.loc}`,
+    )?.type;
+    const result = this.resultOfFunction(type);
+    const isGivingValue =
+      result != undefined &&
+      result.kind != TypeKind.Void &&
+      result.kind != TypeKind.Error;
+    const inherited = this.inheritedDispose(decl, module);
+    const disposeErrors = this.expressionTypes.types.disposeRules.disposeErrors(
+      dispose,
+      isGivingValue,
+      inherited,
+    );
+
+    this.expressionTypes.errors.writeAll(module, disposeErrors);
+  }
+
+  private readonly resultOfFunction(type: Type | undefined): Type | undefined {
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.returnTypeOf(type);
+  }
+
+  private inheritedDispose(decl: ClassDecl, module: int): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const typeParams = tree.typeParamsOf(decl.typeParamsList);
+    if (typeParams.length > 0) {
+      return undefined;
+    }
+
+    const instance = this.expressionTypes.types.declaredResolver.classInstance(
+      module,
+      decl,
+      [],
+    );
+    let base = this.expressionTypes.types.typeQuestions.baseClassOf(instance);
+
+    while (base != undefined && base.kind == TypeKind.Instance) {
+      const owner = this.expressionTypes.variableTypes
+        .record(base.module)
+        ?.classes.get(base.loc);
+      if (owner == undefined) {
+        return undefined;
+      }
+      if (
+        this.expressionTypes.types.disposeRules.ownDispose(owner) != undefined
+      ) {
+        return owner.name;
+      }
+
+      base = this.expressionTypes.types.typeQuestions.baseClassOf(base);
+    }
+
+    return undefined;
+  }
+
+  public usingCheck(
+    statement: VarDeclStmt,
+    following: Read<Stmt[]>,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const first = tree.declaratorsOf(statement.declsList)[0];
+    if (
+      first == undefined ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return;
+    }
+
+    const type = this.expressionTypes.variableTypes.door(
+      module,
+      first.loc,
+    )?.type;
+    const isKnown = type != undefined && type.kind != TypeKind.Error;
+    if (isKnown && type != undefined && !this.isDisposable(type)) {
+      this.expressionTypes.errors.write(
+        module,
+        statement.loc,
+        Code.UsingNotDisposable,
+        {
+          word: this.expressionTypes.types.typeText.typeText(type),
+        },
+      );
+    }
+
+    const outlivesErrors =
+      this.expressionTypes.types.disposeRules.outlivesErrors(
+        statement,
+        following,
+      );
+
+    this.expressionTypes.errors.writeAll(module, outlivesErrors);
+  }
+
+  private isDisposable(type: Type): boolean {
+    let current: Type | undefined =
+      this.expressionTypes.types.typeQuestions.definedType(type);
+
+    while (current != undefined && current.kind == TypeKind.Instance) {
+      if (
+        this.expressionTypes.types.moduleQuestions.isLibraryModule(
+          current.module,
+        )
+      ) {
+        return false;
+      }
+
+      const owner = this.expressionTypes.variableTypes
+        .record(current.module)
+        ?.classes.get(current.loc);
+      if (owner == undefined) {
+        return false;
+      }
+      if (
+        this.expressionTypes.types.disposeRules.ownDispose(owner) != undefined
+      ) {
+        return true;
+      }
+
+      current = this.expressionTypes.types.typeQuestions.baseClassOf(current);
+    }
+
+    return false;
+  }
+
+  public disposeCallCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (
+      callee.kind != ExprKind.Index ||
+      this.expressionTypes.types.moduleQuestions.isLibraryModule(module)
+    ) {
+      return;
+    }
+    if (!this.expressionTypes.types.disposeRules.isDisposeCall(expr)) {
+      return;
+    }
+
+    const fn =
+      this.expressionTypes.expressionTypesContext.openFunctions[
+        this.expressionTypes.expressionTypesContext.openFunctions.length - 1
+      ];
+    const object = tree.exprOf(callee.objectId);
+    const isSuper = object.kind == ExprKind.Name && object.name == kSuperName;
+    if (
+      isSuper &&
+      this.expressionTypes.types.disposeRules.isDisposeMethod(fn)
+    ) {
+      return;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      callee.loc,
+      Code.DisposeManual,
+      kNoDetails,
+    );
+  }
+}

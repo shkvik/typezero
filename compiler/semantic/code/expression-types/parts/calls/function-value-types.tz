@@ -1,0 +1,345 @@
+import { kPlainClasses } from "../../../../class-values/const/class-values.const.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  ParameterKind,
+  Type,
+  TypeKind,
+  FunctionParameter,
+  GiveKind,
+  PassKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kArgumentsName,
+  kCallbackOrdinals,
+  kFunctionValueNames,
+  kFunctionValueStatics,
+  kHolderNames,
+  kOkValueNames,
+} from "../../const/expression-types.const.tz";
+import { CallbackPlan } from "../../types/expression-types.types.tz";
+import {
+  kUriErrorName,
+  kUriValueNames,
+} from "../../../callback-rules/const/callback-rules.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class FunctionValueTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public functionValueCheck(
+    arg: Expr,
+    plan: Read<CallbackPlan>,
+    module: int,
+  ): boolean {
+    const name = this.functionValueName(arg, module);
+    const most = this.functionValueLimit(arg, module);
+    if (name == undefined || most == undefined) {
+      return false;
+    }
+
+    const offered = Math.min(
+      most,
+      this.expressionTypes.types.callbackRules.offeredCount(plan.kind),
+    );
+    const primary = this.expressionTypes.types.callbackRules.primaryCount(
+      plan.kind,
+    );
+    if (offered <= primary) {
+      return true;
+    }
+
+    const method = plan.member.name;
+
+    this.expressionTypes.errors.write(
+      module,
+      arg.loc,
+      Code.CallbackValueExtra,
+      {
+        word: name,
+        other: this.expressionTypes.types.callbackRules.callbackArgumentName(
+          plan.kind,
+          primary,
+        ),
+        first: kCallbackOrdinals[primary] ?? "",
+        second: method,
+        place: this.expressionTypes.types.callbackRules.callbackShapeText(
+          plan.kind,
+        ),
+      },
+    );
+
+    return true;
+  }
+
+  private readonly functionValueName(
+    arg: Expr,
+    module: int,
+  ): string | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (
+      arg.kind == ExprKind.Name &&
+      this.expressionTypes.callbackTypes.isGlobalUse(arg, module)
+    ) {
+      return arg.name;
+    }
+    if (arg.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const object = tree.exprOf(arg.objectId);
+    if (
+      object.kind != ExprKind.Name ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(object, module)
+    ) {
+      return undefined;
+    }
+
+    return `${object.name}.${arg.name}`;
+  }
+
+  private readonly functionValueLimit(arg: Expr, module: int): int | undefined {
+    const name = this.functionValueName(arg, module);
+    if (name == undefined) {
+      return undefined;
+    }
+
+    return kFunctionValueNames.get(name) ?? kFunctionValueStatics.get(name);
+  }
+
+  private isLooseValue(expr: Expr, wanted: Type | undefined): boolean {
+    return (
+      !this.expressionTypes.types.callbackRules.isFunctionWanted(wanted) &&
+      !this.expressionTypes.expressionTypesContext.argumentExprs.has(expr.id)
+    );
+  }
+
+  public builtinValueCheck(
+    expr: NameExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): boolean {
+    const use = this.expressionTypes.variableTypes
+      .record(module)
+      ?.uses.get(expr.loc);
+    if (expr.name == kArgumentsName && use?.symbol == undefined) {
+      this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.ArgumentsName,
+        kNoDetails,
+      );
+
+      return true;
+    }
+    if (
+      !this.isLooseValue(expr, wanted) ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(expr, module)
+    ) {
+      return false;
+    }
+
+    const word = expr.name;
+    if (kOkValueNames.includes(word)) {
+      this.expressionTypes.errors.write(module, expr.loc, Code.OkAsValue, {
+        word,
+      });
+
+      return true;
+    }
+    if (
+      !kFunctionValueNames.has(word) ||
+      !this.expressionTypes.types.callbackRules.isLooseBuiltin(word)
+    ) {
+      return false;
+    }
+
+    const first =
+      this.expressionTypes.types.callbackRules.builtinResultText(word);
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.BuiltinAsValue, {
+      word,
+      first,
+    });
+
+    return true;
+  }
+
+  public builtinFunctionValue(
+    expr: NameExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type | undefined {
+    const name = expr.name;
+    const isBuiltin =
+      kFunctionValueNames.has(name) && !kOkValueNames.includes(name);
+    if (!isBuiltin) {
+      return undefined;
+    }
+
+    const item = this.expressionTypes.expressionTypesContext.wordItems.get(
+      expr.id,
+    );
+    if (item != undefined && kPlainClasses.includes(name)) {
+      return this.wordFunction(name, item);
+    }
+
+    const isText = item != undefined && item.kind == TypeKind.String;
+    const isUri = kUriValueNames.includes(name);
+    const isGiven =
+      isText &&
+      isUri &&
+      this.expressionTypes.callbackTypes.isGlobalUse(expr, module);
+    if (item != undefined && isGiven) {
+      return this.wordFunction(name, item);
+    }
+    if (wanted == undefined) {
+      return undefined;
+    }
+
+    const goal = this.expressionTypes.types.typeQuestions.definedType(wanted);
+    if (
+      goal.kind != TypeKind.Function ||
+      !this.expressionTypes.callbackTypes.isGlobalUse(expr, module)
+    ) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    if (target != undefined && target.kind == SymbolKind.Variable) {
+      const param =
+        this.expressionTypes.types.store.functionShapeOf(goal).params[0];
+      if (param == undefined) {
+        return undefined;
+      }
+
+      return this.wordFunction(name, param.type);
+    }
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const own = this.expressionTypes.functionInferenceTypes.usedFunction(
+      target.module,
+      target.loc,
+    );
+    if (own.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const forwardedResultError =
+      this.expressionTypes.types.callbackRules.forwardedResultCheck(
+        expr,
+        this.expressionTypes.types.store.returnTypeOf(own),
+        this.expressionTypes.types.store.returnTypeOf(goal),
+      );
+
+    this.expressionTypes.errors.writeFound(module, forwardedResultError);
+
+    return goal;
+  }
+
+  private wordFunction(name: string, item: Type): Type {
+    const first: FunctionParameter = {
+      kind: ParameterKind.Required,
+      type: item,
+      pass: PassKind.Read,
+    };
+    const result = this.wordResult(name, item);
+    const made = this.expressionTypes.types.store.shaped(
+      undefined,
+      [first],
+      result,
+      GiveKind.Own,
+    );
+
+    return this.expressionTypes.types.store.functionOf(made);
+  }
+
+  private uriResult(): Type {
+    const error = this.expressionTypes.types.libraryResolver.libraryShape(
+      kUriErrorName,
+      [],
+    );
+    if (error == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    const text = this.expressionTypes.types.store.plain(TypeKind.String);
+
+    return this.expressionTypes.types.store.resultOf(text, error);
+  }
+
+  private wordResult(name: string, given: Type): Type {
+    const store = this.expressionTypes.types.store;
+
+    switch (name) {
+      case "Boolean":
+        return store.plain(TypeKind.Boolean);
+      case "String":
+      case "encodeURI":
+      case "encodeURIComponent":
+        return store.plain(TypeKind.String);
+      case "decodeURI":
+      case "decodeURIComponent":
+        return this.uriResult();
+      default:
+        return this.expressionTypes.callTypes.numberFor(given);
+    }
+  }
+
+  private isHolderFunction(
+    expr: MemberExpr,
+    holder: string,
+    module: int,
+  ): boolean {
+    if (kFunctionValueStatics.has(`${holder}.${expr.name}`)) {
+      return true;
+    }
+
+    this.expressionTypes.errors.beginTrial();
+
+    const type = this.expressionTypes.memberTypes.memberTyped(expr, module);
+
+    this.expressionTypes.errors.endTrial();
+
+    return type.kind == TypeKind.Function;
+  }
+
+  public holderValueCheck(
+    expr: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    if (object.kind != ExprKind.Name || !this.isLooseValue(expr, wanted)) {
+      return false;
+    }
+    if (!kHolderNames.includes(object.name)) {
+      return false;
+    }
+    if (!this.expressionTypes.callbackTypes.isGlobalUse(object, module)) {
+      return false;
+    }
+    if (!this.isHolderFunction(expr, object.name, module)) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(module, expr.loc, Code.StaticAsValue, {
+      word: object.name,
+      first: expr.name,
+    });
+
+    return true;
+  }
+}

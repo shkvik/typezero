@@ -1,0 +1,561 @@
+import { replace } from "tz:mem";
+import {
+  BindingKind,
+  NameOrigin,
+  VarDeclarator,
+} from "../../../../../program/ast/types/ast.types.patterns.tz";
+import {
+  DeclaredVariable,
+  Destination,
+  DestinationKind,
+  HiddenName,
+  ParamSlot,
+  ValueDraft,
+  ValueRecord,
+  LiteralValue,
+  VariableDoor,
+} from "../../types/expression-types.types.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+  NameExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ClassDecl,
+  EnumDecl,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functions.tz";
+import {
+  NameUse,
+  SymbolKind,
+} from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  DoorState,
+  TypeContext,
+  TypePlace,
+} from "../../../../types/type-resolver/types/type-resolver.types.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { kNoPlace } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class VariableTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public readonly variableOf(module: int, loc: int): Type | undefined {
+    return this.expressionTypes.expressionTypesContext.doors.get(
+      `${module} ${loc}`,
+    )?.type;
+  }
+
+  public prepare(): void {
+    for (const module of this.expressionTypes.types.program.modules) {
+      this.madeRecord(module.id);
+      this.expressionTypes.guardMethodTypes.indexOverrides(module.id);
+    }
+
+    this.expressionTypes.nameTypes.indexGlobalValues();
+    this.expressionTypes.typeofUseTypes.typeofsSettled();
+  }
+
+  public readonly record(module: int): Read<ValueRecord> | undefined {
+    return this.expressionTypes.expressionTypesContext.records.get(module);
+  }
+
+  public readonly destinationsOf(module: int, loc: int): Destination[] {
+    const list = this.expressionTypes.expressionTypesContext.records
+      .get(module)
+      ?.destinations.get(loc);
+    if (list == undefined) {
+      return [];
+    }
+
+    return list.slice();
+  }
+
+  private madeRecord(module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const opened = this.expressionTypes.types.program.modules[module];
+    if (
+      this.expressionTypes.expressionTypesContext.records.has(module) ||
+      opened == undefined
+    ) {
+      return;
+    }
+
+    const uses = new Map<int, NameUse>();
+
+    for (const use of this.expressionTypes.types.typeResolver.usesOf(module)) {
+      if (!use.isType) {
+        uses.set(use.loc, use);
+      }
+    }
+
+    const record: ValueDraft = {
+      uses,
+      hidden: new Map<string, HiddenName>(),
+      variables: new Map<int, DeclaredVariable>(),
+      functions: new Map<int, FunctionDecl>(),
+      params: new Map<int, ParamSlot>(),
+      assigned: new Set<int>(),
+      changes: [],
+      calls: [],
+      walks: [],
+      names: [],
+      properties: new Set<string>(),
+      callers: new Map<int, int>(),
+      enums: new Map<int, EnumDecl>(),
+      classes: new Map<int, ClassDecl>(),
+      destinations: new Map<int, Destination[]>(),
+      owners: [],
+    };
+
+    const items = tree.stmtsOf(opened.file.itemsList);
+
+    this.expressionTypes.valueIndexTypes.indexStatements(items, record);
+
+    for (const part of tree.classesOf(opened.partsList)) {
+      this.expressionTypes.valueIndexTypes.indexClass(part, record);
+    }
+
+    this.expressionTypes.expressionTypesContext.records.set(
+      module,
+      this.frozenRecord(record),
+    );
+
+    const isQuiet =
+      this.expressionTypes.types.moduleQuestions.isTypedLibrary(module) &&
+      !this.expressionTypes.types.moduleQuestions.isCheckedLibrary(module);
+    if (!isQuiet) {
+      this.expressionTypes.errors.allow(module);
+    }
+  }
+
+  private readonly frozenRecord(draft: Own<ValueDraft>): ValueRecord {
+    return {
+      uses: draft.uses,
+      hidden: draft.hidden,
+      variables: draft.variables,
+      functions: draft.functions,
+      params: draft.params,
+      assigned: draft.assigned,
+      changes: draft.changes,
+      calls: draft.calls,
+      properties: draft.properties,
+      callers: draft.callers,
+      enums: draft.enums,
+      classes: draft.classes,
+      destinations: draft.destinations,
+      owners: draft.owners,
+    };
+  }
+
+  public doorOfName(expr: NameExpr, module: int): VariableDoor | undefined {
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return undefined;
+    }
+
+    return this.door(target.module, target.loc);
+  }
+
+  public door(module: int, loc: int): VariableDoor | undefined {
+    const before = replace(
+      this.expressionTypes.expressionTypesContext.facts,
+      new Map<string, Type>(),
+    );
+
+    const door = this.localDoor(module, loc);
+
+    this.expressionTypes.expressionTypesContext.facts = before;
+
+    return door;
+  }
+
+  public localDoor(module: int, loc: int): VariableDoor | undefined {
+    const key = `${module} ${loc}`;
+    const known = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const variable = this.record(module)?.variables.get(loc);
+    if (variable == undefined) {
+      return undefined;
+    }
+
+    this.expressionTypes.lateWorkTypes.noteLate("variable", module, loc);
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const owned = this.expressionTypes.errors.mark();
+
+    this.expressionTypes.expressionTypesContext.doors.set(key, {
+      state: DoorState.InWork,
+      type: error,
+      isWhole: false,
+    });
+    this.expressionTypes.expressionTypesContext.doorOrder.push(key);
+    this.expressionTypes.objectRuleTypes.openVariable(key, variable, module);
+    this.expressionTypes.unknownVariableTypes.unknownTypeCheck(
+      key,
+      variable,
+      owned,
+      module,
+    );
+    this.expressionTypes.errors.keepSince(owned);
+
+    return this.variableDone(key);
+  }
+
+  private variableDone(key: string): VariableDoor | undefined {
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (door == undefined) {
+      return undefined;
+    }
+
+    const done: VariableDoor = { ...door, state: DoorState.Done };
+
+    this.expressionTypes.expressionTypesContext.doors.set(key, done);
+
+    if (done.type.kind != TypeKind.Error) {
+      this.expressionTypes.types.classValueResolver.typeofKnown(key, done.type);
+    }
+
+    return done;
+  }
+
+  public setDoorType(key: string, type: Type): void {
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (door != undefined) {
+      const changed: VariableDoor = { ...door, type };
+
+      this.expressionTypes.expressionTypesContext.doors.set(key, changed);
+    }
+  }
+
+  private setDoorGiven(key: string, given: Type): void {
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (door != undefined) {
+      const changed: VariableDoor = { ...door, given };
+
+      this.expressionTypes.expressionTypesContext.doors.set(key, changed);
+    }
+  }
+
+  private setDoorLiteral(key: string, literal: LiteralValue | undefined): void {
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (door != undefined) {
+      const changed: VariableDoor = { ...door, literal };
+
+      this.expressionTypes.expressionTypesContext.doors.set(key, changed);
+    }
+  }
+
+  private setDoorConstant(key: string, constant: decimal | undefined): void {
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (door != undefined) {
+      const changed: VariableDoor = { ...door, constant };
+
+      this.expressionTypes.expressionTypesContext.doors.set(key, changed);
+    }
+  }
+
+  private setDoorWhole(key: string, isWhole: boolean): void {
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    if (door != undefined) {
+      const changed: VariableDoor = { ...door, isWhole };
+
+      this.expressionTypes.expressionTypesContext.doors.set(key, changed);
+    }
+  }
+
+  public doorTextsOfName(expr: NameExpr, module: int): string[] | undefined {
+    const target = this.expressionTypes.nameTypes.targetOfName(expr, module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return undefined;
+    }
+
+    const key = `${target.module} ${target.loc}`;
+
+    this.door(target.module, target.loc);
+
+    return this.expressionTypes.expressionTypesContext.doorTexts
+      .get(key)
+      ?.slice();
+  }
+
+  public open(key: string, variable: DeclaredVariable, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const decl = variable.decl;
+    const written = tree.typeRefAt(decl.typeAnnId);
+    const init = tree.exprAt(decl.initId);
+    const loop = variable.loop;
+    const isPattern =
+      decl.form.kind != BindingKind.Plain &&
+      decl.origin == NameOrigin.Generated;
+    if (isPattern) {
+      return this.expressionTypes.patternTypes.patternSource(
+        key,
+        variable,
+        module,
+      );
+    }
+    if (loop != undefined) {
+      const item = this.expressionTypes.statementTypes.loopItem(loop, module);
+
+      return this.setDoorType(key, item);
+    }
+
+    if (decl.form.kind != BindingKind.Plain) {
+      return;
+    }
+    if (written != undefined) {
+      const context: TypeContext = {
+        module,
+        bindings: new Map<int, Type>(),
+        place: TypePlace.Plain,
+      };
+      const type = this.expressionTypes.types.resolverRules.value(
+        written,
+        context,
+      );
+
+      this.setDoorType(key, type);
+
+      if (init == undefined || type.kind == TypeKind.Error) {
+        return;
+      }
+
+      const given = this.expressionTypes.expressionTyping.checked(
+        init,
+        type,
+        module,
+        kNoPlace,
+      );
+      const constant = this.keptConstant(variable, init, given, module);
+      const placed = this.expressionTypes.constantTypes.placedNumber(
+        init,
+        given,
+        type,
+        module,
+      );
+
+      this.setDoorGiven(key, placed);
+
+      return this.setDoorConstant(key, constant);
+    }
+    if (init == undefined) {
+      const first = this.assignedTypeText(decl, false, module);
+      const code = this.expressionTypes.types.statementRules.untypedCode(
+        first,
+        false,
+      );
+
+      this.expressionTypes.errors.write(module, decl.loc, code, {
+        word: decl.name,
+        first,
+      });
+
+      return;
+    }
+
+    const destination = this.expressionTypes.destinationTypes.destinationOf(
+      variable,
+      init,
+      module,
+    );
+    const given = this.expressionTypes.expressionTyping.typed(
+      init,
+      destination,
+      module,
+    );
+    if (given.kind == TypeKind.Void) {
+      this.expressionTypes.errors.write(
+        module,
+        init.loc,
+        Code.VoidInitializer,
+        kNoDetails,
+      );
+
+      return;
+    }
+    if (given.kind == TypeKind.Undefined && !variable.isConst) {
+      const first = this.assignedTypeText(decl, true, module);
+      const code = this.expressionTypes.types.statementRules.untypedCode(
+        first,
+        true,
+      );
+
+      return this.expressionTypes.errors.write(module, decl.loc, code, {
+        word: decl.name,
+        first,
+      });
+    }
+    if (given.kind == TypeKind.Undefined) {
+      const undefinedError =
+        this.expressionTypes.types.statementRules.undefinedError(
+          variable,
+          init,
+        );
+
+      return this.expressionTypes.errors.writeFound(module, undefinedError);
+    }
+
+    const placed = this.expressionTypes.destinationTypes.placedType(
+      given,
+      destination,
+    );
+
+    this.setDoorType(key, placed);
+
+    if (variable.isConst) {
+      const literal = this.expressionTypes.literalTypes.literalOf(init, module);
+
+      this.setDoorLiteral(key, literal);
+    }
+    if (variable.isConst && given.kind == TypeKind.String) {
+      const texts = this.constTexts(init, module);
+      if (texts != undefined) {
+        this.expressionTypes.expressionTypesContext.doorTexts.set(key, texts);
+      }
+    }
+
+    const constant = this.keptConstant(variable, init, given, module);
+
+    this.setDoorConstant(key, constant);
+
+    const isWhole = this.isWholeConstant(constant, init, given, module);
+
+    this.setDoorWhole(key, isWhole);
+  }
+
+  private constTexts(init: Expr, module: int): string[] | undefined {
+    if (init.kind == ExprKind.Name) {
+      return this.doorTextsOfName(init, module);
+    }
+
+    const texts: string[] = [];
+
+    if (!this.collectTexts(init, texts)) {
+      return undefined;
+    }
+
+    return texts;
+  }
+
+  public readonly collectTexts(expr: Expr, texts: string[]): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind == ExprKind.Conditional) {
+      return (
+        this.collectTexts(tree.exprOf(expr.thenExprId), texts) &&
+        this.collectTexts(tree.exprOf(expr.elseExprId), texts)
+      );
+    }
+    if (expr.kind != ExprKind.StringLit) {
+      return false;
+    }
+    if (!texts.includes(expr.value)) {
+      texts.push(expr.value);
+    }
+
+    return true;
+  }
+
+  private keptConstant(
+    variable: DeclaredVariable,
+    init: Expr,
+    given: Type,
+    module: int,
+  ): decimal | undefined {
+    if (variable.isConst && given.kind == TypeKind.Decimal) {
+      return this.expressionTypes.constantTypes.plainConstant(init, module);
+    }
+    if (variable.isConst) {
+      return this.expressionTypes.constantTypes.rawConstant(
+        init,
+        given,
+        module,
+      );
+    }
+
+    return undefined;
+  }
+
+  private isWholeConstant(
+    constant: decimal | undefined,
+    init: Expr,
+    given: Type,
+    module: int,
+  ): boolean {
+    if (given.kind != TypeKind.Int || constant == undefined) {
+      return false;
+    }
+    if (given.bits != 64 || given.unsigned) {
+      return false;
+    }
+
+    return this.expressionTypes.constantTypes.isWholeTree(init, module);
+  }
+
+  private assignedTypeText(
+    decl: VarDeclarator,
+    isUndefined: boolean,
+    module: int,
+  ): string {
+    const list = this.destinationsOf(module, decl.loc);
+    let joined: Type | undefined = undefined;
+
+    if (isUndefined) {
+      joined = this.expressionTypes.types.store.plain(TypeKind.Undefined);
+    }
+
+    for (const one of list) {
+      if (one.kind != DestinationKind.Assigned) {
+        continue;
+      }
+
+      const given = this.expressionTypes.expressionTyping.peekType(
+        one.value,
+        module,
+      );
+
+      joined = this.assignedJoin(joined, given);
+    }
+
+    const isKnown =
+      joined != undefined &&
+      joined.kind != TypeKind.Error &&
+      joined.kind != TypeKind.Undefined;
+    if (!isKnown || joined == undefined) {
+      return "";
+    }
+
+    return this.expressionTypes.types.typeText.typeText(joined);
+  }
+
+  private assignedJoin(joined: Type | undefined, given: Type): Type {
+    if (joined == undefined) {
+      return given;
+    }
+
+    const isMixed =
+      this.expressionTypes.types.typeQuestions.isNumeric(joined) &&
+      this.expressionTypes.types.typeQuestions.isNumeric(given) &&
+      joined.kind != given.kind;
+    if (isMixed) {
+      return this.expressionTypes.types.store.plain(TypeKind.Double);
+    }
+
+    return (
+      this.expressionTypes.types.typeUnifier.unify(joined, given) ??
+      this.expressionTypes.types.store.plain(TypeKind.Error)
+    );
+  }
+}

@@ -1,0 +1,549 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  kAnyCryptoData,
+  kBuffersOnly,
+  kBytesHint,
+  kGlobalCryptoName,
+  kHashOptions,
+  kIntHint,
+  kIterationsName,
+  kKeylenName,
+  kPrivateKeyLabel,
+  kSignHint,
+  kTextOrBuffers,
+  kTextOrViews,
+  kUuidOptions,
+  kVerifyHint,
+} from "../../../crypto-rules/const/crypto-rules.const.tz";
+import {
+  CryptoCall,
+  CryptoDataKinds,
+  DigestUse,
+} from "../../../crypto-rules/types/crypto-rules.types.tz";
+import { ExpressionTypes } from "../../../../code/expression-types/expression-types.tz";
+
+export class CryptoCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public cryptoCallCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      return;
+    }
+    if (callee.kind == ExprKind.Member) {
+      return this.globalCryptoCall(expr, callee, module);
+    }
+    if (callee.kind != ExprKind.Name) {
+      return;
+    }
+    if (tree.argumentsOf(expr.argsList).some((one) => one.spread)) {
+      return;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    const opened =
+      this.expressionTypes.types.program.modules[target?.module ?? -1];
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return;
+    }
+    if (
+      opened == undefined ||
+      !this.expressionTypes.types.cryptoRules.isCryptoModule(opened.name)
+    ) {
+      return;
+    }
+
+    const shown = callee.name;
+    if (
+      this.expressionTypes.cryptoFormTypes.cryptoAsyncCallback(
+        expr,
+        shown,
+        module,
+      )
+    ) {
+      return;
+    }
+
+    const call: CryptoCall = {
+      expr,
+      name: this.expressionTypes.types.cryptoRules.syncName(shown),
+      shown,
+      loc: callee.loc,
+    };
+
+    this.cryptoNamedCheck(call, module);
+    this.cryptoFormCheck(call, module);
+  }
+
+  private globalCryptoCall(
+    expr: CallExpr,
+    callee: MemberExpr,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const hasSpread = tree.argumentsOf(expr.argsList).some((one) => one.spread);
+    if (
+      !this.isGlobalCrypto(tree.exprOf(callee.objectId), module) ||
+      hasSpread
+    ) {
+      return;
+    }
+
+    const call: CryptoCall = {
+      expr,
+      name: callee.name,
+      shown: callee.name,
+      loc: callee.loc,
+    };
+
+    this.cryptoFormCheck(call, module);
+  }
+
+  private readonly isGlobalCrypto(object: Expr, module: int): boolean {
+    if (object.kind != ExprKind.Name || object.name != kGlobalCryptoName) {
+      return false;
+    }
+
+    return this.expressionTypes.callbackTypes.isGlobalUse(object, module);
+  }
+
+  public globalCryptoRead(expr: MemberExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(expr.objectId);
+    if (!this.isGlobalCrypto(object, module)) {
+      return undefined;
+    }
+
+    const memberError =
+      this.expressionTypes.types.cryptoRules.globalMemberError(
+        expr.loc,
+        expr.name,
+      );
+    if (memberError == undefined) {
+      return undefined;
+    }
+
+    this.expressionTypes.errors.writeFound(module, memberError);
+
+    return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private cryptoNamedCheck(call: CryptoCall, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const count = tree.argumentsOf(expr.argsList).length;
+
+    switch (call.name) {
+      case "createHash":
+        return this.cryptoHashAt(expr, 0, DigestUse.Hash, count <= 2, module);
+      case "hash":
+        return this.cryptoHashAt(expr, 0, DigestUse.Hash, count <= 3, module);
+      case "createHmac":
+        return this.hmacCheck(expr, count == 2, module);
+      case "createSign":
+      case "createVerify":
+        return this.cryptoHashAt(expr, 0, DigestUse.Hmac, count == 1, module);
+      case "pbkdf2Sync":
+        return this.pbkdf2Check(expr, module);
+      case "hkdfSync":
+        return this.expressionTypes.cryptoCipherTypes.hkdfCheck(expr, module);
+      case "createCipheriv":
+      case "createDecipheriv":
+        return this.expressionTypes.cryptoCipherTypes.cipherCheck(
+          expr,
+          call.shown,
+          module,
+        );
+      default:
+        return;
+    }
+  }
+
+  private cryptoFormCheck(call: CryptoCall, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const count = tree.argumentsOf(expr.argsList).length;
+
+    switch (call.name) {
+      case "hash":
+        return this.dataAt(expr, 1, "data", kTextOrViews, count <= 3, module);
+      case "scryptSync":
+        return this.scryptDataCheck(call, count >= 3 && count <= 4, module);
+      case "createSecretKey":
+        return this.dataAt(expr, 0, "key", kTextOrBuffers, count <= 2, module);
+      case "timingSafeEqual":
+        return this.timingSafeCheck(expr, count == 2, module);
+      case "getRandomValues":
+        return this.randomValuesCheck(expr, count == 1, module);
+      case "createHash":
+        return this.cryptoOptionsAt(call, 1, kHashOptions, count <= 2, module);
+      case "randomUUID":
+        return this.cryptoOptionsAt(call, 0, kUuidOptions, count <= 1, module);
+      case "randomBytes":
+        return this.randomBytesForm(call, count <= 2, module);
+      case "randomInt":
+        return this.randomIntForm(call, count <= 3, module);
+      case "randomFillSync":
+        return this.randomFillForm(call, count <= 3, module);
+      case "generateKeySync":
+        return this.expressionTypes.cryptoNumberTypes.secretKeyCheck(
+          expr,
+          call.shown,
+          module,
+        );
+      case "sign":
+        this.callbackAt(call, 3, kSignHint, count == 4, module);
+
+        return this.expressionTypes.cryptoSignTypes.signOnceCheck(
+          call,
+          kPrivateKeyLabel,
+          count == 3,
+          module,
+        );
+      case "verify":
+        this.callbackAt(call, 4, kVerifyHint, count == 5, module);
+
+        return this.expressionTypes.cryptoSignTypes.verifyOnceCheck(
+          call,
+          count == 4,
+          module,
+        );
+      case "argon2Sync":
+        return this.expressionTypes.cryptoSignTypes.argonCheck(call, module);
+      case "generatePrimeSync":
+        return this.expressionTypes.cryptoSignTypes.primeCheck(call, module);
+      case "generateKeyPairSync":
+        return this.expressionTypes.cryptoFormTypes.keyPairCheck(
+          expr,
+          call.shown,
+          call.loc,
+          module,
+        );
+      case "createECDH":
+        return this.curveCheck(expr, module);
+      default:
+        return;
+    }
+  }
+
+  private cryptoOptionsAt(
+    call: CryptoCall,
+    index: int,
+    allowed: Read<string[]>,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (isCounted) {
+      this.expressionTypes.cryptoFormTypes.cryptoOptionsFine(
+        call.expr,
+        index,
+        call.shown,
+        allowed,
+        module,
+      );
+    }
+  }
+
+  private scryptDataCheck(
+    call: CryptoCall,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (!isCounted) {
+      return;
+    }
+
+    this.expressionTypes.cryptoSignTypes.cryptoIntAt(call.expr, 2, module);
+
+    const isDataFine = this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+      call.expr,
+      [
+        { index: 0, what: "password", kinds: kAnyCryptoData },
+        { index: 1, what: "salt", kinds: kTextOrBuffers },
+      ],
+      module,
+    );
+    if (isDataFine) {
+      this.expressionTypes.cryptoFormTypes.scryptOptionsCheck(
+        call.expr,
+        call.shown,
+        module,
+      );
+    }
+  }
+
+  private hmacCheck(expr: CallExpr, isCounted: boolean, module: int): void {
+    if (!isCounted) {
+      return;
+    }
+
+    this.cryptoHashFine(expr, 0, DigestUse.Hmac, module);
+    this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+      expr,
+      [{ index: 1, what: "key", kinds: kAnyCryptoData }],
+      module,
+    );
+  }
+
+  private dataAt(
+    expr: CallExpr,
+    index: int,
+    what: string,
+    kinds: CryptoDataKinds,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (isCounted) {
+      this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+        expr,
+        [{ index, what, kinds }],
+        module,
+      );
+    }
+  }
+
+  private timingSafeCheck(
+    expr: CallExpr,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (!isCounted) {
+      return;
+    }
+
+    this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+      expr,
+      [
+        { index: 0, what: "first argument", kinds: kBuffersOnly },
+        { index: 1, what: "second argument", kinds: kBuffersOnly },
+      ],
+      module,
+    );
+  }
+
+  private randomValuesCheck(
+    expr: CallExpr,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (!isCounted || target == undefined) {
+      return;
+    }
+
+    const given = this.expressionTypes.expressionTyping.peekType(
+      target,
+      module,
+    );
+    if (given.kind == TypeKind.Error) {
+      return;
+    }
+
+    const fillError = this.expressionTypes.types.cryptoRules.randomValuesError(
+      target.loc,
+      given,
+    );
+
+    this.expressionTypes.errors.writeFound(module, fillError);
+  }
+
+  private randomBytesForm(
+    call: CryptoCall,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (!isCounted) {
+      return;
+    }
+
+    const expr = call.expr;
+    if (
+      !this.expressionTypes.cryptoFormTypes.cryptoSyncCallback(
+        expr,
+        1,
+        call.name,
+        kBytesHint,
+        module,
+      )
+    ) {
+      this.expressionTypes.cryptoNumberTypes.randomSizeCheck(expr, module);
+    }
+  }
+
+  private randomIntForm(
+    call: CryptoCall,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const expr = call.expr;
+    const count = tree.argumentsOf(expr.argsList).length;
+    if (!isCounted || count == 0) {
+      return;
+    }
+
+    const last = count - 1;
+    const isCallback =
+      count >= 2 &&
+      this.expressionTypes.cryptoFormTypes.cryptoSyncCallback(
+        expr,
+        last,
+        call.name,
+        kIntHint,
+        module,
+      );
+    if (!isCallback) {
+      this.expressionTypes.cryptoNumberTypes.randomIntCheck(expr, module);
+    }
+  }
+
+  private randomFillForm(
+    call: CryptoCall,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (isCounted) {
+      this.expressionTypes.cryptoNumberTypes.fillSizeCheck(call.expr, module);
+    }
+  }
+
+  private callbackAt(
+    call: CryptoCall,
+    index: int,
+    hint: string,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (isCounted) {
+      this.expressionTypes.cryptoFormTypes.cryptoSyncCallback(
+        call.expr,
+        index,
+        call.name,
+        hint,
+        module,
+      );
+    }
+  }
+
+  private curveCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const curve = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (tree.argumentsOf(expr.argsList).length != 1 || curve == undefined) {
+      return;
+    }
+
+    const text = this.expressionTypes.regexTypes.constantText(curve);
+    if (text != undefined) {
+      this.expressionTypes.errors.writeFound(
+        module,
+        this.expressionTypes.types.cryptoRules.curveError(curve.loc, text),
+      );
+    }
+  }
+
+  private cryptoHashAt(
+    expr: CallExpr,
+    index: int,
+    use: DigestUse,
+    isCounted: boolean,
+    module: int,
+  ): void {
+    if (isCounted) {
+      this.cryptoHashFine(expr, index, use, module);
+    }
+  }
+
+  public cryptoHashFine(
+    expr: CallExpr,
+    index: int,
+    use: DigestUse,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[index]?.exprId);
+    if (arg == undefined) {
+      return false;
+    }
+
+    const text = this.expressionTypes.regexTypes.constantText(arg);
+    if (text == undefined) {
+      return true;
+    }
+
+    const hashError = this.expressionTypes.types.cryptoRules.hashError(
+      arg.loc,
+      text,
+      use,
+    );
+    if (hashError == undefined) {
+      return true;
+    }
+
+    this.expressionTypes.errors.writeFound(module, hashError);
+
+    return false;
+  }
+
+  private pbkdf2Check(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+    if (args.length != 5) {
+      return;
+    }
+
+    this.expressionTypes.cryptoSignTypes.cryptoIntAt(expr, 2, module);
+    this.expressionTypes.cryptoSignTypes.cryptoIntAt(expr, 3, module);
+
+    const isDataFine = this.expressionTypes.cryptoCipherTypes.cryptoDataFine(
+      expr,
+      [
+        { index: 0, what: "password", kinds: kAnyCryptoData },
+        { index: 1, what: "salt", kinds: kTextOrBuffers },
+      ],
+      module,
+    );
+    const isHashFine = this.cryptoHashFine(expr, 4, DigestUse.Hmac, module);
+    if (!isHashFine || !isDataFine) {
+      return;
+    }
+    if (
+      !this.expressionTypes.cryptoCipherTypes.cryptoWholeFine(
+        expr,
+        2,
+        kIterationsName,
+        module,
+      )
+    ) {
+      return;
+    }
+
+    this.expressionTypes.cryptoCipherTypes.cryptoWholeFine(
+      expr,
+      3,
+      kKeylenName,
+      module,
+    );
+  }
+}

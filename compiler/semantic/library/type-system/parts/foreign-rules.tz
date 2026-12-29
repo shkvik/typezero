@@ -1,0 +1,179 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import { SourceError } from "../../../../diagnostic/types/message.types.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kCStringName,
+  kDataViewName,
+  kOutName,
+  kWideTextName,
+} from "../../foreign-rules/const/foreign-rules.const.tz";
+import { TypeSystem } from "../../../types/type-system/type-system.tz";
+
+export class ForeignRules {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public readonly plainError(loc: int): SourceError {
+    return { code: Code.ForeignPlain, loc, details: kNoDetails };
+  }
+
+  public readonly optionalError(loc: int): SourceError {
+    return { code: Code.ForeignOptional, loc, details: kNoDetails };
+  }
+
+  public readonly noReturnError(loc: int): SourceError {
+    return { code: Code.ForeignNoReturn, loc, details: kNoDetails };
+  }
+
+  public takesError(loc: int, type: Type): SourceError | undefined {
+    if (type.kind == TypeKind.Error || this.isForeignArgument(type)) {
+      return undefined;
+    }
+
+    const word = this.typeSystem.typeText.typeText(type);
+
+    return { code: Code.ForeignTakes, loc, details: { word } };
+  }
+
+  public givesError(loc: int, type: Type): SourceError | undefined {
+    const isPassing =
+      type.kind == TypeKind.Error ||
+      type.kind == TypeKind.Void ||
+      this.isResult(type);
+    if (isPassing) {
+      return undefined;
+    }
+
+    const word = this.typeSystem.typeText.typeText(type);
+
+    return { code: Code.ForeignGives, loc, details: { word } };
+  }
+
+  public readonly handleNewError(loc: int, name: string): SourceError {
+    return { code: Code.ForeignHandleNew, loc, details: { word: name } };
+  }
+
+  private isForeignArgument(type: Type): boolean {
+    return (
+      this.isResult(type) ||
+      this.isArray(type) ||
+      this.isBytes(type) ||
+      this.isOut(type) ||
+      this.isCRecord(type) ||
+      this.isWideText(type)
+    );
+  }
+
+  private readonly isWideText(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Instance &&
+      type.name == kWideTextName &&
+      this.typeSystem.moduleQuestions.isLibraryModule(type.module)
+    );
+  }
+
+  private readonly isCRecord(type: Type): boolean {
+    const tree = this.typeSystem.program.tree;
+
+    if (type.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const opened = this.typeSystem.program.modules[type.module];
+    const loc = type.loc;
+    if (opened == undefined) {
+      return false;
+    }
+
+    for (const item of tree.stmtsOf(opened.file.itemsList)) {
+      if (item.kind == StmtKind.Class && item.loc == loc) {
+        return item.isCLayout;
+      }
+    }
+
+    return false;
+  }
+
+  private isResult(type: Type): boolean {
+    return (
+      this.isForeignNumber(type) ||
+      type.kind == TypeKind.Boolean ||
+      this.isPointer(type)
+    );
+  }
+
+  private readonly isForeignNumber(type: Type): boolean {
+    return type.kind == TypeKind.Int || type.kind == TypeKind.Double;
+  }
+
+  private isPointer(type: Type): boolean {
+    const pointed = this.typeSystem.typeQuestions.definedType(type);
+
+    return this.isForeignHandle(pointed) || this.isCString(pointed);
+  }
+
+  private readonly isArray(type: Type): boolean {
+    if (type.kind != TypeKind.Array) {
+      return false;
+    }
+
+    const item = this.typeSystem.store.itemOf(type);
+
+    return this.isForeignNumber(item) || this.isForeignHandle(item);
+  }
+
+  private isBytes(type: Type): boolean {
+    const name = this.typeSystem.byteSourceRules.typedName(type);
+
+    return (
+      this.typeSystem.byteSourceRules.isByteView(type) && name != kDataViewName
+    );
+  }
+
+  private readonly isOut(type: Type): boolean {
+    const isOut =
+      type.kind == TypeKind.Instance &&
+      type.name == kOutName &&
+      this.typeSystem.moduleQuestions.isLibraryModule(type.module);
+    const element =
+      type.kind == TypeKind.Instance
+        ? this.typeSystem.store.argsOf(type)[0]
+        : undefined;
+    if (!isOut || element == undefined) {
+      return false;
+    }
+
+    return (
+      this.isForeignNumber(element) ||
+      element.kind == TypeKind.Boolean ||
+      this.isForeignHandle(element)
+    );
+  }
+
+  public readonly isCString(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Instance &&
+      type.name == kCStringName &&
+      this.typeSystem.moduleQuestions.isLibraryModule(type.module)
+    );
+  }
+
+  private readonly isForeignHandle(type: Type): boolean {
+    const tree = this.typeSystem.program.tree;
+
+    if (type.kind != TypeKind.Instance) {
+      return false;
+    }
+
+    const opened = this.typeSystem.program.modules[type.module];
+    const loc = type.loc;
+
+    return (
+      opened != undefined &&
+      tree
+        .stmtsOf(opened.file.itemsList)
+        .some((item) => item.kind == StmtKind.Handle && item.loc == loc)
+    );
+  }
+}

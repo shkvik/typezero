@@ -1,0 +1,151 @@
+import { CallExpr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { kEmptyType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ResultMoveLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public unwrappedOr(
+    frame: Frame,
+    call: CallExpr,
+    result: IrValue,
+    ok: LLVMValue,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const type = this.lowering.chainLowering.typeOf(call);
+    const resultIr = this.lowering.expressionLowering.typeOrUndefined(type);
+    const fallback = tree.argumentsOf(call.argsList)[0];
+    const from = result.tz;
+    const layout = this.lowering.resultLowering.resultLayout(from);
+    if (type == undefined || resultIr == undefined || fallback == undefined) {
+      return undefined;
+    }
+    if (layout == undefined || from.kind != TypeKind.Result) {
+      return undefined;
+    }
+
+    const isTaken = result.owned == true;
+    const kept = frame.made.block("unwrap.ok");
+    const other = frame.made.block("unwrap.other");
+    const end = frame.made.block("unwrap.end");
+
+    frame.made.conditionalBranch(ok, kept, other);
+    frame.made.open(kept);
+
+    const half = this.lowering.resultLowering.resultHalf(
+      frame,
+      result,
+      layout.value,
+      this.lowering.values.types.store.valueOf(from),
+    );
+
+    if (isTaken) {
+      this.lowering.actResultLowering.halfNamed(
+        half,
+        result,
+        layout.value,
+        true,
+      );
+      this.lowering.actResultLowering.resultLeft(frame, result);
+    }
+
+    const first = this.halfUnwrapped(frame, half, type, call.loc, isTaken);
+    const firstEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(other);
+
+    const expr = tree.exprOf(fallback.exprId);
+    const second = this.lowering.expressionLowering.branchValue(
+      frame,
+      expr,
+      type,
+    );
+
+    if (isTaken) {
+      this.lowering.memoryLowering.dropping(frame, result);
+    }
+
+    const secondEnd = frame.made.currentBlock();
+
+    frame.made.branch(end);
+    frame.made.open(end);
+
+    if (first == undefined || second == undefined) {
+      return undefined;
+    }
+
+    const value = frame.made.phi(
+      resultIr,
+      [first.value, second.value],
+      [firstEnd, secondEnd],
+    );
+
+    return { type: resultIr, value, tz: type, owned: true };
+  }
+
+  private halfUnwrapped(
+    frame: Frame,
+    half: IrValue,
+    result: Type,
+    loc: int,
+    isTaken: boolean,
+  ): IrValue | undefined {
+    if (this.lowering.resultLowering.isEmptyHalf(half.tz)) {
+      return this.lowering.optionalLowering.undefinedValue(result);
+    }
+    if (!isTaken) {
+      return this.lowering.optionalLowering.branchOwned(
+        frame,
+        half,
+        result,
+        loc,
+      );
+    }
+
+    const taken: IrValue = {
+      type: half.type,
+      value: half.value,
+      tz: half.tz,
+      owned: true,
+    };
+    const converted = this.lowering.numberLowering.converted(
+      frame,
+      taken,
+      result,
+      loc,
+    );
+    if (converted == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.memoryLowering.owning(frame, converted);
+  }
+
+  public hasOwnHalf(type: Type): boolean {
+    if (type.kind != TypeKind.Result) {
+      return false;
+    }
+
+    const value = this.lowering.values.types.store.valueOf(type);
+    const error = this.lowering.values.types.store.errorOf(type);
+
+    return this.isOwnHalf(value) || this.isOwnHalf(error);
+  }
+
+  private isOwnHalf(type: Type): boolean {
+    const probe: IrValue = {
+      type: this.lowering.resultLowering.halfType(type) ?? kEmptyType,
+      value: this.lowering.ir.zero(
+        this.lowering.resultLowering.halfType(type) ?? kEmptyType,
+      ),
+      tz: type,
+    };
+
+    return this.lowering.ownDropLowering.isSingleOwner(probe);
+  }
+}

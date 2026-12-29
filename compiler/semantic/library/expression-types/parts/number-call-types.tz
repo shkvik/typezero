@@ -1,0 +1,359 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import {
+  kIntegerConversions,
+  kMathName,
+  kRoundingNames,
+} from "../../../code/expression-types/const/expression-types.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class NumberCallTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public doubleConversionCheck(
+    member: MemberExpr,
+    object: Type,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const base = this.expressionTypes.types.typeQuestions.apparent(object);
+    if (base.kind != TypeKind.Double) {
+      return false;
+    }
+
+    const objectExpr = tree.exprOf(member.objectId);
+    const word = this.expressionTypes.types.sourceTexts.operandName(objectExpr);
+    if (member.name == "toDecimal") {
+      this.expressionTypes.errors.write(
+        module,
+        member.loc,
+        Code.DoubleToDecimal,
+        { word },
+      );
+
+      return true;
+    }
+    if (!kIntegerConversions.includes(member.name)) {
+      return false;
+    }
+    const memberObject = tree.exprOf(member.objectId);
+    if (this.isRoundingCall(memberObject, module)) {
+      return false;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      member.loc,
+      Code.DoubleUnrounded,
+      {
+        word,
+        other: member.name,
+      },
+    );
+
+    return true;
+  }
+
+  private readonly isRoundingCall(expr: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return false;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return false;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+
+    return (
+      holder.kind == ExprKind.Name &&
+      holder.name == kMathName &&
+      kRoundingNames.includes(callee.name) &&
+      this.expressionTypes.callbackTypes.isGlobalUse(holder, module)
+    );
+  }
+
+  public mathOneTypeCheck(expr: CallExpr, module: int): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+    const isMath =
+      holder.kind == ExprKind.Name &&
+      holder.name == kMathName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(holder, module);
+    const isRanged =
+      callee.name == "min" || callee.name == "max" || callee.name == "clamp";
+    if (!isMath || !isRanged || tree.argumentsOf(expr.argsList).length < 2) {
+      return;
+    }
+
+    this.expressionTypes.errors.beginTrial();
+
+    const types = tree
+      .argumentsOf(expr.argsList)
+      .map((arg) =>
+        this.expressionTypes.types.typeQuestions.apparent(
+          this.expressionTypes.expressionTyping.typed(
+            tree.exprOf(arg.exprId),
+            undefined,
+            module,
+          ),
+        ),
+      );
+
+    this.expressionTypes.errors.endTrial();
+
+    if (this.isMathRefused(expr, types, module)) {
+      return;
+    }
+
+    const first = tree
+      .argumentsOf(expr.argsList)
+      .findIndex(
+        (arg) =>
+          !this.expressionTypes.types.expressionShapes.isNumberLiteral(
+            tree.exprOf(arg.exprId),
+          ),
+      );
+    const common = types[first];
+    if (
+      common == undefined ||
+      !this.expressionTypes.types.libraryRules.isMathNumber(common)
+    ) {
+      return;
+    }
+
+    for (
+      let index = first + 1;
+      index < tree.argumentsOf(expr.argsList).length;
+      index++
+    ) {
+      const arg = tree.exprAt(tree.argumentsOf(expr.argsList)[index]?.exprId);
+      const type = types[index];
+      if (arg == undefined || type == undefined || type.id == common.id) {
+        continue;
+      }
+      if (
+        !this.expressionTypes.types.libraryRules.isMathNumber(type) ||
+        this.expressionTypes.types.expressionShapes.isNumberLiteral(arg)
+      ) {
+        continue;
+      }
+
+      const place = this.expressionTypes.types.libraryRules.mathOneHint(
+        arg,
+        type,
+        common,
+      );
+
+      this.expressionTypes.errors.write(module, arg.loc, Code.MathOneType, {
+        first: this.expressionTypes.types.typeText.typeText(common),
+        second: this.expressionTypes.types.typeText.typeText(type),
+        place,
+      });
+
+      return;
+    }
+  }
+
+  private isMathRefused(
+    expr: CallExpr,
+    types: Read<Type[]>,
+    module: int,
+  ): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const args = tree.argumentsOf(expr.argsList);
+
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      const type = types[index];
+      if (arg == undefined || type == undefined || arg.spread) {
+        continue;
+      }
+
+      const base = this.expressionTypes.types.typeQuestions.definedType(type);
+      const isOpen =
+        type.kind == TypeKind.Error ||
+        type.kind == TypeKind.TypeParameter ||
+        type.kind == TypeKind.Operation ||
+        base.kind == TypeKind.Decimal ||
+        this.expressionTypes.types.libraryRules.isMathNumber(type);
+      if (isOpen) {
+        continue;
+      }
+
+      const code = this.expressionTypes.types.callRules.mathArgumentCode(
+        type,
+        base,
+      );
+      const word = this.expressionTypes.types.typeText.typeText(type);
+
+      this.expressionTypes.errors.write(
+        module,
+        tree.exprOf(arg.exprId).loc,
+        code,
+        { word },
+      );
+
+      return true;
+    }
+
+    return false;
+  }
+
+  public mathSpreadCall(expr: CallExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return undefined;
+    }
+
+    const holder = tree.exprOf(callee.objectId);
+    const isMath =
+      holder.kind == ExprKind.Name &&
+      holder.name == kMathName &&
+      this.expressionTypes.callbackTypes.isGlobalUse(holder, module);
+    const isRanged = callee.name == "min" || callee.name == "max";
+    const isSpread = tree.argumentsOf(expr.argsList).some((arg) => arg.spread);
+    if (!isMath || !isRanged || !isSpread) {
+      return undefined;
+    }
+
+    let common: Type | undefined = undefined;
+    let hasValue = false;
+    let isNumeric = true;
+
+    for (const arg of tree.argumentsOf(expr.argsList)) {
+      if (!arg.spread) {
+        const type = this.expressionTypes.types.typeQuestions.apparent(
+          this.expressionTypes.expressionTyping.typed(
+            tree.exprOf(arg.exprId),
+            undefined,
+            module,
+          ),
+        );
+
+        hasValue = true;
+        isNumeric =
+          isNumeric &&
+          this.expressionTypes.types.libraryRules.isMathNumber(type);
+
+        continue;
+      }
+
+      const exprExpr = tree.exprOf(arg.exprId);
+      const item = this.spreadNumbers(exprExpr, module);
+      if (item == undefined) {
+        isNumeric = false;
+
+        continue;
+      }
+      const argExpr = tree.exprOf(arg.exprId);
+      if (this.isFilledSource(argExpr, module)) {
+        hasValue = true;
+      }
+      if (common != undefined && common.id != item.id) {
+        this.expressionTypes.errors.write(
+          module,
+          tree.exprOf(arg.exprId).loc,
+          Code.MathSpreadType,
+          {
+            word: callee.name,
+            first: this.expressionTypes.types.typeText.typeText(common),
+            second: this.expressionTypes.types.typeText.typeText(item),
+          },
+        );
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+
+      common = item;
+    }
+
+    if (!isNumeric || common == undefined) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+    if (hasValue) {
+      return common;
+    }
+
+    return this.expressionTypes.types.typeQuestions.optional(common);
+  }
+
+  private spreadNumbers(arg: Expr, module: int): Type | undefined {
+    const type = this.expressionTypes.expressionTyping.typed(
+      arg,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.apparent(type);
+    if (base.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    const item = this.mathSpreadItem(base);
+    if (item != undefined && item.kind == TypeKind.Error) {
+      return undefined;
+    }
+    if (
+      item != undefined &&
+      this.expressionTypes.types.libraryRules.isMathNumber(item)
+    ) {
+      return item;
+    }
+
+    this.expressionTypes.errors.write(
+      module,
+      arg.loc,
+      Code.MathSpreadNotNumbers,
+      {
+        word: this.expressionTypes.types.typeText.typeText(type),
+      },
+    );
+
+    return undefined;
+  }
+
+  private mathSpreadItem(base: Type): Type | undefined {
+    if (base.kind == TypeKind.String || base.kind == TypeKind.Template) {
+      return undefined;
+    }
+
+    const item = this.expressionTypes.iterableTypes.iteratedItem(base);
+    if (item == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.typeQuestions.apparent(item);
+  }
+
+  public isFilledSource(arg: Expr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (arg.kind == ExprKind.ArrayLit) {
+      return (
+        tree.elementsOf(arg.elementsList).length > 0 &&
+        tree.elementsOf(arg.elementsList).every((element) => !element.spread)
+      );
+    }
+
+    return this.expressionTypes.boundTypes.isProvenFilled(arg, module);
+  }
+}

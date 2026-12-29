@@ -1,0 +1,297 @@
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { kRegexEditModule, kRegexWalkModule } from "../const/lowering.const.tz";
+import { Frame, IrValue, PatternEdit } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class RegexEditLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public patternReplaced(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    text: IrValue,
+    edit: Read<PatternEdit>,
+  ): IrValue | undefined {
+    const isAll = this.lowering.expressionLowering.booleanValue(
+      member.name == "replaceAll",
+    );
+    if (this.isReplacer(edit.replacement)) {
+      return this.patternEdited(frame, call, text, edit, isAll);
+    }
+
+    const template = this.lowering.expressionLowering.value(
+      frame,
+      edit.replacement,
+    );
+    if (template == undefined) {
+      return undefined;
+    }
+
+    const args = [edit.walk, edit.given.program, text, template, isAll];
+    const answer = this.lowering.regexLowering.regexCall(
+      frame,
+      kRegexEditModule,
+      "walkReplace",
+      args,
+      call.loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, template);
+
+    return answer;
+  }
+
+  private isReplacer(expr: Expr): boolean {
+    if (expr.kind == ExprKind.Function) {
+      return true;
+    }
+
+    return this.lowering.chainLowering.typeOf(expr)?.kind == TypeKind.Function;
+  }
+
+  private patternEdited(
+    frame: Frame,
+    call: CallExpr,
+    text: IrValue,
+    edit: Read<PatternEdit>,
+    isAll: IrValue,
+  ): IrValue | undefined {
+    const made = frame.made;
+    const module = kRegexEditModule;
+    const walk = edit.walk;
+    const program = edit.given.program;
+    const loc = call.loc;
+    const start = [walk, program, isAll];
+    const isWhole = this.lowering.regexLowering.regexCall(
+      frame,
+      module,
+      "editStarted",
+      start,
+      loc,
+    );
+    const parts = this.lowering.regexLowering.regexCall(
+      frame,
+      module,
+      "editMade",
+      [],
+      loc,
+    );
+    if (isWhole == undefined || parts == undefined) {
+      return undefined;
+    }
+
+    const next = made.block("regex.next");
+    const body = made.block("regex.body");
+    const done = made.block("regex.done");
+
+    made.open(next);
+
+    const step = [walk, program, text, isWhole];
+    const isMoved = this.lowering.regexLowering.regexCall(
+      frame,
+      module,
+      "editMoved",
+      step,
+      loc,
+    );
+    if (isMoved == undefined) {
+      return undefined;
+    }
+
+    made.conditionalBranch(isMoved.value, body, done);
+    made.open(body);
+
+    const args = this.replacerArguments(frame, text, edit);
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+    const given = this.lowering.callbackLowering.inlineCall(
+      frame,
+      edit.replacement,
+      args,
+      string,
+    );
+    if (given == undefined) {
+      return undefined;
+    }
+
+    this.lowering.regexLowering.regexCall(
+      frame,
+      module,
+      "editPut",
+      [parts, walk, text, given],
+      loc,
+    );
+    this.lowering.memoryLowering.dropping(frame, given);
+    made.conditionalBranch(isWhole.value, next, done);
+    made.open(done);
+
+    const answer = this.lowering.regexLowering.regexCall(
+      frame,
+      module,
+      "editDone",
+      [parts, text],
+      loc,
+    );
+
+    this.lowering.memoryLowering.dropping(frame, parts);
+
+    return answer;
+  }
+
+  private replacerArguments(
+    frame: Frame,
+    text: IrValue,
+    edit: Read<PatternEdit>,
+  ): IrValue[] {
+    const shape = this.lowering.values.regexTypes.regexShape(
+      edit.pattern,
+      frame.module,
+    );
+    const wanted = this.replacerTypes(frame, edit.replacement);
+    const groups = shape?.groups ?? 0;
+    const args: IrValue[] = [];
+
+    for (let index = 0; index < wanted.length; index++) {
+      const type = wanted[index];
+      const arg = this.replacerArgument(frame, text, edit, index, groups, type);
+      if (arg != undefined) {
+        args.push(arg);
+      }
+    }
+
+    return args;
+  }
+
+  private replacerTypes(frame: Frame, replacement: Expr): Type[] {
+    const tree = this.lowering.values.types.program.tree;
+    const shape = this.lowering.callbackLowering.callbackShape(
+      frame,
+      replacement,
+    );
+    if (shape != undefined && replacement.kind == ExprKind.Function) {
+      const fn = tree.functionOf(replacement.fnId);
+      const count = tree.paramsOf(fn.paramsList).length;
+
+      return shape.params.slice(0, count).map((param) => param.type);
+    }
+
+    const type = this.lowering.chainLowering.typeOf(replacement);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return [];
+    }
+
+    return this.lowering.values.types.store
+      .functionShapeOf(type)
+      .params.map((param) => param.type);
+  }
+
+  private replacerArgument(
+    frame: Frame,
+    text: IrValue,
+    edit: Read<PatternEdit>,
+    index: int,
+    groups: int,
+    type: Type,
+  ): IrValue | undefined {
+    const loc = edit.replacement.loc;
+    if (index <= groups) {
+      const args = [
+        edit.walk,
+        text,
+        this.lowering.dateLowering.longValue(index),
+      ];
+      const name = this.groupReader(type);
+
+      return this.lowering.regexLowering.regexCall(
+        frame,
+        kRegexWalkModule,
+        name,
+        args,
+        loc,
+      );
+    }
+    if (index == groups + 1) {
+      return this.lowering.regexLowering.regexCall(
+        frame,
+        kRegexWalkModule,
+        "walkPlace",
+        [edit.walk],
+        loc,
+      );
+    }
+    if (index == groups + 2) {
+      return { type: text.type, value: text.value, tz: text.tz };
+    }
+
+    return this.replacerGroups(frame, text, edit, type);
+  }
+
+  private groupReader(type: Type): string {
+    if (this.lowering.optionalLowering.optionalInner(type) != undefined) {
+      return "groupTaken";
+    }
+
+    return "groupText";
+  }
+
+  private replacerGroups(
+    frame: Frame,
+    text: IrValue,
+    edit: Read<PatternEdit>,
+    type: Type,
+  ): IrValue | undefined {
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return undefined;
+    }
+
+    const object = this.lowering.classObjectLowering.allocated(frame, layout);
+    const loc = edit.replacement.loc;
+
+    for (const field of this.lowering.layoutLowering.fieldsOf(layout)) {
+      const name = this.lowering.stringLowering.stringValue(field.name);
+      const args = [edit.walk, edit.given.program, text, name];
+      const reader = this.namedReader(field.type);
+      const value = this.lowering.regexLowering.regexCall(
+        frame,
+        kRegexWalkModule,
+        reader,
+        args,
+        loc,
+      );
+      const place = this.lowering.classObjectLowering.fieldAt(
+        frame,
+        object,
+        type,
+        field.name,
+        loc,
+      );
+      if (value == undefined || place == undefined) {
+        return undefined;
+      }
+
+      this.lowering.memoryLowering.stored(frame, place, value);
+    }
+
+    return this.lowering.classObjectLowering.newMade(
+      frame,
+      object,
+      layout,
+      type,
+    );
+  }
+
+  private namedReader(type: Type): string {
+    if (this.lowering.optionalLowering.optionalInner(type) != undefined) {
+      return "namedTaken";
+    }
+
+    return "namedText";
+  }
+}

@@ -1,0 +1,58 @@
+import { ModuleLinks } from "../../load/module-links/module-links.tz";
+import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
+import {
+  DesignCall,
+  MadeCall,
+  ValueClass,
+  WalkedExpr,
+} from "./types/class-values.types.tz";
+
+export class ClassValuesContext {
+  areFillsMade: boolean;
+  isReflecting: boolean;
+  arePlainsUsed: boolean;
+  areTargetsMade: boolean;
+  readonly callees: Set<int>;
+  readonly statics: Set<int>;
+  readonly links: ModuleLinks;
+  readonly walked: WalkedExpr[];
+  readonly filled: Map<int, int>;
+  readonly methods: WalkedExpr[];
+  readonly moduleTexts: ModuleTexts;
+  readonly parents: Map<int, string>;
+  readonly stores: Map<string, string>;
+  readonly walkedClasses: WalkedExpr[];
+  readonly calls: Map<string, MadeCall>;
+  readonly classes: Map<int, ValueClass>;
+  readonly functionIds: Map<string, int>;
+  readonly walkedFunctions: WalkedExpr[];
+  readonly typeNames: Map<string, string>;
+  readonly wrapNames: Map<string, string>;
+  readonly designs: Map<string, DesignCall>;
+  readonly functions: Map<string, string[]>;
+
+  constructor() {
+    this.areFillsMade = false;
+    this.isReflecting = false;
+    this.arePlainsUsed = false;
+    this.areTargetsMade = false;
+    this.callees = new Set<int>();
+    this.statics = new Set<int>();
+    this.links = new ModuleLinks();
+    this.walked = [];
+    this.filled = new Map<int, int>();
+    this.methods = [];
+    this.moduleTexts = new ModuleTexts();
+    this.parents = new Map<int, string>();
+    this.stores = new Map<string, string>();
+    this.walkedClasses = [];
+    this.calls = new Map<string, MadeCall>();
+    this.classes = new Map<int, ValueClass>();
+    this.functionIds = new Map<string, int>();
+    this.walkedFunctions = [];
+    this.typeNames = new Map<string, string>();
+    this.wrapNames = new Map<string, string>();
+    this.designs = new Map<string, DesignCall>();
+    this.functions = new Map<string, string[]>();
+  }
+}

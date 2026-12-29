@@ -1,0 +1,184 @@
+import {
+  UnknownType,
+  DeclaredVariable,
+} from "../../types/expression-types.types.tz";
+import { NameOrigin } from "../../../../../program/ast/types/ast.types.patterns.tz";
+import { Code } from "../../../../../diagnostic/code.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../../program/ast/types/ast.types.expressions.tz";
+import { TypeKind } from "../../../../../program/type/types/type.types.tz";
+import { kShortTextLength } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class UnknownVariableTypes {
+  private readonly unknownTypes: UnknownType[];
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.unknownTypes = [];
+  }
+
+  public unknownTypeCheck(
+    key: string,
+    variable: DeclaredVariable,
+    owned: int,
+    module: int,
+  ): void {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+    const init = tree.exprAt(variable.decl.initId);
+    const written = tree.typeRefAt(variable.decl.typeAnnId);
+    const isWritten = variable.decl.origin == NameOrigin.Written;
+    if (door == undefined || init == undefined || written != undefined) {
+      return;
+    }
+    if (!isWritten) {
+      return;
+    }
+    if (
+      door.type.kind != TypeKind.Error ||
+      this.expressionTypes.errors.mark() != owned
+    ) {
+      return;
+    }
+
+    const last = this.lastLocOf(init);
+    if (this.hasErrorWithin(module, variable.decl.loc, last)) {
+      return;
+    }
+    if (this.usesUnknown(init, module)) {
+      return;
+    }
+
+    const word = variable.decl.name;
+    const other = this.shortText(init, module);
+    const loc = variable.decl.loc;
+
+    this.unknownTypes.push({ module, loc, word, other });
+  }
+
+  public reportUnknownTypes(): void {
+    const unknown = this.unknownTypes.splice(0, this.unknownTypes.length);
+    const failed = new Set<int>();
+
+    for (const one of unknown) {
+      if (this.hasModuleErrors(one.module)) {
+        failed.add(one.module);
+      }
+    }
+
+    for (const one of unknown) {
+      if (failed.has(one.module)) {
+        continue;
+      }
+
+      this.expressionTypes.errors.write(
+        one.module,
+        one.loc,
+        Code.TypeNotWorkedOut,
+        {
+          word: one.word,
+          other: one.other,
+        },
+      );
+    }
+  }
+
+  private readonly usesUnknown(expr: Expr, module: int): boolean {
+    const exprs: Expr[] = [expr];
+
+    this.expressionTypes.types.expressionCollector.exprs(expr, exprs, false);
+
+    for (const one of exprs) {
+      if (one.kind != ExprKind.Name) {
+        continue;
+      }
+
+      const target = this.expressionTypes.nameTypes.targetOfName(one, module);
+      if (target == undefined) {
+        return true;
+      }
+
+      const key = `${target.module} ${target.loc}`;
+      const door = this.expressionTypes.expressionTypesContext.doors.get(key);
+      const param =
+        this.expressionTypes.expressionTypesContext.paramTypes.get(key);
+      const isDoorUnknown =
+        door != undefined && door.type.kind == TypeKind.Error;
+      const isParamUnknown = param != undefined && param.kind == TypeKind.Error;
+      if (isDoorUnknown || isParamUnknown) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private readonly firstLocOf(expr: Expr): int {
+    const exprs: Expr[] = [];
+    let first: int = expr.loc;
+
+    this.expressionTypes.types.expressionCollector.exprs(expr, exprs, false);
+
+    for (const one of exprs) {
+      if (one.loc < first) {
+        first = one.loc;
+      }
+    }
+
+    return first;
+  }
+
+  private readonly lastLocOf(expr: Expr): int {
+    const exprs: Expr[] = [];
+    let last: int = expr.loc;
+
+    this.expressionTypes.types.expressionCollector.exprs(expr, exprs, false);
+
+    for (const one of exprs) {
+      if (one.loc > last) {
+        last = one.loc;
+      }
+    }
+
+    return last;
+  }
+
+  private readonly shortText(expr: Expr, module: int): string {
+    const opened = this.expressionTypes.types.program.modules[module];
+    if (opened == undefined) {
+      return "";
+    }
+
+    const start = this.firstLocOf(expr);
+    const end = start + kShortTextLength;
+    const rest = opened.source.text.toString("utf8", start, end);
+    const line = rest.indexOf("\n");
+    if (line >= 0) {
+      return rest.slice(0, line).trimEnd();
+    }
+    if (rest.length < kShortTextLength) {
+      return rest;
+    }
+
+    return `${rest}...`;
+  }
+
+  private readonly hasModuleErrors(module: int): boolean {
+    const own = this.expressionTypes.errors.of(module).length;
+    const types =
+      this.expressionTypes.types.typeResolver.problems(module).length;
+    const scopes =
+      this.expressionTypes.types.typeResolver.scopeErrors(module).length;
+
+    return own + types + scopes > 0;
+  }
+
+  private readonly hasErrorWithin(module: int, from: int, to: int): boolean {
+    const errors = this.expressionTypes.errors.of(module);
+
+    return errors.some((one) => one.loc >= from && one.loc <= to);
+  }
+}

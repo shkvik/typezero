@@ -1,429 +1,157 @@
-import "./partial/type-store.partial.functions.tz";
-import "./partial/type-store.partial.lists.tz";
-import "./partial/type-store.partial.unions.tz";
 import {
-  ArrayForm,
   ArrayType,
-  Change,
   DictKind,
-  FunctionShape,
   IteratorShape,
   LiteralKind,
   ObjectField,
-  OperationKind,
   OperationShape,
   ParamWriter,
   PlainKind,
   TupleShape,
   Type,
   TypeId,
-  TypeKind,
+  FunctionGuard,
+  FunctionParameter,
+  FunctionShape,
+  GiveKind,
+  ParameterKind,
+  PassKind,
 } from "../types/type.types.tz";
-import { kIntegerBits, kPlainKinds } from "./const/type-store.const.tz";
+import { TypeStoreComposition } from "./type-store-composition.tz";
 
 export class TypeStore {
-  private all: Type[];
-  private plains: Map<TypeKind, Type>;
-  private byKey: Map<string, Type>;
-  private labels: Map<int, string>;
-  private parents: Map<int, readonly Type[]>;
-  private bases: Set<int>;
-  private opened: Set<string>;
-  private constraints: Map<int, Type>;
-  private writers: Map<string, readonly ParamWriter[]>;
-  private defined: Map<int, Type>;
-  private partTable: Map<int, Type[]>;
-  private itemTable: Map<int, Type[]>;
-  private argTable: Map<int, Type[]>;
-  private fieldTable: Map<int, ObjectField[]>;
-  private textTable: Map<int, string[]>;
-  private functionTable: Map<int, FunctionShape>;
-  private iteratorTable: Map<int, IteratorShape>;
-  private operationTable: Map<int, OperationShape>;
-  private readonly errorPlain: Type;
+  private readonly typeStoreComposition: TypeStoreComposition;
 
   constructor() {
-    this.errorPlain = { id: 1, kind: TypeKind.Error };
-    this.all = [this.errorPlain, this.errorPlain];
-    this.plains = new Map<TypeKind, Type>();
-    this.byKey = new Map<string, Type>();
-    this.labels = new Map<int, string>();
-    this.parents = new Map<int, readonly Type[]>();
-    this.bases = new Set<int>();
-    this.opened = new Set<string>();
-    this.constraints = new Map<int, Type>();
-    this.writers = new Map<string, readonly ParamWriter[]>();
-    this.defined = new Map<int, Type>();
-    this.partTable = new Map<int, Type[]>();
-    this.itemTable = new Map<int, Type[]>();
-    this.argTable = new Map<int, Type[]>();
-    this.fieldTable = new Map<int, ObjectField[]>();
-    this.textTable = new Map<int, string[]>();
-    this.functionTable = new Map<int, FunctionShape>();
-    this.iteratorTable = new Map<int, IteratorShape>();
-    this.operationTable = new Map<int, OperationShape>();
-    this.plains.set(TypeKind.Error, this.errorPlain);
-
-    for (const kind of kPlainKinds) {
-      this.madePlain(kind);
-    }
-
-    for (const bits of kIntegerBits) {
-      this.madeInteger(bits, false);
-      this.madeInteger(bits, true);
-    }
+    this.typeStoreComposition = new TypeStoreComposition();
   }
 
   public readonly typeOf(id: TypeId): Type {
-    const type = this.all[id];
-    if (type == undefined) {
-      return this.errorPlain;
-    }
-
-    return type;
+    return this.typeStoreComposition.typeTable.typeOf(id);
   }
 
   public readonly typeCount(): int {
-    return this.all.length;
+    return this.typeStoreComposition.typeTable.typeCount();
   }
 
   public definedOf(type: Type): Type {
-    const known = this.defined.get(type.id);
-    if (known != undefined) {
-      return known;
-    }
-
-    const parts = this.partsBesideUndefined(type);
-    if (parts.length == 0) {
-      return type;
-    }
-
-    const defined = this.unionOf(parts);
-    if (type.kind == TypeKind.Union && !type.recursive) {
-      this.defined.set(type.id, defined);
-    }
-
-    return defined;
-  }
-
-  private readonly partsBesideUndefined(type: Type): Type[] {
-    if (type.kind != TypeKind.Union) {
-      return [type];
-    }
-
-    const parts = this.partsOf(type);
-
-    return parts.filter((part) => part.kind != TypeKind.Undefined);
+    return this.typeStoreComposition.typeTable.definedOf(type);
   }
 
   public inherit(instance: Type, parents: Own<Type[]>): void {
-    this.parents.set(instance.id, parents);
+    this.typeStoreComposition.parentStore.inherit(instance, parents);
   }
 
   public markBase(base: Type): void {
-    this.bases.add(base.id);
-
-    for (const parent of this.parentsOf(base)) {
-      this.markBase(parent);
-    }
+    this.typeStoreComposition.typeMarks.markBase(base);
   }
 
   public markOpened(owner: Type, name: string): void {
-    this.opened.add(`${owner.id} ${name}`);
+    this.typeStoreComposition.typeMarks.markOpened(owner, name);
   }
 
   public readonly isOpened(owner: Type, name: string): boolean {
-    return this.opened.has(`${owner.id} ${name}`);
+    return this.typeStoreComposition.typeMarks.isOpened(owner, name);
   }
 
   public readonly isBase(type: Type): boolean {
-    return this.bases.has(type.id);
+    return this.typeStoreComposition.typeMarks.isBase(type);
   }
 
   public readonly hasParents(instance: Type): boolean {
-    return this.parents.has(instance.id);
+    return this.typeStoreComposition.parentStore.hasParents(instance);
   }
 
   public readonly parentsOf(instance: Type): Type[] {
-    const known = this.parents.get(instance.id);
-    if (known == undefined) {
-      return [];
-    }
-
-    return known.slice();
+    return this.typeStoreComposition.parentStore.parentsOf(instance);
   }
 
   public constrain(parameter: Type, constraint: Type): void {
-    this.constraints.set(parameter.id, constraint);
+    this.typeStoreComposition.parentStore.constrain(parameter, constraint);
   }
 
   public readonly constraintOf(parameter: Type): Type | undefined {
-    return this.constraints.get(parameter.id);
+    return this.typeStoreComposition.parentStore.constraintOf(parameter);
   }
 
   public label(type: Type, text: string): void {
-    if (!this.labels.has(type.id)) {
-      this.labels.set(type.id, text);
-    }
+    this.typeStoreComposition.typeMarks.label(type, text);
   }
 
   public readonly labelOf(type: Type): string | undefined {
-    return this.labels.get(type.id);
+    return this.typeStoreComposition.typeMarks.labelOf(type);
   }
 
   public readonly plain(kind: PlainKind): Type {
-    const known = this.plains.get(kind);
-    if (known != undefined) {
-      return known;
-    }
-
-    return this.errorPlain;
+    return this.typeStoreComposition.plainStore.plain(kind);
   }
 
   public readonly integer(bits: int, unsigned: boolean): Type {
-    const known = this.byKey.get(`int ${bits} ${unsigned}`);
-    if (known != undefined) {
-      return known;
-    }
-
-    return this.errorPlain;
-  }
-
-  private madePlain(kind: PlainKind): Type {
-    const known = this.plains.get(kind);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = { id: this.nextId(), kind };
-
-    this.plains.set(kind, made);
-
-    return this.recorded(made);
-  }
-
-  private madeInteger(bits: int, unsigned: boolean): Type {
-    const key = `int ${bits} ${unsigned}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Int,
-      bits,
-      unsigned,
-      wraps: false,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.plainStore.integer(bits, unsigned);
   }
 
   public wrapping(bits: int): Type {
-    const key = `wrap ${bits}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Int,
-      bits,
-      unsigned: true,
-      wraps: true,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.holderStore.wrapping(bits);
   }
 
   public literal(literal: LiteralKind, text: string): Type {
-    const word = this.literalWord(literal);
-    const key = `literal ${word} ${text}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Literal,
-      literal,
-      text,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.plainStore.literal(literal, text);
   }
 
   public sameArrayOf(array: ArrayType, item: Type): Type {
-    if (array.form == ArrayForm.Lent) {
-      return this.lentArrayOf(item);
-    }
-    if (array.form == ArrayForm.Readonly) {
-      return this.readonlyArrayOf(item);
-    }
-
-    return this.arrayOf(item);
+    return this.typeStoreComposition.arrayStore.sameArrayOf(array, item);
   }
 
   public lentArrayOf(item: Type): Type {
-    const key = `lent array ${item.id}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Array,
-      itemId: item.id,
-      form: ArrayForm.Lent,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.arrayStore.lentArrayOf(item);
   }
 
   public readonly isLentArray(type: Type): boolean {
-    return type.kind == TypeKind.Array && type.form == ArrayForm.Lent;
+    return this.typeStoreComposition.arrayStore.isLentArray(type);
   }
 
   public readonlyArrayOf(item: Type): Type {
-    const key = `readonly array ${item.id}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Array,
-      itemId: item.id,
-      form: ArrayForm.Readonly,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.arrayStore.readonlyArrayOf(item);
   }
 
   public arrayOf(item: Type): Type {
-    const key = `array ${item.id}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Array,
-      itemId: item.id,
-      form: ArrayForm.Plain,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.arrayStore.arrayOf(item);
   }
 
   public tupleOf(shape: Read<TupleShape>): Type {
-    const ids = this.idsText(shape.items);
-    const lent = shape.lent == true;
-    const head = `tuple ${shape.readonly} ${shape.required} ${shape.rest}`;
-    const key = `${head} ${lent} ${ids}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = {
-      id,
-      kind: TypeKind.Tuple,
-      readonly: shape.readonly,
-      required: shape.required,
-      rest: shape.rest,
-      lent,
-    };
-
-    this.itemTable.set(id, shape.items.slice());
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.arrayStore.tupleOf(shape);
   }
 
   public lentTuple(items: Own<Type[]>): Type {
-    const required = items.length;
-
-    return this.tupleOf({
-      items,
-      readonly: false,
-      required,
-      rest: -1,
-      lent: true,
-    });
+    return this.typeStoreComposition.arrayStore.lentTuple(items);
   }
 
   public readonly isLentTuple(type: Type): boolean {
-    return type.kind == TypeKind.Tuple && type.lent == true;
+    return this.typeStoreComposition.arrayStore.isLentTuple(type);
   }
 
   public plainTuple(items: Own<Type[]>): Type {
-    const required = items.length;
-
-    return this.tupleOf({
-      items,
-      readonly: false,
-      required,
-      rest: -1,
-    });
+    return this.typeStoreComposition.arrayStore.plainTuple(items);
   }
 
   public objectOf(fields: Own<ObjectField[]>): Type {
-    const sorted = fields.slice();
-
-    sorted.sort((first, second) => this.compareNames(first, second));
-
-    const parts = sorted.map((field) => this.fieldKey(field));
-    const key = `object ${parts.join(" ")}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Object };
-
-    this.fieldTable.set(id, fields);
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.objectStore.objectOf(fields);
   }
 
   public reserveObject(): Type {
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Object };
-
-    this.fieldTable.set(id, []);
-
-    return this.recorded(made);
+    return this.typeStoreComposition.objectStore.reserveObject();
   }
 
   public fillObject(reserved: Type, fields: Read<ObjectField[]>): void {
-    const known = this.fieldTable.get(reserved.id);
-    if (reserved.kind == TypeKind.Object && known != undefined) {
-      known.push(...fields);
-    }
+    this.typeStoreComposition.objectStore.fillObject(reserved, fields);
   }
 
   public reserveUnion(): Type {
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Union, recursive: true };
-
-    this.partTable.set(id, []);
-
-    return this.recorded(made);
+    return this.typeStoreComposition.objectStore.reserveUnion();
   }
 
   public fillUnion(reserved: Type, parts: Read<Type[]>): void {
-    const known = this.partTable.get(reserved.id);
-    if (reserved.kind == TypeKind.Union && known != undefined) {
-      known.push(...parts);
-    }
+    this.typeStoreComposition.objectStore.fillUnion(reserved, parts);
   }
 
   public instanceOf(
@@ -432,256 +160,238 @@ export class TypeStore {
     name: string,
     args: Own<Type[]>,
   ): Type {
-    const ids = this.idsText(args);
-    const key = `instance ${module} ${loc} ${ids}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Instance, module, loc, name };
-
-    this.argTable.set(id, args);
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.objectStore.instanceOf(
+      module,
+      loc,
+      name,
+      args,
+    );
   }
 
   public typeParameter(module: int, loc: int, name: string): Type {
-    const key = `parameter ${module} ${loc}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.TypeParameter, module, loc, name };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.plainStore.typeParameter(
+      module,
+      loc,
+      name,
+    );
   }
 
   public resultOf(value: Type, error: Type): Type {
-    const key = `result ${value.id} ${error.id}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Result,
-      valueId: value.id,
-      errorId: error.id,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.holderStore.resultOf(value, error);
   }
 
   public promiseOf(value: Type): Type {
-    const key = `promise ${value.id}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Promise,
-      valueId: value.id,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.holderStore.promiseOf(value);
   }
 
   public classOf(instance: Type, exact: boolean): Type {
-    const key = `class ${exact} ${instance.id}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Class,
-      instanceId: instance.id,
-      exact,
-    };
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.objectStore.classOf(instance, exact);
   }
 
   public iteratorOf(shape: IteratorShape): Type {
-    const ids = this.idsText([shape.yielded, shape.returned, shape.sent]);
-    const key = `iterator ${shape.async} ${ids}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Iterator, isAsync: shape.async };
-
-    this.iteratorTable.set(id, shape);
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.holderStore.iteratorOf(shape);
   }
 
   public dictOf(dict: DictKind, key: Type, value: Type): Type {
-    const word = this.dictWord(dict);
-    const text = `dict ${word} ${key.id} ${value.id}`;
-    const known = this.byKey.get(text);
-    if (known != undefined) {
-      return known;
-    }
-
-    const made: Type = {
-      id: this.nextId(),
-      kind: TypeKind.Dict,
-      dict,
-      keyId: key.id,
-      valueId: value.id,
-    };
-
-    return this.keep(text, made);
+    return this.typeStoreComposition.holderStore.dictOf(dict, key, value);
   }
 
   public templateOf(texts: Own<string[]>, parts: Own<Type[]>): Type {
-    const sized = texts.map((text) => `${text.length}:${text}`);
-    const ids = this.idsText(parts);
-    const key = `template ${ids} ${sized.join("")}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Template };
-
-    this.textTable.set(id, texts);
-    this.partTable.set(id, parts);
-
-    return this.keep(key, made);
+    return this.typeStoreComposition.operationStore.templateOf(texts, parts);
   }
 
   public operationOf(shape: Own<OperationShape>): Type {
-    const op = this.operationWord(shape.op);
-    const optional = this.changeWord(shape.optional);
-    const readonly = this.changeWord(shape.readonly);
-    const word = `${shape.word.length}:${shape.word}`;
-    const ids = this.idsText(shape.operands);
-    const key = `operation ${op} ${optional} ${readonly} ${word} ${ids}`;
-    const known = this.byKey.get(key);
-    if (known != undefined) {
-      return known;
-    }
-
-    const id = this.nextId();
-    const made: Type = { id, kind: TypeKind.Operation };
-
-    this.operationTable.set(id, shape);
-
-    return this.keep(key, made);
-  }
-
-  private readonly operationWord(op: OperationKind): string {
-    switch (op) {
-      case OperationKind.KeyOf:
-        return "keyof";
-      case OperationKind.Indexed:
-        return "indexed";
-      case OperationKind.Mapped:
-        return "mapped";
-      case OperationKind.Conditional:
-        return "conditional";
-      case OperationKind.Intersection:
-        return "intersection";
-      case OperationKind.TextChange:
-        return "text";
-      default:
-        return "alias";
-    }
-  }
-
-  private readonly changeWord(change: Change): string {
-    switch (change) {
-      case Change.Add:
-        return "add";
-      case Change.Remove:
-        return "remove";
-      default:
-        return "none";
-    }
-  }
-
-  private readonly compareNames(first: ObjectField, second: ObjectField): int {
-    if (first.name < second.name) {
-      return -1;
-    }
-    if (first.name > second.name) {
-      return 1;
-    }
-
-    return 0;
-  }
-
-  private readonly fieldKey(field: ObjectField): string {
-    const name = `${field.name.length}:${field.name}`;
-    const flags = `${field.optional}:${field.readonly}:${field.form}`;
-
-    return `${name}:${field.type.id}:${flags}`;
-  }
-
-  private readonly idsText(types: Read<Type[]>): string {
-    const ids = types.map((type) => `${type.id}`);
-
-    return ids.join(" ");
-  }
-
-  private readonly literalWord(literal: LiteralKind): string {
-    switch (literal) {
-      case LiteralKind.String:
-        return "string";
-      case LiteralKind.Int:
-        return "int";
-      case LiteralKind.Double:
-        return "double";
-      default:
-        return "boolean";
-    }
-  }
-
-  private readonly dictWord(dict: DictKind): string {
-    switch (dict) {
-      case DictKind.Record:
-        return "record";
-      case DictKind.Map:
-        return "map";
-      default:
-        return "set";
-    }
-  }
-
-  private keep(key: string, made: Type): Type {
-    this.byKey.set(key, made);
-
-    return this.recorded(made);
-  }
-
-  private recorded(made: Type): Type {
-    this.all.push(made);
-
-    return made;
-  }
-
-  private readonly nextId(): int {
-    return this.all.length;
+    return this.typeStoreComposition.operationStore.operationOf(shape);
   }
 
   public setWriters(module: int, loc: int, writers: Own<ParamWriter[]>): void {
-    this.writers.set(`${module} ${loc}`, writers);
+    this.typeStoreComposition.typeMarks.setWriters(module, loc, writers);
   }
 
   public readonly writersOf(module: int, loc: int): ParamWriter[] | undefined {
-    return this.writers.get(`${module} ${loc}`)?.slice();
+    return this.typeStoreComposition.typeMarks.writersOf(module, loc);
+  }
+
+  public functionOf(shape: Own<FunctionShape>): Type {
+    return this.typeStoreComposition.functionStore.functionOf(shape);
+  }
+
+  public readonly guardOf(type: Type | undefined): FunctionGuard | undefined {
+    return this.typeStoreComposition.functionStore.guardOf(type);
+  }
+
+  public guardedFunction(type: Type, guard: FunctionGuard | undefined): Type {
+    return this.typeStoreComposition.functionStore.guardedFunction(type, guard);
+  }
+
+  public readonly parameter(
+    kind: ParameterKind,
+    type: Type,
+    pass: PassKind,
+  ): FunctionParameter {
+    return this.typeStoreComposition.functionStore.parameter(kind, type, pass);
+  }
+
+  public readonly isMarkless(type: Type): boolean {
+    return this.typeStoreComposition.functionStore.isMarkless(type);
+  }
+
+  public readonly unmarked(type: Type): FunctionParameter {
+    return this.typeStoreComposition.functionStore.unmarked(type);
+  }
+
+  public readonly retyped(
+    param: FunctionParameter,
+    type: Type,
+  ): FunctionParameter {
+    return this.typeStoreComposition.functionStore.retyped(param, type);
+  }
+
+  public readonly shaped(
+    self: Type | undefined,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+    give: GiveKind,
+    guard: FunctionGuard | undefined = undefined,
+  ): FunctionShape {
+    return this.typeStoreComposition.functionStore.shaped(
+      self,
+      params,
+      result,
+      give,
+      guard,
+    );
+  }
+
+  public readonly reshaped(
+    shape: Read<FunctionShape>,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+  ): FunctionShape {
+    return this.typeStoreComposition.functionStore.reshaped(
+      shape,
+      params,
+      result,
+    );
+  }
+
+  public plainFunction(params: Own<FunctionParameter[]>, result: Type): Type {
+    return this.typeStoreComposition.functionStore.plainFunction(
+      params,
+      result,
+    );
+  }
+
+  public functionFrom(
+    self: Type | undefined,
+    params: Own<FunctionParameter[]>,
+    result: Type,
+    give: GiveKind,
+  ): Type {
+    return this.typeStoreComposition.functionStore.functionFrom(
+      self,
+      params,
+      result,
+      give,
+    );
+  }
+
+  public readonly giveOfType(type: Type | undefined): GiveKind {
+    return this.typeStoreComposition.functionStore.giveOfType(type);
+  }
+
+  public readonly selfOf(shape: Read<FunctionShape>): Type | undefined {
+    return this.typeStoreComposition.functionStore.selfOf(shape);
+  }
+
+  public readonly takesRest(shape: Read<FunctionShape>): boolean {
+    return this.typeStoreComposition.functionStore.takesRest(shape);
+  }
+
+  public readonly returnTypeOf(type: Type | undefined): Type {
+    return this.typeStoreComposition.functionStore.returnTypeOf(type);
+  }
+
+  public readonly selfTypeOf(type: Type | undefined): Type | undefined {
+    return this.typeStoreComposition.functionStore.selfTypeOf(type);
+  }
+
+  public readonly hasRest(type: Type | undefined): boolean {
+    return this.typeStoreComposition.functionStore.hasRest(type);
+  }
+
+  public readonly functionShapeOf(type: Type | undefined): FunctionShape {
+    return this.typeStoreComposition.functionStore.functionShapeOf(type);
+  }
+
+  public readonly paramsOf(type: Type | undefined): FunctionParameter[] {
+    return this.typeStoreComposition.functionStore.paramsOf(type);
+  }
+
+  public readonly paramCount(type: Type | undefined): int {
+    return this.typeStoreComposition.functionStore.paramCount(type);
+  }
+
+  public readonly itemOf(type: Type | undefined): Type {
+    return this.typeStoreComposition.listStore.itemOf(type);
+  }
+
+  public readonly valueOf(type: Type | undefined): Type {
+    return this.typeStoreComposition.listStore.valueOf(type);
+  }
+
+  public readonly errorOf(type: Type | undefined): Type {
+    return this.typeStoreComposition.listStore.errorOf(type);
+  }
+
+  public readonly keyOf(type: Type | undefined): Type {
+    return this.typeStoreComposition.listStore.keyOf(type);
+  }
+
+  public readonly classInstanceOf(type: Type | undefined): Type {
+    return this.typeStoreComposition.listStore.classInstanceOf(type);
+  }
+
+  public readonly partsOf(type: Type | undefined): Type[] {
+    return this.typeStoreComposition.listStore.partsOf(type);
+  }
+
+  public readonly itemsOf(type: Type | undefined): Type[] {
+    return this.typeStoreComposition.listStore.itemsOf(type);
+  }
+
+  public readonly argsOf(type: Type | undefined): Type[] {
+    return this.typeStoreComposition.listStore.argsOf(type);
+  }
+
+  public readonly fieldsOf(type: Type | undefined): ObjectField[] {
+    return this.typeStoreComposition.listStore.fieldsOf(type);
+  }
+
+  public readonly fieldNamed(
+    type: Type | undefined,
+    name: string,
+  ): ObjectField | undefined {
+    return this.typeStoreComposition.listStore.fieldNamed(type, name);
+  }
+
+  public readonly textsOf(type: Type | undefined): string[] {
+    return this.typeStoreComposition.listStore.textsOf(type);
+  }
+
+  public readonly operandsOf(type: Type | undefined): Type[] {
+    return this.typeStoreComposition.listStore.operandsOf(type);
+  }
+
+  public readonly iteratorShapeOf(type: Type | undefined): IteratorShape {
+    return this.typeStoreComposition.listStore.iteratorShapeOf(type);
+  }
+
+  public readonly operationShapeOf(type: Type | undefined): OperationShape {
+    return this.typeStoreComposition.listStore.operationShapeOf(type);
+  }
+
+  public unionOf(parts: Read<Type[]>): Type {
+    return this.typeStoreComposition.unionStore.unionOf(parts);
   }
 }

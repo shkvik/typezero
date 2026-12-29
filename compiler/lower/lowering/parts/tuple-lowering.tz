@@ -1,0 +1,168 @@
+import {
+  ArrayLitExpr,
+  Expr,
+  ExprKind,
+  IndexExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type } from "../../../program/type/types/type.types.tz";
+import { kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class TupleLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public tupleIndexed(frame: Frame, expr: IndexExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const indexExpr = tree.exprOf(expr.indexId);
+    const position = this.constantIndex(indexExpr);
+    if (position == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "an index of a tuple",
+      );
+
+      return undefined;
+    }
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const object = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (object == undefined) {
+      return undefined;
+    }
+
+    const name = `${position}`;
+    const place = this.lowering.classObjectLowering.fieldAt(
+      frame,
+      object.value,
+      object.tz,
+      name,
+      expr.loc,
+    );
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const raw = this.lowering.assignmentLowering.loaded(frame, place);
+    const seen = this.lowering.chainLowering.typeOf(expr) ?? raw.tz;
+    const loaded: IrValue = { type: raw.type, value: raw.value, tz: seen };
+    if (
+      this.lowering.ownDropLowering.isLookingTuple(object.tz) &&
+      this.lowering.ownDropLowering.isMovable(loaded)
+    ) {
+      this.lowering.memoryLowering.dropping(frame, object);
+
+      return loaded;
+    }
+    if (
+      object.owned != true &&
+      this.lowering.classObjectLowering.isMovedField(frame, expr, place, loaded)
+    ) {
+      return this.lowering.ownDropLowering.emptiedField(frame, place, loaded);
+    }
+    if (
+      object.ownedFlag != undefined &&
+      !this.lowering.ownDropLowering.isMovable(loaded)
+    ) {
+      return this.lowering.ownDropLowering.copiedPart(frame, object, loaded);
+    }
+    if (object.owned != true) {
+      return loaded;
+    }
+    if (this.lowering.ownDropLowering.isMovable(loaded)) {
+      const taken = this.lowering.ownDropLowering.emptiedField(
+        frame,
+        place,
+        loaded,
+      );
+
+      this.lowering.memoryLowering.dropping(frame, object);
+
+      return taken;
+    }
+
+    return this.lowering.ownDropLowering.copiedPart(frame, object, loaded);
+  }
+
+  public readonly constantIndex(expr: Expr): int | undefined {
+    if (expr.kind == ExprKind.IntLit) {
+      return expr.value.toInt();
+    }
+
+    const folded = this.lowering.values.answers.foldedOf(expr);
+    if (folded == undefined) {
+      return undefined;
+    }
+
+    const text = `${folded}`;
+
+    return parseInt(text).unwrapOr(-1);
+  }
+
+  public tupleLiteral(
+    frame: Frame,
+    expr: ArrayLitExpr,
+    type: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a tuple of these types",
+      );
+
+      return undefined;
+    }
+
+    const object = this.lowering.classObjectLowering.allocated(frame, layout);
+
+    for (
+      let index = 0;
+      index < tree.elementsOf(expr.elementsList).length;
+      index++
+    ) {
+      const element = tree.elementsOf(expr.elementsList)[index];
+      const name = `${index}`;
+      const field = this.lowering.layoutLowering.layoutField(layout, name);
+      if (element == undefined || field == undefined) {
+        return undefined;
+      }
+
+      const exprExpr = tree.exprOf(element.exprId);
+      const given = this.lowering.expressionLowering.value(frame, exprExpr);
+      if (given == undefined) {
+        return undefined;
+      }
+
+      const loc = tree.exprOf(element.exprId).loc;
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        given,
+        field.type,
+        loc,
+      );
+      if (value == undefined) {
+        return undefined;
+      }
+
+      const owned = this.lowering.memoryLowering.owning(frame, value);
+      const address = this.lowering.actPartLowering.namedField(
+        frame.made,
+        object,
+        layout,
+        field,
+      );
+
+      frame.made.store(owned.value, address);
+    }
+
+    this.lowering.actLockLowering.objectClosed(frame, object, type);
+
+    return { type: kPointerType, value: object, tz: type, owned: true };
+  }
+}

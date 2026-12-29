@@ -1,0 +1,275 @@
+import {
+  LiteralKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import {
+  kBooleanType,
+  kDecimalType,
+  kDoubleType,
+  kEmptyType,
+  kPointerType,
+  kStringType,
+  kTypeKindNames,
+  kVoidType,
+} from "../const/lowering.const.tz";
+import { Lowering } from "../lowering.tz";
+
+export class TypeLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly widened(type: Type): Type {
+    if (this.isNumberUnion(type)) {
+      return this.lowering.values.types.store.integer(64, false);
+    }
+    if (this.isTextUnion(type)) {
+      return this.lowering.values.types.store.plain(TypeKind.String);
+    }
+    if (this.isLiteralUnion(type, LiteralKind.Boolean)) {
+      return this.lowering.values.types.store.plain(TypeKind.Boolean);
+    }
+    if (type.kind != TypeKind.Literal) {
+      return type;
+    }
+
+    switch (type.literal) {
+      case LiteralKind.Int:
+        return this.lowering.values.types.store.integer(64, false);
+      case LiteralKind.Double:
+        return this.lowering.values.types.store.plain(TypeKind.Double);
+      case LiteralKind.Boolean:
+        return this.lowering.values.types.store.plain(TypeKind.Boolean);
+      default:
+        return this.lowering.values.types.store.plain(TypeKind.String);
+    }
+  }
+
+  public readonly isNumberUnion(type: Type): boolean {
+    return this.isLiteralUnion(type, LiteralKind.Int);
+  }
+
+  public readonly isTextUnion(type: Type): boolean {
+    return this.isLiteralUnion(type, LiteralKind.String);
+  }
+
+  private readonly isLiteralUnion(type: Type, kind: LiteralKind): boolean {
+    if (type.kind != TypeKind.Union) {
+      return false;
+    }
+
+    return this.lowering.values.types.store
+      .partsOf(type)
+      .every((part) => part.kind == TypeKind.Literal && part.literal == kind);
+  }
+
+  public irType(type: Type): string | undefined {
+    const plain = this.widened(type);
+
+    switch (plain.kind) {
+      case TypeKind.Int:
+        return `i${plain.bits}`;
+      case TypeKind.Double:
+        return kDoubleType;
+      case TypeKind.Boolean:
+        return kBooleanType;
+      case TypeKind.String:
+        return kStringType;
+      case TypeKind.Decimal:
+        return kDecimalType;
+      case TypeKind.Instance:
+        return this.lowering.recordLowering.objectIrType(plain);
+      case TypeKind.Array:
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+      case TypeKind.Dict:
+      case TypeKind.Function:
+      case TypeKind.Json:
+      case TypeKind.Unknown:
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return kPointerType;
+      case TypeKind.Void:
+        return kVoidType;
+      case TypeKind.Never:
+        return kEmptyType;
+      case TypeKind.Result:
+        return this.lowering.resultLowering.resultLayout(plain)?.struct;
+      case TypeKind.Undefined:
+        return kBooleanType;
+      case TypeKind.Union:
+        return this.unionType(plain);
+      default:
+        return undefined;
+    }
+  }
+
+  private unionType(type: Type): string | undefined {
+    if (this.isObjectLike(type)) {
+      return kPointerType;
+    }
+
+    const inner = this.lowering.optionalLowering.optionalInner(type);
+    if (inner == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.optionalLowering.optionalType(inner);
+  }
+
+  public readonly isInteger(type: Type): boolean {
+    return this.widened(type).kind == TypeKind.Int;
+  }
+
+  public readonly isUnsigned(type: Type): boolean {
+    const plain = this.widened(type);
+
+    return plain.kind == TypeKind.Int && plain.unsigned;
+  }
+
+  public readonly bitsOf(type: Type): int {
+    const plain = this.widened(type);
+    if (plain.kind != TypeKind.Int) {
+      return 0;
+    }
+
+    return plain.bits;
+  }
+
+  public readonly isDouble(type: Type): boolean {
+    return this.widened(type).kind == TypeKind.Double;
+  }
+
+  public readonly isBoolean(type: Type): boolean {
+    return this.widened(type).kind == TypeKind.Boolean;
+  }
+
+  public readonly isString(type: Type): boolean {
+    return this.widened(type).kind == TypeKind.String;
+  }
+
+  public readonly isArray(type: Type): boolean {
+    return type.kind == TypeKind.Array;
+  }
+
+  private readonly isInstance(type: Type): boolean {
+    return type.kind == TypeKind.Instance;
+  }
+
+  public isCounted(type: Type): boolean {
+    return (
+      this.isObjectLike(type) ||
+      type.kind == TypeKind.Dict ||
+      type.kind == TypeKind.Json ||
+      type.kind == TypeKind.Function
+    );
+  }
+
+  public isObjectLike(type: Type): boolean {
+    switch (type.kind) {
+      case TypeKind.Instance:
+        return (
+          !this.lowering.foreignLowering.isHandleType(type) &&
+          !this.lowering.fixedLowering.isFixed(type)
+        );
+      case TypeKind.Object:
+      case TypeKind.Tuple:
+      case TypeKind.AnyObject:
+      case TypeKind.Shareable:
+        return true;
+      case TypeKind.Union: {
+        const parts = this.lowering.values.types.store.partsOf(type);
+        if (parts.every((part) => this.isObjectLike(part))) {
+          return true;
+        }
+
+        const isMaybe = parts.some((part) => part.kind == TypeKind.Undefined);
+
+        return !isMaybe && this.lowering.boxLowering.isMixed(type);
+      }
+      default:
+        return false;
+    }
+  }
+
+  public sizeOf(type: Type): int {
+    const plain = this.widened(type);
+    const inner = this.lowering.optionalLowering.optionalInner(plain);
+    if (
+      inner != undefined &&
+      !this.lowering.optionalLowering.isReferenceLike(inner)
+    ) {
+      const align = this.alignOf(inner);
+      const size = this.sizeOf(inner);
+
+      return this.lowering.layoutLowering.aligned(size + 1, align);
+    }
+
+    switch (plain.kind) {
+      case TypeKind.Int:
+        return plain.bits >> 3;
+      case TypeKind.Boolean:
+      case TypeKind.Undefined:
+        return 1;
+      case TypeKind.String:
+      case TypeKind.Decimal:
+        return 16;
+      case TypeKind.Instance:
+        return this.lowering.recordLowering.objectSize(plain);
+      case TypeKind.Result:
+        return this.lowering.resultLowering.resultSize(plain);
+      default:
+        return 8;
+    }
+  }
+
+  public alignOf(type: Type): int {
+    const plain = this.widened(type);
+    const inner = this.lowering.optionalLowering.optionalInner(plain);
+    if (
+      inner != undefined &&
+      !this.lowering.optionalLowering.isReferenceLike(inner)
+    ) {
+      return this.alignOf(inner);
+    }
+
+    switch (plain.kind) {
+      case TypeKind.Int:
+        return plain.bits >> 3;
+      case TypeKind.Boolean:
+      case TypeKind.Undefined:
+        return 1;
+      case TypeKind.Instance:
+        return this.recordAlign(plain);
+      default:
+        return 8;
+    }
+  }
+
+  private recordAlign(type: Type): int {
+    if (this.lowering.fixedLowering.isFixed(type)) {
+      return this.lowering.fixedLowering.fixedAlign(type);
+    }
+    if (!this.lowering.recordLowering.isInPlace(type)) {
+      return 8;
+    }
+
+    const layout = this.lowering.layoutLowering.layoutOf(type);
+    if (layout == undefined) {
+      return 8;
+    }
+
+    return this.lowering.layoutLowering.fieldsAlign(
+      this.lowering.layoutLowering.fieldsOf(layout),
+    );
+  }
+
+  public readonly kindName(type: Type | undefined): string {
+    if (type == undefined) {
+      return "unknown";
+    }
+
+    const position: int = type.kind;
+
+    return kTypeKindNames[position] ?? "?";
+  }
+}

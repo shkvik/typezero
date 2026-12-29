@@ -1,0 +1,304 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
+import {
+  ArrayLitExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
+import { PromiseValues } from "../../../code/expression-types/types/expression-types.types.tz";
+import {
+  kPromiseClass,
+  kRaceName,
+} from "../../library-rules/const/library-rules.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class PromiseCombinatorTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public promiseCombinatorCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    const list = tree.exprAt(tree.argumentsOf(expr.argsList)[0]?.exprId);
+    if (
+      this.expressionTypes.promiseStaticTypes.staticCountCheck(
+        expr,
+        member,
+        1,
+        1,
+        module,
+      )
+    ) {
+      return error;
+    }
+    if (list == undefined) {
+      return error;
+    }
+
+    const isRace = member.name == kRaceName;
+    const word = `${kPromiseClass}.${member.name}`;
+    const element = this.combinatorWanted(wanted, isRace);
+    const values = this.promiseValues(list, element, word, module);
+    if (values == undefined) {
+      return error;
+    }
+    if (isRace) {
+      return this.raceResult(values, element, list, word, module);
+    }
+
+    return this.allResult(values, element, list, module);
+  }
+
+  private combinatorWanted(
+    wanted: Type | undefined,
+    isRace: boolean,
+  ): Type | undefined {
+    const value =
+      this.expressionTypes.promiseStaticTypes.promisedWanted(wanted);
+    if (value == undefined || isRace) {
+      return value;
+    }
+    if (value.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.itemOf(value);
+  }
+
+  private promiseValues(
+    list: Expr,
+    wanted: Type | undefined,
+    word: string,
+    module: int,
+  ): PromiseValues | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const isPlain =
+      list.kind == ExprKind.ArrayLit &&
+      tree
+        .elementsOf(list.elementsList)
+        .every((element) => !element.spread && !element.hole);
+    if (list.kind == ExprKind.ArrayLit && isPlain) {
+      return this.literalPromiseValues(list, wanted, word, module);
+    }
+
+    const given = this.expressionTypes.expressionTyping.typed(
+      list,
+      undefined,
+      module,
+    );
+    const base = this.expressionTypes.types.typeQuestions.definedType(given);
+    if (
+      base.kind == TypeKind.Array &&
+      this.isPlainPromised(this.expressionTypes.types.store.itemOf(base))
+    ) {
+      return {
+        element: this.expressionTypes.promiseStaticTypes.awaitedValue(
+          this.expressionTypes.types.store.itemOf(base),
+        ),
+        tuple: [],
+      };
+    }
+    if (base.kind != TypeKind.Tuple) {
+      return undefined;
+    }
+    if (
+      !this.expressionTypes.types.store
+        .itemsOf(base)
+        .every((item) => this.isPlainPromised(item))
+    ) {
+      return undefined;
+    }
+
+    return {
+      tuple: this.expressionTypes.types.store
+        .itemsOf(base)
+        .map((item) =>
+          this.expressionTypes.promiseStaticTypes.awaitedValue(item),
+        ),
+    };
+  }
+
+  private isPlainPromised(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Promise ||
+      this.expressionTypes.awaitTypes.awaitedType(type)?.id == type.id
+    );
+  }
+
+  private literalPromiseValues(
+    list: ArrayLitExpr,
+    wanted: Type | undefined,
+    word: string,
+    module: int,
+  ): PromiseValues | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const elements = tree.elementsOf(list.elementsList);
+    if (elements.length == 0) {
+      if (wanted == undefined) {
+        this.expressionTypes.errors.write(
+          module,
+          list.loc,
+          Code.PromiseListNoType,
+          { word },
+        );
+
+        return undefined;
+      }
+
+      return { element: wanted, tuple: [] };
+    }
+
+    const types: Type[] = [];
+
+    for (const element of tree.elementsOf(list.elementsList)) {
+      const expr = tree.exprOf(element.exprId);
+      const type = this.expressionTypes.expressionTyping.typed(
+        expr,
+        undefined,
+        module,
+      );
+      if (type.kind == TypeKind.Error || !this.isPlainPromised(type)) {
+        return undefined;
+      }
+      if (type.kind == TypeKind.Void) {
+        this.expressionTypes.errors.write(
+          module,
+          tree.exprOf(element.exprId).loc,
+          Code.PromiseVoidGiven,
+          {
+            word,
+          },
+        );
+
+        return undefined;
+      }
+
+      types.push(this.expressionTypes.types.typeQuestions.apparent(type));
+    }
+
+    const common = this.commonPromised(types);
+    if (common != undefined) {
+      return {
+        element: this.expressionTypes.promiseStaticTypes.awaitedValue(common),
+        tuple: [],
+      };
+    }
+
+    return {
+      tuple: types.map((type) =>
+        this.expressionTypes.promiseStaticTypes.awaitedValue(type),
+      ),
+    };
+  }
+
+  private commonPromised(types: Read<Type[]>): Type | undefined {
+    let common: Type | undefined = types[0];
+
+    for (const type of types) {
+      if (common != undefined && common.id != type.id) {
+        common = this.expressionTypes.types.typeUnifier.unify(common, type);
+      }
+    }
+
+    if (common == undefined || common.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return common;
+  }
+
+  private readonly settledElement(
+    element: Type | undefined,
+    wanted: Type | undefined,
+  ): Type {
+    const nothing = this.expressionTypes.types.store.plain(TypeKind.Void);
+    if (element == undefined) {
+      return nothing;
+    }
+    if (element.kind != TypeKind.Never) {
+      return element;
+    }
+
+    return wanted ?? nothing;
+  }
+
+  private allResult(
+    values: Read<PromiseValues>,
+    wanted: Type | undefined,
+    list: Expr,
+    module: int,
+  ): Type {
+    if (values.tuple.length > 0) {
+      if (values.tuple.some((type) => type.kind == TypeKind.Void)) {
+        this.expressionTypes.errors.write(
+          module,
+          list.loc,
+          Code.PromiseAllVoid,
+          kNoDetails,
+        );
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+
+      return this.expressionTypes.types.store.promiseOf(
+        this.expressionTypes.types.store.plainTuple(values.tuple.slice()),
+      );
+    }
+
+    const element = this.settledElement(values.element, wanted);
+    if (element.kind == TypeKind.Void) {
+      return this.expressionTypes.types.store.promiseOf(element);
+    }
+
+    return this.expressionTypes.types.store.promiseOf(
+      this.expressionTypes.types.store.arrayOf(element),
+    );
+  }
+
+  private raceResult(
+    values: Read<PromiseValues>,
+    wanted: Type | undefined,
+    list: Expr,
+    word: string,
+    module: int,
+  ): Type {
+    let joined = values.element ?? values.tuple[0];
+
+    for (const part of values.tuple) {
+      const next = this.expressionTypes.promiseStaticTypes.raceJoin(
+        joined,
+        part,
+      );
+      if (joined != undefined && next == undefined) {
+        this.expressionTypes.errors.write(
+          module,
+          list.loc,
+          Code.PromiseRaceDiffer,
+          {
+            word,
+            first: this.expressionTypes.types.typeText.typeText(joined),
+            second: this.expressionTypes.types.typeText.typeText(part),
+          },
+        );
+
+        return this.expressionTypes.types.store.plain(TypeKind.Error);
+      }
+
+      joined = next;
+    }
+
+    return this.expressionTypes.types.store.promiseOf(
+      this.settledElement(joined, wanted),
+    );
+  }
+}

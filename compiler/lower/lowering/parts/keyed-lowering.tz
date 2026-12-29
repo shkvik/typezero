@@ -1,0 +1,437 @@
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
+import {
+  IndexExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kIntType,
+  kPointerType,
+  kStringType,
+  kTextModule,
+} from "../const/lowering.const.tz";
+import {
+  BodyKind,
+  ClassLayout,
+  Frame,
+  IrValue,
+  RuntimeTarget,
+  LayoutField,
+} from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class KeyedLowering {
+  private readonly keyedFinders: Map<string, IrCallee>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.keyedFinders = new Map<string, IrCallee>();
+  }
+
+  public keyedIndexed(
+    frame: Frame,
+    expr: IndexExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const named = this.lowering.keyedWriteLowering.namedTarget(frame, expr);
+    if (
+      named.kind == ExprKind.Member &&
+      this.lowering.chainLowering.typeOf(named) != undefined
+    ) {
+      return this.lowering.textLowering.memberValue(frame, named);
+    }
+
+    const indexExpr = tree.exprOf(expr.indexId);
+    const keyType = this.lowering.chainLowering.typeIn(frame, indexExpr);
+    const layout = this.lowering.layoutLowering.layoutOf(object);
+    const names = this.keyNames(this.widenedKey(keyType), layout);
+    const fields = this.namedFields(layout, names);
+    const first = fields[0];
+    if (layout == undefined || first == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "an index on type object",
+      );
+
+      return undefined;
+    }
+
+    const isSameKind = fields.every((field) => field.ir == first.ir);
+    if (!isSameKind) {
+      return this.keyedMixed(frame, expr, fields);
+    }
+
+    const objectExpr = tree.exprOf(expr.objectId);
+    const holder = this.lowering.expressionLowering.value(frame, objectExpr);
+    const exprIndex = tree.exprOf(expr.indexId);
+    const key = this.lowering.expressionLowering.value(frame, exprIndex);
+    if (holder == undefined || key == undefined) {
+      return undefined;
+    }
+
+    const isHolding = fields.some(
+      (field) =>
+        this.lowering.actPartLowering.heldByField(field.type) != undefined,
+    );
+    if (isHolding) {
+      return this.keyedField(frame, expr, holder, key, names);
+    }
+
+    const finder = this.keyedFinder(frame.module, layout, names);
+    const text = frame.made.extract(key.value, 0);
+    const meta = frame.made.extract(key.value, 1);
+    const address = this.lowering.recordLowering.recordAddress(frame, holder);
+    const pointer = frame.made.call(finder, [address, text, meta]);
+    const loaded: IrValue = {
+      type: first.ir,
+      value: frame.made.load(first.ir, pointer),
+      tz: first.type,
+    };
+
+    this.lowering.memoryLowering.dropping(frame, key);
+    this.lowering.memoryLowering.dropping(frame, holder);
+
+    return loaded;
+  }
+
+  public isKeptByObject(
+    frame: Frame,
+    given: Expr,
+    value: Read<IrValue>,
+  ): boolean {
+    if (
+      given.kind != ExprKind.Index ||
+      this.lowering.loweringContext.binding.size == 0
+    ) {
+      return false;
+    }
+
+    const tree = this.lowering.values.types.program.tree;
+    const object = this.lowering.chainLowering.typeIn(
+      frame,
+      tree.exprOf(given.objectId),
+    );
+    const isLook = value.owned != true && value.ownedFlag == undefined;
+
+    return (
+      isLook &&
+      object != undefined &&
+      this.lowering.keyedWriteLowering.isKeyedObject(object) &&
+      value.isStatic != true &&
+      this.lowering.memoryLowering.isManaged(value.tz) &&
+      !this.lowering.values.traitTypes.isCopy(value.tz)
+    );
+  }
+
+  public readonly namedFields(
+    layout: Read<ClassLayout | undefined>,
+    names: Read<string[]>,
+  ): LayoutField[] {
+    if (layout == undefined) {
+      return [];
+    }
+
+    return this.lowering.layoutLowering
+      .fieldsOf(layout)
+      .filter((field) => names.includes(field.name));
+  }
+
+  private keyedMixed(
+    frame: Frame,
+    expr: IndexExpr,
+    fields: Read<LayoutField[]>,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const wanted = this.lowering.chainLowering.typeIn(frame, expr);
+    const isCopied = fields.every((field) =>
+      this.lowering.values.traitTypes.isCopy(field.type),
+    );
+    if (
+      wanted == undefined ||
+      !this.lowering.boxLowering.isBoxed(wanted) ||
+      !isCopied
+    ) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "an index on these fields",
+      );
+
+      return undefined;
+    }
+
+    const holder = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(expr.objectId),
+    );
+    const key = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(expr.indexId),
+    );
+    if (holder == undefined || key == undefined) {
+      return undefined;
+    }
+
+    const address = this.lowering.recordLowering.recordAddress(frame, holder);
+    const end = frame.made.block("keyed.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+
+    for (const field of fields) {
+      const isLast = values.length == fields.length - 1;
+      let next = end;
+      if (!isLast) {
+        next = this.keyTested(frame, key, field.name);
+      }
+
+      const name = field.name;
+      const place = this.lowering.classObjectLowering.fieldAt(
+        frame,
+        address,
+        holder.tz,
+        name,
+        expr.loc,
+      );
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const own = this.lowering.memoryLowering.owning(
+        frame,
+        this.lowering.assignmentLowering.loaded(frame, place),
+      );
+      const boxed = this.lowering.numberLowering.converted(
+        frame,
+        own,
+        wanted,
+        expr.loc,
+      );
+      if (boxed == undefined) {
+        return undefined;
+      }
+
+      values.push(boxed.value);
+      blocks.push(frame.made.currentBlock());
+      frame.made.branch(end);
+      if (!isLast) {
+        frame.made.open(next);
+      }
+    }
+
+    frame.made.open(end);
+    this.lowering.memoryLowering.dropping(frame, key);
+    this.lowering.memoryLowering.dropping(frame, holder);
+
+    const value = frame.made.phi(kPointerType, values, blocks);
+
+    return { type: kPointerType, value, tz: wanted, owned: true };
+  }
+
+  private keyedField(
+    frame: Frame,
+    expr: IndexExpr,
+    holder: IrValue,
+    key: IrValue,
+    names: Read<string[]>,
+  ): IrValue | undefined {
+    const address = this.lowering.recordLowering.recordAddress(frame, holder);
+    const isGiven =
+      holder.owned == true && this.lowering.memoryLowering.isManaged(holder.tz);
+    const end = frame.made.block("keyed.end");
+    const values: LLVMValue[] = [];
+    const blocks: LLVMBlock[] = [];
+    let found: IrValue | undefined;
+
+    for (const name of names) {
+      const isLast = values.length == names.length - 1;
+      let next = end;
+      if (!isLast) {
+        next = this.keyTested(frame, key, name);
+      }
+
+      const place = this.lowering.classObjectLowering.fieldAt(
+        frame,
+        address,
+        holder.tz,
+        name,
+        expr.loc,
+      );
+      if (place == undefined) {
+        return undefined;
+      }
+
+      const loaded = this.lowering.classObjectLowering.seenAs(
+        frame,
+        this.lowering.assignmentLowering.loaded(frame, place),
+        expr,
+      );
+      found = loaded;
+      if (isGiven && this.lowering.ownDropLowering.isMovable(loaded)) {
+        found = this.lowering.ownDropLowering.emptiedField(
+          frame,
+          place,
+          loaded,
+        );
+      }
+
+      values.push(found.value);
+      blocks.push(frame.made.currentBlock());
+      frame.made.branch(end);
+      if (!isLast) {
+        frame.made.open(next);
+      }
+    }
+
+    frame.made.open(end);
+    this.lowering.memoryLowering.dropping(frame, key);
+    if (found == undefined) {
+      return undefined;
+    }
+
+    const { type, tz, owned } = found;
+    const value = frame.made.phi(type, values, blocks);
+    const met: IrValue = { type, value, tz, owned };
+    if (owned == true) {
+      this.lowering.ownDropLowering.restDropped(frame, holder, address);
+
+      return met;
+    }
+    if (isGiven || holder.ownedFlag != undefined) {
+      return this.lowering.ownDropLowering.copiedPart(frame, holder, met);
+    }
+
+    return met;
+  }
+
+  public keyTested(
+    frame: Read<Frame>,
+    key: Read<IrValue>,
+    name: string,
+  ): LLVMBlock {
+    const found = frame.made.block("keyed.found");
+    const next = frame.made.block("keyed.next");
+    const target: RuntimeTarget = { module: kTextModule, name: "equals" };
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+    const given: IrValue = { type: kStringType, value: key.value, tz: string };
+    const args = [given, this.lowering.stringLowering.stringValue(name)];
+    const same = this.lowering.genericLowering.runtimeFunctionCall(
+      frame,
+      target,
+      [],
+      args,
+      0,
+    );
+    if (same != undefined) {
+      frame.made.conditionalBranch(same.value, found, next);
+    }
+
+    frame.made.open(found);
+
+    return next;
+  }
+
+  public readonly keyNames(
+    type: Type,
+    layout: Read<ClassLayout | undefined>,
+  ): string[] {
+    const literals = this.lowering.failureLowering.textLiterals(type);
+    if (
+      literals.length > 0 ||
+      layout == undefined ||
+      !this.lowering.typeLowering.isString(type)
+    ) {
+      return literals;
+    }
+
+    return this.lowering.layoutLowering
+      .fieldsOf(layout)
+      .map((field) => field.name);
+  }
+
+  public readonly widenedKey(type: Type | undefined): Type {
+    if (type == undefined) {
+      return this.lowering.values.types.store.plain(TypeKind.Never);
+    }
+
+    return type;
+  }
+
+  public keyedFinder(
+    module: int,
+    layout: Read<ClassLayout>,
+    names: Read<string[]>,
+  ): IrCallee {
+    const key = `${layout.struct} ${names.join(" ")}`;
+    const known = this.keyedFinders.get(key);
+    if (known != undefined) {
+      return known;
+    }
+
+    const name = this.lowering.ir.uniqueName("tz.keyed.");
+    const params = [kPointerType, kPointerType, kIntType];
+    const role = CalleeKind.FieldFound;
+    const made = this.lowering.ledgerLowering.roleFunction(
+      name,
+      kPointerType,
+      params,
+      role,
+    );
+    const object = made.param(0);
+    const text = made.param(1);
+    const meta = made.param(2);
+    const inner: Frame = {
+      made,
+      id: this.lowering.framePlaces.frameId(),
+      module,
+      body: { kind: BodyKind.Helper },
+      loops: [],
+      scopes: [],
+    };
+    const string = this.lowering.values.types.store.plain(TypeKind.String);
+    const half = made.insert(this.lowering.ir.zero(kStringType), text, 0);
+    const joined = made.insert(half, meta, 1);
+    const given: IrValue = { type: kStringType, value: joined, tz: string };
+    const target: RuntimeTarget = { module: kTextModule, name: "equals" };
+    let fallback: LLVMValue = made.field(layout.struct, object, 0);
+
+    for (const one of names) {
+      const field = this.lowering.layoutLowering.layoutField(layout, one);
+      if (field == undefined) {
+        continue;
+      }
+
+      const literal = this.lowering.stringLowering.stringValue(one);
+      const args = [given, literal];
+      const same = this.lowering.genericLowering.runtimeFunctionCall(
+        inner,
+        target,
+        [],
+        args,
+        0,
+      );
+      if (same == undefined) {
+        continue;
+      }
+
+      const found = made.block("keyed.found");
+      const next = made.block("keyed.next");
+
+      made.conditionalBranch(same.value, found, next);
+      made.open(found);
+      made.returned(made.field(layout.struct, object, field.index));
+      made.open(next);
+      fallback = made.field(layout.struct, object, 0);
+    }
+
+    made.finishValue(fallback);
+    this.keyedFinders.set(key, made.callee);
+
+    return made.callee;
+  }
+}

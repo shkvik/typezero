@@ -1,0 +1,238 @@
+import { Code } from "../../../../../diagnostic/code.tz";
+import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
+import { TypeRef } from "../../../../../program/ast/types/ast.types.types.tz";
+import { SymbolKind } from "../../../../../program/scopes/types/scopes.types.tz";
+import {
+  DictKind,
+  FieldForm,
+  ObjectField,
+  Type,
+  TypeKind,
+} from "../../../../../program/type/types/type.types.tz";
+import {
+  TypeContext,
+  TypePlace,
+} from "../../../type-resolver/types/type-resolver.types.tz";
+import { TypeSystem } from "../../type-system.tz";
+
+export class ResolverRules {
+  constructor(private readonly typeSystem: TypeSystem) {}
+
+  public value(ref: TypeRef, context: Read<TypeContext>): Type {
+    const type = this.typeSystem.typeResolver.resolve(ref, context);
+    if (type.kind == TypeKind.Void && !this.isArgument(ref, context)) {
+      this.typeSystem.typeResolver.report(
+        context.module,
+        ref.loc,
+        Code.VoidPlace,
+        kNoDetails,
+      );
+
+      return this.typeSystem.store.plain(TypeKind.Error);
+    }
+
+    return this.present(ref, type, context);
+  }
+
+  private isArgument(ref: TypeRef, context: Read<TypeContext>): boolean {
+    const record = this.typeSystem.moduleTypeResolver.record(context.module);
+    const symbol = record?.uses.get(ref.loc)?.symbol;
+
+    return symbol != undefined && symbol.kind == SymbolKind.TypeParameter;
+  }
+
+  public present(ref: TypeRef, type: Type, context: Read<TypeContext>): Type {
+    if (type.kind != TypeKind.Undefined || this.isLibrary(context.module)) {
+      return type;
+    }
+
+    this.typeSystem.typeResolver.report(
+      context.module,
+      ref.loc,
+      Code.UndefinedAlone,
+      kNoDetails,
+    );
+
+    return this.typeSystem.store.plain(TypeKind.Error);
+  }
+
+  public isLibrary(module: int): boolean {
+    const record = this.typeSystem.moduleTypeResolver.record(module);
+
+    return record != undefined && record.library;
+  }
+
+  public genericArguments(
+    refs: Read<TypeRef[]>,
+    values: int,
+    context: Read<TypeContext>,
+  ): Type[] {
+    const types: Type[] = [];
+
+    for (const ref of refs) {
+      const type = this.argument(ref, types.length < values, context);
+
+      types.push(type);
+    }
+
+    return types;
+  }
+
+  private argument(
+    ref: TypeRef,
+    isValue: boolean,
+    context: Read<TypeContext>,
+  ): Type {
+    if (isValue) {
+      return this.value(ref, context);
+    }
+
+    return this.typeSystem.typeResolver.resolve(ref, context);
+  }
+
+  public promised(ref: TypeRef, value: Type, context: Read<TypeContext>): Type {
+    const tree = this.typeSystem.program.tree;
+
+    const written = tree.typeRefsOf(ref.argsList)[0] ?? ref;
+    const present = this.present(written, value, context);
+
+    return this.typeSystem.store.promiseOf(present);
+  }
+
+  public listOf(
+    ref: TypeRef,
+    item: Type,
+    readonly: boolean,
+    context: Read<TypeContext>,
+  ): Type {
+    if (item.kind == TypeKind.Void || item.kind == TypeKind.Undefined) {
+      return this.nothingList(ref, item, context);
+    }
+    if (readonly) {
+      return this.typeSystem.store.readonlyArrayOf(item);
+    }
+
+    return this.typeSystem.store.arrayOf(item);
+  }
+
+  private nothingList(
+    ref: TypeRef,
+    item: Type,
+    context: Read<TypeContext>,
+  ): Type {
+    const word = this.typeSystem.typeText.typeText(item);
+
+    this.typeSystem.typeResolver.report(
+      context.module,
+      ref.loc,
+      Code.ArrayOfNothing,
+      { word },
+    );
+
+    return this.typeSystem.store.plain(TypeKind.Error);
+  }
+
+  public keyed(
+    ref: TypeRef,
+    key: Type,
+    value: Type,
+    context: Read<TypeContext>,
+  ): Type {
+    const tree = this.typeSystem.program.tree;
+
+    const parts = this.typeSystem.operationResolver.resolverPartsOf(key);
+    const texts = parts.every((part) =>
+      this.typeSystem.operationResolver.isText(part),
+    );
+    if (parts.every((part) => part.kind == TypeKind.Literal) && texts) {
+      return this.fieldPerKey(parts, value);
+    }
+    if (texts || key.kind == TypeKind.Error) {
+      return this.typeSystem.store.dictOf(DictKind.Record, key, value);
+    }
+
+    const written = tree.typeRefsOf(ref.argsList)[0] ?? ref;
+    const code = this.keyCode(key);
+    const word = this.typeSystem.typeText.typeText(key);
+    const other = this.typeSystem.typeText.typeText(value);
+
+    this.typeSystem.typeResolver.report(context.module, written.loc, code, {
+      word,
+      other,
+    });
+
+    return this.typeSystem.store.plain(TypeKind.Error);
+  }
+
+  private fieldPerKey(keys: Read<Type[]>, value: Type): Type {
+    const type = this.typeSystem.operationResolver.withoutUndefined(value);
+    const optional = type.id != value.id;
+    const fields: ObjectField[] = [];
+
+    for (const key of keys) {
+      if (key.kind == TypeKind.Literal) {
+        fields.push({
+          name: key.text,
+          type,
+          optional,
+          readonly: false,
+          form: FieldForm.Value,
+        });
+      }
+    }
+
+    return this.typeSystem.store.objectOf(fields);
+  }
+
+  private readonly keyCode(key: Type): Code {
+    if (key.kind == TypeKind.Int || key.kind == TypeKind.Double) {
+      return Code.RecordNumberKeys;
+    }
+
+    return Code.RecordKeys;
+  }
+
+  public inferred(ref: TypeRef, context: Read<TypeContext>): Type {
+    if (context.place == TypePlace.Pattern) {
+      return this.typeSystem.store.typeParameter(
+        context.module,
+        ref.loc,
+        ref.name,
+      );
+    }
+
+    this.typeSystem.typeResolver.report(
+      context.module,
+      ref.loc,
+      Code.InferPlace,
+      kNoDetails,
+    );
+
+    return this.typeSystem.store.plain(TypeKind.Error);
+  }
+
+  public refusedNull(ref: TypeRef, context: Read<TypeContext>): Type {
+    if (!this.isLibrary(context.module)) {
+      this.typeSystem.typeResolver.report(
+        context.module,
+        ref.loc,
+        Code.NullType,
+        kNoDetails,
+      );
+    }
+
+    return this.typeSystem.store.plain(TypeKind.Error);
+  }
+
+  public readonly placed(
+    context: Read<TypeContext>,
+    place: TypePlace,
+  ): TypeContext {
+    const bindings = new Map<int, Type>(context.bindings);
+    if (context.place == TypePlace.Pattern) {
+      return { module: context.module, bindings, place: context.place };
+    }
+
+    return { module: context.module, bindings, place };
+  }
+}

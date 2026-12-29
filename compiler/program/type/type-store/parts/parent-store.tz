@@ -1,0 +1,36 @@
+import { Type } from "../../types/type.types.tz";
+
+export class ParentStore {
+  private readonly constraints: Map<int, Type>;
+  private readonly parents: Map<int, readonly Type[]>;
+
+  constructor() {
+    this.constraints = new Map<int, Type>();
+    this.parents = new Map<int, readonly Type[]>();
+  }
+
+  public inherit(instance: Type, parents: Own<Type[]>): void {
+    this.parents.set(instance.id, parents);
+  }
+
+  public readonly hasParents(instance: Type): boolean {
+    return this.parents.has(instance.id);
+  }
+
+  public readonly parentsOf(instance: Type): Type[] {
+    const known = this.parents.get(instance.id);
+    if (known == undefined) {
+      return [];
+    }
+
+    return known.slice();
+  }
+
+  public constrain(parameter: Type, constraint: Type): void {
+    this.constraints.set(parameter.id, constraint);
+  }
+
+  public readonly constraintOf(parameter: Type): Type | undefined {
+    return this.constraints.get(parameter.id);
+  }
+}

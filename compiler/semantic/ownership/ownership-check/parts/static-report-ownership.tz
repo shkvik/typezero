@@ -1,0 +1,171 @@
+import { StaticCheck } from "../types/ownership-check.types.tz";
+import { kNobody } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class StaticReportOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public reportStaticCalls(): void {
+    this.ownershipCheck.staticWriteOwnership.reportLentGlobals();
+    this.ownershipCheck.staleLookOwnership.reportEarlyCalls();
+    const count =
+      this.ownershipCheck.ownershipCheckContext.staticChecks.length +
+      this.ownershipCheck.ownershipCheckContext.lookChecks.length +
+      this.ownershipCheck.ownershipCheckContext.givenChecks.length +
+      this.ownershipCheck.ownershipCheckContext.topMoves.length +
+      this.ownershipCheck.ownershipCheckContext.sharedLooks.size;
+    if (count == 0) {
+      return;
+    }
+
+    this.spreadStaticWrites();
+
+    this.ownershipCheck.topMoveOwnership.reportTopMoves();
+    this.ownershipCheck.topMoveOwnership.reportMovedCalls();
+
+    const reported =
+      this.ownershipCheck.staticLookOwnership.reportStaticLooks();
+    const checks =
+      this.ownershipCheck.ownershipCheckContext.staticChecks.splice(
+        0,
+        this.ownershipCheck.ownershipCheckContext.staticChecks.length,
+      );
+
+    for (const check of checks) {
+      if (!this.isLoanBroken(check)) {
+        continue;
+      }
+
+      reported.add(`${check.home} ${check.loc}`);
+      this.ownershipCheck.errors.write(check.home, check.loc, check.code, {
+        word: check.word,
+        other: check.other,
+        first: check.first,
+        second: check.second,
+      });
+    }
+
+    this.ownershipCheck.givenStaticOwnership.reportGivenStatics(reported);
+    this.ownershipCheck.staleLookOwnership.reportStaleLooks(reported);
+  }
+
+  private readonly isLoanBroken(check: Read<StaticCheck>): boolean {
+    const isLook = check.borrower != kNobody;
+    if (!isLook) {
+      return this.isChangedBy(check.callees, check.key);
+    }
+
+    return this.isLookChangedBy(check.callees, check.borrower);
+  }
+
+  public readonly isLookChangedBy(callees: Read<int[]>, look: int): boolean {
+    return this.ownershipCheck.sharedLookOwnership
+      .touching(look)
+      .some((key) => {
+        const isOther = key != look;
+
+        return isOther && this.isKeyChangedBy(callees, key);
+      });
+  }
+
+  public readonly isChangedBy(callees: Read<int[]>, key: int): boolean {
+    return this.ownershipCheck.sharedLookOwnership
+      .touching(key)
+      .some((one) => this.isKeyChangedBy(callees, one));
+  }
+
+  private readonly isKeyChangedBy(callees: Read<int[]>, key: int): boolean {
+    const isWritten =
+      this.ownershipCheck.ownershipCheckContext.writtenInFunctions.has(key);
+    if (!isWritten) {
+      return false;
+    }
+
+    for (const callee of callees) {
+      const writes =
+        this.ownershipCheck.ownershipCheckContext.staticWrites.get(callee);
+      if (writes != undefined && writes.has(key)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private spreadStaticWrites(): void {
+    const callers = Array.from(
+      this.ownershipCheck.ownershipCheckContext.staticCalls.keys(),
+    );
+    let isGrowing: boolean = true;
+
+    while (isGrowing) {
+      isGrowing = false;
+
+      for (const caller of callers) {
+        if (this.spreadInto(caller)) {
+          isGrowing = true;
+        }
+      }
+    }
+  }
+
+  private spreadInto(caller: int): boolean {
+    const callees = this.ownershipCheck.staticCallOwnership.calleesOf(caller);
+    let isGrown: boolean = false;
+
+    for (const callee of callees) {
+      const keys = this.writesOf(callee);
+
+      for (const key of keys) {
+        if (this.ownershipCheck.staticCallOwnership.addWrite(caller, key)) {
+          isGrown = true;
+        }
+      }
+
+      for (const key of this.ownershipCheck.staticLookOwnership.looksOf(
+        callee,
+      )) {
+        const isGiven =
+          this.ownershipCheck.ownershipCheckContext.givenStatics.has(key) ||
+          this.ownershipCheck.ownershipCheckContext.sharedLooks.has(key);
+        if (
+          isGiven &&
+          this.ownershipCheck.staticLookOwnership.addStaticLook(caller, key)
+        ) {
+          isGrown = true;
+        }
+      }
+
+      const isPassing =
+        this.ownershipCheck.openCodeOwnership.isOpenCode(caller) &&
+        this.ownershipCheck.topMoveOwnership.isPassingCode(callee);
+      if (isPassing) {
+        continue;
+      }
+
+      for (const key of this.ownershipCheck.topMoveOwnership.usesOf(callee)) {
+        const isMoved =
+          this.ownershipCheck.ownershipCheckContext.movedStatics.has(key) ||
+          this.ownershipCheck.ownershipCheckContext.sharedLooks.has(key);
+        if (
+          isMoved &&
+          this.ownershipCheck.topMoveOwnership.addUse(caller, key)
+        ) {
+          isGrown = true;
+        }
+      }
+    }
+
+    return isGrown;
+  }
+
+  private readonly writesOf(id: int): int[] {
+    const known =
+      this.ownershipCheck.ownershipCheckContext.staticWrites.get(id);
+    if (known == undefined) {
+      return [];
+    }
+
+    return Array.from(known);
+  }
+}

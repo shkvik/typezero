@@ -1,0 +1,319 @@
+import {
+  ClassDecl,
+  FieldKind,
+} from "../../../program/ast/types/ast.types.classes.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  StaticField,
+  StaticOwner,
+} from "../../../semantic/code/expression-types/types/expression-types.types.tz";
+import { kNoOwner, kPointerType } from "../const/lowering.const.tz";
+import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class ClassStaticLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public staticGlobals(module: int, decl: ClassDecl): void {
+    const fields = this.lowering.values.classTypes.staticFieldsOf(module, decl);
+
+    for (const field of fields) {
+      const type = this.lowering.typeLowering.irType(field.type);
+      if (type == undefined) {
+        const kind = this.lowering.typeLowering.kindName(field.type);
+
+        this.lowering.unloweredNotes.notLowered(
+          module,
+          field.loc,
+          `a static field of type ${kind}`,
+        );
+
+        continue;
+      }
+
+      const name = `tz.s${module}.${field.loc}`;
+      const zero = this.lowering.ir.zero(type);
+      const pointer = this.lowering.ir.global(name, type, zero, false);
+      const key = this.lowering.framePlaces.placeKey(module, field.loc);
+      const place: Place = { pointer, type, tz: field.type, owner: kNoOwner };
+
+      this.lowering.loweringContext.places.set(key, place);
+      const noted = this.lowering.ledgerLowering.ledgerType(field.type);
+      const isNullable =
+        this.lowering.optionalLowering.optionalInner(field.type) != undefined;
+
+      this.lowering.loweringContext.ledger.globalMade({
+        value: pointer,
+        hold: noted.hold,
+        shape: noted.shape,
+        isFixed: false,
+        isKept: false,
+        isNullable,
+      });
+
+      if (this.lowering.memoryLowering.isManaged(field.type)) {
+        this.lowering.loweringContext.managedGlobals.push(place);
+      }
+    }
+  }
+
+  public staticsInitialized(frame: Frame, decl: ClassDecl): void {
+    const tree = this.lowering.values.types.program.tree;
+
+    for (const field of tree.fieldsOf(decl.fieldsList)) {
+      const init = tree.exprAt(field.initId);
+      if (field.form != FieldKind.Static || init == undefined) {
+        continue;
+      }
+
+      const key = this.lowering.framePlaces.placeKey(frame.module, field.loc);
+      const known = this.lowering.loweringContext.places.get(key);
+      const place = this.lowering.statementLowering.globalOrNone(known);
+      if (place == undefined) {
+        this.lowering.unloweredNotes.notLowered(
+          frame.module,
+          field.loc,
+          "a static field here",
+        );
+
+        continue;
+      }
+
+      const given = this.lowering.arrayLiteralLowering.wantedValue(
+        frame,
+        init,
+        place.tz,
+      );
+      if (given == undefined) {
+        continue;
+      }
+
+      const value = this.lowering.numberLowering.converted(
+        frame,
+        given,
+        place.tz,
+        init.loc,
+      );
+      if (value != undefined) {
+        this.lowering.variableLowering.initialized(frame, place, value);
+      }
+    }
+  }
+
+  public staticPlace(
+    frame: Read<Frame>,
+    expr: MemberExpr,
+    field: StaticField,
+  ): Place | undefined {
+    const key = this.lowering.framePlaces.placeKey(field.module, field.loc);
+    const known = this.lowering.loweringContext.places.get(key);
+    const place = this.lowering.statementLowering.globalOrNone(known);
+    if (place == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        expr.loc,
+        "a static field here",
+      );
+    }
+
+    return place;
+  }
+
+  public staticFieldValue(
+    frame: Frame,
+    expr: MemberExpr,
+    field: StaticField,
+  ): IrValue | undefined {
+    const place = this.staticPlace(frame, expr, field);
+    if (place == undefined) {
+      return undefined;
+    }
+
+    const loaded = this.lowering.assignmentLowering.loaded(frame, place);
+    const seen = this.lowering.chainLowering.typeOf(expr);
+    if (seen == undefined || seen.kind == TypeKind.Error) {
+      return loaded;
+    }
+
+    const seenType = this.lowering.typeLowering.irType(seen);
+    if (seenType == undefined) {
+      return loaded;
+    }
+    if (
+      seenType == place.type &&
+      !this.lowering.classObjectLowering.isOtherForm(loaded.tz, seen)
+    ) {
+      return this.lowering.arenaLowering.retyped(loaded, loaded.type, seen);
+    }
+
+    return this.lowering.numberLowering.converted(
+      frame,
+      loaded,
+      seen,
+      expr.loc,
+    );
+  }
+
+  public staticMethodOf(
+    frame: Read<Frame>,
+    callee: MemberExpr,
+  ): FunctionDecl | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const owner = this.lowering.values.classTypes.classOfName(
+      object,
+      frame.module,
+    );
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    const name = callee.name;
+    const methods = this.lowering.values.types.methodIndex.classMethodsNamed(
+      owner.decl,
+      name,
+    );
+
+    return methods.find((one) =>
+      this.lowering.values.types.classRules.isStaticMethod(one),
+    );
+  }
+
+  public isStaticFunction(frame: Read<Frame>, callee: MemberExpr): boolean {
+    const field = this.lowering.values.classTypes.staticFieldOf(
+      callee,
+      frame.module,
+    );
+    if (field == undefined) {
+      return false;
+    }
+
+    return (
+      this.lowering.chainLowering.functionInside(field.type)?.kind ==
+      TypeKind.Function
+    );
+  }
+
+  public calledType(frame: Frame, callee: Expr): Type | undefined {
+    const known = this.lowering.chainLowering.typeOf(callee);
+    if (known != undefined || callee.kind != ExprKind.Member) {
+      return known;
+    }
+
+    const field = this.lowering.values.classTypes.staticFieldOf(
+      callee,
+      frame.module,
+    );
+    if (field != undefined) {
+      return field.type;
+    }
+
+    const holder = this.lowering.values.types.program.tree.exprOf(
+      callee.objectId,
+    );
+    const object = this.lowering.chainLowering.typeIn(frame, holder);
+    if (object == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.callLowering.fieldTypeIn(object, callee.name);
+  }
+
+  public staticMethodCall(
+    frame: Frame,
+    call: CallExpr,
+    callee: MemberExpr,
+    fn: FunctionDecl,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    const owner = this.lowering.values.classTypes.classOfName(
+      object,
+      frame.module,
+    );
+    const isGeneric = tree.typeParamsOf(fn.typeParamsList).length > 0;
+    if (owner == undefined || isGeneric) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a call of this static method",
+      );
+
+      return undefined;
+    }
+
+    const chosen = this.lowering.values.answers.chosenOf(call);
+    if (chosen == undefined) {
+      return this.ownerStaticCall(frame, call, owner, fn);
+    }
+
+    return this.ownerStaticCall(frame, call, owner, tree.functionOf(chosen));
+  }
+
+  private ownerStaticCall(
+    frame: Frame,
+    call: CallExpr,
+    owner: StaticOwner,
+    fn: FunctionDecl,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const shape = this.lowering.classLowering.methodShape(owner.module, fn);
+    if (shape == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this call",
+      );
+
+      return undefined;
+    }
+
+    const kept: IrValue[] = [];
+    const args = this.lowering.callLowering.callArguments(
+      frame,
+      tree.argumentsOf(call.argsList),
+      shape,
+      call.loc,
+      fn,
+      kept,
+    );
+    const result = this.lowering.typeLowering.irType(shape.result);
+    const params = this.lowering.callLowering.shapeTypes(shape);
+    if (args == undefined || result == undefined || params == undefined) {
+      return undefined;
+    }
+
+    const name = this.lowering.classLowering.methodName(
+      owner.module,
+      owner.decl,
+      fn,
+    );
+    const all = [kPointerType].concat(params);
+    const declared = this.lowering.ir.declare(name, result, all);
+    const none = this.lowering.ir.zero(kPointerType);
+    const self = this.lowering.values.instanceTypes.declaredClassType(
+      owner.module,
+      owner.decl,
+    );
+
+    this.lowering.classLowering.runtimeMethodWanted(self, owner.decl, fn, name);
+
+    const value = frame.made.call(declared, [none].concat(args));
+    const answer: IrValue = { type: result, value, tz: shape.result };
+    const made = this.lowering.callLowering.callResult(frame, answer, fn, kept);
+
+    this.lowering.functionLowering.droppedAll(frame, kept);
+
+    return made;
+  }
+}

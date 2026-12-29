@@ -1,0 +1,64 @@
+import { ModuleTexts } from "../../load/module-texts/module-texts.tz";
+import {
+  ClassEntry,
+  FieldChoice,
+  NamePlace,
+  PartSource,
+  SlotPlace,
+} from "./types/foreign-fields.types.tz";
+
+export class ForeignFieldsContext {
+  isLast: boolean;
+  closureDepth: int;
+  isMoving: boolean;
+  isParted: boolean;
+  hasFields: boolean;
+  readonly assigned: Set<string>;
+  readonly chosen: FieldChoice[];
+  readonly guestModules: Set<int>;
+  readonly inits: Map<string, int>;
+  readonly kinIds: Map<int, int[]>;
+  readonly moduleTexts: ModuleTexts;
+  readonly childIds: Map<int, int[]>;
+  readonly classIds: Map<string, int>;
+  readonly kinRoots: Map<string, int>;
+  readonly methodHomes: Map<int, int>;
+  readonly stores: Map<string, string>;
+  readonly lookKeys: Map<int, string[]>;
+  readonly entries: Map<int, ClassEntry>;
+  readonly familyRoots: Map<string, int>;
+  readonly opened: Map<string, SlotPlace>;
+  readonly imports: Map<string, SlotPlace>;
+  readonly named: Map<string, NamePlace[]>;
+  readonly paramNeeds: Map<string, string[]>;
+  readonly methodNeeds: Map<string, string[]>;
+  readonly cells: Map<string, Map<string, PartSource>>;
+
+  constructor() {
+    this.isLast = false;
+    this.closureDepth = 0;
+    this.isMoving = false;
+    this.isParted = false;
+    this.hasFields = false;
+    this.assigned = new Set<string>();
+    this.chosen = [];
+    this.guestModules = new Set<int>();
+    this.inits = new Map<string, int>();
+    this.kinIds = new Map<int, int[]>();
+    this.moduleTexts = new ModuleTexts();
+    this.childIds = new Map<int, int[]>();
+    this.classIds = new Map<string, int>();
+    this.kinRoots = new Map<string, int>();
+    this.methodHomes = new Map<int, int>();
+    this.stores = new Map<string, string>();
+    this.lookKeys = new Map<int, string[]>();
+    this.entries = new Map<int, ClassEntry>();
+    this.familyRoots = new Map<string, int>();
+    this.opened = new Map<string, SlotPlace>();
+    this.imports = new Map<string, SlotPlace>();
+    this.named = new Map<string, NamePlace[]>();
+    this.paramNeeds = new Map<string, string[]>();
+    this.methodNeeds = new Map<string, string[]>();
+    this.cells = new Map<string, Map<string, PartSource>>();
+  }
+}
