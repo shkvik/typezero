@@ -403,7 +403,7 @@ export class CalleeOwnership {
   }
 
   private readonly receiverOf(fn: FunctionDecl): LoanKind {
-    if (fn.role?.isReadonly == true) {
+    if (this.ownershipCheck.values.readingTypes.isReading(fn)) {
       return LoanKind.Shared;
     }
 
@@ -455,6 +455,29 @@ export class CalleeOwnership {
       !isCursor &&
       found.some((one) => one.callee.receiver == LoanKind.Exclusive)
     );
+  }
+
+  public readonly methodDecls(object: Expr, method: string): int[] {
+    const parts =
+      this.ownershipCheck.unionCalleeOwnership.receiverParts(object);
+    const ids: int[] = [];
+
+    for (const part of parts) {
+      const found = this.ownershipCheck.libraryCalleeOwnership.methodSignatures(
+        part,
+        method,
+        0,
+      );
+
+      for (const one of found) {
+        const decl = this.declOf(one.callee);
+        if (decl != undefined) {
+          ids.push(decl.id);
+        }
+      }
+    }
+
+    return ids;
   }
 
   private readonly isOperandPlace(operand: Read<Operand>): boolean {

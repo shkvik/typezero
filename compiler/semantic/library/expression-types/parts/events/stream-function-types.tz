@@ -210,6 +210,8 @@ export class StreamFunctionTypes {
       return given;
     }
 
+    this.expressionTypes.iterableTypes.noteWalked(value, given);
+
     const chunk = this.fromChunk(given);
     if (chunk == undefined) {
       const word = this.expressionTypes.types.typeText.typeText(given);

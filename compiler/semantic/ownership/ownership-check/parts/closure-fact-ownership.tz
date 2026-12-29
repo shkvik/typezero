@@ -216,6 +216,10 @@ export class ClosureFactOwnership {
     return changed;
   }
 
+  public forgetCallbacks(): void {
+    this.callbackChanged.clear();
+  }
+
   public spreadFacts(fn: FunctionDecl, known: Read<int[]>, loc: int): void {
     const facts = this.closureFacts.get(fn.id);
     if (facts == undefined) {

@@ -1,9 +1,6 @@
 import { replace } from "tz:mem";
 import { Code } from "../../../../diagnostic/code.tz";
-import {
-  ClassDecl,
-  MethodKind,
-} from "../../../../program/ast/types/ast.types.classes.tz";
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
 import {
   BodySource,
   FunctionDecl,
@@ -35,7 +32,6 @@ import {
   Variable,
   VariableKind,
 } from "../types/ownership-check.types.tz";
-import { kThisKey } from "../const/ownership-check.const.tz";
 import { OwnershipCheck } from "../ownership-check.tz";
 
 export class FunctionOwnership {
@@ -186,6 +182,32 @@ export class FunctionOwnership {
       this.ownershipCheck.openCodeOwnership.noteForm(fn, shape);
     }
 
+    const frame = this.frameOf(fn, owner, callback);
+
+    if (isNested) {
+      this.copyOuter(frame);
+    }
+
+    const at = this.ownershipCheck.codeStepOwnership.startStep();
+    const fresh: FlowState = { moved: [], filled: [], isDead: false, at };
+    const saved = replace(
+      this.ownershipCheck.ownershipCheckContext.state,
+      fresh,
+    );
+    const bodyItem = tree.stmtsOf(body.bodyList);
+
+    this.runFrame(frame, bodyItem);
+    this.ownershipCheck.ownershipCheckContext.state = saved;
+  }
+
+  public frameOf(
+    fn: FunctionDecl,
+    owner: ClassDecl | undefined,
+    callback: CallbackMode,
+  ): FunctionFrame {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const shape = this.shapeOf(fn);
     const result = this.ownershipCheck.typedCalleeOwnership.writtenResult(
       fn,
       shape,
@@ -222,20 +244,7 @@ export class FunctionOwnership {
       }
     }
 
-    if (isNested) {
-      this.copyOuter(frame);
-    }
-
-    const at = this.ownershipCheck.codeStepOwnership.startStep();
-    const fresh: FlowState = { moved: [], filled: [], isDead: false, at };
-    const saved = replace(
-      this.ownershipCheck.ownershipCheckContext.state,
-      fresh,
-    );
-    const bodyItem = tree.stmtsOf(body.bodyList);
-
-    this.runFrame(frame, bodyItem);
-    this.ownershipCheck.ownershipCheckContext.state = saved;
+    return frame;
   }
 
   private runFrame(frame: Own<FunctionFrame>, items: Read<Stmt[]>): void {
@@ -287,22 +296,6 @@ export class FunctionOwnership {
     }
     if (fn.bodySource == BodySource.Foreign) {
       return;
-    }
-
-    const role = fn.role;
-    const isPlainMethod =
-      role != undefined &&
-      role.method == MethodKind.Instance &&
-      !role.isOverride &&
-      !role.isReadonly &&
-      frame.result != ResultMode.Mut;
-    const self = frame.variables.get(kThisKey);
-    if (isPlainMethod && self != undefined && !self.isChanged) {
-      this.ownershipCheck.hintOwnership.hint(
-        fn.loc,
-        "readonly-method",
-        fn.name,
-      );
     }
 
     for (const param of tree.paramsOf(fn.paramsList)) {

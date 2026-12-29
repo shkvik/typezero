@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { Code } from "../../../diagnostic/code.tz";
 import { TokenKind } from "../../../load/token/types/token.types.tz";
 import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { TypeKind, Type } from "../../../program/type/types/type.types.tz";
 import { kNoClass } from "../const/foreign-fields.const.tz";
 import { KnownCallee, Where, PartSlot } from "../types/foreign-fields.types.tz";
@@ -186,12 +187,22 @@ export class ForeignKin {
     return true;
   }
 
-  public readonly isReadFamily(id: int, name: string): boolean {
+  public readonly isReadFamily(id: int, method: FunctionDecl): boolean {
+    if (!this.foreignFields.values.readingTypes.isReading(method)) {
+      return false;
+    }
+
     for (const one of this.foreignFields.foreignFieldsContext.kinIds
       .get(id)
       ?.slice() ?? [id]) {
-      const fn = this.foreignFields.foreignCalls.methodNamed(one, name);
-      if (fn != undefined && fn.role?.isReadonly != true) {
+      const fn = this.foreignFields.foreignCalls.methodNamed(
+        one,
+        method.name,
+      );
+      if (
+        fn != undefined &&
+        !this.foreignFields.values.readingTypes.isReading(fn)
+      ) {
         return false;
       }
     }

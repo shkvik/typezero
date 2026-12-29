@@ -7,7 +7,7 @@ main.tz:25:11: error TZ4023: 'value' is a readonly array, so it cannot be change
 main.tz:31:11: error TZ4021: 'value.title' is only lent for reading here, so it cannot be changed
     value.title = "b";
           ^
-main.tz:32:5: error TZ4021: 'value' is only lent for reading here, so it cannot be changed
+main.tz:32:5: error TZ4021: 'value' is only lent for reading here, so it cannot be changed; 'rename' may change it (line 9)
     value.rename("c");
     ^
 main.tz:37:23: error TZ4021: 'values[...]' is only lent for reading here, so it cannot be changed

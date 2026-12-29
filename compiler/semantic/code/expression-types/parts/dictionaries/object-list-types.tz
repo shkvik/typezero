@@ -347,6 +347,8 @@ export class ObjectListTypes {
       source,
       module,
     );
+    this.expressionTypes.iterableTypes.noteWalked(source, peeked);
+
     const item = this.expressionTypes.iterableTypes.iteratedItem(peeked);
     if (item == undefined || item.kind != TypeKind.Tuple) {
       return undefined;

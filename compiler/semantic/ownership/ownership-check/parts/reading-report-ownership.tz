@@ -1,0 +1,218 @@
+import { basename } from "node:path";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { kComparedKeys } from "../../hidden-code/const/hidden-code.const.tz";
+import {
+  Expr,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FieldForm,
+  ObjectField,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { Code } from "../../../../diagnostic/code.tz";
+import { ChangeCause } from "../../../code/expression-types/types/reading.types.tz";
+import { FrameKind, Loan } from "../types/ownership-check.types.tz";
+import { kThisKey } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ReadingReportOwnership {
+  private changing: MemberExpr | undefined;
+  private readonly mistaken: Map<int, ChangeCause>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.changing = undefined;
+    this.mistaken = new Map<int, ChangeCause>();
+  }
+
+  public startChange(callee: MemberExpr): void {
+    this.changing = callee;
+  }
+
+  public endChange(): void {
+    this.changing = undefined;
+  }
+
+  public changeReason(): string {
+    const callee = this.changing;
+    if (callee == undefined) {
+      return "";
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const object = tree.exprOf(callee.objectId);
+    const decls = this.ownershipCheck.calleeOwnership.methodDecls(
+      object,
+      callee.name,
+    );
+
+    for (const id of decls) {
+      const fn = tree.functionOf(id);
+      if (this.ownershipCheck.values.readingTypes.isReading(fn)) {
+        continue;
+      }
+      if (fn.role?.method == MethodKind.Abstract) {
+        return this.bodilessText(callee.name);
+      }
+
+      const cause = this.ownershipCheck.values.readingTypes.causeOf(id);
+      if (cause != undefined && !this.isMade(cause.module)) {
+        const home = this.ownershipCheck.ownershipCheckContext.home;
+        const place = this.causeText(cause, home);
+
+        return `; '${callee.name}' may change it (${place})`;
+      }
+    }
+
+    if (decls.length == 0 && this.isFaceMethod(object, callee.name)) {
+      return this.bodilessText(callee.name);
+    }
+
+    return "";
+  }
+
+  private readonly bodilessText(name: string): string {
+    const advice = "write 'readonly' before it if it only reads";
+
+    return `; '${name}' has no body, so ${advice}`;
+  }
+
+  private readonly isFaceMethod(object: Expr, name: string): boolean {
+    const parts =
+      this.ownershipCheck.unionCalleeOwnership.receiverParts(object);
+
+    return parts.some(
+      (part) =>
+        part.kind == TypeKind.Object &&
+        this.ownershipCheck.values.types.store
+          .fieldsOf(part)
+          .some((field) => field.name == name && this.isBodiless(field)),
+    );
+  }
+
+  private readonly isBodiless(field: ObjectField): boolean {
+    return (
+      field.type.kind == TypeKind.Function && field.form == FieldForm.Value
+    );
+  }
+
+  private readonly isMade(module: int): boolean {
+    const home = this.ownershipCheck.values.types.program.modules[module];
+
+    return home == undefined || home.isLate || home.source.isLibrary;
+  }
+
+  private causeText(cause: ChangeCause, home: int): string {
+    const line = this.ownershipCheck.hintOwnership.lineIn(
+      cause.module,
+      cause.loc,
+    );
+    const module =
+      this.ownershipCheck.values.types.program.modules[cause.module];
+    if (cause.module == home || module == undefined) {
+      return `line ${line}`;
+    }
+
+    const file = basename(module.source.path);
+
+    return `${file}, line ${line}`;
+  }
+
+  public reportLatePromises(): void {
+    for (const module of this.ownershipCheck.values.types.program.modules) {
+      const errors = this.ownershipCheck.values.readingTypes.lateErrors(
+        module.id,
+      );
+
+      this.ownershipCheck.errors.writeAll(module.id, errors);
+    }
+
+    this.ownershipCheck.values.readingTypes.forgivePromises();
+  }
+
+  public reportCompared(): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const module of this.ownershipCheck.values.types.program.modules) {
+      if (!this.ownershipCheck.moduleOwnership.isChecked(module)) {
+        continue;
+      }
+
+      for (const item of tree.stmtsOf(module.file.itemsList)) {
+        if (item.kind == StmtKind.Class) {
+          this.reportComparedIn(module.id, item);
+        }
+      }
+    }
+  }
+
+  private reportComparedIn(module: int, decl: ClassDecl): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const method of tree.functionsOf(decl.methodsList)) {
+      const cause = this.ownershipCheck.values.readingTypes.causeOf(method.id);
+      const isKept =
+        !kComparedKeys.includes(method.name) ||
+        this.ownershipCheck.values.readingTypes.isReading(method);
+      if (isKept || cause == undefined) {
+        continue;
+      }
+
+      const place = ` (${this.causeText(cause, module)})`;
+
+      this.ownershipCheck.errors.write(
+        module,
+        method.loc,
+        Code.OwnComparedChanges,
+        { word: method.name, place },
+      );
+    }
+  }
+
+  public doubtLoans(loans: Read<Loan[]>, loc: int): void {
+    for (const loan of loans) {
+      const places = this.ownershipCheck.placeOwnership.underlying({
+        ...loan.place,
+      });
+
+      for (const place of places) {
+        this.doubtRoot(place.root, loc);
+      }
+    }
+  }
+
+  public doubtRoot(root: int, loc: int): void {
+    const code = this.ownershipCheck.ownershipCheckContext.frames[0]?.code;
+    if (
+      root != kThisKey ||
+      code == undefined ||
+      code.kind != FrameKind.Member
+    ) {
+      return;
+    }
+
+    const id = code.fn.id;
+    const isDoubted =
+      this.ownershipCheck.values.readingTypes.isReader(id) &&
+      !this.ownershipCheck.values.readingTypes.isTrusted(id);
+    if (isDoubted) {
+      const module = this.ownershipCheck.ownershipCheckContext.module;
+
+      this.mistaken.set(id, { module, loc });
+    }
+  }
+
+  public readonly hasMistaken(): boolean {
+    return this.mistaken.size > 0;
+  }
+
+  public denyMistaken(): void {
+    for (const [id, cause] of this.mistaken) {
+      this.ownershipCheck.values.readingTypes.deny(id, cause);
+    }
+  }
+}

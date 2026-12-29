@@ -36,7 +36,6 @@ const kError = /^(.+?):(\d+):(\d+): error (TZ\d+): (.*)$/
 const kHint = /^(.+?):(\d+):(\d+): hint (\S+) (.*)$/
 const kHints = {
   "read-param": name => `'${name}' is only read: it can be Read<…>`,
-  "readonly-method": name => `'${name}' only reads this: it can be readonly`,
   "string-copy": text => text,
   "string-copy-loop": text => `${text} (on every pass of the loop)`,
 }

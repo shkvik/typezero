@@ -26,7 +26,22 @@ import { kConcurrentMapName } from "../../../../library/fetch-rules/const/fetch-
 import { ExpressionTypes } from "../../expression-types.tz";
 
 export class IterableTypes {
-  constructor(private readonly expressionTypes: ExpressionTypes) {}
+  private readonly walked: Set<int>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.walked = new Set<int>();
+  }
+
+  public noteWalked(expr: Expr, given: Type): void {
+    const base = this.expressionTypes.types.typeQuestions.apparent(given);
+    if (base.kind == TypeKind.Instance) {
+      this.walked.add(expr.id);
+    }
+  }
+
+  public readonly isWalked(expr: Expr): boolean {
+    return this.walked.has(expr.id);
+  }
 
   public iterablePlaceCheck(fn: FunctionDecl, module: int): void {
     const tree = this.expressionTypes.types.program.tree;
@@ -156,6 +171,8 @@ export class IterableTypes {
       return true;
     }
 
+    this.noteWalked(slot.expr, given);
+
     const item = this.iteratedItem(given);
     const second = target.checks?.method ?? "";
     const word = this.expressionTypes.types.typeText.typeText(given);
@@ -277,7 +294,7 @@ export class IterableTypes {
       return false;
     }
 
-    return method.role?.isReadonly != true;
+    return !this.expressionTypes.readingTypes.isReading(method);
   }
 
   public instanceLoopCheck(

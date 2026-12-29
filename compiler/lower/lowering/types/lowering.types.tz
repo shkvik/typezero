@@ -309,6 +309,13 @@ export type MethodInstance = {
   readonly self: Type;
 };
 
+export type ValueInstance = {
+  readonly name: string;
+  readonly shape: FunctionShape;
+  readonly params: readonly Type[];
+  readonly args: readonly Type[];
+};
+
 export type PendingInstance = {
   readonly module: int;
   readonly fn: FunctionDecl;

@@ -59,6 +59,7 @@ export class UseOwnership {
       this.ownershipCheck.notedUseOwnership.noteUse(frame, expr);
     }
 
+    this.ownershipCheck.readingOwnership.noteAssigned(exprs, derived);
     this.noteInnerUses(frame, items, exprs);
     this.ownershipCheck.givenPartOwnership.noteGivenResults(frame, values);
     this.spreadChanges(frame, derived);
@@ -131,6 +132,10 @@ export class UseOwnership {
           stmt.binding.loc,
           tree.exprOf(stmt.iterableId),
           derived,
+        );
+        this.ownershipCheck.readingOwnership.noteWalk(
+          frame,
+          tree.exprOf(stmt.iterableId),
         );
         return this.declareIn(frame, tree.stmtOf(stmt.bodyId), derived);
       case StmtKind.Switch:
@@ -208,6 +213,7 @@ export class UseOwnership {
         const source = frame.variables.get(key);
         if (source != undefined && !source.isChanged) {
           source.isChanged = true;
+          this.ownershipCheck.readingOwnership.noteSpread(key, one.key);
           isSpread = true;
         }
       }
@@ -225,6 +231,10 @@ export class UseOwnership {
 
   public borrowRootOf(expr: Expr): NameExpr | undefined {
     const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (this.ownershipCheck.values.types.shared.isOpened(expr.id)) {
+      return undefined;
+    }
 
     switch (expr.kind) {
       case ExprKind.Name:
@@ -472,6 +482,7 @@ export class UseOwnership {
     const variable = frame.variables.get(key);
     if (variable != undefined) {
       variable.isChanged = true;
+      this.ownershipCheck.readingOwnership.noteChanged(key, target.loc);
     }
   }
 

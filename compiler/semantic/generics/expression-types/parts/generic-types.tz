@@ -160,7 +160,7 @@ export class GenericTypes {
     return type.kind == TypeKind.Array;
   }
 
-  private explicitCall(draft: GenericDraft, module: int): Type {
+  public writtenArguments(draft: GenericDraft, module: int): void {
     const target = draft.target;
     const written = target.typeArgs;
     const total = target.params.length;
@@ -195,6 +195,12 @@ export class GenericTypes {
     }
 
     this.expressionTypes.bindingTypes.finishTypeArguments(draft, module);
+  }
+
+  private explicitCall(draft: GenericDraft, module: int): Type {
+    const target = draft.target;
+
+    this.writtenArguments(draft, module);
 
     if (!draft.isInferred) {
       this.uncheckedArguments(draft, module);
@@ -383,7 +389,7 @@ export class GenericTypes {
     }
   }
 
-  private rememberTypeArguments(draft: Read<GenericDraft>, module: int): void {
+  public rememberTypeArguments(draft: Read<GenericDraft>, module: int): void {
     const target = draft.target;
     const types: Type[] = [];
 
@@ -428,7 +434,7 @@ export class GenericTypes {
     );
   }
 
-  private growingCheck(draft: Read<GenericDraft>, module: int): boolean {
+  public growingCheck(draft: Read<GenericDraft>, module: int): boolean {
     const params = draft.target.params;
 
     for (const [index, type] of draft.bound) {

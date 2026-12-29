@@ -1,0 +1,36 @@
+class Animal {
+  protected steps: int;
+
+  public constructor() {
+    this.steps = 0;
+  }
+
+  public name(): string {
+    return "animal";
+  }
+
+  public sound(): string {
+    return "...";
+  }
+}
+
+class Dog extends Animal {
+  public override name(): string {
+    return "dog";
+  }
+
+  public override sound(): string {
+    this.steps += 1;
+
+    return "woof";
+  }
+}
+
+function show(animal: Read<Animal>): void {
+  console.log(animal.name());
+  console.log(animal.sound());
+}
+
+export function animals(): void {
+  show(new Dog());
+}

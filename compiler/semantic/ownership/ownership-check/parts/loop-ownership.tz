@@ -197,12 +197,13 @@ export class LoopOwnership {
 
     const word = this.ownershipCheck.placeOwnership.placeText(place);
     const other = this.ownershipCheck.hintOwnership.lineOf(from);
+    const reason = this.ownershipCheck.readingReportOwnership.changeReason();
 
     this.ownershipCheck.errors.write(
       this.ownershipCheck.ownershipCheckContext.home,
       loc,
       Code.OwnLoopChanged,
-      { word, other },
+      { word, other, place: reason },
     );
 
     return true;

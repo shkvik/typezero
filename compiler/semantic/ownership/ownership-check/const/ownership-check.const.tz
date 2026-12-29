@@ -169,6 +169,7 @@ export const kStrictResults: readonly ResultMode[] = [
 ];
 
 export const kNoKey = -999999;
+export const kNoMethod = -1;
 export const kListingHolders = ["Object", "Map"];
 export const kListingNames = ["values", "entries", "groupBy"];
 export const kEnvName = "env";

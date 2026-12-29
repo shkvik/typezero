@@ -16,20 +16,39 @@ export class GuardBindingTypes {
   ): Map<int, Type> | undefined {
     const tree = this.expressionTypes.types.program.tree;
 
+    const callee = tree.exprOf(call.calleeId);
+    const bound = this.argumentBinding(callee.loc, fn, home, module);
+    if (bound == undefined) {
+      return undefined;
+    }
+    if (bound.size > 0 && !this.isBindingFit(call, type, bound, module)) {
+      return undefined;
+    }
+
+    return bound;
+  }
+
+  public argumentBinding(
+    loc: int,
+    fn: FunctionDecl,
+    home: int,
+    module: int,
+  ): Map<int, Type> | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
     const bound = new Map<int, Type>();
     const typeParams = tree.typeParamsOf(fn.typeParamsList);
     if (typeParams.length == 0) {
       return bound;
     }
 
-    const callee = tree.exprOf(call.calleeId);
     const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
       home,
       typeParams,
     );
     const given =
       this.expressionTypes.typeArgumentTypes
-        .typeArgumentsOf(module, callee.loc)
+        .typeArgumentsOf(module, loc)
         ?.slice() ?? [];
     if (given.length != params.length) {
       return undefined;
@@ -41,10 +60,6 @@ export class GuardBindingTypes {
       if (param != undefined && arg != undefined) {
         bound.set(param.id, arg);
       }
-    }
-
-    if (!this.isBindingFit(call, type, bound, module)) {
-      return undefined;
     }
 
     return bound;

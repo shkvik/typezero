@@ -101,13 +101,22 @@ export class CallbackTypes {
       return this.literalCallbackCheck(arg, plan, module);
     }
 
-    const type = this.expressionTypes.expressionTyping.typed(
-      arg,
-      undefined,
-      module,
-    );
+    const type = this.passedFunctionType(arg, module);
 
     this.passedFunctionCheck(arg, type, plan, module);
+  }
+
+  private passedFunctionType(arg: Expr, module: int): Type {
+    const known = this.expressionTypes.answers.typeOf(arg);
+    const isGeneric = this.expressionTypes.shapeTypes.isBareGeneric(
+      arg,
+      module,
+    );
+    if (known != undefined && isGeneric) {
+      return known;
+    }
+
+    return this.expressionTypes.expressionTyping.typed(arg, undefined, module);
   }
 
   private literalCallbackCheck(

@@ -1,0 +1,99 @@
+box.tz:90:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'direct' may change it (line 27)
+  box.direct();
+  ^
+box.tz:91:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughLocal' may change it (line 32)
+  box.throughLocal();
+  ^
+box.tz:92:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughAssigned' may change it (line 38)
+  box.throughAssigned();
+  ^
+box.tz:93:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughLoop' may change it (line 43)
+  box.throughLoop();
+  ^
+box.tz:94:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughCallback' may change it (line 48)
+  box.throughCallback();
+  ^
+box.tz:95:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughClosure' may change it (line 55)
+  box.throughClosure();
+  ^
+box.tz:96:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughPattern' may change it (line 61)
+  box.throughPattern();
+  ^
+box.tz:97:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughHelper' may change it (line 65)
+  box.throughHelper();
+  ^
+box.tz:98:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'throughSelf' may change it (line 69)
+  box.throughSelf();
+  ^
+box.tz:99:3: error TZ4021: 'box' is only lent for reading here, so it cannot be changed; 'chain' may change it (line 73)
+  box.chain();
+  ^
+walks.tz:67:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'walked' may change it (line 41)
+  console.log(both.walked());
+              ^
+walks.tz:68:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'spread' may change it (line 49)
+  console.log(both.spread());
+              ^
+shapes.tz:23:15: error TZ4021: 'shape' is only lent for reading here, so it cannot be changed; 'area' has no body, so write 'readonly' before it if it only reads
+  console.log(shape.area());
+              ^
+shapes.tz:24:15: error TZ4021: 'shape' is only lent for reading here, so it cannot be changed; 'twice' may change it (line 5)
+  console.log(shape.twice());
+              ^
+animal.tz:31:15: error TZ4021: 'animal' is only lent for reading here, so it cannot be changed; 'sound' may change it (line 22)
+  console.log(animal.sound());
+              ^
+kennel.tz:62:15: error TZ4021: 'kennel' is only lent for reading here, so it cannot be changed; 'mutable' may change it (line 56)
+  console.log(kennel.mutable("a")?.title());
+              ^
+parser.tz:74:3: error TZ4021: 'parser' is only lent for reading here, so it cannot be changed; 'run' may change it (line 68)
+  parser.run();
+  ^
+parser.tz:75:3: error TZ4021: 'parser' is only lent for reading here, so it cannot be changed; 'reader.move' may change it (line 29)
+  parser.reader.move();
+  ^
+tails.tz:61:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'spread' may change it (line 28)
+  console.log(both.spread());
+              ^
+tails.tz:62:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'called' may change it (line 32)
+  console.log(both.called());
+              ^
+tails.tz:63:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'made' may change it (line 36)
+  console.log(both.made());
+              ^
+tails.tz:64:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'from' may change it (line 40)
+  console.log(both.from());
+              ^
+tails.tz:65:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'pattern' may change it (line 44)
+  console.log(both.pattern());
+              ^
+tails.tz:66:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'math' may change it (line 50)
+  console.log(both.math());
+              ^
+tails.tz:67:15: error TZ4021: 'both' is only lent for reading here, so it cannot be changed; 'local' may change it (line 56)
+  console.log(both.local());
+              ^
+marked.tz:42:30: error TZ4021: 'this.walk' is only lent for reading here, so it cannot be changed
+    return new Set<int>(this.walk).size;
+                             ^
+marked.tz:46:28: error TZ4021: 'this.walk' is only lent for reading here, so it cannot be changed
+    return Array.from(this.walk).length;
+                           ^
+marked.tz:50:26: error TZ4021: 'this.walk' is only lent for reading here, so it cannot be changed
+    const [first] = this.walk;
+                         ^
+marked.tz:56:29: error TZ4021: 'this.walk' is only lent for reading here, so it cannot be changed
+    return Math.max(...this.walk) ?? 0;
+                            ^
+marked.tz:60:25: error TZ4021: 'this.walk' is only lent for reading here, so it cannot be changed
+    return counted(this.walk);
+                        ^
+marked.tz:64:24: error TZ4021: 'this.walk' is only lent for reading here, so it cannot be changed
+    return looked(this.walk);
+                       ^
+compared.tz:8:10: error TZ4128: '[Symbol.equals]' is called by tz itself ('==', 'includes', 'Map', 'structuredClone') on a value that is only read, so it cannot change 'this' (line 9)
+  public [Symbol.equals](other: Read<Inner>): boolean {
+         ^
+compared.tz:14:10: error TZ4128: '[Symbol.clone]' is called by tz itself ('==', 'includes', 'Map', 'structuredClone') on a value that is only read, so it cannot change 'this' (line 15)
+  public [Symbol.clone](): Inner {
+         ^

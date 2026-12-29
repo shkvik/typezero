@@ -1,0 +1,29 @@
+abstract class Shape {
+  public abstract area(): int;
+
+  public twice(): int {
+    return this.area() * 2;
+  }
+}
+
+class Square extends Shape {
+  private readonly side: int;
+
+  public constructor(side: int) {
+    super();
+    this.side = side;
+  }
+
+  public override area(): int {
+    return this.side * this.side;
+  }
+}
+
+function show(shape: Read<Shape>): void {
+  console.log(shape.area());
+  console.log(shape.twice());
+}
+
+export function shapes(): void {
+  show(new Square(2));
+}

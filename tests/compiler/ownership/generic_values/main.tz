@@ -1,0 +1,43 @@
+class Dog {
+  name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+const dogs: Dog[] = [new Dog("Rex"), new Dog("Bob")];
+
+function emptied<T>(x: T): boolean {
+  dogs.pop();
+
+  return true;
+}
+
+function kept<T>(x: Own<T>): T {
+  return x;
+}
+
+function isDefined<T>(x: T | undefined): x is T {
+  return x != undefined;
+}
+
+function read(list: Read<(Dog | undefined)[]>): int {
+  return list.filter(isDefined).length;
+}
+
+function run(): void {
+  for (const dog of dogs) {
+    ["a"].map(emptied);
+    console.log(dog.name);
+  }
+
+  const first = dogs[0];
+  const test: (x: string) => boolean = emptied;
+
+  test("a");
+  console.log(first?.name, dogs.map(kept).length);
+}
+
+run();
+console.log(read([]));

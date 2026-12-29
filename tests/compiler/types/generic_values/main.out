@@ -1,0 +1,12 @@
+main.tz
+  1:6 type Named = { readonly name: string }
+  3:10 isDefined: (T | undefined) => boolean
+  7:10 nameOf: (Read<T>) => string
+  11:10 same: (T, T) => boolean
+  15:10 made: () => T[]
+  19:10 grown: (Own<T>, int) => int
+  20:9 next: (Own<T[]>, int) => int
+  25:7 names: (string | undefined)[]
+  26:7 kept: string[]
+  27:7 wrong: int[]
+  28:7 test: (string) => int

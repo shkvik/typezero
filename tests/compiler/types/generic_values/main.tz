@@ -1,0 +1,32 @@
+type Named = { readonly name: string };
+
+function isDefined<T>(x: T | undefined): x is T {
+  return x != undefined;
+}
+
+function nameOf<T extends Named>(item: Read<T>): string {
+  return item.name;
+}
+
+function same<T>(first: T, second: T): boolean {
+  return `${first}` == `${second}`;
+}
+
+function made<T>(): T[] {
+  return [];
+}
+
+function grown<T>(item: Own<T>, left: int): int {
+  const next: (item: Own<T[]>, left: int) => int = grown;
+
+  return next([item], left - 1);
+}
+
+const names: (string | undefined)[] = ["a", undefined];
+const kept: string[] = names.filter(isDefined);
+const wrong: int[] = names.filter(isDefined);
+const test: (x: string) => int = isDefined;
+
+console.log([1, 2].map(nameOf), ["a"].map(same), [1].map(made));
+console.log(names.filter(isDefined<int>), names.filter(isDefined<string, int>));
+console.log(grown(1, 2), kept, wrong, test("a"));

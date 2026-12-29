@@ -1,0 +1,66 @@
+interface Source {
+  readonly size(): int;
+  readonly first(): string;
+}
+
+class Bad implements Source {
+  private readonly items: string[];
+  private asked: int;
+
+  public constructor() {
+    this.items = ["a"];
+    this.asked = 0;
+  }
+
+  public size(): int {
+    this.note();
+
+    return this.items.length;
+  }
+
+  public first(): string {
+    return this.items.pop() ?? "";
+  }
+
+  private note(): void {
+    this.asked += 1;
+  }
+}
+
+class Base {
+  public readonly title(): string {
+    return "base";
+  }
+}
+
+class Next extends Base {
+  private asked: int = 0;
+
+  public override title(): string {
+    this.asked += 1;
+
+    return "next";
+  }
+}
+
+abstract class Shape {
+  public abstract area(): int;
+
+  public twice(): int {
+    return this.area() * 2;
+  }
+}
+
+interface Plain {
+  name(): string;
+}
+
+function show(source: Read<Source>, shape: Read<Shape>, bad: Read<Bad>, plain: Read<Plain>): void {
+  console.log(source.size(), shape.area(), shape.twice(), bad.size(), plain.name());
+}
+
+export function faces(): void {
+  const list = new Bad();
+  const view = list.first();
+  console.log(view, new Next().title());
+}

@@ -1,0 +1,24 @@
+main.tz:20:52: error TZ2989: 'grown' calls itself with 'T[]' for 'T', so each copy of it for some type needs another for a bigger one, without end; a generic function can call itself only with its own type parameters
+  const next: (item: Own<T[]>, left: int) => int = grown;
+                                                   ^
+main.tz:27:28: error TZ2501: type 'string[]' is not assignable to type 'int[]'
+const wrong: int[] = names.filter(isDefined);
+                           ^
+main.tz:28:34: error TZ2690: type '(string | undefined) => boolean' is not assignable to type '(string) => int'; the types of functions must match exactly: wrap it in an arrow that converts what it needs
+const test: (x: string) => int = isDefined;
+                                 ^
+main.tz:30:24: error TZ2434: type 'int' does not satisfy the constraint 'Named' of 'T' in 'nameOf'
+console.log([1, 2].map(nameOf), ["a"].map(same), [1].map(made));
+                       ^
+main.tz:30:43: error TZ2697: type parameter 'T' of 'same' gets 'string' from one argument and 'int' from another; give it, e.g. 'same<string>(...)'
+console.log([1, 2].map(nameOf), ["a"].map(same), [1].map(made));
+                                          ^
+main.tz:30:58: error TZ2981: 'made' is generic, so a value of it needs its type arguments, e.g. 'made<int>', or a function type where it goes
+console.log([1, 2].map(nameOf), ["a"].map(same), [1].map(made));
+                                                         ^
+main.tz:31:26: error TZ2812: 'isDefined' takes 'int | undefined' as its first argument, but 'filter' passes 'string | undefined'
+console.log(names.filter(isDefined<int>), names.filter(isDefined<string, int>));
+                         ^
+main.tz:31:56: error TZ2695: 'isDefined' takes 1 type argument, but got 2
+console.log(names.filter(isDefined<int>), names.filter(isDefined<string, int>));
+                                                       ^

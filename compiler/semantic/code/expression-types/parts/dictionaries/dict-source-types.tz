@@ -120,6 +120,8 @@ export class DictSourceTypes {
     element: Type,
     module: int,
   ): void {
+    this.expressionTypes.iterableTypes.noteWalked(source, given);
+
     const item = this.expressionTypes.iterableTypes.iteratedItem(given);
     if (item == undefined || item.kind == TypeKind.Error) {
       return;

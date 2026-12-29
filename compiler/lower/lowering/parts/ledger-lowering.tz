@@ -141,7 +141,7 @@ export class LedgerLowering {
   }
 
   public readonly receiverOf(fn: FunctionDecl): LedgerSelf {
-    if (fn.role?.isReadonly == true) {
+    if (this.lowering.values.readingTypes.isReading(fn)) {
       return LedgerSelf.ReadReceiver;
     }
     if (fn.role?.method == MethodKind.Constructor) {

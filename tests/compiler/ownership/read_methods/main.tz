@@ -1,0 +1,19 @@
+import { boxes } from "./box.tz";
+import { walks } from "./walks.tz";
+import { shapes } from "./shapes.tz";
+import { animals } from "./animal.tz";
+import { kennels } from "./kennel.tz";
+import { parsers } from "./parser.tz";
+import { tails } from "./tails.tz";
+import { marked } from "./marked.tz";
+import { compared } from "./compared.tz";
+
+boxes();
+walks();
+shapes();
+animals();
+kennels();
+parsers();
+tails();
+marked();
+compared();

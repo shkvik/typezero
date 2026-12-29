@@ -1,0 +1,9 @@
+main.tz:26:10: error TZ4021: 'list[...]' is only lent for reading here, so it cannot be changed
+  return list.filter(isDefined).length;
+         ^
+main.tz:31:11: error TZ4054: 'the value.map' may change 'dogs', but 'dog' still looks into it until line 32; read 'dogs' again after the call, or copy the value with structuredClone
+    ["a"].map(emptied);
+          ^
+main.tz:38:3: error TZ4054: 'test' may change 'dogs', but 'first' still looks into it until line 39; read 'dogs' again after the call, or copy the value with structuredClone
+  test("a");
+  ^

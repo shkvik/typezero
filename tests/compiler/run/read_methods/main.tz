@@ -1,0 +1,21 @@
+import { users } from "./user.tz";
+import { rooms } from "./room.tz";
+import { faces } from "./faces.tz";
+import { shown } from "./shown.tz";
+import { boxes } from "./boxes.tz";
+import { parts } from "./parts.tz";
+import { walks } from "./walks.tz";
+import { notes } from "./notes.tz";
+import { shelves } from "./shelf.tz";
+import { tails } from "./tails.tz";
+
+users();
+rooms();
+faces();
+shown();
+boxes();
+parts();
+walks();
+notes();
+shelves();
+tails();

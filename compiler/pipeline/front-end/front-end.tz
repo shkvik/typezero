@@ -9,7 +9,8 @@ import { DeclarationTypes } from "../../semantic/declaration/declaration-types/d
 import { ModuleBinder } from "../../semantic/declaration/module-binder/module-binder.tz";
 import { NameResolver } from "../../semantic/declaration/name-resolver/name-resolver.tz";
 import { TypeSystem } from "../../semantic/types/type-system/type-system.tz";
-import { kRecoverableCodes } from "./const/front-end.const.tz";
+import { OwnershipCheck } from "../../semantic/ownership/ownership-check/ownership-check.tz";
+import { kMostTypeRounds, kRecoverableCodes } from "./const/front-end.const.tz";
 import { kEmptyList } from "../../program/ast/ast-tree/const/ast-tree.const.tz";
 import { kCheckedLibraries } from "../../semantic/declaration/module-questions/const/module-questions.const.tz";
 import { CheckedProgram, ModuleProblems } from "./types/front-end.types.tz";
@@ -30,6 +31,59 @@ export class FrontEnd {
     program: Own<Program>,
     wholeClasses: Read<string[]>,
   ): CheckedProgram {
+    const nothing = new Set<int>();
+    let checked = this.typed(program, wholeClasses, nothing);
+
+    for (let round = 1; round < kMostTypeRounds; round++) {
+      const isKept = checked.values.readingTypes.isTrustKept();
+      if (isKept && !this.isWorthRetyping(checked)) {
+        return checked;
+      }
+
+      const readers = this.trustedNext(checked, round);
+
+      checked = this.retyped(checked, wholeClasses, readers);
+    }
+
+    return checked;
+  }
+
+  private readonly isWorthRetyping(checked: Read<CheckedProgram>): boolean {
+    if (!checked.values.readingTypes.hasLostReaders()) {
+      return false;
+    }
+
+    const problems = this.problems(checked);
+
+    return problems.some((one) => one.errors.length > 0);
+  }
+
+  private readonly trustedNext(
+    checked: Read<CheckedProgram>,
+    round: int,
+  ): Set<int> {
+    if (round == kMostTypeRounds - 1) {
+      return new Set<int>();
+    }
+
+    return checked.values.readingTypes.readersFound();
+  }
+
+  private readonly retyped(
+    checked: Own<CheckedProgram>,
+    wholeClasses: Read<string[]>,
+    readers: Read<Set<int>>,
+  ): CheckedProgram {
+    const program = checked.values.types.program;
+
+    return this.typed(program, wholeClasses, readers);
+  }
+
+  private readonly typed(
+    program: Own<Program>,
+    wholeClasses: Read<string[]>,
+    readers: Read<Set<int>>,
+  ): CheckedProgram {
     const binder = new ModuleBinder();
     const names = binder.run(program);
     const resolver = new NameResolver(names);
@@ -42,6 +96,10 @@ export class FrontEnd {
 
     for (const name of wholeClasses) {
       values.traitTypes.keepWhole(name);
+    }
+
+    for (const id of readers) {
+      values.readingTypes.assume(id);
     }
 
     values.variableTypes.prepare();
@@ -63,7 +121,12 @@ export class FrontEnd {
 
     values.lateWorkTypes.finish();
 
-    return { modules, values, typed };
+    const ownership = new OwnershipCheck(values);
+
+    ownership.survey();
+    ownership.values.readingTypes.forgivePromises();
+
+    return { modules, values: ownership.values, typed };
   }
 
   private readonly declarationsOf(
@@ -92,7 +155,9 @@ export class FrontEnd {
       return [];
     }
 
-    return checked.values.reportTypes.problems(module);
+    const promises = checked.values.readingTypes.promiseErrors(module);
+
+    return checked.values.reportTypes.problems(module).concat(promises);
   }
 
   private readonly isChecked(program: Read<Program>, id: int): boolean {

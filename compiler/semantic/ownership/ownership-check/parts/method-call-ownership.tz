@@ -264,6 +264,8 @@ export class MethodCallOwnership {
 
     const objectExpr = tree.exprOf(callee.objectId);
 
+    this.ownershipCheck.readingReportOwnership.startChange(callee);
     this.ownershipCheck.valueOwnership.access(receiver, kind, objectExpr);
+    this.ownershipCheck.readingReportOwnership.endChange();
   }
 }

@@ -1,0 +1,35 @@
+class Notes {
+  public title: string | undefined;
+  private readonly held: Shared<Map<string, int>>;
+
+  public constructor() {
+    this.title = "abc";
+    this.held = new Shared<Map<string, int>>();
+  }
+
+  public put(name: string): int {
+    this.held.set(name, 1);
+
+    return this.held.size;
+  }
+
+  public drop(): void {
+    this.title = undefined;
+  }
+
+  public told(): void {
+    console.log(this.title, this.held.size);
+  }
+}
+
+function show(notes: Read<Notes>): void {
+  console.log(notes.put("b"));
+  notes.told();
+}
+
+export function notes(): void {
+  const notes = new Notes();
+  show(notes);
+  notes.drop();
+  show(notes);
+}

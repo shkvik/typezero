@@ -1,0 +1,9 @@
+import { users } from "./user.tz";
+import { rooms } from "./room.tz";
+import { faces } from "./faces.tz";
+import { shown } from "./shown.tz";
+
+users();
+rooms();
+faces();
+shown();

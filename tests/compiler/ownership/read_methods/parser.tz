@@ -1,0 +1,83 @@
+class Counter {
+  private count: int;
+
+  public constructor() {
+    this.count = 1;
+  }
+
+  public bump(): void {
+    this.count += 1;
+  }
+
+  public value(): int {
+    return this.count;
+  }
+}
+
+class Reader {
+  public constructor(private readonly parser: Parser) {}
+
+  public look(): int {
+    return this.parser.counter.value();
+  }
+
+  public title(): string {
+    return `${this.look()} ${this.parser.name}`;
+  }
+
+  public move(): void {
+    this.parser.counter.bump();
+  }
+}
+
+class Writer {
+  private readonly made: string[];
+
+  public constructor(private readonly parser: Parser) {
+    this.made = [];
+  }
+
+  public write(): void {
+    this.made.push(this.parser.reader.title());
+  }
+
+  public size(): int {
+    return this.made.length + this.parser.reader.look();
+  }
+}
+
+class Parser {
+  public readonly name: string;
+  public readonly counter: Counter;
+  public readonly reader: Reader;
+  public readonly writer: Writer;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.counter = new Counter();
+    this.reader = new Reader(this);
+    this.writer = new Writer(this);
+  }
+
+  public told(): string {
+    return `${this.reader.title()} ${this.writer.size()}`;
+  }
+
+  public run(): void {
+    this.reader.move();
+    this.writer.write();
+  }
+}
+
+function show(parser: Read<Parser>): void {
+  console.log(parser.told());
+  parser.run();
+  parser.reader.move();
+}
+
+export function parsers(): void {
+  const parser = new Parser("main");
+  show(parser);
+  parser.run();
+  show(parser);
+}

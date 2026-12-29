@@ -120,6 +120,8 @@ export class PatternTypes {
       return given;
     }
 
+    this.expressionTypes.iterableTypes.noteWalked(init, given);
+
     const item = this.expressionTypes.iterableTypes.iteratedItem(given);
     if (item == undefined) {
       return this.notPatternArray(init, given, module);

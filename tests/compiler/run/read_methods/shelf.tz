@@ -1,0 +1,47 @@
+class Shelf {
+  private readonly books: string[];
+
+  public constructor() {
+    this.books = ["a", "b"];
+  }
+
+  public add(book: string): void {
+    this.books.push(book);
+  }
+
+  public size(): int {
+    return this.books.length;
+  }
+
+  public isEmpty(): boolean {
+    return this.size() == 0;
+  }
+
+  public all(): Read<string[]> {
+    return this.books;
+  }
+
+  public isEven(count: int): boolean {
+    return count == 0 ? true : this.isOdd(count - 1);
+  }
+
+  public isOdd(count: int): boolean {
+    return count == 0 ? false : this.isEven(count - 1);
+  }
+}
+
+function show(shelf: Read<Shelf>): void {
+  console.log(shelf.size(), shelf.isEmpty(), shelf.isEven(4));
+}
+
+export function shelves(): void {
+  const shelf = new Shelf();
+  show(shelf);
+
+  for (const book of shelf.all()) {
+    console.log(book, shelf.size());
+  }
+
+  shelf.add("c");
+  show(shelf);
+}

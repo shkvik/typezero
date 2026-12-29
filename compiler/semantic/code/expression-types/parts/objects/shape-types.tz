@@ -143,7 +143,7 @@ export class ShapeTypes {
     );
   }
 
-  private readonly isBareGeneric(expr: Expr, module: int): boolean {
+  public readonly isBareGeneric(expr: Expr, module: int): boolean {
     const tree = this.expressionTypes.types.program.tree;
 
     if (
@@ -203,7 +203,7 @@ export class ShapeTypes {
   }
 
   public lenientClosure(expr: Expr, pattern: Type, module: int): void {
-    if (expr.kind != ExprKind.Function) {
+    if (expr.kind != ExprKind.Function && !this.isBareGeneric(expr, module)) {
       return;
     }
 

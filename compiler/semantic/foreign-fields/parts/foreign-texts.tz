@@ -298,9 +298,9 @@ export class ForeignTexts {
         );
         const isKept = this.foreignFields.foreignKin.isReadFamily(
           where.classId,
-          fn.name,
+          fn,
         );
-        const isRead = isFixed || (isKept && fn.role?.isReadonly == true);
+        const isRead = isFixed || isKept;
         const mode = this.modeText(isLent, isRead);
         const name = this.slotName(kThisWord, key);
         const type = this.slotType(slot, where);

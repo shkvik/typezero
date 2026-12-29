@@ -4403,7 +4403,7 @@ export const kMessages: Record<Code, Message> = {
     text: "'{word}' is given away inside the loop: on the next pass it is already gone",
   },
   [Code.OwnInUse]: {
-    text: "'{word}' cannot be changed here: '{other}' still looks at it until line {first}",
+    text: "'{word}' cannot be changed here: '{other}' still looks at it until line {first}{place}",
   },
   [Code.OwnChangedInUse]: {
     text: "'{word}' cannot be used here: '{other}' changes it until line {first}",
@@ -4445,10 +4445,10 @@ export const kMessages: Record<Code, Message> = {
     text: "a module cannot have 'let {word}' at its top level: use 'const' (an array, Map or object in it can still be filled from functions) or a static field",
   },
   [Code.OwnReadChanged]: {
-    text: "'{word}' is only lent for reading here, so it cannot be changed",
+    text: "'{word}' is only lent for reading here, so it cannot be changed{place}",
   },
   [Code.OwnLoopChanged]: {
-    text: "'{word}' cannot be changed while 'for...of' goes over it (line {other})",
+    text: "'{word}' cannot be changed while 'for...of' goes over it (line {other}){place}",
   },
   [Code.OwnReadonlyArray]: {
     text: "'{word}' is a readonly array, so it cannot be changed",
@@ -4520,10 +4520,13 @@ export const kMessages: Record<Code, Message> = {
     text: "the result is lent from the static field '{other}', which is changed elsewhere while the caller may still look at it; return a copy (structuredClone)",
   },
   [Code.OwnOverrideReadonly]: {
-    text: "'{word}' overrides a readonly method of '{first}', so it must be readonly too: a call through '{first}' lends 'this' only for reading",
+    text: "'{word}' overrides a readonly method of '{first}', so it cannot change 'this'{place}",
   },
   [Code.OwnReadonlyPromise]: {
-    text: "'{word}' is readonly in '{first}', but in '{second}' it may change 'this'; write 'readonly' before '{word}' in '{second}'",
+    text: "'{word}' is readonly in '{first}', so in '{second}' it cannot change 'this'{place}",
+  },
+  [Code.OwnComparedChanges]: {
+    text: "'{word}' is called by tz itself ('==', 'includes', 'Map', 'structuredClone') on a value that is only read, so it cannot change 'this'{place}",
   },
   [Code.OwnConstantLent]: {
     text: "the result is lent from the module constant '{other}', which is changed elsewhere while the caller may still look at it; return a copy (structuredClone)",

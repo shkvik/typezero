@@ -1,0 +1,52 @@
+interface Source {
+  readonly size(): int;
+  readonly first(): string;
+}
+
+class Good implements Source {
+  private readonly items: string[];
+
+  public constructor() {
+    this.items = ["a"];
+  }
+
+  public size(): int {
+    return this.items.length;
+  }
+
+  public first(): string {
+    return this.items[0] ?? "";
+  }
+}
+
+function show(source: Read<Source>): void {
+  console.log(source.size(), source.first());
+}
+
+abstract class Base {
+  public readonly title(): string {
+    return "base";
+  }
+
+  public abstract readonly kind(): string;
+}
+
+class Next extends Base {
+  public override title(): string {
+    return "next";
+  }
+
+  public override kind(): string {
+    return "kind";
+  }
+}
+
+function told(base: Read<Base>): void {
+  console.log(base.title(), base.kind());
+}
+
+export function faces(): void {
+  show(new Good());
+
+  told(new Next());
+}

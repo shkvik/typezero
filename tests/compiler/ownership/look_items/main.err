@@ -10,7 +10,7 @@ main.tz:70:15: error TZ4070: 'docs.filter(...)' only looks at its items ('Read<D
 main.tz:82:9: error TZ4021: 'one.title' is only lent for reading here, so it cannot be changed
     one.title = "n";
         ^
-main.tz:83:5: error TZ4021: 'two' is only lent for reading here, so it cannot be changed
+main.tz:83:5: error TZ4021: 'two' is only lent for reading here, so it cannot be changed; 'rename' may change it (line 19)
     two.rename();
     ^
 main.tz:84:12: error TZ4021: 'last' is only lent for reading here, so it cannot be changed

@@ -16,7 +16,12 @@ import {
   kPointerType,
   kVoidType,
 } from "../const/lowering.const.tz";
-import { BodyKind, Frame, IrValue } from "../types/lowering.types.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  ValueInstance,
+} from "../types/lowering.types.tz";
 import { Lowering } from "../lowering.tz";
 
 export class FunctionValueLowering {
@@ -30,8 +35,6 @@ export class FunctionValueLowering {
     frame: Read<Frame>,
     expr: NameExpr,
   ): IrValue | undefined {
-    const tree = this.lowering.values.types.program.tree;
-
     const target = this.lowering.urlLowering.valueFunctionOf(frame, expr);
     const type = this.lowering.chainLowering.typeOf(expr);
     if (
@@ -52,22 +55,17 @@ export class FunctionValueLowering {
       target.module,
       target.loc,
     );
-    const shape = this.lowering.functionLowering.shapeOf(
-      target.module,
-      target.loc,
-    );
+    const instance = this.valueInstance(frame, expr, target.module, decl);
     const opened = this.lowering.values.types.program.modules[target.module];
     const isOwn =
-      decl != undefined &&
-      tree.typeParamsOf(decl.typeParamsList).length == 0 &&
       opened != undefined &&
       (!opened.source.isLibrary ||
         this.lowering.programLowering.isRuntimeModule(target.module));
     if (
       !isOwn ||
       decl == undefined ||
-      shape == undefined ||
-      this.lowering.values.types.store.takesRest(shape)
+      instance == undefined ||
+      this.lowering.values.types.store.takesRest(instance.shape)
     ) {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
@@ -78,25 +76,25 @@ export class FunctionValueLowering {
       return undefined;
     }
 
-    const name = this.lowering.functionLowering.functionName(
-      target.module,
-      target.loc,
-    );
+    const name = instance.name;
     const known = this.functionObjects.get(name);
     if (known != undefined) {
       return { type: kPointerType, value: known, tz: type };
     }
-    if (this.lowering.programLowering.isRuntimeModule(target.module)) {
+    if (
+      instance.params.length > 0 ||
+      this.lowering.programLowering.isRuntimeModule(target.module)
+    ) {
       this.lowering.genericLowering.instanceWanted({
         module: target.module,
         fn: decl,
         name,
-        params: [],
-        args: [],
+        params: instance.params.slice(),
+        args: instance.args.slice(),
       });
     }
 
-    const thunk = this.thunkOf(name, target.module, decl, shape);
+    const thunk = this.thunkOf(name, target.module, decl, instance.shape);
     if (thunk == undefined) {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
@@ -128,6 +126,54 @@ export class FunctionValueLowering {
     this.functionObjects.set(name, object);
 
     return { type: kPointerType, value: object, tz: type };
+  }
+
+  private valueInstance(
+    frame: Read<Frame>,
+    expr: NameExpr,
+    module: int,
+    decl: FunctionDecl | undefined,
+  ): ValueInstance | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const typeParams = tree.typeParamsOf(decl?.typeParamsList);
+    if (decl == undefined || typeParams.length == 0) {
+      const loc = decl?.loc ?? expr.loc;
+      const shape = this.lowering.functionLowering.shapeOf(module, loc);
+      if (shape == undefined) {
+        return undefined;
+      }
+
+      const name = this.lowering.functionLowering.functionName(module, loc);
+
+      return { name, shape, params: [], args: [] };
+    }
+
+    const written = this.lowering.values.typeArgumentTypes
+      .typeArgumentsOf(frame.module, expr.loc)
+      ?.slice();
+    const declared = this.lowering.values.functionTypes.functionOf(
+      module,
+      decl.loc,
+    );
+    if (written == undefined || declared.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    const params = this.lowering.values.types.typeSubstitution.parameterTypes(
+      module,
+      typeParams,
+    );
+    const args = written.map((type) =>
+      this.lowering.genericLowering.bound(type),
+    );
+    const shape = this.lowering.genericLowering.shapeWith(
+      this.lowering.values.types.store.functionShapeOf(declared),
+      this.lowering.genericLowering.bindingOf(params, args),
+    );
+    const name = this.lowering.genericLowering.instanceName(module, decl, args);
+
+    return { name, shape, params, args };
   }
 
   private thunkOf(

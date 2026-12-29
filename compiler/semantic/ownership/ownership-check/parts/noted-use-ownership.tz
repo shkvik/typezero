@@ -18,6 +18,9 @@ export class NotedUseOwnership {
   public noteUse(frame: FunctionFrame, expr: Expr): void {
     const tree = this.ownershipCheck.values.types.program.tree;
 
+    if (this.ownershipCheck.values.iterableTypes.isWalked(expr)) {
+      this.ownershipCheck.readingOwnership.noteWalk(frame, expr);
+    }
     if (expr.kind == ExprKind.Name) {
       this.noteName(frame, expr);
 
@@ -35,6 +38,7 @@ export class NotedUseOwnership {
         const target = tree.exprOf(expr.targetId);
 
         this.ownershipCheck.useOwnership.noteChange(frame, target);
+        this.ownershipCheck.readingOwnership.notePattern(frame, target);
       }
 
       return;
@@ -161,6 +165,11 @@ export class NotedUseOwnership {
     }
     if (this.ownershipCheck.calleeOwnership.isChangingMethod(object, method)) {
       variable.isChanged = true;
+      this.ownershipCheck.readingOwnership.noteChanged(key, object.loc);
+
+      return;
     }
+
+    this.ownershipCheck.readingOwnership.noteAsked(key, object, method);
   }
 }

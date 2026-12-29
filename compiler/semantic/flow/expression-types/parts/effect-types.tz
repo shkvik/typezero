@@ -61,7 +61,14 @@ export class EffectTypes {
   public hiddenEffects(module: int): void {
     this.expressionTypes.changeTypes.forgetCallChanged(module);
     this.expressionTypes.globalTypes.exposeFacts(module);
+
+    const count = this.expressionTypes.expressionTypesContext.facts.size;
+
     this.forgetExposed();
+
+    if (this.expressionTypes.expressionTypesContext.facts.size < count) {
+      this.expressionTypes.readingTypes.noteGlobalLost();
+    }
   }
 
   public walkEffects(iterable: Expr, module: int): void {
@@ -98,13 +105,22 @@ export class EffectTypes {
     }
 
     if (this.expressionTypes.stepTypes.isOwnStep(step, module)) {
+      this.expressionTypes.readingTypes.startStep();
+
       const reached = this.expressionTypes.sourceTypes.reachedPaths(
         step,
         module,
       );
 
       this.hiddenEffects(module);
+
+      const count = this.expressionTypes.expressionTypesContext.facts.size;
+
       this.forgetReached(reached);
+
+      if (this.expressionTypes.expressionTypesContext.facts.size < count) {
+        this.expressionTypes.readingTypes.noteLost();
+      }
 
       return;
     }

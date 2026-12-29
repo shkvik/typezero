@@ -1,0 +1,75 @@
+class Walk {
+  private left: int;
+
+  public constructor(left: int) {
+    this.left = left;
+  }
+
+  public *[Symbol.iterator](): Iterator<int> {
+    while (this.left > 0) {
+      this.left -= 1;
+      yield this.left;
+    }
+  }
+}
+
+class Steps {
+  private readonly top: int;
+
+  public constructor(top: int) {
+    this.top = top;
+  }
+
+  public *[Symbol.iterator](): Iterator<int> {
+    for (let at = 0; at < this.top; at++) {
+      yield at;
+    }
+  }
+}
+
+class Both {
+  private readonly walk: Walk;
+  private readonly steps: Steps;
+
+  public constructor() {
+    this.walk = new Walk(3);
+    this.steps = new Steps(3);
+  }
+
+  public walked(): int {
+    let sum = 0;
+    for (const one of this.walk) {
+      sum += one;
+    }
+
+    return sum;
+  }
+
+  public spread(): int {
+    return [...this.walk].length;
+  }
+
+  public stepped(): int {
+    let sum = 0;
+    for (const one of this.steps) {
+      sum += one;
+    }
+
+    return sum + [...this.steps].length;
+  }
+}
+
+function good(both: Read<Both>): void {
+  console.log(both.stepped());
+}
+
+function bad(both: Read<Both>): void {
+  console.log(both.walked());
+  console.log(both.spread());
+}
+
+export function walks(): void {
+  const both = new Both();
+  good(both);
+  bad(both);
+}

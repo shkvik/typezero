@@ -163,7 +163,7 @@ export class ClassThunks {
     const draft: ThunkDraft = { title, lines: [], given: [] };
     const isStatic =
       this.classValues.values.types.classRules.isStaticMethod(fn);
-    const isFixed = fn.role?.isReadonly ?? false;
+    const isFixed = this.classValues.values.readingTypes.isReading(fn);
     if (shape.give == GiveKind.Read || shape.give == GiveKind.Mut) {
       this.classValues.classErrors.report(
         one.module,

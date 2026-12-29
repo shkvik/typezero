@@ -1,0 +1,78 @@
+class Walk {
+  private left: int;
+
+  public constructor(left: int) {
+    this.left = left;
+  }
+
+  public *[Symbol.iterator](): Iterator<int> {
+    while (this.left > 0) {
+      this.left -= 1;
+      yield this.left;
+    }
+  }
+}
+
+function counted(items: Iterable<int>): int {
+  let count = 0;
+  for (const item of items) {
+    count += item;
+  }
+
+  return count;
+}
+
+function looked(items: Read<Iterable<int>>): int {
+  let count = 0;
+  for (const item of items) {
+    count += item;
+  }
+
+  return count;
+}
+
+class Both {
+  public readonly walk: Walk;
+
+  public constructor() {
+    this.walk = new Walk(3);
+  }
+
+  public readonly made(): int {
+    return new Set<int>(this.walk).size;
+  }
+
+  public readonly from(): int {
+    return Array.from(this.walk).length;
+  }
+
+  public readonly pattern(): int {
+    const [first] = this.walk;
+
+    return first ?? 0;
+  }
+
+  public readonly math(): int {
+    return Math.max(...this.walk) ?? 0;
+  }
+
+  public readonly counted(): int {
+    return counted(this.walk);
+  }
+
+  public readonly looked(): int {
+    return looked(this.walk);
+  }
+
+  public free(): int {
+    const walk = this.walk;
+
+    return [...walk].length;
+  }
+}
+
+export function marked(): void {
+  const both = new Both();
+  console.log(both.free());
+  console.log(both.walk, JSON.stringify([1]));
+}

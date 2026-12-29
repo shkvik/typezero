@@ -1,0 +1,51 @@
+class Inner {
+  public hits: int;
+
+  public constructor() {
+    this.hits = 0;
+  }
+
+  public [Symbol.equals](other: Read<Inner>): boolean {
+    this.hits += 1;
+
+    return this.hits == other.hits;
+  }
+
+  public [Symbol.clone](): Inner {
+    this.hits += 1;
+
+    return new Inner();
+  }
+}
+
+class Box {
+  public readonly inner: Inner;
+  public readonly list: Inner[];
+
+  public constructor() {
+    this.inner = new Inner();
+    this.list = [new Inner()];
+  }
+
+  public same(other: Read<Inner>): boolean {
+    return this.list.includes(other);
+  }
+
+  public equal(other: Read<Inner>): boolean {
+    return this.inner == other;
+  }
+
+  public cloned(): int {
+    return structuredClone(this.inner).hits;
+  }
+}
+
+function use(box: Read<Box>): void {
+  console.log(box.same(new Inner()));
+  console.log(box.equal(new Inner()));
+  console.log(box.cloned());
+}
+
+export function compared(): void {
+  use(new Box());
+}

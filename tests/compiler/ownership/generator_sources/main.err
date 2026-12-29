@@ -1,4 +1,4 @@
-main.tz:35:5: error TZ4022: 'bag' cannot be changed while 'for...of' goes over it (line 34)
+main.tz:35:5: error TZ4022: 'bag' cannot be changed while 'for...of' goes over it (line 34); 'put' may change it (line 16)
     bag.put(size);
     ^
 main.tz:41:5: error TZ4022: 'lists' cannot be changed while 'for...of' goes over it (line 40)

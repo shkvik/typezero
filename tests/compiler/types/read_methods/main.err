@@ -1,0 +1,18 @@
+user.tz:36:24: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(this.name.length);
+                       ^
+room.tz:50:24: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(this.title.length);
+                       ^
+faces.tz:15:10: error TZ4053: 'size' is readonly in 'Source', so in 'Bad' it cannot change 'this' (line 16)
+  public size(): int {
+         ^
+faces.tz:21:10: error TZ4053: 'first' is readonly in 'Source', so in 'Bad' it cannot change 'this' (line 22)
+  public first(): string {
+         ^
+faces.tz:39:19: error TZ4052: 'title' overrides a readonly method of 'Base', so it cannot change 'this' (line 40)
+  public override title(): string {
+                  ^
+shown.tz:18:10: error TZ4053: 'text' is readonly in 'Shown', so in 'Second' it cannot change 'this' (line 19)
+  public text(): string {
+         ^

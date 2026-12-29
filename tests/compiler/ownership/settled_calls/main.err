@@ -1,15 +1,15 @@
-main.tz:38:3: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 39
+main.tz:38:3: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 39; 'put' may change it (line 12)
   store.put("a", [...known.words, "b"]);
   ^
-main.tz:48:15: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 48
+main.tz:48:15: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 48; 'same' may change it (line 16)
   console.log(store.same(known, known.words.length));
               ^
 main.tz:48:26: error TZ4011: 'known' is passed to be changed and, in the same call, once more
   console.log(store.same(known, known.words.length));
                          ^
-main.tz:57:15: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 57
+main.tz:57:15: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 57; 'called' may change it (line 22)
   console.log(store.called(() => known.words.length));
               ^
-main.tz:67:5: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 67
+main.tz:67:5: error TZ4006: 'store' cannot be changed here: 'known' still looks at it until line 67; 'put' may change it (line 12)
     store.put("a", [...known.words, "b"]);
     ^

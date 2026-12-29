@@ -622,6 +622,8 @@ export class MemberCallTypes {
       undefined,
       module,
     );
+    this.expressionTypes.iterableTypes.noteWalked(exprExpr, given);
+
     const item = this.expressionTypes.iterableTypes.iteratedItem(given);
     if (item == undefined) {
       return this.expressionTypes.types.store.plain(TypeKind.Error);

@@ -1,0 +1,59 @@
+class Tag {
+  public word: string;
+
+  public constructor() {
+    this.word = "w";
+  }
+
+  public rename(word: string): void {
+    this.word = word;
+  }
+}
+
+class Shelf {
+  public readonly tag: Tag;
+
+  public constructor() {
+    this.tag = new Tag();
+  }
+}
+
+class Room {
+  public title: string | undefined;
+  private shelf: Shelf | undefined;
+
+  public constructor() {
+    this.title = "abc";
+    this.shelf = new Shelf();
+  }
+
+  public clear(): void {
+    this.title = undefined;
+    this.shelf = undefined;
+  }
+
+  public log(): void {
+    console.log("log");
+  }
+
+  public touch(): void {
+    if (this.shelf != undefined) {
+      this.log();
+      const tag = this.shelf.tag;
+      tag.rename("x");
+    }
+  }
+
+  public show(): void {
+    if (this.title != undefined) {
+      this.touch();
+      console.log(this.title.length);
+    }
+  }
+}
+
+export function rooms(): void {
+  const room = new Room();
+  room.show();
+  room.clear();
+}

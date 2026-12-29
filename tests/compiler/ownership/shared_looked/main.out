@@ -1,4 +1,0 @@
-main.tz:12:10: hint readonly-method clear
-main.tz:16:10: hint readonly-method first
-main.tz:28:10: hint readonly-method on
-main.tz:32:10: hint readonly-method emit

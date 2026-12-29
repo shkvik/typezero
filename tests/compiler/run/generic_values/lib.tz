@@ -1,0 +1,5 @@
+export function isPresent<T>(x: T | undefined): x is T {
+  return x != undefined;
+}
+
+export const lengthOf = <T>(items: Read<T[]>): int => items.length;

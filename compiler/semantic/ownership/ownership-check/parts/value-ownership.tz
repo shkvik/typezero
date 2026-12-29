@@ -292,12 +292,17 @@ export class ValueOwnership {
     const isShared = operand.loans.some((loan) => loan.kind == LoanKind.Shared);
     if (isShared && operand.loans.length > 0) {
       const word = this.ownershipCheck.placeOwnership.exprText(expr);
+      const place = this.ownershipCheck.readingReportOwnership.changeReason();
 
+      this.ownershipCheck.readingReportOwnership.doubtLoans(
+        operand.loans,
+        expr.loc,
+      );
       this.ownershipCheck.errors.write(
         this.ownershipCheck.ownershipCheckContext.home,
         expr.loc,
         Code.OwnReadChanged,
-        { word },
+        { word, place },
       );
     }
   }
@@ -363,13 +368,17 @@ export class ValueOwnership {
     const holding = variable.holding;
     const isReadOnly = variable.isReadOnly;
     const isShared = this.isPartlyShared(variable);
+    const loans = variable.loans.slice();
     const isTop = frame.code.kind == FrameKind.Module;
     if (holding == Holding.Lent && isReadOnly) {
+      const reason = this.ownershipCheck.readingReportOwnership.changeReason();
+
+      this.ownershipCheck.readingReportOwnership.doubtRoot(place.root, loc);
       this.ownershipCheck.errors.write(
         this.ownershipCheck.ownershipCheckContext.home,
         loc,
         Code.OwnReadChanged,
-        { word },
+        { word, place: reason },
       );
 
       return;
@@ -379,11 +388,14 @@ export class ValueOwnership {
       this.ownershipCheck.staticWriteOwnership.noteTopWrite(place.root);
     }
     if (holding == Holding.Borrow && isShared) {
+      const reason = this.ownershipCheck.readingReportOwnership.changeReason();
+
+      this.ownershipCheck.readingReportOwnership.doubtLoans(loans, loc);
       this.ownershipCheck.errors.write(
         this.ownershipCheck.ownershipCheckContext.home,
         loc,
         Code.OwnReadChanged,
-        { word },
+        { word, place: reason },
       );
 
       return;

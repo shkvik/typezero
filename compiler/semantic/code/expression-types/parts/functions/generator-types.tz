@@ -280,6 +280,8 @@ export class GeneratorTypes {
       undefined,
       module,
     );
+    this.expressionTypes.iterableTypes.noteWalked(value, type);
+
     const item = this.delegatedItem(value, type, module);
 
     this.addYield(value, item);

@@ -540,8 +540,12 @@ export class CallOwnership {
 
       const operand = this.argumentOperand(exprExpr, callback, isMoving);
 
+      const isWalked =
+        arg.spread ||
+        this.ownershipCheck.values.iterableTypes.isWalked(exprExpr);
+
       this.ownershipCheck.objectValueOwnership.walkedIterator(
-        arg.spread,
+        isWalked,
         exprExpr,
         operand,
       );

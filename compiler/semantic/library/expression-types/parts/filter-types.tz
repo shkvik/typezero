@@ -82,13 +82,27 @@ export class FilterTypes {
     }
 
     const fn = this.expressionTypes.guardFunctionTypes.guardFunctionOf(target);
-    if (fn == undefined || tree.typeParamsOf(fn.typeParamsList).length > 0) {
+    if (fn == undefined) {
       return undefined;
     }
 
     this.expressionTypes.guardFunctionTypes.guardFunctionType(target, fn);
 
-    return this.provedParam(fn, index, target.module);
+    const proved = this.provedParam(fn, index, target.module);
+    const bound = this.expressionTypes.guardBindingTypes.argumentBinding(
+      callback.loc,
+      fn,
+      target.module,
+      module,
+    );
+    if (proved == undefined || bound == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.typeSubstitution.substitute(
+      proved,
+      bound,
+    );
   }
 
   private provedParam(

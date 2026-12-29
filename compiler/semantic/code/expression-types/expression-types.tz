@@ -104,6 +104,7 @@ import { StatementValueTypes } from "./parts/statements/statement-value-types.tz
 import { EnumEndTypes } from "../../flow/expression-types/parts/enum-end-types.tz";
 import { FilterTypes } from "../../library/expression-types/parts/filter-types.tz";
 import { TraitTypes } from "../../ownership/expression-types/parts/trait-types.tz";
+import { ReadingTypes } from "../../ownership/expression-types/parts/reading-types.tz";
 import { DateTypes } from "../../library/expression-types/parts/date/date-types.tz";
 import { IntlTypes } from "../../library/expression-types/parts/intl/intl-types.tz";
 import { UnknownVariableTypes } from "./parts/statements/unknown-variable-types.tz";
@@ -238,6 +239,7 @@ export class ExpressionTypes {
   readonly regexTypes: RegexTypes;
   readonly shapeTypes: ShapeTypes;
   readonly traitTypes: TraitTypes;
+  readonly readingTypes: ReadingTypes;
   readonly truthTypes: TruthTypes;
   readonly unaryTypes: UnaryTypes;
   readonly changeTypes: ChangeTypes;
@@ -451,6 +453,7 @@ export class ExpressionTypes {
     this.regexTypes = new RegexTypes(this);
     this.shapeTypes = new ShapeTypes(this);
     this.traitTypes = new TraitTypes(this);
+    this.readingTypes = new ReadingTypes(this);
     this.truthTypes = new TruthTypes(this);
     this.unaryTypes = new UnaryTypes(this);
     this.changeTypes = new ChangeTypes(this);

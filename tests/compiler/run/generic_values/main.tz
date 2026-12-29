@@ -1,0 +1,138 @@
+// A generic function given as a value: the type of the place says what 'T' is.
+import { isPresent, lengthOf } from "./lib.tz";
+
+type Test = (x: string | undefined) => boolean;
+type Named = { readonly name: string };
+type Rules = { readonly name: string; readonly test: Test };
+
+function isDefined<T>(x: T | undefined): x is T {
+  return x != undefined;
+}
+
+function has<T>(x: T | undefined): boolean {
+  return x != undefined;
+}
+
+function shown<T>(item: T, index: int): string {
+  return `${index}:${item}`;
+}
+
+function wrapped<T>(item: Own<T>): T[] {
+  return [item];
+}
+
+function joined<T>(text: string, item: T): string {
+  return `${text}${item};`;
+}
+
+function printed<T>(item: T): void {
+  console.log("printed", `${item}`);
+}
+
+function count<T>(items: T[], test: (x: T) => boolean): int {
+  let found = 0;
+
+  for (const one of items) {
+    if (test(one)) {
+      found += 1;
+    }
+  }
+
+  return found;
+}
+
+function changed<T, U>(items: T[], turn: (x: Read<T>) => U): U[] {
+  const made: U[] = [];
+
+  for (const one of items) {
+    made.push(turn(one));
+  }
+
+  return made;
+}
+
+function kept<T>(items: (T | undefined)[]): int {
+  return items.filter(isDefined).length + count(items, has);
+}
+
+function nameOf<T extends Named>(item: Read<T>): string {
+  return item.name;
+}
+
+function ordered<T extends string | int>(first: T, second: T): int {
+  if (first < second) {
+    return -1;
+  }
+  if (first > second) {
+    return 1;
+  }
+
+  return 0;
+}
+
+function made<T>(type: Constructor<T>): T {
+  return new type();
+}
+
+class Dog {
+  readonly name: string = "dog";
+}
+
+class Box<T> {
+  private readonly items: (T | undefined)[];
+
+  constructor(items: Own<(T | undefined)[]>) {
+    this.items = items;
+  }
+
+  public count(): int {
+    return this.items.filter(isDefined).length;
+  }
+
+  public countBy(test: (x: T | undefined) => boolean): int {
+    return this.items.filter(test).length;
+  }
+}
+
+function chosen(): Test {
+  return isDefined;
+}
+
+const names: (string | undefined)[] = ["a", undefined, "bc"];
+const sizes: (int | undefined)[] = [1, undefined, 0];
+
+console.log(names.filter(isPresent).map((one) => one.length));
+console.log(names.filter(has).map((one) => one.length));
+console.log(sizes.filter(isDefined), sizes.some(isDefined), sizes.every(has));
+console.log(names.findIndex(isDefined), sizes.find(has));
+console.log(["x", "y"].map(shown), [1.5, 2].map(shown));
+console.log([1, 2].flatMap(wrapped), [[1], [2, 3]].map(lengthOf));
+console.log([1, 2, 3].reduce(joined, "sum "));
+["p", "q"].forEach(printed);
+console.log(count(names, isDefined), count(sizes, has));
+console.log(changed([[1], [2, 3]], lengthOf), kept(names), kept(sizes));
+
+const rules: Rules[] = [
+  { name: "defined", test: isDefined },
+  { name: "has", test: has },
+];
+const tests: Test[] = [isDefined, has, isPresent];
+
+for (const rule of rules) {
+  console.log(rule.name, rule.test("a"), rule.test(undefined));
+}
+
+console.log(tests.map((test) => test(undefined)), chosen()("b"));
+
+console.log(sizes.filter(isDefined<int>).length);
+
+const written = isDefined<int>;
+const types: Constructor<Dog>[] = [Dog, Dog];
+const make: (type: Constructor<Dog>) => Dog = made;
+
+console.log(written(undefined), written(2));
+console.log([{ name: "Ann" }].map(nameOf), types.map(made).map(nameOf));
+console.log([3, 1, 2].sort(ordered), ["b", "a"].sort(ordered));
+console.log(new Box([1, undefined, 2]).count(), make(Dog).name);
+console.log(new Box([1, undefined]).countBy(isDefined));
+console.log([[1, undefined], [2, undefined]].map((list) => list.filter(isDefined)));

@@ -35,8 +35,7 @@ export class SharedNotes {
     const key = `${module} ${loc}`;
     const known = this.refs.get(key);
     const isMixed =
-      known != undefined &&
-      (known.isMixed || known.content.id != content.id);
+      known != undefined && (known.isMixed || known.content.id != content.id);
 
     this.refs.set(key, { module, loc, content, isMixed });
   }
@@ -91,6 +90,10 @@ export class SharedNotes {
 
   public readonly isUse(id: int): boolean {
     return this.uses.has(id);
+  }
+
+  public readonly isOpened(id: int): boolean {
+    return this.uses.has(id) || this.tried.has(id);
   }
 
   public readonly isNew(id: int): boolean {

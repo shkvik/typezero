@@ -279,6 +279,8 @@ export class ArrayTypes {
 
     this.expressionTypes.errors.writeFound(module, resumedError);
 
+    this.expressionTypes.iterableTypes.noteWalked(expr, type);
+
     const element = this.spreadItem(expr, type, module);
     const listed = this.listedItem(type);
     const source =

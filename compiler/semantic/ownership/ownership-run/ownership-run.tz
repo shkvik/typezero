@@ -29,6 +29,14 @@ export class OwnershipRun {
     let check = this.ran(values, new Set<int>());
 
     for (let round = 1; round < kMostOwnershipRuns; round++) {
+      if (check.hasMistaken()) {
+        const tried = check.arrowsTried();
+
+        check.denyMistaken();
+        check = this.ran(check.values, tried);
+
+        continue;
+      }
       if (!check.hasArrowsGiven()) {
         return check;
       }

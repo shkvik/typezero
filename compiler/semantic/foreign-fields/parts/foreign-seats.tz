@@ -375,7 +375,7 @@ export class ForeignSeats {
   ): string | undefined {
     const module = where.module;
     const name = this.foreignFields.foreignTokens.tokenAt(module, fn.loc);
-    const isRead = fn.role?.isReadonly == true;
+    const isRead = this.foreignFields.values.readingTypes.isReading(fn);
 
     if (this.foreignFields.foreignJoins.isJoined(where.classId)) {
       const mark = this.foreignFields.foreignJoins.joinedName(seat, "");

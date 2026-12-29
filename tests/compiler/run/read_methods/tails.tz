@@ -1,0 +1,30 @@
+class Tail {
+  private left: int;
+
+  public constructor(left: int) {
+    this.left = left;
+  }
+
+  public *[Symbol.iterator](): Iterator<int> {
+    while (this.left > 0) {
+      this.left -= 1;
+      yield this.left;
+    }
+  }
+}
+
+function lengthOf(tail: Tail): int {
+  const same = tail;
+
+  return [...same].length;
+}
+
+export function tails(): void {
+  const next = new Tail(2);
+  console.log(Array.from(next).length, Array.from(next).length);
+  const again = new Tail(3);
+  const [first, second] = again;
+  console.log(first, second);
+  const last = new Tail(2);
+  console.log(new Set<int>(last).size, lengthOf(new Tail(4)));
+}

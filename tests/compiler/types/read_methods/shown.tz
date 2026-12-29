@@ -1,0 +1,32 @@
+interface Shown {
+  readonly text(): string;
+}
+
+class First implements Shown {
+  public text(): string {
+    return "first";
+  }
+}
+
+class Second implements Shown {
+  private asked: int;
+
+  public constructor() {
+    this.asked = 0;
+  }
+
+  public text(): string {
+    this.asked += 1;
+
+    return "second";
+  }
+}
+
+function show(one: Read<Shown>): void {
+  console.log(one.text());
+}
+
+export function shown(): void {
+  show(new First());
+  show(new Second());
+}

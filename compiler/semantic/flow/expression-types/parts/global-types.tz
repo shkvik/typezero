@@ -83,6 +83,8 @@ export class GlobalTypes {
     this.globalsKnown = true;
     this.expressionTypes.expressionTypesContext.isIndexingOthers = true;
 
+    const before = this.expressionTypes.readingTypes.startStep();
+
     for (
       let index = 0;
       index < this.expressionTypes.types.program.modules.length;
@@ -95,6 +97,7 @@ export class GlobalTypes {
       }
     }
 
+    this.expressionTypes.readingTypes.endGlobals(before);
     this.expressionTypes.expressionTypesContext.isIndexingOthers = false;
     this.isChanging = this.isChanging || this.changedGlobals.size > 0;
     this.expressionTypes.expressionTypesContext.pathSources = new Map<

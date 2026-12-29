@@ -1,0 +1,38 @@
+class User {
+  public name: string | undefined;
+  private hits: int;
+
+  public constructor(name: string) {
+    this.name = name;
+    this.hits = 0;
+  }
+
+  public log(text: string): void {
+    console.log("log", text);
+  }
+
+  public hitCount(): int {
+    return this.hits;
+  }
+
+  public hit(): void {
+    this.hits += 1;
+  }
+
+  public clear(): void {
+    this.name = undefined;
+  }
+
+  public show(): void {
+    if (this.name != undefined) {
+      this.log("one");
+      console.log(this.name.length, this.hitCount());
+    }
+  }
+
+}
+
+export function users(): void {
+  const user = new User("Ann");
+  user.show();
+}

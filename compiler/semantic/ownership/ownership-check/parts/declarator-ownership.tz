@@ -84,6 +84,13 @@ export class DeclaratorOwnership {
       this.ownershipCheck.closureOwnership.arrowMode(init),
     );
 
+    const isWalked = this.ownershipCheck.values.iterableTypes.isWalked(init);
+
+    this.ownershipCheck.objectValueOwnership.walkedIterator(
+      isWalked,
+      init,
+      operand,
+    );
     this.checkBound(init, operand, wanted);
     this.ownershipCheck.boundValueOwnership.bind(key, operand, init);
     this.ownershipCheck.lentShareOwnership.checkLentLocal(

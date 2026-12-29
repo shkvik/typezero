@@ -1,0 +1,194 @@
+import { replace } from "tz:mem";
+import { SourceError } from "../../../../diagnostic/types/message.types.tz";
+import { SourceLines } from "../../../../program/source-lines/source-lines.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  ChangeCause,
+  ReadPromise,
+} from "../../../code/expression-types/types/reading.types.tz";
+
+export class ReadingTypes {
+  private asked: int[];
+  private globals: int[];
+  private isSurveyed: boolean;
+  private readonly lost: Set<int>;
+  private readonly readers: Set<int>;
+  private readonly trusted: Set<int>;
+  private readonly promised: Set<int>;
+  private readonly promises: ReadPromise[];
+  private readonly causes: Map<int, ChangeCause>;
+  private readonly denied: Map<int, ChangeCause>;
+
+  constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.asked = [];
+    this.globals = [];
+    this.isSurveyed = false;
+    this.lost = new Set<int>();
+    this.readers = new Set<int>();
+    this.trusted = new Set<int>();
+    this.promised = new Set<int>();
+    this.promises = [];
+    this.causes = new Map<int, ChangeCause>();
+    this.denied = new Map<int, ChangeCause>();
+  }
+
+  public readonly isReading(fn: FunctionDecl): boolean {
+    return this.isReadInside(fn) || this.promised.has(fn.id);
+  }
+
+  public readonly isReadInside(fn: FunctionDecl): boolean {
+    return fn.role?.isReadonly == true || this.readers.has(fn.id);
+  }
+
+  public readonly isReader(id: int): boolean {
+    return this.readers.has(id);
+  }
+
+  public readonly isKnown(): boolean {
+    return this.isSurveyed;
+  }
+
+  public readonly isDenied(id: int): boolean {
+    return this.denied.has(id);
+  }
+
+  public readonly causeOf(id: int): ChangeCause | undefined {
+    return this.causes.get(id) ?? this.denied.get(id);
+  }
+
+  public restart(): void {
+    this.readers.clear();
+    this.causes.clear();
+  }
+
+  public assume(id: int): void {
+    this.readers.add(id);
+  }
+
+  public drop(id: int, cause: ChangeCause): void {
+    this.readers.delete(id);
+    this.causes.set(id, cause);
+  }
+
+  public finish(): void {
+    this.isSurveyed = true;
+  }
+
+  public deny(id: int, cause: ChangeCause): void {
+    this.denied.set(id, cause);
+    this.isSurveyed = false;
+  }
+
+  public promise(one: ReadPromise): void {
+    this.promises.push(one);
+  }
+
+  public readonly promiseErrors(module: int): SourceError[] {
+    return this.errorsOf(module, true);
+  }
+
+  public readonly lateErrors(module: int): SourceError[] {
+    return this.errorsOf(module, false);
+  }
+
+  private readonly errorsOf(module: int, isTold: boolean): SourceError[] {
+    const found: SourceError[] = [];
+
+    for (const one of this.promises) {
+      const isHere =
+        one.module == module && this.promised.has(one.id) == isTold;
+      if (!isHere || this.readers.has(one.id)) {
+        continue;
+      }
+
+      const place = this.promiseText(one);
+      const details = {
+        word: one.word,
+        first: one.first,
+        second: one.second,
+        place,
+      };
+
+      found.push({ code: one.code, loc: one.loc, details });
+    }
+
+    return found;
+  }
+
+  private readonly promiseText(one: ReadPromise): string {
+    const cause = this.causeOf(one.id);
+    const home =
+      this.expressionTypes.types.program.modules[cause?.module ?? -1];
+    if (cause == undefined || home == undefined) {
+      return `; write 'readonly' before '${one.word}'`;
+    }
+
+    const lines = new SourceLines(home.source.text);
+    const place = lines.placeOf(cause.loc);
+
+    return ` (line ${place.line})`;
+  }
+
+  public forgivePromises(): void {
+    for (const one of this.promises) {
+      if (!this.readers.has(one.id)) {
+        this.promised.add(one.id);
+      }
+    }
+  }
+
+  public isOnlyReading(candidates: Read<FunctionDecl[]>): boolean {
+    let isOnly = candidates.length > 0;
+
+    for (const one of candidates) {
+      if (one.role?.isReadonly != false) {
+        continue;
+      }
+      if (this.readers.has(one.id)) {
+        this.trusted.add(one.id);
+      } else {
+        this.asked.push(one.id);
+        isOnly = false;
+      }
+    }
+
+    return isOnly;
+  }
+
+  public startStep(): int[] {
+    return replace(this.asked, []);
+  }
+
+  public endGlobals(before: Own<int[]>): void {
+    this.globals = replace(this.asked, before);
+  }
+
+  public noteLost(): void {
+    for (const id of this.asked) {
+      this.lost.add(id);
+    }
+  }
+
+  public noteGlobalLost(): void {
+    for (const id of this.globals) {
+      this.lost.add(id);
+    }
+  }
+
+  public readonly hasLostReaders(): boolean {
+    return Array.from(this.lost).some((id) => this.readers.has(id));
+  }
+
+  public readonly isTrustKept(): boolean {
+    return Array.from(this.trusted).every((id) => this.readers.has(id));
+  }
+
+  public readonly isTrusted(id: int): boolean {
+    return this.trusted.has(id);
+  }
+
+  public readonly readersFound(): Set<int> {
+    return new Set<int>(this.readers);
+  }
+}

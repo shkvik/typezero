@@ -22,6 +22,7 @@ import { StaticOwnership } from "./parts/static-ownership.tz";
 import { ClosureOwnership } from "./parts/closure-ownership.tz";
 import { DefaultOwnership } from "./parts/default-ownership.tz";
 import { PromiseOwnership } from "./parts/promise-ownership.tz";
+import { ReadingOwnership } from "./parts/reading-ownership.tz";
 import { MoveUseOwnership } from "./parts/move-use-ownership.tz";
 import {
   OwnershipHint,
@@ -82,6 +83,7 @@ import { StaticWriteOwnership } from "./parts/static-write-ownership.tz";
 import { TypedCalleeOwnership } from "./parts/typed-callee-ownership.tz";
 import { UnionCalleeOwnership } from "./parts/union-callee-ownership.tz";
 import { StaticReportOwnership } from "./parts/static-report-ownership.tz";
+import { ReadingReportOwnership } from "./parts/reading-report-ownership.tz";
 import { GivenFunctionOwnership } from "./parts/given-function-ownership.tz";
 import { LibraryCalleeOwnership } from "./parts/library-callee-ownership.tz";
 import { NamespaceCalleeOwnership } from "./parts/namespace-callee-ownership.tz";
@@ -116,6 +118,7 @@ export class OwnershipCheck {
   readonly defaultOwnership: DefaultOwnership;
   readonly moveUseOwnership: MoveUseOwnership;
   readonly promiseOwnership: PromiseOwnership;
+  readonly readingOwnership: ReadingOwnership;
   readonly topMoveOwnership: TopMoveOwnership;
   readonly callLookOwnership: CallLookOwnership;
   readonly callTypeOwnership: CallTypeOwnership;
@@ -168,6 +171,7 @@ export class OwnershipCheck {
   readonly typedCalleeOwnership: TypedCalleeOwnership;
   readonly unionCalleeOwnership: UnionCalleeOwnership;
   readonly staticReportOwnership: StaticReportOwnership;
+  readonly readingReportOwnership: ReadingReportOwnership;
   readonly givenFunctionOwnership: GivenFunctionOwnership;
   readonly libraryCalleeOwnership: LibraryCalleeOwnership;
   readonly namespaceCalleeOwnership: NamespaceCalleeOwnership;
@@ -204,6 +208,7 @@ export class OwnershipCheck {
     this.defaultOwnership = new DefaultOwnership(this);
     this.moveUseOwnership = new MoveUseOwnership(this);
     this.promiseOwnership = new PromiseOwnership(this);
+    this.readingOwnership = new ReadingOwnership(this);
     this.topMoveOwnership = new TopMoveOwnership(this);
     this.callLookOwnership = new CallLookOwnership(this);
     this.callTypeOwnership = new CallTypeOwnership(this);
@@ -256,6 +261,7 @@ export class OwnershipCheck {
     this.typedCalleeOwnership = new TypedCalleeOwnership(this);
     this.unionCalleeOwnership = new UnionCalleeOwnership(this);
     this.staticReportOwnership = new StaticReportOwnership(this);
+    this.readingReportOwnership = new ReadingReportOwnership(this);
     this.givenFunctionOwnership = new GivenFunctionOwnership(this);
     this.libraryCalleeOwnership = new LibraryCalleeOwnership(this);
     this.namespaceCalleeOwnership = new NamespaceCalleeOwnership(this);
@@ -277,13 +283,28 @@ export class OwnershipCheck {
     this.ownershipCheckContext.areTypesKnown = false;
   }
 
-  public run(): void {
+  public survey(): void {
+    this.indexModules();
+    this.readingOwnership.survey();
+  }
+
+  private indexModules(): void {
     for (const module of this.values.types.program.modules) {
       if (this.moduleOwnership.isChecked(module)) {
         this.moduleOwnership.indexModule(module.id);
       }
     }
+  }
 
+  public run(): void {
+    this.indexModules();
+
+    if (!this.values.readingTypes.isKnown()) {
+      this.readingOwnership.survey();
+    }
+
+    this.readingReportOwnership.reportLatePromises();
+    this.readingReportOwnership.reportCompared();
     this.freedValueOwnership.linkHiddenCode();
     this.ownershipCheckContext.isStepping = true;
 
@@ -340,6 +361,18 @@ export class OwnershipCheck {
 
   public readonly hasArrowsGiven(): boolean {
     return this.ownershipCheckContext.givenArrows.size > 0;
+  }
+
+  public readonly hasMistaken(): boolean {
+    return this.readingReportOwnership.hasMistaken();
+  }
+
+  public denyMistaken(): void {
+    this.readingReportOwnership.denyMistaken();
+  }
+
+  public readonly arrowsTried(): Set<int> {
+    return new Set<int>(this.ownershipCheckContext.keptArrows);
   }
 
   public readonly arrowsKept(): Set<int> {

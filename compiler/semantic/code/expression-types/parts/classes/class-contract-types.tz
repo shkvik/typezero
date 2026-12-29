@@ -402,16 +402,15 @@ export class ClassContractTypes {
 
     for (const method of entry.methods) {
       if (method.role?.isReadonly != true) {
-        this.expressionTypes.errors.write(
+        this.expressionTypes.readingTypes.promise({
+          id: method.id,
           module,
-          method.loc,
-          Code.OwnReadonlyPromise,
-          {
-            word,
-            first: iface,
-            second,
-          },
-        );
+          loc: method.loc,
+          code: Code.OwnReadonlyPromise,
+          word,
+          first: iface,
+          second,
+        });
       }
     }
   }

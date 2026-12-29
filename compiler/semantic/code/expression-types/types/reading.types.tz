@@ -1,0 +1,16 @@
+import { Code } from "../../../../diagnostic/code.tz";
+
+export type ChangeCause = {
+  readonly module: int;
+  readonly loc: int;
+};
+
+export type ReadPromise = {
+  readonly id: int;
+  readonly module: int;
+  readonly loc: int;
+  readonly code: Code;
+  readonly word: string;
+  readonly first: string;
+  readonly second: string;
+};

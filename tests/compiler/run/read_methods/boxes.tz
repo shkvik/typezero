@@ -1,0 +1,72 @@
+class Box<T> {
+  private readonly items: T[];
+
+  public constructor() {
+    this.items = [];
+  }
+
+  public add(item: Own<T>): void {
+    this.items.push(item);
+  }
+
+  public size(): int {
+    return this.items.length;
+  }
+
+  public first(): Read<T> | undefined {
+    return this.items[0];
+  }
+
+  public mapped<U>(act: (item: Read<T>) => U): U[] {
+    return this.items.map((item) => act(item));
+  }
+
+  public *all(): Iterator<int> {
+    for (let at = 0; at < this.items.length; at++) {
+      yield at;
+    }
+  }
+}
+
+function show(box: Read<Box<string>>): void {
+  console.log(box.size(), box.first(), box.mapped((item) => item.length));
+  for (const at of box.all()) {
+    console.log(at, box.size());
+  }
+}
+
+class Dog {
+  public name: string = "Rex";
+  public title(): string {
+    return this.name;
+  }
+}
+
+class Kennel {
+  private readonly dogs: Map<string, Dog>;
+
+  public constructor() {
+    this.dogs = new Map<string, Dog>([["a", new Dog()]]);
+  }
+
+  public dog(name: string): Read<Dog> | undefined {
+    return this.dogs.get(name);
+  }
+
+  public mutable(name: string): Mut<Dog> | undefined {
+    return this.dogs.get(name);
+  }
+}
+
+function told(kennel: Read<Kennel>): void {
+  console.log(kennel.dog("a")?.title());
+}
+
+export function boxes(): void {
+  const box = new Box<string>();
+  box.add("ab");
+  box.add("c");
+  show(box);
+
+  told(new Kennel());
+}

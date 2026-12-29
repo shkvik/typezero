@@ -1,0 +1,366 @@
+import { replace } from "tz:mem";
+import {
+  ClassDecl,
+  MethodKind,
+} from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import {
+  BodySource,
+  FunctionDecl,
+} from "../../../../program/ast/types/ast.types.functions.tz";
+import { kIteratorKey } from "../../../types/type-questions/const/type-questions.const.tz";
+import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
+import { Type } from "../../../../program/type/types/type.types.tz";
+import { ErrorLog } from "../../../../diagnostic/error-log/error-log.tz";
+import {
+  CallbackMode,
+  Derived,
+  FunctionFrame,
+  ResultMode,
+} from "../types/ownership-check.types.tz";
+import { ReadCaller, ReadCandidate } from "../types/reading.types.tz";
+import {
+  kMaxParents,
+  kNoMethod,
+  kThisKey,
+} from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ReadingOwnership {
+  private code: int;
+  private readonly dropped: int[];
+  private readonly firstChanges: Map<int, int>;
+  private readonly askers: Map<int, Set<int>>;
+  private readonly callers: Map<int, ReadCaller[]>;
+  private readonly candidates: Map<int, ReadCandidate>;
+
+  constructor(private readonly ownershipCheck: OwnershipCheck) {
+    this.code = kNoMethod;
+    this.dropped = [];
+    this.firstChanges = new Map<int, int>();
+    this.askers = new Map<int, Set<int>>();
+    this.callers = new Map<int, ReadCaller[]>();
+    this.candidates = new Map<int, ReadCandidate>();
+  }
+
+  public survey(): void {
+    const errors = replace(this.ownershipCheck.errors, new ErrorLog());
+
+    this.ownershipCheck.values.readingTypes.restart();
+    this.askers.clear();
+    this.callers.clear();
+    this.candidates.clear();
+    this.collectCandidates();
+    this.collectFamilies();
+
+    const ids = Array.from(this.candidates.keys());
+
+    for (const id of ids) {
+      this.scan(id);
+    }
+
+    this.spreadDropped();
+    this.code = kNoMethod;
+    this.ownershipCheck.closureFactOwnership.forgetCallbacks();
+    this.ownershipCheck.errors = errors;
+    this.ownershipCheck.values.readingTypes.finish();
+  }
+
+  public readonly isSurveying(): boolean {
+    return this.code != kNoMethod;
+  }
+
+  private collectCandidates(): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const module of this.ownershipCheck.values.types.program.modules) {
+      if (!this.ownershipCheck.moduleOwnership.isChecked(module)) {
+        continue;
+      }
+
+      for (const item of tree.stmtsOf(module.file.itemsList)) {
+        if (item.kind == StmtKind.Class) {
+          this.collectMethods(module.id, item);
+        }
+      }
+      for (const part of tree.classesOf(module.partsList)) {
+        this.collectMethods(module.id, part);
+      }
+    }
+  }
+
+  private collectMethods(module: int, owner: ClassDecl): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const fn of tree.functionsOf(owner.methodsList)) {
+      const isPart =
+        !owner.isPartial &&
+        this.ownershipCheck.ownershipCheckContext.partHomes.has(fn.id);
+      if (!isPart && this.canRead(fn)) {
+        this.candidates.set(fn.id, { fn, owner, module });
+        this.ownershipCheck.values.readingTypes.assume(fn.id);
+      }
+    }
+  }
+
+  private readonly canRead(fn: FunctionDecl): boolean {
+    const role = fn.role;
+
+    return (
+      role != undefined &&
+      role.method == MethodKind.Instance &&
+      !role.isReadonly &&
+      !this.ownershipCheck.values.readingTypes.isDenied(fn.id) &&
+      fn.bodyId != undefined &&
+      fn.bodySource != BodySource.Foreign
+    );
+  }
+
+  private collectFamilies(): void {
+    const candidates = Array.from(this.candidates.values());
+
+    for (const one of candidates) {
+      if (one.owner.baseId == undefined) {
+        continue;
+      }
+
+      const self = this.ownershipCheck.values.instanceTypes.declaredClassType(
+        one.module,
+        one.owner,
+      );
+
+      this.collectFamily(one, self);
+    }
+  }
+
+  private collectFamily(one: ReadCandidate, self: Type): void {
+    let current =
+      this.ownershipCheck.values.types.typeQuestions.baseClassOf(self);
+
+    for (let depth = 0; depth < kMaxParents && current != undefined; depth++) {
+      const decl =
+        this.ownershipCheck.values.instanceTypes.classDeclOf(current);
+      if (decl == undefined) {
+        return;
+      }
+
+      const module = one.module;
+      const loc = one.fn.loc;
+      const methods = this.ownershipCheck.values.types.methodIndex;
+      const overridden = methods.classMethodsNamed(decl, one.fn.name);
+
+      for (const theirs of overridden) {
+        this.noteCaller(one.fn.id, { id: theirs.id, module, loc });
+      }
+
+      current =
+        this.ownershipCheck.values.types.typeQuestions.baseClassOf(current);
+    }
+  }
+
+  private noteCaller(callee: int, caller: ReadCaller): void {
+    if (!this.callers.has(callee)) {
+      this.callers.set(callee, []);
+    }
+
+    this.callers.get(callee)?.push(caller);
+  }
+
+  private noteAsker(callee: int): void {
+    if (!this.askers.has(callee)) {
+      this.askers.set(callee, new Set<int>());
+    }
+
+    this.askers.get(callee)?.add(this.code);
+  }
+
+  private scan(id: int): void {
+    const one = this.candidates.get(id);
+    if (
+      one == undefined ||
+      !this.ownershipCheck.values.readingTypes.isReader(id)
+    ) {
+      return;
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+    const body = tree.blockAt(one.fn.bodyId);
+    if (body == undefined) {
+      return;
+    }
+
+    this.code = id;
+    this.firstChanges.clear();
+    this.ownershipCheck.ownershipCheckContext.module = one.module;
+    this.ownershipCheck.ownershipCheckContext.home = one.module;
+    this.ownershipCheck.closureFactOwnership.forgetCallbacks();
+
+    const frame = this.ownershipCheck.functionOwnership.frameOf(
+      one.fn,
+      one.owner,
+      CallbackMode.During,
+    );
+    const items = tree.stmtsOf(body.bodyList);
+
+    this.ownershipCheck.useOwnership.collectUses(frame, items);
+
+    const self = frame.variables.get(kThisKey);
+    const isChanging = self == undefined || self.isChanged;
+    if (isChanging || frame.result == ResultMode.Mut) {
+      const loc = this.firstChanges.get(kThisKey) ?? one.fn.loc;
+
+      this.drop(id, one.module, loc);
+    }
+  }
+
+  private drop(id: int, module: int, loc: int): void {
+    if (this.ownershipCheck.values.readingTypes.isReader(id)) {
+      this.ownershipCheck.values.readingTypes.drop(id, { module, loc });
+      this.dropped.push(id);
+    }
+  }
+
+  private spreadDropped(): void {
+    let id = this.dropped.pop();
+
+    while (id != undefined) {
+      const callers = this.callers.get(id)?.slice() ?? [];
+      const askers = Array.from(this.askers.get(id) ?? new Set<int>());
+
+      for (const caller of callers) {
+        this.drop(caller.id, caller.module, caller.loc);
+      }
+      for (const asker of askers) {
+        this.scan(asker);
+      }
+
+      id = this.dropped.pop();
+    }
+  }
+
+  public noteChanged(key: int, loc: int): void {
+    if (this.isSurveying() && !this.firstChanges.has(key)) {
+      this.firstChanges.set(key, loc);
+    }
+  }
+
+  public noteSpread(key: int, from: int): void {
+    const loc = this.firstChanges.get(from);
+    if (loc != undefined) {
+      this.noteChanged(key, loc);
+    }
+  }
+
+  public noteAsked(key: int, object: Expr, method: string): void {
+    if (!this.isSurveying()) {
+      return;
+    }
+
+    const module = this.ownershipCheck.ownershipCheckContext.module;
+    const decls = this.ownershipCheck.calleeOwnership.methodDecls(
+      object,
+      method,
+    );
+
+    for (const id of decls) {
+      if (!this.ownershipCheck.values.readingTypes.isReader(id)) {
+        continue;
+      }
+      if (key == kThisKey) {
+        this.noteCaller(id, { id: this.code, module, loc: object.loc });
+      } else {
+        this.noteAsker(id);
+      }
+    }
+  }
+
+  public noteWalk(frame: FunctionFrame, walked: Expr): void {
+    const type = this.ownershipCheck.values.answers.typeOf(walked);
+    if (type == undefined) {
+      return;
+    }
+    if (this.ownershipCheck.values.iterableTypes.isChangingWalk(type)) {
+      this.ownershipCheck.useOwnership.noteChange(frame, walked);
+
+      return;
+    }
+
+    const root = this.ownershipCheck.useOwnership.borrowRootOf(walked);
+    if (root == undefined) {
+      return;
+    }
+
+    const key = this.ownershipCheck.useOwnership.keyOfName(root);
+    if (key != undefined) {
+      this.noteAsked(key, walked, kIteratorKey);
+    }
+  }
+
+  public readonly noteAssigned(exprs: Read<Expr[]>, derived: Derived[]): void {
+    if (!this.isSurveying()) {
+      return;
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const expr of exprs) {
+      if (expr.kind != ExprKind.Assign) {
+        continue;
+      }
+
+      const target = tree.exprOf(expr.targetId);
+      if (target.kind != ExprKind.Name) {
+        continue;
+      }
+
+      const key = this.ownershipCheck.useOwnership.keyOfName(target);
+      if (key != undefined) {
+        derived.push({ key, source: tree.exprOf(expr.valueId) });
+      }
+    }
+  }
+
+  public notePattern(frame: FunctionFrame, target: Expr): void {
+    if (!this.isSurveying()) {
+      return;
+    }
+
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.ArrayLit:
+        for (const element of tree.elementsOf(target.elementsList)) {
+          this.notePlace(frame, tree.exprOf(element.exprId));
+        }
+
+        return;
+      case ExprKind.ObjectLit:
+        for (const property of tree.propertiesOf(target.propsList)) {
+          this.notePlace(frame, tree.exprOf(property.valueId));
+        }
+
+        return;
+      default:
+        return;
+    }
+  }
+
+  private notePlace(frame: FunctionFrame, target: Expr): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    switch (target.kind) {
+      case ExprKind.ArrayLit:
+      case ExprKind.ObjectLit:
+        return this.notePattern(frame, target);
+      case ExprKind.Assign:
+        return this.notePlace(frame, tree.exprOf(target.targetId));
+      case ExprKind.Name:
+        return;
+      default:
+        return this.ownershipCheck.useOwnership.noteChange(frame, target);
+    }
+  }
+}

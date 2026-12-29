@@ -55,7 +55,7 @@ export class ParameterOwnership {
       origin: { kind: VariableKind.This },
       holding,
       loans: [],
-      isReadOnly: role.isReadonly,
+      isReadOnly: this.ownershipCheck.values.readingTypes.isReadInside(fn),
       isConst: true,
       isUsing: false,
       declared: fn.loc,

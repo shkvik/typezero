@@ -188,15 +188,15 @@ export class ClassHeritageTypes {
       return;
     }
 
-    this.expressionTypes.errors.write(
+    this.expressionTypes.readingTypes.promise({
+      id: method.id,
       module,
-      method.loc,
-      Code.OwnOverrideReadonly,
-      {
-        word: method.name,
-        first: parent.name,
-      },
-    );
+      loc: method.loc,
+      code: Code.OwnOverrideReadonly,
+      word: method.name,
+      first: parent.name,
+      second: "",
+    });
   }
 
   public ownMethodType(

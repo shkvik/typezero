@@ -43,6 +43,7 @@ export function errorMovedBack(
       other: writtenName(details.other, edits, error.loc),
       first: writtenName(details.first, edits, error.loc),
       second: writtenName(details.second, edits, error.loc),
+      place: writtenName(details.place, edits, error.loc),
     },
   };
 }

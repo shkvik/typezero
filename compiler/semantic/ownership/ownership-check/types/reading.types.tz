@@ -1,0 +1,14 @@
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+
+export type ReadCandidate = {
+  readonly fn: FunctionDecl;
+  readonly owner: ClassDecl;
+  readonly module: int;
+};
+
+export type ReadCaller = {
+  readonly id: int;
+  readonly module: int;
+  readonly loc: int;
+};

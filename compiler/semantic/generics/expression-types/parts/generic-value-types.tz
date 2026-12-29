@@ -6,7 +6,11 @@ import {
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import { StmtKind } from "../../../../program/ast/types/ast.types.statements.tz";
 import { Type, TypeKind } from "../../../../program/type/types/type.types.tz";
-import { ValueTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+import {
+  CandidateStrength,
+  GenericDraft,
+  ValueTarget,
+} from "../../../code/expression-types/types/expression-types.types.tz";
 import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
 
 export class GenericValueTypes {
@@ -27,50 +31,108 @@ export class GenericValueTypes {
       target.module,
       target.loc,
     );
-    const isGeneric =
-      fn != undefined && tree.typeParamsOf(fn.typeParamsList).length > 0;
-    if (!isGeneric || used.kind != TypeKind.Function) {
-      return undefined;
-    }
-    const typeArgs = tree.typeRefsOf(expr.typeArgsList);
-    if (typeArgs.length > 0) {
+    if (
+      fn == undefined ||
+      tree.typeParamsOf(fn.typeParamsList).length == 0 ||
+      used.kind != TypeKind.Function
+    ) {
       return undefined;
     }
 
     const goal = this.expressionTypes.types.genericRules.wantedFunction(wanted);
-    if (goal == undefined) {
+    const typeArgs = tree.typeRefsOf(expr.typeArgsList);
+    const isWritten = typeArgs.length > 0;
+    if (goal == undefined && !isWritten) {
       return this.genericValueReport(expr, module);
     }
-    if (goal.kind != TypeKind.Function) {
+
+    const decls = tree.typeParamsOf(fn.typeParamsList);
+    const draft = this.expressionTypes.types.genericRules.genericDraft(
+      {
+        name: expr.name,
+        params: this.expressionTypes.types.typeSubstitution.parameterTypes(
+          target.module,
+          decls,
+        ),
+        decls,
+        home: target.module,
+        shape: this.expressionTypes.types.store.functionShapeOf(used),
+        loc: expr.loc,
+        typeArgs,
+        isLenient: false,
+      },
+      undefined,
+      [],
+      this.expressionTypes.types.store.returnTypeOf(goal),
+    );
+
+    if (isWritten) {
+      this.expressionTypes.genericTypes.writtenArguments(draft, module);
+    } else if (goal != undefined && !this.isGoalKnown(draft, goal, module)) {
       return undefined;
     }
 
-    const bound = new Map<int, Type>();
-    const params = this.expressionTypes.types.store.paramsOf(used);
-
-    for (let index = 0; index < params.length; index++) {
-      const param = params[index]?.type;
-      const given =
-        this.expressionTypes.types.store.paramsOf(goal)[index]?.type;
-      if (param == undefined || given == undefined) {
-        continue;
-      }
-      if (
-        param.kind == TypeKind.TypeParameter &&
-        !this.expressionTypes.types.typeParts.mentionsParameter(given)
-      ) {
-        bound.set(param.id, given);
-      }
+    if (
+      !draft.isInferred ||
+      this.expressionTypes.genericTypes.growingCheck(draft, module)
+    ) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
     }
 
-    if (bound.size == 0) {
-      return undefined;
-    }
+    this.expressionTypes.genericTypes.rememberTypeArguments(draft, module);
 
     return this.expressionTypes.types.typeSubstitution.substituteValue(
       used,
-      bound,
+      this.expressionTypes.types.genericRules.boundById(draft),
     );
+  }
+
+  private isGoalKnown(draft: GenericDraft, goal: Type, module: int): boolean {
+    if (goal.kind != TypeKind.Function) {
+      return false;
+    }
+
+    const params = draft.target.shape.params;
+    const given = this.expressionTypes.types.store.paramsOf(goal);
+
+    for (let index = 0; index < params.length; index++) {
+      const pattern = params[index]?.type;
+      const actual = given[index]?.type;
+      if (pattern != undefined && actual != undefined) {
+        this.expressionTypes.candidateTypes.inferArgument(
+          draft.inference,
+          pattern,
+          actual,
+          CandidateStrength.Strong,
+          false,
+        );
+      }
+    }
+
+    this.expressionTypes.bindingTypes.settleStrong(draft, module);
+    this.expressionTypes.bindingTypes.inferFromWanted(draft);
+    this.expressionTypes.bindingTypes.settleAll(draft, module);
+
+    const isOpen = draft.bound.size < draft.target.params.length;
+    const isGivenBroken = given.some((param) =>
+      this.expressionTypes.types.typeParts.hasUnknownInside(param.type),
+    );
+    if (isOpen && isGivenBroken) {
+      return false;
+    }
+
+    this.expressionTypes.bindingTypes.fillDefaults(draft);
+
+    if (draft.isInferred && draft.bound.size < draft.target.params.length) {
+      draft.isInferred = false;
+      this.valueNeedsArguments(draft.target.name, draft.target.loc, module);
+
+      return true;
+    }
+
+    this.expressionTypes.bindingTypes.finishTypeArguments(draft, module);
+
+    return true;
   }
 
   private genericValueReport(expr: NameExpr, module: int): Type | undefined {
@@ -81,16 +143,15 @@ export class GenericValueTypes {
       return undefined;
     }
 
-    this.expressionTypes.errors.write(
-      module,
-      expr.loc,
-      Code.GenericValueNeedsArgs,
-      {
-        word: expr.name,
-      },
-    );
+    this.valueNeedsArguments(expr.name, expr.loc, module);
 
     return this.expressionTypes.types.store.plain(TypeKind.Error);
+  }
+
+  private valueNeedsArguments(word: string, loc: int, module: int): void {
+    this.expressionTypes.errors.write(module, loc, Code.GenericValueNeedsArgs, {
+      word,
+    });
   }
 
   private readonly isConstInit(expr: NameExpr, module: int): boolean {

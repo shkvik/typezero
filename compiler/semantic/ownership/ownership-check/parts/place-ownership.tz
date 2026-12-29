@@ -296,6 +296,7 @@ export class PlaceOwnership {
     const isBinding = this.ownershipCheck.variableOwnership.isLoopBinding(key);
     const word = this.placeText(place);
     const first = this.ownershipCheck.hintOwnership.lineOf(lastUse);
+    const reason = this.ownershipCheck.readingReportOwnership.changeReason();
 
     if (isBinding) {
       const other = this.ownershipCheck.hintOwnership.lineOf(declared);
@@ -304,7 +305,7 @@ export class PlaceOwnership {
         this.ownershipCheck.ownershipCheckContext.home,
         loc,
         Code.OwnLoopChanged,
-        { word, other },
+        { word, other, place: reason },
       );
 
       return;
@@ -318,6 +319,7 @@ export class PlaceOwnership {
         word,
         other: name,
         first,
+        place: reason,
       },
     );
   }

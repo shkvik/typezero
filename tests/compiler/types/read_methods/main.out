@@ -1,0 +1,18 @@
+user.tz
+  41:17 users: () => void
+  42:9 user: User
+room.tz
+  55:17 rooms: () => void
+  56:9 room: Room
+faces.tz
+  1:11 type Source = { readonly size: () => int; readonly first: () => string }
+  54:11 type Plain = { readonly name: () => string }
+  58:10 show: (Read<Source>, Read<Shape>, Read<Bad>, Read<Plain>) => void
+  62:17 faces: () => void
+  63:9 list: Bad
+  64:9 view: string
+shown.tz
+  1:11 type Shown = { readonly text: () => string }
+  25:10 show: (Read<Shown>) => void
+  29:17 shown: () => void
+main.tz

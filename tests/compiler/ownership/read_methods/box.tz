@@ -1,0 +1,105 @@
+class Item {
+  public name: string;
+
+  public constructor(name: string) {
+    this.name = name;
+  }
+
+  public rename(name: string): void {
+    this.name = name;
+  }
+
+  public title(): string {
+    return this.name;
+  }
+}
+
+class Box {
+  private readonly items: Item[];
+  private count: int;
+
+  public constructor() {
+    this.items = [new Item("a"), new Item("b")];
+    this.count = 0;
+  }
+
+  public direct(): void {
+    this.count += 1;
+  }
+
+  public throughLocal(): void {
+    const item = this.items[0];
+    item?.rename("x");
+  }
+
+  public throughAssigned(): void {
+    let item = this.items[0];
+    item = this.items[1];
+    item?.rename("y");
+  }
+
+  public throughLoop(): void {
+    for (const item of this.items) {
+      item.rename("z");
+    }
+  }
+
+  public throughCallback(): void {
+    this.items.forEach((item) => {
+      item.rename("w");
+    });
+  }
+
+  public throughClosure(): void {
+    const act = (): void => {
+      this.count = 5;
+    };
+    act();
+  }
+
+  public throughPattern(): void {
+    [this.count] = [7];
+  }
+
+  public throughHelper(): void {
+    renamed(this.items);
+  }
+
+  public throughSelf(): void {
+    changed(this);
+  }
+
+  public chain(): void {
+    this.throughLoop();
+  }
+
+  public titles(): string[] {
+    return this.items.map((item) => item.title());
+  }
+}
+
+function renamed(items: Item[]): void {
+  items[0]?.rename("q");
+}
+
+function changed(box: Box): void {
+  box.direct();
+}
+
+function look(box: Read<Box>): void {
+  box.direct();
+  box.throughLocal();
+  box.throughAssigned();
+  box.throughLoop();
+  box.throughCallback();
+  box.throughClosure();
+  box.throughPattern();
+  box.throughHelper();
+  box.throughSelf();
+  box.chain();
+  console.log(box.titles());
+}
+
+export function boxes(): void {
+  look(new Box());
+}

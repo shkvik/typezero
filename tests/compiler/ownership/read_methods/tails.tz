@@ -1,0 +1,72 @@
+class Walk {
+  private left: int;
+
+  public constructor(left: int) {
+    this.left = left;
+  }
+
+  public *[Symbol.iterator](): Iterator<int> {
+    while (this.left > 0) {
+      this.left -= 1;
+      yield this.left;
+    }
+  }
+}
+
+function total(...items: int[]): int {
+  return items.length;
+}
+
+class Both {
+  private readonly walk: Walk;
+
+  public constructor() {
+    this.walk = new Walk(3);
+  }
+
+  public spread(): int {
+    return [...this.walk].length;
+  }
+
+  public called(): int {
+    return total(...this.walk);
+  }
+
+  public made(): int {
+    return new Set<int>(this.walk).size;
+  }
+
+  public from(): int {
+    return Array.from(this.walk).length;
+  }
+
+  public pattern(): int {
+    const [first] = this.walk;
+
+    return first ?? 0;
+  }
+
+  public math(): int {
+    return Math.max(...this.walk) ?? 0;
+  }
+
+  public local(): int {
+    const walk = this.walk;
+
+    return [...walk].length;
+  }
+}
+
+function bad(both: Read<Both>): void {
+  console.log(both.spread());
+  console.log(both.called());
+  console.log(both.made());
+  console.log(both.from());
+  console.log(both.pattern());
+  console.log(both.math());
+  console.log(both.local());
+}
+
+export function tails(): void {
+  bad(new Both());
+}

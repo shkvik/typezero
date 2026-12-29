@@ -308,6 +308,8 @@ export class NumberCallTypes {
       return undefined;
     }
 
+    this.expressionTypes.iterableTypes.noteWalked(arg, base);
+
     const item = this.mathSpreadItem(base);
     if (item != undefined && item.kind == TypeKind.Error) {
       return undefined;
